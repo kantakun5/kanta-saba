@@ -53,3 +53,7 @@ haggle:
     timeout-seconds: 25
     max-concurrent: 6
 enabled: true
+# B-238: Core/TraderStateService不在時の設備購入・解放ゲート（既定false=Fail-Closed）。
+# テスト互換で有効化する場合は非本番JVMフラグ -Dfugu.test.allowAbsentTraderService=true の併用も必須。
+trader-unlock-gate:
+  allow-when-service-absent: false

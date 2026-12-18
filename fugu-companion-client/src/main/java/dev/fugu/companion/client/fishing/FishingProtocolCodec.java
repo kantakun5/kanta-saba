@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.fishing;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.fishing.FishingSnapshot.DexEntry;
 import dev.fugu.companion.client.fishing.FishingSnapshot.DisplayEntry;
 import dev.fugu.companion.client.fishing.FishingSnapshot.InventoryFishEntry;
@@ -34,6 +35,27 @@ public final class FishingProtocolCodec {
     public static final int MAX_S2C_BYTES = 262_144;
     public static final int MAX_C2S_BYTES = 4_096;
 
+    /** B-238 equipment wire contract version (design §6.1); mirrors the server {@code FishingWireCodec}. */
+    public static final int EQUIPMENT_CONTRACT_VERSION =
+            EquipmentRejectReason.EQUIPMENT_CONTRACT_VERSION;
+
+    public static final String EQUIPMENT_STABLE_KEY_PREFIX = "EQ:fugu-fishing:";
+
+    /** Strict root-version guard: only exactly {@code 2} enables equipment purchase paths. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(version);
+    }
+
+    /** An equipment element is purchasable only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return EquipmentRejectReason.hasUsableQuoteId(quoteId);
+    }
+
+    /** Both halves of the strict equipment guard (root version == 2 and element quote id). */
+    public static boolean isUsableEquipmentQuote(int contractVersion, String quoteId) {
+        return EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+    }
+
     private FishingProtocolCodec() {}
 
     public static byte[] encodeSnapshotS2C(FishingSnapshot snapshot) {
@@ -61,7 +83,14 @@ public final class FishingProtocolCodec {
                 new FishingAction(
                         asString(root.get("type")),
                         asString(root.get("arg")),
-                        asLong(root.get("generation"), 0L));
+                        asLong(root.get("generation"), 0L),
+                        asInt(root.get("contractVersion"), 0),
+                        asString(root.get("itemKey")),
+                        asString(root.get("quoteId")),
+                        asString(root.get("orderOpId")),
+                        asLong(root.get("expectedPriceMinor"), 0L),
+                        asLong(root.get("catalogGeneration"), 0L),
+                        asLong(root.get("viewEpoch"), 0L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid fishing_c2s action: " + action);
         }
@@ -104,11 +133,19 @@ public final class FishingProtocolCodec {
     }
 
     private static String toJson(FishingAction a) {
+        // Field order mirrors the server FishingWireCodec.encodeActionC2S exactly.
         StringBuilder sb = new StringBuilder(128);
         sb.append('{');
         appendField(sb, "type", a.type(), true);
         appendField(sb, "arg", a.arg(), false);
         appendField(sb, "generation", a.generation(), false);
+        appendField(sb, "contractVersion", a.contractVersion(), false);
+        appendField(sb, "itemKey", a.itemKey(), false);
+        appendField(sb, "quoteId", a.quoteId(), false);
+        appendField(sb, "orderOpId", a.orderOpId(), false);
+        appendField(sb, "expectedPriceMinor", a.expectedPriceMinor(), false);
+        appendField(sb, "catalogGeneration", a.catalogGeneration(), false);
+        appendField(sb, "viewEpoch", a.viewEpoch(), false);
         sb.append('}');
         return sb.toString();
     }
@@ -117,6 +154,7 @@ public final class FishingProtocolCodec {
         StringBuilder sb = new StringBuilder(4096);
         sb.append('{');
         appendField(sb, "open", s.open(), true);
+        appendField(sb, "equipmentContractVersion", s.equipmentContractVersion(), false);
         appendField(sb, "generation", s.generation(), false);
         appendField(sb, "tab", s.tab(), false);
         appendField(sb, "selectedFishId", s.selectedFishId(), false);
@@ -218,6 +256,16 @@ public final class FishingProtocolCodec {
         appendField(sb, "priceMinor", e.priceMinor(), false);
         appendField(sb, "bundleCount", e.bundleCount(), false);
         appendField(sb, "description", e.description(), false);
+        appendField(sb, "equipment", e.equipment(), false);
+        appendField(sb, "itemKey", e.itemKey(), false);
+        appendField(sb, "unlocked", e.unlocked(), false);
+        appendField(sb, "quoteId", e.quoteId(), false);
+        appendField(sb, "expectedPriceMinor", e.expectedPriceMinor(), false);
+        appendField(sb, "catalogGeneration", e.catalogGeneration(), false);
+        appendField(sb, "providerRegEpoch", e.providerRegEpoch(), false);
+        appendField(sb, "viewEpoch", e.viewEpoch(), false);
+        appendField(sb, "traderLocationHint", e.traderLocationHint(), false);
+        appendField(sb, "lockedReason", e.lockedReason(), false);
         sb.append('}');
     }
 
@@ -295,7 +343,7 @@ public final class FishingProtocolCodec {
                 asLong(root.get("dailySoldMinor"), 0L),
                 asLong(root.get("dailyLimitMinor"), 25_000L),
                 asInt(root.get("discoveredCount"), 0),
-                asInt(root.get("totalSpecies"), 56),
+                asInt(root.get("totalSpecies"), 67),
                 asInt(root.get("totalCaught"), 0),
                 asBoolean(root.get("minigameEnabled"), true),
                 asBoolean(root.get("classicUi"), false),
@@ -310,7 +358,8 @@ public final class FishingProtocolCodec {
                 shopItems,
                 milestones,
                 tourney,
-                displays);
+                displays,
+                asInt(root.get("equipmentContractVersion"), 0));
     }
 
     @FunctionalInterface
@@ -368,7 +417,17 @@ public final class FishingProtocolCodec {
                 asString(m.get("material")),
                 asLong(m.get("priceMinor"), 0L),
                 asInt(m.get("bundleCount"), 0),
-                asString(m.get("description")));
+                asString(m.get("description")),
+                asBoolean(m.get("equipment"), false),
+                asString(m.get("itemKey")),
+                asBoolean(m.get("unlocked"), true),
+                asString(m.get("quoteId")),
+                asLong(m.get("expectedPriceMinor"), 0L),
+                asLong(m.get("catalogGeneration"), 0L),
+                asLong(m.get("providerRegEpoch"), 0L),
+                asLong(m.get("viewEpoch"), 0L),
+                asString(m.get("traderLocationHint")),
+                asString(m.get("lockedReason")));
     }
 
     private static MilestoneEntry toMilestone(Map<?, ?> m) {

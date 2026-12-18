@@ -18,14 +18,17 @@ import dev.fugu.core.FuguCore;
 import dev.fugu.paper.companion.EquipEnchantSummary;
 import dev.fugu.rewards.MailboxClaimOrchestrator;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class B158Lane3B2ClaimAndSummaryTest {
+    @TempDir Path temp;
     private static final CurrencyId COIN = new CurrencyId("fugu_coin");
     private static final PlayerId PLAYER = new PlayerId("00000000-0000-0000-0000-0000000000b2");
     private static final DeploymentId DEPLOYMENT = new DeploymentId("dep-b158-claim");
@@ -97,111 +100,22 @@ class B158Lane3B2ClaimAndSummaryTest {
 
     @Test
     void claimBatchDoesNotDumpRawBase64AndDeliversMultiStackGifts() throws Exception {
-        try (FuguCore core = FuguCore.openInMemory()) {
-            ControlPlaneService.AdoptResult adopted =
-                    core.controlPlane()
-                            .adoptContract(new ControlPlaneService.AdoptRequest(DEPLOYMENT, 1L, true));
-            assertEquals(FuguErrorCode.OK, adopted.errorCode());
-            assertEquals(CoreLocalState.ACTIVE, adopted.localState());
-            ControlContext ctx = adopted.adoptedContext();
-
+        try (var fixture = FakeClaimTestSupport.Fixture.open(temp, PLAYER)) {
             String bigB64 = "H4sIAAAAAAAA".repeat(250);
             String payload =
                     "{\"id\":\"minecraft:diamond\",\"count\":70,\"item_b64\":\""
                             + bigB64
                             + "\"}";
-            OperationService.OperationResult reward =
-                    core.operations()
-                            .executeReward(
-                                    new OperationService.RewardOperationRequest(
-                                            new IdempotencyKey("b158-multistack-1"),
-                                            PLAYER,
-                                            Money.ofMinor(COIN, 100L),
-                                            "item",
-                                            payload,
-                                            ctx));
-            assertEquals(FuguErrorCode.OK, reward.errorCode());
+            var storage = new FakeClaimTestSupport.FakeItem[] {null, null};
+            var session = new FakeClaimTestSupport.FakeSession(PLAYER, storage, fixture.epoch);
+            fixture.grant(session, "b158-multistack-1", payload);
 
-            MailboxClaimOrchestrator mailbox =
-                    new MailboxClaimOrchestrator(core.entitlements(), core.delivery());
-            MailboxClaimRunner<FakeItem> runner =
-                    new MailboxClaimRunner<>(
-                            mailbox, core.delivery(), ctx, null, Logger.getLogger("test"));
-
-            FakeItem[] storage = new FakeItem[] {null, null};
             List<String> messages = new ArrayList<>();
-            int claimed =
-                    runner.claimBatch(
-                            PLAYER,
-                            false,
-                            messages::add,
-                            new MailboxClaimRunner.ItemAdapter<>() {
-                                @Override
-                                public Optional<FakeItem> resolveGift(
-                                        String payloadJson, Consumer<String> errorSink) {
-                                    return Optional.empty();
-                                }
+            var outcome = fixture.runner()
+                    .claimBatchAsync(session, messages::add)
+                    .get(15, java.util.concurrent.TimeUnit.SECONDS);
 
-                                @Override
-                                public Optional<List<FakeItem>> resolveGifts(
-                                        String payloadJson, Consumer<String> errorSink) {
-                                    var parsed = EntitlementItemPayload.parse(payloadJson);
-                                    if (parsed.isEmpty()) {
-                                        return Optional.empty();
-                                    }
-                                    List<FakeItem> stacks = new ArrayList<>();
-                                    for (int amt :
-                                            EntitlementItemPayload.splitStackCounts(
-                                                    parsed.get().count(), 64)) {
-                                        stacks.add(new FakeItem("diamond", amt, 64));
-                                    }
-                                    return Optional.of(stacks);
-                                }
-
-                                @Override
-                                public boolean canFit(FakeItem gift) {
-                                    return false;
-                                }
-
-                                @Override
-                                public boolean canFitAll(List<FakeItem> gifts) {
-                                    return canFitAllFake(storage, gifts);
-                                }
-
-                                @Override
-                                public FakeItem[] snapshotStorage() {
-                                    return storage.clone();
-                                }
-
-                                @Override
-                                public boolean addItem(FakeItem gift) {
-                                    return false;
-                                }
-
-                                @Override
-                                public boolean addItems(List<FakeItem> gifts) {
-                                    int idx = 0;
-                                    for (FakeItem gift : gifts) {
-                                        if (idx >= storage.length) {
-                                            return false;
-                                        }
-                                        storage[idx++] = gift;
-                                    }
-                                    return true;
-                                }
-
-                                @Override
-                                public boolean observeSave() {
-                                    return true;
-                                }
-
-                                @Override
-                                public void restoreAndSave(FakeItem[] beforeStorage) {
-                                    System.arraycopy(beforeStorage, 0, storage, 0, beforeStorage.length);
-                                }
-                            });
-
-            assertEquals(1, claimed);
+            assertEquals(1, outcome.claimed());
             assertEquals(64, storage[0].amount());
             assertEquals(6, storage[1].amount());
             assertTrue(messages.stream().noneMatch(m -> m.contains("H4sI")));

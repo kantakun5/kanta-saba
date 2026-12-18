@@ -75,7 +75,8 @@ final class Phase2IntegrationTest {
                         "OPEN:MACRO",
                         "MIGRATE_PAPER",
                         "AUTO_EQUIP",
-                        "GIVE_DUMMY")) {
+                        // B-238: legacy GIVE_DUMMY replaced by the strict v2 purchase action.
+                        "BUY_DUMMY:v2:11111111-2222-3333-4444-555555555555:order-op-12345678:50000:7:3")) {
             assertTrue(CombatProtocolCodec.isValidAction(action), "expected valid: " + action);
             byte[] frame = CombatProtocolCodec.encodeInputC2S(action);
             assertEquals(action, CombatProtocolCodec.decodeInputC2S(frame));

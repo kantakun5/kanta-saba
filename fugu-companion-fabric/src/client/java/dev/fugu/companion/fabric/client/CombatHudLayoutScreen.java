@@ -13,7 +13,9 @@ import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
 import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import dev.fugu.companion.client.map.MapClientSettings;
+import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxNowPlayingHud;
+import dev.fugu.companion.fabric.client.life.LifeHudOverlay;
 import dev.fugu.companion.fabric.client.map.MapNavHudOverlay;
 import dev.fugu.companion.fabric.client.map.MinimapHudOverlay;
 import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
@@ -34,11 +36,12 @@ import org.lwjgl.glfw.GLFW;
 public final class CombatHudLayoutScreen extends Screen {
     private static final int TOOLBAR_HEIGHT_COMPACT_1ROW = 44;
     private static final int TOOLBAR_HEIGHT_JUKEBOX_1ROW = 64;
-    // 2-row toolbar: Row1a/Row1b (5 parts each) + Row2 (scale/opacity/align) + action row
+    // 2-row toolbar: Row1a/Row1b (part selectors split across two rows) + Row2 (scale/opacity/align) + action row
     // (全リセット/保存). Context Row3 (jukebox or minimap settings) adds one more row.
     private static final int TOOLBAR_HEIGHT_COMPACT_2ROW = 84;
     private static final int TOOLBAR_HEIGHT_JUKEBOX_2ROW = 104;
     private static final int TOOLBAR_Y = 6;
+    private static final String HELPER_TEXT = "左ドラッグ:移動 / ホイール:拡縮 / 矢印:微調整 / Shift:解除";
     static final HudPart[] DRAW_ORDER = {
         HudPart.JUKEBOX_HUD,
         HudPart.SKILL_BAR,
@@ -49,9 +52,11 @@ public final class CombatHudLayoutScreen extends Screen {
         HudPart.RAID_BANNER,
         HudPart.PET_HUD,
         HudPart.MINIMAP_HUD,
-        HudPart.MAP_NAV_HUD
+        HudPart.MAP_NAV_HUD,
+        HudPart.LIFE_HUD
     };
     static final HudPart[] HIT_ORDER = {
+        HudPart.LIFE_HUD,
         HudPart.MAP_NAV_HUD,
         HudPart.MINIMAP_HUD,
         HudPart.PET_HUD,
@@ -131,7 +136,7 @@ public final class CombatHudLayoutScreen extends Screen {
         int maxToolbarW = twoPartRows ? 348 : (DRAW_ORDER.length >= 5 ? 440 : 350);
         int maxFitW = Math.max(8, width - 8);
         toolbarW = Math.min(maxFitW, Math.min(Math.max(300, width - 12), maxToolbarW));
-        toolbarX = Math.max(4, (width - toolbarW) / 2);
+        toolbarX = HudToolbarPlacement.toolbarX(width, toolbarW);
         int innerX = toolbarX + 4;
         int innerW = toolbarW - 8;
         int gap = 2;
@@ -163,7 +168,7 @@ public final class CombatHudLayoutScreen extends Screen {
                 rx += btnW + gap;
             }
 
-            // Row1b: remaining 5 parts only. 全リセット/保存 live on the compact action
+            // Row1b: remaining parts only. 全リセット/保存 live on the compact action
             // row below Row2/context so every part label fits at 640x360 (no clipping).
             int avail1b = Math.max(row1bCount, innerW - gap * (row1bCount - 1));
             int base1bW = row1bCount > 0 ? avail1b / row1bCount : 0;
@@ -440,7 +445,7 @@ public final class CombatHudLayoutScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, width, height, 0x5E060B14);
+        McGuiChrome.drawScreenBackdrop(graphics, width, height);
     }
 
     @Override
@@ -459,18 +464,19 @@ public final class CombatHudLayoutScreen extends Screen {
             graphics.fill(0, gy, width, gy + 1, 0x18FFFFFF);
         }
 
-        // Horizontal and vertical center guide lines (bright cyan when snapped during drag)
+        // Horizontal and vertical center guide lines (warm oak gold when snapped during drag)
         int cx = width / 2;
         int cy = height / 2;
+        int guideIdle = (0x38 << 24) | (McUiPalette.CREATIVE_TAB_GOLD & 0x00FFFFFF);
         if (snappedX) {
-            graphics.fill(cx - 1, 0, cx + 1, height, 0xDD38BDF8);
+            graphics.fill(cx - 1, 0, cx + 1, height, McUiPalette.CREATIVE_TAB_GOLD);
         } else {
-            graphics.fill(cx, 0, cx + 1, height, 0x3838BDF8);
+            graphics.fill(cx, 0, cx + 1, height, guideIdle);
         }
         if (snappedY) {
-            graphics.fill(0, cy - 1, width, cy + 1, 0xDD38BDF8);
+            graphics.fill(0, cy - 1, width, cy + 1, McUiPalette.CREATIVE_TAB_GOLD);
         } else {
-            graphics.fill(0, cy, width, cy + 1, 0x3838BDF8);
+            graphics.fill(0, cy, width, cy + 1, guideIdle);
         }
 
         // Render live HUD previews identically to gameplay
@@ -512,17 +518,39 @@ public final class CombatHudLayoutScreen extends Screen {
                             part));
         }
 
-        int ty = toolbarY();
+        HudToolbarPlacement.Placement placement = toolbarPlacement();
+        int ty = placement.toolbarY();
         int toolbarH = toolbarHeight();
-        int toolbarBot = ty + toolbarH;
-        int hy = toolbarBot + 2;
-        int helperBot = hy + 11;
-        int exclX = toolbarX - 2;
-        int exclY = ty - 2;
-        int exclW = toolbarW + 4;
-        int exclH = (helperBot + 2) - exclY;
+        int hy = placement.helperY();
+        int helperW = measuredHelperWidth();
+        int helperX = helperW > 0 ? (width - helperW) / 2 : 0;
+        int exclX;
+        int exclW;
+        int exclY;
+        int exclH;
+        if (hy >= 0 && helperW > 0) {
+            int exclLeft = Math.min(toolbarX, helperX) - 2;
+            int exclRight = Math.max(toolbarX + toolbarW, helperX + helperW) + 2;
+            int exclTop = Math.min(ty, hy) - 2;
+            int exclBottom = Math.max(ty + toolbarH, hy + 11) + 2;
+            exclX = exclLeft;
+            exclW = exclRight - exclLeft;
+            exclY = exclTop;
+            exclH = exclBottom - exclTop;
+        } else {
+            exclX = toolbarX - 2;
+            exclW = toolbarW + 4;
+            exclY = ty - 2;
+            exclH = toolbarH + 4;
+        }
+        int belowExclY = exclY + exclH;
 
-        HudPart hovered = draggingPart != null ? draggingPart : partAt(mouseX, mouseY);
+        HudPart hovered =
+                draggingPart != null
+                        ? draggingPart
+                        : (rectsOverlap(mouseX, mouseY, 1, 1, exclX, exclY, exclW, exclH)
+                                ? null
+                                : partAt(mouseX, mouseY));
         for (HudPart part : visibleOrder) {
             ScreenRect rect = partRects.get(part);
             if (rect == null || rect.width() <= 0 || rect.height() <= 0) {
@@ -530,22 +558,31 @@ public final class CombatHudLayoutScreen extends Screen {
             }
             boolean selected = part == selectedPart;
             boolean isHovered = part == hovered;
-            int frameColor = selected ? 0xFF38BDF8 : (isHovered ? 0xFFE2E8F0 : 0x8894A3B8);
+            int frameIdle = (0x88 << 24) | (McUiPalette.SLOT_TILE_OUTLINE & 0x00FFFFFF);
+            int frameColor =
+                    selected
+                            ? McUiPalette.CREATIVE_TAB_GOLD
+                            : (isHovered ? McUiPalette.PANEL_BEVEL_LIGHT : frameIdle);
             graphics.outline(rect.x() - 1, rect.y() - 1, rect.width() + 2, rect.height() + 2, frameColor);
             if (selected) {
-                drawCornerHandle(graphics, rect.x() - 2, rect.y() - 2, 4, 0xFF38BDF8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 2, 4, 0xFF38BDF8);
-                drawCornerHandle(graphics, rect.x() - 2, rect.y() + rect.height() - 2, 4, 0xFF38BDF8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 4, 0xFF38BDF8);
+                drawCornerHandle(graphics, rect.x() - 2, rect.y() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
+                drawCornerHandle(graphics, rect.x() - 2, rect.y() + rect.height() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
             } else {
-                drawCornerHandle(graphics, rect.x() - 1, rect.y() - 1, 3, 0xAA94A3B8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 1, 3, 0xAA94A3B8);
-                drawCornerHandle(graphics, rect.x() - 1, rect.y() + rect.height() - 2, 3, 0xAA94A3B8);
-                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 3, 0xAA94A3B8);
+                int handleIdle = (0xAA << 24) | (McUiPalette.SLOT_TILE_OUTLINE & 0x00FFFFFF);
+                drawCornerHandle(graphics, rect.x() - 1, rect.y() - 1, 3, handleIdle);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 1, 3, handleIdle);
+                drawCornerHandle(graphics, rect.x() - 1, rect.y() + rect.height() - 2, 3, handleIdle);
+                drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() + rect.height() - 2, 3, handleIdle);
             }
 
+            boolean showPill = selected || isHovered;
+            if (!showPill) {
+                continue;
+            }
             HudPartConfig cfg = settings.hudLayout(part);
-            String pill = part.displayName() + " " + cfg.scalePercent() + "% " + cfg.opacityPercent() + "%";
+            String pill = part.displayName() + " 拡大" + cfg.scalePercent() + "% 透明" + cfg.opacityPercent() + "%";
             int pillW = Math.min(width - 8, font.width(pill) + 8);
             int pillH = 12;
             int px = Math.max(2, Math.min(width - pillW - 2, rect.x()));
@@ -560,29 +597,29 @@ public final class CombatHudLayoutScreen extends Screen {
                 py = pyAbove;
             } else if (belowOk) {
                 py = pyBelow;
-            } else if (helperBot + 2 + pillH <= height - 2) {
-                py = helperBot + 2;
+            } else if (belowExclY + pillH <= height - 2) {
+                py = belowExclY;
             } else {
                 py = Math.max(2, Math.min(Math.max(2, height - pillH - 2), rect.y() + 2));
             }
-            graphics.fill(px, py, px + pillW, py + pillH, selected ? 0xE80C2238 : 0xD80B101A);
-            graphics.outline(px, py, pillW, pillH, frameColor);
-            graphics.text(font, pill, px + 4, py + 2, selected ? 0xFFE0F2FE : 0xFFCBD5E1, true);
+            graphics.fill(px, py, px + pillW, py + pillH, selected ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.PANEL_BG);
+            graphics.outline(px, py, pillW, pillH, selected ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.CARD_OUTLINE);
+            graphics.text(font, pill, px + 4, py + 2, McUiPalette.TEXT_PRIMARY, false);
         }
 
-        // Floating toolbar card
-        graphics.fill(toolbarX, ty, toolbarX + toolbarW, toolbarBot, 0xE40B111C);
-        graphics.outline(toolbarX, ty, toolbarW, toolbarH, 0xFF38BDF8);
+        // Floating toolbar card (stone panel, MC UI v2)
+        McGuiChrome.drawTexturedContainerPanel(graphics, toolbarX, ty, toolbarW, toolbarH);
         drawToolbarReadoutPill(graphics, scaleLabelX, row2Y, scaleLabelW, 18, scaleLabelText());
         drawToolbarReadoutPill(graphics, opacityLabelX, row2Y, opacityLabelW, 18, opacityLabelText());
 
-        // Compact 1-line helper hint directly beneath the top toolbar
-        String helper = "左ドラッグ:移動 / ホイール:拡縮 / 矢印:微調整 / Shift:解除";
-        String trimmedHelper = trim(helper, Math.max(40, width - 16));
-        int hw = font.width(trimmedHelper) + 10;
-        int hx = (width - hw) / 2;
-        graphics.fill(hx, hy, hx + hw, hy + 11, 0xCC080C14);
-        graphics.centeredText(font, trimmedHelper, width / 2, hy + 2, 0xFFCBD5E1);
+        // Compact 1-line helper hint beside the toolbar (omitted when it would leave the screen
+        // or overlap the preview; width/position match the placement resolution above).
+        if (hy >= 0 && helperW > 0) {
+            String trimmedHelper = trimmedHelperText();
+            graphics.fill(helperX, hy, helperX + helperW, hy + 11, McUiPalette.COUNTER_BG);
+            graphics.outline(helperX, hy, helperW, 11, McUiPalette.PANEL_OUTLINE);
+            graphics.centeredText(font, trimmedHelper, width / 2, hy + 2, McUiPalette.DARK_TEXT_PRIMARY);
+        }
 
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
     }
@@ -826,16 +863,48 @@ public final class CombatHudLayoutScreen extends Screen {
         return selectedPart == HudPart.JUKEBOX_HUD || selectedPart == HudPart.MINIMAP_HUD;
     }
 
-    private int toolbarY() {
+    private HudToolbarPlacement.Placement toolbarPlacement() {
         // Top-center/top parts (MAP_NAV_HUD, TARGET_BAR, RAID_BANNER, RAID_HUD) would sit
-        // behind the top toolbar: move the toolbar to the bottom of the screen instead.
-        if (selectedPart == HudPart.MAP_NAV_HUD
-                || selectedPart == HudPart.TARGET_BAR
-                || selectedPart == HudPart.RAID_BANNER
-                || selectedPart == HudPart.RAID_HUD) {
-            return Math.max(TOOLBAR_Y, height - toolbarHeight() - 16);
+        // behind the top toolbar, so they always force the toolbar to the bottom.
+        // MINIMAP_HUD instead resolves dynamically against its actual preview rect
+        // (B-242j C1): the top candidate is kept when it clears the framed preview.
+        boolean forceBottom =
+                selectedPart == HudPart.MAP_NAV_HUD
+                        || selectedPart == HudPart.TARGET_BAR
+                        || selectedPart == HudPart.RAID_BANNER
+                        || selectedPart == HudPart.RAID_HUD;
+        ScreenRect previewRect =
+                selectedPart == HudPart.MINIMAP_HUD ? minimapPreviewRect() : null;
+        return HudToolbarPlacement.resolve(
+                width, height, toolbarW, toolbarHeight(), TOOLBAR_Y, forceBottom, previewRect, 2, measuredHelperWidth());
+    }
+
+    private String trimmedHelperText() {
+        if (font == null) {
+            return "";
         }
-        return TOOLBAR_Y;
+        return trim(HELPER_TEXT, Math.max(40, width - 16));
+    }
+
+    /** Measured helper width, or {@code -1} when no font is available (helper omitted). */
+    private int measuredHelperWidth() {
+        if (font == null) {
+            return -1;
+        }
+        return font.width(trimmedHelperText()) + 10;
+    }
+
+    private int toolbarY() {
+        return toolbarPlacement().toolbarY();
+    }
+
+    private ScreenRect minimapPreviewRect() {
+        return CombatHudLayout.computeRect(
+                width,
+                height,
+                MinimapHudOverlay.BASE_WIDTH,
+                MinimapHudOverlay.BASE_HEIGHT,
+                CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD));
     }
 
     private int toolbarHeight() {
@@ -973,6 +1042,12 @@ public final class CombatHudLayoutScreen extends Screen {
                     settings.hudLayout(HudPart.PET_HUD));
             case MINIMAP_HUD -> renderMapPreview(graphics, settings, HudPart.MINIMAP_HUD);
             case MAP_NAV_HUD -> renderMapPreview(graphics, settings, HudPart.MAP_NAV_HUD);
+            case LIFE_HUD -> LifeHudOverlay.renderPreviewAt(
+                    graphics,
+                    font,
+                    width,
+                    height,
+                    settings.hudLayout(HudPart.LIFE_HUD));
         };
     }
 
@@ -980,10 +1055,21 @@ public final class CombatHudLayoutScreen extends Screen {
             GuiGraphicsExtractor graphics, CombatClientSettings settings, HudPart part) {
         HudPartConfig cfg = settings.hudLayout(part);
         boolean minimap = part == HudPart.MINIMAP_HUD;
-        int[] base = minimap ? MinimapHudOverlay.measureBaseSize() : MapNavHudOverlay.measureBaseSize();
-        int baseW = base != null && base.length > 0 && base[0] > 0 ? base[0] : (minimap ? 120 : 216);
-        int baseH = base != null && base.length > 1 && base[1] > 0 ? base[1] : (minimap ? 120 : 33);
-        ScreenRect rect = CombatHudLayout.computeRect(width, height, baseW, baseH, cfg);
+        ScreenRect rect;
+        if (minimap) {
+            rect = minimapPreviewRect();
+        } else {
+            int[] base = MapNavHudOverlay.measureBaseSize();
+            int baseW =
+                    base != null && base.length > 0 && base[0] > 0
+                            ? base[0]
+                            : MapNavHudOverlay.BASE_WIDTH;
+            int baseH =
+                    base != null && base.length > 1 && base[1] > 0
+                            ? base[1]
+                            : MapNavHudOverlay.BASE_HEIGHT;
+            rect = CombatHudLayout.computeRect(width, height, baseW, baseH, cfg);
+        }
         if (minimap) {
             MinimapHudOverlay.renderAt(graphics, minecraft, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), true);
         } else {
@@ -1081,29 +1167,28 @@ public final class CombatHudLayoutScreen extends Screen {
             case PET_HUD -> "ペット";
             case MINIMAP_HUD -> "ミニマップ";
             case MAP_NAV_HUD -> "マップ案内";
+            case LIFE_HUD -> "生活HUD";
         };
     }
 
     private String scaleLabelText() {
         HudPartConfig cfg = CombatClientSettings.get().hudLayout(selectedPart);
-        return "サイズ:" + cfg.scalePercent() + "%";
+        return "拡大" + cfg.scalePercent() + "%";
     }
 
     private String opacityLabelText() {
         HudPartConfig cfg = CombatClientSettings.get().hudLayout(selectedPart);
-        return "透明:" + cfg.opacityPercent() + "%";
+        return "透明" + cfg.opacityPercent() + "%";
     }
 
     private void drawToolbarReadoutPill(
             GuiGraphicsExtractor g, int x, int y, int w, int h, String text) {
-        g.fill(x, y, x + w, y + h, 0xD0131C2E);
-        g.outline(x, y, w, h, 0xFF3B4861);
-        g.centeredText(
-                font,
-                trim(text, Math.max(8, w - 4)),
-                x + w / 2,
-                y + (h - 8) / 2,
-                0xFFE2E8F0);
+        g.fill(x, y, x + w, y + h, McUiPalette.WELL_BG);
+        g.outline(x, y, w, h, McUiPalette.SLOT_SHADOW);
+        String shown = trim(text, Math.max(8, w - 4));
+        int tx = x + Math.max(1, (w - font.width(shown)) / 2);
+        int ty2 = y + Math.max(1, (h - 8) / 2);
+        g.text(font, shown, tx, ty2, McUiPalette.INK_PRIMARY, false);
     }
 
     private static void drawCornerHandle(

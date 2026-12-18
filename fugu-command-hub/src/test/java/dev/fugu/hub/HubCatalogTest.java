@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightyFiveEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightySixEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(85, entries.size());
+        assertEquals(86, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -95,7 +95,7 @@ class HubCatalogTest {
 
         assertEquals(6, HubCatalog.entriesIn("rewards").size());
         assertEquals(6, HubCatalog.entriesIn("shop").size());
-        assertEquals(8, HubCatalog.entriesIn("economy").size());
+        assertEquals(9, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
         assertEquals(11, HubCatalog.entriesIn("adventure").size());
         assertEquals(7, HubCatalog.entriesIn("gear").size());
@@ -157,6 +157,7 @@ class HubCatalogTest {
                     "tax",
                     "baltop",
                     "minionsell",
+                    "life",
                     "jobs browse",
                     "jobskill",
                     "class",
@@ -248,6 +249,63 @@ class HubCatalogTest {
         assertTrue(
                 HubCatalog.category("gear").orElseThrow().description().contains("料理"),
                 "gear description must mention cooking");
+    }
+
+    @Test
+    void fishingEntryMatchesB255SixtySevenSpeciesContract() {
+        HubCatalog.Entry fishing = HubCatalog.byId("fishing").orElseThrow();
+        assertEquals("adventure", fishing.categoryId());
+        assertEquals("FISHING_ROD", fishing.material());
+        assertEquals("ITEM", fishing.iconKind());
+        assertEquals("本格釣り", fishing.title());
+        assertEquals("図鑑・水槽・大会・魚市場", fishing.summary());
+        assertEquals(
+                "67種の魚図鑑・拠点水槽・10分大会・魚市場を専用UIで楽しめます",
+                fishing.detail());
+        assertEquals("fish", fishing.command());
+        assertEquals("FuguFishing", fishing.plugin());
+        assertEquals("fugu.fishing.use", fishing.permission());
+        assertTrue(fishing.keepOpen());
+        assertFalse(fishing.defaultPinned());
+        assertFalse(fishing.opOnly());
+    }
+
+    @Test
+    void lifeEntryInEconomyMatchesB245cContractAndPluginGuard() {
+        HubCatalog.Entry life = HubCatalog.byId("life").orElseThrow();
+        assertEquals("economy", life.categoryId());
+        assertEquals("WHEAT", life.material());
+        assertEquals("ITEM", life.iconKind());
+        assertEquals("minecraft:wheat", life.icon());
+        assertEquals("生活職ハブ", life.title());
+        assertEquals("生活職7職・依頼・育成を確認", life.summary());
+        assertEquals(
+                "メイン2枠やギルド依頼の状況を生活職専用画面で確認できます",
+                life.detail());
+        assertEquals("せいかつしょく はぶ life しょくぎょう ぎるど いらい", life.keywords());
+        assertEquals("life", life.command());
+        assertEquals("/life", life.commandHint());
+        assertEquals("FuguLife", life.plugin());
+        assertEquals("fugu.life.use", life.permission());
+        assertFalse(life.keepOpen());
+        assertFalse(life.defaultPinned());
+        assertFalse(life.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("economy").stream()
+                        .anyMatch(entry -> "life".equals(entry.id())),
+                "life must be listed in economy");
+
+        // HubGui.visible() hides plugin-backed entries when the backing plugin is absent;
+        // matchesAnyPlugin is the same predicate it delegates to (see HubGui.visible).
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, life.plugin()),
+                "life must be hidden when FuguLife is absent");
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> "OtherPlugin".equals(name), life.plugin()),
+                "life must be hidden when only another plugin is enabled");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguLife".equals(name), life.plugin()),
+                "life must be visible when FuguLife is enabled");
     }
 
     @Test
@@ -577,7 +635,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(30, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(31, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -629,7 +687,8 @@ class HubCatalogTest {
                     "GSit",
                     "Jobs",
                     "FuguCooking",
-                    "FuguMap"
+                    "FuguMap",
+                    "FuguLife"
                 }) {
             assertTrue(yml.contains("- " + plugin), "missing softdepend " + plugin);
         }

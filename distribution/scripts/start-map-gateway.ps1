@@ -37,6 +37,16 @@ if (Test-Path -LiteralPath $EnvScript) {
   . $EnvScript
 }
 
+# B-221c: managed targets join the .fugu-infra/ exclusion gate. This script
+# stays a manual standalone tool: it is never auto-started and never becomes
+# a Watchdog target. Production refusal below is unchanged and runs first.
+$InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
+$script:MapGwInfraCommonOk = (Test-Path -LiteralPath $InfraCommon)
+if ($script:MapGwInfraCommonOk) {
+  . $InfraCommon
+}
+$script:MapGwOpLock = $null
+
 function ConvertTo-MapGwFullPath([string]$PathText) {
   if ([string]::IsNullOrWhiteSpace($PathText)) { return "" }
   if (Get-Command ConvertTo-FuguFullPath -ErrorAction SilentlyContinue) {
@@ -225,7 +235,11 @@ try {
         $copyWord = -join @([char]0x30B3, [char]0x30D4, [char]0x30FC)
         $Target = Join-Path ([Environment]::GetFolderPath("Desktop")) ("26.2 - $copyWord")
       }
-      default { $Target = "C:\Users\12100f\Desktop\26.2" }
+      default {
+        # Slot auto/slot-1 without an explicit -Target: the slot-1 default
+        # fallback is abolished. Refuse instead of silently targeting slot-1.
+        throw "REFUSAL: -Target is required when -Slot is auto/slot-1 (slot-1 fallback removed); specify -Target explicitly or use -Slot slot-2/slot-3/prod"
+      }
     }
   }
   $TargetFull = ConvertTo-MapGwFullPath $Target
@@ -247,6 +261,27 @@ try {
   $isProductionPath = Test-IsMapGwProductionPath $TargetFull
   if (($isProductionPath -or $effectiveSlot -eq "prod") -and (-not $AllowProduction)) {
     throw "REFUSAL: production target refused without -AllowProduction in this invocation: $TargetFull"
+  }
+
+  # B-221c gate participation for managed targets (verify slots, synthetic
+  # isolated targets, or any target that already carries .fugu-infra/).
+  # Mutations (start/stop) take op.lock; status only checks the gate state.
+  $infraDirForGate = Join-Path $TargetFull ".fugu-infra"
+  $gateManaged = $false
+  if ($script:MapGwInfraCommonOk) {
+    $mapIdentity = Resolve-FuguTargetIdentity -Target $TargetFull
+    $gateManaged = (@("VERIFY_SLOT_2", "VERIFY_SLOT_3", "SYNTHETIC_ISOLATED") -contains [string]$mapIdentity.targetClass) -or (Test-Path -LiteralPath $infraDirForGate -PathType Container)
+  } elseif (Test-Path -LiteralPath $infraDirForGate -PathType Container) {
+    throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable for managed target: $TargetFull"
+  }
+  if ($gateManaged) {
+    Assert-FuguMaintenanceFlagAbsent -Target $TargetFull
+    $maintState = Get-FuguMaintenanceLockState -Target $TargetFull
+    if ($maintState.corrupt) { throw "REFUSAL: maintenance lock is corrupt" }
+    if ($maintState.exists -and ([string]$maintState.state -ne "CLEAR")) { throw "REFUSAL: maintenance lock is not CLEAR (state=$($maintState.state))" }
+    if ($Action -ne "status") {
+      $script:MapGwOpLock = Enter-FuguOpLock -Target $TargetFull -RunId (New-FuguRunId -Prefix ("mapgw-" + $Action))
+    }
   }
 
   $mapGwDir = Join-Path $TargetFull "map-gateway"
@@ -512,5 +547,9 @@ try {
   }
 }
 
+if ($null -ne $script:MapGwOpLock) {
+  try { Release-FuguOpLock -Lock $script:MapGwOpLock } catch { }
+  $script:MapGwOpLock = $null
+}
 Write-Host "EXIT $script:ExitCode"
 exit $script:ExitCode

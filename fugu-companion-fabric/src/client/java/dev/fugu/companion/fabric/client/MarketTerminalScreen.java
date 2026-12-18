@@ -1,5 +1,7 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.market.MarketAction;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.market.MarketLayoutMath;
 import dev.fugu.companion.client.market.MarketLayoutMath.Layout;
@@ -10,6 +12,7 @@ import dev.fugu.companion.client.market.MarketSnapshot.CandleBar;
 import dev.fugu.companion.client.market.MarketSnapshot.DividendSummary;
 import dev.fugu.companion.client.market.MarketSnapshot.HoldingRow;
 import dev.fugu.companion.client.market.MarketSnapshot.InstrumentRow;
+import dev.fugu.companion.client.market.MarketSnapshot.BoardCatalogRow;
 import dev.fugu.companion.client.market.MarketSnapshot.NewsRow;
 import dev.fugu.companion.client.market.MarketSnapshot.PendingRow;
 import dev.fugu.companion.client.market.MarketSnapshot.TradeRow;
@@ -17,8 +20,10 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.McGuiChrome.McLightDisabledButton;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -63,12 +68,27 @@ public final class MarketTerminalScreen extends Screen {
     private String localFeedback = "";
     private final List<CancelHitbox> cancelHitboxes = new ArrayList<>();
     private final List<HoldingHitbox> holdingHitboxes = new ArrayList<>();
+    private final List<BoardHitbox> boardHitboxes = new ArrayList<>();
+
+    /** B-238 board tab: selected instrument for BUY_BOARD ({@code ""} = auto-cycle). */
+    private String boardInstrumentSelection = "";
+    private Rect boardCycleRect;
+
+    /**
+     * Gate 3 (patrol P1-1) re-quote wait: after a {@code SELECT_BOARD_INSTRUMENT} switch, board
+     * purchases stay disabled until a snapshot arrives whose rows carry the requested {@code
+     * optionArg} with a {@code quoteId} different from the quote captured at send time.
+     * {@code null} when no switch is in flight.
+     */
+    private String pendingBoardSelection;
+    private final Map<String, String> pendingBoardQuoteIds = new HashMap<>();
 
     // Top-attached Creative tabs
     private McCreativeTabButton tabChartBtn;
     private McCreativeTabButton tabPortfolioBtn;
     private McCreativeTabButton tabOrdersBtn;
     private McCreativeTabButton tabNewsBtn;
+    private McCreativeTabButton tabBoardBtn;
 
     // Chart toolbar buttons
     private Button modeCandleBtn;
@@ -98,6 +118,8 @@ public final class MarketTerminalScreen extends Screen {
 
     private record HoldingHitbox(Rect rect, String instrumentId) {}
 
+    private record BoardHitbox(Rect rect, BoardCatalogRow row) {}
+
     public MarketTerminalScreen(Screen parent) {
         super(Component.literal("株と為替"));
         this.parent = parent;
@@ -111,6 +133,7 @@ public final class MarketTerminalScreen extends Screen {
         String prevSelected = this.snapshot == null ? "" : this.snapshot.selectedId();
         String prevTab = this.snapshot == null ? "" : this.snapshot.tab();
         this.snapshot = updated;
+        updateBoardRequotePending(updated);
         if (!updated.tab().equals(prevTab)) {
             this.listScroll = 0;
         }
@@ -148,11 +171,12 @@ public final class MarketTerminalScreen extends Screen {
                         ? targetInput.getValue()
                         : (sel != null && sel.unitMinor() > 0L ? formatPlainCoins(sel.unitMinor()) : "100");
 
-        // 4 Top-attached Creative Tabs
+        // 5 Top-attached Creative Tabs (B-238 adds the fifth「ボード」tab; existing labels unchanged)
         Rect t0 = layout.tabRect(0);
         Rect t1 = layout.tabRect(1);
         Rect t2 = layout.tabRect(2);
         Rect t3 = layout.tabRect(3);
+        Rect t4 = layout.tabRect(4);
         tabChartBtn =
                 addRenderableWidget(
                         new McCreativeTabButton(
@@ -193,6 +217,16 @@ public final class MarketTerminalScreen extends Screen {
                                 Component.literal("NEWS板"),
                                 b -> switchTab(MarketSnapshot.TAB_NEWS),
                                 () -> MarketSnapshot.TAB_NEWS.equals(snapshot.tab())));
+        tabBoardBtn =
+                addRenderableWidget(
+                        new McCreativeTabButton(
+                                t4.x(),
+                                t4.y(),
+                                t4.width(),
+                                t4.height(),
+                                Component.literal("ボード"),
+                                b -> switchTab(MarketSnapshot.TAB_BOARD),
+                                () -> MarketSnapshot.TAB_BOARD.equals(snapshot.tab())));
 
         // Chart toolbar widgets
         Rect tb = layout.chartToolbar();
@@ -494,6 +528,8 @@ public final class MarketTerminalScreen extends Screen {
             syncWidgets();
             cancelHitboxes.clear();
             holdingHitboxes.clear();
+            boardHitboxes.clear();
+            boardCycleRect = null;
 
             // Two floating Minecraft stone containers
             Rect lp = layout.leftPane();
@@ -512,6 +548,7 @@ public final class MarketTerminalScreen extends Screen {
                 case MarketSnapshot.TAB_PORTFOLIO -> renderPortfolioTab(g, mouseX, mouseY);
                 case MarketSnapshot.TAB_ORDERS -> renderOrdersTab(g, mouseX, mouseY);
                 case MarketSnapshot.TAB_NEWS -> renderNewsTab(g);
+                case MarketSnapshot.TAB_BOARD -> renderBoardTab(g, mouseX, mouseY);
                 default -> hoveredTooltip = renderChartTab(g, sel, mouseX, mouseY);
             }
 
@@ -592,45 +629,24 @@ public final class MarketTerminalScreen extends Screen {
             // Right price + change stacked cleanly
             String priceStr = row.unitMinor() > 0L ? MarketLayoutMath.formatCoins(row.unitMinor()) : "更新待";
             String chgStr = row.halted() ? "停止" : (row.changeText().isBlank() ? "0.0%" : row.changeText());
-            int priceW = Math.round(font.width(priceStr) * 0.70f);
-            int chgW = Math.round(font.width(chgStr) * 0.64f);
+            int priceW = font.width(priceStr);
+            int chgW = font.width(chgStr);
             int rightColW = Math.max(priceW, chgW) + 4;
             int nameX = rr.x() + 18;
-            int nameMaxW = Math.max(20, rr.width() - (nameX - rr.x()) - rightColW);
+            int nameMaxW = Math.max(20, rr.width() - 18 - rightColW);
 
-            drawScaledText(
-                    g,
-                    trim(row.name(), Math.round(nameMaxW / 0.76f)),
-                    nameX,
-                    rr.y() + 2,
-                    0.76f,
-                    McUiPalette.TEXT_PRIMARY,
-                    false);
+            g.text(font, trim(row.name(), nameMaxW), nameX, rr.y() + 2, McUiPalette.TEXT_PRIMARY, false);
             String subTag = row.fx() ? row.id() : row.sector();
-            drawScaledText(
-                    g,
-                    trim(subTag, Math.round(nameMaxW / 0.60f)),
-                    nameX,
-                    rr.y() + 11,
-                    0.60f,
-                    McUiPalette.TEXT_SECONDARY,
-                    false);
+            g.text(font, trim(subTag, nameMaxW), nameX, rr.y() + 10, McUiPalette.TEXT_SECONDARY, false);
 
-            drawScaledText(
-                    g,
-                    priceStr,
-                    rr.right() - 3 - priceW,
-                    rr.y() + 2,
-                    0.70f,
-                    McUiPalette.TEXT_PRICE_GOLD,
-                    false);
+            g.text(font, priceStr, rr.right() - 3 - priceW, rr.y() + 1, McUiPalette.TEXT_PRICE_GOLD, false);
             int chgCol =
                     row.halted()
                             ? McUiPalette.TEXT_DANGER
                             : (row.changeBps() > 0
                                     ? McUiPalette.TEXT_SELL_GREEN
                                     : (row.changeBps() < 0 ? McUiPalette.TEXT_DANGER : McUiPalette.TEXT_SECONDARY));
-            drawScaledText(g, chgStr, rr.right() - 3 - chgW, rr.y() + 11, 0.64f, chgCol, false);
+            g.text(font, chgStr, rr.right() - 3 - chgW, rr.y() + 10, chgCol, false);
         }
     }
 
@@ -1014,6 +1030,204 @@ public final class MarketTerminalScreen extends Screen {
                 0.76f,
                 McUiPalette.TEXT_SECONDARY,
                 false);
+    }
+
+    /**
+     * B-238 fifth tab「ボード」: wall board equipment catalog (5 sizes) with instrument selection
+     * ({@code ""} = auto-cycle) and quote-bound {@code BUY_BOARD} purchases. Existing four tabs
+     * and their labels are unchanged.
+     */
+    private void renderBoardTab(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        Rect ss = layout.summaryStrip();
+        McGuiChrome.drawParchmentSpeechBox(g, ss.x(), ss.y(), ss.width(), ss.height(), ss.x() + 20, false, false);
+        int innerW = ss.width() - 10;
+        String optionLabel =
+                boardInstrumentSelection.isEmpty() ? "自動巡回" : boardInstrumentSelection;
+        EquipmentRejectReason firstReject = null;
+        for (BoardCatalogRow row : snapshot.boardCatalog()) {
+            firstReject = row.resolveRejectReason(snapshot.equipmentContractVersion());
+            if (firstReject != null) {
+                break;
+            }
+        }
+        String line1 =
+                firstReject == null
+                        ? "壁掛け株価ボード（建築士トビ解放で購入可）"
+                        : firstReject.displayMessageJa();
+        g.text(
+                font,
+                trim(line1, innerW),
+                ss.x() + 5,
+                ss.y() + 4,
+                firstReject == null ? McUiPalette.PARCHMENT_TEXT : McUiPalette.TEXT_DANGER,
+                false);
+        String cycleLabel = "銘柄: " + optionLabel + " ▸";
+        int cycleW = Math.max(70, Math.min(120, font.width(cycleLabel) + 10));
+        boardCycleRect = new Rect(ss.right() - 5 - cycleW, ss.y() + 15, cycleW, 12);
+        boolean cycleHov = boardCycleRect.contains(mouseX, mouseY);
+        McGuiChrome.drawStoneCard(
+                g, boardCycleRect.x(), boardCycleRect.y(), boardCycleRect.width(), boardCycleRect.height(),
+                cycleHov, false, McUiPalette.TAB_ACTIVE_GOLD);
+        g.text(font, trim(cycleLabel, cycleW - 8), boardCycleRect.x() + 4, boardCycleRect.y() + 2,
+                McUiPalette.TEXT_PRIMARY, false);
+        String line2 = "表示銘柄: " + optionLabel + "（クリックで切替）";
+        g.text(
+                font,
+                trim(line2, Math.max(20, innerW - cycleW - 6)),
+                ss.x() + 5,
+                ss.y() + 17,
+                McUiPalette.PARCHMENT_TEXT,
+                false);
+
+        Rect lw = layout.listWell();
+        McGuiChrome.drawInsetWell(g, lw.x(), lw.y(), lw.width(), lw.height(), McUiPalette.WELL_BG);
+        List<BoardCatalogRow> rows = snapshot.boardCatalog();
+        if (rows.isEmpty()) {
+            g.text(font, "ボード商品データを受信中…", lw.x() + 10, lw.y() + 12,
+                    McUiPalette.TEXT_PRIMARY, false);
+            return;
+        }
+        int rowH = 24;
+        int y = lw.y() + 3;
+        for (BoardCatalogRow row : rows) {
+            if (y + rowH > lw.bottom() - 2) {
+                break;
+            }
+            Rect rr = new Rect(lw.x() + 3, y, lw.width() - 6, rowH);
+            EquipmentRejectReason reject = row.resolveRejectReason(snapshot.equipmentContractVersion());
+            // Gate 3 (P1-1): disabled while an instrument switch awaits its re-quoted snapshot,
+            // and only enabled for the row whose optionArg matches the current selection.
+            boolean requotePending =
+                    isBoardRequotePending()
+                            || !normalizeBoardSelection(row.optionArg())
+                                    .equals(normalizeBoardSelection(boardInstrumentSelection));
+            boolean purchasable =
+                    !requotePending
+                            && reject == null
+                            && row.hasUsableEquipmentQuote(snapshot.equipmentContractVersion())
+                            && snapshot.balanceMinor() >= row.expectedPriceMinor();
+            boolean hov = rr.contains(mouseX, mouseY);
+            McGuiChrome.drawStoneCard(
+                    g, rr.x(), rr.y(), rr.width(), rr.height(), hov, !purchasable,
+                    purchasable ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_DANGER);
+            boardHitboxes.add(new BoardHitbox(rr, row));
+            drawScaledItem(g, resolveItemStack("GLOW_ITEM_FRAME"), rr.x() + 7, rr.y() + 4, 0.85f);
+            int tx = rr.x() + 24;
+            String price = MarketLayoutMath.formatCoins(row.priceMinor());
+            int pw = Math.max(44, font.width(price) + 8);
+            int availRowW = Math.max(20, rr.right() - pw - 8 - tx);
+            String head = "壁掛け株価ボード " + row.size();
+            g.text(font, trim(head, availRowW), tx, rr.y() + 2, McUiPalette.TEXT_PRIMARY, false);
+            String status;
+            int statusCol;
+            if (requotePending) {
+                status = "銘柄切替中…再見積待ち";
+                statusCol = McUiPalette.TEXT_SECONDARY;
+            } else if (reject != null) {
+                status = reject.displayMessageJa();
+                statusCol = McUiPalette.TEXT_DANGER;
+            } else if (snapshot.balanceMinor() < row.expectedPriceMinor()) {
+                status = "コイン不足";
+                statusCol = McUiPalette.TEXT_DANGER;
+            } else {
+                status = "クリックで購入（/fugu claim 受取）";
+                statusCol = McUiPalette.TEXT_SELL_GREEN;
+            }
+            g.text(font, trim(status, availRowW), tx, rr.y() + 13, statusCol, false);
+            McGuiChrome.drawMicroPriceTag(
+                    g, font, rr.right() - pw - 4, rr.y() + 6, pw, 11, price,
+                    purchasable ? McUiPalette.DARK_GOLD : McUiPalette.DARK_CORAL_RED);
+            y += rowH + 2;
+        }
+        if (!localFeedback.isEmpty()) {
+            g.text(
+                    font,
+                    trim(localFeedback, innerW),
+                    lw.x() + 5,
+                    lw.bottom() - 10,
+                    McUiPalette.TEXT_DANGER,
+                    false);
+        }
+    }
+
+    /** Canonical board-selection comparison value ("" = auto-cycle, otherwise upper case id). */
+    private static String normalizeBoardSelection(String raw) {
+        return MarketAction.normalizeOptionArg(raw).toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Clears the re-quote wait once the server snapshot proves the switch landed: every board
+     * row carries the requested {@code optionArg} and at least one row carries a new usable
+     * {@code quoteId} (different from the quote captured when the switch was sent). Rows that
+     * are quoteless because of an explicit reject reason (e.g. trader locked) also release the
+     * wait, since no quote will be issued for them in this state.
+     */
+    private void updateBoardRequotePending(MarketSnapshot updated) {
+        if (pendingBoardSelection == null || updated == null || updated.boardCatalog().isEmpty()) {
+            return;
+        }
+        boolean allMatch = true;
+        boolean anyNewQuote = false;
+        boolean allRejected = true;
+        for (BoardCatalogRow row : updated.boardCatalog()) {
+            if (!normalizeBoardSelection(row.optionArg()).equals(pendingBoardSelection)) {
+                allMatch = false;
+            }
+            String previousQuote = pendingBoardQuoteIds.getOrDefault(row.size(), "");
+            boolean usable = row.hasUsableEquipmentQuote(updated.equipmentContractVersion());
+            if (usable && !row.quoteId().equals(previousQuote)) {
+                anyNewQuote = true;
+            }
+            if (row.resolveRejectReason(updated.equipmentContractVersion()) == null && usable) {
+                allRejected = false;
+            }
+        }
+        if (allMatch && (anyNewQuote || allRejected)) {
+            boardInstrumentSelection = pendingBoardSelection.isEmpty() ? "" : pendingBoardSelection;
+            pendingBoardSelection = null;
+            pendingBoardQuoteIds.clear();
+        }
+    }
+
+    /** True while a board instrument switch is waiting for its re-issued quotes. */
+    private boolean isBoardRequotePending() {
+        return pendingBoardSelection != null;
+    }
+
+    /**
+     * Cycles the board instrument selection ({@code ""} auto-cycle followed by instrument ids),
+     * sends {@code SELECT_BOARD_INSTRUMENT} to the server, and disables board purchases until
+     * the re-quoted snapshot arrives (Gate 3 patrol P1-1).
+     */
+    private void cycleBoardInstrument() {
+        if (snapshot == null) {
+            return;
+        }
+        List<String> options = new ArrayList<>();
+        options.add("");
+        for (InstrumentRow row : snapshot.instruments()) {
+            if (!row.id().isEmpty() && !options.contains(row.id())) {
+                options.add(row.id());
+            }
+        }
+        String current = MarketAction.normalizeOptionArg(boardInstrumentSelection);
+        int idx = options.indexOf(current);
+        boardInstrumentSelection = options.get((idx + 1) % options.size());
+        localFeedback = "";
+        String selected = normalizeBoardSelection(boardInstrumentSelection);
+        Map<String, String> capturedQuotes = new HashMap<>();
+        for (BoardCatalogRow row : snapshot.boardCatalog()) {
+            capturedQuotes.put(row.size(), row.quoteId() == null ? "" : row.quoteId());
+        }
+        if (MarketNetworking.selectBoardInstrument(selected)) {
+            pendingBoardSelection = selected;
+            pendingBoardQuoteIds.clear();
+            pendingBoardQuoteIds.putAll(capturedQuotes);
+        } else {
+            pendingBoardSelection = null;
+            pendingBoardQuoteIds.clear();
+            localFeedback = "銘柄切替を送信できませんでした";
+        }
     }
 
     private void renderPortfolioTab(GuiGraphicsExtractor g, int mouseX, int mouseY) {
@@ -1478,6 +1692,31 @@ public final class MarketTerminalScreen extends Screen {
             }
         }
 
+        // B-238 BOARD tab: instrument cycle + quote-bound board purchase
+        if (boardCycleRect != null && boardCycleRect.contains(mx, my)) {
+            cycleBoardInstrument();
+            return true;
+        }
+        for (BoardHitbox hb : boardHitboxes) {
+            if (hb.rect().contains(mx, my)) {
+                EquipmentRejectReason reject =
+                        hb.row().resolveRejectReason(snapshot.equipmentContractVersion());
+                if (isBoardRequotePending()
+                        || !normalizeBoardSelection(hb.row().optionArg())
+                                .equals(normalizeBoardSelection(boardInstrumentSelection))) {
+                    localFeedback = "銘柄切替中です（再見積待ち）";
+                } else if (reject != null) {
+                    localFeedback = reject.displayMessageJa();
+                } else if (snapshot.balanceMinor() < hb.row().expectedPriceMinor()) {
+                    localFeedback = "コインが不足しています";
+                } else {
+                    localFeedback = "";
+                    MarketNetworking.buyBoard(hb.row(), boardInstrumentSelection);
+                }
+                return true;
+            }
+        }
+
         // Click holding card in PORTFOLIO tab to inspect its chart
         for (HoldingHitbox hb : holdingHitboxes) {
             if (hb.rect().contains(mx, my)) {
@@ -1612,6 +1851,21 @@ public final class MarketTerminalScreen extends Screen {
 
     public void selectInstrumentForTest(String id) {
         MarketNetworking.select(id);
+    }
+
+    /** Gate 3: cycles the board instrument exactly like the on-screen cycle button. */
+    public void cycleBoardInstrumentForTest() {
+        cycleBoardInstrument();
+    }
+
+    /** Gate 3: current local board selection ("" = auto-cycle). */
+    public String boardInstrumentSelectionForTest() {
+        return boardInstrumentSelection;
+    }
+
+    /** Gate 3: true while a board switch waits for its re-quoted snapshot. */
+    public boolean isBoardRequotePendingForTest() {
+        return isBoardRequotePending();
     }
 
     public void switchTabForTest(String tab) {

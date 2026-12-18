@@ -1,0 +1,29 @@
+name: FuguLife
+version: "${version}"
+main: dev.fugu.life.plugin.FuguLifePlugin
+api-version: "1.21"
+authors: [Fugu]
+description: Fugu Life Wave 2 Slice 2A プログラム（内部登録）。採掘師の活動記録・依頼受取・コイン/国庫支給・生活ルーンXP還元・設置/炉/醸造ロット追跡まで接続し、他職・精錬/醸造の報酬導線・実スキル効果等は OFF。
+depend: [FuguCore]
+
+commands:
+  life:
+    description: 生活職ハブ UI を開く（Companion 状態ページ＋HUD 配信）。サブコマンド vfx は verification-fixture=true の検証時のみ FLV1 描画検証を送信
+    usage: /life [vfx]
+    permission: fugulife.use
+  life1:
+    description: 生活技スロット1（既定は準備中・実効果 OFF）。verification-fixture=true の検証時のみ引数で対象プレイヤーへ同意検証プロンプトを発行
+    usage: /life1 [<targetPlayerName>]
+    permission: fugulife.use
+  life2:
+    description: 生活技スロット2（既定は準備中・実効果 OFF）。verification-fixture=true の検証時のみ引数で対象プレイヤーへ同意検証プロンプトを発行
+    usage: /life2 [<targetPlayerName>]
+    permission: fugulife.use
+
+permissions:
+  fugulife.use:
+    description: FuguLife の基本機能を使用
+    default: true
+  fugu.life.use:
+    description: ハブメニュー（HubCatalog）の生活職ハブ導線表示用（Wave 3 契約）
+    default: true

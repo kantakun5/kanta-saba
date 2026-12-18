@@ -324,6 +324,13 @@ class GachaProtocolAndJuiceTest {
     }
 
     @Test
+    void dropPityProgressLabelShowsOffWhenThresholdDisabled() {
+        assertEquals("7/OFF", new GachaSnapshot.DropPity("CHEST", 7, 0).progressLabel());
+        assertEquals("6/10", new GachaSnapshot.DropPity("CHEST", 6, 10).progressLabel());
+        assertEquals("7/OFF", new GachaSnapshot.DropPity("CHEST", 7, -1).progressLabel());
+    }
+
+    @Test
     void snapshotFormattingAndTierHelpersWorkCleanly() {
         assertEquals("1,234", GachaSnapshot.formatCoins(123_400L, 2));
         assertEquals("1,234.50", GachaSnapshot.formatCoins(123_450L, 2));

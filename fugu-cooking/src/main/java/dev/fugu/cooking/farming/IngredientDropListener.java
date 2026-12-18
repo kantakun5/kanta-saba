@@ -120,9 +120,10 @@ public final class IngredientDropListener implements Listener {
         }
 
         if (eligibility.allowBlockIngredientDrop()) {
-            CropLogic.rollBlockIngredientDrop(matName, hasSilkTouch, fortuneLevel, rng)
-                    .ifPresent(roll -> world.dropItemNaturally(
-                            dropLoc, CookingItems.createIngredient(roll.ingredient(), roll.amount())));
+            for (CropLogic.DropRoll roll : CropLogic.rollBlockIngredientDrops(matName, hasSilkTouch, fortuneLevel, rng)) {
+                world.dropItemNaturally(
+                        dropLoc, CookingItems.createIngredient(roll.ingredient(), roll.amount()));
+            }
         }
     }
 
@@ -138,8 +139,8 @@ public final class IngredientDropListener implements Listener {
             return;
         }
         int lootingLevel = killer.getInventory().getItemInMainHand().getEnchantmentLevel(Enchantment.LOOTING);
-        CropLogic.rollEntityDrop(entity.getType().name(), lootingLevel, ThreadLocalRandom.current())
-                .ifPresent(roll -> event.getDrops().add(
-                        CookingItems.createIngredient(roll.ingredient(), roll.amount())));
+        for (CropLogic.DropRoll roll : CropLogic.rollEntityDrops(entity.getType().name(), lootingLevel, ThreadLocalRandom.current())) {
+            event.getDrops().add(CookingItems.createIngredient(roll.ingredient(), roll.amount()));
+        }
     }
 }

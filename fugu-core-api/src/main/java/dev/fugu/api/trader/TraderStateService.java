@@ -1,8 +1,14 @@
 package dev.fugu.api.trader;
 
+import dev.fugu.api.operation.PrincipalHandle;
+import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.PlayerId;
 import java.time.Instant;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Per-player, per-trader reputation and daily limits.
@@ -109,6 +115,61 @@ public interface TraderStateService {
     default void releasePurchase(
             PlayerId playerId, String traderId, String itemKey, String periodId, Instant nowUtc) {}
 
+    // ---------------------------------------------------------------------------------------------
+    // B-238 async shop-view / encounter-unlock API (design §3.6)
+    //
+    // All four methods are default-throwing so out-of-scope test doubles keep compiling; the Core
+    // implementation answers them from the single-writer queue without ever blocking the main
+    // thread. Callers re-check (playerUuid, connectionEpoch, openEpoch, latestRequestSeq,
+    // catalogGeneration, dailyPeriodKey) before applying a snapshot (design §5.3).
+    // ---------------------------------------------------------------------------------------------
+
+    /** Loads one consistent shop-view snapshot: unlocks, per-trader state, and daily counters. */
+    default CompletableFuture<ShopViewSnapshot> loadShopViewSnapshotAsync(
+            PlayerId playerId,
+            String periodKey,
+            Set<String> traderIds,
+            Map<String, Set<String>> itemKeysByTrader,
+            long requestSeq,
+            long catalogGeneration) {
+        throw new UnsupportedOperationException("loadShopViewSnapshotAsync");
+    }
+
+    /** Asynchronous {@link #isUnlocked} backed by the Core reader. */
+    default CompletableFuture<Boolean> isUnlockedAsync(PlayerId playerId, String traderId) {
+        throw new UnsupportedOperationException("isUnlockedAsync");
+    }
+
+    /**
+     * Face-to-face unlock in one Core TX (design §3.6/§5.2): re-verifies the connection epoch and
+     * the NPC authority mirror at TX begin, separates NEWLY from ALREADY unlocked by changed-row
+     * count, and appends the V15 encounter result in the same transaction.
+     */
+    default CompletableFuture<UnlockTraderResult> unlockTraderAsync(UnlockTraderRequest req) {
+        throw new UnsupportedOperationException("unlockTraderAsync");
+    }
+
+    /**
+     * Principal-verified variant of {@link #unlockTraderAsync(UnlockTraderRequest)}: only the
+     * registered {@code FuguVillagerBridge} principal may commit a face-to-face unlock. The
+     * default delegates to the legacy no-handle entry point so existing test doubles keep
+     * compiling; the Core implementation overrides it with a fail-closed owner check.
+     */
+    default CompletableFuture<UnlockTraderResult> unlockTraderAsync(
+            PrincipalHandle principal, UnlockTraderRequest req) {
+        Objects.requireNonNull(principal, "principal");
+        return unlockTraderAsync(req);
+    }
+
+    /**
+     * Read-only encounter recovery: returns the durable V15 encounter result for {@code encounterId}
+     * only when the stored fingerprint matches. Unlock state alone never reconstructs an outcome.
+     */
+    default CompletableFuture<Optional<EncounterCoreResult>> findEncounterResultAsync(
+            String encounterId, String expectedRequestFingerprintSha256) {
+        throw new UnsupportedOperationException("findEncounterResultAsync");
+    }
+
     record State(
             int reputation,
             String deliveryPeriod,
@@ -120,6 +181,181 @@ public interface TraderStateService {
                     && periodId.equals(deliveryPeriod)
                     && orderKey != null
                     && orderKey.equals(deliveryKey);
+        }
+    }
+
+    /**
+     * Consistent read snapshot for one shop open (design §3.6). Counter maps are keyed by {@code
+     * traderId + "|" + itemKey}; accessors below hide that encoding from callers.
+     */
+    record ShopViewSnapshot(
+            PlayerId playerId,
+            String periodKey,
+            long requestSeq,
+            long catalogGeneration,
+            Set<String> unlockedTraderIds,
+            Map<String, State> stateByTraderId,
+            Map<String, Integer> purchasedByTraderItemKey,
+            Map<String, Integer> globalUsedByTraderItemKey) {
+
+        public ShopViewSnapshot {
+            Objects.requireNonNull(playerId, "playerId");
+            Objects.requireNonNull(periodKey, "periodKey");
+            unlockedTraderIds = unlockedTraderIds == null ? Set.of() : Set.copyOf(unlockedTraderIds);
+            stateByTraderId = stateByTraderId == null ? Map.of() : Map.copyOf(stateByTraderId);
+            purchasedByTraderItemKey =
+                    purchasedByTraderItemKey == null ? Map.of() : Map.copyOf(purchasedByTraderItemKey);
+            globalUsedByTraderItemKey =
+                    globalUsedByTraderItemKey == null ? Map.of() : Map.copyOf(globalUsedByTraderItemKey);
+        }
+
+        public boolean isUnlocked(String traderId) {
+            return traderId != null && unlockedTraderIds.contains(traderId);
+        }
+
+        public State stateOrEmpty(String traderId) {
+            State state = traderId == null ? null : stateByTraderId.get(traderId);
+            return state != null ? state : new State(0, null, null, null);
+        }
+
+        public int purchasedCount(String traderId, String itemKey) {
+            return purchasedByTraderItemKey.getOrDefault(traderId + "|" + itemKey, 0);
+        }
+
+        public int globalUsedCount(String traderId, String itemKey) {
+            return globalUsedByTraderItemKey.getOrDefault(traderId + "|" + itemKey, 0);
+        }
+    }
+
+    /**
+     * Face-unlock request (design §3.6). The fingerprint binds distance (&lt;= 6.0m), survival, and
+     * same-world facts sampled on the main thread at encounter time; Core re-verifies the
+     * connection epoch and NPC registry generation at TX begin.
+     */
+    record UnlockTraderRequest(
+            String encounterId,
+            PlayerId playerId,
+            String traderId,
+            String npcEntityUuid,
+            long npcRegGen,
+            long connectionEpoch,
+            String requestFingerprintSha256) {
+
+        public UnlockTraderRequest {
+            encounterId = requireText(encounterId, "encounterId");
+            Objects.requireNonNull(playerId, "playerId");
+            traderId = requireText(traderId, "traderId");
+            npcEntityUuid = requireText(npcEntityUuid, "npcEntityUuid");
+            if (npcRegGen < 0L) {
+                throw new IllegalArgumentException("npcRegGen must be >= 0");
+            }
+            if (connectionEpoch < 0L) {
+                throw new IllegalArgumentException("connectionEpoch must be >= 0");
+            }
+            requestFingerprintSha256 =
+                    requireText(requestFingerprintSha256, "requestFingerprintSha256");
+        }
+
+        private static String requireText(String value, String field) {
+            if (value == null || value.isBlank()) {
+                throw new IllegalArgumentException(field + " must not be blank");
+            }
+            return value;
+        }
+    }
+
+    /** Durable first-encounter outcome (V15 {@code trader_npc_encounter_results.outcome}). */
+    enum EncounterOutcome {
+        NEWLY_UNLOCKED,
+        ALREADY_UNLOCKED,
+        REJECTED_STALE_PRECONDITION
+    }
+
+    /**
+     * Unlock verdict. A durable {@code REJECTED_STALE_PRECONDITION} is still an {@code OK} Core
+     * result (the rejection itself was committed); only fingerprint conflicts and lookup failures
+     * carry a non-OK error code with a null outcome.
+     */
+    record UnlockTraderResult(
+            FuguErrorCode errorCode, String encounterId, EncounterOutcome outcomeOrNull) {
+
+        public UnlockTraderResult {
+            Objects.requireNonNull(errorCode, "errorCode");
+            Objects.requireNonNull(encounterId, "encounterId");
+            if (errorCode.isOk() && outcomeOrNull == null) {
+                throw new IllegalArgumentException("successful unlock must carry an outcome");
+            }
+            if (!errorCode.isOk() && outcomeOrNull != null) {
+                throw new IllegalArgumentException("failed unlock must not carry an outcome");
+            }
+        }
+
+        public static UnlockTraderResult ok(String encounterId, EncounterOutcome outcome) {
+            Objects.requireNonNull(outcome, "outcome");
+            return new UnlockTraderResult(FuguErrorCode.OK, encounterId, outcome);
+        }
+
+        public static UnlockTraderResult conflict(String encounterId) {
+            return new UnlockTraderResult(FuguErrorCode.IDEMPOTENCY_CONFLICT, encounterId, null);
+        }
+
+        public boolean newlyUnlocked() {
+            return outcomeOrNull == EncounterOutcome.NEWLY_UNLOCKED;
+        }
+
+        public boolean alreadyUnlocked() {
+            return outcomeOrNull == EncounterOutcome.ALREADY_UNLOCKED;
+        }
+    }
+
+    /** Durable encounter row (V15), returned only by {@link #findEncounterResultAsync}. */
+    record EncounterCoreResult(
+            String encounterId,
+            String playerId,
+            String traderId,
+            String npcEntityUuid,
+            long npcRegGen,
+            long connectionEpoch,
+            String requestFingerprintSha256,
+            EncounterOutcome outcome,
+            String recordedAtUtc) {
+
+        public EncounterCoreResult {
+            encounterId = requireText(encounterId, "encounterId");
+            playerId = requireText(playerId, "playerId");
+            traderId = requireText(traderId, "traderId");
+            npcEntityUuid = requireText(npcEntityUuid, "npcEntityUuid");
+            requestFingerprintSha256 = requireText(requestFingerprintSha256, "requestFingerprintSha256");
+            Objects.requireNonNull(outcome, "outcome");
+            Objects.requireNonNull(recordedAtUtc, "recordedAtUtc");
+        }
+
+        private static String requireText(String value, String field) {
+            if (value == null || value.isBlank()) {
+                throw new IllegalArgumentException(field + " must not be blank");
+            }
+            return value;
+        }
+    }
+
+    /**
+     * Core mirror of one authoritative NPC registry row (design §3.1 item 5), synced by {@code
+     * FuguVillagerBridge} through {@code OperationAuthorizationService.syncNpcAuthority}.
+     * {@code active == false} marks a deregistration and is accepted with the last known UUID.
+     */
+    record CoreNpcAuthority(String traderId, String npcEntityUuid, long regGen, boolean active) {
+
+        public CoreNpcAuthority {
+            if (traderId == null || traderId.isBlank()) {
+                throw new IllegalArgumentException("traderId must not be blank");
+            }
+            Objects.requireNonNull(npcEntityUuid, "npcEntityUuid");
+            if (active && npcEntityUuid.isBlank()) {
+                throw new IllegalArgumentException("active authority must carry an npcEntityUuid");
+            }
+            if (regGen < 0L) {
+                throw new IllegalArgumentException("regGen must be >= 0");
+            }
         }
     }
 }

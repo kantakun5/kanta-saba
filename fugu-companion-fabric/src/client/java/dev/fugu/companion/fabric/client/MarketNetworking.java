@@ -4,6 +4,8 @@ import dev.fugu.companion.client.market.MarketAction;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.market.MarketProtocolCodec;
 import dev.fugu.companion.client.market.MarketSnapshot;
+import dev.fugu.companion.client.market.MarketSnapshot.BoardCatalogRow;
+import java.util.UUID;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.Minecraft;
@@ -134,6 +136,59 @@ public final class MarketNetworking {
 
     public static boolean sell(String instrumentId, long amountCoins, long generation) {
         return sendAction(MarketAction.sell(instrumentId, amountCoins, generation));
+    }
+
+    /**
+     * B-238 Gate 3 (patrol P1-1): board instrument selection for the fifth「ボード」tab. Sends
+     * {@code SELECT_BOARD_INSTRUMENT} with the normalized symbol ("" = auto-cycle); the server
+     * re-issues quotes for that instrument and pushes a fresh snapshot. The caller must keep the
+     * purchase buttons disabled until that snapshot arrives (see {@code MarketTerminalScreen}).
+     */
+    public static boolean selectBoardInstrument(String instrument) {
+        return sendAction(MarketAction.selectBoardInstrument(instrument));
+    }
+
+    /** Canonical board-selection comparison value ("" = auto-cycle, otherwise upper case id). */
+    static String normalizeBoardSelection(String raw) {
+        return MarketAction.normalizeOptionArg(raw).toUpperCase(java.util.Locale.ROOT);
+    }
+
+    /**
+     * B-238 strict v2 board purchase for the fifth「ボード」tab. Sends nothing (returns {@code
+     * false}) unless the latest snapshot passes the strict guard (root {@code
+     * equipmentContractVersion == 2} plus a usable row {@code quoteId}) and the row is unlocked
+     * with no reject reason. {@code selectedInstrumentId} is normalized ({@code "auto"} -&gt;
+     * {@code ""} auto-cycle) before sending. Gate 3 (P1-1): the row's {@code optionArg} must
+     * match the selected instrument, so a stale quote issued for the previous instrument can
+     * never be spent after a switch.
+     */
+    public static boolean buyBoard(BoardCatalogRow row, String selectedInstrumentId) {
+        if (row == null) {
+            return false;
+        }
+        MarketClientState state = MarketClientState.get();
+        if (!state.isBoardPurchasable(row)) {
+            LOG.debug("market board buy blocked: {}", state.boardRejectReason(row));
+            return false;
+        }
+        if (!normalizeBoardSelection(selectedInstrumentId)
+                .equals(normalizeBoardSelection(row.optionArg()))) {
+            LOG.debug(
+                    "market board buy blocked: optionArg mismatch row={} selected={}",
+                    row.optionArg(),
+                    selectedInstrumentId);
+            return false;
+        }
+        return sendAction(
+                MarketAction.buyBoard(
+                        row.size(),
+                        selectedInstrumentId,
+                        row.itemKey(),
+                        row.quoteId(),
+                        UUID.randomUUID().toString(),
+                        row.expectedPriceMinor(),
+                        row.catalogGeneration(),
+                        row.viewEpoch()));
     }
 
     public static boolean limitBuy(String instrumentId, long amountCoins, String targetPrice) {

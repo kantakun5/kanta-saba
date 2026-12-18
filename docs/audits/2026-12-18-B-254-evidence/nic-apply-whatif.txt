@@ -1,0 +1,21 @@
+B-254 NIC -Apply -WhatIf (non-admin, read-only plan) at 2026-12-18T19:14:44+09:00 JST-ish
+EXIT=0
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: gip 蛟､: Get-NetIPConfiguration" 縺ｫ蟇ｾ縺励※謫堺ｽ・"譁ｰ縺励＞繧ｨ繧､繝ｪ繧｢繧ｹ" 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: TNC 蛟､: Test-NetConnection" 縺ｫ蟇ｾ縺励※謫堺ｽ・"譁ｰ縺励＞繧ｨ繧､繝ｪ繧｢繧ｹ" 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: gcim 蛟､: Get-CimInstance" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: scim 蛟､: Set-CimInstance" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: ncim 蛟､: New-CimInstance" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: rcim 蛟､: Remove-cimInstance" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: icim 蛟､: Invoke-CimMethod" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: gcai 蛟､: Get-CimAssociatedInstance" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: rcie 蛟､: Register-CimIndicationEvent" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: ncms 蛟､: New-CimSession" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: rcms 蛟､: Remove-cimSession" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: gcms 蛟､: Get-CimSession" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: ncso 蛟､: New-CimSessionOption" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+WhatIf: 蟇ｾ雎｡ "蜷榊燕: gcls 蛟､: Get-CimClass" 縺ｫ蟇ｾ縺励※謫堺ｽ・"繧ｨ繧､繝ｪ繧｢繧ｹ縺ｮ險ｭ螳・ 繧貞ｮ溯｡後＠縺ｦ縺・∪縺吶・
+[WhatIf] -Apply 險育判縺ｮ縺ｿ陦ｨ遉ｺ縺励∪縺吶・IC 螟画峩繧ゅせ繝翫ャ繝励す繝ｧ繝・ヨ/邨先棡繝輔ぃ繧､繝ｫ譖ｸ霎ｼ繧り｡後＞縺ｾ縺帙ｓ縲・  *EEE: would apply RegistryValue=1 -> 0
+  EnableGreenEthernet: would apply RegistryValue=1 -> 0
+  GigaLite: would apply RegistryValue=1 -> 0
+  PowerSavingMode: would apply RegistryValue=1 -> 0
+[WhatIf] 險育判: needsChange=4 already=0 skipped=0 exists=4

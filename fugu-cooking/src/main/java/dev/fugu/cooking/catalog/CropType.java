@@ -6,14 +6,20 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
-/** Six 3D custom crops grown on farmland (stages 0..3). */
+/** Twelve 3D custom crops grown on farmland (stages 0..3); 6 existing + 6 B-253. */
 public enum CropType {
     RICE("rice", "稲", "稲の種", IngredientId.RICE),
     TOMATO("tomato", "トマト", "トマトの種", IngredientId.TOMATO),
     ONION("onion", "たまねぎ", "たまねぎの種", IngredientId.ONION),
     CHILI("chili", "唐辛子", "唐辛子の種", IngredientId.CHILI),
     TEA_LEAF("tea_leaf", "茶葉", "茶葉の種", IngredientId.TEA_LEAF),
-    HERB("herb", "香りハーブ", "香りハーブの種", IngredientId.HERB);
+    HERB("herb", "香りハーブ", "香りハーブの種", IngredientId.HERB),
+    NEGI("negi", "ねぎ", "ねぎの種", IngredientId.NEGI),
+    DAIKON("daikon", "だいこん", "だいこんの種", IngredientId.DAIKON),
+    CABBAGE("cabbage", "キャベツ", "キャベツの種", IngredientId.CABBAGE),
+    SWEET_POTATO("sweet_potato", "さつまいも", "さつまいもの種", IngredientId.SWEET_POTATO),
+    SOYBEAN("soybean", "大豆", "大豆の種", IngredientId.SOYBEAN),
+    GARLIC("garlic", "にんにく", "にんにくの種", IngredientId.GARLIC);
 
     public static final int MAX_STAGE = 3;
 

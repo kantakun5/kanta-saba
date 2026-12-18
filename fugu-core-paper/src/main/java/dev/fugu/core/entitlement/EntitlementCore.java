@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public final class EntitlementCore implements EntitlementService {
@@ -106,6 +107,65 @@ public final class EntitlementCore implements EntitlementService {
                 return EntitlementStatus.parseExact(EntitlementStatus.NAMESPACE, 1, rs.getString(1));
             }
         }
+    }
+
+    /** Full entitlement row as loaded inside the current writer TX (B-238 axis-1 / claim checks). */
+    public record LoadedEntitlement(
+            String entitlementId,
+            String operationId,
+            String playerId,
+            String entitlementType,
+            String payloadJson,
+            EntitlementStatus status) {}
+
+    public Optional<LoadedEntitlement> loadById(String entitlementId) throws SQLException {
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                SELECT entitlement_id, operation_id, player_id, entitlement_type, payload_json, status
+                                FROM entitlements WHERE entitlement_id = ?
+                                """)) {
+            ps.setString(1, entitlementId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return Optional.empty();
+                }
+                return Optional.of(new LoadedEntitlement(
+                        rs.getString(1),
+                        rs.getString(2),
+                        rs.getString(3),
+                        rs.getString(4),
+                        rs.getString(5),
+                        EntitlementStatus.parseExact(EntitlementStatus.NAMESPACE, 1, rs.getString(6))));
+            }
+        }
+    }
+
+    public List<LoadedEntitlement> listByOperationId(String operationId) throws SQLException {
+        List<LoadedEntitlement> out = new ArrayList<>();
+        try (PreparedStatement ps =
+                engine.connection()
+                        .prepareStatement(
+                                """
+                                SELECT entitlement_id, operation_id, player_id, entitlement_type, payload_json, status
+                                FROM entitlements WHERE operation_id = ?
+                                ORDER BY created_at_utc, entitlement_id
+                                """)) {
+            ps.setString(1, operationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(new LoadedEntitlement(
+                            rs.getString(1),
+                            rs.getString(2),
+                            rs.getString(3),
+                            rs.getString(4),
+                            rs.getString(5),
+                            EntitlementStatus.parseExact(EntitlementStatus.NAMESPACE, 1, rs.getString(6))));
+                }
+            }
+        }
+        return out;
     }
 
     public PlayerId readPlayer(EntitlementId entitlementId) throws SQLException {

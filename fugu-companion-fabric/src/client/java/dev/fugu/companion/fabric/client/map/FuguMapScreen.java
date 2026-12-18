@@ -12,10 +12,14 @@ import dev.fugu.companion.fabric.client.hub.HubMenuScreen;
 import dev.fugu.map.core.protocol.MapDyeColor;
 import dev.fugu.map.core.protocol.MapStateCodec;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BooleanSupplier;
+import java.util.function.ToIntFunction;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -39,10 +43,13 @@ import org.slf4j.LoggerFactory;
 public final class FuguMapScreen extends Screen {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
     private static final int MAX_VISIBLE_ROWS = 12;
-    private static final int ROW_H = 26;
+    // Two-line rows (name/state + full-width coordinates) so coordinates never ellipsis-clip.
+    private static final int ROW_H = 30;
     private static final int ROW_GAP = 2;
-    private static final int BTN_W = 40;
-    private static final int BTN_H = 18;
+    private static final int BTN_W = 36;
+    private static final int BTN_H = 14;
+    // Armed-state label for every destructive button (fits the 36px row buttons without clipping).
+    static final String DANGER_CONFIRM_LABEL = "確認";
     private static final double MIN_BPP = 0.2;
     private static final double MAX_BPP = 24.0;
     private static final String DEFAULT_DYE_ID = MapDyeColor.FOREST_GREEN.id();
@@ -97,7 +104,7 @@ public final class FuguMapScreen extends Screen {
     private boolean centerInitialized;
     private double centerWorldX;
     private double centerWorldZ;
-    private double blocksPerPixel = 2.0;
+    private double blocksPerPixel = 1.0;
     private boolean draggingMap;
     private double lastMouseX;
     private double lastMouseY;
@@ -122,6 +129,45 @@ public final class FuguMapScreen extends Screen {
     private List<MapStateCodec.EventEntry> cachedEvents = List.of();
     private MapStateCodec.PartyEntry cachedParty;
 
+    /** Two-step confirmation state for destructive actions (arm on first click, execute on second). */
+    static final class DangerConfirm {
+        static final long TIMEOUT_MS = 3000L;
+
+        private String armedKey = "";
+        private long armedAtMs;
+
+        boolean tryConfirm(String key, long nowMs) {
+            if (isArmed(key, nowMs)) {
+                clear();
+                return true;
+            }
+            armedKey = key == null ? "" : key;
+            armedAtMs = nowMs;
+            return false;
+        }
+
+        boolean isArmed(String key, long nowMs) {
+            return key != null
+                    && !key.isEmpty()
+                    && armedKey.equals(key)
+                    && nowMs >= armedAtMs
+                    && nowMs - armedAtMs <= TIMEOUT_MS;
+        }
+
+        void clear() {
+            armedKey = "";
+            armedAtMs = 0L;
+        }
+
+        void expire(long nowMs) {
+            if (!armedKey.isEmpty() && nowMs - armedAtMs > TIMEOUT_MS) {
+                clear();
+            }
+        }
+    }
+
+    private final DangerConfirm dangerConfirm = new DangerConfirm();
+
     public FuguMapScreen() {
         this(null);
     }
@@ -132,6 +178,7 @@ public final class FuguMapScreen extends Screen {
     }
 
     public void selectSideTab(SideTab tab) {
+        clearDangerArm();
         if (tab != null) {
             this.activeTab = tab;
         }
@@ -145,12 +192,12 @@ public final class FuguMapScreen extends Screen {
     // ------------------------------------------------------------------ layout
 
     private Layout layout() {
-        int panelW = Math.max(40, Math.min(Math.max(40, width - 8), (int) Math.round(width * 0.94)));
-        int panelH = Math.max(40, Math.min(Math.max(40, height - 8), (int) Math.round(height * 0.94)));
+        int panelW = Math.max(40, Math.min(Math.max(40, width - 8), (int) Math.round(width * 0.92)));
+        int panelH = Math.max(40, Math.min(Math.max(40, height - 8), (int) Math.round(height * 0.92)));
         int panelX = Math.max(0, (width - panelW) / 2);
         int panelY = Math.max(0, (height - panelH) / 2);
         int innerW = Math.max(40, panelW - 12);
-        int mapW = Math.max(40, innerW * 68 / 100);
+        int mapW = Math.max(40, innerW * 64 / 100);
         int sideW = Math.max(40, innerW - mapW - 4);
         int mapX = panelX + 4;
         int sideX = mapX + mapW + 4;
@@ -175,6 +222,65 @@ public final class FuguMapScreen extends Screen {
                 sideY + 18,
                 Math.max(40, sideW - 10),
                 sideY + sideH - 5);
+    }
+
+    /**
+     * Tab widths from measured label widths: each tab gets at least {@code labelWidth + 8}
+     * (so the creative-tab trim at {@code width - 4} never ellipsizes), and any surplus is
+     * distributed proportionally to label width (largest-remainder). {@code availablePx}
+     * includes the 1px gaps between tabs. When even the minima do not fit, falls back to an
+     * equal split of the width budget.
+     */
+    static int[] layoutTabWidths(int availablePx, int[] labelWidths) {
+        int n = labelWidths == null ? 0 : labelWidths.length;
+        if (n == 0) {
+            return new int[0];
+        }
+        int budget = Math.max(0, availablePx - Math.max(0, n - 1));
+        int[] mins = new int[n];
+        int sumMin = 0;
+        int sumLabel = 0;
+        for (int i = 0; i < n; i++) {
+            int labelW = Math.max(0, labelWidths[i]);
+            mins[i] = labelW + 8;
+            sumMin += mins[i];
+            sumLabel += labelW;
+        }
+        int[] widths = new int[n];
+        if (sumMin > budget) {
+            int base = budget / n;
+            int rem = budget % n;
+            for (int i = 0; i < n; i++) {
+                widths[i] = base + (i < rem ? 1 : 0);
+            }
+            return widths;
+        }
+        int extra = budget - sumMin;
+        int totalWeight = sumLabel > 0 ? sumLabel : sumMin;
+        int distributed = 0;
+        int[] remainders = new int[n];
+        for (int i = 0; i < n; i++) {
+            int weight = sumLabel > 0 ? Math.max(0, labelWidths[i]) : mins[i];
+            long numerator = (long) extra * weight;
+            widths[i] = mins[i] + (int) (numerator / totalWeight);
+            remainders[i] = (int) (numerator % totalWeight);
+            distributed += widths[i] - mins[i];
+        }
+        int leftover = extra - distributed;
+        Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) {
+            order[i] = i;
+        }
+        java.util.Arrays.sort(
+                order,
+                (a, b) -> {
+                    int byRemainder = Integer.compare(remainders[b], remainders[a]);
+                    return byRemainder != 0 ? byRemainder : Integer.compare(a, b);
+                });
+        for (int k = 0; k < leftover && k < n; k++) {
+            widths[order[k]]++;
+        }
+        return widths;
     }
 
     private static int pinsListY(Layout l) {
@@ -253,7 +359,7 @@ public final class FuguMapScreen extends Screen {
                 addRenderableWidget(
                         new McLightDisabledButton(
                                 right - 18, headerY, 18, 18, Component.literal("×"), b -> onClose()));
-        right = closeBtn.getX() - 2;
+        right = closeBtn.getX() - 4;
         Button hudBtn =
                 addRenderableWidget(
                         new McLightDisabledButton(
@@ -279,6 +385,7 @@ public final class FuguMapScreen extends Screen {
                                 18,
                                 Component.literal(caveMode ? "洞窟" : "地上"),
                                 b -> {
+                                    clearDangerArm();
                                     caveMode = !caveMode;
                                     caveBtn.setMessage(Component.literal(caveMode ? "洞窟" : "地上"));
                                 }));
@@ -292,10 +399,11 @@ public final class FuguMapScreen extends Screen {
                                 18,
                                 Component.literal("中心へ"),
                                 b -> {
+                                    clearDangerArm();
                                     followPlayer = true;
                                     centerOnPlayerIfNeeded(true);
                                 }));
-        right = centerBtn.getX() - 2;
+        right = centerBtn.getX() - 6;
         Button zoomInBtn =
                 addRenderableWidget(
                         new McLightDisabledButton(
@@ -305,16 +413,23 @@ public final class FuguMapScreen extends Screen {
                 new McLightDisabledButton(
                         right - 18, headerY, 18, 18, Component.literal("-"), b -> zoomBy(1.25)));
 
-        // Side tabs (creative-top style fused into the side stone panel).
+        // Side tabs (creative-top style fused into the side stone panel). Widths are measured
+        // from the labels so パーティ/イベント never ellipsize at narrow logical widths.
         SideTab[] tabs = SideTab.values();
-        int tabW = Math.max(20, (l.sideW() - 2 - 3) / tabs.length);
+        int[] tabLabelWidths = new int[tabs.length];
         for (int i = 0; i < tabs.length; i++) {
-            int idx = i;
+            tabLabelWidths[i] =
+                    font != null ? font.width(tabs[i].label()) : tabs[i].label().length() * 8;
+        }
+        int[] tabWidths = layoutTabWidths(Math.max(0, l.sideW() - 2), tabLabelWidths);
+        int tabX = l.sideX() + 1;
+        for (int i = 0; i < tabs.length; i++) {
             SideTab tab = tabs[i];
+            int tabW = tabWidths[i];
             tabButtons.add(
                     addRenderableWidget(
                             new McCreativeTabButton(
-                                    l.sideX() + 1 + idx * (tabW + 1),
+                                    tabX,
                                     l.sideY() + 1,
                                     tabW,
                                     15,
@@ -324,6 +439,7 @@ public final class FuguMapScreen extends Screen {
                                         selectSideTab(tab);
                                     },
                                     () -> activeTab == tab)));
+            tabX += tabW + 1;
         }
 
         int cx = l.contentX();
@@ -343,14 +459,18 @@ public final class FuguMapScreen extends Screen {
         int pay = partyActionsY(l);
         partyLeaveBtn =
                 addRenderableWidget(
-                        new McLightDisabledButton(
+                        new DangerButton(
                                 cx, pay, partyBtnW, 18, Component.literal("離脱"),
-                                b -> sendPartyLeaveGuarded()));
+                                b -> sendPartyLeaveGuarded(),
+                                () -> isDangerArmed("party-leave"),
+                                () -> true));
         partyDisbandBtn =
                 addRenderableWidget(
-                        new McLightDisabledButton(
+                        new DangerButton(
                                 cx + partyBtnW + 2, pay, partyBtnW, 18, Component.literal("解散"),
-                                b -> sendPartyDisbandGuarded()));
+                                b -> sendPartyDisbandGuarded(),
+                                () -> isDangerArmed("party-disband"),
+                                () -> true));
         partyAcceptBtn =
                 addRenderableWidget(
                         new McLightDisabledButton(
@@ -361,19 +481,20 @@ public final class FuguMapScreen extends Screen {
                                 Component.literal("招待承諾"),
                                 b -> sendPartyAcceptGuarded()));
 
-        int visW = Math.max(20, (cw - 6) / VISIBILITY_LABELS.length);
+        int visW = Math.max(20, (cw - 3) / VISIBILITY_LABELS.length);
         int visY = visibilityButtonsY(l);
         for (int i = 0; i < VISIBILITY_LABELS.length; i++) {
             int mode = i;
             visibilityBtns[i] =
                     addRenderableWidget(
-                            new McLightDisabledButton(
-                                    cx + i * (visW + 2),
+                            new VisibilityButton(
+                                    cx + i * (visW + 1),
                                     visY,
                                     visW,
                                     18,
                                     Component.literal(VISIBILITY_LABELS[i]),
-                                    b -> setVisibilityMode(mode)));
+                                    b -> setVisibilityMode(mode),
+                                    () -> visibilityMode == mode));
         }
 
         // Event filter chips: row1 全体/ボス/レイド, row2 経済/イベント (labels never clip).
@@ -395,20 +516,22 @@ public final class FuguMapScreen extends Screen {
                     addRenderableWidget(
                             new McLightDisabledButton(
                                     cx + cw - BTN_W * 2 - 4,
-                                    pinsListY(l) + slot * (ROW_H + ROW_GAP) + 4,
+                                    pinsListY(l) + slot * (ROW_H + ROW_GAP) + 2,
                                     BTN_W,
                                     BTN_H,
                                     Component.literal("案内"),
                                     b -> onRowPrimary(slot)));
             Button secondary =
                     addRenderableWidget(
-                            new McLightDisabledButton(
+                            new DangerButton(
                                     cx + cw - BTN_W - 2,
-                                    pinsListY(l) + slot * (ROW_H + ROW_GAP) + 4,
+                                    pinsListY(l) + slot * (ROW_H + ROW_GAP) + 2,
                                     BTN_W,
                                     BTN_H,
                                     Component.literal("削除"),
-                                    b -> onRowSecondary(slot)));
+                                    b -> onRowSecondary(slot),
+                                    () -> isDangerArmed(dangerKeyForSecondarySlot(slot)),
+                                    () -> activeTab == SideTab.PINS || activeTab == SideTab.PARTY));
             primary.visible = false;
             secondary.visible = false;
             rowPrimaryButtons.add(primary);
@@ -423,6 +546,7 @@ public final class FuguMapScreen extends Screen {
                 new McLightDisabledButton(
                         x, y, w, 18, Component.literal(EVENT_FILTER_LABELS[filter]),
                         b -> {
+                            clearDangerArm();
                             eventFilter = filter;
                             syncSideWidgets();
                         }));
@@ -431,6 +555,7 @@ public final class FuguMapScreen extends Screen {
     // ------------------------------------------------------------------ sync
 
     public void syncSideWidgets() {
+        dangerConfirm.expire(System.currentTimeMillis());
         MapClientState state = MapClientState.get();
         cachedPins = state.pins();
         cachedDeaths = state.deaths();
@@ -458,10 +583,14 @@ public final class FuguMapScreen extends Screen {
         if (partyLeaveBtn != null) {
             partyLeaveBtn.visible = activeTab == SideTab.PARTY;
             partyLeaveBtn.active = partyLeaveBtn.visible && inParty && self != null;
+            partyLeaveBtn.setMessage(
+                    Component.literal(isDangerArmed("party-leave") ? DANGER_CONFIRM_LABEL : "離脱"));
         }
         if (partyDisbandBtn != null) {
             partyDisbandBtn.visible = activeTab == SideTab.PARTY;
             partyDisbandBtn.active = partyDisbandBtn.visible && leader;
+            partyDisbandBtn.setMessage(
+                    Component.literal(isDangerArmed("party-disband") ? DANGER_CONFIRM_LABEL : "解散"));
         }
         if (partyAcceptBtn != null) {
             partyAcceptBtn.visible = activeTab == SideTab.PARTY;
@@ -494,7 +623,11 @@ public final class FuguMapScreen extends Screen {
         for (int slot = 0; slot < MAX_VISIBLE_ROWS; slot++) {
             boolean show = slot < visible && slot < rowPrimaryButtons.size();
             int rowY = listY + slot * (rowH + ROW_GAP);
-            int btnY = rowY + Math.max(0, (rowH - BTN_H) / 2);
+            int btnY =
+                    rowY
+                            + (activeTab == SideTab.PARTY
+                                    ? Math.max(0, (rowH - BTN_H) / 2)
+                                    : 2);
             Button primary = slot < rowPrimaryButtons.size() ? rowPrimaryButtons.get(slot) : null;
             Button secondary = slot < rowSecondaryButtons.size() ? rowSecondaryButtons.get(slot) : null;
             if (primary != null) {
@@ -509,7 +642,7 @@ public final class FuguMapScreen extends Screen {
                 secondary.setY(btnY);
                 secondary.visible = show && secondaryVisibleForSlot(slot, leader, self);
                 secondary.active = secondary.visible;
-                secondary.setMessage(Component.literal(secondaryLabelForTab()));
+                secondary.setMessage(Component.literal(secondaryLabelForSlot(slot)));
             }
         }
         if (caveBtn != null) {
@@ -548,9 +681,44 @@ public final class FuguMapScreen extends Screen {
         };
     }
 
+    private boolean tryDangerConfirm(String key) {
+        return dangerConfirm.tryConfirm(key, System.currentTimeMillis());
+    }
+
+    private boolean isDangerArmed(String key) {
+        return key != null && dangerConfirm.isArmed(key, System.currentTimeMillis());
+    }
+
+    private void clearDangerArm() {
+        dangerConfirm.clear();
+    }
+
+    private String dangerKeyForSecondarySlot(int slot) {
+        return switch (activeTab) {
+            case PINS ->
+                    slot >= 0 && slot < cachedPins.size()
+                            ? "pin:" + cachedPins.get(slot).pinId()
+                            : null;
+            case PARTY ->
+                    slot >= 0 && slot < cachedMembers.size()
+                            ? "party-kick:" + cachedMembers.get(slot)
+                            : null;
+            default -> null;
+        };
+    }
+
+    private String secondaryLabelForSlot(int slot) {
+        String key = dangerKeyForSecondarySlot(slot);
+        if (key != null && isDangerArmed(key)) {
+            return DANGER_CONFIRM_LABEL;
+        }
+        return secondaryLabelForTab();
+    }
+
     // ------------------------------------------------------------------ actions
 
     private void onRowPrimary(int slot) {
+        clearDangerArm();
         switch (activeTab) {
             case PINS -> {
                 if (slot < cachedPins.size()) {
@@ -581,10 +749,15 @@ public final class FuguMapScreen extends Screen {
         switch (activeTab) {
             case PINS -> {
                 if (slot < cachedPins.size()) {
-                    deletePin(cachedPins.get(slot));
+                    MapStateCodec.PinEntry pin = cachedPins.get(slot);
+                    if (!tryDangerConfirm("pin:" + pin.pinId())) {
+                        return;
+                    }
+                    deletePin(pin);
                 }
             }
             case DEATHS -> {
+                clearDangerArm();
                 if (slot < cachedDeaths.size()) {
                     confirmDeath(cachedDeaths.get(slot));
                 }
@@ -594,11 +767,15 @@ public final class FuguMapScreen extends Screen {
                     UUID target = cachedMembers.get(slot);
                     UUID self = actorUuid();
                     if (self != null && target != null) {
+                        if (!tryDangerConfirm("party-kick:" + target)) {
+                            return;
+                        }
                         runNetwork(() -> MapNetworking.sendPartyKick(self, target));
                     }
                 }
             }
             case EVENTS -> {
+                clearDangerArm();
                 if (slot < cachedEvents.size()) {
                     MapStateCodec.EventEntry event = cachedEvents.get(slot);
                     startNavigation(event.worldName(), event.x(), event.y(), event.z(), event.title(), Optional.empty());
@@ -608,6 +785,7 @@ public final class FuguMapScreen extends Screen {
     }
 
     private void navigateToFirstActiveDeath() {
+        clearDangerArm();
         MapClientState.get()
                 .firstActiveItemDeath()
                 .ifPresent(death -> startNavigation(
@@ -615,6 +793,7 @@ public final class FuguMapScreen extends Screen {
     }
 
     private void createPersonalPinAtPlayer() {
+        clearDangerArm();
         Minecraft mc = client();
         UUID self = actorUuid();
         if (mc == null || mc.player == null || self == null) {
@@ -643,6 +822,7 @@ public final class FuguMapScreen extends Screen {
     }
 
     private void confirmDeath(MapStateCodec.DeathEntry death) {
+        clearDangerArm();
         UUID self = actorUuid();
         if (self == null || death == null) {
             return;
@@ -653,6 +833,7 @@ public final class FuguMapScreen extends Screen {
 
     private void startNavigation(
             String world, double x, double y, double z, String label, Optional<UUID> targetUuid) {
+        clearDangerArm();
         UUID self = actorUuid();
         if (self == null) {
             return;
@@ -664,6 +845,7 @@ public final class FuguMapScreen extends Screen {
     }
 
     private void setVisibilityMode(int mode) {
+        clearDangerArm();
         UUID self = actorUuid();
         if (self == null || mode < 0 || mode >= VISIBILITY_LABELS.length) {
             return;
@@ -675,19 +857,20 @@ public final class FuguMapScreen extends Screen {
 
     private void sendPartyLeaveGuarded() {
         UUID self = actorUuid();
-        if (self != null) {
+        if (self != null && tryDangerConfirm("party-leave")) {
             runNetwork(() -> MapNetworking.sendPartyLeave(self));
         }
     }
 
     private void sendPartyDisbandGuarded() {
         UUID self = actorUuid();
-        if (self != null) {
+        if (self != null && tryDangerConfirm("party-disband")) {
             runNetwork(() -> MapNetworking.sendPartyDisband(self));
         }
     }
 
     private void sendPartyAcceptGuarded() {
+        clearDangerArm();
         UUID self = actorUuid();
         if (self != null) {
             runNetwork(() -> MapNetworking.sendPartyAccept(self, Optional.empty()));
@@ -703,12 +886,13 @@ public final class FuguMapScreen extends Screen {
     }
 
     private void zoomBy(double factor) {
+        clearDangerArm();
         blocksPerPixel = clampBpp(blocksPerPixel * factor);
     }
 
     private static double clampBpp(double v) {
         if (!Double.isFinite(v)) {
-            return 2.0;
+            return 1.0;
         }
         return Math.max(MIN_BPP, Math.min(MAX_BPP, v));
     }
@@ -718,6 +902,7 @@ public final class FuguMapScreen extends Screen {
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         McGuiChrome.drawScreenBackdrop(g, width, height);
+        g.fill(0, 0, width, height, 0x38101010);
     }
 
     @Override
@@ -733,7 +918,7 @@ public final class FuguMapScreen extends Screen {
             McGuiChrome.drawWoodHeaderBar(
                     g, headerX, l.panelY() + 3, headerW, 20, MapDyeColor.FOREST_GREEN.argb());
             int titleX = headerX + 84;
-            int titleMaxW = Math.max(16, headerX + headerW - 240 - titleX);
+            int titleMaxW = Math.max(16, headerX + headerW - 248 - titleX);
             String title = trimText("Fugu マップ", titleMaxW);
             g.text(font, title, titleX, l.panelY() + 9, McUiPalette.WOOD_HEADER_TEXT, true);
 
@@ -788,11 +973,13 @@ public final class FuguMapScreen extends Screen {
             if (!terrainDrawn) {
                 g.fill(l.mapX(), l.mapY(), l.mapX() + l.mapW(), l.mapY() + l.mapH(), McUiPalette.STAGE_BG_TOP);
             }
+            drawCanvasVignette(g, l);
+            Map<String, int[]> shiftedMarkers = shiftedMarkerPositions(l);
             drawNavigationLine(g, l);
-            drawEventMarkers(g, l, mouseX, mouseY);
-            drawDeathMarkers(g, l, mouseX, mouseY);
-            drawPinMarkers(g, l, mouseX, mouseY);
-            drawActorMarkers(g, l, mouseX, mouseY);
+            drawEventMarkers(g, l, mouseX, mouseY, shiftedMarkers);
+            drawDeathMarkers(g, l, mouseX, mouseY, shiftedMarkers);
+            drawPinMarkers(g, l, mouseX, mouseY, shiftedMarkers);
+            drawActorMarkers(g, l, mouseX, mouseY, shiftedMarkers);
         } finally {
             g.disableScissor();
         }
@@ -872,9 +1059,16 @@ public final class FuguMapScreen extends Screen {
         }
     }
 
-    private void drawEventMarkers(GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY) {
+    private void drawEventMarkers(
+            GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY, Map<String, int[]> shiftedMarkers) {
+        int hovered = hoveredRowIndexFor(SideTab.EVENTS, l, mouseX, mouseY);
+        int filteredIndex = -1;
         for (MapStateCodec.EventEntry event : MapClientState.get().events()) {
-            if (!matchesEventFilter(event, eventFilter) || !sameWorld(event.worldName())) {
+            if (!matchesEventFilter(event, eventFilter)) {
+                continue;
+            }
+            filteredIndex++;
+            if (!sameWorld(event.worldName())) {
                 continue;
             }
             int sx = worldToScreenX(l, event.x());
@@ -892,12 +1086,20 @@ public final class FuguMapScreen extends Screen {
             if (!insideMap(l, sx, sy)) {
                 continue;
             }
-            drawDiamondMarker(g, sx, sy, 5, categoryColor(event.category()));
+            int[] pos = markerPos(shiftedMarkers, "event:" + event.eventId(), sx, sy);
+            drawDiamondMarker(g, pos[0], pos[1], 5, categoryColor(event.category()));
+            if (filteredIndex == hovered) {
+                drawGoldHoverFrame(g, pos[0], pos[1], 5);
+            }
         }
     }
 
-    private void drawDeathMarkers(GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY) {
-        for (MapStateCodec.DeathEntry death : MapClientState.get().deaths()) {
+    private void drawDeathMarkers(
+            GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY, Map<String, int[]> shiftedMarkers) {
+        int hovered = hoveredRowIndexFor(SideTab.DEATHS, l, mouseX, mouseY);
+        List<MapStateCodec.DeathEntry> deaths = MapClientState.get().deaths();
+        for (int i = 0; i < deaths.size(); i++) {
+            MapStateCodec.DeathEntry death = deaths.get(i);
             if (!sameWorld(death.worldName())) {
                 continue;
             }
@@ -906,21 +1108,35 @@ public final class FuguMapScreen extends Screen {
             if (!insideMap(l, sx, sy)) {
                 continue;
             }
+            int[] pos = markerPos(shiftedMarkers, "death:" + death.deathId(), sx, sy);
+            sx = pos[0];
+            sy = pos[1];
             boolean empty = MapClientState.DEATH_STATE_EMPTY_DEATH.equals(death.state());
+            int size;
             if (empty) {
-                drawSquareMarker(g, sx, sy, 7, McUiPalette.TEXT_MUTED, McUiPalette.PANEL_OUTLINE);
+                size = 7;
+                drawSquareMarker(g, sx, sy, size, McUiPalette.TEXT_MUTED, McUiPalette.PANEL_OUTLINE);
             } else if (MapClientState.isActiveItemDeath(death)) {
-                drawSquareMarker(g, sx, sy, 11, McUiPalette.BAR_LOW, McUiPalette.PANEL_OUTLINE);
+                size = 11;
+                drawSquareMarker(g, sx, sy, size, McUiPalette.BAR_LOW, McUiPalette.PANEL_OUTLINE);
                 g.fill(sx - 1, sy - 1, sx + 2, sy + 2, McUiPalette.PANEL_BEVEL_LIGHT);
             } else {
-                drawSquareMarker(g, sx, sy, 9, MapDyeColor.SLATE_STONE.argb(), McUiPalette.PANEL_OUTLINE);
+                size = 9;
+                drawSquareMarker(g, sx, sy, size, MapDyeColor.SLATE_STONE.argb(), McUiPalette.PANEL_OUTLINE);
                 g.fill(sx - 1, sy - 1, sx + 2, sy + 2, McUiPalette.PANEL_BEVEL_LIGHT);
+            }
+            if (i == hovered) {
+                drawGoldHoverFrame(g, sx, sy, size / 2);
             }
         }
     }
 
-    private void drawPinMarkers(GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY) {
-        for (MapStateCodec.PinEntry pin : MapClientState.get().pins()) {
+    private void drawPinMarkers(
+            GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY, Map<String, int[]> shiftedMarkers) {
+        int hovered = hoveredRowIndexFor(SideTab.PINS, l, mouseX, mouseY);
+        List<MapStateCodec.PinEntry> pins = MapClientState.get().pins();
+        for (int i = 0; i < pins.size(); i++) {
+            MapStateCodec.PinEntry pin = pins.get(i);
             if (!sameWorld(pin.worldName())) {
                 continue;
             }
@@ -929,19 +1145,35 @@ public final class FuguMapScreen extends Screen {
             if (!insideMap(l, sx, sy)) {
                 continue;
             }
+            int[] pos = markerPos(shiftedMarkers, "pin:" + pin.pinId(), sx, sy);
+            sx = pos[0];
+            sy = pos[1];
             int color = MapDyeColor.fromIdOrDefault(pin.dyeColorId()).argb();
             drawSquareMarker(g, sx, sy, 10, color, McUiPalette.PANEL_OUTLINE);
             g.fill(sx - 1, sy - 1, sx + 2, sy + 2, McUiPalette.PANEL_BEVEL_LIGHT);
+            if (i == hovered) {
+                drawGoldHoverFrame(g, sx, sy, 5);
+            }
         }
     }
 
-    private void drawActorMarkers(GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY) {
+    private void drawActorMarkers(
+            GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY, Map<String, int[]> shiftedMarkers) {
+        int hoveredPartyIndex = hoveredRowIndexFor(SideTab.PARTY, l, mouseX, mouseY);
+        UUID hoveredMember =
+                hoveredPartyIndex >= 0 && hoveredPartyIndex < cachedMembers.size()
+                        ? cachedMembers.get(hoveredPartyIndex)
+                        : null;
         for (MapStateCodec.ActorEntry actor : MapClientState.get().actors()) {
             int sx = worldToScreenX(l, actor.x());
             int sy = worldToScreenY(l, actor.z());
             if (!insideMap(l, sx, sy)) {
                 continue;
             }
+            int[] pos = markerPos(shiftedMarkers, "actor:" + actor.uuid(), sx, sy);
+            sx = pos[0];
+            sy = pos[1];
+            boolean partyHovered = actor.uuid() != null && actor.uuid().equals(hoveredMember);
             boolean self = (actor.flags() & MapStateCodec.ACTOR_FLAG_SELF) != 0;
             boolean party = (actor.flags() & MapStateCodec.ACTOR_FLAG_IN_PARTY) != 0;
             boolean approximate = (actor.flags() & MapStateCodec.ACTOR_FLAG_APPROXIMATE) != 0;
@@ -951,9 +1183,15 @@ public final class FuguMapScreen extends Screen {
             if (approximate && !party && !self) {
                 g.outline(sx - 4, sy - 4, 9, 9, McUiPalette.TEXT_SECONDARY);
                 g.fill(sx - 1, sy - 1, sx + 2, sy + 2, McUiPalette.TEXT_SECONDARY);
+                if (partyHovered) {
+                    drawGoldHoverFrame(g, sx, sy, 4);
+                }
                 continue;
             }
             drawSquareMarker(g, sx, sy, 9, fill, McUiPalette.PANEL_OUTLINE);
+            if (partyHovered) {
+                drawGoldHoverFrame(g, sx, sy, 4);
+            }
             g.fill(sx - 1, sy - 1, sx + 2, sy + 2, self ? McUiPalette.PANEL_OUTLINE : McUiPalette.PANEL_BEVEL_LIGHT);
             if (self) {
                 double yawRad = Math.toRadians(actor.yaw());
@@ -968,19 +1206,177 @@ public final class FuguMapScreen extends Screen {
         }
     }
 
+    private void drawCanvasVignette(GuiGraphicsExtractor g, Layout l) {
+        int vignette = (0x28 << 24) | (McUiPalette.PANEL_OUTLINE & 0x00FFFFFF);
+        g.fill(l.mapX(), l.mapY(), l.mapX() + l.mapW(), l.mapY() + 2, vignette);
+        g.fill(l.mapX(), l.mapY() + l.mapH() - 2, l.mapX() + l.mapW(), l.mapY() + l.mapH(), vignette);
+        g.fill(l.mapX(), l.mapY(), l.mapX() + 2, l.mapY() + l.mapH(), vignette);
+        g.fill(l.mapX() + l.mapW() - 2, l.mapY(), l.mapX() + l.mapW(), l.mapY() + l.mapH(), vignette);
+    }
+
+    /**
+     * Simple near-position de-collision for map markers: markers within 6px of an already placed
+     * marker shift right in 4px steps (at most 6 steps). The bounded variant falls back to
+     * left/up/down steps near the canvas edges so clamping cannot re-collide markers.
+     */
+    static List<int[]> computeMarkerOffsets(List<int[]> basePositions) {
+        return computeMarkerOffsets(
+                basePositions, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE);
+    }
+
+    static List<int[]> computeMarkerOffsets(
+            List<int[]> basePositions, int minX, int maxX, int minY, int maxY) {
+        List<int[]> placed = new ArrayList<>(basePositions.size());
+        List<int[]> result = new ArrayList<>(basePositions.size());
+        for (int[] base : basePositions) {
+            int bx = Math.max(minX, Math.min(maxX, base[0]));
+            int by = Math.max(minY, Math.min(maxY, base[1]));
+            int[] chosen = null;
+            // Right, then left (edge fallback), then up/down, each in 4px steps.
+            for (int steps = 0; steps <= 6 && chosen == null; steps++) {
+                int x = bx + steps * 4;
+                if (x >= minX && x <= maxX && !collidesWithPlaced(x, by, placed)) {
+                    chosen = new int[] {x, by};
+                }
+            }
+            for (int steps = 1; steps <= 6 && chosen == null; steps++) {
+                int x = bx - steps * 4;
+                if (x >= minX && x <= maxX && !collidesWithPlaced(x, by, placed)) {
+                    chosen = new int[] {x, by};
+                }
+            }
+            for (int steps = 1; steps <= 6 && chosen == null; steps++) {
+                int y = by - steps * 4;
+                if (y >= minY && y <= maxY && !collidesWithPlaced(bx, y, placed)) {
+                    chosen = new int[] {bx, y};
+                }
+            }
+            for (int steps = 1; steps <= 6 && chosen == null; steps++) {
+                int y = by + steps * 4;
+                if (y >= minY && y <= maxY && !collidesWithPlaced(bx, y, placed)) {
+                    chosen = new int[] {bx, y};
+                }
+            }
+            if (chosen == null) {
+                chosen = new int[] {bx, by};
+            }
+            placed.add(chosen);
+            result.add(chosen);
+        }
+        return result;
+    }
+
+    private static boolean collidesWithPlaced(int x, int y, List<int[]> placed) {
+        for (int[] p : placed) {
+            int dx = x - p[0];
+            int dy = y - p[1];
+            if (dx * dx + dy * dy <= 36) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Map<String, int[]> shiftedMarkerPositions(Layout l) {
+        List<String> keys = new ArrayList<>();
+        List<int[]> base = new ArrayList<>();
+        for (MapStateCodec.EventEntry event : MapClientState.get().events()) {
+            if (!matchesEventFilter(event, eventFilter) || !sameWorld(event.worldName())) {
+                continue;
+            }
+            int sx = worldToScreenX(l, event.x());
+            int sy = worldToScreenY(l, event.z());
+            if (insideMap(l, sx, sy)) {
+                keys.add("event:" + event.eventId());
+                base.add(new int[] {sx, sy});
+            }
+        }
+        for (MapStateCodec.DeathEntry death : MapClientState.get().deaths()) {
+            if (!sameWorld(death.worldName())) {
+                continue;
+            }
+            int sx = worldToScreenX(l, death.x());
+            int sy = worldToScreenY(l, death.z());
+            if (insideMap(l, sx, sy)) {
+                keys.add("death:" + death.deathId());
+                base.add(new int[] {sx, sy});
+            }
+        }
+        for (MapStateCodec.PinEntry pin : MapClientState.get().pins()) {
+            if (!sameWorld(pin.worldName())) {
+                continue;
+            }
+            int sx = worldToScreenX(l, pin.x());
+            int sy = worldToScreenY(l, pin.z());
+            if (insideMap(l, sx, sy)) {
+                keys.add("pin:" + pin.pinId());
+                base.add(new int[] {sx, sy});
+            }
+        }
+        for (MapStateCodec.ActorEntry actor : MapClientState.get().actors()) {
+            int sx = worldToScreenX(l, actor.x());
+            int sy = worldToScreenY(l, actor.z());
+            if (insideMap(l, sx, sy)) {
+                keys.add("actor:" + actor.uuid());
+                base.add(new int[] {sx, sy});
+            }
+        }
+        List<int[]> shifted =
+                computeMarkerOffsets(
+                        base, l.mapX() + 4, l.mapX() + l.mapW() - 5, l.mapY() + 4, l.mapY() + l.mapH() - 5);
+        Map<String, int[]> out = new HashMap<>();
+        for (int i = 0; i < keys.size(); i++) {
+            out.put(keys.get(i), shifted.get(i));
+        }
+        return out;
+    }
+
+    private static int[] markerPos(Map<String, int[]> shifted, String key, int baseX, int baseY) {
+        int[] pos = shifted == null ? null : shifted.get(key);
+        return pos != null ? pos : new int[] {baseX, baseY};
+    }
+
+    private int hoveredRowIndexFor(SideTab tab, Layout l, int mouseX, int mouseY) {
+        if (activeTab != tab || mouseX < l.contentX() || mouseX >= l.contentX() + l.contentW()) {
+            return -1;
+        }
+        final int listY;
+        final int rowH;
+        final int total;
+        if (tab == SideTab.PARTY) {
+            listY = partyMembersY(l);
+            rowH = partyRowH();
+            total = cachedMembers.size();
+        } else {
+            listY = listYForTab(l);
+            rowH = ROW_H;
+            total = listSizeForTab();
+        }
+        if (mouseY < listY) {
+            return -1;
+        }
+        int rel = mouseY - listY;
+        int per = rowH + ROW_GAP;
+        int within = rel % per;
+        if (within >= rowH) {
+            return -1;
+        }
+        int idx = rel / per;
+        int limit = Math.min(total, visibleRowCount(l, total));
+        return idx < limit ? idx : -1;
+    }
+
+    private static void drawGoldHoverFrame(GuiGraphicsExtractor g, int cx, int cy, int half) {
+        int offset = half + 3;
+        g.outline(cx - offset, cy - offset, offset * 2, offset * 2, McUiPalette.CREATIVE_TAB_GOLD);
+    }
+
     private void renderSideContent(GuiGraphicsExtractor g, Layout l, int mouseX, int mouseY) {
         switch (activeTab) {
             case PINS -> renderPins(g, l, mouseX, mouseY);
             case DEATHS -> renderDeaths(g, l, mouseX, mouseY);
             case PARTY -> renderParty(g, l, mouseX, mouseY);
             case EVENTS -> renderEvents(g, l, mouseX, mouseY);
-        }
-        if (activeTab == SideTab.PARTY) {
-            // Selected visibility mode: warm gold underline (never covered by the button).
-            int visW = Math.max(20, (l.contentW() - 6) / VISIBILITY_LABELS.length);
-            int bx = l.contentX() + visibilityMode * (visW + 2);
-            int by = visibilityButtonsY(l) + BTN_H + 1;
-            g.fill(bx + 2, by, bx + visW - 2, by + 2, McUiPalette.CREATIVE_TAB_GOLD);
         }
     }
 
@@ -991,7 +1387,8 @@ public final class FuguMapScreen extends Screen {
             g.text(font, trimText("ピンがありません", l.contentW()), l.contentX(), listY + 2, McUiPalette.TEXT_MUTED, false);
             return;
         }
-        int textW = Math.max(20, l.contentW() - BTN_W * 2 - 24);
+        int textW = Math.max(20, l.contentW() - 18 - (BTN_W * 2 + 4) - 4);
+        int coordAvailW = Math.max(20, l.contentW() - 12);
         for (int i = 0; i < visible; i++) {
             MapStateCodec.PinEntry pin = cachedPins.get(i);
             int rowY = listY + i * (ROW_H + ROW_GAP);
@@ -1000,9 +1397,9 @@ public final class FuguMapScreen extends Screen {
             int dye = MapDyeColor.fromIdOrDefault(pin.dyeColorId()).argb();
             McGuiChrome.drawStoneCard(g, l.contentX(), rowY, l.contentW(), ROW_H, hovered, false, dye);
             clipRow(g, l.contentX(), rowY, l.contentW(), ROW_H, () -> {
-                drawSquareMarker(g, l.contentX() + 9, rowY + ROW_H / 2, 10, dye, McUiPalette.PANEL_OUTLINE);
-                g.text(font, trimText(pin.name(), textW), l.contentX() + 18, rowY + 3, McUiPalette.TEXT_PRIMARY, false);
-                g.text(font, trimText(formatCoords(pin.x(), pin.y(), pin.z()), textW), l.contentX() + 18, rowY + 14, McUiPalette.TEXT_SECONDARY, false);
+                drawSquareMarker(g, l.contentX() + 9, rowY + 7, 10, dye, McUiPalette.PANEL_OUTLINE);
+                g.text(font, trimText(pin.name(), textW), l.contentX() + 18, rowY + 2, McUiPalette.TEXT_PRIMARY, false);
+                g.text(font, formatCoordsForWidth(pin.x(), pin.y(), pin.z(), coordAvailW, s -> font.width(s)), l.contentX() + 6, rowY + 17, McUiPalette.TEXT_SECONDARY, false);
             });
         }
     }
@@ -1014,7 +1411,8 @@ public final class FuguMapScreen extends Screen {
             g.text(font, trimText("死亡記録がありません", l.contentW()), l.contentX(), listY + 2, McUiPalette.TEXT_MUTED, false);
             return;
         }
-        int textW = Math.max(20, l.contentW() - BTN_W * 2 - 24);
+        int textW = Math.max(20, l.contentW() - 18 - (BTN_W * 2 + 4) - 4);
+        int coordAvailW = Math.max(20, l.contentW() - 12);
         for (int i = 0; i < visible; i++) {
             MapStateCodec.DeathEntry death = cachedDeaths.get(i);
             int rowY = listY + i * (ROW_H + ROW_GAP);
@@ -1030,12 +1428,14 @@ public final class FuguMapScreen extends Screen {
                 int iconFill = empty
                         ? McUiPalette.TEXT_MUTED
                         : (MapClientState.isActiveItemDeath(death) ? McUiPalette.BAR_LOW : MapDyeColor.SLATE_STONE.argb());
-                drawSquareMarker(g, l.contentX() + 9, rowY + ROW_H / 2, iconSize, iconFill, McUiPalette.PANEL_OUTLINE);
-                String title = deathTitle(death);
+                drawSquareMarker(g, l.contentX() + 9, rowY + 7, iconSize, iconFill, McUiPalette.PANEL_OUTLINE);
+                String title =
+                        fitDeathTitle(
+                                deathTitle(death), textW, font == null ? null : s -> font.width(s));
                 int titleColor = empty ? McUiPalette.TEXT_MUTED : McUiPalette.TEXT_PRIMARY;
                 int subColor = empty ? McUiPalette.TEXT_MUTED : McUiPalette.TEXT_SECONDARY;
-                g.text(font, trimText(title, textW), l.contentX() + 18, rowY + 3, titleColor, false);
-                g.text(font, trimText(formatCoords(death.x(), death.y(), death.z()), textW), l.contentX() + 18, rowY + 14, subColor, false);
+                g.text(font, trimText(title, textW), l.contentX() + 18, rowY + 2, titleColor, false);
+                g.text(font, formatCoordsForWidth(death.x(), death.y(), death.z(), coordAvailW, s -> font.width(s)), l.contentX() + 6, rowY + 17, subColor, false);
             });
         }
     }
@@ -1062,7 +1462,8 @@ public final class FuguMapScreen extends Screen {
         }
 
         int membersY = partyMembersY(l);
-        int visible = Math.min(8, cachedMembers.size());
+        int visible =
+                Math.min(8, Math.min(cachedMembers.size(), visibleRowCount(l, cachedMembers.size())));
         if (cachedMembers.isEmpty()) {
             g.text(font, trimText("メンバーはいません", cw), cx, membersY + 2, McUiPalette.TEXT_MUTED, false);
         }
@@ -1073,14 +1474,16 @@ public final class FuguMapScreen extends Screen {
             boolean isLeader = cachedParty != null && cachedParty.leaderUuid().equals(member);
             int accent = isLeader ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.ACCENT_NONE;
             McGuiChrome.drawStoneCard(g, cx, rowY, cw, partyRowH(), hovered, false, accent);
-            String name = displayName(member);
+            int textW = Math.max(20, cw - (leader && !member.equals(self) ? BTN_W * 2 + 12 : 8));
+            String name =
+                    fitUnresolvedMemberName(
+                            displayName(member), member, textW, font == null ? null : s -> font.width(s));
             if (member.equals(self)) {
                 name = name + " (あなた)";
             }
             if (isLeader) {
                 name = "[L] " + name;
             }
-            int textW = Math.max(20, cw - (leader && !member.equals(self) ? BTN_W * 2 + 12 : 8));
             final String displayName = name;
             clipRow(g, cx, rowY, cw, partyRowH(), () -> {
                 int ty = rowY + Math.max(1, (partyRowH() - 8) / 2);
@@ -1100,6 +1503,7 @@ public final class FuguMapScreen extends Screen {
             return;
         }
         int textW = Math.max(20, l.contentW() - BTN_W - 24);
+        int coordAvailW = Math.max(20, l.contentW() - 12);
         for (int i = 0; i < visible; i++) {
             MapStateCodec.EventEntry event = cachedEvents.get(i);
             int rowY = listY + i * (ROW_H + ROW_GAP);
@@ -1108,10 +1512,10 @@ public final class FuguMapScreen extends Screen {
             McGuiChrome.drawStoneCard(
                     g, l.contentX(), rowY, l.contentW(), ROW_H, hovered, false, categoryColor(event.category()));
             clipRow(g, l.contentX(), rowY, l.contentW(), ROW_H, () -> {
-                drawDiamondMarker(g, l.contentX() + 9, rowY + ROW_H / 2, 5, categoryColor(event.category()));
-                String sub = categoryLabel(event.category()) + " " + formatCoords(event.x(), event.y(), event.z());
-                g.text(font, trimText(event.title(), textW), l.contentX() + 18, rowY + 3, McUiPalette.TEXT_PRIMARY, false);
-                g.text(font, trimText(sub, textW), l.contentX() + 18, rowY + 14, McUiPalette.TEXT_SECONDARY, false);
+                drawDiamondMarker(g, l.contentX() + 9, rowY + 7, 5, categoryColor(event.category()));
+                String sub = formatSubLineForWidth(categoryLabel(event.category()), event.x(), event.y(), event.z(), coordAvailW, s -> font.width(s));
+                g.text(font, trimText(event.title(), textW), l.contentX() + 18, rowY + 2, McUiPalette.TEXT_PRIMARY, false);
+                g.text(font, sub, l.contentX() + 6, rowY + 17, McUiPalette.TEXT_SECONDARY, false);
             });
         }
     }
@@ -1154,8 +1558,36 @@ public final class FuguMapScreen extends Screen {
         g.fill(cx - 1, cy - 1, cx + 2, cy + 2, McUiPalette.PANEL_BEVEL_LIGHT);
     }
 
-    private static String formatCoords(double x, double y, double z) {
+    static String formatCoords(double x, double y, double z) {
+        return ((int) Math.round(x)) + ", " + ((int) Math.round(y)) + ", " + ((int) Math.round(z));
+    }
+
+    static String compactCoords(double x, double y, double z) {
         return ((int) Math.round(x)) + "," + ((int) Math.round(y)) + "," + ((int) Math.round(z));
+    }
+
+    /**
+     * Full spaced coordinates when they fit {@code availPx} (measured via {@code widthMeasurer});
+     * otherwise the spaceless compact form. Never ellipsizes, even for extreme values.
+     */
+    static String formatCoordsForWidth(
+            double x, double y, double z, int availPx, ToIntFunction<String> widthMeasurer) {
+        String spaced = formatCoords(x, y, z);
+        if (widthMeasurer != null && widthMeasurer.applyAsInt(spaced) <= availPx) {
+            return spaced;
+        }
+        return compactCoords(x, y, z);
+    }
+
+    static String formatSubLineForWidth(
+            String prefix, double x, double y, double z, int availPx,
+            ToIntFunction<String> widthMeasurer) {
+        String safePrefix = prefix == null ? "" : prefix;
+        String spaced = safePrefix + " " + formatCoords(x, y, z);
+        if (widthMeasurer != null && widthMeasurer.applyAsInt(spaced) <= availPx) {
+            return spaced;
+        }
+        return safePrefix + " " + compactCoords(x, y, z);
     }
 
     private static String deathTitle(MapStateCodec.DeathEntry death) {
@@ -1170,6 +1602,25 @@ public final class FuguMapScreen extends Screen {
             case MapClientState.DEATH_STATE_LOST -> "ロスト";
             default -> death.state();
         };
+    }
+
+    /**
+     * Drops the space in {@code ドロップ 残5} / {@code 保管中 残8} state titles when they do not
+     * fit {@code availPx} (yielding {@code ドロップ5} / {@code 保管中8}); never ellipsizes.
+     */
+    static String fitDeathTitle(String title, int availPx, ToIntFunction<String> widthMeasurer) {
+        if (title == null
+                || widthMeasurer == null
+                || widthMeasurer.applyAsInt(title) <= availPx) {
+            return title;
+        }
+        if (title.startsWith("ドロップ 残")) {
+            return "ドロップ" + title.substring("ドロップ 残".length());
+        }
+        if (title.startsWith("保管中 残")) {
+            return "保管中" + title.substring("保管中 残".length());
+        }
+        return title;
     }
 
     private static String stacksSuffix(MapStateCodec.DeathEntry death) {
@@ -1266,6 +1717,7 @@ public final class FuguMapScreen extends Screen {
         if (!insideMap(l, (int) mx, (int) my)) {
             return false;
         }
+        clearDangerArm();
         if (event.button() == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
             placePartyPinAt(l, mx, my);
             return true;
@@ -1284,22 +1736,25 @@ public final class FuguMapScreen extends Screen {
 
     private boolean tryNavigateFromMapClick(Layout l, double mx, double my) {
         String world = currentServerWorldName(client());
+        Map<String, int[]> shiftedMarkers = shiftedMarkerPositions(l);
         for (MapStateCodec.EventEntry e : MapClientState.get().events()) {
             if (matchesEventFilter(e, eventFilter) && sameWorld(e.worldName())
-                    && near(l, mx, my, e.x(), e.z(), 9)) {
+                    && nearShifted(shiftedMarkers, "event:" + e.eventId(), l, mx, my, e.x(), e.z(), 9)) {
                 startNavigation(e.worldName(), e.x(), e.y(), e.z(), e.title(), Optional.empty());
                 return true;
             }
         }
         for (MapStateCodec.DeathEntry d : MapClientState.get().deaths()) {
             int radius = MapClientState.DEATH_STATE_EMPTY_DEATH.equals(d.state()) ? 7 : 9;
-            if (sameWorld(d.worldName()) && near(l, mx, my, d.x(), d.z(), radius)) {
+            if (sameWorld(d.worldName())
+                    && nearShifted(shiftedMarkers, "death:" + d.deathId(), l, mx, my, d.x(), d.z(), radius)) {
                 startNavigation(d.worldName(), d.x(), d.y(), d.z(), "死亡地点", Optional.empty());
                 return true;
             }
         }
         for (MapStateCodec.PinEntry p : MapClientState.get().pins()) {
-            if (sameWorld(p.worldName()) && near(l, mx, my, p.x(), p.z(), 9)) {
+            if (sameWorld(p.worldName())
+                    && nearShifted(shiftedMarkers, "pin:" + p.pinId(), l, mx, my, p.x(), p.z(), 9)) {
                 startNavigation(p.worldName(), p.x(), p.y(), p.z(), p.name(), Optional.empty());
                 return true;
             }
@@ -1308,7 +1763,7 @@ public final class FuguMapScreen extends Screen {
             if ((a.flags() & MapStateCodec.ACTOR_FLAG_SELF) != 0) {
                 continue;
             }
-            if (near(l, mx, my, a.x(), a.z(), 9)) {
+            if (nearShifted(shiftedMarkers, "actor:" + a.uuid(), l, mx, my, a.x(), a.z(), 9)) {
                 startNavigation(world, a.x(), a.y(), a.z(), displayName(a.uuid()), Optional.of(a.uuid()));
                 return true;
             }
@@ -1316,15 +1771,19 @@ public final class FuguMapScreen extends Screen {
         return false;
     }
 
-    private boolean near(Layout l, double mx, double my, double wx, double wz, int radiusPx) {
+    private boolean nearShifted(
+            Map<String, int[]> shiftedMarkers, String key, Layout l, double mx, double my,
+            double wx, double wz, int radiusPx) {
         int sx = worldToScreenX(l, wx);
         int sy = worldToScreenY(l, wz);
-        double dx = mx - sx;
-        double dy = my - sy;
+        int[] pos = markerPos(shiftedMarkers, key, sx, sy);
+        double dx = mx - pos[0];
+        double dy = my - pos[1];
         return dx * dx + dy * dy <= (double) radiusPx * radiusPx;
     }
 
     private void placePartyPinAt(Layout l, double mx, double my) {
+        clearDangerArm();
         UUID self = actorUuid();
         Minecraft mc = client();
         if (self == null || mc == null || mc.player == null) {
@@ -1341,6 +1800,7 @@ public final class FuguMapScreen extends Screen {
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
         if (draggingMap && event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+            clearDangerArm();
             double dx = event.x() - lastMouseX;
             double dy = event.y() - lastMouseY;
             centerWorldX -= dx * blocksPerPixel;
@@ -1367,6 +1827,7 @@ public final class FuguMapScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         Layout l = layout();
         if (insideMap(l, (int) mouseX, (int) mouseY) && scrollY != 0.0) {
+            clearDangerArm();
             double anchorX = screenToWorldX(l, mouseX);
             double anchorZ = screenToWorldZ(l, mouseY);
             double ox = mouseX - (l.mapX() + l.mapW() / 2.0);
@@ -1499,8 +1960,36 @@ public final class FuguMapScreen extends Screen {
         } catch (Throwable ignored) {
             // Fall through to the short UUID label below.
         }
+        return unresolvedMemberLabel(uuid);
+    }
+
+    static String unresolvedMemberLabel(UUID uuid) {
+        if (uuid == null) {
+            return "メンバー #????";
+        }
         String raw = uuid.toString();
-        return raw.length() > 8 ? raw.substring(0, 8) : raw;
+        String tail = raw.length() >= 4 ? raw.substring(raw.length() - 4) : raw;
+        return "メンバー #" + tail.toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Keeps the full {@code メンバー #XXXX} label when it fits {@code availPx}; otherwise falls
+     * back to {@code #XXXX}. Resolved names are returned unchanged and no ellipsis is ever added.
+     */
+    static String fitUnresolvedMemberName(
+            String displayName, UUID uuid, int availPx, ToIntFunction<String> widthMeasurer) {
+        if (displayName == null || !displayName.startsWith("メンバー #")) {
+            return displayName;
+        }
+        if (widthMeasurer == null || widthMeasurer.applyAsInt(displayName) <= availPx) {
+            return displayName;
+        }
+        String raw = uuid == null ? "" : uuid.toString();
+        String tail =
+                raw.length() >= 4
+                        ? raw.substring(raw.length() - 4).toUpperCase(Locale.ROOT)
+                        : raw.toUpperCase(Locale.ROOT);
+        return "#" + tail;
     }
 
     private void playClickSound(float pitch) {
@@ -1535,5 +2024,122 @@ public final class FuguMapScreen extends Screen {
             return ell;
         }
         return font.plainSubstrByWidth(text, limit, false) + ell;
+    }
+
+    private static void drawCenteredButtonText(
+            GuiGraphicsExtractor g, int x, int y, int w, int h, String label, int color) {
+        var font = Minecraft.getInstance() == null ? null : Minecraft.getInstance().font;
+        if (font == null) {
+            return;
+        }
+        String text = label == null ? "" : label;
+        int maxW = Math.max(8, w - 8);
+        if (font.width(text) > maxW) {
+            String ell = "…";
+            int limit = Math.max(0, maxW - font.width(ell));
+            text = font.plainSubstrByWidth(text, limit, false) + ell;
+        }
+        int tx = x + Math.max(2, (w - font.width(text)) / 2);
+        int ty = y + Math.max(1, (h - 8) / 2);
+        g.text(font, text, tx, ty, color, false);
+    }
+
+    private static void drawInactiveLightButton(
+            GuiGraphicsExtractor g, int x, int y, int w, int h, String label) {
+        g.fill(x, y, x + w, y + h, McUiPalette.DISABLED_BTN_BG);
+        g.outline(x, y, w, h, McUiPalette.DISABLED_BTN_OUTLINE);
+        if (w >= 4 && h >= 4) {
+            g.fill(x + 1, y + 1, x + w - 2, y + 2, McUiPalette.DISABLED_BTN_LIGHT);
+            g.fill(x + 1, y + 2, x + 2, y + h - 2, McUiPalette.DISABLED_BTN_LIGHT);
+            g.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, McUiPalette.DISABLED_BTN_DARK);
+            g.fill(x + w - 2, y + 2, x + w - 1, y + h - 2, McUiPalette.DISABLED_BTN_DARK);
+        }
+        drawCenteredButtonText(g, x, y, w, h, label, McUiPalette.DISABLED_BTN_TEXT);
+    }
+
+    /** Visibility-mode button: selected state is an in-frame highlight instead of an underline. */
+    private static final class VisibilityButton extends Button {
+        private final BooleanSupplier selectedSupplier;
+
+        VisibilityButton(
+                int x, int y, int width, int height, Component message, OnPress onPress,
+                BooleanSupplier selectedSupplier) {
+            super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
+            this.selectedSupplier = selectedSupplier;
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+            if (this.active && selectedSupplier.getAsBoolean()) {
+                int x = getX();
+                int y = getY();
+                int w = getWidth();
+                int h = getHeight();
+                if (w >= 6 && h >= 6) {
+                    g.fill(x + 1, y + 1, x + w - 1, y + h - 1, McUiPalette.SLOT_TILE_HOVER);
+                    g.outline(x, y, w, h, McUiPalette.PANEL_OUTLINE);
+                    g.outline(x + 1, y + 1, w - 2, h - 2, McUiPalette.CREATIVE_TAB_GOLD);
+                    drawCenteredButtonText(g, x, y, w, h, getMessage().getString(), McUiPalette.INK_AMBER);
+                    return;
+                }
+            }
+            drawDefaultLightContents(g);
+        }
+
+        private void drawDefaultLightContents(GuiGraphicsExtractor g) {
+            if (this.active) {
+                this.extractDefaultSprite(g);
+                this.extractDefaultLabel(
+                        g.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+                return;
+            }
+            drawInactiveLightButton(g, getX(), getY(), getWidth(), getHeight(), getMessage().getString());
+        }
+    }
+
+    /** Destructive-action button: subtle danger inner frame, stronger armed confirmation surface. */
+    private static final class DangerButton extends Button {
+        private final BooleanSupplier armedSupplier;
+        private final BooleanSupplier dangerEnabledSupplier;
+
+        DangerButton(
+                int x, int y, int width, int height, Component message, OnPress onPress,
+                BooleanSupplier armedSupplier, BooleanSupplier dangerEnabledSupplier) {
+            super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
+            this.armedSupplier = armedSupplier;
+            this.dangerEnabledSupplier = dangerEnabledSupplier;
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+            drawDefaultLightContents(g);
+            if (!this.active || !dangerEnabledSupplier.getAsBoolean()) {
+                return;
+            }
+            int x = getX();
+            int y = getY();
+            int w = getWidth();
+            int h = getHeight();
+            if (w < 6 || h < 6) {
+                return;
+            }
+            if (armedSupplier.getAsBoolean()) {
+                g.fill(x + 2, y + 2, x + w - 2, y + h - 2, McUiPalette.CARD_BG_HOVER);
+                g.outline(x + 1, y + 1, w - 2, h - 2, McUiPalette.BAR_LOW);
+                drawCenteredButtonText(g, x, y, w, h, getMessage().getString(), McUiPalette.TEXT_DANGER);
+            } else {
+                g.outline(x + 1, y + 1, w - 2, h - 2, McUiPalette.TEXT_DANGER);
+            }
+        }
+
+        private void drawDefaultLightContents(GuiGraphicsExtractor g) {
+            if (this.active) {
+                this.extractDefaultSprite(g);
+                this.extractDefaultLabel(
+                        g.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+                return;
+            }
+            drawInactiveLightButton(g, getX(), getY(), getWidth(), getHeight(), getMessage().getString());
+        }
     }
 }

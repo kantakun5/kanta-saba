@@ -1,5 +1,7 @@
 package dev.fugu.api.currency;
 
+import dev.fugu.api.entitlement.VerifiedItemPayload;
+import dev.fugu.api.operation.AuthorizedOperationToken;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.AccountId;
@@ -9,6 +11,7 @@ import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.OperationStatus;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
@@ -81,6 +84,117 @@ public interface CurrencyService {
     /** Open (HELD) holds for a buyer, newest first. */
     default java.util.List<OpenHold> listOpenHolds(PlayerId buyerId, ControlContext controlContext) {
         throw new UnsupportedOperationException("listOpenHolds");
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // B-238 token-bound async charge/source/grant entry points (design §3.1). Production Core
+    // re-verifies the AuthorizedOperationToken scope, epochs, and expected payload hash at TX
+    // begin; every default below throws UnsupportedOperationException (fail-closed) so test
+    // doubles that only implement the pre-B-238 surface keep compiling unchanged.
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Token-bound sink charge (player debit + {@code system:sink} credit). Requires a {@code
+     * CHARGE_NEW_PURCHASE} token whose expected hash matches this charge; completes after COMMIT.
+     */
+    default CompletableFuture<PostingResult> chargeCurrencyAsync(ChargeCurrencyRequest request) {
+        throw new UnsupportedOperationException("chargeCurrencyAsync");
+    }
+
+    /**
+     * Token-bound source reward (system mint to player). Requires a token bound to the matching
+     * sell/refund contract; completes after COMMIT.
+     */
+    default CompletableFuture<PostingResult> sourceCurrencyAsync(SourceCurrencyRequest request) {
+        throw new UnsupportedOperationException("sourceCurrencyAsync");
+    }
+
+    /**
+     * Atomic sink charge + AVAILABLE entitlement creation in a single Core TX (the currency-side
+     * twin of {@code OperationService.executeSinkEntitlementAsync}). The verified item payload must
+     * equal the contract's canonical payload; a token or payload mismatch charges nothing.
+     */
+    default CompletableFuture<ChargeAndGrantResult> chargeCurrencyAndGrantEntitlementAsync(
+            ChargeAndGrantEntitlementRequest request) {
+        throw new UnsupportedOperationException("chargeCurrencyAndGrantEntitlementAsync");
+    }
+
+    /** Token-bound sink charge request. */
+    record ChargeCurrencyRequest(
+            IdempotencyKey idempotencyKey,
+            PlayerId playerId,
+            Money amount,
+            AuthorizedOperationToken authToken,
+            ControlContext controlContext,
+            String reason) {
+
+        public ChargeCurrencyRequest {
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+            Objects.requireNonNull(playerId, "playerId");
+            Objects.requireNonNull(amount, "amount");
+            Objects.requireNonNull(authToken, "authToken");
+            Objects.requireNonNull(controlContext, "controlContext");
+            reason = reason == null ? "" : reason;
+        }
+    }
+
+    /** Token-bound source reward request. */
+    record SourceCurrencyRequest(
+            IdempotencyKey idempotencyKey,
+            PlayerId playerId,
+            Money amount,
+            AuthorizedOperationToken authToken,
+            ControlContext controlContext,
+            String reason) {
+
+        public SourceCurrencyRequest {
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+            Objects.requireNonNull(playerId, "playerId");
+            Objects.requireNonNull(amount, "amount");
+            Objects.requireNonNull(authToken, "authToken");
+            Objects.requireNonNull(controlContext, "controlContext");
+            reason = reason == null ? "" : reason;
+        }
+    }
+
+    /** Atomic charge+grant request; {@code verifiedItem} must match the token's expected payload. */
+    record ChargeAndGrantEntitlementRequest(
+            IdempotencyKey idempotencyKey,
+            PlayerId playerId,
+            Money amount,
+            VerifiedItemPayload verifiedItem,
+            AuthorizedOperationToken authToken,
+            ControlContext controlContext) {
+
+        public ChargeAndGrantEntitlementRequest {
+            Objects.requireNonNull(idempotencyKey, "idempotencyKey");
+            Objects.requireNonNull(playerId, "playerId");
+            Objects.requireNonNull(amount, "amount");
+            Objects.requireNonNull(verifiedItem, "verifiedItem");
+            Objects.requireNonNull(authToken, "authToken");
+            Objects.requireNonNull(controlContext, "controlContext");
+        }
+    }
+
+    /** Charge+grant verdict carrying both the operation id and the created entitlement id. */
+    record ChargeAndGrantResult(
+            FuguErrorCode errorCode,
+            Optional<OperationId> operationId,
+            Optional<String> entitlementId,
+            boolean replay) {
+
+        public static ChargeAndGrantResult ok(
+                OperationId operationId, String entitlementId, boolean replay) {
+            return new ChargeAndGrantResult(
+                    FuguErrorCode.OK,
+                    Optional.of(operationId),
+                    Optional.ofNullable(entitlementId),
+                    replay);
+        }
+
+        public static ChargeAndGrantResult error(FuguErrorCode code) {
+            return new ChargeAndGrantResult(code, Optional.empty(), Optional.empty(), false);
+        }
     }
 
     record OpenHold(

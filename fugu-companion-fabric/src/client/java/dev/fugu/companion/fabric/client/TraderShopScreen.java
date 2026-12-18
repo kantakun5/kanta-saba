@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.shop.ShopClientState;
 import dev.fugu.companion.client.shop.ShopLayoutMath;
 import dev.fugu.companion.client.shop.ShopLayoutMath.Layout;
@@ -781,7 +782,14 @@ public final class TraderShopScreen extends Screen {
             Rect cell = cells.get(i);
             boolean hovered = cell.contains(emx, emy);
             boolean soldOut = entry.stockMax() > 0 && entry.stockRemaining() <= 0;
-            boolean locked = entry.lockedByTier() || ("SEARCH".equals(snapshot.view()) && !entry.traderUnlocked());
+            // B-238: equipment rows are locked unless the strict v2 quote guard passes.
+            boolean equipmentBlocked =
+                    entry.equipment()
+                            && entry.resolveEquipmentRejectReason(snapshot.equipmentContractVersion()) != null;
+            boolean locked =
+                    entry.lockedByTier()
+                            || equipmentBlocked
+                            || ("SEARCH".equals(snapshot.view()) && !entry.traderUnlocked());
 
             McGuiChrome.drawDenseSlotTile(g, cell.x(), cell.y(), cell.width(), cell.height(), hovered, locked || soldOut);
             int sx = cell.x() + (cell.width() - 18) / 2;
@@ -1023,6 +1031,23 @@ public final class TraderShopScreen extends Screen {
             lines.add(Component.literal("売り切れ（補充待ち）").withStyle(ChatFormatting.RED));
         } else if ("SEARCH".equals(snapshot.view())) {
             lines.add(Component.literal("販売: " + e.traderName() + " (クリックで開く)").withStyle(ChatFormatting.YELLOW));
+        } else if (e.equipment()) {
+            // B-238 equipment: show the shared reject reason, or the mail-claim guidance.
+            EquipmentRejectReason reject =
+                    e.resolveEquipmentRejectReason(snapshot.equipmentContractVersion());
+            if (reject != null) {
+                lines.add(
+                        Component.literal(reject.displayMessageJa())
+                                .withStyle(ChatFormatting.RED));
+                if (!e.traderLocationHint().isBlank()) {
+                    lines.add(Component.literal(e.traderLocationHint()).withStyle(ChatFormatting.YELLOW));
+                }
+            } else {
+                lines.add(Component.literal("クリックで購入").withStyle(ChatFormatting.GREEN));
+                lines.add(
+                        Component.literal("購入確定後は郵便で届きます: " + EquipmentRejectReason.CLAIM_HINT_JA)
+                                .withStyle(ChatFormatting.AQUA));
+            }
         } else {
             lines.add(Component.literal("クリックで購入").withStyle(ChatFormatting.GREEN));
         }
@@ -1142,7 +1167,15 @@ public final class TraderShopScreen extends Screen {
                             ShopNetworking.openTrader(entry.traderId());
                         }
                     } else if (!entry.lockedByTier() && (entry.stockMax() <= 0 || entry.stockRemaining() > 0)) {
-                        ShopNetworking.buy(snapshot.traderId(), entry.index(), 1);
+                        if (entry.equipment()) {
+                            // B-238: strict v2 quote-bound purchase only; blocked rows send nothing.
+                            ShopNetworking.buyEquipment(entry);
+                        } else {
+                            // B-238 §6.1/§6.2: normal rows go through buyNormal, which sends
+                            // contractVersion=2 + itemKey + viewEpoch when the snapshot root is
+                            // strict v2 (legacy position-only framing only for pre-B-238 roots).
+                            ShopNetworking.buyNormal(entry, 1);
+                        }
                     }
                     return true;
                 }

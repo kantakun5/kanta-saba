@@ -14,6 +14,7 @@ import dev.fugu.cooking.items.CookingItems;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -323,6 +324,41 @@ class CookingCompanionBridgeTest {
         // The ungenerated AI target is still identifiable via its combo hash.
         assertEquals("ai:abc123abc123",
                 CookingCompanionBridge.studioTargetComboHash("ai", false, "ai:abc123abc123"));
+    }
+
+    @Test
+    void strictEquipmentPurchaseRequestShapeIsEnforced() {
+        Map<String, Object> strict = new LinkedHashMap<>();
+        strict.put("action", "SHOP_BUY");
+        strict.put("sku", "utensil:iron_skillet");
+        strict.put("contractVersion", 2L);
+        strict.put("itemKey", "EQ:fugu-cooking:iron_skillet");
+        strict.put("quoteId", "quote-1");
+        strict.put("orderOpId", "order-1");
+        strict.put("expectedPriceMinor", 50_000L);
+        strict.put("catalogGeneration", 3L);
+        strict.put("viewEpoch", 7L);
+        assertTrue(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(strict));
+
+        // Legacy SHOP_BUY framing (sku only) must not pass the strict equipment gate.
+        Map<String, Object> legacy = new LinkedHashMap<>();
+        legacy.put("action", "SHOP_BUY");
+        legacy.put("sku", "utensil:iron_skillet");
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(legacy));
+
+        Map<String, Object> wrongVersion = new LinkedHashMap<>(strict);
+        wrongVersion.put("contractVersion", 3L);
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(wrongVersion));
+
+        Map<String, Object> noQuote = new LinkedHashMap<>(strict);
+        noQuote.put("quoteId", "");
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(noQuote));
+
+        Map<String, Object> seasoningKey = new LinkedHashMap<>(strict);
+        seasoningKey.put("itemKey", "EQ:fugu-cooking:secret_dashi");
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(seasoningKey));
+
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(null));
     }
 
     @Test

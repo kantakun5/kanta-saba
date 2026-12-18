@@ -36,13 +36,18 @@ public final class MarketWireCodec {
     public static final int MAX_ARG_CHARS = 96;
     public static final long MAX_AMOUNT_COINS = 10_000_000L;
 
+    /** Fifth-tab board instrument selection (B-238): payload carries the symbol in {@code instrumentId}. */
+    public static final String ACTION_SELECT_BOARD_INSTRUMENT = "SELECT_BOARD_INSTRUMENT";
+
     private static final Set<String> VALID_ACTION_TYPES =
             Set.of(
                     "OPEN",
                     "SELECT",
+                    ACTION_SELECT_BOARD_INSTRUMENT,
                     "TAB",
                     "TIMEFRAME",
                     "BUY",
+                    "BUY_BOARD",
                     "SELL",
                     "LIMIT_BUY",
                     "LIMIT_SELL",
@@ -57,11 +62,32 @@ public final class MarketWireCodec {
     private MarketWireCodec() {}
 
     public record MarketAction(
-            String type, String instrumentId, String arg, long amountCoins, long generation) {
+            String type,
+            String instrumentId,
+            String arg,
+            long amountCoins,
+            long generation,
+            int contractVersion,
+            String optionArg,
+            String itemKey,
+            String quoteId,
+            String orderOpId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long viewEpoch) {
         public MarketAction {
             type = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
             instrumentId = instrumentId == null ? "" : instrumentId.trim().toUpperCase(Locale.ROOT);
             arg = arg == null ? "" : arg.trim();
+            optionArg = optionArg == null ? "" : optionArg.trim();
+            itemKey = itemKey == null ? "" : itemKey.trim();
+            quoteId = quoteId == null ? "" : quoteId.trim();
+            orderOpId = orderOpId == null ? "" : orderOpId.trim();
+        }
+
+        /** Legacy five-field construction (stock/FX actions); equipment fields default to unset. */
+        public MarketAction(String type, String instrumentId, String arg, long amountCoins, long generation) {
+            this(type, instrumentId, arg, amountCoins, generation, 0, "", "", "", "", 0L, 0L, 0L);
         }
 
         public boolean isValid() {
@@ -74,10 +100,24 @@ public final class MarketWireCodec {
             if (amountCoins < 0L || amountCoins > MAX_AMOUNT_COINS || generation < 0L) {
                 return false;
             }
+            if (contractVersion < 0
+                    || expectedPriceMinor < 0L
+                    || catalogGeneration < 0L
+                    || viewEpoch < 0L) {
+                return false;
+            }
+            if (optionArg.length() > MAX_ARG_CHARS
+                    || itemKey.length() > 64
+                    || quoteId.length() > 64
+                    || orderOpId.length() > 64) {
+                return false;
+            }
             return switch (type) {
+                case ACTION_SELECT_BOARD_INSTRUMENT -> true;
                 case "SELECT" -> !instrumentId.isEmpty();
                 case "TAB", "TIMEFRAME", "CANCEL_FX", "CANCEL_LIMIT" -> !arg.isEmpty();
                 case "BUY", "SELL" -> !instrumentId.isEmpty() && amountCoins > 0L;
+                case "BUY_BOARD" -> !arg.isEmpty();
                 case "LIMIT_BUY", "LIMIT_SELL", "STOP_SELL" ->
                         !instrumentId.isEmpty() && amountCoins > 0L && !arg.isEmpty();
                 default -> true;
@@ -186,6 +226,86 @@ public final class MarketWireCodec {
             int eligibleCount,
             int pendingHoldCount) {}
 
+    /**
+     * One row of the fifth "ボード" tab catalog (B-238 design §6.1). {@code itemKey} is the board
+     * stable key (encodes the size); {@code selectedInstrumentId} / {@code optionArg} is the
+     * normalized instrument ({@code ""} = auto-cycle). A non-empty {@code quoteId} is required
+     * before the client may enable the purchase button.
+     */
+    public record BoardCatalogRow(
+            String size,
+            String selectedInstrumentId,
+            String itemKey,
+            String optionArg,
+            long priceMinor,
+            long expectedPriceMinor,
+            String quoteId,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            boolean unlocked,
+            boolean eligible,
+            String reason,
+            String traderLocationHint) {
+        public BoardCatalogRow {
+            size = size == null ? "" : size;
+            selectedInstrumentId = selectedInstrumentId == null ? "" : selectedInstrumentId;
+            itemKey = itemKey == null ? "" : itemKey;
+            optionArg = optionArg == null ? "" : optionArg;
+            quoteId = quoteId == null ? "" : quoteId;
+            reason = reason == null ? "" : reason;
+            traderLocationHint = traderLocationHint == null ? "" : traderLocationHint;
+        }
+
+        /** Minimal design §6.1 row construction (size/option derived by the caller). */
+        public BoardCatalogRow(
+                String selectedInstrumentId,
+                String itemKey,
+                String quoteId,
+                long expectedPriceMinor,
+                long catalogGeneration,
+                long providerRegEpoch,
+                long viewEpoch) {
+            this(
+                    "",
+                    selectedInstrumentId,
+                    itemKey,
+                    selectedInstrumentId,
+                    expectedPriceMinor,
+                    expectedPriceMinor,
+                    quoteId,
+                    catalogGeneration,
+                    providerRegEpoch,
+                    viewEpoch,
+                    false,
+                    false,
+                    "",
+                    "");
+        }
+
+        public BoardCatalogRow withQuote(
+                String newQuoteId,
+                long newCatalogGeneration,
+                long newProviderRegEpoch,
+                long newViewEpoch) {
+            return new BoardCatalogRow(
+                    size,
+                    selectedInstrumentId,
+                    itemKey,
+                    optionArg,
+                    priceMinor,
+                    expectedPriceMinor,
+                    newQuoteId,
+                    newCatalogGeneration,
+                    newProviderRegEpoch,
+                    newViewEpoch,
+                    unlocked,
+                    eligible,
+                    reason,
+                    traderLocationHint);
+        }
+    }
+
     public record MarketSnapshot(
             boolean open,
             String tab,
@@ -207,12 +327,68 @@ public final class MarketWireCodec {
             List<PendingRow> pendings,
             List<TradeRow> trades,
             List<NewsRow> news,
-            DividendSummary dividend) {}
+            DividendSummary dividend,
+            int equipmentContractVersion,
+            List<BoardCatalogRow> boardCatalog) {
+        public MarketSnapshot {
+            boardCatalog = boardCatalog == null ? List.of() : List.copyOf(boardCatalog);
+        }
+
+        /** Legacy construction without the equipment contract fields (version 0, no board rows). */
+        public MarketSnapshot(
+                boolean open,
+                String tab,
+                String selectedId,
+                String timeframe,
+                String regime,
+                String regimeLabel,
+                long balanceMinor,
+                int currencyScale,
+                long profitCapMinor,
+                long baseUnitMinor,
+                int feeBps,
+                boolean newsNotifyEnabled,
+                String notice,
+                long serverTimeMs,
+                List<InstrumentRow> instruments,
+                List<CandleBar> candles,
+                List<HoldingRow> holdings,
+                List<PendingRow> pendings,
+                List<TradeRow> trades,
+                List<NewsRow> news,
+                DividendSummary dividend) {
+            this(
+                    open,
+                    tab,
+                    selectedId,
+                    timeframe,
+                    regime,
+                    regimeLabel,
+                    balanceMinor,
+                    currencyScale,
+                    profitCapMinor,
+                    baseUnitMinor,
+                    feeBps,
+                    newsNotifyEnabled,
+                    notice,
+                    serverTimeMs,
+                    instruments,
+                    candles,
+                    holdings,
+                    pendings,
+                    trades,
+                    news,
+                    dividend,
+                    0,
+                    List.of());
+        }
+    }
 
     public static byte[] encodeSnapshotS2C(MarketSnapshot s) {
         StringBuilder sb = new StringBuilder(4096);
         sb.append('{');
         appendField(sb, "open", s.open(), true);
+        appendField(sb, "equipmentContractVersion", s.equipmentContractVersion(), false);
         appendField(sb, "tab", s.tab(), false);
         appendField(sb, "selectedId", s.selectedId(), false);
         appendField(sb, "timeframe", s.timeframe(), false);
@@ -355,7 +531,29 @@ public final class MarketWireCodec {
         appendField(sb, "nextEstimatedMinor", d.nextEstimatedMinor(), false);
         appendField(sb, "eligibleCount", d.eligibleCount(), false);
         appendField(sb, "pendingHoldCount", d.pendingHoldCount(), false);
-        sb.append("}}");
+        sb.append("},\"boardCatalog\":[");
+        List<BoardCatalogRow> boardRows = s.boardCatalog() == null ? List.of() : s.boardCatalog();
+        for (int i = 0; i < boardRows.size(); i++) {
+            if (i > 0) sb.append(',');
+            BoardCatalogRow r = boardRows.get(i);
+            sb.append('{');
+            appendField(sb, "size", r.size(), true);
+            appendField(sb, "selectedInstrumentId", r.selectedInstrumentId(), false);
+            appendField(sb, "itemKey", r.itemKey(), false);
+            appendField(sb, "optionArg", r.optionArg(), false);
+            appendField(sb, "priceMinor", r.priceMinor(), false);
+            appendField(sb, "expectedPriceMinor", r.expectedPriceMinor(), false);
+            appendField(sb, "quoteId", r.quoteId(), false);
+            appendField(sb, "catalogGeneration", r.catalogGeneration(), false);
+            appendField(sb, "providerRegEpoch", r.providerRegEpoch(), false);
+            appendField(sb, "viewEpoch", r.viewEpoch(), false);
+            appendField(sb, "unlocked", r.unlocked(), false);
+            appendField(sb, "eligible", r.eligible(), false);
+            appendField(sb, "reason", r.reason(), false);
+            appendField(sb, "traderLocationHint", r.traderLocationHint(), false);
+            sb.append('}');
+        }
+        sb.append("]}");
         return frame(MAGIC_S2C, sb.toString(), MAX_S2C_BYTES, "market_s2c");
     }
 
@@ -387,6 +585,16 @@ public final class MarketWireCodec {
         appendField(sb, "arg", a.arg(), false);
         appendField(sb, "amountCoins", a.amountCoins(), false);
         appendField(sb, "generation", a.generation(), false);
+        if ("BUY_BOARD".equals(a.type())) {
+            appendField(sb, "contractVersion", a.contractVersion(), false);
+            appendField(sb, "optionArg", a.optionArg(), false);
+            appendField(sb, "itemKey", a.itemKey(), false);
+            appendField(sb, "quoteId", a.quoteId(), false);
+            appendField(sb, "orderOpId", a.orderOpId(), false);
+            appendField(sb, "expectedPriceMinor", a.expectedPriceMinor(), false);
+            appendField(sb, "catalogGeneration", a.catalogGeneration(), false);
+            appendField(sb, "viewEpoch", a.viewEpoch(), false);
+        }
         sb.append('}');
         return frame(MAGIC_C2S, sb.toString(), MAX_C2S_BYTES, "market_c2s");
     }
@@ -410,13 +618,32 @@ public final class MarketWireCodec {
         if (!(parsed instanceof Map<?, ?> rawMap)) {
             throw new IllegalArgumentException("market_c2s root JSON must be an object");
         }
+        // SELECT_BOARD_INSTRUMENT may arrive under the display aliases
+        // {"action":"SELECT_BOARD_INSTRUMENT","instrument":"<symbol>"}; accept them as fallbacks
+        // for the canonical type/instrumentId fields without affecting other actions.
+        String decodedType = asString(rawMap.get("type"));
+        if (decodedType.isBlank()) {
+            decodedType = asString(rawMap.get("action"));
+        }
+        String decodedInstrumentId = asString(rawMap.get("instrumentId"));
+        if (decodedInstrumentId.isBlank()) {
+            decodedInstrumentId = asString(rawMap.get("instrument"));
+        }
         MarketAction action =
                 new MarketAction(
-                        asString(rawMap.get("type")),
-                        asString(rawMap.get("instrumentId")),
+                        decodedType,
+                        decodedInstrumentId,
                         asString(rawMap.get("arg")),
                         asLong(rawMap.get("amountCoins"), 0L),
-                        asLong(rawMap.get("generation"), 0L));
+                        asLong(rawMap.get("generation"), 0L),
+                        (int) asLong(rawMap.get("contractVersion"), 0L),
+                        asString(rawMap.get("optionArg")),
+                        asString(rawMap.get("itemKey")),
+                        asString(rawMap.get("quoteId")),
+                        asString(rawMap.get("orderOpId")),
+                        asLong(rawMap.get("expectedPriceMinor"), 0L),
+                        asLong(rawMap.get("catalogGeneration"), 0L),
+                        asLong(rawMap.get("viewEpoch"), 0L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid market_c2s action: " + action);
         }

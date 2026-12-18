@@ -50,6 +50,29 @@ class MarketLayoutMathTest {
     }
 
     @Test
+    void fiveTabsFitInsidePanelWidthTabBarWithoutOverlap() {
+        // B-238 Visual QA P1: 5-tab bar spans the full panel width so 「チャート・売買」 fits.
+        int[][] sizes = {{640, 360}, {854, 480}};
+        for (int[] s : sizes) {
+            Layout layout = MarketLayoutMath.compute(s[0], s[1], false);
+            assertTrue(layout.tabBar().width() >= 400, "tabBar too narrow at " + s[0] + "x" + s[1]);
+            assertEquals(layout.panel().x() + 4, layout.tabBar().x());
+            for (int i = 0; i < 5; i++) {
+                Rect tab = layout.tabRect(i);
+                assertTrue(layout.tabBar().containsRect(tab), "tab " + i + " escapes tabBar");
+                assertTrue(tab.width() >= 72, "tab " + i + " too narrow: " + tab.width());
+                if (i > 0) {
+                    Rect prev = layout.tabRect(i - 1);
+                    assertFalse(prev.intersects(tab), "tabs " + (i - 1) + " and " + i + " overlap");
+                    assertTrue(prev.right() <= tab.x(), "tabs out of order at " + i);
+                }
+            }
+            Rect last = layout.tabRect(4);
+            assertEquals(layout.tabBar().right(), last.right());
+        }
+    }
+
+    @Test
     void chartColorsPassWcagAAOnChartBg() {
         assertTrue(McUiPalette.contrastRatio(MarketLayoutMath.CHART_BULL, MarketLayoutMath.CHART_BG) >= 4.5);
         assertTrue(McUiPalette.contrastRatio(MarketLayoutMath.CHART_BEAR, MarketLayoutMath.CHART_BG) >= 4.5);

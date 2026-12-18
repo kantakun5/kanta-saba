@@ -5,10 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.skill.BulkMiningGuard;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
@@ -36,7 +38,6 @@ final class B150Lane1ACapsAndReentryTest {
 
     @AfterEach
     void cleanupGuard() {
-        MiningReentryGuard.ACTIVE.clear();
         CombatReentryGuard.ACTIVE.clear();
     }
 
@@ -147,19 +148,54 @@ final class B150Lane1ACapsAndReentryTest {
     }
 
     @Test
-    void miningReentryGuardPreventsCrossChainingAndClearsCleanly() {
+    void bulkMiningGuardPreventsCrossChainingAndClearsCleanly() {
         UUID id = UUID.randomUUID();
-        assertFalse(MiningReentryGuard.isActive(null));
-        assertFalse(MiningReentryGuard.tryEnter(null));
-        assertFalse(MiningReentryGuard.isActive(id));
-        assertTrue(MiningReentryGuard.tryEnter(id));
-        assertTrue(MiningReentryGuard.isActive(id));
-        assertFalse(MiningReentryGuard.tryEnter(id));
-        MiningReentryGuard.exit(id);
-        assertFalse(MiningReentryGuard.isActive(id));
-        assertTrue(MiningReentryGuard.tryEnter(id));
-        MiningReentryGuard.clear(id);
-        assertFalse(MiningReentryGuard.isActive(id));
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        BulkMiningGuard.Lease lease = null;
+        try {
+            assertFalse(guard.currentLease(null).isPresent());
+            assertFalse(guard.currentLease(id).isPresent());
+            BulkMiningGuard.AcquireResult parent =
+                    guard.tryAcquire(
+                            id,
+                            "enchant_eff_aoe:" + UUID.randomUUID(),
+                            0L,
+                            4,
+                            Duration.ofSeconds(5));
+            assertEquals(BulkMiningGuard.AcquireStatus.ACQUIRED, parent.status());
+            lease = parent.lease();
+            assertNotNull(lease);
+            assertTrue(guard.currentLease(id).isPresent());
+            // A derived/nested bulk operation must not start a second expansion.
+            BulkMiningGuard.AcquireResult nested =
+                    guard.tryAcquire(
+                            id,
+                            "enchant_aqua_tunnel:" + UUID.randomUUID(),
+                            1L,
+                            4,
+                            Duration.ofSeconds(5));
+            assertEquals(BulkMiningGuard.AcquireStatus.ALREADY_ACTIVE, nested.status());
+            assertTrue(guard.release(lease));
+            assertFalse(guard.currentLease(id).isPresent());
+            lease = null;
+            BulkMiningGuard.AcquireResult next =
+                    guard.tryAcquire(
+                            id,
+                            "enchant_force_break:" + UUID.randomUUID(),
+                            2L,
+                            1,
+                            Duration.ofSeconds(5));
+            assertEquals(BulkMiningGuard.AcquireStatus.ACQUIRED, next.status());
+            lease = next.lease();
+            assertTrue(guard.release(lease));
+            lease = null;
+        } finally {
+            BulkMiningGuard.Lease leaked = lease;
+            if (leaked != null) {
+                guard.release(leaked);
+            }
+            guard.currentLease(id).ifPresent(guard::release);
+        }
     }
 
     @Test

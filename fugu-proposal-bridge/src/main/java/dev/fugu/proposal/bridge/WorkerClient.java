@@ -4,7 +4,8 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;import java.util.Optional;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -16,7 +17,15 @@ public final class WorkerClient {
     private final int proposeTimeoutMs;
     private final String secret;
 
-    public WorkerClient(JavaPlugin plugin) {
+    /**
+     * Uses the secret already resolved by the plugin (external file wins over inline). There is
+     * deliberately no single-argument constructor reading the inline {@code shared-secret}
+     * config value without resolution policy checks.
+     */
+    public WorkerClient(JavaPlugin plugin, String resolvedSecret) {
+        if (resolvedSecret == null || resolvedSecret.isBlank()) {
+            throw new IllegalStateException("RESOLVED_SECRET_REQUIRED");
+        }
         this.plugin = plugin;
         String base = plugin.getConfig().getString("worker-base-url", "http://127.0.0.1:8788");
         this.baseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
@@ -27,7 +36,7 @@ public final class WorkerClient {
         this.connectTimeoutMs = plugin.getConfig().getInt("connect-timeout-ms", 1500);
         this.readTimeoutMs = plugin.getConfig().getInt("read-timeout-ms", 5000);
         this.proposeTimeoutMs = plugin.getConfig().getInt("propose-timeout-ms", 120_000);
-        this.secret = plugin.getConfig().getString("shared-secret", "");
+        this.secret = resolvedSecret == null ? "" : resolvedSecret;
     }
 
     public CompletableFuture<Optional<String>> healthAsync() {

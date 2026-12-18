@@ -43,7 +43,8 @@ import org.slf4j.LoggerFactory;
  * Automated 7-cut real-client OpenGL verification scenario for B-242c Stage 2:
  * minimap HUD (circle / player-follow) + top compass nav bar, square / north-locked / far
  * live setting reflection, FuguMapScreen Pins / Deaths / Party tabs, and the unified HUD
- * editor with MINIMAP_HUD (all 10 parts + Row 3 four-setting toolbar) and MAP_NAV_HUD
+ * editor with MINIMAP_HUD (all 11 parts + Row 3 four-setting toolbar; toolbar placement
+ * resolves clear of the minimap preview, B-242j C1) and MAP_NAV_HUD
  * (toolbar auto-moved to the bottom).
  *
  * <p>Sample pins / deaths / party / events / actors / nav state are injected locally via
@@ -567,7 +568,15 @@ public final class MapUiBotScenario {
         assertAllHudPartButtonsPresent(editor, "CombatHudLayoutScreen (MINIMAP_HUD)");
         assertNoOverlappingWidgets(editor, "CombatHudLayoutScreen (MINIMAP_HUD)");
         assertMinimapRow3Visible(editor);
-        assertToolbarAtTop(editor, "CombatHudLayoutScreen (MINIMAP_HUD)");
+        // B-242j C1: placement is width-dependent — below 600px logical width the
+        // centered top toolbar would hit the minimap preview, so it docks at the
+        // bottom; at wider sizes (e.g. 640) it legitimately stays at the top.
+        if (editor.width < 600) {
+            assertToolbarAtBottom(editor, "CombatHudLayoutScreen (MINIMAP_HUD)");
+            assertRow3AndActionButtonsInLowerHalf(editor, "CombatHudLayoutScreen (MINIMAP_HUD)");
+        } else {
+            assertToolbarAtTop(editor, "CombatHudLayoutScreen (MINIMAP_HUD)");
+        }
         moveCursorTo(client, editor, 4.0, 4.0);
         clearClientChat(client);
         clearVanillaToasts(client);
@@ -581,8 +590,9 @@ public final class MapUiBotScenario {
         captureScreenshot(client, "06-hud-editor-minimap-10parts.png");
         recordPass(
                 "06_hud_editor_minimap_10parts",
-                "CombatHudLayoutScreen MINIMAP_HUD selected: all 10 part buttons present/unclipped"
-                        + " and Row 3 four-setting toolbar (shape/rotation/cave/zoom) visible",
+                "CombatHudLayoutScreen MINIMAP_HUD selected: all 11 part buttons present/unclipped,"
+                        + " Row 3 four-setting toolbar (shape/rotation/cave/zoom) visible, and the toolbar"
+                        + " placement resolved clear of the minimap preview for the current width (B-242j C1)",
                 now);
         subTicks = 0;
         tickWait = 2;
@@ -954,6 +964,7 @@ public final class MapUiBotScenario {
             case TARGET_BAR -> label.contains("HP");
             case MINIMAP_HUD -> label.contains("ミニマップ");
             case MAP_NAV_HUD -> label.contains("マップ案内") || label.contains("案内") || label.contains("ナビ");
+            case LIFE_HUD -> label.contains("生活HUD") || label.contains("生活");
         };
     }
 
@@ -1020,14 +1031,6 @@ public final class MapUiBotScenario {
         return partButtons.stream().mapToInt(AbstractWidget::getY).min().orElseThrow();
     }
 
-    private static void assertToolbarAtTop(Screen screen, String label) {
-        int topY = partButtonsTopY(screen, label);
-        if (topY > screen.height / 4) {
-            throw new IllegalStateException(
-                    label + " toolbar is not at the top (partButtonsTopY=" + topY + ", height=" + screen.height + ")");
-        }
-    }
-
     private static int assertToolbarAtBottom(Screen screen, String label) {
         int topY = partButtonsTopY(screen, label);
         if (topY <= screen.height / 2) {
@@ -1040,6 +1043,74 @@ public final class MapUiBotScenario {
                             + ")");
         }
         return topY;
+    }
+
+    private static int assertToolbarAtTop(Screen screen, String label) {
+        int topY = partButtonsTopY(screen, label);
+        if (topY > screen.height / 2) {
+            throw new IllegalStateException(
+                    label
+                            + " toolbar did not stay at the top (partButtonsTopY="
+                            + topY
+                            + ", height="
+                            + screen.height
+                            + ")");
+        }
+        return topY;
+    }
+
+    /** B-242j C1: Row 3 minimap settings and the action row sit in the lower half. */
+    private static void assertRow3AndActionButtonsInLowerHalf(Screen screen, String label) {
+        List<Button> buttons = visibleButtons(screen);
+        List<Button> row3Buttons =
+                buttons.stream()
+                        .filter(
+                                b -> {
+                                    String text = normalizedLabel(b);
+                                    return text.contains("形状")
+                                            || text.contains("回転")
+                                            || text.contains("洞窟")
+                                            || text.contains("ズーム");
+                                })
+                        .toList();
+        List<String> row3Labels = row3Buttons.stream().map(MapUiBotScenario::normalizedLabel).toList();
+        boolean hasShape = row3Labels.stream().anyMatch(l -> l.contains("形状"));
+        boolean hasRotation = row3Labels.stream().anyMatch(l -> l.contains("回転"));
+        boolean hasCave = row3Labels.stream().anyMatch(l -> l.contains("洞窟"));
+        boolean hasZoom = row3Labels.stream().anyMatch(l -> l.contains("ズーム"));
+        List<Button> actionButtons =
+                buttons.stream()
+                        .filter(
+                                b -> {
+                                    String text = normalizedLabel(b);
+                                    return text.contains("全リセット") || text.equals("保存");
+                                })
+                        .toList();
+        if (!hasShape || !hasRotation || !hasCave || !hasZoom || actionButtons.size() < 2) {
+            throw new IllegalStateException(
+                    label
+                            + " Row 3/action buttons not fully visible (row3="
+                            + row3Labels
+                            + ", action="
+                            + actionButtons.stream().map(MapUiBotScenario::normalizedLabel).toList()
+                            + ")");
+        }
+        int half = screen.height / 2;
+        List<Button> checked = new ArrayList<>(row3Buttons);
+        checked.addAll(actionButtons);
+        for (Button button : checked) {
+            if (button.getY() < half) {
+                throw new IllegalStateException(
+                        label
+                                + " button '"
+                                + normalizedLabel(button)
+                                + "' is not in the lower half (y="
+                                + button.getY()
+                                + ", height="
+                                + screen.height
+                                + ")");
+            }
+        }
     }
 
     private static void assertNoOverlappingWidgets(Screen screen, String label) {

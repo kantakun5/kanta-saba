@@ -69,10 +69,16 @@ public final class CombatB241BotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
     private static final long HARD_TIMEOUT_MS = 150_000L;
     private static final long ANIM_HARD_TIMEOUT_MS = 240_000L;
+    private static final long B249_ANIM_HARD_TIMEOUT_MS = 360_000L;
     private static final int ANIM_MAX_PENDING = 12;
     private static final int ANIM_WARRIOR_TOTAL_FRAMES = 60;
     private static final int ANIM_MAGE_TOTAL_FRAMES = 56;
     private static final int ANIM_PRIEST_TOTAL_FRAMES = 48;
+    private static final int ANIM_ASSASSIN_TOTAL_FRAMES = 76;
+    private static final int ANIM_NECROMANCER_TOTAL_FRAMES = 84;
+    private static final int ANIM_HUNTER_TOTAL_FRAMES = 76;
+    private static final int B249_ANIM_WARMUP_MIN_TICKS = 45;
+    private static final int B249_ANIM_WARMUP_MAX_TICKS = 120;
     private static final double ARENA_X = 10000.5;
     private static final double ARENA_Z = 10000.5;
     private static final BlockPos DUMMY_BASE_POS = new BlockPos(10000, 149, 10003);
@@ -113,6 +119,12 @@ public final class CombatB241BotScenario {
         PRIEST_SIGNATURE_WAIT,
         ANIM_PRIEST_SETUP,
         ANIM_PRIEST_CAPTURE,
+        ANIM_ASSASSIN_COMBO_SETUP,
+        ANIM_ASSASSIN_COMBO_CAPTURE,
+        ANIM_NECROMANCER_COMBO_SETUP,
+        ANIM_NECROMANCER_COMBO_CAPTURE,
+        ANIM_HUNTER_COMBO_SETUP,
+        ANIM_HUNTER_COMBO_CAPTURE,
         ANIM_FLUSH,
         CLEANUP_LIFE_AND_DUMMY,
         CLEANUP_HUNTER_RESTORE,
@@ -136,8 +148,10 @@ public final class CombatB241BotScenario {
     private final AtomicReference<Throwable> screenshotError = new AtomicReference<>();
     private final AtomicInteger pendingAnimWrites = new AtomicInteger(0);
     private final boolean b241AnimEnabled = isB241AnimEnabled();
+    private final boolean b249AnimEnabled = isB249AnimEnabled();
     private ExecutorService animWriter;
     private int animFrameIdx;
+    private int animWarmupTicks;
 
     private Phase phase = Phase.JOIN_AND_SETUP;
     private long stepStartMs = startedAtMs;
@@ -186,7 +200,10 @@ public final class CombatB241BotScenario {
         }
         try {
             long now = System.currentTimeMillis();
-            long hardTimeoutMs = b241AnimEnabled ? ANIM_HARD_TIMEOUT_MS : HARD_TIMEOUT_MS;
+            long hardTimeoutMs =
+                    b249AnimEnabled
+                            ? B249_ANIM_HARD_TIMEOUT_MS
+                            : (b241AnimEnabled ? ANIM_HARD_TIMEOUT_MS : HARD_TIMEOUT_MS);
             if (now - startedAtMs > hardTimeoutMs) {
                 throw new IllegalStateException(
                         "Hard timeout exceeded (" + hardTimeoutMs + " ms) at phase=" + phase);
@@ -275,6 +292,12 @@ public final class CombatB241BotScenario {
             case PRIEST_SIGNATURE_WAIT -> tickPriestSignatureWait(client, now);
             case ANIM_PRIEST_SETUP -> tickAnimPriestSetup(client);
             case ANIM_PRIEST_CAPTURE -> tickAnimPriestCapture(client, now);
+            case ANIM_ASSASSIN_COMBO_SETUP -> tickAnimAssassinComboSetup(client);
+            case ANIM_ASSASSIN_COMBO_CAPTURE -> tickAnimAssassinComboCapture(client, now);
+            case ANIM_NECROMANCER_COMBO_SETUP -> tickAnimNecromancerComboSetup(client);
+            case ANIM_NECROMANCER_COMBO_CAPTURE -> tickAnimNecromancerComboCapture(client, now);
+            case ANIM_HUNTER_COMBO_SETUP -> tickAnimHunterComboSetup(client);
+            case ANIM_HUNTER_COMBO_CAPTURE -> tickAnimHunterComboCapture(client, now);
             case ANIM_FLUSH -> tickAnimFlush();
             case CLEANUP_LIFE_AND_DUMMY -> tickCleanupLifeAndDummy(client);
             case CLEANUP_HUNTER_RESTORE -> tickCleanupHunterRestore(client, now);
@@ -868,7 +891,8 @@ public final class CombatB241BotScenario {
         }
         if (!sentDummyCmd) {
             dummyItemsBefore = countDummyItems(player);
-            sendCommand(client, "combat dummy");
+            // B-238: /combat dummy is a paid 2-step purchase; bots use the admin grant path.
+            sendCommand(client, "combat admin dummy " + user);
             sentDummyCmd = true;
             subTicks = 0;
         }
@@ -881,10 +905,11 @@ public final class CombatB241BotScenario {
         if (slot < 0 && countDummyItems(player) <= dummyItemsBefore) {
             subTicks++;
             if (subTicks == 20) {
-                sendCommand(client, "combat dummy");
+                // B-238: /combat dummy is a paid 2-step purchase; bots use the admin grant path.
+            sendCommand(client, "combat admin dummy " + user);
             }
             if (subTicks > 40) {
-                throw new IllegalStateException("Training dummy item was not granted by /combat dummy");
+                throw new IllegalStateException("Training dummy item was not granted by /combat admin dummy");
             }
             return;
         }
@@ -1253,7 +1278,9 @@ public final class CombatB241BotScenario {
                 now);
         client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
         resetTransitionFlags();
-        if (b241AnimEnabled) {
+        if (b249AnimEnabled) {
+            phase = Phase.ANIM_ASSASSIN_COMBO_SETUP;
+        } else if (b241AnimEnabled) {
             phase = Phase.ANIM_WARRIOR_COMBO_SETUP;
         } else {
             sendCommand(client, "tp " + user + " 10000.5 150 10000.3 0 0");
@@ -1678,6 +1705,214 @@ public final class CombatB241BotScenario {
         }
     }
 
+    private void tickAnimAssassinComboSetup(Minecraft client) {
+        if (!ensureJobCombatAndWeapon(
+                client, "assassin", "minecraft:diamond_sword", Items.DIAMOND_SWORD, List.of())) {
+            return;
+        }
+        if (!prepareAnimPosition(client, "anim-assassin-combo", 2.30, 0.85)) {
+            return;
+        }
+        if (!waitForB249AnimWarmup(client, "anim-assassin-combo", 0.85)) {
+            return;
+        }
+        animFrameIdx = 0;
+        subTicks = 0;
+        tickWait = 0;
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        phase = Phase.ANIM_ASSASSIN_COMBO_CAPTURE;
+    }
+
+    private void tickAnimAssassinComboCapture(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        if (player == null || targetDummy == null || targetDummy.isRemoved()) {
+            throw new IllegalStateException("Player or dummy missing during anim-assassin-combo");
+        }
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        player.getInventory().setSelectedSlot(0);
+        aimAtDummy(player, 0.85);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        if (pendingAnimWrites.get() >= ANIM_MAX_PENDING) {
+            return;
+        }
+        int f = animFrameIdx;
+        if (f == 16 || f == 25 || f == 34) {
+            client.gameMode.attack(player, targetDummy);
+            player.swing(InteractionHand.MAIN_HAND);
+        }
+        captureAnimFrame(client, "anim-assassin-combo", animFrameIdx++);
+        if (animFrameIdx >= ANIM_ASSASSIN_TOTAL_FRAMES) {
+            recordPass(
+                    "anim_assassin_combo",
+                    "captured "
+                            + animFrameIdx
+                            + " frames of assassin_basic_1/2/3 3-hit combo",
+                    now);
+            resetTransitionFlags();
+            phase = Phase.ANIM_NECROMANCER_COMBO_SETUP;
+        }
+    }
+
+    private void tickAnimNecromancerComboSetup(Minecraft client) {
+        if (!ensureJobCombatAndWeapon(
+                client,
+                "necromancer",
+                "minecraft:netherite_hoe",
+                Items.NETHERITE_HOE,
+                List.of())) {
+            return;
+        }
+        if (!prepareAnimPosition(client, "anim-necromancer-combo", 2.30, 0.85)) {
+            return;
+        }
+        if (!waitForB249AnimWarmup(client, "anim-necromancer-combo", 0.85)) {
+            return;
+        }
+        animFrameIdx = 0;
+        subTicks = 0;
+        tickWait = 0;
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        phase = Phase.ANIM_NECROMANCER_COMBO_CAPTURE;
+    }
+
+    private void tickAnimNecromancerComboCapture(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        if (player == null || targetDummy == null || targetDummy.isRemoved()) {
+            throw new IllegalStateException(
+                    "Player or dummy missing during anim-necromancer-combo");
+        }
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        player.getInventory().setSelectedSlot(0);
+        aimAtDummy(player, 0.85);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        if (pendingAnimWrites.get() >= ANIM_MAX_PENDING) {
+            return;
+        }
+        int f = animFrameIdx;
+        if (f == 18 || f == 32 || f == 46) {
+            client.gameMode.attack(player, targetDummy);
+            player.swing(InteractionHand.MAIN_HAND);
+        }
+        captureAnimFrame(client, "anim-necromancer-combo", animFrameIdx++);
+        if (animFrameIdx >= ANIM_NECROMANCER_TOTAL_FRAMES) {
+            recordPass(
+                    "anim_necromancer_combo",
+                    "captured "
+                            + animFrameIdx
+                            + " frames of necromancer_basic_1/2/3 3-hit combo",
+                    now);
+            resetTransitionFlags();
+            phase = Phase.ANIM_HUNTER_COMBO_SETUP;
+        }
+    }
+
+    private void tickAnimHunterComboSetup(Minecraft client) {
+        if (!ensureJobCombatAndWeapon(
+                client, "hunter", "minecraft:diamond_sword", Items.DIAMOND_SWORD, List.of())) {
+            return;
+        }
+        if (!prepareAnimPosition(client, "anim-hunter-combo", 2.30, 0.85)) {
+            return;
+        }
+        if (!waitForB249AnimWarmup(client, "anim-hunter-combo", 0.85)) {
+            return;
+        }
+        animFrameIdx = 0;
+        subTicks = 0;
+        tickWait = 0;
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        phase = Phase.ANIM_HUNTER_COMBO_CAPTURE;
+    }
+
+    private void tickAnimHunterComboCapture(Minecraft client, long now) {
+        LocalPlayer player = client.player;
+        if (player == null || targetDummy == null || targetDummy.isRemoved()) {
+            throw new IllegalStateException("Player or dummy missing during anim-hunter-combo");
+        }
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        player.getInventory().setSelectedSlot(0);
+        aimAtDummy(player, 0.85);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        if (pendingAnimWrites.get() >= ANIM_MAX_PENDING) {
+            return;
+        }
+        int f = animFrameIdx;
+        if (f == 16 || f == 25 || f == 34) {
+            client.gameMode.attack(player, targetDummy);
+            player.swing(InteractionHand.MAIN_HAND);
+        }
+        captureAnimFrame(client, "anim-hunter-combo", animFrameIdx++);
+        if (animFrameIdx >= ANIM_HUNTER_TOTAL_FRAMES) {
+            recordPass(
+                    "anim_hunter_combo",
+                    "captured "
+                            + animFrameIdx
+                            + " frames of hunter_basic_1/2/3 3-hit combo",
+                    now);
+            subTicks = 0;
+            phase = Phase.ANIM_FLUSH;
+        }
+    }
+
+    private boolean waitForB249AnimWarmup(
+            Minecraft client, String clipName, double aimYOffset) {
+        LocalPlayer player = client.player;
+        if (player == null || targetDummy == null || targetDummy.isRemoved()) {
+            throw new IllegalStateException(
+                    "Player or dummy missing during warmup before " + clipName);
+        }
+        client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+        player.getInventory().setSelectedSlot(0);
+        aimAtDummy(player, aimYOffset);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        animWarmupTicks++;
+        long now = System.currentTimeMillis();
+        boolean vfxClear = localVfx(client) == null;
+        boolean flashesClear =
+                HitFeedbackRuntime.get()
+                        .snapshotHitFlashes(now, VfxDensity.CLEAN, false)
+                        .isEmpty();
+        boolean popupsClear = HitFeedbackRuntime.get().snapshotPopups(now).isEmpty();
+        boolean reticleClear = HitFeedbackRuntime.get().snapshotReticleMarker(now) == null;
+        if (animWarmupTicks >= B249_ANIM_WARMUP_MIN_TICKS
+                && vfxClear
+                && flashesClear
+                && popupsClear
+                && reticleClear) {
+            animWarmupTicks = 0;
+            client.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+            player.getInventory().setSelectedSlot(0);
+            aimAtDummy(player, aimYOffset);
+            clearVanillaToasts(client);
+            clearClientChat(client);
+            return true;
+        }
+        if (animWarmupTicks > B249_ANIM_WARMUP_MAX_TICKS) {
+            throw new IllegalStateException(
+                    "B249 warmup residue remained before "
+                            + clipName
+                            + " (ticks="
+                            + animWarmupTicks
+                            + ", vfxClear="
+                            + vfxClear
+                            + ", flashesClear="
+                            + flashesClear
+                            + ", popupsClear="
+                            + popupsClear
+                            + ", reticleClear="
+                            + reticleClear
+                            + ")");
+        }
+        return false;
+    }
+
     private void tickAnimFlush() {
         if (pendingAnimWrites.get() > 0) {
             subTicks++;
@@ -1711,6 +1946,14 @@ public final class CombatB241BotScenario {
             String skillId,
             double zOffset,
             double aimYOffset) {
+        if (!prepareAnimPosition(client, clipName, zOffset, aimYOffset)) {
+            return false;
+        }
+        return waitForSkillReady(client, clipName, skillId);
+    }
+
+    private boolean prepareAnimPosition(
+            Minecraft client, String clipName, double zOffset, double aimYOffset) {
         LocalPlayer player = client.player;
         if (targetDummy == null || targetDummy.isRemoved()) {
             targetDummy = findNearestDummyEntity(client, player);
@@ -1749,7 +1992,7 @@ public final class CombatB241BotScenario {
             return false;
         }
         aimAtDummy(player, aimYOffset);
-        return waitForSkillReady(client, clipName, skillId);
+        return true;
     }
 
     private boolean waitForSkillReady(Minecraft client, String clipName, String skillId) {
@@ -2041,6 +2284,7 @@ public final class CombatB241BotScenario {
                     case PET_HUD -> "ペット";
                     case MINIMAP_HUD -> "ミニマップ";
                     case MAP_NAV_HUD -> "マップ案内";
+                    case LIFE_HUD -> "生活HUD";
                 };
         for (AbstractWidget widget : Screens.getWidgets(screen)) {
             if (widget instanceof Button button) {
@@ -2314,6 +2558,11 @@ public final class CombatB241BotScenario {
     private static boolean isB241AnimEnabled() {
         return Boolean.getBoolean("fugu.bot.b241Anim")
                 || "1".equals(System.getenv("FUGU_BOT_B241_ANIM"));
+    }
+
+    private static boolean isB249AnimEnabled() {
+        return Boolean.getBoolean("fugu.bot.b249Anim")
+                || "1".equals(System.getenv("FUGU_BOT_B249_ANIM"));
     }
 
     private ExecutorService ensureAnimWriter() {

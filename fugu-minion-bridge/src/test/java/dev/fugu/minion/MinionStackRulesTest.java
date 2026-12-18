@@ -234,6 +234,37 @@ class MinionStackRulesTest {
         assertEquals(Integer.MAX_VALUE, MinionStackRules.enchantLevels(huge, null));
     }
 
+    @Test
+    void equipmentPolicyProtectsAll3dEquipmentMalformedEntriesAndTableB() {
+        // Table A: every 3D equipment identity (design §7.1) must skip the sale.
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu:trader_equipment", "EQ:fugu-combat:training_dummy")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_lounge:place_item", "billiards")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_lounge:place_item", "life_game_table")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_fishing:kit_kind", "aquarium")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_fishing:kit_kind", "gyotaku")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugumarket:board_item_size", "4x4")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugumarket:board_item_instrument", "")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_potions:alchemy_cauldron", (byte) 1)));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_cooking:utensil_id", "iron_skillet")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugucombat:training_dummy_item", (byte) 1)));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugucombat:dummy_origin_id", "order:abc")));
+
+        // Table C: malformed equipment PDC (wrong type / undefined value) fails closed.
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu:trader_equipment", (byte) 1)));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu:trader_equipment", "EQ:unknown")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_potions:alchemy_cauldron", "yes")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_lounge:place_item", "unknown_table")));
+
+        // Table B: pre-existing protected keys at full strength.
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_lounge:claim_op_id", "op-1")));
+        assertTrue(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_potions:concentrated", (byte) 1)));
+
+        // Deliberate exclusions stay unprotected (policy parity, no namespace wildcards).
+        assertFalse(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu_potions:kind", "strength")));
+        assertFalse(MinionStackRules.hasProtectedCustomPdc(pdcOf("fugu:gacha_prize", (byte) 1)));
+        assertFalse(MinionStackRules.hasProtectedCustomPdc(pdcOf("minecraft:display_name", "x")));
+    }
+
     private static PersistentDataContainerView pdcWith(String... keys) {
         Map<NamespacedKey, Object> map = new LinkedHashMap<>();
         for (String key : keys) {

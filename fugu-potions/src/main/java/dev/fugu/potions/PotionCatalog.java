@@ -79,10 +79,9 @@ public final class PotionCatalog implements PotionItemService {
             return null;
         }
         if (ALCHEMY_FURNACE_ID.equals(kindId)) {
-            if (furnaceShopPrice <= 0L) {
-                return null;
-            }
-            return items.createCauldronItem(amount);
+            // B-238: the alchemy furnace is equipment-only (PotionEquipmentProvider -> Core mail);
+            // the legacy direct-sale route must never mint it (duplication 0).
+            return null;
         }
         PotionOffers.Offer offer = find(kindId);
         if (offer == null || !offer.enabled()) {
@@ -117,11 +116,11 @@ public final class PotionCatalog implements PotionItemService {
 
     @Override
     public List<String> shopKinds() {
-        List<String> ids = new ArrayList<>(kinds());
-        if (furnaceShopPrice > 0L) {
-            ids.add(ALCHEMY_FURNACE_ID);
-        }
-        return List.copyOf(ids);
+        // B-238: shopKinds() is the potion-only shelf. The 2x2 alchemy furnace was separated
+        // out — it is sold solely as trader equipment (see PotionEquipmentProvider), so the
+        // legacy direct-sale listing and the equipment path can never duplicate each other.
+        // price(ALCHEMY_FURNACE_ID) stays as the canonical price source for the provider.
+        return kinds();
     }
 
     @Override

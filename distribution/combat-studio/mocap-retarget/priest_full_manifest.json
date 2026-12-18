@@ -1,0 +1,943 @@
+{
+  "batch": "B-249e",
+  "purpose": "Priest main 16-clip Mixamo retarget manifest (B-249e Wave 1). Extends the B-249a/B-249b/B-249c/B-249d deterministic Blender 4.5.17 LTS CLI pipeline with MACE handling (viewer3d.js buildVoxelHolyMace: symmetric +-X/+-Y four-flange blunt head on a +Z shaft, no single cutting edge) and one_hand_cast / one_hand_buff profiles sharing the scythe_cast / scythe_buff action-score gates. For MACE clips the edge dot is telemetry only and the two-hand grip/blade-line gates are exempt via the one_hand_* profiles (left hand is shield/balance hand); tip-speed, wrist-Z, tip-world-Z, blade-forearm, grounding, pure-hinge and SLERP gates stay strict on swing clips. Every candidate FBX in the local 34-file set was probe-measured in Blender (right/left hand speed profiles, grip distance, foot lift, hip drift); windows and exact warp anchors below place tip-speed (swing) or action-score (cast/buff) peaks inside each clip's existing hitbox windows (or manifest actionWindow for the four non-hitbox heal/buff clips), valleys between multi-stage windows, and follow-throughs on calm settles. Non-keyframe metadata is sourced from the immutable B-249e pre-mocap backup (20261215-pre-mocap/client). Identities finalized to match the measured final metrics after tuning.",
+  "fbxVarietyInspection": "Probe summary of the 34 local FBXs (all 30fps; full candidate set re-measured in Blender for B-249e: right/left hand speed profiles, grip distance, foot lift, hip drift), aligned 1:1 with the final adopted composition in the clips below. Adopted (11 unique sources): Great_Sword_Slash_2 swing 1 (priest_basic_1 src16-30, RH peak src23 6.2m/s, leadInFrames=16 guard blend + compressed src20-23 peak segment; priest_lance src16-28 venom-style coil-stretch thrust on a distinct warp) and swing 2 (priest_heavy src28-50, apex src35, peak src44), Standing_Melee_Attack_Downward (priest_basic_2; peak src26 8.6m/s, grip 0.73-1.43m anatomical), Heavy_Weapon_Swing window ending at the src88 calm valley (priest_basic_3 overhead finisher src68-88, apex src74, peak src78), Two_Hand_Sword_Combo (priest_heavy_combo src28-79 peaks src40/src67 valley src57, and priest_ult src6-57 peaks src19/src40 valley src28; distinct warps), Great_Sword_Slash_5 true-spatial-mirrored (priest_dash_attack; peak src18 8.2m/s), Great_Sword_Jump_Attack (priest_plunge; grounded takeoff src15, apex src24-25, slam peak src32), Standing_Melee_Combo_Attack_Ver._2 first cut (priest_purify src19-39, peak src29 9.4m/s, anatomical), Great_Sword_Slash_4 spin 1 (priest_smite src10-33, peak src23) and spins 1+2 on a long warp (priest_ult_evolved src10-62, peaks src23/src51, valley src41), Great_Sword_Casting burst 1 (priest_aegis src8-24, action peak src15), Roar.fbx burst 1 (priest_blessing src18-40, action peak src27) and burst 2 (priest_heal src42-56, action peak src47), Mutant_Roaring.fbx burst 2 (priest_bloom src42-56, action peak src47). Not adopted (23): Standing_Melee_Attack_Horizontal (true one-hand source, peak src29 10.6m/s, but rejected for priest_basic_1 after measured trials: priest guard/yaw0 output puts the right wrist behind the torso plane in the src24-29 cross-body zone (wristZ -0.03..-0.18m) and weapon euler steps 69-166deg across warp variants vs the assassin pass at +0.061m; Slash_2 swing 1 adopted instead), Great_Sword_Slash plain (blade-up-forearm 0.40 hitbox / limb euler step 78deg measured on the priest_purify trial), Standing_Melee_Attack_360_High (limb euler step 67.5deg, SLERP deviation 11.6deg, wristZ -0.23m, settle ratio 0.99 on the priest_smite trial), Standing_Melee_Attack_360_Low (priest_purify trial: tip peak @14.5 just outside the hitbox, wristZ -0.26m, tip-world-Z mean -1.20m on the 360 spin), Standing_Melee_Combo_Attack_Ver._1 (peaks src53/src60 but valley src57 only dips to 4.5m/s and hip drift 1.71m), Great_Sword_Slide_Attack (hip drift 3.63m exceeds the dash root cap; deep slide crouch hips 0.36m), Great_Sword_Casting burst 2 (torso pitch to ~61deg breaks the bodyRx gate and the guard-blend action whip dominates the priest_heal trial), Great_Sword_Power_Up (near-static: hand peaks <=1.4m/s in 106 frames), Great_Sword_Slash_3 (deep-crouch low sweep, hips 0.50-0.64m, RH peaks only 3.2m/s), Great_Sword_Impact_2 (near-static flinch, peak 1.2m/s), Great_Sword_High_Spin_Attack (rejected in B-249b on step/knee/settle gates; hip drift 2.43m), all Idle/Walk/Run sources including Warrior_Idle and Great_Sword_Idle/_2/_3/_4/_5/Walk/Walk_2/Run (hand peaks <2m/s), Kneeling_Down/Kneeling_Idle (folded kneeling legs) and Two_Handed_Sword_Death(_2) (fall-to-ground poses).",
+  "characters": {
+    "nativeFps": 30,
+    "fbxDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b209-v3-assets\\anims",
+    "targetCharacterHeightM": 1.8
+  },
+  "clips": [
+    {
+      "clipId": "priest_basic_1",
+      "skill": "聖槌・初打（通常1）",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        16,
+        30
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 16,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 7,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 11,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 12,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 30,
+          "dstFrame": 22,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "yawRefSrcFrame": 28,
+      "recStartOffset": 0,
+      "recLinear": true,
+      "recBlendFrames": 12,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -16,
+      "thighBoostLeftDeg": 10,
+      "tipZMeanMin": 0.05,
+      "identity": "Horizontal holy-mace first strike (unmirrored, one_hand_swing): Great_Sword_Slash_2.fbx src16-30 warped as src16->dst0, src19->dst7, src20->dst11, src23->dst12, src28->dst17, src30->dst22. Measured output: global tip-speed peak @14.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.3597]); windup ratio 0.6314 (gate <=0.78), recovery settle ratio 0.5257 (gate <=0.68), edge dot min -0.4563 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, yawRefSrcFrame=28, recStartOffset=0, recLinear=true, recBlendFrames=12, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-16, thighBoostLeftDeg=10, tipZMeanMin=0.05."
+    },
+    {
+      "clipId": "priest_basic_2",
+      "skill": "聖槌・払光（通常2）",
+      "profile": "one_hand_swing",
+      "fbx": "Standing_Melee_Attack_Downward.fbx",
+      "window": [
+        13,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 13,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 6,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 26,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 19,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "edgeFix": false,
+      "armTol": 10,
+      "tolBoostFrames": [
+        11
+      ],
+      "recoveryMode": "quat",
+      "recBlendFrames": 6,
+      "localCapDeg": 48,
+      "thighBoostDeg": -28,
+      "thighBoostLeftDeg": -42,
+      "identity": "Downward holy-mace cleave (unmirrored, one_hand_swing): Standing_Melee_Attack_Downward.fbx src13-33 warped as src13->dst0, src20->dst6, src24->dst10, src26->dst13, src33->dst19. Measured output: global tip-speed peak @13.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [1.1828]); windup ratio 0.4567 (gate <=0.78), recovery settle ratio 0.4768 (gate <=0.68), edge dot min 0.8939 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Anatomical blade calibration (bladeAxisMode=anatomical: forearm-extension/finger axis, no grip blend) for the true one-hand source. Guard lead-in leadInFrames=10. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, bladeAxisMode=\"anatomical\", edgeFix=false, armTol=10, tolBoostFrames=[11], recoveryMode=\"quat\", recBlendFrames=6, localCapDeg=48, thighBoostDeg=-28, thighBoostLeftDeg=-42."
+    },
+    {
+      "clipId": "priest_basic_3",
+      "skill": "聖槌・浄化波（通常3）",
+      "profile": "one_hand_swing",
+      "fbx": "Heavy_Weapon_Swing.fbx",
+      "window": [
+        68,
+        88
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 68,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 74,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 78,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 88,
+          "dstFrame": 27,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 14,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "overheadSlam": true,
+      "localCapDeg": 120,
+      "recLinear": true,
+      "recStartOffset": -4,
+      "recBlendFrames": 12,
+      "weaponRxClampDeg": 0,
+      "recoveryMode": "quat",
+      "bodyRzMaxAbs": 45,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "identity": "Overhead purification-wave finisher (unmirrored, one_hand_swing): Heavy_Weapon_Swing.fbx src68-88 warped as src68->dst0, src74->dst16, src78->dst21, src88->dst27. Measured output: global tip-speed peak @22.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.4834]); windup ratio 0.6553 (gate <=0.78), recovery settle ratio 0.6206 (gate <=0.68), edge dot min 0.6806 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Overhead-slam timing: tip-height apex @5.0F before the hitbox start (tipWorldYMax 1.7796m). Guard lead-in leadInFrames=14. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, overheadSlam=true, localCapDeg=120, recLinear=true, recStartOffset=-4, recBlendFrames=12, weaponRxClampDeg=0, recoveryMode=\"quat\", bodyRzMaxAbs=45, thighBoostDeg=-12, thighBoostLeftDeg=-18, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4."
+    },
+    {
+      "clipId": "priest_heavy",
+      "skill": "聖光浄化波（重撃）",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        28,
+        50
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 45,
+          "dstFrame": 22,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 28,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recStartOffset": 2,
+      "weaponRxClampDeg": 10,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tipZMeanMin": 0.0,
+      "identity": "Heavy holy-wave slash (unmirrored, one_hand_swing): Great_Sword_Slash_2.fbx src28-50 warped as src28->dst0, src32->dst9, src35->dst13, src44->dst19, src45->dst22, src50->dst28. Measured output: global tip-speed peak @17.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.3945]); windup ratio 0.7096 (gate <=0.78), recovery settle ratio 0.5089 (gate <=0.68), edge dot min 0.8359 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, recStartOffset=2, weaponRxClampDeg=10, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tipZMeanMin=0.0."
+    },
+    {
+      "clipId": "priest_heavy_combo",
+      "skill": "連携・聖輝貫通波（連携重撃）",
+      "profile": "one_hand_combo",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "window": [
+        28,
+        79
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 23,
+          "exact": true
+        },
+        {
+          "srcFrame": 67,
+          "dstFrame": 25,
+          "exact": true
+        },
+        {
+          "srcFrame": 79,
+          "dstFrame": 36,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recBlendFrames": 10,
+      "localCapDeg": 96,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -30,
+      "recoveryMode": "quat",
+      "tolBoostFrames": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "armTol": 16,
+      "recStartOffset": -4,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "rightForearmBoostDeg": 15,
+      "identity": "Two-cut sacred piercing-wave combo (unmirrored, one_hand_combo): Two_Hand_Sword_Combo.fbx src28-79 warped as src28->dst0, src40->dst15, src57->dst20, src62->dst23, src67->dst25, src79->dst36. Measured output: global tip-speed peak @24.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [1.312, 1.4223]); windup ratio 0.2833 (gate <=0.78), recovery settle ratio 0.2664 (gate <=0.68), edge dot min 0.2931 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Multi-stage speed valley @20.0 speed 0.2929 (ratio 0.2232 <= 0.85 gate) between the hitbox windows. Guard lead-in leadInFrames=12. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, recBlendFrames=10, localCapDeg=96, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-20, thighBoostLeftDeg=-30, recoveryMode=\"quat\", tolBoostFrames=[18, 19, 20, 21, 22, 23], armTol=16, recStartOffset=-4, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, rightForearmBoostDeg=15."
+    },
+    {
+      "clipId": "priest_dash_attack",
+      "skill": "戦乙女突撃",
+      "profile": "one_hand_dash",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 23,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 11,
+      "mirror": true,
+      "edgeFix": false,
+      "tipZMeanMin": -0.15,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "weaponRxClampDeg": 0,
+      "recStagger": false,
+      "identity": "Valkyrie charge strike (TRUE spatial mirror, one_hand_dash): Great_Sword_Slash_5.fbx src6-25 warped as src6->dst0, src9->dst8, src18->dst16, src25->dst23. Measured output: global tip-speed peak @15.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.6327]); windup ratio 0.657 (gate <=0.78), recovery settle ratio 0.6088 (gate <=0.68), edge dot min 0.7525 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Dash root cap rootPosCap=0.85m (profile default) strictly verified (rootPosHorizRadialMax=0.3257m). True spatial mirroring with full L/R label swap (mirror=true). Guard lead-in leadInFrames=11. Overrides: edgeFix=false, tipZMeanMin=-0.15, shinBoostDeg=24, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, weaponRxClampDeg=0, recStagger=false."
+    },
+    {
+      "clipId": "priest_plunge",
+      "skill": "熾天使聖槍降臨",
+      "profile": "one_hand_jump_slam",
+      "fbx": "Great_Sword_Jump_Attack.fbx",
+      "window": [
+        15,
+        40
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 7,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 23,
+          "exact": true
+        },
+        {
+          "srcFrame": 36,
+          "dstFrame": 33,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 44,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "yawRefSrcFrame": 24,
+      "rootWindowFull": true,
+      "liftRampLo": 0.05,
+      "liftRampHi": 0.05,
+      "weaponRxClampDeg": 0,
+      "guardPoseScale": 0.65,
+      "overheadSlam": false,
+      "localCapDeg": 100,
+      "worldCapDeg": 85,
+      "recoveryMode": "quat",
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "recStartOffset": -2,
+      "recBlendFrames": 12,
+      "mirror": false,
+      "edgeFix": false,
+      "identity": "Grounded-takeoff seraph plunge dive (unmirrored, one_hand_jump_slam): Great_Sword_Jump_Attack.fbx src15-40 warped as src15->dst0, src19->dst7, src24->dst14, src25->dst16, src32->dst23, src36->dst33, src40->dst44. Measured output: global tip-speed peak @21.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.4782]); windup ratio 0.3909 (gate <=0.78), recovery settle ratio 0.453 (gate <=0.68), edge dot min -0.3557 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Jump gates measured: maxFootY 0.3229m @14.0F (gate >= 0.15m), pre-takeoff grounded maxAbs 0.0093m, post-landing grounded maxAbs 0.0037m, minFootY all frames -0.0037m (gate >= -0.015m), F0 footY 0.0001m. Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.65). Overrides: yawRefSrcFrame=24, rootWindowFull=true, liftRampLo=0.05, liftRampHi=0.05, weaponRxClampDeg=0, guardPoseScale=0.65, overheadSlam=false, localCapDeg=100, worldCapDeg=85, recoveryMode=\"quat\", weaponWindowFull=true, armWindowFull=true, recStartOffset=-2, recBlendFrames=12, edgeFix=false."
+    },
+    {
+      "clipId": "priest_lance",
+      "skill": "聖槍ジャッジメント（スキル：ランス）",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        16,
+        28
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 16,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 27,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "yawRefSrcFrame": 28,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": 10,
+      "recLinear": true,
+      "recBlendFrames": 12,
+      "tipZMeanMin": 0.05,
+      "identity": "Lance thrust pierce (unmirrored, one_hand_swing): Great_Sword_Slash_2.fbx src16-28 warped as src16->dst0, src20->dst17, src23->dst19, src28->dst27. Measured output: global tip-speed peak @18.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.4172]); windup ratio 0.5744 (gate <=0.78), recovery settle ratio 0.5208 (gate <=0.68), edge dot min 0.8509 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, edgeFix=false, yawRefSrcFrame=28, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-12.5, thighBoostLeftDeg=10, recLinear=true, recBlendFrames=12, tipZMeanMin=0.05."
+    },
+    {
+      "clipId": "priest_purify",
+      "skill": "浄化の波動（スキル：ピュリファイ）",
+      "profile": "one_hand_swing",
+      "fbx": "Standing_Melee_Combo_Attack_Ver._2.fbx",
+      "window": [
+        19,
+        39
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 19,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 29,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 39,
+          "dstFrame": 27,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 11,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "edgeFix": false,
+      "yawRefSrcFrame": 29,
+      "allowTurnedYawRef": true,
+      "armTol": 12,
+      "recBlendFrames": 8,
+      "tolBoostFrames": [
+        16,
+        17
+      ],
+      "localCapDeg": 64,
+      "recoveryMode": "quat",
+      "rootZBias": 0.15,
+      "identity": "Purification radial-wave first combo cut (unmirrored, one_hand_swing): Standing_Melee_Combo_Attack_Ver._2.fbx src19-39 warped as src19->dst0, src24->dst9, src29->dst18, src39->dst27. Measured output: global tip-speed peak @20.0 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.8905]); windup ratio 0.6888 (gate <=0.78), recovery settle ratio 0.3097 (gate <=0.68), edge dot min 0.9038 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Anatomical blade calibration (bladeAxisMode=anatomical: forearm-extension/finger axis, no grip blend) for the true one-hand source. Guard lead-in leadInFrames=11. Guard pose scaled (guardPoseScale=0.6). Overrides: guardPoseScale=0.6, bladeAxisMode=\"anatomical\", edgeFix=false, yawRefSrcFrame=29, allowTurnedYawRef=true, armTol=12, recBlendFrames=8, tolBoostFrames=[16, 17], localCapDeg=64, recoveryMode=\"quat\", rootZBias=0.15."
+    },
+    {
+      "clipId": "priest_smite",
+      "skill": "天罰の閃光（スキル：スマイト）",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 27,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 9,
+      "recStartOffset": 2,
+      "rootWindowFull": true,
+      "recBlendFrames": 12,
+      "armTol": 4,
+      "bodyRxMaxAbs": 62,
+      "bodyRzMaxAbs": 58,
+      "recLinear": true,
+      "tipZMeanMin": 0.0,
+      "weaponRxClampDeg": 10,
+      "leftForearmBoostDeg": -20,
+      "shinBoostDeg": 6,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "thighBoostDeg": -10,
+      "thighBoostLeftDeg": -16,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "identity": "Single barrel-spin smite pillar (unmirrored, one_hand_swing): Great_Sword_Slash_4.fbx src10-33 warped as src10->dst0, src19->dst8, src23->dst17, src28->dst21, src33->dst27. Measured output: global tip-speed peak @17.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.7787]); windup ratio 0.6481 (gate <=0.78), recovery settle ratio 0.5467 (gate <=0.68), edge dot min 0.798 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Guard lead-in leadInFrames=9. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=2, rootWindowFull=true, recBlendFrames=12, armTol=4, bodyRxMaxAbs=62, bodyRzMaxAbs=58, recLinear=true, tipZMeanMin=0.0, weaponRxClampDeg=10, leftForearmBoostDeg=-20, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-10, thighBoostLeftDeg=-16, edgeFix=false, guardPoseScale=0.6."
+    },
+    {
+      "clipId": "priest_ult",
+      "skill": "天光・セラフィム降臨（必殺）",
+      "profile": "one_hand_ult_combo",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "window": [
+        6,
+        57
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 10,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 34,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 41,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 44,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 50,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 68,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 24,
+      "rightForearmBoostDeg": 65,
+      "tipZMeanMin": 0.15,
+      "localCapDeg": 96,
+      "recoveryRatioMax": 0.78,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "edgeFix": false,
+      "recBlendFrames": 18,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tolBoostFrames": [
+        34,
+        35,
+        40,
+        41,
+        42,
+        49,
+        50
+      ],
+      "armTol": 12,
+      "yawRefSrcFrame": 40,
+      "recoveryMode": "quat",
+      "recStartOffset": -4,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "identity": "Twin-swing seraph descent ultimate (unmirrored, one_hand_ult_combo): Two_Hand_Sword_Combo.fbx src6-57 warped as src6->dst0, src10->dst20, src19->dst34, src28->dst41, src35->dst44, src40->dst50, src57->dst68. Measured output: global tip-speed peak @35.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.8793, 0.6871]); windup ratio 0.3068 (gate <=0.78), recovery settle ratio 0.7599 (gate <=0.78), edge dot min -0.1171 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Multi-stage speed valley @41.5 speed 0.2698 (ratio 0.3926 <= 0.85 gate) between the hitbox windows. Guard lead-in leadInFrames=24. Guard pose scaled (guardPoseScale=0.6). Overrides: rightForearmBoostDeg=65, tipZMeanMin=0.15, localCapDeg=96, recoveryRatioMax=0.78, guardPoseScale=0.6, edgeFix=false, recBlendFrames=18, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tolBoostFrames=[34, 35, 40, 41, 42, 49, 50], armTol=12, yawRefSrcFrame=40, recoveryMode=\"quat\", recStartOffset=-4, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true."
+    },
+    {
+      "clipId": "priest_ult_evolved",
+      "skill": "神域・ミカエル聖審判（進化必殺）",
+      "profile": "one_hand_ult_combo",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        62
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 16,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 28,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 36,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 44,
+          "exact": true
+        },
+        {
+          "srcFrame": 41,
+          "dstFrame": 46,
+          "exact": true
+        },
+        {
+          "srcFrame": 50,
+          "dstFrame": 54,
+          "exact": true
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 55,
+          "exact": true
+        },
+        {
+          "srcFrame": 58,
+          "dstFrame": 66,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 74,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 28,
+      "mirror": false,
+      "edgeFix": false,
+      "rootYawGain": 0.85,
+      "armTol": 4,
+      "bodyRxMaxAbs": 58,
+      "bodyRzMaxAbs": 55,
+      "tipZMeanMin": 0.2,
+      "weaponRxClampDeg": 10,
+      "leftForearmBoostDeg": -20,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -30,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "rootWindowFull": true,
+      "recBlendFrames": 16,
+      "localCapDeg": 48,
+      "recStartOffset": 2,
+      "identity": "Twin-spin Michael judgment evolved ultimate (unmirrored, one_hand_ult_combo): Great_Sword_Slash_4.fbx src10-62 warped as src10->dst0, src16->dst18, src19->dst28, src23->dst36, src33->dst44, src41->dst46, src50->dst54, src51->dst55, src58->dst66, src62->dst74. Measured output: global tip-speed peak @38.5 inside the hitbox window(s) (per-hitbox tip-speed half-frame peaks [0.756, 0.549]); windup ratio 0.1918 (gate <=0.78), recovery settle ratio 0.3231 (gate <=0.68), edge dot min -0.6829 (telemetry only for MACE: symmetric four-flange blunt head, no single cutting edge). MACE one-hand gates: two-hand grip/blade-line exempt (telemetry only, left hand is shield/balance hand); tip-speed windup/settle, wrist-Z, tip-world-Z, blade-forearm and grounding gates strict. Multi-stage speed valley @47.0 speed 0.1218 (ratio 0.2218 <= 0.85 gate) between the hitbox windows. Guard lead-in leadInFrames=28. Overrides: edgeFix=false, rootYawGain=0.85, armTol=4, bodyRxMaxAbs=58, bodyRzMaxAbs=55, tipZMeanMin=0.2, weaponRxClampDeg=10, leftForearmBoostDeg=-20, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-20, thighBoostLeftDeg=-30, weaponWindowFull=true, armWindowFull=true, rootWindowFull=true, recBlendFrames=16, localCapDeg=48, recStartOffset=2."
+    },
+    {
+      "clipId": "priest_aegis",
+      "skill": "聖盾イージス（スキル：イージス）",
+      "profile": "one_hand_buff",
+      "fbx": "Great_Sword_Casting.fbx",
+      "window": [
+        8,
+        24
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 8,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 10,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 11,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 15,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 25,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 32,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "recStartOffset": -4,
+      "actionWindow": [
+        14,
+        28
+      ],
+      "recLinear": true,
+      "tipZMeanMin": 0.1,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "weaponRxClampDeg": 10,
+      "shinBoostDeg": 10,
+      "shinBoostRightDeg": 10,
+      "shinBoostLeftDeg": 10,
+      "thighBoostDeg": -10,
+      "thighBoostLeftDeg": -14,
+      "recBlendFrames": 14,
+      "identity": "Aegis shield self-buff (unmirrored, one_hand_buff): Great_Sword_Casting.fbx src8-24 warped as src8->dst0, src10->dst8, src11->dst16, src15->dst20, src19->dst25, src24->dst32. Measured output: whole-body/right-hand action peak @18.5 inside window [14, 28] (window action max 0.2495, windup max 0.1318, recovery max 0.2107 <= 1.5x window). MACE symmetric blunt head: edge dot min 0.1864 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is shield/balance hand). Buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Guard lead-in leadInFrames=10. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=-4, actionWindow=[14, 28], recLinear=true, tipZMeanMin=0.1, edgeFix=false, guardPoseScale=0.6, weaponRxClampDeg=10, shinBoostDeg=10, shinBoostRightDeg=10, shinBoostLeftDeg=10, thighBoostDeg=-10, thighBoostLeftDeg=-14, recBlendFrames=14."
+    },
+    {
+      "clipId": "priest_blessing",
+      "skill": "戦女神の祝福（スキル：ブレッシング）",
+      "profile": "one_hand_buff",
+      "fbx": "Roar.fbx",
+      "window": [
+        18,
+        40
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 18,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 27,
+          "dstFrame": 22,
+          "exact": true
+        },
+        {
+          "srcFrame": 31,
+          "dstFrame": 27,
+          "exact": true
+        },
+        {
+          "srcFrame": 34,
+          "dstFrame": 31,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 37,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "recStartOffset": 0,
+      "recLinear": true,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "recBlendFrames": 14,
+      "rootZBias": 0.35,
+      "actionWindow": [
+        16,
+        30
+      ],
+      "identity": "Valkyrie blessing roar buff (unmirrored, one_hand_buff): Roar.fbx src18-40 warped as src18->dst0, src20->dst10, src21->dst18, src27->dst22, src31->dst27, src34->dst31, src40->dst37. Measured output: whole-body/right-hand action peak @21.5 inside window [16, 30] (window action max 0.2238, windup max 0.1058, recovery max 0.2521 <= 1.5x window). MACE symmetric blunt head: edge dot min 0.6108 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is shield/balance hand). Buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=0, recLinear=true, edgeFix=false, guardPoseScale=0.6, recBlendFrames=14, rootZBias=0.35, actionWindow=[16, 30]."
+    },
+    {
+      "clipId": "priest_bloom",
+      "skill": "生命の祈り（スキル：ブルーム）",
+      "profile": "one_hand_buff",
+      "fbx": "Mutant_Roaring.fbx",
+      "window": [
+        42,
+        56
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 42,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 45,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 21,
+          "exact": true
+        },
+        {
+          "srcFrame": 52,
+          "dstFrame": 26,
+          "exact": true
+        },
+        {
+          "srcFrame": 56,
+          "dstFrame": 32,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "recStartOffset": 0,
+      "tipZMeanMin": 0.1,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.6,
+      "recLinear": true,
+      "recBlendFrames": 12,
+      "actionWindow": [
+        16,
+        28
+      ],
+      "identity": "Life-prayer roar heal (unmirrored, one_hand_buff): Mutant_Roaring.fbx src42-56 warped as src42->dst0, src45->dst14, src47->dst21, src52->dst26, src56->dst32. Measured output: whole-body/right-hand action peak @21.5 inside window [16, 28] (window action max 0.1336, windup max 0.1291, recovery max 0.1328 <= 1.5x window). MACE symmetric blunt head: edge dot min 0.7616 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is shield/balance hand). Buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Guard lead-in leadInFrames=16. Guard pose scaled (guardPoseScale=0.6). Overrides: recStartOffset=0, tipZMeanMin=0.1, edgeFix=false, guardPoseScale=0.6, recLinear=true, recBlendFrames=12, actionWindow=[16, 28]."
+    },
+    {
+      "clipId": "priest_heal",
+      "skill": "癒やしの光（スキル：ヒール）",
+      "profile": "one_hand_buff",
+      "fbx": "Roar.fbx",
+      "window": [
+        42,
+        56
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 42,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 49,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 56,
+          "dstFrame": 28,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 14,
+      "recStartOffset": 0,
+      "recLinear": true,
+      "mirror": false,
+      "edgeFix": false,
+      "guardPoseScale": 0.5,
+      "recBlendFrames": 14,
+      "rootZBias": 0.35,
+      "actionWindow": [
+        13,
+        26
+      ],
+      "identity": "Healing-light second-roar buff (unmirrored, one_hand_buff): Roar.fbx src42-56 warped as src42->dst0, src44->dst13, src47->dst15, src49->dst19, src56->dst28. Measured output: whole-body/right-hand action peak @14.5 inside window [13, 26] (window action max 0.2302, windup max 0.1973, recovery max 0.2102 <= 1.5x window). MACE symmetric blunt head: edge dot min 0.8015 and blade-tip speed ratios are telemetry only for this profile; two-hand grip/blade-line exempt via the one_hand_* profile (left hand is shield/balance hand). Buff gates: action peak inside window, windup below the window action max, recovery action <= 1.5x the window max, plus grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation strict. Guard lead-in leadInFrames=14. Guard pose scaled (guardPoseScale=0.5). Overrides: recStartOffset=0, recLinear=true, edgeFix=false, guardPoseScale=0.5, recBlendFrames=14, rootZBias=0.35, actionWindow=[13, 26]."
+    }
+  ]
+}

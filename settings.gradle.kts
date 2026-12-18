@@ -63,10 +63,13 @@ include(
     "fugu-jukebox",
     "fugu-lounge",
     "fugu-fishing",
+    "fugu-fishing-core",
     "fugu-tv-core",
     "fugu-blockgen-worker",
     "fugu-map-core",
     "fugu-cooking",
     "fugu-map",
     "fugu-map-gateway",
+    "fugu-life-core",
+    "fugu-life",
 )

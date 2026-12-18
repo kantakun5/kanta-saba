@@ -61,6 +61,39 @@ gateway=http://公開ホスト:公開ポート
 
 サーバーから届いた URL はメモリだけに置き、`media.properties` は書き換えない。通信は HTTP（TLS なし）。read token は短命で 1 回。画像の中身を判定する仕組みは足していない。
 
+## Jukebox 経路の物理分離（B-221 §3.6・B-221b）
+
+Jukebox 音声はメインリスナー `:8787` から分離する。`--production` の有無にかかわらず、メインでは `/v1/jukebox`（末尾スラッシュなし）と `/v1/jukebox/*` を常時 `404 {"ok":false,"code":"JUKEBOX_PATH_ISOLATED"}` で遮断する（`Host` や転送ヘッダの偽装で開かない）。playit のメイン用 TCP トンネル（`:8787`）からも Jukebox は届かない。
+
+`/health` の `jukebox` / `jukeboxMode` は次の 2 状態だけを持つ:
+
+| 状態 | `jukebox` | `jukeboxMode` | 音声の入口 |
+|---|---|---|---|
+| 既定閉鎖 | `false` | `"disabled"` | なし（メインは常時 404） |
+| 専用分離 | `true` | `"split-loopback"` | 専用 `127.0.0.1:<jukeboxPort>` のみ |
+
+旧同居（legacy）共有 Jukebox は製品 JAR に同梱しない。製品 `startServer` に `allowLegacySharedJukeboxForTestOnly=true` が渡された場合は `LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCT` で fail-closed 拒否し、メイン `:8787` で音声を配信する経路は一切残さない（`/health` に legacy の値は出ない）。
+
+専用リスナー（`--jukebox-port <n>` と `--jukebox-root <root>` を同時指定したときだけ起動）は `127.0.0.1` にだけbindし、`GET|HEAD /v1/jukebox/audio/{64hex}` と `/v1/jukebox/cover/{64hex}` だけを提供する（無認証は `401 NO_TOKEN`、不正な hash は `400 BAD_HASH`）。`/v1/jukebox`・`/v1/token`・`/v1/assets/*`・`/packs/*`・`/health` など他全パスは専用側でも `404` で、メイン側の一般転送（`/packs/*`・`/v1/token` 等）の公開範囲は広げない。
+
+製品 CLI は旧同居フラグ `--unsafe-allow-legacy-shared-jukebox-for-test-only` を正式引数として受け付けない。混入時は互換モードへ遷移せず拒否する（凍結 Row10: 製品ビルドへ混入した場合はモード遷移せず Row 2/4/6 相当の拒否理由で起動拒否）。環境変数 `FUGU_REQUIRE_PRODUCTION`（完全一致 `"1"` のみ有効）と引数の組合せで次の理由コードを `stderr` に出して終了コード `1` で拒否する: `PRODUCTION_MODE_REQUIRED`（`FUGU_REQUIRE_PRODUCTION=1` かつ `--production` なし）、`LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCTION`、`INVALID_JUKEBOX_PORT`（`--jukebox-port` の `0`/`-1` 明示やメイン `--port` との衝突を含む。未指定のセンチネル `-1` とは厳格に区別）、`LEGACY_AND_SPLIT_CONFLICT`、`JUKEBOX_ROOT_REQUIRED`、`LEGACY_JUKEBOX_ROOT_REQUIRED`、`JUKEBOX_SPLIT_PORT_REQUIRED`。特に `--jukebox-root` あり・ポートなし・旧同居フラグあり（Row10相当）の混入は `LEGACY_JUKEBOX_FORBIDDEN_IN_PRODUCT_CLI` として拒否する（製品CLIに legacy モードは存在しないため、Row 2/4/6 のいずれの条件にも当たらない混入に対する製品側の明示コード）。生成される既定の `start-gateway.bat` は Jukebox 引数を一切含めない（外部音声 OFF）。専用リスナーは `-EnableJukeboxSplitListener` の明示有効化時だけ `--jukebox-port` と `--jukebox-root` を同時付与する。旧シナリオ `b165-jukebox-sync.mjs` は新分離仕様と互換しないため `STANDALONE` モード限定で使う（GATEWAY 分離対応は別バッチ）。
+
+Hunt 動的パック（`FuguRpg` の `HuntModelPack`）について: `hunt.model-pack-enabled=false` のときは仕様どおりミラーも内蔵 HTTP も起動せず `url/zip/sha1` は空になる。ただし既存ミラーファイルは自動削除しない（Gateway の `packs/` に旧ファイルが残るため、不要なら運用者が削除する）。一方で `enabled=true` かつミラー設定が有効な場合に BetterModel が不在／無効なら、fail-closed として既存ミラーを削除し 404 化する（陳腐なバイトを配信し続けない）。
+
+### `jukebox.knt5.com`（コメントアウト済みテンプレート・別承認まで有効化しない）
+
+`distribution/patchnotes-site/cloudflare/config.yml.example` に、末尾の `http_status:404` より前にコメントアウト済みの ingress を置いてある（既存の `knt5.com` / `www.knt5.com` の `/progress`→3847、`/app|…`→8000、`^/map(/.*)?$`→8789、既定→8780 は維持）:
+
+```yaml
+  # - hostname: jukebox.knt5.com
+  #   path: '^/v1/jukebox/(audio|cover)/[0-9a-f]{64}$'
+  #   service: http://127.0.0.1:8786
+```
+
+有効化する場合は別承認（G2C/G4）のもとでだけ、①専用リスナーを `--jukebox-port 8786 --jukebox-root <root>` で起動し、②この 3 行のコメントを外して実機の `%USERPROFILE%\.cloudflared\config.yml` へ反映し（その会話での明示 OK が必要。本バッチでは触らない）、③トンネル側に `jukebox.knt5.com` ルートを追加する。パスは音声/カバー本体だけに限定し、メイン `:8787` へは Jukebox を一切流さない。
+
+承認境界: ローカル分離の技術検証（G2A）と配布ピン更新（G2B）、外部公開（G2C/G4）は別々であり、この分離を実装しただけでは外部音声は公開しない。実機の `.cloudflared`・DNS・playit 設定への反映は各回の明示承認まで行わない。
+
 ## クライアントの版
 
 jar は `FuguCompanion-0.1.6-S9`（B-095 / B-097 / B-098 / B-099 / B-108）。握手の mod 版は `0.1.0` のまま（変えると参加拒否）。枠 `fugu:media_offer` は版 1、`fugu:media_config` は版 2（v1 も decode 可能）。

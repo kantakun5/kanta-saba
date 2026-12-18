@@ -1,33 +1,42 @@
 package dev.fugu.cooking.api;
 
+import dev.fugu.cooking.CookingEquipmentProvider;
 import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.items.CookingItems;
 import java.util.List;
 import org.bukkit.inventory.ItemStack;
 
-/** B-240 shop catalog SPI backed by the live {@link CookingConfig} prices. */
+/**
+ * B-240 shop catalog SPI backed by the single canonical source ({@link CookingEquipmentProvider}
+ * over the live {@link CookingConfig} prices). B-238: the former duplicate utensil-id/price lists
+ * are abolished — ids, prices, names, lore and unit items all delegate to the equipment provider
+ * so the villager-bridge malon shelf (27 items incl. seasonings and foods) can never drift from
+ * the common-purchase catalog.
+ */
 public final class CookingShopCatalogServiceImpl implements CookingShopCatalogService {
     private final CookingConfig config;
+    private final CookingEquipmentProvider provider;
 
     public CookingShopCatalogServiceImpl(CookingConfig config) {
         this.config = config == null ? CookingConfig.defaults() : config;
+        this.provider = new CookingEquipmentProvider(this.config);
     }
 
     @Override
     public List<String> utensilIds() {
-        return List.of(
-                UtensilType.IRON_SKILLET.id(),
-                UtensilType.CUTTING_BOARD.id(),
-                UtensilType.STONE_OVEN.id(),
-                UtensilType.CAFE_COUNTER.id(),
-                UtensilType.SMOKER_HEARTH.id());
+        // Canonical enum order (the same source the provider builds offers from); always all five
+        // so the malon shelf count never depends on a zeroed price config.
+        return java.util.Arrays.stream(UtensilType.values()).map(UtensilType::id).toList();
     }
 
     @Override
     public long priceCoins(String utensilId) {
         return UtensilType.byId(utensilId)
-                .map(type -> config.utensilPriceCoins(type))
+                .map(type -> {
+                    long minor = provider.priceMinorFor(type);
+                    return minor > 0L ? minor / 100L : 0L;
+                })
                 .orElse(0L);
     }
 

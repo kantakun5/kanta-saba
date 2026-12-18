@@ -308,6 +308,23 @@ public final class CookingItems {
             case DASHI_KOMBU -> Material.KELP;
             case TRUFFLE -> Material.BROWN_MUSHROOM;
             case HERB -> Material.FERN;
+            // B-253: semantically close vanilla fallbacks (custom item_model overrides visuals).
+            case SWEET_POTATO -> Material.POTATO;
+            case CHICKEN_THIGH -> Material.CHICKEN;
+            case PORK_BELLY -> Material.PORKCHOP;
+            case BEEF_TENDERLOIN -> Material.BEEF;
+            case LAMB_CHOP -> Material.MUTTON;
+            case SQUID_MEAT, OCTOPUS, SHRIMP, SCALLOP, CLAM, CRAB -> Material.COD;
+            case SPINACH -> Material.FERN;
+            case BURDOCK -> Material.STICK;
+            case BAMBOO_SHOOT -> Material.BAMBOO;
+            case SHIITAKE -> Material.BROWN_MUSHROOM;
+            case ENOKI -> Material.BROWN_MUSHROOM;
+            case MATSUTAKE -> Material.RED_MUSHROOM;
+            case STRAWBERRY -> Material.SWEET_BERRIES;
+            case FLOUR -> Material.SUGAR;
+            case PANKO -> Material.BREAD;
+            case SESAME -> Material.WHEAT_SEEDS;
             default -> Material.PAPER;
         };
         ItemStack stack = new ItemStack(base, safeAmount);

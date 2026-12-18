@@ -508,6 +508,14 @@ public final class FishingGameplayService {
             return OpResult.warn("商品が見つかりません: " + itemId);
         }
         FishingShopCatalog.ShopItem item = opt.get();
+        if (item.displayKitKind() != null) {
+            // B-238: display kits are equipment. The legacy direct sink charge is abolished here;
+            // purchases go through TraderEquipmentService (common quote + /fugu claim mail) and
+            // require the blocks-trader unlock. Fail-closed: no charge, no hand-over.
+            return OpResult.warn(
+                    item.jaName()
+                            + " は建築士『トビ』解放後の共通購入から購入できます（釣り具店からの直接購入は終了しました）");
+        }
         long priceMinor = config.coinsToMinor(item.priceCoins());
         FishingEconomy.PayResult pay =
                 economy.chargeSink(
@@ -523,15 +531,54 @@ public final class FishingGameplayService {
             }
             return OpResult.danger("購入処理に失敗しました: " + pay.errorCode());
         }
-        ItemStack reward =
-                item.baitType() != null
-                        ? FishItems.createBaitItem(item.baitType(), item.bundleCount())
-                        : FishItems.createDisplayKitItem(item.displayKitKind(), item.bundleCount());
+        // Equipment kits returned above; only baits reach the legacy direct purchase.
+        ItemStack reward = FishItems.createBaitItem(item.baitType(), item.bundleCount());
         FishingRodHelper.giveOrDrop(player, reward);
         player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_YES, 0.8f, 1.15f);
         notifyUpdate();
         return OpResult.ok(
                 item.jaName() + " ×" + item.bundleCount() + " を " + FishingRodHelper.formatCoins(item.priceCoins()) + " コインで購入しました");
+    }
+
+    /**
+     * B-238 equipment purchase through the common facade (quote + commit; item arrives by Core
+     * mail). Fail-closed: unknown SKUs and absent services resolve to a rejected result with zero
+     * charge. Used by the chest GUI click path; the Companion bridge commits client-held quotes
+     * through {@link FishingEquipmentProvider#commitPurchaseAsync} directly.
+     */
+    public java.util.concurrent.CompletableFuture<
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult>
+            buyEquipmentCommonAsync(Player player, String itemId, long viewEpoch) {
+        if (player == null) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            dev.fugu.api.trader.EquipmentRejectReason.PURCHASES_DISABLED,
+                            "PURCHASES_DISABLED"));
+        }
+        Optional<DisplayKitKind> kind = FishingEquipmentProvider.kindFromItemId(itemId);
+        if (kind.isEmpty()) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            dev.fugu.api.trader.EquipmentRejectReason.PRICE_OR_GENERATION_MISMATCH,
+                            "PRICE_OR_GENERATION_MISMATCH"));
+        }
+        try {
+            return FishingEquipmentProvider.buyCommonAsync(player.getUniqueId(), kind.get(), viewEpoch)
+                    .handle(
+                            (result, err) ->
+                                    err == null && result != null
+                                            ? result
+                                            : dev.fugu.api.trader.TraderEquipmentService
+                                                    .EquipmentPurchaseResult.rejected(
+                                                            dev.fugu.api.trader.EquipmentRejectReason
+                                                                    .SERVER_CONTRACT_UNSUPPORTED,
+                                                            "SERVER_CONTRACT_UNSUPPORTED"));
+        } catch (RuntimeException | LinkageError ex) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            dev.fugu.api.trader.EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED,
+                            "SERVER_CONTRACT_UNSUPPORTED"));
+        }
     }
 
     public OpResult claimMilestone(Player player, int milestoneCount) {

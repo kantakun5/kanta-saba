@@ -115,13 +115,30 @@ public final class MarketSettings {
         if (size == null) {
             return 0L;
         }
-        return switch (size) {
-            case SIZE_1X1 -> coins("board-price-1x1-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
-            case SIZE_2X2 -> coins("board-price-2x2-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
-            case SIZE_4X4 -> coins("board-price-4x4-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
-            case SIZE_6X2 -> coins("board-price-6x2-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
-            case SIZE_2X6 -> coins("board-price-2x6-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
-        };
+        try {
+            return switch (size) {
+                case SIZE_1X1 -> boardCoins("board-price-1x1-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+                case SIZE_2X2 -> boardCoins("board-price-2x2-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+                case SIZE_4X4 -> boardCoins("board-price-4x4-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+                case SIZE_6X2 -> boardCoins("board-price-6x2-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+                case SIZE_2X6 -> boardCoins("board-price-2x6-coins", size.defaultPriceMinor() / MarketMath.MINOR_PER_COIN);
+            };
+        } catch (ArithmeticException ex) {
+            // An out-of-range configured price must never crash the catalog; the equipment
+            // provider treats values above the common ceiling as ineligible instead.
+            return Long.MAX_VALUE;
+        }
+    }
+
+    /**
+     * Board price in minor units WITHOUT the {@code <= 0} default substitution {@link #coins}
+     * applies elsewhere: a configured non-positive board price stays non-positive so the
+     * equipment provider omits/rejects the SKU instead of silently selling at the default.
+     * Only a missing key falls back to {@code defaultCoins}.
+     */
+    private long boardCoins(String path, long defaultCoins) {
+        long value = config.getLong(path, defaultCoins);
+        return Math.multiplyExact(value, MarketMath.MINOR_PER_COIN);
     }
 
     public int tickMinutes() {

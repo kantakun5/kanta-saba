@@ -2,10 +2,13 @@ package dev.fugu.cooking.companion;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class CookingWireCodecTest {
@@ -101,6 +104,39 @@ class CookingWireCodecTest {
         writeInt(empty, 4, CookingWireCodec.VERSION);
         writeInt(empty, 8, 0);
         assertThrows(IllegalArgumentException.class, () -> CookingWireCodec.decodeC2S(empty));
+    }
+
+    @Test
+    void strictEquipmentContractGuards() {
+        assertTrue(CookingWireCodec.isStrictEquipmentContractVersion(2L));
+        assertFalse(CookingWireCodec.isStrictEquipmentContractVersion(1L));
+        assertFalse(CookingWireCodec.isStrictEquipmentContractVersion(3L));
+        assertFalse(CookingWireCodec.hasUsableQuoteId(""));
+        assertFalse(CookingWireCodec.hasUsableQuoteId(null));
+        assertTrue(CookingWireCodec.hasUsableQuoteId("quote-1"));
+
+        assertTrue(
+                CookingWireCodec.isStrictEquipmentPurchase(
+                        2, "EQ:fugu-cooking:iron_skillet", "quote-1", "order-1", 50_000L));
+        assertFalse(
+                CookingWireCodec.isStrictEquipmentPurchase(
+                        1, "EQ:fugu-cooking:iron_skillet", "quote-1", "order-1", 50_000L));
+        assertFalse(
+                CookingWireCodec.isStrictEquipmentPurchase(
+                        2, "EQ:fugu-cooking:iron_skillet", "", "order-1", 50_000L));
+        assertFalse(
+                CookingWireCodec.isStrictEquipmentPurchase(
+                        2, "EQ:fugu-cooking:iron_skillet", "quote-1", "", 50_000L));
+        assertFalse(
+                CookingWireCodec.isStrictEquipmentPurchase(
+                        2, "EQ:fugu-cooking:secret_dashi", "quote-1", "order-1", 50_000L));
+        assertTrue(CookingWireCodec.isEquipmentStableKey("EQ:fugu-cooking:smoker_hearth"));
+        assertFalse(CookingWireCodec.isEquipmentStableKey("EQ:fugu-cooking:gold_leaf"));
+
+        assertTrue(CookingWireCodec.hasStrictEquipmentContract(Map.of("equipmentContractVersion", 2L)));
+        assertFalse(CookingWireCodec.hasStrictEquipmentContract(Map.of("equipmentContractVersion", 3L)));
+        assertFalse(CookingWireCodec.hasStrictEquipmentContract(Map.of()));
+        assertFalse(CookingWireCodec.hasStrictEquipmentContract(null));
     }
 
     private static void writeInt(byte[] b, int off, int value) {

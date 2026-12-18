@@ -30,6 +30,8 @@ public final class VillagerTradeGui {
     public static final String KIND_FIXED = "fixed";
     public static final String KIND_FUGU_POTION = "fugu_potion";
     public static final String KIND_FUGU_COOKING = "fugu_cooking";
+    /** B-238 registry equipment offer (quote via coordinator, delivery by Core mail). */
+    public static final String KIND_EQUIPMENT = "equipment";
 
     public static final String ACTION_PREV = "page_prev";
     public static final String ACTION_NEXT = "page_next";
@@ -64,6 +66,7 @@ public final class VillagerTradeGui {
     private final NamespacedKey keyKind;
     private final NamespacedKey keyGiveSpec;
     private final NamespacedKey keySell;
+    private final NamespacedKey keyEquipmentOption;
 
     public VillagerTradeGui(FuguVillagerBridgePlugin plugin) {
         this.plugin = plugin;
@@ -83,6 +86,7 @@ public final class VillagerTradeGui {
         this.keyKind = new NamespacedKey(plugin, "trade_kind");
         this.keyGiveSpec = new NamespacedKey(plugin, "give_spec");
         this.keySell = new NamespacedKey(plugin, "trader_sell_material");
+        this.keyEquipmentOption = new NamespacedKey(plugin, "trader_equipment_option");
     }
 
     public void open(Player player, AbstractVillager villager) {
@@ -223,7 +227,29 @@ public final class VillagerTradeGui {
         int count = def.items().size();
         List<String> potions = potionKindsFor(def);
         List<String> cooking = cookingUtensilsFor(def);
-        return count + potions.size() + cooking.size();
+        return count + potions.size() + cooking.size() + equipmentOffersFor(def).size();
+    }
+
+    /** Registry equipment offers for this trader not already represented above (dedup 0). */
+    private List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> equipmentOffersFor(
+            TraderDefinition def) {
+        TraderEquipmentRegistry registry = plugin.equipmentRegistry();
+        if (registry == null) {
+            return List.of();
+        }
+        List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> offers =
+                registry.offersForTrader(def.id());
+        if (offers.isEmpty()) {
+            return offers;
+        }
+        java.util.Set<String> represented = new java.util.LinkedHashSet<>();
+        for (String utensilId : cookingUtensilsFor(def)) {
+            represented.add(CookingSoftDep.equipmentStableKey(utensilId));
+        }
+        if (potionKindsFor(def).contains(PotionSoftDep.ALCHEMY_CAULDRON_KIND)) {
+            represented.add("EQ:fugu-potions:alchemy_cauldron");
+        }
+        return TraderEquipmentRegistry.unrepresentedOffers(offers, represented);
     }
 
     private List<String> potionKindsFor(TraderDefinition def) {
@@ -241,9 +267,15 @@ public final class VillagerTradeGui {
             return List.of();
         }
         List<String> ids = CookingSoftDep.utensilIds();
-        return TraderCookingRules.showCooking(def.includeFuguCooking(), true, ids.size())
-                ? ids
-                : List.of();
+        if (!TraderCookingRules.showCooking(def.includeFuguCooking(), true, ids.size())) {
+            return List.of();
+        }
+        // Dedup: utensils supplied by the registry appear once, in the equipment section.
+        TraderEquipmentRegistry registry = plugin.equipmentRegistry();
+        List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> registryOffers =
+                registry == null ? List.of() : registry.offersForTrader(def.id());
+        return TraderEquipmentRegistry.displayedCookingUtensils(
+                def.includeFuguCooking(), true, ids, registryOffers);
     }
 
     private void populateFixed(
@@ -268,7 +300,9 @@ public final class VillagerTradeGui {
         List<TraderItem> items = def.items();
         List<String> potions = potionKindsFor(def);
         List<String> cooking = cookingUtensilsFor(def);
-        int total = items.size() + potions.size() + cooking.size();
+        List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> equipment =
+                equipmentOffersFor(def);
+        int total = items.size() + potions.size() + cooking.size() + equipment.size();
         if (total == 0) {
             inv.setItem(4, infoBarrier("取扱商品がありません", List.of()));
             return;
@@ -283,11 +317,74 @@ public final class VillagerTradeGui {
             } else if (idx < items.size() + potions.size()) {
                 String kindId = potions.get(idx - items.size());
                 inv.setItem(slot++, fuguPotionDisplay(player, def, kindId, tier, period));
-            } else {
+            } else if (idx < items.size() + potions.size() + cooking.size()) {
                 String utensilId = cooking.get(idx - items.size() - potions.size());
                 inv.setItem(slot++, fuguCookingDisplay(player, def, utensilId, tier, period));
+            } else {
+                var offer = equipment.get(idx - items.size() - potions.size() - cooking.size());
+                inv.setItem(slot++, equipmentDisplay(player, def, offer, tier, period));
             }
         }
+    }
+
+    /** B-238 equipment shelf entry: fixed list price, quantity 1, purchase via Core mail. */
+    private ItemStack equipmentDisplay(
+            Player player,
+            TraderDefinition def,
+            dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer offer,
+            int tier,
+            String period) {
+        Material material = null;
+        try {
+            String rawMaterial = offer.materialKey();
+            int colon = rawMaterial == null ? -1 : rawMaterial.indexOf(':');
+            String enumName =
+                    (colon >= 0 ? rawMaterial.substring(colon + 1) : rawMaterial)
+                            .toUpperCase(Locale.ROOT);
+            material = Material.matchMaterial(enumName);
+        } catch (RuntimeException ignored) {
+            material = null;
+        }
+        if (material == null || material.isAir()) {
+            material = Material.PAPER;
+        }
+        ItemStack display = new ItemStack(material);
+        ItemMeta meta = display.getItemMeta();
+        if (meta != null) {
+            meta.displayName(
+                    Component.text(
+                            TraderEquipmentRegistry.equipmentDisplayName(offer.stableKey())));
+            if (offer.itemModelOrNull() != null && !offer.itemModelOrNull().isBlank()) {
+                NamespacedKey modelKey = NamespacedKey.fromString(offer.itemModelOrNull());
+                if (modelKey != null) {
+                    meta.setItemModel(modelKey);
+                }
+            }
+            List<Component> lore = new ArrayList<>();
+            lore.add(Component.empty());
+            lore.add(
+                    Component.text(
+                            "価格: " + pricing.formatMajor(offer.priceMinor()) + " ふぐコイン",
+                            NamedTextColor.GOLD));
+            lore.add(
+                    Component.text(
+                            "定価固定: " + pricing.formatMajor(offer.priceMinor()) + "（割引なし）",
+                            NamedTextColor.GRAY));
+            lore.add(Component.text("設備・郵便でお届け（/fugu claim）", NamedTextColor.DARK_GRAY));
+            lore.add(Component.text("クリックで購入（残高から）", NamedTextColor.AQUA));
+            meta.lore(lore);
+            var pdc = meta.getPersistentDataContainer();
+            pdc.set(keyAction, PersistentDataType.STRING, ACTION_OFFER);
+            pdc.set(keyKind, PersistentDataType.STRING, KIND_EQUIPMENT);
+            pdc.set(keyTrader, PersistentDataType.STRING, def.id());
+            pdc.set(keyItemKey, PersistentDataType.STRING, offer.stableKey());
+            pdc.set(keyMinor, PersistentDataType.LONG, offer.priceMinor());
+            pdc.set(keyVersion, PersistentDataType.LONG, 0L);
+            pdc.set(keySource, PersistentDataType.STRING, offer.providerId());
+            pdc.set(keyEquipmentOption, PersistentDataType.STRING, "");
+            display.setItemMeta(meta);
+        }
+        return display;
     }
 
     private ItemStack fixedItemDisplay(
@@ -1339,7 +1436,9 @@ public final class VillagerTradeGui {
             long oracleVersion,
             String source,
             String kind,
-            List<ItemStack> give) {
+            List<ItemStack> give,
+            String equipmentProviderId,
+            String equipmentOptionArg) {
         /** Legacy constructor kept for backwards compatibility (no cooking utensil). */
         public OfferMeta(
                 UUID villagerId,
@@ -1365,7 +1464,40 @@ public final class VillagerTradeGui {
                     oracleVersion,
                     source,
                     kind,
-                    give);
+                    give,
+                    null,
+                    "");
+        }
+
+        /** Pre-equipment constructor kept for backwards compatibility. */
+        public OfferMeta(
+                UUID villagerId,
+                String traderId,
+                int recipeIndex,
+                String itemKey,
+                String potionKind,
+                String cookingUtensil,
+                String bagRarity,
+                long priceMinor,
+                long oracleVersion,
+                String source,
+                String kind,
+                List<ItemStack> give) {
+            this(
+                    villagerId,
+                    traderId,
+                    recipeIndex,
+                    itemKey,
+                    potionKind,
+                    cookingUtensil,
+                    bagRarity,
+                    priceMinor,
+                    oracleVersion,
+                    source,
+                    kind,
+                    give,
+                    null,
+                    "");
         }
     }
 
@@ -1449,6 +1581,31 @@ public final class VillagerTradeGui {
                             source,
                             KIND_FUGU_COOKING,
                             List.of()));
+        }
+        if (KIND_EQUIPMENT.equals(kind)) {
+            String traderId = pdc.get(keyTrader, PersistentDataType.STRING);
+            String stableKey = pdc.get(keyItemKey, PersistentDataType.STRING);
+            String providerId = pdc.get(keySource, PersistentDataType.STRING);
+            String optionArg = pdc.get(keyEquipmentOption, PersistentDataType.STRING);
+            if (traderId == null || stableKey == null || providerId == null) {
+                return OptionalOffer.empty();
+            }
+            return OptionalOffer.of(
+                    new OfferMeta(
+                            null,
+                            traderId,
+                            -1,
+                            stableKey,
+                            null,
+                            null,
+                            null,
+                            minor,
+                            ver,
+                            source,
+                            KIND_EQUIPMENT,
+                            List.of(),
+                            providerId,
+                            optionArg == null ? "" : optionArg));
         }
         String vid = pdc.get(keyVillager, PersistentDataType.STRING);
         Integer recipe = pdc.get(keyRecipe, PersistentDataType.INTEGER);

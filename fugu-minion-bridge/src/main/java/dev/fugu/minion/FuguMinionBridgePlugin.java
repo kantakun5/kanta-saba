@@ -1,5 +1,10 @@
 package dev.fugu.minion;
 
+import dev.fugu.api.delivery.WorldChunkSaveVerifier;
+import dev.fugu.api.economy.ItemTradeLogService;
+import dev.fugu.api.operation.OperationAuthorizationService;
+import dev.fugu.api.operation.OperationService;
+import dev.fugu.api.operation.PrincipalHandle;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.UUID;
@@ -13,6 +18,14 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
     private int intervalMinutes = 10;
     private long capCoins;
     private Runnable hubPanelCleanup;
+    // B-238 Core wiring: obtained from ServicesManager in onEnable. The principal handle is
+    // revoked by FuguCore on PluginDisableEvent; onDisable also drops our reference so no new
+    // token can be issued from this plugin on the way down.
+    private PrincipalHandle principal;
+    private OperationAuthorizationService authorizationService;
+    private OperationService operationService;
+    private WorldChunkSaveVerifier chunkSaveVerifier;
+    private ItemTradeLogService tradeLogService;
 
     @Override
     public void onEnable() {
@@ -29,6 +42,21 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         bookFile = getDataFolder().toPath().resolve("owners.txt");
         book = OwnerBook.load(bookFile);
         SellJournal journal = new SellJournal(getDataFolder().toPath().resolve("pending"), getLogger());
+        authorizationService = loadCoreService(OperationAuthorizationService.class);
+        if (authorizationService != null) {
+            try {
+                // Direct call site: Core verifies the StackWalker caller class loader against
+                // this plugin instance (design §3.1) and issues the opaque principal handle.
+                principal = authorizationService.registerPrincipal(this);
+            } catch (RuntimeException | LinkageError ex) {
+                principal = null;
+                getLogger().warning("FuguCore principal registration refused: " + ex.getMessage());
+            }
+        }
+        operationService = loadCoreService(OperationService.class);
+        chunkSaveVerifier = loadCoreService(WorldChunkSaveVerifier.class);
+        tradeLogService = loadCoreService(ItemTradeLogService.class);
+        MinionTradeLog tradeLogWriter = new MinionTradeLog(this, tradeLogService);
         if (getCommand("minionsell") != null) {
             MinionSellCommand command = new MinionSellCommand(this);
             getCommand("minionsell").setExecutor(command);
@@ -37,7 +65,18 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         if (getServer().getPluginManager().getPlugin("AxMinions") != null) {
             runner =
                     new MinionBatchRunner(
-                            this, book, bookFile, journal, intervalMinutes, capCoins, currency);
+                            this,
+                            book,
+                            bookFile,
+                            journal,
+                            intervalMinutes,
+                            capCoins,
+                            currency,
+                            this::principal,
+                            authorizationService,
+                            operationService,
+                            chunkSaveVerifier,
+                            tradeLogWriter);
             getServer().getScheduler().runTaskLater(this, runner::recover, 20L);
             long ticks = MinionSchedule.intervalTicks(intervalMinutes);
             taskId =
@@ -59,6 +98,13 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // Drop the principal reference first so no abort token can be issued while shutting
+        // down; FuguCore revokes the handle itself on PluginDisableEvent.
+        principal = null;
+        authorizationService = null;
+        operationService = null;
+        chunkSaveVerifier = null;
+        tradeLogService = null;
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();
@@ -115,6 +161,35 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
 
     OwnerBook book() {
         return book;
+    }
+
+    PrincipalHandle principal() {
+        return principal;
+    }
+
+    OperationAuthorizationService authorizationService() {
+        return authorizationService;
+    }
+
+    OperationService operationService() {
+        return operationService;
+    }
+
+    WorldChunkSaveVerifier chunkSaveVerifier() {
+        return chunkSaveVerifier;
+    }
+
+    ItemTradeLogService tradeLogService() {
+        return tradeLogService;
+    }
+
+    private <T> T loadCoreService(Class<T> type) {
+        try {
+            return getServer().getServicesManager().load(type);
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().warning("FuguCore service unavailable: " + type.getSimpleName());
+            return null;
+        }
     }
 
     long capCoins() {

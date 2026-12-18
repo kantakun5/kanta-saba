@@ -15,7 +15,25 @@ import org.bukkit.plugin.Plugin;
  * isCookingEquipment}.
  */
 final class CookingSoftDep {
+    /**
+     * B-238: the five placeable utensils are equipment (fugu-cooking provider). They remain on
+     * the Maron shelf (27 entries) but are bought through the coordinator/Core-mail path, never
+     * direct-charge duplicates, and never fail-open when the provider is absent.
+     */
+    static final java.util.Set<String> EQUIPMENT_UTENSIL_IDS =
+            java.util.Set.of(
+                    "iron_skillet", "cutting_board", "stone_oven", "cafe_counter", "smoker_hearth");
+
     private CookingSoftDep() {}
+
+    static boolean isEquipmentUtensil(String utensilId) {
+        return utensilId != null && EQUIPMENT_UTENSIL_IDS.contains(utensilId);
+    }
+
+    /** Canonical equipment stable key for a utensil ({@code EQ:fugu-cooking:<id>}). */
+    static String equipmentStableKey(String utensilId) {
+        return "EQ:fugu-cooking:" + utensilId;
+    }
 
     static boolean available() {
         Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguCooking");

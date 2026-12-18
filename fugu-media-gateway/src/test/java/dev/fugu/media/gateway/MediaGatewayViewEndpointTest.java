@@ -2,6 +2,8 @@ package dev.fugu.media.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -37,7 +39,14 @@ final class MediaGatewayViewEndpointTest {
                         dir.resolve("assets"),
                         dir.resolve("packs"),
                         null);
+        // B-221 §3.6: defaults(...) is the disabled shape (sentinel port, no legacy flag).
+        assertEquals(-1, cfg.jukeboxPort());
+        assertFalse(cfg.allowLegacySharedJukeboxForTestOnly());
         try (MediaGatewayMain.RunningServer server = MediaGatewayMain.startServer(cfg)) {
+            assertFalse(server.jukeboxEnabled());
+            assertEquals(-1, server.jukeboxPort());
+            assertNull(server.jukeboxBaseUrl());
+            assertEquals("disabled", server.jukeboxMode());
             HttpClient http = HttpClient.newHttpClient();
             String base = server.baseUrl();
 

@@ -3,11 +3,18 @@ package dev.fugu.paper;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.delivery.DeliveryService;
+import dev.fugu.api.delivery.PlayerdataSnapshotReader;
+import dev.fugu.api.delivery.WorldChunkSaveVerifier;
 import dev.fugu.api.entitlement.EntitlementService;
+import dev.fugu.api.entitlement.MailboxItemPayloadVerifier;
 import dev.fugu.api.entitlement.MailboxPendingQuery;
 import dev.fugu.api.hub.HubPanelProvider;
+import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.operation.OperationService;
+import dev.fugu.api.operation.PrincipalHandle;
+import dev.fugu.api.trader.TraderEquipmentProvider;
 import dev.fugu.companion.bridge.CompanionFovServices;
+import dev.fugu.contracts.codec.Sha256;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.AccountId;
@@ -19,14 +26,23 @@ import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.core.FuguCore;
 import dev.fugu.core.currency.CurrencyCore;
+import dev.fugu.core.entitlement.EntitlementCore;
+import dev.fugu.core.operation.CoreOperationControlRegistry;
 import dev.fugu.core.operation.OperationCoordinator;
+import dev.fugu.paper.claim.CanonicalSlotFingerprint;
 import dev.fugu.paper.claim.ClaimEvidenceWriter;
+import dev.fugu.paper.claim.ClaimProofAnchorStore;
+import dev.fugu.paper.claim.ClaimReceiptJournal;
 import dev.fugu.paper.claim.ClaimStorageFit;
 import dev.fugu.paper.claim.EntitlementItemPayload;
+import dev.fugu.paper.claim.ExternalRestoreLedgerStore;
 import dev.fugu.paper.claim.MailboxClaimRunner;
 import dev.fugu.paper.claim.MailboxCounts;
 import dev.fugu.paper.claim.MailboxPendingQueryRegistrar;
+import dev.fugu.paper.claim.PaperMailboxItemPayloadVerifier;
+import dev.fugu.paper.claim.PaperWorldChunkSaveVerifier;
 import dev.fugu.paper.claim.PhaseAAutoVerifyListener;
+import dev.fugu.paper.claim.PlayerdataNbtInspector;
 import dev.fugu.paper.claim.PlayerdataPaths;
 import dev.fugu.paper.claim.PlayerdataSaveBarrier;
 import dev.fugu.paper.companion.CompanionHandshakeListener;
@@ -94,6 +110,10 @@ import dev.fugu.paper.reward.OnlineBonusGui;
 import dev.fugu.paper.reward.OnlineBonusGuiListener;
 import dev.fugu.paper.reward.OnlineBonusListener;
 import dev.fugu.paper.reward.OnlineBonusService;
+import dev.fugu.paper.tab.TabCommand;
+import dev.fugu.paper.tab.TabCompanionChannelHandler;
+import dev.fugu.paper.tab.TabCoreServices;
+import dev.fugu.paper.tab.TabDirectoryListener;
 import dev.fugu.paper.ticket.GachaTicketRarity;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -105,14 +125,22 @@ import dev.fugu.rewards.RewardGrantService;
 import dev.fugu.vault.VaultAmountConverter;
 import dev.fugu.vault.VaultBridgeEconomy;
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.logging.Level;
 import net.milkbowl.vault.economy.Economy;
 import net.milkbowl.vault.economy.EconomyResponse;
@@ -122,8 +150,13 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.PluginDisableEvent;
+import org.bukkit.event.server.ServiceRegisterEvent;
+import org.bukkit.event.server.ServiceUnregisterEvent;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -180,8 +213,32 @@ public final class FuguCorePlugin extends JavaPlugin {
     private MobDayCap mobDayCap;
     private UnifiedResourcePackHost unifiedResourcePackHost;
     private UnifiedResourcePackListener unifiedResourcePackListener;
+    private TabCoreServices tabServices;
+    private TabCommand tabCommand;
+    private TabCompanionChannelHandler tabCompanionChannelHandler;
     private CoreHubPanelProvider hubPanelProvider;
     private boolean economyActive;
+    // B-238 claim-proof wiring (single shared control registry + journal/anchor/ledger trio).
+    private CoreOperationControlRegistry controlRegistry;
+    private ClaimReceiptJournal claimJournal;
+    private ClaimProofAnchorStore claimAnchorStore;
+    private ExternalRestoreLedgerStore restoreLedgerStore;
+    private PlayerdataNbtInspector playerdataInspector;
+    private PaperWorldChunkSaveVerifier worldChunkVerifier;
+    private PaperMailboxItemPayloadVerifier itemPayloadVerifier;
+    private MailboxClaimRunner.MainExecutor claimMainExecutor;
+    private ExecutorService claimIoWorker;
+    private ExecutorService claimRunnerWorker;
+    private OperationAuthorizationService registeredOperationAuthorization;
+    private DeliveryService registeredDeliveryService;
+    private PlayerdataSnapshotReader registeredPlayerdataReader;
+    private WorldChunkSaveVerifier registeredWorldChunkVerifier;
+    private MailboxItemPayloadVerifier registeredItemVerifier;
+    private PrincipalHandle coreClaimPrincipal;
+    private boolean claimLedgerOk;
+    private String deploymentIdValue;
+    private String initialPreOpenCoreDbSha256;
+    private final Set<UUID> claimInFlight = ConcurrentHashMap.newKeySet();
     /** buyer UUID → last hold for /fugu capture|release without UUID */
     private final Map<UUID, PendingHold> pendingHolds = new ConcurrentHashMap<>();
 
@@ -220,10 +277,15 @@ public final class FuguCorePlugin extends JavaPlugin {
             desireActive = false;
         }
 
+        deploymentIdValue = deploymentId;
         Path db = getDataFolder().toPath().resolve("fugu-core.db");
         try {
             getDataFolder().mkdirs();
-            core = FuguCore.open(db);
+            // B-238 generation order: registry first, pre-open DB hash sampled while the file is
+            // still static, then FuguCore.open with the single shared registry instance.
+            controlRegistry = new CoreOperationControlRegistry();
+            initialPreOpenCoreDbSha256 = preOpenCoreDbSha256(db);
+            core = FuguCore.open(db, controlRegistry);
             ControlPlaneService.AdoptResult adopted =
                     core.controlPlane()
                             .adoptContract(
@@ -236,6 +298,23 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             controlContext = adopted.adoptedContext();
             economyActive = desireActive && adopted.localState().name().equals("ACTIVE");
+
+            // B-238 claim-proof stores: reader injected into Core before startup verification.
+            initClaimProofStores();
+            core.setClaimProofJournalReader(claimJournal);
+            var claimVerification =
+                    core.verifyRestoreLedgerOnStartup(deploymentId, initialPreOpenCoreDbSha256);
+            claimLedgerOk = claimVerification.ok();
+            if (!claimLedgerOk) {
+                getLogger()
+                        .severe(
+                                "claim-proof restore ledger verification failed closed: "
+                                        + claimVerification.detailOrNull()
+                                        + " — claim/confirm/prune/link stay OFF until an administrator repairs the ledger");
+            }
+            coreClaimPrincipal =
+                    core.operationAuthorizationCore().registerPrincipalVerified(this, FuguCorePlugin.class);
+            syncEquipmentPurchasesEnabledFromConfig();
 
             boolean companionRequired = getConfig().getBoolean("companion-required", true);
             long timeoutMillis =
@@ -298,6 +377,76 @@ public final class FuguCorePlugin extends JavaPlugin {
                             this,
                             ServicePriority.Normal);
 
+            // B-238: register control/operation/authorization/delivery/snapshot/chunk/verifier
+            // services BEFORE the MAINTENANCE early return so ABORT_EXISTING_CONTRACT tombstones
+            // and two-axis inspection stay usable while economy is stopped.
+            registeredControlPlane = core.controlPlane();
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            ControlPlaneService.class,
+                            registeredControlPlane,
+                            this,
+                            ServicePriority.Highest);
+            registeredOperationService = core.operations();
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            OperationService.class,
+                            registeredOperationService,
+                            this,
+                            ServicePriority.Highest);
+            registeredOperationAuthorization = new CoreOperationAuthorizationService();
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            OperationAuthorizationService.class,
+                            registeredOperationAuthorization,
+                            this,
+                            ServicePriority.Highest);
+            registeredDeliveryService = core.delivery();
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            DeliveryService.class,
+                            registeredDeliveryService,
+                            this,
+                            ServicePriority.Normal);
+            registeredPlayerdataReader = playerdataInspector;
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            PlayerdataSnapshotReader.class,
+                            registeredPlayerdataReader,
+                            this,
+                            ServicePriority.Normal);
+            registeredWorldChunkVerifier = worldChunkVerifier;
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            WorldChunkSaveVerifier.class,
+                            registeredWorldChunkVerifier,
+                            this,
+                            ServicePriority.Normal);
+            registeredItemVerifier = itemPayloadVerifier;
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            MailboxItemPayloadVerifier.class,
+                            registeredItemVerifier,
+                            this,
+                            ServicePriority.Normal);
+            registerClaimControlListeners();
+
+            // B-215R: player_directory lifecycle is not gated by tab-enabled or economyActive:
+            // the directory only records login/quit facts through the Core writer, so it stays
+            // registered in MAINTENANCE too (like the claim control listeners above).
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(
+                            new TabDirectoryListener(core.playerDirectory(), getLogger()),
+                            this);
+
             if (!economyActive) {
                 getLogger()
                         .warning(
@@ -344,10 +493,8 @@ public final class FuguCorePlugin extends JavaPlugin {
             JobsDailyIncomeServiceRegistrar.register(this, registeredJobsDailyIncome);
             registeredTraderState = core.traderState();
             TraderStateServiceRegistrar.register(this, registeredTraderState);
-            registeredControlPlane = core.controlPlane();
-            ControlPlaneServiceRegistrar.register(this, registeredControlPlane);
-            registeredOperationService = core.operations();
-            OperationServiceRegistrar.register(this, registeredOperationService);
+            // ControlPlaneService / OperationService were already registered before the
+            // MAINTENANCE early return (B-238); do not register them twice.
             mailboxCounts =
                     new MailboxCounts(
                             this,
@@ -722,6 +869,51 @@ public final class FuguCorePlugin extends JavaPlugin {
 
             coordinateShareBridge = new CoordinateShareBridge(this);
             coordinateShareBridge.start();
+            // TabDirectoryListener was registered before the MAINTENANCE early return above.
+            if (getConfig().getBoolean("tab-enabled", true)) {
+                try {
+                    tabServices =
+                            TabCoreServices.install(
+                                    this,
+                                    core,
+                                    coordinateShareBridge,
+                                    registeredCurrencyService,
+                                    controlContext,
+                                    currencyId,
+                                    currencyScale);
+                    tabCommand = new TabCommand(tabServices);
+                    tabCompanionChannelHandler =
+                            new TabCompanionChannelHandler(this, tabServices);
+                    tabCompanionChannelHandler.start();
+                } catch (RuntimeException | LinkageError ex) {
+                    getLogger().log(Level.SEVERE, "TAB Core services failed to install", ex);
+                    tabCommand = null;
+                    if (tabCompanionChannelHandler != null) {
+                        try {
+                            tabCompanionChannelHandler.stop();
+                        } catch (RuntimeException | LinkageError stopEx) {
+                            getLogger()
+                                    .log(
+                                            Level.WARNING,
+                                            "TAB companion channel stop after failed install failed",
+                                            stopEx);
+                        }
+                        tabCompanionChannelHandler = null;
+                    }
+                    if (tabServices != null) {
+                        try {
+                            tabServices.stop();
+                        } catch (RuntimeException | LinkageError stopEx) {
+                            getLogger()
+                                    .log(
+                                            Level.WARNING,
+                                            "TAB Core services stop after failed install failed",
+                                            stopEx);
+                        }
+                        tabServices = null;
+                    }
+                }
+            }
             coordsGui = new CoordsGui(this);
             CoordsCommand coordsCmd = new CoordsCommand(coordinateShareBridge, coordsGui);
             var coordsCommand = getCommand("coords");
@@ -788,6 +980,18 @@ public final class FuguCorePlugin extends JavaPlugin {
                     boolean dayOk = new FuguDifficultyExpansion(serverDayService).register();
                     getLogger().info("PlaceholderAPI expansion fugu (server_day) registered=" + dayOk);
                 }
+                if (tabServices != null && getConfig().getBoolean("tab-expansion-enabled", true)) {
+                    try {
+                        boolean tabOk = tabServices.registerExpansion();
+                        getLogger().info("PlaceholderAPI expansion fugutab registered=" + tabOk);
+                    } catch (RuntimeException | LinkageError ex) {
+                        getLogger()
+                                .log(
+                                        Level.WARNING,
+                                        "PlaceholderAPI expansion fugutab registration failed",
+                                        ex);
+                    }
+                }
             }
 
             economyMenuGui =
@@ -828,6 +1032,814 @@ public final class FuguCorePlugin extends JavaPlugin {
         } catch (Exception ex) {
             getLogger().log(Level.SEVERE, "FuguCore failed to start", ex);
             getServer().getPluginManager().disablePlugin(this);
+        }
+    }
+
+    // -------------------------------------------------------------------------------------------------
+    // B-238 claim-proof wiring helpers
+    // -------------------------------------------------------------------------------------------------
+
+    public static final String CLAIM_LEDGER_STOP_MESSAGE =
+            "受け取りは停止しています（復元台帳を確認してください）。";
+
+    private static final org.bukkit.NamespacedKey KEY_CLAIM_SAVE_GEN =
+            PaperMailboxItemPayloadVerifier.namespacedKey("fugu:claim_save_gen");
+    private static final org.bukkit.NamespacedKey KEY_CLAIM_RECEIPTS =
+            PaperMailboxItemPayloadVerifier.namespacedKey("fugu:claim_receipts");
+    private static final org.bukkit.NamespacedKey KEY_CLAIM_ATTEMPT_ID =
+            PaperMailboxItemPayloadVerifier.namespacedKey("fugu:claim_attempt_id");
+
+    static String preOpenCoreDbSha256(Path dbFile) {
+        try {
+            if (dbFile == null || !Files.isRegularFile(dbFile)) {
+                return null;
+            }
+            String fileName = dbFile.getFileName().toString();
+            Path wal = dbFile.resolveSibling(fileName + "-wal");
+            Path shm = dbFile.resolveSibling(fileName + "-shm");
+            if ((Files.isRegularFile(wal) && Files.size(wal) > 0L)
+                    || (Files.isRegularFile(shm) && Files.size(shm) > 0L)) {
+                return null;
+            }
+            return Sha256.hex(Sha256.digest(Files.readAllBytes(dbFile)));
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String currentCoreDbSha256() {
+        try {
+            Path db = getDataFolder().toPath().resolve("fugu-core.db");
+            return Files.isRegularFile(db) ? Sha256.hex(Sha256.digest(Files.readAllBytes(db))) : "";
+        } catch (Exception ex) {
+            return "";
+        }
+    }
+
+    private long countCoreOperations() {
+        return core.engine().submitAndJoin(() -> {
+            try (Statement st = core.engine().connection().createStatement();
+                    ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM operations")) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        });
+    }
+
+    private Path resolveAnchorPath(Path dataFolder) {
+        String property = System.getProperty("fugu.core.anchor.path");
+        if (property != null && !property.isBlank()) {
+            return Path.of(property);
+        }
+        String configured = getConfig().getString("claim-proofs.anchor-path", "");
+        if (configured != null && !configured.isBlank()) {
+            Path path = Path.of(configured);
+            return path.isAbsolute() ? path : dataFolder.resolve(path);
+        }
+        return dataFolder.resolve("claim-proofs-anchor.json");
+    }
+
+    private Path resolveLedgerPath(Path dataFolder) {
+        String property = System.getProperty("fugu.core.restore.ledger.path");
+        String configured = property != null && !property.isBlank()
+                ? property
+                : getConfig().getString("claim-proofs.external-ledger-path", "");
+        if (configured == null || configured.isBlank()) {
+            return null;
+        }
+        Path path = Path.of(configured);
+        return path.isAbsolute()
+                ? path
+                : getServer().getWorldContainer().toPath().resolve(path).toAbsolutePath().normalize();
+    }
+
+    private void initClaimProofStores() {
+        Path dataFolder = getDataFolder().toPath();
+        Path anchorPath = resolveAnchorPath(dataFolder);
+        Path ledgerPath = resolveLedgerPath(dataFolder);
+        claimAnchorStore = new ClaimProofAnchorStore(anchorPath);
+        restoreLedgerStore = ledgerPath == null ? null : new ExternalRestoreLedgerStore(ledgerPath);
+        claimJournal = new ClaimReceiptJournal(
+                dataFolder.resolve("claim-proofs.db"),
+                claimAnchorStore,
+                restoreLedgerStore,
+                dataFolder,
+                getServer().getWorldContainer().toPath());
+        claimIoWorker = Executors.newSingleThreadExecutor(
+                runnable -> {
+                    Thread thread = new Thread(runnable, "claim-io-worker");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        claimRunnerWorker = Executors.newSingleThreadExecutor(
+                runnable -> {
+                    Thread thread = new Thread(runnable, "mailbox-claim-runner");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+        playerdataInspector = new PlayerdataNbtInspector(
+                () -> {
+                    var worlds = getServer().getWorlds();
+                    if (worlds == null || worlds.isEmpty()) {
+                        return null;
+                    }
+                    return worlds.getFirst().getWorldFolder().toPath();
+                },
+                claimIoWorker);
+        worldChunkVerifier = new PaperWorldChunkSaveVerifier(this, getLogger());
+        byte[] sealSecret = new byte[32];
+        new SecureRandom().nextBytes(sealSecret);
+        // Share the same boot secret with the Core writer paths so entitlement-granting TXs
+        // re-verify VerifiedItemPayload seals at TX begin (forged/empty seals rejected).
+        core.setItemPayloadSealSecret(sealSecret);
+        itemPayloadVerifier = new PaperMailboxItemPayloadVerifier(core.entitlements(), claimIoWorker, sealSecret);
+        claimMainExecutor = new MailboxClaimRunner.MainExecutor() {
+            @Override
+            public boolean isMainThread() {
+                return Bukkit.isPrimaryThread();
+            }
+
+            @Override
+            public void executeOnMain(Runnable task) {
+                if (Bukkit.isPrimaryThread()) {
+                    task.run();
+                    return;
+                }
+                getServer().getScheduler().runTask(FuguCorePlugin.this, task);
+            }
+
+            @Override
+            public java.util.concurrent.CompletableFuture<Void> afterNextTick() {
+                var future = new java.util.concurrent.CompletableFuture<Void>();
+                try {
+                    getServer().getScheduler().runTaskLater(FuguCorePlugin.this, () -> future.complete(null), 1L);
+                } catch (RuntimeException ex) {
+                    future.completeExceptionally(ex);
+                }
+                return future;
+            }
+        };
+    }
+
+    /**
+     * B-238 emergency switch re-sync (design §3.1.1/§8.1): every {@code reloadConfig()} — the {@code
+     * /fugu pack reload} and {@code /fugu reload} admin paths included — re-reads {@code
+     * equipment-shop.purchases-enabled} into the registry, so toggling the switch at runtime takes
+     * effect immediately and advances {@code coreControlEpoch} (invalidating in-flight tokens)
+     * instead of only applying at the next restart. Unchanged values are a no-op in the registry.
+     */
+    @Override
+    public void reloadConfig() {
+        super.reloadConfig();
+        syncEquipmentPurchasesEnabledFromConfig();
+    }
+
+    private void syncEquipmentPurchasesEnabledFromConfig() {
+        CoreOperationControlRegistry registry = controlRegistry;
+        if (registry != null) {
+            registry.setGlobalEquipmentPurchasesEnabled(
+                    getConfig().getBoolean("equipment-shop.purchases-enabled", true));
+        }
+    }
+
+    private void registerClaimControlListeners() {
+        var pluginManager = getServer().getPluginManager();
+        pluginManager.registerEvents(
+                new Listener() {
+                    @EventHandler
+                    public void onPlayerJoin(PlayerJoinEvent event) {
+                        controlRegistry.recordPlayerJoin(event.getPlayer().getUniqueId());
+                        schedulePruneScan(event.getPlayer());
+                    }
+
+                    @EventHandler
+                    public void onPlayerQuit(PlayerQuitEvent event) {
+                        // Logical disconnect flag only: the claim runner terminal-handles any
+                        // in-flight attempt (cancel FIXED / quarantine past grant) itself.
+                        controlRegistry.recordPlayerQuit(event.getPlayer().getUniqueId());
+                    }
+
+                    @EventHandler
+                    public void onServiceRegister(ServiceRegisterEvent event) {
+                        try {
+                            var registration = event.getProvider();
+                            if (registration != null) {
+                                handleProviderServiceEvent(
+                                        registration.getService(), registration.getProvider(), true);
+                            }
+                        } catch (RuntimeException ignored) {
+                            // Provider epoch convergence also happens on re-register scans.
+                        }
+                    }
+
+                    @EventHandler
+                    public void onServiceUnregister(ServiceUnregisterEvent event) {
+                        try {
+                            var registration = event.getProvider();
+                            if (registration != null) {
+                                handleProviderServiceEvent(
+                                        registration.getService(), registration.getProvider(), false);
+                            }
+                        } catch (RuntimeException ignored) {
+                            // Provider epoch convergence also happens on re-register scans.
+                        }
+                    }
+
+                    @EventHandler
+                    public void onPluginDisable(PluginDisableEvent event) {
+                        controlRegistry.revokePrincipalByInstance(event.getPlugin());
+                    }
+                },
+                this);
+        for (Player online : getServer().getOnlinePlayers()) {
+            controlRegistry.recordPlayerJoin(online.getUniqueId());
+        }
+        for (var registration :
+                getServer().getServicesManager().getRegistrations(TraderEquipmentProvider.class)) {
+            if (registration.getProvider() instanceof TraderEquipmentProvider provider) {
+                controlRegistry.recordProviderInstance(provider.providerId(), provider, true);
+            }
+        }
+        scheduleStartupJournalScan();
+    }
+
+    private void handleProviderServiceEvent(Class<?> service, Object provider, boolean active) {
+        if (service != TraderEquipmentProvider.class
+                || !(provider instanceof TraderEquipmentProvider equipmentProvider)) {
+            return;
+        }
+        String providerId = equipmentProvider.providerId();
+        // Latest-instance snapshot identity check (design §3.2): resolve the event against the
+        // current getRegistrations() snapshot so a stale register/unregister event for an
+        // already-replaced instance can neither resurrect nor kill the live replacement, and a
+        // same-providerId replacement registration advances providerEpoch in the registry.
+        Object effectiveInstance = equipmentProvider;
+        boolean effectiveActive = active;
+        try {
+            Object latestInstance = null;
+            boolean present = false;
+            for (var registration :
+                    getServer().getServicesManager().getRegistrations(TraderEquipmentProvider.class)) {
+                Object candidate = registration.getProvider();
+                if (candidate instanceof TraderEquipmentProvider candidateProvider
+                        && providerId.equals(candidateProvider.providerId())) {
+                    latestInstance = candidate;
+                    present = true;
+                }
+            }
+            if (present) {
+                effectiveInstance = latestInstance;
+                effectiveActive = true;
+            }
+        } catch (RuntimeException ignored) {
+            // Snapshot unavailable (e.g. no server yet): fall back to the event's own instance.
+        }
+        controlRegistry.recordProviderInstance(providerId, effectiveInstance, effectiveActive);
+    }
+
+    private void scheduleStartupJournalScan() {
+        if (claimIoWorker == null || claimJournal == null) {
+            return;
+        }
+        claimIoWorker.execute(() -> {
+            try {
+                for (var record : claimJournal.findByStage(ClaimReceiptJournal.STAGE_PROVEN_PENDING_CORE)) {
+                    String status = core.engine().submitAndJoin(() -> {
+                        try (PreparedStatement ps = core.engine().connection().prepareStatement(
+                                "SELECT status FROM claim_attempts WHERE claim_attempt_id = ?")) {
+                            ps.setString(1, record.claimAttemptId().value());
+                            try (ResultSet rs = ps.executeQuery()) {
+                                return rs.next() ? rs.getString(1) : null;
+                            }
+                        }
+                    });
+                    if ("CLAIMED".equals(status)) {
+                        claimJournal.promoteCoreConfirmed(
+                                record.claimAttemptId().value(), record.savedDatSha256());
+                    }
+                }
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.WARNING, "startup claim journal scan failed", ex);
+            }
+        });
+    }
+
+    private void schedulePruneScan(Player player) {
+        if (!claimLedgerOk || claimJournal == null || player == null || core == null) {
+            return;
+        }
+        if (!claimInFlight.add(player.getUniqueId())) {
+            return;
+        }
+        var session = new PlayerClaimSession(player);
+        createClaimRunner()
+                .pruneConfirmedAsync(session)
+                .whenComplete((pruned, error) -> {
+                    claimInFlight.remove(player.getUniqueId());
+                    if (error != null) {
+                        getLogger().log(Level.FINE, "join prune scan failed", error);
+                    } else if (pruned != null && pruned > 0) {
+                        getLogger().info(
+                                "claim prune scan player=" + player.getUniqueId() + " pruned=" + pruned);
+                    }
+                });
+    }
+
+    private MailboxClaimRunner<ItemStack> createClaimRunner() {
+        MailboxClaimOrchestrator orchestrator = mailbox != null
+                ? mailbox
+                : new MailboxClaimOrchestrator(core.entitlements(), core.delivery());
+        return new MailboxClaimRunner<>(
+                orchestrator,
+                core.delivery(),
+                registeredOperationAuthorization,
+                coreClaimPrincipal,
+                claimJournal,
+                controlContext,
+                claimMainExecutor,
+                claimRunnerWorker,
+                this::writeClaimEvidence,
+                getLogger());
+    }
+
+    public boolean claimsEnabled() {
+        return claimLedgerOk && claimJournal != null;
+    }
+
+    public boolean isClaimLedgerOk() {
+        return claimLedgerOk;
+    }
+
+    private boolean handleClaimProofsCommand(CommandSender sender, String[] args) {
+        boolean admin = sender.hasPermission("fugu.admin") || sender.isOp();
+        if (!admin) {
+            sender.sendMessage("permission fugu.admin が必要");
+            return true;
+        }
+        if (args.length < 3 || !"claim-proofs".equalsIgnoreCase(args[1])) {
+            sender.sendMessage("usage: /fugu core claim-proofs <init --confirm-legacy-cutoff|"
+                    + "register-restore --checkpoint <id> --manifest-sha256 <sha>>");
+            return true;
+        }
+        String sub = args[2].toLowerCase(Locale.ROOT);
+        if ("init".equals(sub)) {
+            boolean confirmed = false;
+            for (String arg : args) {
+                if ("--confirm-legacy-cutoff".equals(arg)) {
+                    confirmed = true;
+                }
+            }
+            if (!confirmed) {
+                sender.sendMessage("init には --confirm-legacy-cutoff が必要です");
+                return true;
+            }
+            runClaimProofAdminAsync(sender, () -> {
+                long ops = countCoreOperations();
+                var result = claimJournal.initializeFresh(
+                        deploymentIdValue,
+                        dev.fugu.core.migration.MigrationRunner.MAX_SCHEMA_VERSION,
+                        currentCoreDbSha256(),
+                        ops,
+                        null,
+                        java.time.Instant.now().toString());
+                claimLedgerOk = result.ok();
+                return result.ok()
+                        ? "claim-proofs を初期化しました（アンカー＋台帳を整合固定済み）"
+                        : "初期化に失敗しました: " + result.detailOrNull();
+            });
+            return true;
+        }
+        if ("register-restore".equals(sub)) {
+            String checkpoint = argValue(args, "--checkpoint");
+            String manifest = argValue(args, "--manifest-sha256");
+            if (checkpoint == null || manifest == null || !manifest.matches("[0-9a-fA-F]{64}")) {
+                sender.sendMessage(
+                        "usage: /fugu core claim-proofs register-restore --checkpoint <id> --manifest-sha256 <sha256>");
+                return true;
+            }
+            runClaimProofAdminAsync(sender, () -> registerRestore(checkpoint, manifest));
+            return true;
+        }
+        sender.sendMessage("usage: /fugu core claim-proofs <init|register-restore>");
+        return true;
+    }
+
+    private String registerRestore(String checkpoint, String manifestSha256) throws Exception {
+        var anchor = claimAnchorStore.read()
+                .orElseGet(() -> {
+                    try {
+                        return claimAnchorStore.initialize(deploymentIdValue, checkpoint, null);
+                    } catch (java.io.IOException ex) {
+                        throw new IllegalStateException(ex);
+                    }
+                });
+        if (!anchor.restoreCheckpointId().equals(checkpoint)) {
+            return "checkpoint が既存アンカーと一致しません（先に claim-proofs init を実行してください）";
+        }
+        if (!anchor.selfHashValid()) {
+            return "アンカーの自己ハッシュが不正です";
+        }
+        claimJournal.writeMeta(
+                new ClaimReceiptJournal.JournalMeta(
+                        deploymentIdValue, anchor.anchorGeneration(), checkpoint));
+        long ops = countCoreOperations();
+        String shaNow = currentCoreDbSha256();
+        long generation = 1L;
+        if (restoreLedgerStore != null) {
+            var entries = restoreLedgerStore.readVerifiedEntries();
+            if (!entries.isEmpty()) {
+                generation = entries.get(entries.size() - 1).restoreLedgerGeneration() + 1L;
+            }
+            restoreLedgerStore.appendRestore(
+                    deploymentIdValue, generation, checkpoint, anchor.anchorGeneration(),
+                    dev.fugu.core.migration.MigrationRunner.MAX_SCHEMA_VERSION, ops, shaNow,
+                    manifestSha256.toLowerCase(Locale.ROOT), "admin-register-restore");
+        }
+        var result = claimJournal.confirmCurrentBootAfterRegisterRestore(
+                deploymentIdValue, dev.fugu.core.migration.MigrationRunner.MAX_SCHEMA_VERSION, shaNow, ops);
+        claimLedgerOk = result.ok();
+        return result.ok()
+                ? "復元台帳へ RESTORE を登録しました（受取は再検証合格後に有効）"
+                : "復元登録の確認に失敗しました: " + result.detailOrNull();
+    }
+
+    private void runClaimProofAdminAsync(
+            CommandSender sender, java.util.concurrent.Callable<String> action) {
+        if (claimIoWorker == null) {
+            sender.sendMessage("claim-proofs worker が利用できません");
+            return;
+        }
+        claimIoWorker.execute(() -> {
+            String message;
+            try {
+                message = action.call();
+            } catch (Exception ex) {
+                message = "claim-proofs 処理に失敗しました: " + ex.getMessage();
+            }
+            String reply = message;
+            try {
+                getServer().getScheduler().runTask(FuguCorePlugin.this, () -> sender.sendMessage(reply));
+            } catch (RuntimeException ignored) {
+                sender.sendMessage(reply);
+            }
+        });
+    }
+
+    private static String argValue(String[] args, String flag) {
+        for (int i = 0; i + 1 < args.length; i++) {
+            if (flag.equals(args[i])) {
+                return args[i + 1];
+            }
+        }
+        return null;
+    }
+
+    /** Bukkit-side {@link OperationAuthorizationService}: verifies plugin instances, delegates to Core. */
+    private final class CoreOperationAuthorizationService implements OperationAuthorizationService {
+        @Override
+        public PrincipalHandle registerPrincipal(Object pluginInstance) {
+            if (!(pluginInstance instanceof Plugin plugin)) {
+                throw new SecurityException("registerPrincipal requires a Bukkit Plugin instance");
+            }
+            if (getServer().getPluginManager().getPlugin(plugin.getName()) != plugin) {
+                throw new SecurityException("plugin instance is not the registered plugin: " + plugin.getName());
+            }
+            if (!plugin.isEnabled()) {
+                throw new SecurityException("plugin is not enabled: " + plugin.getName());
+            }
+            // No self-registration special case here: FuguCorePlugin's own coreClaimPrincipal is
+            // registered internally during onEnable via operationAuthorizationCore() directly.
+            // External callers are always verified through the captured direct caller.
+            Class<?> caller = captureExternalCaller();
+            return core.operationAuthorizationCore().registerPrincipalVerified(pluginInstance, caller);
+        }
+
+        private Class<?> captureExternalCaller() {
+            List<Class<?>> frames = StackWalker.getInstance(StackWalker.Option.RETAIN_CLASS_REFERENCE)
+                    .walk(stream -> stream.map(StackWalker.StackFrame::getDeclaringClass).toList());
+            for (Class<?> frame : frames) {
+                String name = frame.getName();
+                if (frame == CoreOperationAuthorizationService.class
+                        || frame == FuguCorePlugin.class
+                        || name.startsWith("dev.fugu.core.operation.")
+                        || name.startsWith("java.lang.StackWalker")) {
+                    continue;
+                }
+                return frame;
+            }
+            return null;
+        }
+
+        @Override
+        public java.util.OptionalLong currentConnectionEpoch(UUID playerId) {
+            return core.operationAuthorizationCore().currentConnectionEpoch(playerId);
+        }
+
+        @Override
+        public long currentCoreControlEpoch() {
+            return core.operationAuthorizationCore().currentCoreControlEpoch();
+        }
+
+        @Override
+        public long currentProviderEpoch(String providerId) {
+            return core.operationAuthorizationCore().currentProviderEpoch(providerId);
+        }
+
+        @Override
+        public void syncNpcAuthority(
+                PrincipalHandle principal, dev.fugu.api.trader.TraderStateService.CoreNpcAuthority authority) {
+            core.operationAuthorizationCore().syncNpcAuthority(principal, authority);
+        }
+
+        @Override
+        public void invalidateProvider(PrincipalHandle principal, String providerId) {
+            core.operationAuthorizationCore().invalidateProvider(principal, providerId);
+        }
+
+        @Override
+        public dev.fugu.api.operation.AuthorizedOperationToken issueAuthorizedOperationToken(
+                PrincipalHandle principal,
+                dev.fugu.api.operation.OperationAuthScope scope,
+                dev.fugu.api.operation.ExpectedOperationContract contract,
+                String providerIdOrNull,
+                long expectedProviderEpoch,
+                long expectedCoreControlEpoch,
+                long ttlMillis) {
+            return core.operationAuthorizationCore().issueAuthorizedOperationToken(
+                    principal, scope, contract, providerIdOrNull, expectedProviderEpoch,
+                    expectedCoreControlEpoch, ttlMillis);
+        }
+
+        @Override
+        public dev.fugu.api.delivery.ClaimReservationToken issueClaimReservationToken(
+                PrincipalHandle principal,
+                dev.fugu.contracts.ids.PlayerId playerId,
+                dev.fugu.contracts.ids.EntitlementId entitlementId,
+                long connectionEpoch,
+                ControlContext controlContext) {
+            return core.operationAuthorizationCore().issueClaimReservationToken(
+                    principal, playerId, entitlementId, connectionEpoch, controlContext);
+        }
+
+        @Override
+        public dev.fugu.api.delivery.ClaimProofToken issueClaimProofToken(
+                PrincipalHandle principal, dev.fugu.api.delivery.ClaimProofToken.ProofRequest request) {
+            return core.operationAuthorizationCore().issueClaimProofToken(principal, request);
+        }
+    }
+
+    /** Live {@link Player} claim session: inventory/PDC/save on main, authoritative read-back async. */
+    private final class PlayerClaimSession implements MailboxClaimRunner.Session<ItemStack> {
+        private final Player player;
+
+        PlayerClaimSession(Player player) {
+            this.player = player;
+        }
+
+        @Override
+        public PlayerId playerId() {
+            return toPlayerId(player);
+        }
+
+        @Override
+        public boolean isSessionActive() {
+            return player.isOnline();
+        }
+
+        @Override
+        public long connectionEpoch() {
+            return controlRegistry.currentConnectionEpoch(player.getUniqueId()).orElse(0L);
+        }
+
+        @Override
+        public MailboxClaimRunner.LiveEvidence liveEvidence() {
+            List<PlayerdataNbtInspector.ClaimReceipt> receipts = readLiveReceipts();
+            Set<String> receiptEntitlements = new java.util.LinkedHashSet<>();
+            Set<String> receiptAttempts = new java.util.LinkedHashSet<>();
+            for (var receipt : receipts) {
+                receiptEntitlements.add(receipt.e());
+                receiptAttempts.add(receipt.a());
+            }
+            Set<String> inventoryAttempts = new java.util.LinkedHashSet<>();
+            collectAttemptStamps(player.getInventory().getStorageContents(), inventoryAttempts);
+            ItemStack offhand = player.getInventory().getItemInOffHand();
+            if (offhand != null) {
+                collectAttemptStamps(new ItemStack[] {offhand}, inventoryAttempts);
+            }
+            try {
+                ItemStack cursor = player.getOpenInventory().getCursor();
+                if (cursor != null) {
+                    collectAttemptStamps(new ItemStack[] {cursor}, inventoryAttempts);
+                }
+            } catch (RuntimeException ignored) {
+                // Cursor access is best-effort evidence over storage + offhand.
+            }
+            return new MailboxClaimRunner.LiveEvidence(receiptEntitlements, receiptAttempts, inventoryAttempts);
+        }
+
+        @Override
+        public long claimSaveGen() {
+            var pdc = player.getPersistentDataContainer();
+            Long gen = pdc.has(KEY_CLAIM_SAVE_GEN, org.bukkit.persistence.PersistentDataType.LONG)
+                    ? pdc.get(KEY_CLAIM_SAVE_GEN, org.bukkit.persistence.PersistentDataType.LONG)
+                    : null;
+            return gen == null ? 0L : gen;
+        }
+
+        @Override
+        public Optional<List<ItemStack>> resolveGifts(String payloadJson, Consumer<String> errorSink) {
+            var parsed = EntitlementItemPayload.parse(payloadJson);
+            if (parsed.isEmpty()) {
+                errorSink.accept("unparseable payload " + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
+                return Optional.empty();
+            }
+            List<ItemStack> gifts = EntitlementItemPayload.toItemStacks(parsed.get());
+            if (gifts.isEmpty()) {
+                errorSink.accept("unknown material " + parsed.get().materialKey());
+                return Optional.empty();
+            }
+            return Optional.of(gifts);
+        }
+
+        @Override
+        public boolean canFitAll(List<ItemStack> gifts) {
+            return canFitAllInStorage(player.getInventory().getStorageContents(), gifts);
+        }
+
+        @Override
+        public ItemStack[] snapshotStorage() {
+            return cloneStorage(player.getInventory().getStorageContents());
+        }
+
+        @Override
+        public Map<Integer, String> slotFingerprints(ItemStack[] snapshot) {
+            return CanonicalSlotFingerprint.fingerprintsOfStorage(snapshot);
+        }
+
+        @Override
+        public int totalItemCount(ItemStack[] snapshot) {
+            int total = 0;
+            if (snapshot != null) {
+                for (ItemStack stack : snapshot) {
+                    if (stack != null && !stack.getType().isAir()) {
+                        total += stack.getAmount();
+                    }
+                }
+            }
+            return total;
+        }
+
+        @Override
+        public int giftAmountTotal(List<ItemStack> gifts) {
+            int total = 0;
+            for (ItemStack gift : gifts) {
+                total += gift.getAmount();
+            }
+            return total;
+        }
+
+        @Override
+        public ItemStack[] simulatePlacement(ItemStack[] copy, List<ItemStack> gifts, String attemptId) {
+            if (copy == null) {
+                return null;
+            }
+            for (ItemStack original : gifts) {
+                ItemStack gift = stampClaimAttempt(original.clone(), attemptId);
+                int remaining = gift.getAmount();
+                for (int i = 0; i < copy.length && remaining > 0; i++) {
+                    ItemStack current = copy[i];
+                    if (current != null && !current.getType().isAir() && current.isSimilar(gift)) {
+                        int add = Math.min(remaining, current.getMaxStackSize() - current.getAmount());
+                        if (add > 0) {
+                            current.setAmount(current.getAmount() + add);
+                            remaining -= add;
+                        }
+                    }
+                }
+                for (int i = 0; i < copy.length && remaining > 0; i++) {
+                    ItemStack current = copy[i];
+                    if (current == null || current.getType().isAir()) {
+                        ItemStack placed = gift.clone();
+                        placed.setAmount(Math.min(remaining, placed.getMaxStackSize()));
+                        copy[i] = placed;
+                        remaining -= placed.getAmount();
+                    }
+                }
+                if (remaining > 0) {
+                    return null;
+                }
+            }
+            return copy;
+        }
+
+        @Override
+        public boolean placeItems(List<ItemStack> gifts, String attemptId) {
+            ItemStack[] stamped = new ItemStack[gifts.size()];
+            for (int i = 0; i < gifts.size(); i++) {
+                stamped[i] = stampClaimAttempt(gifts.get(i).clone(), attemptId);
+            }
+            return player.getInventory().addItem(stamped).isEmpty();
+        }
+
+        @Override
+        public void writeClaimReceipt(PlayerdataNbtInspector.ClaimReceipt receipt, long expectedSaveGen) {
+            List<PlayerdataNbtInspector.ClaimReceipt> receipts = new java.util.ArrayList<>(readLiveReceipts());
+            receipts.removeIf(existing -> existing.a().equals(receipt.a()));
+            receipts.add(receipt);
+            writeLiveReceipts(receipts, expectedSaveGen);
+        }
+
+        @Override
+        public boolean removeClaimReceipt(String attemptId, long pruneSaveGen) {
+            List<PlayerdataNbtInspector.ClaimReceipt> receipts = new java.util.ArrayList<>(readLiveReceipts());
+            boolean removed = receipts.removeIf(existing -> existing.a().equals(attemptId));
+            writeLiveReceipts(receipts, pruneSaveGen);
+            return removed;
+        }
+
+        @Override
+        public void saveData() {
+            if (saveBarrier != null) {
+                saveBarrier.saveData(player);
+            } else {
+                player.saveData();
+            }
+        }
+
+        @Override
+        public java.util.concurrent.CompletableFuture<PlayerdataNbtInspector.Inspection> readAuthoritativeAsync() {
+            return playerdataInspector.inspectAsync(player.getUniqueId());
+        }
+
+        @Override
+        public Optional<MailboxClaimRunner.EntitlementInfo> entitlementInfo(
+                dev.fugu.contracts.ids.EntitlementId entitlementId) {
+            try {
+                var loaded = core.engine().submitAndJoin(() -> {
+                    if (core.entitlements() instanceof EntitlementCore entitlementCore) {
+                        return entitlementCore.loadById(entitlementId.value());
+                    }
+                    return null;
+                });
+                if (loaded == null) {
+                    return Optional.empty();
+                }
+                return loaded.map(row -> new MailboxClaimRunner.EntitlementInfo(row.operationId()));
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.WARNING, "entitlement info lookup failed", ex);
+                return Optional.empty();
+            }
+        }
+
+        private List<PlayerdataNbtInspector.ClaimReceipt> readLiveReceipts() {
+            var pdc = player.getPersistentDataContainer();
+            String raw = pdc.has(KEY_CLAIM_RECEIPTS, org.bukkit.persistence.PersistentDataType.STRING)
+                    ? pdc.get(KEY_CLAIM_RECEIPTS, org.bukkit.persistence.PersistentDataType.STRING)
+                    : null;
+            if (raw == null || raw.isBlank()) {
+                return List.of();
+            }
+            try {
+                return PlayerdataNbtInspector.parseReceipts(raw);
+            } catch (RuntimeException ex) {
+                throw new IllegalStateException("live claim_receipts PDC is unparseable", ex);
+            }
+        }
+
+        private void writeLiveReceipts(List<PlayerdataNbtInspector.ClaimReceipt> receipts, long saveGen) {
+            var pdc = player.getPersistentDataContainer();
+            pdc.set(
+                    KEY_CLAIM_RECEIPTS,
+                    org.bukkit.persistence.PersistentDataType.STRING,
+                    PlayerdataNbtInspector.encodeReceipts(receipts));
+            pdc.set(KEY_CLAIM_SAVE_GEN, org.bukkit.persistence.PersistentDataType.LONG, saveGen);
+        }
+
+        private void collectAttemptStamps(ItemStack[] stacks, Set<String> out) {
+            if (stacks == null) {
+                return;
+            }
+            for (ItemStack stack : stacks) {
+                if (stack == null || stack.getType().isAir() || stack.getItemMeta() == null) {
+                    continue;
+                }
+                var pdc = stack.getItemMeta().getPersistentDataContainer();
+                String attemptId = pdc.has(KEY_CLAIM_ATTEMPT_ID, org.bukkit.persistence.PersistentDataType.STRING)
+                        ? pdc.get(KEY_CLAIM_ATTEMPT_ID, org.bukkit.persistence.PersistentDataType.STRING)
+                        : null;
+                if (attemptId != null && !attemptId.isBlank()) {
+                    out.add(attemptId);
+                }
+            }
+        }
+
+        private ItemStack stampClaimAttempt(ItemStack stack, String attemptId) {
+            var meta = stack.getItemMeta();
+            if (meta != null) {
+                meta.getPersistentDataContainer().set(
+                        KEY_CLAIM_ATTEMPT_ID, org.bukkit.persistence.PersistentDataType.STRING, attemptId);
+                stack.setItemMeta(meta);
+            }
+            return stack;
         }
     }
 
@@ -872,6 +1884,27 @@ public final class FuguCorePlugin extends JavaPlugin {
             companionHandshakeListener = null;
         }
         CompanionFovServices.uninstall(this);
+        // TAB teardown is isolated per step so a failure cannot skip the coords bridge stop
+        // or the Core close further below.
+        if (tabCompanionChannelHandler != null) {
+            try {
+                tabCompanionChannelHandler.stop();
+            } catch (RuntimeException | LinkageError ex) {
+                getLogger().log(Level.WARNING, "TAB companion channel stop failed", ex);
+            } finally {
+                tabCompanionChannelHandler = null;
+            }
+        }
+        if (tabServices != null) {
+            try {
+                tabServices.stop();
+            } catch (RuntimeException | LinkageError ex) {
+                getLogger().log(Level.WARNING, "TAB Core services stop failed", ex);
+            } finally {
+                tabServices = null;
+            }
+        }
+        tabCommand = null;
         if (companionHudPublisher != null) {
             companionHudPublisher.stop();
             companionHudPublisher = null;
@@ -937,6 +1970,50 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredCurrencyService = null;
         FuguVaultEconomyRegistrar.unregister(this, registeredVaultEconomy);
         registeredVaultEconomy = null;
+        if (registeredOperationAuthorization != null) {
+            getServer().getServicesManager().unregister(
+                    OperationAuthorizationService.class, registeredOperationAuthorization);
+            registeredOperationAuthorization = null;
+        }
+        if (registeredDeliveryService != null) {
+            getServer().getServicesManager().unregister(DeliveryService.class, registeredDeliveryService);
+            registeredDeliveryService = null;
+        }
+        if (registeredPlayerdataReader != null) {
+            getServer().getServicesManager().unregister(
+                    PlayerdataSnapshotReader.class, registeredPlayerdataReader);
+            registeredPlayerdataReader = null;
+        }
+        if (registeredWorldChunkVerifier != null) {
+            getServer().getServicesManager().unregister(
+                    WorldChunkSaveVerifier.class, registeredWorldChunkVerifier);
+            registeredWorldChunkVerifier = null;
+        }
+        if (registeredItemVerifier != null) {
+            getServer().getServicesManager().unregister(
+                    MailboxItemPayloadVerifier.class, registeredItemVerifier);
+            registeredItemVerifier = null;
+        }
+        if (controlRegistry != null) {
+            controlRegistry.revokePrincipalByInstance(this);
+        }
+        claimInFlight.clear();
+        if (worldChunkVerifier != null) {
+            worldChunkVerifier.close();
+            worldChunkVerifier = null;
+        }
+        if (claimJournal != null) {
+            claimJournal.close();
+            claimJournal = null;
+        }
+        if (claimIoWorker != null) {
+            claimIoWorker.shutdownNow();
+            claimIoWorker = null;
+        }
+        if (claimRunnerWorker != null) {
+            claimRunnerWorker.shutdownNow();
+            claimRunnerWorker = null;
+        }
         if (core != null) {
             try {
                 core.close();
@@ -966,21 +2043,33 @@ public final class FuguCorePlugin extends JavaPlugin {
                 return true;
             }
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("help")) {
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
             return true;
         }
-        if (!economyActive && !sub.equals("status") && !sub.equals("selftest")) {
+        if (!economyActive
+                && !sub.equals("status")
+                && !sub.equals("selftest")
+                && !sub.equals("core")
+                && !sub.equals("reload")
+                && !sub.equals("tab")) {
             sender.sendMessage("FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status works.");
             return true;
         }
         boolean admin = sender.hasPermission("fugu.admin") || sender.isOp();
         return switch (sub) {
+            case "tab" -> {
+                if (tabCommand == null || tabServices == null) {
+                    sender.sendMessage("TAB は無効です（FuguCore の経済が停止中か、tab-enabled=false）");
+                    yield true;
+                }
+                yield tabCommand.handle(sender, args);
+            }
             case "status" -> {
                 ControlPlaneService.StatusResult status = core.controlPlane().status();
                 RegisteredServiceProvider<CurrencyService> currencyRsp =
@@ -1075,6 +2164,21 @@ public final class FuguCorePlugin extends JavaPlugin {
                 }
                 yield requirePlayer(sender, player -> listHoldsProbe(sender, player));
             }
+            case "reload" -> {
+                if (!admin) {
+                    sender.sendMessage("permission fugu.admin が必要");
+                    yield true;
+                }
+                reloadConfig();
+                syncEquipmentPurchasesEnabledFromConfig();
+                sender.sendMessage(
+                        "config reloaded equipment-purchases.enabled="
+                                + controlRegistry.isGlobalEquipmentPurchasesEnabled()
+                                + " coreControlEpoch="
+                                + controlRegistry.coreControlEpoch());
+                yield true;
+            }
+            case "core" -> handleClaimProofsCommand(sender, args);
             case "mailbox" -> requirePlayer(sender, this::listMailbox);
             case "claim" -> requirePlayer(sender, player -> claimFirst(sender, player, args));
             case "vault" -> {
@@ -1109,6 +2213,9 @@ public final class FuguCorePlugin extends JavaPlugin {
                             yield true;
                         }
                         reloadConfig();
+                        // reloadConfig() already re-syncs the equipment emergency switch; calling
+                        // it again is a no-op when the value is unchanged (no epoch bump).
+                        syncEquipmentPurchasesEnabledFromConfig();
                         unifiedResourcePackHost.reload(getConfig(), true);
                         sender.sendMessage("unified resource pack reloaded");
                     }
@@ -1134,7 +2241,7 @@ public final class FuguCorePlugin extends JavaPlugin {
             }
             default -> {
                 sender.sendMessage(
-                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack>");
+                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack|reload|tab>");
                 yield true;
             }
         };
@@ -1680,54 +2787,49 @@ public final class FuguCorePlugin extends JavaPlugin {
     }
 
     /**
-     * Executes the safe mailbox batch claim (up to 64 entries) for the Companion inline panel
-     * reusing {@link MailboxClaimRunner} (including B-158 multi-stack / item_b64 count delivery).
+     * Starts the B-238 async mailbox claim pipeline for the Companion inline panel and returns
+     * immediately with the "受取開始済み・順次処理中" outcome; the batch itself runs one
+     * entitlement per main tick on the claim runner worker.
      */
     public CoreHubPanelProvider.ClaimBatchOutcome claimAllFromPanel(Player player) {
         if (player == null || !player.isOnline()) {
             return new CoreHubPanelProvider.ClaimBatchOutcome(
                     0, List.of(), false, false, "オフラインのため受け取れません。");
         }
-        if (core == null
-                || controlContext == null
-                || mailbox == null
-                || saveBarrier == null
-                || !economyActive) {
+        if (core == null || controlContext == null || !economyActive || coreClaimPrincipal == null) {
             return new CoreHubPanelProvider.ClaimBatchOutcome(
                     0, List.of(), false, false, CoreHubPanelProvider.MAINTENANCE_MESSAGE);
         }
-        MailboxClaimRunner<ItemStack> runner =
-                new MailboxClaimRunner<>(
-                        mailbox,
-                        core.delivery(),
-                        controlContext,
-                        this::writeClaimEvidence,
-                        getLogger());
-        MailboxClaimRunner.BatchOutcome batch =
-                runner.claimBatchDetailed(
-                        toPlayerId(player), msg -> {}, createClaimAdapter(player));
-        if (batch.claimed() > 0) {
-            int left = mailbox.listAvailable(toPlayerId(player), controlContext).size();
-            getLogger()
-                    .info(
-                            "mailbox claim (panel) player="
-                                    + player.getName()
-                                    + " uuid="
-                                    + player.getUniqueId()
-                                    + " claimed="
-                                    + batch.claimed()
-                                    + " claimStatus=CLAIMED saveObserved=true remaining="
-                                    + left);
+        if (!claimsEnabled()) {
+            return new CoreHubPanelProvider.ClaimBatchOutcome(
+                    0, List.of(), false, false, CLAIM_LEDGER_STOP_MESSAGE);
         }
-        if (mailboxCounts != null) {
-            mailboxCounts.invalidate(player.getUniqueId());
+        if (!claimInFlight.add(player.getUniqueId())) {
+            return new CoreHubPanelProvider.ClaimBatchOutcome(0, List.of(), false, false, "", true);
         }
-        return new CoreHubPanelProvider.ClaimBatchOutcome(
-                batch.claimed(),
-                List.of(),
-                batch.empty(),
-                batch.inventoryFull(),
-                batch.stopReason());
+        var session = new PlayerClaimSession(player);
+        createClaimRunner()
+                .claimBatchAsync(session, msg -> {})
+                .whenComplete((batch, error) -> {
+                    claimInFlight.remove(player.getUniqueId());
+                    if (mailboxCounts != null) {
+                        mailboxCounts.invalidate(player.getUniqueId());
+                    }
+                    if (error != null) {
+                        getLogger().log(Level.WARNING, "panel mailbox claim failed", error);
+                    } else if (batch != null && batch.claimed() > 0) {
+                        getLogger()
+                                .info(
+                                        "mailbox claim (panel) player="
+                                                + player.getName()
+                                                + " uuid="
+                                                + player.getUniqueId()
+                                                + " claimed="
+                                                + batch.claimed()
+                                                + " claimStatus=CLAIMED saveObserved=true");
+                    }
+                });
+        return new CoreHubPanelProvider.ClaimBatchOutcome(0, List.of(), false, false, "", true);
     }
 
     private void claimFirst(CommandSender sender, Player player, String[] args) {
@@ -1736,99 +2838,57 @@ public final class FuguCorePlugin extends JavaPlugin {
             sender.sendMessage("permission fugu.admin が必要");
             return;
         }
-        MailboxClaimRunner<ItemStack> runner =
-                new MailboxClaimRunner<>(
-                        mailbox,
-                        core.delivery(),
-                        controlContext,
-                        this::writeClaimEvidence,
-                        getLogger());
-        runner.claimBatch(
-                toPlayerId(player),
-                forceNosave,
-                sender::sendMessage,
-                createClaimAdapter(player));
-        if (mailboxCounts != null) {
-            mailboxCounts.invalidate(player.getUniqueId());
+        if (!claimsEnabled()) {
+            sender.sendMessage(CLAIM_LEDGER_STOP_MESSAGE);
+            return;
+        }
+        if (!claimInFlight.add(player.getUniqueId())) {
+            sender.sendMessage("受取開始済み・順次処理中です");
+            return;
+        }
+        Consumer<String> sink = msg -> {
+            if (Bukkit.isPrimaryThread()) {
+                sender.sendMessage(msg);
+            } else {
+                getServer().getScheduler().runTask(FuguCorePlugin.this, () -> sender.sendMessage(msg));
+            }
+        };
+        var session = new PlayerClaimSession(player);
+        var runner = createClaimRunner();
+        if (forceNosave) {
+            runner.claimFirstNosaveAsync(session, sink)
+                    .whenComplete((ok, error) -> finishClaimUi(player, sender, null, error));
+        } else {
+            runner.claimBatchAsync(session, sink)
+                    .whenComplete((batch, error) -> finishClaimUi(player, sender, batch, error));
         }
     }
 
-    private MailboxClaimRunner.ItemAdapter<ItemStack> createClaimAdapter(Player player) {
-        return new MailboxClaimRunner.ItemAdapter<>() {
-            @Override
-            public Optional<ItemStack> resolveGift(
-                    String payloadJson, Consumer<String> errorSink) {
-                var parsed = EntitlementItemPayload.parse(payloadJson);
-                if (parsed.isEmpty()) {
-                    errorSink.accept(
-                            "unparseable payload "
-                                    + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
-                    return Optional.empty();
+    private void finishClaimUi(
+            Player player,
+            CommandSender sender,
+            MailboxClaimRunner.BatchOutcome batch,
+            Throwable error) {
+        claimInFlight.remove(player.getUniqueId());
+        try {
+            getServer().getScheduler().runTask(this, () -> {
+                if (mailboxCounts != null) {
+                    mailboxCounts.invalidate(player.getUniqueId());
                 }
-                var giftOpt = EntitlementItemPayload.toItemStack(parsed.get());
-                if (giftOpt.isEmpty()) {
-                    errorSink.accept("unknown material " + parsed.get().materialKey());
-                    return Optional.empty();
+                if (error != null) {
+                    sender.sendMessage("受け取り処理に失敗しました: " + error.getMessage());
+                } else if (batch != null && batch.claimed() > 0) {
+                    sender.sendMessage(
+                            "郵便を " + batch.claimed() + " 件受け取りました claimStatus=CLAIMED saveObserved=true");
+                } else if (batch != null && batch.empty()) {
+                    sender.sendMessage("mailbox empty");
+                } else if (batch != null && batch.stopReason() != null && !batch.stopReason().isBlank()) {
+                    sender.sendMessage(batch.stopReason());
                 }
-                return giftOpt;
-            }
-
-            @Override
-            public Optional<List<ItemStack>> resolveGifts(
-                    String payloadJson, Consumer<String> errorSink) {
-                var parsed = EntitlementItemPayload.parse(payloadJson);
-                if (parsed.isEmpty()) {
-                    errorSink.accept(
-                            "unparseable payload "
-                                    + MailboxClaimRunner.summarizePayloadForChat(payloadJson));
-                    return Optional.empty();
-                }
-                List<ItemStack> gifts = EntitlementItemPayload.toItemStacks(parsed.get());
-                if (gifts.isEmpty()) {
-                    errorSink.accept("unknown material " + parsed.get().materialKey());
-                    return Optional.empty();
-                }
-                return Optional.of(gifts);
-            }
-
-            @Override
-            public boolean canFit(ItemStack gift) {
-                return canFitInStorage(player.getInventory().getStorageContents(), gift);
-            }
-
-            @Override
-            public boolean canFitAll(List<ItemStack> gifts) {
-                return canFitAllInStorage(player.getInventory().getStorageContents(), gifts);
-            }
-
-            @Override
-            public ItemStack[] snapshotStorage() {
-                return cloneStorage(player.getInventory().getStorageContents());
-            }
-
-            @Override
-            public boolean addItem(ItemStack gift) {
-                return player.getInventory().addItem(gift).isEmpty();
-            }
-
-            @Override
-            public boolean addItems(List<ItemStack> gifts) {
-                if (gifts == null || gifts.isEmpty()) {
-                    return false;
-                }
-                return player.getInventory().addItem(gifts.toArray(ItemStack[]::new)).isEmpty();
-            }
-
-            @Override
-            public boolean observeSave() {
-                return saveBarrier.observeSave(player);
-            }
-
-            @Override
-            public void restoreAndSave(ItemStack[] beforeStorage) {
-                restoreInventoryAndSave(player, beforeStorage);
-            }
-        };
+            });
+        } catch (RuntimeException ignored) {
+            // Plugin already disabling; the in-flight guard was cleared above.
+        }
     }
 
     public static boolean canFitInStorage(ItemStack[] storage, ItemStack gift) {

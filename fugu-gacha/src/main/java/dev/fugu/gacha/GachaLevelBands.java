@@ -13,7 +13,7 @@ public final class GachaLevelBands {
     public static final int DEFAULT_MAIN_WEIGHT = 90;
     public static final int DEFAULT_UPSIDE_WEIGHT = 10;
     public static final int DEFAULT_ENCHANT_MAX = 2048;
-    public static final int DEFAULT_PITY_THRESHOLD = 90;
+    public static final int DEFAULT_PITY_THRESHOLD = 50;
 
     private final int mainWeight;
     private final int upsideWeight;
@@ -121,8 +121,10 @@ public final class GachaLevelBands {
                         + "、帯内均等）");
         lines.add(
                 "§7天井: 同一チケットレアで上振れ以外が連続"
+                        + Math.max(0, pityThreshold - 1)
+                        + "回の次（"
                         + pityThreshold
-                        + "回の次は上振れ保証（レア非共有）");
+                        + "回目）は上振れ保証（レア非共有）");
         lines.add("§7エンチャ上限=" + enchantMaxLevel + "  通貨ガチャ=コモン帯");
         for (GachaTicketItems.Rarity rarity : GachaTicketItems.Rarity.values()) {
             lines.add(

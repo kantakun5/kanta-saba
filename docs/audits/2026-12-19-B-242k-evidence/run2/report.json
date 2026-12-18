@@ -1,0 +1,39 @@
+{
+  "scenario": "fugu-map-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797607124675,
+  "finishedAtMs": 1797607140079,
+  "elapsedMs": 15404,
+  "metrics": {
+    "screenshotCount": 7,
+    "pinCount": 3,
+    "deathCount": 3,
+    "eventCount": 2,
+    "actorCount": 3,
+    "partyMemberCount": 3,
+    "navKind": "PIN"
+  },
+  "steps": [
+    { "name": "01_minimap_and_nav_hud", "status": "PASS", "detail": "Circle minimap (PLAYER_FOLLOW/MEDIUM) + MAP_NAV compass bar, nav kind=PIN distance=21m pins=3 deaths=3", "durationMs": 10514 },
+    { "name": "02_minimap_square_north", "status": "PASS", "detail": "Live setting reflection: SQUARE + NORTH_LOCKED + FAR (zoom radius=128 blocks)", "durationMs": 591 },
+    { "name": "03_full_map_pins_tab", "status": "PASS", "detail": "FuguMapScreen PINS tab with sample personal pins (pins=3, actors=3)", "durationMs": 1104 },
+    { "name": "04_full_map_deaths", "status": "PASS", "detail": "FuguMapScreen DEATHS tab: active item deaths first, EMPTY_DEATH muted at bottom (deaths=3)", "durationMs": 748 },
+    { "name": "05_full_map_party", "status": "PASS", "detail": "FuguMapScreen PARTY tab with sample party (members=3)", "durationMs": 755 },
+    { "name": "06_hud_editor_minimap_10parts", "status": "PASS", "detail": "CombatHudLayoutScreen MINIMAP_HUD selected: all 11 part buttons present/unclipped, Row 3 four-setting toolbar (shape/rotation/cave/zoom) visible, and the toolbar placement resolved clear of the minimap preview for the current width (B-242j C1)", "durationMs": 648 },
+    { "name": "07_hud_editor_map_nav_bottom_toolbar", "status": "PASS", "detail": "CombatHudLayoutScreen MAP_NAV_HUD selected: toolbar auto-moved to bottom (toolbarTopY=262, screenHeight=360) so the top compass bar preview is unobstructed", "durationMs": 647 },
+    { "name": "cleanup_and_verify", "status": "PASS", "detail": "All 7 screenshots verified (>=10KB), MapClientSettings reset to defaults, sample state cleared", "durationMs": 397 }
+  ],
+  "screenshots": [
+    { "name": "01-minimap-and-nav-hud.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242k-minimap-coords-clip\\distribution\\spikes\\evidence\\real-client\\20261219-001752-slot-3-p33588-fugu-map-ui\\01-minimap-and-nav-hud.png", "bytes": 396797 },
+    { "name": "02-minimap-square-north.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242k-minimap-coords-clip\\distribution\\spikes\\evidence\\real-client\\20261219-001752-slot-3-p33588-fugu-map-ui\\02-minimap-square-north.png", "bytes": 394798 },
+    { "name": "03-full-map-pins-tab.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242k-minimap-coords-clip\\distribution\\spikes\\evidence\\real-client\\20261219-001752-slot-3-p33588-fugu-map-ui\\03-full-map-pins-tab.png", "bytes": 136228 },
+    { "name": "04-full-map-deaths.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242k-minimap-coords-clip\\distribution\\spikes\\evidence\\real-client\\20261219-001752-slot-3-p33588-fugu-map-ui\\04-full-map-deaths.png", "bytes": 135594 },
+    { "name": "05-full-map-party.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242k-minimap-coords-clip\\distribution\\spikes\\evidence\\real-client\\20261219-001752-slot-3-p33588-fugu-map-ui\\05-full-map-party.png", "bytes": 135947 },
+    { "name": "06-hud-editor-minimap-10parts.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242k-minimap-coords-clip\\distribution\\spikes\\evidence\\real-client\\20261219-001752-slot-3-p33588-fugu-map-ui\\06-hud-editor-minimap-10parts.png", "bytes": 226411 },
+    { "name": "07-hud-editor-map-nav-bottom-toolbar.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b242k-minimap-coords-clip\\distribution\\spikes\\evidence\\real-client\\20261219-001752-slot-3-p33588-fugu-map-ui\\07-hud-editor-map-nav-bottom-toolbar.png", "bytes": 230258 }
+  ]
+}

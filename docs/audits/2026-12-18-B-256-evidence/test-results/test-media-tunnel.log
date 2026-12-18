@@ -1,0 +1,39 @@
+[RUN ] PS5.1 讒区枚繝√ぉ繝・け (start-media-tunnel.ps1)
+[PASS] PS5.1 讒区枚繝√ぉ繝・け (start-media-tunnel.ps1)
+[RUN ] PS5.1 讒区枚繝√ぉ繝・け (test-media-tunnel.ps1 閾ｪ霄ｫ)
+[PASS] PS5.1 讒区枚繝√ぉ繝・け (test-media-tunnel.ps1 閾ｪ霄ｫ)
+[RUN ] UTF-8 BOM 蝗槫ｸｰ (繧ｹ繧ｯ繝ｪ繝励ヨ 2 譛ｬ)
+[PASS] UTF-8 BOM 蝗槫ｸｰ (繧ｹ繧ｯ繝ｪ繝励ヨ 2 譛ｬ)
+[RUN ] 險ｭ螳壻ｾ九・蠢・郁ｦ∫ｴ縺ｨ allowlist 讒矩
+[PASS] 險ｭ螳壻ｾ九・蠢・郁ｦ∫ｴ縺ｨ allowlist 讒矩
+[RUN ] 險ｭ螳壻ｾ九・ tunnel ID 荳閾ｴ縺ｨ ingress 鬆・ｺ上・service 讀懆ｨｼ
+[PASS] 險ｭ螳壻ｾ九・ tunnel ID 荳閾ｴ縺ｨ ingress 鬆・ｺ上・service 讀懆ｨｼ
+[RUN ] 險ｭ螳壻ｾ九↓遘伜ｯ・・螳溷､縺梧ｷｷ蜈･縺励※縺・↑縺・[PASS] 險ｭ螳壻ｾ九↓遘伜ｯ・・螳溷､縺梧ｷｷ蜈･縺励※縺・↑縺・[RUN ] start-media-tunnel.ps1 -Status 縺ｯ譛ｪ襍ｷ蜍輔〒繧・exit 0 縺九▽遘伜ｯ・撼豺ｷ蜈･
+[PASS] start-media-tunnel.ps1 -Status 縺ｯ譛ｪ襍ｷ蜍輔〒繧・exit 0 縺九▽遘伜ｯ・撼豺ｷ蜈･
+[RUN ] 荳榊惠 ConfigPath 縺ｧ -Ensure 縺ｯ exit 1 (繝励Ο繧ｻ繧ｹ襍ｷ蜍輔↑縺・
+[PASS] 荳榊惠 ConfigPath 縺ｧ -Ensure 縺ｯ exit 1 (繝励Ο繧ｻ繧ｹ襍ｷ蜍輔↑縺・
+[RUN ] 隍・焚繝｢繝ｼ繝牙酔譎よ欠螳壹・ exit 1
+[PASS] 隍・焚繝｢繝ｼ繝牙酔譎よ欠螳壹・ exit 1
+[RUN ] tunnel ID 荳堺ｸ閾ｴ縺ｮ ConfigPath 縺ｧ -Status 縺ｯ exit 1 (螳溘ヨ繝ｳ繝阪Ν謫堺ｽ懊↑縺・
+[PASS] tunnel ID 荳堺ｸ閾ｴ縺ｮ ConfigPath 縺ｧ -Status 縺ｯ exit 1 (螳溘ヨ繝ｳ繝阪Ν謫堺ｽ懊↑縺・
+[RUN ] -Ensure -WhatIf 縺ｯ荳榊ｭ伜惠 ConfigPath 縺ｧ繧・exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・[PASS] -Ensure -WhatIf 縺ｯ荳榊ｭ伜惠 ConfigPath 縺ｧ繧・exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・[RUN ] -Stop -WhatIf (譛ｪ襍ｷ蜍・ 縺ｯ exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・[PASS] -Stop -WhatIf (譛ｪ襍ｷ蜍・ 縺ｯ exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・[RUN ] -Restart -WhatIf 縺ｯ exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・[PASS] -Restart -WhatIf 縺ｯ exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・[RUN ] -Status -WhatIf (豁｣蟶ｸConfig) 縺ｯ騾壼ｸｸ縺ｮ Status 縺ｨ蜷後§縺・exit 0
+[PASS] -Status -WhatIf (豁｣蟶ｸConfig) 縺ｯ騾壼ｸｸ縺ｮ Status 縺ｨ蜷後§縺・exit 0
+[RUN ] tunnel 陦後・驥崎､・・螟ｧ譁・ｭ苓｡ｨ險倥・ -Status 縺ｧ exit 1
+[PASS] tunnel 陦後・驥崎､・・螟ｧ譁・ｭ苓｡ｨ險倥・ -Status 縺ｧ exit 1
+[RUN ] 蜈ｱ譛峨Ο繝・け菫晄戟荳ｭ縺ｮ繝ｭ繧ｰ縺九ｉ謗･邯夂匳骭ｲ莉ｶ謨ｰ繧・-Status 縺ｧ隱ｭ繧√ｋ
+[PASS] 蜈ｱ譛峨Ο繝・け菫晄戟荳ｭ縺ｮ繝ｭ繧ｰ縺九ｉ謗･邯夂匳骭ｲ莉ｶ謨ｰ繧・-Status 縺ｧ隱ｭ繧√ｋ
+
+PASS PS5.1 讒区枚繝√ぉ繝・け (start-media-tunnel.ps1)
+PASS PS5.1 讒区枚繝√ぉ繝・け (test-media-tunnel.ps1 閾ｪ霄ｫ)
+PASS UTF-8 BOM 蝗槫ｸｰ (繧ｹ繧ｯ繝ｪ繝励ヨ 2 譛ｬ)
+PASS 險ｭ螳壻ｾ九・蠢・郁ｦ∫ｴ縺ｨ allowlist 讒矩
+PASS 險ｭ螳壻ｾ九・ tunnel ID 荳閾ｴ縺ｨ ingress 鬆・ｺ上・service 讀懆ｨｼ
+PASS 險ｭ螳壻ｾ九↓遘伜ｯ・・螳溷､縺梧ｷｷ蜈･縺励※縺・↑縺・PASS start-media-tunnel.ps1 -Status 縺ｯ譛ｪ襍ｷ蜍輔〒繧・exit 0 縺九▽遘伜ｯ・撼豺ｷ蜈･
+PASS 荳榊惠 ConfigPath 縺ｧ -Ensure 縺ｯ exit 1 (繝励Ο繧ｻ繧ｹ襍ｷ蜍輔↑縺・
+PASS 隍・焚繝｢繝ｼ繝牙酔譎よ欠螳壹・ exit 1
+PASS tunnel ID 荳堺ｸ閾ｴ縺ｮ ConfigPath 縺ｧ -Status 縺ｯ exit 1 (螳溘ヨ繝ｳ繝阪Ν謫堺ｽ懊↑縺・
+PASS -Ensure -WhatIf 縺ｯ荳榊ｭ伜惠 ConfigPath 縺ｧ繧・exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・PASS -Stop -WhatIf (譛ｪ襍ｷ蜍・ 縺ｯ exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・PASS -Restart -WhatIf 縺ｯ exit 0 縺ｧ蜑ｯ菴懃畑縺ｪ縺・PASS -Status -WhatIf (豁｣蟶ｸConfig) 縺ｯ騾壼ｸｸ縺ｮ Status 縺ｨ蜷後§縺・exit 0
+PASS tunnel 陦後・驥崎､・・螟ｧ譁・ｭ苓｡ｨ險倥・ -Status 縺ｧ exit 1
+PASS 蜈ｱ譛峨Ο繝・け菫晄戟荳ｭ縺ｮ繝ｭ繧ｰ縺九ｉ謗･邯夂匳骭ｲ莉ｶ謨ｰ繧・-Status 縺ｧ隱ｭ繧√ｋ
+ALL MEDIA-TUNNEL TESTS PASSED
+EXIT=0

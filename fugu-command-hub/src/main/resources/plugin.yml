@@ -36,6 +36,7 @@ softdepend:
   - Jobs
   - FuguCooking
   - FuguMap
+  - FuguLife
 commands:
   menu:
     description: Open the Fugu command hub GUI

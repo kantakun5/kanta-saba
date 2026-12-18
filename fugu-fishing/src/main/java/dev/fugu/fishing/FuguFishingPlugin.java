@@ -23,6 +23,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
     private FishingChestGui chestGui;
     private FishingCompanionBridge companionBridge;
     private FishingListener fishingListener;
+    private FishingEquipmentProvider equipmentProvider;
     private Runnable hubPanelCleanup;
     private Runnable mapEventCleanup;
 
@@ -99,6 +100,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
 
         this.hubPanelCleanup = registerHubPanel();
         this.mapEventCleanup = registerMapEventProvider();
+        registerEquipmentProvider();
 
         FishCommand fishCmd =
                 new FishCommand(
@@ -119,8 +121,43 @@ public final class FuguFishingPlugin extends JavaPlugin {
         getLogger().info("FuguFishing enabled (species=" + FishCatalog.TOTAL_SPECIES + ", displays=" + displayManager.activeRecordCount() + ")");
     }
 
+    private void registerEquipmentProvider() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isEquipmentApiPresent()) {
+            getLogger().info("FuguCore TraderEquipmentProvider API not available; skipping fishing equipment provider");
+            return;
+        }
+        try {
+            this.equipmentProvider = new FishingEquipmentProvider();
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.trader.TraderEquipmentProvider.class,
+                            equipmentProvider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            getLogger().info("TraderEquipmentProvider linkage unavailable; skipping fishing equipment provider");
+            this.equipmentProvider = null;
+        }
+    }
+
+    private static boolean isEquipmentApiPresent() {
+        try {
+            Class.forName(
+                    "dev.fugu.api.trader.TraderEquipmentProvider",
+                    false,
+                    FuguFishingPlugin.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
+    }
+
     @Override
     public void onDisable() {
+        // Bukkit unregisters this plugin's services on disable; drop the reference explicitly.
+        this.equipmentProvider = null;
         if (mapEventCleanup != null) {
             try {
                 mapEventCleanup.run();

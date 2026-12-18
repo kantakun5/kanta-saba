@@ -97,12 +97,13 @@ public final class MarketLayoutMath {
             Rect listWell,
             Rect listFooter) {
 
+        /** B-238: five top tabs (CHART / PORTFOLIO / ORDERS / NEWS / BOARD). */
         public Rect tabRect(int index) {
-            int safeIdx = Math.max(0, Math.min(3, index));
+            int safeIdx = Math.max(0, Math.min(4, index));
             int gap = 2;
-            int tabW = (tabBar.width() - gap * 3) / 4;
+            int tabW = (tabBar.width() - gap * 4) / 5;
             int tx = tabBar.x() + safeIdx * (tabW + gap);
-            int w = safeIdx == 3 ? (tabBar.right() - tx) : tabW;
+            int w = safeIdx == 4 ? (tabBar.right() - tx) : tabW;
             return new Rect(tx, tabBar.y(), Math.max(24, w), tabBar.height());
         }
 
@@ -145,7 +146,7 @@ public final class MarketLayoutMath {
 
         Rect leftPane = new Rect(panelX, panelY, leftW, panelH);
         Rect rightPane = new Rect(panelX + leftW + PANEL_GAP, panelY, rightW, panelH);
-        Rect tabBar = new Rect(rightPane.x() + 4, rightPane.y() - tabH, Math.max(96, rightPane.width() - 8), tabH);
+        Rect tabBar = new Rect(panelX + 4, rightPane.y() - tabH, Math.max(96, panelW - 8), tabH);
 
         // Left pane internal layout
         int lx = leftPane.x() + INNER_PAD;

@@ -62,7 +62,8 @@ public final class ShopHubGui {
             return;
         }
         String clean = query == null ? "" : query.trim();
-        List<TraderSearch.Result> results = TraderSearch.search(plugin.traders(), clean);
+        List<TraderSearch.Result> results =
+                TraderSearch.search(plugin.traders(), plugin.equipmentRegistry(), clean);
         int totalPages = VillagerTradeGuiLayout.totalPages(results.size());
         int clampedPage = VillagerTradeGuiLayout.clampPage(page, totalPages);
         ShopHubHolder holder =
@@ -155,10 +156,25 @@ public final class ShopHubGui {
                     def.includeFuguPotions() && PotionSoftDep.available()
                             ? PotionSoftDep.pricedKinds().size()
                             : 0;
-            int extraCooking =
-                    def.includeFuguCooking() && CookingSoftDep.available()
-                            ? CookingSoftDep.utensilIds().size()
-                            : 0;
+            TraderEquipmentRegistry registry = plugin.equipmentRegistry();
+            var registryOffers = registry == null ? List.<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer>of() : registry.offersForTrader(def.id());
+            var displayedCookingList =
+                    TraderEquipmentRegistry.displayedCookingUtensils(
+                            def.includeFuguCooking(),
+                            CookingSoftDep.available(),
+                            CookingSoftDep.available() ? CookingSoftDep.utensilIds() : List.of(),
+                            registryOffers);
+            int equipmentExtra =
+                    ShopCompanionBridge.unrepresentedRegistryOffers(
+                                    def,
+                                    registryOffers,
+                                    displayedCookingList,
+                                    def.includeFuguPotions()
+                                            && PotionSoftDep.available()
+                                            && PotionSoftDep.pricedKinds()
+                                                    .contains(PotionSoftDep.ALCHEMY_CAULDRON_KIND))
+                            .size();
+            int shownCooking = displayedCookingList.size();
             List<Component> lore = new ArrayList<>();
             lore.add(
                     Component.text(
@@ -166,7 +182,8 @@ public final class ShopHubGui {
                                             + def.items().size()
                                             + "品"
                                             + (extraPotions > 0 ? " + 極端ポーション" + extraPotions + "種" : "")
-                                            + (extraCooking > 0 ? " + 調理器具" + extraCooking + "種（定価）" : ""),
+                                            + (shownCooking > 0 ? " + 調理器具" + shownCooking + "種（定価）" : "")
+                                            + (equipmentExtra > 0 ? " + 設備" + equipmentExtra + "種" : ""),
                                     NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false));
             lore.add(
@@ -290,7 +307,54 @@ public final class ShopHubGui {
         int targetPage = result.traderSlotIndex() / VillagerTradeGuiLayout.MAX_ITEMS_PER_PAGE;
         ItemStack icon;
         List<Component> lore = new ArrayList<>();
-        if (result.isCooking()) {
+        if (result.isEquipment()) {
+            var offer = result.equipmentOffer();
+            Material material = null;
+            try {
+                String rawMaterial = offer.materialKey();
+                int colon = rawMaterial == null ? -1 : rawMaterial.indexOf(':');
+                String enumName =
+                        (colon >= 0 ? rawMaterial.substring(colon + 1) : rawMaterial)
+                                .toUpperCase(java.util.Locale.ROOT);
+                material = Material.matchMaterial(enumName);
+            } catch (RuntimeException ignored) {
+                material = null;
+            }
+            icon = new ItemStack(material == null || material.isAir() ? Material.PAPER : material);
+            ItemMeta meta = icon.getItemMeta();
+            if (meta != null) {
+                meta.displayName(
+                        Component.text(
+                                TraderEquipmentRegistry.equipmentDisplayName(offer.stableKey()),
+                                NamedTextColor.GOLD));
+                if (offer.itemModelOrNull() != null && !offer.itemModelOrNull().isBlank()) {
+                    org.bukkit.NamespacedKey modelKey =
+                            org.bukkit.NamespacedKey.fromString(offer.itemModelOrNull());
+                    if (modelKey != null) {
+                        meta.setItemModel(modelKey);
+                    }
+                }
+                icon.setItemMeta(meta);
+            }
+            lore.add(
+                    Component.text("取扱: " + def.displayName(), NamedTextColor.YELLOW)
+                            .decoration(TextDecoration.ITALIC, false));
+            lore.add(
+                    Component.text(
+                                    "価格: "
+                                            + pricing.formatMajor(offer.priceMinor())
+                                            + " ふぐコイン",
+                                    NamedTextColor.GOLD)
+                            .decoration(TextDecoration.ITALIC, false));
+            lore.add(
+                    Component.text("定価固定・郵便受取（設備）", NamedTextColor.GRAY)
+                            .decoration(TextDecoration.ITALIC, false));
+            if (!unlocked) {
+                lore.add(
+                        Component.text("未解放（拠点のNPCで解放してください）", NamedTextColor.RED)
+                                .decoration(TextDecoration.ITALIC, false));
+            }
+        } else if (result.isCooking()) {
             ItemStack created = CookingSoftDep.createUtensil(result.cookingUtensilId());
             icon = created != null ? created : new ItemStack(Material.PAPER);
             ItemMeta meta = icon.getItemMeta();

@@ -2,8 +2,11 @@ package dev.fugu.villager;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -15,6 +18,7 @@ import org.bukkit.attribute.Attribute;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
+import org.bukkit.command.ConsoleCommandSender;
 import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.AbstractVillager;
 import org.bukkit.entity.Entity;
@@ -26,7 +30,7 @@ import org.bukkit.util.RayTraceResult;
 
 public final class FuguVillagerCommand implements CommandExecutor, TabCompleter {
     private static final String USAGE =
-            "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|unlock|hagglereset|spawn-smoke>";
+            "/fuguvillager <status|prices|quote|traders|spawn|remove|restock|reload|models|rep|repadd|represet|unlock|registry|hagglereset|spawn-smoke>";
 
     private final FuguVillagerBridgePlugin plugin;
     private final VillagerPricing pricing;
@@ -56,6 +60,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             case "repadd" -> repAdd(sender, args);
             case "represet" -> repReset(sender, args);
             case "unlock" -> unlock(sender, args);
+            case "registry" -> registry(sender, args);
             case "hagglereset" -> haggleReset(sender, args);
             case "spawn-smoke" -> spawnSmoke(sender);
             default -> sender.sendMessage(USAGE);
@@ -64,11 +69,17 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
     }
 
     private void unlock(CommandSender sender, String[] args) {
-        if (!admin(sender)) {
+        if (!adminStrict(sender)) {
             return;
         }
-        if (args.length < 3) {
-            sender.sendMessage("使い方: /fuguvillager unlock <player> <traderId|--all>");
+        if (args.length < 4) {
+            sender.sendMessage(
+                    "使い方: /fuguvillager unlock <player> <traderId|--all> <reason>");
+            return;
+        }
+        String reason = String.join(" ", java.util.Arrays.copyOfRange(args, 3, args.length));
+        if (plugin.traderAuthorityStore() == null) {
+            sender.sendMessage("管理解放監査が利用できません（equipment-orders.db 未初期化）");
             return;
         }
         UUID targetUuid = null;
@@ -100,9 +111,11 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             int total = 0;
             for (TraderDefinition def : plugin.traders().all()) {
                 total++;
-                if (plugin.traders().unlockTrader(targetUuid, def.id())) {
+                boolean first = plugin.traders().unlockTrader(targetUuid, def.id());
+                if (first) {
                     newlyUnlocked++;
                 }
+                recordAdminUnlockAudit(sender, targetUuid, def.id(), reason, first);
             }
             sender.sendMessage(
                     "全トレーダーを解放しました: "
@@ -120,11 +133,196 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
             return;
         }
         boolean first = plugin.traders().unlockTrader(targetUuid, def.id());
+        recordAdminUnlockAudit(sender, targetUuid, def.id(), reason, first);
         sender.sendMessage(
                 def.displayName()
                         + " を "
                         + targetName
                         + (first ? " に解放しました" : " は既に解放済みです"));
+    }
+
+    private void recordAdminUnlockAudit(
+            CommandSender sender, UUID targetUuid, String traderId, String reason, boolean firstUnlock) {
+        TraderAuthorityStore authority = plugin.traderAuthorityStore();
+        if (authority == null) {
+            return;
+        }
+        boolean console = sender instanceof ConsoleCommandSender;
+        UUID actorUuid = sender instanceof Player player ? player.getUniqueId() : null;
+        authority.recordAdminUnlock(
+                targetUuid,
+                traderId,
+                console ? "CONSOLE" : "PLAYER",
+                actorUuid,
+                sender.getName(),
+                "fugu.villager.admin",
+                reason,
+                firstUnlock ? "NEWLY_UNLOCKED" : "ALREADY_UNLOCKED");
+    }
+
+    /** Strict B-238 management gate (design §2.2): Console, otherwise the permission itself. */
+    private boolean adminStrict(CommandSender sender) {
+        if (sender instanceof ConsoleCommandSender || sender.hasPermission("fugu.villager.admin")) {
+            return true;
+        }
+        sender.sendMessage("permission fugu.villager.admin が必要です");
+        return false;
+    }
+
+    private void registry(CommandSender sender, String[] args) {
+        if (!adminStrict(sender)) {
+            return;
+        }
+        TraderAuthorityStore authority = plugin.traderAuthorityStore();
+        if (authority == null) {
+            sender.sendMessage("NPCレジストリが利用できません（equipment-orders.db 未初期化）");
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage(
+                    "使い方: /fuguvillager registry <bind|revoke|list|bootstrap-from-loaded>");
+            return;
+        }
+        switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "bind" -> registryBind(sender, args, authority);
+            case "revoke" -> {
+                if (args.length < 3) {
+                    sender.sendMessage("使い方: /fuguvillager registry revoke <traderId>");
+                    return;
+                }
+                boolean revoked = authority.revoke(args[2], sender.getName());
+                sender.sendMessage(
+                        revoked ? "登録を解除しました: " + args[2] : "登録がありません: " + args[2]);
+            }
+            case "list" -> {
+                var rows = plugin.equipmentOrderStore().listNpcRegistry();
+                if (rows.isEmpty()) {
+                    sender.sendMessage("正式登録NPCなし（bootstrap-from-loaded で一回限り登録してください）");
+                    return;
+                }
+                for (var row : rows) {
+                    sender.sendMessage(
+                            row.traderId()
+                                    + " uuid="
+                                    + row.npcEntityUuid()
+                                    + " regGen="
+                                    + row.regGen()
+                                    + " active="
+                                    + row.active()
+                                    + " by="
+                                    + row.boundBy());
+                }
+            }
+            case "bootstrap-from-loaded" -> registryBootstrap(sender, args, authority);
+            default ->
+                    sender.sendMessage(
+                            "使い方: /fuguvillager registry <bind|revoke|list|bootstrap-from-loaded>");
+        }
+    }
+
+    private void registryBind(
+            CommandSender sender, String[] args, TraderAuthorityStore authority) {
+        AbstractVillager target = null;
+        String traderId = null;
+        if (args.length >= 4) {
+            traderId = args[2];
+            Entity entity = Bukkit.getEntity(UUID.fromString(args[3]));
+            if (entity instanceof AbstractVillager villager) {
+                target = villager;
+            }
+        } else if (sender instanceof Player player) {
+            target = lookAtVillager(player);
+        }
+        if (target == null) {
+            sender.sendMessage("対象の村人が見つかりません");
+            return;
+        }
+        String pdcTrader = plugin.traderKeys().traderId(target);
+        if (pdcTrader == null) {
+            sender.sendMessage("トレーダーとして標識された村人ではありません");
+            return;
+        }
+        if (traderId != null && !traderId.equals(pdcTrader)) {
+            sender.sendMessage(
+                    "traderId 不一致: 指定=" + traderId + " 実体=" + pdcTrader);
+            return;
+        }
+        Location loc = target.getLocation();
+        var row =
+                authority.bind(
+                        pdcTrader,
+                        target.getUniqueId(),
+                        loc.getWorld() == null ? "" : loc.getWorld().getName(),
+                        loc.getX(),
+                        loc.getY(),
+                        loc.getZ(),
+                        "registry-bind:" + sender.getName());
+        sender.sendMessage(
+                row.isPresent()
+                        ? "正式登録しました: "
+                                + pdcTrader
+                                + " uuid="
+                                + target.getUniqueId()
+                                + " regGen="
+                                + row.get().regGen()
+                        : "登録できません（取消済みUUIDです）: " + target.getUniqueId());
+    }
+
+    private void registryBootstrap(
+            CommandSender sender, String[] args, TraderAuthorityStore authority) {
+        // Collect loaded, trader-marked villagers grouped by trader id.
+        Map<String, java.util.List<UUID>> candidates = new java.util.TreeMap<>();
+        for (org.bukkit.World world : Bukkit.getWorlds()) {
+            for (org.bukkit.entity.Villager villager : world.getEntitiesByClass(org.bukkit.entity.Villager.class)) {
+                String traderId = plugin.traderKeys().traderId(villager);
+                if (traderId != null) {
+                    candidates.computeIfAbsent(traderId, k -> new ArrayList<>()).add(villager.getUniqueId());
+                }
+            }
+        }
+        boolean dryRun = args.length >= 3 && "--dry-run".equalsIgnoreCase(args[2]);
+        if (dryRun || args.length < 3) {
+            for (Map.Entry<String, java.util.List<UUID>> entry : candidates.entrySet()) {
+                for (UUID uuid : entry.getValue()) {
+                    sender.sendMessage("候補 " + entry.getKey() + "=" + uuid);
+                }
+            }
+            if (!dryRun) {
+                sender.sendMessage(
+                        "使い方: /fuguvillager registry bootstrap-from-loaded --dry-run|--confirm-uuids <traderId=uuid,...>");
+            }
+            return;
+        }
+        if (args.length < 4 || !"--confirm-uuids".equalsIgnoreCase(args[2])) {
+            sender.sendMessage(
+                    "使い方: /fuguvillager registry bootstrap-from-loaded --confirm-uuids <traderId=uuid,...>");
+            return;
+        }
+        Map<String, UUID> confirmed = new java.util.LinkedHashMap<>();
+        for (String pair : args[3].split(",")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) {
+                sender.sendMessage("形式が不正です: " + pair);
+                return;
+            }
+            String traderId = pair.substring(0, eq).trim();
+            UUID uuid;
+            try {
+                uuid = UUID.fromString(pair.substring(eq + 1).trim());
+            } catch (IllegalArgumentException ex) {
+                sender.sendMessage("UUID が不正です: " + pair);
+                return;
+            }
+            var pool = candidates.get(traderId);
+            if (pool == null || !pool.contains(uuid)) {
+                sender.sendMessage(
+                        "確認済み候補にありません: " + traderId + "=" + uuid + "（--dry-run で確認してください）");
+                return;
+            }
+            confirmed.put(traderId, uuid);
+        }
+        int bound = authority.bootstrapFromLoaded(confirmed, sender.getName());
+        sender.sendMessage("正式登録しました（" + bound + "人）。解放はこの登録済みNPCとの対面のみ有効です");
     }
 
     private void haggleReset(CommandSender sender, String[] args) {
@@ -768,6 +966,7 @@ public final class FuguVillagerCommand implements CommandExecutor, TabCompleter 
                             "repadd",
                             "represet",
                             "unlock",
+                            "registry",
                             "hagglereset",
                             "spawn-smoke")
                     .stream()

@@ -1,8 +1,12 @@
 package dev.fugu.enchant;
 
+import dev.fugu.api.skill.BulkMiningGuard;
+import java.math.BigInteger;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicLong;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -36,6 +40,8 @@ import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Tool enchants from main × off (product when both). Efficiency / Silk / Fortune use combined
@@ -49,6 +55,7 @@ public final class ToolEnchantListener implements Listener {
     private PlacedBlockTracker placedBlocks;
     private EnchantLoreService loreService;
     private BukkitTask efficiencyTask;
+    private final AtomicLong bulkGeneration = new AtomicLong(0L);
 
     public ToolEnchantListener(EnchantBridgeConfig config, JavaPlugin plugin) {
         this.config = config;
@@ -102,7 +109,10 @@ public final class ToolEnchantListener implements Listener {
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
         clearEfficiency(event.getPlayer());
-        MiningReentryGuard.clear(event.getPlayer().getUniqueId());
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        guard.currentLease(event.getPlayer().getUniqueId())
+                .filter(lease -> lease.operationId().startsWith("enchant_"))
+                .ifPresent(guard::release);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -208,7 +218,7 @@ public final class ToolEnchantListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
-        if (MiningReentryGuard.isActive(player.getUniqueId())) {
+        if (BulkMiningGuard.shared().currentLease(player.getUniqueId()).isPresent()) {
             return;
         }
         if (player.getGameMode() == GameMode.SPECTATOR) {
@@ -231,9 +241,18 @@ public final class ToolEnchantListener implements Listener {
         }
         int maxExtra = config.efficiencyAoeMaxExtraBreaks();
         BlockFace face = EfficiencyMining.digFace(player, origin);
-        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        BulkMiningGuard.AcquireResult acquired =
+                guard.tryAcquire(
+                        player.getUniqueId(),
+                        "enchant_eff_aoe:" + UUID.randomUUID(),
+                        bulkGeneration.getAndIncrement(),
+                        efficiencyBulkMaxBlocks(maxExtra, half, depth),
+                        Duration.ofSeconds(5));
+        if (acquired.status() != BulkMiningGuard.AcquireStatus.ACQUIRED) {
             return;
         }
+        BulkMiningGuard.Lease lease = acquired.lease();
         try {
             int broken = 0;
             outer:
@@ -248,25 +267,46 @@ public final class ToolEnchantListener implements Listener {
                             break outer;
                         }
                         Block next = offsetOnFace(planeOrigin, face, a, b);
-                        if (breakEfficiencyExtra(player, next, soft)) {
-                            broken++;
+                        if (!EfficiencyMining.canAoeBreak(
+                                player, next, soft, config.efficiencyBedrockLevel())) {
+                            continue;
                         }
+                        if (!guard.tryConsume(lease, 1)) {
+                            break outer;
+                        }
+                        player.breakBlock(next);
+                        broken++;
                     }
                 }
             }
         } finally {
-            MiningReentryGuard.exit(player.getUniqueId());
+            guard.release(lease);
         }
     }
 
-    /** @return true if a block was broken */
-    private boolean breakEfficiencyExtra(Player player, Block next, int soft) {
-        if (!EfficiencyMining.canAoeBreak(
-                player, next, soft, config.efficiencyBedrockLevel())) {
-            return false;
+    /**
+     * Lease budget for Efficiency AoE: the configured extra-break cap when positive, otherwise
+     * the loop's theoretical candidate count {@code (2*half+1)^2 * (depth+1) - 1} (origin
+     * excluded), computed overflow-safely and floored at 1.
+     */
+    static int efficiencyBulkMaxBlocks(int maxExtra, int half, int depth) {
+        if (maxExtra > 0) {
+            return maxExtra;
         }
-        player.breakBlock(next);
-        return true;
+        long side = 2L * Math.max(0, half) + 1L;
+        long planes = (long) Math.max(0, depth) + 1L;
+        BigInteger theoretical =
+                BigInteger.valueOf(side)
+                        .multiply(BigInteger.valueOf(side))
+                        .multiply(BigInteger.valueOf(planes))
+                        .subtract(BigInteger.ONE);
+        if (theoretical.signum() <= 0) {
+            return 1;
+        }
+        if (theoretical.compareTo(BigInteger.valueOf(Integer.MAX_VALUE)) > 0) {
+            return Integer.MAX_VALUE;
+        }
+        return Math.max(1, theoretical.intValue());
     }
 
     private static Block offsetOnFace(Block origin, BlockFace dig, int u, int v) {
@@ -281,10 +321,22 @@ public final class ToolEnchantListener implements Listener {
         if (FortuneRules.isAir(block.getType())) {
             return;
         }
-        if (!MiningReentryGuard.tryEnter(player.getUniqueId())) {
+        BulkMiningGuard guard = BulkMiningGuard.shared();
+        BulkMiningGuard.AcquireResult acquired =
+                guard.tryAcquire(
+                        player.getUniqueId(),
+                        "enchant_force_break:" + UUID.randomUUID(),
+                        bulkGeneration.getAndIncrement(),
+                        1,
+                        Duration.ofSeconds(5));
+        if (acquired.status() != BulkMiningGuard.AcquireStatus.ACQUIRED) {
             return;
         }
+        BulkMiningGuard.Lease lease = acquired.lease();
         try {
+            if (!guard.tryConsume(lease, 1)) {
+                return;
+            }
             // Fire a break event so Silk/Fortune/other listeners can observe; then clear.
             BlockBreakEvent breakEvent = new BlockBreakEvent(block, player);
             plugin.getServer().getPluginManager().callEvent(breakEvent);
@@ -302,7 +354,7 @@ public final class ToolEnchantListener implements Listener {
             }
             block.breakNaturally(player.getInventory().getItemInMainHand(), true);
         } finally {
-            MiningReentryGuard.exit(player.getUniqueId());
+            guard.release(lease);
         }
     }
 
@@ -344,44 +396,85 @@ public final class ToolEnchantListener implements Listener {
                 .dropItemNaturally(block.getLocation().add(0.5, 0.5, 0.5), new ItemStack(type, 1));
     }
 
-    /** Soft-scaled chance to run overworld gacha chest ticket rolls (FuguGacha softdepend). */
+    /**
+     * Soft-scaled chance to run overworld gacha chest ticket rolls (FuguGacha softdepend).
+     * B-248 SILK: the authoritative {@code attemptId} is minted exactly once, only after every
+     * gate and the existing silk probability have passed; non-proc breaks (cancelled events are
+     * ignored, creative/spectator, re-entry, ineligible/placed blocks, silk &le; 0, failed rolls)
+     * never reach FuguGacha. This handler is independent of {@link #onBreakSilk}.
+     */
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSilkChestProc(BlockBreakEvent event) {
         if (!config.enabled()) {
             return;
         }
         Player player = event.getPlayer();
-        if (MiningReentryGuard.isActive(player.getUniqueId())) {
-            return;
-        }
-        if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
-            return;
-        }
+        boolean reentryActive =
+                BulkMiningGuard.shared().currentLease(player.getUniqueId()).isPresent();
+        boolean creativeOrSpectator =
+                player.getGameMode() == GameMode.CREATIVE
+                        || player.getGameMode() == GameMode.SPECTATOR;
         Block block = event.getBlock();
         boolean playerPlaced = placedBlocks != null && placedBlocks.isPlayerPlaced(block);
-        if (!SilkMining.isEligibleChestProcBlock(
-                block.getType(), block.getBlockData(), playerPlaced)) {
-            return;
-        }
+        boolean eligibleBlock =
+                SilkMining.isEligibleChestProcBlock(
+                        block.getType(), block.getBlockData(), playerPlaced);
         int silk =
-                EnchantHands.mainOffSum(
-                        player, Enchantment.SILK_TOUCH, config.softCap(Enchantment.SILK_TOUCH));
-        if (silk <= 0) {
+                eligibleBlock
+                        ? EnchantHands.mainOffSum(
+                                player,
+                                Enchantment.SILK_TOUCH,
+                                config.softCap(Enchantment.SILK_TOUCH))
+                        : 0;
+        double chance = silk > 0 ? config.silkChestProcChance(silk) : 0.0;
+        double roll = ThreadLocalRandom.current().nextDouble();
+        if (!isSilkChestProcAttempt(
+                true, reentryActive, creativeOrSpectator, eligibleBlock, silk, chance, roll)) {
             return;
         }
-        double chance = config.silkChestProcChance(silk);
-        if (chance <= 0.0 || ThreadLocalRandom.current().nextDouble() >= chance) {
-            return;
-        }
-        trySilkChestRoll(player, block.getLocation());
+        mintSilkAttemptId(true)
+                .ifPresent(
+                        attemptId -> trySilkChestRoll(player, block.getLocation(), attemptId));
     }
 
-    private void trySilkChestRoll(Player player, org.bukkit.Location at) {
-        org.bukkit.plugin.Plugin gacha = plugin.getServer().getPluginManager().getPlugin("FuguGacha");
+    /**
+     * Pure SILK proc gate: every eligibility condition plus the existing probability roll
+     * ({@code roll < chance}, matching the legacy {@code nextDouble() >= chance} rejection).
+     */
+    static boolean isSilkChestProcAttempt(
+            boolean enabled,
+            boolean reentryActive,
+            boolean creativeOrSpectator,
+            boolean eligibleBlock,
+            int silkLevel,
+            double chance,
+            double roll) {
+        return enabled
+                && !reentryActive
+                && !creativeOrSpectator
+                && eligibleBlock
+                && silkLevel > 0
+                && chance > 0.0
+                && roll < chance;
+    }
+
+    /** One authoritative attempt id per proc; a non-proc mints nothing (never a fresh id). */
+    static Optional<UUID> mintSilkAttemptId(boolean procPassed) {
+        return procPassed ? Optional.of(UUID.randomUUID()) : Optional.empty();
+    }
+
+    private void trySilkChestRoll(Player player, org.bukkit.Location at, UUID attemptId) {
+        org.bukkit.plugin.Plugin gacha =
+                plugin.getServer().getPluginManager().getPlugin("FuguGacha");
         if (!(gacha instanceof dev.fugu.gacha.FuguGachaPlugin fg) || !gacha.isEnabled()) {
             return;
         }
-        fg.rollOverworldChestTickets(player, at);
+        try {
+            fg.trySilkChestRoll(player, at, attemptId);
+        } catch (LinkageError ignored) {
+            // Old FuguGacha without the id entry point: UNAVAILABLE. Never fall back to the
+            // legacy no-id shim (it is refused as unavailable by design).
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)

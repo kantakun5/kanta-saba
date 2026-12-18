@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -155,5 +157,140 @@ final class GachaSessionStoreTest {
         assertTrue(GachaSessionStore.ensureGachaPrizeTag(pdc));
         assertEquals((byte) 1, stored.get("fugu:gacha_prize"));
         assertFalse(GachaSessionStore.ensureGachaPrizeTag(pdc));
+    }
+
+    @Test
+    void ledgerBackedPutAndMarkRevealedPreservePaymentLinkage() throws Exception {
+        Logger logger = Logger.getLogger("gacha-session-test");
+        UUID playerId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        String playerUuid = playerId.toString();
+        long now = 1_700_000_100_000L;
+        Path ledgerDir = tempDir.toPath().resolve("ledger-put-preserve");
+        Files.createDirectories(ledgerDir);
+        GachaLedgerDb db = new GachaLedgerDb(ledgerDir, logger);
+        db.startupInitialize(GachaLedgerDb.defaultYamlProbe(ledgerDir), null, false);
+        try {
+            GachaLedgerDb.SessionRow existing =
+                    new GachaLedgerDb.SessionRow(
+                            playerUuid,
+                            "sess-1",
+                            1L,
+                            "CLASSIC",
+                            false,
+                            0L,
+                            "pay-1",
+                            "rr-1",
+                            "cons-1",
+                            false,
+                            false,
+                            false,
+                            false,
+                            null,
+                            null,
+                            0L,
+                            null,
+                            "COMMON",
+                            3,
+                            false,
+                            "COAL",
+                            "unbreaking",
+                            "unbreaking",
+                            now,
+                            now);
+            db.upsertSession(existing);
+
+            GachaSessionStore store = new GachaSessionStore(tempDir, logger, session -> null);
+            store.bindLedger(db);
+
+            GachaSessionStore.Session session =
+                    new GachaSessionStore.Session(
+                            playerId,
+                            "COMMON",
+                            3,
+                            false,
+                            false,
+                            "COAL",
+                            "unbreaking",
+                            "unbreaking",
+                            null,
+                            now,
+                            false,
+                            false,
+                            false,
+                            "sess-1",
+                            "CLASSIC",
+                            1L,
+                            false);
+            store.put(session);
+
+            GachaLedgerDb.SessionRow afterPut = db.getSessionByPlayer(playerUuid).orElseThrow();
+            assertEquals("pay-1", afterPut.paymentAttemptId());
+            assertEquals("rr-1", afterPut.lastRerollPaymentAttemptId());
+            assertEquals("cons-1", afterPut.consumptionAttemptId());
+            assertFalse(afterPut.revealed());
+            assertEquals(1L, afterPut.version());
+
+            store.markRevealed(playerId);
+
+            GachaLedgerDb.SessionRow afterReveal = db.getSessionByPlayer(playerUuid).orElseThrow();
+            assertEquals("pay-1", afterReveal.paymentAttemptId());
+            assertEquals("rr-1", afterReveal.lastRerollPaymentAttemptId());
+            assertEquals("cons-1", afterReveal.consumptionAttemptId());
+            assertTrue(afterReveal.revealed());
+            assertEquals(1L, afterReveal.version());
+            assertTrue(store.get(playerId).revealed());
+
+            GachaSessionStore.Session updated =
+                    new GachaSessionStore.Session(
+                            playerId,
+                            "COMMON",
+                            4,
+                            false,
+                            false,
+                            "COAL",
+                            "unbreaking",
+                            "unbreaking",
+                            null,
+                            now,
+                            true,
+                            false,
+                            false,
+                            "sess-1",
+                            "CLASSIC",
+                            2L,
+                            false);
+            store.put(updated);
+
+            GachaLedgerDb.SessionRow afterVersionUpdate =
+                    db.getSessionByPlayer(playerUuid).orElseThrow();
+            assertEquals("pay-1", afterVersionUpdate.paymentAttemptId());
+            assertEquals("rr-1", afterVersionUpdate.lastRerollPaymentAttemptId());
+            assertEquals("cons-1", afterVersionUpdate.consumptionAttemptId());
+            assertTrue(afterVersionUpdate.revealed());
+            assertEquals(2L, afterVersionUpdate.version());
+            assertEquals(4, afterVersionUpdate.level());
+        } finally {
+            db.close();
+        }
+    }
+
+    @Test
+    void finalizeGateHeldAcrossAsyncWorkBlocksSecondFinalizeUntilReleased() {
+        // GachaReelGuiListener calls finalizeSession on click and again on close.
+        // While the first finalize holds FINALIZING (async TX + main callback pending),
+        // the second call must be rejected instead of queueing a duplicate TX.
+        GachaPlayerGate gate = new GachaPlayerGate();
+        UUID playerId = UUID.randomUUID();
+
+        assertTrue(gate.tryBeginFinalize(playerId));
+        assertEquals(GachaPlayerGate.Phase.FINALIZING, gate.phase(playerId));
+        assertFalse(gate.tryBeginFinalize(playerId));
+        assertFalse(gate.tryBeginPull(playerId));
+        assertFalse(gate.tryBeginReroll(playerId));
+
+        gate.endFinalize(playerId);
+        assertEquals(GachaPlayerGate.Phase.IDLE, gate.phase(playerId));
+        assertTrue(gate.tryBeginFinalize(playerId));
+        gate.endFinalize(playerId);
     }
 }

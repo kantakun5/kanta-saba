@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.fishing;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -36,7 +37,8 @@ public record FishingSnapshot(
         List<ShopItemEntry> shopItems,
         List<MilestoneEntry> milestones,
         TourneyState tourney,
-        List<DisplayEntry> displays) {
+        List<DisplayEntry> displays,
+        int equipmentContractVersion) {
 
     public static final String TAB_DEX = "DEX";
     public static final String TAB_MARKET = "MARKET";
@@ -88,7 +90,7 @@ public record FishingSnapshot(
                     0L,
                     25_000L,
                     0,
-                    56,
+                    67,
                     0,
                     true,
                     false,
@@ -129,6 +131,71 @@ public record FishingSnapshot(
         milestones = copyNonNull(milestones);
         tourney = tourney == null ? TourneyState.EMPTY : tourney;
         displays = copyNonNull(displays);
+    }
+
+    /** Legacy (pre-B-238) construction: no equipment contract version (defaults to {@code 0}). */
+    public FishingSnapshot(
+            boolean open,
+            long generation,
+            String tab,
+            String selectedFishId,
+            String rarityFilter,
+            String notice,
+            String noticeTone,
+            long balanceMinor,
+            long dailySoldMinor,
+            long dailyLimitMinor,
+            int discoveredCount,
+            int totalSpecies,
+            int totalCaught,
+            boolean minigameEnabled,
+            boolean classicUi,
+            String titleLabel,
+            String activeBaitName,
+            int activeBaitCount,
+            boolean inNabura,
+            int displayCount,
+            int displayLimit,
+            List<DexEntry> dexEntries,
+            List<InventoryFishEntry> inventoryFish,
+            List<ShopItemEntry> shopItems,
+            List<MilestoneEntry> milestones,
+            TourneyState tourney,
+            List<DisplayEntry> displays) {
+        this(
+                open,
+                generation,
+                tab,
+                selectedFishId,
+                rarityFilter,
+                notice,
+                noticeTone,
+                balanceMinor,
+                dailySoldMinor,
+                dailyLimitMinor,
+                discoveredCount,
+                totalSpecies,
+                totalCaught,
+                minigameEnabled,
+                classicUi,
+                titleLabel,
+                activeBaitName,
+                activeBaitCount,
+                inNabura,
+                displayCount,
+                displayLimit,
+                dexEntries,
+                inventoryFish,
+                shopItems,
+                milestones,
+                tourney,
+                displays,
+                0);
+    }
+
+    /** Strict B-238 guard: only {@code equipmentContractVersion == 2} enables kit buys. */
+    public boolean hasStrictEquipmentContract() {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(equipmentContractVersion);
     }
 
     public static FishingSnapshot empty() {
@@ -268,6 +335,13 @@ public record FishingSnapshot(
         }
     }
 
+    /**
+     * Shop row mirroring the server {@code FishingWireCodec.ShopItemEntry} field-for-field,
+     * including the B-238 equipment binding ({@code equipment}, {@code itemKey}, {@code
+     * unlocked}, {@code quoteId}, {@code expectedPriceMinor}, {@code catalogGeneration}, {@code
+     * providerRegEpoch}, {@code viewEpoch}, {@code traderLocationHint}, {@code lockedReason}).
+     * Bait rows keep {@code equipment=false} and the legacy purchase path.
+     */
     public record ShopItemEntry(
             String itemId,
             String nameJa,
@@ -275,7 +349,17 @@ public record FishingSnapshot(
             String material,
             long priceMinor,
             int bundleCount,
-            String description) {
+            String description,
+            boolean equipment,
+            String itemKey,
+            boolean unlocked,
+            String quoteId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            String traderLocationHint,
+            String lockedReason) {
 
         public ShopItemEntry {
             itemId = safe(itemId);
@@ -285,6 +369,102 @@ public record FishingSnapshot(
             priceMinor = Math.max(0L, priceMinor);
             bundleCount = Math.max(0, bundleCount);
             description = safe(description);
+            itemKey = safe(itemKey);
+            quoteId = safe(quoteId);
+            traderLocationHint = safe(traderLocationHint);
+            lockedReason = safe(lockedReason);
+        }
+
+        /** Legacy (pre-B-238) construction: a non-equipment entry with no quote binding. */
+        public ShopItemEntry(
+                String itemId,
+                String nameJa,
+                String category,
+                String material,
+                long priceMinor,
+                int bundleCount,
+                String description) {
+            this(
+                    itemId,
+                    nameJa,
+                    category,
+                    material,
+                    priceMinor,
+                    bundleCount,
+                    description,
+                    false,
+                    "",
+                    true,
+                    "",
+                    priceMinor,
+                    0L,
+                    0L,
+                    0L,
+                    "",
+                    "");
+        }
+
+        /** Marks this entry as a B-238 equipment SKU bound to a durable quote (empty until issued). */
+        public ShopItemEntry asEquipment(
+                String newItemKey,
+                boolean newUnlocked,
+                String newQuoteId,
+                long newExpectedPriceMinor,
+                long newCatalogGeneration,
+                long newProviderRegEpoch,
+                long newViewEpoch,
+                String newTraderLocationHint,
+                String newLockedReason) {
+            return new ShopItemEntry(
+                    itemId,
+                    nameJa,
+                    category,
+                    material,
+                    newExpectedPriceMinor > 0L ? newExpectedPriceMinor : priceMinor,
+                    bundleCount,
+                    description,
+                    true,
+                    newItemKey,
+                    newUnlocked,
+                    newQuoteId,
+                    newExpectedPriceMinor,
+                    newCatalogGeneration,
+                    newProviderRegEpoch,
+                    newViewEpoch,
+                    newTraderLocationHint,
+                    newLockedReason);
+        }
+
+        /** True only for an equipment entry carrying a usable durable quote. */
+        public boolean hasUsableEquipmentQuote() {
+            return equipment && EquipmentRejectReason.hasUsableQuoteId(quoteId);
+        }
+
+        /** True only when the strict root version and this row's quote id both allow buying. */
+        public boolean hasUsableEquipmentQuote(int contractVersion) {
+            return equipment
+                    && EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+        }
+
+        /** Player-facing reject reason for this row, or {@code null} when purchasable. */
+        public EquipmentRejectReason resolveEquipmentRejectReason(int contractVersion) {
+            if (!equipment) {
+                return null;
+            }
+            if (!EquipmentRejectReason.isStrictEquipmentContractVersion(contractVersion)) {
+                return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+            }
+            EquipmentRejectReason parsed = EquipmentRejectReason.parseOrNull(lockedReason);
+            if (parsed != null) {
+                return parsed;
+            }
+            if (!unlocked) {
+                return EquipmentRejectReason.TRADER_LOCKED;
+            }
+            if (!EquipmentRejectReason.hasUsableQuoteId(quoteId)) {
+                return EquipmentRejectReason.QUOTE_REQUIRED_OR_EXPIRED;
+            }
+            return null;
         }
     }
 

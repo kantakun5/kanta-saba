@@ -285,7 +285,8 @@ public final class LoungeCardsUiBotScenario {
     }
 
     private void tickBuyCardSend(Minecraft client) {
-        sendCommand(client, "lounge buy card");
+        // B-238: /lounge buy is a paid 2-step purchase; bots use the admin give path.
+        sendCommand(client, "lounge admin give card");
         subTicks = 0;
         phase = Phase.BUY_CARD_WAIT;
     }
@@ -296,12 +297,12 @@ public final class LoungeCardsUiBotScenario {
         if (slot < 0) {
             subTicks++;
             if (subTicks > 300) {
-                throw new IllegalStateException("Card Table item (spruce_slab) not received after /lounge buy card");
+                throw new IllegalStateException("Card Table item (spruce_slab) not received after /lounge admin give card");
             }
             return;
         }
         recordPass("buy_card_table", "slot=" + slot, now);
-        sendCommand(client, "lounge buy poker");
+        sendCommand(client, "lounge admin give poker");
         subTicks = 0;
         phase = Phase.BUY_POKER_WAIT;
     }
@@ -312,7 +313,7 @@ public final class LoungeCardsUiBotScenario {
         if (slot < 0) {
             subTicks++;
             if (subTicks > 300) {
-                throw new IllegalStateException("Poker Table item (crimson_slab) not received after /lounge buy poker");
+                throw new IllegalStateException("Poker Table item (crimson_slab) not received after /lounge admin give poker");
             }
             return;
         }

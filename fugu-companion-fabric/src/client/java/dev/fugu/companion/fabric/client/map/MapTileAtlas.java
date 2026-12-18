@@ -47,6 +47,56 @@ public final class MapTileAtlas {
     private static final int MAX_MINIMAP_SIZE = 256;
     private static final int MAX_TERRAIN_DIM = 1024;
     private static final int UNKNOWN_BLOCK_ARGB = McUiPalette.SLOT_SHADOW;
+    static final double AREA_AVERAGE_MIN_BPP = 2.0;
+    static final int TERRAIN_GRID_STEP_PX = 32;
+
+    static boolean useAreaAverage(double blocksPerPixel) {
+        return Double.isFinite(blocksPerPixel) && blocksPerPixel >= AREA_AVERAGE_MIN_BPP;
+    }
+
+    /** Averages known cells only; unknown cells are excluded rather than mixed into the mean. */
+    static int averageKnownColors4(int c0, int c1, int c2, int c3) {
+        long r = 0;
+        long g = 0;
+        long b = 0;
+        int n = 0;
+        if (c0 != UNKNOWN_BLOCK_ARGB) {
+            r += (c0 >>> 16) & 0xFF;
+            g += (c0 >>> 8) & 0xFF;
+            b += c0 & 0xFF;
+            n++;
+        }
+        if (c1 != UNKNOWN_BLOCK_ARGB) {
+            r += (c1 >>> 16) & 0xFF;
+            g += (c1 >>> 8) & 0xFF;
+            b += c1 & 0xFF;
+            n++;
+        }
+        if (c2 != UNKNOWN_BLOCK_ARGB) {
+            r += (c2 >>> 16) & 0xFF;
+            g += (c2 >>> 8) & 0xFF;
+            b += c2 & 0xFF;
+            n++;
+        }
+        if (c3 != UNKNOWN_BLOCK_ARGB) {
+            r += (c3 >>> 16) & 0xFF;
+            g += (c3 >>> 8) & 0xFF;
+            b += c3 & 0xFF;
+            n++;
+        }
+        if (n == 0) {
+            return UNKNOWN_BLOCK_ARGB;
+        }
+        int averagedR = (int) Math.round(r / (double) n);
+        int averagedG = (int) Math.round(g / (double) n);
+        int averagedB = (int) Math.round(b / (double) n);
+        return 0xFF000000 | (averagedR << 16) | (averagedG << 8) | averagedB;
+    }
+
+    static boolean isTerrainGridPixel(int sampledArgb, int px, int py) {
+        return sampledArgb == UNKNOWN_BLOCK_ARGB
+                && (px % TERRAIN_GRID_STEP_PX == 0 || py % TERRAIN_GRID_STEP_PX == 0);
+    }
 
     private static final MapTileAtlas INSTANCE = new MapTileAtlas();
 
@@ -192,12 +242,47 @@ public final class MapTileAtlas {
                 }
                 int blockX = (int) Math.floor(worldX);
                 int blockZ = (int) Math.floor(worldZ);
-                image.setPixel(
-                        px,
-                        py,
-                        cursor.sample(level, cache, blockX, blockZ, caveMode, playerBlockY));
+                int sampled;
+                if (useAreaAverage(blocksPerPixel)) {
+                    double quarter = blocksPerPixel * 0.25;
+                    int c0 = sampleMinimapPoint(cursor, level, cache, screenRight - quarter, screenForward - quarter, playerX, playerZ, rightX, rightZ, forwardX, forwardZ, follow, caveMode, playerBlockY);
+                    int c1 = sampleMinimapPoint(cursor, level, cache, screenRight + quarter, screenForward - quarter, playerX, playerZ, rightX, rightZ, forwardX, forwardZ, follow, caveMode, playerBlockY);
+                    int c2 = sampleMinimapPoint(cursor, level, cache, screenRight - quarter, screenForward + quarter, playerX, playerZ, rightX, rightZ, forwardX, forwardZ, follow, caveMode, playerBlockY);
+                    int c3 = sampleMinimapPoint(cursor, level, cache, screenRight + quarter, screenForward + quarter, playerX, playerZ, rightX, rightZ, forwardX, forwardZ, follow, caveMode, playerBlockY);
+                    sampled = averageKnownColors4(c0, c1, c2, c3);
+                } else {
+                    sampled = cursor.sample(level, cache, blockX, blockZ, caveMode, playerBlockY);
+                }
+                image.setPixel(px, py, sampled);
             }
         }
+    }
+
+    private static int sampleMinimapPoint(
+            ChunkSampleCursor cursor,
+            ClientLevel level,
+            MapTileCache cache,
+            double screenRight,
+            double screenForward,
+            double playerX,
+            double playerZ,
+            double rightX,
+            double rightZ,
+            double forwardX,
+            double forwardZ,
+            boolean follow,
+            boolean caveMode,
+            int playerBlockY) {
+        double worldX;
+        double worldZ;
+        if (follow) {
+            worldX = playerX + rightX * screenRight + forwardX * screenForward;
+            worldZ = playerZ + rightZ * screenRight + forwardZ * screenForward;
+        } else {
+            worldX = playerX + screenRight;
+            worldZ = playerZ - screenForward;
+        }
+        return cursor.sample(level, cache, (int) Math.floor(worldX), (int) Math.floor(worldZ), caveMode, playerBlockY);
     }
 
     // ------------------------------------------------------------------ full-map terrain
@@ -268,6 +353,8 @@ public final class MapTileAtlas {
                 lastTerrainWidth = canvasW;
                 lastTerrainHeight = canvasH;
             }
+            // 13-arg blit: dest size distinct from the UV source region, so a future
+            // MAX_TERRAIN_DIM clip cannot stretch the canvas the way the 11-arg form would.
             gui.blit(
                     RenderPipelines.GUI_TEXTURED,
                     TERRAIN_TEXTURE_ID,
@@ -277,6 +364,8 @@ public final class MapTileAtlas {
                     0.0f,
                     width,
                     height,
+                    canvasW,
+                    canvasH,
                     canvasW,
                     canvasH,
                     0xFFFFFFFF);
@@ -304,11 +393,21 @@ public final class MapTileAtlas {
             int blockZ = (int) Math.floor(worldZ);
             for (int px = 0; px < width; px++) {
                 double worldX = centerWorldX + (px + 0.5 - width / 2.0) * blocksPerPixel;
-                int blockX = (int) Math.floor(worldX);
-                image.setPixel(
-                        px,
-                        py,
-                        cursor.sample(level, cache, blockX, blockZ, caveMode, playerBlockY));
+                int sampled;
+                if (useAreaAverage(blocksPerPixel)) {
+                    double quarter = blocksPerPixel * 0.25;
+                    int c0 = cursor.sample(level, cache, (int) Math.floor(worldX - quarter), (int) Math.floor(worldZ - quarter), caveMode, playerBlockY);
+                    int c1 = cursor.sample(level, cache, (int) Math.floor(worldX + quarter), (int) Math.floor(worldZ - quarter), caveMode, playerBlockY);
+                    int c2 = cursor.sample(level, cache, (int) Math.floor(worldX - quarter), (int) Math.floor(worldZ + quarter), caveMode, playerBlockY);
+                    int c3 = cursor.sample(level, cache, (int) Math.floor(worldX + quarter), (int) Math.floor(worldZ + quarter), caveMode, playerBlockY);
+                    sampled = averageKnownColors4(c0, c1, c2, c3);
+                } else {
+                    sampled = cursor.sample(level, cache, (int) Math.floor(worldX), blockZ, caveMode, playerBlockY);
+                }
+                if (isTerrainGridPixel(sampled, px, py)) {
+                    sampled = McUiPalette.MICRO_TAG_LIGHT;
+                }
+                image.setPixel(px, py, sampled);
             }
         }
     }

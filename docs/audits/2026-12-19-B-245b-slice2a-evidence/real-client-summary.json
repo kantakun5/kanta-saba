@@ -1,0 +1,151 @@
+{
+    "scenario":  "b245b-slice1-ui",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  420,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-18T15:51:51.8260592Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "b245b-slice1-ui",
+                   "scenarioClass":  "dev.fugu.companion.bot.LifeSlice1UiBotScenario",
+                   "fallbackToDefault":  false,
+                   "pass":  true,
+                   "passed":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "screenshotCount":  2,
+                   "minedBlocks":  10,
+                   "claimSlot":  0,
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797609105661,
+                   "finishedAtMs":  1797609136210,
+                   "elapsedMs":  30549,
+                   "steps":  [
+                                 {
+                                     "name":  "join_life_mode",
+                                     "status":  "PASS",
+                                     "detail":  "mode=life companionSnapshotReady=true",
+                                     "durationMs":  16597
+                                 },
+                                 {
+                                     "name":  "mine_pickaxe_ready",
+                                     "status":  "PASS",
+                                     "detail":  "held=diamond_pickaxe selectedSlot=0 pos=(50000.50,150.00,50000.50)",
+                                     "durationMs":  351
+                                 },
+                                 {
+                                     "name":  "mine_blocks",
+                                     "status":  "PASS",
+                                     "detail":  "mined=10 required=10 held=1 minecraft:diamond_pickaxe pos=(50000.50,150.00,50000.50)",
+                                     "durationMs":  6141
+                                 },
+                                 {
+                                     "name":  "life_screen_open",
+                                     "status":  "PASS",
+                                     "detail":  "screen=FuguLifeScreen roster=7 stateVersion=11",
+                                     "durationMs":  1006
+                                 },
+                                 {
+                                     "name":  "quests_claimable_visible",
+                                     "status":  "PASS",
+                                     "detail":  "questsCount=3 quests=[slot0:初級/採掘師/10/10/完了（受取可能）:claimable, slot1:中級/錬金術師/0/5/進行中, slot2:熟練/鍛冶職人/0/3/進行中] reopenCycles=0",
+                                     "durationMs":  651
+                                 },
+                                 {
+                                     "name":  "quest_claim_ui_click",
+                                     "status":  "PASS",
+                                     "detail":  "slot=0 template=b_miner_stone requestId=2935c7c1-ba1e-4945-ac21-79330fcb1cbb outcome=1 reasonCode=OK latestVersion=12 stateVersionBefore=11 stateVersionAfter=13 claimableAfter=false statusAfter=受取済み statusWireAfter=3(3=CLAIMED) rewardMinor=100000 grossBefore=3000 grossAfter=103000 netBefore=3000 netAfter=103000 lastAction=\u0027OK\u0027 clickAttempts=1 mined=10 reopenCount=1",
+                                     "durationMs":  5005
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "screenshots=2 mined=10 claimSlot=0 questReopenCycles=0",
+                                     "durationMs":  798
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "slice1-01-quests-completed.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b245b-life-slice2a\\distribution\\spikes\\evidence\\real-client\\20261219-005110-slot-2-p33600-b245b-slice1-ui\\slice1-01-quests-completed.png",
+                                           "bytes":  260785
+                                       },
+                                       {
+                                           "name":  "slice1-02-quests-claimed.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b245b-life-slice2a\\distribution\\spikes\\evidence\\real-client\\20261219-005110-slot-2-p33600-b245b-slice1-ui\\slice1-02-quests-claimed.png",
+                                           "bytes":  257740
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  2,
+    "screenshots":  [
+                        {
+                            "name":  "slice1-01-quests-completed.png",
+                            "bytes":  260785,
+                            "relativePath":  "slice1-01-quests-completed.png"
+                        },
+                        {
+                            "name":  "slice1-02-quests-claimed.png",
+                            "bytes":  257740,
+                            "relativePath":  "slice1-02-quests-claimed.png"
+                        }
+                    ],
+    "logOffset":  63998,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "error":  null,
+                    "propertiesSha256After":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-18T15:52:22.3808625Z"
+}

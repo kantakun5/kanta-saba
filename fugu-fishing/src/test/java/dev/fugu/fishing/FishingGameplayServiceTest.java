@@ -161,6 +161,7 @@ class FishingGameplayServiceTest {
         FuguErrorCode nextError = FuguErrorCode.OK;
         Runnable onPostCallback;
         int sourceCalls;
+        int sinkCalls;
 
         @Override
         public BalanceResult getBalance(BalanceRequest request) {
@@ -183,6 +184,7 @@ class FishingGameplayServiceTest {
 
         @Override
         public PostingResult postSinkCharge(PostingRequest request) {
+            sinkCalls++;
             return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
         }
     }
@@ -200,6 +202,31 @@ class FishingGameplayServiceTest {
 
         @Override
         public void close() {}
+    }
+
+    @Test
+    void buyShopItemRejectsEquipmentKitsWithoutAnyDirectCharge() throws Exception {
+        RecordingCurrencyService currency = new RecordingCurrencyService();
+        RecordingControlPlane control = new RecordingControlPlane();
+        FishingConfig config = FishingConfig.defaults();
+        FishingEconomy economy =
+                new FishingEconomy(config, () -> Optional.of(currency), () -> Optional.of(control));
+        Logger logger = Logger.getLogger("FishingGameplayServiceTest-equipment");
+        logger.setUseParentHandlers(false);
+
+        try (FishingDatabase db = new FishingDatabase(tempDir.resolve("fishing-equipment.db"))) {
+            FishingGameplayService svc = new FishingGameplayService(logger, config, db, economy, null);
+            for (String kitId : List.of("aquarium", "gyotaku")) {
+                // The equipment branch returns before any player/economy use (fail-closed reject).
+                FishingGameplayService.OpResult res = svc.buyShopItem(null, kitId);
+                assertFalse(res.ok(), kitId);
+                assertTrue(
+                        res.message().contains("トビ"),
+                        "equipment reject must guide to the blocks trader: " + res.message());
+            }
+            assertEquals(0, currency.sinkCalls, "legacy direct sink charge must never fire for kits");
+            assertEquals(0, currency.sourceCalls);
+        }
     }
 
     @Test

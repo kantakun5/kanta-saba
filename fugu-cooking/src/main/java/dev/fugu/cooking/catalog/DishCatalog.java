@@ -136,7 +136,7 @@ public final class DishCatalog {
                         BuffSpec.potion("REGENERATION", 0, 360)),
                 dish("shrimp_doria", "濃厚シーフードドリア", DishCategory.EXPLORATION_WORK, DishStation.STONE_OVEN,
                         tokens("ing:rice", "tag:ANY_FISH", "mat:MILK_BUCKET", "ing:aged_cheese"),
-                        360, true, Set.of("madai", "hirame", "katsuo"),
+                        360, true, Set.of("madai", "hirame", "suzuki"),
                         BuffSpec.withSatiety("HASTE", 1, 360), BuffSpec.potion("WATER_BREATHING", 0, 360)),
                 dish("herb_focaccia", "香りハーブフォカッチャ", DishCategory.EXPLORATION_WORK, DishStation.STONE_OVEN,
                         tokens("mat:WHEAT", "ing:herb", "ing:rock_salt"),

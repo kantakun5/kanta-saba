@@ -121,36 +121,18 @@ class FuguCoreRewardClaimTest {
 
     @Test
     void claimFulfillmentMovesToClaimedAndFulfilled() throws Exception {
+        // B-238: the closed sync claim path is migrated to the async six-step protocol; the
+        // CLAIMED + FULFILLED outcome contract is unchanged.
         try (FuguCore core = FuguCore.openInMemory()) {
             ControlContext ctx = activate(core, 1L);
-            OperationService.OperationResult reward =
-                    core.operations()
-                            .executeReward(
-                                    new OperationService.RewardOperationRequest(
-                                            new IdempotencyKey("reward-claim"),
-                                            PLAYER,
-                                            Money.ofMinor(COIN, 50),
-                                            "item",
-                                            "{\"item\":\"apple\"}",
-                                            ctx));
-            EntitlementId entitlementId = new EntitlementId(reward.entitlementId().orElseThrow());
+            var reader = new B238ClaimTestSupport.FakeJournalReader();
+            core.setClaimProofJournalReader(reader);
+            var principals = B238ClaimTestSupport.registerPrincipals(core);
+            B238ClaimTestSupport.joinPlayer(core, PLAYER);
+            var granted = B238ClaimTestSupport.grantReward(core, ctx, PLAYER, "reward-claim", "{\"item\":\"apple\"}");
 
-            DeliveryService.ClaimResult started =
-                    core.delivery()
-                            .startClaim(new DeliveryService.StartClaimRequest(PLAYER, entitlementId, ctx));
-            assertEquals(FuguErrorCode.OK, started.errorCode());
-            assertEquals(ClaimStatus.CLAIMING, started.claimStatus().orElseThrow());
-
-            DeliveryService.ClaimResult completed =
-                    core.delivery()
-                            .completeClaim(
-                                    new DeliveryService.CompleteClaimRequest(
-                                            PLAYER,
-                                            entitlementId,
-                                            started.claimAttemptId().orElseThrow(),
-                                            ctx,
-                                            true,
-                                            true));
+            DeliveryService.ClaimResult completed = B238ClaimTestSupport.completeClaimFully(
+                    core, ctx, principals, reader, PLAYER, granted, DEPLOYMENT.value());
             assertEquals(FuguErrorCode.OK, completed.errorCode());
             assertEquals(ClaimStatus.CLAIMED, completed.claimStatus().orElseThrow());
             assertEquals(EntitlementStatus.FULFILLED, completed.entitlementStatus().orElseThrow());

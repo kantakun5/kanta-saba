@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import org.bukkit.Bukkit;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -43,6 +44,7 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
     private CombatStudioService studioService;
     private RuneTreeBridge runeTreeBridge;
     private CombatCompanionBridge companionBridge;
+    private CombatEquipmentProvider equipmentProvider;
 
     public CombatCommand(
             CombatGui gui,
@@ -95,8 +97,19 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
         this.companionBridge = companionBridge;
     }
 
+    public void setEquipmentProvider(CombatEquipmentProvider equipmentProvider) {
+        this.equipmentProvider = equipmentProvider;
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        // B-238 admin dummy commands are console/RCON capable and permission-gated inside.
+        if ("combat".equalsIgnoreCase(command.getName())
+                && args.length >= 1
+                && "admin".equalsIgnoreCase(args[0])) {
+            combatAdmin(sender, args);
+            return true;
+        }
         if (!(sender instanceof Player player)) {
             sender.sendMessage("プレイヤーのみ実行できます");
             return true;
@@ -215,7 +228,8 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
                                 ? "§a紙スキル " + migrated + "個を仮想倉庫へ取り込みました"
                                 : "§eインベントリに取り込める紙スキルがありません");
             }
-            case "dummy" -> dummyService.giveDummyItem(player);
+            case "dummy" -> combatDummy(player, args);
+            case "admin" -> combatAdmin(player, args);
             case "autoequip" -> {
                 int count = statsService.autoEquipBest(player);
                 passives.apply(player);
@@ -250,6 +264,109 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
                             player.hasPermission("fugu.combat.admin")
                                     ? "§e/combat [class|mode|migrate|dummy|autoequip|macro|skill|loadout|rune|runexp|xp|studio|give|status]"
                                     : "§e/combat [class|mode|migrate|dummy|autoequip|macro|skill|loadout|rune|status]");
+        }
+    }
+
+    /** B-238 two-step dummy purchase: {@code /combat dummy [confirm <quoteId>]}. */
+    private void combatDummy(Player player, String[] args) {
+        if (equipmentProvider == null) {
+            player.sendMessage("§c共通購入サービスが利用できません");
+            return;
+        }
+        if (args.length == 1) {
+            equipmentProvider.requestDummyQuoteFromCommand(player);
+            return;
+        }
+        if (args.length == 3 && "confirm".equalsIgnoreCase(args[1])) {
+            equipmentProvider.confirmDummyQuoteFromCommand(player, args[2]);
+            return;
+        }
+        player.sendMessage("§e/combat dummy [confirm <見積ID>]");
+    }
+
+    /**
+     * Strict admin gate (design §2.2, Gate-3 P2): only the console/RCON sender or an explicit
+     * {@code fugu.combat.admin} holder passes — other non-player senders (and players without
+     * the permission, OP or not) never pass by type alone. Pure sender predicate for tests.
+     */
+    static boolean isCombatAdminAllowed(CommandSender sender) {
+        return (sender instanceof org.bukkit.command.ConsoleCommandSender)
+                || sender.hasPermission("fugu.combat.admin");
+    }
+
+    /** B-238 admin dummy commands (design §2.2), gated by {@link #isCombatAdminAllowed}. */
+    private void combatAdmin(CommandSender sender, String[] args) {
+        boolean allowed = isCombatAdminAllowed(sender);
+        if (!allowed) {
+            sender.sendMessage("§cOPのみ (fugu.combat.admin)");
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage(
+                    "§e/combat admin <dummy <player>|dummy-backfill-scan|dummy-resolve <uuid> <confirm-removed|confirm-active> --evidence-id <id>>");
+            return;
+        }
+        String sub = args[1].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "dummy" -> {
+                if (args.length != 3) {
+                    sender.sendMessage("§e/combat admin dummy <player>");
+                    return;
+                }
+                Player target = Bukkit.getPlayerExact(args[2]);
+                if (target == null) {
+                    target = Bukkit.getPlayer(args[2]);
+                }
+                if (target == null) {
+                    sender.sendMessage("§cプレイヤーが見つかりません: " + args[2]);
+                    return;
+                }
+                // 案A ownership cap (<= 2) is verified before any grant: placement ledger +
+                // live inventory + Core AVAILABLE mail + non-terminal orders. Any unavailable
+                // source refuses the grant fail-closed (see CombatEquipmentProvider).
+                if (equipmentProvider == null) {
+                    sender.sendMessage("§c所有数の確認サービスが利用できないため配布できません");
+                    return;
+                }
+                equipmentProvider.grantAdminDummyIfWithinLimit(sender, target);
+            }
+            case "dummy-backfill-scan" -> {
+                if (args.length != 2) {
+                    sender.sendMessage("§e/combat admin dummy-backfill-scan");
+                    return;
+                }
+                dummyService.startBackfillScan(sender);
+            }
+            case "dummy-resolve" -> {
+                if (args.length != 6
+                        || !"--evidence-id".equalsIgnoreCase(args[4])
+                        || args[5].isBlank()) {
+                    sender.sendMessage(
+                            "§e/combat admin dummy-resolve <uuid> <confirm-removed|confirm-active> --evidence-id <id>");
+                    return;
+                }
+                java.util.UUID entityUuid;
+                try {
+                    entityUuid = java.util.UUID.fromString(args[2]);
+                } catch (IllegalArgumentException ex) {
+                    sender.sendMessage("§cUUIDの形式が不正です: " + args[2]);
+                    return;
+                }
+                boolean confirmRemoved;
+                if ("confirm-removed".equalsIgnoreCase(args[3])) {
+                    confirmRemoved = true;
+                } else if ("confirm-active".equalsIgnoreCase(args[3])) {
+                    confirmRemoved = false;
+                } else {
+                    sender.sendMessage(
+                            "§e/combat admin dummy-resolve <uuid> <confirm-removed|confirm-active> --evidence-id <id>");
+                    return;
+                }
+                dummyService.resolvePendingAdmin(entityUuid, confirmRemoved, args[5], sender);
+            }
+            default ->
+                    sender.sendMessage(
+                            "§e/combat admin <dummy <player>|dummy-backfill-scan|dummy-resolve <uuid> <confirm-removed|confirm-active> --evidence-id <id>>");
         }
     }
 
@@ -907,8 +1024,36 @@ public final class CombatCommand implements CommandExecutor, TabCompleter {
                     subs.add("runexp");
                     subs.add("studio");
                     subs.add("give");
+                    subs.add("admin");
                 }
                 return filter(subs, args[0]);
+            }
+            if (args.length == 2 && "dummy".equalsIgnoreCase(args[0])) {
+                return filter(List.of("confirm"), args[1]);
+            }
+            if (args.length == 2
+                    && "admin".equalsIgnoreCase(args[0])
+                    && sender.hasPermission("fugu.combat.admin")) {
+                return filter(List.of("dummy", "dummy-backfill-scan", "dummy-resolve"), args[1]);
+            }
+            if (args.length == 3
+                    && "admin".equalsIgnoreCase(args[0])
+                    && "dummy".equalsIgnoreCase(args[1])
+                    && sender.hasPermission("fugu.combat.admin")) {
+                return filter(
+                        Bukkit.getOnlinePlayers().stream().map(Player::getName).toList(), args[2]);
+            }
+            if (args.length == 4
+                    && "admin".equalsIgnoreCase(args[0])
+                    && "dummy-resolve".equalsIgnoreCase(args[1])
+                    && sender.hasPermission("fugu.combat.admin")) {
+                return filter(List.of("confirm-removed", "confirm-active"), args[3]);
+            }
+            if (args.length == 5
+                    && "admin".equalsIgnoreCase(args[0])
+                    && "dummy-resolve".equalsIgnoreCase(args[1])
+                    && sender.hasPermission("fugu.combat.admin")) {
+                return filter(List.of("--evidence-id"), args[4]);
             }
             if (args.length == 2 && "class".equalsIgnoreCase(args[0])) {
                 return filter(CombatJob.all().stream().map(CombatJob::id).toList(), args[1]);
