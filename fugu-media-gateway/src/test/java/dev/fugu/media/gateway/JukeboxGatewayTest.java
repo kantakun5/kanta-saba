@@ -3,6 +3,8 @@ package dev.fugu.media.gateway;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.awt.image.BufferedImage;
@@ -64,8 +66,12 @@ class JukeboxGatewayTest {
     }
 
     private MediaGatewayMain.ServerConfig config(Path jukeboxRoot) {
-        return MediaGatewayMain.ServerConfig.defaults(
-                0, SECRET, DEPLOYMENT, tmp.resolve("assets"), tmp.resolve("packs"), jukeboxRoot);
+        MediaGatewayMain.ServerConfig base =
+                MediaGatewayMain.ServerConfig.defaults(
+                        0, SECRET, DEPLOYMENT, tmp.resolve("assets"), tmp.resolve("packs"), null);
+        // B-221 §3.6: a non-null jukebox root must be built atomically with a split port;
+        // defaults(..., root) alone now fails with JUKEBOX_SPLIT_PORT_REQUIRED.
+        return jukeboxRoot == null ? base : base.withSplitJukebox(jukeboxRoot, 0);
     }
 
     private static byte[] deterministicBytes(int len) {
@@ -335,6 +341,10 @@ class JukeboxGatewayTest {
                             HttpResponse.BodyHandlers.ofString());
             assertEquals(200, health.statusCode());
             assertTrue(health.body().contains("\"jukebox\":false"));
+            assertTrue(health.body().contains("\"jukeboxMode\":\"disabled\""));
+            assertEquals(-1, server.jukeboxPort());
+            assertNull(server.jukeboxBaseUrl());
+            assertEquals("disabled", server.jukeboxMode());
 
             String tok =
                     JukeboxReadToken.issue(
@@ -356,7 +366,7 @@ class JukeboxGatewayTest {
                                     .build(),
                             HttpResponse.BodyHandlers.ofString());
             assertEquals(404, jb.statusCode());
-            assertTrue(jb.body().contains("JUKEBOX_DISABLED"));
+            assertTrue(jb.body().contains("JUKEBOX_PATH_ISOLATED"));
         }
     }
 
@@ -385,6 +395,23 @@ class JukeboxGatewayTest {
                             HttpResponse.BodyHandlers.ofString());
             assertEquals(200, health.statusCode());
             assertTrue(health.body().contains("\"jukebox\":true"));
+            assertTrue(health.body().contains("\"jukeboxMode\":\"split-loopback\""));
+            assertTrue(server.jukeboxEnabled());
+            assertTrue(server.jukeboxPort() > 0);
+            assertNotNull(server.jukeboxBaseUrl());
+            // The main listener must never serve jukebox media in split mode.
+            HttpResponse<String> mainIsolated =
+                    client.send(
+                            HttpRequest.newBuilder(
+                                            URI.create(
+                                                    server.baseUrl()
+                                                            + "/v1/jukebox/audio/"
+                                                            + HASH_A))
+                                    .GET()
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+            assertEquals(404, mainIsolated.statusCode());
+            assertTrue(mainIsolated.body().contains("JUKEBOX_PATH_ISOLATED"));
 
             String audioToken =
                     JukeboxReadToken.issue(
@@ -406,7 +433,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + audioToken)
@@ -425,7 +452,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_FLAC))
                                     .header("Authorization", "Bearer " + flacToken)
@@ -442,7 +469,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/cover/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + coverToken)
@@ -459,7 +486,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A
                                                             + "?token="
@@ -475,7 +502,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A
                                                             + "?foo=1&token="
@@ -492,7 +519,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .GET()
@@ -505,7 +532,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/cover/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + audioToken)
@@ -522,7 +549,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + hashBToken)
@@ -544,7 +571,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + wrongDepToken)
@@ -561,7 +588,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + expiredToken)
@@ -578,7 +605,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tampered)
@@ -604,7 +631,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + badSubToken)
@@ -620,7 +647,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + uploadToken)
@@ -634,7 +661,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + audioToken)
@@ -674,7 +701,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -693,7 +720,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -711,7 +738,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -729,7 +756,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -745,7 +772,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -761,7 +788,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -776,7 +803,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_EMPTY))
                                     .header("Authorization", "Bearer " + tokEmpty)
@@ -793,7 +820,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_LARGE))
                                     .header("Authorization", "Bearer " + tokLarge)
@@ -813,7 +840,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_LARGE))
                                     .header("Authorization", "Bearer " + tokLarge)
@@ -832,7 +859,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -849,7 +876,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -866,7 +893,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -886,7 +913,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokSmall)
@@ -912,7 +939,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/cover/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tokCover)
@@ -968,7 +995,7 @@ class JukeboxGatewayTest {
                             "/v1/jukebox/audio/../outside-secret.ogg",
                             "/v1/jukebox/audio/not-64-hex",
                             "/v1/jukebox/audio/" + HASH_A.toUpperCase())) {
-                int status = sendRawGetStatus(server.port(), rawTarget, tokA);
+                int status = sendRawGetStatus(server.jukeboxPort(), rawTarget, tokA);
                 assertEquals(400, status, "expected 400 for " + rawTarget);
             }
 
@@ -977,7 +1004,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_B))
                                     .header("Authorization", "Bearer " + tokB)
@@ -991,7 +1018,7 @@ class JukeboxGatewayTest {
                         client.send(
                                 HttpRequest.newBuilder(
                                                 URI.create(
-                                                        server.baseUrl()
+                                                        server.jukeboxBaseUrl()
                                                                 + "/v1/jukebox/audio/"
                                                                 + HASH_A))
                                         .header("Authorization", "Bearer " + tokA)
@@ -1084,7 +1111,7 @@ class JukeboxGatewayTest {
                         client.send(
                                 HttpRequest.newBuilder(
                                                 URI.create(
-                                                        server.baseUrl()
+                                                        server.jukeboxBaseUrl()
                                                                 + "/v1/jukebox/audio/"
                                                                 + HASH_A))
                                         .header("Authorization", "Bearer " + tok1)
@@ -1097,7 +1124,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tok1)
@@ -1112,7 +1139,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_A))
                                     .header("Authorization", "Bearer " + tok2)
@@ -1142,7 +1169,7 @@ class JukeboxGatewayTest {
                                         client.send(
                                                 HttpRequest.newBuilder(
                                                                 URI.create(
-                                                                        server.baseUrl()
+                                                                        server.jukeboxBaseUrl()
                                                                                 + "/v1/jukebox/audio/"
                                                                                 + HASH_A))
                                                         .header("Authorization", "Bearer " + tok1)
@@ -1155,7 +1182,7 @@ class JukeboxGatewayTest {
                                         client.send(
                                                 HttpRequest.newBuilder(
                                                                 URI.create(
-                                                                        server.baseUrl()
+                                                                        server.jukeboxBaseUrl()
                                                                                 + "/v1/jukebox/audio/"
                                                                                 + HASH_A))
                                                         .header("Authorization", "Bearer " + tok1)
@@ -1169,7 +1196,7 @@ class JukeboxGatewayTest {
                         client.send(
                                 HttpRequest.newBuilder(
                                                 URI.create(
-                                                        server.baseUrl()
+                                                        server.jukeboxBaseUrl()
                                                                 + "/v1/jukebox/audio/"
                                                                 + HASH_A))
                                         .header("Authorization", "Bearer " + tok1)
@@ -1243,7 +1270,7 @@ class JukeboxGatewayTest {
                                             client.send(
                                                     HttpRequest.newBuilder(
                                                                     URI.create(
-                                                                            server.baseUrl()
+                                                                            server.jukeboxBaseUrl()
                                                                                     + "/v1/jukebox/audio/"
                                                                                     + HASH_A))
                                                             .header("Authorization", "Bearer " + tok)
@@ -1262,7 +1289,7 @@ class JukeboxGatewayTest {
                                             client.send(
                                                     HttpRequest.newBuilder(
                                                                     URI.create(
-                                                                            server.baseUrl()
+                                                                            server.jukeboxBaseUrl()
                                                                                     + "/v1/jukebox/audio/"
                                                                                     + HASH_A))
                                                             .header("Authorization", "Bearer " + tok)
@@ -1286,7 +1313,7 @@ class JukeboxGatewayTest {
                         client.send(
                                 HttpRequest.newBuilder(
                                                 URI.create(
-                                                        server.baseUrl()
+                                                        server.jukeboxBaseUrl()
                                                                 + "/v1/jukebox/audio/"
                                                                 + HASH_A))
                                         .header("Authorization", "Bearer " + tokens.get(4))
@@ -1416,7 +1443,7 @@ class JukeboxGatewayTest {
                                         client.send(
                                                 HttpRequest.newBuilder(
                                                                 URI.create(
-                                                                        server.baseUrl()
+                                                                        server.jukeboxBaseUrl()
                                                                                 + "/v1/jukebox/audio/"
                                                                                 + HASH_LARGE))
                                                         .header("Authorization", "Bearer " + tok1)
@@ -1430,7 +1457,7 @@ class JukeboxGatewayTest {
                                         client.send(
                                                 HttpRequest.newBuilder(
                                                                 URI.create(
-                                                                        server.baseUrl()
+                                                                        server.jukeboxBaseUrl()
                                                                                 + "/v1/jukebox/audio/"
                                                                                 + HASH_LARGE))
                                                         .header("Authorization", "Bearer " + tok2)
@@ -1445,7 +1472,7 @@ class JukeboxGatewayTest {
                         client.send(
                                 HttpRequest.newBuilder(
                                                 URI.create(
-                                                        server.baseUrl()
+                                                        server.jukeboxBaseUrl()
                                                                 + "/v1/jukebox/audio/"
                                                                 + HASH_LARGE))
                                         .header("Authorization", "Bearer " + tok3)
@@ -1467,13 +1494,13 @@ class JukeboxGatewayTest {
             customHandler.setBeforeStreamHook(null);
 
             // Abrupt mid-stream client disconnect releases both global and subject permits
-            try (Socket raw = new Socket("127.0.0.1", server.port())) {
+            try (Socket raw = new Socket("127.0.0.1", server.jukeboxPort())) {
                 raw.setSoTimeout(3000);
                 String req =
                         "GET /v1/jukebox/audio/"
                                 + HASH_LARGE
                                 + " HTTP/1.1\r\nHost: 127.0.0.1:"
-                                + server.port()
+                                + server.jukeboxPort()
                                 + "\r\nAuthorization: Bearer "
                                 + tok1
                                 + "\r\nConnection: close\r\n\r\n";
@@ -1669,7 +1696,7 @@ class JukeboxGatewayTest {
                     client.send(
                             HttpRequest.newBuilder(
                                             URI.create(
-                                                    server.baseUrl()
+                                                    server.jukeboxBaseUrl()
                                                             + "/v1/jukebox/audio/"
                                                             + HASH_LARGE))
                                     .header("Authorization", "Bearer " + tokLarge)
@@ -1935,13 +1962,13 @@ class JukeboxGatewayTest {
 
             // Slow/stalled raw TCP client with tiny receive buffer stops reading mid-stream
             long startNanos = System.nanoTime();
-            try (Socket slow = new Socket("127.0.0.1", server.port())) {
+            try (Socket slow = new Socket("127.0.0.1", server.jukeboxPort())) {
                 slow.setReceiveBufferSize(4096);
                 String req =
                         "GET /v1/jukebox/audio/"
                                 + HASH_LARGE
                                 + " HTTP/1.1\r\nHost: 127.0.0.1:"
-                                + server.port()
+                                + server.jukeboxPort()
                                 + "\r\nAuthorization: Bearer "
                                 + tok1
                                 + "\r\nConnection: close\r\n\r\n";
@@ -1973,7 +2000,7 @@ class JukeboxGatewayTest {
                             .send(
                                     HttpRequest.newBuilder(
                                                     URI.create(
-                                                            server.baseUrl()
+                                                            server.jukeboxBaseUrl()
                                                                     + "/v1/jukebox/audio/"
                                                                     + HASH_LARGE))
                                             .header("Authorization", "Bearer " + tok2)
@@ -2001,7 +2028,8 @@ class JukeboxGatewayTest {
         // Saturate streamExecutor (2 threads, queue 2) via /packs/ while keeping dedicated jukeboxStreamExecutor healthy
         MediaGatewayMain.ServerConfig cfg =
                 MediaGatewayMain.ServerConfig.defaults(
-                                0, SECRET, DEPLOYMENT, tmp.resolve("assets-iso"), packDir, jbRoot)
+                                0, SECRET, DEPLOYMENT, tmp.resolve("assets-iso"), packDir, null)
+                        .withSplitJukebox(jbRoot, 0)
                         .withPoolSizes(8, 128, 2, 2)
                         .withJukeboxPoolSizes(4, 4);
         try (MediaGatewayMain.RunningServer server = MediaGatewayMain.startServer(cfg)) {
@@ -2083,7 +2111,7 @@ class JukeboxGatewayTest {
                         client.send(
                                 HttpRequest.newBuilder(
                                                 URI.create(
-                                                        server.baseUrl()
+                                                        server.jukeboxBaseUrl()
                                                                 + "/v1/jukebox/audio/"
                                                                 + HASH_A))
                                         .timeout(Duration.ofMillis(500))

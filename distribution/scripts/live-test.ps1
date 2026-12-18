@@ -34,6 +34,12 @@ if (Test-Path -LiteralPath $EnvScript) {
     $JavaHome = Join-Path $Root "tools\jdk-25"
   }
 }
+# B-221c: .fugu-infra/ exclusion gate. The infra-common contract is required;
+# without it the target gate cannot be joined and fail-closed refusal applies.
+$InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
+if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
+. $InfraCommon
+$script:InfraLock = $null
 $LiveRoot = Join-Path $Root "distribution\live-test"
 $JavaExe = Join-Path $JavaHome "bin\java.exe"
 $CoordScript = Join-Path $PSScriptRoot "fugu-coord.ps1"
@@ -237,7 +243,6 @@ function Resolve-CoordSlotForPath([string]$TargetPath) {
     Join-Path $env:LOCALAPPDATA "fugu-verify"
   }
   $canonical = @{
-    "slot-1" = "C:\Users\12100f\Desktop\26.2"
     "slot-2" = (Join-Path $slotsRoot "slot-2")
     "slot-3" = (Join-Path $slotsRoot "slot-3")
   }
@@ -741,6 +746,8 @@ function Merge-HarnessResult([bool]$PropsMatch, [bool]$OpsMatch, [bool]$ViaGone,
     opsJsonMatch = $OpsMatch
     viaJarsRemoved = $ViaGone
     configByteMatch = $ConfigMatch
+    infraLockNote = $(if ($KeepServer) { "op.lock is released when the harness process exits (an op.lock cannot outlive this process); coord lease is retained for manual release" } else { "op.lock released by harness finally" })
+    coordLeaseId = $script:CoordLeaseId
   }
   $temp = Join-Path $env:TEMP ("fugu-harness-" + [guid]::NewGuid().ToString("n") + ".json")
   $json = $harness | ConvertTo-Json -Depth 5 -Compress
@@ -1211,10 +1218,9 @@ try {
       Write-Host "COORD skipped (unregistered custom target: $Target)"
     }
   } elseif ($isAutoTarget) {
-    if (-not $NoCoord -and -not $hasCoord) {
-      Write-Host "WARN: fugu-coord.ps1 not found; falling back to C:\Users\12100f\Desktop\26.2"
-    }
-    $Target = "C:\Users\12100f\Desktop\26.2"
+    # B-221c: the slot-1 fallback is abolished. Auto targets need a coord
+    # lease; without one the caller must pass -Target explicitly.
+    throw "REFUSAL: -Target auto requires fugu-coord.ps1 lease acquisition (slot-1 fallback removed); specify -Target explicitly"
   }
 
   Assert-NotProduction $Target
@@ -1223,6 +1229,16 @@ try {
   }
   $script:TargetFull = ConvertTo-LiveFullPath (Resolve-Path -LiteralPath $Target).ProviderPath
   Assert-NotProduction $script:TargetFull
+
+  # B-221c: join the .fugu-infra/ gate before marker restore, any target
+  # write, staging or server start. slot-1/production/unknown are refused.
+  $gateIdentity = Resolve-FuguTargetIdentity -Target $script:TargetFull
+  Assert-FuguTargetAllowed -Identity $gateIdentity
+  Assert-FuguMaintenanceFlagAbsent -Target $script:TargetFull
+  $maintState = Get-FuguMaintenanceLockState -Target $script:TargetFull
+  if ($maintState.corrupt) { throw "REFUSAL: maintenance lock is corrupt" }
+  if ($maintState.exists -and ([string]$maintState.state -ne "CLEAR")) { throw "REFUSAL: maintenance lock is not CLEAR (state=$($maintState.state))" }
+  $script:InfraLock = Enter-FuguOpLock -Target $script:TargetFull -RunId (New-FuguRunId -Prefix "live-test")
 
   $script:MarkerPath = Join-Path $script:TargetFull ".fugu-live-test-active"
   $script:PropsFile = Join-Path $script:TargetFull "server.properties"
@@ -1498,7 +1514,7 @@ try {
   if ($script:NodeCode -ne 0) { $script:ExitCode = 1 }
 
   if ($KeepServer) {
-    Write-Host "KEEP SERVER: not stopping Paper and not restoring server.properties, config.yml, or Via jars"
+    Write-Host "KEEP SERVER: not stopping Paper and not restoring server.properties, config.yml, or Via jars. op.lock is released when this harness process exits (an op.lock cannot outlive this process); only the coord lease is retained (see finally manual-release guidance)."
     $propsNow = Get-Sha256 $script:PropsFile
     $opsNow = Get-Sha256 $script:OpsFile
     Merge-HarnessResult -PropsMatch $false -OpsMatch ($opsNow -eq $script:ExpectedOpsHash) -ViaGone $false -PropsAfter $propsNow -OpsAfter $opsNow -ConfigMatch $false
@@ -1519,6 +1535,16 @@ try {
     } catch {
       Write-Host "ERROR: $($_.Exception.Message)"
       $script:ExitCode = 1
+    }
+  }
+  # op.lock contract: always released here at harness exit. With -KeepServer
+  # a lock cannot span processes, so Paper intentionally outlives the lock;
+  # the coord lease below is the retained ownership record (manual release).
+  if ($null -ne $script:InfraLock) {
+    try { Release-FuguOpLock -Lock $script:InfraLock } catch { Write-Host "WARN infra gate release: $($_.Exception.Message)" }
+    $script:InfraLock = $null
+    if ($paperAliveForKeep) {
+      Write-Host "KEEP SERVER: op.lock released at harness exit (paperPid=$($script:PaperPid) keeps running without it); coord lease $($script:CoordLeaseId) is retained - release manually: fugu-coord.ps1 release -LeaseId $($script:CoordLeaseId)"
     }
   }
   if ($script:CoordLeaseId) {

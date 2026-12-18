@@ -66,6 +66,12 @@ if (Test-Path -LiteralPath $EnvScript) {
     $JavaHome = Join-Path $Root "tools\jdk-25"
   }
 }
+# B-221c: .fugu-infra/ exclusion gate. The infra-common contract is required;
+# without it the target gate cannot be joined and fail-closed refusal applies.
+$InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
+if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
+. $InfraCommon
+$script:InfraLock = $null
 $JavaExe = Join-Path $JavaHome "bin\java.exe"
 $Gradlew = Join-Path $Root "gradlew.bat"
 $BotRunDir = Join-Path $Root "fugu-companion-fabric\run-bot"
@@ -351,7 +357,6 @@ function Resolve-CoordSlotForPath([string]$TargetPath) {
     Join-Path $env:LOCALAPPDATA "fugu-verify"
   }
   $canonical = @{
-    "slot-1" = "C:\Users\12100f\Desktop\26.2"
     "slot-2" = (Join-Path $slotsRoot "slot-2")
     "slot-3" = (Join-Path $slotsRoot "slot-3")
   }
@@ -1639,10 +1644,9 @@ try {
     }
     Write-Host "COORD acquired slot=$($script:CoordSlot) leaseId=$($script:CoordLeaseId) target=$Target serverPort=$($script:CoordServerPort) rconPort=$($script:CoordRconPort)"
   } elseif ($isAutoTarget) {
-    if (-not $NoCoord -and -not $hasCoord) {
-      Write-Host "WARN: fugu-coord.ps1 not found; falling back to C:\Users\12100f\Desktop\26.2"
-    }
-    $Target = "C:\Users\12100f\Desktop\26.2"
+    # B-221c: the slot-1 fallback is abolished. Auto targets need a coord
+    # lease; without one the caller must pass -Target explicitly.
+    throw "REFUSAL: -Target auto requires fugu-coord.ps1 lease acquisition (slot-1 fallback removed); specify -Target explicitly"
   }
   if ([string]::IsNullOrWhiteSpace($script:CoordSlot) -and -not [string]::IsNullOrWhiteSpace($Target)) {
     $resolvedSlot = Resolve-CoordSlotForPath $Target
@@ -1655,6 +1659,16 @@ try {
   }
   $script:TargetFull = ConvertTo-LiveFullPath (Resolve-Path -LiteralPath $Target).ProviderPath
   Assert-NotProduction $script:TargetFull
+
+  # B-221c: join the .fugu-infra/ gate before marker restore, any target
+  # write or server start. slot-1/production/unknown are refused.
+  $gateIdentity = Resolve-FuguTargetIdentity -Target $script:TargetFull
+  Assert-FuguTargetAllowed -Identity $gateIdentity
+  Assert-FuguMaintenanceFlagAbsent -Target $script:TargetFull
+  $maintState = Get-FuguMaintenanceLockState -Target $script:TargetFull
+  if ($maintState.corrupt) { throw "REFUSAL: maintenance lock is corrupt" }
+  if ($maintState.exists -and ([string]$maintState.state -ne "CLEAR")) { throw "REFUSAL: maintenance lock is not CLEAR (state=$($maintState.state))" }
+  $script:InfraLock = Enter-FuguOpLock -Target $script:TargetFull -RunId (New-FuguRunId -Prefix "real-client")
 
   $script:MarkerPath = Join-Path $script:TargetFull ".fugu-live-test-active"
   $script:PropsFile = Join-Path $script:TargetFull "server.properties"
@@ -2159,6 +2173,10 @@ try {
       if (-not $script:FatalError) { $script:FatalError = $cleanupMsg }
       Write-Host "ERROR: $cleanupMsg"
     }
+  }
+  if ($null -ne $script:InfraLock) {
+    try { Release-FuguOpLock -Lock $script:InfraLock } catch { Write-Host "WARN infra gate release: $($_.Exception.Message)" }
+    $script:InfraLock = $null
   }
   if ($script:CoordLeaseId -and (Test-Path -LiteralPath $CoordScript)) {
     try {
