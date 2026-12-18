@@ -163,7 +163,8 @@ export async function run(ctx) {
     capRefusal: null,
     counters: { purchases: 0, placements: 0, pickups: 0, capRefusals: 0 },
   };
-  ctx.measurements.b234b2General = M;
+  // Standard live-test ctx has no `measurements` bag (rcon/bots/log/step/
+  // sleep/note/shot only); M is emitted via ctx.note chunks at the end.
 
   let bot = null;
   let trader = null;
@@ -1098,7 +1099,12 @@ export async function run(ctx) {
 
   M.finalActiveInstallations = activeInstallations();
   M.wireErrors = [...wire.errors];
-  ctx.measurements.b234b2General = M;
+  const mJson = JSON.stringify(M);
+  const mChunkSize = 1500;
+  const mChunks = Math.ceil(mJson.length / mChunkSize);
+  for (let i = 0; i < mChunks; i += 1) {
+    ctx.note(`B234B2 measurements[${i + 1}/${mChunks}]: ${mJson.slice(i * mChunkSize, (i + 1) * mChunkSize)}`);
+  }
   ctx.note(`B234B2 summary: purchases=${M.counters.purchases} placements=${M.counters.placements} `
     + `pickups=${M.counters.pickups} capRefusals=${M.counters.capRefusals} `
     + `active=${M.finalActiveInstallations.length} sellProtection=${M.sellProtection ? M.sellProtection.status : "none"}`);
