@@ -483,6 +483,15 @@ export async function run(ctx) {
     return [];
   }
 
+  function furnitureOpsCount() {
+    try {
+      const rows = sqlJson(tvDb, "SELECT COUNT(*) AS n FROM tv_furniture_ops", []);
+      return rows.length > 0 ? Number(rows[0].n) : null;
+    } catch {
+      return null;
+    }
+  }
+
   function latestOrder(stableKey) {
     for (const uuid of uuidCandidates()) {
       try {
@@ -638,7 +647,7 @@ export async function run(ctx) {
       cx,
       cz: PLOT_Z,
       floorY: FLOOR_Y,
-      standPoint: { x: cx, y: FLOOR_Y + 1, z: PLOT_Z },
+      standPoint: { x: cx, y: FLOOR_Y + 1, z: PLOT_Z + 3 },
       clicked: { x: cx, y: FLOOR_Y, z: PLOT_Z },
     };
   }
@@ -663,7 +672,7 @@ export async function run(ctx) {
     for (let i = 0; i < 4; i += 1) {
       const p = plotDef(i);
       await rcon(`forceload add ${p.cx - 16} ${p.cz - 16} ${p.cx + 16} ${p.cz + 16}`);
-      const fillReply = await rcon(`fill ${p.cx - 3} ${p.floorY} ${p.cz - 3} ${p.cx + 3} ${p.floorY} ${p.cz + 3} minecraft:stone`);
+      const fillReply = await rcon(`fill ${p.cx - 4} ${p.floorY} ${p.cz - 4} ${p.cx + 4} ${p.floorY} ${p.cz + 4} minecraft:stone`);
       // Idempotent across consecutive runs: on a re-run the platform is
       // already stone from the previous run and fill reports no changes.
       assert(fillReply.includes("Successfully filled") || fillReply.includes("No blocks were filled"),
@@ -710,10 +719,24 @@ export async function run(ctx) {
         await ctx.sleep(400);
         await bot.activateBlock(block);
       }
-      const row = await until(`new installation at ${plot.id}`, () => {
-        const fresh = activeInstallations().filter((r) => !beforeIds.has(r.tv_id));
-        return fresh.length > 0 ? fresh[0] : null;
-      }, 25_000, 900);
+      let row;
+      try {
+        row = await until(`new installation at ${plot.id}`, () => {
+          const fresh = activeInstallations().filter((r) => !beforeIds.has(r.tv_id));
+          return fresh.length > 0 ? fresh[0] : null;
+        }, 25_000, 900);
+      } catch (err) {
+        const diag = {
+          chatTail: chatHistory.slice(-8),
+          furnitureOps: furnitureOpsCount(),
+          countSku: countSku(skuKey),
+          activeInstallations: activeInstallations().length,
+        };
+        ctx.note(`place diagnostic ${plot.id} ${skuKey}: ${JSON.stringify(diag)}`);
+        throw new Error(
+          `placement at ${plot.id} (${skuKey}) produced no installation: ${err && err.message ? err.message : err}; `
+          + `chatTail=${JSON.stringify(diag.chatTail.slice(-4))} furnitureOps=${diag.furnitureOps} countSku=${diag.countSku}`);
+      }
       assert(countSku(skuKey) === beforeCount - 1,
         `placement at ${plot.id} did not consume exactly one ${skuKey} item`);
       M.counters.placements += 1;
