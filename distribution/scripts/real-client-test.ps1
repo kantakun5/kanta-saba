@@ -2373,6 +2373,20 @@ try {
           Write-Host "WARN peer prep: $($_.Exception.Message)"
         }
       }
+      if ($Scenario -eq "navigation-wave-d") {
+        # Two-stage teleport (run2e fall-through fix): the first tp above can arrive
+        # before the peer client has the x=10002 chunk/floor, so the peer falls to
+        # ground level (~y65, host dist ~85 -> "Peer too far"). Wait ~3s for chunk
+        # load, re-assert the same position, then proceed to host launch.
+        Start-Sleep -Milliseconds 3000
+        try {
+          $resp2 = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
+          Write-Host "RCON tp fugubot2 (2nd) => $resp2"
+        } catch {
+          Write-Host "WARN peer re-tp: $($_.Exception.Message)"
+        }
+        Start-Sleep -Milliseconds 500
+      }
     }
     $clientArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-client.argfile") -BotScenario $Scenario -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName $BotUser
     Write-Host "START client java.exe @argfile scenario=$Scenario bot=$BotUser"
