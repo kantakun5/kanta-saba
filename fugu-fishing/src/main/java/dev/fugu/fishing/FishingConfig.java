@@ -203,6 +203,7 @@ public final class FishingConfig {
         map.put(35, 30_000L);
         map.put(45, 40_000L);
         map.put(56, 60_000L);
+        map.put(67, 100_000L);
         return map;
     }
 

@@ -16,10 +16,10 @@ import java.util.random.RandomGenerator;
 import org.bukkit.Material;
 
 /**
- * Authoritative 56-species catalog and pure deterministic catch-rolling/pricing logic.
+ * Authoritative 67-species catalog and pure deterministic catch-rolling/pricing logic.
  */
 public final class FishCatalog {
-    public static final int TOTAL_SPECIES = 56;
+    public static final int TOTAL_SPECIES = 67;
     public static final int LUCK_LEVEL_CAP = 2048;
     public static final double LUCK_RARE_BOOST_MAX_PCT = 5.0;
     public static final double LUCK_MIN_SIZE_FLOOR_BOOST_MAX = 0.10;
@@ -62,7 +62,7 @@ public final class FishCatalog {
     static {
         List<FishSpecies> list = new ArrayList<>(TOTAL_SPECIES);
 
-        // Common (18)
+        // Common (20)
         list.add(sp("funa", "フナ", FishRarity.COMMON, Material.COD, FishHabitat.RIVER, TimeWindow.ANY, WeatherReq.ANY, 15, 38, 0.90, 60, false, true, "川辺の定番魚"));
         list.add(sp("aji", "アジ", FishRarity.COMMON, Material.COD, FishHabitat.OCEAN, TimeWindow.ANY, WeatherReq.ANY, 18, 40, 0.85, 65, false, true, "群れで泳ぐ銀色の海魚"));
         list.add(sp("iwashi", "イワシ", FishRarity.COMMON, Material.COD, FishHabitat.OCEAN, TimeWindow.ANY, WeatherReq.ANY, 15, 32, 0.80, 60, false, "小回りの利く回遊魚"));
@@ -81,14 +81,16 @@ public final class FishCatalog {
         list.add(sp("guppy", "グッピー", FishRarity.COMMON, Material.TROPICAL_FISH, Set.of(FishHabitat.JUNGLE, FishHabitat.WARM_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 8, 20, 0.75, 75, false, true, "鮮やかな尾びれが揺れる熱帯魚"));
         list.add(sp("mizukurage", "ミズクラゲ", FishRarity.COMMON, Material.TROPICAL_FISH, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 15, 45, 0.65, 80, false, true, "波間をふわふわ漂う半透明のクラゲ"));
         list.add(sp("demekin", "デメキン", FishRarity.COMMON, Material.TROPICAL_FISH, Set.of(FishHabitat.RIVER, FishHabitat.SWAMP), TimeWindow.NIGHT, WeatherReq.ANY, 12, 28, 0.85, 85, false, true, "大きな瞳が愛らしい夜の金魚"));
+        list.add(sp("ika", "イカ", FishRarity.COMMON, Material.COD, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN, FishHabitat.COLD_OCEAN), TimeWindow.NIGHT, WeatherReq.ANY, 20, 55, 1.05, 110, false, true, "夜の海をゆったり漂う軟体魚"));
+        list.add(sp("tanago", "タナゴ", FishRarity.COMMON, Material.COD, FishHabitat.RIVER, TimeWindow.DAY, WeatherReq.ANY, 6, 14, 0.75, 65, false, true, "淡い縞模様が愛らしい淡水の小魚"));
 
-        // Uncommon (15)
+        // Uncommon (19)
         list.add(sp("king_salmon", "大サーモン", FishRarity.UNCOMMON, Material.SALMON, Set.of(FishHabitat.RIVER, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 40, 90, 1.00, 210, false, "力強く遡上する大鮭"));
         list.add(sp("madai", "マダイ", FishRarity.UNCOMMON, Material.SALMON, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.DAY, WeatherReq.ANY, 35, 82, 1.05, 230, false, true, "桜色の縁起物"));
         list.add(sp("unagi", "ウナギ", FishRarity.UNCOMMON, Material.COD, Set.of(FishHabitat.RIVER, FishHabitat.SWAMP), TimeWindow.NIGHT, WeatherReq.ANY, 45, 90, 0.65, 250, false, true, "夜に動き出す細長い高級魚"));
         list.add(sp("hirame", "ヒラメ", FishRarity.UNCOMMON, Material.COD, Set.of(FishHabitat.OCEAN, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 35, 80, 0.90, 220, true, "海底に擬態する平たい魚"));
         list.add(sp("torafugu", "トラフグ", FishRarity.UNCOMMON, Material.PUFFERFISH, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 30, 70, 1.15, 280, false, "虎模様の高級フグ"));
-        list.add(sp("black_bass", "ブラックバス", FishRarity.UNCOMMON, Material.COD, Set.of(FishHabitat.RIVER, FishHabitat.SWAMP), TimeWindow.DAY, WeatherReq.ANY, 30, 72, 1.00, 190, false, "引きが強いゲームフィッシュ"));
+        list.add(sp("black_bass", "ブラックバス", FishRarity.UNCOMMON, Material.COD, Set.of(FishHabitat.RIVER, FishHabitat.SWAMP), TimeWindow.DAY, WeatherReq.ANY, 30, 72, 1.00, 190, false, true, "引きが強いゲームフィッシュ"));
         list.add(sp("arowana", "ジャングルアロワナ", FishRarity.UNCOMMON, Material.TROPICAL_FISH, FishHabitat.JUNGLE, TimeWindow.ANY, WeatherReq.ANY, 40, 88, 0.85, 260, false, "黄金の鱗を纏う熱帯魚"));
         list.add(sp("koori_uo", "コオリウオ", FishRarity.UNCOMMON, Material.COD, Set.of(FishHabitat.FROZEN, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 32, 75, 0.85, 240, false, "氷点下の海を泳ぐ透き通る魚"));
         list.add(sp("cave_trout", "ケイブトラウト", FishRarity.UNCOMMON, Material.SALMON, FishHabitat.CAVE, TimeWindow.ANY, WeatherReq.ANY, 35, 80, 0.95, 270, false, "鍾乳洞の湧水に住む鱒"));
@@ -98,8 +100,12 @@ public final class FishCatalog {
         list.add(sp("nyuudou_kajika", "ニュウドウカジカ", FishRarity.UNCOMMON, Material.PUFFERFISH, Set.of(FishHabitat.COLD_OCEAN, FishHabitat.OCEAN), TimeWindow.ANY, WeatherReq.ANY, 30, 65, 1.05, 260, true, true, "深海から来た哀愁ただよう珍魚"));
         list.add(sp("ise_ebi", "イセエビ", FishRarity.UNCOMMON, Material.SALMON, Set.of(FishHabitat.WARM_OCEAN, FishHabitat.OCEAN), TimeWindow.NIGHT, WeatherReq.ANY, 25, 55, 1.15, 290, false, true, "夜の岩礁に潜む豪華な海老"));
         list.add(sp("nishikigoi", "ニシキゴイ", FishRarity.UNCOMMON, Material.TROPICAL_FISH, Set.of(FishHabitat.RIVER, FishHabitat.SWAMP), TimeWindow.DAY, WeatherReq.ANY, 40, 88, 1.00, 300, false, true, "紅白の模様が美しい泳ぐ宝石"));
+        list.add(sp("kinsyake", "キンサケ", FishRarity.UNCOMMON, Material.SALMON, Set.of(FishHabitat.RIVER, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 40, 85, 1.00, 230, false, true, "銀色の体で川を遡上する鮭"));
+        list.add(sp("tako", "タコ", FishRarity.UNCOMMON, Material.COD, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.NIGHT, WeatherReq.ANY, 30, 90, 1.05, 250, false, true, "8本の腕を器用に使う海の知恵者"));
+        list.add(sp("kame", "カメ", FishRarity.UNCOMMON, Material.TROPICAL_FISH, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.DAY, WeatherReq.ANY, 30, 80, 1.05, 260, false, true, "ゆっくりと大海を旅する甲羅の賢者"));
+        list.add(sp("pinkkurage", "ピンククラゲ", FishRarity.UNCOMMON, Material.TROPICAL_FISH, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 12, 38, 0.65, 220, false, true, "桃色に淡く輝く幻想的なクラゲ"));
 
-        // Rare (11)
+        // Rare (14)
         list.add(sp("kuromaguro", "クロマグロ", FishRarity.RARE, Material.SALMON, Set.of(FishHabitat.OCEAN, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 80, 150, 1.25, 720, true, true, "外洋を疾走する黒いダイヤ"));
         list.add(sp("itou", "幻のイトウ", FishRarity.RARE, Material.SALMON, Set.of(FishHabitat.RIVER, FishHabitat.FROZEN), TimeWindow.ANY, WeatherReq.ANY, 70, 145, 1.05, 680, false, true, "寒冷地の清流に潜む幻魚"));
         list.add(sp("chochin_anko", "チョウチンアンコウ", FishRarity.RARE, Material.PUFFERFISH, Set.of(FishHabitat.OCEAN, FishHabitat.CAVE), TimeWindow.NIGHT, WeatherReq.ANY, 55, 120, 1.10, 700, true, true, "深闇で発光器を揺らす怪魚"));
@@ -111,8 +117,11 @@ public final class FishCatalog {
         list.add(sp("kajiki", "カジキ", FishRarity.RARE, Material.SALMON, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.DAY, WeatherReq.ANY, 110, 210, 1.20, 780, true, true, "鋭い吻で大海原を切り裂く高速魚"));
         list.add(sp("robofish", "ロボフィッシュ", FishRarity.RARE, Material.COD, Set.of(FishHabitat.CAVE, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 45, 105, 1.35, 820, false, true, "金属の鱗が駆動音を立てる機械魚"));
         list.add(sp("omaewo_kesu_houhou", "Q:お前を消す方法", FishRarity.RARE, Material.TROPICAL_FISH, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN, FishHabitat.FROZEN), TimeWindow.ANY, WeatherReq.ANY, 80, 160, 0.95, 880, false, true, "何について調べますか？"));
+        list.add(sp("akaika", "アカイカ", FishRarity.RARE, Material.SALMON, Set.of(FishHabitat.OCEAN, FishHabitat.COLD_OCEAN), TimeWindow.NIGHT, WeatherReq.ANY, 45, 110, 1.35, 780, true, true, "深い海を赤く染めて泳ぐ大型のイカ"));
+        list.add(sp("tatunootoshigo", "タツノオトシゴ", FishRarity.RARE, Material.TROPICAL_FISH, FishHabitat.WARM_OCEAN, TimeWindow.DAY, WeatherReq.ANY, 6, 20, 0.85, 640, false, true, "海草に擬態する愛らしい竜の末裔"));
+        list.add(sp("ushigaeru", "ウシガエル", FishRarity.RARE, Material.COD, Set.of(FishHabitat.SWAMP, FishHabitat.RIVER), TimeWindow.NIGHT, WeatherReq.ANY, 15, 32, 1.15, 700, false, true, "夜の沼に響く低い鳴き声の主"));
 
-        // Epic (9)
+        // Epic (11)
         list.add(sp("ryugu_no_tsukai", "リュウグウノツカイ", FishRarity.EPIC, Material.SALMON, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.NIGHT, WeatherReq.ANY, 140, 260, 0.65, 1900, true, "夜の深海から浮かぶ神秘の帯魚"));
         list.add(sp("megalodon_pup", "メガロドン幼体", FishRarity.EPIC, Material.COD, Set.of(FishHabitat.OCEAN, FishHabitat.COLD_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 120, 240, 1.35, 2100, true, "古代の覇者の若き末裔"));
         list.add(sp("lava_utsubo_king", "溶岩ウツボ王", FishRarity.EPIC, Material.PUFFERFISH, FishHabitat.NETHER_LAVA, TimeWindow.ANY, WeatherReq.ANY, 110, 245, 1.20, 2600, false, "ネザー溶岩湖の主"));
@@ -122,6 +131,8 @@ public final class FishCatalog {
         list.add(sp("mirabo_ankou", "ミラボーアンコウ", FishRarity.EPIC, Material.PUFFERFISH, Set.of(FishHabitat.OCEAN, FishHabitat.CAVE), TimeWindow.NIGHT, WeatherReq.ANY, 75, 165, 1.15, 2200, true, true, "怪光で獲物を誘う深淵の怪魚"));
         list.add(sp("gyaku_ningyo", "逆人魚", FishRarity.EPIC, Material.SALMON, Set.of(FishHabitat.WARM_OCEAN, FishHabitat.OCEAN), TimeWindow.NIGHT, WeatherReq.ANY, 110, 200, 1.00, 2350, false, true, "上半身が魚で下半身が人の珍伝説"));
         list.add(sp("kanta_fish", "カンタフィッシュ", FishRarity.EPIC, Material.TROPICAL_FISH, Set.of(FishHabitat.RIVER, FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.ANY, WeatherReq.ANY, 85, 180, 1.10, 2500, false, true, "どこか見覚えのある風格漂う大魚"));
+        list.add(sp("manbo", "マンボウ", FishRarity.EPIC, Material.TROPICAL_FISH, Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN), TimeWindow.DAY, WeatherReq.ANY, 120, 320, 1.35, 2100, true, true, "巨体でゆったり漂う海の太陽"));
+        list.add(sp("kurione", "クリオネ", FishRarity.EPIC, Material.TROPICAL_FISH, Set.of(FishHabitat.COLD_OCEAN, FishHabitat.FROZEN), TimeWindow.ANY, WeatherReq.ANY, 2, 6, 0.80, 1900, true, true, "流氷の海を舞う天使のような珍魚"));
 
         // Legendary (3)
         list.add(sp("golden_fugu_king", "伝説の黄金フグ王", FishRarity.LEGENDARY, Material.PUFFERFISH, Set.of(FishHabitat.WARM_OCEAN, FishHabitat.OCEAN), TimeWindow.NIGHT, WeatherReq.RAIN, 180, 360, 1.30, 6500, false, "嵐の夜に降臨する黄金のフグ帝王"));

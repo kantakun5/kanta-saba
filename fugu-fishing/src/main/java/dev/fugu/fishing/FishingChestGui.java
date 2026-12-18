@@ -56,9 +56,14 @@ public final class FishingChestGui implements Listener {
     private static final int BODY_END = 44;
     private static final int DEX_END = 35;
 
-    private static final int SLOT_DEX_FILTER = 36;
-    private static final int[] MILESTONE_SLOTS = {38, 39, 40, 41, 42, 43};
-    private static final int[] MILESTONE_COUNTS = {10, 20, 30, 35, 45, 56};
+    static final int SLOT_DEX_FILTER = 36;
+    // 7 milestone chips (10/20/30/35/45/56/67) occupy slots 38-44 in the control row
+    // (36=dex filter, 37=filler); the original six chips at 38-43 are unchanged and
+    // the new 67-species chip uses the previously free slot 44, so all chips fit
+    // inside the 54-slot GUI without colliding with the filter (36) or the bottom
+    // bar starting at slot 45.
+    static final int[] MILESTONE_SLOTS = {38, 39, 40, 41, 42, 43, 44};
+    static final int[] MILESTONE_COUNTS = {10, 20, 30, 35, 45, 56, 67};
 
     private static final int SLOT_PREV = 45;
     private static final int SLOT_STATUS = 49;
