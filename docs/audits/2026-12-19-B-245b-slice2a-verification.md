@@ -127,4 +127,6 @@
 
 ## 6. コミット・統合
 
-- 作業ブランチのコミットおよび `main` 統合・`STATUS.md`/`NEXT-CONTEXT.md` 更新の結果は本節へ追記（統合後に `main` 側で確定）。
+- 作業ブランチ `feat/b245b-life-slice2a`: `8f624439`（`feat(B-245b): Fugu Life Wave 2 Slice 2A — 国庫2脚目・Payout堅牢化・反ファーム完全化・炉/醸造ロット追跡・実クライアントUI検証`）。
+- `main` 統合: `f60201e4`（`merge(B-245b): ...`、親 `92fcfc79` と `8f624439`、競合なし）。
+- `main` 側で `docs/STATUS.md`・`docs/NEXT-CONTEXT.md` へ本バッチの完了を追記し別コミットで記録（作業ブランチでは両ファイル未編集）。`main` の既存未追跡ドキュメント（他レーン作業物）は未接触のまま保持。

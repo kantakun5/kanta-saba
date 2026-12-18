@@ -17,6 +17,12 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **Fugu Life Wave 2 Slice 2A（`B-245b-SLICE2A` CLOSED PASS・`main` 統合 `f60201e4`・作業ブランチ `8f624439`）**:
+  - `fugu-life` へ ルーン XP 還元のメインスレッド移送、`LifePayoutDispatcher` の起動時 `IN_FLIGHT→UNKNOWN_PENDING` 復旧・10 秒タイムアウト・完走ボーナス同一 Tx 再評価・`LIFE_QUEST` 確定時 `CLAIMING→CLAIMED`（隔離時 `QUARANTINED`）遷移、`BukkitLifeCurrencyGateway` の国庫 2 脚目（`fugu-life:<idem>:treasury`・`fugu_life_tax_treasury`・国庫口座 `00000000-0000-0000-0000-000000000001`、`treasury_minor=0` は非発火）、反ファーム完全化（高価値/一般 2 バケット 2,048 上限・`ORIGIN_UNKNOWN` フェイルクローズ・12 イベント・ピストン元バケット・Falling unknown 伝播）、炉/醸造ロット追跡先行実装（PDC 台帳＋アイテム印 `fugu_life:furnace_lot`/`brew_lot`、手動投入/実移動数のみ消込/自動化除外/在庫管理、報酬未接続）を実装。
+  - `fugu-companion-fabric/src/clientBot` へ実クライアント UI シナリオ `b245b-slice1-ui`（実採掘 10 石→依頼 COMPLETED→受取クリック→`ACTION_RESULT OK`→`/life` 再オープンで `CLAIMED(3)` 受取済み表示・所持金 +1,000 を確認）＋`real-client-test.ps1` 限定分岐、`distribution` へ 2-Bot ライブ検証 `b245b-life-slice2a`（Slice 1 回帰＋反ファーム 0 成長＋`treasury_minor=0` 全行 CONFIRMED）を追加。
+  - 検証: `fugu-life` **335 テスト全 PASS**・`verifyLifeArtifacts` PASS・`compileClientBotJava`/`:test` PASS・独立パトロール（ember×3＋subq-savant×1＋再パトロール）全 **P0=0/P1=0**・`slot-2` 2-Bot ライブ **2 回連続 PASS**（7/7 ステップ・`fuguOrViaErrorCount=0`・`questStatus=3`・反ファーム parents/LIFE_PAY/jobXp 据置）・実クライアント `b245b-slice1-ui -RequireCompanion` PASS＋独立 Visual QA PASS・`slot-2` 3,442 ファイル完全復元・lease 解放。本番/`pins.json` 未接触。
+  - 残置 P2（次スライス候補）: `CLAIMED` 確定後の state page 自動プッシュ未実装（現状は `/life` 再オープンで最新取得）、炉/醸造の報酬導線接続と実サーバー E2E・drag 等操作網羅、反ファーム実挙動テストは契約中心、`reconcile` 例外時の `IN_FLIGHT` 残留（起動復旧で回復）、`ORIGIN_UNKNOWN` 管理リセット。詳細は [計画](batches/B-245b-SLICE2A-HARDENING.md) / [検証](audits/2026-12-19-B-245b-slice2a-verification.md)（[証跡](audits/2026-12-19-B-245b-slice2a-evidence/)）。
+
 - **B-215 TAB 再統合 Phase 1（`B-215R` CLOSED PASS・`main` 統合 `975b67f5`）**:
   - B-215（`ae0e7243`）の TAB 機能（通常 TAB 6 列＋ミニマップ HUD 非交差、左 Alt 統合 TAB UI・検索/詳細、`fugu:tab_s2c/c2s`、サーバー集計・privacy/vanish・座標/現金制御、Combat/RPG/Discord データ源、Trade ブリッジ、`groups.yml` 新シード＋適用スクリプト）を最新 main へ再統合。
   - Core DB は **V16 `player_directory`** を追加（B-238 の V15 契約維持・V16 PK/index 検証・fail-closed テスト）。**`/pay` は Phase 2 へ分離**（V17・PayService・`/pay` コマンド・権限なし、TAB 送金 UI 非表示・PAY は金銭操作なし拒否）。
