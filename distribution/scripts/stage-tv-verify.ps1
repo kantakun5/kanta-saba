@@ -1158,7 +1158,7 @@ function Restore-TvOriginals {
 }
 
 function Write-TvPreRunOriginalsManifest {
-    param([string]$EvidenceDirAbs, [string]$LaunchId, $Entries, [int]$FirewallRuleCountBeforeLaunch = -1, [string]$FirewallApplicationState = 'unknown', [int]$FirewallRuleCountAfterRemoval = -1, $FirewallDefaultOutboundOriginal = $null, $FirewallDefaultOutboundRestored = $null)
+    param([string]$EvidenceDirAbs, [string]$LaunchId, $Entries, [int]$FirewallRuleCountBeforeLaunch = -1, [string]$FirewallApplicationState = 'unknown', [int]$FirewallRuleCountAfterRemoval = -1)
     if (-not (Test-Path -LiteralPath $EvidenceDirAbs)) { [void](New-Item -ItemType Directory -Path $EvidenceDirAbs -Force) }
     $path = Join-Path $EvidenceDirAbs ('pre-run-originals-' + $LaunchId + '.json')
     $obj = [pscustomobject][ordered]@{
@@ -1167,8 +1167,6 @@ function Write-TvPreRunOriginalsManifest {
         firewallRuleCountBeforeLaunch = [int]$FirewallRuleCountBeforeLaunch
         firewallApplicationState = $FirewallApplicationState
         firewallRuleCountAfterRemoval = [int]$FirewallRuleCountAfterRemoval
-        firewallDefaultOutboundOriginal = $FirewallDefaultOutboundOriginal
-        firewallDefaultOutboundRestored = $FirewallDefaultOutboundRestored
         entries = @($Entries)
     }
     Write-TvJsonAtomic $path $obj
@@ -1755,14 +1753,6 @@ function Test-TvFourPointStop {
         if ($null -eq $fwBeforeVal -or $fwBeforeVal -ne 0) { [void]$missing.Add('point4:firewallRuleCountBeforeLaunch-not-zero-or-missing') }
         $fwAfterVal = Get-TvIntValueOrNull (Get-TvProp $ReceiptB 'firewallRuleCountAfterRemoval')
         if ($null -eq $fwAfterVal -or $fwAfterVal -ne 0) { [void]$missing.Add('point4:firewallRuleCountAfterRemoval-not-zero-or-missing') }
-        $fwOrigSnapP4 = Get-TvProp $ReceiptB 'firewallDefaultOutboundOriginal'
-        $fwRestSnapP4 = Get-TvProp $ReceiptB 'firewallDefaultOutboundRestored'
-        if ($IsolationMode -eq 'A') {
-            if (-not (Test-TvOutboundSnapshotWellFormed $fwOrigSnapP4)) { [void]$missing.Add('point4:firewallDefaultOutboundOriginal-invalid-or-missing') }
-            elseif (-not (Test-TvOutboundSnapshotWellFormed $fwRestSnapP4) -or -not (Test-TvOutboundSnapshotEqual $fwRestSnapP4 $fwOrigSnapP4)) { [void]$missing.Add('point4:firewallDefaultOutboundRestored-mismatch-original') }
-        } else {
-            if ($null -ne $fwOrigSnapP4 -or $null -ne $fwRestSnapP4) { [void]$missing.Add('point4:firewallDefaultOutbound-must-be-null-in-modeB') }
-        }
         $expectedFwState = if ($IsolationMode -eq 'B') { 'notApplied' } elseif ($IsolationMode -eq 'A') { 'temporaryAppliedPerLaunch' } else { '' }
         if (-not $expectedFwState -or [string](Get-TvProp $ReceiptB 'firewallApplicationState') -cne $expectedFwState) {
             [void]$missing.Add("point4:firewallApplicationState-mismatch expected=$expectedFwState actual=$([string](Get-TvProp $ReceiptB 'firewallApplicationState'))")
@@ -2324,145 +2314,50 @@ function Test-TvIsLoopbackAddress {
     param([string]$Addr)
     return ($Addr -in @('127.0.0.1', '::1'))
 }
-function ConvertTo-TvOutboundActionSnapshot {
-    # Pure: canonicalize Get-NetFirewallProfile-like rows (Name +
-    # DefaultOutboundAction) to an ordered Domain/Private/Public snapshot.
-    # Throws on missing/duplicate profile or unknown action (fail-closed).
-    param($Profiles)
-    $byName = @{}
-    foreach ($profRow in @($Profiles)) {
-        if ($null -eq $profRow) { throw 'outbound snapshot: null profile row' }
-        $nameRaw = [string](Get-TvProp $profRow 'Name')
-        $canonName = $null
-        foreach ($candName in @('Domain', 'Private', 'Public')) { if ($nameRaw -ieq $candName) { $canonName = $candName } }
-        if (-not $canonName) { throw "outbound snapshot: unknown profile name '$nameRaw'" }
-        if ($byName.ContainsKey($canonName)) { throw "outbound snapshot: duplicate profile $canonName" }
-        $valRaw = Get-TvProp $profRow 'DefaultOutboundAction'
-        $canonVal = $null
-        if ($null -ne $valRaw -and -not ($valRaw -is [bool])) {
-            $valTxt = ([string]$valRaw).Trim()
-            if ($valTxt -ieq 'Allow' -or $valTxt -ieq '0') { $canonVal = 'Allow' }
-            elseif ($valTxt -ieq 'Block' -or $valTxt -ieq '1') { $canonVal = 'Block' }
-            elseif ($valTxt -ieq 'NotConfigured' -or $valTxt -ieq '2') { $canonVal = 'NotConfigured' }
-        }
-        if (-not $canonVal) { throw "outbound snapshot: unknown DefaultOutboundAction for $canonName" }
-        $byName[$canonName] = $canonVal
-    }
-    foreach ($reqName in @('Domain', 'Private', 'Public')) {
-        if (-not $byName.ContainsKey($reqName)) { throw "outbound snapshot: missing profile $reqName" }
-    }
-    return ([ordered]@{ Domain = $byName['Domain']; Private = $byName['Private']; Public = $byName['Public'] })
+function Test-TvFwEnabledValue {
+    param($Value)
+    if ($null -eq $Value) { return $false }
+    if ($Value -is [bool]) { return [bool]$Value }
+    $textVal = ([string]$Value).Trim().ToLowerInvariant()
+    return ($textVal -in @('true', 'yes', '1', 'enabled'))
 }
-function ConvertTo-TvOutboundSnapshotCanonical {
-    # Canonicalize an existing snapshot (hashtable/PSObject Domain/Private/Public).
-    param($Snapshot)
-    if ($null -eq $Snapshot) { throw 'outbound snapshot: null' }
-    $snapRows = @()
-    foreach ($snapName in @('Domain', 'Private', 'Public')) {
-        $snapVal = Get-TvProp $Snapshot $snapName
-        if ($null -eq $snapVal) { throw "outbound snapshot: missing $snapName" }
-        $snapRows += [pscustomobject]@{ Name = $snapName; DefaultOutboundAction = $snapVal }
-    }
-    return (ConvertTo-TvOutboundActionSnapshot $snapRows)
-}
-function Get-TvDefaultOutboundSnapshot {
-    # Real readback of all three profiles (throws on any failure: fail-closed).
-    return (ConvertTo-TvOutboundActionSnapshot @(Get-NetFirewallProfile -ErrorAction Stop))
-}
-function Test-TvOutboundSnapshotEqual {
-    param($A, $B)
-    if ($null -eq $A -or $null -eq $B) { return $false }
-    foreach ($eqName in @('Domain', 'Private', 'Public')) {
-        if ([string](Get-TvProp $A $eqName) -cne [string](Get-TvProp $B $eqName)) { return $false }
-    }
-    return $true
-}
-function Test-TvOutboundSnapshotWellFormed {
-    param($Snapshot)
-    if ($null -eq $Snapshot) { return $false }
-    try { $null = ConvertTo-TvOutboundSnapshotCanonical $Snapshot; return $true } catch { return $false }
-}
-function New-TvAllBlockOutboundSnapshot {
-    return ([ordered]@{ Domain = 'Block'; Private = 'Block'; Public = 'Block' })
-}
-function Get-TvOutboundRestorePlan {
-    # Pure: per-profile restore action for a captured original snapshot.
-    param($OriginalSnapshot)
-    $canonSnap = ConvertTo-TvOutboundSnapshotCanonical $OriginalSnapshot
-    $restorePlan = [ordered]@{}
-    foreach ($planName in @('Domain', 'Private', 'Public')) {
-        $restorePlan[$planName] = switch ([string]$canonSnap[$planName]) {
-            'Allow' { 'Set-Allow' }
-            'Block' { 'Set-Block' }
-            default { 'DeleteRegistryValue' }
-        }
-    }
-    return $restorePlan
-}
-function Set-TvDefaultOutboundProfileValue {
-    # Real executor (admin context only; never called from SelfTest).
-    # NotConfigured is restored by deleting the registry value so that
-    # Get-NetFirewallProfile reads NotConfigured again (strict original).
-    param([string]$ProfileName, [string]$Value)
-    if ($Value -eq 'NotConfigured') {
-        $regKeyName = switch ($ProfileName) {
-            'Domain' { 'DomainProfile' }
-            'Private' { 'StandardProfile' }
-            default { 'PublicProfile' }
-        }
-        $regPath = 'HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\' + $regKeyName
-        if (Test-Path -LiteralPath $regPath) {
-            $existingVal = Get-ItemProperty -Path $regPath -Name DefaultOutboundAction -ErrorAction SilentlyContinue
-            if ($null -ne $existingVal) { Remove-ItemProperty -Path $regPath -Name DefaultOutboundAction -ErrorAction Stop }
-        }
-        return
-    }
-    Set-NetFirewallProfile -Name $ProfileName -DefaultOutboundAction $Value -ErrorAction Stop
-}
-function Restore-TvDefaultOutboundOriginal {
-    # Best-effort exact restore + readback (two attempts). Never throws:
-    # callers record restored=false (FAIL) instead of leaving Block behind
-    # silently. Original Block is re-set idempotently; NotConfigured deletes
-    # the registry value.
-    param($OriginalSnapshot)
-    $restoreErrors = New-Object System.Collections.ArrayList
-    if ($null -eq $OriginalSnapshot) {
-        [void]$restoreErrors.Add('restore:original-snapshot-null')
-        return ([pscustomobject][ordered]@{ restored = $false; snapshot = $null; errors = @($restoreErrors.ToArray()) })
-    }
-    $canonOrig = $null
-    $restorePlan = $null
-    try {
-        $canonOrig = ConvertTo-TvOutboundSnapshotCanonical $OriginalSnapshot
-        $restorePlan = Get-TvOutboundRestorePlan $canonOrig
-    } catch { [void]$restoreErrors.Add("restore:plan-failed: $($_.Exception.Message)") }
-    $actualSnap = $null
-    if ($null -ne $restorePlan) {
-        for ($restoreAttempt = 1; $restoreAttempt -le 2; $restoreAttempt++) {
-            foreach ($restName in @('Domain', 'Private', 'Public')) {
-                try {
-                    $restAct = [string]$restorePlan[$restName]
-                    if ($restAct -eq 'DeleteRegistryValue') { Set-TvDefaultOutboundProfileValue $restName 'NotConfigured' }
-                    elseif ($restAct -eq 'Set-Allow') { Set-TvDefaultOutboundProfileValue $restName 'Allow' }
-                    elseif ($restAct -eq 'Set-Block') { Set-TvDefaultOutboundProfileValue $restName 'Block' }
-                } catch { [void]$restoreErrors.Add("restore:$restName-apply-failed(attempt$restoreAttempt): $($_.Exception.Message)") }
+function Test-TvFirewallRemoteAddress {
+    param([string]$RemoteAddress)
+    $errors = New-Object System.Collections.ArrayList
+    if ([string]::IsNullOrWhiteSpace($RemoteAddress)) { [void]$errors.Add('fw:remoteAddress-missing'); return @($errors.ToArray()) }
+    $tokens = @($RemoteAddress -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
+    # IPv4 ranges must match EXACTLY as whole tokens (substring matches such as
+    # 10.0.0.0-126.255.255.255 or a shortened end address never qualify).
+    if (@($tokens | Where-Object { $_ -ceq '0.0.0.0-126.255.255.255' }).Count -eq 0) { [void]$errors.Add('fw:remoteAddress-missing-ipv4-0.0.0.0-126.255.255.255') }
+    if (@($tokens | Where-Object { $_ -ceq '128.0.0.0-255.255.255.255' }).Count -eq 0) { [void]$errors.Add('fw:remoteAddress-missing-ipv4-128.0.0.0-255.255.255.255') }
+    $onlyLoopbackV6 = $true
+    $hasV6Token = $false
+    $hasCoveringV6Token = $false
+    foreach ($tok in $tokens) {
+        if ($tok.Contains(':')) {
+            $hasV6Token = $true
+            if ($tok -cne '::1') { $onlyLoopbackV6 = $false }
+            if ($tok -match '^::1-') { $onlyLoopbackV6 = $false }
+            # Any ::1 token (single address or ::1- range start) is an
+            # unconditional failure, even alongside a covering token.
+            if ($tok -ceq '::1' -or $tok.ToLowerInvariant() -match '^::1-') {
+                [void]$errors.Add("fw:remoteAddress-ipv6-loopback-token-prohibited:$tok")
             }
-            try {
-                $actualSnap = Get-TvDefaultOutboundSnapshot
-                if (Test-TvOutboundSnapshotEqual $actualSnap $canonOrig) { break }
-            } catch { [void]$restoreErrors.Add("restore:readback-failed(attempt$restoreAttempt): $($_.Exception.Message)") }
+            # Covering token (strict): exactly the full non-loopback IPv6 range
+            # starting at ::2 and ending at the all-ones address, written
+            # ::2-ffff(:ffff){5,7} (6-8 ffff groups). Partial ranges and single
+            # addresses (e.g. ::2 alone or one global address) never qualify.
+            if ($tok.ToLowerInvariant() -match '^::2-ffff(:ffff){5,7}$') { $hasCoveringV6Token = $true }
         }
+        if ($tok -match '127\.0\.0\.') { [void]$errors.Add("fw:remoteAddress-includes-loopback-range:$tok") }
     }
-    $restoredOk = ($null -ne $actualSnap -and $null -ne $canonOrig -and (Test-TvOutboundSnapshotEqual $actualSnap $canonOrig))
-    return ([pscustomobject][ordered]@{ restored = [bool]$restoredOk; snapshot = $actualSnap; errors = @($restoreErrors.ToArray()) })
+    if (-not $hasV6Token) { [void]$errors.Add('fw:remoteAddress-missing-ipv6-token') }
+    elseif (-not $hasCoveringV6Token) { [void]$errors.Add('fw:remoteAddress-ipv6-missing-non-loopback-range') }
+    if ($hasV6Token -and $onlyLoopbackV6) { [void]$errors.Add('fw:remoteAddress-ipv6-loopback-only') }
+    return @($errors.ToArray())
 }
 function Test-TvIsolationVerdict {
-    # Mode-A isolation is temporary DefaultOutboundAction=Block on ALL
-    # profiles (program-scoped Block rules were proven ineffective on this
-    # machine). Loopback traffic is not filtered by Windows Firewall, so
-    # participant sockets must be loopback-only while the snapshot reads
-    # Block on Domain/Private/Public at verdict time.
-    param([string]$Mode, $OutboundSnapshot, $ParticipantSockets, [int[]]$ParticipantPids)
+    param([string]$Mode, $FirewallRules, [string[]]$ExpectedPrograms, $ParticipantSockets, [int[]]$ParticipantPids)
     $errors = New-Object System.Collections.ArrayList
     if ($Mode -eq 'B') {
         return ([pscustomobject]@{
@@ -2470,18 +2365,30 @@ function Test-TvIsolationVerdict {
                 isolatedPass = $false
                 limitedObservation = $true
                 errors = @('mode-B-outbound-isolation-unverified')
-                defaultOutboundAction = $OutboundSnapshot
                 participantSockets = @($ParticipantSockets)
             })
     }
-    $canonSnap = $null
-    try { $canonSnap = ConvertTo-TvOutboundSnapshotCanonical $OutboundSnapshot }
-    catch { [void]$errors.Add("fw:defaultOutboundAction-invalid: $($_.Exception.Message)") }
-    if ($null -ne $canonSnap) {
-        foreach ($snapName in @('Domain', 'Private', 'Public')) {
-            $snapVal = [string]$canonSnap[$snapName]
-            if ($snapVal -cne 'Block') { [void]$errors.Add("fw:defaultOutboundAction-$snapName=$snapVal expected=Block") }
+    foreach ($prog in $ExpectedPrograms) {
+        $matches = @($FirewallRules | Where-Object {
+                (Test-TvPathEqual ([string](Get-TvProp $_ 'program')) $prog) -and
+                ([string](Get-TvProp $_ 'action') -ieq 'Block') -and
+                ([string](Get-TvProp $_ 'direction') -ieq 'Outbound')
+            })
+        if ($matches.Count -ne 1) { [void]$errors.Add("fw:program=$prog block-rules=$($matches.Count) expected=1") }
+        else {
+            $theRule = $matches[0]
+            $enabledVal = Get-TvProp $theRule 'enabled'
+            if ($null -eq $enabledVal) { [void]$errors.Add("fw:program=$prog enabled-missing") }
+            elseif (-not (Test-TvFwEnabledValue $enabledVal)) { [void]$errors.Add("fw:program=$prog not-enabled=$enabledVal") }
+            foreach ($remoteErr in @(Test-TvFirewallRemoteAddress ([string](Get-TvProp $theRule 'remoteAddress')))) {
+                [void]$errors.Add("fw:program=$prog $remoteErr")
+            }
         }
+        $allowMatches = @($FirewallRules | Where-Object {
+                (Test-TvPathEqual ([string](Get-TvProp $_ 'program')) $prog) -and
+                ([string](Get-TvProp $_ 'action') -ieq 'Allow')
+            })
+        if ($allowMatches.Count -gt 0) { [void]$errors.Add("fw:program=$prog allow-rules-present=$($allowMatches.Count) expected=0 (no Allow alongside Block)") }
     }
     if (@($ParticipantPids).Count -eq 0) { [void]$errors.Add('fw:no-participants') }
     foreach ($s in @($ParticipantSockets)) {
@@ -2508,7 +2415,6 @@ function Test-TvIsolationVerdict {
             isolatedPass = $pass
             limitedObservation = $false
             errors = @($errors.ToArray())
-            defaultOutboundAction = $canonSnap
             participantSockets = @($ParticipantSockets)
         })
 }
@@ -2567,45 +2473,57 @@ function Get-TvFirewallRulesForPrefix {
         }
     return @($rows.ToArray())
 }
-function Invoke-TvFwApplyDefaultBlock {
-    # Per-launch mode-A isolation: capture the current DefaultOutboundAction
-    # of all three profiles (fail-closed on any read failure), set all of
-    # them to Block, and readback-verify. Program-scoped Block rules were
-    # proven ineffective on this machine (diag1/diag2), so none are created.
-    # On failure after capture, best-effort restore the originals and rethrow
-    # (caller refuses the launch).
-    $fwOriginalSnap = Get-TvDefaultOutboundSnapshot
+function Add-TvFirewallBlockReal {
+    param([string]$RuleName, [string]$ProgramExe)
+    $remote = '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+    $out = @(& netsh advfirewall firewall add rule "name=$RuleName" 'dir=out' 'action=block' 'enable=yes' 'profile=any' "program=$ProgramExe" "remoteip=$remote" 2>&1)
+    if ($LASTEXITCODE -ne 0) { throw "netsh add rule failed ($RuleName): $($out -join ' ')" }
+}
+function Remove-TvFirewallBlockReal {
+    param([string]$RuleName)
+    $out = @(& netsh advfirewall firewall delete rule "name=$RuleName" 2>&1)
+    return ($LASTEXITCODE -eq 0)
+}
+
+function Invoke-TvFwApplyLaunch {
+    # Per-launch mode-A firewall apply: add java/node/powershell outbound Block rules
+    # for this launch only, verify rule presence, clean up partial applies on failure.
+    param([string]$Prefix, $Programs)
+    $progList = @($Programs)
+    if ($progList.Count -ne 3) { throw "fw apply: expected 3 programs (java/node/ps), got $($progList.Count)" }
+    $suffixes = @('java', 'node', 'ps')
+    $appliedNew = New-Object System.Collections.ArrayList
     try {
-        foreach ($applyName in @('Domain', 'Private', 'Public')) { Set-TvDefaultOutboundProfileValue $applyName 'Block' }
-        $fwAfterSnap = Get-TvDefaultOutboundSnapshot
-        if (-not (Test-TvOutboundSnapshotEqual $fwAfterSnap (New-TvAllBlockOutboundSnapshot))) {
-            throw "fw apply readback mismatch: Domain=$([string](Get-TvProp $fwAfterSnap 'Domain')) Private=$([string](Get-TvProp $fwAfterSnap 'Private')) Public=$([string](Get-TvProp $fwAfterSnap 'Public')) expected=all Block"
+        for ($fi = 0; $fi -lt 3; $fi++) {
+            $ruleName = $Prefix + '-' + $suffixes[$fi]
+            Add-TvFirewallBlockReal $ruleName ([string]$progList[$fi])
+            [void]$appliedNew.Add($ruleName)
         }
+        $appliedRules = @(Get-TvFirewallRulesForPrefix $Prefix)
+        $fwCheck = Test-TvIsolationVerdict 'A' $appliedRules $progList @() @($PID)
+        $ruleErrors = @($fwCheck.errors | Where-Object { $_ -like 'fw:program=*' })
+        if ($ruleErrors.Count -gt 0) { throw "fw apply incomplete: $($ruleErrors -join '; ')" }
+        return @($appliedNew.ToArray())
     } catch {
-        try { $null = Restore-TvDefaultOutboundOriginal $fwOriginalSnap } catch { }
+        foreach ($partialName in @($appliedNew.ToArray())) { try { [void](Remove-TvFirewallBlockReal ([string]$partialName)) } catch { } }
         throw
     }
-    return $fwOriginalSnap
 }
-function Invoke-TvFwRestoreLaunch {
-    # Restore the captured DefaultOutboundAction originals exactly (idempotent:
-    # safe to call from receipt, finally, post-launch and run-final layers)
-    # and prove no harness-prefix custom rules remain.
-    param($OriginalSnapshot, [string]$Prefix)
-    $fwRestoreResult = $null
-    if ($null -ne $OriginalSnapshot) { $fwRestoreResult = Restore-TvDefaultOutboundOriginal $OriginalSnapshot }
-    $fwCountAfter = -1
-    try { $fwCountAfter = @(Get-TvFirewallRulesForPrefix $Prefix).Count } catch { $fwCountAfter = -1 }
-    $fwRestoredFinal = $false
-    if ($null -ne $fwRestoreResult) { $fwRestoredFinal = ([bool]$fwRestoreResult.restored -and $fwCountAfter -eq 0) }
-    else { $fwRestoredFinal = ($fwCountAfter -eq 0) }
-    return ([pscustomobject][ordered]@{
-            removedOk = $(if ($null -ne $fwRestoreResult) { [bool]$fwRestoreResult.restored } else { $true })
-            count = [int]$fwCountAfter
-            restored = [bool]$fwRestoredFinal
-            snapshot = $(if ($null -ne $fwRestoreResult) { $fwRestoreResult.snapshot } else { $null })
-            errors = $(if ($null -ne $fwRestoreResult) { @($fwRestoreResult.errors) } else { @() })
-        })
+function Invoke-TvFwRemoveLaunch {
+    # Remove this launch's rules and re-enumerate; restored=true only when removal
+    # succeeded for every rule AND re-enumeration shows 0 rules for the prefix.
+    param([string]$Prefix, $RuleNames)
+    $removeOk = $true
+    foreach ($ruleName in @($RuleNames)) {
+        if (-not $ruleName) { continue }
+        try {
+            $removedOne = Remove-TvFirewallBlockReal ([string]$ruleName)
+            if (-not $removedOne) { $removeOk = $false }
+        } catch { $removeOk = $false }
+    }
+    $countAfter = -1
+    try { $countAfter = @(Get-TvFirewallRulesForPrefix $Prefix).Count } catch { $countAfter = -1 }
+    return ([pscustomobject][ordered]@{ removedOk = [bool]$removeOk; count = [int]$countAfter; restored = [bool]($removeOk -and $countAfter -eq 0) })
 }
 function Find-TvSecretLeakInFiles {
     # Scan files for any secret string; error records name the file only, never the secret.
@@ -3424,9 +3342,7 @@ function Invoke-TvLaunch {
         $fwStateForManifest = if ($RunCtx.isolationMode -eq 'B') { 'notApplied' } else { 'temporaryAppliedPerLaunch' }
         if ($RunCtx.ContainsKey('fwRuleCountBeforeLaunch') -and $null -ne $RunCtx['fwRuleCountBeforeLaunch']) { $fwCountBeforeForManifest = [int]$RunCtx['fwRuleCountBeforeLaunch'] }
         if ($RunCtx.ContainsKey('fwApplicationState') -and $RunCtx['fwApplicationState']) { $fwStateForManifest = [string]$RunCtx['fwApplicationState'] }
-        $fwOrigForManifest = $null
-        if ($RunCtx.ContainsKey('fwOriginalOutboundSnapshot')) { $fwOrigForManifest = $RunCtx['fwOriginalOutboundSnapshot'] }
-        $preRunOriginalsPath = Write-TvPreRunOriginalsManifest $evidenceDirAbs ([string]$Def.id) @($originals) $fwCountBeforeForManifest $fwStateForManifest -1 $fwOrigForManifest $null
+        $preRunOriginalsPath = Write-TvPreRunOriginalsManifest $evidenceDirAbs ([string]$Def.id) @($originals) $fwCountBeforeForManifest $fwStateForManifest -1
         $result | Add-Member -NotePropertyName 'preRunOriginalsManifestPath' -NotePropertyValue (Normalize-TvPath $preRunOriginalsPath)
         $result | Add-Member -NotePropertyName 'preRunOriginalsManifestSha256' -NotePropertyValue (Get-TvFileSha256 $preRunOriginalsPath)
         $preRunPersistErrors = @(Test-TvPreRunOriginalsManifest $preRunOriginalsPath @($originals))
@@ -3916,12 +3832,11 @@ function Invoke-TvLaunch {
         }
         $fwCountAtReceipt = -1
         $fwRestoredMeasured = $false
-        $fwRestoredSnapshot = $null
-        $fwSnapshotAtVerdict = $null
+        $fwRulesAtVerdict = @()
         if ($RunCtx.isolationMode -eq 'A') {
-            try { $fwSnapshotAtVerdict = Get-TvDefaultOutboundSnapshot } catch { throw "default outbound action readback failed (cannot judge isolation): $($_.Exception.Message)" }
+            try { $fwRulesAtVerdict = @(Get-TvFirewallRulesForPrefix $RunCtx.fwPrefix) } catch { throw "firewall rule enumeration measurement failed (cannot judge isolation): $($_.Exception.Message)" }
         }
-        $verdict = Test-TvIsolationVerdict $RunCtx.isolationMode $fwSnapshotAtVerdict @($participantSockets.ToArray()) @($paperPid, $nodePid)
+        $verdict = Test-TvIsolationVerdict $RunCtx.isolationMode $fwRulesAtVerdict $RunCtx.expectedFwPrograms @($participantSockets.ToArray()) @($paperPid, $nodePid)
         if (-not $verdict.isolatedPass -and -not $verdict.limitedObservation) { [void]$errors.Add("isolation verdict fail: $($verdict.errors -join '; ')") }
         $receiptBUnresolvedVal = -1
         if ($null -ne $receiptA) {
@@ -3953,8 +3868,6 @@ function Invoke-TvLaunch {
             configRestoredSha256Match = ($tvRestoredSha -ieq $baselineTvSha)
             firewallRestoredOrNotApplied = $false; firewallRuleCountAtReceipt = -1
             firewallRuleCountBeforeLaunch = [int]$fwBeforeForReceipt; firewallApplicationState = $fwStateForReceipt; firewallRuleCountAfterRemoval = -1
-            firewallDefaultOutboundOriginal = $(if ($RunCtx.ContainsKey('fwOriginalOutboundSnapshot')) { $RunCtx['fwOriginalOutboundSnapshot'] } else { $null })
-            firewallDefaultOutboundRestored = $null
             outboundIsolationVerdict = [string]$verdict.verdict
             fuguViaErrors = [int]$measuredFuguViaErrors; nodeExitCode = $nodeExit
             stopSendError = $stopSendError
@@ -3967,20 +3880,18 @@ function Invoke-TvLaunch {
         }
         $receiptBPath = Join-Path $evidenceDirAbs ('process-exit-receipt-' + $expectedBootId + '.json')
         # FW lifecycle order: verdict (above) -> receiptB judgment object (above)
-        # -> restore captured DefaultOutboundAction originals exactly ->
-        # readback-verify (inside Invoke-TvFwRestoreLaunch) -> stamp measured
-        # restored/counts/snapshot into receiptB -> write receiptB.
-        # Mode B never applies (notApplied).
+        # -> remove this launch's temporary rules -> re-enumerate (inside
+        # Invoke-TvFwRemoveLaunch) -> stamp measured restored/counts into
+        # receiptB -> write receiptB. Mode B never applies (notApplied).
         try {
             if ($RunCtx.isolationMode -eq 'A') {
-                $fwOrigThisLaunch = $null
-                if ($RunCtx.ContainsKey('fwOriginalOutboundSnapshot')) { $fwOrigThisLaunch = $RunCtx['fwOriginalOutboundSnapshot'] }
-                if ($null -ne $fwOrigThisLaunch) {
-                    $fwRemoval = Invoke-TvFwRestoreLaunch $fwOrigThisLaunch $RunCtx.fwPrefix
+                $fwNamesThisLaunch = @()
+                if ($RunCtx.ContainsKey('fwAppliedNames') -and $null -ne $RunCtx['fwAppliedNames']) { $fwNamesThisLaunch = @($RunCtx['fwAppliedNames']) }
+                if ($fwNamesThisLaunch.Count -gt 0) {
+                    $fwRemoval = Invoke-TvFwRemoveLaunch $RunCtx.fwPrefix $fwNamesThisLaunch
                     $fwCountAtReceipt = [int]$fwRemoval.count
                     $fwRestoredMeasured = [bool]$fwRemoval.restored
-                    $fwRestoredSnapshot = $fwRemoval.snapshot
-                    $RunCtx['fwIsolationApplied'] = $false
+                    $RunCtx['fwAppliedNames'] = @()
                 } else {
                     $fwCountAtReceipt = @(Get-TvFirewallRulesForPrefix $RunCtx.fwPrefix).Count
                     $fwRestoredMeasured = $false
@@ -3993,12 +3904,9 @@ function Invoke-TvLaunch {
         $receiptB.firewallRestoredOrNotApplied = [bool]$fwRestoredMeasured
         $receiptB.firewallRuleCountAtReceipt = [int]$fwCountAtReceipt
         $receiptB.firewallRuleCountAfterRemoval = [int]$fwCountAtReceipt
-        $receiptB.firewallDefaultOutboundRestored = $fwRestoredSnapshot
         Write-TvJsonAtomic $receiptBPath $receiptB
         try {
-            $fwOrigForRefresh = $null
-            if ($RunCtx.ContainsKey('fwOriginalOutboundSnapshot')) { $fwOrigForRefresh = $RunCtx['fwOriginalOutboundSnapshot'] }
-            $null = Write-TvPreRunOriginalsManifest $evidenceDirAbs ([string]$Def.id) @($originals) ([int]$fwBeforeForReceipt) $fwStateForReceipt ([int]$fwCountAtReceipt) $fwOrigForRefresh $fwRestoredSnapshot
+            $null = Write-TvPreRunOriginalsManifest $evidenceDirAbs ([string]$Def.id) @($originals) ([int]$fwBeforeForReceipt) $fwStateForReceipt ([int]$fwCountAtReceipt)
             $result.preRunOriginalsManifestSha256 = Get-TvFileSha256 $preRunOriginalsPath
         } catch { [void]$errors.Add("pre-run originals manifest FW after-count refresh failed: $($_.Exception.Message)") }
         $result | Add-Member -NotePropertyName 'receiptAPath' -NotePropertyValue $receiptAFile
@@ -4049,9 +3957,9 @@ function Invoke-TvLaunch {
         $pipeReadyCleanup = Join-Path $stageRoot '.fugu-tv-pipe-ready.txt'
         if (Test-Path -LiteralPath $pipeReadyCleanup) { Remove-Item -LiteralPath $pipeReadyCleanup -Force -ErrorAction SilentlyContinue }
         try {
-            if ($RunCtx.isolationMode -eq 'A' -and $RunCtx.ContainsKey('fwIsolationApplied') -and [bool]$RunCtx['fwIsolationApplied'] -and $RunCtx.ContainsKey('fwOriginalOutboundSnapshot') -and $null -ne $RunCtx['fwOriginalOutboundSnapshot']) {
-                $null = Invoke-TvFwRestoreLaunch $RunCtx['fwOriginalOutboundSnapshot'] $RunCtx.fwPrefix
-                $RunCtx['fwIsolationApplied'] = $false
+            if ($RunCtx.ContainsKey('fwAppliedNames') -and $null -ne $RunCtx['fwAppliedNames'] -and @($RunCtx['fwAppliedNames']).Count -gt 0 -and $RunCtx.isolationMode -eq 'A') {
+                $null = Invoke-TvFwRemoveLaunch $RunCtx.fwPrefix @($RunCtx['fwAppliedNames'])
+                $RunCtx['fwAppliedNames'] = @()
             }
         } catch { }
         if (-not $stageLockReleasedHere -and $null -ne $stageLockEntry -and ($stageLockOwnedHere -or $RunCtx.stageLocks.ContainsKey([string]$Def.stage))) {
@@ -4090,7 +3998,7 @@ function Invoke-TvRunAll {
     $runSw = [System.Diagnostics.Stopwatch]::StartNew()
     $portLock = $null; $runnerLock = $null
     $runCtx = $null
-    $fwOriginalSnapshotRun = $null
+    $fwApplied = @()
     $exitCode = 0
     try {
         if (-not $PaperSeedDir) { [void]$overallErrors.Add('-PaperSeedDir is required for -Run'); throw 'RUN_REFUSED' }
@@ -4168,9 +4076,19 @@ function Invoke-TvRunAll {
         if ($null -ne $coordSnapshot) { Write-TvJsonAtomic (Join-Path $runRoot 'coord-snapshot.json') $coordSnapshot }
 
         $fwPrefix = 'FuguTvVerifyB234B-' + $OuterRunId
-        # Mode-A isolation is temporary DefaultOutboundAction=Block (all
-        # profiles); no program-scoped rules are created. The prefix is only
-        # used to prove that no harness custom rules remain (always 0).
+        $psExe = Join-Path $PSHOME 'powershell.exe'
+        $psExeNormalized = Normalize-TvPath $psExe
+        # Mode-A firewall program= must be the final real image path (junction
+        # ancestors resolved), while RunCtx javaExe/nodeExe below remain the
+        # normalized logical paths used for process-identity checks.
+        if ($IsolationMode -eq 'A') {
+            $fwRealJavaExe = Resolve-TvRealProgramPath $javaExe
+            $fwRealNodeExe = Resolve-TvRealProgramPath $nodeExe
+            $fwRealPsExe = Resolve-TvRealProgramPath $psExeNormalized
+            $expectedFwPrograms = @($fwRealJavaExe, $fwRealNodeExe, $fwRealPsExe)
+        } else {
+            $expectedFwPrograms = @($javaExe, $nodeExe, $psExeNormalized)
+        }
         if ($IsolationMode -eq 'A') {
             try {
                 $existing = @(Get-TvFirewallRulesForPrefix $fwPrefix)
@@ -4189,12 +4107,12 @@ function Invoke-TvRunAll {
             overlayPath = (Join-Path $repoRootResolved 'distribution\live-test\overlays\b234b-tv-verify-purchase.yml')
             scenarioPath = (Join-Path $repoRootResolved 'distribution\live-test\scenarios\b234b-fugu-tv.mjs')
             stageLocks = @{}; keepStageLocks = @('verify-run1')
-            fwPrefix = $fwPrefix
+            fwPrefix = $fwPrefix; expectedFwPrograms = $expectedFwPrograms
             previousReceiptA = $null; previousReceiptB = $null
             coordSnapshotPresent = ($null -ne $coordSnapshot)
             t0Sha256 = ''; t1Sha256 = ''; t2Sha256 = ''; t3Sha256 = ''
             t0SnapshotFileSha256 = ''; t1SnapshotFileSha256 = ''
-            fwOriginalOutboundSnapshot = $null; fwIsolationApplied = $false; fwRuleCountBeforeLaunch = -1; fwApplicationState = $(if ($IsolationMode -eq 'B') { 'notApplied' } else { 'temporaryAppliedPerLaunch' })
+            fwAppliedNames = @(); fwRuleCountBeforeLaunch = -1; fwApplicationState = $(if ($IsolationMode -eq 'B') { 'notApplied' } else { 'temporaryAppliedPerLaunch' })
             rconPassword = ''; pipeSecretHex = ''; pipeTokens = (New-Object System.Collections.ArrayList)
             archiveSecrets = (New-Object System.Collections.ArrayList)
         }
@@ -4271,10 +4189,9 @@ function Invoke-TvRunAll {
                     $runCtx['fwRuleCountBeforeLaunch'] = [int]$existingFwBeforeLaunch.Count
                     $runCtx['fwApplicationState'] = 'temporaryAppliedPerLaunch'
                     if ($existingFwBeforeLaunch.Count -ne 0) { throw "firewall rules already present before launch $($def.id): count=$($existingFwBeforeLaunch.Count) expected=0 (previous launch removal not proven)" }
-                    $fwOriginalThisLaunch = Invoke-TvFwApplyDefaultBlock
-                    $fwOriginalSnapshotRun = $fwOriginalThisLaunch
-                    $runCtx['fwOriginalOutboundSnapshot'] = $fwOriginalThisLaunch
-                    $runCtx['fwIsolationApplied'] = $true
+                    $fwAppliedThisLaunch = @(Invoke-TvFwApplyLaunch $fwPrefix $expectedFwPrograms)
+                    $fwApplied = $fwAppliedThisLaunch
+                    $runCtx['fwAppliedNames'] = $fwAppliedThisLaunch
                 } catch {
                     [void]$overallErrors.Add("firewall per-launch apply failed (launch $($def.id) NOT started): $($_.Exception.Message)")
                     break
@@ -4292,20 +4209,23 @@ function Invoke-TvRunAll {
             [void]$launchResults.Add($launchResult)
             $runCtx["result_$($def.id)"] = $launchResult
             if ($IsolationMode -eq 'A') {
-                # Third restore layer: launch receipt/finally normally restored
-                # already; re-applying the captured original is idempotent, so
-                # verify the exact original state here as well.
-                $fwOrigPost = $null
-                if ($runCtx.ContainsKey('fwOriginalOutboundSnapshot')) { $fwOrigPost = $runCtx['fwOriginalOutboundSnapshot'] }
-                if ($null -ne $fwOrigPost) {
-                    $fwPostRestore = Invoke-TvFwRestoreLaunch $fwOrigPost $fwPrefix
-                    $runCtx['fwIsolationApplied'] = $false
-                    if (-not $fwPostRestore.restored) { [void]$overallErrors.Add("firewall default outbound not restored after launch $($def.id): count=$($fwPostRestore.count) (restoredOk=$($fwPostRestore.removedOk))") }
+                $remainingFwNames = @()
+                if ($runCtx.ContainsKey('fwAppliedNames') -and $null -ne $runCtx['fwAppliedNames']) { $remainingFwNames = @($runCtx['fwAppliedNames']) }
+                if ($remainingFwNames.Count -gt 0) {
+                    $fwPostRemoval = Invoke-TvFwRemoveLaunch $fwPrefix $remainingFwNames
+                    $runCtx['fwAppliedNames'] = @()
+                    if (-not $fwPostRemoval.restored) { [void]$overallErrors.Add("firewall rules remain after launch $($def.id): count=$($fwPostRemoval.count) (removed=$($fwPostRemoval.removedOk))") }
                 } else {
                     $fwPostCount = -1
                     try { $fwPostCount = @(Get-TvFirewallRulesForPrefix $fwPrefix).Count } catch { $fwPostCount = -1 }
-                    if ($fwPostCount -ne 0) { [void]$overallErrors.Add("firewall custom rules remain after launch $($def.id): count=$fwPostCount (re-enumerated)") }
+                    if ($fwPostCount -ne 0) {
+                        $enumFwNames = @()
+                        try { $enumFwNames = @((Get-TvFirewallRulesForPrefix $fwPrefix) | ForEach-Object { [string]$_.name }) } catch { $enumFwNames = @() }
+                        $fwPostRemoval2 = Invoke-TvFwRemoveLaunch $fwPrefix $enumFwNames
+                        if (-not $fwPostRemoval2.restored) { [void]$overallErrors.Add("firewall rules remain after launch $($def.id): count=$($fwPostRemoval2.count) (re-enumerated)") }
+                    }
                 }
+                $fwApplied = @()
             }
             if (-not $launchResult.pass -or -not $launchResult.withinBudget) {
                 [void]$overallErrors.Add("launch failed: $($def.id): $($launchResult.errors -join '; ')")
@@ -4383,12 +4303,11 @@ function Invoke-TvRunAll {
         $fwRestoredFinalCount = -1
         $fwRestoredFinalMeasured = $false
         if ($IsolationMode -eq 'A') {
-            # Final layer: idempotently restore the last captured original and
-            # prove exact readback; never leave DefaultOutboundAction=Block.
-            $fwFinalRestore = Invoke-TvFwRestoreLaunch $fwOriginalSnapshotRun $fwPrefix
-            $fwRestoredFinalCount = [int]$fwFinalRestore.count
-            $fwRestoredFinalMeasured = [bool]$fwFinalRestore.restored
-            if (-not $fwRestoredFinalMeasured) { [void]$overallErrors.Add("firewall default outbound not restored to original after all launches: count=$fwRestoredFinalCount (restoredOk=$($fwFinalRestore.removedOk))") }
+            foreach ($ruleNameFinal in @($fwApplied)) { [void](Remove-TvFirewallBlockReal ([string]$ruleNameFinal)) }
+            $fwApplied = @()
+            try { $fwRestoredFinalCount = @(Get-TvFirewallRulesForPrefix $fwPrefix).Count } catch { $fwRestoredFinalCount = -1 }
+            $fwRestoredFinalMeasured = ($fwRestoredFinalCount -eq 0)
+            if (-not $fwRestoredFinalMeasured) { [void]$overallErrors.Add("firewall rules remain after removal: count=$fwRestoredFinalCount (re-enumerated)") }
         } else {
             try { $fwRestoredFinalCount = @(Get-TvFirewallRulesForPrefix $fwPrefix).Count } catch { $fwRestoredFinalCount = -1 }
             $fwRestoredFinalMeasured = ($fwRestoredFinalCount -eq 0)
@@ -4510,11 +4429,7 @@ function Invoke-TvRunAll {
                 try { $runCtx['stageLocks'].Remove($stageLockKey) } catch { }
             }
         }
-        try {
-            if ($IsolationMode -eq 'A' -and $null -ne $runCtx -and $runCtx.ContainsKey('fwOriginalOutboundSnapshot') -and $null -ne $runCtx['fwOriginalOutboundSnapshot']) {
-                $null = Invoke-TvFwRestoreLaunch $runCtx['fwOriginalOutboundSnapshot'] $fwPrefix
-            }
-        } catch { }
+        foreach ($ruleName in $fwApplied) { [void](Remove-TvFirewallBlockReal $ruleName) }
         try {
             if ($runRoot -and $runSw.Elapsed.TotalSeconds -gt 2400) {
                 $ownPathFinally = Join-Path $runRoot '.fugu-tv-run-ownership.json'
@@ -5390,28 +5305,29 @@ function Invoke-SelfTest {
         $script:StFwProgViaJunction = (Normalize-TvPath $viaExeFwReal)
         'junction resolved to final real target (Japanese segment preserved, prefix stripped); missing path rejected'
     }
-    Step 'firewall isolation: DefaultOutboundAction model, no program rules; identity paths unchanged' {
+    Step 'firewall programs: mode-A expectedFwPrograms use resolved real paths for apply+verify; identity paths unchanged' {
+        if (-not $script:StFwProgResolved -or -not $script:StFwProgViaJunction) { throw 'previous real-program-path step did not provide resolved paths' }
         $preFwRealText = Get-PreSelfTestText
         foreach ($needleFwReal in @(
-            'function Invoke-TvFwApplyDefaultBlock',
-            'function Restore-TvDefaultOutboundOriginal',
-            'Set-NetFirewallProfile -Name $ProfileName -DefaultOutboundAction $Value',
-            'Remove-ItemProperty -Path $regPath -Name DefaultOutboundAction',
-            'FirewallPolicy\',
-            'Get-TvDefaultOutboundSnapshot',
-            'Test-TvOutboundSnapshotEqual')) {
-            if ($preFwRealText.IndexOf($needleFwReal, [System.StringComparison]::Ordinal) -lt 0) { throw "DefaultOutboundAction wiring missing: $needleFwReal" }
-        }
-        foreach ($absentFwReal in @('Invoke-TvFwApplyLaunch', 'Add-TvFirewallBlockReal', 'expectedFwPrograms', 'Test-TvFirewallRemoteAddress')) {
-            if ($preFwRealText.IndexOf($absentFwReal, [System.StringComparison]::Ordinal) -ge 0) { throw "obsolete program-rule wiring still present: $absentFwReal" }
+            'function Resolve-TvRealProgramPath',
+            '$fwRealJavaExe = Resolve-TvRealProgramPath $javaExe',
+            '$fwRealNodeExe = Resolve-TvRealProgramPath $nodeExe',
+            '$fwRealPsExe = Resolve-TvRealProgramPath $psExeNormalized',
+            '$expectedFwPrograms = @($fwRealJavaExe, $fwRealNodeExe, $fwRealPsExe)',
+            'expectedFwPrograms = $expectedFwPrograms',
+            'Invoke-TvFwApplyLaunch $fwPrefix $expectedFwPrograms',
+            '$verdict = Test-TvIsolationVerdict $RunCtx.isolationMode $fwRulesAtVerdict $RunCtx.expectedFwPrograms')) {
+            if ($preFwRealText.IndexOf($needleFwReal, [System.StringComparison]::Ordinal) -lt 0) { throw "resolved FW program wiring missing: $needleFwReal" }
         }
         if ($preFwRealText.IndexOf('javaExe = $javaExe; nodeExe = $nodeExe', [System.StringComparison]::Ordinal) -lt 0) { throw 'RunCtx identity javaExe/nodeExe are no longer the normalized logical paths' }
-        $snapBlockFwReal = [ordered]@{ Domain = 'Block'; Private = 'Block'; Public = 'Block' }
+        if ($preFwRealText.IndexOf('Resolve-TvRealProgramPath $RunCtx', [System.StringComparison]::Ordinal) -ge 0) { throw 'real program path resolution leaked into process-identity paths' }
+        if ($preFwRealText.IndexOf('Test-TvExecutablePaths $fwReal', [System.StringComparison]::Ordinal) -ge 0) { throw 'real firewall path leaked into executable identity check' }
+        $remoteOkFwReal = '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+        $rulesFwReal = @([pscustomobject]@{ name = 'r-fwreal'; program = [string]$script:StFwProgResolved; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOkFwReal })
         $loopSockFwReal = @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '127.0.0.1'; state = 'Established' })
-        if (-not (Test-TvIsolationVerdict 'A' $snapBlockFwReal $loopSockFwReal @(1)).isolatedPass) { throw 'all-Block snapshot with loopback socket did not pass' }
-        $snapAllowFwReal = [ordered]@{ Domain = 'Block'; Private = 'Block'; Public = 'Allow' }
-        if ((Test-TvIsolationVerdict 'A' $snapAllowFwReal $loopSockFwReal @(1)).isolatedPass) { throw 'Public=Allow snapshot passed' }
-        'DefaultOutboundAction capture/set/readback/restore wired; no program rules created; identity paths unchanged'
+        if (-not (Test-TvIsolationVerdict 'A' $rulesFwReal @([string]$script:StFwProgResolved) $loopSockFwReal @(1)).isolatedPass) { throw 'resolved real program did not match its Block rule' }
+        if ((Test-TvIsolationVerdict 'A' $rulesFwReal @([string]$script:StFwProgViaJunction) $loopSockFwReal @(1)).isolatedPass) { throw 'unresolved junction program unexpectedly matched the resolved Block rule' }
+        'apply+verify share the resolved expectedFwPrograms list; RunCtx identity paths unchanged; unresolved junction path rejected by verdict'
     }
     Step 'jdk: both env canonical jdk-25 required (one-only / wrong JDK refused)' {
         $canon = 'C:\fugu-work\tools\jdk-25'
@@ -5583,10 +5499,10 @@ function Invoke-SelfTest {
     Step 'four-point: complete synthetic evidence passes' {
         $status = [pscustomobject]@{ shutdownPhase = 'DRAINED'; shutdownWinner = 'CLEAN_DRAIN'; bootInstanceId = 'boot-1' }
         $a = [pscustomobject]@{ winner = 'CLEAN_DRAIN'; cleanPrepare = $true; unresolvedCoreCallsRemaining = 0; trackedActiveOpsRemaining = 0; walCheckpointBusy = 0; connectionClosed = $true; bootInstanceId = 'boot-1' }
-        $b = [pscustomobject]@{ cleanProcessExit = $true; receiptASha256Verified = $true; tcp1126Closed = $true; tcp25578Closed = $true; shutdownWinner = 'CLEAN_DRAIN'; bootInstanceId = 'boot-1'; unresolvedCoreCallsRemaining = 0; tvDbWalAbsent = $true; tvDbShmAbsent = $true; tvDbJournalAbsent = $true; viaJarsRemoved = $true; sessionLockReleased = $true; sessionLockRetainedForRestart = $false; fuguViaErrors = 0; serverConfigRestoredMatch = $true; opsJsonRestoredMatch = $true; companionRequiredRestoredSha256Match = $true; configRestoredSha256Match = $true; tempCoreRehashAfterBootMatch = $true; tempTvRehashAfterBootMatch = $true; tempCoreRehashAfterStopMatch = $true; tempTvRehashAfterStopMatch = $true; exitCode = 0; forcedKill = $false; nodeExitCode = 0; firewallRestoredOrNotApplied = $true; firewallRuleCountBeforeLaunch = 0; firewallApplicationState = 'temporaryAppliedPerLaunch'; firewallRuleCountAfterRemoval = 0; firewallDefaultOutboundOriginal = [ordered]@{ Domain = 'Allow'; Private = 'NotConfigured'; Public = 'Allow' }; firewallDefaultOutboundRestored = [ordered]@{ Domain = 'Allow'; Private = 'NotConfigured'; Public = 'Allow' }; outboundIsolationVerdict = 'VERIFIED_PASS' }
+        $b = [pscustomobject]@{ cleanProcessExit = $true; receiptASha256Verified = $true; tcp1126Closed = $true; tcp25578Closed = $true; shutdownWinner = 'CLEAN_DRAIN'; bootInstanceId = 'boot-1'; unresolvedCoreCallsRemaining = 0; tvDbWalAbsent = $true; tvDbShmAbsent = $true; tvDbJournalAbsent = $true; viaJarsRemoved = $true; sessionLockReleased = $true; sessionLockRetainedForRestart = $false; fuguViaErrors = 0; serverConfigRestoredMatch = $true; opsJsonRestoredMatch = $true; companionRequiredRestoredSha256Match = $true; configRestoredSha256Match = $true; tempCoreRehashAfterBootMatch = $true; tempTvRehashAfterBootMatch = $true; tempCoreRehashAfterStopMatch = $true; tempTvRehashAfterStopMatch = $true; exitCode = 0; forcedKill = $false; nodeExitCode = 0; firewallRestoredOrNotApplied = $true; firewallRuleCountBeforeLaunch = 0; firewallApplicationState = 'temporaryAppliedPerLaunch'; firewallRuleCountAfterRemoval = 0; outboundIsolationVerdict = 'VERIFIED_PASS' }
         $r = Test-TvFourPointStop $status $a $true 0 $b 'A'
         if (-not $r.pass) { throw ($r.missing -join '; ') }
-        $bModeB = Copy-TvDeepClone $b; $bModeB.outboundIsolationVerdict = 'OUTBOUND_ISOLATION_UNVERIFIED_LIMITED_OBSERVATION'; $bModeB.firewallApplicationState = 'notApplied'; $bModeB.firewallDefaultOutboundOriginal = $null; $bModeB.firewallDefaultOutboundRestored = $null
+        $bModeB = Copy-TvDeepClone $b; $bModeB.outboundIsolationVerdict = 'OUTBOUND_ISOLATION_UNVERIFIED_LIMITED_OBSERVATION'; $bModeB.firewallApplicationState = 'notApplied'
         if (-not (Test-TvFourPointStop $status $a $true 0 $bModeB 'B').pass) { throw "mode-B limited verdict point4 rejected: $((Test-TvFourPointStop $status $a $true 0 $bModeB 'B').missing -join '; ')" }
         $bFwBeforeBad = Copy-TvDeepClone $b; $bFwBeforeBad.firewallRuleCountBeforeLaunch = 1
         if ((Test-TvFourPointStop $status $a $true 0 $bFwBeforeBad 'A').pass) { throw 'FW before-count 1 accepted by four-point' }
@@ -5595,18 +5511,12 @@ function Invoke-SelfTest {
         $bFwStateBad = Copy-TvDeepClone $b; $bFwStateBad.firewallApplicationState = 'notApplied'
         if ((Test-TvFourPointStop $status $a $true 0 $bFwStateBad 'A').pass) { throw 'mode-A receipt with notApplied FW state accepted' }
         if ((Test-TvFourPointStop $status $a $true 0 $bModeB 'A').pass) { throw 'mode-B limited verdict promoted under mode A' }
-        $bFwSnapBad = Copy-TvDeepClone $b; $bFwSnapBad.firewallDefaultOutboundRestored = [ordered]@{ Domain = 'Block'; Private = 'NotConfigured'; Public = 'Allow' }
-        if ((Test-TvFourPointStop $status $a $true 0 $bFwSnapBad 'A').pass) { throw 'restored snapshot mismatch accepted by four-point' }
-        $bFwOrigBad = Copy-TvDeepClone $b; $bFwOrigBad.firewallDefaultOutboundOriginal = [ordered]@{ Domain = 'Sometimes'; Private = 'Allow'; Public = 'Allow' }
-        if ((Test-TvFourPointStop $status $a $true 0 $bFwOrigBad 'A').pass) { throw 'invalid original snapshot accepted by four-point' }
-        $bFwSnapMissing = Copy-TvDeepClone $b; $bFwSnapMissing.PSObject.Properties.Remove('firewallDefaultOutboundRestored')
-        if ((Test-TvFourPointStop $status $a $true 0 $bFwSnapMissing 'A').pass) { throw 'missing restored snapshot accepted by four-point' }
         '4 points pass (mode A VERIFIED_PASS / mode B limited only)'
     }
     Step 'four-point: each missing point / unresolved>0 blocks reuse' {
         $mkStatus = { [pscustomobject]@{ shutdownPhase = 'DRAINED'; shutdownWinner = 'CLEAN_DRAIN'; bootInstanceId = 'boot-1' } }
         $mkA = { [pscustomobject]@{ winner = 'CLEAN_DRAIN'; cleanPrepare = $true; unresolvedCoreCallsRemaining = 0; trackedActiveOpsRemaining = 0; walCheckpointBusy = 0; connectionClosed = $true; bootInstanceId = 'boot-1' } }
-        $mkB = { [pscustomobject]@{ cleanProcessExit = $true; receiptASha256Verified = $true; tcp1126Closed = $true; tcp25578Closed = $true; shutdownWinner = 'CLEAN_DRAIN'; bootInstanceId = 'boot-1'; unresolvedCoreCallsRemaining = 0; tvDbWalAbsent = $true; tvDbShmAbsent = $true; tvDbJournalAbsent = $true; viaJarsRemoved = $true; sessionLockReleased = $true; sessionLockRetainedForRestart = $false; fuguViaErrors = 0; serverConfigRestoredMatch = $true; opsJsonRestoredMatch = $true; companionRequiredRestoredSha256Match = $true; configRestoredSha256Match = $true; tempCoreRehashAfterBootMatch = $true; tempTvRehashAfterBootMatch = $true; tempCoreRehashAfterStopMatch = $true; tempTvRehashAfterStopMatch = $true; exitCode = 0; forcedKill = $false; nodeExitCode = 0; firewallRestoredOrNotApplied = $true; firewallRuleCountBeforeLaunch = 0; firewallApplicationState = 'temporaryAppliedPerLaunch'; firewallRuleCountAfterRemoval = 0; firewallDefaultOutboundOriginal = [ordered]@{ Domain = 'Allow'; Private = 'NotConfigured'; Public = 'Allow' }; firewallDefaultOutboundRestored = [ordered]@{ Domain = 'Allow'; Private = 'NotConfigured'; Public = 'Allow' }; outboundIsolationVerdict = 'VERIFIED_PASS' } }
+        $mkB = { [pscustomobject]@{ cleanProcessExit = $true; receiptASha256Verified = $true; tcp1126Closed = $true; tcp25578Closed = $true; shutdownWinner = 'CLEAN_DRAIN'; bootInstanceId = 'boot-1'; unresolvedCoreCallsRemaining = 0; tvDbWalAbsent = $true; tvDbShmAbsent = $true; tvDbJournalAbsent = $true; viaJarsRemoved = $true; sessionLockReleased = $true; sessionLockRetainedForRestart = $false; fuguViaErrors = 0; serverConfigRestoredMatch = $true; opsJsonRestoredMatch = $true; companionRequiredRestoredSha256Match = $true; configRestoredSha256Match = $true; tempCoreRehashAfterBootMatch = $true; tempTvRehashAfterBootMatch = $true; tempCoreRehashAfterStopMatch = $true; tempTvRehashAfterStopMatch = $true; exitCode = 0; forcedKill = $false; nodeExitCode = 0; firewallRestoredOrNotApplied = $true; firewallRuleCountBeforeLaunch = 0; firewallApplicationState = 'temporaryAppliedPerLaunch'; firewallRuleCountAfterRemoval = 0; outboundIsolationVerdict = 'VERIFIED_PASS' } }
         $cases = @()
         $a1 = & $mkA; $a1.unresolvedCoreCallsRemaining = 2
         $cases += [pscustomobject]@{ s = (& $mkStatus); a = $a1; v = $true; u = 0; b = (& $mkB) }
@@ -5796,89 +5706,97 @@ function Invoke-SelfTest {
         'strict parent/leaf/runId enforced'
     }
 
-    Step 'isolation A: DefaultOutboundAction all-Block + loopback-only sockets passes' {
-        $snapBlock = [ordered]@{ Domain = 'Block'; Private = 'Block'; Public = 'Block' }
+    Step 'isolation A: single block per program + loopback-only sockets passes' {
+        $java = 'C:\fugu-work\tools\jdk-25\bin\java.exe'
+        $node = 'C:\Program Files\nodejs\node.exe'
+        $remoteOk = '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+        $rules = @(
+            [pscustomobject]@{ name = 'r-java'; program = $java; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOk },
+            [pscustomobject]@{ name = 'r-node'; program = $node; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOk }
+        )
         $socks = @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1' }, [pscustomobject]@{ pid = 2; remoteAddress = '::1' })
-        $v = Test-TvIsolationVerdict 'A' $snapBlock $socks @(1, 2)
+        $v = Test-TvIsolationVerdict 'A' $rules @($java, $node) $socks @(1, 2)
         if (-not $v.isolatedPass -or $v.verdict -ne 'VERIFIED_PASS') { throw "verdict=$($v.verdict) errors=$($v.errors -join '; ')" }
-        if (@($v.participantSockets).Count -ne 2) { throw 'verdict does not persist participantSockets evidence' }
-        if ([string](Get-TvProp $v.defaultOutboundAction 'Public') -cne 'Block') { throw 'verdict does not persist defaultOutboundAction evidence' }
         'VERIFIED_PASS'
     }
-    Step 'isolation A: snapshot missing/not-Block / non-loopback socket fails' {
-        $snapBlock2 = [ordered]@{ Domain = 'Block'; Private = 'Block'; Public = 'Block' }
-        $snapMissingPub = [ordered]@{ Domain = 'Block'; Private = 'Block' }
-        $v1 = Test-TvIsolationVerdict 'A' $snapMissingPub @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1' }) @(1)
-        if ($v1.isolatedPass) { throw 'snapshot missing Public profile passed' }
-        $v2 = Test-TvIsolationVerdict 'A' $snapBlock2 @([pscustomobject]@{ pid = 1; remoteAddress = '8.8.8.8' }) @(1)
+    Step 'isolation A: missing rule / non-loopback socket fails' {
+        $java = 'C:\fugu-work\tools\jdk-25\bin\java.exe'
+        $node = 'C:\Program Files\nodejs\node.exe'
+        $remoteOk2 = '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+        $rules = @([pscustomobject]@{ name = 'r'; program = $java; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOk2 })
+        $v1 = Test-TvIsolationVerdict 'A' $rules @($java, $node) @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1' }) @(1)
+        if ($v1.isolatedPass) { throw 'missing node rule passed' }
+        $rules2 = @(
+            [pscustomobject]@{ name = 'r1'; program = $java; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOk2 },
+            [pscustomobject]@{ name = 'r2'; program = $node; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOk2 }
+        )
+        $v2 = Test-TvIsolationVerdict 'A' $rules2 @($java, $node) @([pscustomobject]@{ pid = 1; remoteAddress = '8.8.8.8' }) @(1)
         if ($v2.isolatedPass) { throw 'non-loopback socket passed' }
-        $v3 = Test-TvIsolationVerdict 'A' $null @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1' }) @(1)
-        if ($v3.isolatedPass) { throw 'null snapshot passed' }
-        'all fail'
+        'both fail'
     }
     Step 'isolation B: limited observation is never promoted to isolation pass' {
-        $v = Test-TvIsolationVerdict 'B' $null @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1' }) @(1)
+        $v = Test-TvIsolationVerdict 'B' @() @('x') @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1' }) @(1)
         if ($v.isolatedPass) { throw 'mode B promoted to pass' }
         if ($v.verdict -ne 'OUTBOUND_ISOLATION_UNVERIFIED_LIMITED_OBSERVATION') { throw "verdict=$($v.verdict)" }
         if (-not $v.limitedObservation) { throw 'limitedObservation flag missing' }
         'B stays limited observation'
     }
 
-    Step 'isolation A FW detail: snapshot not-all-Block / invalid / wildcard local socket rejected' {
-        $mkSnap = {
-            param([string]$DomV, [string]$PrivV, [string]$PubV)
-            return ([ordered]@{ Domain = $DomV; Private = $PrivV; Public = $PubV })
+    Step 'isolation A FW detail: disabled / loopback-only remote / Allow alongside Block / wildcard local socket rejected' {
+        $java = 'C:\fugu-work\tools\jdk-25\bin\java.exe'
+        $node = 'C:\Program Files\nodejs\node.exe'
+        $remoteOk3 = '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+        $mkRules = {
+            param([bool]$EnabledJava, [string]$RemoteJava)
+            return @(
+                [pscustomobject]@{ name = 'r1'; program = $java; action = 'Block'; direction = 'Outbound'; enabled = $EnabledJava; remoteAddress = $RemoteJava },
+                [pscustomobject]@{ name = 'r2'; program = $node; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOk3 }
+            )
         }
         $loopSock = @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '127.0.0.1' })
-        if ((Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'NotConfigured') $loopSock @(1)).isolatedPass) { throw 'NotConfigured profile passed' }
-        if ((Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Allow' 'Block') $loopSock @(1)).isolatedPass) { throw 'Allow profile passed' }
-        if ((Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'Sometimes') $loopSock @(1)).isolatedPass) { throw 'unknown action value passed' }
-        if ((Test-TvIsolationVerdict 'A' $null $loopSock @(1)).isolatedPass) { throw 'null snapshot passed' }
-        $snapOkDetail = & $mkSnap 'Block' 'Block' 'Block'
-        if (-not (Test-TvIsolationVerdict 'A' $snapOkDetail $loopSock @(1)).isolatedPass) { throw 'all-Block snapshot rejected' }
-        # Pure canonicalization + restore-plan coverage (no FW mutation).
-        $canonRows = @(
-            [pscustomobject]@{ Name = 'Public'; DefaultOutboundAction = 'Allow' },
-            [pscustomobject]@{ Name = 'Domain'; DefaultOutboundAction = 1 },
-            [pscustomobject]@{ Name = 'Private'; DefaultOutboundAction = 'NotConfigured' }
-        )
-        $canonSnap = ConvertTo-TvOutboundActionSnapshot $canonRows
-        if ([string]$canonSnap.Domain -cne 'Block' -or [string]$canonSnap.Private -cne 'NotConfigured' -or [string]$canonSnap.Public -cne 'Allow') { throw 'canonical snapshot wrong' }
-        $planDetail = Get-TvOutboundRestorePlan $canonSnap
-        if ([string]$planDetail.Domain -cne 'Set-Block' -or [string]$planDetail.Private -cne 'DeleteRegistryValue' -or [string]$planDetail.Public -cne 'Set-Allow') { throw 'restore plan wrong' }
-        $dupThrew = $false
-        try { $null = ConvertTo-TvOutboundActionSnapshot @($canonRows + @([pscustomobject]@{ Name = 'Domain'; DefaultOutboundAction = 'Allow' })) } catch { $dupThrew = $true }
-        if (-not $dupThrew) { throw 'duplicate profile accepted' }
-        $missThrew = $false
-        try { $null = ConvertTo-TvOutboundActionSnapshot @($canonRows[0], $canonRows[1]) } catch { $missThrew = $true }
-        if (-not $missThrew) { throw 'missing profile accepted' }
-        $unkThrew = $false
-        try { $null = ConvertTo-TvOutboundActionSnapshot @([pscustomobject]@{ Name = 'Domain'; DefaultOutboundAction = 'Sometimes' }, $canonRows[0], $canonRows[2]) } catch { $unkThrew = $true }
-        if (-not $unkThrew) { throw 'unknown action accepted' }
-        if (-not (Test-TvOutboundSnapshotWellFormed ([ordered]@{ Domain = 'Allow'; Private = 'Block'; Public = 'NotConfigured' }))) { throw 'well-formed snapshot rejected' }
-        if (Test-TvOutboundSnapshotWellFormed ([ordered]@{ Domain = 'Allow'; Private = 'Block' })) { throw 'partial snapshot accepted as well-formed' }
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $false $remoteOk3) @($java, $node) $loopSock @(1)).isolatedPass) { throw 'disabled rule passed' }
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true '::1') @($java, $node) $loopSock @(1)).isolatedPass) { throw 'ipv6-loopback-only remote passed' }
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true '0.0.0.0-126.255.255.255') @($java, $node) $loopSock @(1)).isolatedPass) { throw 'partial ipv4 remote range passed' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255').Count -eq 0) { throw 'ipv4-only RemoteAddress (no IPv6 token) accepted' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::1').Count -eq 0) { throw 'loopback-only IPv6 token accepted as covering range' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::1-ffff::').Count -eq 0) { throw 'IPv6 range starting at ::1 accepted as covering token' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2').Count -eq 0) { throw 'single ::2 address accepted as covering IPv6 token' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,2001:db8::1').Count -eq 0) { throw 'single global IPv6 address accepted as covering token' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff').Count -eq 0) { throw 'partial IPv6 range ::2-ffff:ffff accepted as covering token' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff').Count -eq 0) { throw 'short IPv6 range (5 ffff groups) accepted as covering token' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-fffe:ffff:ffff:ffff:ffff:ffff:ffff').Count -eq 0) { throw 'IPv6 range not ending at all-ones accepted as covering token' }
+        if (@(Test-TvFirewallRemoteAddress $remoteOk3).Count -ne 0) { throw "valid IPv4+IPv6 covering RemoteAddress rejected: $(@(Test-TvFirewallRemoteAddress $remoteOk3) -join '; ')" }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff').Count -ne 0) { throw 'full 8-group ::2-ffff... covering token rejected' }
+        if (@(Test-TvFirewallRemoteAddress '10.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff').Count -eq 0) { throw 'partial IPv4 start 10.0.0.0-126... accepted via substring' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.254,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff').Count -eq 0) { throw 'partial IPv4 end 0.0.0.0-126.255.255.254 accepted' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.254,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff').Count -eq 0) { throw 'partial IPv4 second range end accepted' }
+        if (@(Test-TvFirewallRemoteAddress '0.0.0.0-127.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff').Count -eq 0) { throw 'IPv4 first range reaching 127.x accepted' }
+        if (@(Test-TvFirewallRemoteAddress ($remoteOk3 + ',::1')).Count -eq 0) { throw '::1 token alongside covering IPv6 accepted (must be unconditional FAIL)' }
+        if (@(Test-TvFirewallRemoteAddress ($remoteOk3 + ',::1-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff')).Count -eq 0) { throw '::1- range token alongside covering IPv6 accepted' }
+        $rulesAllow = @((& $mkRules $true $remoteOk3)) + @([pscustomobject]@{ name = 'r-allow'; program = $java; action = 'Allow'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOk3 })
+        if ((Test-TvIsolationVerdict 'A' $rulesAllow @($java, $node) $loopSock @(1)).isolatedPass) { throw 'Allow alongside Block passed' }
         $wildSock = @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '0.0.0.0' })
-        if ((Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'Block') $wildSock @(1)).isolatedPass) { throw 'wildcard local participant socket passed' }
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $wildSock @(1)).isolatedPass) { throw 'wildcard local participant socket passed' }
         $remote0000 = @([pscustomobject]@{ pid = 1; remoteAddress = '0.0.0.0'; localAddress = '127.0.0.1' })
-        if ((Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'Block') $remote0000 @(1)).isolatedPass) { throw '0.0.0.0 remote treated as loopback passed' }
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $remote0000 @(1)).isolatedPass) { throw '0.0.0.0 remote treated as loopback passed' }
         $boundSock = @(
             [pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '127.0.0.1'; state = 'Established' },
             [pscustomobject]@{ pid = 2; remoteAddress = '0.0.0.0'; localAddress = '0.0.0.0'; state = 'Bound' },
             [pscustomobject]@{ pid = 2; remoteAddress = '104.26.1.57'; localAddress = '0.0.0.0'; state = 'Bound' }
         )
-        if (-not (Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'Block') $boundSock @(1, 2)).isolatedPass) { throw 'transient Bound rows falsely failed isolation verdict' }
+        if (-not (Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $boundSock @(1, 2)).isolatedPass) { throw 'transient Bound rows falsely failed isolation verdict' }
         $synSentSock = @(
             [pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '127.0.0.1'; state = 'Established' },
             [pscustomobject]@{ pid = 2; remoteAddress = '104.26.1.57'; localAddress = '0.0.0.0'; state = 'SynSent' },
             [pscustomobject]@{ pid = 2; remoteAddress = '0.0.0.0'; localAddress = '0.0.0.0'; state = 'SynSent' }
         )
-        $synVerdict = Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'Block') $synSentSock @(1, 2)
+        $synVerdict = Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $synSentSock @(1, 2)
         if (-not $synVerdict.isolatedPass) { throw "blocked SynSent attempts falsely failed isolation verdict: $($synVerdict.errors -join '; ')" }
         if (@($synVerdict.participantSockets).Count -ne 3) { throw 'verdict does not persist participantSockets evidence' }
         $estSock = @([pscustomobject]@{ pid = 1; remoteAddress = '104.26.1.57'; localAddress = '192.168.1.10'; state = 'Established' })
-        if ((Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'Block') $estSock @(1)).isolatedPass) { throw 'Established non-loopback socket passed' }
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $estSock @(1)).isolatedPass) { throw 'Established non-loopback socket passed' }
         $twSock = @([pscustomobject]@{ pid = 1; remoteAddress = '104.26.1.57'; localAddress = '192.168.1.10'; state = 'TimeWait' })
-        if ((Test-TvIsolationVerdict 'A' (& $mkSnap 'Block' 'Block' 'Block') $twSock @(1)).isolatedPass) { throw 'TimeWait non-loopback socket passed' }
+        if ((Test-TvIsolationVerdict 'A' (& $mkRules $true $remoteOk3) @($java, $node) $twSock @(1)).isolatedPass) { throw 'TimeWait non-loopback socket passed' }
         $preBoundTextSt = Get-PreSelfTestText
         if ($preBoundTextSt.IndexOf("-in @('Listen', 'Bound')", [System.StringComparison]::Ordinal) -lt 0) { throw 'Bound exclusion not wired in participant sockets' }
         if ($preBoundTextSt.IndexOf('Get-TvParticipantSockets @($nodePid))) { [void]$participantSockets.Add($ps)', [System.StringComparison]::Ordinal) -ge 0) { throw 'post-exit Node socket sweep still wired' }
@@ -5889,7 +5807,7 @@ function Invoke-SelfTest {
         $allFwRowsSt = @([pscustomobject]@{ DisplayName = 'FuguTvVerifyB234B-1-java' }, [pscustomobject]@{ DisplayName = 'OtherRule' }, [pscustomobject]@{ DisplayName = 'FuguTvVerifyB234B-1-node' })
         if (@(ConvertTo-TvFwPrefixRules $allFwRowsSt 'FuguTvVerifyB234B-1-').Count -ne 2) { throw 'local FW prefix filter wrong' }
         if (@(ConvertTo-TvFwPrefixRules @() 'FuguTvVerifyB234B-1-').Count -ne 0) { throw 'zero-rule enumeration must filter to @() (legitimate zero)' }
-        'all detail failures rejected; snapshot canonicalize/restore-plan verified; FW zero-vs-exception classification verified'
+        'all detail failures rejected; FW zero-vs-exception classification verified'
     }
     Step 'budget: R11 table arithmetic (2285s real / 2390s deadline / 40min cap)' {
         $errs = @(Test-TvBudgetTable)
@@ -6696,27 +6614,27 @@ function Invoke-SelfTest {
         if ($preAclText.IndexOf('t1-acl-assessment.json', [System.StringComparison]::Ordinal) -lt 0) { throw 'T1 ACL evidence file not wired' }
         "pure decisions ok; real TEMP owner=$($assessReal.owner) otherWrite=false currentWrite=true rules=$(@($assessReal.rules).Count)"
     }
-    Step 'FW per-launch order: capture->set Block->readback->verdict->receiptB->restore (source segments)' {
+    Step 'FW per-launch order: apply->verify->receiptB judgment->remove->re-enumerate (source segments)' {
         $preFwOrder = Get-PreSelfTestText
-        $applyDefIdx = $preFwOrder.IndexOf('function Invoke-TvFwApplyDefaultBlock', [System.StringComparison]::Ordinal)
-        $captureIdx = $preFwOrder.IndexOf('Get-TvDefaultOutboundSnapshot', $applyDefIdx, [System.StringComparison]::Ordinal)
-        $setBlockIdx = $preFwOrder.IndexOf("Set-TvDefaultOutboundProfileValue `$applyName 'Block'", $applyDefIdx, [System.StringComparison]::Ordinal)
-        $verifyInApplyIdx = $preFwOrder.IndexOf('New-TvAllBlockOutboundSnapshot', $applyDefIdx, [System.StringComparison]::Ordinal)
-        if ($applyDefIdx -lt 0 -or $captureIdx -lt 0 -or $setBlockIdx -lt 0 -or $verifyInApplyIdx -lt 0 -or -not ($captureIdx -lt $setBlockIdx -and $setBlockIdx -lt $verifyInApplyIdx)) { throw 'apply segment order wrong (capture must precede set-Block, which must precede readback verify)' }
+        $applyDefIdx = $preFwOrder.IndexOf('function Invoke-TvFwApplyLaunch', [System.StringComparison]::Ordinal)
+        $addRuleIdx = $preFwOrder.IndexOf('Add-TvFirewallBlockReal $ruleName', $applyDefIdx, [System.StringComparison]::Ordinal)
+        $verifyInApplyIdx = $preFwOrder.IndexOf('Test-TvIsolationVerdict', $applyDefIdx, [System.StringComparison]::Ordinal)
+        if ($applyDefIdx -lt 0 -or $addRuleIdx -lt 0 -or $verifyInApplyIdx -lt 0 -or -not ($addRuleIdx -lt $verifyInApplyIdx)) { throw 'apply segment order wrong (add-rule must precede in-apply verify)' }
         $launchDefIdx = $preFwOrder.IndexOf('function Invoke-TvLaunch', [System.StringComparison]::Ordinal)
         $verdictIdxFw = $preFwOrder.IndexOf('$verdict = Test-TvIsolationVerdict $RunCtx.isolationMode', $launchDefIdx, [System.StringComparison]::Ordinal)
         $receiptObjIdxFw = $preFwOrder.IndexOf('$receiptB = [pscustomobject]', $launchDefIdx, [System.StringComparison]::Ordinal)
-        $removeIdxFw = $preFwOrder.IndexOf('Invoke-TvFwRestoreLaunch $fwOrigThisLaunch $RunCtx.fwPrefix', $launchDefIdx, [System.StringComparison]::Ordinal)
+        $removeIdxFw = $preFwOrder.IndexOf('Invoke-TvFwRemoveLaunch $RunCtx.fwPrefix $fwNamesThisLaunch', $launchDefIdx, [System.StringComparison]::Ordinal)
         $receiptWriteIdxFw = $preFwOrder.IndexOf('Write-TvJsonAtomic $receiptBPath $receiptB', $launchDefIdx, [System.StringComparison]::Ordinal)
         if ($verdictIdxFw -lt 0 -or $receiptObjIdxFw -lt 0 -or $removeIdxFw -lt 0 -or $receiptWriteIdxFw -lt 0) { throw 'launch FW order markers missing' }
-        if (-not ($verdictIdxFw -lt $receiptObjIdxFw -and $receiptObjIdxFw -lt $removeIdxFw -and $removeIdxFw -lt $receiptWriteIdxFw)) { throw 'launch order must be verdict->receiptB object->restore->receiptB write' }
+        if (-not ($verdictIdxFw -lt $receiptObjIdxFw -and $receiptObjIdxFw -lt $removeIdxFw -and $removeIdxFw -lt $receiptWriteIdxFw)) { throw 'launch order must be verdict->receiptB object->remove->receiptB write' }
         $runAllIdxFw = $preFwOrder.IndexOf('function Invoke-TvRunAll', [System.StringComparison]::Ordinal)
-        $applyCallIdxFw = $preFwOrder.IndexOf('Invoke-TvFwApplyDefaultBlock', $runAllIdxFw, [System.StringComparison]::Ordinal)
+        $applyCallIdxFw = $preFwOrder.IndexOf('Invoke-TvFwApplyLaunch $fwPrefix $expectedFwPrograms', $runAllIdxFw, [System.StringComparison]::Ordinal)
         $launchCallIdxFw = $preFwOrder.IndexOf('$launchResult = Invoke-TvLaunch $def $runCtx $preHook $duringHook', $runAllIdxFw, [System.StringComparison]::Ordinal)
-        $removeCallIdxFw = $preFwOrder.IndexOf('Invoke-TvFwRestoreLaunch $fwOrigPost $fwPrefix', $runAllIdxFw, [System.StringComparison]::Ordinal)
-        if ($applyCallIdxFw -lt 0 -or $launchCallIdxFw -lt 0 -or $removeCallIdxFw -lt 0) { throw 'RunAll FW order markers missing' }
-        if (-not ($applyCallIdxFw -lt $launchCallIdxFw -and $launchCallIdxFw -lt $removeCallIdxFw)) { throw 'RunAll order must be apply->launch->post-restore' }
-        'capture->setBlock->readback->verdict->receiptB->restore verified across segments'
+        $removeCallIdxFw = $preFwOrder.IndexOf('Invoke-TvFwRemoveLaunch $fwPrefix $remainingFwNames', $runAllIdxFw, [System.StringComparison]::Ordinal)
+        $reenumIdxFw = $preFwOrder.IndexOf('Get-TvFirewallRulesForPrefix $fwPrefix', $removeCallIdxFw, [System.StringComparison]::Ordinal)
+        if ($applyCallIdxFw -lt 0 -or $launchCallIdxFw -lt 0 -or $removeCallIdxFw -lt 0 -or $reenumIdxFw -lt 0) { throw 'RunAll FW order markers missing' }
+        if (-not ($applyCallIdxFw -lt $launchCallIdxFw -and $launchCallIdxFw -lt $removeCallIdxFw -and $removeCallIdxFw -lt $reenumIdxFw)) { throw 'RunAll order must be apply->launch->post-remove->re-enumerate' }
+        'apply->verify->receiptB->remove->re-enumerate verified across segments'
     }
     Step 'launch budget: post-finally recheck + RunAll withinBudget gate (source)' {
         $preBudgetSrc = Get-PreSelfTestText
@@ -6760,21 +6678,16 @@ function Invoke-SelfTest {
         $fwRecDir = Join-Path $root 'fwrec-evidence'
         [void](New-Item -ItemType Directory -Path $fwRecDir -Force)
         $entriesFwRec = @([pscustomobject]@{ relativePath = 'a.txt'; originallyAbsent = $true; sha256 = $null; backupRelativePath = $null })
-        $fwOrigRec = [ordered]@{ Domain = 'Allow'; Private = 'NotConfigured'; Public = 'Block' }
-        $pathFwA = Write-TvPreRunOriginalsManifest $fwRecDir 'verify-run1-main' $entriesFwRec 0 'temporaryAppliedPerLaunch' -1 $fwOrigRec $null
+        $pathFwA = Write-TvPreRunOriginalsManifest $fwRecDir 'verify-run1-main' $entriesFwRec 0 'temporaryAppliedPerLaunch' -1
         $objFwA = Read-TvJsonFile $pathFwA
         if ([int]$objFwA.firewallRuleCountBeforeLaunch -ne 0 -or [string]$objFwA.firewallApplicationState -cne 'temporaryAppliedPerLaunch' -or [int]$objFwA.firewallRuleCountAfterRemoval -ne -1) { throw 'mode-A pre-run FW before/state fields wrong' }
-        if (-not (Test-TvOutboundSnapshotEqual (Get-TvProp $objFwA 'firewallDefaultOutboundOriginal') $fwOrigRec)) { throw 'mode-A pre-run FW original snapshot not persisted' }
-        if ($null -ne (Get-TvProp $objFwA 'firewallDefaultOutboundRestored')) { throw 'mode-A pre-run FW restored snapshot must start null' }
-        $null = Write-TvPreRunOriginalsManifest $fwRecDir 'verify-run1-main' $entriesFwRec 0 'temporaryAppliedPerLaunch' 0 $fwOrigRec $fwOrigRec
+        $null = Write-TvPreRunOriginalsManifest $fwRecDir 'verify-run1-main' $entriesFwRec 0 'temporaryAppliedPerLaunch' 0
         $objFwA2 = Read-TvJsonFile $pathFwA
         if ([int]$objFwA2.firewallRuleCountBeforeLaunch -ne 0 -or [int]$objFwA2.firewallRuleCountAfterRemoval -ne 0) { throw 'mode-A refreshed pre-run FW before/after fields wrong' }
-        if (-not (Test-TvOutboundSnapshotEqual (Get-TvProp $objFwA2 'firewallDefaultOutboundRestored') $fwOrigRec)) { throw 'mode-A refreshed pre-run FW restored snapshot not persisted' }
         $pathFwB = Write-TvPreRunOriginalsManifest $fwRecDir 'general-off' $entriesFwRec 0 'notApplied' 0
         $objFwB = Read-TvJsonFile $pathFwB
         if ([string]$objFwB.firewallApplicationState -cne 'notApplied' -or [int]$objFwB.firewallRuleCountBeforeLaunch -ne 0 -or [int]$objFwB.firewallRuleCountAfterRemoval -ne 0) { throw 'mode-B pre-run FW fields must show notApplied with measured 0/0' }
-        if ($null -ne (Get-TvProp $objFwB 'firewallDefaultOutboundOriginal') -or $null -ne (Get-TvProp $objFwB 'firewallDefaultOutboundRestored')) { throw 'mode-B pre-run FW snapshots must be null' }
-        'same FW field names in originals manifest and receiptB incl. outbound snapshots; mode B = notApplied'
+        'same FW field names in originals manifest and receiptB; mode B = notApplied'
     }
     Step 'footprint attribution: self-tree Paper/Listen FAILs detected; external churn recorded only (synthetic table)' {
         $mkProcSt = { param([int]$PidV, [int]$PpidV, [string]$NameV, [string]$CmdV) return ([pscustomobject][ordered]@{ pid = $PidV; parentPid = $PpidV; name = $NameV; commandLine = $CmdV }) }
