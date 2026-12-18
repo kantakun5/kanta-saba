@@ -1,6 +1,18 @@
 # Build a player-facing one-click client zip:
 #   distribution/client-installer/out/FuguClientInstaller.zip
 # Also writes packwiz pins, .mrpack, and copies the zip to the patchnotes site downloads/.
+#
+# B-221c isolation (-OutputBaseDir <dir>): every output of this script and its
+# child processes is written under <dir> only (payload/, out/, packwiz/,
+# site-preview/, generated installer-manifest.json/version.json/releases.json/
+# pins.json, gradle home and build root when building). The repository trees
+# distribution/{client-installer,packwiz,patchnotes-site,resourcepack} are
+# only read (templates + baseline pins/version/releases/manifest/latest and,
+# with -SkipDownload, the payload baseline). site-preview/client/latest.json
+# and site-preview/downloads/* are always generated in isolated mode,
+# regardless of -SkipSiteCopy. Same-version regeneration (-NoBump or an
+# already existing -InstallerVersion) is refused before packaging with
+# VERSION_ARTIFACT_MISMATCH / BASELINE_MANIFEST_MISSING (no bypass switch).
 [CmdletBinding()]
 param(
   [switch]$SkipBuild,
@@ -8,22 +20,99 @@ param(
   [switch]$SkipSiteCopy,
   [switch]$NoBump,
   [string]$InstallerVersion = "",
-  [string]$Notes = ""
+  [string]$Notes = "",
+  [string]$OutputBaseDir = "",
+  [string]$PinsPath = ""
 )
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "fugu-env.ps1")
 $Root = Get-FuguRepoRoot $PSScriptRoot
 $InstallerDir = Join-Path $Root "distribution\client-installer"
-$Payload = Join-Path $InstallerDir "payload"
-$PinsPath = Join-Path $InstallerDir "pins.json"
-$OutDir = Join-Path $InstallerDir "out"
+$Isolated = (-not [string]::IsNullOrWhiteSpace($OutputBaseDir))
+$IsoRoot = $null
+if ([string]::IsNullOrWhiteSpace($PinsPath)) {
+  $EffectivePinsPath = Join-Path $InstallerDir "pins.json"
+} else {
+  $EffectivePinsPath = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PinsPath.Trim()))
+}
+if ($Isolated) {
+  $IsoRoot = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputBaseDir.Trim()))
+  if ($IsoRoot.Length -gt 3) { $IsoRoot = $IsoRoot.TrimEnd('\', '/') }
+  # Refuse any overlap with the published/artifact trees in BOTH directions:
+  # the isolation root must be disjoint from every tree it protects. An
+  # ancestor of a tree (e.g. <repo>\distribution) is refused just like a
+  # descendant. Paths are compared lexically AND by real path (existing
+  # ancestor resolved through Resolve-FuguRealPath, so junctions count).
+  $resolveIsoReal = {
+    param([string]$PathText)
+    $full = [System.IO.Path]::GetFullPath($PathText)
+    $suffix = New-Object System.Collections.Generic.List[string]
+    $cur = $full
+    while (-not (Test-Path -LiteralPath $cur)) {
+      $leaf = Split-Path -Leaf $cur
+      $parent = Split-Path -Parent $cur
+      if ([string]::IsNullOrEmpty($parent) -or $parent -eq $cur) { break }
+      if (-not [string]::IsNullOrEmpty($leaf)) { [void]$suffix.Add($leaf) }
+      $cur = $parent
+    }
+    $realBase = $cur
+    if (Get-Command Resolve-FuguRealPath -ErrorAction SilentlyContinue) {
+      try { $realBase = Resolve-FuguRealPath $cur } catch { $realBase = $cur }
+    }
+    $res = $realBase
+    for ($i = $suffix.Count - 1; $i -ge 0; $i--) { $res = Join-Path $res $suffix[$i] }
+    return ([System.IO.Path]::GetFullPath($res)).Replace('\', '/').TrimEnd('/').ToLowerInvariant()
+  }
+  $isoNorm = $IsoRoot.Replace('\', '/').TrimEnd('/').ToLowerInvariant()
+  $isoReal = & $resolveIsoReal $IsoRoot
+  foreach ($treeName in @("client-installer", "packwiz", "patchnotes-site", "resourcepack")) {
+    $treeLex = ([System.IO.Path]::GetFullPath((Join-Path $Root ("distribution\" + $treeName)))).Replace('\', '/').TrimEnd('/').ToLowerInvariant()
+    $treeReal = & $resolveIsoReal (Join-Path $Root ("distribution\" + $treeName))
+    $overlap = ($isoNorm -eq $treeLex) -or $isoNorm.StartsWith($treeLex + "/") -or $treeLex.StartsWith($isoNorm + "/") -or
+      ($isoReal -eq $treeReal) -or $isoReal.StartsWith($treeReal + "/") -or $treeReal.StartsWith($isoReal + "/")
+    if ($overlap) {
+      throw "REFUSAL: -OutputBaseDir overlaps repository tree distribution/$treeName (ancestor/descendant/equal refused, real-path checked): $IsoRoot"
+    }
+  }
+  $Payload = Join-Path $IsoRoot "payload"
+  $OutDir = Join-Path $IsoRoot "out"
+  $PackwizRoot = Join-Path $IsoRoot "packwiz"
+  $SitePreviewRoot = Join-Path $IsoRoot "site-preview"
+  $GeneratedManifestPath = Join-Path $IsoRoot "installer-manifest.json"
+  $GeneratedVersionPath = Join-Path $IsoRoot "version.json"
+  $GeneratedReleasesPath = Join-Path $IsoRoot "releases.json"
+  $GeneratedPinsPath = Join-Path $IsoRoot "pins.json"
+} else {
+  $Payload = Join-Path $InstallerDir "payload"
+  $OutDir = Join-Path $InstallerDir "out"
+  $PackwizRoot = Join-Path $Root "distribution\packwiz"
+  $SitePreviewRoot = $null
+  $GeneratedManifestPath = Join-Path $InstallerDir "installer-manifest.json"
+  $GeneratedVersionPath = Join-Path $InstallerDir "version.json"
+  $GeneratedReleasesPath = Join-Path $InstallerDir "releases.json"
+  $GeneratedPinsPath = $EffectivePinsPath
+}
 $StageDir = Join-Path $OutDir "FuguClientInstaller"
+
+# Isolation always (with or without -SkipBuild): TEMP/TMP, the Gradle user
+# home and the build root all live under the isolation root. With -SkipBuild
+# the companion jar snapshot must therefore be pre-placed under
+# <IsoRoot>/build-root/fugu-companion-fabric/libs/ by the caller.
+if ($Isolated) {
+  $env:TEMP = Join-Path $IsoRoot "tmp"
+  $env:TMP = Join-Path $IsoRoot "tmp"
+  $env:GRADLE_USER_HOME = Join-Path $IsoRoot "gradle-home"
+  $env:FUGU_BUILD_ROOT = Join-Path $IsoRoot "build-root"
+  New-Item -ItemType Directory -Force -Path $env:TEMP, $env:GRADLE_USER_HOME, $env:FUGU_BUILD_ROOT | Out-Null
+}
 
 $JavaHome = Get-FuguJavaHome $Root
 $env:JAVA_HOME = $JavaHome
 $env:PATH = "$JavaHome\bin;$env:PATH"
-$env:GRADLE_USER_HOME = Get-FuguGradleUserHome
+if (-not $Isolated) {
+  $env:GRADLE_USER_HOME = Get-FuguGradleUserHome
+}
 $BuildRoot = Get-FuguBuildRoot $Root
 
 function Get-Sha256([string]$Path) {
@@ -96,6 +185,107 @@ function ConvertTo-JsonArray($items) {
   return (($arr | ConvertTo-Json -Depth 6) + "`n")
 }
 
+function Get-ZipEntrySha256([string]$ZipPath, [string]$EntryName) {
+  Add-Type -AssemblyName System.IO.Compression
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+  try {
+    $entry = $zip.GetEntry($EntryName)
+    if ($null -eq $entry) { throw "ZIP entry not found: $EntryName in $ZipPath" }
+    $stream = $entry.Open()
+    try {
+      $sha = [System.Security.Cryptography.SHA256]::Create()
+      try { $hashBytes = $sha.ComputeHash($stream) } finally { $sha.Dispose() }
+    } finally { $stream.Dispose() }
+  } finally { $zip.Dispose() }
+  return ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
+}
+
+function Assert-ZipEntrySha256([string]$ZipPath, [string]$EntryName, [string]$ExpectedSha) {
+  $got = Get-ZipEntrySha256 $ZipPath $EntryName
+  if ($got -ne $ExpectedSha.ToLowerInvariant()) {
+    throw "ZIP entry SHA-256 mismatch: $EntryName in $ZipPath`n  got      $got`n  expected $($ExpectedSha.ToLowerInvariant())"
+  }
+}
+
+function Remove-UnreferencedModJars([string]$ModsDir, [string[]]$AllowedFileNames) {
+  # B-221c: sweep every *.jar not referenced by pins.json from a mods dir.
+  if (-not (Test-Path -LiteralPath $ModsDir -PathType Container)) { return }
+  $allowed = @{}
+  foreach ($n in $AllowedFileNames) { if (-not [string]::IsNullOrWhiteSpace($n)) { $allowed[$n.ToLowerInvariant()] = $true } }
+  foreach ($jar in @(Get-ChildItem -LiteralPath $ModsDir -File -Filter "*.jar" -ErrorAction Stop)) {
+    if (-not $allowed.ContainsKey($jar.Name.ToLowerInvariant())) {
+      Write-Host "Removing unreferenced jar (not in pins.json): $($jar.FullName)"
+      Remove-Item -LiteralPath $jar.FullName -Force
+    }
+  }
+}
+
+function Read-JsonIfExists([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  return (Read-Utf8Json $Path)
+}
+
+function Assert-NotSameVersionForeign {
+  param(
+    [Parameter(Mandatory = $true)][string]$ReleaseVer,
+    [Parameter(Mandatory = $true)][string]$CandidateCompanionSha256,
+    [Parameter(Mandatory = $true)]$PinsObj,
+    [Parameter(Mandatory = $true)][string]$CurrentVer,
+    [bool]$HasBaselineVersion,
+    [bool]$IsNoBump,
+    [Parameter(Mandatory = $true)][string]$BaselineManifestPath,
+    [Parameter(Mandatory = $true)][string]$BaselineReleasesPath,
+    [Parameter(Mandatory = $true)][string]$BaselineLatestPath
+  )
+  # B-221c three-file same-version table (no bypass switch exists):
+  #  - installer-manifest.json: same installerVersion requires exact
+  #    companion.filename / companion.sha256 / fabricApi.sha256 match.
+  #  - published latest.json: same installerVersion requires companionFilename match.
+  #  - releases.json: an existing entry without a same-version baseline
+  #    manifest is BASELINE_MANIFEST_MISSING.
+  # -NoBump or an explicit existing -InstallerVersion is refused before
+  # packaging even when the deterministic fields match.
+  $releasesEntries = @()
+  $releasesRead = Read-JsonIfExists $BaselineReleasesPath
+  if ($null -ne $releasesRead) { $releasesEntries = @($releasesRead) }
+  $inReleases = $false
+  foreach ($entry in $releasesEntries) {
+    if ($entry -and [string]$entry.installerVersion -eq $ReleaseVer) { $inReleases = $true }
+  }
+  $explicitExisting = (-not [string]::IsNullOrWhiteSpace($InstallerVersion)) -and (($InstallerVersion -eq $CurrentVer) -or $inReleases)
+  $sameAsCurrent = $HasBaselineVersion -and ($ReleaseVer -eq $CurrentVer)
+  # Entry conditions also include a same-version baseline manifest or
+  # published latest.json, even when version.json/releases.json say a
+  # different version (inconsistent baselines must not slip through).
+  $baselineManifest = Read-JsonIfExists $BaselineManifestPath
+  $baselineLatest = Read-JsonIfExists $BaselineLatestPath
+  $manifestSameVersion = ($null -ne $baselineManifest -and [string]$baselineManifest.installerVersion -eq $ReleaseVer)
+  $latestSameVersion = ($null -ne $baselineLatest -and [string]$baselineLatest.installerVersion -eq $ReleaseVer)
+  if (-not ($IsNoBump -or $explicitExisting -or $sameAsCurrent -or $inReleases -or $manifestSameVersion -or $latestSameVersion)) { return }
+
+  if ($inReleases) {
+    if ($null -eq $baselineManifest -or [string]$baselineManifest.installerVersion -ne $ReleaseVer) {
+      throw "BASELINE_MANIFEST_MISSING: releases.json already contains installerVersion $ReleaseVer but no same-version baseline installer-manifest.json exists"
+    }
+  }
+  if ($null -ne $baselineManifest -and [string]$baselineManifest.installerVersion -eq $ReleaseVer) {
+    $mismatches = @()
+    if ([string]$baselineManifest.companion.filename -ne [string]$PinsObj.companion.filename) { $mismatches += "companion.filename" }
+    if ([string]$baselineManifest.companion.sha256 -ne $CandidateCompanionSha256.ToLowerInvariant()) { $mismatches += "companion.sha256" }
+    if ([string]$baselineManifest.fabricApi.sha256 -ne [string]$PinsObj.fabricApi.sha256) { $mismatches += "fabricApi.sha256" }
+    if ($mismatches.Count -gt 0) {
+      throw "VERSION_ARTIFACT_MISMATCH: baseline installer-manifest.json v$ReleaseVer differs in $($mismatches -join ', ') (same-version foreign artifact refused)"
+    }
+  }
+  if ($null -ne $baselineLatest -and [string]$baselineLatest.installerVersion -eq $ReleaseVer) {
+    if ([string]$baselineLatest.companionFilename -ne [string]$PinsObj.companion.filename) {
+      throw "VERSION_ARTIFACT_MISMATCH: published latest.json v$ReleaseVer companionFilename differs from pins.json companion.filename (same-version foreign artifact refused)"
+    }
+  }
+  throw "VERSION_ARTIFACT_MISMATCH: same-version regeneration refused for v$ReleaseVer (-NoBump / existing -InstallerVersion); specify a new -InstallerVersion"
+}
+
 function Bump-PatchVersion([string]$raw) {
   $core = "$raw"
   if ($core.Contains("-")) { $core = $core.Split("-")[0] }
@@ -107,13 +297,17 @@ function Bump-PatchVersion([string]$raw) {
   return ($parts[0] + "." + $parts[1] + "." + $parts[2])
 }
 
-if (-not (Test-Path -LiteralPath $PinsPath)) { throw "Missing $PinsPath" }
-$Pins = Read-Utf8Json $PinsPath
+if (-not (Test-Path -LiteralPath $EffectivePinsPath)) { throw "Missing $EffectivePinsPath" }
+$Pins = Read-Utf8Json $EffectivePinsPath
 
 $VersionPath = Join-Path $InstallerDir "version.json"
+$BaselineManifestPath = Join-Path $InstallerDir "installer-manifest.json"
+$BaselineReleasesPath = Join-Path $InstallerDir "releases.json"
+$BaselineLatestPath = Join-Path $Root "distribution\patchnotes-site\client\latest.json"
 $channelUrl = "https://www.knt5.com/client/latest.json"
 $pageUrl = "https://www.knt5.com/fugu#install"
 $currentVer = "1.0.0"
+$hasBaselineVersion = (Test-Path -LiteralPath $VersionPath)
 if (Test-Path -LiteralPath $VersionPath) {
   $verFile = Read-Utf8Json $VersionPath
   if ($verFile.installerVersion) { $currentVer = [string]$verFile.installerVersion }
@@ -133,12 +327,39 @@ if (-not $Notes) { $Notes = "client v$releaseVer" }
 Write-Host "Installer version: v$releaseVer"
 
 New-Item -ItemType Directory -Force -Path $Payload, (Join-Path $Payload "mods"), (Join-Path $Payload "resourcepacks"), $OutDir | Out-Null
+if ($Isolated) {
+  New-Item -ItemType Directory -Force -Path (Join-Path $PackwizRoot "mods"), (Join-Path $SitePreviewRoot "client"), (Join-Path $SitePreviewRoot "downloads") | Out-Null
+  Write-Host "ISOLATED OutputBaseDir=$IsoRoot TEMP=$env:TEMP GRADLE_USER_HOME=$env:GRADLE_USER_HOME FUGU_BUILD_ROOT=$env:FUGU_BUILD_ROOT (repository trees are read-only)"
+}
 
 if (-not $SkipDownload) {
   Save-Url $Pins.fabricApi.url (Join-Path $Payload ("mods\" + $Pins.fabricApi.filename)) $Pins.fabricApi.sha256
   Save-Url $Pins.fabricInstaller.jarUrl (Join-Path $Payload "fabric-installer.jar") $Pins.fabricInstaller.jarSha256
   Save-Url $Pins.fabricInstaller.exeUrl (Join-Path $Payload "fabric-installer.exe") $Pins.fabricInstaller.exeSha256
+} elseif ($Isolated) {
+  # B-221c read-only baseline: copy the repository payload files into the
+  # isolation root after pins.json SHA-256 verification. Missing mandatory
+  # files or any hash mismatch fail closed; the repository is never written.
+  $repoPayload = Join-Path $InstallerDir "payload"
+  $baselineJar = Join-Path $repoPayload "fabric-installer.jar"
+  if (-not (Test-Path -LiteralPath $baselineJar -PathType Leaf)) { throw "BASELINE_PAYLOAD_MISSING: $baselineJar (required with -OutputBaseDir -SkipDownload)" }
+  Assert-Sha256 $baselineJar ([string]$Pins.fabricInstaller.jarSha256)
+  Copy-Item -LiteralPath $baselineJar -Destination (Join-Path $Payload "fabric-installer.jar") -Force
+  $baselineExe = Join-Path $repoPayload "fabric-installer.exe"
+  if (Test-Path -LiteralPath $baselineExe -PathType Leaf) {
+    Assert-Sha256 $baselineExe ([string]$Pins.fabricInstaller.exeSha256)
+    Copy-Item -LiteralPath $baselineExe -Destination (Join-Path $Payload "fabric-installer.exe") -Force
+  }
+  $baselineApi = Join-Path $repoPayload ("mods\" + [string]$Pins.fabricApi.filename)
+  if (-not (Test-Path -LiteralPath $baselineApi -PathType Leaf)) { throw "BASELINE_PAYLOAD_MISSING: $baselineApi (required with -OutputBaseDir -SkipDownload)" }
+  Assert-Sha256 $baselineApi ([string]$Pins.fabricApi.sha256)
+  Copy-Item -LiteralPath $baselineApi -Destination (Join-Path $Payload ("mods\" + [string]$Pins.fabricApi.filename)) -Force
+  Write-Host "Baseline payload copied read-only from $repoPayload (SHA-256 verified against pins.json)"
 }
+
+# B-221c: sweep pins-unreferenced jars from both mods dirs before any copy.
+Remove-UnreferencedModJars (Join-Path $Payload "mods") @([string]$Pins.fabricApi.filename, [string]$Pins.companion.filename)
+Remove-UnreferencedModJars (Join-Path $PackwizRoot "mods") @([string]$Pins.fabricApi.filename, [string]$Pins.companion.filename)
 
 if (-not $SkipBuild) {
   $gradleRoot = $Root
@@ -151,13 +372,17 @@ if (-not $SkipBuild) {
   Write-Host "Building :fugu-companion-fabric:jar ..."
   Push-Location $gradleRoot
   try {
-    & .\gradlew.bat :fugu-companion-fabric:jar --no-daemon
+    $gradleArgs = @(":fugu-companion-fabric:jar", "--no-daemon")
+    if ($Isolated) {
+      # Keep the project cache inside the isolation root too; the repository
+      # .gradle directory must not be updated by an isolated build.
+      $gradleArgs += @("--project-cache-dir", (Join-Path $IsoRoot "gradle-project-cache"))
+    }
+    & .\gradlew.bat @gradleArgs
     if ($LASTEXITCODE -ne 0) { throw "gradle :fugu-companion-fabric:jar failed" }
   } finally { Pop-Location }
-
-  Write-Host "Building gacha resource pack..."
-  & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "build-gacha-resourcepack.ps1")
-  if ($LASTEXITCODE -ne 0) { throw "build-gacha-resourcepack.ps1 failed" }
+  # B-221c: the legacy server-side pack build call is abolished here
+  # (the static pack ships server-side via stage; the player zip never had it).
 }
 
 $compSrc = Get-ChildItem (Join-Path $BuildRoot "fugu-companion-fabric\libs\FuguCompanion-*.jar") -ErrorAction SilentlyContinue |
@@ -166,16 +391,24 @@ $compSrc = Get-ChildItem (Join-Path $BuildRoot "fugu-companion-fabric\libs\FuguC
   Select-Object -First 1
 if (-not $compSrc) { throw "FuguCompanion jar not found. Run without -SkipBuild." }
 
+# B-221c: refuse same-version foreign artifacts before any packaging write.
+# The candidate companion SHA comes from the read-only build snapshot jar.
+$candidateCompanionSha = Get-Sha256 $compSrc.FullName
+Assert-NotSameVersionForeign -ReleaseVer $releaseVer -CandidateCompanionSha256 $candidateCompanionSha -PinsObj $Pins -CurrentVer $currentVer -HasBaselineVersion $hasBaselineVersion -IsNoBump ([bool]$NoBump) -BaselineManifestPath $BaselineManifestPath -BaselineReleasesPath $BaselineReleasesPath -BaselineLatestPath $BaselineLatestPath
+
 $compDest = Join-Path $Payload ("mods\" + $Pins.companion.filename)
 Copy-Item -LiteralPath $compSrc.FullName -Destination $compDest -Force
 $compSha = Get-Sha256 $compDest
 $compSha1 = Get-Sha1 $compDest
 $compSize = Get-FileSize $compDest
+if ($compSha -ne $candidateCompanionSha) { throw "Companion copy SHA-256 mismatch: $compDest" }
 Write-Host "Companion $($Pins.companion.filename) sha256=$compSha"
 
-# Gacha resource pack is server-hosted; keep it out of the player zip (Discord size).
+# Server-hosted packs stay out of the player zip (Discord size).
 
 $apiPath = Join-Path $Payload ("mods\" + $Pins.fabricApi.filename)
+if (-not (Test-Path -LiteralPath $apiPath -PathType Leaf)) { throw "fabricApi payload missing: $apiPath" }
+Assert-Sha256 $apiPath ([string]$Pins.fabricApi.sha256)
 $apiSha1 = Get-Sha1 $apiPath
 $apiSize = Get-FileSize $apiPath
 
@@ -206,11 +439,11 @@ $manifest = [ordered]@{
   builtAt           = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
 $manifestJson = ($manifest | ConvertTo-Json -Depth 8)
-$manifestOut = Join-Path $InstallerDir "installer-manifest.json"
+$manifestOut = $GeneratedManifestPath
 Write-Utf8NoBom $manifestOut $manifestJson
 
 # packwiz (client dependency source of truth)
-$packwiz = Join-Path $Root "distribution\packwiz"
+$packwiz = $PackwizRoot
 $packwizMods = Join-Path $packwiz "mods"
 New-Item -ItemType Directory -Force -Path $packwizMods | Out-Null
 Copy-Item -LiteralPath $compDest -Destination (Join-Path $packwizMods $Pins.companion.filename) -Force
@@ -274,6 +507,19 @@ fabric = "$($Pins.fabricLoader)"
 "@
 Write-Utf8NoBom (Join-Path $packwiz "pack.toml") ($packToml.Trim() + "`n")
 
+# Type-wise hash verification: reread the generated packwiz files and compare
+# every pinned hash against the verified payload artifacts.
+$compTomlText = [System.IO.File]::ReadAllText((Join-Path $packwizMods "fugu-companion.pw.toml"), [System.Text.UTF8Encoding]::new($false))
+if ($compTomlText -notmatch ('hash\s*=\s*"' + [regex]::Escape($compSha) + '"')) { throw "packwiz fugu-companion.pw.toml hash mismatch (expected companion $compSha)" }
+$apiTomlText = [System.IO.File]::ReadAllText((Join-Path $packwizMods "fabric-api.pw.toml"), [System.Text.UTF8Encoding]::new($false))
+if ($apiTomlText -notmatch ('hash\s*=\s*"' + [regex]::Escape(([string]$Pins.fabricApi.sha256).ToLowerInvariant()) + '"')) { throw "packwiz fabric-api.pw.toml hash mismatch (expected pins fabricApi sha256)" }
+$indexTomlText = [System.IO.File]::ReadAllText((Join-Path $packwiz "index.toml"), [System.Text.UTF8Encoding]::new($false))
+if ($indexTomlText -notmatch ('hash\s*=\s*"' + [regex]::Escape($apiTomlHash) + '"')) { throw "packwiz index.toml missing fabric-api.pw.toml hash $apiTomlHash" }
+if ($indexTomlText -notmatch ('hash\s*=\s*"' + [regex]::Escape($compTomlHash) + '"')) { throw "packwiz index.toml missing fugu-companion.pw.toml hash $compTomlHash" }
+$packTomlText = [System.IO.File]::ReadAllText((Join-Path $packwiz "pack.toml"), [System.Text.UTF8Encoding]::new($false))
+if ($packTomlText -notmatch ('hash\s*=\s*"' + [regex]::Escape($indexHash) + '"')) { throw "packwiz pack.toml index hash mismatch (expected $indexHash)" }
+Assert-Sha256 (Join-Path $packwizMods ([string]$Pins.companion.filename)) $compSha
+
 # .mrpack for Prism / Modrinth App
 $mrStage = Join-Path $OutDir "mrpack-stage"
 if (Test-Path $mrStage) { Remove-Item $mrStage -Recurse -Force }
@@ -303,6 +549,9 @@ Write-Utf8NoBom (Join-Path $mrStage "modrinth.index.json") ($mrIndex | ConvertTo
 $mrpack = Join-Path $OutDir ("Fugu-" + $Pins.packVersion + ".mrpack")
 Write-ZipDir $mrStage $mrpack
 Write-Host "Wrote $mrpack"
+# Type-wise verification: the companion jar inside the .mrpack must be the
+# exact verified build snapshot bytes.
+Assert-ZipEntrySha256 $mrpack ("overrides/mods/" + [string]$Pins.companion.filename) $compSha
 
 # Player zip
 $verOut = [ordered]@{
@@ -311,7 +560,13 @@ $verOut = [ordered]@{
   pageUrl          = $pageUrl
   updatedAt        = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
 }
-Write-Utf8NoBom $VersionPath (($verOut | ConvertTo-Json -Depth 4) + "`n")
+Write-Utf8NoBom $GeneratedVersionPath (($verOut | ConvertTo-Json -Depth 4) + "`n")
+
+if ($Isolated) {
+  # The effective pins.json bundled into the zip is the isolated generated
+  # copy, never the repository file copied at packaging time.
+  Copy-Item -LiteralPath $EffectivePinsPath -Destination $GeneratedPinsPath -Force
+}
 
 if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
@@ -320,9 +575,6 @@ $copyRoot = @(
   "Clean-Mods.bat",
   "Install-FuguClient.ps1",
   "messages.ja.json",
-  "pins.json",
-  "installer-manifest.json",
-  "version.json",
   "LICENSES.txt",
   "README.txt",
   "README-ja.txt"
@@ -331,6 +583,10 @@ foreach ($name in $copyRoot) {
   $src = Join-Path $InstallerDir $name
   if (Test-Path -LiteralPath $src) { Copy-Item $src (Join-Path $StageDir $name) -Force }
 }
+# Generated documents always come from their generated locations.
+Copy-Item -LiteralPath $GeneratedPinsPath -Destination (Join-Path $StageDir "pins.json") -Force
+Copy-Item -LiteralPath $GeneratedManifestPath -Destination (Join-Path $StageDir "installer-manifest.json") -Force
+Copy-Item -LiteralPath $GeneratedVersionPath -Destination (Join-Path $StageDir "version.json") -Force
 $payloadStage = Join-Path $StageDir "payload"
 New-Item -ItemType Directory -Force -Path (Join-Path $payloadStage "mods") | Out-Null
 Copy-Item (Join-Path $Payload "fabric-installer.jar") (Join-Path $payloadStage "fabric-installer.jar") -Force
@@ -347,11 +603,21 @@ Copy-Item $zip $zipLatest -Force
 $zipSha = Get-Sha256 $zip
 $zipSize = Get-FileSize $zip
 Write-Host "Wrote $zip  sha256=$zipSha"
+# Type-wise verification of the final player zip before any release document
+# generation: bundled jars and generated documents must match the verified
+# payload hashes and the release version.
+Assert-ZipEntrySha256 $zip ("payload/mods/" + [string]$Pins.companion.filename) $compSha
+Assert-ZipEntrySha256 $zip ("payload/mods/" + [string]$Pins.fabricApi.filename) ([string]$Pins.fabricApi.sha256)
+$zipManifest = Read-Utf8Json (Join-Path $StageDir "installer-manifest.json")
+if ([string]$zipManifest.installerVersion -ne $releaseVer) { throw "installer-manifest.json installerVersion mismatch (expected $releaseVer)" }
+if ([string]$zipManifest.companion.sha256 -ne $compSha) { throw "installer-manifest.json companion.sha256 mismatch (expected $compSha)" }
+if ([string]$zipManifest.fabricApi.sha256 -ne [string]$Pins.fabricApi.sha256) { throw "installer-manifest.json fabricApi.sha256 mismatch (expected pins sha256)" }
+$zipVersion = Read-Utf8Json (Join-Path $StageDir "version.json")
+if ([string]$zipVersion.installerVersion -ne $releaseVer) { throw "version.json installerVersion mismatch (expected $releaseVer)" }
 
-$releasesPath = Join-Path $InstallerDir "releases.json"
 $history = @()
-if (Test-Path -LiteralPath $releasesPath) {
-  $history = @((Read-Utf8Json $releasesPath))
+if (Test-Path -LiteralPath $BaselineReleasesPath) {
+  $history = @((Read-Utf8Json $BaselineReleasesPath))
 }
 $entry = [pscustomobject]@{
   installerVersion = $releaseVer
@@ -362,7 +628,7 @@ $entry = [pscustomobject]@{
   sizeBytes        = $zipSize
 }
 $history = @($entry) + @($history | Where-Object { $_.installerVersion -ne $releaseVer })
-Write-Utf8NoBom $releasesPath (ConvertTo-JsonArray $history)
+Write-Utf8NoBom $GeneratedReleasesPath (ConvertTo-JsonArray $history)
 
 $latestDoc = [ordered]@{
   schemaVersion     = 1
@@ -380,7 +646,20 @@ $latestDoc = [ordered]@{
   history           = @($history | Select-Object -First 12)
 }
 
-if (-not $SkipSiteCopy) {
+if ($Isolated) {
+  # Always generate the isolated site preview, regardless of -SkipSiteCopy;
+  # the repository patchnotes-site tree is never written in isolated mode.
+  $dlDir = Join-Path $SitePreviewRoot "downloads"
+  $clientDir = Join-Path $SitePreviewRoot "client"
+  New-Item -ItemType Directory -Force -Path $dlDir, $clientDir | Out-Null
+  Copy-Item $zip (Join-Path $dlDir $zipName) -Force
+  Copy-Item $zip (Join-Path $dlDir "FuguClientInstaller.zip") -Force
+  if (Test-Path -LiteralPath $mrpack) {
+    Copy-Item $mrpack (Join-Path $dlDir (Split-Path $mrpack -Leaf)) -Force
+  }
+  Write-Utf8NoBom (Join-Path $clientDir "latest.json") (ConvertTo-JsonDocument $latestDoc)
+  Write-Host "Isolated site preview generated under $SitePreviewRoot (repository patchnotes-site untouched)"
+} elseif (-not $SkipSiteCopy) {
   $dlDir = Join-Path $Root "distribution\patchnotes-site\downloads"
   $clientDir = Join-Path $Root "distribution\patchnotes-site\client"
   New-Item -ItemType Directory -Force -Path $dlDir, $clientDir | Out-Null
@@ -392,4 +671,21 @@ if (-not $SkipSiteCopy) {
   Write-Utf8NoBom (Join-Path $clientDir "latest.json") (ConvertTo-JsonDocument $latestDoc)
   Write-Host "Published v$releaseVer to patchnotes-site (knt5.com/fugu#install)"
 }
+
+# Final cross-check: generated release documents must describe the exact
+# final zip (version, SHA-256, size). In isolated mode the preview documents
+# are the evidence; the repository documents are never used for acceptance.
+$finalLatestPath = if ($Isolated) { Join-Path $SitePreviewRoot "client\latest.json" } elseif (-not $SkipSiteCopy) { Join-Path $Root "distribution\patchnotes-site\client\latest.json" } else { $null }
+if ($finalLatestPath) {
+  $finalLatest = Read-Utf8Json $finalLatestPath
+  if ([string]$finalLatest.installerVersion -ne $releaseVer) { throw "latest.json installerVersion mismatch (expected $releaseVer): $finalLatestPath" }
+  if ([string]$finalLatest.sha256 -ne $zipSha) { throw "latest.json sha256 mismatch (expected $zipSha): $finalLatestPath" }
+  if ([int64]$finalLatest.sizeBytes -ne $zipSize) { throw "latest.json sizeBytes mismatch (expected $zipSize): $finalLatestPath" }
+  if ([string]$finalLatest.companionFilename -ne [string]$Pins.companion.filename) { throw "latest.json companionFilename mismatch: $finalLatestPath" }
+}
+$finalReleases = @((Read-Utf8Json $GeneratedReleasesPath))
+$finalEntry = @($finalReleases | Where-Object { [string]$_.installerVersion -eq $releaseVer }) | Select-Object -First 1
+if ($null -eq $finalEntry) { throw "releases.json missing entry v${releaseVer}: $GeneratedReleasesPath" }
+if ([string]$finalEntry.sha256 -ne $zipSha) { throw "releases.json sha256 mismatch (expected $zipSha): $GeneratedReleasesPath" }
+if ([int64]$finalEntry.sizeBytes -ne $zipSize) { throw "releases.json sizeBytes mismatch (expected $zipSize): $GeneratedReleasesPath" }
 Write-Host "Players: https://www.knt5.com/fugu#install"
