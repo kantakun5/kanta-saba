@@ -1,0 +1,164 @@
+{
+  "scenario": "b245b-life-slice3",
+  "startedAt": "2026-12-18T19:13:39.308Z",
+  "finishedAt": "2026-12-18T19:16:40.806Z",
+  "durationMs": 181498,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. プラグイン有効・ボット参加・fixture=false・life.db・Wave 2 Slice 3 起動ログ",
+      "pass": true,
+      "durationMs": 5769,
+      "detail": "plugins ok (FuguFishing=true), joined fugubot1/fugubot2, fixture=false, Slice 3 startup log, life.db tables+jobs=7, arena at 50000,151,50000"
+    },
+    {
+      "name": "2a. 農林料理師 作物収穫 (farm_crop_harvest 7C/10XP・RUNEなし)",
+      "pass": true,
+      "durationMs": 2873,
+      "detail": "crop harvest via bot.dig: parent=fugu_life:ha op=harvest_crop:cb6b4337-d129-3943-88eb-75710f561fa2:92a50adf-6e60-4c9d-9e22-18949fd0d9e3 job=1 action=farm_crop_harvest count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:3 CONFIRMED gross=700 net=700 treasury=0, jobXp=10 (+10) runeReserved=0 questBaseline=none (QUEST_PROGRESS claim not required)"
+    },
+    {
+      "name": "2b. 農林料理師 原木伐採 (farm_log_break 7C/10XP・RUNEなし)",
+      "pass": true,
+      "durationMs": 5718,
+      "detail": "log break via bot.dig: parent=fugu_life:ha op=harvest_log:cb6b4337-d129-3943-88eb-75710f561fa2:8ac2b649-d426-4734-832c-cc125a7bd2ed job=1 action=farm_log_break count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:4 CONFIRMED gross=700 net=700 treasury=0, jobXp=20 (+10) runeReserved=0 questBaseline=none (QUEST_PROGRESS claim not required)"
+    },
+    {
+      "name": "2c. 農林料理師 竹伐採 (farm_bamboo_break 1C/2XP・RUNE枝 reserved=0)",
+      "pass": true,
+      "durationMs": 3860,
+      "detail": "bamboo break via bot.dig: parent=fugu_life:ha op=harvest_bamboo:cb6b4337-d129-3943-88eb-75710f561fa2:466b9691-50cf-4941-be5c-e51723f69161 job=1 action=farm_bamboo_break count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:5 CONFIRMED gross=100 net=100 treasury=0, jobXp=22 (+2) runeReserved=0 questBaseline=none (QUEST_PROGRESS claim not required)"
+    },
+    {
+      "name": "2d. 農林料理師 畜産 (farm_livestock 搾乳必須・毛刈り/繁殖は可能時)",
+      "pass": true,
+      "durationMs": 62332,
+      "detail": "milk via bucket+activateEntity: parent=fugu_life:li op=livestock:cb6b4337-d129-3943-88eb-75710f561fa2:13a5475c-b0fd-4f94-8d83-4ec0ef84301c job=1 action=farm_livestock count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:6 CONFIRMED gross=1000 net=1000 treasury=0, jobXp=37 (+15) runeReserved=4 questBaseline=none (QUEST_PROGRESS claim not required); shear verified (life_pay:2026-12-19:cb6b4337-d129-3943-88eb"
+    },
+    {
+      "name": "3. 漁師 バニラ釣果 (fish_vanilla_catch 12C/18XP・RUNEなし)",
+      "pass": true,
+      "durationMs": 21180,
+      "detail": "vanilla catch via real casts (cast=1, bite=y-drop, caughtItem=cod): parent=fugu_life:fi op=fish:cb6b4337-d129-3943-88eb-75710f561fa2:21df7018-5479-4a80-9651-02e918d64783 job=2 action=fish_vanilla_catch count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:9 CONFIRMED gross=1200 net=1200 treasury=0, jobXp=18 (+18) runeReserved=0 questBaseline=none (QUEST_PROGRESS claim not required)"
+    },
+    {
+      "name": "4. 鍛冶職人 装備クラフト (craft_equipment_basic 15C/20XP・count=1)",
+      "pass": true,
+      "durationMs": 18166,
+      "detail": "wooden_pickaxe crafted via manual window clicks (pickaxe 0->1): parent=fugu_life:cr op=craft:cb6b4337-d129-3943-88eb-75710f561fa2:3322e425-b652-4323-9830-49b0207d0c8c job=3 action=craft_equipment_basic count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:10 CONFIRMED gross=1500 net=1500 treasury=0, jobXp=20 (+20) runeReserved=6 questBaseline=none (QUEST_PROGRESS claim not required)"
+    },
+    {
+      "name": "5a. 建築士 建材設置 (arch_modern_place 3C/5XP・RUNEなし)",
+      "pass": true,
+      "durationMs": 3314,
+      "detail": "stone_bricks player-placed via placeBlock: parent=fugu_life:ar op=arch_place:cb6b4337-d129-3943-88eb-75710f561fa2:d70c6de7-e850-4e96-9342-f4c0e6d10ae8 job=5 action=arch_modern_place count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP,QUEST_PROGRESS, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:12 CONFIRMED gross=300 net=300 treasury=0, jobXp=5 (+5) runeReserved=0 quest day=2026-12-19 slot=0 progress=1/10 status=0"
+    },
+    {
+      "name": "5b. 建築士 反ファーム (自己破壊同素材60秒再設置は無報酬)",
+      "pass": true,
+      "durationMs": 7788,
+      "detail": "placed block at 50002,151,49998 dug, same material re-placed at 50003,151,49998 within 60s: parents 1->1, LIFE_PAY 11->11, job5Xp 5->5 (60s self-break offset ok)"
+    },
+    {
+      "name": "6a. 探検家 初踏破 (explore_chunk 15C/20XP・同チャンク再訪なし)",
+      "pass": true,
+      "durationMs": 16725,
+      "detail": "first chunk via tp into chunk 3126,3125: parent=explorer:chu op=explore_chunk:cb6b4337-d129-3943-88eb-75710f561fa2:0b245b00-0000-4000-8000-000000000003:3126_3125 job=6 action=explore_chunk count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:13 CONFIRMED gross=1500 net=1500 treasury=0, jobXp=60 (+20) runeReserved=6 questBaseline=none (QUEST_PROGRESS claim not required); discoveryRow world=0b245b00-0000-400"
+    },
+    {
+      "name": "6b. 探検家 ルートチェスト (explore_loot_chest 70C/90XP)",
+      "pass": true,
+      "durationMs": 12052,
+      "detail": "loot chest opened via activateBlock (simple_dungeon): parent=fugu_life:lo op=explore_chest:cb6b4337-d129-3943-88eb-75710f561fa2:0b245b00-0000-4000-8000-000000000003:50018_151_50000 job=6 action=explore_loot_chest count=1 main_bps=10000 lv=1 canonical=true claims=COIN_PAYOUT,JOB_XP,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:14 CONFIRMED gross=7000 net=7000 treasury=0, jobXp=150 (+90) runeReserved=27 questBaseline=none (QUEST_PROGRESS claim not required)"
+    },
+    {
+      "name": "6c. 探検家 ブラシ (explore_brush 30C/40XP)",
+      "pass": true,
+      "durationMs": 20403,
+      "detail": "suspicious_sand brushed to sand after 1 sends (activate=1 raw=0) attempts=1 waitedMs=5082: parent=fugu_life:br op=explore_brush:cb6b4337-d129-3943-88eb-75710f561fa2:0b245b00-0000-4000-8000-000000000003:50020_151_50002 job=6 action=explore_brush count=1 main_bps=10000 lv=2 canonical=false claims=COIN_PAYOUT,JOB_XP,RUNE_XP, LIFE_PAY life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:15 CONFIRMED gross=3036 net=3036 treasury=0, jobXp=190 (+40) runeReserved=12 questBaseline=none (QUEST_PROGRES"
+    },
+    {
+      "name": "7. 総括 (全 outbox CONFIRMED・treasury_minor=0・致命的ログエラーなし)",
+      "pass": true,
+      "durationMs": 214,
+      "detail": "outbox rows=14 byKind={\"LIFE_PAY\":14} all CONFIRMED, treasury_minor=0 on every row (net leg only; fugu_life_tax_treasury non-call covered by unit tests), no FuguLife/FuguCombat log errors"
+    }
+  ],
+  "notes": [
+    "FuguFishing enabled=true (required coexistence baseline confirmed via plugins list)",
+    "explorer-allowed-worlds line: explorer-allowed-worlds: [\"0b245b00-0000-4000-8000-000000000003\"]",
+    "bot1 pos={\"x\":50000.5,\"y\":151,\"z\":50000.5} mode=survival held=diamond_pickaxe explorerWorlds=explorer-allowed-worlds: [\"0b245b00-0000-4000-8000-000000000003\"]",
+    "dig mature wheat attempt 1: serverAir=true held=diamond_pickaxe",
+    "crop harvest: players.yml life-xp max per-entry delta=+0 after=[0,2641226,822,9,0] (LifeRuneListener separate grant for this action; Life RUNE_XP branch absence is verified in life.db)",
+    "dig oak log attempt 1: serverAir=true held=diamond_pickaxe",
+    "log break: players.yml life-xp max per-entry delta=+0 after=[0,2641226,822,9,0] (LifeRuneListener separate grant for this action; Life RUNE_XP branch absence is verified in life.db)",
+    "dig bamboo segment attempt 1: serverAir=true held=diamond_pickaxe",
+    "bamboo break (reserved_rune_xp=0, no LifeRuneListener cover): life-xp stable read unchanged=true before=[0,2641226,822,9,0] after=[0,2641226,822,9,0] (note only: async LifeRuneListener / previous-step delayed grants may land here; DB RUNE_XP reservation checks remain strict and are enforced in verifyActionReward)",
+    "summon milk cow: Summoned new Cow",
+    "milk attempt 1: milk_bucket=1 bucket=0 held=milk_bucket cowPos=(50005.5, 151, 50002.5)",
+    "kill @e[tag=b245bs3cow]: Killed Cow",
+    "summon shear sheep: Summoned new Sheep",
+    "shear attempt 1: parentObserved=true held=shears sheepPos=(50007.5, 151, 50002.5)",
+    "shear verified (life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:7 gross=1000 CONFIRMED)",
+    "kill @e[tag=b245bs3sheep]: Killed Sheep",
+    "summon breed cow at 50005,50004.5: Summoned new Cow",
+    "summon breed cow at 50005.8,50004.5: Summoned new Cow",
+    "breed round 1: parentObserved=true wheat=3 held=wheat",
+    "breed verified (life_pay:2026-12-19:cb6b4337-d129-3943-88eb-75710f561fa2:8 gross=1000 CONFIRMED)",
+    "kill @e[tag=b245bs3breed]: Killed 2 entities",
+    "fish cast=1 bobber=912 pos=50008.8,154.6,50007.5 aim=50009.5,153,50007.5",
+    "fish cast=1 settledY=152.904 settledPos=50011.421,152.904,50007.500",
+    "fish cast=1 bite-trigger=y-drop dy=-0.303",
+    "fish cast=1 bite=y-drop settledY=152.904 reeled=true caught=cod inv=[white_woolx1,muttonx2,diamond_pickaxex1,codx1,fishing_rodx1,wheatx3,wheat_seedsx3,oak_logx1,bamboox2,milk_bucketx1,beefx5,leatherx2,shearsx1]",
+    "fishing real catch path completed: cast=1 bite=y-drop caught=cod inv=[white_woolx1,muttonx2,diamond_pickaxex1,codx1,fishing_rodx1,wheatx3,wheat_seedsx3,oak_logx1,bamboox2,milk_bucketx1,beefx5,leatherx2,shearsx1]",
+    "vanilla fishing: players.yml life-xp max per-entry delta=+25 after=[0,2641285,828,9,0] (LifeRuneListener separate grant for this action; Life RUNE_XP branch absence is verified in life.db)",
+    "crafting table window open type=minecraft:crafting slots=46 topSize=10",
+    "craft window=minecraft:crafting slots=46 player=[10:white_woolx1,11:muttonx2,12:diamond_pickaxex1,13:codx1,14:oak_planksx8,15:stickx4,16:tropical_fishx1,37:fishing_rodx1,38:wheatx3,39:wheat_seedsx3,40:oak_logx1,41:bamboox2,42:milk_bucketx1,43:beefx5,44:leatherx2,45:shearsx1]",
+    "craft result slot0=wooden_pickaxe|1|[] window=[0:wooden_pickaxex1,1:oak_planksx1,2:oak_planksx1,3:oak_planksx1,5:stickx1,8:stickx1,10:white_woolx1,11:muttonx2,12:diamond_pickaxex1,13:codx1,14:oak_planksx5,15:stickx2,16:tropical_fishx1,37:fishing_rodx1,38:wheatx3,39:wheat_seedsx3,40:oak_logx1,41:bamboox2,42:milk_bucketx1,43:beefx5,44:leatherx2,45:shearsx1]",
+    "arch place 1 attempt 1: serverPlaced=true at 50002,151,49998",
+    "architect placement: players.yml life-xp max per-entry delta=+0 after=[0,2641291,828,9,0] (LifeRuneListener separate grant for this action; Life RUNE_XP branch absence is verified in life.db)",
+    "arch anti-farm baseline parents=1 LIFE_PAY=11 job5Xp=5",
+    "dig self-broken stone_bricks attempt 1: serverAir=true held=diamond_pickaxe",
+    "arch replace (offset target) attempt 1: serverPlaced=true at 50003,151,49998",
+    "discovery row world=0b245b00-0000-4000-8000-000000000003 chunk=3126,3125 matches server explorer-allowed-worlds=[0b245b00-0000-4000-8000-000000000003]",
+    "loot chest setup: setblock=Changed the block at 50018, 151, 50000 | data merge=Modified block data of 50018, 151, 50000",
+    "loot chest confirmed: 50018, 151, 50000 has the following block data: {LootTable: \"minecraft:chests/simple_dungeon\", z: 50000, id: \"minecraft:chest\", y: 151...",
+    "loot chest window open type=minecraft:generic_9x3 slots=63 topSize=27",
+    "brush waiting attempt=1 sends=1 activateSends=1 rawSends=0 lastRawSeq=null waitedMs=2406 attemptWaitedMs=2155 block=suspicious_sand held=brush window=none pos=50020,151,50002 botPos=(50019.5, 151, 50002.5)",
+    "brush waiting attempt=1 sends=1 activateSends=1 rawSends=0 lastRawSeq=null waitedMs=4555 attemptWaitedMs=4304 block=suspicious_sand held=brush window=none pos=50020,151,50002 botPos=(50019.5, 151, 50002.5)",
+    "brush block transformed after 1 sends (activate=1 raw=0) attempts=1 waitedMs=5082; waiting for explore_brush DB reward",
+    "kill @e[tag=b245bs3cow]: No entity was found",
+    "kill @e[tag=b245bs3sheep]: No entity was found",
+    "kill @e[tag=b245bs3breed]: No entity was found"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[04:13:38] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b245b-life-slice3",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324"
+  }
+}
