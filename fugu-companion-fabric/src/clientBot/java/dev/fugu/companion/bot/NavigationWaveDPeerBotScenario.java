@@ -77,6 +77,7 @@ public final class NavigationWaveDPeerBotScenario {
     private boolean readyFlagWritten;
     private boolean peerScreenCloseRecorded;
     private int joinScreenOpenTicks;
+    private int readyStableTicks;
     private boolean hostStopSeen;
     private boolean finished;
     private boolean reportWritten;
@@ -162,17 +163,20 @@ public final class NavigationWaveDPeerBotScenario {
         if (client.level == null || player == null || client.getConnection() == null) {
             return;
         }
-        if (client.gui.screen() != null) {
-            // Welcome guide (fresh peer data) can arrive late, after an earlier screen was
-            // already closed. Keep closing it every tick and reset subTicks so a late
-            // re-open never accumulates toward failure; only a screen that stays open
-            // continuously for >600 ticks (30s) is a hard failure.
-            closeBlockingScreenIfOpen(client, now, "WAIT_JOIN");
-            subTicks = 0;
-            joinScreenOpenTicks++;
-            if (joinScreenOpenTicks > 600) {
-                throw new IllegalStateException(
-                        "Screen stayed open >600 ticks on peer join: " + screenName(client));
+        Screen activeScreen = client.gui.screen();
+        if (activeScreen != null) {
+            // Only WelcomeGuideScreen is auto-closed (it can arrive late and re-open).
+            // LevelLoadingScreen and every other loading/config screen are waited out
+            // untouched — closing them broke world-load/teleport sync. The 600-tick
+            // timeout counts only continuous WelcomeGuideScreen-open ticks.
+            if ("WelcomeGuideScreen".equals(activeScreen.getClass().getSimpleName())) {
+                closeBlockingScreenIfOpen(client, now, "WAIT_JOIN");
+                subTicks = 0;
+                joinScreenOpenTicks++;
+                if (joinScreenOpenTicks > 600) {
+                    throw new IllegalStateException(
+                            "WelcomeGuideScreen stayed open >600 ticks on peer join: " + screenName(client));
+                }
             }
             return;
         }
@@ -201,13 +205,20 @@ public final class NavigationWaveDPeerBotScenario {
         phase = Phase.WRITE_READY_AND_SHOT;
     }
 
-    /** Closes a blocking screen (welcome guide etc.) if one is open; records only the first close. */
+    /**
+     * Closes ONLY WelcomeGuideScreen. LevelLoadingScreen and any other loading/config
+     * screen must never be closed (doing so broke world-load/teleport sync: peer ended
+     * up 84m from the host). Records only the first close.
+     */
     private boolean closeBlockingScreenIfOpen(Minecraft client, long now, String where) {
         Screen active = client.gui == null ? null : client.gui.screen();
         if (active == null) {
             return false;
         }
         String name = active.getClass().getSimpleName();
+        if (!"WelcomeGuideScreen".equals(name)) {
+            return false;
+        }
         closeCurrentScreen(client);
         if (!peerScreenCloseRecorded) {
             peerScreenCloseRecorded = true;
@@ -226,6 +237,21 @@ public final class NavigationWaveDPeerBotScenario {
         // A late welcome screen must not block the ready flag / arena shot.
         if (closeBlockingScreenIfOpen(client, now, "WRITE_READY_AND_SHOT")) {
             return;
+        }
+        // Stability gate before writing the ready flag: no screen open (loading screens
+        // are waited out, never closed), level/connection present, and a few stable
+        // ticks (onGround preferred; 40 ticks fallback). Prevents signalling ready
+        // mid-teleport/load like the run2 desync.
+        if (client.gui.screen() != null || client.level == null || client.getConnection() == null) {
+            readyStableTicks = 0;
+            return;
+        }
+        readyStableTicks++;
+        if (!readyFlagWritten) {
+            boolean settled = player.onGround() ? readyStableTicks >= 5 : readyStableTicks >= 40;
+            if (!settled) {
+                return;
+            }
         }
         Path dir = resolveOutDir(client);
         if (!readyFlagWritten) {
