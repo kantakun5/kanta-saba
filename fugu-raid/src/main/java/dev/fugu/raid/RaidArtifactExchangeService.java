@@ -249,23 +249,28 @@ public final class RaidArtifactExchangeService {
             runOnMainSafe(onComplete);
             return;
         }
-        // B-230 patrol P2: a removal-unconfirmed journal entry for this player may still have its
-        // items in the inventory. Starting a new exchange could consume and pay for them again,
-        // and a later confirmed-removal resolution would pay a second time — block new exchanges
-        // until that entry is authoritatively resolved (resolveUnknownRemoval / login reconcile).
-        // Settlement-unknown entries with confirmed removal do not block: their items are already
-        // out of the inventory, so a new exchange cannot re-consume them.
+        // B-230 patrol P2+R3: block new exchanges while this player has any unresolved entry
+        // whose items may re-enter the inventory or be re-consumed: removal-unconfirmed
+        // (INTENT / OUTCOME_UNKNOWN without confirmed removal) and return-unresolved
+        // (RETURN_PENDING / RETURN_HELD — includes ATTEMPTED / PLACED / PARTIAL held items,
+        // whose marked stacks must first be resolved exactly once at login). Starting a new
+        // exchange meanwhile could re-consume a returned/held item and pay twice. Settlement-
+        // unknown entries with confirmed removal (OUTCOME_UNKNOWN) and in-flight REMOVED entries
+        // do not block: their items are already out of the inventory (inFlight/replay covers
+        // REMOVED), so a new exchange cannot re-consume them.
         Optional<RaidExchangeJournal.Entry> blockingEntry =
                 journal.listForPlayer(uuid).stream()
                         .filter(
                                 e ->
                                         e.phase() == RaidExchangeJournal.Phase.INTENT
+                                                || e.phase() == RaidExchangeJournal.Phase.RETURN_PENDING
+                                                || e.phase() == RaidExchangeJournal.Phase.RETURN_HELD
                                                 || (e.phase() == RaidExchangeJournal.Phase.OUTCOME_UNKNOWN
                                                         && !e.removalConfirmed()))
                         .findFirst();
         if (blockingEntry.isPresent()) {
             player.sendMessage(
-                    "§c以前の換金で結果不明の取引があるため、新規換金を停止しています。取引ID: §f"
+                    "§c以前の換金で未解決の取引があるため、新規換金を停止しています。取引ID: §f"
                             + blockingEntry.get().idem()
                             + " §eを管理者へお伝えください。");
             runOnMainSafe(onComplete);
@@ -596,6 +601,7 @@ public final class RaidArtifactExchangeService {
                         ex);
             }
         }
+        clearStaleReturnMarkers(effective, uuid);
         return processed;
     }
 
@@ -1152,10 +1158,21 @@ public final class RaidArtifactExchangeService {
                                     scanEx);
                             return ReturnResult.HELD;
                         }
+                        if (item.returnMarker().isBlank() && (totals[0] > 0 || totals[1] > 0)) {
+                            // Legacy pre-marker entry: a fingerprint/marker match may be a
+                            // different pre-existing stack, so neither DONE (would lose the
+                            // returned item) nor top-up placement (could duplicate it) is safe.
+                            // Hold fail-closed for manual resolution instead of guessing.
+                            logger.severe(
+                                    "CRITICAL: Legacy exchange return resolution is ambiguous"
+                                            + " (markerless entry with matching stacks present);"
+                                            + " holding without placement idem="
+                                            + idem);
+                            notifyHeldReturn(knownPlayer, idem);
+                            return ReturnResult.HELD;
+                        }
                         int authoritativePlaced =
-                                item.returnMarker().isBlank()
-                                        ? Math.max(totals[0], totals[1])
-                                        : totals[0];
+                                item.returnMarker().isBlank() ? 0 : totals[0];
                         if (authoritativePlaced >= item.count()) {
                             if (!savePlayerData(knownPlayer, idem)) {
                                 return ReturnResult.HELD;
@@ -1177,6 +1194,7 @@ public final class RaidArtifactExchangeService {
                                         + idem);
                                 return ReturnResult.HELD;
                             }
+                            clearReturnMarker(knownPlayer, touchInventory, markerFor(item, idem, i), idem);
                         } else {
                             int missing = item.count() - authoritativePlaced;
                             ItemStack toPlace = resolveLiveItem(item, i, null);
@@ -1233,6 +1251,8 @@ public final class RaidArtifactExchangeService {
                                             + idem);
                             return ReturnResult.HELD;
                         }
+                        clearReturnMarker(
+                                knownPlayer, touchInventory, markerFor(item, idem, i), idem);
                     }
                 }
                 case INVENTORY_PARTIAL -> {
@@ -1546,6 +1566,34 @@ public final class RaidArtifactExchangeService {
         if (offHand != null) {
             stacks.add(offHand);
         }
+        ItemStack[] armor = inventory.getArmorContents();
+        if (armor != null) {
+            for (ItemStack stack : armor) {
+                if (stack != null) {
+                    stacks.add(stack);
+                }
+            }
+        }
+        ItemStack cursor = player.getItemOnCursor();
+        if (cursor != null) {
+            stacks.add(cursor);
+        }
+        var openView = player.getOpenInventory();
+        if (openView != null) {
+            var top = openView.getTopInventory();
+            if (top != null
+                    && (top.getType() == org.bukkit.event.inventory.InventoryType.CRAFTING
+                            || top.getType() == org.bukkit.event.inventory.InventoryType.PLAYER)) {
+                ItemStack[] topContents = top.getContents();
+                if (topContents != null) {
+                    for (ItemStack stack : topContents) {
+                        if (stack != null) {
+                            stacks.add(stack);
+                        }
+                    }
+                }
+            }
+        }
         var enderChest = player.getEnderChest();
         if (enderChest != null) {
             ItemStack[] enderContents = enderChest.getContents();
@@ -1589,8 +1637,9 @@ public final class RaidArtifactExchangeService {
         String idem = entrySnapshot.idem();
         RaidExchangeJournal.Entry entry = currentEntry(idem, entrySnapshot);
         RaidExchangeJournal.StoredItem item = entry.items().get(index);
+        String marker = markerFor(item, idem, index);
         ItemStack stamped = stackToPlace.clone();
-        if (!stampReturnMarker(stamped, markerFor(item, idem, index))) {
+        if (!stampReturnMarker(stamped, marker)) {
             logger.severe(
                     "CRITICAL: Failed stamping exchange return marker; holding item ATTEMPTED idem="
                             + idem);
@@ -1628,6 +1677,7 @@ public final class RaidArtifactExchangeService {
                                 + idem);
                 return ReturnResult.HELD;
             }
+            clearReturnMarker(knownPlayer, touchInventory, marker, idem);
             return ReturnResult.RETURNED;
         }
         ItemStack remainder = combineLeftovers(leftovers);
@@ -1693,6 +1743,202 @@ public final class RaidArtifactExchangeService {
                             == item.artifactValueMinor();
         } catch (Throwable ignored) {
             return false;
+        }
+    }
+
+    private void notifyHeldReturn(Player player, String idem) {
+        if (player == null || !safeIsOnline(player)) {
+            return;
+        }
+        try {
+            player.sendMessage(
+                    "§e[重要] 換金品の返却を保留しました。取引ID: §f"
+                            + idem
+                            + " §eを管理者へお伝えください。");
+        } catch (Throwable ex) {
+            logger.log(Level.FINE, "Failed notifying player of held exchange return", ex);
+        }
+    }
+
+    /**
+     * Removes the return marker from every stack carrying it (called after DONE is persisted, so
+     * the guard listener no longer treats the discharged item as held). Best-effort: failures are
+     * logged and retried by the login sweep in {@link #clearStaleReturnMarkers}.
+     */
+    private void clearReturnMarker(Player player, PlayerInventory inventory, String marker, String idem) {
+        if (player == null || inventory == null || marker == null || marker.isBlank()) {
+            return;
+        }
+        boolean changed = false;
+        boolean failed = false;
+        try {
+            ItemStack[] storage = inventory.getStorageContents();
+            if (storage != null) {
+                for (int slot = 0; slot < storage.length; slot++) {
+                    ItemStack cleaned = unmarkIfMatches(storage[slot], marker);
+                    if (cleaned != null) {
+                        inventory.setItem(slot, cleaned);
+                        changed = true;
+                    }
+                }
+            }
+        } catch (Throwable ex) {
+            failed = true;
+            logger.log(Level.WARNING, "Return marker cleanup failed for storage idem=" + idem, ex);
+        }
+        try {
+            ItemStack cleaned = unmarkIfMatches(inventory.getItemInOffHand(), marker);
+            if (cleaned != null) {
+                inventory.setItemInOffHand(cleaned);
+                changed = true;
+            }
+        } catch (Throwable ex) {
+            failed = true;
+            logger.log(Level.WARNING, "Return marker cleanup failed for offhand idem=" + idem, ex);
+        }
+        try {
+            ItemStack[] armor = inventory.getArmorContents();
+            if (armor != null) {
+                ItemStack[] cleanedArmor = armor.clone();
+                boolean armorChanged = false;
+                for (int slot = 0; slot < armor.length; slot++) {
+                    ItemStack cleaned = unmarkIfMatches(armor[slot], marker);
+                    if (cleaned != null) {
+                        cleanedArmor[slot] = cleaned;
+                        armorChanged = true;
+                    }
+                }
+                if (armorChanged) {
+                    inventory.setArmorContents(cleanedArmor);
+                    changed = true;
+                }
+            }
+        } catch (Throwable ex) {
+            failed = true;
+            logger.log(Level.WARNING, "Return marker cleanup failed for armor idem=" + idem, ex);
+        }
+        try {
+            var enderChest = player.getEnderChest();
+            if (enderChest != null) {
+                ItemStack[] contents = enderChest.getContents();
+                if (contents != null) {
+                    for (int slot = 0; slot < contents.length; slot++) {
+                        ItemStack cleaned = unmarkIfMatches(contents[slot], marker);
+                        if (cleaned != null) {
+                            enderChest.setItem(slot, cleaned);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ex) {
+            failed = true;
+            logger.log(Level.WARNING, "Return marker cleanup failed for ender chest idem=" + idem, ex);
+        }
+        try {
+            var view = player.getOpenInventory();
+            if (view != null) {
+                ItemStack cleaned = unmarkIfMatches(view.getCursor(), marker);
+                if (cleaned != null) {
+                    view.setCursor(cleaned);
+                    changed = true;
+                }
+            }
+        } catch (Throwable ex) {
+            failed = true;
+            logger.log(Level.WARNING, "Return marker cleanup failed for cursor idem=" + idem, ex);
+        }
+        if (changed && !savePlayerData(player, idem)) {
+            failed = true;
+        }
+        if (failed) {
+            logger.severe(
+                    "CRITICAL: Return marker cleanup incomplete for idem="
+                            + idem
+                            + "; login sweep will retry (item stays guarded until then)");
+        }
+    }
+
+    private static ItemStack unmarkIfMatches(ItemStack stack, String marker) {
+        if (stack == null || !marker.equals(readReturnMarker(stack))) {
+            return null;
+        }
+        try {
+            ItemStack cleaned = stack.clone();
+            var meta = cleaned.getItemMeta();
+            if (meta == null) {
+                return null;
+            }
+            meta.getPersistentDataContainer().remove(RETURN_MARKER_KEY);
+            cleaned.setItemMeta(meta);
+            return cleaned;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Login sweep: strips markers whose journal entry is no longer unresolved (e.g. DONE cleanup
+     * failed in a previous session). Markers of still-unresolved entries stay guarded.
+     */
+    private void clearStaleReturnMarkers(Player player, UUID uuid) {
+        if (player == null || uuid == null || !safeIsOnline(player)) {
+            return;
+        }
+        try {
+            PlayerInventory inventory = safeInventory(player);
+            if (inventory == null) {
+                return;
+            }
+            java.util.Set<String> unresolved = new java.util.HashSet<>();
+            for (RaidExchangeJournal.Entry entry : journal.listForPlayer(uuid)) {
+                if (entry.phase() == RaidExchangeJournal.Phase.INTENT
+                        || entry.phase() == RaidExchangeJournal.Phase.REMOVED
+                        || entry.phase() == RaidExchangeJournal.Phase.OUTCOME_UNKNOWN
+                        || entry.phase() == RaidExchangeJournal.Phase.RETURN_PENDING
+                        || entry.phase() == RaidExchangeJournal.Phase.RETURN_HELD) {
+                    for (int idx = 0; idx < entry.items().size(); idx++) {
+                        RaidExchangeJournal.StoredItem item = entry.items().get(idx);
+                        if (!item.returnState().isDischarged()) {
+                            unresolved.add(markerFor(item, entry.idem(), idx));
+                        }
+                    }
+                }
+            }
+            java.util.Set<String> present = new java.util.HashSet<>();
+            List<ItemStack> stacks = new ArrayList<>();
+            ItemStack[] storage = inventory.getStorageContents();
+            if (storage != null) {
+                for (ItemStack stack : storage) {
+                    if (stack != null) {
+                        stacks.add(stack);
+                    }
+                }
+            }
+            if (inventory.getItemInOffHand() != null) {
+                stacks.add(inventory.getItemInOffHand());
+            }
+            ItemStack[] armor = inventory.getArmorContents();
+            if (armor != null) {
+                for (ItemStack stack : armor) {
+                    if (stack != null) {
+                        stacks.add(stack);
+                    }
+                }
+            }
+            for (ItemStack stack : stacks) {
+                String found = readReturnMarker(stack);
+                if (found != null && !found.isBlank()) {
+                    present.add(found);
+                }
+            }
+            for (String marker : present) {
+                if (!unresolved.contains(marker)) {
+                    clearReturnMarker(player, inventory, marker, "marker-sweep");
+                }
+            }
+        } catch (Throwable ex) {
+            logger.log(Level.WARNING, "Stale return marker sweep failed for player=" + uuid, ex);
         }
     }
 

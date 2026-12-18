@@ -1200,4 +1200,143 @@ final class RaidRunServiceL6Test {
             fx.close();
         }
     }
+
+    // ------------------------------------------------------------------ Patrol R3 fixes
+
+    private static void putSessionIntoRetryWindow(TimeoutFixture fx) {
+        assertTrue(fx.session().tryBeginFinishing() != null);
+        assertTrue(fx.session().tryBeginSettlement(fx.p1Id(), fx.runId()));
+        assertTrue(fx.session().tryBeginSettlement(fx.p2Id(), fx.runId()));
+    }
+
+    private static long distinctP1MailKeys(TimeoutFixture fx) {
+        return fx.deliveredMailKeys().stream()
+                .filter(
+                        k ->
+                                k.contains(fx.p1Id().toString())
+                                        && (k.contains("timeout_loot") || k.contains("timeout_tome")))
+                .distinct()
+                .count();
+    }
+
+    @Test
+    void shutdownSynchronouslyRetriesPreExistingFinishingUnsettled(@TempDir Path tempDir)
+            throws Exception {
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "sdretry", false, false, 4, 2, false);
+        try {
+            putSessionIntoRetryWindow(fx);
+            fx.runService().shutdown();
+            assertEquals(RaidRunState.IDLE, fx.session().state(), "sync shutdown retry finalizes");
+            assertEquals(3, countDiamonds(fx.p1()) + distinctP1MailKeys(fx));
+            assertEquals(1, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(1, fx.stats().snapshot(fx.p2Id()).timeouts());
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void shutdownSyncRetryFailureKeepsMapsAndState(@TempDir Path tempDir) throws Exception {
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "sdfail", false, true, 4, 2, true);
+        try {
+            putSessionIntoRetryWindow(fx);
+            fx.runService().shutdown();
+            assertEquals(
+                    RaidRunState.FINISHING, fx.session().state(), "unsettled shutdown stays FINISHING");
+            assertEquals(4, countDiamonds(fx.p1()), "inventory untouched when preservation fails");
+            assertTrue(holdsTomes(fx.runService(), fx.p1Id()), "held tomes not cleared by shutdown");
+            assertTrue(holdsTomes(fx.runService(), fx.p2Id()));
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).timeouts());
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void retryWindowQuitIsCapturedAndDeliveredOnceOnRetry(@TempDir Path tempDir) throws Exception {
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "quitwin", true, false, 4, 2, true);
+        try {
+            invokeEndRunTimeout(fx.runService());
+            assertEquals(RaidRunState.FINISHING, fx.session().state());
+            assertEquals(RaidParticipantState.SETTLING, fx.session().participantState(fx.p1Id()));
+
+            fx.runService().onPlayerQuit(fx.p1().player);
+            assertTrue(holdsQuitCapture(fx.runService(), fx.p1Id()), "quit capture retains the population");
+            assertEquals(0, countDiamonds(fx.p1()), "live inventory stripped after capture");
+            assertEquals(
+                    RaidParticipantState.SETTLING,
+                    fx.session().participantState(fx.p1Id()),
+                    "participant stays SETTLING for the retry");
+            assertEquals(RaidRunState.FINISHING, fx.session().state());
+
+            fx.recoveryOps().failWrite = false;
+            assertTrue(fx.runService().retryUnsettledTimeoutSettlements());
+            assertEquals(RaidRunState.IDLE, fx.session().state());
+            assertEquals(3, distinctP1MailKeys(fx), "captured population drawn exactly once");
+            assertEquals(1, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(1, fx.stats().snapshot(fx.p2Id()).timeouts());
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void retryWindowDeathIsCapturedAndDeliveredOnceOnRetry(@TempDir Path tempDir) throws Exception {
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "deathwin", true, false, 4, 2, true);
+        try {
+            invokeEndRunTimeout(fx.runService());
+            assertEquals(RaidRunState.FINISHING, fx.session().state());
+
+            fx.runService().settleDeath(fx.p1().player);
+            assertTrue(holdsQuitCapture(fx.runService(), fx.p1Id()), "death capture retains the population");
+            assertEquals(0, countDiamonds(fx.p1()));
+            assertEquals(RaidParticipantState.SETTLING, fx.session().participantState(fx.p1Id()));
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).deaths(), "retry-window death records no death stats");
+
+            fx.recoveryOps().failWrite = false;
+            assertTrue(fx.runService().retryUnsettledTimeoutSettlements());
+            assertEquals(RaidRunState.IDLE, fx.session().state());
+            assertEquals(3, distinctP1MailKeys(fx), "captured population drawn exactly once after death");
+            assertEquals(1, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).deaths());
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void billingNullGateFailsClosedOnlyWhenChargingEnabled(@TempDir Path tempDir) throws Exception {
+        // No billing bound + charge enabled (default test config) -> fail-closed.
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "billgate", false, false, 0, 0, false);
+        try {
+            assertFalse(fx.runService().canStartNewRaidCurrencyTransaction());
+        } finally {
+            fx.close();
+        }
+        // No billing bound + charge disabled -> no currency transaction to gate.
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("raid.entry.charge-enabled", false);
+        JavaPlugin plugin =
+                TestPluginSupport.plugin(yaml, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidConfig disabledConfig = new RaidConfig(plugin);
+        RaidWorldService worldService =
+                new RaidWorldService(plugin, disabledConfig, new RaidLiftService("fugu_raid", 1000L));
+        RaidRunService runService =
+                new RaidRunService(
+                        plugin,
+                        disabledConfig,
+                        worldService,
+                        new RaidMailboxFallback(
+                                RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                                (p, k, b, c) -> RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE),
+                        new RaidRecoveryStore(
+                                tempDir.resolve("pending-billgate.yml"),
+                                RaidLootTagVanillaTest.PaperRuntime.silentLogger()));
+        try {
+            assertTrue(runService.canStartNewRaidCurrencyTransaction());
+        } finally {
+            worldService.shutdown();
+        }
+    }
 }

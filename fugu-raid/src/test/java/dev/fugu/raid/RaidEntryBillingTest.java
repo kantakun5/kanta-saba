@@ -1511,6 +1511,60 @@ final class RaidEntryBillingTest {
     }
 
     @Test
+    void refundRunWhileAlreadyDegradedIsSweptOnRecoveryWithoutManualRetry(@TempDir Path tempDir) {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        Path journal = tempDir.resolve("journal.tsv");
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        gateway.balancesMinor.put(P2, 500_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        FailingJournalFileOps ops = new FailingJournalFileOps();
+        RaidEntryBillingService billing = billingWithJournalOps(cfg, stats, gateway, clock, journal, ops);
+
+        assertTrue(billing.preflightAndChargeAsync("run-r3-target", RaidTier.TIER_1, List.of(P1)).join().ok());
+        assertEquals(400_000L, gateway.balancesMinor.get(P1));
+
+        // Latch degraded mode via an unrelated failed charge persist (P2), so the target attempt
+        // is still a plain COMMITTED+cancelRequested=false charge when refundRun is called.
+        ops.failAppend = true;
+        assertFalse(billing.chargeSingleForActiveJoinAsync("run-r3-degrader", RaidTier.TIER_1, P2).join().ok());
+        assertTrue(billing.isJournalDegraded());
+        assertFalse(billing.isCancellationRequested("run-r3-target", P1));
+
+        // Already-degraded refundRun: obligation must be marked (cancel intent retained in memory)
+        // even though the probe persist fails, instead of orphaning the COMMITTED attempt.
+        billing.refundRun("run-r3-target", "test_abort_while_degraded");
+        assertTrue(billing.isCancellationRequested("run-r3-target", P1),
+                "enqueue while degraded must retain the cancel intent for the recovery sweep");
+        assertEquals(0, billing.pendingRefundCount());
+        assertEquals(0, gateway.refundPostCount);
+        assertEquals(400_000L, gateway.balancesMinor.get(P1));
+        assertTrue(billing.isChargedForRun("run-r3-target", P1));
+
+        // Recovery alone (periodic retry hook; no second refundRun) re-drives it exactly once.
+        ops.failAppend = false;
+        billing.retryPendingRefunds();
+        assertFalse(billing.isJournalDegraded());
+        assertEquals(0, billing.pendingRefundCount());
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+        assertEquals(1, gateway.refundKeys.size(), "deferred-while-degraded refund completes exactly once");
+        assertTrue(gateway.refundKeys.get(0).contains("run-r3-target")
+                && gateway.refundKeys.get(0).contains("#a1"));
+        assertFalse(billing.hasUnresolvedAttempt("run-r3-target", P1));
+
+        // Restart must not resurrect the completed refund.
+        billing.shutdown();
+        RaidEntryBillingService restarted = billingWithJournal(cfg, stats, gateway, clock, journal);
+        int refundPosts = gateway.refundPostCount;
+        restarted.retryPendingRefundsNow();
+        assertEquals(refundPosts, gateway.refundPostCount);
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+        restarted.shutdown();
+    }
+
+    @Test
     void journalWriteFailureDoesNotReuseAttemptSequenceAfterRestart(@TempDir Path tempDir) {
         RaidConfig cfg = configWithBilling(true, true);
         RaidStatsStore stats = new RaidStatsStore(

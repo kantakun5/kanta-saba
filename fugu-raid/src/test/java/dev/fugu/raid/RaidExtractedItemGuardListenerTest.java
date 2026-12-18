@@ -1094,6 +1094,114 @@ final class RaidExtractedItemGuardListenerTest {
         assertArtifactPdcPreserved(artifact, spec);
     }
 
+    // ------------------------------------------------------------------ held exchange-return marker
+
+    @Test
+    void heldReturnMarkerCannotLeavePlayerInventoryButUnmarkedArtifactCanBeStored() {
+        RaidExtractedItemGuardListener guard = new RaidExtractedItemGuardListener();
+        World overworld = world("world");
+        PlayerFixture fixture = new PlayerFixture(overworld);
+        RaidArtifactCatalog.ArtifactSpec spec = RaidArtifactCatalog.allSpecs().get(1);
+        ItemStack held = extractedArtifact(spec);
+        var heldMeta = held.getItemMeta();
+        assertNotNull(heldMeta);
+        heldMeta.getPersistentDataContainer()
+                .set(
+                        RaidExtractedItemGuardListener.RETURN_MARKER_KEY,
+                        PersistentDataType.STRING,
+                        "raid:exchange:test-held:0");
+        held.setItemMeta(heldMeta);
+        assertTrue(RaidExtractedItemGuardListener.isHeldReturnMarker(held));
+        ItemStack unmarked = extractedArtifact(spec);
+        assertFalse(RaidExtractedItemGuardListener.isHeldReturnMarker(unmarked));
+
+        // Placing the held cursor stack into a plain chest is denied (unmarked stays allowed).
+        {
+            Inventory top = inventory(InventoryType.CHEST, 27, new Location(overworld, 0, 64, 0), null, null);
+            Inventory bottom = inventory(InventoryType.PLAYER, 36, null, fixture.player, null);
+            InventoryClickEvent heldPlace =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(held), new HashMap<>()),
+                            InventoryType.SlotType.CONTAINER,
+                            0,
+                            ClickType.LEFT,
+                            InventoryAction.PLACE_ALL);
+            guard.onInventoryClick(heldPlace);
+            assertTrue(heldPlace.isCancelled(), "held-marker placement into a chest must be denied");
+
+            InventoryClickEvent plainPlace =
+                    new InventoryClickEvent(
+                            view(
+                                    fixture.player,
+                                    top,
+                                    bottom,
+                                    new AtomicReference<>(unmarked),
+                                    new HashMap<>()),
+                            InventoryType.SlotType.CONTAINER,
+                            0,
+                            ClickType.LEFT,
+                            InventoryAction.PLACE_ALL);
+            guard.onInventoryClick(plainPlace);
+            assertFalse(plainPlace.isCancelled(), "unmarked artifact storage in a chest stays allowed");
+        }
+
+        // Shift-clicking the held stack from the player inventory into a chest is denied.
+        {
+            Inventory top = inventory(InventoryType.CHEST, 27, new Location(overworld, 0, 64, 0), null, null);
+            ItemStack[] bottomContents = new ItemStack[36];
+            bottomContents[0] = held;
+            Inventory bottom = inventory(InventoryType.PLAYER, 36, null, fixture.player, bottomContents);
+            InventoryClickEvent event =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>()),
+                            InventoryType.SlotType.QUICKBAR,
+                            27,
+                            ClickType.SHIFT_LEFT,
+                            InventoryAction.MOVE_TO_OTHER_INVENTORY);
+            guard.onInventoryClick(event);
+            assertTrue(event.isCancelled(), "shift-click of a held-marker stack into a chest must be denied");
+        }
+
+        // Dragging the held cursor stack into a chest top is denied; within the player
+        // inventory (raw slots beyond the top size) stays allowed.
+        {
+            Inventory top = inventory(InventoryType.CHEST, 27, new Location(overworld, 0, 64, 0), null, null);
+            Inventory bottom = inventory(InventoryType.PLAYER, 36, null, fixture.player, null);
+            InventoryDragEvent intoChest =
+                    new InventoryDragEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>()),
+                            held,
+                            held,
+                            false,
+                            Map.of(0, held));
+            guard.onInventoryDrag(intoChest);
+            assertTrue(intoChest.isCancelled(), "dragging a held-marker stack into a chest must be denied");
+
+            InventoryDragEvent withinPlayer =
+                    new InventoryDragEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>()),
+                            held,
+                            held,
+                            false,
+                            Map.of(30, held));
+            guard.onInventoryDrag(withinPlayer);
+            assertFalse(withinPlayer.isCancelled(), "dragging within the player inventory stays allowed");
+        }
+
+        // Automation moving a held-marker stack into plain storage is denied.
+        {
+            Inventory chestSource =
+                    inventory(InventoryType.CHEST, 27, new Location(overworld, 0, 64, 0), null, null);
+            Inventory chestDest =
+                    inventory(InventoryType.CHEST, 27, new Location(overworld, 2, 64, 0), null, null);
+            InventoryMoveItemEvent move = new InventoryMoveItemEvent(chestSource, held, chestDest, true);
+            guard.onInventoryMoveItem(move);
+            assertTrue(move.isCancelled(), "hopper move of a held-marker stack must be denied");
+        }
+
+        assertArtifactPdcPreserved(held, spec);
+    }
+
     // ------------------------------------------------------------------ patrol P2 regressions
 
     @Test

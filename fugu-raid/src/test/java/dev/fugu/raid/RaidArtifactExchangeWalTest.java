@@ -368,9 +368,10 @@ final class RaidArtifactExchangeWalTest {
             assertEquals(
                     expectedMinor, RaidArtifactItems.appraiseExtractedUnitMinor(h.storage[0]));
             assertEquals(
-                    1,
+                    2,
                     h.saveDataCalls.get(),
-                    "playerdata must be flushed after addItem and before DONE is persisted");
+                    "playerdata must be flushed after addItem (before DONE) and again when the"
+                            + " return marker is cleared after DONE");
             assertTrue(h.journal().listEntries().isEmpty());
 
             AtomicReference<Integer> replayCalls = new AtomicReference<>(0);
@@ -945,7 +946,10 @@ final class RaidArtifactExchangeWalTest {
                             .filter(s -> RaidArtifactItems.appraiseExtractedUnitMinor(s) > 0)
                             .count();
             assertEquals(1, artifacts, "login inspection must not add a duplicate copy");
-            assertEquals(2, h.saveDataCalls.get(), "inspection completion flushes before DONE");
+            assertEquals(
+                    3,
+                    h.saveDataCalls.get(),
+                    "PLACED resolution flushes before DONE, then marker clearing flushes again");
             assertTrue(mailKeys.isEmpty(), "ATTEMPTED items must never be mailed by the exchange path");
             var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
             assertTrue(
@@ -999,7 +1003,8 @@ final class RaidArtifactExchangeWalTest {
                     RaidArtifactItems.appraiseExtractedUnitMinor(h.storage[0]),
                     "re-placement must restore the artifact value (fingerprint reconstruction"
                             + " when headless deserializeBytes is unavailable)");
-            assertEquals(1, h.saveDataCalls.get());
+            assertEquals(2, h.saveDataCalls.get(), "placement flush + marker-clear flush");
+            assertEquals(0, markerTotalInStorage(h, idem + "-ret-0"), "marker cleared after DONE");
             assertTrue(freshJournal(journalPath).listEntries().isEmpty());
         }
     }
@@ -1082,8 +1087,11 @@ final class RaidArtifactExchangeWalTest {
                                             RaidArtifactExchangeService.RewardOutcome.OK),
                             freshJournal(journalPath));
             assertEquals(1, restarted.reconcilePendingForPlayer(h.player()));
-            assertEquals(1, markerTotalInStorage(h, marker), "marker inspection must not add a copy");
-            assertEquals(2, h.saveDataCalls.get());
+            assertEquals(
+                    0,
+                    markerTotalInStorage(h, marker),
+                    "marker is cleared after DONE, and inspection must not add a copy");
+            assertEquals(3, h.saveDataCalls.get());
             assertTrue(freshJournal(journalPath).listEntries().isEmpty());
             var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
             assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
@@ -1113,10 +1121,16 @@ final class RaidArtifactExchangeWalTest {
                             freshJournal(journalPath));
             assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
             assertEquals(
-                    3,
+                    0,
                     markerTotalInStorage(h, idem + "-ret-0"),
-                    "only the missing 2 units must be topped up, totalling exactly 3");
-            assertEquals(1, h.saveDataCalls.get());
+                    "marker is cleared after DONE completes the top-up");
+            long artifactUnits =
+                    java.util.Arrays.stream(h.storage)
+                            .filter(s -> RaidArtifactItems.appraiseExtractedUnitMinor(s) > 0)
+                            .mapToInt(ItemStack::getAmount)
+                            .sum();
+            assertEquals(3, artifactUnits, "only the missing 2 units are topped up, totalling exactly 3");
+            assertEquals(2, h.saveDataCalls.get());
             assertTrue(freshJournal(journalPath).listEntries().isEmpty());
             var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
             assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
@@ -1143,8 +1157,12 @@ final class RaidArtifactExchangeWalTest {
                             freshJournal(journalPath));
             assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
             assertTrue(h.storage[0] == otherArt, "the unmarked same-type item must stay untouched");
-            assertEquals(1, markerTotalInStorage(h, idem + "-ret-0"), "only the marked copy is placed");
-            assertEquals(1, h.saveDataCalls.get());
+            assertEquals(
+                    0,
+                    markerTotalInStorage(h, idem + "-ret-0"),
+                    "only the marked copy is placed (marker cleared after DONE)");
+            assertNotNull(h.storage[1]);
+            assertEquals(2, h.saveDataCalls.get());
             assertTrue(freshJournal(journalPath).listEntries().isEmpty());
         }
     }
@@ -1178,7 +1196,8 @@ final class RaidArtifactExchangeWalTest {
 
             h.failStorageScan = false;
             assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
-            assertEquals(1, markerTotalInStorage(h, idem + "-ret-0"));
+            assertEquals(0, markerTotalInStorage(h, idem + "-ret-0"), "marker cleared after DONE");
+            assertNotNull(h.storage[0]);
             assertTrue(freshJournal(journalPath).listEntries().isEmpty());
         }
     }
@@ -1195,7 +1214,7 @@ final class RaidArtifactExchangeWalTest {
             RaidArtifactExchangeService exchange = h.newService((u, c, m, i) -> pending, h.journal());
             exchange.exchangeAllExtracted(h.player());
             pending.complete(RaidArtifactExchangeService.RewardOutcome.EXPLICIT_REJECTED);
-            assertEquals(1, h.saveDataCalls.get());
+            assertEquals(2, h.saveDataCalls.get(), "placement flush + marker-clear flush");
             assertTrue(h.journal().listEntries().isEmpty(), "completed return leaves no journal entry");
 
             // Player moves the returned (marked) stack out of the player inventory (e.g. chest).
@@ -1209,7 +1228,175 @@ final class RaidArtifactExchangeWalTest {
             assertEquals(0, restarted.reconcilePendingForPlayer(h.player()));
             assertEquals(0, restarted.recoverPendingOnEnable());
             assertNull(h.storage[0], "a discharged return must never be re-placed");
-            assertEquals(1, h.saveDataCalls.get(), "no further flush may happen after completion");
+            assertEquals(2, h.saveDataCalls.get(), "no further flush may happen after completion");
+        }
+    }
+
+    @Test
+    void heldPlacedReturnBlocksNewExchangeUntilResolvedAtLogin(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack heldArt = extractedArtifact(2, 47L, "run-wal-held-block");
+            String idem = "raid:exchange:" + P1 + ":held-placed";
+            RaidExchangeJournal.Entry placed =
+                    craftAttemptedEntry(idem, heldArt)
+                            .withItem(
+                                    0,
+                                    craftAttemptedEntry(idem, heldArt)
+                                            .items()
+                                            .get(0)
+                                            .withReturnState(
+                                                    RaidExchangeJournal.ReturnState.INVENTORY_PLACED));
+            assertTrue(h.journal().upsert(placed));
+
+            ItemStack freshArt = extractedArtifact(2, 48L, "run-wal-held-fresh");
+            h.storage[1] = freshArt;
+            AtomicReference<Integer> gatewayCalls = new AtomicReference<>(0);
+            AtomicBoolean callbackInvoked = new AtomicBoolean(false);
+            RaidArtifactExchangeService exchange =
+                    h.newService(
+                            (u, c, m, i) -> {
+                                gatewayCalls.set(gatewayCalls.get() + 1);
+                                return CompletableFuture.completedFuture(
+                                        RaidArtifactExchangeService.RewardOutcome.OK);
+                            },
+                            freshJournal(journalPath));
+            exchange.exchangeAllExtracted(h.player(), () -> callbackInvoked.set(true));
+            assertEquals(0, gatewayCalls.get(), "held PLACED return must block new exchanges");
+            assertTrue(h.storage[1] == freshArt, "blocked exchange must not consume the fresh artifact");
+            assertTrue(callbackInvoked.get());
+            assertTrue(h.messages.stream().anyMatch(m -> m.contains(idem)));
+
+            // Login resolution completes the held return; afterwards exchanges proceed again.
+            assertEquals(1, exchange.reconcilePendingForPlayer(h.player()));
+            assertTrue(freshJournal(journalPath).find(idem).isEmpty());
+            exchange.exchangeAllExtracted(h.player());
+            assertEquals(1, gatewayCalls.get());
+            assertNull(h.storage[1]);
+        }
+    }
+
+    @Test
+    void attemptedMarkerInArmorOrCursorResolvesWithoutReplacing(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            // Armor-held marked stack.
+            ItemStack armorArt = extractedArtifact(2, 49L, "run-wal-armor-held");
+            String armorIdem = "raid:exchange:" + P1 + ":attempted-armor";
+            assertTrue(h.journal().upsert(craftAttemptedEntry(armorIdem, armorArt)));
+            ItemStack armorStack = armorArt.clone();
+            stampForTest(h, armorStack, armorIdem + "-ret-0");
+            h.armorContents[0] = armorStack;
+
+            RaidArtifactExchangeService loginService =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
+            assertTrue(freshJournal(journalPath).find(armorIdem).isEmpty());
+            assertNull(h.storage[0], "armor-held marked stack must not be re-placed into storage");
+            assertNotNull(h.armorContents[0]);
+            assertEquals(armorArt.getAmount(), h.armorContents[0].getAmount());
+
+            // Cursor-held marked stack.
+            ItemStack cursorArt = extractedArtifact(2, 50L, "run-wal-cursor-held");
+            String cursorIdem = "raid:exchange:" + P1 + ":attempted-cursor";
+            assertTrue(freshJournal(journalPath).upsert(craftAttemptedEntry(cursorIdem, cursorArt)));
+            ItemStack cursorStack = cursorArt.clone();
+            stampForTest(h, cursorStack, cursorIdem + "-ret-0");
+            h.cursorRef.set(cursorStack);
+
+            RaidArtifactExchangeService loginService2 =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, loginService2.reconcilePendingForPlayer(h.player()));
+            assertTrue(freshJournal(journalPath).find(cursorIdem).isEmpty());
+            assertNull(h.storage[0], "cursor-held marked stack must not be re-placed into storage");
+            assertTrue(h.cursorRef.get() == cursorStack);
+        }
+    }
+
+    @Test
+    void legacyMarkerlessAttemptedWithSimilarStackHeldFailClosed(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(3, 51L, "run-wal-legacy-ambiguous");
+            String idem = "raid:exchange:" + P1 + ":legacy-ambiguous";
+            String b64 = Base64.getEncoder().encodeToString(art.clone().serializeAsBytes());
+            long now = System.currentTimeMillis();
+            var meta = art.getItemMeta();
+            String artifactId = "";
+            int artifactTier = -1;
+            if (meta != null) {
+                var pdc = meta.getPersistentDataContainer();
+                String id =
+                        pdc.get(
+                                RaidArtifactItems.ARTIFACT_ID_KEY,
+                                org.bukkit.persistence.PersistentDataType.STRING);
+                Integer tier =
+                        pdc.get(
+                                RaidArtifactItems.ARTIFACT_TIER_KEY,
+                                org.bukkit.persistence.PersistentDataType.INTEGER);
+                artifactId = id == null ? "" : id;
+                artifactTier = tier == null ? -1 : tier;
+            }
+            RaidExchangeJournal.Entry legacy =
+                    new RaidExchangeJournal.Entry(
+                            idem,
+                            P1,
+                            "fugu_coin",
+                            100L,
+                            RaidArtifactItems.appraiseExtractedUnitMinor(art),
+                            art.getAmount(),
+                            now,
+                            now,
+                            RaidExchangeJournal.Phase.RETURN_PENDING,
+                            "EXPLICIT_REJECTED",
+                            true,
+                            "settlement-explicit-rejected",
+                            List.of(
+                                    new RaidExchangeJournal.StoredItem(
+                                            b64,
+                                            art.getAmount(),
+                                            0,
+                                            false,
+                                            RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                                            "",
+                                            0,
+                                            art.getType().name(),
+                                            artifactId,
+                                            artifactTier,
+                                            RaidArtifactItems.readAnyArtifactValueMinor(art),
+                                            "")));
+            assertTrue(h.journal().upsert(legacy));
+            ItemStack similarPresent = art.clone();
+            h.storage[0] = similarPresent;
+
+            RaidArtifactExchangeService loginService =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(0, loginService.reconcilePendingForPlayer(h.player()));
+            assertTrue(h.storage[0] == similarPresent, "ambiguous legacy match must not be touched");
+            assertEquals(0, h.saveDataCalls.get());
+            RaidExchangeJournal.Entry retained = freshJournal(journalPath).find(idem).orElseThrow();
+            assertEquals(
+                    RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                    retained.items().get(0).returnState(),
+                    "ambiguous legacy resolution must retain the entry instead of guessing");
+            assertTrue(h.messages.stream().anyMatch(m -> m.contains("保留")));
+            var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
+            assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
         }
     }
 
@@ -1556,6 +1743,8 @@ final class RaidArtifactExchangeWalTest {
         final AtomicReference<Player> playerRef = new AtomicReference<>();
         final List<String> messages = new ArrayList<>();
         final ItemStack[] storage = new ItemStack[36];
+        final ItemStack[] armorContents = new ItemStack[4];
+        final AtomicReference<ItemStack> cursorRef = new AtomicReference<>();
         final AtomicReference<ItemStack> offHand = new AtomicReference<>();
         volatile int failSetItemIndex = -1;
         volatile Consumer<Integer> onSetItem;
@@ -1592,6 +1781,16 @@ final class RaidArtifactExchangeWalTest {
                                             yield storage.clone();
                                         }
                                         case "getItemInOffHand" -> offHand.get();
+                                        case "getArmorContents" -> armorContents.clone();
+                                        case "setArmorContents" -> {
+                                            ItemStack[] arr = (ItemStack[]) a[0];
+                                            if (arr != null) {
+                                                for (int s2 = 0; s2 < Math.min(arr.length, armorContents.length); s2++) {
+                                                    armorContents[s2] = arr[s2];
+                                                }
+                                            }
+                                            yield null;
+                                        }
                                         case "setItemInOffHand" -> {
                                             offHand.set((ItemStack) a[0]);
                                             yield null;
@@ -1643,6 +1842,7 @@ final class RaidArtifactExchangeWalTest {
                                         }
                                         case "getWorld" -> world;
                                         case "getInventory" -> inventory;
+                                        case "getItemOnCursor" -> cursorRef.get();
                                         case "saveData" -> {
                                             saveDataCalls.incrementAndGet();
                                             if (saveDataThrows) {
@@ -1678,6 +1878,10 @@ final class RaidArtifactExchangeWalTest {
                             worldService,
                             mailbox,
                             new RaidRecoveryStore(recoveryPath, silent()));
+            // B-230 R3: without a billing service the currency gate is fail-closed; the default
+            // harness therefore binds a MATCH-probe billing service (gate open). Gate-closed
+            // tests rebind with an unverifiable probe.
+            bindBillingWithProbe(this, Math.max(1L, config.minorPerCoin()));
             this.journal = new RaidExchangeJournal(journalPath, silent());
         }
 

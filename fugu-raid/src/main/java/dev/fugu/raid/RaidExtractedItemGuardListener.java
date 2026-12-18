@@ -73,6 +73,50 @@ public final class RaidExtractedItemGuardListener implements Listener {
 
     static final String DENIED_MESSAGE = "レイドアイテムは地上ワールドでは使用・消費できません。";
 
+    /**
+     * Unique per-item exchange-return marker stamped at placement time (B-230 patrol R3):
+     * while an item still carries it, the return is unresolved (ATTEMPTED/PLACED/PARTIAL), so
+     * the item must not leave the player's own inventory (chest/container moves, drops) — that
+     * would make the login marker scan miss it and re-place a duplicate. The marker is removed
+     * by the exchange service once DONE is persisted (and swept at login), after which normal
+     * movement is allowed again.
+     */
+    static final org.bukkit.NamespacedKey RETURN_MARKER_KEY =
+            Objects.requireNonNull(
+                    org.bukkit.NamespacedKey.fromString("fugu_raid:exchange_return_marker"),
+                    "return marker key");
+
+    static boolean isHeldReturnMarker(ItemStack stack) {
+        if (stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        try {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta == null) {
+                return false;
+            }
+            String marker =
+                    meta.getPersistentDataContainer()
+                            .get(RETURN_MARKER_KEY, PersistentDataType.STRING);
+            return marker != null && !marker.isBlank();
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+    }
+
+    private static boolean isHotbarHeldReturnMarker(InventoryClickEvent event, Player player) {
+        try {
+            int button = event.getHotbarButton();
+            PlayerInventory inventory = player == null ? null : player.getInventory();
+            if (button < 0 || inventory == null) {
+                return true;
+            }
+            return isHeldReturnMarker(inventory.getItem(button));
+        } catch (RuntimeException | LinkageError ex) {
+            return true;
+        }
+    }
+
     private static final Set<InventoryType> PROCESSING_INVENTORY_TYPES =
             EnumSet.of(
                     InventoryType.FURNACE,
@@ -324,7 +368,9 @@ public final class RaidExtractedItemGuardListener implements Listener {
             return;
         }
         Item dropped = event.getItemDrop();
-        if (dropped == null || isProtectedItem(dropped.getItemStack())) {
+        if (dropped == null
+                || isProtectedItem(dropped.getItemStack())
+                || isHeldReturnMarker(dropped.getItemStack())) {
             event.setCancelled(true);
             notifyDenied(player);
         }
@@ -477,12 +523,40 @@ public final class RaidExtractedItemGuardListener implements Listener {
         // Q / ctrl-drop and click-outside drops are the same asset-loss path as
         // PlayerDropItemEvent, in any GUI (including the player's own screen).
         if (isDropAttempt(event, action)
-                && (isProtectedItem(event.getCurrentItem()) || isProtectedItem(event.getCursor()))) {
+                && (isProtectedItem(event.getCurrentItem())
+                        || isProtectedItem(event.getCursor())
+                        || isHeldReturnMarker(event.getCurrentItem())
+                        || isHeldReturnMarker(event.getCursor()))) {
             event.setCancelled(true);
             notifyDenied(player);
             return;
         }
         Inventory top = event.getView() == null ? null : event.getView().getTopInventory();
+        // B-230 patrol R3: a held (unresolved) exchange-return marker must not leave the
+        // player's own inventory — shift-clicking it into a chest/container or placing /
+        // hotbar-swapping it into a non-self top inventory would hide it from the login
+        // marker scan and cause a duplicate re-placement.
+        if (top != null && action != null && !isPlayerSelfTop(top) && !isRaidInventory(top)) {
+            boolean heldMove = false;
+            if (action == InventoryAction.MOVE_TO_OTHER_INVENTORY) {
+                heldMove =
+                        !isTopSlotClick(event, top) && isHeldReturnMarker(event.getCurrentItem());
+            } else if (isTopSlotClick(event, top)) {
+                if (action == InventoryAction.PLACE_ALL
+                        || action == InventoryAction.PLACE_SOME
+                        || action == InventoryAction.PLACE_ONE
+                        || action == InventoryAction.SWAP_WITH_CURSOR) {
+                    heldMove = isHeldReturnMarker(event.getCursor());
+                } else if (action == InventoryAction.HOTBAR_SWAP) {
+                    heldMove = isHotbarHeldReturnMarker(event, player);
+                }
+            }
+            if (heldMove) {
+                event.setCancelled(true);
+                notifyDenied(player);
+                return;
+            }
+        }
         if (top == null || !isProcessingInventory(top) || isRaidInventory(top)) {
             return;
         }
@@ -523,7 +597,7 @@ public final class RaidExtractedItemGuardListener implements Listener {
             return;
         }
         Inventory top = event.getView() == null ? null : event.getView().getTopInventory();
-        if (top == null || !isProcessingInventory(top) || isRaidInventory(top)) {
+        if (top == null || isRaidInventory(top)) {
             return;
         }
         int topSize;
@@ -540,6 +614,27 @@ public final class RaidExtractedItemGuardListener implements Listener {
             }
         }
         if (!touchesTop) {
+            return;
+        }
+        // B-230 patrol R3: dragging a held-marker stack into a non-self top inventory (chest
+        // etc.) is denied even though plain storage tops are not processing inventories.
+        if (!isPlayerSelfTop(top)) {
+            boolean heldDrag = isHeldReturnMarker(event.getOldCursor());
+            if (!heldDrag && event.getNewItems() != null) {
+                for (ItemStack created : event.getNewItems().values()) {
+                    if (isHeldReturnMarker(created)) {
+                        heldDrag = true;
+                        break;
+                    }
+                }
+            }
+            if (heldDrag) {
+                event.setCancelled(true);
+                notifyDenied(player);
+                return;
+            }
+        }
+        if (!isProcessingInventory(top)) {
             return;
         }
         boolean denied = isProtectedItem(event.getOldCursor());
@@ -559,6 +654,20 @@ public final class RaidExtractedItemGuardListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onInventoryMoveItem(InventoryMoveItemEvent event) {
+        if (isHeldReturnMarker(event.getItem())) {
+            boolean destinationIsPlayer = false;
+            try {
+                destinationIsPlayer =
+                        event.getDestination() != null
+                                && event.getDestination().getHolder() instanceof Player;
+            } catch (RuntimeException ex) {
+                destinationIsPlayer = false;
+            }
+            if (!destinationIsPlayer) {
+                event.setCancelled(true);
+                return;
+            }
+        }
         if (!isProtectedItem(event.getItem())) {
             return;
         }

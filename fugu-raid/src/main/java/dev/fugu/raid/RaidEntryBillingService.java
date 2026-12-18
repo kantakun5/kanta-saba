@@ -1772,17 +1772,21 @@ public final class RaidEntryBillingService implements AutoCloseable {
         if (attempt.state != AttemptState.COMMITTED) {
             return attempt;
         }
+        // Every enqueue caller intends "refund instead of entry": mark the cancel intent FIRST,
+        // before any degraded early return, so a deferred attempt is always recognizable as a
+        // refund owed by the recovery sweep (COMMITTED + cancelRequested) instead of a normal
+        // awaiting-entry charge. Setting it before the probe persist below also means a successful
+        // probe journals COMMITTED+cancelRequested durably. (If the journal stays unwritable
+        // through shutdown, that intent remains memory-only — the documented degraded limit;
+        // within a running process the recovery sweep re-drives it.)
+        attempt.cancelRequested = true;
         // Fail-closed while the journal is degraded: probe recovery with the current snapshot and
-        // defer the obligation (attempt stays COMMITTED) if the journal is still unwritable, so no
-        // refund obligation is ever created without a durable record.
+        // defer the obligation (attempt stays COMMITTED, cancel intent retained) if the journal is
+        // still unwritable, so no refund obligation is ever created without a durable record.
         if (journalDegraded && !persistLocked(attempt)) {
             return attempt;
         }
         String previousRefundReason = attempt.refundReason;
-        // Every enqueue caller intends "refund instead of entry": mark the cancel intent up front
-        // so a deferred (rolled-back) attempt is recognizable as a refund owed by the recovery
-        // sweep (COMMITTED + cancelRequested) instead of a normal awaiting-entry charge.
-        attempt.cancelRequested = true;
         attempt.state = AttemptState.REFUND_PENDING;
         attempt.refundReason = reason != null && !reason.isBlank() ? reason : "raid_entry_refund";
         attempt.refundAttempts = 0;
