@@ -25,6 +25,8 @@ class OnboardingStoreTest {
         state.setStepMenu();
         state.setStepTrader();
         state.setHudHidden(true);
+        state.markCelebrateSent();
+        state.markCelebrateChatSent();
         state.setPendingToast(4, 456L);
         state.setLastQuitAt(123_456L);
         state.tryBeginReward(
@@ -44,6 +46,8 @@ class OnboardingStoreTest {
             assertTrue(restored.stepTrader());
             assertFalse(restored.stepCombat());
             assertTrue(restored.hudHidden());
+            assertTrue(restored.celebrateSent());
+            assertTrue(restored.celebrateChatSent());
             assertEquals(4, restored.pendingToast());
             assertEquals(456L, restored.pendingToastAt());
             assertEquals(123_456L, restored.lastQuitAt());

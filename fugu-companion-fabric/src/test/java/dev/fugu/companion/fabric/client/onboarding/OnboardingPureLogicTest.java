@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.companion.client.market.MarketLayoutMath;
 import dev.fugu.companion.client.onboarding.OnboardingProtocolCodec;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -294,5 +296,65 @@ class OnboardingPureLogicTest {
                         320, 180, 120);
         assertFalse(cramped.miniHud().intersects(cramped.toast()));
         assertTrue(cramped.toast().isEmpty() || cramped.toast().bottom() <= 180);
+    }
+
+    @Test
+    void perfVisibleMarketStackBottomShiftsMiniHudClearOfActualRects() {
+        // Patrol B2 P2-1: the market renderer starts its stack 12px lower when the
+        // perf line is visible. The bottom estimate must use that same input, or the
+        // shifted mini-HUD can land on the lowest actual market toast (854x480, 3件).
+        int sw = 854;
+        int sh = 480;
+        int bottomNoPerf = OnboardingRenderGuards.computeMarketStackBottom(sw, sh, 3, false, false);
+        int bottomPerf = OnboardingRenderGuards.computeMarketStackBottom(sw, sh, 3, false, true);
+        assertTrue(bottomNoPerf > 0, "market stack must be drawable at 854x480");
+        assertEquals(bottomNoPerf + 12, bottomPerf, "perf line shifts the stack down 12px");
+
+        // Actual rectangles exactly as MarketNewsToastOverlay computes them (perf on).
+        List<MarketLayoutMath.Rect> actual =
+                MarketLayoutMath.computeToastRects(sw, sh, 3, false, true);
+        assertEquals(3, actual.size());
+        assertEquals(bottomPerf, actual.get(actual.size() - 1).bottom());
+
+        // Mini-HUD candidate that the old (perf=false) estimate would have left inside
+        // the lowest actual toast: its top sits between the two bottoms.
+        var candidate =
+                new OnboardingLayoutBridge.Rect(
+                        OnboardingLayoutBridge.computeMiniHud(sw, sh).x(),
+                        bottomPerf - 6,
+                        OnboardingLayoutBridge.computeMiniHud(sw, sh).width(),
+                        OnboardingLayoutBridge.computeMiniHud(sw, sh).height());
+        var resolved =
+                OnboardingStackLayoutResolver.resolve(
+                        candidate, OnboardingLayoutBridge.computeToast(sw, sh), sw, sh, bottomPerf);
+        assertTrue(
+                resolved.miniHud().y() >= bottomPerf,
+                "shifted mini-HUD must start at/below the actual market stack bottom");
+        for (MarketLayoutMath.Rect market : actual) {
+            var marketRect =
+                    new OnboardingLayoutBridge.Rect(market.x(), market.y(), market.width(), market.height());
+            assertFalse(
+                    resolved.miniHud().intersects(marketRect),
+                    "shifted mini-HUD must not overlap actual market toast at y=" + market.y());
+        }
+
+        // The real C1 mini-HUD position resolved with the perf bottom is also clear.
+        var resolvedReal =
+                OnboardingStackLayoutResolver.resolve(
+                        OnboardingLayoutBridge.computeMiniHud(sw, sh),
+                        OnboardingLayoutBridge.computeToast(sw, sh),
+                        sw, sh, bottomPerf);
+        for (MarketLayoutMath.Rect market : actual) {
+            var marketRect =
+                    new OnboardingLayoutBridge.Rect(market.x(), market.y(), market.width(), market.height());
+            assertFalse(resolvedReal.miniHud().intersects(marketRect));
+        }
+
+        // Raid input parity: same vertical stack on a wide screen, empty on a narrow one
+        // (mirrors computeToastRects, which the renderer also uses).
+        assertEquals(
+                bottomPerf,
+                OnboardingRenderGuards.computeMarketStackBottom(sw, sh, 3, true, true));
+        assertEquals(-1, OnboardingRenderGuards.computeMarketStackBottom(sw, sh, 0, false, true));
     }
 }

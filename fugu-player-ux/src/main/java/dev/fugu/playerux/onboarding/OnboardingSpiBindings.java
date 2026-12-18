@@ -41,6 +41,7 @@ public final class OnboardingSpiBindings {
     private final JavaPlugin plugin;
     private final EconomyClient economy;
     private final CurrencyId currencyId;
+    private JoinDigestGate registeredGate;
 
     public OnboardingSpiBindings(JavaPlugin plugin, EconomyClient economy) {
         this.plugin = plugin;
@@ -52,15 +53,27 @@ public final class OnboardingSpiBindings {
     /** Registers the JoinDigestGate (enabled && absence &gt;= configured hours lives in the service). */
     public void registerJoinDigestGate(OnboardingService service) {
         try {
+            JoinDigestGate gate = service::suppressesLegacyJoinDelivery;
             Bukkit.getServicesManager()
-                    .register(
-                            JoinDigestGate.class,
-                            service::suppressesLegacyJoinDelivery,
-                            plugin,
-                            ServicePriority.Normal);
+                    .register(JoinDigestGate.class, gate, plugin, ServicePriority.Normal);
+            registeredGate = gate;
         } catch (RuntimeException ex) {
             plugin.getLogger()
                     .log(Level.WARNING, "Failed to register JoinDigestGate; legacy delivery unchanged", ex);
+        }
+    }
+
+    /** Undoes {@link #registerJoinDigestGate(OnboardingService)} (partial-start cleanup). */
+    public void unregisterJoinDigestGate() {
+        JoinDigestGate gate = registeredGate;
+        registeredGate = null;
+        if (gate == null) {
+            return;
+        }
+        try {
+            Bukkit.getServicesManager().unregister(JoinDigestGate.class, gate);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.FINE, "JoinDigestGate unregister failed", ex);
         }
     }
 
@@ -80,45 +93,32 @@ public final class OnboardingSpiBindings {
                 }
             }
 
+            // Query failures propagate to the caller on purpose (patrol A2 P2-2): the main-
+            // thread poll treats them as "not recorded" and the quick-action bridge treats
+            // them as fail-closed COMBAT refusals, instead of a silent false = fail-open.
             @Override
             public boolean hasSelectedClass(UUID playerId) {
-                CombatOnboardingQuerySpi spi = combatSpi();
-                if (spi == null || playerId == null) {
-                    return false;
-                }
-                try {
-                    return spi.hasSelectedClass(playerId);
-                } catch (RuntimeException | LinkageError ex) {
-                    return false;
-                }
+                return requireSpi().hasSelectedClass(playerId);
             }
 
             @Override
             public boolean isCombatMode(UUID playerId) {
-                CombatOnboardingQuerySpi spi = combatSpi();
-                if (spi == null || playerId == null) {
-                    return false;
-                }
-                try {
-                    return spi.isCombatMode(playerId);
-                } catch (RuntimeException | LinkageError ex) {
-                    return false;
-                }
+                return requireSpi().isCombatMode(playerId);
             }
 
             @Override
             public boolean isInCombat(UUID playerId) {
-                CombatOnboardingQuerySpi spi = combatSpi();
-                if (spi == null || playerId == null) {
-                    return false;
-                }
-                try {
-                    return spi.isInCombat(playerId);
-                } catch (RuntimeException | LinkageError ex) {
-                    return false;
-                }
+                return requireSpi().isInCombat(playerId);
             }
         };
+    }
+
+    private CombatOnboardingQuerySpi requireSpi() {
+        CombatOnboardingQuerySpi spi = combatSpi();
+        if (spi == null) {
+            throw new IllegalStateException("CombatOnboardingQuerySpi unavailable");
+        }
+        return spi;
     }
 
     private CombatOnboardingQuerySpi combatSpi() {

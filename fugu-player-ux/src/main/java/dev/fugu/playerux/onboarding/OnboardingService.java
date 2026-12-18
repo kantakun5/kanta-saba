@@ -76,6 +76,20 @@ public final class OnboardingService {
     private final Map<UUID, Long> lastToastOfferAtMs = new ConcurrentHashMap<>();
     private final Map<UUID, Integer> rewardRetryAttempts = new ConcurrentHashMap<>();
     private final Set<UUID> rewardInFlight = ConcurrentHashMap.newKeySet();
+    /** Per-player in-flight guard so the 5s async trader tick never stacks 9-trader queries. */
+    private final Set<UUID> traderChecksInFlight = ConcurrentHashMap.newKeySet();
+    /**
+     * Per-player announcement locks: the celebration/completion delivery (check + send + mark)
+     * runs atomically under the player's lock, so the async grant thread and the join thread
+     * can never both send the same one-time chat. Locks are intentionally never removed
+     * (removing one mid-flight could split the lock); one small object per known player.
+     */
+    private final Map<UUID, Object> announcementLocks = new ConcurrentHashMap<>();
+    /**
+     * Capabilities snapshot sampled on the main thread ({@link #refreshCapabilities()}). The
+     * combat probe is main-thread-only, so async callers read this cache instead of probing.
+     */
+    private volatile Capabilities capabilitiesCache = new Capabilities(false, false);
 
     public OnboardingService(
             OnboardingStore store,
@@ -109,7 +123,19 @@ public final class OnboardingService {
         return store;
     }
 
+    /**
+     * Cached capabilities read. Safe from any thread: this never calls the main-thread-only
+     * combat probe. Call {@link #refreshCapabilities()} on the main thread to resample.
+     */
     public Capabilities capabilities() {
+        return capabilitiesCache;
+    }
+
+    /**
+     * Samples both probes and stores the result as the cache. MAIN THREAD ONLY (the combat
+     * probe contract). Called from the 1s main-thread poll, step application and snapshots.
+     */
+    public Capabilities refreshCapabilities() {
         boolean traders = false;
         boolean combat = false;
         try {
@@ -122,7 +148,9 @@ public final class OnboardingService {
         } catch (RuntimeException ex) {
             combat = false;
         }
-        return new Capabilities(traders, combat);
+        Capabilities sampled = new Capabilities(traders, combat);
+        capabilitiesCache = sampled;
+        return sampled;
     }
 
     /**
@@ -144,11 +172,12 @@ public final class OnboardingService {
         return Optional.of(state);
     }
 
-    /** Startup resume for every persisted PENDING reward. */
+    /** Startup resume for every persisted PENDING reward. Main thread (called from start()). */
     public void resumePendingRewards() {
         if (!enabled) {
             return;
         }
+        refreshCapabilities();
         for (OnboardingState state : store.states()) {
             if (state.rewardState() == OnboardingState.RewardState.PENDING) {
                 scheduleRewardAttempt(state.playerId());
@@ -191,7 +220,11 @@ public final class OnboardingService {
 
     // ------------------------------------------------------------------ step 2: trader (async)
 
-    /** Async entry point (5s periodic task on a worker thread). Fail-closed when unavailable. */
+    /**
+     * Async entry point (5s periodic task on a worker thread). Fail-closed when unavailable.
+     * Reads only the main-thread-sampled capabilities cache (never the combat probe) and is
+     * single-flight per player: while a 9-trader query is running, later ticks are skipped.
+     */
     public void checkTraderAsync(UUID playerId) {
         if (!enabled || playerId == null) {
             return;
@@ -208,28 +241,42 @@ public final class OnboardingService {
             // §3-4: either capability missing -> no step 2/3 progress is recorded at all.
             return;
         }
+        if (!traderChecksInFlight.add(playerId)) {
+            return; // a query for this player is already running; skip this tick
+        }
         try {
-            traderProbe
-                    .anyUnlocked(playerId)
-                    .whenComplete(
-                            (unlocked, err) -> {
-                                if (err == null && Boolean.TRUE.equals(unlocked)) {
-                                    tasks.sync(() -> applyTraderStep(playerId));
-                                }
-                            });
+            java.util.concurrent.CompletableFuture<Boolean> future =
+                    traderProbe.anyUnlocked(playerId);
+            if (future == null) {
+                traderChecksInFlight.remove(playerId);
+                return;
+            }
+            future.whenComplete(
+                    (unlocked, err) -> {
+                        try {
+                            if (err == null && Boolean.TRUE.equals(unlocked)) {
+                                tasks.sync(() -> applyTraderStep(playerId));
+                            }
+                        } finally {
+                            traderChecksInFlight.remove(playerId);
+                        }
+                    });
         } catch (RuntimeException ex) {
+            traderChecksInFlight.remove(playerId);
             logger.log(Level.FINE, "Trader unlock check failed player=" + playerId, ex);
         }
     }
 
+    /** Main-thread step application (delivered via {@link OnboardingPorts.TaskPort#sync}). */
     public void applyTraderStep(UUID playerId) {
         if (!enabled) {
             return;
         }
+        Capabilities caps = refreshCapabilities();
         store.get(playerId)
                 .ifPresent(
                         state -> {
-                            if (capabilities().bothAvailable() && state.setStepTrader()) {
+                            if (caps.bothAvailable() && state.setStepTrader()) {
                                 afterStepsChanged(state);
                             }
                         });
@@ -251,7 +298,8 @@ public final class OnboardingService {
             nudgeRewardStart(playerId);
             return;
         }
-        if (!capabilities().bothAvailable()) {
+        Capabilities caps = refreshCapabilities();
+        if (!caps.bothAvailable()) {
             // §3-4: either capability missing -> no step 2/3 progress is recorded at all.
             return;
         }
@@ -434,9 +482,10 @@ public final class OnboardingService {
 
     // ------------------------------------------------------------------ snapshot for the wire
 
+    /** Main-thread snapshot builder; resamples capabilities before reading them. */
     public OnboardingWireCodec.Snapshot snapshotData(UUID playerId) {
         Optional<OnboardingState> found = store.get(playerId);
-        Capabilities caps = capabilities();
+        Capabilities caps = refreshCapabilities();
         if (found.isEmpty()) {
             return new OnboardingWireCodec.Snapshot(
                     false,
@@ -489,58 +538,76 @@ public final class OnboardingService {
         }
         store.saveAsync();
         effects.sendSnapshot(state.playerId());
-        // The celebrate-sent flag is only consumed after confirmed delivery; while the player
-        // is offline it stays false and onPlayerOnline resends exactly once.
-        deliverCelebrateOnce(state);
+        // Each announcement half has its own flag and is only consumed after confirmed
+        // delivery; whatever could not be delivered now is retried by the common delivery
+        // entry point (join / channel registration / initial sync).
+        deliverPendingAnnouncements(state.playerId());
         scheduleRewardAttempt(state.playerId());
     }
 
-    /**
-     * Sends the one-time celebration (S2C + chat) only when not yet delivered. Returns true
-     * when the persisted celebrate-sent flag has been consumed by this call (or was already set).
-     */
-    boolean deliverCelebrateOnce(OnboardingState state) {
-        if (state.celebrateSent()) {
-            return true;
-        }
-        boolean celebrateDelivered = effects.sendCelebrate(state.playerId(), false);
-        boolean chatDelivered = effects.say(state.playerId(), CELEBRATE_CHAT);
-        if (celebrateDelivered && chatDelivered) {
-            if (state.markCelebrateSent()) {
-                store.saveAsync();
-            }
-            return true;
-        }
-        return false;
+    private Object announcementLock(UUID playerId) {
+        return announcementLocks.computeIfAbsent(playerId, k -> new Object());
     }
 
     /**
-     * Join-time announcement recovery: resends a not-yet-delivered celebration and/or the
-     * ISSUED completion chat exactly once. Call on join (main thread) and at startup for
-     * players already online. Flags are only consumed after confirmed delivery, so an offline
-     * startup resume never loses announcements and a rejoin never repeats them.
+     * Common one-time announcement delivery (patrol A2 P1-1/P2-1). The celebration S2C and
+     * the celebration chat have separate persisted flags, and the ISSUED completion chat has
+     * its own; each half is sent at most once across all call sites:
+     *
+     * <ul>
+     *   <li>CELEBRATE S2C — only when the onboarding channel is registered
+     *       ({@code celebrate-sent}).
+     *   <li>Celebration chat — whenever the player is online, even before channel
+     *       registration ({@code celebrate-chat-sent}).
+     *   <li>ISSUED completion chat — whenever the player is online ({@code reward-announced}).
+     * </ul>
+     *
+     * <p>Check + send + mark run atomically under the per-player announcement lock, so the
+     * async grant thread and the join/channel threads can never double-send. Safe to call
+     * from any thread and any number of times; undelivered halves simply stay pending.
      */
-    public void onPlayerOnline(UUID playerId) {
+    public void deliverPendingAnnouncements(UUID playerId) {
         if (!enabled || playerId == null) {
             return;
         }
-        Optional<OnboardingState> found = store.get(playerId);
-        if (found.isEmpty()) {
-            return;
-        }
-        OnboardingState state = found.get();
-        if (state.rewardState() != OnboardingState.RewardState.NONE
-                && !state.celebrateSent()) {
-            deliverCelebrateOnce(state);
-        }
-        if (state.rewardState() == OnboardingState.RewardState.ISSUED
-                && !state.rewardAnnounced()) {
-            if (effects.say(playerId, REWARD_ISSUED_CHAT)) {
-                if (state.markRewardAnnounced()) {
-                    store.saveAsync();
+        synchronized (announcementLock(playerId)) {
+            Optional<OnboardingState> found = store.get(playerId);
+            if (found.isEmpty()) {
+                return;
+            }
+            OnboardingState state = found.get();
+            boolean changed = false;
+            if (state.rewardState() == OnboardingState.RewardState.NONE) {
+                return;
+            }
+            if (!state.celebrateSent() && effects.canSendCelebrate(playerId)) {
+                if (effects.sendCelebrate(playerId, false)) {
+                    changed |= state.markCelebrateSent();
                 }
             }
+            if (!state.celebrateChatSent()) {
+                if (effects.say(playerId, CELEBRATE_CHAT)) {
+                    changed |= state.markCelebrateChatSent();
+                }
+            }
+            if (state.rewardState() == OnboardingState.RewardState.ISSUED
+                    && !state.rewardAnnounced()) {
+                if (effects.say(playerId, REWARD_ISSUED_CHAT)) {
+                    changed |= state.markRewardAnnounced();
+                }
+            }
+            if (changed) {
+                store.saveAsync();
+            }
         }
+    }
+
+    /**
+     * Join-time announcement recovery. Delegates to {@link #deliverPendingAnnouncements(UUID)}
+     * so the chat half lands immediately while the S2C half waits for channel registration.
+     */
+    public void onPlayerOnline(UUID playerId) {
+        deliverPendingAnnouncements(playerId);
     }
 
     private void scheduleRewardAttempt(UUID playerId) {
@@ -590,13 +657,12 @@ public final class OnboardingService {
                 if (state.transitionReward(
                         OnboardingState.RewardState.ISSUED, clockMs.getAsLong())) {
                     rewardRetryAttempts.remove(playerId);
-                    // Consume the announcement flag only after confirmed delivery; an offline
-                    // grant (startup resume) keeps it false for the next join.
-                    if (effects.say(playerId, REWARD_ISSUED_CHAT)) {
-                        state.markRewardAnnounced();
-                    }
                     store.saveAsync();
                     effects.sendSnapshot(playerId);
+                    // Atomic one-time completion announcement (per-player lock): an offline
+                    // grant keeps every flag unset and the next join/channel-ready call
+                    // delivers each pending half exactly once.
+                    deliverPendingAnnouncements(playerId);
                 }
                 return;
             }

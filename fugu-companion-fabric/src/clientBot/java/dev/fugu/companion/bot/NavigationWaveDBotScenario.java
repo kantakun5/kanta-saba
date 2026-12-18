@@ -3,7 +3,11 @@ package dev.fugu.companion.bot;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.platform.Window;
 import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.quickaction.QuickActionClientState;
 import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingClientController;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingNetworking;
+import dev.fugu.companion.fabric.client.quickaction.PlayerQuickActionScreen;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -44,14 +48,17 @@ import org.slf4j.LoggerFactory;
  * welcome guide (auto-offer or {@code /onboarding guide} replay) -> mini HUD 3 steps ->
  * hub menu (/menu) -> first-action mining toast -> trader unlock + class/combat step ->
  * celebrate (mini HUD disappears) -> {@code /kasegi} WALK guide -> face-to-face quick action
- * menu (shift+right-click on the peer). Deliberately avoids referencing B-239 client classes
- * directly (screen simple names, chat lines and real key state only), so this harness stays
- * stable while Lane C is implemented in parallel. Peer is driven by
- * {@link NavigationWaveDPeerBotScenario} ({@code fugubot2}).
+ * menu (shift+right-click on the peer). Evidence flags are observation-based where the
+ * client exposes state: mini HUD via the onboarding snapshot's visibility predicate, the
+ * first-action toast via {@link OnboardingClientController#hasShownToast}, /kasegi via the
+ * container title, and quick-action execution via {@link QuickActionClientState}'s matched
+ * RESULT_EXECUTED. Peer is driven by {@link NavigationWaveDPeerBotScenario} ({@code fugubot2}).
  */
 public final class NavigationWaveDBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 500_000L;
+    // ps1 TimeoutSec for navigation-wave-d is 600s; the peer (720s self-timeout) starts
+    // first, so the host budget sits well inside both.
+    private static final long HARD_TIMEOUT_MS = 540_000L;
     private static final String PEER_USER = "fugubot2";
 
     private enum Phase {
@@ -134,6 +141,7 @@ public final class NavigationWaveDBotScenario {
     private boolean kasegiShown;
     private boolean quickActionShown;
     private boolean quickActionExecuted;
+    private long quickSessionId;
 
     private static boolean mouseReflectionInit;
     private static Method mouseOnMoveMethod;
@@ -434,17 +442,34 @@ public final class NavigationWaveDBotScenario {
         if (subTicks < 15) {
             return;
         }
-        clearVanillaToasts(client);
-        miniHudShown = true;
-        captureScreenshot(client, "02-mini-hud-steps.png");
-        recordPass(
-                "mini_hud_steps",
-                "world view screenshot is the evidence (mini HUD overlay, 3 steps); welcomeAuto=" + welcomeAuto
-                        + " welcomeSkipped=" + welcomeSkipped,
-                now);
-        subTicks = 0;
-        tickWait = 60; // command-gap spacing before /menu
-        phase = Phase.HUB_SEND;
+        // Observation-based (C2): the server snapshot must actually report the mini HUD
+        // visible (hudVisible && !hidden && !completed && capabilities) — not merely
+        // "a world screenshot was taken".
+        var snap = OnboardingNetworking.snapshotView();
+        if (snap.isPresent() && snap.get().isMiniHudVisible()) {
+            clearVanillaToasts(client);
+            miniHudShown = true;
+            captureScreenshot(client, "02-mini-hud-steps.png");
+            recordPass(
+                    "mini_hud_steps",
+                    "observed snapshot isMiniHudVisible=true hudVisible=true completed=false stepsMask="
+                            + snap.get().stepsMask() + " welcomeAuto=" + welcomeAuto
+                            + " welcomeSkipped=" + welcomeSkipped,
+                    now);
+            subTicks = 0;
+            tickWait = 60; // command-gap spacing before /menu
+            phase = Phase.HUB_SEND;
+            return;
+        }
+        if (subTicks > 300) {
+            throw new IllegalStateException(
+                    "Mini HUD snapshot not visible within 300 ticks (snapshot="
+                            + snap.map(v -> "hudVisible=" + v.hudVisible() + " completed=" + v.completed()
+                                    + " hidden=" + v.hidden() + " traders=" + v.tradersAvailable()
+                                    + " combat=" + v.combatAvailable() + " stepsMask=" + v.stepsMask())
+                                    .orElse("absent")
+                            + ")");
+        }
     }
 
     private void tickHubWaitShot(Minecraft client, long now) {
@@ -498,7 +523,9 @@ public final class NavigationWaveDBotScenario {
             return;
         }
         BlockPos base = player.blockPosition();
-        toastBlockPos = base.offset(2, 0, 0);
+        // +Z (south), NOT +X: the peer stands 2m east (+X) of the host spawn point, so a
+        // +X toast block would spawn inside the peer's position.
+        toastBlockPos = base.offset(0, 0, 2);
         aimAt(player, toastBlockPos.getX() + 0.5, toastBlockPos.getY() + 0.5, toastBlockPos.getZ() + 0.5);
         sendCommand(
                 client,
@@ -564,12 +591,28 @@ public final class NavigationWaveDBotScenario {
     }
 
     private void tickToastShot(Minecraft client, long now) {
-        // Toast overlay lasts ~6s; capture immediately after the break.
+        // Observation-based (C2): the client controller must have actually started the
+        // display (hasShownToast(0) latch, or a still-active toast). The 6s display window
+        // is ~120 ticks; the shown-latch persists after expiry, so poll briefly then fail.
+        long nowMs = System.currentTimeMillis();
+        OnboardingClientController controller = OnboardingClientController.get();
+        boolean observedShown = controller.hasShownToast(0);
+        var active = controller.activeToast(nowMs);
+        if (!observedShown && active.isEmpty()) {
+            subTicks++;
+            if (subTicks > 200) {
+                throw new IllegalStateException(
+                        "First-action toast (mining id=0) never started displaying within 200 ticks after break "
+                                + "(hasShownToast(0)=false, activeToast=empty; offer may have been suppressed)");
+            }
+            return;
+        }
         toastShown = true;
         captureScreenshot(client, "04-first-toast-mining.png");
         recordPass(
                 "first_action_toast_mining",
-                "blockBroken=true screenshot is the evidence (first-action toast overlay)",
+                "observed hasShownToast(0)=true activeToast="
+                        + active.map(t -> "id=" + t.toastId() + " text=" + t.text()).orElse("expired-after-display"),
                 now);
         subTicks = 0;
         tickWait = 60;
@@ -619,13 +662,23 @@ public final class NavigationWaveDBotScenario {
     }
 
     private void tickKasegiWaitShot(Minecraft client, long now) {
+        Screen active = client.gui.screen();
         String screen = screenName(client);
-        if (client.gui.screen() != null && !"null".equals(screen)) {
+        // Observation-based (C2): /kasegi opens the EarningGuide chest GUI; require its
+        // actual title (サーバー総合ガイド（歩き方＆稼ぎ方）), not just any screen.
+        String title = "";
+        if (active != null) {
+            try {
+                title = active.getTitle().getString();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (active != null && (title.contains("サーバー総合ガイド") || title.contains("稼ぎ方"))) {
             kasegiShown = true;
             captureScreenshot(client, "06-kasegi-walk-guide.png");
             recordPass(
                     "kasegi_walk_guide",
-                    "screen=" + screen + " opened via /kasegi (default tab must be WALK per B-239; title in screenshot)",
+                    "screen=" + screen + " title=" + title + " opened via /kasegi (default tab must be WALK per B-239)",
                     now);
             subTicks = 0;
             tickWait = 8;
@@ -637,8 +690,10 @@ public final class NavigationWaveDBotScenario {
             sendCommand(client, "kasegi");
         }
         if (subTicks > 300) {
-            // Strict (patrol): /kasegi GUI not shown is a FAIL.
-            throw new IllegalStateException("No GUI screen via /kasegi within 300 ticks (screen=" + screen + ")");
+            // Strict (patrol): /kasegi GUI (with guide title) not shown is a FAIL.
+            throw new IllegalStateException(
+                    "Earning guide GUI not shown via /kasegi within 300 ticks (screen=" + screen
+                            + ", title=" + title + ")");
         }
     }
 
@@ -797,11 +852,10 @@ public final class NavigationWaveDBotScenario {
     private void tickQuickClickInvite(Minecraft client, long now) {
         Screen active = client.gui.screen();
         if (active == null) {
-            recordSkip("quick_action_invite_click", "menu closed before invite click", now);
-            subTicks = 0;
-            tickWait = 6;
-            phase = Phase.CLEANUP;
-            return;
+            throw new IllegalStateException("Quick action menu closed before invite click (no RESULT observation possible)");
+        }
+        if (active instanceof PlayerQuickActionScreen qaScreen) {
+            quickSessionId = qaScreen.sessionId();
         }
         quickClickMethod = "";
         if (clickButtonContaining(client, active, "招待")) {
@@ -810,10 +864,14 @@ public final class NavigationWaveDBotScenario {
             quickClickMethod = "button:レイド";
         }
         if (!quickClickMethod.isEmpty()) {
-            quickActionExecuted = true;
-            recordPass("quick_action_invite_click", "method=" + quickClickMethod + " screen=" + screenName(client), now);
+            // NOTE: executed is NOT set here (click != execution). QUICK_CLOSE_WAIT
+            // observes the server RESULT_EXECUTED in QuickActionClientState.
+            recordPass(
+                    "quick_action_invite_click",
+                    "method=" + quickClickMethod + " screen=" + screenName(client) + " sessionId=" + quickSessionId,
+                    now);
         } else {
-            // Strict (patrol): menu shown but invite never executed is a FAIL.
+            // Strict (patrol): menu shown but invite never clicked is a FAIL.
             throw new IllegalStateException(
                     "No invite button widget found on quick action menu (screen=" + screenName(client) + ")");
         }
@@ -824,8 +882,24 @@ public final class NavigationWaveDBotScenario {
 
     private void tickQuickCloseWait(Minecraft client, long now) {
         String screen = screenName(client);
+        // Observation-based execution proof (C2): the matched server RESULT for this
+        // session must be EXECUTED(0) in the client state mirror.
+        QuickActionClientState qaState = QuickActionClientState.get();
+        boolean observedExecuted = qaState.lastResultCode() == 0
+                && quickSessionId != 0
+                && qaState.lastResultSessionId() == quickSessionId;
         if (!isQuickActionScreen(screen)) {
-            recordPass("quick_action_close", "screenAfter=" + screen, now);
+            if (!observedExecuted) {
+                throw new IllegalStateException(
+                        "Quick action menu closed without observed RESULT_EXECUTED (lastResultCode="
+                                + qaState.lastResultCode() + " expected 0, lastResultSessionId="
+                                + qaState.lastResultSessionId() + " sessionId=" + quickSessionId + ")");
+            }
+            quickActionExecuted = true;
+            recordPass(
+                    "quick_action_close",
+                    "screenAfter=" + screen + " observedResult=EXECUTED(0) sessionId=" + quickSessionId,
+                    now);
             subTicks = 0;
             tickWait = 8;
             phase = Phase.CLEANUP;

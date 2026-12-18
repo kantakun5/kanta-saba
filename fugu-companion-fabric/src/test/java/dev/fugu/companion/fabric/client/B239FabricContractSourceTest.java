@@ -220,6 +220,17 @@ class B239FabricContractSourceTest {
                         "dev/fugu/companion/fabric/client/onboarding/OnboardingClientController.java");
         assertTrue(controller.contains("TOAST_DURATION_MS = 6_000L"));
         assertFalse(controller.contains("RaidHudState"), "controller stays pure Java");
+
+        // Patrol B2 P2-1: market stack bottom must use the renderer's real
+        // raid/perf inputs, never fixed false/false.
+        String guards =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/onboarding/OnboardingRenderGuards.java");
+        assertTrue(guards.contains("CompanionHudState.get()"));
+        assertTrue(guards.contains("isPerformanceDisplayEnabled()"));
+        assertTrue(guards.contains("hud.model().isPerformanceVisible()"));
+        assertTrue(guards.contains("isRaidActive(), isPerformanceVisible()"));
+        assertFalse(guards.contains(", false, false)"), "no fixed false/false layout inputs");
     }
 
     @Test

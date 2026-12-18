@@ -32,6 +32,7 @@ public final class QuickActionValidator {
             boolean sameWorld,
             boolean restrictedWorld,
             boolean combatSpiAvailable,
+            boolean combatQueryFailed,
             boolean actorInCombatMode,
             boolean actorInCombat,
             boolean targetInCombatMode,
@@ -60,7 +61,10 @@ public final class QuickActionValidator {
         if (in.restrictedWorld()) {
             return Optional.of(QuickActionWireCodec.ResultCode.RESTRICTED);
         }
+        // Fail-closed: an unavailable SPI or any failed/thrown combat query refuses as COMBAT
+        // (patrol A2 P2-2: a query exception must never read as "not in combat").
         if (!in.combatSpiAvailable()
+                || in.combatQueryFailed()
                 || in.actorInCombatMode()
                 || in.actorInCombat()
                 || in.targetInCombatMode()

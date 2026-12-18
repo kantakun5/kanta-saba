@@ -133,6 +133,11 @@ public final class OnboardingBukkitBridge
         if (!OnboardingWireCodec.S2C_CHANNEL.equals(event.getChannel())) {
             return;
         }
+        // The channel is ready now: deliver any pending announcement halves (the S2C
+        // celebrate may have been waiting since join), then run the one-shot initial sync.
+        if (service != null) {
+            service.deliverPendingAnnouncements(event.getPlayer().getUniqueId());
+        }
         sendInitialSync(event.getPlayer());
     }
 
@@ -142,7 +147,13 @@ public final class OnboardingBukkitBridge
      * call this; the guard makes whichever loses the race a no-op instead of a duplicate.
      */
     boolean sendInitialSync(Player player) {
-        if (player == null || service == null || !listening(player)) {
+        if (player == null || service == null) {
+            return false;
+        }
+        // Announcements first, independent of the sync guard/listening state: the chat halves
+        // can land before channel registration, the S2C half delivers once registered.
+        service.deliverPendingAnnouncements(player.getUniqueId());
+        if (!listening(player)) {
             return false;
         }
         if (!initialSyncGuard.tryMark(player.getUniqueId())) {
@@ -274,6 +285,12 @@ public final class OnboardingBukkitBridge
                         sendWelcomeOfferNow(player, reason);
                     }
                 });
+    }
+
+    @Override
+    public boolean canSendCelebrate(UUID playerId) {
+        Player player = playerId == null ? null : Bukkit.getPlayer(playerId);
+        return player != null && listening(player);
     }
 
     @Override

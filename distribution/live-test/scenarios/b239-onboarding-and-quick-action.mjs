@@ -7,7 +7,7 @@
 //   fugu:onboarding_s2c FOS1: 0x01 SNAPSHOT(flags,stepsMask,rewardState,pendingToast)
 //                             0x02 WELCOME_OFFER(reason) 0x03 TOAST_OFFER(id,text) 0x04 CELEBRATE(bool)
 //   fugu:onboarding_c2s FOC1: 0x10 HUB_SHOWN 0x11 WELCOME_SHOWN 0x12 TOAST_SHOWN(id)
-//                             0x13 TOAST_SUPPRESSED(id) 0x14 HIDE_MINI_HUD
+//                             0x13 TOAST_SUPPRESSED(id)
 //   fugu:quick_action_s2c FQS1: 0x01 OPEN_SESSION(sessionId,targetUuid,targetName,caps)
 //                             0x02 RESULT(sessionId,code) 0=EXECUTED 1=UNAVAILABLE 2=TOO_FAR
 //                               3=BLOCKED 4=COMBAT 5=RESTRICTED 6=EXPIRED
@@ -25,6 +25,11 @@
 //   auto  = state-based (legacy; default).
 // Proof recipe for "different fresh data x2 + same-data reconnect/restart":
 //   slot-A fresh -> slot-A same -> slot-B fresh -> slot-B same  (each run restarts Paper).
+// Fresh-claim strictness: fresh mode REQUIRES exactly 3 common gacha tickets and a real
+// CLAIMED line (a mailbox-empty line alone never counts as claim success). Re-running
+// fresh on the SAME slot replays Core's fixed idempotency key and yields 0 tickets, so
+// fresh proof runs must use a different slot (or a clean Core DB) — same-slot fresh is
+// intentionally a FAIL under this strict rule, not silently accepted as replay.
 // This scenario also swaps onboarding.return-digest-offline-hours to 0 via configSwaps
 // (restored byte-for-byte by the harness) so the return digest fires on quit->rejoin
 // with unclaimed reward mail instead of waiting 6h.
@@ -126,11 +131,18 @@ function decodeBody(buf, magic) {
   return buf.subarray(9, 9 + len);
 }
 
+const STRICT_UTF8 = new TextDecoder("utf-8", { fatal: true });
+
 function readString(body, offset) {
-  if (offset + 2 > body.length) return { value: "", next: body.length };
+  if (offset + 2 > body.length) return { value: null, next: body.length };
   const len = body.readUInt16BE(offset);
   const start = offset + 2;
-  return { value: body.subarray(start, start + len).toString("utf8"), next: start + len };
+  if (start + len > body.length) return { value: null, next: body.length };
+  try {
+    return { value: STRICT_UTF8.decode(body.subarray(start, start + len)), next: start + len };
+  } catch {
+    return { value: null, next: start + len };
+  }
 }
 
 function encodeOnboardingC2S(type, extra = Buffer.alloc(0)) {
@@ -186,8 +198,10 @@ function parseOnboardingS2C(buf) {
   }
   if (type === 0x03) {
     if (body.length < 4 || body[1] > 5) return null;
+    const textLen = body.readUInt16BE(2);
+    if (textLen > 512) return null; // §3-2: toast text <= 512B
     const s = readString(body, 2);
-    if (s.next !== body.length) return null;
+    if (s.value === null || s.next !== body.length) return null; // strict UTF-8 + exact end
     return { kind: "TOAST_OFFER", toastId: body[1], text: s.value };
   }
   if (type === 0x04) {
@@ -206,9 +220,11 @@ function parseQuickS2C(buf) {
     const sessionId = body.readBigInt64BE(1);
     const targetUuid = bufferToUuid(body, 9);
     const s = readString(body, 25);
-    // Strict: exactly one capabilities byte after the name string.
-    if (s.next !== body.length - 1) return null;
-    return { kind: "OPEN_SESSION", sessionId, targetUuid, targetName: s.value, capabilities: body[s.next] };
+    // Strict: exactly one capabilities byte after the name string; only bits 0..4 defined.
+    if (s.value === null || s.next !== body.length - 1) return null;
+    const capabilities = body[s.next];
+    if (capabilities > 0x1f) return null;
+    return { kind: "OPEN_SESSION", sessionId, targetUuid, targetName: s.value, capabilities };
   }
   if (type === 0x02) {
     if (body.length !== 10 || body[9] > 6) return null;
@@ -924,32 +940,49 @@ export async function run(ctx) {
     await ctx.step("mailbox claim: tickets x3 fresh / x0 same, second claim adds none", async () => {
       await rcon(`clear ${BOT1}`);
       await ctx.sleep(600);
+      const CLAIMED_RE = /claimStatus=CLAIMED|郵便を\s*\d+\s*件受け取りました/;
+      const EMPTY_RE = /mailbox empty|受け取れる郵便はありません/;
       const claimMark = st1r.chat.length;
       await chatCmd(bot1, "/fugu claim");
+      // Strict (C2): a mailbox-empty line alone NEVER counts as claim success.
+      // fresh waits for a real CLAIMED line; same/auto also accept the empty outcome
+      // (mail already claimed in the fresh run) with the count checks below as the gate.
       const claimLines = await until(
-        "/fugu claim completion",
+        "claim completion (CLAIMED strict in fresh mode)",
         () => {
-          const hits = st1r.chat.slice(claimMark).filter((l) => /CLAIMED|郵便を.*受け取りました|mailbox empty|受け取れる郵便はありません/.test(l));
+          const freshLines = st1r.chat.slice(claimMark);
+          const hits =
+            B239_MODE === "fresh"
+              ? freshLines.filter((l) => CLAIMED_RE.test(l))
+              : freshLines.filter((l) => CLAIMED_RE.test(l) || EMPTY_RE.test(l));
           return hits.length ? hits : null;
         },
-        25_000,
+        30_000,
         250
       );
       await ctx.sleep(800);
       const tickets1 = countItem(bot1, "paper");
-      ctx.note(`claim1: ${clip(claimLines.join(" | "), 200)} tickets(paper)=${tickets1} mode=${B239_MODE}`);
-      if (B239_MODE === "same") {
+      const claimedSeen = CLAIMED_RE.test(claimLines.join(" "));
+      ctx.note(`claim1: ${clip(claimLines.join(" | "), 200)} tickets(paper)=${tickets1} claimedSeen=${claimedSeen} mode=${B239_MODE}`);
+      if (B239_MODE === "fresh") {
+        if (!claimedSeen) {
+          throw new Error(`fresh mode: no CLAIMED line (mailbox-empty alone is not claim success): ${clip(claimLines.join(" | "), 200)}`);
+        }
+        if (tickets1 !== 3) {
+          throw new Error(
+            `fresh mode: expected exactly 3 common gacha tickets, got ${tickets1} (claim: ${clip(claimLines.join(" | "), 200)}). ` +
+              `Note: re-running fresh on the same slot replays Core's fixed idempotency key and yields 0 — run fresh on a different slot or a clean Core DB for proof.`
+          );
+        }
+      } else if (B239_MODE === "same") {
         if (tickets1 !== 0) {
           throw new Error(`same mode: claim produced ${tickets1} papers after restart persistence (expected 0 new; already claimed in fresh run)`);
         }
-      } else if (B239_MODE === "fresh") {
-        if (tickets1 !== 3 && tickets1 !== 0) {
-          throw new Error(`fresh mode: expected 3 common gacha tickets (or 0 via Core idem replay on same-slot refetch), got ${tickets1} (claim: ${clip(claimLines.join(" | "), 200)})`);
-        }
-        if (tickets1 === 0) {
-          ctx.note("fresh mode: 0 tickets because Core executeReward replayed the fixed idempotency key (same-slot refetch); on a different slot the same fresh run yields 3");
-        }
+      } else if (claimedSeen && tickets1 !== 3) {
+        throw new Error(`auto mode: CLAIMED line seen but tickets=${tickets1} (expected 3)`);
       }
+      // Second claim: line matching here is only a completion signal (empty is expected);
+      // the hard gate below is that the ticket count does not change.
       const claim2Mark = st1r.chat.length;
       await chatCmd(bot1, "/fugu claim");
       await until(
@@ -1042,6 +1075,21 @@ export async function run(ctx) {
     // --------------------------------------------- quick action: happy path
     await ctx.step("quick action: OPEN_SESSION + party invite EXECUTED", async () => {
       await chatCmd(bot1, "/combat mode life");
+      // Ensure bot1 leads a party so /party invite can actually deliver to bot2
+      // (PartyCommand sends the target chat only on result OK).
+      const partyMark = st1r.chat.length;
+      await chatCmd(bot1, "/party create");
+      try {
+        const partyLine = await until(
+          "/party create result",
+          () => st1r.chat.slice(partyMark).find((l) => /パーティを作成しました|すでに/.test(l)) || null,
+          15_000,
+          250
+        );
+        ctx.note(`party create: ${clip(partyLine, 160)}`);
+      } catch {
+        ctx.note("/party create acknowledgement not matched (continuing; invite delivery gate below is strict)");
+      }
       const session = await openValidSession(st1r, st2, "happy path");
       const caps = session.capabilities;
       ctx.note(
@@ -1053,18 +1101,19 @@ export async function run(ctx) {
       sendQuick(st1r, encodeActionRequest(session.sessionId, 4)); // party invite
       const result = await waitQuickResult(st1r, resMark, (r) => r.sessionId === session.sessionId, "RESULT for party invite", 15_000);
       if (result.code !== 0) throw new Error(`party invite RESULT code=${result.code}, expected 0 EXECUTED`);
-      let inviteLine = "";
-      try {
-        inviteLine = await until(
-          "bot2 party invite chat",
-          () => st2.chat.slice(bot2ChatMark).find((l) => /パーティ|招待|party/i.test(l)) || null,
-          10_000,
-          250
+      // Strict counterpart gate (C2): EXECUTED alone is not enough — bot2 must actually
+      // receive the invite chat ("Xさんから探索パーティ(最大8人)へ招待されました").
+      const inviteLine = await until(
+        "bot2 party invite chat (counterpart delivery)",
+        () => st2.chat.slice(bot2ChatMark).find((l) => /招待されました|パーティ|招待|party/i.test(l)) || null,
+        12_000,
+        250
+      ).catch((err) => {
+        throw new Error(
+          `party invite EXECUTED but counterpart chat never reached bot2; actorNew=[${st1r.chat.slice(resMark).join(" | ").slice(0, 300)}] targetNew=[${st2.chat.slice(bot2ChatMark).join(" | ").slice(0, 300)}]: ${err.message}`
         );
-      } catch {
-        ctx.note("bot2 party invite chat not observed (EXECUTED result is the hard assertion)");
-      }
-      return `OPEN_SESSION caps=0b${caps.toString(2)}; party invite EXECUTED; bot2chat=${clip(inviteLine, 120)}`;
+      });
+      return `OPEN_SESSION caps=0b${caps.toString(2)}; party invite EXECUTED + counterpart delivered; bot2chat=${clip(inviteLine, 120)}`;
     }, 180_000);
 
     // ------------------------------------------ quick action: actions 0/1/2
@@ -1085,17 +1134,38 @@ export async function run(ctx) {
         if (result.code !== 0) {
           throw new Error(`action ${ac.label} RESULT=${result.code}, expected 0 EXECUTED`);
         }
-        await ctx.sleep(2_500);
-        const actorFresh = st1r.chat.slice(actorMark);
-        const targetFresh = st2.chat.slice(targetMark);
-        const counterpartHit =
-          targetFresh.find((l) => ac.chatRe.test(l)) || actorFresh.find((l) => ac.chatRe.test(l)) || "";
-        const anyNotice = targetFresh.length > 0 || actorFresh.length > 0 || !!(bot1.currentWindow || bot2.currentWindow);
-        if (!anyNotice) {
-          throw new Error(`action ${ac.label}: EXECUTED but no counterpart notice/chat/window observed (actorNew=${actorFresh.length}, targetNew=${targetFresh.length})`);
+        // Strict counterpart gate (C2). What is actually observable per action:
+        //  - trade (2): target bot2 receives "X から取引リクエストが届いています..." chat -> REQUIRED.
+        //  - chinchiro/cointoss (0/1) with only a target arg: the server opens the setting
+        //    GUI on the ACTOR (bot1); the target receives nothing until the actor submits
+        //    settings, so the verifiable evidence is the actor window (or a matching chat).
+        //    Requiring target chat here would be unobservable by design.
+        let counterpartHit = "";
+        const gateDeadline = Date.now() + 8_000;
+        while (!counterpartHit && Date.now() < gateDeadline) {
+          const tHit = st2.chat.slice(targetMark).find((l) => ac.chatRe.test(l)) || "";
+          const aHit = st1r.chat.slice(actorMark).find((l) => ac.chatRe.test(l)) || "";
+          const win = bot1.currentWindow || bot2.currentWindow;
+          if (ac.ordinal === 2) {
+            if (tHit) counterpartHit = tHit;
+          } else if (tHit) {
+            counterpartHit = tHit;
+          } else if (win) {
+            counterpartHit = `window:${win.type}`;
+          } else if (aHit) {
+            counterpartHit = aHit;
+          }
+          if (!counterpartHit) await ctx.sleep(250);
+        }
+        if (!counterpartHit) {
+          throw new Error(
+            `action ${ac.label}: EXECUTED but required counterpart evidence not observed within 8s ` +
+              `(actorChat=[${st1r.chat.slice(actorMark).join(" | ").slice(0, 300)}] targetChat=[${st2.chat.slice(targetMark).join(" | ").slice(0, 300)}] ` +
+              `windows=${bot1.currentWindow?.type || "-"}/${bot2.currentWindow?.type || "-"})`
+          );
         }
         ctx.note(
-          `action ${ac.label}: hit=${clip(counterpartHit, 120)} actorNew=${actorFresh.length} targetNew=${targetFresh.length} windows=${bot1.currentWindow?.type || "-"}/${bot2.currentWindow?.type || "-"}`
+          `action ${ac.label}: counterpart=${clip(counterpartHit, 120)} windows=${bot1.currentWindow?.type || "-"}/${bot2.currentWindow?.type || "-"}`
         );
         for (const b of [bot1, bot2]) {
           if (b && b.currentWindow) {

@@ -17,6 +17,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguPlayerUxPlugin extends JavaPlugin {
@@ -40,6 +42,8 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private OnboardingService onboardingService;
     private OnboardingBukkitBridge onboardingBridge;
     private QuickActionBridge quickActionBridge;
+    private FirstActionToastListener onboardingToastListener;
+    private OnboardingSpiBindings onboardingBindings;
 
     @Override
     public void onEnable() {
@@ -235,6 +239,9 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     }
 
     private void quietStopOnboardingPartial() {
+        // Stop periodic tasks + messenger channels first, then detach every listener that
+        // may already be registered (the plugin itself stays enabled, so Bukkit will not
+        // unregister them for us), drop the JoinDigestGate, and finally close the store.
         try {
             if (quickActionBridge != null) {
                 quickActionBridge.stop();
@@ -247,6 +254,15 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
             }
         } catch (RuntimeException | LinkageError ignored) {
         }
+        unregisterQuietly(onboardingBridge);
+        unregisterQuietly(onboardingToastListener);
+        unregisterQuietly(quickActionBridge);
+        try {
+            if (onboardingBindings != null) {
+                onboardingBindings.unregisterJoinDigestGate();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
         try {
             if (onboardingStore != null) {
                 onboardingStore.close();
@@ -255,8 +271,20 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         }
         quickActionBridge = null;
         onboardingBridge = null;
+        onboardingToastListener = null;
+        onboardingBindings = null;
         onboardingService = null;
         onboardingStore = null;
+    }
+
+    private static void unregisterQuietly(Listener listener) {
+        if (listener == null) {
+            return;
+        }
+        try {
+            HandlerList.unregisterAll(listener);
+        } catch (RuntimeException | LinkageError ignored) {
+        }
     }
 
     private void startOnboardingInternal() {
@@ -265,6 +293,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         onboardingStore = new OnboardingStore(this);
         OnboardingPorts.TaskPort tasks = new BukkitOnboardingTasks(this);
         OnboardingSpiBindings bindings = new OnboardingSpiBindings(this, economy);
+        onboardingBindings = bindings;
         ReturnDigestService digestService =
                 new ReturnDigestService(
                         onboardingStore,
@@ -298,7 +327,8 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
                                 ignored -> ThreadLocalRandom.current().nextLong()),
                         combatProbe);
         getServer().getPluginManager().registerEvents(onboardingBridge, this);
-        getServer().getPluginManager().registerEvents(new FirstActionToastListener(onboardingService), this);
+        onboardingToastListener = new FirstActionToastListener(onboardingService);
+        getServer().getPluginManager().registerEvents(onboardingToastListener, this);
         getServer().getPluginManager().registerEvents(quickActionBridge, this);
         onboardingBridge.start();
         quickActionBridge.start();

@@ -25,6 +25,7 @@ class QuickActionValidatorTest {
         boolean sameWorld = true;
         boolean restrictedWorld;
         boolean combatSpiAvailable = true;
+        boolean combatQueryFailed;
         boolean actorInCombatMode;
         boolean actorInCombat;
         boolean targetInCombatMode;
@@ -41,9 +42,9 @@ class QuickActionValidatorTest {
             return new QuickActionValidator.Input(
                     targetResolved, targetIsSelf, actorSpectator, targetSpectator, actorCanSeeTarget,
                     targetHasNpcMetadata, sameWorld, restrictedWorld, combatSpiAvailable,
-                    actorInCombatMode, actorInCombat, targetInCombatMode, targetInCombat,
-                    actorRiding, targetRiding, actorDead, targetDead, distanceSquared,
-                    lineOfSightBlocked, viewDot);
+                    combatQueryFailed, actorInCombatMode, actorInCombat, targetInCombatMode,
+                    targetInCombat, actorRiding, targetRiding, actorDead, targetDead,
+                    distanceSquared, lineOfSightBlocked, viewDot);
         }
     }
 
@@ -99,6 +100,10 @@ class QuickActionValidatorTest {
         assertEquals(
                 Optional.of(QuickActionWireCodec.ResultCode.COMBAT),
                 decide(b -> b.combatSpiAvailable = false));
+        // Patrol A2 P2-2: a failed/thrown combat query is fail-closed COMBAT, never "not in combat".
+        assertEquals(
+                Optional.of(QuickActionWireCodec.ResultCode.COMBAT),
+                decide(b -> b.combatQueryFailed = true));
         assertEquals(
                 Optional.of(QuickActionWireCodec.ResultCode.COMBAT),
                 decide(b -> b.actorInCombatMode = true));
@@ -277,6 +282,102 @@ class QuickActionValidatorTest {
                 0,
                 QuickActionValidator.capabilities(true, true, true, true)
                         & QuickActionWireCodec.CAP_PAY);
+    }
+
+    @Test
+    void combatQueryFactsFailClosedOnExceptions() {
+        UUID actor = UUID.randomUUID();
+        UUID target = UUID.randomUUID();
+        OnboardingPorts.CombatProbe throwingOnTarget =
+                new OnboardingPorts.CombatProbe() {
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean hasSelectedClass(UUID playerId) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean isCombatMode(UUID playerId) {
+                        if (target.equals(playerId)) {
+                            throw new IllegalStateException("target query boom");
+                        }
+                        return false;
+                    }
+
+                    @Override
+                    public boolean isInCombat(UUID playerId) {
+                        return false;
+                    }
+                };
+        QuickActionBridge.CombatFacts failed =
+                QuickActionBridge.queryCombatFacts(throwingOnTarget, actor, target);
+        assertTrue(failed.available());
+        assertTrue(failed.queryFailed());
+
+        OnboardingPorts.CombatProbe throwingAvailable =
+                new OnboardingPorts.CombatProbe() {
+                    @Override
+                    public boolean available() {
+                        throw new IllegalStateException("available boom");
+                    }
+
+                    @Override
+                    public boolean hasSelectedClass(UUID playerId) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean isCombatMode(UUID playerId) {
+                        return false;
+                    }
+
+                    @Override
+                    public boolean isInCombat(UUID playerId) {
+                        return false;
+                    }
+                };
+        QuickActionBridge.CombatFacts unavailable =
+                QuickActionBridge.queryCombatFacts(throwingAvailable, actor, target);
+        assertFalse(unavailable.available());
+        assertTrue(unavailable.queryFailed());
+
+        QuickActionBridge.CombatFacts noProbe =
+                QuickActionBridge.queryCombatFacts(null, actor, target);
+        assertFalse(noProbe.available());
+        assertTrue(noProbe.queryFailed());
+
+        OnboardingPorts.CombatProbe healthy =
+                new OnboardingPorts.CombatProbe() {
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean hasSelectedClass(UUID playerId) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean isCombatMode(UUID playerId) {
+                        return actor.equals(playerId);
+                    }
+
+                    @Override
+                    public boolean isInCombat(UUID playerId) {
+                        return false;
+                    }
+                };
+        QuickActionBridge.CombatFacts ok =
+                QuickActionBridge.queryCombatFacts(healthy, actor, target);
+        assertTrue(ok.available());
+        assertFalse(ok.queryFailed());
+        assertTrue(ok.actorInCombatMode());
+        assertFalse(ok.targetInCombatMode());
     }
 
     @Test

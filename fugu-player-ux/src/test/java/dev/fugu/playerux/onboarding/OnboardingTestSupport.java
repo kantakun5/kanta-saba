@@ -33,6 +33,8 @@ final class OnboardingTestSupport {
         final Map<UUID, List<String>> chats = new ConcurrentHashMap<>();
         /** Players treated as offline: deliveries to them fail and record nothing. */
         final java.util.Set<UUID> offline = ConcurrentHashMap.newKeySet();
+        /** Online players who have not registered the onboarding S2C channel yet. */
+        final java.util.Set<UUID> unregistered = ConcurrentHashMap.newKeySet();
 
         @Override
         public void sendSnapshot(UUID playerId) {
@@ -45,8 +47,13 @@ final class OnboardingTestSupport {
         }
 
         @Override
+        public boolean canSendCelebrate(UUID playerId) {
+            return !offline.contains(playerId) && !unregistered.contains(playerId);
+        }
+
+        @Override
         public boolean sendCelebrate(UUID playerId, boolean rewardGranted) {
-            if (offline.contains(playerId)) {
+            if (!canSendCelebrate(playerId)) {
                 return false;
             }
             celebrates.add(rewardGranted);
@@ -109,9 +116,12 @@ final class OnboardingTestSupport {
         boolean combatMode;
         boolean inCombat;
         boolean boom;
+        final java.util.concurrent.atomic.AtomicInteger availableCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
 
         @Override
         public boolean available() {
+            availableCalls.incrementAndGet();
             return available;
         }
 
@@ -140,6 +150,10 @@ final class OnboardingTestSupport {
     static final class FakeTraderProbe implements OnboardingPorts.TraderProbe {
         boolean available = true;
         boolean anyUnlocked;
+        /** When set, returned verbatim (lets tests hold a query in flight). */
+        CompletableFuture<Boolean> pendingFuture;
+        final java.util.concurrent.atomic.AtomicInteger calls =
+                new java.util.concurrent.atomic.AtomicInteger();
 
         @Override
         public boolean available() {
@@ -148,7 +162,10 @@ final class OnboardingTestSupport {
 
         @Override
         public CompletableFuture<Boolean> anyUnlocked(UUID playerId) {
-            return CompletableFuture.completedFuture(anyUnlocked);
+            calls.incrementAndGet();
+            return pendingFuture != null
+                    ? pendingFuture
+                    : CompletableFuture.completedFuture(anyUnlocked);
         }
     }
 

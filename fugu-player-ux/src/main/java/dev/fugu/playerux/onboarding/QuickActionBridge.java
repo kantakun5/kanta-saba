@@ -175,21 +175,17 @@ public final class QuickActionBridge implements Listener, PluginMessageListener 
         if (target == null) {
             return new QuickActionValidator.Input(
                     false, false, false, false, false, false, false, false, false, false, false,
-                    false, false, false, false, false, false, Double.MAX_VALUE, false, 0.0d);
+                    false, false, false, false, false, false, false, Double.MAX_VALUE, false, 0.0d);
         }
         boolean sameWorld = actor.getWorld().equals(target.getWorld());
-        boolean combatAvailable = safely(() -> combatProbe != null && combatProbe.available());
-        boolean actorCombatMode =
-                combatAvailable && safely(() -> combatProbe.isCombatMode(actor.getUniqueId()));
-        boolean actorInCombat =
-                combatAvailable && safely(() -> combatProbe.isInCombat(actor.getUniqueId()));
-        // Target-side combat facts are fail-closed too: an unqueryable target while the SPI is
-        // available leaves these false, but any exception in the available probe also reads
-        // false-safe here just like the actor side (unavailable SPI itself forces COMBAT).
-        boolean targetCombatMode =
-                combatAvailable && safely(() -> combatProbe.isCombatMode(target.getUniqueId()));
-        boolean targetInCombat =
-                combatAvailable && safely(() -> combatProbe.isInCombat(target.getUniqueId()));
+        CombatFacts combat =
+                queryCombatFacts(
+                        combatProbe, actor.getUniqueId(), target.getUniqueId());
+        boolean combatAvailable = combat.available();
+        boolean actorCombatMode = combat.actorInCombatMode();
+        boolean actorInCombat = combat.actorInCombat();
+        boolean targetCombatMode = combat.targetInCombatMode();
+        boolean targetInCombat = combat.targetInCombat();
         double distanceSquared =
                 sameWorld
                         ? actor.getLocation().distanceSquared(target.getLocation())
@@ -209,6 +205,7 @@ public final class QuickActionBridge implements Listener, PluginMessageListener 
                 sameWorld,
                 restricted,
                 combatAvailable,
+                combat.queryFailed(),
                 actorCombatMode,
                 actorInCombat,
                 targetCombatMode,
@@ -233,12 +230,68 @@ public final class QuickActionBridge implements Listener, PluginMessageListener 
         }
     }
 
-    private boolean safely(java.util.function.Supplier<Boolean> call) {
-        try {
-            return Boolean.TRUE.equals(call.get());
-        } catch (RuntimeException ex) {
-            return false;
+    /**
+     * Combat facts sampled for one validation, with failure tracking (patrol A2 P2-2): any
+     * thrown exception, null probe, or failed availability query sets {@code queryFailed},
+     * and the validator refuses as COMBAT (fail-closed) instead of reading "not in combat".
+     */
+    record CombatFacts(
+            boolean available,
+            boolean queryFailed,
+            boolean actorInCombatMode,
+            boolean actorInCombat,
+            boolean targetInCombatMode,
+            boolean targetInCombat) {}
+
+    static CombatFacts queryCombatFacts(
+            OnboardingPorts.CombatProbe probe, UUID actorId, UUID targetId) {
+        if (probe == null) {
+            return new CombatFacts(false, true, false, false, false, false);
         }
+        boolean available;
+        try {
+            available = probe.available();
+        } catch (RuntimeException | LinkageError ex) {
+            return new CombatFacts(false, true, false, false, false, false);
+        }
+        if (!available) {
+            return new CombatFacts(false, false, false, false, false, false);
+        }
+        boolean failed = false;
+        Boolean actorMode = null;
+        Boolean actorCombat = null;
+        Boolean targetMode = null;
+        Boolean targetCombat = null;
+        try {
+            actorMode = probe.isCombatMode(actorId);
+        } catch (RuntimeException | LinkageError ex) {
+            failed = true;
+        }
+        try {
+            actorCombat = probe.isInCombat(actorId);
+        } catch (RuntimeException | LinkageError ex) {
+            failed = true;
+        }
+        try {
+            targetMode = probe.isCombatMode(targetId);
+        } catch (RuntimeException | LinkageError ex) {
+            failed = true;
+        }
+        try {
+            targetCombat = probe.isInCombat(targetId);
+        } catch (RuntimeException | LinkageError ex) {
+            failed = true;
+        }
+        if (actorMode == null || actorCombat == null || targetMode == null || targetCombat == null) {
+            failed = true;
+        }
+        return new CombatFacts(
+                true,
+                failed,
+                Boolean.TRUE.equals(actorMode),
+                Boolean.TRUE.equals(actorCombat),
+                Boolean.TRUE.equals(targetMode),
+                Boolean.TRUE.equals(targetCombat));
     }
 
     static boolean commandExists(String name) {

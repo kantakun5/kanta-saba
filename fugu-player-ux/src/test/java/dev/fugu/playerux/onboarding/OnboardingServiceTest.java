@@ -53,6 +53,8 @@ class OnboardingServiceTest {
         }
 
         void completeAll(UUID id) {
+            // Simulate the 1s main-thread tick priming the capabilities cache.
+            service.refreshCapabilities();
             service.onHubShown(id);
             service.checkTraderAsync(id);
             service.pollCombat(id);
@@ -98,18 +100,22 @@ class OnboardingServiceTest {
         UUID id = UUID.randomUUID();
         h.service.ensurePlayer(id, false);
         h.trader.anyUnlocked = false;
+        h.service.refreshCapabilities();
         h.service.checkTraderAsync(id);
         assertFalse(h.state(id).stepTrader());
         h.trader.available = false;
         h.trader.anyUnlocked = true;
+        h.service.refreshCapabilities();
         h.service.checkTraderAsync(id);
         assertFalse(h.state(id).stepTrader());
         // §3-4 strict: combat capability missing also blocks step-trader recording.
         h.trader.available = true;
         h.combat.available = false;
+        h.service.refreshCapabilities();
         h.service.checkTraderAsync(id);
         assertFalse(h.state(id).stepTrader());
         h.combat.available = true;
+        h.service.refreshCapabilities();
         h.service.checkTraderAsync(id);
         assertTrue(h.state(id).stepTrader());
     }
@@ -166,6 +172,7 @@ class OnboardingServiceTest {
         // Once capabilities appear, the same evidence completes the course.
         h.trader.available = true;
         h.combat.available = true;
+        h.service.refreshCapabilities();
         h.service.checkTraderAsync(id);
         h.service.pollCombat(id);
         assertEquals(OnboardingState.RewardState.ISSUED, h.state(id).rewardState());
@@ -179,6 +186,7 @@ class OnboardingServiceTest {
         Harness h = new Harness(dir.resolve("onboarding.yml"));
         UUID id = UUID.randomUUID();
         h.service.ensurePlayer(id, false);
+        h.service.refreshCapabilities();
         h.service.onHubShown(id);
         h.service.checkTraderAsync(id);
         // Trader capability disappears before the combat step would complete the course.
@@ -475,6 +483,132 @@ class OnboardingServiceTest {
         second.service.onPlayerOnline(id);
         assertEquals(1, second.effects.celebrates.size());
         assertEquals(2, second.effects.chatsOf(id).size());
+    }
+
+    @Test
+    void celebratePartialDeliveryChatBeforeChannelRegistration(@TempDir Path dir) throws Exception {
+        // Patrol A2 P1-1: offline startup grant -> join before channel registration delivers
+        // only the chats; the register-channel path then delivers the S2C celebrate once.
+        Path path = dir.resolve("onboarding.yml");
+        UUID id = UUID.randomUUID();
+        Harness first = new Harness(path);
+        first.service.ensurePlayer(id, false);
+        first.effects.offline.add(id);
+        first.reward.script.add(OnboardingTestSupport.error(FuguErrorCode.QUEUE_FULL));
+        first.completeAll(id);
+        assertEquals(OnboardingState.RewardState.PENDING, first.state(id).rewardState());
+        first.store.flushSync();
+        first.store.close();
+        store = null;
+
+        Harness second = new Harness(path);
+        second.effects.offline.add(id); // still offline during the startup resume grant
+        second.service.resumePendingRewards();
+        assertEquals(OnboardingState.RewardState.ISSUED, second.state(id).rewardState());
+        assertFalse(second.state(id).celebrateSent());
+        assertFalse(second.state(id).celebrateChatSent());
+        assertFalse(second.state(id).rewardAnnounced());
+
+        // Join while the onboarding channel is not registered yet: chats land, S2C waits.
+        second.effects.offline.remove(id);
+        second.effects.unregistered.add(id);
+        second.service.onPlayerOnline(id);
+        assertTrue(second.effects.celebrates.isEmpty());
+        assertFalse(second.state(id).celebrateSent());
+        assertTrue(second.state(id).celebrateChatSent());
+        assertTrue(second.state(id).rewardAnnounced());
+        assertEquals(
+                1,
+                second.effects.chatsOf(id).stream().filter(m -> m.contains("最初の一歩")).count());
+        assertEquals(
+                1,
+                second.effects.chatsOf(id).stream().filter(m -> m.contains("郵便に送りました")).count());
+
+        // Channel registration: S2C celebrate lands exactly once, chats are not resent.
+        second.effects.unregistered.remove(id);
+        second.service.deliverPendingAnnouncements(id);
+        assertEquals(1, second.effects.celebrates.size());
+        assertTrue(second.state(id).celebrateSent());
+        assertEquals(2, second.effects.chatsOf(id).size());
+
+        // Rejoin: nothing is resent on either half.
+        second.service.onPlayerOnline(id);
+        second.service.deliverPendingAnnouncements(id);
+        assertEquals(1, second.effects.celebrates.size());
+        assertEquals(2, second.effects.chatsOf(id).size());
+    }
+
+    @Test
+    void concurrentAnnouncementDeliverySendsIssuedChatOnce(@TempDir Path dir) throws Exception {
+        // Patrol A2 P2-1: grant thread and join thread racing must still send exactly once.
+        Harness h = new Harness(dir.resolve("onboarding.yml"));
+        UUID id = UUID.randomUUID();
+        h.service.ensurePlayer(id, false);
+        h.effects.offline.add(id);
+        h.completeAll(id);
+        assertEquals(OnboardingState.RewardState.ISSUED, h.state(id).rewardState());
+        assertFalse(h.state(id).rewardAnnounced());
+        h.effects.offline.remove(id);
+
+        java.util.concurrent.ExecutorService pool =
+                java.util.concurrent.Executors.newFixedThreadPool(8);
+        try {
+            java.util.List<java.util.concurrent.Future<?>> futures = new java.util.ArrayList<>();
+            for (int i = 0; i < 16; i++) {
+                futures.add(
+                        pool.submit(
+                                () -> {
+                                    h.service.onPlayerOnline(id);
+                                    h.service.deliverPendingAnnouncements(id);
+                                    return null;
+                                }));
+            }
+            for (java.util.concurrent.Future<?> f : futures) {
+                f.get(10L, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(1, h.effects.celebrates.size());
+        assertEquals(
+                1,
+                h.effects.chatsOf(id).stream().filter(m -> m.contains("最初の一歩")).count());
+        assertEquals(
+                1,
+                h.effects.chatsOf(id).stream().filter(m -> m.contains("郵便に送りました")).count());
+        assertTrue(h.state(id).rewardAnnounced());
+        assertTrue(h.state(id).celebrateSent());
+        assertTrue(h.state(id).celebrateChatSent());
+    }
+
+    @Test
+    void traderCheckIsSingleFlightAndNeverTouchesCombatProbe(@TempDir Path dir) {
+        // Patrol A2 P2-3: overlapping 5s ticks must not stack 9-trader queries, and the async
+        // trader path must not call the main-thread-only combat probe (cache only).
+        Harness h = new Harness(dir.resolve("onboarding.yml"));
+        UUID id = UUID.randomUUID();
+        h.service.ensurePlayer(id, false);
+        h.service.refreshCapabilities();
+        java.util.concurrent.CompletableFuture<Boolean> pending =
+                new java.util.concurrent.CompletableFuture<>();
+        h.trader.pendingFuture = pending;
+        int combatCallsBefore = h.combat.availableCalls.get();
+
+        h.service.checkTraderAsync(id);
+        h.service.checkTraderAsync(id);
+        h.service.checkTraderAsync(id);
+        assertEquals(1, h.trader.calls.get());
+        assertEquals(combatCallsBefore, h.combat.availableCalls.get());
+        assertFalse(h.state(id).stepTrader());
+
+        pending.complete(Boolean.TRUE);
+        assertTrue(h.state(id).stepTrader());
+
+        // After completion the guard is released (next check probes again is unnecessary here
+        // because the step is recorded, but the in-flight slot must be free).
+        h.trader.pendingFuture = null;
+        h.state(id).setStepTrader();
+        assertEquals(1, h.trader.calls.get());
     }
 
     @Test

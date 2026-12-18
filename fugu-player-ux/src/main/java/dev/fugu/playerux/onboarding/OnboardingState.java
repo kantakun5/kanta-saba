@@ -38,6 +38,7 @@ public final class OnboardingState {
             int pendingToast,
             long pendingToastAt,
             boolean celebrateSent,
+            boolean celebrateChatSent,
             boolean rewardAnnounced,
             String rewardCurrencyId,
             long lastQuitAt,
@@ -58,7 +59,10 @@ public final class OnboardingState {
     private int toastMask;
     private int pendingToast = -1;
     private long pendingToastAt;
+    /** CELEBRATE S2C delivered flag. */
     private boolean celebrateSent;
+    /** Celebration chat delivered flag (split from the S2C flag for partial delivery). */
+    private boolean celebrateChatSent;
     private boolean rewardAnnounced;
     private long lastQuitAt;
     private long welcomeShownAt;
@@ -85,6 +89,7 @@ public final class OnboardingState {
         this.pendingToast = s.pendingToast();
         this.pendingToastAt = s.pendingToastAt();
         this.celebrateSent = s.celebrateSent();
+        this.celebrateChatSent = s.celebrateChatSent();
         this.rewardAnnounced = s.rewardAnnounced();
         this.lastQuitAt = s.lastQuitAt();
         this.welcomeShownAt = s.welcomeShownAt();
@@ -115,6 +120,7 @@ public final class OnboardingState {
                 pendingToast,
                 pendingToastAt,
                 celebrateSent,
+                celebrateChatSent,
                 rewardAnnounced,
                 rewardCurrencyId,
                 lastQuitAt,
@@ -176,6 +182,10 @@ public final class OnboardingState {
 
     public synchronized boolean celebrateSent() {
         return celebrateSent;
+    }
+
+    public synchronized boolean celebrateChatSent() {
+        return celebrateChatSent;
     }
 
     public synchronized boolean rewardAnnounced() {
@@ -286,7 +296,8 @@ public final class OnboardingState {
         return true;
     }
 
-    synchronized boolean tryMarkCelebrateSent() {
+    /** Idempotent mark used after a confirmed S2C delivery; returns whether anything changed. */
+    synchronized boolean markCelebrateSent() {
         if (celebrateSent) {
             return false;
         }
@@ -294,12 +305,12 @@ public final class OnboardingState {
         return true;
     }
 
-    /** Idempotent mark used after a confirmed delivery; returns whether anything changed. */
-    synchronized boolean markCelebrateSent() {
-        if (celebrateSent) {
+    /** Idempotent mark used after a confirmed celebration-chat delivery. */
+    synchronized boolean markCelebrateChatSent() {
+        if (celebrateChatSent) {
             return false;
         }
-        celebrateSent = true;
+        celebrateChatSent = true;
         return true;
     }
 

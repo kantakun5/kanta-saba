@@ -50,12 +50,17 @@ public final class OnboardingPorts {
      * Side effects with Bukkit objects (plugin messages / chat). Implemented by the bridge.
      * {@link #sendCelebrate} and {@link #say} report whether the message actually reached an
      * online player, so lifetime announcement flags are only consumed after confirmed delivery
-     * (an offline resume at startup must not lose the celebration/completion chat).
+     * (an offline resume at startup must not lose the celebration/completion chat). The chat
+     * and the CELEBRATE S2C have separate flags: right after join the channel may not be
+     * registered yet, so the chat can be delivered while the S2C still has to wait.
      */
     public interface Effects {
         void sendSnapshot(UUID playerId);
 
         void sendWelcomeOffer(UUID playerId, int reason);
+
+        /** True when the player is online and listening on the onboarding S2C channel. */
+        boolean canSendCelebrate(UUID playerId);
 
         boolean sendCelebrate(UUID playerId, boolean rewardGranted);
 

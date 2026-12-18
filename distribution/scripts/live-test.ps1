@@ -12,6 +12,9 @@ param(
   [switch]$NoShots,
   [string]$Owner = "",
   [string]$ReservationId = "",
+  # Reservation TTL note (B-239): the b239 scenario budget is 20m plus Paper startup
+  # (~4m) and the lease TTL is max(20, EstimateMinutes+10)m, so pass
+  # -EstimateMinutes 25 (or more) for b239 fresh/same runs or the lease can expire mid-run.
   [int]$EstimateMinutes = 8,
   [switch]$NoCoord,
   [string]$CoordDir = "",
@@ -790,6 +793,24 @@ function Get-B239OfflineUuid([string]$Name) {
   return "$($hex.Substring(0, 8))-$($hex.Substring(8, 4))-$($hex.Substring(12, 4))-$($hex.Substring(16, 4))-$($hex.Substring(20, 12))"
 }
 
+function Get-B239LevelName {
+  # Level folder from server.properties (level-name, default "world"). Sanitized:
+  # path separators / traversal fall back to "world".
+  try {
+    $propsPath239 = Join-Path $script:TargetFull "server.properties"
+    if (Test-Path -LiteralPath $propsPath239) {
+      $text239 = Read-Utf8 $propsPath239
+      $m239 = [regex]::Match($text239, "(?m)^level-name\s*=\s*(.+?)\s*$")
+      if ($m239.Success) {
+        $lvl239 = $m239.Groups[1].Value.Trim().Trim('"', "'")
+        if ($lvl239 -match "^[A-Za-z0-9_.\-]+$" -and $lvl239 -notmatch "\.\.") { return $lvl239 }
+        Write-Host "WARN B239 level-name '$lvl239' rejected (unsafe chars); falling back to world"
+      }
+    }
+  } catch { Write-Host "WARN B239 level-name read failed: $($_.Exception.Message); using world" }
+  return "world"
+}
+
 function Invoke-B239FreshReset {
   # B-239 fresh mode (scenario b239-onboarding-and-quick-action only): back up the
   # onboarding state + fugubot1/2 player data of the verify slot, then remove it so the
@@ -812,16 +833,17 @@ function Invoke-B239FreshReset {
   if (-not $script:B239BackupDir.StartsWith($verifyRoot239, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "REFUSAL: B239 backup dir escapes $verifyRoot239"
   }
+  $levelName239 = Get-B239LevelName
   $targets239 = @()
   $onboardingPath239 = Join-Path $script:TargetFull "plugins\FuguPlayerUx\onboarding.yml"
   Assert-NotProduction $onboardingPath239
   $targets239 += $onboardingPath239
   foreach ($botName239 in @("fugubot1", "fugubot2")) {
     $bu239 = Get-B239OfflineUuid $botName239
-    $targets239 += (Join-Path $script:TargetFull ("world\playerdata\$bu239.dat"))
-    $targets239 += (Join-Path $script:TargetFull ("world\players\data\$bu239.dat"))
-    $targets239 += (Join-Path $script:TargetFull ("world\stats\$bu239.json"))
-    $targets239 += (Join-Path $script:TargetFull ("world\advancements\$bu239.json"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu239.dat"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu239.dat"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\stats\$bu239.json"))
+    $targets239 += (Join-Path $script:TargetFull ("$levelName239\advancements\$bu239.json"))
   }
   $items239 = @()
   $restoreLines239 = @(
@@ -829,6 +851,9 @@ function Invoke-B239FreshReset {
     "# BackupDir: $($script:B239BackupDir)",
     "# Target:    $($script:TargetFull)"
   )
+  # Phase 1: copy backups only (no removals yet). manifest/RESTORE.txt are written right
+  # after all copies complete (see $writeManifest239 below), before any removal/rewrite,
+  # so a mid-reset failure still leaves a complete manual recovery path.
   $idx239 = 0
   foreach ($fp239 in $targets239) {
     Assert-NotProduction $fp239
@@ -839,15 +864,14 @@ function Invoke-B239FreshReset {
       if ((Get-Sha256 $bak239) -ne $sha239) { throw "B239 fresh backup hash mismatch: $fp239" }
       $items239 += [pscustomobject]@{ target = $fp239; backup = $bak239; sha256 = $sha239; existed = $true }
       $restoreLines239 += "Copy-Item -LiteralPath `"$bak239`" -Destination `"$fp239`" -Force"
-      Remove-Item -LiteralPath $fp239 -Force
-      Write-Host "B239 FRESH backed up + removed $fp239"
+      Write-Host "B239 FRESH backed up $fp239"
     } else {
       $items239 += [pscustomobject]@{ target = $fp239; backup = ""; sha256 = ""; existed = $false }
       $restoreLines239 += "# absent at backup time (nothing to restore): $fp239"
     }
     $idx239++
   }
-  # usercache: drop fugubot1/2 entries so hasPlayedBefore() is false on first join.
+  # usercache backup (entry rewrite deferred until after the early manifest write below).
   $usercachePath239 = Join-Path $script:TargetFull "usercache.json"
   $usercacheInfo239 = "absent"
   if (Test-Path -LiteralPath $usercachePath239) {
@@ -859,6 +883,36 @@ function Invoke-B239FreshReset {
     $items239 += [pscustomobject]@{ target = $usercachePath239; backup = $ucBak239; sha256 = $ucSha239; existed = $true }
     $restoreLines239 += "Copy-Item -LiteralPath `"$ucBak239`" -Destination `"$usercachePath239`" -Force"
     $usercacheInfo239 = "backed-up"
+  }
+  # Early manifest/RESTORE.txt (immediately after backups complete, before removals):
+  # a failure anywhere below still leaves a complete manual recovery path.
+  $writeManifest239 = {
+    param([string]$phase239)
+    $manifest239 = [ordered]@{
+      scenario = $Scenario
+      mode = $B239OnboardingMode
+      phase = $phase239
+      slot = $slotTag
+      target = $script:TargetFull
+      levelName = $levelName239
+      createdAt = (Get-Date).ToUniversalTime().ToString("o")
+      backupDir = $script:B239BackupDir
+      usercache = $usercacheInfo239
+      files = @($items239)
+      restoreHint = "See RESTORE.txt in backupDir; copy backups back over targets (Paper stopped), delete targets recorded existed=false."
+    }
+    Write-Utf8 (Join-Path $script:B239BackupDir "manifest.json") (($manifest239 | ConvertTo-Json -Depth 6) + "`n")
+    Write-Utf8 (Join-Path $script:B239BackupDir "RESTORE.txt") ((@($restoreLines239) -join "`n") + "`n")
+  }
+  & $writeManifest239 "backed-up"
+  # Phase 2: removals (usercache.json itself is rewritten in place below, not deleted).
+  foreach ($fp239 in $targets239) {
+    if (Test-Path -LiteralPath $fp239) {
+      Remove-Item -LiteralPath $fp239 -Force
+      Write-Host "B239 FRESH removed $fp239"
+    }
+  }
+  if (Test-Path -LiteralPath $usercachePath239) {
     try {
       $ucText239 = Read-Utf8 $usercachePath239
       $ucEntries239 = @($ucText239 | ConvertFrom-Json)
@@ -875,19 +929,7 @@ function Invoke-B239FreshReset {
     }
   }
   $restoreLines239 += "# To return to the exact pre-fresh state, run the Copy-Item lines above, then delete files marked absent."
-  $manifest239 = [ordered]@{
-    scenario = $Scenario
-    mode = $B239OnboardingMode
-    slot = $slotTag
-    target = $script:TargetFull
-    createdAt = (Get-Date).ToUniversalTime().ToString("o")
-    backupDir = $script:B239BackupDir
-    usercache = $usercacheInfo239
-    files = @($items239)
-    restoreHint = "See RESTORE.txt in backupDir; copy backups back over targets (Paper stopped), delete targets recorded existed=false."
-  }
-  Write-Utf8 (Join-Path $script:B239BackupDir "manifest.json") (($manifest239 | ConvertTo-Json -Depth 6) + "`n")
-  Write-Utf8 (Join-Path $script:B239BackupDir "RESTORE.txt") (($restoreLines239 -join "`n") + "`n")
+  & $writeManifest239 "fresh-applied"
   Write-Host "B239 FRESH backup ready: $($script:B239BackupDir) (manifest.json + RESTORE.txt; NOT auto-restored)"
 }
 

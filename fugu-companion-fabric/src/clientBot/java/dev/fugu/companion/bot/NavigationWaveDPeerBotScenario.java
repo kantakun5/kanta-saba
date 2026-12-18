@@ -42,9 +42,9 @@ import org.slf4j.LoggerFactory;
  */
 public final class NavigationWaveDPeerBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    // Peer starts before the host and must outlive it: host hard timeout is 500s,
-    // the ps1 TimeoutSec for navigation-wave-d is 540s; peer gets 600s of runway.
-    private static final long HARD_TIMEOUT_MS = 600_000L;
+    // Peer starts before the host (up to ~90s startup skew) and must outlive it:
+    // host hard timeout 540s, ps1 TimeoutSec 600s; peer gets 720s of runway.
+    private static final long HARD_TIMEOUT_MS = 720_000L;
 
     private enum Phase {
         WAIT_JOIN,

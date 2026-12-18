@@ -234,6 +234,7 @@ public final class OnboardingStore implements AutoCloseable {
             yaml.set(base + ".pending-toast", s.pendingToast());
             yaml.set(base + ".pending-toast-at", s.pendingToastAt());
             yaml.set(base + ".celebrate-sent", s.celebrateSent());
+            yaml.set(base + ".celebrate-chat-sent", s.celebrateChatSent());
             yaml.set(base + ".reward-announced", s.rewardAnnounced());
             yaml.set(base + ".last-quit-at", s.lastQuitAt());
             yaml.set(base + ".welcome-shown-at", s.welcomeShownAt());
@@ -337,6 +338,10 @@ public final class OnboardingStore implements AutoCloseable {
                                 pending,
                                 sec.getLong("pending-toast-at", 0L),
                                 sec.getBoolean("celebrate-sent", false),
+                                // Legacy files have no chat flag; an old celebrate-sent=true
+                                // also meant the chat was delivered back then, so don't resend.
+                                sec.getBoolean(
+                                        "celebrate-chat-sent", sec.getBoolean("celebrate-sent", false)),
                                 sec.getBoolean("reward-announced", false),
                                 sec.getString("reward-currency-id", ""),
                                 sec.getLong("last-quit-at", 0L),

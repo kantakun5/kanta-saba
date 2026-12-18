@@ -13,6 +13,8 @@ param(
   [int]$TimeoutSec = 180,
   [string]$Owner = "",
   [string]$ReservationId = "",
+  # Reservation TTL note (B-239): navigation-wave-d auto-extends TimeoutSec to 600s and the
+  # peer (720s self-timeout) starts first, so reserve with -EstimateMinutes 18 or more.
   [int]$EstimateMinutes = 10,
   [switch]$NoCoord,
   [string]$CoordDir = "",
@@ -52,8 +54,9 @@ if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("Tim
   $TimeoutSec = 300
 }
 if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
-  # Host self-timeout is 500s, peer 600s (peer starts first); give the host 540s.
-  $TimeoutSec = 540
+  # Timeouts (C2 re-audit): host self-timeout 540s, peer self-timeout 720s (peer starts
+  # first and waits on host-ready.flag, so it needs the host budget + startup skew).
+  $TimeoutSec = 600
 }
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
@@ -154,11 +157,17 @@ $script:B248AuctionGacha = @{
   responses = @()
   seedError = ""
 }
-# B-239 navigation-wave-d: fresh-player state items (backed up before Paper start,
-# restored byte-for-byte in Invoke-Cleanup). Empty for every other scenario.
+# B-239 navigation-wave-d: fresh-player state items (backed up before Paper start to an
+# EXTERNAL folder under %LOCALAPPDATA%\fugu-verify\b239-real-backups\ — deliberately outside
+# the slot backup dir so marker-restore can never delete them — also registered in the live
+# marker (b239Backups) so Restore-FromMarker/Invoke-Cleanup restore them byte-for-byte even
+# after a hard kill). Empty for every other scenario.
 $script:B239RestoreItems = @()
 $script:B239FreshOk = $true
 $script:B239FreshInfo = ""
+$script:B239BackupDir = ""
+$script:B239UsercacheInfo = "absent"
+$script:B239LevelName = "world"
 $script:IsOpBefore = $null
 $script:IsOpAfter = $null
 $script:BotOpsEntryBefore = $null
@@ -202,6 +211,61 @@ function Read-Utf8([string]$Path) {
   $bytes = [System.IO.File]::ReadAllBytes($Path)
   $enc = New-Object System.Text.UTF8Encoding $false
   return $enc.GetString($bytes)
+}
+
+function Get-B239LevelName {
+  # Level folder from server.properties (level-name, default "world"). Sanitized:
+  # path separators / traversal fall back to "world".
+  try {
+    $propsPath239 = Join-Path $script:TargetFull "server.properties"
+    if (Test-Path -LiteralPath $propsPath239) {
+      $text239 = Read-Utf8 $propsPath239
+      $m239 = [regex]::Match($text239, "(?m)^level-name\s*=\s*(.+?)\s*$")
+      if ($m239.Success) {
+        $lvl239 = $m239.Groups[1].Value.Trim().Trim('"', "'")
+        if ($lvl239 -match "^[A-Za-z0-9_.\-]+$" -and $lvl239 -notmatch "\.\.") { return $lvl239 }
+        Write-Host "WARN B239 level-name '$lvl239' rejected (unsafe chars); falling back to world"
+      }
+    }
+  } catch { Write-Host "WARN B239 level-name read failed: $($_.Exception.Message); using world" }
+  return "world"
+}
+
+function Write-B239FreshManifest([string]$Phase239) {
+  # Writes manifest.json + RESTORE.txt into the EXTERNAL B239 backup dir. Called right
+  # after the backups complete (phase=backed-up) and again after the fresh removals
+  # (phase=fresh-applied), so even a hard kill in between leaves a manual recovery path.
+  if ([string]::IsNullOrWhiteSpace($script:B239BackupDir)) { return }
+  $files239 = @()
+  $restoreLines239 = @(
+    "# B-239 real-client fresh backup restore (run from PowerShell; Paper must be stopped)",
+    "# BackupDir: $($script:B239BackupDir)",
+    "# Target:    $($script:TargetFull)",
+    "# Phase:     $Phase239"
+  )
+  foreach ($item239 in @($script:B239RestoreItems)) {
+    if (-not $item239) { continue }
+    $files239 += [pscustomobject]@{ target = $item239.Target; backup = $item239.Backup; sha256 = $item239.Sha; existed = [bool]$item239.Existed }
+    if ($item239.Existed -and $item239.Backup) {
+      $restoreLines239 += "Copy-Item -LiteralPath `"$($item239.Backup)`" -Destination `"$($item239.Target)`" -Force"
+    } else {
+      $restoreLines239 += "# absent at backup time (delete the target to fully restore): $($item239.Target)"
+    }
+  }
+  $restoreLines239 += "# Automatic paths also restore these: Invoke-Cleanup (normal end) and Restore-FromMarker (next run after a hard kill) via marker field b239Backups."
+  $manifest239 = [ordered]@{
+    scenario = $Scenario
+    phase = $Phase239
+    target = $script:TargetFull
+    levelName = $script:B239LevelName
+    createdAt = (Get-Date).ToUniversalTime().ToString("o")
+    backupDir = $script:B239BackupDir
+    usercache = $script:B239UsercacheInfo
+    files = @($files239)
+    restoreHint = "See RESTORE.txt in backupDir (Paper stopped); normal/marker automatic restore also covers these files."
+  }
+  Write-Utf8 (Join-Path $script:B239BackupDir "manifest.json") (($manifest239 | ConvertTo-Json -Depth 6) + "`n")
+  Write-Utf8 (Join-Path $script:B239BackupDir "RESTORE.txt") (($restoreLines239 -join "`n") + "`n")
 }
 
 function Read-Utf8Shared([string]$Path) {
@@ -727,6 +791,12 @@ function Write-LiveMarker {
     $configParts += ("{""target"":" + (Json-String $item.Target) + ",""backup"":" + (Json-String $item.Backup) + ",""sha256"":" + (Json-String $item.Sha) + "}")
   }
   $configJson = "[" + ($configParts -join ",") + "]"
+  $b239Parts = @()
+  foreach ($item in @($script:B239RestoreItems)) {
+    if (-not $item) { continue }
+    $b239Parts += ("{""target"":" + (Json-String $item.Target) + ",""backup"":" + (Json-String $item.Backup) + ",""sha256"":" + (Json-String $item.Sha) + ",""existed"":" + $(if ($item.Existed) { "true" } else { "false" }) + "}")
+  }
+  $b239Json = "[" + ($b239Parts -join ",") + "]"
   $json = @"
 {
   "version": 1,
@@ -747,7 +817,9 @@ function Write-LiveMarker {
   "noAutoOp": $(if ($NoAutoOp) { "true" } else { "false" }),
   "jukeboxSeedState": $(Json-String $script:JukeboxSeedState),
   "viaJars": [],
-  "configBackups": $configJson
+  "configBackups": $configJson,
+  "b239BackupDir": $(Json-String $script:B239BackupDir),
+  "b239Backups": $b239Json
 }
 "@
   Write-Utf8 $script:MarkerPath $json
@@ -889,6 +961,34 @@ function Restore-FromMarker([string]$MarkerFile) {
         throw "previous restore did not return $configTarget to $configExpected (now $configHash)"
       }
       Write-Host "RESTORE config $configTarget sha256=$configHash"
+    }
+  }
+
+  # B-239 (C2 P1): restore fresh-state backups recorded in the marker. Backups live in an
+  # external folder, so they survive the slot BackupDir deletion below; without this loop a
+  # hard-killed navigation-wave-d run would lose the backed-up player data with no warning.
+  if ($marker.b239Backups) {
+    foreach ($item in @($marker.b239Backups)) {
+      $b239Target = [string]$item.target
+      if (-not $b239Target) { continue }
+      Assert-NotProduction $b239Target
+      if ($item.existed -eq $true) {
+        $b239Backup = [string]$item.backup
+        if (-not $b239Backup -or -not (Test-Path -LiteralPath $b239Backup)) {
+          throw "previous B239 fresh backup is missing: $b239Backup (see $($marker.b239BackupDir) RESTORE.txt)"
+        }
+        $b239Parent = Split-Path -Parent $b239Target
+        if ($b239Parent -and -not (Test-Path -LiteralPath $b239Parent)) { New-Item -ItemType Directory -Force -Path $b239Parent | Out-Null }
+        Copy-Item -LiteralPath $b239Backup -Destination $b239Target -Force
+        $b239Hash = Get-Sha256 $b239Target
+        $b239Expected = [string]$item.sha256
+        if ($b239Expected -and $b239Hash -ne $b239Expected) {
+          throw "previous B239 restore did not return $b239Target to $b239Expected (now $b239Hash)"
+        }
+        Write-Host "RESTORE B239 $b239Target sha256=$b239Hash"
+      } else {
+        if (Test-Path -LiteralPath $b239Target) { Remove-Item -LiteralPath $b239Target -Force }
+      }
     }
   }
 
@@ -1829,65 +1929,104 @@ try {
   }
   if ($Scenario -eq "navigation-wave-d") {
     # B-239: fresh-player state so the welcome guide auto-offers on first join.
-    # Verify slot only: every path passes Assert-NotProduction, every touched file is
-    # backed up byte-for-byte (SHA-256 checked) and restored in Invoke-Cleanup after
-    # Paper stops. Paper is not running yet at this point.
+    # Verify slot only: every path passes Assert-NotProduction. Backups go to an EXTERNAL
+    # folder (%LOCALAPPDATA%\fugu-verify\b239-real-backups\<slot>-<stamp>-p<PID>) — never the
+    # slot .fugu-live-test-backup dir that marker restore deletes — and are registered in the
+    # live marker (b239Backups) immediately after copying, so Restore-FromMarker (next run
+    # after a hard kill) and Invoke-Cleanup (normal end) both restore them byte-for-byte.
+    # manifest.json/RESTORE.txt are written right after the copies complete, before any
+    # removal. Paper is not running yet at this point.
     # Mark the session active now so Invoke-Cleanup restores these files even if a
     # later setup step fails before Paper starts.
     $script:SessionActive = $true
+    $slotFolder239 = Split-Path -Leaf $script:TargetFull.TrimEnd('\', '/')
+    if ($slotFolder239 -ne "26.2" -and $slotFolder239 -notmatch "^slot-\d+$") {
+      throw "REFUSAL: B239 fresh requires a verify slot folder (slot-* or Desktop 26.2), got $script:TargetFull"
+    }
+    Assert-NotProduction $script:TargetFull
+    $slotTag239 = if ($script:CoordSlot) { $script:CoordSlot } else { $slotFolder239 }
+    $stamp239 = Get-Date -Format "yyyyMMdd-HHmmss"
+    $backupRoot239 = Join-Path $env:LOCALAPPDATA "fugu-verify\b239-real-backups"
+    $script:B239BackupDir = Join-Path $backupRoot239 ("$slotTag239-$stamp239-p$PID")
+    New-Item -ItemType Directory -Force -Path $script:B239BackupDir | Out-Null
+    $verifyRoot239 = [System.IO.Path]::GetFullPath($backupRoot239)
+    if (-not $script:B239BackupDir.StartsWith($verifyRoot239, [System.StringComparison]::OrdinalIgnoreCase)) {
+      throw "REFUSAL: B239 backup dir escapes $verifyRoot239"
+    }
+    $script:B239LevelName = Get-B239LevelName
+    $levelName239 = $script:B239LevelName
     $script:B239RestoreItems = @()
+    $script:B239UsercacheInfo = "absent"
     $freshTargets = @()
     $onboardingPath = Join-Path $script:TargetFull "plugins\FuguPlayerUx\onboarding.yml"
     Assert-NotProduction $onboardingPath
     $freshTargets += $onboardingPath
     foreach ($botName in @("fugubot1", "fugubot2")) {
       $bu = Get-B239OfflineUuid $botName
-      $freshTargets += (Join-Path $script:TargetFull ("world\playerdata\$bu.dat"))
-      $freshTargets += (Join-Path $script:TargetFull ("world\players\data\$bu.dat"))
-      $freshTargets += (Join-Path $script:TargetFull ("world\stats\$bu.json"))
-      $freshTargets += (Join-Path $script:TargetFull ("world\advancements\$bu.json"))
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\playerdata\$bu.dat"))
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\players\data\$bu.dat"))
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\stats\$bu.json"))
+      $freshTargets += (Join-Path $script:TargetFull ("$levelName239\advancements\$bu.json"))
     }
+    # Phase 1: copy backups only (no removals yet).
     $freshIdx = 0
     foreach ($fp in $freshTargets) {
       Assert-NotProduction $fp
       if (Test-Path -LiteralPath $fp) {
-        $fbak = Join-Path $script:BackupDir ("b239-fresh-" + $freshIdx + "-" + (Split-Path -Leaf $fp) + ".bak")
+        $fbak = Join-Path $script:B239BackupDir ("b239-fresh-" + $freshIdx + "-" + (Split-Path -Leaf $fp) + ".bak")
         Copy-Item -LiteralPath $fp -Destination $fbak -Force
         $fsha = Get-Sha256 $fp
         if ((Get-Sha256 $fbak) -ne $fsha) { throw "B239 fresh backup hash mismatch: $fp" }
         $script:B239RestoreItems += [pscustomobject]@{ Target = $fp; Backup = $fbak; Sha = $fsha; Existed = $true }
-        Remove-Item -LiteralPath $fp -Force
-        Write-Host "B239 FRESH removed $fp (backup=$fbak)"
+        Write-Host "B239 FRESH backed up $fp -> $fbak"
       } else {
         $script:B239RestoreItems += [pscustomobject]@{ Target = $fp; Backup = ""; Sha = ""; Existed = $false }
       }
       $freshIdx++
     }
-    # usercache: drop fugubot entries so hasPlayedBefore() is false on first join.
+    # usercache backup (rewrite deferred until after the early manifest/marker write below).
     $usercachePath = Join-Path $script:TargetFull "usercache.json"
     if (Test-Path -LiteralPath $usercachePath) {
       Assert-NotProduction $usercachePath
-      $ucBak = Join-Path $script:BackupDir "b239-fresh-usercache.json.bak"
+      $ucBak = Join-Path $script:B239BackupDir "b239-fresh-usercache.json.bak"
       Copy-Item -LiteralPath $usercachePath -Destination $ucBak -Force
       $ucSha = Get-Sha256 $usercachePath
+      if ((Get-Sha256 $ucBak) -ne $ucSha) { throw "B239 fresh usercache backup hash mismatch" }
       $script:B239RestoreItems += [pscustomobject]@{ Target = $usercachePath; Backup = $ucBak; Sha = $ucSha; Existed = $true }
-      $ucHandled = $false
+      $script:B239UsercacheInfo = "backed-up"
+    }
+    # Early manifest/RESTORE.txt + marker registration: from here on, even a hard kill
+    # leaves both a manual recovery path (RESTORE.txt) and an automatic one
+    # (Restore-FromMarker reads b239Backups on the next run).
+    Write-B239FreshManifest "backed-up"
+    try { Write-LiveMarker } catch { Write-Host "WARN B239 early Write-LiveMarker failed: $($_.Exception.Message) (manifest/RESTORE.txt already written)" }
+    # Phase 2: removals (fresh state), then usercache entry drop.
+    foreach ($item239 in @($script:B239RestoreItems)) {
+      if ($item239.Existed -and (Test-Path -LiteralPath $item239.Target)) {
+        Remove-Item -LiteralPath $item239.Target -Force
+        Write-Host "B239 FRESH removed $($item239.Target)"
+      }
+    }
+    if (Test-Path -LiteralPath $usercachePath) {
+      # usercache was just deleted above if it existed at backup time; recreate filtered.
+      $ucEntries = @()
       try {
-        $ucText = Read-Utf8 $usercachePath
-        $ucEntries = @($ucText | ConvertFrom-Json)
-        $kept = @($ucEntries | Where-Object { @("fugubot1", "fugubot2") -notcontains ([string]$_.name) })
-        if ($kept.Count -ne $ucEntries.Count) {
-          $newText = if ($kept.Count -eq 0) { "[]" } else { ConvertTo-Json -InputObject @($kept) -Compress }
-          Write-Utf8 $usercachePath $newText
-          Write-Host "B239 FRESH usercache entries removed for fugubot1/fugubot2 ($($ucEntries.Count) -> $($kept.Count))"
-        }
-        $ucHandled = $true
+        $ucEntries = @((Read-Utf8 (Join-Path $script:B239BackupDir "b239-fresh-usercache.json.bak")) | ConvertFrom-Json)
+      } catch { $ucEntries = @() }
+      $kept = @($ucEntries | Where-Object { @("fugubot1", "fugubot2") -notcontains ([string]$_.name) })
+      try {
+        $newText = if ($kept.Count -eq 0) { "[]" } else { ConvertTo-Json -InputObject @($kept) -Compress }
+        Write-Utf8 $usercachePath $newText
+        $script:B239UsercacheInfo = "entries-removed $($ucEntries.Count)->$($kept.Count)"
+        Write-Host "B239 FRESH usercache entries removed for fugubot1/fugubot2 ($($ucEntries.Count) -> $($kept.Count))"
       } catch {
         Write-Host "WARN B239 usercache rewrite skipped: $($_.Exception.Message) (byte backup kept for restore)"
+        $script:B239UsercacheInfo = "backed-up-rewrite-skipped"
       }
-      if (-not $ucHandled) { Write-Host "B239 FRESH usercache left untouched (restore will rewrite the backup bytes)" }
     }
-    $script:B239FreshInfo = "onboardingAndBotDataReset items=$($script:B239RestoreItems.Count)"
+    Write-B239FreshManifest "fresh-applied"
+    try { Write-LiveMarker } catch { Write-Host "WARN B239 Write-LiveMarker failed: $($_.Exception.Message)" }
+    $script:B239FreshInfo = "onboardingAndBotDataReset items=$($script:B239RestoreItems.Count) levelName=$($script:B239LevelName) backupDir=$($script:B239BackupDir)"
     Write-Host "B239 FRESH state prepared: $($script:B239FreshInfo)"
   }
   if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
