@@ -3,7 +3,7 @@
 > **独立監査反映・全文修正版（非正本）**：Gate 0差戻し・Wave 2A着工保留（P0=0 / P1=9 / P2=1）。未変更の仕様は提出版を継承。競合する経路は閉鎖維持。承認、配備、実測を意味しない。
 
 - **作成日**: 2026-12-13（同日 初回 → V2 → V3 → V4 → V5 → V6 → V7 → V8 → V9 → V10 再監査 P0=0 / P1=10［R01・R03・R08・R09・R10・R12・R13・N01・N05＋V10-N02］ / P2=2［P2-1＋V10-N01］全件反映版 **v11**）
-- **状態（独立監査反映）**：Gate 0差戻し・着工保留。全ての試験及び一般販売、本番に関する承認は別途。
+- **状態（独立監査反映）**：**CLOSED（PASS）**（2026-12-19・ゲート 0〜4 完了・`main` 統合 `3f2161c8`）。ゲート 3 実機 5 起動（同一 `outerRunId`・方式 A・`VERIFIED_PASS`）+ ゲート 4 統合後単体再検証 PASS。検証記録: [2026-12-13-B-234b-verification.md](../audits/2026-12-13-B-234b-verification.md)。Wave 2B（一般販売・トビ棚統合等）・Wave 3〜4（Companion 実クライアント）・本番配備は未実施（別承認）。
 - **照合基準コミット**: `main 3d424dff6f16a27b6ecb26963c36ca90dd59695f`（`settings.gradle.kts` **50 モジュール**登録済み：第 45 `fugu-tv-core` `e2789fb9`・第 46 `fugu-blockgen-worker` `65451f66`・第 47 `fugu-map-core` `bf16bf89`・第 48 `fugu-cooking` `33719eb8`・第 49 `fugu-map` `14c381ee`・第 50 `fugu-map-gateway` `b3bcc609`・`B-242b2` `33f3a5ea`・`B-246` `43a5cfd2`/`ffb5b8ee`・`B-228a`/`B-235` `3b4d91b6`/`6ca7d0e8`・`B-247` `93a73b92`/`c024fc8c`・`AGENTS.md` L19–20 既定 `meta/muse-ember-1.1#max` 実装係＆並列 3 体パトロール更新 `3d424dff`。ゲート 1 の主枝同期直前に最新 `main` 行番号を再固定する。本 worktree は `355106ee507876ddba1d258e57d3344fd7807d44` 分岐のため、ゲート 1 の主枝同期後に別手順で **`main → 本作業枝`** を取り込み照合してから実装を開始する。これら HEAD は将来のビルド基準を承認するものではない）
 - 規範として参照したmain 3d424dff、提出枝355106ee、今回観測main 8f756b6dを別の基線として扱う。最新版への同期は行っていない。
 - **実装係・パトロールモデル**: 実装係＝**`meta/muse-ember-1.1#max`（Muse Ember 1.1 / `max`）**（現行 `main` `AGENTS.md:19` 既定およびユーザー明示指定と一致）／独立パトロール隊＝**`meta/muse-ember-1.1#max`（Muse Ember 1.1 / `max`）× 3 ＋ `opencode-go/subq-savant-1.4-free#max`（SubQ Savant 1.4 / `max`・代替 `opencode/subq-savant-1.4-free#max`）× 1 の並列 4 体編成**（2026-12-14 ユーザー明示更新：`main` `AGENTS.md:20` 既定の Ember 3 体に SubQ Savant 1.4 横断検算 1 体を追加・新規セッション Read-Only・実装係と独立し自己検査禁止・難所は指揮官が直接再検算）
@@ -153,3 +153,13 @@
 - 引渡しと実API入口を別に観測。開始権の先積み計数はしない。郵便権生成が確定しても本人受取済みとは表示せず、本人受取は別の権威と証拠。
 - 遠隔購読の入場、再提示、配信とFTQ1/FTH1読取はその時点の接続・権限に束縛する。未確認・剥奪で配信停止。新たな広域許可を追加しない。
 - PaperとNodeだけでなく、直接通信する親と補助も起動前に同じ隔離境界を成立させる。証拠がないなら実行を許さず、限定観測を隔離合格としない。設定変更・実機は別承認。
+---
+
+## ゲート 4 完了記録（2026-12-19・承認⑤）
+
+- **状態**: `CLOSED`（PASS）。承認⑤（`本作業枝 → main` 統合）に基づき `main` へマージ。
+- **統合**: `3f2161c8 Merge branch 'feat/b234b-fugu-tv-paper'`（直前 main は `1790616e`。他セッション生成の未追跡資料26件は `1790616e` で保全コミット済み）。
+- **ゲート 3 実機検証（最終）**: [2026-12-13-B-234b-verification.md](../audits/2026-12-13-B-234b-verification.md) — `outerRunId=b234b-g3-20261218i`、5起動すべて PASS、方式A `VERIFIED_PASS`、1,175.67秒（予算 2,400秒内）、`firewallRestoredOrNotApplied=true`、`firewallRuleCountAfterRemoval=0`。
+- **統合後再検証（ゲート 4）**: `:fugu-core-plugin:test :fugu-tv-core:test :fugu-tv:test :fugu-tv:check --rerun-tasks --no-daemon` → **BUILD SUCCESSFUL**（`fugu-core-plugin` 54 classes/340 tests +1 skip(既知)・`fugu-tv-core` 11/138・`fugu-tv` 17/184、failures 0 / errors 0）。
+  - 注: `main` の作業ディレクトリは非 ASCII パス（`...\Desktop\じさく`）のため `distribution/artifacts` の jar 依存がテストワーカーで解決できず失敗する事象を確認。ASCII パスへ複製した成果物ディレクトリを `FUGU_ARTIFACTS_DIR` に指定して実行（コード変更なし・既知の環境依存）。
+- **未検証（非主張）**: Wave 2B（一般販売・建築士トビ棚統合・`/menu` 公開・`FTC1` 購入配線・単一返金/郵便再送の実運用）・Wave 3〜4（Companion 実クライアント描画・実動画デコード・`V` ビュー・Fire TV UI・個人認可）・本番配備。

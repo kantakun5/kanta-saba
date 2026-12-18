@@ -17,6 +17,10 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **Fugu TV Wave 2A — Paper プラグイン中核基盤（`B-234b` CLOSED PASS・`main` 統合 `3f2161c8`）**:
+  - 新設 `fugu-tv`（一般 JAR `FuguTv-0.1.0-TV.jar`・7 機能は物理封止 OFF）＋`fugu-tv-core` v2 契約。ゲート 2 専用自己完結ハーネス 3 ファイル、ゲート 3 実機 5 起動（`b234b-g3-20261218i`) 方式A `VERIFIED_PASS`・1,175.67 秒（予算 2,400 秒内）・原状復元一致・FW ルール残 0。承認⑤で `main` 統合、統合後単体 3 モジュール（`fugu-core-plugin` 340 / `fugu-tv-core` 138 / `fugu-tv` 184）＋`:fugu-tv:check` PASS。
+  - 未検証: Wave 2B（一般販売・建築士トビ棚統合・`/menu` 公開・`FTC1` 購入配線）・Wave 3〜4（Companion 実クライアント 3D 描画・実動画デコード・`V` ビュー・Fire TV UI・個人認可）・本番。詳細 [計画](batches/B-234b-FUGU-TV-PAPER-PLUGIN.md) / [検証](audits/2026-12-13-B-234b-verification.md)。
+
 - **料理材料集め導線強化 — 種ショップ・マロンのデイリー食材依頼・食材ガイド（`B-262` CLOSED PASS・`main` 統合 `0c587620`）**:
   - 全 12 作物種を **100C/個**で販売（`shop.seed-coins` 既定100、`shop.require-food-trader-unlock: true` はマロン解放後のみ・未解放/取得失敗は fail-closed、`false` は常時可、購入上限なし）。収穫時の種返却・既存ドロップ率は不変、食材・魚は販売しない。チェスト GUI `/cook shop` の種ショップ導線と Companion ショップタブ「種・デイリー」から購入可。
   - **マロンのデイリー食材依頼**: 1日1件・02:00 JST更新（`DailySpecial` と同境界）・非作物36種から日付決定的に日替わり1種（全プレイヤー共通・前日非重複）・必要3個納品 → **250C＋おまかせ種1個**。報酬は SOURCE 冪等投稿、返金は SINK clawback。報酬OK→再検証→消費→DB単一TX（COMPLETED＋種保留配信）→即時/保留配信、TX/消費失敗時は食材返却＋clawback。返金成功後は `REFUNDED` で同日再実行不可（翌日再挑戦可）、`COMMIT_UNKNOWN`/メンテナンスは `REFUND_PENDING` として次回同じ返金キーで照合。再開行は保存値を権威とし、例外時も inFlight を必ず解放。
