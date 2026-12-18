@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.onboarding.JoinDigestGate;
 import dev.fugu.discord.hub.HubTexts;
 import java.nio.file.AccessDeniedException;
 import java.nio.file.AtomicMoveNotSupportedException;
@@ -37,6 +38,23 @@ class SummaryLogicTest {
                 ChatSummaryGate.decide(0L, 59 * 60_000L, hour, 10, 10));
         assertEquals(ChatSummaryGate.Auto.TOO_FEW, ChatSummaryGate.decide(0L, hour, hour, 9, 10));
         assertEquals(ChatSummaryGate.Auto.SEND, ChatSummaryGate.decide(0L, hour, hour, 10, 10));
+    }
+
+    @Test
+    void joinDigestGateSuppressesOnlyWhenGateSaysSo() {
+        UUID player = UUID.randomUUID();
+        assertFalse(SummaryCoordinator.shouldSuppress(null, player), "no gate keeps legacy delivery");
+        JoinDigestGate off = id -> false;
+        assertFalse(SummaryCoordinator.shouldSuppress(off, player));
+        JoinDigestGate on = id -> player.equals(id);
+        assertTrue(SummaryCoordinator.shouldSuppress(on, player));
+        assertFalse(SummaryCoordinator.shouldSuppress(on, UUID.randomUUID()));
+        assertFalse(SummaryCoordinator.shouldSuppress(on, null));
+        JoinDigestGate broken =
+                id -> {
+                    throw new IllegalStateException("boom");
+                };
+        assertFalse(SummaryCoordinator.shouldSuppress(broken, player), "failing gate keeps legacy delivery");
     }
 
     @Test

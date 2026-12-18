@@ -49,6 +49,10 @@ import dev.fugu.companion.fabric.client.life.LifeHudOverlay;
 import dev.fugu.companion.fabric.client.life.LifeVfxWorldRenderer;
 import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
+import dev.fugu.companion.fabric.client.onboarding.FirstActionToastOverlay;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingMiniHudOverlay;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingNetworking;
+import dev.fugu.companion.fabric.client.quickaction.QuickActionNetworking;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.map.MapClientMod;
 import dev.fugu.companion.fabric.client.map.MapTileAtlas;
@@ -147,6 +151,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
         BossRenderNetworking.register();
         HuntLobbyNetworking.register();
         RaidUiNetworking.register();
+        OnboardingNetworking.register();
+        QuickActionNetworking.register();
         WorkbenchNetworking.register();
         MediaPreviewNetworking.register();
         MediaConfigNetworking.register();
@@ -167,6 +173,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
         RaidHudOverlay.register();
         AshvaldBossHudOverlay.register();
         MarketNewsToastOverlay.register();
+        OnboardingMiniHudOverlay.register();
+        FirstActionToastOverlay.register();
         PetStatusHudOverlay.register();
         PetPettingHudOverlay.register();
         PetBackAccessoryAmbientParticles.register();
@@ -207,6 +215,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CompanionNetworking.onPlayJoin();
                                     CookingNetworking.onPlayJoin();
                                     HubClientMod.onPlayJoin(client);
+                                    OnboardingNetworking.resetState();
+                                    QuickActionNetworking.resetState();
                                     JukeboxClientMod.onPlayJoin(client);
                                     ClientUpdateProbe.onJoin(client);
                                     InlineThumbs.reload(client);
@@ -283,6 +293,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     DiscordEmojiTextureCache.get().clear(client);
                                     ChatEmojiRenderer.reset();
                                     HubClientMod.onDisconnect(client);
+                                    OnboardingNetworking.resetState();
+                                    QuickActionNetworking.resetState();
                                     JukeboxClientMod.onDisconnect(client);
                                 }));
         ClientLevelEvents.AFTER_CLIENT_LEVEL_CHANGE.register(

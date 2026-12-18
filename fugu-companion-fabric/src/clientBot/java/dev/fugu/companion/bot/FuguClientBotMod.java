@@ -169,6 +169,22 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("navigation-wave-d".equals(scenario)) {
+            NavigationWaveDBotScenario runner =
+                    new NavigationWaveDBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("navigation-wave-d-peer".equals(scenario)) {
+            NavigationWaveDPeerBotScenario runner =
+                    new NavigationWaveDPeerBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("jukebox-menu".equals(scenario)) {
             JukeboxMenuBotScenario runner = new JukeboxMenuBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);

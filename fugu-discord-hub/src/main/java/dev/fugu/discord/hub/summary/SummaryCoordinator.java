@@ -1,5 +1,6 @@
 package dev.fugu.discord.hub.summary;
 
+import dev.fugu.api.onboarding.JoinDigestGate;
 import dev.fugu.discord.hub.HubTexts;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -40,6 +41,10 @@ public final class SummaryCoordinator implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
+        if (isSuppressedByDigest(playerId)) {
+            // B-239: the 6h+ return digest owns this join notification; manual /matome is unaffected.
+            return;
+        }
         Long lastQuit = absence.lastQuit(playerId);
         long delayTicks = Math.max(1L, limits.delaySeconds() * 20L);
         runLater(
@@ -63,6 +68,28 @@ public final class SummaryCoordinator implements Listener {
             player.sendMessage(HubTexts.SUMMARY_WORKING);
         }
         deliver(player, manual.future());
+    }
+
+    /** Gate verdict for a player: missing/failing gate means legacy delivery proceeds. */
+    static boolean shouldSuppress(JoinDigestGate gate, UUID playerId) {
+        if (gate == null || playerId == null) {
+            return false;
+        }
+        try {
+            return gate.suppressesLegacyJoinDelivery(playerId);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    private boolean isSuppressedByDigest(UUID playerId) {
+        JoinDigestGate gate;
+        try {
+            gate = Bukkit.getServicesManager().load(JoinDigestGate.class);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+        return shouldSuppress(gate, playerId);
     }
 
     private void deliver(Player player, CompletableFuture<ChatSummaryService.Answer> future) {

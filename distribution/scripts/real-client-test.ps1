@@ -31,6 +31,7 @@ $PeerScenarioMap = @{
   "jukebox-menu" = "jukebox-host"
   "lounge-lifegame-ui" = "lounge-lifegame-peer"
   "b245c-life-ui" = "b245c-life-peer"
+  "navigation-wave-d" = "navigation-wave-d-peer"
 }
 $PeerBotScenario = if ($PeerScenarioMap.ContainsKey($Scenario)) { $PeerScenarioMap[$Scenario] } else { "" }
 $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
@@ -49,6 +50,10 @@ if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("T
 }
 if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
+}
+if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # Host self-timeout is 500s, peer 600s (peer starts first); give the host 540s.
+  $TimeoutSec = 540
 }
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
@@ -149,6 +154,11 @@ $script:B248AuctionGacha = @{
   responses = @()
   seedError = ""
 }
+# B-239 navigation-wave-d: fresh-player state items (backed up before Paper start,
+# restored byte-for-byte in Invoke-Cleanup). Empty for every other scenario.
+$script:B239RestoreItems = @()
+$script:B239FreshOk = $true
+$script:B239FreshInfo = ""
 $script:IsOpBefore = $null
 $script:IsOpAfter = $null
 $script:BotOpsEntryBefore = $null
@@ -176,6 +186,16 @@ function Json-String([string]$Value) {
 
 function Get-Sha256([string]$Path) {
   return (Get-FileHash -Algorithm SHA256 -LiteralPath $Path).Hash.ToLowerInvariant()
+}
+
+function Get-B239OfflineUuid([string]$Name) {
+  # Offline-mode UUIDv3-style derivation used by Paper for playerdata filenames.
+  $md5 = [System.Security.Cryptography.MD5]::Create()
+  $bytes = $md5.ComputeHash([System.Text.Encoding]::UTF8.GetBytes("OfflinePlayer:" + $Name))
+  $bytes[6] = ($bytes[6] -band 0x0f) -bor 0x30
+  $bytes[8] = ($bytes[8] -band 0x3f) -bor 0x80
+  $hex = -join ($bytes | ForEach-Object { $_.ToString("x2") })
+  return "$($hex.Substring(0, 8))-$($hex.Substring(8, 4))-$($hex.Substring(12, 4))-$($hex.Substring(16, 4))-$($hex.Substring(20, 12))"
 }
 
 function Read-Utf8([string]$Path) {
@@ -1464,17 +1484,36 @@ function Invoke-Cleanup {
     Write-Host "config $($item.Target) sha256 before=$($item.Sha) after=$cfgAfter match=$itemMatch"
     if (-not $itemMatch) { $configMatch = $false }
   }
+  # B-239: restore fresh-player backup items byte-for-byte (Paper already stopped).
+  $b239Match = $true
+  foreach ($item in @($script:B239RestoreItems)) {
+    if (-not $item -or -not $item.Target) { continue }
+    if ($item.Existed -and $item.Backup -and (Test-Path -LiteralPath $item.Backup)) {
+      $parent = Split-Path -Parent $item.Target
+      if ($parent -and -not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
+      Copy-Item -LiteralPath $item.Backup -Destination $item.Target -Force
+      $after239 = Get-Sha256 $item.Target
+      $m239 = ($after239 -eq $item.Sha)
+      Write-Host "B239 fresh restore $($item.Target) sha256 match=$m239"
+      if (-not $m239) { $b239Match = $false }
+    } elseif (-not $item.Existed) {
+      if (Test-Path -LiteralPath $item.Target) { Remove-Item -LiteralPath $item.Target -Force }
+    } else {
+      $b239Match = $false
+    }
+  }
+  $script:B239FreshOk = $b239Match
   $script:RestoreResult.propertiesSha256After = $propsAfter
   $script:RestoreResult.propertiesByteMatch = $propsMatch
   $script:RestoreResult.opsSha256After = $opsAfter
   $script:RestoreResult.opsJsonMatch = $opsMatch
   $script:RestoreResult.configByteMatch = $configMatch
-  $script:RestoreResult.restoreOk = ($propsMatch -and $opsMatch -and $configMatch)
+  $script:RestoreResult.restoreOk = ($propsMatch -and $opsMatch -and $configMatch -and $b239Match)
 
   Write-Host "properties sha256 before=$($script:ExpectedPropsHash) after=$propsAfter match=$propsMatch"
   Write-Host "ops sha256 before=$($script:ExpectedOpsHash) after=$opsAfter match=$opsMatch"
   if (-not $script:RestoreResult.restoreOk) {
-    throw "restore verification failed props=$propsMatch ops=$opsMatch config=$configMatch"
+    throw "restore verification failed props=$propsMatch ops=$opsMatch config=$configMatch b239Fresh=$b239Match"
   }
   if ($script:JukeboxSeedState -and (Test-Path -LiteralPath $script:JukeboxSeedState) -and (Test-Path -LiteralPath $JukeboxSeedScript)) {
     & node $JukeboxSeedScript cleanup --server $script:TargetFull --state $script:JukeboxSeedState
@@ -1503,7 +1542,7 @@ function Read-PeerReport {
       $script:PeerReportError = $_.Exception.Message
       $script:PeerReportPass = $false
     }
-  } elseif ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
+  } elseif ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "navigation-wave-d") {
     $script:PeerReportFound = $false
     $script:PeerReportPass = $false
     $script:PeerReportError = "missing peer-report.json"
@@ -1551,6 +1590,8 @@ function Write-SummaryJson([bool]$OverallPass) {
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
     b248AuctionGachaPitySeed = $script:B248AuctionGacha
+    b239FreshState = $script:B239FreshInfo
+    b239FreshRestoreOk = [bool]$script:B239FreshOk
     noAutoOp = [bool]$NoAutoOp
     isOpBefore = $script:IsOpBefore
     isOpAfter = $script:IsOpAfter
@@ -1786,6 +1827,69 @@ try {
       Write-Host "MAPGW FuguMap config not found at $mapCfgFile; gateway will use slot ports public=$($script:MapGwPublicPort) internal=$($script:MapGwInternalPort)"
     }
   }
+  if ($Scenario -eq "navigation-wave-d") {
+    # B-239: fresh-player state so the welcome guide auto-offers on first join.
+    # Verify slot only: every path passes Assert-NotProduction, every touched file is
+    # backed up byte-for-byte (SHA-256 checked) and restored in Invoke-Cleanup after
+    # Paper stops. Paper is not running yet at this point.
+    # Mark the session active now so Invoke-Cleanup restores these files even if a
+    # later setup step fails before Paper starts.
+    $script:SessionActive = $true
+    $script:B239RestoreItems = @()
+    $freshTargets = @()
+    $onboardingPath = Join-Path $script:TargetFull "plugins\FuguPlayerUx\onboarding.yml"
+    Assert-NotProduction $onboardingPath
+    $freshTargets += $onboardingPath
+    foreach ($botName in @("fugubot1", "fugubot2")) {
+      $bu = Get-B239OfflineUuid $botName
+      $freshTargets += (Join-Path $script:TargetFull ("world\playerdata\$bu.dat"))
+      $freshTargets += (Join-Path $script:TargetFull ("world\players\data\$bu.dat"))
+      $freshTargets += (Join-Path $script:TargetFull ("world\stats\$bu.json"))
+      $freshTargets += (Join-Path $script:TargetFull ("world\advancements\$bu.json"))
+    }
+    $freshIdx = 0
+    foreach ($fp in $freshTargets) {
+      Assert-NotProduction $fp
+      if (Test-Path -LiteralPath $fp) {
+        $fbak = Join-Path $script:BackupDir ("b239-fresh-" + $freshIdx + "-" + (Split-Path -Leaf $fp) + ".bak")
+        Copy-Item -LiteralPath $fp -Destination $fbak -Force
+        $fsha = Get-Sha256 $fp
+        if ((Get-Sha256 $fbak) -ne $fsha) { throw "B239 fresh backup hash mismatch: $fp" }
+        $script:B239RestoreItems += [pscustomobject]@{ Target = $fp; Backup = $fbak; Sha = $fsha; Existed = $true }
+        Remove-Item -LiteralPath $fp -Force
+        Write-Host "B239 FRESH removed $fp (backup=$fbak)"
+      } else {
+        $script:B239RestoreItems += [pscustomobject]@{ Target = $fp; Backup = ""; Sha = ""; Existed = $false }
+      }
+      $freshIdx++
+    }
+    # usercache: drop fugubot entries so hasPlayedBefore() is false on first join.
+    $usercachePath = Join-Path $script:TargetFull "usercache.json"
+    if (Test-Path -LiteralPath $usercachePath) {
+      Assert-NotProduction $usercachePath
+      $ucBak = Join-Path $script:BackupDir "b239-fresh-usercache.json.bak"
+      Copy-Item -LiteralPath $usercachePath -Destination $ucBak -Force
+      $ucSha = Get-Sha256 $usercachePath
+      $script:B239RestoreItems += [pscustomobject]@{ Target = $usercachePath; Backup = $ucBak; Sha = $ucSha; Existed = $true }
+      $ucHandled = $false
+      try {
+        $ucText = Read-Utf8 $usercachePath
+        $ucEntries = @($ucText | ConvertFrom-Json)
+        $kept = @($ucEntries | Where-Object { @("fugubot1", "fugubot2") -notcontains ([string]$_.name) })
+        if ($kept.Count -ne $ucEntries.Count) {
+          $newText = if ($kept.Count -eq 0) { "[]" } else { ConvertTo-Json -InputObject @($kept) -Compress }
+          Write-Utf8 $usercachePath $newText
+          Write-Host "B239 FRESH usercache entries removed for fugubot1/fugubot2 ($($ucEntries.Count) -> $($kept.Count))"
+        }
+        $ucHandled = $true
+      } catch {
+        Write-Host "WARN B239 usercache rewrite skipped: $($_.Exception.Message) (byte backup kept for restore)"
+      }
+      if (-not $ucHandled) { Write-Host "B239 FRESH usercache left untouched (restore will rewrite the backup bytes)" }
+    }
+    $script:B239FreshInfo = "onboardingAndBotDataReset items=$($script:B239RestoreItems.Count)"
+    Write-Host "B239 FRESH state prepared: $($script:B239FreshInfo)"
+  }
   if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
     if (-not (Test-Path -LiteralPath $JukeboxSeedScript)) {
       throw "missing jukebox seed script: $JukeboxSeedScript"
@@ -1953,7 +2057,7 @@ try {
   if ($HasPeerClient) {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
     # B-245c P1-11: b245c-life-ui peer needs normal resolution (1280x720/guiScale2) so the consent prompt text is readable (Visual QA P1-2); other scenarios keep -HostLowSpec.
-    if ($Scenario -eq "b245c-life-ui") { Write-BotOptions $HostBotRunDir } else { Write-BotOptions $HostBotRunDir -HostLowSpec }
+    if ($Scenario -eq "b245c-life-ui" -or $Scenario -eq "navigation-wave-d") { Write-BotOptions $HostBotRunDir } else { Write-BotOptions $HostBotRunDir -HostLowSpec }
     $hostCombatProps = Join-Path $HostBotRunDir "config\fugu-companion\combat.properties"
     if (Test-Path -LiteralPath $hostCombatProps) {
       Remove-Item -LiteralPath $hostCombatProps -Force
@@ -1979,19 +2083,33 @@ try {
     if (-not (Test-Path -LiteralPath $hostReadyFlag)) {
       throw "Timed out waiting for peer client fugubot2 ($PeerBotScenario) host-ready.flag"
     }
-    if ($Scenario -eq "b245c-life-ui") {
+    if ($Scenario -eq "b245c-life-ui" -or $Scenario -eq "navigation-wave-d") {
       # B-245c peer (fugubot2) resumes at its old saved high position and can fall to
       # death (DeathScreen) within ~4s of writing host-ready.flag, before the main
       # client's BotPrepared prep runs. Make the peer safe via RCON immediately after
       # it is ready and before starting the main client; best-effort only (non-fatal).
-      $peerPrepCmds = @(
-        "gamemode survival fugubot2",
-        "effect clear fugubot2",
-        "effect give fugubot2 resistance 600 4 true",
-        "effect give fugubot2 regeneration 600 2 true",
-        "tp fugubot2 50000.5 150 50000.5 0 0",
-        "execute at fugubot2 run kill @e[type=!player,distance=..30]"
-      )
+      # B-239: peer stands 2m east of the host arena spawn point, facing the host
+      # (yaw 90 = -X), so the host's shift+right-click quick action can target it.
+      $peerPrepCmds = if ($Scenario -eq "navigation-wave-d") {
+        @(
+          "gamemode survival fugubot2",
+          "clear fugubot2",
+          "effect clear fugubot2",
+          "effect give fugubot2 resistance 600 4 true",
+          "effect give fugubot2 regeneration 600 2 true",
+          "tp fugubot2 10002.5 150 10000.5 90 0",
+          "execute at fugubot2 run kill @e[type=!player,distance=..30]"
+        )
+      } else {
+        @(
+          "gamemode survival fugubot2",
+          "effect clear fugubot2",
+          "effect give fugubot2 resistance 600 4 true",
+          "effect give fugubot2 regeneration 600 2 true",
+          "tp fugubot2 50000.5 150 50000.5 0 0",
+          "execute at fugubot2 run kill @e[type=!player,distance=..30]"
+        )
+      }
       foreach ($cmd in $peerPrepCmds) {
         try {
           $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
@@ -2150,7 +2268,7 @@ try {
     if (-not (Test-Path -LiteralPath $doneFlag)) {
       try { Write-Utf8 $doneFlag "status=cleanup`n" } catch { }
     }
-    if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
+    if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "navigation-wave-d") {
       $hostStopFlag = Join-Path $script:EvidenceDir "host-stop.flag"
       if (-not (Test-Path -LiteralPath $hostStopFlag)) {
         try { Write-Utf8 $hostStopFlag "status=cleanup`n" } catch { }
@@ -2196,7 +2314,7 @@ try {
   if ($script:Refused) {
     $script:ExitCode = 2
   } else {
-    $peerGateOk = if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
+    $peerGateOk = if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "navigation-wave-d") {
       ($script:PeerReportFound -and ($script:PeerReportPass -eq $true))
     } elseif ($script:PeerReportFound) {
       ($script:PeerReportPass -eq $true)
@@ -2204,8 +2322,26 @@ try {
       $true
     }
     $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
+    $b239FieldGateOk = $true
+    if ($Scenario -eq "navigation-wave-d") {
+      # Strict evidence gate (mirrors NavigationWaveDBotScenario.requiredFieldsOk):
+      # every required screen/evidence field plus >=7 screenshots, or overall FAIL.
+      $rep239 = $script:ReportObj
+      $b239FieldGateOk = ($null -ne $rep239) `
+        -and ($rep239.welcomeShown -eq $true) `
+        -and ($rep239.miniHudShown -eq $true) `
+        -and ($rep239.hubShown -eq $true) `
+        -and ($rep239.toastShown -eq $true) `
+        -and ($rep239.celebrateChatSeen -eq $true) `
+        -and ($rep239.kasegiShown -eq $true) `
+        -and ($rep239.quickActionShown -eq $true) `
+        -and ($rep239.quickActionExecuted -eq $true) `
+        -and ($rep239.requiredFieldsOk -eq $true) `
+        -and ([int]$rep239.screenshotCount -ge 7)
+      Write-Host "B239 field gate ok=$b239FieldGateOk welcome=$($rep239.welcomeShown) hub=$($rep239.hubShown) toast=$($rep239.toastShown) celebrate=$($rep239.celebrateChatSeen) kasegi=$($rep239.kasegiShown) quickShown=$($rep239.quickActionShown) quickExec=$($rep239.quickActionExecuted) screenshots=$($rep239.screenshotCount)"
+    }
     $noAutoOpGateOk = if ($NoAutoOp) { ($script:IsOpBefore -eq $false) -and ($script:IsOpAfter -eq $false) -and (-not $script:BotOpsEntryBefore) -and (-not $script:BotOpsEntryAfter) } else { $true }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $noAutoOpGateOk
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b239FieldGateOk -and $noAutoOpGateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

@@ -39,6 +39,7 @@
     "PetPettingInputMixin",
     "PlayerModelMixin",
     "PlayerTabOverlayMixin",
+    "QuickActionInputMixin",
     "SkyRendererMixin",
     "SoundEngineMixin",
     "SoundOptionsScreenMixin"
