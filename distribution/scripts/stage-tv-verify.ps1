@@ -916,6 +916,50 @@ function Resolve-TvNodeExe {
     if (-not $cmd) { throw 'node.exe not found on PATH' }
     return (Normalize-TvPath $cmd.Source)
 }
+function Resolve-TvRealProgramPath {
+    param([string]$ExePath)
+    # Firewall program= is matched against the kernel image path, so a junction
+    # ancestor (e.g. C:\fugu-work -> Desktop\じさく) must be resolved to the
+    # final real path. This is for firewall rules only; process-identity checks
+    # keep using the normalized logical path unchanged.
+    if ([string]::IsNullOrWhiteSpace($ExePath)) { throw 'real program path resolution failed: empty path' }
+    $normalizedInput = Normalize-TvPath $ExePath
+    if (-not (Test-Path -LiteralPath $normalizedInput -PathType Leaf)) { throw "real program path resolution failed (file missing): $ExePath" }
+    if (-not ([System.Management.Automation.PSTypeName]'TvWin32FinalPath').Type) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class TvWin32FinalPath {
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr CreateFile(string fileName, uint desiredAccess, uint shareMode, IntPtr securityAttributes, uint creationDisposition, uint flagsAndAttributes, IntPtr templateFile);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint GetFinalPathNameByHandle(IntPtr handle, StringBuilder filePath, uint filePathLength, uint flags);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    public static extern bool CloseHandle(IntPtr handle);
+}
+'@
+    }
+    $handle = [TvWin32FinalPath]::CreateFile($normalizedInput, 0, 7, [IntPtr]::Zero, 3, 0, [IntPtr]::Zero)
+    if ($handle -eq [IntPtr]::Zero -or $handle.ToInt64() -eq -1) { throw "real program path resolution failed (CreateFile win32=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())): $ExePath" }
+    try {
+        $capacity = 1024
+        $finalPath = ''
+        for ($attempt = 0; $attempt -lt 5; $attempt++) {
+            $builder = New-Object System.Text.StringBuilder $capacity
+            $length = [TvWin32FinalPath]::GetFinalPathNameByHandle($handle, $builder, [uint32]$capacity, 0)
+            if ($length -eq 0) { throw "real program path resolution failed (GetFinalPathNameByHandle win32=$([System.Runtime.InteropServices.Marshal]::GetLastWin32Error())): $ExePath" }
+            if ($length -lt $capacity) { $finalPath = $builder.ToString(); break }
+            $capacity = [int]$length + 1
+        }
+        if (-not $finalPath) { throw "real program path resolution failed (buffer too small): $ExePath" }
+        if ($finalPath.StartsWith('\\?\UNC\', [System.StringComparison]::OrdinalIgnoreCase)) { $finalPath = '\\' + $finalPath.Substring(8) }
+        elseif ($finalPath.StartsWith('\\?\', [System.StringComparison]::Ordinal)) { $finalPath = $finalPath.Substring(4) }
+        return (Normalize-TvPath $finalPath)
+    } finally {
+        [void][TvWin32FinalPath]::CloseHandle($handle)
+    }
+}
 function Get-TvExeVersionText {
     param([string]$Exe, [string[]]$VersionArgs)
     $allArgs = @($VersionArgs)
@@ -4033,7 +4077,18 @@ function Invoke-TvRunAll {
 
         $fwPrefix = 'FuguTvVerifyB234B-' + $OuterRunId
         $psExe = Join-Path $PSHOME 'powershell.exe'
-        $expectedFwPrograms = @($javaExe, $nodeExe, (Normalize-TvPath $psExe))
+        $psExeNormalized = Normalize-TvPath $psExe
+        # Mode-A firewall program= must be the final real image path (junction
+        # ancestors resolved), while RunCtx javaExe/nodeExe below remain the
+        # normalized logical paths used for process-identity checks.
+        if ($IsolationMode -eq 'A') {
+            $fwRealJavaExe = Resolve-TvRealProgramPath $javaExe
+            $fwRealNodeExe = Resolve-TvRealProgramPath $nodeExe
+            $fwRealPsExe = Resolve-TvRealProgramPath $psExeNormalized
+            $expectedFwPrograms = @($fwRealJavaExe, $fwRealNodeExe, $fwRealPsExe)
+        } else {
+            $expectedFwPrograms = @($javaExe, $nodeExe, $psExeNormalized)
+        }
         if ($IsolationMode -eq 'A') {
             try {
                 $existing = @(Get-TvFirewallRulesForPrefix $fwPrefix)
@@ -5226,6 +5281,53 @@ function Invoke-SelfTest {
         $missingJava = @(Test-TvExecutablePaths $java '' $node $node)
         if (-not ($missingJava -join ' ' -match 'javaExe:observed-missing')) { throw 'empty observed java not rejected' }
         'match pass; mismatches + observed-missing (java/node) detected'
+    }
+    Step 'real program path: TEMP junction with Japanese segment resolves to final target; missing rejected' {
+        $progRootFwReal = Join-Path $root 'realprog-fwreal'
+        $realDirFwReal = Join-Path $progRootFwReal '実パス'
+        $realBinFwReal = Join-Path $realDirFwReal 'bin'
+        [void](New-Item -ItemType Directory -Path $realBinFwReal -Force)
+        $realExeFwReal = Join-Path $realBinFwReal 'java.exe'
+        [System.IO.File]::WriteAllText($realExeFwReal, 'synthetic-exe', $enc)
+        $linkDirFwReal = Join-Path $progRootFwReal 'link'
+        [void](New-Item -ItemType Junction -Path $linkDirFwReal -Target $realDirFwReal)
+        $viaExeFwReal = Join-Path $linkDirFwReal 'bin\java.exe'
+        $resolvedViaFwReal = Resolve-TvRealProgramPath $viaExeFwReal
+        $resolvedDirectFwReal = Resolve-TvRealProgramPath $realExeFwReal
+        if (-not (Test-TvPathEqual $resolvedViaFwReal $resolvedDirectFwReal)) { throw "junction resolution mismatch via=$resolvedViaFwReal direct=$resolvedDirectFwReal" }
+        if (Test-TvPathEqual $resolvedViaFwReal (Normalize-TvPath $viaExeFwReal)) { throw 'junction ancestor was not resolved to the final real path' }
+        if ($resolvedViaFwReal -like '*\\?*') { throw "extended-length prefix not stripped: $resolvedViaFwReal" }
+        if (-not $resolvedViaFwReal.Contains('実パス')) { throw "Japanese path segment lost: $resolvedViaFwReal" }
+        $missingThrewFwReal = $false
+        try { $null = Resolve-TvRealProgramPath (Join-Path $progRootFwReal 'missing.exe') } catch { $missingThrewFwReal = $true }
+        if (-not $missingThrewFwReal) { throw 'missing program path was not rejected (fail-closed)' }
+        $script:StFwProgResolved = $resolvedViaFwReal
+        $script:StFwProgViaJunction = (Normalize-TvPath $viaExeFwReal)
+        'junction resolved to final real target (Japanese segment preserved, prefix stripped); missing path rejected'
+    }
+    Step 'firewall programs: mode-A expectedFwPrograms use resolved real paths for apply+verify; identity paths unchanged' {
+        if (-not $script:StFwProgResolved -or -not $script:StFwProgViaJunction) { throw 'previous real-program-path step did not provide resolved paths' }
+        $preFwRealText = Get-PreSelfTestText
+        foreach ($needleFwReal in @(
+            'function Resolve-TvRealProgramPath',
+            '$fwRealJavaExe = Resolve-TvRealProgramPath $javaExe',
+            '$fwRealNodeExe = Resolve-TvRealProgramPath $nodeExe',
+            '$fwRealPsExe = Resolve-TvRealProgramPath $psExeNormalized',
+            '$expectedFwPrograms = @($fwRealJavaExe, $fwRealNodeExe, $fwRealPsExe)',
+            'expectedFwPrograms = $expectedFwPrograms',
+            'Invoke-TvFwApplyLaunch $fwPrefix $expectedFwPrograms',
+            '$verdict = Test-TvIsolationVerdict $RunCtx.isolationMode $fwRulesAtVerdict $RunCtx.expectedFwPrograms')) {
+            if ($preFwRealText.IndexOf($needleFwReal, [System.StringComparison]::Ordinal) -lt 0) { throw "resolved FW program wiring missing: $needleFwReal" }
+        }
+        if ($preFwRealText.IndexOf('javaExe = $javaExe; nodeExe = $nodeExe', [System.StringComparison]::Ordinal) -lt 0) { throw 'RunCtx identity javaExe/nodeExe are no longer the normalized logical paths' }
+        if ($preFwRealText.IndexOf('Resolve-TvRealProgramPath $RunCtx', [System.StringComparison]::Ordinal) -ge 0) { throw 'real program path resolution leaked into process-identity paths' }
+        if ($preFwRealText.IndexOf('Test-TvExecutablePaths $fwReal', [System.StringComparison]::Ordinal) -ge 0) { throw 'real firewall path leaked into executable identity check' }
+        $remoteOkFwReal = '0.0.0.0-126.255.255.255,128.0.0.0-255.255.255.255,::2-ffff:ffff:ffff:ffff:ffff:ffff:ffff'
+        $rulesFwReal = @([pscustomobject]@{ name = 'r-fwreal'; program = [string]$script:StFwProgResolved; action = 'Block'; direction = 'Outbound'; enabled = $true; remoteAddress = $remoteOkFwReal })
+        $loopSockFwReal = @([pscustomobject]@{ pid = 1; remoteAddress = '127.0.0.1'; localAddress = '127.0.0.1'; state = 'Established' })
+        if (-not (Test-TvIsolationVerdict 'A' $rulesFwReal @([string]$script:StFwProgResolved) $loopSockFwReal @(1)).isolatedPass) { throw 'resolved real program did not match its Block rule' }
+        if ((Test-TvIsolationVerdict 'A' $rulesFwReal @([string]$script:StFwProgViaJunction) $loopSockFwReal @(1)).isolatedPass) { throw 'unresolved junction program unexpectedly matched the resolved Block rule' }
+        'apply+verify share the resolved expectedFwPrograms list; RunCtx identity paths unchanged; unresolved junction path rejected by verdict'
     }
     Step 'jdk: both env canonical jdk-25 required (one-only / wrong JDK refused)' {
         $canon = 'C:\fugu-work\tools\jdk-25'

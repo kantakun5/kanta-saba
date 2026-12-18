@@ -174,6 +174,18 @@ export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// Fatal logging must survive the immediate process.exit() that follows it:
+// asynchronous stderr logging can be truncated to zero bytes when stderr
+// is piped, so write synchronously to fd 2 (with a trailing newline) instead.
+export function writeFatalStderr(message) {
+  const text = String(message ?? "");
+  try {
+    fs.writeSync(2, text.endsWith("\n") ? text : `${text}\n`);
+  } catch {
+    // stderr itself is unavailable; the recorded exit code still signals failure.
+  }
+}
+
 export function stripColor(text) {
   return String(text ?? "").replace(/§./g, "");
 }
@@ -5376,7 +5388,7 @@ async function main() {
       writeOk = true;
     } catch (err) {
       noteFailure(ctx, `writeReport failed for ${outPath}: ${String(err?.message ?? err)}`);
-      console.error(`failed to write evidence report ${outPath}: ${err?.message ?? err}`);
+      writeFatalStderr(`failed to write evidence report ${outPath}: ${err?.message ?? err}`);
       writeOk = false;
     }
     process.exitCode = report.pass && writeOk && budgetOk ? 0 : 3;
@@ -5395,7 +5407,7 @@ const runningAsScript = (() => {
 
 if (runningAsScript) {
   main().catch((err) => {
-    console.error(`b234b-fugu-tv fatal: ${err?.message ?? err}`);
+    writeFatalStderr(`b234b-fugu-tv fatal: ${err?.message ?? err}`);
     process.exitCode = 3;
   }).finally(() => {
     // mineflayer timers can keep the event loop alive long after main()

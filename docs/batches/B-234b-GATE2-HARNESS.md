@@ -98,6 +98,13 @@
 - **Paper spam上限（検証使い捨てステージ限定）**: ステージ内 `config\paper-global.yml` の `spam-limiter.incoming-packet-threshold: 1500` / `recipe-spam-limit: 200` / `tab-spam-limit: 1500` へ緩和する（mineflayer Botの短時間集中送信による誤切断回避のため）。`config\paper-global.yml` は起動別原状マニフェスト（`$targetRels`）対象とし、元不在時は停止後に削除して原状復元する。
 - **起動時外部通信の抑止（検証使い捨てステージ限定）**: 隔離判定で接続試行自体を不合格としないため、ステージ内でのみ Paper `update-checker.enabled: false`、bStats（`enabled: false`・固定ダミーserverUuid・`logFailedRequests: false`）、faststats（`enabled=false`/`debug=false`/`submitAdditionalMetrics=false`/`submitErrors=false`）、ViaVersion `check-for-updates: false`、Vault `update-check: false` を書出す。いずれも原状マニフェスト（`$targetRels`）対象とし、停止後に復元する。隔離判定の参加ソケット観測は、接続直前の一時的な `Bound` 状態行（0.0.0.0間）を除外する（確立済みソケットのみを判定対象とする）。
 
+#### 固定契約（ゲート 3 Fix-G3-H 修正・PS⇄Node）
+
+- **方式 A ファイアウォール program の実パス解決**: 起動プロセス同一性（正規化した論理パス。`RunCtx.javaExe`/`nodeExe`、WMI `ExecutablePath` 照合、Node への環境変数受け渡し）とは別に、方式 A のファイアウォール `program=` はカーネルの実イメージパスへ解決して適用・検証する。`Resolve-TvRealProgramPath`（`GetFinalPathNameByHandle` で junction/symlink の祖先を最終実パスへ解決し `\\?\` 接頭辞を剥がして正規化、存在しないパスは例外で fail-closed）で解決した同一リスト（`expectedFwPrograms`）を `Add-TvFirewallBlockReal` による適用と `Test-TvIsolationVerdict` による検証の両方に用いる。存在しない・解決不能のプログラムパスで起動しない。
+- **ブート待ちソケット採取を含む非ループバック 0 判定**: `boot-identity` 待ち期間中の参加ソケット採取（boot-wait。コミット `a7a9bfef`）も含めて蓄積した参加ソケットを最終判定に用い、非ループバック接続が 0 件であることを要求する（起動直後の短命な外部接続も見逃さない）。
+- **方式 A 実行シードのオフライン起動ブートストラップ事前配置**: 方式 A で実行するシードには Paperclip のオフライン起動用ブートストラップ成果物（`cache/mojang_26.2.jar`、`libraries/`、`versions/`）を `seed-manifest.json` 付きで事前配置し、起動時の外部ダウンロードを発生させない（シード検証で manifest どおりの配置を起動前に確認する）。
+- **Node 致命エラーの同期 stderr 出力**: `writeReport` 失敗時と `main()` の致命的例外時は、直後の `process.exit` で非同期出力が消失しないよう `fs.writeSync(2, ...)`（末尾改行付き）による同期 stderr 出力を行う。成否挙動と report スキーマは不変。
+
 ### 2.3 `-SelfTest` 立証マトリクス（設計 §6.3 行617 の全項目）
 
 1. 禁止経路（共有スクリプト名の呼出検出・共有スロットパス書込検出で即失敗）
