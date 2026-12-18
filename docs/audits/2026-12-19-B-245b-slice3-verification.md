@@ -161,4 +161,7 @@
 ## 6. コミット・統合
 
 - 最終パトロール（最終コード・証跡）4 班 PASS（P0=0 / P1=0）。
-- 作業ブランチコミット・`main` 統合・`STATUS.md`/`NEXT-CONTEXT.md` 更新の結果は統合後に本節へ追記（`main` 側で確定）。
+- 作業ブランチ `feat/b245b-life-slice3a`: `35e6d351 feat(B-245b): Fugu Life Wave 2 Slice 3 — 他職バニラ報酬導線（農林料理師・漁師・鍛冶職人・建築士・探検家）`。
+- `main` 統合: `b91b9830 merge(B-245b): Fugu Life Wave 2 Slice 3 — 他職バニラ報酬導線（農林料理師・漁師・鍛冶職人・建築士・探検家）`（統合時の `main` 先端 `4f9b1fa6`、競合なし）。
+- `main` 側 docs 更新: `docs/STATUS.md`「いまここ」・`docs/NEXT-CONTEXT.md` §1 先頭へ Slice 3 完了・検証結果を追記（本コミット）。`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は作業ブランチでは未編集。
+- 検証スロット `slot-2` は復元済み（3,463 ファイル SHA-256 一致）、lease `lease-bb19964a2f49` 解放済み、一時バックアップ・台帳削除済み。本番・`pins.json` 等の保護対象は未接触。

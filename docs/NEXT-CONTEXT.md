@@ -17,6 +17,12 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **Fugu Life Wave 2 Slice 3 — 他職バニラ報酬導線（`B-245b-SLICE3` CLOSED PASS・`main` 統合 `b91b9830`・作業ブランチ `35e6d351`）**:
+  - 農林料理師（作物 7C/10・原木 7C/10・竹 1C/2 RUNE・畜産 10C/15 RUNE、成体搾乳・30 秒 CD・竹 40/分）、漁師（バニラ釣果 12C/18 RUNE なし、水限定・AFK ガード・フック UUID 投 ID。FuguFishing 35 種 SPI 接続時に専用優先を適用予定）、鍛冶職人（装備/ツール正規クラフト 基本 15C/20・中級 30C/40・上級 50C/65、max16・Shift 空き容量考慮・FuguCrafting キャンセル Shift は 2 tick 差分、RUNE）、建築士（建材設置 3C/5 RUNE なし、建材・装飾系のみ・同座標 15 分／自己破壊同素材 60 秒／35 件/分・`canBuild`）、探検家（初踏破 15C/20・ルートチェスト 70C/90・ブラシ 30C/40、すべて RUNE、許可ワールド UUID ホワイトリスト既定空フェイルクローズ）。
+  - `LifeOtherJobsPricing`＋純ルール/ガード群、`LifeCompanionUiService` 受理メソッド 10 件、新リスナー 5 件（Harvest/Angler/Blacksmith/Architect/Explorer）、`explorer-allowed-worlds` 設定、`FuguLifePlugin` 配線（Explorer `shutdown()` 含む）、`b245b-life-slice3.mjs`（13 ステップ）＋overlays、`live-test.ps1` 複数 configSwaps 修正を実装。
+  - 検証: `fugu-life` **441 テスト全 PASS**（53 クラス）・`verifyLifeArtifacts` PASS・独立パトロール（ember×3＋subq-savant×1、初回 4 班 FAIL→P1 修正→再パトロール 4 班 PASS→最終 4 班 PASS）全 **P0=0/P1=0**・`slot-2` 2-Bot ライブ `b245b-life-slice3` **2 回連続 PASS**（13/13・`fuguOrViaErrorCount=0`・`newErrorCount=1` ProposalBridge のみ。2a 700/+10、2b 700/+10、2c 100/+2、2d 1,000/+15＋毛刈り/繁殖、3 1,200/+18、4 1,500/+20、5a 300/+5、5b 反ファーム増加 0、6a 1,500/+20、6b 7,000/+90、6c 3,000/+40、outbox 14 行 CONFIRMED・treasury=0）・`slot-2` 3,463 ファイル完全復元・lease 解放。本番/`pins.json` 未接触。UI 未変更のため実クライアント UI 検証は省略。
+  - 残置 P2（次スライス候補）: Javadoc の古い DUPLICATE 表記、鍛冶キャンセル Shift の差分計測・ガード消費の DB 確定前タイミング、二重チェスト相関・自然コンテナ範囲（CHEST/TRAPPED_CHEST/BARREL のみ）、作物の一部（COCOA/SWEET_BERRY_BUSH/TORCHFLOWER/PITCHER）のルーン XP 空白、チャンクキャッシュ先行更新、Wave 2 SPI 接続（FuguFishing 35 種優先・FuguCooking・FuguPotions・FuguCrafting・`/forge`・FuguBlocks・FuguMap 等）・実スキル 14 技・`TreasuryBoostSpi`・Jobs/RPG 切替・Wave 4 委託は未着手。詳細は [計画](batches/B-245b-SLICE3-OTHER-JOBS-REWARDS.md) / [検証](audits/2026-12-19-B-245b-slice3-verification.md)（[証跡](audits/2026-12-19-B-245b-slice3-evidence/)）。
+
 - **ボス×生活職 相互循環「覇王の残滓と達人の道」 実装済み Slice 1/2A/2B（`B-251` CLOSED PASS・`main` 統合 `c34dc1d9`）**:
   - 9 ボス残滓（ハント 5＋レイド 4、既存討伐/脱出報酬の冪等キー、初回 1/MVP+1/追加 25%/日次上限 3・2・東京 02:00、`/fugu claim` 郵便退避、レイド強制停止時 MVP なし）と横断保護（取引・オークション・看板店・村人売却・ミニオン・ガチャ・ホッパー・クラフト・自動工作台 Crafter・入れ子容器 DataComponent、売却 0C・コイン産出 0）、死亡時保持（escrow 除外＋残滓 stash＋`death_owner` フォールバック）を実装。ハント残滓は保留＋確定＋日次枠の原子保存（失敗時ロールバック）、メール一時エラーは拒否回数に数えず再試行、本番パス `plugins/FuguRpg/hunt-residue.yml`（旧二重ネストは安全移行）。
   - 攻略準備品はゲート既定 OFF のまま実装（覇王の饗宴 4 料理、王殺しの霊薬 4 種＝同系 1 本・既存濃縮仕様、砥石/補強 2 種＝20 分/1 討伐消費・退出死亡で消去、18 種はすべて対ボス限定・コイン 0）。OFF 時は一覧/生成/レシピ/コマンドから除外し、精錬残滓のステーション投入・調理開始・燻製回収を拒否、ボス料理は `item_model` 非設定でベース素材表示。
