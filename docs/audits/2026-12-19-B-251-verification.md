@@ -59,7 +59,7 @@
 - `65b03d4c` 差分 2 体: 全 **PASS（P0/P1=0）**。
 - `5226f978` 差分 2 体: 全 **PASS（P0/P1=0）**。旧二重ネストディレクトリの P2 指摘 → `1879998c` で移行実装。
 - `1879998c` 差分 2 体: 全 **PASS（P0/P1=0）**。Savant は移行2段階move間クラッシュの窓を P2 として指摘（データは退避先に残存し、通常起動では発生しない低確率事象。設計上の既知制約として記録）。
-- `bf089b28`（main マージ）差分 2 体: 結果は §6 の独立監査記録参照。
+- `bf089b28`（main マージ）差分 2 体（Ember＋SubQ Savant）: 全 **PASS（P0=0 / P1=0 / P2=0）**。削除ファイル 0・コンフリクトマーカー 0、main 片側変更は意図修正 `IngredientGuideCatalog` 以外バイト一致、両側変更 9 ファイルは両側変更が過不足なく保持。P3 2 件（統合マニフェストの FuguCore ハッシュは運用上別途再生成、`IngredientGuideCatalog` ケースの単体テスト追加余地）は非ブロッキングとして記録。あわせてサーバー JAR への `clientBot` クラス混入 0 を確認。
 
 ## 3. 2-Bot ライブテスト（`b251-boss-life`）
 
@@ -103,6 +103,7 @@
 
 - **未実装（別バッチ）**: 精錬、生活職 Lv10/30 解禁、Wave B（弱点・体勢ゲージ）、Wave C（マスタリー・週次試練・達人図鑑）。ゲートは既定 OFF を維持。
 - **`B222-D021`**（3D 錬金炉設置の保護判定迂回）は既存未解消の前提 P0。今回 `boss-potions.enabled` は OFF のままなので有効化しない。`boss-potions` を有効化する前に是正が必要。
+- **統合マニフェスト**: `distribution/manifests/platform-s0-s3.json` の FuguCore ハッシュ/deploymentId は B-251 統合前のピンのため、`stage-prod-26.2.ps1` の preflight は統合後の FuguCore.jar と一致しない（既存運用項目。必要時に `compute-deployment-id.ps1` で再生成）。今回のライブ/実クライアント検証は検証スロットへ JAR を直接配備して実施した。
 - **`B222-D022` / `D023`**（ミニオン保護の既存一部・未ロードチャンク売却）は既存どおり範囲外。B-251 は `fugu_bosslife` 名前空間と保護マーカーを追加。
 - **DataComponent 容器列挙**: ヘッドレス単体テストでは Paper の DataComponent レジストリを初期化できないため、4 モジュール＋Core のテストは「プローブ失敗時に従来検出へフォールバックし既存挙動を壊さないこと」を固定。本番レジストリ稼働下での `CONTAINER`/`BUNDLE_CONTENTS` 実検出はライブ/実機のシュルカー・バンドル経路では未検証（参照実装 `fugu-trade/BagSoftDep` と同型）。
 - **死亡保持の既知窓**: `restash` 保存失敗時のメモリ保持分は次回 flush 前のハードクラッシュで失われ得る（旧実装の即時消失より改善）。`takeForDelivery` の save-then-distribute による「保存後・配布前クラッシュで消失」トレードオフも既存どおり（増殖回避を優先）。消滅呪い wipe＋`keepInventory=true` 時のインベントリ内残滓は対象外。
