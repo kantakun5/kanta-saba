@@ -2,6 +2,7 @@ package dev.fugu.life.plugin;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.InputStream;
@@ -9,7 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -19,18 +22,21 @@ import dev.fugu.life.core.LifeWireCodec;
 import dev.fugu.life.ledger.LifeClock;
 
 /**
- * Slice 2B registration contract for the FuguLife plugin entry point
+ * Slice 3 registration contract for the FuguLife plugin entry point
  * (B-245b): the plugin really registers commands/channels/events, the
  * miner mining listener with placed-block origin tracking, the furnace/
- * brewing lot listeners now wired to the reward-recording service
+ * brewing lot listeners wired to the reward-recording service
  * (smelting/brewing activity on real manual claims, {@code brew_rewarded}
- * stamps), startup payout recovery and the periodic payout retry, plus
- * the {@code CLAIMED} immediate-reflection push ({@code pushStateToPlayer})
- * fired after a committed quest settle, and may reference the Core
- * currency/control services plus {@code LifeRuneXpSpi} while the lot
- * listeners themselves stay service-only (no direct currency/quest/rune
- * references) — Jobs/RPG linkage, bulk-mining, treasury-boost/combat-mode
- * SPIs and the synchronous reward posting stay forbidden.
+ * stamps), the five other jobs' vanilla reward listeners (harvest,
+ * angler, blacksmith, architect, explorer) with the fail-closed explorer
+ * world allow-list, startup payout recovery and the periodic payout
+ * retry, plus the {@code CLAIMED} immediate-reflection push
+ * ({@code pushStateToPlayer}) fired after a committed quest settle, and
+ * may reference the Core currency/control services plus
+ * {@code LifeRuneXpSpi} while the lot listeners themselves stay
+ * service-only (no direct currency/quest/rune references) — Jobs/RPG
+ * linkage, bulk-mining, treasury-boost/combat-mode SPIs and the
+ * synchronous reward posting stay forbidden.
  * Bukkit-server-free: sources, resources, class bytes and the pure UI
  * service are checked directly.
  */
@@ -78,7 +84,7 @@ class FuguLifePluginConnectionProofTest {
         assertEquals(tempDir.resolve("x.db"),
                 LifePluginSettings.of("C:\\somewhere\\x.db", false).resolveDatabaseFile(tempDir));
         assertEquals("life.db", LifePluginSettings.of("  ", false).databaseFile());
-        // Slice 2B payout settings: blank currency falls back, ticks < 1 clamp to 100.
+        // Payout settings: blank currency falls back, ticks < 1 clamp to 100.
         LifePluginSettings clamped = LifePluginSettings.of("life.db", false, "  ", 0L);
         assertEquals("fugu_coin", clamped.currencyId());
         assertEquals(100L, clamped.payoutRetryTicks());
@@ -90,33 +96,68 @@ class FuguLifePluginConnectionProofTest {
         LifePluginSettings legacy = LifePluginSettings.of("life.db", false);
         assertEquals("fugu_coin", legacy.currencyId());
         assertEquals(100L, legacy.payoutRetryTicks());
+        // Slice 3 explorer allow-list: empty by default (fail-closed), the
+        // 5-arg factory / canonical constructor keeps the configured set,
+        // and null collapses to empty; legacy factories stay empty.
+        assertTrue(defaults.explorerAllowedWorlds().isEmpty());
+        assertTrue(clamped.explorerAllowedWorlds().isEmpty());
+        assertTrue(legacy.explorerAllowedWorlds().isEmpty());
+        LifePluginSettings explorer = LifePluginSettings.of("life.db", false, "fugu_coin", 100L,
+                Set.of(WORLD));
+        assertEquals(Set.of(WORLD), explorer.explorerAllowedWorlds());
+        LifePluginSettings canonical = new LifePluginSettings("life.db", false, "fugu_coin",
+                100L, Set.of(WORLD));
+        assertEquals(Set.of(WORLD), canonical.explorerAllowedWorlds());
+        assertTrue(LifePluginSettings.of("life.db", false, "fugu_coin", 100L, null)
+                .explorerAllowedWorlds().isEmpty());
+        Set<UUID> mutable = new HashSet<>(Set.of(WORLD));
+        LifePluginSettings copied = LifePluginSettings.of("life.db", false, "fugu_coin", 100L,
+                mutable);
+        mutable.clear();
+        assertEquals(Set.of(WORLD), copied.explorerAllowedWorlds());
+        assertThrows(UnsupportedOperationException.class,
+                () -> copied.explorerAllowedWorlds().add(PLAYER));
+        // Null elements are dropped instead of failing Set.copyOf with an NPE.
+        Set<UUID> withNull = new HashSet<>();
+        withNull.add(WORLD);
+        withNull.add(null);
+        assertEquals(Set.of(WORLD), LifePluginSettings.of("life.db", false, "fugu_coin", 100L,
+                withNull).explorerAllowedWorlds());
     }
 
     @Test
-    void configYmlShipsVerificationFixtureOffAndSlice2bPayoutSettings() throws Exception {
+    void configYmlShipsVerificationFixtureOffAndSlice3PayoutSettings() throws Exception {
         Path config = Path.of("src/main/resources/config.yml");
         assertTrue(Files.exists(config), "config.yml must exist at " + config.toAbsolutePath());
         String text = Files.readString(config, StandardCharsets.UTF_8);
-        assertTrue(text.contains("Wave 2 Slice 2B"), text);
+        assertTrue(text.contains("Wave 2 Slice 3"), text);
         assertTrue(text.contains("採掘師の採掘・精錬"), text);
+        assertTrue(text.contains("農林料理師"), text);
+        assertTrue(text.contains("漁師"), text);
+        assertTrue(text.contains("鍛冶職人"), text);
+        assertTrue(text.contains("建築士"), text);
+        assertTrue(text.contains("探検家"), text);
         assertTrue(text.contains("コイン/国庫支給"), text);
         assertTrue(text.contains("設置/炉/醸造ロット追跡"), text);
         assertTrue(text.contains("CLAIMED 即時反映"), text);
+        assertTrue(text.contains("外部 SPI"), text);
         assertTrue(text.contains("database-file: life.db"), text);
         assertTrue(text.contains("verification-fixture: false"), text);
         assertTrue(text.contains("currency-id: fugu_coin"), text);
         assertTrue(text.contains("payout-retry-ticks: 100"), text);
+        assertTrue(text.contains("explorer-allowed-worlds: []"), text);
         try (InputStream in = getClass().getResourceAsStream("/config.yml")) {
             assertTrue(in != null, "config.yml must be on the classpath");
             String shipped = new String(in.readAllBytes(), StandardCharsets.UTF_8);
             assertTrue(shipped.contains("verification-fixture: false"), shipped);
             assertTrue(shipped.contains("currency-id: fugu_coin"), shipped);
             assertTrue(shipped.contains("payout-retry-ticks: 100"), shipped);
+            assertTrue(shipped.contains("explorer-allowed-worlds: []"), shipped);
         }
     }
 
     @Test
-    void pluginYmlDeclaresSlice2bCommandsPermissionsAndDescription() throws Exception {
+    void pluginYmlDeclaresSlice3CommandsPermissionsAndDescription() throws Exception {
         String yaml = Files.readString(Path.of("src/main/resources/plugin.yml"), StandardCharsets.UTF_8);
         for (String required : List.of(
                 "main: dev.fugu.life.plugin.FuguLifePlugin",
@@ -127,9 +168,14 @@ class FuguLifePluginConnectionProofTest {
                 "fugulife.use:", "fugu.life.use:")) {
             assertTrue(yaml.contains(required), "plugin.yml missing: " + required);
         }
-        assertTrue(yaml.contains("Wave 2 Slice 2B"), "description must state Slice 2B");
+        assertTrue(yaml.contains("Wave 2 Slice 3"), "description must state Slice 3");
         assertTrue(yaml.contains("採掘師の採掘・精錬"), "description must state miner mining/smelting is connected");
         assertTrue(yaml.contains("錬金術師のバニラ醸造"), "description must state alchemist vanilla brewing is connected");
+        assertTrue(yaml.contains("農林料理師"), "description must state harvester/chef is connected");
+        assertTrue(yaml.contains("漁師"), "description must state angler is connected");
+        assertTrue(yaml.contains("鍛冶職人"), "description must state blacksmith is connected");
+        assertTrue(yaml.contains("建築士"), "description must state architect is connected");
+        assertTrue(yaml.contains("探検家"), "description must state explorer is connected");
         assertTrue(yaml.contains("依頼受取"), "description must state quest claim is connected");
         assertTrue(yaml.contains("コイン/国庫支給"), "description must state coin/treasury payout is connected");
         assertTrue(yaml.contains("生活ルーンXP還元"), "description must state life-rune XP return is connected");
@@ -142,7 +188,7 @@ class FuguLifePluginConnectionProofTest {
     }
 
     @Test
-    void pluginSourcesRegisterSlice2bWithoutForbiddenLinkageRefs() throws Exception {
+    void pluginSourcesRegisterSlice3WithoutForbiddenLinkageRefs() throws Exception {
         String sources = pluginSources();
         for (String required : List.of(
                 "saveDefaultConfig",
@@ -178,7 +224,41 @@ class FuguLifePluginConnectionProofTest {
                 "LifeCompanionUiService",
                 "brew_rewarded",
                 "pushStateToPlayer",
-                "FuguLife Wave 2 Slice 2B を有効化しました",
+                "FuguLife Wave 2 Slice 3 を有効化しました",
+                "new LifeHarvestGuard(System::currentTimeMillis)",
+                "new LifeAnglerGuard()",
+                "new LifeArchitectGuard(System::currentTimeMillis)",
+                "new LifeHarvestListener(service, runtime, placedBlocks, harvestGuard, getLogger())",
+                "new LifeAnglerListener(service, runtime, anglerGuard, getLogger())",
+                "new LifeBlacksmithListener(this, service, runtime, getLogger())",
+                "new LifeArchitectListener(service, runtime, architectGuard, getLogger())",
+                "new LifeExplorerListener(this, service, runtime, placedBlocks, settings.explorerAllowedWorlds(), getLogger())",
+                "LifeHarvestListener", "LifeAnglerListener", "LifeBlacksmithListener",
+                "LifeArchitectListener", "LifeExplorerListener",
+                "LifeExplorerRules.parseAllowedWorlds",
+                "explorer-allowed-worlds",
+                "explorerAllowedWorlds",
+                "explorerListener",
+                "explorerListener.shutdown()",
+                "explorer-allowed-worlds に不正な UUID が ",
+                " 件あり無視します",
+                "runTaskLater",
+                "ignoreCancelled = false",
+                "event.canBuild()",
+                "entity instanceof Player opener",
+                "isAdult()",
+                "freeCapacityItems",
+                "countResultInStorage",
+                "recordCropHarvestActivity",
+                "recordLogBreakActivity",
+                "recordBambooBreakActivity",
+                "recordLivestockActivity",
+                "recordVanillaFishingActivity",
+                "recordCraftingActivity",
+                "recordArchitectPlacementActivity",
+                "recordFirstDiscoveryActivity",
+                "recordLootChestActivity",
+                "recordBrushActivity",
                 "new BukkitLifeCurrencyGateway(",
                 "LifePayoutDispatcher",
                 "recoverInFlight",
@@ -217,7 +297,8 @@ class FuguLifePluginConnectionProofTest {
                 "BukkitLifePluginRuntime", "DirectLifePluginRuntime", "LifePluginRuntime",
                 "LifeMiningListener", "LifePlacedBlockStore", "LifePlacedBlockListener",
                 "LifeFurnaceLotListener", "LifeBrewingLotListener", "BukkitLifeCurrencyGateway",
-                "DynamicLifeRuneXpSpi")) {
+                "DynamicLifeRuneXpSpi", "LifeHarvestListener", "LifeAnglerListener",
+                "LifeBlacksmithListener", "LifeArchitectListener", "LifeExplorerListener")) {
             String pool = classPool(className);
             for (String banned : forbidden) {
                 assertFalse(pool.contains(banned),
@@ -230,9 +311,29 @@ class FuguLifePluginConnectionProofTest {
                 "LifePlacedBlockListener", "LifeFurnaceLotListener", "LifeBrewingLotListener",
                 "BukkitLifeCurrencyGateway", "LifePayoutDispatcher", "recoverInFlight",
                 "inFlightRecoveryDone", "DynamicLifeRuneXpSpi", "runTaskTimer",
-                "pushStateToPlayer")) {
+                "pushStateToPlayer", "LifeHarvestListener", "LifeAnglerListener",
+                "LifeBlacksmithListener", "LifeArchitectListener", "LifeExplorerListener",
+                "LifeHarvestGuard", "LifeAnglerGuard", "LifeArchitectGuard",
+                "LifeExplorerRules", "parseAllowedWorlds", "explorerAllowedWorlds",
+                "explorerListener", "shutdown",
+                "explorer-allowed-worlds")) {
             assertTrue(pluginPool.contains(required), "FuguLifePlugin.class missing: " + required);
         }
+        String blacksmithPool = classPool("LifeBlacksmithListener");
+        for (String required : List.of("runTaskLater", "shiftCraftCount",
+                "countResultInStorage", "freeCapacityItems", "recordCraftingActivity")) {
+            assertTrue(blacksmithPool.contains(required),
+                    "LifeBlacksmithListener.class missing: " + required);
+        }
+        String explorerPool = classPool("LifeExplorerListener");
+        for (String required : List.of("getEntity", "originOf", "recordLootChestActivity",
+                "recordBrushActivity")) {
+            assertTrue(explorerPool.contains(required),
+                    "LifeExplorerListener.class missing: " + required);
+        }
+        String settingsPool = classPool("LifePluginSettings");
+        assertTrue(settingsPool.contains("explorerAllowedWorlds"),
+                "LifePluginSettings.class missing: explorerAllowedWorlds");
         String bridgePool = classPool("LifeCompanionBridge");
         assertTrue(bridgePool.contains("pushStateToPlayer"),
                 "LifeCompanionBridge.class missing: pushStateToPlayer");
@@ -279,7 +380,7 @@ class FuguLifePluginConnectionProofTest {
         String brewingPool = classPool("LifeBrewingLotListener");
         assertTrue(brewingPool.contains("BrewEvent"),
                 "LifeBrewingLotListener.class must handle brew completion");
-        // Slice 2B: both lot listeners record real manual-claim activity via
+        // Slice 3: both lot listeners record real manual-claim activity via
         // the UI service only; currency/quest/rune-XP services stay behind
         // that service and must not be referenced directly by the listeners.
         for (String required : List.of("recordSmeltingActivity",
