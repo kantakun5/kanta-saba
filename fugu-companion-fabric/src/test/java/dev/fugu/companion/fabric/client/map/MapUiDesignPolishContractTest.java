@@ -422,8 +422,12 @@ class MapUiDesignPolishContractTest {
     @Test
     void minimapHeaderRemovedAndNorthBadgeGated() throws IOException {
         String code = readSource(MAP_DIR + "MinimapHudOverlay.java");
-        assertEquals(114, intConstant(code, "BASE_HEIGHT"));
-        assertEquals(114, MinimapHudOverlay.BASE_HEIGHT);
+        assertEquals(120, intConstant(code, "BASE_HEIGHT"));
+        assertEquals(120, MinimapHudOverlay.BASE_HEIGHT);
+        int[] baseSize = MinimapHudOverlay.measureBaseSize();
+        assertEquals(2, baseSize.length, "measureBaseSize must return {width, height}");
+        assertEquals(112, baseSize[0], "measureBaseSize width must stay 112");
+        assertEquals(120, baseSize[1], "measureBaseSize height must track BASE_HEIGHT=120 (B-242k)");
         assertEquals(4, intConstant(code, "MAP_Y"));
         assertFalse(code.contains("drawWoodHeaderBar"), "wooden header must be gone");
         assertFalse(code.contains("\"ミニマップ\""), "header title must be gone");
@@ -431,12 +435,18 @@ class MapUiDesignPolishContractTest {
         assertTrue(code.contains("!follow && font != null"), "N badge only while north-locked");
         assertTrue(code.contains("\"N\""));
         assertFalse(code.contains("northRight"), "rotated follow-mode N marker must be gone");
-        // Coordinate strip sits directly below the map and inside the 114px height.
+        // Coordinate strip sits 2px below the map well (map bottom = MAP_Y+MAP_SIZE = 104)
+        // and its 8px text (106..113) must stay inside the panel inner area (3px bevel:
+        // inner bottom edge = BASE_HEIGHT-3 = 117) with at least 1px spare (B-242k regression).
         int mapY = intConstant(code, "MAP_Y");
         int mapSize = intConstant(code, "MAP_SIZE");
         int coordY = intConstant(code, "COORD_Y");
-        assertEquals(mapY + mapSize + 1, coordY, "coord strip must follow the map well");
-        assertTrue(coordY + 8 <= 114, "coord text must fit inside BASE_HEIGHT");
+        assertEquals(106, coordY, "COORD_Y must stay 106 (B-242k)");
+        assertEquals(mapY + mapSize + 2, coordY, "coord strip must follow the map well");
+        assertTrue(coordY > mapY + mapSize, "coord strip must start below the map well");
+        assertTrue(
+                coordY + 8 <= MinimapHudOverlay.BASE_HEIGHT - 3 - 1,
+                "coord text (8px) must fit inside the 3px-bevel inner area with >=1px spare");
         // Square keeps the stone well + square outline; circle uses the bezel instead.
         assertTrue(code.contains("MapClientSettings.Shape.CIRCLE"));
         assertTrue(code.contains("drawInsetWellWithOpacity(gui, MAP_X, MAP_Y, MAP_SIZE, MAP_SIZE"));
@@ -548,8 +558,10 @@ class MapUiDesignPolishContractTest {
         assertTrue(
                 code.contains("+ \"% 透明\" + cfg.opacityPercent() + \"%\""),
                 "pill must read 拡大..% 透明..%");
-        // Minimap fallback size must track the overlay constants (112x114), never a stale 120.
-        assertFalse(code.contains("(minimap ? 120"), "stale 120px minimap fallback must be gone");
+        // Minimap fallback size must track the overlay constants (112x120), never a hardcoded literal.
+        assertFalse(
+                code.contains("(minimap ? 120"),
+                "hardcoded minimap fallback height must be gone (use MinimapHudOverlay.BASE_HEIGHT)");
         assertTrue(code.contains("MinimapHudOverlay.BASE_WIDTH"));
         assertTrue(code.contains("MinimapHudOverlay.BASE_HEIGHT"));
         assertEquals(112, MinimapHudOverlay.BASE_WIDTH);
@@ -614,7 +626,7 @@ class MapUiDesignPolishContractTest {
                 code.contains("twoPartRows ? 348"),
                 "two-part-rows toolbar width cap must stay 348px");
         assertEquals(112, MinimapHudOverlay.BASE_WIDTH);
-        assertEquals(114, MinimapHudOverlay.BASE_HEIGHT);
+        assertEquals(120, MinimapHudOverlay.BASE_HEIGHT);
     }
 
     /** Stand-in for the screen's font-measured helper width (placement and tests share it). */
@@ -756,7 +768,7 @@ class MapUiDesignPolishContractTest {
                         MinimapHudOverlay.BASE_HEIGHT,
                         bottomCfg);
         assertEquals(423, bottomPreview.x(), "bottom-moved preview x must derive from computeRect");
-        assertEquals(239, bottomPreview.y(), "bottom-moved preview y must derive from computeRect");
+        assertEquals(233, bottomPreview.y(), "bottom-moved preview y must derive from computeRect");
         HudToolbarPlacement.Placement movedDown = resolveForMinimap(542, 360, bottomPreview);
         assertEquals(6, movedDown.toolbarY(), "bottom-moved minimap must keep the toolbar at the top");
         assertToolbarClearsExpandedPreview(542, 360, movedDown, bottomPreview);
@@ -785,7 +797,9 @@ class MapUiDesignPolishContractTest {
         // 640x360 with the minimap moved (via HudPartConfig + computeRect) to just below the
         // top toolbar: the toolbar itself still clears the preview, but the helper strip
         // directly under the toolbar would overlap it, and above the toolbar is off-screen.
-        HudPartConfig cfg = HudPart.MINIMAP_HUD.defaultConfig().withPosition(0.50f, 0.462f);
+        // yRatio 0.466 keeps that geometry under BASE_HEIGHT=120 (preview.y=112, so the
+        // frame-expanded top is 110, exactly the top-toolbar bottom).
+        HudPartConfig cfg = HudPart.MINIMAP_HUD.defaultConfig().withPosition(0.50f, 0.466f);
         ScreenRect preview =
                 CombatHudLayout.computeRect(
                         640,
@@ -794,7 +808,7 @@ class MapUiDesignPolishContractTest {
                         MinimapHudOverlay.BASE_HEIGHT,
                         cfg);
         assertEquals(264, preview.x(), "preview x must derive from computeRect");
-        assertEquals(114, preview.y(), "preview y must derive from computeRect");
+        assertEquals(112, preview.y(), "preview y must derive from computeRect");
         HudToolbarPlacement.Placement placement = resolveForMinimap(640, 360, preview);
         assertEquals(6, placement.toolbarY(), "top toolbar must clear the preview moved below it");
         assertEquals(
