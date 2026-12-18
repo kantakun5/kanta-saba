@@ -36,7 +36,7 @@ final class RaidArtifactCatalogTest {
     }
 
     @Test
-    void catalogHasTwentyUniqueSpecsAcrossFourTiersAndPreservesPdcAcrossClearToVanilla() {
+    void catalogHasTwentyFiveUniqueSpecsAcrossFiveTiersAndPreservesPdcAcrossClearToVanilla() {
         List<RaidArtifactCatalog.ArtifactSpec> specs = RaidArtifactCatalog.allSpecs();
         assertEquals(25, specs.size());
         Set<String> ids = new HashSet<>();
@@ -474,7 +474,22 @@ final class RaidArtifactCatalogTest {
             assertFalse(exchange.isInFlight(P1));
             assertFalse(callbackInvoked.get());
             assertFalse(playerOnlineChecked.get());
+            // B-230 G7-M40-02: not inventory-added off-thread, but the explicit rejection must be
+            // discharged to the file-backed recovery store instead of being silently lost.
             assertNull(storage[0]);
+            RaidRecoveryStore checkStore =
+                    new RaidRecoveryStore(
+                            tempDir.resolve("pending-offthread.yml"),
+                            RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+            var recoveredOffthread = checkStore.load();
+            assertTrue(
+                    recoveredOffthread.containsKey(P1)
+                            && !recoveredOffthread.get(P1).items().isEmpty(),
+                    "disabled/off-thread EXPLICIT_REJECTED must persist items into RaidRecoveryStore");
+            assertTrue(
+                    exchange.pendingJournalEntries().stream()
+                            .noneMatch(e -> e.phase() == RaidExchangeJournal.Phase.RETURN_PENDING),
+                    "file-only return must not leave the exchange stuck in RETURN_PENDING");
         } finally {
             ws.shutdown();
             BukkitServerTestSupport.restore(prev);

@@ -163,7 +163,8 @@ public final class RaidWorldService {
 
         int width = config.layoutWidth();
         int depth = config.layoutDepth();
-        int floors = config.layoutFloors();
+        // B-230: initial/test world floors align with the tier-unspecified build tier (T1).
+        int floors = floorCountForBuild(null);
         int stride = config.maxRoomSize();
         int floorY = config.bottomFloorY();
         int interiorHeight = config.interiorHeight();
@@ -277,7 +278,11 @@ public final class RaidWorldService {
         long buildStartNanos = System.nanoTime();
         int width = config.layoutWidth();
         int depth = config.layoutDepth();
-        int floorCount = tier != null ? tier.floors() : config.layoutFloors();
+        // B-230: tier-unspecified builds (/raid test, /raid rebuild) are T1-equivalent
+        // (2F), matching the TIER_1 decor/spawn path in join/onSynthesisFinished instead of
+        // the unrelated config.layoutFloors()/run-duration defaults.
+        RaidTier effectiveTier = effectiveTierForBuild(tier);
+        int floorCount = effectiveTier.floors();
         int minRoomSize = config.minRoomSize();
         int maxRoomSize = config.maxRoomSize();
         int configuredSepX = config.floorSeparationX();
@@ -352,6 +357,7 @@ public final class RaidWorldService {
                             worldMaxY,
                             config.secondaryExtractEnabled(),
                             config.maxMobsPerFloor(),
+                            effectiveTier,
                             workerExecutor,
                             workerThreads,
                             () -> handle.isInactive(activeGenerationId, shuttingDown));
@@ -398,7 +404,7 @@ public final class RaidWorldService {
         }
         if (runService != null && runService.isBusy()) {
             player.sendMessage(
-                    "§cレイドラン進行中は /raid test を使用できません。参加するには /raid join、終了するには /raid end を使用してください。");
+                    "§cレイドラン進行中は /raid test を使用できません。参加は同一パーティのみ /raid join 可（ソロ開始ランは不可）、終了は /raid end を使用してください。");
             return;
         }
         boolean isAdmin = player.hasPermission("fugu.raid.admin");
@@ -599,7 +605,20 @@ public final class RaidWorldService {
 
     public int floorCount() {
         RaidLayout current = layout;
-        return current != null ? current.floorCount() : config.layoutFloors();
+        return current != null ? current.floorCount() : floorCountForBuild(null);
+    }
+
+    /**
+     * B-230: tier-unspecified test builds resolve to {@link RaidTier#TIER_1} (2 floors,
+     * 900s-equivalent), so {@code /raid test} no longer mixes T1 decor/spawn tier with a
+     * config-default 3-floor layout.
+     */
+    static RaidTier effectiveTierForBuild(RaidTier tier) {
+        return tier != null ? tier : RaidTier.TIER_1;
+    }
+
+    static int floorCountForBuild(RaidTier tier) {
+        return effectiveTierForBuild(tier).floors();
     }
 
     public Location entranceLocation(World world) {
@@ -670,6 +689,33 @@ public final class RaidWorldService {
 
     public void cancelWaiting(UUID uuid) {
         lifecycle.cancelWait(uuid);
+    }
+
+    /**
+     * B-230 L6 minimal integration: cancels the in-flight run build generation (STARTING
+     * all-left abort). A generation id {@code <= 0} cancels whatever build is active.
+     * Delayed synthesis/placement callbacks observe the cancelled handle and no-op, so a
+     * late completion cannot resurrect an aborted run.
+     *
+     * @return true if an active build handle was cancelled
+     */
+    public boolean cancelActiveRunBuild(long generationId) {
+        BuildHandle handle = activeHandle;
+        if (handle == null) {
+            return false;
+        }
+        if (generationId > 0 && handle.generationId != generationId) {
+            return false;
+        }
+        handle.cancel();
+        if (activeHandle == handle) {
+            activeHandle = null;
+        }
+        if (state == RaidBuildState.SYNTHESIZING || state == RaidBuildState.PLACING) {
+            state = RaidBuildState.FAILED;
+            built = false;
+        }
+        return true;
     }
 
     public void purgeRaidItemEntities() {
@@ -1175,7 +1221,7 @@ public final class RaidWorldService {
                         Player evacuated = Bukkit.getPlayer(entry.uuid());
                         if (evacuated != null && evacuated.isOnline()) {
                             evacuated.sendMessage(
-                                    "§e新しいレイドランが開始されたため、レイド外へ退避しました。参加するには /raid join を使用してください。");
+                                    "§e新しいレイドランが開始されたため、レイド外へ退避しました。参加は同一パーティのみ /raid join 可（ソロ開始ランは不可）です。");
                         }
                     }
                     continue;

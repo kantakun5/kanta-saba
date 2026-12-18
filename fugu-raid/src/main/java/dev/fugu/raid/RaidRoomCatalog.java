@@ -16,11 +16,17 @@ import java.util.Objects;
 import org.bukkit.Material;
 
 /**
- * Pure-Java registry of all 39 P5 themed room templates from {@code B-130-P5-CATALOG.md} sections 2
+ * Pure-Java registry of all 53 P5 themed room templates from {@code B-130-P5-CATALOG.md} sections 2
  * and 5.2.
  *
  * <p>Template selection is strictly deterministic and stateless (SplitMix64 on the per-cell seed),
  * with zero shared {@code Random} state or Bukkit runtime calls.
+ *
+ * <p>B-230: {@link RaidLootTier#TIER_4_ELITE_VAULT} templates are T4-only elite rooms. The
+ * tier-aware overloads ({@link #templatesFor(RaidFloorTheme, RaidModuleType, RaidTier)} and
+ * {@link #selectTemplate(RaidFloorTheme, RaidModuleType, long, RaidTier)}) exclude them for
+ * {@code TIER_1}/{@code TIER_2} while keeping the legacy (tier-unspecified) selection unchanged
+ * for T3/T4 compatibility.
  */
 public final class RaidRoomCatalog {
     public static final int CATALOG_SIZE = 53;
@@ -1555,7 +1561,7 @@ public final class RaidRoomCatalog {
         return template;
     }
 
-    /** Returns all 12 templates registered for a floor theme in catalog order. */
+    /** Returns all templates registered for a floor theme in catalog order. */
     public static List<RaidRoomTemplate> templatesForTheme(RaidFloorTheme theme) {
         Objects.requireNonNull(theme, "theme");
         return BY_THEME.getOrDefault(theme, List.of());
@@ -1574,12 +1580,56 @@ public final class RaidRoomCatalog {
     }
 
     /**
+     * B-230 tier-aware eligibility: {@code TIER_4_ELITE_VAULT} loot templates are dedicated
+     * T4 elite rooms and must never be drawn for {@code TIER_1}/{@code TIER_2} runs (their
+     * VAULT_FORGE top floor otherwise leaked T4 elite guards, elite-tier chests and sealed-tome
+     * rates into low tiers). A {@code null} tier keeps the legacy unspecified behaviour.
+     */
+    public static boolean isEligibleForTier(RaidRoomTemplate template, RaidTier tier) {
+        Objects.requireNonNull(template, "template");
+        if (tier == RaidTier.TIER_1 || tier == RaidTier.TIER_2) {
+            return template.lootTier() != RaidLootTier.TIER_4_ELITE_VAULT;
+        }
+        return true;
+    }
+
+    /**
+     * Returns the templates for {@code (theme, moduleType)} eligible for {@code tier}
+     * (B-230). {@code null} tier returns the full legacy pool; T3/T4 behaviour is unchanged.
+     */
+    public static List<RaidRoomTemplate> templatesFor(
+            RaidFloorTheme theme, RaidModuleType moduleType, RaidTier tier) {
+        List<RaidRoomTemplate> all = templatesFor(theme, moduleType);
+        if (tier == null || tier == RaidTier.TIER_3 || tier == RaidTier.TIER_4) {
+            return all;
+        }
+        List<RaidRoomTemplate> eligible = new ArrayList<>(all.size());
+        for (RaidRoomTemplate template : all) {
+            if (isEligibleForTier(template, tier)) {
+                eligible.add(template);
+            }
+        }
+        return List.copyOf(eligible);
+    }
+
+    /**
      * Deterministically selects one template for {@code (theme, moduleType)} using integer weight
      * normalization and stateless SplitMix64 mixing of {@code roomSeed}.
      */
     public static RaidRoomTemplate selectTemplate(
             RaidFloorTheme theme, RaidModuleType moduleType, long roomSeed) {
-        List<RaidRoomTemplate> candidates = templatesFor(theme, moduleType);
+        return selectTemplate(theme, moduleType, roomSeed, null);
+    }
+
+    /**
+     * Tier-aware deterministic selection (B-230). For {@code TIER_1}/{@code TIER_2} the
+     * {@code TIER_4_ELITE_VAULT} templates are excluded from the candidate pool (weights are
+     * renormalized over the eligible pool only, so no room seed can land on an elite template);
+     * for {@code TIER_3}/{@code TIER_4}/{@code null} this is identical to the legacy selection.
+     */
+    public static RaidRoomTemplate selectTemplate(
+            RaidFloorTheme theme, RaidModuleType moduleType, long roomSeed, RaidTier tier) {
+        List<RaidRoomTemplate> candidates = templatesFor(theme, moduleType, tier);
         if (candidates.isEmpty()) {
             throw new IllegalArgumentException(
                     "No room template registered for theme=" + theme + " moduleType=" + moduleType);

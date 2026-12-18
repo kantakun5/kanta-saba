@@ -5,11 +5,17 @@ import dev.fugu.raid.RaidRecoveryReconciler.PutResult;
 import dev.fugu.raid.RaidRecoveryReconciler.ReconcileResult;
 import dev.fugu.raid.RaidRecoveryStore.StoredPendingItem;
 import dev.fugu.raid.RaidRecoveryStore.StoredRecoveryEntry;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,6 +23,8 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
@@ -53,9 +61,10 @@ import org.bukkit.util.Vector;
  * (pending-recoveries.yml), and replay-first reconciliation.
  */
 public final class RaidRunService {
-    public static final int MAX_DEFENSE_REINFORCEMENTS_PER_RUN = 6;
     public static final int DEFENSE_WAVE_1_SECONDS = 2;
     public static final int DEFENSE_WAVE_2_SECONDS = 8;
+    public static final int DEFENSE_WAVE_1_COUNT = 2;
+    public static final int DEFENSE_WAVE_2_COUNT = 3;
     private static final long SHADOW_VEIL_PERIOD_NANOS = 12_000_000_000L;
     private static final long VOLATILE_FLOOR_PERIOD_NANOS = 7_000_000_000L;
     private static final long VOLATILE_WARN_DELAY_NANOS = 1_200_000_000L;
@@ -90,6 +99,26 @@ public final class RaidRunService {
 
     private record PendingBossTome(String runId, ItemStack tome) {}
 
+    /**
+     * B-230 §3.2: one active primary-extraction attempt. Defense waves (2s/2 mobs, 8s/3 mobs)
+     * are scheduled per attempt; spawned mobs are tracked here and removed when the attempt
+     * ends for any reason. Stale attempts (different run/point) are invalidated on sight.
+     */
+    static final class PrimaryDefenseAttempt {
+        final UUID playerId;
+        final String runId;
+        final RaidExtractPoint point;
+        final Set<UUID> spawnedMobIds = ConcurrentHashMap.newKeySet();
+        int waveStage;
+        boolean alarmAnnounced;
+
+        PrimaryDefenseAttempt(UUID playerId, String runId, RaidExtractPoint point) {
+            this.playerId = playerId;
+            this.runId = runId;
+            this.point = point;
+        }
+    }
+
     private final Map<UUID, Long> secondaryGateWarnUntilNanos = new ConcurrentHashMap<>();
     private final Set<RaidGimmickService.BlockPos> openedChestPositions = ConcurrentHashMap.newKeySet();
     private final Set<UUID> raidPositiveBuffedPlayers = ConcurrentHashMap.newKeySet();
@@ -113,8 +142,17 @@ public final class RaidRunService {
     private volatile long activeRunSeed;
     private volatile List<RaidMutator> activeMutators = List.of();
     private volatile long primaryDefenseAlarmUntilNanos;
-    private volatile int primaryDefenseWaveStage;
-    private volatile int primaryDefenseSpawnCount;
+    /** B-230 §3.2: per-player/per-attempt primary defense state (waves are per attempt). */
+    private final ConcurrentHashMap<UUID, PrimaryDefenseAttempt> primaryDefenseAttempts =
+            new ConcurrentHashMap<>();
+    /** STARTING-phase candidates (present before billing enqueues pending starters). */
+    private final Set<UUID> startingCandidates = ConcurrentHashMap.newKeySet();
+    /** Party members recorded at run start for /raid join validation; empty = none recorded. */
+    private volatile List<UUID> runPartyMemberIds = List.of();
+    private volatile UUID runPartyId;
+    private volatile boolean runStartedSolo;
+    private volatile Function<UUID, RaidParty> partyProvider;
+    private final FileRetentionDecisionStore timeoutRetentionStore;
     private volatile long lastShadowVeilNanos;
     private volatile long lastVolatileFloorNanos;
     private volatile long pendingVolatileBurstNanos;
@@ -174,6 +212,10 @@ public final class RaidRunService {
                         config.primaryDefenseRadius(),
                         config.extractRadius(),
                         RaidExtractionTracker.DEFAULT_MAX_DELTA_Y);
+        this.timeoutRetentionStore =
+                new FileRetentionDecisionStore(
+                        this.recoveryStore.storeFile().resolveSibling("raid-timeout-retention.tsv"),
+                        plugin.getLogger());
         this.pendingRecoveries.putAll(this.recoveryStore.load());
         this.worldService.bindRunService(this);
         RaidLiftService lift = this.worldService.liftService();
@@ -183,6 +225,181 @@ public final class RaidRunService {
         if (mobService != null) {
             mobService.bindRunService(this);
         }
+    }
+
+    /**
+     * B-230 §3.3: file-backed {@link RaidRecoveryReconciler.RetentionDecisionStore}. Plans are
+     * persisted (atomic rewrite) before they are applied, so a timeout settlement is drawn
+     * exactly once across restarts/re-logins. A corrupt file fails closed ({@link #isDegraded()}):
+     * {@link #saveIfAbsent} then refuses, and callers must abort instead of applying an
+     * undurable draw. Applied settlement ids are persisted alongside plans so timeout stats
+     * are recorded at most once per settlement.
+     */
+    static final class FileRetentionDecisionStore
+            implements RaidRecoveryReconciler.RetentionDecisionStore {
+        private final Path file;
+        private final java.util.logging.Logger logger;
+        private final Map<String, RaidRecoveryReconciler.TimeoutRetentionPlan> plans =
+                new LinkedHashMap<>();
+        private final Set<String> applied = new LinkedHashSet<>();
+        private boolean degraded;
+
+        FileRetentionDecisionStore(Path file, java.util.logging.Logger logger) {
+            this.file = Objects.requireNonNull(file, "file");
+            this.logger = Objects.requireNonNull(logger, "logger");
+            loadLocked();
+        }
+
+        boolean isDegraded() {
+            synchronized (this) {
+                return degraded;
+            }
+        }
+
+        @Override
+        public synchronized Optional<RaidRecoveryReconciler.TimeoutRetentionPlan> find(
+                String settlementId) {
+            return settlementId == null ? Optional.empty() : Optional.ofNullable(plans.get(settlementId));
+        }
+
+        @Override
+        public synchronized boolean saveIfAbsent(RaidRecoveryReconciler.TimeoutRetentionPlan plan) {
+            Objects.requireNonNull(plan, "plan");
+            if (degraded || plans.containsKey(plan.settlementId())) {
+                return false;
+            }
+            plans.put(plan.settlementId(), plan);
+            if (!persistLocked()) {
+                plans.remove(plan.settlementId());
+                return false;
+            }
+            return true;
+        }
+
+        synchronized boolean isApplied(String settlementId) {
+            return settlementId != null && applied.contains(settlementId);
+        }
+
+        synchronized void markApplied(String settlementId) {
+            if (settlementId == null || applied.contains(settlementId)) {
+                return;
+            }
+            applied.add(settlementId);
+            if (!persistLocked()) {
+                logger.warning(
+                        "Failed persisting timeout-retention applied marker for "
+                                + settlementId
+                                + "; in-memory marker retained for this process");
+            }
+        }
+
+        private void loadLocked() {
+            try {
+                if (!Files.exists(file)) {
+                    return;
+                }
+                List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+                for (String line : lines) {
+                    if (line == null || line.isBlank()) {
+                        continue;
+                    }
+                    String[] parts = line.split("\t", -1);
+                    if ("PLAN".equals(parts[0]) && parts.length == 6) {
+                        String settlementId = decode(parts[1]);
+                        int total = Integer.parseInt(parts[2]);
+                        int kept = Integer.parseInt(parts[3]);
+                        int lost = Integer.parseInt(parts[4]);
+                        Map<String, Integer> keptByKey = new LinkedHashMap<>();
+                        if (!"-".equals(parts[5]) && !parts[5].isBlank()) {
+                            for (String entry : parts[5].split(",", -1)) {
+                                String[] kv = entry.split("=", -1);
+                                if (kv.length != 2) {
+                                    throw new IllegalArgumentException("bad kept entry");
+                                }
+                                keptByKey.put(decode(kv[0]), Integer.parseInt(kv[1]));
+                            }
+                        }
+                        plans.put(
+                                settlementId,
+                                new RaidRecoveryReconciler.TimeoutRetentionPlan(
+                                        settlementId, keptByKey, total, kept, lost));
+                    } else if ("APPLIED".equals(parts[0]) && parts.length == 2) {
+                        applied.add(decode(parts[1]));
+                    } else {
+                        throw new IllegalArgumentException("unknown retention line");
+                    }
+                }
+            } catch (IOException | RuntimeException ex) {
+                degraded = true;
+                plans.clear();
+                applied.clear();
+                logger.warning(
+                        "Timeout retention store degraded (corrupt/unreadable "
+                                + file
+                                + "); timeout settlements fail closed until repaired: "
+                                + ex.getMessage());
+            }
+        }
+
+        private boolean persistLocked() {
+            try {
+                Path parent = file.toAbsolutePath().getParent();
+                if (parent != null) {
+                    Files.createDirectories(parent);
+                }
+                List<String> lines = new ArrayList<>();
+                for (RaidRecoveryReconciler.TimeoutRetentionPlan plan : plans.values()) {
+                    StringBuilder entries = new StringBuilder();
+                    for (Map.Entry<String, Integer> e : plan.keptByKey().entrySet()) {
+                        if (entries.length() > 0) {
+                            entries.append(',');
+                        }
+                        entries.append(encode(e.getKey())).append('=').append(e.getValue());
+                    }
+                    lines.add(
+                            String.join(
+                                    "\t",
+                                    "PLAN",
+                                    encode(plan.settlementId()),
+                                    Integer.toString(plan.totalEligibleUnits()),
+                                    Integer.toString(plan.keptEligibleUnits()),
+                                    Integer.toString(plan.lostEligibleUnits()),
+                                    entries.length() == 0 ? "-" : entries.toString()));
+                }
+                for (String settlementId : applied) {
+                    lines.add("APPLIED\t" + encode(settlementId));
+                }
+                Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+                Files.write(tmp, lines, StandardCharsets.UTF_8);
+                try {
+                    Files.move(
+                            tmp,
+                            file,
+                            StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                } catch (IOException ex) {
+                    Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+                }
+                return true;
+            } catch (IOException | RuntimeException ex) {
+                logger.log(Level.WARNING, "Failed persisting timeout retention store " + file, ex);
+                return false;
+            }
+        }
+
+        private static String encode(String value) {
+            return Base64.getUrlEncoder()
+                    .withoutPadding()
+                    .encodeToString(value.getBytes(StandardCharsets.UTF_8));
+        }
+
+        private static String decode(String value) {
+            return new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+        }
+    }
+
+    RaidRecoveryReconciler.RetentionDecisionStore timeoutRetentionStoreForTest() {
+        return timeoutRetentionStore;
     }
 
     private static RaidRecoveryStore defaultRecoveryStore(JavaPlugin plugin) {
@@ -304,8 +521,9 @@ public final class RaidRunService {
                     task.run();
                 }
                 return;
-            } catch (Throwable ignored) {
-                // Fall through if scheduler mock/shutdown cannot schedule
+            } catch (RuntimeException | LinkageError ignored) {
+                plugin.getLogger()
+                        .fine("Main-thread scheduling unavailable; running inline: " + ignored.getMessage());
             }
         }
         task.run();
@@ -317,6 +535,107 @@ public final class RaidRunService {
 
     public void bindCombatSoftDep(RaidCombatSoftDep combatSoftDep) {
         this.combatSoftDep = combatSoftDep;
+    }
+
+    /** Live party lookup used by /raid join validation (wired to lobby service in plugin). */
+    public void bindPartyProvider(Function<UUID, RaidParty> partyProvider) {
+        this.partyProvider = partyProvider;
+    }
+
+    /**
+     * Records the starting party for join validation. Called internally by
+     * {@link #startPartyRun}; also usable by tests that construct sessions manually.
+     */
+    public void recordRunPartyForJoinValidation(
+            List<UUID> memberIds, UUID partyId, boolean soloStarted) {
+        this.runPartyMemberIds =
+                memberIds == null ? List.of() : List.copyOf(new LinkedHashSet<>(memberIds));
+        this.runPartyId = partyId;
+        this.runStartedSolo = soloStarted;
+    }
+
+    List<UUID> runPartyMemberIdsForTest() {
+        return runPartyMemberIds;
+    }
+
+    List<UUID> startingCandidatesSnapshotForTest() {
+        return List.copyOf(startingCandidates);
+    }
+
+    int deliveredExtractSlotSeqSizeForTest() {
+        return deliveredExtractSlotSeq.size();
+    }
+
+    /**
+     * B-230 §2/§3.3 currency gate for NEW transactions: the Core effective unit must be
+     * verifiable and canonical (scale 2). The production probe reads FuguCore's
+     * {@code currency-scale} config ({@code RaidEntryBillingService.CoreBridge.probeMinorPerCoin});
+     * when it cannot be verified (UNVERIFIABLE) or mismatches, new raid charges stop
+     * fail-closed. Already-journaled attempts keep their stored amounts and are never
+     * reconverted here.
+     */
+    boolean canStartNewRaidCurrencyTransaction() {
+        if (entryBillingService == null) {
+            return true;
+        }
+        Integer coreScale =
+                switch (entryBillingService.currencyUnitStatus()) {
+                    case MATCH -> RaidConfig.CANONICAL_ENTRY_CURRENCY_SCALE;
+                    case MISMATCH -> -1;
+                    case UNVERIFIABLE -> null;
+                };
+        return config.canStartNewCurrencyTransaction(coreScale);
+    }
+
+    private void notifyConfirmed(Consumer<Boolean> callback, boolean confirmed) {
+        if (callback == null) {
+            return;
+        }
+        try {
+            callback.accept(confirmed);
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.WARNING, "Run start/join confirmation callback failed", ex);
+        }
+    }
+
+    private void clearStartingRunState() {
+        startingCandidates.clear();
+        runPartyMemberIds = List.of();
+        runPartyId = null;
+        runStartedSolo = false;
+        deliveredExtractSlotSeq.clear();
+    }
+
+    /** Aborts a STARTING session back to IDLE (no build completion may resurrect it). */
+    private void abortStartingSession(String runId) {
+        if (runId == null || !runId.equals(session.runId())) {
+            return;
+        }
+        session.tryBeginFinishing();
+        session.finishToIdle();
+        clearStartingRunState();
+        clearAllPrimaryDefenseAttempts();
+    }
+
+    /** All-starters-left abort: refund/committed obligations, cancel build, return to IDLE. */
+    private void abortStartingRun(String runId, String refundReason) {
+        if (runId == null || !runId.equals(session.runId())) {
+            return;
+        }
+        long generationId = session.generationId();
+        session.tryBeginFinishing();
+        if (entryBillingService != null) {
+            entryBillingService.refundRun(runId, refundReason);
+        }
+        try {
+            worldService.cancelActiveRunBuild(generationId);
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "Failed cancelling run build for aborted STARTING run " + runId, ex);
+        }
+        session.finishToIdle();
+        clearStartingRunState();
+        clearAllPrimaryDefenseAttempts();
     }
 
     void onFirstChestOpened(org.bukkit.block.Chest chest, RaidGimmickService.BlockPos pos) {
@@ -533,7 +852,9 @@ public final class RaidRunService {
         if (player == null) {
             return;
         }
-        if (extractionTracker.reset(player.getUniqueId())) {
+        boolean wasActive = extractionTracker.reset(player.getUniqueId());
+        endPrimaryDefenseAttempt(player.getUniqueId());
+        if (wasActive) {
             player.sendActionBar(Component.text(reason, NamedTextColor.YELLOW));
         }
     }
@@ -558,27 +879,41 @@ public final class RaidRunService {
     }
 
     public void startRun(Player initiator, Long requestedSeed, RaidTier tier) {
+        startRun(initiator, requestedSeed, tier, null);
+    }
+
+    /**
+     * B-230 §3.1 G7-M40-11: {@code onConfirmed} fires {@code true} only after charge +
+     * revalidation succeed and the build is enqueued; every failure path fires {@code false}
+     * exactly once (Companion UI must stay open on failure).
+     */
+    public void startRun(
+            Player initiator, Long requestedSeed, RaidTier tier, Consumer<Boolean> onConfirmed) {
         if (shuttingDown || initiator == null) {
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         if (worldService.isInRaid(initiator) || session.isParticipant(initiator.getUniqueId())) {
             initiator.sendMessage("§c既にレイド内にいるため開始できません。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         RaidRunState current = session.state();
         if (current == RaidRunState.ACTIVE) {
             if (requestedSeed == null && tier == null) {
-                joinRun(initiator);
+                joinRun(initiator, onConfirmed);
                 return;
             }
             initiator.sendMessage(
                     "§c既にレイドランが進行中です (runId="
                             + session.runId()
-                            + ")。参加するには /raid join、終了するには /raid end を使用してください。");
+                            + ")。参加は同一パーティのみ /raid join 可（ソロ開始ランは不可）、終了は /raid end を使用してください。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         if (session.isBusy()) {
             initiator.sendMessage("§eレイドの準備または終了処理中です。少々お待ちください。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
 
@@ -595,13 +930,26 @@ public final class RaidRunService {
                             effectiveTier, List.of(initiatorId));
             if (!localCheck.ok()) {
                 initiator.sendMessage(localCheck.reason());
+                notifyConfirmed(onConfirmed, false);
+                return;
+            }
+            if (!canStartNewRaidCurrencyTransaction()) {
+                initiator.sendMessage(
+                        "§c通貨単位（Core実効単位）を照合できないため、新規レイド取引を停止しています。管理者にお問い合わせください。");
+                notifyConfirmed(onConfirmed, false);
                 return;
             }
         }
         if (!session.beginStarting(runId, 0L, 0L, tier)) {
             initiator.sendMessage("§eレイドの準備中です。少々お待ちください。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
+        // B-230 G7-M40-09: candidate is tracked before billing so a STARTING leave during
+        // charge/build can record cancellation intent and abort when nobody remains.
+        startingCandidates.clear();
+        startingCandidates.add(initiatorId);
+        recordRunPartyForJoinValidation(List.of(initiatorId), null, true);
         if (entryBillingService == null) {
             session.enqueuePendingStarter(initiatorId);
             String tierLabel = tier != null ? " [" + tier.displayName() + "]" : "";
@@ -611,6 +959,7 @@ public final class RaidRunService {
                     requestedSeed,
                     tier,
                     (seed, generationId) -> session.updateStartingGeneration(seed, generationId));
+            notifyConfirmed(onConfirmed, true);
             return;
         }
 
@@ -624,24 +973,50 @@ public final class RaidRunService {
                         if (ok) {
                             entryBillingService.refundRun(runId, "raid_start_cancelled_during_billing");
                         }
+                        notifyConfirmed(onConfirmed, false);
                         return;
                     }
                     Player online = Bukkit.getPlayer(initiatorId);
                     if (!ok) {
-                        session.tryBeginFinishing();
-                        session.finishToIdle();
+                        abortStartingSession(runId);
                         if (online != null && online.isOnline()) {
                             String reason = (charge != null && charge.reason() != null)
                                     ? charge.reason()
                                     : "§c入場料の決済中にエラーが発生しました。";
                             online.sendMessage(reason);
                         }
+                        notifyConfirmed(onConfirmed, false);
                         return;
                     }
-                    if (online == null || !online.isOnline() || worldService.isInRaid(online)) {
-                        entryBillingService.refundRun(runId, "raid_starter_unavailable");
-                        session.tryBeginFinishing();
-                        session.finishToIdle();
+                    // B-230 §3.3: revalidate membership/online/cancel intent immediately
+                    // before entry; only eligibleToEnter may proceed to build.
+                    if (entryBillingService.requiresCharge(effectiveTier)) {
+                        RaidEntryBillingService.RevalidationResult rev =
+                                entryBillingService.revalidateBeforeEntry(
+                                        runId,
+                                        effectiveTier,
+                                        List.of(initiatorId),
+                                        id -> {
+                                            Player p = Bukkit.getPlayer(id);
+                                            return p != null
+                                                    && p.isOnline()
+                                                    && !worldService.isInRaid(p)
+                                                    && !entryBillingService.isCancellationRequested(runId, id);
+                                        });
+                        if (!rev.eligibleToEnter().contains(initiatorId)) {
+                            abortStartingRun(runId, "raid_start_revalidation_failed");
+                            if (online != null && online.isOnline()) {
+                                online.sendMessage(
+                                        !rev.heldUnknown().isEmpty() || !rev.heldInFlight().isEmpty()
+                                                ? "§e入場料の決済結果を確認中のため開始を中止しました。確定次第、返金または再挑戦が可能になります。"
+                                                : "§c入場条件を満たさないため開始を中止しました。決済済み分は返金手続きを行いました。");
+                            }
+                            notifyConfirmed(onConfirmed, false);
+                            return;
+                        }
+                    } else if (online == null || !online.isOnline() || worldService.isInRaid(online)) {
+                        abortStartingRun(runId, "raid_starter_unavailable");
+                        notifyConfirmed(onConfirmed, false);
                         return;
                     }
                     session.enqueuePendingStarter(initiatorId);
@@ -652,6 +1027,7 @@ public final class RaidRunService {
                             requestedSeed,
                             tier,
                             (seed, generationId) -> session.updateStartingGeneration(seed, generationId));
+                    notifyConfirmed(onConfirmed, true);
                 }));
     }
 
@@ -748,7 +1124,14 @@ public final class RaidRunService {
     }
 
     public boolean startPartyRun(RaidParty party, RaidTier tier, Long requestedSeed) {
+        return startPartyRun(party, tier, requestedSeed, null);
+    }
+
+    /** B-230 G7-M40-11 overload: confirmation callback semantics as in {@link #startRun}. */
+    public boolean startPartyRun(
+            RaidParty party, RaidTier tier, Long requestedSeed, Consumer<Boolean> onConfirmed) {
         if (shuttingDown || party == null || party.members().isEmpty()) {
+            notifyConfirmed(onConfirmed, false);
             return false;
         }
         RaidTier effectiveTier = tier != null ? tier : party.selectedTier();
@@ -759,6 +1142,7 @@ public final class RaidRunService {
                     p.sendMessage("§e別のレイドランが準備または進行中です。完了をお待ちください。");
                 }
             }
+            notifyConfirmed(onConfirmed, false);
             return false;
         }
         if (!party.isAllReady()) {
@@ -766,6 +1150,7 @@ public final class RaidRunService {
             if (leader != null && leader.isOnline()) {
                 leader.sendMessage("§c全員が準備完了（Ready）になるまで開始できません。");
             }
+            notifyConfirmed(onConfirmed, false);
             return false;
         }
         Player leader = Bukkit.getPlayer(party.leader());
@@ -782,6 +1167,7 @@ public final class RaidRunService {
                         other.sendMessage("§cオフラインのパーティメンバーがいるため開始できません: " + missingName);
                     }
                 }
+                notifyConfirmed(onConfirmed, false);
                 return false;
             }
             if (worldService.isInRaid(p) || session.isParticipant(p.getUniqueId())) {
@@ -789,11 +1175,13 @@ public final class RaidRunService {
                     leader.sendMessage("§c既にレイド内にいるメンバーがいるため開始できません: " + p.getName());
                 }
                 p.sendMessage("§c既にレイド内にいるためパーティレイドを開始できません。");
+                notifyConfirmed(onConfirmed, false);
                 return false;
             }
             onlineMembers.add(p);
         }
         if (onlineMembers.isEmpty()) {
+            notifyConfirmed(onConfirmed, false);
             return false;
         }
         String runId =
@@ -812,14 +1200,29 @@ public final class RaidRunService {
                 for (Player m : onlineMembers) {
                     m.sendMessage(localCheck.reason());
                 }
+                notifyConfirmed(onConfirmed, false);
+                return false;
+            }
+            if (!canStartNewRaidCurrencyTransaction()) {
+                for (Player m : onlineMembers) {
+                    m.sendMessage(
+                            "§c通貨単位（Core実効単位）を照合できないため、新規レイド取引を停止しています。管理者にお問い合わせください。");
+                }
+                notifyConfirmed(onConfirmed, false);
                 return false;
             }
         }
         if (!session.beginStarting(runId, 0L, 0L, effectiveTier)) {
+            notifyConfirmed(onConfirmed, false);
             return false;
         }
+        // B-230 G7-M40-09: track candidates + starting party before billing.
+        startingCandidates.clear();
+        startingCandidates.addAll(memberIds);
+        recordRunPartyForJoinValidation(memberIds, party.partyId(), false);
         if (entryBillingService == null) {
             enqueueAndBuildParty(onlineMembers, effectiveTier, runId, requestedSeed);
+            notifyConfirmed(onConfirmed, true);
             return true;
         }
 
@@ -833,11 +1236,11 @@ public final class RaidRunService {
                         if (ok) {
                             entryBillingService.refundRun(runId, "raid_party_start_cancelled_during_billing");
                         }
+                        notifyConfirmed(onConfirmed, false);
                         return;
                     }
                     if (!ok) {
-                        session.tryBeginFinishing();
-                        session.finishToIdle();
+                        abortStartingSession(runId);
                         String msg = (charge != null && charge.reason() != null)
                                 ? charge.reason()
                                 : "§c入場料の決済中にエラーが発生しました。";
@@ -847,26 +1250,69 @@ public final class RaidRunService {
                                 p.sendMessage(msg);
                             }
                         }
+                        notifyConfirmed(onConfirmed, false);
                         return;
                     }
-                    List<Player> readyMembers = new ArrayList<>(memberIds.size());
-                    for (UUID id : memberIds) {
-                        Player p = Bukkit.getPlayer(id);
-                        if (p == null || !p.isOnline() || worldService.isInRaid(p)) {
-                            entryBillingService.refundRun(runId, "raid_party_member_unavailable");
-                            session.tryBeginFinishing();
-                            session.finishToIdle();
+                    // B-230 §3.3: revalidate party membership/Ready/online/cancel intent
+                    // immediately before build; only eligibleToEnter may proceed.
+                    List<UUID> eligibleIds = memberIds;
+                    boolean held = false;
+                    if (entryBillingService.requiresCharge(effectiveTier)) {
+                        RaidEntryBillingService.RevalidationResult rev =
+                                entryBillingService.revalidateBeforeEntry(
+                                        runId,
+                                        effectiveTier,
+                                        memberIds,
+                                        id -> {
+                                            Player p = Bukkit.getPlayer(id);
+                                            return p != null
+                                                    && p.isOnline()
+                                                    && !worldService.isInRaid(p)
+                                                    && party.isMember(id)
+                                                    && party.isReady(id)
+                                                    && !entryBillingService.isCancellationRequested(runId, id);
+                                        });
+                        eligibleIds = rev.eligibleToEnter();
+                        held = !rev.heldUnknown().isEmpty() || !rev.heldInFlight().isEmpty();
+                        if (!eligibleIds.containsAll(memberIds)) {
+                            abortStartingRun(runId, "raid_party_revalidation_failed");
                             for (UUID remId : memberIds) {
                                 Player remPlayer = Bukkit.getPlayer(remId);
                                 if (remPlayer != null && remPlayer.isOnline()) {
-                                    remPlayer.sendMessage("§cメンバーが切断・状態変更したため出撃を中止し返金しました。");
+                                    remPlayer.sendMessage(
+                                            held
+                                                    ? "§e入場料の決済結果の確認待ちメンバーがいるため出撃を中止しました。確定次第、返金または再挑戦が可能になります。"
+                                                    : "§cメンバーが切断・状態変更したため出撃を中止し返金しました。");
                                 }
                             }
+                            notifyConfirmed(onConfirmed, false);
                             return;
                         }
-                        readyMembers.add(p);
+                    } else {
+                        for (UUID id : memberIds) {
+                            Player p = Bukkit.getPlayer(id);
+                            if (p == null || !p.isOnline() || worldService.isInRaid(p)) {
+                                abortStartingRun(runId, "raid_party_member_unavailable");
+                                for (UUID remId : memberIds) {
+                                    Player remPlayer = Bukkit.getPlayer(remId);
+                                    if (remPlayer != null && remPlayer.isOnline()) {
+                                        remPlayer.sendMessage("§cメンバーが切断・状態変更したため出撃を中止しました。");
+                                    }
+                                }
+                                notifyConfirmed(onConfirmed, false);
+                                return;
+                            }
+                        }
+                    }
+                    List<Player> readyMembers = new ArrayList<>(eligibleIds.size());
+                    for (UUID id : eligibleIds) {
+                        Player p = Bukkit.getPlayer(id);
+                        if (p != null) {
+                            readyMembers.add(p);
+                        }
                     }
                     enqueueAndBuildParty(readyMembers, effectiveTier, runId, requestedSeed);
+                    notifyConfirmed(onConfirmed, true);
                 }));
         return true;
     }
@@ -893,18 +1339,80 @@ public final class RaidRunService {
                 (seed, generationId) -> session.updateStartingGeneration(seed, generationId));
     }
 
+    /**
+     * B-230 G7-M40-05 pre-charge join rejection reason, or {@code null} when the player may
+     * attempt to join. Party membership is checked against both the recorded starting party
+     * and (when bound) the live lobby party; solo-started runs reject everyone.
+     */
+    private String joinRunRejectionReason(String runId, UUID uuid) {
+        if (uuid == null) {
+            return "§cプレイヤー情報が無効です。";
+        }
+        if (runStartedSolo || runPartyMemberIds.isEmpty()) {
+            return "§cソロ開始のレイドランには途中参加できません。";
+        }
+        if (!runPartyMemberIds.contains(uuid)) {
+            return "§cこのレイドランへの参加は開始パーティのメンバーに限られます。";
+        }
+        if (session.participantCount() >= RaidParty.MAX_MEMBERS) {
+            return "§cこのレイドランは満員です（最大4人）。";
+        }
+        Function<UUID, RaidParty> provider = partyProvider;
+        if (provider != null) {
+            RaidParty liveParty;
+            try {
+                liveParty = provider.apply(uuid);
+            } catch (RuntimeException ex) {
+                plugin.getLogger()
+                        .log(Level.WARNING, "Party lookup failed during join validation for " + uuid, ex);
+                liveParty = null;
+            }
+            if (liveParty == null || !liveParty.isMember(uuid)) {
+                return "§c開始パーティのメンバーではないため参加できません。";
+            }
+            if (runPartyId != null && !runPartyId.equals(liveParty.partyId())) {
+                return "§c開始パーティのメンバーではないため参加できません。";
+            }
+        }
+        if (entryBillingService != null && runId != null) {
+            if (entryBillingService.hasUnresolvedAttempt(runId, uuid)) {
+                String key =
+                        entryBillingService
+                                .unresolvedChargeIdempotencyKey(runId, uuid)
+                                .map(k -> "（決済ID: " + k + "）")
+                                .orElse("");
+                return "§c前回の入場決済が未確定のため再参加できません" + key + "。確定後に再試行してください。";
+            }
+            if (entryBillingService.isCancellationRequested(runId, uuid)) {
+                return "§cこのランの入場キャンセルが記録されているため参加できません。";
+            }
+        }
+        return null;
+    }
+
     public void joinRun(Player player) {
+        joinRun(player, null);
+    }
+
+    /**
+     * B-230 G7-M40-05/11: same-party-only join with capacity/unresolved/CD rechecks.
+     * {@code onConfirmed} fires true only after charge + revalidation + actual entry.
+     */
+    public void joinRun(Player player, Consumer<Boolean> onConfirmed) {
         if (shuttingDown || player == null) {
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         RaidRunState st = session.state();
         if (st == RaidRunState.STARTING) {
             // Strict anti-freeride lock: disallow non-starter /raid join during STARTING.
-            player.sendMessage("§eレイド準備中のため途中参加はできません。開始後に /raid join で参加してください（入場料・CDが適用されます）。");
+            player.sendMessage("§eレイド準備中のため途中参加はできません。開始後は同一パーティのみ /raid join で参加できます（ソロ開始ランは不可／入場料・CDが適用されます）。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         if (st != RaidRunState.ACTIVE) {
             player.sendMessage("§e進行中のレイドランはありません。/raid start で開始してください。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         UUID uuid = player.getUniqueId();
@@ -915,14 +1423,22 @@ public final class RaidRunService {
             } else {
                 player.sendMessage("§eこのレイドランにはすでに精算済みのため再参加できません。");
             }
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         if (worldService.isInRaid(player)) {
             player.sendMessage("§c既にレイドワールド内にいるため参加できません。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         String runId = session.runId();
         RaidTier effectiveTier = session.tier() != null ? session.tier() : RaidTier.TIER_1;
+        String rejection = joinRunRejectionReason(runId, uuid);
+        if (rejection != null) {
+            player.sendMessage(rejection);
+            notifyConfirmed(onConfirmed, false);
+            return;
+        }
         if (entryBillingService == null) {
             if (enterActiveRun(player)) {
                 long rem = session.remainingSeconds();
@@ -931,13 +1447,22 @@ public final class RaidRunService {
                                 + session.runId()
                                 + " 残り時間: "
                                 + formatDuration(rem));
+                notifyConfirmed(onConfirmed, true);
             } else {
                 player.sendMessage("§cレイドへの移動に失敗しました。");
+                notifyConfirmed(onConfirmed, false);
             }
+            return;
+        }
+        if (!canStartNewRaidCurrencyTransaction()) {
+            player.sendMessage(
+                    "§c通貨単位（Core実効単位）を照合できないため、新規レイド取引を停止しています。管理者にお問い合わせください。");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         if (!activeJoinInFlight.add(uuid)) {
             player.sendMessage("§e参加決済を処理中です…");
+            notifyConfirmed(onConfirmed, false);
             return;
         }
         boolean asyncDispatched = false;
@@ -946,6 +1471,7 @@ public final class RaidRunService {
                     entryBillingService.chargeSingleForActiveJoinAsync(runId, effectiveTier, uuid);
             asyncDispatched = true;
             future.whenComplete((charge, err) -> runOnMainThread(() -> {
+                boolean confirmed = false;
                 try {
                     if (err != null || charge == null || !charge.ok()) {
                         if (player.isOnline()) {
@@ -968,6 +1494,49 @@ public final class RaidRunService {
                         }
                         return;
                     }
+                    // B-230 §3.3: revalidate party/online/capacity immediately before entry.
+                    // (hasUnresolvedAttempt is intentionally not part of this eligibility:
+                    // the just-committed charge itself is unresolved until entry.)
+                    if (entryBillingService.requiresCharge(effectiveTier)) {
+                        RaidEntryBillingService.RevalidationResult rev =
+                                entryBillingService.revalidateBeforeEntry(
+                                        runId,
+                                        effectiveTier,
+                                        List.of(uuid),
+                                        id -> {
+                                            Player p = Bukkit.getPlayer(id);
+                                            if (p == null || !p.isOnline() || worldService.isInRaid(p)) {
+                                                return false;
+                                            }
+                                            if (session.participantCount() >= RaidParty.MAX_MEMBERS) {
+                                                return false;
+                                            }
+                                            if (!runPartyMemberIds.contains(id)) {
+                                                return false;
+                                            }
+                                            Function<UUID, RaidParty> provider = partyProvider;
+                                            if (provider != null) {
+                                                RaidParty live = provider.apply(id);
+                                                if (live == null || !live.isMember(id)) {
+                                                    return false;
+                                                }
+                                                if (runPartyId != null
+                                                        && !runPartyId.equals(live.partyId())) {
+                                                    return false;
+                                                }
+                                            }
+                                            return !entryBillingService.isCancellationRequested(runId, id);
+                                        });
+                        if (!rev.eligibleToEnter().contains(uuid)) {
+                            if (player.isOnline()) {
+                                player.sendMessage(
+                                        !rev.heldUnknown().isEmpty() || !rev.heldInFlight().isEmpty()
+                                                ? "§e入場料の決済結果の確認待ちのため参加を中止しました。確定次第、返金または再挑戦が可能になります。"
+                                                : "§c参加条件を満たさないため参加を中止し、決済分は返金手続きを行いました。");
+                            }
+                            return;
+                        }
+                    }
                     if (enterActiveRun(player)) {
                         entryBillingService.recordJoinedPlayerEntered(uuid, player.getName(), effectiveTier);
                         long rem = session.remainingSeconds();
@@ -976,23 +1545,32 @@ public final class RaidRunService {
                                         + session.runId()
                                         + " 残り時間: "
                                         + formatDuration(rem));
+                        confirmed = true;
                     } else {
                         entryBillingService.refundDirect(runId, uuid, effectiveTier, "raid_join_teleport_failed");
                         player.sendMessage("§cレイドへの移動に失敗したため参加料を返金しました。");
                     }
-                } catch (Throwable t) {
-                    plugin.getLogger().warning("Unexpected /raid join completion failure for " + uuid + ": " + t.getMessage());
+                } catch (RuntimeException t) {
+                    plugin.getLogger().log(Level.WARNING, "Unexpected /raid join completion failure for " + uuid, t);
                     if (!session.hasParticipated(uuid)) {
-                        entryBillingService.refundDirect(runId, uuid, effectiveTier, "raid_join_exception_refund");
+                        try {
+                            entryBillingService.refundDirect(runId, uuid, effectiveTier, "raid_join_exception_refund");
+                        } catch (RuntimeException refundEx) {
+                            plugin.getLogger()
+                                    .log(Level.WARNING, "Join exception refund failed for " + uuid, refundEx);
+                        }
                     }
                 } finally {
                     activeJoinInFlight.remove(uuid);
+                    notifyConfirmed(onConfirmed, confirmed);
                 }
             }));
-        } finally {
+        } catch (RuntimeException ex) {
             if (!asyncDispatched) {
                 activeJoinInFlight.remove(uuid);
             }
+            plugin.getLogger().log(Level.WARNING, "Failed dispatching /raid join charge for " + uuid, ex);
+            notifyConfirmed(onConfirmed, false);
         }
     }
 
@@ -1021,12 +1599,27 @@ public final class RaidRunService {
             return false;
         }
         UUID uuid = player.getUniqueId();
-        if (session.state() == RaidRunState.STARTING && session.removePendingStarter(uuid)) {
+        if (session.state() == RaidRunState.STARTING) {
+            // B-230 G7-M40-09: leave during billing/build (before pending-starter enqueue)
+            // records durable cancellation intent; when nobody remains, abort to IDLE.
+            boolean wasPendingStarter = session.removePendingStarter(uuid);
+            boolean wasCandidate = startingCandidates.remove(uuid);
+            if (!wasPendingStarter && !wasCandidate) {
+                return false;
+            }
+            String startingRunId = session.runId();
+            endPrimaryDefenseAttempt(uuid);
+            extractionTracker.reset(uuid);
             worldService.cancelWaiting(uuid);
-            if (entryBillingService != null) {
-                entryBillingService.refundPendingStarter(session.runId(), uuid);
+            if (entryBillingService != null && startingRunId != null) {
+                entryBillingService.recordLeaveIntent(startingRunId, uuid);
             }
             player.sendMessage("§aレイド開始の待機をキャンセルしました。");
+            boolean nobodyLeft =
+                    startingCandidates.isEmpty() && session.pendingStartersSnapshot().isEmpty();
+            if (nobodyLeft && startingRunId != null) {
+                abortStartingRun(startingRunId, "raid_starting_all_left");
+            }
             return true;
         }
         String runId = session.runId();
@@ -1042,6 +1635,7 @@ public final class RaidRunService {
             clearPlayerTacticalState(player);
             clearRaidStatusEffects(player);
             cancelLiftCharge(uuid);
+            endPrimaryDefenseAttempt(uuid);
             extractionTracker.reset(uuid);
             removeBossBar(uuid);
             sendHudInactive(player);
@@ -1103,13 +1697,15 @@ public final class RaidRunService {
             return false;
         }
         List<UUID> starters = session.drainPendingStarters();
+        startingCandidates.clear();
         stopMobDrops();
         purgeWorldOwnedEntities(world, false);
         RaidTier tier = session.tier();
         RaidTier effectiveTier = tier != null ? tier : RaidTier.TIER_1;
         this.activeRunSeed = seed;
         this.activeMutators = RaidMutator.selectForRun(effectiveTier, seed);
-        int baseDurationSec = tier != null ? tier.durationSeconds() : config.runDurationSeconds();
+        // B-230: tier-unset builds are T1-equivalent (effectiveTier), including duration.
+        int baseDurationSec = effectiveTier.durationSeconds();
         int durationSec = RaidMutator.effectiveDurationSeconds(baseDurationSec, activeMutators);
         long runStartNanos = System.nanoTime();
         if (!session.activate(runStartNanos, durationSec)) {
@@ -1354,6 +1950,7 @@ public final class RaidRunService {
             pendingBossTomesByPlayer.remove(uuid);
             clearPlayerDownedState(player);
             cancelLiftCharge(uuid);
+            endPrimaryDefenseAttempt(uuid);
             extractionTracker.reset(uuid);
             removeBossBar(uuid);
             sendHudInactive(player);
@@ -1454,11 +2051,29 @@ public final class RaidRunService {
         clearRaidStatusEffects(player);
         cancelLiftCharge(uuid);
         pendingBossTomesByPlayer.remove(uuid);
-        session.removePendingStarter(uuid);
+        boolean wasPendingStarter = session.removePendingStarter(uuid);
+        boolean wasStartingCandidate = startingCandidates.remove(uuid);
+        endPrimaryDefenseAttempt(uuid);
         extractionTracker.reset(uuid);
         removeBossBar(uuid);
         sendHudInactive(player);
         RaidBagSoftDep.closeOpenBagOnEntry(player);
+
+        // B-230 G7-M40-09: disconnect during STARTING billing/build records the same
+        // cancellation intent as /raid leave; last candidate out aborts the run to IDLE.
+        if (session.state() == RaidRunState.STARTING
+                && (wasPendingStarter || wasStartingCandidate)) {
+            String startingRunId = session.runId();
+            if (entryBillingService != null && startingRunId != null) {
+                entryBillingService.recordLeaveIntent(startingRunId, uuid);
+            }
+            if (startingCandidates.isEmpty()
+                    && session.pendingStartersSnapshot().isEmpty()
+                    && startingRunId != null) {
+                abortStartingRun(startingRunId, "raid_starting_all_left_on_quit");
+            }
+            return;
+        }
 
         String runId = session.runId();
         if (runId != null && session.tryBeginSettlement(uuid, runId)) {
@@ -1688,6 +2303,10 @@ public final class RaidRunService {
             session.finishToIdle();
         }
         extractionTracker.clear();
+        // B-230 G7-M40-09: extraction delivery sequence must not leak across runs/shutdown.
+        deliveredExtractSlotSeq.clear();
+        clearStartingRunState();
+        clearAllPrimaryDefenseAttempts();
     }
 
     private boolean enterActiveRun(Player player) {
@@ -1770,17 +2389,20 @@ public final class RaidRunService {
         for (UUID uuid : session.activeParticipants()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player == null || !player.isOnline()) {
+                endPrimaryDefenseAttempt(uuid);
                 extractionTracker.reset(uuid);
                 continue;
             }
             showOrUpdateBossBar(player, remaining);
             if (player.isDead() || !worldService.isInRaid(player)) {
+                endPrimaryDefenseAttempt(uuid);
                 extractionTracker.reset(uuid);
                 continue;
             }
             Location loc = player.getLocation();
             int floor = worldService.floorAtX(loc.getX());
             if (downedService != null && downedService.isDowned(uuid)) {
+                endPrimaryDefenseAttempt(uuid);
                 extractionTracker.reset(uuid);
                 continue;
             }
@@ -1797,9 +2419,10 @@ public final class RaidRunService {
                 long warnUntil = secondaryGateWarnUntilNanos.getOrDefault(uuid, 0L);
                 if (nowNanos >= warnUntil) {
                     secondaryGateWarnUntilNanos.put(uuid, nowNanos + 3_000_000_000L);
-                    player.sendMessage("§e予備脱出は未解放です（同階のブレーカー起動 または レイド鍵が必要）。");
+                    player.sendMessage(
+                            "§e予備脱出は未解放です（ブレーカー起動、または予備脱出を右クリックしてレイド鍵を消費）。通過だけでは鍵は消費されません。");
                     player.sendActionBar(
-                            Component.text("予備脱出未解放（ブレーカー起動/レイド鍵必要）", NamedTextColor.YELLOW));
+                            Component.text("予備脱出未解放（右クリックで鍵消費可）", NamedTextColor.YELLOW));
                 }
                 continue;
             }
@@ -1821,9 +2444,11 @@ public final class RaidRunService {
                                         NamedTextColor.GREEN));
                     }
                 }
-                case INTERRUPTED ->
-                        player.sendActionBar(
-                                Component.text("抽出エリアから離れたため中断しました", NamedTextColor.YELLOW));
+                case INTERRUPTED -> {
+                    endPrimaryDefenseAttempt(uuid);
+                    player.sendActionBar(
+                            Component.text("抽出エリアから離れたため中断しました", NamedTextColor.YELLOW));
+                }
                 case COMPLETED -> settleExtract(player, update.point());
                 case IDLE -> {
                     // Outside extraction zone
@@ -1834,12 +2459,16 @@ public final class RaidRunService {
 
     void settleExtract(Player player, RaidExtractPoint point) {
         UUID uuid = player.getUniqueId();
+        // B-230 §3.2: extraction completion ends this player's attempt (safe-zone release
+        // restores when it was the EXIT's last attempt; wave mobs are cleaned up).
+        endPrimaryDefenseAttempt(uuid);
         if (!player.isOnline() || player.isDead() || !worldService.isInRaid(player)) {
             extractionTracker.reset(uuid);
             return;
         }
         String runId = session.runId();
         if (runId == null || !session.tryBeginSettlement(uuid, runId)) {
+            extractionTracker.reset(uuid);
             return;
         }
         boolean committed = false;
@@ -2038,12 +2667,16 @@ public final class RaidRunService {
             try {
                 removeBossBar(uuid);
                 Player player = Bukkit.getPlayer(uuid);
-                if (player == null || !player.isOnline()) {
+                if (player == null) {
+                    // B-230 §3.3: offline participants settle under the SAME 50% rule:
+                    // persist the retention plan, deliver kept held tomes via mailbox/
+                    // recovery, and record stats exactly once (never a bare continue).
+                    settleTimeoutForOfflineParticipant(uuid, finishing.runId(), keepRatio);
                     continue;
                 }
                 RaidBagSoftDep.closeOpenBagOnEntry(player);
                 settleTimeoutForPlayer(player, finishing.runId(), keepRatio);
-            } catch (Throwable ex) {
+            } catch (RuntimeException ex) {
                 plugin.getLogger()
                         .log(
                                 Level.WARNING,
@@ -2066,9 +2699,133 @@ public final class RaidRunService {
         }
     }
 
+    /** Held boss tomes for this run (snapshot; caller decides when the entry is dropped). */
+    private List<PendingBossTome> heldBossTomesForRun(UUID uuid, String runId) {
+        List<PendingBossTome> held = pendingBossTomesByPlayer.get(uuid);
+        if (held == null || held.isEmpty()) {
+            return List.of();
+        }
+        List<PendingBossTome> snapshot;
+        synchronized (held) {
+            snapshot = List.copyOf(held);
+        }
+        List<PendingBossTome> mine = new ArrayList<>();
+        for (PendingBossTome entry : snapshot) {
+            if (entry != null && runId.equals(entry.runId()) && entry.tome() != null
+                    && !entry.tome().getType().isAir()) {
+                mine.add(entry);
+            }
+        }
+        return mine;
+    }
+
+    private static String timeoutSlotKey(int slotIndex) {
+        return "invslot:" + slotIndex;
+    }
+
+    private static String timeoutTomeKey(int tomeIndex) {
+        return "tome:" + tomeIndex;
+    }
+
+    private long estimateTomeCoins(List<PendingBossTome> tomes, RaidRecoveryReconciler.TimeoutRetentionPlan plan) {
+        long sum = 0L;
+        long scale = Math.max(1L, minorPerCoin());
+        for (int i = 0; i < tomes.size(); i++) {
+            int kept = plan.keptFor(timeoutTomeKey(i));
+            if (kept <= 0) {
+                continue;
+            }
+            ItemStack tome = tomes.get(i).tome();
+            long minor = RaidArtifactItems.readAnyArtifactValueMinor(tome);
+            double unitCoins =
+                    minor > 0L ? (minor / (double) scale) : RaidTreasureGenerator.oracleUnitPrice(tome.getType());
+            sum += Math.round(unitCoins * kept);
+        }
+        return sum;
+    }
+
+    /**
+     * Delivers the plan-kept portion of held boss tomes (timeout settlement). Online players
+     * receive direct inventory first (overflow to mailbox/recovery); offline/null players go
+     * straight to mailbox/recovery capture. Undelivered items are appended to
+     * {@code pendingItems} for the caller's write-ahead persist.
+     */
+    private void deliverKeptBossTomesForTimeout(
+            Player player,
+            UUID uuid,
+            String runId,
+            List<PendingBossTome> heldTomes,
+            RaidRecoveryReconciler.TimeoutRetentionPlan retentionPlan,
+            List<StoredPendingItem> pendingItems) {
+        for (int i = 0; i < heldTomes.size(); i++) {
+            int kept = retentionPlan.keptFor(timeoutTomeKey(i));
+            if (kept <= 0) {
+                continue;
+            }
+            ItemStack cleanTome = heldTomes.get(i).tome().clone();
+            RaidLootTag.clearToVanilla(cleanTome);
+            cleanTome.setAmount(kept);
+            if (player != null && player.isOnline() && player.getInventory() != null) {
+                Map<Integer, ItemStack> leftover;
+                try {
+                    leftover = player.getInventory().addItem(cleanTome.clone());
+                } catch (RuntimeException ex) {
+                    plugin.getLogger()
+                            .log(Level.WARNING, "Direct timeout tome inventory delivery failed; capturing to mailbox/recovery", ex);
+                    captureTimeoutTomeDelivery(uuid, runId, i, 0, cleanTome, pendingItems);
+                    continue;
+                }
+                if (leftover == null || leftover.isEmpty()) {
+                    continue;
+                }
+                int idx = 0;
+                for (ItemStack rem : leftover.values()) {
+                    if (rem == null || rem.getType().isAir()) {
+                        continue;
+                    }
+                    ItemStack remClean = rem.clone();
+                    RaidLootTag.clearToVanilla(remClean);
+                    captureTimeoutTomeDelivery(uuid, runId, i, idx++, remClean, pendingItems);
+                }
+            } else {
+                captureTimeoutTomeDelivery(uuid, runId, i, 0, cleanTome, pendingItems);
+            }
+        }
+    }
+
+    private void captureTimeoutTomeDelivery(
+            UUID uuid,
+            String runId,
+            int tomeIndex,
+            int partIndex,
+            ItemStack stack,
+            List<StoredPendingItem> pendingItems) {
+        int count = Math.max(1, stack.getAmount());
+        String key =
+                RaidMailboxFallback.buildIdempotencyKey(
+                        runId, uuid, "timeout_tome", "tome" + tomeIndex + "_" + partIndex);
+        String b64;
+        try {
+            b64 = Base64.getEncoder().encodeToString(stack.serializeAsBytes());
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "Failed serializing kept timeout tome key=" + key, ex);
+            return;
+        }
+        DeliveryOutcome outcome = mailboxFallback.deliverByKey(uuid, key, b64, count);
+        if (outcome == DeliveryOutcome.DELIVERED) {
+            return;
+        }
+        pendingItems.add(
+                new StoredPendingItem(
+                        key, b64, count, outcome == DeliveryOutcome.OUTCOME_UNKNOWN, false, 0));
+    }
+
     private void settleTimeoutForPlayer(Player player, String runId, double keepRatio) {
         UUID uuid = player.getUniqueId();
-        pendingBossTomesByPlayer.remove(uuid);
+        boolean online = player.isOnline();
+        // B-230 §3.3: held boss tomes join the same 50% retention draw (never dropped here).
+        List<PendingBossTome> heldTomes = heldBossTomesForRun(uuid, runId);
         boolean wasDowned = downedService != null && downedService.isDowned(uuid);
         clearPlayerDownedState(player);
         clearPlayerTacticalState(player);
@@ -2077,12 +2834,50 @@ public final class RaidRunService {
             restoreFullHealth(player);
         }
         CapturedSlots captured = captureSlots(player, runId, true);
+        String settlementId = RaidRecoveryReconciler.buildTimeoutSettlementId(runId, uuid, "timeout");
+        boolean alreadyApplied = timeoutRetentionStore.isApplied(settlementId);
+        List<RaidRecoveryReconciler.RetentionUnit> units = new ArrayList<>();
+        for (RaidSettlementPlanner.SlotInput input : captured.inputs()) {
+            if (input != null
+                    && input.kind() == RaidSettlementPlanner.ItemKind.CURRENT_RAID_LOOT
+                    && input.amount() > 0) {
+                units.add(
+                        new RaidRecoveryReconciler.RetentionUnit(
+                                timeoutSlotKey(input.slotIndex()), input.amount(), true));
+            }
+        }
+        for (int i = 0; i < heldTomes.size(); i++) {
+            units.add(
+                    new RaidRecoveryReconciler.RetentionUnit(
+                            timeoutTomeKey(i), Math.max(1, heldTomes.get(i).tome().getAmount()), true));
+        }
+        RaidRecoveryReconciler.TimeoutRetentionPlan retentionPlan;
+        try {
+            // Persist-before-apply, drawn exactly once (no re-draw on re-login/restart).
+            retentionPlan =
+                    RaidRecoveryReconciler.planTimeoutRetentionOnce(
+                            settlementId, units, keepRatio, timeoutRandom, timeoutRetentionStore);
+        } catch (IllegalStateException ex) {
+            plugin.getLogger()
+                    .log(
+                            Level.SEVERE,
+                            "Timeout retention plan could not be persisted for " + settlementId
+                                    + "; aborting settlement without applying an undurable draw",
+                            ex);
+            return;
+        }
+        Map<Integer, Integer> keptBySlot = new HashMap<>();
+        for (RaidSettlementPlanner.SlotInput input : captured.inputs()) {
+            if (input != null && input.kind() == RaidSettlementPlanner.ItemKind.CURRENT_RAID_LOOT) {
+                keptBySlot.put(
+                        input.slotIndex(), retentionPlan.keptFor(timeoutSlotKey(input.slotIndex())));
+            }
+        }
         List<StoredPendingItem> pendingItems = new ArrayList<>();
         RaidSettlementPlanner.TimeoutPlan plan =
-                RaidSettlementPlanner.planTimeout(
+                RaidSettlementPlanner.planTimeoutWithKeptSplits(
                         captured.inputs(),
-                        keepRatio,
-                        timeoutRandom,
+                        keptBySlot,
                         (type, slotKey, stackKey, amount, sourceSlot) -> {
                             boolean isOverworld = slotKey.startsWith("ow_");
                             return deliverAndCaptureOutcome(
@@ -2095,38 +2890,51 @@ public final class RaidRunService {
                                     !isOverworld,
                                     pendingItems);
                         });
+        deliverKeptBossTomesForTimeout(player, uuid, runId, heldTomes, retentionPlan, pendingItems);
+        pendingBossTomesByPlayer.remove(uuid);
 
         Location back = worldService.consumeReturnOrDefault(uuid);
         // Write-Ahead: persist approved kept overflow + self overflow BEFORE clearing transient slots
         boolean saved = mergeAndPersistPendingRecovery(uuid, back, runId, pendingItems);
         boolean safeToClearTransient = pendingItems.isEmpty() || saved;
         if (applyTimeoutPlanWithWriteAhead(player, captured, plan, safeToClearTransient, runId)) {
-            player.closeInventory();
+            if (online) {
+                player.closeInventory();
+            }
         }
 
         recoverGroundSelfDrops(null, uuid, runId, back, true);
-        attemptReturnAndReconcile(player, back);
+        if (online) {
+            attemptReturnAndReconcile(player, back);
+        }
         long totalCoins = sumCarriedLootCoins(captured, runId, minorPerCoin());
         int totalLoot = plan.keptLootUnits() + plan.lostLootUnits();
         long keptCoins = totalLoot > 0 ? Math.round(totalCoins * (plan.keptLootUnits() / (double) totalLoot)) : 0L;
+        keptCoins += estimateTomeCoins(heldTomes, retentionPlan);
         if (mvpTracker != null && keptCoins > 0L) {
             mvpTracker.recordExtractedCoins(uuid, player.getName(), keptCoins);
         }
-        if (statsStore != null) {
+        if (statsStore != null && !alreadyApplied) {
             statsStore.recordTimeout(uuid, player.getName(), keptCoins);
         }
+        timeoutRetentionStore.markApplied(settlementId);
 
-        if (plan.mailedLootUnits() > 0 || plan.mailedOverworldUnits() > 0) {
+        if (online && (plan.mailedLootUnits() > 0 || plan.mailedOverworldUnits() > 0)) {
             player.sendMessage("§aインベントリ満杯のため戦利品を郵便へ送りました: /fugu claim");
         }
-        player.sendMessage(
-                "§e時間切れ！戦利品の半分（"
-                        + plan.keptLootUnits()
-                        + "/"
-                        + plan.totalLootUnits()
-                        + " 個）を持ち帰りました（残り "
-                        + plan.lostLootUnits()
-                        + " 個はロスト）。");
+        if (online) {
+            int keptTomes = retentionPlan.keptEligibleUnits() - plan.keptLootUnits();
+            player.sendMessage(
+                    "§e時間切れ！戦利品の半分（"
+                            + plan.keptLootUnits()
+                            + "/"
+                            + plan.totalLootUnits()
+                            + " 個）を持ち帰りました（残り "
+                            + plan.lostLootUnits()
+                            + " 個はロスト）"
+                            + (keptTomes > 0 ? "。一時保管封印書 " + keptTomes + " 個も保持しました" : "")
+                            + "。");
+        }
         plugin.getLogger()
                 .info(
                         "Raid P4 timeout player="
@@ -2136,7 +2944,70 @@ public final class RaidRunService {
                                 + " keptItems="
                                 + plan.keptLootUnits()
                                 + " lostItems="
-                                + plan.lostLootUnits());
+                                + plan.lostLootUnits()
+                                + " online="
+                                + online);
+    }
+
+    /**
+     * B-230 §3.3 offline timeout settlement (no Player object): same durable 50% plan over
+     * held boss tomes, kept tomes delivered via mailbox/recovery capture, stats once.
+     * Inventory loot cannot be captured without a Player object (the quit path already
+     * settled it as QUIT), so only run-held tomes participate here.
+     */
+    private void settleTimeoutForOfflineParticipant(UUID uuid, String runId, double keepRatio) {
+        List<PendingBossTome> heldTomes = heldBossTomesForRun(uuid, runId);
+        String settlementId = RaidRecoveryReconciler.buildTimeoutSettlementId(runId, uuid, "timeout");
+        if (timeoutRetentionStore.isApplied(settlementId)) {
+            pendingBossTomesByPlayer.remove(uuid);
+            return;
+        }
+        RaidRecoveryReconciler.TimeoutRetentionPlan retentionPlan;
+        try {
+            List<RaidRecoveryReconciler.RetentionUnit> units = new ArrayList<>();
+            for (int i = 0; i < heldTomes.size(); i++) {
+                units.add(
+                        new RaidRecoveryReconciler.RetentionUnit(
+                                timeoutTomeKey(i),
+                                Math.max(1, heldTomes.get(i).tome().getAmount()),
+                                true));
+            }
+            retentionPlan =
+                    RaidRecoveryReconciler.planTimeoutRetentionOnce(
+                            settlementId, units, keepRatio, timeoutRandom, timeoutRetentionStore);
+        } catch (IllegalStateException ex) {
+            plugin.getLogger()
+                    .log(
+                            Level.SEVERE,
+                            "Offline timeout retention plan could not be persisted for "
+                                    + settlementId
+                                    + "; settlement aborted without delivery",
+                            ex);
+            return;
+        }
+        List<StoredPendingItem> pendingItems = new ArrayList<>();
+        deliverKeptBossTomesForTimeout(null, uuid, runId, heldTomes, retentionPlan, pendingItems);
+        pendingBossTomesByPlayer.remove(uuid);
+        if (!pendingItems.isEmpty()) {
+            if (!mergeAndPersistPendingRecovery(uuid, null, runId, pendingItems)) {
+                plugin.getLogger()
+                        .severe(
+                                "Failed persisting offline timeout tome recovery for player=" + uuid);
+            }
+        }
+        long keptCoins = estimateTomeCoins(heldTomes, retentionPlan);
+        if (statsStore != null) {
+            statsStore.recordTimeout(uuid, RaidLobbyService.resolvePlayerName(uuid), keptCoins);
+        }
+        timeoutRetentionStore.markApplied(settlementId);
+        plugin.getLogger()
+                .info(
+                        "Raid P4 timeout (offline) player="
+                                + uuid
+                                + " runId="
+                                + runId
+                                + " keptTomes="
+                                + retentionPlan.keptEligibleUnits());
     }
 
     private record CapturedSlots(
@@ -2667,6 +3538,21 @@ public final class RaidRunService {
                                     + player.getName());
             player.sendMessage("§c一部の保留アイテムデータの復元に失敗したため安全保留しました。管理者に連絡してください。");
         }
+        // B-230 §3.3: retained outcome-unknown deliveries must be surfaced, never silently
+        // dropped or blindly returned (they stay pending under the same idempotency key).
+        if (result.hasRetainedUnknown()) {
+            plugin.getLogger()
+                    .warning(
+                            "Retaining "
+                                    + result.retainedUnknownCount()
+                                    + " outcome-unknown pending recovery item(s) for player="
+                                    + player.getName()
+                                    + " (same-key reconciliation pending; no automatic return)");
+            player.sendMessage(
+                    "§e配送結果の確認待ちのアイテムが "
+                            + result.retainedUnknownCount()
+                            + " 件保留されています。確認が取れ次第お渡ししますので、再ログイン時にもう一度お試しください。");
+        }
         int nonCorruptNonUnknownRemaining =
                 result.remainingItems().size()
                         - result.retainedUnknownCount()
@@ -2865,8 +3751,8 @@ public final class RaidRunService {
                             ? maxHpAttr.getValue()
                             : 20.0;
             player.setHealth(maxHp);
-        } catch (Throwable ignored) {
-            // Mock player safety
+        } catch (RuntimeException | LinkageError ignored) {
+            // Mock player safety (static helper has no plugin logger).
         }
     }
 
@@ -2884,8 +3770,8 @@ public final class RaidRunService {
                 player.removePotionEffect(PotionEffectType.RESISTANCE);
                 player.removePotionEffect(PotionEffectType.SPEED);
                 player.removePotionEffect(PotionEffectType.STRENGTH);
-            } catch (Throwable ignored) {
-                // Mock/test double safety
+            } catch (RuntimeException | LinkageError ignored) {
+                plugin.getLogger().fine("Tactical buff clear failed (mock safety): " + ignored.getMessage());
             }
         }
     }
@@ -2902,8 +3788,8 @@ public final class RaidRunService {
                     player.removePotionEffect(effect.getType());
                 }
             }
-        } catch (Throwable ignored) {
-            // Mock/test double safety
+        } catch (RuntimeException | LinkageError ignored) {
+            // Mock/test double safety (static helper has no plugin logger).
         }
     }
 
@@ -2969,6 +3855,13 @@ public final class RaidRunService {
         secondaryGateWarnUntilNanos.clear();
         activeJoinInFlight.clear();
         pendingBossTomesByPlayer.clear();
+        // B-230: per-run transient state must not leak into the next run.
+        deliveredExtractSlotSeq.clear();
+        startingCandidates.clear();
+        runPartyMemberIds = List.of();
+        runPartyId = null;
+        runStartedSolo = false;
+        clearAllPrimaryDefenseAttempts();
         resetDefenseAndMutatorTimers(0L);
         Runnable tacticalClear = this.tacticalCooldownClearHook;
         if (tacticalClear != null) {
@@ -3052,8 +3945,6 @@ public final class RaidRunService {
 
     private void resetDefenseAndMutatorTimers(long nowNanos) {
         this.primaryDefenseAlarmUntilNanos = 0L;
-        this.primaryDefenseWaveStage = 0;
-        this.primaryDefenseSpawnCount = 0;
         this.lastShadowVeilNanos = nowNanos;
         this.lastVolatileFloorNanos = nowNanos;
         this.pendingVolatileBurstNanos = 0L;
@@ -3092,13 +3983,47 @@ public final class RaidRunService {
                         floor, loc.getX(), loc.getY(), loc.getZ(), secOnly);
     }
 
-    private void handlePrimaryDefenseTick(
+    /**
+     * B-230 §3.2: per-attempt primary defense. Acquires the EXIT safe-zone release for this
+     * player, announces the alarm once per attempt, and spawns wave1 (2s/2) and wave2
+     * (8s/3) for THIS attempt only. A stale attempt (old run or different point) is ended
+     * first so delayed ticks can never spawn into a finished attempt/run.
+     */
+    void handlePrimaryDefenseTick(
             Player starter, RaidExtractionTracker.Update update, long nowNanos) {
-        if (!isPrimaryDefenseAlarmActive()) {
+        if (starter == null || update.point() == null) {
+            return;
+        }
+        if (update.point().isSecondary()) {
+            endPrimaryDefenseAttempt(starter.getUniqueId());
+            return;
+        }
+        UUID playerId = starter.getUniqueId();
+        String runId = session.runId();
+        PrimaryDefenseAttempt attempt = primaryDefenseAttempts.get(playerId);
+        if (attempt != null
+                && (!Objects.equals(attempt.runId, runId)
+                        || !attempt.point.id().equals(update.point().id()))) {
+            endPrimaryDefenseAttempt(playerId);
+            attempt = null;
+        }
+        if (attempt == null) {
+            attempt = new PrimaryDefenseAttempt(playerId, runId, update.point());
+            primaryDefenseAttempts.put(playerId, attempt);
+        }
+        RaidMobService mobs = this.mobService;
+        if (mobs != null) {
+            mobs.acquirePrimaryExtractSafeZoneRelease(update.point(), playerId);
+        }
+        if (!attempt.alarmAnnounced) {
+            attempt.alarmAnnounced = true;
             long alarmDur = config.primaryExtractSeconds() * 1_000_000_000L;
-            this.primaryDefenseAlarmUntilNanos = nowNanos + alarmDur;
-            if (mobService != null) {
-                mobService.triggerExternalAlarm(alarmDur);
+            long alarmUntil = nowNanos + alarmDur;
+            if (alarmUntil > primaryDefenseAlarmUntilNanos) {
+                primaryDefenseAlarmUntilNanos = alarmUntil;
+            }
+            if (mobs != null) {
+                mobs.triggerExternalAlarm(alarmDur);
             }
             for (UUID id : session.activeParticipants()) {
                 Player p = Bukkit.getPlayer(id);
@@ -3107,35 +4032,103 @@ public final class RaidRunService {
                     if (p.getWorld() != null && p.getLocation() != null && Bukkit.getVersion() != null) {
                         try {
                             p.playSound(p.getLocation(), Sound.EVENT_RAID_HORN, 0.8f, 1.0f);
-                        } catch (Throwable ignored) {}
+                        } catch (RuntimeException | LinkageError ignored) {
+                            plugin.getLogger()
+                                    .fine("Primary defense alarm sound failed: " + ignored.getMessage());
+                        }
                     }
                 }
             }
         }
         int elapsedSec = update.elapsedSeconds();
-        if (elapsedSec >= DEFENSE_WAVE_1_SECONDS && primaryDefenseWaveStage < 1) {
-            primaryDefenseWaveStage = 1;
-            spawnDefenseWave(starter.getWorld(), update.point(), 2);
-        } else if (elapsedSec >= DEFENSE_WAVE_2_SECONDS && primaryDefenseWaveStage < 2) {
-            primaryDefenseWaveStage = 2;
-            spawnDefenseWave(starter.getWorld(), update.point(), 3);
+        if (elapsedSec >= DEFENSE_WAVE_1_SECONDS && attempt.waveStage < 1) {
+            attempt.waveStage = 1;
+            spawnDefenseWave(starter.getWorld(), update.point(), DEFENSE_WAVE_1_COUNT, attempt);
+        }
+        if (elapsedSec >= DEFENSE_WAVE_2_SECONDS && attempt.waveStage < 2) {
+            attempt.waveStage = 2;
+            spawnDefenseWave(starter.getWorld(), update.point(), DEFENSE_WAVE_2_COUNT, attempt);
         }
     }
 
-    void spawnDefenseWave(World world, RaidExtractPoint point, int desiredCount) {
-        if (world == null || point == null || mobService == null || !config.mobsEnabled()) {
+    /** Ends one player's primary-defense attempt: cleanup its mobs and release its EXIT. */
+    void endPrimaryDefenseAttempt(UUID playerId) {
+        if (playerId == null) {
             return;
+        }
+        PrimaryDefenseAttempt attempt = primaryDefenseAttempts.remove(playerId);
+        if (attempt != null) {
+            cleanupDefenseWaveMobs(attempt);
+        }
+        RaidMobService mobs = this.mobService;
+        if (mobs != null) {
+            mobs.releasePrimaryExtractSafeZoneRelease(playerId);
+        }
+    }
+
+    void clearAllPrimaryDefenseAttempts() {
+        if (primaryDefenseAttempts.isEmpty()) {
+            RaidMobService mobs = this.mobService;
+            if (mobs != null) {
+                mobs.clearPrimaryExtractSafeZoneReleases();
+            }
+            return;
+        }
+        for (PrimaryDefenseAttempt attempt : List.copyOf(primaryDefenseAttempts.values())) {
+            cleanupDefenseWaveMobs(attempt);
+        }
+        primaryDefenseAttempts.clear();
+        RaidMobService mobs = this.mobService;
+        if (mobs != null) {
+            mobs.clearPrimaryExtractSafeZoneReleases();
+        }
+    }
+
+    private void cleanupDefenseWaveMobs(PrimaryDefenseAttempt attempt) {
+        if (attempt == null || attempt.spawnedMobIds.isEmpty()) {
+            return;
+        }
+        RaidMobService mobs = this.mobService;
+        for (UUID mobId : List.copyOf(attempt.spawnedMobIds)) {
+            if (mobs != null) {
+                mobs.removeTrackedMob(mobId);
+            } else if (Bukkit.getEntity(mobId) instanceof LivingEntity living
+                    && RaidMobService.isOwnedRaidMob(living)) {
+                living.remove();
+            }
+        }
+        attempt.spawnedMobIds.clear();
+    }
+
+    PrimaryDefenseAttempt primaryDefenseAttemptForTest(UUID playerId) {
+        return playerId == null ? null : primaryDefenseAttempts.get(playerId);
+    }
+
+    void spawnDefenseWave(World world, RaidExtractPoint point, int desiredCount) {
+        PrimaryDefenseAttempt attempt = null;
+        for (PrimaryDefenseAttempt candidate : primaryDefenseAttempts.values()) {
+            if (candidate.point != null && candidate.point.id().equals(point == null ? null : point.id())) {
+                attempt = candidate;
+                break;
+            }
+        }
+        spawnDefenseWave(world, point, desiredCount, attempt);
+    }
+
+    int spawnDefenseWave(
+            World world, RaidExtractPoint point, int desiredCount, PrimaryDefenseAttempt attempt) {
+        if (world == null || point == null || mobService == null || !config.mobsEnabled()) {
+            return 0;
         }
         String runId = session.runId();
         if (runId == null || runId.isBlank()) {
-            return;
+            return 0;
+        }
+        if (attempt != null && !runId.equals(attempt.runId)) {
+            return 0;
         }
         RaidBuildPlan plan = worldService.currentBuildPlan();
         RaidLayout layout = plan != null ? plan.layout() : null;
-        Location waveBase = resolveDefenseWaveSpawnLocation(world, layout, point);
-        if (waveBase == null) {
-            return;
-        }
         RaidTier effectiveTier = session.tier() != null ? session.tier() : RaidTier.TIER_1;
         int partySize = Math.max(1, session.participantCount());
         RaidMobArchetype[] types =
@@ -3145,50 +4138,57 @@ public final class RaidRunService {
                     case TIER_3 -> new RaidMobArchetype[] {RaidMobArchetype.VAULT_VINDICATOR, RaidMobArchetype.VAULT_WITHER_SKELETON};
                     case TIER_4 -> new RaidMobArchetype[] {RaidMobArchetype.ABYSS_VOID_STALKER, RaidMobArchetype.ABYSS_RIFT_ZEALOT};
                 };
+        int spawnedCount = 0;
         for (int i = 0; i < desiredCount; i++) {
-            if (primaryDefenseSpawnCount >= MAX_DEFENSE_REINFORCEMENTS_PER_RUN) {
-                break;
+            Location loc = resolveDefenseWaveSpawnLocation(world, layout, point, i);
+            if (loc == null) {
+                continue;
             }
-            double offX = (i - 1) * 1.2;
-            Location loc = waveBase.clone().add(offX, 0.0, 0.0);
             LivingEntity spawned =
                     mobService.spawnDynamicMob(
                             world, loc, types[i % types.length], runId, effectiveTier, partySize);
             if (spawned != null) {
-                primaryDefenseSpawnCount++;
+                spawnedCount++;
+                if (attempt != null) {
+                    attempt.spawnedMobIds.add(spawned.getUniqueId());
+                }
             }
         }
+        return spawnedCount;
     }
 
-    private Location resolveDefenseWaveSpawnLocation(
-            World world, RaidLayout layout, RaidExtractPoint point) {
-        if (layout == null) {
+    /**
+     * B-230 §3.2: wave mobs spawn inside the EXIT cell near the lodestone/door (reachable),
+     * never at a neighboring-cell center far away. Offsets are deterministic per index and
+     * clamped inside the EXIT cell slot.
+     */
+    Location resolveDefenseWaveSpawnLocation(
+            World world, RaidLayout layout, RaidExtractPoint point, int index) {
+        if (world == null || point == null) {
             return null;
         }
-        RaidCell exitCell = point.cell();
-        int stride = Math.max(1, layout.cellStride());
-        int sepX = layout.floorSeparationX();
         double cy = RaidCoordinates.playerFeetY(config.bottomFloorY());
-        for (RaidDirection dir : layout.connections(exitCell)) {
-            RaidCell neighbor = layout.cellAt(exitCell.floor(), exitCell.x() + dir.dx(), exitCell.z() + dir.dz());
-            if (neighbor != null && !RaidMobService.isSafeRoomType(layout.type(neighbor))) {
-                return new Location(
-                        world,
-                        RaidCoordinates.cellCenterX(neighbor, stride, sepX),
-                        cy,
-                        RaidCoordinates.cellCenterZ(neighbor, stride));
-            }
+        double[][] offsets = {
+            {2, 0}, {-2, 0}, {0, 2}, {0, -2}, {2, 2}, {-2, -2}, {1, 1}, {-1, -1}, {3, 1}, {-3, -1}
+        };
+        double[] off = offsets[Math.floorMod(index, offsets.length)];
+        double x = point.centerX() + off[0];
+        double z = point.centerZ() + off[1];
+        if (layout != null && point.cell() != null) {
+            int stride = Math.max(1, layout.cellStride());
+            int sepX = layout.floorSeparationX();
+            RaidCell cell = point.cell();
+            int ox = RaidCoordinates.slotOriginX(cell.floor(), cell.x(), stride, sepX);
+            int oz = RaidCoordinates.slotOriginZ(cell.z(), stride);
+            int margin = stride >= 6 ? 1 : 0;
+            double minX = ox + margin + 0.5;
+            double maxX = ox + stride - 1 - margin + 0.5;
+            double minZ = oz + margin + 0.5;
+            double maxZ = oz + stride - 1 - margin + 0.5;
+            x = Math.max(minX, Math.min(maxX, x));
+            z = Math.max(minZ, Math.min(maxZ, z));
         }
-        for (RaidCell cell : layout.cellsOnFloor(exitCell.floor())) {
-            if (!RaidMobService.isSafeRoomType(layout.type(cell))) {
-                return new Location(
-                        world,
-                        RaidCoordinates.cellCenterX(cell, stride, sepX),
-                        cy,
-                        RaidCoordinates.cellCenterZ(cell, stride));
-            }
-        }
-        return null;
+        return new Location(world, x, cy, z);
     }
 
     void tickMutators(long nowNanos) {
@@ -3211,7 +4211,9 @@ public final class RaidRunService {
                 }
                 try {
                     p.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 80, 0, true, false));
-                } catch (Throwable ignored) {}
+                } catch (RuntimeException | LinkageError ignored) {
+                    plugin.getLogger().fine("Shadow veil darkness failed: " + ignored.getMessage());
+                }
             }
         }
         if (mutators.contains(RaidMutator.VOLATILE_FLOOR)) {
@@ -3509,6 +4511,8 @@ public final class RaidRunService {
         try {
             return worldService.peekReturnOrDefault(ownerUuid);
         } catch (RuntimeException ignored) {
+            plugin.getLogger()
+                    .fine("Failed resolving return location for recovery of " + ownerUuid + ": " + ignored.getMessage());
             return null;
         }
     }

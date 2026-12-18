@@ -153,7 +153,9 @@ final class RaidExtractionDefenseTest {
                                 tempDir.resolve("pending-recoveries.yml"),
                                 RaidLootTagVanillaTest.PaperRuntime.silentLogger()));
         try {
-            assertEquals(6, RaidRunService.MAX_DEFENSE_REINFORCEMENTS_PER_RUN);
+            // B-230: per-attempt waves (2s/2 mobs, 8s/3 mobs) replace the old run-wide cap.
+            assertEquals(2, RaidRunService.DEFENSE_WAVE_1_COUNT);
+            assertEquals(3, RaidRunService.DEFENSE_WAVE_2_COUNT);
             assertEquals(2, RaidRunService.DEFENSE_WAVE_1_SECONDS);
             assertEquals(8, RaidRunService.DEFENSE_WAVE_2_SECONDS);
 

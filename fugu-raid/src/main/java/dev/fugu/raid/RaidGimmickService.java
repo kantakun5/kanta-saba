@@ -415,7 +415,11 @@ public final class RaidGimmickService implements Listener {
         int oz = RaidCoordinates.slotOriginZ(cell.z(), stride);
         int tx = Math.max(ox + 2, Math.min(ox + stride - 3, cx + dx));
         int tz = Math.max(oz + 2, Math.min(oz + stride - 3, cz + dz));
-        int py = floorY + 2;
+        // B-230: prop BLOCKS sit on the floor block (floorY) at floorY+1, matching the
+        // chest/detector contract in RaidCoordinates (playerFeetY=floorY+1 is where a
+        // standing player's feet are; the block occupying that space is the prop itself).
+        // The old floorY+2 floated one block above the floor surface.
+        int py = floorY + 1;
         if (world != null && Bukkit.getServer() != null) {
             int[][] offsets = {{tx - cx, tz - cz}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}, {0, 0}};
             for (int[] off : offsets) {
@@ -538,7 +542,21 @@ public final class RaidGimmickService implements Listener {
         return secondaryUnlockedFloors.contains(floor) || breakerActivatedFloors.contains(floor);
     }
 
+    /**
+     * Pure zone-pass check (B-230 G7-M40-08): merely entering a secondary-extract zone never
+     * consumes a raid key. Key consumption happens only in
+     * {@link #unlockSecondaryExtractWithPlayerKey(int, Player)} (right-click confirmation).
+     */
     public boolean canAccessSecondaryExtract(int floor, Player player) {
+        return isSecondaryUnlocked(floor);
+    }
+
+    /**
+     * Right-click confirmation API (B-230 G7-M40-08): consumes exactly one raid key to unlock
+     * the secondary extract on {@code floor}. Already-unlocked floors consume nothing. This
+     * keeps keys available for the locked vault on the top floor.
+     */
+    public boolean unlockSecondaryExtractWithPlayerKey(int floor, Player player) {
         if (isSecondaryUnlocked(floor)) {
             return true;
         }
@@ -558,7 +576,25 @@ public final class RaidGimmickService implements Listener {
                     NamedTextColor.AQUA);
             return true;
         }
+        player.sendMessage("§c予備脱出は未解放です（同階のブレーカー起動 または レイド鍵が必要）。");
         return false;
+    }
+
+    /** Secondary extract point whose detector block matches {@code block}, or {@code null}. */
+    public RaidExtractPoint secondaryExtractPointAt(Block block) {
+        if (block == null || activePlan == null) {
+            return null;
+        }
+        for (RaidExtractPoint point : activePlan.extractPoints()) {
+            if (point != null
+                    && point.isSecondary()
+                    && point.x() == block.getX()
+                    && point.y() == block.getY()
+                    && point.z() == block.getZ()) {
+                return point;
+            }
+        }
+        return null;
     }
 
     public boolean tryUnlockVaultWithPlayerKey(Player player, Block chestBlock) {
@@ -603,6 +639,10 @@ public final class RaidGimmickService implements Listener {
         }
         if (isLockedVaultChest(clicked)) {
             return !tryUnlockVaultWithPlayerKey(player, clicked);
+        }
+        RaidExtractPoint secondary = secondaryExtractPointAt(clicked);
+        if (secondary != null && !isSecondaryUnlocked(secondary.floor())) {
+            return !unlockSecondaryExtractWithPlayerKey(secondary.floor(), player);
         }
         return false;
     }
@@ -819,6 +859,18 @@ public final class RaidGimmickService implements Listener {
         if (clicked == null || clicked.getWorld() == null || !worldService.isRaidWorld(clicked.getWorld())) {
             return;
         }
+        // B-230 G7-M40-08: right-clicking the secondary lodestone is the key-confirmation
+        // interaction; merely standing in the zone (handled in RaidRunService) never consumes.
+        RaidExtractPoint secondaryPoint = secondaryExtractPointAt(clicked);
+        if (secondaryPoint != null && !isSecondaryUnlocked(secondaryPoint.floor())) {
+            event.setUseInteractedBlock(Event.Result.DENY);
+            event.setUseItemInHand(Event.Result.DENY);
+            event.setCancelled(true);
+            if (event.getHand() == EquipmentSlot.HAND) {
+                unlockSecondaryExtractWithPlayerKey(secondaryPoint.floor(), player);
+            }
+            return;
+        }
         if (!isGimmickInteractiveBlock(clicked)) {
             return;
         }
@@ -997,7 +1049,7 @@ public final class RaidGimmickService implements Listener {
                 }
                 block.setBlockData(bd, false);
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock/test world safety
         }
     }
@@ -1011,7 +1063,7 @@ public final class RaidGimmickService implements Listener {
             if (block != null) {
                 block.setType(mat, false);
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock/test world safety
         }
     }
@@ -1025,7 +1077,7 @@ public final class RaidGimmickService implements Listener {
             if (block != null && block.getType() == expected) {
                 block.setType(Material.AIR, false);
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock/test world safety
         }
     }
@@ -1037,7 +1089,7 @@ public final class RaidGimmickService implements Listener {
         }
         try {
             world.playSound(loc, sound, volume, pitch);
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Test double safety
         }
     }

@@ -210,62 +210,49 @@ final class RaidRecoveryStoreTest {
     }
 
     @Test
-    void corruptYamlIsQuarantinedWithTheOriginalBytes(@TempDir Path tempDir) throws IOException {
+    void syntaxCorruptYamlIsUnreadableDegradedAndLeavesOriginalUntouched(@TempDir Path tempDir)
+            throws IOException {
+        // B-230 §3.3: parse failure is "original unreadable" - degraded, file left in place,
+        // and every save (including shutdown auto-save) is refused.
         Path file = tempDir.resolve("pending-recoveries.yml");
         byte[] corrupt = "players: [broken".getBytes(StandardCharsets.UTF_8);
         Files.write(file, corrupt);
         RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
 
         assertTrue(store.load().isEmpty());
-        assertFalse(store.isDegraded());
-        Path quarantined = store.lastQuarantinedPath();
-        assertNotNull(quarantined, "corrupt file must be quarantined");
-        assertTrue(
-                quarantined.getFileName().toString().startsWith("pending-recoveries.yml.corrupt-"),
-                quarantined.toString());
-        assertFalse(Files.exists(file), "the corrupt original must be moved away");
-        assertArrayEquals(corrupt, Files.readAllBytes(quarantined), "original bytes are preserved");
+        assertTrue(store.isDegraded());
+        assertEquals(RaidRecoveryStore.LoadStatus.UNREADABLE_DEGRADED, store.lastLoadReport().status());
+        assertNull(store.lastQuarantinedPath());
+        assertTrue(Files.exists(file), "the original must stay in place for operator repair");
+        assertArrayEquals(corrupt, Files.readAllBytes(file));
+
+        assertFalse(store.save(Map.of(PLAYER, entry(PLAYER))));
+        assertFalse(store.save(Map.of()));
+        assertArrayEquals(corrupt, Files.readAllBytes(file));
+
+        // Restart: still degraded, still untouched.
+        RaidRecoveryStore restarted = new RaidRecoveryStore(file, LOGGER);
+        assertTrue(restarted.load().isEmpty());
+        assertTrue(restarted.isDegraded());
+        assertArrayEquals(corrupt, Files.readAllBytes(file));
     }
 
     @Test
-    void invalidSchemaIsQuarantined(@TempDir Path tempDir) throws IOException {
+    void invalidRootSchemaIsUnreadableDegraded(@TempDir Path tempDir) throws IOException {
         Path file = tempDir.resolve("pending-recoveries.yml");
         byte[] invalid = "version: 1\nplayers: not-a-section\n".getBytes(StandardCharsets.UTF_8);
         Files.write(file, invalid);
         RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
 
         assertTrue(store.load().isEmpty());
-        Path quarantined = store.lastQuarantinedPath();
-        assertNotNull(quarantined);
-        assertFalse(Files.exists(file));
-        assertArrayEquals(invalid, Files.readAllBytes(quarantined));
-    }
-
-    @Test
-    void quarantineFailureEntersDegradedModeAndRefusesEverySave(@TempDir Path tempDir)
-            throws IOException {
-        Path file = tempDir.resolve("pending-recoveries.yml");
-        byte[] corrupt = ":: not yaml ::".getBytes(StandardCharsets.UTF_8);
-        Files.write(file, corrupt);
-
-        RecoveryFileOps ops = RecoveryFileOps.normal();
-        ops.failMove = true;
-        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER, ops);
-
-        assertTrue(store.load().isEmpty());
-        assertTrue(store.isDegraded(), "failed quarantine must force read-only degraded mode");
-        assertNull(store.lastQuarantinedPath());
-        assertTrue(Files.exists(file), "the original file must be left untouched");
-        assertArrayEquals(corrupt, Files.readAllBytes(file));
-
-        assertFalse(store.save(Map.of(PLAYER, entry(PLAYER))));
+        assertTrue(store.isDegraded());
+        assertEquals(RaidRecoveryStore.LoadStatus.UNREADABLE_DEGRADED, store.lastLoadReport().status());
+        assertArrayEquals(invalid, Files.readAllBytes(file));
         assertFalse(store.save(Map.of()));
-        assertTrue(Files.exists(file), "save must never overwrite the quarantined original");
-        assertArrayEquals(corrupt, Files.readAllBytes(file));
     }
 
     @Test
-    void readFailureQuarantinesTheExistingFileWithItsOriginalBytes(@TempDir Path tempDir)
+    void readFailureIsUnreadableDegradedAndRefusesEverySave(@TempDir Path tempDir)
             throws IOException {
         Path file = tempDir.resolve("pending-recoveries.yml");
         assertTrue(new RaidRecoveryStore(file, LOGGER).save(Map.of(PLAYER, entry(PLAYER))));
@@ -276,30 +263,8 @@ final class RaidRecoveryStoreTest {
         RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER, ops);
 
         assertTrue(store.load().isEmpty());
-        assertFalse(store.isDegraded(), "quarantine can still succeed after a read failure");
-        Path quarantined = store.lastQuarantinedPath();
-        assertNotNull(quarantined);
-        assertTrue(
-                quarantined.getFileName().toString().startsWith("pending-recoveries.yml.corrupt-"),
-                quarantined.toString());
-        assertFalse(Files.exists(file));
-        assertArrayEquals(before, Files.readAllBytes(quarantined), "original bytes are preserved");
-    }
-
-    @Test
-    void readFailureWithQuarantineFailureDegradesAndRefusesEverySave(@TempDir Path tempDir)
-            throws IOException {
-        Path file = tempDir.resolve("pending-recoveries.yml");
-        assertTrue(new RaidRecoveryStore(file, LOGGER).save(Map.of(PLAYER, entry(PLAYER))));
-        byte[] before = Files.readAllBytes(file);
-
-        RecoveryFileOps ops = RecoveryFileOps.normal();
-        ops.failRead = true;
-        ops.failMove = true;
-        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER, ops);
-
-        assertTrue(store.load().isEmpty());
-        assertTrue(store.isDegraded(), "read + quarantine failure must force degraded mode");
+        assertTrue(store.isDegraded(), "read failure must force read-only degraded mode");
+        assertEquals(RaidRecoveryStore.LoadStatus.UNREADABLE_DEGRADED, store.lastLoadReport().status());
         assertNull(store.lastQuarantinedPath());
         assertArrayEquals(before, Files.readAllBytes(file));
 
@@ -307,5 +272,166 @@ final class RaidRecoveryStoreTest {
         assertFalse(store.save(Map.of()));
         assertArrayEquals(
                 before, Files.readAllBytes(file), "degraded store must never touch the original");
+    }
+
+    private static final UUID PLAYER2 =
+            UUID.fromString("00000000-0000-0000-0000-0000000000a2");
+
+    private static String mixedYaml() {
+        return """
+                version: 1
+                players:
+                  %s:
+                    worldName: world
+                    x: 1.0
+                    y: 64.0
+                    z: 2.0
+                    yaw: 0.0
+                    pitch: 0.0
+                    settledRunId: run-good
+                    items:
+                      0:
+                        idempotencyKey: raid:p4:run-good:%s:extract:slot0
+                        itemB64: R09PRA==
+                        count: 2
+                        outcomeUnknown: false
+                        overworld: false
+                        remSeq: 0
+                  not-a-uuid:
+                    worldName: world
+                    x: 0.0
+                  %s:
+                    worldName: world
+                    x: 3.0
+                    y: 64.0
+                    z: 4.0
+                    yaw: 0.0
+                    pitch: 0.0
+                    settledRunId: run-mixed
+                    items:
+                      0:
+                        idempotencyKey: raid:p4:run-mixed:%s:timeout:slot1
+                        itemB64: R09PRA==
+                        count: 5
+                        outcomeUnknown: true
+                        overworld: false
+                        remSeq: 0
+                      1:
+                        idempotencyKey: raid:p4:run-mixed:%s:timeout:slot2
+                        itemB64: ""
+                        count: 0
+                """.formatted(PLAYER, PLAYER, PLAYER2, PLAYER2, PLAYER2);
+    }
+
+    @Test
+    void mixedRowsKeepValidEntriesAndPreserveOriginalCopyBeforeAnySave(@TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        String original = mixedYaml();
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
+
+        Map<UUID, RaidRecoveryStore.StoredRecoveryEntry> loaded = store.load();
+
+        assertEquals(2, loaded.size(), "both valid player entries survive");
+        assertEquals(1, loaded.get(PLAYER).items().size());
+        assertEquals(
+                RaidRecoveryStore.LoadStatus.PARTIAL_REJECTED, store.lastLoadReport().status());
+        assertEquals(2, store.lastLoadReport().acceptedCount());
+        assertEquals(2, store.lastLoadReport().rejectedCount(), "bad UUID entry + bad item");
+        assertFalse(store.isDegraded());
+
+        // Only the good item of the mixed player survives; the malformed item is isolated.
+        var mixedPlayer = loaded.get(PLAYER2);
+        assertNotNull(mixedPlayer);
+        assertEquals(1, mixedPlayer.items().size());
+        assertEquals(5, mixedPlayer.items().get(0).count());
+        assertTrue(mixedPlayer.items().get(0).outcomeUnknown());
+
+        // Original bytes preserved by copy before any replacement is allowed.
+        Path quarantined = store.lastQuarantinedPath();
+        assertNotNull(quarantined);
+        assertTrue(
+                quarantined.getFileName().toString().startsWith("pending-recoveries.yml.corrupt-"));
+        assertEquals(original, Files.readString(quarantined, StandardCharsets.UTF_8));
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8), "original still in place");
+
+        // Save now replaces the file with the accepted subset only; restart loads clean.
+        assertTrue(store.save(loaded));
+        RaidRecoveryStore restarted = new RaidRecoveryStore(file, LOGGER);
+        Map<UUID, RaidRecoveryStore.StoredRecoveryEntry> reloaded = restarted.load();
+        assertEquals(2, reloaded.size());
+        assertEquals(RaidRecoveryStore.LoadStatus.OK, restarted.lastLoadReport().status());
+        assertEquals(1, reloaded.get(PLAYER2).items().size());
+    }
+
+    @Test
+    void allRowsRejectedIsDegradedAndLeavesOriginalUntouchedAcrossRestart(@TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        String original =
+                "version: 1\nplayers:\n  not-a-uuid:\n    worldName: world\n    x: 0.0\n";
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
+
+        assertTrue(store.load().isEmpty());
+        assertTrue(store.isDegraded());
+        assertEquals(
+                RaidRecoveryStore.LoadStatus.ALL_REJECTED_DEGRADED, store.lastLoadReport().status());
+        assertNull(store.lastQuarantinedPath(), "all-rejected must not quarantine-move the only copy");
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+
+        assertFalse(store.save(Map.of(PLAYER, entry(PLAYER))));
+        assertFalse(store.save(Map.of()), "shutdown auto-save must be refused while degraded");
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+
+        RaidRecoveryStore restarted = new RaidRecoveryStore(file, LOGGER);
+        assertTrue(restarted.load().isEmpty());
+        assertTrue(restarted.isDegraded(), "restart must stay degraded until repaired");
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void partialLoadCopyFailureKeepsValidRowsInMemoryButRefusesSaves(@TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        String original = mixedYaml();
+        Files.writeString(file, original, StandardCharsets.UTF_8);
+
+        RecoveryFileOps ops = RecoveryFileOps.normal();
+        ops.failCopy = true;
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER, ops);
+
+        Map<UUID, RaidRecoveryStore.StoredRecoveryEntry> loaded = store.load();
+        assertEquals(2, loaded.size(), "valid rows remain available in memory");
+        assertTrue(store.isDegraded(), "failed preservation must force degraded mode");
+        assertEquals(
+                RaidRecoveryStore.LoadStatus.PARTIAL_REJECTED, store.lastLoadReport().status());
+        assertNull(store.lastLoadReport().quarantinedPathOrNull());
+        assertNull(store.lastQuarantinedPath());
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+
+        assertFalse(store.save(loaded));
+        assertEquals(original, Files.readString(file, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void blankAndEmptyPlayersSectionAreNormalEmpty(@TempDir Path tempDir) throws IOException {
+        Path blank = tempDir.resolve("blank.yml");
+        Files.writeString(blank, "  \n", StandardCharsets.UTF_8);
+        RaidRecoveryStore blankStore = new RaidRecoveryStore(blank, LOGGER);
+        assertTrue(blankStore.load().isEmpty());
+        assertFalse(blankStore.isDegraded());
+        assertEquals(
+                RaidRecoveryStore.LoadStatus.EMPTY_NORMAL, blankStore.lastLoadReport().status());
+        assertTrue(blankStore.save(Map.of(PLAYER, entry(PLAYER))), "normal empty may save");
+
+        Path emptyPlayers = tempDir.resolve("empty-players.yml");
+        Files.writeString(emptyPlayers, "version: 1\nplayers: {}\n", StandardCharsets.UTF_8);
+        RaidRecoveryStore emptyStore = new RaidRecoveryStore(emptyPlayers, LOGGER);
+        assertTrue(emptyStore.load().isEmpty());
+        assertFalse(emptyStore.isDegraded());
+        assertEquals(
+                RaidRecoveryStore.LoadStatus.EMPTY_NORMAL, emptyStore.lastLoadReport().status());
     }
 }

@@ -44,6 +44,7 @@ import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EntityEquipment;
@@ -100,7 +101,11 @@ public final class RaidBossService implements Listener {
     private final RaidConfig config;
     private final Map<UUID, Double> bossDamageByPlayer = new ConcurrentHashMap<>();
     private final Set<UUID> activePillarUuids = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, WeakReference<LivingEntity>> activePillarRefs = new ConcurrentHashMap<>();
+    private final Set<UUID> unloadedPillarUuids = ConcurrentHashMap.newKeySet();
     private final Set<UUID> summonedMinionUuids = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> unloadedMinionUuids = ConcurrentHashMap.newKeySet();
+    private final AtomicBoolean bossTemporarilyUnloaded = new AtomicBoolean(false);
     private final Set<Long> bossTicketedChunks = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean rewardPaid = new AtomicBoolean(false);
 
@@ -150,6 +155,8 @@ public final class RaidBossService implements Listener {
     private volatile WeakReference<LivingEntity> activeBossRef;
     private volatile long meleeSuppressedUntilWallNanos;
     private volatile boolean suppressingAbilityDamageClip;
+    private volatile long telegraphImpactNowNanos;
+    private volatile java.util.function.Predicate<UUID> bossAttackParticipantPredicate;
 
     /** In-flight delayed heavy attack telegraph with dodgeable ground AoE. */
     static final class ActiveTelegraph {
@@ -208,6 +215,15 @@ public final class RaidBossService implements Listener {
 
     public void bindSmokeStealthPredicate(java.util.function.Predicate<UUID> predicate) {
         this.smokeStealthPredicate = predicate;
+    }
+
+    /**
+     * Fallback participant check for the boss-damage gate, used only when no {@link
+     * RaidRunService} is bound (unit tests / headless harnesses). Production wiring binds the run
+     * service, whose {@code isActiveParticipant} check takes precedence.
+     */
+    void bindBossAttackParticipantPredicate(java.util.function.Predicate<UUID> predicate) {
+        this.bossAttackParticipantPredicate = predicate;
     }
 
     public void setRunMutators(boolean bloodMoon, boolean glassCannon) {
@@ -411,7 +427,11 @@ public final class RaidBossService implements Listener {
         this.rewardPaid.set(false);
         this.bossDamageByPlayer.clear();
         this.activePillarUuids.clear();
+        this.activePillarRefs.clear();
+        this.unloadedPillarUuids.clear();
         this.summonedMinionUuids.clear();
+        this.unloadedMinionUuids.clear();
+        this.bossTemporarilyUnloaded.set(false);
 
         acquireArenaChunkTickets(world, plan, spawn, this.arenaHalfExtent);
         try {
@@ -473,7 +493,11 @@ public final class RaidBossService implements Listener {
         entity.customName(Component.text(archetype.displayName(), NamedTextColor.GOLD));
         entity.setCustomNameVisible(true);
         entity.setCanPickupItems(false);
-        entity.setPersistent(false);
+        // B-230 G7-M40-06: persistent only while the run is active (purge/shutdown removes the
+        // entity and releases tickets; a mismatched-run load after restart is swept on load).
+        // Chunk tickets alone are not relied upon, so a transient unload cannot silently
+        // despawn the boss.
+        entity.setPersistent(true);
         entity.setRemoveWhenFarAway(false);
 
         if (archetype.immuneToZombification() && entity instanceof PiglinAbstract piglin) {
@@ -607,7 +631,7 @@ public final class RaidBossService implements Listener {
                         }
                         return physicalToVirtualHp(living.getHealth());
                     }
-                } catch (Throwable ignored) {
+                } catch (RuntimeException ignored) {
                     // Fallback to cached virtual HP if server mock lacks getEntity
                 }
             }
@@ -632,7 +656,101 @@ public final class RaidBossService implements Listener {
     }
 
     public int activePillarCount() {
+        reconcilePillars();
         return activePillarUuids.size();
+    }
+
+    /** Tracked pillars including temporarily unloaded (saved, will reload) ones. */
+    int trackedPillarCount() {
+        reconcilePillars();
+        return activePillarUuids.size() + unloadedPillarUuids.size();
+    }
+
+    boolean isPillarTemporarilyUnloaded(UUID pillarUuid) {
+        return pillarUuid != null && unloadedPillarUuids.contains(pillarUuid);
+    }
+
+    private boolean hasTrackedPillars() {
+        return !activePillarUuids.isEmpty() || !unloadedPillarUuids.isEmpty();
+    }
+
+    private void registerPillar(UUID pillarUuid, LivingEntity entity) {
+        if (pillarUuid == null) {
+            return;
+        }
+        activePillarUuids.add(pillarUuid);
+        unloadedPillarUuids.remove(pillarUuid);
+        if (entity != null) {
+            activePillarRefs.put(pillarUuid, new WeakReference<>(entity));
+        }
+    }
+
+    private boolean untrackPillar(UUID pillarUuid) {
+        if (pillarUuid == null) {
+            return false;
+        }
+        boolean removed = activePillarUuids.remove(pillarUuid);
+        removed |= unloadedPillarUuids.remove(pillarUuid);
+        removed |= activePillarRefs.remove(pillarUuid) != null;
+        return removed;
+    }
+
+    private static Entity safeGetEntity(UUID id) {
+        if (id == null || Bukkit.getServer() == null) {
+            return null;
+        }
+        try {
+            return Bukkit.getEntity(id);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static boolean isLiveInstance(Entity entity, UUID expectedId) {
+        if (!(entity instanceof LivingEntity living) || living.isDead() || !living.isValid()) {
+            return false;
+        }
+        try {
+            return expectedId == null || expectedId.equals(living.getUniqueId());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /**
+     * Self-repair sweep (B-230 G7-M40-06): a tracked, loaded pillar that is neither resolvable
+     * via the server nor alive through its weak reference, and is not marked temporarily
+     * unloaded, has definitively disappeared without a death event. Untrack it so the 50%
+     * damage reduction is released (no break window). Temporarily unloaded pillars are kept:
+     * they persist in the saved chunk and re-register on {@code EntitiesLoadEvent}.
+     */
+    void reconcilePillars() {
+        if (activePillarUuids.isEmpty()) {
+            return;
+        }
+        for (UUID pillarId : List.copyOf(activePillarUuids)) {
+            if (unloadedPillarUuids.contains(pillarId)) {
+                continue;
+            }
+            Entity loaded = safeGetEntity(pillarId);
+            if (isLiveInstance(loaded, pillarId)) {
+                if (loaded instanceof LivingEntity living) {
+                    activePillarRefs.put(pillarId, new WeakReference<>(living));
+                }
+                continue;
+            }
+            WeakReference<LivingEntity> ref = activePillarRefs.get(pillarId);
+            LivingEntity cached = ref != null ? ref.get() : null;
+            if (isLiveInstance(cached, pillarId)) {
+                continue;
+            }
+            untrackPillar(pillarId);
+        }
+    }
+
+    /** Non-death confirmed disappearance: release the 50% reduction without a break window. */
+    void onPillarDisappeared(UUID pillarUuid) {
+        untrackPillar(pillarUuid);
     }
 
     public double currentDamageMultiplier() {
@@ -640,8 +758,9 @@ public final class RaidBossService implements Listener {
     }
 
     double currentDamageMultiplier(long nowNanos) {
+        reconcilePillars();
         if (activeArchetype == RaidBossArchetype.ARCH_LICH) {
-            if (!activePillarUuids.isEmpty()) {
+            if (hasTrackedPillars()) {
                 return 0.50;
             }
             if (nowNanos < breakWindowUntilNanos) {
@@ -652,7 +771,7 @@ public final class RaidBossService implements Listener {
             return 1.40;
         }
         if (activeArchetype == RaidBossArchetype.VOID_SOVEREIGN) {
-            if (!activePillarUuids.isEmpty()) {
+            if (hasTrackedPillars()) {
                 return 0.50;
             }
             if (nowNanos < breakWindowUntilNanos) {
@@ -758,7 +877,7 @@ public final class RaidBossService implements Listener {
                         return false;
                     }
                 }
-            } catch (Throwable ignored) {
+            } catch (RuntimeException ignored) {
                 // Headless mock world safety
             }
         }
@@ -782,6 +901,7 @@ public final class RaidBossService implements Listener {
             return;
         }
         this.bossCurrentHp = physicalToVirtualHp(boss.getHealth());
+        reconcilePillars();
 
         Location bossLoc = boss.getLocation();
         Location home = bossSpawnLocation;
@@ -819,7 +939,7 @@ public final class RaidBossService implements Listener {
             } else if (current.schedulerDriven || (fromAiScheduler && this.telegraphTask != null)) {
                 return;
             } else if (nowNanos >= current.impactAtNanos) {
-                completeTelegraph(current, boss);
+                completeTelegraph(current, boss, nowNanos);
                 if (nowNanos - current.impactAtNanos < 1_000_000_000L) {
                     return;
                 }
@@ -866,8 +986,8 @@ public final class RaidBossService implements Listener {
         if (pillarUuid == null) {
             return;
         }
-        boolean removed = activePillarUuids.remove(pillarUuid);
-        if (removed && activePillarUuids.isEmpty() && isBossActive()) {
+        boolean removed = untrackPillar(pillarUuid);
+        if (removed && !hasTrackedPillars() && isBossActive()) {
             cancelActiveTelegraph();
             boolean isVoid = activeArchetype == RaidBossArchetype.VOID_SOVEREIGN;
             breakWindowUntilNanos = nowNanos + (isVoid ? VOID_BREAK_WINDOW_NANOS : BREAK_WINDOW_NANOS);
@@ -947,13 +1067,13 @@ public final class RaidBossService implements Listener {
 
     private void tickArchLich(
             World world, LivingEntity boss, Location bossLoc, double hpRatio, long nowNanos) {
-        if (!pillar66Triggered && hpRatio <= 0.66 && activePillarUuids.isEmpty()) {
+        if (!pillar66Triggered && hpRatio <= 0.66 && !hasTrackedPillars()) {
             pillar66Triggered = true;
             lastAbilityNanos = nowNanos;
             spawnPillars(world, bossLoc);
             playAbilityClip(boss, RaidBossArchetype.ARCH_LICH, RaidBossArchetype.CLIP_SUMMON, false);
             return;
-        } else if (!pillar33Triggered && hpRatio <= 0.33 && activePillarUuids.isEmpty()) {
+        } else if (!pillar33Triggered && hpRatio <= 0.33 && !hasTrackedPillars()) {
             pillar33Triggered = true;
             lastAbilityNanos = nowNanos;
             spawnPillars(world, bossLoc);
@@ -1004,7 +1124,7 @@ public final class RaidBossService implements Listener {
                                         new PotionEffect(PotionEffectType.SLOWNESS, 50, 0, true, true));
                                 target.addPotionEffect(
                                         new PotionEffect(PotionEffectType.WEAKNESS, 50, 0, true, true));
-                            } catch (Throwable ignored) {
+                            } catch (RuntimeException ignored) {
                                 // Safe in test doubles
                             }
                             target.sendActionBar(
@@ -1052,10 +1172,8 @@ public final class RaidBossService implements Listener {
             if (!targets.isEmpty()) {
                 int windupTicks = resolveWindupTicks(false);
                 lastAbilityNanos = nowNanos;
-                overheatUntilNanos =
-                        nowNanos
-                                + OVERHEAT_WINDOW_NANOS
-                                + RaidBossTelegraphMath.ticksToNanos(windupTicks);
+                // B-230: overheat is granted only on actual impact (see onImpact below), never
+                // during the windup and not at all if the telegraph is cancelled.
                 String runId = this.activeRunId;
                 Player primary = nearestPlayer(targets, bossLoc);
                 Location anchor = snapToArenaGround(bossLoc);
@@ -1075,6 +1193,7 @@ public final class RaidBossService implements Listener {
                                 RaidBossFx.forgeTitanOverheatWindup(
                                         world, anchor, TITAN_OVERHEAT_RADIUS, progress),
                         liveBoss -> {
+                            overheatUntilNanos = telegraphImpactNowNanos + OVERHEAT_WINDOW_NANOS;
                             double burstDamage = Math.max(5.5, effectiveBossAttackDamage() * 0.75);
                             RaidBossFx.forgeTitanOverheatImpact(
                                     plugin, world, runId, anchor, TITAN_OVERHEAT_RADIUS);
@@ -1085,7 +1204,7 @@ public final class RaidBossService implements Listener {
                                     target.damage(burstDamage, liveBoss);
                                     try {
                                         target.setFireTicks(Math.max(target.getFireTicks(), 60));
-                                    } catch (Throwable ignored) {
+                                    } catch (RuntimeException ignored) {
                                         // Safe in test doubles
                                     }
                                     Location tLoc = target.getLocation();
@@ -1186,6 +1305,11 @@ public final class RaidBossService implements Listener {
         if (activeArchetype == RaidBossArchetype.VOID_SOVEREIGN && bossPhase >= 2) {
             base *= 1.20;
         }
+        // B-230: Titan Phase 2 multiplies the ATTACK_DAMAGE attribute by 1.15 for melee; skill
+        // damage derives from this method, so apply the same factor once here (mirrors Void).
+        if (activeArchetype == RaidBossArchetype.FORGE_TITAN && bossPhase >= 2) {
+            base *= 1.15;
+        }
         return base;
     }
 
@@ -1216,7 +1340,7 @@ public final class RaidBossService implements Listener {
             List<Player> targets = arenaPlayersNear(world, bossLoc, 14.0);
             if (!targets.isEmpty()) {
                 lastVoidBlinkNanos = nowNanos;
-                Player victim = targets.get(0);
+                Player victim = nearestPlayerDeterministic(targets, bossLoc);
                 Location vLoc = victim.getLocation();
                 Location lockedDest = snapToArenaGround(computeVoidBlinkDest(world, bossLoc, vLoc));
                 Location lockedOrigin = snapToArenaGround(bossLoc);
@@ -1276,7 +1400,7 @@ public final class RaidBossService implements Listener {
                                         target.addPotionEffect(
                                                 new PotionEffect(
                                                         PotionEffectType.DARKNESS, 40, 0, true, true));
-                                    } catch (Throwable ignored) {
+                                    } catch (RuntimeException ignored) {
                                         // Safe in test doubles
                                     }
                                     target.sendActionBar(
@@ -1387,13 +1511,13 @@ public final class RaidBossService implements Listener {
                                     b.setAI(false);
                                     b.setGravity(false);
                                     b.setCanPickupItems(false);
-                                    b.setPersistent(false);
+                                    b.setPersistent(true);
                                     b.setRemoveWhenFarAway(false);
                                     b.setLootTable(null);
                                     RaidMobService.applyClampedMaxHealth(b, pillarHp);
                                 });
                 if (pillar != null && pillar.isValid() && !pillar.isDead()) {
-                    activePillarUuids.add(pillar.getUniqueId());
+                    registerPillar(pillar.getUniqueId(), pillar);
                 }
             } catch (RuntimeException ex) {
                 plugin.getLogger().log(Level.WARNING, "Failed spawning Void Sovereign pillar", ex);
@@ -1438,6 +1562,7 @@ public final class RaidBossService implements Listener {
                                         partySize,
                                         atkMult));
                 if (minion != null && minion.isValid() && !minion.isDead()) {
+                    minion.setPersistent(true);
                     summonedMinionUuids.add(minion.getUniqueId());
                 }
             } catch (RuntimeException ex) {
@@ -1482,13 +1607,13 @@ public final class RaidBossService implements Listener {
                                     b.setAI(false);
                                     b.setGravity(false);
                                     b.setCanPickupItems(false);
-                                    b.setPersistent(false);
+                                    b.setPersistent(true);
                                     b.setRemoveWhenFarAway(false);
                                     b.setLootTable(null);
                                     RaidMobService.applyClampedMaxHealth(b, pillarHp);
                                 });
                 if (pillar != null && pillar.isValid() && !pillar.isDead()) {
-                    activePillarUuids.add(pillar.getUniqueId());
+                    registerPillar(pillar.getUniqueId(), pillar);
                 }
             } catch (RuntimeException ex) {
                 plugin.getLogger().log(Level.WARNING, "Failed spawning Arch Lich pillar", ex);
@@ -1543,6 +1668,7 @@ public final class RaidBossService implements Listener {
                                             atkMult);
                                 });
                 if (minion != null && minion.isValid() && !minion.isDead()) {
+                    minion.setPersistent(true);
                     summonedMinionUuids.add(minion.getUniqueId());
                 }
             } catch (RuntimeException ex) {
@@ -1588,10 +1714,110 @@ public final class RaidBossService implements Listener {
         }
     }
 
+    /**
+     * B-230 §3.2 one-sided-attack gate: boss/pillar damage is allowed only from an active
+     * participant of the same run standing inside the arena and outside every safe zone.
+     * Indirect attacks whose owner/shooter can be attributed are judged by the owner's
+     * position; unattributable attacks are denied. Protection wins over any later handler
+     * because cancellation happens at LOWEST and downstream handlers ignore cancelled events.
+     */
+    boolean isBossDamageAllowed(Entity victim, Entity damager) {
+        if (victim == null || damager == null || !isOwnedBossEntity(victim)) {
+            return false;
+        }
+        UUID attackerUuid = resolvePlayerAttackerUuid(damager);
+        if (attackerUuid == null) {
+            return false;
+        }
+        String victimRunId = bossRunId(victim);
+        if (victimRunId == null || victimRunId.isBlank()) {
+            return false;
+        }
+        if (activeRunId != null && !activeRunId.equals(victimRunId)) {
+            return false;
+        }
+        RaidRunService rs = this.runService;
+        if (rs != null) {
+            if (!rs.isRunActive()) {
+                return false;
+            }
+            String rsRunId = rs.activeRunId();
+            if (rsRunId != null && !rsRunId.equals(victimRunId)) {
+                return false;
+            }
+            if (!rs.isActiveParticipant(attackerUuid)) {
+                return false;
+            }
+        } else if (bossAttackParticipantPredicate != null
+                && !bossAttackParticipantPredicate.test(attackerUuid)) {
+            return false;
+        }
+        if (downedService != null && downedService.isDowned(attackerUuid)) {
+            return false;
+        }
+        Location attackerLoc = resolveAttackerLocation(damager, attackerUuid);
+        if (attackerLoc == null || isInSafeZone(attackerLoc) || !isInsideArena(attackerLoc)) {
+            return false;
+        }
+        return true;
+    }
+
+    private Location resolveAttackerLocation(Entity damager, UUID attackerUuid) {
+        Entity direct = resolveDirectAttackerEntity(damager);
+        if (direct instanceof Player player) {
+            try {
+                Location loc = player.getLocation();
+                if (loc != null) {
+                    return loc;
+                }
+            } catch (RuntimeException ignored) {
+                // fall through to owner lookup
+            }
+        }
+        if (attackerUuid != null && Bukkit.getServer() != null) {
+            try {
+                Player owner = Bukkit.getPlayer(attackerUuid);
+                if (owner != null) {
+                    Location loc = owner.getLocation();
+                    if (loc != null) {
+                        return loc;
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // fall through to direct entity location
+            }
+        }
+        if (direct != null) {
+            try {
+                return direct.getLocation();
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    boolean isInSafeZone(Location loc) {
+        if (loc == null) {
+            return false;
+        }
+        List<SafeZoneBox> zones = this.safeZones;
+        for (int i = 0; i < zones.size(); i++) {
+            if (zones.get(i).contains(loc)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityDamageByEntityLowest(EntityDamageByEntityEvent event) {
         Entity victim = event.getEntity();
         Entity damager = event.getDamager();
+        if (isOwnedBossEntity(victim) && !isBossDamageAllowed(victim, damager)) {
+            event.setCancelled(true);
+            return;
+        }
         Entity attacker = resolveDirectAttackerEntity(damager);
         boolean bossSideAttacker =
                 isOwnedBossEntity(attacker)
@@ -1620,10 +1846,22 @@ public final class RaidBossService implements Listener {
         }
     }
 
+    /**
+     * B-230 G7-M40-07: virtual-HP conversion is based on the post-armor final damage
+     * ({@link EntityDamageEvent#getFinalDamage()}), not the pre-armor base damage. The same
+     * final damage always yields the same virtual decrease, and armor reduction survives
+     * scaling (same raw hit vs an armored boss still deals less). The lethal blow is judged
+     * on that virtual amount and its final damage is raised to cover the remaining physical
+     * health, so armor cannot swallow the finishing blow.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamage(EntityDamageEvent event) {
         UUID uuid = event.getEntity().getUniqueId();
         if (!Objects.equals(uuid, activeBossUuid)) {
+            return;
+        }
+        double finalDamage = event.getFinalDamage();
+        if (!Double.isFinite(finalDamage) || finalDamage <= 0.0) {
             return;
         }
         double multiplier = currentDamageMultiplier(System.nanoTime());
@@ -1631,18 +1869,36 @@ public final class RaidBossService implements Listener {
             multiplier *= RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER;
         }
         double scale = this.hpScale;
-        double baseDamage = event.getDamage();
-        double virtualPostMult = baseDamage * multiplier;
-        double scaledDamage = (scale > 0.0 && scale < 1.0) ? (virtualPostMult * scale) : virtualPostMult;
-        if (scale > 0.0 && scale < 1.0 && event.getEntity() instanceof LivingEntity living) {
+        boolean scaled = scale > 0.0 && scale < 1.0;
+        double virtualDamage = finalDamage * multiplier;
+        double desiredFinal = scaled ? virtualDamage * scale : virtualDamage;
+        if (scaled && event.getEntity() instanceof LivingEntity living) {
             double remPhys = remainingPhysicalHealth(living);
             double remVirtual = remPhys / scale;
-            if (virtualPostMult >= remVirtual - 1e-4) {
-                scaledDamage = Math.max(scaledDamage, remPhys + 1.0);
+            if (virtualDamage >= remVirtual - 1e-4) {
+                desiredFinal = Math.max(desiredFinal, remPhys + 1.0);
             }
         }
-        if (multiplier != 1.0 || (scale > 0.0 && scale < 1.0)) {
-            event.setDamage(scaledDamage);
+        if (Math.abs(desiredFinal - finalDamage) > 1e-12) {
+            applyDesiredFinalDamage(event, desiredFinal);
+        }
+    }
+
+    /**
+     * Sets the event so {@link EntityDamageEvent#getFinalDamage()} becomes {@code desiredFinal}
+     * by shifting only the BASE modifier by the delta. Other modifiers (armor, enchantments,
+     * resistance) keep their absolute values, so their reduction is neither cancelled nor
+     * applied twice. Falls back to a proportional {@code setDamage} if BASE is not applicable.
+     */
+    static void applyDesiredFinalDamage(EntityDamageEvent event, double desiredFinal) {
+        double base = event.getDamage();
+        double fin = event.getFinalDamage();
+        double newBase = base + (desiredFinal - fin);
+        try {
+            event.setDamage(EntityDamageEvent.DamageModifier.BASE, Math.max(0.0, newBase));
+        } catch (RuntimeException ignored) {
+            double ratio = fin > 0.0 ? desiredFinal / fin : 0.0;
+            event.setDamage(Math.max(0.0, base * ratio));
         }
     }
 
@@ -1778,6 +2034,59 @@ public final class RaidBossService implements Listener {
         }
     }
 
+    /**
+     * B-230 G7-M40-06: distinguishes a chunk unload (entity persists in the saved chunk and
+     * re-registers on load) from a confirmed non-death disappearance (releases the pillar
+     * damage reduction without a break window). Deaths are handled by {@link #onEntityDeath}
+     * with the break window, so {@code DEATH} removals are left to that path.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityRemove(EntityRemoveEvent event) {
+        Entity entity = event.getEntity();
+        if (entity == null) {
+            return;
+        }
+        UUID id = entity.getUniqueId();
+        EntityRemoveEvent.Cause cause = event.getCause();
+        if (activePillarUuids.contains(id)
+                || unloadedPillarUuids.contains(id)
+                || activePillarRefs.containsKey(id)
+                || isOwnedPillar(entity)) {
+            if (cause == EntityRemoveEvent.Cause.UNLOAD) {
+                activePillarUuids.remove(id);
+                activePillarRefs.remove(id);
+                if ((activeRunId == null || activeRunId.equals(bossRunId(entity)))
+                        && isBossActive()) {
+                    unloadedPillarUuids.add(id);
+                } else {
+                    unloadedPillarUuids.remove(id);
+                }
+            } else if (cause == EntityRemoveEvent.Cause.DEATH) {
+                // onEntityDeath owns the break-window transition; nothing to do here.
+            } else {
+                onPillarDisappeared(id);
+            }
+            return;
+        }
+        if (Objects.equals(id, activeBossUuid)) {
+            if (cause == EntityRemoveEvent.Cause.UNLOAD) {
+                bossTemporarilyUnloaded.set(true);
+            } else if (cause != EntityRemoveEvent.Cause.DEATH) {
+                bossTemporarilyUnloaded.set(false);
+            }
+            return;
+        }
+        if (summonedMinionUuids.contains(id) || unloadedMinionUuids.contains(id)) {
+            if (cause == EntityRemoveEvent.Cause.UNLOAD) {
+                summonedMinionUuids.remove(id);
+                unloadedMinionUuids.add(id);
+            } else if (cause != EntityRemoveEvent.Cause.DEATH) {
+                summonedMinionUuids.remove(id);
+                unloadedMinionUuids.remove(id);
+            }
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         World world = event.getWorld();
@@ -1787,12 +2096,41 @@ public final class RaidBossService implements Listener {
         String expectedRunId = activeRunId;
         List<Entity> loaded = List.copyOf(event.getEntities());
         for (Entity entity : loaded) {
+            if (entity == null) {
+                continue;
+            }
+            UUID loadedId = entity.getUniqueId();
+            if (summonedMinionUuids.contains(loadedId) || unloadedMinionUuids.contains(loadedId)) {
+                // Re-register a summoned minion returning from a transient unload (unique by UUID).
+                summonedMinionUuids.add(loadedId);
+                unloadedMinionUuids.remove(loadedId);
+                continue;
+            }
             if (isOwnedBossEntity(entity)) {
                 if (expectedRunId == null || !expectedRunId.equals(bossRunId(entity))) {
                     if (isOwnedBoss(entity)) {
-                        modelBridge().detach(entity.getUniqueId());
+                        modelBridge().detach(loadedId);
                     }
+                    untrackPillar(loadedId);
                     entity.remove();
+                } else if (isOwnedPillar(entity)) {
+                    if (entity instanceof LivingEntity living && isBossActive()) {
+                        living.setPersistent(true);
+                        registerPillar(loadedId, living);
+                    }
+                } else if (entity instanceof LivingEntity livingBoss) {
+                    if (activeBossUuid == null || Objects.equals(activeBossUuid, loadedId)) {
+                        activeBossUuid = loadedId;
+                        activeBossRef = new WeakReference<>(livingBoss);
+                        bossTemporarilyUnloaded.set(false);
+                        if (!bossDefeated) {
+                            bossActive = true;
+                        }
+                    } else {
+                        // Duplicate boss for the same run: tracking stays unique to activeBossUuid.
+                        modelBridge().detach(loadedId);
+                        entity.remove();
+                    }
                 }
             }
         }
@@ -1829,6 +2167,11 @@ public final class RaidBossService implements Listener {
                                         if (!(found instanceof LivingEntity living)
                                                 || !living.isValid()
                                                 || living.isDead()) {
+                                            if (bossTemporarilyUnloaded.get()) {
+                                                // Transient chunk unload: the persistent boss
+                                                // re-registers on EntitiesLoadEvent.
+                                                return;
+                                            }
                                             bossActive = false;
                                             cancelActiveTelegraph();
                                             modelBridge().detach(bossId);
@@ -1926,9 +2269,16 @@ public final class RaidBossService implements Listener {
     }
 
     private void completeTelegraph(ActiveTelegraph telegraph, LivingEntity boss) {
+        completeTelegraph(telegraph, boss, System.nanoTime());
+    }
+
+    private void completeTelegraph(ActiveTelegraph telegraph, LivingEntity boss, long impactNowNanos) {
         if (telegraph == null || !telegraph.finished.compareAndSet(false, true)) {
             return;
         }
+        // Lets impact lambdas (e.g. Titan overheat) use the completing tick's clock domain,
+        // which is the scheduler wall clock in production and the tick time in tests.
+        this.telegraphImpactNowNanos = impactNowNanos;
         if (this.activeTelegraph == telegraph) {
             this.activeTelegraph = null;
         }
@@ -1966,7 +2316,7 @@ public final class RaidBossService implements Listener {
                     if (pathfinder != null) {
                         pathfinder.stopPathfinding();
                     }
-                } catch (Throwable ignored) {
+                } catch (RuntimeException ignored) {
                     // Safe in headless test doubles
                 }
             }
@@ -1976,7 +2326,7 @@ public final class RaidBossService implements Listener {
                 double vy = (v != null && Double.isFinite(v.getY())) ? v.getY() : 0.0;
                 boss.setVelocity(new Vector(0.0, vy, 0.0));
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException ignored) {
             // Safe in headless test doubles
         }
     }
@@ -2005,7 +2355,7 @@ public final class RaidBossService implements Listener {
             }
             Location oriented = bossLoc.clone().setDirection(dir);
             boss.setRotation(oriented.getYaw(), 0f);
-        } catch (Throwable ignored) {
+        } catch (RuntimeException ignored) {
             // Safe in headless test doubles
         }
     }
@@ -2082,6 +2432,32 @@ public final class RaidBossService implements Listener {
         return bossSpawnLocation != null ? bossSpawnLocation.clone() : bossLoc.clone();
     }
 
+    /**
+     * Nearest player by squared distance; equal distances break ties by UUID order so the
+     * choice is deterministic regardless of world player iteration order (B-230 Void blink).
+     */
+    static Player nearestPlayerDeterministic(List<Player> players, Location origin) {
+        if (players == null || origin == null) {
+            return null;
+        }
+        Player best = null;
+        double bestDistSq = Double.POSITIVE_INFINITY;
+        for (Player p : players) {
+            if (p == null || p.getLocation() == null || p.getUniqueId() == null) {
+                continue;
+            }
+            double d2 = p.getLocation().distanceSquared(origin);
+            if (best == null
+                    || d2 < bestDistSq - 1e-9
+                    || (Math.abs(d2 - bestDistSq) <= 1e-9
+                            && p.getUniqueId().compareTo(best.getUniqueId()) < 0)) {
+                best = p;
+                bestDistSq = d2;
+            }
+        }
+        return best;
+    }
+
     private static Player nearestPlayer(List<Player> players, Location origin) {
         Player best = null;
         double bestDistSq = Double.POSITIVE_INFINITY;
@@ -2099,6 +2475,7 @@ public final class RaidBossService implements Listener {
     }
 
     private List<Location> activePillarLocations() {
+        reconcilePillars();
         if (activePillarUuids.isEmpty() || Bukkit.getServer() == null) {
             return List.of();
         }
@@ -2109,7 +2486,7 @@ public final class RaidBossService implements Listener {
                 if (e != null && e.isValid() && !e.isDead() && e.getLocation() != null) {
                     locs.add(e.getLocation().clone());
                 }
-            } catch (Throwable ignored) {
+            } catch (RuntimeException ignored) {
                 // Headless mock server safety
             }
         }
@@ -2142,15 +2519,21 @@ public final class RaidBossService implements Listener {
     private void despawnActivePillars(World world) {
         if (world == null) {
             activePillarUuids.clear();
+            activePillarRefs.clear();
+            unloadedPillarUuids.clear();
             return;
         }
-        for (UUID pillarId : List.copyOf(activePillarUuids)) {
-            Entity e = Bukkit.getEntity(pillarId);
+        Set<UUID> tracked = new java.util.HashSet<>(activePillarUuids);
+        tracked.addAll(unloadedPillarUuids);
+        for (UUID pillarId : tracked) {
+            Entity e = safeGetEntity(pillarId);
             if (e != null) {
                 e.remove();
             }
         }
         activePillarUuids.clear();
+        activePillarRefs.clear();
+        unloadedPillarUuids.clear();
     }
 
     private void enforceSummonedMinionsInArena(Location home) {
@@ -2158,6 +2541,9 @@ public final class RaidBossService implements Listener {
             return;
         }
         for (UUID minionId : List.copyOf(summonedMinionUuids)) {
+            if (unloadedMinionUuids.contains(minionId)) {
+                continue;
+            }
             Entity e = Bukkit.getEntity(minionId);
             if (!(e instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
                 summonedMinionUuids.remove(minionId);
@@ -2187,15 +2573,19 @@ public final class RaidBossService implements Listener {
     private void despawnSummonedMinions(World world) {
         if (world == null || Bukkit.getServer() == null) {
             summonedMinionUuids.clear();
+            unloadedMinionUuids.clear();
             return;
         }
-        for (UUID minionId : List.copyOf(summonedMinionUuids)) {
-            Entity e = Bukkit.getEntity(minionId);
+        Set<UUID> tracked = new java.util.HashSet<>(summonedMinionUuids);
+        tracked.addAll(unloadedMinionUuids);
+        for (UUID minionId : tracked) {
+            Entity e = safeGetEntity(minionId);
             if (e != null) {
                 e.remove();
             }
         }
         summonedMinionUuids.clear();
+        unloadedMinionUuids.clear();
     }
 
     private RaidBetterModel.Bridge modelBridge() {
@@ -2255,7 +2645,7 @@ public final class RaidBossService implements Listener {
                 if (found instanceof LivingEntity living && living.isValid() && !living.isDead()) {
                     return living;
                 }
-            } catch (Throwable ignored) {
+            } catch (RuntimeException ignored) {
                 // Headless mock server safety
             }
         }
@@ -2364,7 +2754,12 @@ public final class RaidBossService implements Listener {
         rewardPaid.set(false);
         bossDamageByPlayer.clear();
         activePillarUuids.clear();
+        activePillarRefs.clear();
+        unloadedPillarUuids.clear();
         summonedMinionUuids.clear();
+        unloadedMinionUuids.clear();
+        bossTemporarilyUnloaded.set(false);
+        telegraphImpactNowNanos = 0L;
     }
 
     private World resolveWorld(World candidate) {
@@ -2428,8 +2823,13 @@ public final class RaidBossService implements Listener {
                 if (bossTicketedChunks.add(key)) {
                     try {
                         world.addPluginChunkTicket(cx, cz, plugin);
-                    } catch (RuntimeException ignored) {
+                    } catch (RuntimeException ex) {
                         bossTicketedChunks.remove(key);
+                        plugin.getLogger()
+                                .log(
+                                        Level.WARNING,
+                                        "Failed to acquire boss arena chunk ticket (" + cx + "," + cz + ")",
+                                        ex);
                     }
                 }
             }
@@ -2457,10 +2857,11 @@ public final class RaidBossService implements Listener {
     }
 
     private int despawnTrackedMinions(World world) {
-        if (summonedMinionUuids.isEmpty()) {
+        if (summonedMinionUuids.isEmpty() && unloadedMinionUuids.isEmpty()) {
             return 0;
         }
         List<UUID> ids = new ArrayList<>(summonedMinionUuids);
+        ids.addAll(unloadedMinionUuids);
         int removed = 0;
         if (world != null && Bukkit.getServer() != null) {
             for (UUID id : ids) {
@@ -2472,6 +2873,7 @@ public final class RaidBossService implements Listener {
             }
         }
         summonedMinionUuids.clear();
+        unloadedMinionUuids.clear();
         return removed;
     }
 

@@ -21,6 +21,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 /**
  * Crash-safe atomic YAML persistence for player lifetime raid stats, best records, rankings, and
  * tier entry cooldowns ({@code plugins/FuguRaid/raid-stats.yml}).
+ *
+ * <p>B-230 §3.3 load classification: {@link LoadStatus#EMPTY_NORMAL} (missing/blank/empty file),
+ * {@link LoadStatus#OK}, {@link LoadStatus#PARTIAL_REJECTED} (valid rows kept; the original file
+ * is copy-preserved to a {@code .corrupt-*} sibling first, and only then may a later save replace
+ * it), {@link LoadStatus#ALL_REJECTED_DEGRADED} and {@link LoadStatus#UNREADABLE_DEGRADED}
+ * (original file left untouched, {@link #isDegraded()} stays true so auto-save is refused).
  */
 public final class RaidStatsStore {
     public static final class PlayerStats {
@@ -101,15 +107,98 @@ public final class RaidStatsStore {
 
     public record RankingEntry(UUID playerId, String name, long score, RaidRank rank) {}
 
+    /** B-230 load outcome classification; see class javadoc. */
+    public enum LoadStatus {
+        EMPTY_NORMAL,
+        OK,
+        PARTIAL_REJECTED,
+        ALL_REJECTED_DEGRADED,
+        UNREADABLE_DEGRADED
+    }
+
+    /** Summary of the most recent {@link #load()} call. */
+    public record LoadReport(
+            LoadStatus status, int acceptedCount, int rejectedCount, Path quarantinedPathOrNull) {
+        public LoadReport {
+            Objects.requireNonNull(status, "status");
+        }
+
+        public boolean degraded() {
+            return status == LoadStatus.ALL_REJECTED_DEGRADED
+                    || status == LoadStatus.UNREADABLE_DEGRADED
+                    || (status == LoadStatus.PARTIAL_REJECTED && quarantinedPathOrNull == null);
+        }
+    }
+
+    interface FileOps {
+        boolean exists(Path path);
+
+        String readString(Path path) throws IOException;
+
+        void writeString(Path path, String content) throws IOException;
+
+        void moveAtomicOrReplace(Path source, Path target) throws IOException;
+
+        void createDirectories(Path dir) throws IOException;
+
+        default void copy(Path source, Path target) throws IOException {
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static final FileOps DEFAULT_FILE_OPS =
+            new FileOps() {
+                @Override
+                public boolean exists(Path path) {
+                    return Files.exists(path);
+                }
+
+                @Override
+                public String readString(Path path) throws IOException {
+                    return Files.readString(path, StandardCharsets.UTF_8);
+                }
+
+                @Override
+                public void writeString(Path path, String content) throws IOException {
+                    Files.writeString(path, content, StandardCharsets.UTF_8);
+                }
+
+                @Override
+                public void moveAtomicOrReplace(Path source, Path target) throws IOException {
+                    try {
+                        Files.move(
+                                source,
+                                target,
+                                StandardCopyOption.REPLACE_EXISTING,
+                                StandardCopyOption.ATOMIC_MOVE);
+                    } catch (AtomicMoveNotSupportedException ex) {
+                        Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+
+                @Override
+                public void createDirectories(Path dir) throws IOException {
+                    Files.createDirectories(dir);
+                }
+            };
+
     private final Path storeFile;
     private final Logger logger;
+    private final FileOps fileOps;
     private final Map<UUID, PlayerStats> statsByPlayer = new LinkedHashMap<>();
     private volatile boolean readOnlyDegraded;
     private volatile Path lastQuarantinedPath;
+    private volatile LoadReport lastLoadReport =
+            new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
 
     public RaidStatsStore(Path storeFile, Logger logger) {
+        this(storeFile, logger, DEFAULT_FILE_OPS);
+    }
+
+    RaidStatsStore(Path storeFile, Logger logger, FileOps fileOps) {
         this.storeFile = Objects.requireNonNull(storeFile, "storeFile");
         this.logger = Objects.requireNonNull(logger, "logger");
+        this.fileOps = Objects.requireNonNull(fileOps, "fileOps");
     }
 
     public Path storeFile() {
@@ -124,61 +213,205 @@ public final class RaidStatsStore {
         return lastQuarantinedPath;
     }
 
+    /** Classification of the most recent load; {@code EMPTY_NORMAL} before any load. */
+    public synchronized LoadReport lastLoadReport() {
+        return lastLoadReport;
+    }
+
     public synchronized void load() {
         statsByPlayer.clear();
-        if (!Files.exists(storeFile)) {
+        lastQuarantinedPath = null;
+        if (!fileOps.exists(storeFile)) {
             readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
             return;
         }
+        String content;
         try {
-            String content = Files.readString(storeFile, StandardCharsets.UTF_8);
-            if (content == null || content.isBlank()) {
-                readOnlyDegraded = false;
-                return;
-            }
-            YamlConfiguration yaml = new YamlConfiguration();
+            content = fileOps.readString(storeFile);
+        } catch (Exception ex) {
+            unreadableDegraded(ex, "read failure");
+            return;
+        }
+        if (content == null || content.isBlank()) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
+            return;
+        }
+        YamlConfiguration yaml = new YamlConfiguration();
+        try {
             yaml.loadFromString(content);
             if (yaml.contains("version") && (!yaml.isInt("version") || yaml.getInt("version") != 1)) {
                 throw new IllegalStateException("Unsupported raid-stats.yml version");
             }
-            ConfigurationSection playersSec = yaml.getConfigurationSection("players");
-            if (playersSec == null) {
-                if (yaml.contains("players")) {
-                    throw new IllegalStateException("Invalid players section in raid-stats.yml");
-                }
-                readOnlyDegraded = false;
-                return;
-            }
-            for (String key : playersSec.getKeys(false)) {
-                UUID uuid = UUID.fromString(key);
-                ConfigurationSection s = playersSec.getConfigurationSection(key);
-                if (s == null) {
-                    throw new IllegalStateException("Invalid entry for player " + key);
-                }
-                PlayerStats ps = new PlayerStats(uuid);
-                ps.lastName = s.getString("name", "");
-                ps.runsStarted = Math.max(0, s.getInt("runsStarted", 0));
-                ps.extractions = Math.max(0, s.getInt("extractions", 0));
-                ps.deaths = Math.max(0, s.getInt("deaths", 0));
-                ps.timeouts = Math.max(0, s.getInt("timeouts", 0));
-                ps.bossKills = Math.max(0, s.getInt("bossKills", 0));
-                ps.totalLootCoins = Math.max(0L, s.getLong("totalLootCoins", 0L));
-                ps.bestRunCoins = Math.max(0L, s.getLong("bestRunCoins", 0L));
-                ps.fastestClearSecT1 = Math.max(0, s.getInt("fastestClearSecT1", 0));
-                ps.fastestClearSecT2 = Math.max(0, s.getInt("fastestClearSecT2", 0));
-                ps.fastestClearSecT3 = Math.max(0, s.getInt("fastestClearSecT3", 0));
-                ps.fastestClearSecT4 = Math.max(0, s.getInt("fastestClearSecT4", 0));
-                ps.cooldownUntilEpochMsT1 = Math.max(0L, s.getLong("cooldownUntilEpochMsT1", 0L));
-                ps.cooldownUntilEpochMsT2 = Math.max(0L, s.getLong("cooldownUntilEpochMsT2", 0L));
-                ps.cooldownUntilEpochMsT3 = Math.max(0L, s.getLong("cooldownUntilEpochMsT3", 0L));
-                ps.cooldownUntilEpochMsT4 = Math.max(0L, s.getLong("cooldownUntilEpochMsT4", 0L));
-                statsByPlayer.put(uuid, ps);
-            }
-            readOnlyDegraded = false;
         } catch (Exception ex) {
-            statsByPlayer.clear();
-            quarantineCorruptStore(ex);
+            unreadableDegraded(ex, "parse failure");
+            return;
         }
+        if (!yaml.contains("players")) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
+            return;
+        }
+        ConfigurationSection playersSec = yaml.getConfigurationSection("players");
+        if (playersSec == null) {
+            unreadableDegraded(
+                    new IllegalStateException("Invalid players section in raid-stats.yml"),
+                    "invalid root schema");
+            return;
+        }
+        if (playersSec.getKeys(false).isEmpty()) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
+            return;
+        }
+
+        int rejected = 0;
+        for (String key : playersSec.getKeys(false)) {
+            UUID uuid;
+            try {
+                uuid = UUID.fromString(key);
+            } catch (IllegalArgumentException ex) {
+                rejected++;
+                logger.warning("Skipping raid-stats entry with invalid UUID key: " + key);
+                continue;
+            }
+            ConfigurationSection s = playersSec.getConfigurationSection(key);
+            if (s == null || !isValidStatsSection(s)) {
+                rejected++;
+                logger.warning("Skipping malformed raid-stats entry: " + key);
+                continue;
+            }
+            PlayerStats ps = new PlayerStats(uuid);
+            ps.lastName = s.getString("name", "");
+            ps.runsStarted = Math.max(0, s.getInt("runsStarted", 0));
+            ps.extractions = Math.max(0, s.getInt("extractions", 0));
+            ps.deaths = Math.max(0, s.getInt("deaths", 0));
+            ps.timeouts = Math.max(0, s.getInt("timeouts", 0));
+            ps.bossKills = Math.max(0, s.getInt("bossKills", 0));
+            ps.totalLootCoins = Math.max(0L, s.getLong("totalLootCoins", 0L));
+            ps.bestRunCoins = Math.max(0L, s.getLong("bestRunCoins", 0L));
+            ps.fastestClearSecT1 = Math.max(0, s.getInt("fastestClearSecT1", 0));
+            ps.fastestClearSecT2 = Math.max(0, s.getInt("fastestClearSecT2", 0));
+            ps.fastestClearSecT3 = Math.max(0, s.getInt("fastestClearSecT3", 0));
+            ps.fastestClearSecT4 = Math.max(0, s.getInt("fastestClearSecT4", 0));
+            ps.cooldownUntilEpochMsT1 = Math.max(0L, s.getLong("cooldownUntilEpochMsT1", 0L));
+            ps.cooldownUntilEpochMsT2 = Math.max(0L, s.getLong("cooldownUntilEpochMsT2", 0L));
+            ps.cooldownUntilEpochMsT3 = Math.max(0L, s.getLong("cooldownUntilEpochMsT3", 0L));
+            ps.cooldownUntilEpochMsT4 = Math.max(0L, s.getLong("cooldownUntilEpochMsT4", 0L));
+            statsByPlayer.put(uuid, ps);
+        }
+
+        if (rejected == 0) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.OK, statsByPlayer.size(), 0, null);
+            return;
+        }
+        if (statsByPlayer.isEmpty()) {
+            readOnlyDegraded = true;
+            lastLoadReport =
+                    new LoadReport(LoadStatus.ALL_REJECTED_DEGRADED, 0, rejected, null);
+            logger.log(
+                    Level.SEVERE,
+                    "All "
+                            + rejected
+                            + " raid-stats.yml entries were rejected; leaving the original file"
+                            + " untouched and entering readOnlyDegraded mode at "
+                            + storeFile);
+            return;
+        }
+        // Partial rejection: preserve the original bytes first (copy, original stays in place).
+        Path quarantine = nextQuarantinePath();
+        try {
+            fileOps.copy(storeFile, quarantine);
+            lastQuarantinedPath = quarantine;
+            readOnlyDegraded = false;
+            lastLoadReport =
+                    new LoadReport(
+                            LoadStatus.PARTIAL_REJECTED, statsByPlayer.size(), rejected, quarantine);
+            logger.log(
+                    Level.WARNING,
+                    "Rejected "
+                            + rejected
+                            + " invalid raid-stats.yml row(s); kept "
+                            + statsByPlayer.size()
+                            + " valid entries. Original preserved at "
+                            + quarantine);
+        } catch (Exception quarantineEx) {
+            readOnlyDegraded = true;
+            lastLoadReport =
+                    new LoadReport(
+                            LoadStatus.PARTIAL_REJECTED, statsByPlayer.size(), rejected, null);
+            logger.log(
+                    Level.SEVERE,
+                    "Rejected "
+                            + rejected
+                            + " raid-stats.yml row(s) but failed to preserve the original at "
+                            + quarantine
+                            + "; entering readOnlyDegraded mode (refusing saves)",
+                    quarantineEx);
+        }
+    }
+
+    private static boolean isValidStatsSection(ConfigurationSection s) {
+        if (s.contains("name") && !s.isString("name")) {
+            return false;
+        }
+        String[] intFields = {
+            "runsStarted",
+            "extractions",
+            "deaths",
+            "timeouts",
+            "bossKills",
+            "fastestClearSecT1",
+            "fastestClearSecT2",
+            "fastestClearSecT3",
+            "fastestClearSecT4"
+        };
+        for (String field : intFields) {
+            if (s.contains(field) && !s.isInt(field)) {
+                return false;
+            }
+        }
+        String[] longFields = {
+            "totalLootCoins",
+            "bestRunCoins",
+            "cooldownUntilEpochMsT1",
+            "cooldownUntilEpochMsT2",
+            "cooldownUntilEpochMsT3",
+            "cooldownUntilEpochMsT4"
+        };
+        for (String field : longFields) {
+            if (s.contains(field) && !s.isLong(field) && !s.isInt(field)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void unreadableDegraded(Exception cause, String phase) {
+        statsByPlayer.clear();
+        readOnlyDegraded = true;
+        lastLoadReport = new LoadReport(LoadStatus.UNREADABLE_DEGRADED, 0, 0, null);
+        logger.log(
+                Level.SEVERE,
+                "raid-stats.yml unreadable ("
+                        + phase
+                        + ") at "
+                        + storeFile
+                        + "; leaving the original file untouched and entering readOnlyDegraded"
+                        + " mode (refusing saves, including shutdown auto-save)",
+                cause);
+    }
+
+    private Path nextQuarantinePath() {
+        String baseName = storeFile.getFileName().toString() + ".corrupt-" + System.currentTimeMillis();
+        Path quarantine = storeFile.resolveSibling(baseName);
+        int seq = 1;
+        while (fileOps.exists(quarantine)) {
+            quarantine = storeFile.resolveSibling(baseName + "-" + seq++);
+        }
+        return quarantine;
     }
 
     public synchronized boolean save() {
@@ -190,7 +423,7 @@ public final class RaidStatsStore {
         try {
             Path parent = storeFile.getParent();
             if (parent != null) {
-                Files.createDirectories(parent);
+                fileOps.createDirectories(parent);
             }
             YamlConfiguration yaml = new YamlConfiguration();
             yaml.set("version", 1);
@@ -215,8 +448,8 @@ public final class RaidStatsStore {
                 yaml.set(base + ".cooldownUntilEpochMsT3", ps.cooldownUntilEpochMsT3);
                 yaml.set(base + ".cooldownUntilEpochMsT4", ps.cooldownUntilEpochMsT4);
             }
-            Files.writeString(tmpFile, yaml.saveToString(), StandardCharsets.UTF_8);
-            moveAtomicOrReplace(tmpFile, storeFile);
+            fileOps.writeString(tmpFile, yaml.saveToString());
+            fileOps.moveAtomicOrReplace(tmpFile, storeFile);
             return true;
         } catch (IOException | RuntimeException ex) {
             logger.log(Level.SEVERE, "Failed saving raid-stats.yml to " + storeFile, ex);
@@ -423,36 +656,4 @@ public final class RaidStatsStore {
         }
     }
 
-    private void quarantineCorruptStore(Exception cause) {
-        String baseName = storeFile.getFileName().toString() + ".corrupt-" + System.currentTimeMillis();
-        Path quarantine = storeFile.resolveSibling(baseName);
-        int seq = 1;
-        while (Files.exists(quarantine)) {
-            quarantine = storeFile.resolveSibling(baseName + "-" + seq++);
-        }
-        try {
-            moveAtomicOrReplace(storeFile, quarantine);
-            lastQuarantinedPath = quarantine;
-            logger.log(
-                    Level.SEVERE,
-                    "Corrupt raid-stats.yml quarantined from " + storeFile + " to " + quarantine,
-                    cause);
-        } catch (Exception qEx) {
-            readOnlyDegraded = true;
-            logger.log(Level.SEVERE, "Failed to quarantine raid-stats.yml; entering readOnlyDegraded", qEx);
-            logger.log(Level.SEVERE, "Original raid-stats.yml failure", cause);
-        }
-    }
-
-    private static void moveAtomicOrReplace(Path source, Path target) throws IOException {
-        try {
-            Files.move(
-                    source,
-                    target,
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE);
-        } catch (AtomicMoveNotSupportedException ex) {
-            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
-        }
-    }
 }

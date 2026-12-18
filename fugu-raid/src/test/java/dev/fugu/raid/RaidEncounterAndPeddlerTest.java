@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Server;
@@ -33,7 +34,11 @@ import org.bukkit.entity.PiglinBrute;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.WanderingTrader;
 import org.bukkit.entity.WitherSkeleton;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -441,6 +446,239 @@ final class RaidEncounterAndPeddlerTest {
             ws.shutdown();
         } catch (ReflectiveOperationException ex) {
             throw new AssertionError(ex);
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    @Test
+    void minibossPersistenceUnloadReloadConfirmedRemovalGateAndRelease(@TempDir Path tempDir) throws Exception {
+        final UUID P2 = UUID.fromString("00000000-0000-0000-0000-000000000502");
+        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        try {
+            JavaPlugin plugin =
+                    TestPluginSupport.enabledPlugin(
+                            new YamlConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+            RaidConfig config = new RaidConfig(plugin);
+            RaidMobService mobService = new RaidMobService(plugin, config);
+            RaidWorldService ws = new RaidWorldService(plugin, config, new RaidLiftService("fugu_raid", 1000L), mobService);
+            RaidRunService rs =
+                    new RaidRunService(
+                            plugin,
+                            config,
+                            ws,
+                            new RaidMailboxFallback(
+                                    RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                                    (p, k, b, c) -> RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE),
+                            new RaidRecoveryStore(tempDir.resolve("pending2.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger()),
+                            mobService);
+            RaidEncounterService enc = new RaidEncounterService(plugin, config, ws, mobService);
+            enc.bindRunService(rs);
+            rs.bindEncounterService(enc);
+
+            Map<UUID, Entity> entities = new HashMap<>();
+            Map<UUID, Boolean> persistentFlags = new HashMap<>();
+            AtomicReference<World> worldRef = new AtomicReference<>();
+            AttributeInstance maxHpAttr =
+                    BukkitServerTestSupport.proxy(AttributeInstance.class, (m, a) -> switch (m.getName()) {
+                        case "getValue", "getBaseValue" -> 1024.0;
+                        default -> null;
+                    });
+            World raidWorld =
+                    BukkitServerTestSupport.proxy(
+                            World.class,
+                            (m, a) -> switch (m.getName()) {
+                                case "getName" -> "fugu_raid";
+                                case "getPlayers" -> List.of();
+                                case "getEntities" -> new ArrayList<>(entities.values());
+                                case "spawn" -> {
+                                    Location loc = (Location) a[0];
+                                    Class<?> cls = (Class<? extends Entity>) a[1];
+                                    @SuppressWarnings("unchecked")
+                                    java.util.function.Consumer<Entity> cfg =
+                                            (java.util.function.Consumer<Entity>) a[a.length - 1];
+                                    UUID eid = UUID.randomUUID();
+                                    Set<String> tags = new HashSet<>();
+                                    PersistentDataContainer pdc = RaidLootTagVanillaTest.PaperRuntime.newPdc();
+                                    Class<?> iface =
+                                            cls == WanderingTrader.class
+                                                    ? WanderingTrader.class
+                                                    : (cls == PiglinBrute.class ? PiglinBrute.class : WitherSkeleton.class);
+                                    Object ent =
+                                            BukkitServerTestSupport.proxy(
+                                                    iface,
+                                                    (em, ea) -> switch (em.getName()) {
+                                                        case "getUniqueId" -> eid;
+                                                        case "isValid" -> true;
+                                                        case "isDead" -> false;
+                                                        case "getWorld" -> worldRef.get();
+                                                        case "getLocation" -> loc.clone();
+                                                        case "getScoreboardTags" -> tags;
+                                                        case "addScoreboardTag" -> tags.add((String) ea[0]);
+                                                        case "getPersistentDataContainer" -> pdc;
+                                                        case "getAttribute" -> ea[0] == Attribute.MAX_HEALTH ? maxHpAttr : null;
+                                                        case "setPersistent" -> {
+                                                            persistentFlags.put(eid, (Boolean) ea[0]);
+                                                            yield null;
+                                                        }
+                                                        case "isPersistent" -> persistentFlags.getOrDefault(eid, true);
+                                                        case "remove" -> {
+                                                            entities.remove(eid);
+                                                            yield null;
+                                                        }
+                                                        default -> null;
+                                                    });
+                                    if (cfg != null) cfg.accept((Entity) ent);
+                                    entities.put(eid, (Entity) ent);
+                                    yield ent;
+                                }
+                                default -> null;
+                            });
+            worldRef.set(raidWorld);
+
+            AtomicReference<Location> playerLocRef = new AtomicReference<>();
+            Player player =
+                    BukkitServerTestSupport.proxy(
+                            Player.class,
+                            (m, a) -> switch (m.getName()) {
+                                case "getUniqueId" -> P1;
+                                case "getName" -> "hunterHero";
+                                case "isOnline" -> true;
+                                case "isDead" -> false;
+                                case "getWorld" -> raidWorld;
+                                case "getLocation" -> playerLocRef.get() != null ? playerLocRef.get().clone() : null;
+                                default -> null;
+                            });
+            AtomicReference<Location> outsiderLocRef = new AtomicReference<>();
+            Player outsider =
+                    BukkitServerTestSupport.proxy(
+                            Player.class,
+                            (m, a) -> switch (m.getName()) {
+                                case "getUniqueId" -> P2;
+                                case "getName" -> "outsider";
+                                case "isOnline" -> true;
+                                case "isDead" -> false;
+                                case "getWorld" -> raidWorld;
+                                case "getLocation" -> outsiderLocRef.get() != null ? outsiderLocRef.get().clone() : null;
+                                default -> null;
+                            });
+            Server srv =
+                    BukkitServerTestSupport.server(
+                            (m, a) -> switch (m.getName()) {
+                                case "getPlayer" -> P1.equals(a[0]) ? player : (P2.equals(a[0]) ? outsider : null);
+                                case "getEntity" -> a.length > 0 && a[0] instanceof UUID id ? entities.get(id) : null;
+                                case "getOnlinePlayers" -> List.of(player);
+                                case "getWorld" -> raidWorld;
+                                default -> {
+                                    try {
+                                        yield m.invoke(RaidLootTagVanillaTest.PaperRuntime.defaultServer(), a);
+                                    } catch (Exception ex) {
+                                        yield null;
+                                    }
+                                }
+                            });
+            BukkitServerTestSupport.install(srv);
+
+            RaidBuildPlan plan =
+                    RaidModuleSynthesizer.synthesize(3, 4, 3, 8, 25, 256, 63, 4, 7777L, null, 12, 1);
+            RaidRunSession sess = rs.sessionForTest();
+            sess.beginStarting("R-enc3", 7777L, 1L, RaidTier.TIER_3);
+            sess.activate(System.nanoTime(), 1_500);
+            sess.addParticipant(P1);
+
+            enc.startRun(raidWorld, plan, "R-enc3", RaidTier.TIER_3, 2, 7777L, null, List.of());
+            playerLocRef.set(enc.peddlerLocation());
+            outsiderLocRef.set(enc.peddlerLocation());
+            assertTrue(enc.maybeSpawnAbyssHunter(raidWorld, plan.layout(), List.of(P1), 60, System.nanoTime()));
+            Entity hunter =
+                    entities.values().stream()
+                            .filter(e -> RaidEncounterService.KIND_ABYSS_HUNTER.equals(RaidEncounterService.encounterKind(e)))
+                            .findFirst()
+                            .orElseThrow();
+            UUID hunterUuid = hunter.getUniqueId();
+            Entity peddler =
+                    entities.values().stream().filter(RaidEncounterService::isOwnedPeddler).findFirst().orElseThrow();
+            assertEquals(Boolean.TRUE, persistentFlags.get(hunterUuid), "miniboss must persist during the active run");
+            assertEquals(Boolean.TRUE, persistentFlags.get(peddler.getUniqueId()), "peddler must persist during the active run");
+            assertEquals(1, enc.activeMinibossCount());
+            assertTrue(enc.ticketedChunkCount() > 0, "encounter chunks must be ticketed during the run");
+
+            DamageSource dummySrc = BukkitServerTestSupport.proxy(DamageSource.class, (m, a) -> null);
+            java.util.function.Function<Entity, Boolean> cancelledBy =
+                    damager -> {
+                        EntityDamageByEntityEvent ev =
+                                new EntityDamageByEntityEvent(
+                                        damager, hunter, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySrc, 10.0);
+                        enc.onEntityDamageByEntityLowest(ev);
+                        return ev.isCancelled();
+                    };
+            assertFalse(cancelledBy.apply(player), "active participant outside safe zones must damage the miniboss");
+            assertTrue(cancelledBy.apply(outsider), "non-participant must be denied");
+
+            var safeField = RaidEncounterService.class.getDeclaredField("safeZones");
+            safeField.setAccessible(true);
+            Object originalZones = safeField.get(enc);
+            Location pl = playerLocRef.get();
+            safeField.set(
+                    enc,
+                    List.of(
+                            new RaidMobService.SafeZoneBox(
+                                    pl.getBlockX() - 3, pl.getBlockX() + 3,
+                                    pl.getBlockY() - 3, pl.getBlockY() + 3,
+                                    pl.getBlockZ() - 3, pl.getBlockZ() + 3)));
+            assertTrue(cancelledBy.apply(player), "attack from a safe zone must be denied");
+            safeField.set(enc, originalZones);
+            assertFalse(cancelledBy.apply(player));
+
+            Entity zombie =
+                    BukkitServerTestSupport.proxy(
+                            org.bukkit.entity.Zombie.class,
+                            (m, a) -> switch (m.getName()) {
+                                case "getUniqueId" -> UUID.randomUUID();
+                                case "getLocation" -> pl.clone();
+                                case "getPersistentDataContainer" -> RaidLootTagVanillaTest.PaperRuntime.newPdc();
+                                default -> null;
+                            });
+            assertTrue(cancelledBy.apply(zombie), "unattributable attack must be denied");
+
+            // Transient unload: tracked, tick does not drop it; reload re-registers uniquely.
+            enc.onEntityRemove(new EntityRemoveEvent(hunter, EntityRemoveEvent.Cause.UNLOAD));
+            entities.remove(hunterUuid);
+            enc.tickEncounters(raidWorld);
+            assertTrue(enc.isMinibossTemporarilyUnloaded(hunterUuid));
+            assertEquals(1, enc.activeMinibossCount(), "temporarily unloaded miniboss must stay tracked");
+            Chunk chunk = BukkitServerTestSupport.proxy(Chunk.class, (m, a) -> "getWorld".equals(m.getName()) ? raidWorld : null);
+            entities.put(hunterUuid, hunter);
+            enc.onEntitiesLoad(new EntitiesLoadEvent(chunk, List.of(hunter)));
+            enc.onEntitiesLoad(new EntitiesLoadEvent(chunk, List.of(hunter)));
+            assertFalse(enc.isMinibossTemporarilyUnloaded(hunterUuid));
+            assertEquals(1, enc.activeMinibossCount(), "reload must re-register exactly once");
+
+            // Confirmed non-death disappearance untracks it.
+            enc.onEntityRemove(new EntityRemoveEvent(hunter, EntityRemoveEvent.Cause.DESPAWN));
+            assertEquals(0, enc.activeMinibossCount());
+
+            // Purge (run end/abort path) releases tracking and tickets.
+            enc.startRun(raidWorld, plan, "R-enc4", RaidTier.TIER_3, 2, 8888L, null, List.of());
+            playerLocRef.set(enc.peddlerLocation());
+            assertTrue(enc.maybeSpawnAbyssHunter(raidWorld, plan.layout(), List.of(P1), 60, System.nanoTime()));
+            assertEquals(1, enc.activeMinibossCount());
+            assertTrue(enc.ticketedChunkCount() > 0);
+            enc.purgeOwnedEntities(raidWorld);
+            assertEquals(0, enc.activeMinibossCount());
+            assertEquals(0, enc.ticketedChunkCount());
+            assertEquals(0, entities.values().stream().filter(RaidEncounterService::isOwnedEncounterEntity).count());
+
+            // Shutdown (plugin disable path) releases tracking and tickets.
+            enc.startRun(raidWorld, plan, "R-enc5", RaidTier.TIER_3, 2, 9999L, null, List.of());
+            playerLocRef.set(enc.peddlerLocation());
+            assertTrue(enc.maybeSpawnAbyssHunter(raidWorld, plan.layout(), List.of(P1), 60, System.nanoTime()));
+            assertEquals(1, enc.activeMinibossCount());
+            enc.shutdown(raidWorld);
+            assertEquals(0, enc.activeMinibossCount());
+            assertEquals(0, enc.ticketedChunkCount());
+
+            ws.shutdown();
         } finally {
             BukkitServerTestSupport.restore(prev);
         }

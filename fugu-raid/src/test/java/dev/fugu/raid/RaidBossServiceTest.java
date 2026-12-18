@@ -32,9 +32,12 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Stray;
 import org.bukkit.entity.WitherSkeleton;
 import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.Chunk;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Tameable;
 import org.bukkit.entity.Wolf;
@@ -74,6 +77,7 @@ final class RaidBossServiceTest {
         double health = 20.0;
         boolean valid = true;
         boolean dead = false;
+        boolean persistent = true;
         boolean ai = true;
         boolean gravity = true;
         boolean removed = false;
@@ -125,6 +129,11 @@ final class RaidBossServiceTest {
                                             }
                                             case "isValid" -> valid && !removed;
                                             case "isDead" -> dead;
+                                            case "setPersistent" -> {
+                                                persistent = (Boolean) args[0];
+                                                yield null;
+                                            }
+                                            case "isPersistent" -> persistent;
                                             case "setAI" -> {
                                                 ai = (Boolean) args[0];
                                                 yield null;
@@ -155,6 +164,119 @@ final class RaidBossServiceTest {
                             switch (m.getName()) {
                                 case "getAttribute" -> attr;
                                 case "getBaseValue", "getValue" -> attrBases.getOrDefault(attr, 0.0);
+                                case "setBaseValue" -> {
+                                    attrBases.put(attr, ((Number) a[0]).doubleValue());
+                                    yield null;
+                                }
+                                default -> null;
+                            });
+        }
+    }
+
+    /** Mutable-location player for boss-damage gate tests. */
+    private static final class GatePlayer {
+        final UUID uuid;
+        Location location;
+        final Player player;
+
+        GatePlayer(UUID uuid, Location location) {
+            this.uuid = uuid;
+            this.location = location.clone();
+            this.player =
+                    BukkitServerTestSupport.proxy(
+                            Player.class,
+                            (m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> uuid;
+                                        case "getName" -> "gateTester";
+                                        case "isOnline" -> true;
+                                        case "isDead" -> false;
+                                        case "getLocation" -> GatePlayer.this.location.clone();
+                                        case "getWorld" -> GatePlayer.this.location.getWorld();
+                                        default -> null;
+                                    });
+        }
+    }
+
+    /** Boss mock whose MAX_HEALTH attribute clamps at the Paper 1024 physical cap. */
+    private static final class ClampBossState {
+        final UUID uuid = UUID.randomUUID();
+        final Set<String> tags = new HashSet<>();
+        final PersistentDataContainer pdc = RaidLootTagVanillaTest.PaperRuntime.newPdc();
+        final Map<Attribute, Double> attrBases = new HashMap<>();
+        Location location;
+        double health = 20.0;
+        double absorption = 0.0;
+        boolean valid = true;
+        boolean dead = false;
+        final LivingEntity entity;
+
+        ClampBossState(Class<? extends LivingEntity> iface, Location loc) {
+            this.location = loc;
+            this.attrBases.put(Attribute.MAX_HEALTH, 20.0);
+            this.attrBases.put(Attribute.ATTACK_DAMAGE, 5.0);
+            this.attrBases.put(Attribute.KNOCKBACK_RESISTANCE, 0.0);
+            EntityEquipment eq = BukkitServerTestSupport.proxy(EntityEquipment.class, (m, a) -> null);
+            this.entity =
+                    iface.cast(
+                            Proxy.newProxyInstance(
+                                    iface.getClassLoader(),
+                                    new Class<?>[] {iface},
+                                    (proxy, method, args) ->
+                                            switch (method.getName()) {
+                                                case "getUniqueId" -> uuid;
+                                                case "getScoreboardTags" -> tags;
+                                                case "addScoreboardTag" -> tags.add((String) args[0]);
+                                                case "getPersistentDataContainer" -> pdc;
+                                                case "getWorld" -> location.getWorld();
+                                                case "getLocation" -> location;
+                                                case "teleport" -> {
+                                                    if (args.length > 0 && args[0] instanceof Location l) {
+                                                        location = l.clone();
+                                                    }
+                                                    yield true;
+                                                }
+                                                case "getAttribute" -> {
+                                                    Attribute attr = (Attribute) args[0];
+                                                    yield attr == null ? null : attrProxy(attr);
+                                                }
+                                                case "getHealth" -> health;
+                                                case "setHealth" -> {
+                                                    double h = ((Number) args[0]).doubleValue();
+                                                    double cap = Math.min(1024.0, attrBases.getOrDefault(Attribute.MAX_HEALTH, 20.0));
+                                                    if (h < 0.0 || h > cap) {
+                                                        throw new IllegalArgumentException(
+                                                                "Health value (" + h + ") must be between 0 and " + cap);
+                                                    }
+                                                    health = h;
+                                                    yield null;
+                                                }
+                                                case "getAbsorptionAmount" -> absorption;
+                                                case "isValid" -> valid;
+                                                case "isDead" -> dead;
+                                                case "remove" -> {
+                                                    valid = false;
+                                                    yield null;
+                                                }
+                                                case "getEquipment" -> eq;
+                                                case "toString" -> "ClampBoss[" + iface.getSimpleName() + "]";
+                                                case "hashCode" -> System.identityHashCode(proxy);
+                                                case "equals" -> proxy == args[0];
+                                                default -> defaultZero(method.getReturnType());
+                                            }));
+        }
+
+        private AttributeInstance attrProxy(Attribute attr) {
+            return BukkitServerTestSupport.proxy(
+                    AttributeInstance.class,
+                    (m, a) ->
+                            switch (m.getName()) {
+                                case "getAttribute" -> attr;
+                                case "getBaseValue" -> attrBases.getOrDefault(attr, 0.0);
+                                case "getValue" -> {
+                                    double base = attrBases.getOrDefault(attr, 0.0);
+                                    yield attr == Attribute.MAX_HEALTH ? Math.min(1024.0, base) : base;
+                                }
                                 case "setBaseValue" -> {
                                     attrBases.put(attr, ((Number) a[0]).doubleValue());
                                     yield null;
@@ -969,6 +1091,516 @@ final class RaidBossServiceTest {
             assertEquals(140.0, service.playerDamage(pBig), 1e-6);
         } finally {
             service.shutdown(world);
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void pillarUnloadVsConfirmedDisappearanceVsRegularBreakAndReleaseOnPurgeShutdown() {
+        Server delegate = RaidLootTagVanillaTest.PaperRuntime.defaultServer();
+        List<MockBossState> spawned = new ArrayList<>();
+        Set<Long> activeTickets = new HashSet<>();
+        World world =
+                BukkitServerTestSupport.proxy(
+                        World.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getName" -> "fugu_raid";
+                                    case "getPlayers" -> List.of();
+                                    case "addPluginChunkTicket" -> {
+                                        activeTickets.add(
+                                                (((long) (Integer) a[0]) << 32)
+                                                        | (((Integer) a[1]) & 0xFFFFFFFFL));
+                                        yield true;
+                                    }
+                                    case "removePluginChunkTicket" -> {
+                                        activeTickets.remove(
+                                                (((long) (Integer) a[0]) << 32)
+                                                        | (((Integer) a[1]) & 0xFFFFFFFFL));
+                                        yield true;
+                                    }
+                                    case "getEntities" -> {
+                                        List<Entity> out = new ArrayList<>();
+                                        for (MockBossState s : spawned) {
+                                            if (!s.removed) out.add(s.entity);
+                                        }
+                                        yield out;
+                                    }
+                                    case "spawn" -> {
+                                        Location loc = (Location) a[0];
+                                        Class<? extends LivingEntity> cls = (Class<? extends LivingEntity>) a[1];
+                                        Class<? extends LivingEntity> iface =
+                                                cls == Blaze.class
+                                                        ? Blaze.class
+                                                        : (cls == PiglinBrute.class
+                                                                ? PiglinBrute.class
+                                                                : (cls == Stray.class
+                                                                        ? Stray.class
+                                                                        : WitherSkeleton.class));
+                                        MockBossState state = new MockBossState(iface, loc);
+                                        for (Object arg : a) {
+                                            if (arg instanceof java.util.function.Consumer c) {
+                                                c.accept(state.entity);
+                                            }
+                                        }
+                                        spawned.add(state);
+                                        yield state.entity;
+                                    }
+                                    default -> null;
+                                });
+        Server testServer =
+                BukkitServerTestSupport.server(
+                        (m, a) -> {
+                            if ("getWorld".equals(m.getName()) && a.length > 0 && "fugu_raid".equals(a[0])) {
+                                return world;
+                            }
+                            if ("getEntity".equals(m.getName()) && a.length > 0 && a[0] instanceof UUID id) {
+                                for (MockBossState s : spawned) {
+                                    if (s.uuid.equals(id) && !s.removed) return s.entity;
+                                }
+                                return null;
+                            }
+                            try {
+                                return m.invoke(delegate, a);
+                            } catch (Exception ex) {
+                                return null;
+                            }
+                        });
+        Server prev = BukkitServerTestSupport.install(testServer);
+        JavaPlugin plugin =
+                TestPluginSupport.enabledPlugin(
+                        new TestFileConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidBossService service = new RaidBossService(plugin, new RaidConfig(plugin));
+        RaidBuildPlan plan =
+                RaidModuleSynthesizer.synthesize(3, 4, 3, 8, 25, 256, 63, 9, 42L, null, 12, 2);
+        Chunk chunk = BukkitServerTestSupport.proxy(Chunk.class, (m, a) -> "getWorld".equals(m.getName()) ? world : null);
+        DamageSource dummySource = BukkitServerTestSupport.proxy(DamageSource.class, (m, a) -> null);
+        try {
+            // --- Temporary unload vs confirmed disappearance ---
+            assertTrue(service.spawnBossForRun(world, plan, "R-pillar", RaidTier.TIER_2, 1));
+            MockBossState lich = spawned.get(0);
+            assertTrue(lich.persistent, "boss must persist for the active run");
+            lich.health = service.bossMaxHp() * 0.60;
+            long t0 = System.nanoTime();
+            service.tickBossStep(lich.entity, t0);
+            List<MockBossState> pillars =
+                    spawned.stream().filter(s -> RaidBossService.isOwnedPillar(s.entity)).toList();
+            assertEquals(2, pillars.size());
+            assertTrue(pillars.stream().allMatch(p -> p.persistent), "pillars must persist for the active run");
+            assertEquals(0.50, service.currentDamageMultiplier(t0 + 1_000_000_000L), 1e-9);
+
+            MockBossState p1 = pillars.get(0);
+            MockBossState p2 = pillars.get(1);
+            // Chunk unload: tracked as temporarily unloaded, reduction retained, no break window.
+            service.onEntityRemove(new EntityRemoveEvent(p1.entity, EntityRemoveEvent.Cause.UNLOAD));
+            p1.removed = true; // simulate the unloaded (not loaded) state
+            assertTrue(service.isPillarTemporarilyUnloaded(p1.uuid));
+            assertEquals(1, service.activePillarCount());
+            assertEquals(2, service.trackedPillarCount(), "unloaded pillar must stay tracked");
+            assertEquals(0.50, service.currentDamageMultiplier(t0 + 1_000_000_000L), 1e-9);
+            service.tickBossStep(lich.entity, t0 + 2_000_000_000L);
+            assertEquals(2, service.trackedPillarCount(), "self-repair must not confirm an unloaded pillar gone");
+
+            // Reload: re-registers uniquely (duplicate load is a no-op).
+            p1.removed = false;
+            service.onEntitiesLoad(new EntitiesLoadEvent(chunk, List.of(p1.entity)));
+            service.onEntitiesLoad(new EntitiesLoadEvent(chunk, List.of(p1.entity)));
+            assertFalse(service.isPillarTemporarilyUnloaded(p1.uuid));
+            assertEquals(2, service.activePillarCount());
+            assertEquals(2, service.trackedPillarCount());
+
+            // Confirmed non-death disappearance of p1: untracked, reduction remains for p2.
+            service.onEntityRemove(new EntityRemoveEvent(p1.entity, EntityRemoveEvent.Cause.DESPAWN));
+            assertEquals(1, service.trackedPillarCount());
+            assertEquals(0.50, service.currentDamageMultiplier(t0 + 2_000_000_000L), 1e-9);
+
+            // Silent disappearance of p2 (no event): self-repair releases the reduction
+            // without granting the break window.
+            p2.removed = true;
+            long now = System.nanoTime();
+            assertEquals(1.0, service.currentDamageMultiplier(now), 1e-9, "confirmed disappearance must release 50% DR");
+            assertEquals(1.0, service.currentDamageMultiplier(now + 500_000_000L), 1e-9, "no break window on disappearance");
+            assertEquals(0, service.trackedPillarCount());
+
+            // --- Regular destruction keeps the break window ---
+            spawned.clear();
+            assertTrue(service.spawnBossForRun(world, plan, "R-pillar-break", RaidTier.TIER_2, 1));
+            MockBossState lich2 = spawned.get(0);
+            lich2.health = service.bossMaxHp() * 0.60;
+            service.tickBossStep(lich2.entity, System.nanoTime());
+            List<MockBossState> pillars2 =
+                    spawned.stream().filter(s -> RaidBossService.isOwnedPillar(s.entity)).toList();
+            assertEquals(2, pillars2.size());
+            for (MockBossState p : pillars2) {
+                service.onEntityDeath(new EntityDeathEvent(p.entity, dummySource, new ArrayList<>()));
+            }
+            long afterDestroy = System.nanoTime();
+            assertEquals(0, service.trackedPillarCount());
+            assertEquals(1.35, service.currentDamageMultiplier(afterDestroy + 1_000_000_000L), 1e-9, "regular destruction must keep break window");
+
+            // --- Release on purge (run end/abort) and on shutdown (plugin disable) ---
+            spawned.clear();
+            assertTrue(service.spawnBossForRun(world, plan, "R-pillar-purge", RaidTier.TIER_2, 1));
+            assertTrue(service.ticketedChunkCount() > 0);
+            MockBossState lich3 = spawned.get(0);
+            lich3.health = service.bossMaxHp() * 0.60;
+            service.tickBossStep(lich3.entity, System.nanoTime());
+            assertTrue(service.trackedPillarCount() > 0);
+            service.purgeOwnedEntities(world);
+            assertEquals(0, service.trackedPillarCount());
+            assertEquals(0, service.activePillarCount());
+            assertEquals(0, service.ticketedChunkCount());
+            assertTrue(activeTickets.isEmpty());
+
+            spawned.clear();
+            assertTrue(service.spawnBossForRun(world, plan, "R-pillar-shutdown", RaidTier.TIER_2, 1));
+            MockBossState lich4 = spawned.get(0);
+            lich4.health = service.bossMaxHp() * 0.60;
+            service.tickBossStep(lich4.entity, System.nanoTime());
+            assertTrue(service.trackedPillarCount() > 0);
+            service.shutdown(world);
+            assertEquals(0, service.trackedPillarCount());
+            assertEquals(0, service.ticketedChunkCount());
+            assertFalse(service.isBossActive());
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void virtualHpConversionUsesFinalDamageAndLethalBlowFiresOnce() {
+        Server delegate = RaidLootTagVanillaTest.PaperRuntime.defaultServer();
+        List<ClampBossState> spawned = new ArrayList<>();
+        World world =
+                BukkitServerTestSupport.proxy(
+                        World.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getName" -> "fugu_raid";
+                                    case "getPlayers", "getEntities", "getEntitiesByClass" -> List.of();
+                                    case "spawn" -> {
+                                        Location loc = (Location) a[0];
+                                        Class<? extends LivingEntity> cls = (Class<? extends LivingEntity>) a[1];
+                                        Class<? extends LivingEntity> iface =
+                                                cls == Blaze.class
+                                                        ? Blaze.class
+                                                        : (cls == PiglinBrute.class
+                                                                ? PiglinBrute.class
+                                                                : (cls == Stray.class
+                                                                        ? Stray.class
+                                                                        : WitherSkeleton.class));
+                                        ClampBossState st = new ClampBossState(iface, loc);
+                                        for (Object arg : a) {
+                                            if (arg instanceof java.util.function.Consumer c) {
+                                                c.accept(st.entity);
+                                            }
+                                        }
+                                        spawned.add(st);
+                                        yield st.entity;
+                                    }
+                                    default -> null;
+                                });
+        Server testServer =
+                BukkitServerTestSupport.server(
+                        (m, a) -> {
+                            if ("getWorld".equals(m.getName()) && a.length > 0 && "fugu_raid".equals(a[0])) {
+                                return world;
+                            }
+                            if ("getEntity".equals(m.getName()) && a.length > 0 && a[0] instanceof UUID id) {
+                                return spawned.stream()
+                                        .filter(s -> s.uuid.equals(id) && s.valid)
+                                        .map(s -> s.entity)
+                                        .findFirst()
+                                        .orElse(null);
+                            }
+                            try {
+                                return m.invoke(delegate, a);
+                            } catch (Exception ex) {
+                                return null;
+                            }
+                        });
+        Server prev = BukkitServerTestSupport.install(testServer);
+        JavaPlugin plugin =
+                TestPluginSupport.plugin(
+                        new TestFileConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidBossService service = new RaidBossService(plugin, new RaidConfig(plugin));
+        RaidBuildPlan plan =
+                RaidModuleSynthesizer.synthesize(3, 4, 3, 8, 25, 256, 63, 9, 42L, null, 12, 2);
+        DamageSource dummySource = BukkitServerTestSupport.proxy(DamageSource.class, (m, a) -> null);
+        try {
+            assertTrue(service.spawnBossForRun(world, plan, "R-virt", RaidTier.TIER_1, 2));
+            ClampBossState boss = spawned.get(0);
+            double scale = service.hpScale();
+            assertEquals(1024.0 / 3100.0, scale, 1e-9);
+            assertEquals(1024.0, boss.health, 1e-9);
+
+            UUID pArmored = UUID.randomUUID();
+            UUID pSameFinal = UUID.randomUUID();
+            UUID pNakedRaw = UUID.randomUUID();
+            UUID pLethal = UUID.randomUUID();
+            Player armoredPlayer = BukkitServerTestSupport.proxy(Player.class, (m, a) -> "getUniqueId".equals(m.getName()) ? pArmored : null);
+            Player sameFinalPlayer = BukkitServerTestSupport.proxy(Player.class, (m, a) -> "getUniqueId".equals(m.getName()) ? pSameFinal : null);
+            Player nakedPlayer = BukkitServerTestSupport.proxy(Player.class, (m, a) -> "getUniqueId".equals(m.getName()) ? pNakedRaw : null);
+            Player lethalPlayer = BukkitServerTestSupport.proxy(Player.class, (m, a) -> "getUniqueId".equals(m.getName()) ? pLethal : null);
+
+            // Armored: raw BASE 100 with ARMOR -60 -> final 40. Scaling must be final-based:
+            // desired final 40*scale, BASE shifted by the delta (armor absolute kept).
+            Map<EntityDamageEvent.DamageModifier, Double> armoredMods = new HashMap<>();
+            armoredMods.put(EntityDamageEvent.DamageModifier.BASE, 100.0);
+            armoredMods.put(EntityDamageEvent.DamageModifier.ARMOR, -60.0);
+            Map<EntityDamageEvent.DamageModifier, com.google.common.base.Function<? super Double, Double>> armoredFns = new HashMap<>();
+            armoredFns.put(EntityDamageEvent.DamageModifier.BASE, x -> x);
+            armoredFns.put(EntityDamageEvent.DamageModifier.ARMOR, x -> -0.6 * x);
+            EntityDamageByEntityEvent armoredHit =
+                    new EntityDamageByEntityEvent(
+                            armoredPlayer, boss.entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, armoredMods, armoredFns);
+            assertEquals(40.0, armoredHit.getFinalDamage(), 1e-9);
+            service.onEntityDamage(armoredHit);
+            assertEquals(40.0 * scale, armoredHit.getFinalDamage(), 1e-6, "scaled final must derive from post-armor final");
+            assertEquals(100.0 - 40.0 + 40.0 * scale, armoredHit.getDamage(), 1e-6);
+            service.onEntityDamageByEntityMonitor(armoredHit);
+            assertEquals(40.0, service.playerDamage(pArmored), 1e-6);
+            boss.health -= armoredHit.getFinalDamage();
+
+            // Same final (40) unarmored must yield the same virtual decrease (40).
+            EntityDamageByEntityEvent sameFinalHit =
+                    new EntityDamageByEntityEvent(
+                            sameFinalPlayer, boss.entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, 40.0);
+            service.onEntityDamage(sameFinalHit);
+            service.onEntityDamageByEntityMonitor(sameFinalHit);
+            assertEquals(40.0, service.playerDamage(pSameFinal), 1e-6, "same final damage must give same virtual damage");
+            boss.health -= sameFinalHit.getFinalDamage();
+
+            // Same raw (100) unarmored must deal more virtual damage: armor reduction survives.
+            EntityDamageByEntityEvent nakedHit =
+                    new EntityDamageByEntityEvent(
+                            nakedPlayer, boss.entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, 100.0);
+            service.onEntityDamage(nakedHit);
+            service.onEntityDamageByEntityMonitor(nakedHit);
+            assertEquals(100.0, service.playerDamage(pNakedRaw), 1e-6, "armor reduction must survive scaling");
+            assertTrue(service.playerDamage(pArmored) < service.playerDamage(pNakedRaw));
+            boss.health -= nakedHit.getFinalDamage();
+
+            // Lethal: remaining physical == 40*scale (remaining virtual 40). An armored final
+            // of exactly 40 is lethal; the raised final must cover remaining physical health
+            // despite armor, and the ledger clamps to the remaining virtual 40 exactly once.
+            boss.health = 40.0 * scale;
+            // Fresh modifier map: the event constructor retains the map and damage scaling
+            // mutates BASE in place, which would corrupt a reused map.
+            Map<EntityDamageEvent.DamageModifier, Double> lethalMods = new HashMap<>();
+            lethalMods.put(EntityDamageEvent.DamageModifier.BASE, 100.0);
+            lethalMods.put(EntityDamageEvent.DamageModifier.ARMOR, -60.0);
+            EntityDamageByEntityEvent lethalHit =
+                    new EntityDamageByEntityEvent(
+                            lethalPlayer, boss.entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, lethalMods, armoredFns);
+            service.onEntityDamage(lethalHit);
+            assertEquals(40.0 * scale + 1.0, lethalHit.getFinalDamage(), 1e-6, "lethal final must cover remaining physical HP");
+            assertTrue(lethalHit.getFinalDamage() > boss.health);
+            service.onEntityDamageByEntityMonitor(lethalHit);
+            assertEquals(40.0, service.playerDamage(pLethal), 1e-6, "lethal credit clamps to remaining virtual HP");
+            boss.health = 0.0;
+            service.onEntityDamageByEntityMonitor(lethalHit);
+            assertEquals(40.0, service.playerDamage(pLethal), 1e-6, "lethal credit must fire only once");
+        } finally {
+            service.shutdown(world);
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void bossDamageGateRequiresSameRunParticipantInsideArenaOutsideSafeZone(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        Server delegate = RaidLootTagVanillaTest.PaperRuntime.defaultServer();
+        List<MockBossState> spawned = new ArrayList<>();
+        Map<UUID, Player> playersById = new HashMap<>();
+        World world =
+                BukkitServerTestSupport.proxy(
+                        World.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getName" -> "fugu_raid";
+                                    case "getPlayers" -> List.of();
+                                    case "getEntities" -> {
+                                        List<Entity> out = new ArrayList<>();
+                                        for (MockBossState s : spawned) {
+                                            if (!s.removed) out.add(s.entity);
+                                        }
+                                        yield out;
+                                    }
+                                    case "spawn" -> {
+                                        Location loc = (Location) a[0];
+                                        Class<? extends LivingEntity> cls = (Class<? extends LivingEntity>) a[1];
+                                        Class<? extends LivingEntity> iface =
+                                                cls == Blaze.class
+                                                        ? Blaze.class
+                                                        : (cls == PiglinBrute.class
+                                                                ? PiglinBrute.class
+                                                                : (cls == Stray.class
+                                                                        ? Stray.class
+                                                                        : WitherSkeleton.class));
+                                        MockBossState state = new MockBossState(iface, loc);
+                                        for (Object arg : a) {
+                                            if (arg instanceof java.util.function.Consumer c) {
+                                                c.accept(state.entity);
+                                            }
+                                        }
+                                        spawned.add(state);
+                                        yield state.entity;
+                                    }
+                                    default -> null;
+                                });
+        Server testServer =
+                BukkitServerTestSupport.server(
+                        (m, a) -> {
+                            if ("getWorld".equals(m.getName()) && a.length > 0 && "fugu_raid".equals(a[0])) {
+                                return world;
+                            }
+                            if ("getEntity".equals(m.getName()) && a.length > 0 && a[0] instanceof UUID id) {
+                                for (MockBossState s : spawned) {
+                                    if (s.uuid.equals(id) && !s.removed) return s.entity;
+                                }
+                                return null;
+                            }
+                            if ("getPlayer".equals(m.getName()) && a.length > 0 && a[0] instanceof UUID id) {
+                                return playersById.get(id);
+                            }
+                            try {
+                                return m.invoke(delegate, a);
+                            } catch (Exception ex) {
+                                return null;
+                            }
+                        });
+        Server prev = BukkitServerTestSupport.install(testServer);
+        JavaPlugin plugin =
+                TestPluginSupport.plugin(
+                        new TestFileConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidConfig config = new RaidConfig(plugin);
+        RaidWorldService worldService = new RaidWorldService(plugin, config, new RaidLiftService("fugu_raid", 1000L));
+        RaidRunService runService =
+                new RaidRunService(
+                        plugin,
+                        config,
+                        worldService,
+                        new RaidMailboxFallback(
+                                RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                                (p, k, b, c) -> RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE),
+                        new RaidRecoveryStore(tempDir.resolve("pending.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger()));
+        RaidBossService service = new RaidBossService(plugin, config);
+        service.bindRunService(runService);
+        RaidBuildPlan plan =
+                RaidModuleSynthesizer.synthesize(3, 4, 3, 8, 25, 256, 63, 9, 42L, null, 12, 2);
+        DamageSource dummySource = BukkitServerTestSupport.proxy(DamageSource.class, (m, a) -> null);
+        try {
+            RaidBossSpawn sp = plan.bossSpawn();
+            Location center = new Location(world, sp.centerX(), sp.centerY(), sp.centerZ());
+            GatePlayer participant = new GatePlayer(UUID.randomUUID(), center.clone().add(2.0, 0.0, 0.0));
+            GatePlayer outsider = new GatePlayer(UUID.randomUUID(), center.clone().add(2.0, 0.0, 0.0));
+            playersById.put(participant.uuid, participant.player);
+            playersById.put(outsider.uuid, outsider.player);
+
+            RaidRunSession session = runService.sessionForTest();
+            session.beginStarting("R-gate", 1L, 1L, RaidTier.TIER_1);
+            session.activate(System.nanoTime(), 900);
+            session.addParticipant(participant.uuid);
+
+            assertTrue(service.spawnBossForRun(world, plan, "R-gate", RaidTier.TIER_1, 1));
+            assertTrue(service.isInsideArena(participant.location), "fixture location must be inside the arena");
+            MockBossState boss = spawned.get(0);
+
+            java.util.function.Function<Entity, Boolean> cancelled =
+                    damager -> {
+                        EntityDamageByEntityEvent ev =
+                                new EntityDamageByEntityEvent(
+                                        damager, boss.entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, 10.0);
+                        service.onEntityDamageByEntityLowest(ev);
+                        return ev.isCancelled();
+                    };
+
+            // Participant inside arena: allowed, and MONITOR records the damage.
+            EntityDamageByEntityEvent allowedHit =
+                    new EntityDamageByEntityEvent(
+                            participant.player, boss.entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, 10.0);
+            service.onEntityDamageByEntityLowest(allowedHit);
+            assertFalse(allowedHit.isCancelled(), "same-run participant inside arena must damage the boss");
+            service.onEntityDamage(allowedHit);
+            service.onEntityDamageByEntityMonitor(allowedHit);
+            assertEquals(10.0, service.playerDamage(participant.uuid), 1e-9);
+
+            // Outside arena: denied. Back inside: allowed again.
+            participant.location = center.clone().add(60.0, 0.0, 0.0);
+            assertTrue(cancelled.apply(participant.player), "attack from outside the arena must be denied");
+            participant.location = center.clone().add(2.0, 0.0, 0.0);
+            assertFalse(cancelled.apply(participant.player));
+
+            // Safe zone (even inside arena bounds): protection wins.
+            java.lang.reflect.Field safeField = RaidBossService.class.getDeclaredField("safeZones");
+            safeField.setAccessible(true);
+            int bx = center.getBlockX();
+            int by = center.getBlockY();
+            int bz = center.getBlockZ();
+            safeField.set(
+                    service,
+                    List.of(new RaidMobService.SafeZoneBox(bx - 3, bx + 3, by - 3, by + 3, bz - 3, bz + 3)));
+            assertTrue(cancelled.apply(participant.player), "attack from a safe zone must be denied");
+            safeField.set(service, List.of());
+            assertFalse(cancelled.apply(participant.player));
+
+            // Non-participant inside arena: denied (different/no run).
+            assertTrue(cancelled.apply(outsider.player), "non-participant must be denied");
+
+            // Stale boss from another run: denied even for a participant inside the arena.
+            MockBossState staleBoss = new MockBossState(PiglinBrute.class, center.clone());
+            RaidBossService.configureBoss(staleBoss.entity, RaidBossArchetype.IRON_WARDEN, "R-other", 2000.0, 14.0);
+            EntityDamageByEntityEvent staleHit =
+                    new EntityDamageByEntityEvent(
+                            participant.player, staleBoss.entity, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, 10.0);
+            service.onEntityDamageByEntityLowest(staleHit);
+            assertTrue(staleHit.isCancelled(), "boss of another run must be denied");
+
+            // Projectile attributed to the participant shooter: same criteria on shooter position.
+            org.bukkit.entity.Projectile projectile =
+                    BukkitServerTestSupport.proxy(
+                            org.bukkit.entity.Projectile.class,
+                            (m, a) -> "getShooter".equals(m.getName()) ? participant.player : null);
+            assertFalse(cancelled.apply(projectile), "projectile from participant inside arena must be allowed");
+            participant.location = center.clone().add(60.0, 0.0, 0.0);
+            assertTrue(cancelled.apply(projectile), "projectile shot from outside the arena must be denied");
+            participant.location = center.clone().add(2.0, 0.0, 0.0);
+
+            // Tamed wolf attributed to the owner: owner's position governs, not the wolf's.
+            Wolf wolf =
+                    BukkitServerTestSupport.proxy(
+                            Wolf.class,
+                            (m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> UUID.randomUUID();
+                                        case "isTamed" -> true;
+                                        case "getOwnerUniqueId" -> participant.uuid;
+                                        case "getLocation" -> center.clone();
+                                        default -> null;
+                                    });
+            assertFalse(cancelled.apply(wolf), "owned pet of a participant inside arena must be allowed");
+            participant.location = center.clone().add(60.0, 0.0, 0.0);
+            assertTrue(cancelled.apply(wolf), "owned pet attack commanded from outside must be denied");
+            participant.location = center.clone().add(2.0, 0.0, 0.0);
+
+            // Unattributable damager inside the arena: denied.
+            Zombie zombie =
+                    BukkitServerTestSupport.proxy(
+                            Zombie.class,
+                            (m, a) ->
+                                    switch (m.getName()) {
+                                        case "getUniqueId" -> UUID.randomUUID();
+                                        case "getLocation" -> center.clone();
+                                        case "getPersistentDataContainer" -> RaidLootTagVanillaTest.PaperRuntime.newPdc();
+                                        default -> null;
+                                    });
+            assertTrue(cancelled.apply(zombie), "unattributable attack must be denied");
+        } finally {
+            worldService.shutdown();
             BukkitServerTestSupport.restore(prev);
         }
     }

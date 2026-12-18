@@ -154,6 +154,11 @@ public final class RaidRunSession {
         return uuid != null && pendingStarters.remove(uuid);
     }
 
+    /** Snapshot of pending starters without draining (B-230 L6 STARTING-leave checks). */
+    public synchronized List<UUID> pendingStartersSnapshot() {
+        return List.copyOf(pendingStarters);
+    }
+
     public synchronized List<UUID> drainPendingStarters() {
         if (pendingStarters.isEmpty()) {
             return List.of();

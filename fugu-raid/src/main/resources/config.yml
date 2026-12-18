@@ -12,8 +12,6 @@ raid:
     min-size: 8
     max-size: 25
     bottom-floor-y: 63
-    top-floor-y: 79
-    interior-height: 9
   elevator:
     cooldown-ms: 1000
   generation:
@@ -22,7 +20,6 @@ raid:
     max-blocks-per-tick: 4096
   run:
     duration-seconds: 1200
-    extract-seconds: 5
     primary-extract-seconds: 15
     secondary-extract-seconds: 8
     extract-radius: 3.0

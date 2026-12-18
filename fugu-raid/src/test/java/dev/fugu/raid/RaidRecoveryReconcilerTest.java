@@ -192,23 +192,42 @@ final class RaidRecoveryReconcilerTest {
     }
 
     @Test
-    void unknownOutcomeWithExplicitRejectionKeepsUnknownWithoutInventoryFallback() {
-        // BUG-009 (P-001): initial mailbox RPC returned OUTCOME_UNKNOWN after Core committed DB.
-        // Subsequent replay returning EXPLICIT_REJECTED (e.g. STALE_CONTROL_EPOCH), CORE_UNAVAILABLE,
-        // OUTCOME_UNKNOWN, or null MUST keep outcomeUnknown=true with same key/payload and NEVER
-        // fall back to inventory.
+    void unknownOutcomeResolutionBySameKeyReplayExplicitRejectionAndRetainedUnknowns() {
+        // B-230 §3.3: a previously unknown entry is resolved by the same-key replay.
+        // EXPLICIT_REJECTED on the same key excludes a delayed success (confirmed non-payment)
+        // and proceeds to inventory with the SAME key (never a freshly minted id), while
+        // CORE_UNAVAILABLE / OUTCOME_UNKNOWN / null retain the unknown entry unchanged.
         RaidRecoveryStore.StoredPendingItem original = item(KEY, 3, true);
-        Ledger ledger = new Ledger();
-        AtomicInteger totalInventory = new AtomicInteger();
 
+        // Explicit rejection -> inventory return, unknown flag cleared, same key/payload.
+        {
+            Replay replay = new Replay(RaidMailboxFallback.DeliveryOutcome.EXPLICIT_REJECTED);
+            Put put = new Put();
+            Ledger ledger = new Ledger();
+            Flush flush = new Flush(true);
+            RaidRecoveryReconciler.ReconcileResult result =
+                    RaidRecoveryReconciler.reconcile(
+                            List.of(original), replay, put, ledger, flush, ADJUST);
+            assertTrue(result.remainingItems().isEmpty(), "explicit rejection resolves to inventory");
+            assertEquals(1, result.addedToInventoryCount());
+            assertEquals(0, result.retainedUnknownCount());
+            assertEquals(1, put.calls.size());
+            assertEquals(KEY, put.calls.get(0).idempotencyKey(), "same key, never reissued");
+            assertEquals(original.itemB64(), put.calls.get(0).itemB64());
+            assertFalse(put.calls.get(0).outcomeUnknown());
+            assertEquals(3, ledger.claimed.get(KEY));
+            assertEquals(1, flush.calls);
+        }
+
+        // Still-indeterminate outcomes retain the unknown entry verbatim.
         for (RaidMailboxFallback.DeliveryOutcome outcome : new RaidMailboxFallback.DeliveryOutcome[] {
-            RaidMailboxFallback.DeliveryOutcome.EXPLICIT_REJECTED,
             RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE,
             RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN,
             null
         }) {
             Replay replay = new Replay(outcome);
             Put put = new Put();
+            Ledger ledger = new Ledger();
             Flush flush = new Flush(true);
 
             RaidRecoveryReconciler.ReconcileResult result =
@@ -217,16 +236,17 @@ final class RaidRecoveryReconcilerTest {
 
             assertEquals(List.of(original), result.remainingItems(), "outcome=" + outcome);
             assertEquals(1, result.retainedUnknownCount(), "outcome=" + outcome);
+            assertTrue(result.hasRetainedUnknown());
+            assertTrue(result.requiresPlayerNotification());
             assertEquals(0, result.addedToInventoryCount());
             assertEquals(0, result.deliveredByMailCount());
-            assertTrue(put.calls.isEmpty(), "must never touch inventory when outcomeUnknown=true");
+            assertTrue(put.calls.isEmpty(), "indeterminate outcome must never touch inventory");
             assertEquals(0, flush.calls);
             assertTrue(ledger.claimed.isEmpty());
             assertEquals(KEY, result.remainingItems().get(0).idempotencyKey());
             assertEquals(original.itemB64(), result.remainingItems().get(0).itemB64());
             assertEquals(3, result.remainingItems().get(0).count());
             assertTrue(result.remainingItems().get(0).outcomeUnknown());
-            assertEquals(0, totalInventory.get());
         }
 
         // Only when Core finally confirms DELIVERED on replay is the item cleared (exactly 1x grant).
@@ -235,7 +255,7 @@ final class RaidRecoveryReconcilerTest {
         Flush flushAfter = new Flush(true);
         RaidRecoveryReconciler.ReconcileResult cleared =
                 RaidRecoveryReconciler.reconcile(
-                        List.of(original), confirmed, putAfter, ledger, flushAfter, ADJUST);
+                        List.of(original), confirmed, putAfter, new Ledger(), flushAfter, ADJUST);
 
         assertTrue(cleared.remainingItems().isEmpty());
         assertEquals(1, cleared.deliveredByMailCount());
@@ -243,7 +263,149 @@ final class RaidRecoveryReconcilerTest {
         assertTrue(putAfter.calls.isEmpty());
         assertEquals(0, flushAfter.calls);
         assertEquals(3, confirmed.deliveredUnits());
-        assertEquals(3, confirmed.deliveredUnits() + totalInventory.get());
+    }
+
+    @Test
+    void authoritativeInquiryOverridesReplayClassificationForUnknownEntries() {
+        RaidRecoveryStore.StoredPendingItem original = item(KEY, 3, true);
+
+        // Delayed success: replay says EXPLICIT_REJECTED but the authoritative inquiry says
+        // COMMITTED -> drop as delivered, never inventory-return (no double grant).
+        {
+            Put put = new Put();
+            RaidRecoveryReconciler.ReconcileResult result =
+                    RaidRecoveryReconciler.reconcile(
+                            List.of(original),
+                            new Replay(RaidMailboxFallback.DeliveryOutcome.EXPLICIT_REJECTED),
+                            put,
+                            new Ledger(),
+                            new Flush(true),
+                            ADJUST,
+                            (key, b64, count) -> RaidRecoveryReconciler.InquiryOutcome.COMMITTED);
+            assertTrue(result.remainingItems().isEmpty());
+            assertEquals(1, result.deliveredByMailCount());
+            assertEquals(0, result.addedToInventoryCount());
+            assertTrue(put.calls.isEmpty());
+        }
+
+        // Confirmed non-payment: replay is still OUTCOME_UNKNOWN but the inquiry confirms
+        // NOT_COMMITTED -> inventory return is allowed (same key).
+        {
+            Put put = new Put();
+            RaidRecoveryReconciler.ReconcileResult result =
+                    RaidRecoveryReconciler.reconcile(
+                            List.of(original),
+                            new Replay(RaidMailboxFallback.DeliveryOutcome.OUTCOME_UNKNOWN),
+                            put,
+                            new Ledger(),
+                            new Flush(true),
+                            ADJUST,
+                            (key, b64, count) ->
+                                    RaidRecoveryReconciler.InquiryOutcome.NOT_COMMITTED_CONFIRMED);
+            assertTrue(result.remainingItems().isEmpty());
+            assertEquals(1, result.addedToInventoryCount());
+            assertEquals(0, result.retainedUnknownCount());
+            assertEquals(1, put.calls.size());
+            assertEquals(KEY, put.calls.get(0).idempotencyKey());
+            assertFalse(put.calls.get(0).outcomeUnknown());
+        }
+
+        // Inquiry failure (UNKNOWN) retains even when the replay explicitly rejected.
+        for (RaidRecoveryReconciler.OutcomeInquirer inquirer :
+                List.<RaidRecoveryReconciler.OutcomeInquirer>of(
+                        (key, b64, count) -> RaidRecoveryReconciler.InquiryOutcome.UNKNOWN,
+                        (key, b64, count) -> {
+                            throw new IllegalStateException("inquiry down");
+                        })) {
+            Put put = new Put();
+            RaidRecoveryReconciler.ReconcileResult result =
+                    RaidRecoveryReconciler.reconcile(
+                            List.of(original),
+                            new Replay(RaidMailboxFallback.DeliveryOutcome.EXPLICIT_REJECTED),
+                            put,
+                            new Ledger(),
+                            new Flush(true),
+                            ADJUST,
+                            inquirer);
+            assertEquals(List.of(original), result.remainingItems());
+            assertEquals(1, result.retainedUnknownCount());
+            assertTrue(put.calls.isEmpty());
+        }
+    }
+
+    @Test
+    void timeoutRetentionPlanIsDeterministicFloorAndIncludesBossTomes() {
+        List<RaidRecoveryReconciler.RetentionUnit> units =
+                List.of(
+                        new RaidRecoveryReconciler.RetentionUnit("loot-a", 3, true),
+                        new RaidRecoveryReconciler.RetentionUnit("loot-b", 3, true),
+                        // Temporarily held boss tome: eligible for the same 50% draw.
+                        new RaidRecoveryReconciler.RetentionUnit("bosstome-0", 1, true),
+                        new RaidRecoveryReconciler.RetentionUnit("bosstome-1", 1, true),
+                        // Self-owned gear: always kept in full, never drawn.
+                        new RaidRecoveryReconciler.RetentionUnit("self-sword", 1, false));
+
+        RaidRecoveryReconciler.TimeoutRetentionPlan first =
+                RaidRecoveryReconciler.planTimeoutRetention(
+                        "run-1", PLAYER, "timeout", units, 0.5, new java.util.Random(42L));
+        RaidRecoveryReconciler.TimeoutRetentionPlan second =
+                RaidRecoveryReconciler.planTimeoutRetention(
+                        "run-1", PLAYER, "timeout", units, 0.5, new java.util.Random(42L));
+
+        assertEquals(first, second, "same seed must draw the same plan");
+        assertEquals(8, first.totalEligibleUnits(), "loot 6 + boss tomes 2 are eligible");
+        assertEquals(4, first.keptEligibleUnits(), "floor(8 * 0.5) == 4");
+        assertEquals(4, first.lostEligibleUnits());
+        assertEquals(1, first.keptFor("self-sword"), "self-owned gear is never lost to the draw");
+        int keptEligible =
+                first.keptFor("loot-a")
+                        + first.keptFor("loot-b")
+                        + first.keptFor("bosstome-0")
+                        + first.keptFor("bosstome-1");
+        assertEquals(4, keptEligible);
+        assertEquals(
+                RaidRecoveryReconciler.buildTimeoutSettlementId("run-1", PLAYER, "timeout"),
+                first.settlementId());
+    }
+
+    @Test
+    void timeoutRetentionPlanOnceNeverRedrawsAndFailsClosedWhenUnpersistable() {
+        List<RaidRecoveryReconciler.RetentionUnit> units =
+                List.of(new RaidRecoveryReconciler.RetentionUnit("loot-a", 4, true));
+        String settlementId =
+                RaidRecoveryReconciler.buildTimeoutSettlementId("run-1", PLAYER, "timeout");
+        RaidRecoveryReconciler.InMemoryRetentionDecisionStore store =
+                new RaidRecoveryReconciler.InMemoryRetentionDecisionStore();
+
+        RaidRecoveryReconciler.TimeoutRetentionPlan first =
+                RaidRecoveryReconciler.planTimeoutRetentionOnce(
+                        settlementId, units, 0.5, new java.util.Random(1L), store);
+        // A later call (re-login/restart path) with a different seed must reuse the stored plan.
+        RaidRecoveryReconciler.TimeoutRetentionPlan again =
+                RaidRecoveryReconciler.planTimeoutRetentionOnce(
+                        settlementId, units, 0.5, new java.util.Random(999L), store);
+        assertEquals(first, again, "stored plan must be reused verbatim, never re-drawn");
+
+        RaidRecoveryReconciler.RetentionDecisionStore failing =
+                new RaidRecoveryReconciler.RetentionDecisionStore() {
+                    @Override
+                    public java.util.Optional<RaidRecoveryReconciler.TimeoutRetentionPlan> find(
+                            String id) {
+                        return java.util.Optional.empty();
+                    }
+
+                    @Override
+                    public boolean saveIfAbsent(RaidRecoveryReconciler.TimeoutRetentionPlan plan) {
+                        return false;
+                    }
+                };
+        try {
+            RaidRecoveryReconciler.planTimeoutRetentionOnce(
+                    settlementId, units, 0.5, new java.util.Random(1L), failing);
+            throw new AssertionError("unpersistable draw must fail closed");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("abort"));
+        }
     }
 
     @Test

@@ -1713,4 +1713,263 @@ final class RaidMobServiceTest {
             fixture.close();
         }
     }
+
+    // ------------------------------------------------------------ B-230 §3.2 released EXIT zone
+
+    private static Player mockPlayerAt(UUID uuid, String name, World world, Location loc) {
+        return BukkitServerTestSupport.proxy(
+                Player.class,
+                (m, a) ->
+                        switch (m.getName()) {
+                            case "getUniqueId" -> uuid;
+                            case "getName" -> name;
+                            case "getWorld" -> world;
+                            case "getLocation" -> loc.clone();
+                            case "isOnline" -> true;
+                            case "isDead" -> false;
+                            default -> null;
+                        });
+    }
+
+    @Test
+    void primaryExtractReleasesOnlyItsExitSafeZoneUntilLastAttemptEnds(@TempDir Path tempDir) {
+        ServiceFixture fixture = createFixture(tempDir);
+        try {
+            RaidLayout layout = layoutWithAllSafeRoomTypes();
+            RaidCell exitCell = new RaidCell(1, 0, 1);
+            RaidCell entranceCell = new RaidCell(0, 0, 0);
+            Location exitLoc = cellCenter(fixture.raidWorld().world(), exitCell);
+            Location entranceLoc = cellCenter(fixture.raidWorld().world(), entranceCell);
+            // Spawn one combat mob on floor 0 (also computes safe zones incl. EXIT/ENTRANCE).
+            int combatX = RaidCoordinates.slotOriginX(0, 0, STRIDE, FLOOR_SEP_X) + 8;
+            int combatZ = RaidCoordinates.slotOriginZ(1, STRIDE) + 8;
+            RaidBuildPlan plan =
+                    buildPlan(
+                            layout,
+                            List.of(
+                                    new RaidMobSpec(
+                                            combatX,
+                                            FLOOR_Y + 1,
+                                            combatZ,
+                                            0,
+                                            0,
+                                            1,
+                                            0,
+                                            RaidMobArchetype.VAULT_WITHER_SKELETON)));
+            assertEquals(
+                    1,
+                    fixture.mobService()
+                            .spawnPlannedMobs(fixture.raidWorld().world(), layout, plan, "R-exit-release", true));
+            LivingEntity mob = fixture.raidWorld().spawns().get(0).mob().entity();
+            MobState mobState = fixture.raidWorld().spawns().get(0).mob().state();
+
+            UUID p1 = UUID.randomUUID();
+            UUID p2 = UUID.randomUUID();
+            Player player1 = mockPlayerAt(p1, "Extractor1", fixture.raidWorld().world(), exitLoc);
+            RaidExtractPoint primary =
+                    new RaidExtractPoint(
+                            "primary",
+                            exitCell.floor(),
+                            exitLoc.getBlockX(),
+                            FLOOR_Y + 1,
+                            exitLoc.getBlockZ(),
+                            exitCell);
+            RaidExtractPoint secondary =
+                    new RaidExtractPoint(
+                            "secondary",
+                            entranceCell.floor(),
+                            entranceLoc.getBlockX(),
+                            FLOOR_Y + 1,
+                            entranceLoc.getBlockZ(),
+                            entranceCell);
+
+            // Before any attempt: EXIT cell protects (target + damage cancelled, intruder returned).
+            assertTrue(fixture.mobService().isInSafeZone(exitLoc));
+            assertTrue(fixture.mobService().isProtectedFromMobs(exitLoc));
+            EntityTargetLivingEntityEvent targetBefore =
+                    new EntityTargetLivingEntityEvent(mob, player1, EntityTargetEvent.TargetReason.CLOSEST_ENTITY);
+            fixture.mobService().onEntityTarget(targetBefore);
+            assertTrue(targetBefore.isCancelled(), "mob must not target inside a protected EXIT");
+
+            // Two overlapping attempts at the same EXIT.
+            fixture.mobService().acquirePrimaryExtractSafeZoneRelease(primary, p1);
+            fixture.mobService().acquirePrimaryExtractSafeZoneRelease(primary, p2);
+            // Secondary acquire must never release anything.
+            fixture.mobService().acquirePrimaryExtractSafeZoneRelease(secondary, p1);
+            assertFalse(fixture.mobService().isExitSafeZoneReleased(secondary));
+            assertTrue(fixture.mobService().isExitSafeZoneReleased(primary));
+            assertEquals(2, fixture.mobService().primaryExtractAttemptCount(exitCell));
+            assertFalse(
+                    fixture.mobService().isProtectedFromMobs(exitLoc),
+                    "released EXIT no longer protects from mobs");
+            assertTrue(
+                    fixture.mobService().isProtectedFromMobs(entranceLoc),
+                    "other safe zones (ENTRANCE) stay protected");
+            // Generic safe-zone semantics unchanged for non-mob callers.
+            assertTrue(fixture.mobService().isInSafeZone(exitLoc));
+
+            EntityTargetLivingEntityEvent targetAfter =
+                    new EntityTargetLivingEntityEvent(mob, player1, EntityTargetEvent.TargetReason.CLOSEST_ENTITY);
+            fixture.mobService().onEntityTarget(targetAfter);
+            assertFalse(targetAfter.isCancelled(), "mob may target during released primary extraction");
+
+            EntityDamageByEntityEvent hitMob =
+                    new EntityDamageByEntityEvent(
+                            mob, player1, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 4.0);
+            fixture.mobService().onEntityDamageByEntity(hitMob);
+            assertFalse(hitMob.isCancelled(), "mob may damage during released primary extraction");
+
+            // Intruder return is suspended while released: move mob into the EXIT cell.
+            mobState.location = exitLoc.clone();
+            assertEquals(0, fixture.mobService().enforceSafeZones(fixture.raidWorld().world()));
+
+            // First attempt ends: still released (reference counted per EXIT).
+            fixture.mobService().releasePrimaryExtractSafeZoneRelease(primary, p1);
+            assertTrue(fixture.mobService().isExitSafeZoneReleased(primary));
+            assertFalse(fixture.mobService().isProtectedFromMobs(exitLoc));
+
+            // Last attempt ends: protection immediately restored, intruder handled again.
+            fixture.mobService().releasePrimaryExtractSafeZoneRelease(primary, p2);
+            assertFalse(fixture.mobService().isExitSafeZoneReleased(primary));
+            assertTrue(fixture.mobService().isProtectedFromMobs(exitLoc));
+            EntityDamageByEntityEvent hitMob2 =
+                    new EntityDamageByEntityEvent(
+                            mob, player1, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 4.0);
+            fixture.mobService().onEntityDamageByEntity(hitMob2);
+            assertTrue(hitMob2.isCancelled(), "damage protection restored after last attempt");
+            assertEquals(1, fixture.mobService().enforceSafeZones(fixture.raidWorld().world()));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void defenseWavesSpawnPerAttemptNearExitAndCleanupOnAttemptEnd(@TempDir Path tempDir) {
+        ServiceFixture fixture = createFixture(tempDir);
+        try {
+            RaidLayout layout = layoutWithAllSafeRoomTypes();
+            RaidCell exitCell = new RaidCell(1, 0, 1);
+            Location exitLoc = cellCenter(fixture.raidWorld().world(), exitCell);
+            RaidExtractPoint primary =
+                    new RaidExtractPoint(
+                            "primary",
+                            exitCell.floor(),
+                            exitLoc.getBlockX(),
+                            FLOOR_Y + 1,
+                            exitLoc.getBlockZ(),
+                            exitCell);
+
+            // Spawn locations stay inside the EXIT cell near the lodestone (not a neighbor center).
+            for (int i = 0; i < 5; i++) {
+                Location loc =
+                        fixture.runService().resolveDefenseWaveSpawnLocation(
+                                fixture.raidWorld().world(), layout, primary, i);
+                assertNotNull(loc);
+                assertEquals(RaidCoordinates.playerFeetY(FLOOR_Y), loc.getY(), 1e-9);
+                double dx = loc.getX() - primary.centerX();
+                double dz = loc.getZ() - primary.centerZ();
+                assertTrue(Math.sqrt(dx * dx + dz * dz) <= 5.0, "wave spawn must be near the EXIT lodestone");
+                int ox = RaidCoordinates.slotOriginX(1, 0, STRIDE, FLOOR_SEP_X);
+                int oz = RaidCoordinates.slotOriginZ(1, STRIDE);
+                assertTrue(loc.getBlockX() >= ox && loc.getBlockX() < ox + STRIDE);
+                assertTrue(loc.getBlockZ() >= oz && loc.getBlockZ() < oz + STRIDE);
+            }
+
+            RaidRunSession session = sessionOf(fixture.runService());
+            assertTrue(session.beginStarting("R-defense-waves", 7L, 7L, RaidTier.TIER_1));
+            assertTrue(session.activate(10_000_000_000L, 600));
+            UUID a = UUID.randomUUID();
+            UUID b = UUID.randomUUID();
+            assertTrue(session.addParticipant(a));
+            assertTrue(session.addParticipant(b));
+            Player pa = mockPlayerAt(a, "DefA", fixture.raidWorld().world(), exitLoc);
+            Player pb = mockPlayerAt(b, "DefB", fixture.raidWorld().world(), exitLoc);
+            long t0 = 100_000_000_000L;
+
+            // Attempt A: wave1 at 2s (2 mobs), no repeat at 2s, wave2 at 8s (3 mobs).
+            fixture.runService().handlePrimaryDefenseTick(pa, new RaidExtractionTracker.Update(RaidExtractionTracker.Status.IN_PROGRESS, primary, 0, 15), t0);
+            assertEquals(0, fixture.raidWorld().spawns().size());
+            fixture.runService().handlePrimaryDefenseTick(pa, new RaidExtractionTracker.Update(RaidExtractionTracker.Status.IN_PROGRESS, primary, 2, 13), t0 + 2_000_000_000L);
+            assertEquals(2, fixture.raidWorld().spawns().size());
+            fixture.runService().handlePrimaryDefenseTick(pa, new RaidExtractionTracker.Update(RaidExtractionTracker.Status.IN_PROGRESS, primary, 2, 13), t0 + 2_500_000_000L);
+            assertEquals(2, fixture.raidWorld().spawns().size(), "wave1 must fire once per attempt");
+            fixture.runService().handlePrimaryDefenseTick(pa, new RaidExtractionTracker.Update(RaidExtractionTracker.Status.IN_PROGRESS, primary, 8, 7), t0 + 8_000_000_000L);
+            assertEquals(5, fixture.raidWorld().spawns().size(), "wave2 adds 3 more for this attempt");
+
+            // Attempt B gets its own waves (old run-wide 6-cap is gone).
+            fixture.runService().handlePrimaryDefenseTick(pb, new RaidExtractionTracker.Update(RaidExtractionTracker.Status.IN_PROGRESS, primary, 8, 7), t0 + 9_000_000_000L);
+            assertEquals(10, fixture.raidWorld().spawns().size());
+
+            // Ending attempt A removes only A's mobs; B's attempt/mobs survive.
+            fixture.runService().endPrimaryDefenseAttempt(a);
+            for (int i = 0; i < 5; i++) {
+                assertTrue(fixture.raidWorld().spawns().get(i).mob().state().removed, "attempt A mob " + i + " cleaned");
+            }
+            for (int i = 5; i < 10; i++) {
+                assertFalse(fixture.raidWorld().spawns().get(i).mob().state().removed, "attempt B mob " + i + " survives");
+            }
+            assertNotNull(fixture.runService().primaryDefenseAttemptForTest(b));
+            fixture.runService().endPrimaryDefenseAttempt(b);
+            assertNull(fixture.runService().primaryDefenseAttemptForTest(b));
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void mobHpScaleUsesFinalDamageSoArmorReductionSurvives(@TempDir Path tempDir) {
+        ServiceFixture fixture = createFixture(tempDir);
+        try {
+            MockMob mob =
+                    createMockMob(
+                            Zombie.class,
+                            fixture.raidWorld().world(),
+                            new Location(fixture.raidWorld().world(), 8, FLOOR_Y + 1, 24));
+            RaidMobService.configureMob(mob.entity(), RaidMobArchetype.FACILITY_GUARD_ZOMBIE, "R-hpscale");
+            mob.state().pdc.set(RaidMobService.MOB_HP_SCALE_KEY, PersistentDataType.DOUBLE, 0.5);
+            mob.entity().setHealth(50.0);
+
+            // No armor: raw 20 -> final 20 -> virtual 20 -> physical 10.
+            EntityDamageEvent plain =
+                    new EntityDamageEvent(mob.entity(), EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 20.0);
+            fixture.mobService().onEntityDamage(plain);
+            assertEquals(10.0, plain.getFinalDamage(), 1e-9);
+            assertEquals(10.0, plain.getDamage(), 1e-9);
+
+            // Same raw 20 with -10 armor modifier: final 10 -> virtual 10 -> physical 5.
+            // Armor reduction is preserved (BASE stays 15), not cancelled by scaling.
+            Player attacker =
+                    BukkitServerTestSupport.proxy(
+                            Player.class,
+                            (m, a) -> "getUniqueId".equals(m.getName()) ? UUID.randomUUID() : null);
+            Map<EntityDamageEvent.DamageModifier, Double> armoredMods = new HashMap<>();
+            armoredMods.put(EntityDamageEvent.DamageModifier.BASE, 20.0);
+            armoredMods.put(EntityDamageEvent.DamageModifier.ARMOR, -10.0);
+            Map<EntityDamageEvent.DamageModifier, com.google.common.base.Function<? super Double, Double>>
+                    armoredFns = new HashMap<>();
+            armoredFns.put(EntityDamageEvent.DamageModifier.BASE, x -> x);
+            armoredFns.put(EntityDamageEvent.DamageModifier.ARMOR, x -> -0.5 * x);
+            EntityDamageEvent armored =
+                    new EntityDamageByEntityEvent(
+                            attacker,
+                            mob.entity(),
+                            EntityDamageEvent.DamageCause.ENTITY_ATTACK,
+                            damageSource(),
+                            armoredMods,
+                            armoredFns);
+            assertEquals(10.0, armored.getFinalDamage(), 1e-9);
+            fixture.mobService().onEntityDamage(armored);
+            assertEquals(5.0, armored.getFinalDamage(), 1e-9, "same final damage = same virtual decrease");
+            assertEquals(15.0, armored.getDamage(), 1e-9, "armor modifier must survive scaling");
+
+            // Lethal blow: remaining physical 4 (virtual 8); final 10 (virtual 10) must kill.
+            mob.entity().setHealth(4.0);
+            EntityDamageEvent lethal =
+                    new EntityDamageEvent(mob.entity(), EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 10.0);
+            fixture.mobService().onEntityDamage(lethal);
+            assertTrue(lethal.getFinalDamage() >= 5.0, "lethal final damage must cover remaining physical HP");
+        } finally {
+            fixture.close();
+        }
+    }
 }

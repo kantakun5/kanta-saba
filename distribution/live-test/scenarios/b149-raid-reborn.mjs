@@ -1,6 +1,6 @@
 // B-149 Fugu Raid Reborn 2-Bot ライブ検証シナリオ
 // 1. 準備: fugubot1 / fugubot2 接続、残高確保、CD リセット、非 OP の /raid rebuild・/raid resetcd 拒否確認
-// 2. ロビー＆パーティ: /menu slot 50 (レイド) 確認 -> /raid ロビー開放 -> PT 作成/招待/参加/Ready -> /raid start tier1 12345 (各自 1,000 コイン SINK 課金)
+// 2. ロビー＆パーティ: /menu ホーム slot 32 (raid_start「レイド開始」) 表示確認（クリックなし） -> /raid ロビー開放 -> PT 作成/招待/参加/Ready -> /raid start tier1 12345 (各自 1,000 コイン SINK 課金)
 // 3. 空間・保護・リフト: 2F レイアウト (BOSS_ARENA あり) 確認、/bag・/shop 遮断、ジャンプ/しゃがみ無効、1F リフト右クリック 2 秒チャージで 2F 移動
 // 4. ボス戦＆1% 個別封印書: 両ボットでボスへ >=1% ダメージ＆討伐 -> 両名とも秘伝スキル封印書獲得、レイド内開封拒否確認
 // 5. 抽出防衛＆帰還後換金・開封・戦績・CD・死亡保護: 本抽出(15s防衛) -> 帰還後 封印書開封・鑑定お宝一括換金・戦績更新＆CD確認 -> fugubot2 死亡保護(自前保護アイテム保持＆戦利品ロスト) -> 後片付け
@@ -516,16 +516,20 @@ export async function run(ctx) {
       "ロビー＆パーティ＆2人同時突入(1000コインSINK)",
       async () => {
         const menuWin = await openByChat(bot1, "/menu", "ふぐメニュー");
-        const raidBtn = menuWin.slots && menuWin.slots[50];
-        if (!raidBtn || raidBtn.name !== "lodestone" || !itemBlob(raidBtn).includes("レイド")) {
-          throw new Error(`/menu slot 50 raid button invalid: ${JSON.stringify(raidBtn)}`);
+        // B-230: ホームのレイド entry は raid_start。HOME_RECOMMENDED[6]=raid_start を HOME_SLOTS[6]=32 へ配置。
+        // slot 50 はページ送り(page:next)であり、ホーム(totalPages=1)ではレイドボタンではないためクリックしない。
+        const raidBtn = menuWin.slots && menuWin.slots[32];
+        if (!raidBtn || raidBtn.name !== "lodestone" || !itemBlob(raidBtn).includes("レイド開始")) {
+          throw new Error(`/menu home slot 32 raid_start button invalid: ${JSON.stringify(raidBtn)}`);
+        }
+        const pageBtn = menuWin.slots && menuWin.slots[50];
+        if (pageBtn && pageBtn.name === "lodestone" && itemBlob(pageBtn).includes("レイド")) {
+          throw new Error(`/menu slot 50 must not be the raid button on home: ${JSON.stringify(pageBtn)}`);
         }
 
-        // slot 50 クリックまたは /raid でロビー GUI 開放確認
-        const lobbyPromise = waitWindowTitle(bot1, "ふぐレイド ロビー", 15_000);
-        lobbyPromise.catch(() => {});
-        await bot1.clickWindow(50, 0, 0);
-        const lobbyWin = await lobbyPromise;
+        // raid_start はクリックすると /raid start が即実行されるため押さず、表示確認のみ。
+        // ロビー GUI は /raid で開く（PT作成前の主導線と矛盾させない）。
+        const lobbyWin = await openByChat(bot1, "/raid", "ふぐレイド ロビー");
         await ctx.sleep(300);
         if (!lobbyWin.slots[10] || !lobbyWin.slots[42] || !lobbyWin.slots[44]) {
           throw new Error("RaidLobbyGui expected slots (10,42,44) missing");

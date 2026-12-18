@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
@@ -159,6 +160,36 @@ public final class RaidModuleSynthesizer {
             ExecutorService executor,
             int workerThreads,
             BooleanSupplier cancelled) {
+        return startAsync(
+                width, depth, floorCount, minRoomSize, maxRoomSize, floorSeparationX, floorY,
+                interiorHeight, seed, previousRegions, worldMinY, worldMaxY, secondaryExtract,
+                maxPerFloor, null, executor, workerThreads, cancelled);
+    }
+
+    /**
+     * Tier-aware async synthesis (B-230): {@code tier} is forwarded to layout generation so
+     * T1/T2 runs exclude {@code TIER_4_ELITE_VAULT} templates. {@code null} keeps legacy
+     * behaviour; T3/T4 are unchanged.
+     */
+    public static RaidSynthesisTask startAsync(
+            int width,
+            int depth,
+            int floorCount,
+            int minRoomSize,
+            int maxRoomSize,
+            int floorSeparationX,
+            int floorY,
+            int interiorHeight,
+            long seed,
+            List<RaidBuildBounds> previousRegions,
+            int worldMinY,
+            int worldMaxY,
+            boolean secondaryExtract,
+            int maxPerFloor,
+            RaidTier tier,
+            ExecutorService executor,
+            int workerThreads,
+            BooleanSupplier cancelled) {
         if (minRoomSize < RaidRoomSize.MIN_SIZE
                 || maxRoomSize > RaidRoomSize.MAX_SIZE
                 || minRoomSize > maxRoomSize) {
@@ -190,7 +221,8 @@ public final class RaidModuleSynthesizer {
                 cancelled,
                 false,
                 secondaryExtract,
-                clampMaxMobsPerFloor(maxPerFloor));
+                clampMaxMobsPerFloor(maxPerFloor),
+                tier);
     }
 
     public static RaidSynthesisTask startAsync(
@@ -255,7 +287,8 @@ public final class RaidModuleSynthesizer {
                 cancelled,
                 true,
                 false,
-                0);
+                0,
+                null);
     }
 
     private static RaidSynthesisTask startAsyncInternal(
@@ -276,7 +309,8 @@ public final class RaidModuleSynthesizer {
             BooleanSupplier cancelled,
             boolean legacySingleFloor,
             boolean secondaryExtract,
-            int maxPerFloor) {
+            int maxPerFloor,
+            RaidTier tier) {
         Objects.requireNonNull(executor, "executor");
         Objects.requireNonNull(cancelled, "cancelled");
         if (width < 2 || depth < 2 || maxRoomSize < 6 || interiorHeight < 3) {
@@ -315,7 +349,8 @@ public final class RaidModuleSynthesizer {
                                                     maxRoomSize,
                                                     floorSeparationX,
                                                     seed,
-                                                    secondaryExtract);
+                                                    secondaryExtract,
+                                                    tier);
                             long layoutNanos = System.nanoTime() - t0;
                             checkAbort(checkCancelled);
                             return new LayoutResult(layout, layoutNanos);
@@ -463,6 +498,47 @@ public final class RaidModuleSynthesizer {
                 .planFuture();
     }
 
+    /** Tier-aware async synthesis (B-230); see {@link #startAsync} tier overload. */
+    public static CompletableFuture<RaidBuildPlan> synthesizeAsync(
+            int width,
+            int depth,
+            int floorCount,
+            int minRoomSize,
+            int maxRoomSize,
+            int floorSeparationX,
+            int floorY,
+            int interiorHeight,
+            long seed,
+            List<RaidBuildBounds> previousRegions,
+            int worldMinY,
+            int worldMaxY,
+            boolean secondaryExtract,
+            int maxPerFloor,
+            RaidTier tier,
+            ExecutorService executor,
+            int workerThreads) {
+        return startAsync(
+                        width,
+                        depth,
+                        floorCount,
+                        minRoomSize,
+                        maxRoomSize,
+                        floorSeparationX,
+                        floorY,
+                        interiorHeight,
+                        seed,
+                        previousRegions,
+                        worldMinY,
+                        worldMaxY,
+                        secondaryExtract,
+                        maxPerFloor,
+                        tier,
+                        executor,
+                        workerThreads,
+                        () -> false)
+                .planFuture();
+    }
+
     public static RaidBuildPlan synthesize(
             int width,
             int depth,
@@ -497,6 +573,51 @@ public final class RaidModuleSynthesizer {
                             worldMaxY,
                             secondaryExtract,
                             maxPerFloor,
+                            executor,
+                            effectiveWorkers)
+                    .join();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    /** Tier-aware synchronous synthesis (B-230); see {@link #startAsync} tier overload. */
+    public static RaidBuildPlan synthesize(
+            int width,
+            int depth,
+            int floorCount,
+            int minRoomSize,
+            int maxRoomSize,
+            int floorSeparationX,
+            int floorY,
+            int interiorHeight,
+            long seed,
+            List<RaidBuildBounds> previousRegions,
+            int worldMinY,
+            int worldMaxY,
+            boolean secondaryExtract,
+            int maxPerFloor,
+            int workerThreads,
+            RaidTier tier) {
+        int effectiveWorkers = Math.max(1, workerThreads);
+        ExecutorService executor = Executors.newFixedThreadPool(effectiveWorkers);
+        try {
+            return synthesizeAsync(
+                            width,
+                            depth,
+                            floorCount,
+                            minRoomSize,
+                            maxRoomSize,
+                            floorSeparationX,
+                            floorY,
+                            interiorHeight,
+                            seed,
+                            previousRegions,
+                            worldMinY,
+                            worldMaxY,
+                            secondaryExtract,
+                            maxPerFloor,
+                            tier,
                             executor,
                             effectiveWorkers)
                     .join();
@@ -754,17 +875,34 @@ public final class RaidModuleSynthesizer {
     }
 
     /**
-     * Applies the Patrol P1-05 two-stage deterministic {@code max-per-floor} mob cap.
+     * Applies the {@code max-per-floor} mob cap with B-230 fair allocation.
      *
-     * <p>Per floor: Stage 1 reserves mandatory Elites ({@code slotIndex == 0} and
-     * {@code archetype.elite()}) inside {@link RaidLootTier#TIER_4_ELITE_VAULT} rooms in ascending
-     * {@code (cellZ, cellX)} order up to {@code min(cap, 2)}. Stage 2 fills all remaining slots
-     * (including any 3rd+ elites when 3 or more elite rooms exist on the same floor) in ascending
-     * {@code (floor, cellZ, cellX, slotIndex)} order up to {@code cap}, truncating any excess
-     * specs from the plan.
+     * <p>Per floor: Stage 1 keeps the Patrol P1-05 elite reserve — mandatory Elites
+     * ({@code slotIndex == 0} and {@code archetype.elite()}) inside
+     * {@link RaidLootTier#TIER_4_ELITE_VAULT} rooms in ascending {@code (cellZ, cellX)} order up
+     * to {@code min(cap, 2)}. Stage 2 then fills the remaining budget by deterministic
+     * round-robin over cells: cell order is shuffled by a seed-derived {@link java.util.Random}
+     * derived from {@code layout.seed()} (see the seed overload), each visited cell contributes
+     * its next unchosen spec in slot order, and cycles repeat until the cap is filled or all
+     * candidates are exhausted. This replaces the old canonical-order truncation (which
+     * systematically starved south-east cells): with the same seed the result is identical
+     * regardless of input order, and when the remaining budget can cover every candidate cell
+     * each cell receives at least one spec before any cell receives its second. Returned specs
+     * are in canonical {@code (floor, cellZ, cellX, slotIndex)} order.
      */
     public static List<RaidMobSpec> applyPerFloorMobCap(
             RaidLayout layout, List<RaidMobSpec> planned, int maxPerFloor) {
+        Objects.requireNonNull(layout, "layout");
+        return applyPerFloorMobCap(layout, planned, maxPerFloor, layout.seed());
+    }
+
+    /**
+     * Seed-explicit variant of {@link #applyPerFloorMobCap(RaidLayout, List, int)} (B-230):
+     * {@code distributionSeed} drives the per-floor round-robin cell shuffle. Production
+     * synthesis delegates with {@code layout.seed()}, so a layout is reproducible end to end.
+     */
+    public static List<RaidMobSpec> applyPerFloorMobCap(
+            RaidLayout layout, List<RaidMobSpec> planned, int maxPerFloor, long distributionSeed) {
         Objects.requireNonNull(layout, "layout");
         int cap = clampMaxMobsPerFloor(maxPerFloor);
         if (cap <= 0 || planned == null || planned.isEmpty()) {
@@ -782,7 +920,9 @@ public final class RaidModuleSynthesizer {
         }
 
         List<RaidMobSpec> kept = new ArrayList<>();
-        for (List<RaidMobSpec> floorCandidates : byFloor.values()) {
+        for (Map.Entry<Integer, List<RaidMobSpec>> floorEntry : byFloor.entrySet()) {
+            int floor = floorEntry.getKey();
+            List<RaidMobSpec> floorCandidates = floorEntry.getValue();
             floorCandidates.sort(canonicalOrder);
             int count = floorCandidates.size();
             boolean[] chosen = new boolean[count];
@@ -801,12 +941,49 @@ public final class RaidModuleSynthesizer {
                 }
             }
 
-            for (int i = 0; i < count && selectedCount < cap; i++) {
-                if (chosen[i]) {
-                    continue;
+            // B-230 Stage 2: seeded round-robin over cells instead of canonical truncation.
+            // Group candidate indices by cell (canonical cell order first), shuffle the cell
+            // order deterministically from the distribution seed, then take at most one new
+            // spec per cell per cycle so every candidate cell is served before any cell is
+            // served twice (when the budget allows).
+            java.util.LinkedHashMap<Long, List<Integer>> indicesByCell =
+                    new java.util.LinkedHashMap<>();
+            for (int i = 0; i < count; i++) {
+                RaidMobSpec spec = floorCandidates.get(i);
+                long cellKey =
+                        (((long) spec.cellX()) << 32) | (spec.cellZ() & 0xFFFF_FFFFL);
+                indicesByCell.computeIfAbsent(cellKey, ignored -> new ArrayList<>()).add(i);
+            }
+            List<List<Integer>> cellsInOrder = new ArrayList<>(indicesByCell.values());
+            long floorSeed =
+                    distributionSeed
+                            ^ (floor * 0x9E3779B97F4A7C15L)
+                            ^ 0x52_41_4D_4F_42_31_30L;
+            floorSeed ^= floorSeed >>> 33;
+            floorSeed *= 0xFF51AFD7ED558CCDL;
+            floorSeed ^= floorSeed >>> 33;
+            java.util.Collections.shuffle(cellsInOrder, new java.util.Random(floorSeed));
+            int[] cursorByCell = new int[cellsInOrder.size()];
+
+            while (selectedCount < cap) {
+                boolean progressed = false;
+                for (int c = 0; c < cellsInOrder.size() && selectedCount < cap; c++) {
+                    List<Integer> cellIndices = cellsInOrder.get(c);
+                    int cursor = cursorByCell[c];
+                    while (cursor < cellIndices.size() && chosen[cellIndices.get(cursor)]) {
+                        cursor++;
+                    }
+                    if (cursor < cellIndices.size()) {
+                        chosen[cellIndices.get(cursor)] = true;
+                        cursor++;
+                        selectedCount++;
+                        progressed = true;
+                    }
+                    cursorByCell[c] = cursor;
                 }
-                chosen[i] = true;
-                selectedCount++;
+                if (!progressed) {
+                    break;
+                }
             }
 
             for (int i = 0; i < count; i++) {

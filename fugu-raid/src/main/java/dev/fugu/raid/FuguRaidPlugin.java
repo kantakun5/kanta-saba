@@ -5,6 +5,7 @@ import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -50,7 +51,12 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         bossService = new RaidBossService(this, config);
         world = new RaidWorldService(this, config, liftService, mobService);
         world.bindBossService(bossService);
-        RaidMailboxFallback mailboxFallback = new RaidMailboxFallback(this);
+        // B-230 §3.3: write-ahead mail WAL (intent persisted before any gateway send).
+        RaidMailboxFallback mailboxFallback =
+                new RaidMailboxFallback(
+                        this,
+                        new RaidMailboxFallback.FileMailWal(
+                                getDataFolder().toPath().resolve("raid-mail-wal.yml"), getLogger()));
         runService = new RaidRunService(this, config, world, mailboxFallback, mobService);
         runService.bindBossService(bossService);
         gimmickService = new RaidGimmickService(this, config, world, mobService);
@@ -93,8 +99,15 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         runService.bindCombatSoftDep(combatSoftDep);
         bossService.bindBossDefeatRewardHook(runService::onBossDefeated);
         exchangeService = new RaidArtifactExchangeService(this, config, world, runService, mailboxFallback);
+        // B-230 G7-M40-02: replay/reconcile retained exchange journal entries on enable.
+        int recoveredExchanges = exchangeService.recoverPendingOnEnable();
+        if (recoveredExchanges > 0) {
+            getLogger().info("FuguRaid recovered " + recoveredExchanges + " pending artifact exchange(s).");
+        }
         statsGui = new RaidStatsGui(statsStore);
         lobbyService = new RaidLobbyService();
+        // B-230 G7-M40-05: /raid join validates live lobby party membership.
+        runService.bindPartyProvider(lobbyService::partyOf);
         lobbyGui = new RaidLobbyGui(lobbyService, runService);
         lobbyGui.bindWave4Services(statsStore, exchangeService);
         lobbyService.bindGuiRefreshHook(lobbyGui::refreshIfViewing);
@@ -109,6 +122,10 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         getServer().getPluginManager().registerEvents(decorService, this);
         getServer().getPluginManager().registerEvents(encounterService, this);
         getServer().getPluginManager().registerEvents(downedService, this);
+        // B-230 G7-M40-01: guard extracted artifacts/keys/tacticals/tomes on the ground world.
+        getServer()
+                .getPluginManager()
+                .registerEvents(new RaidExtractedItemGuardListener(config.worldName()), this);
         getServer().getPluginManager().registerEvents(new RaidProtectionListener(config.worldName()), this);
         getServer().getPluginManager().registerEvents(new RaidBuildGuardListener(world), this);
         getServer()
@@ -178,16 +195,20 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
                                 + config.layoutWidth()
                                 + "x"
                                 + config.layoutDepth()
-                                + ", floors="
-                                + config.layoutFloors()
+                                + ", floorsByTier="
+                                + RaidTier.TIER_1.floors()
+                                + "-"
+                                + RaidTier.TIER_4.floors()
                                 + ", floorSepX="
                                 + config.floorSeparationX()
                                 + ", sizeRange="
                                 + config.minRoomSize()
                                 + "-"
                                 + config.maxRoomSize()
-                                + ", maxHeight="
-                                + config.interiorHeight()
+                                + ", interiorHeightRange="
+                                + RaidRoomHeight.MIN_INTERIOR_HEIGHT
+                                + "-"
+                                + RaidRoomHeight.MAX_INTERIOR_HEIGHT
                                 + ", workers="
                                 + config.workerThreads()
                                 + ", budgetMs="
@@ -232,6 +253,23 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
         mobService.stopNewDrops();
         return mobService.purgeOwnedEntities(existingWorld, false);
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        // B-230 G7-M40-02: reconcile this player's retained exchange journal entries.
+        if (exchangeService != null && event.getPlayer() != null) {
+            try {
+                exchangeService.reconcilePendingForPlayer(event.getPlayer());
+            } catch (RuntimeException ex) {
+                getLogger()
+                        .log(
+                                java.util.logging.Level.WARNING,
+                                "Raid exchange reconcile on join failed for "
+                                        + event.getPlayer().getUniqueId(),
+                                ex);
+            }
+        }
     }
 
     @EventHandler
@@ -376,6 +414,13 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
         if (world != null) {
             world.shutdown();
+        }
+        // B-230: stop billing retry scheduler + flush its journal; retain exchange journal.
+        if (entryBillingService != null) {
+            entryBillingService.shutdown();
+        }
+        if (exchangeService != null) {
+            exchangeService.flushJournalOnDisable();
         }
         if (statsStore != null) {
             statsStore.save();

@@ -268,6 +268,13 @@ final class RaidGimmickServiceTest {
             assertTrue(RaidLootTag.isCurrentRunLoot(raidKey, "R-gimmick"));
             offHandHolder[0] = raidKey;
             assertEquals(1, RaidGimmickService.countKeys(player, "R-gimmick"));
+            // B-230 G7-M40-08: entering the secondary zone (canAccess check) must not
+            // consume the key, so the top-floor locked vault remains unlockable.
+            assertFalse(gimmicks.canAccessSecondaryExtract(gimmicks.breakerCell().floor(), player));
+            assertEquals(
+                    1,
+                    RaidGimmickService.countKeys(player, "R-gimmick"),
+                    "zone pass must not consume the raid key");
             assertTrue(gimmicks.tryUnlockVaultWithPlayerKey(player, vaultChestBlock));
             assertTrue(gimmicks.isVaultUnlocked());
             assertEquals(0, RaidGimmickService.countKeys(player, "R-gimmick"));
@@ -289,6 +296,23 @@ final class RaidGimmickServiceTest {
             assertTrue(gimmicks.handleInteractBlock(player, breakerBlock));
             assertTrue(gimmicks.isBreakerActivated(breakerFloor));
             assertTrue(gimmicks.canAccessSecondaryExtract(breakerFloor, player));
+            // B-230: prop blocks sit on the floor (floorY+1), not floating at floorY+2.
+            assertEquals(config.bottomFloorY() + 1, gimmicks.breakerPos().y());
+
+            // B-230 G7-M40-08: right-click confirmation API consumes exactly one key on a
+            // still-locked floor (the non-breaker floor), zone standing alone consumes none.
+            int otherFloor = breakerFloor == 0 ? 1 : 0;
+            ItemStack raidKey2 = RaidGimmickService.createRaidKey("R-gimmick", 2);
+            offHandHolder[0] = raidKey2;
+            assertFalse(gimmicks.isSecondaryUnlocked(otherFloor));
+            assertFalse(gimmicks.canAccessSecondaryExtract(otherFloor, player));
+            assertEquals(1, RaidGimmickService.countKeys(player, "R-gimmick"));
+            assertTrue(gimmicks.unlockSecondaryExtractWithPlayerKey(otherFloor, player));
+            assertTrue(gimmicks.isSecondaryUnlocked(otherFloor));
+            assertEquals(0, RaidGimmickService.countKeys(player, "R-gimmick"));
+            assertTrue(
+                    gimmicks.unlockSecondaryExtractWithPlayerKey(otherFloor, player),
+                    "already-unlocked floor consumes nothing");
 
             // Altar triggers once: threat +30, loot +0.35, and 2nd click does not double-grant.
             Block altarBlock =
