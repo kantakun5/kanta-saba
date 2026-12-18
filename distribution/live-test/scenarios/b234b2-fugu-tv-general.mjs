@@ -783,14 +783,45 @@ export async function run(ctx) {
       ctx.note("cleanup: no ACTIVE tv_installations for fugubot1 (first run or already clean)");
       return 0;
     }
+    // Serialize strictly one TV at a time: back-to-back RCON removes can
+    // drop a request (observed: 2 of 3 completed, 1 stayed ACTIVE with no
+    // tv_furniture_ops row). Wait for each tvId to leave ACTIVE before
+    // touching the next; resend the remove at most twice on timeout.
     ctx.note(`cleanup: removing ${rows.length} leftover ACTIVE installation(s): ${rows.map((r) => r.tv_id).join(",")}`);
+    const removed = [];
     for (const row of rows) {
-      const reply = await rcon(`/tv admin remove ${row.tv_id}`);
-      ctx.note(`cleanup: /tv admin remove ${row.tv_id} -> ${reply.slice(0, 200)}`);
+      const tvId = row.tv_id;
+      let done = false;
+      for (let attempt = 1; attempt <= 3 && !done; attempt += 1) {
+        if (!activeInstallations().some((r) => r.tv_id === tvId)) {
+          done = true;
+          break;
+        }
+        const reply = await rcon(`/tv admin remove ${tvId}`);
+        ctx.note(`cleanup: /tv admin remove ${tvId} attempt ${attempt}/3 -> ${reply.slice(0, 200)}`);
+        if (!reply.includes("accepted")) {
+          ctx.note(`cleanup: ${tvId} attempt ${attempt} not accepted${attempt < 3 ? "; retrying" : "; giving up"}`);
+          await ctx.sleep(1_000);
+          continue;
+        }
+        try {
+          await until(`installation ${tvId} no longer ACTIVE`,
+            () => (activeInstallations().some((r) => r.tv_id === tvId) ? null : true), 20_000, 500);
+          done = true;
+        } catch {
+          ctx.note(`cleanup: ${tvId} still ACTIVE after attempt ${attempt}/3 (20s wait)${attempt < 3 ? "; resending remove" : "; giving up"}`);
+          await ctx.sleep(1_000);
+        }
+      }
+      if (!done) throw new Error(`cleanup: leftover installation ${tvId} could not be removed after retries`);
+      removed.push(tvId);
+      ctx.note(`cleanup: removed ${tvId} (${removed.length}/${rows.length})`);
     }
-    await until("leftover ACTIVE installations removed", () => (activeInstallations().length === 0 ? true : null), 30_000, 500);
-    M.cleanupRemovedTvIds = rows.map((r) => r.tv_id);
-    return rows.length;
+    const remaining = activeInstallations();
+    assert(remaining.length === 0,
+      `cleanup: ${remaining.length} ACTIVE installation(s) remain: ${remaining.map((r) => r.tv_id).join(",")}`);
+    M.cleanupRemovedTvIds = removed;
+    return removed.length;
   }
 
   // ---- Steps ------------------------------------------------------------------
