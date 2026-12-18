@@ -41,7 +41,9 @@ import org.slf4j.LoggerFactory;
  * when available), waits for the server {@code [ボイス]} line, plays it back
  * via {@code media voice show}, and stops via the client-local stop line.
  * When the gateway is absent the send fails but the preview is retained and
- * the UI steps still pass; metrics in report.json say which path ran.
+ * the UI steps still pass; metrics in report.json say which path ran. With
+ * {@code fugu.voice.requireGateway=true} (real-client-test.ps1) the upload,
+ * voice line and playback are all mandatory for PASS.
  */
 public final class ChatVoiceUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
@@ -116,6 +118,7 @@ public final class ChatVoiceUiBotScenario {
     private boolean playbackStopped;
     private String playbackDetail = "";
     private int fuguErrors;
+    private final boolean gatewayRequired;
 
     public ChatVoiceUiBotScenario(String scenario, String outDirRaw, String host, String port, String user) {
         this.scenario = scenario;
@@ -123,8 +126,40 @@ public final class ChatVoiceUiBotScenario {
         this.host = host;
         this.port = port;
         this.user = user;
-        // Deterministic tone instead of a microphone (explicit opt-in only).
-        System.setProperty("fugu.voice.testSource", "tone");
+        // Strict gate (L5a): -Dfugu.voice.requireGateway=true (or env fallback used by
+        // real-client-test.ps1's gradle path) demands a real gateway upload + [ボイス]
+        // line + playback. Standalone runs stay UI-only.
+        this.gatewayRequired = parseGatewayRequired();
+        // Deterministic tone instead of a microphone (explicit opt-in only). A launch
+        // -D value wins; otherwise env, otherwise the default tone.
+        if (System.getProperty("fugu.voice.testSource") == null) {
+            String envTone = System.getenv("FUGU_VOICE_TEST_SOURCE");
+            System.setProperty(
+                    "fugu.voice.testSource", envTone != null && !envTone.isBlank() ? envTone.trim() : "tone");
+        }
+    }
+
+    private static boolean parseGatewayRequired() {
+        Boolean fromProperty = parseBooleanOrNull(System.getProperty("fugu.voice.requireGateway"));
+        if (fromProperty != null) {
+            return fromProperty;
+        }
+        Boolean fromEnv = parseBooleanOrNull(System.getenv("FUGU_VOICE_REQUIRE_GATEWAY"));
+        return fromEnv != null && fromEnv;
+    }
+
+    private static Boolean parseBooleanOrNull(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String v = raw.trim();
+        if (v.equalsIgnoreCase("true") || v.equals("1") || v.equalsIgnoreCase("yes")) {
+            return Boolean.TRUE;
+        }
+        if (v.equalsIgnoreCase("false") || v.equals("0") || v.equalsIgnoreCase("no") || v.equalsIgnoreCase("off")) {
+            return Boolean.FALSE;
+        }
+        return null;
     }
 
     public void onEndTick(Minecraft client) {
@@ -533,14 +568,22 @@ public final class ChatVoiceUiBotScenario {
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {
+        boolean gatewayPathOk = voiceLineFound && playbackSeen && playbackStopped;
         boolean pass =
                 previewDurationMs >= 1200
                         && previewPlaySeen
-                        && (!uploadOk || (voiceLineFound && playbackSeen && playbackStopped));
+                        && (gatewayRequired ? (uploadOk && gatewayPathOk) : (!uploadOk || gatewayPathOk));
+        String error = null;
+        if (!pass) {
+            error =
+                    gatewayRequired && !uploadOk
+                            ? "gateway required but upload did not succeed (see metrics)"
+                            : "UI flow incomplete (see metrics)";
+        }
         closeCurrentScreen(client);
         finished = true;
         phase = Phase.DONE;
-        writeReport(pass ? "PASS" : "FAIL", pass ? null : "UI flow incomplete (see metrics)", now);
+        writeReport(pass ? "PASS" : "FAIL", error, now);
         shutdownClient(client);
     }
 
@@ -738,6 +781,7 @@ public final class ChatVoiceUiBotScenario {
         sb.append("    \"playbackSeen\": ").append(playbackSeen).append(",\n");
         sb.append("    \"playbackStopped\": ").append(playbackStopped).append(",\n");
         sb.append("    \"playbackDetail\": \"").append(escapeJson(playbackDetail)).append("\",\n");
+        sb.append("    \"gatewayRequired\": ").append(gatewayRequired).append(",\n");
         sb.append("    \"testTone\": true,\n");
         sb.append("    \"fuguErrors\": ").append(fuguErrors).append("\n");
         sb.append("  },\n");

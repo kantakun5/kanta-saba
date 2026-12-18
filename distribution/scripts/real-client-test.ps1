@@ -38,7 +38,7 @@ $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "b245b-slice1-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "b245b-slice1-ui" -or $Scenario -eq "chat-voice-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
@@ -1346,6 +1346,11 @@ function New-ClientBotArgFile {
   if (-not [string]::IsNullOrWhiteSpace([string]$env:FUGU_B248_RUN_ID)) {
     [void]$tokens.Add("-Dfugu.bot.runId=$env:FUGU_B248_RUN_ID")
   }
+  if ($BotScenario -eq "chat-voice-ui") {
+    # B-261: strict gateway gate + deterministic test tone (no microphone).
+    [void]$tokens.Add("-Dfugu.voice.requireGateway=true")
+    [void]$tokens.Add("-Dfugu.voice.testSource=tone")
+  }
   [void]$tokens.Add("-cp")
   [void]$tokens.Add((@($Spec.classpath) | ForEach-Object { [string]$_ }) -join ";")
   [void]$tokens.Add([string]$Spec.mainClass)
@@ -1954,6 +1959,13 @@ try {
   Write-Host "LOG offset=$($script:LogOffset)"
 
   $env:FUGU_BOT_OUT = $script:EvidenceDir
+  if ($Scenario -eq "chat-voice-ui") {
+    # B-261: the non-peer path launches via gradle runClientBot (no argfile -D channel),
+    # so pass the strict gate through the environment, which the bot JVM inherits.
+    # The argfile (peer) path receives the same settings as -D tokens above.
+    $env:FUGU_VOICE_REQUIRE_GATEWAY = "true"
+    $env:FUGU_VOICE_TEST_SOURCE = "tone"
+  }
   if ($HasPeerClient) {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
     # B-245c P1-11: b245c-life-ui peer needs normal resolution (1280x720/guiScale2) so the consent prompt text is readable (Visual QA P1-2); other scenarios keep -HostLowSpec.
@@ -2160,6 +2172,8 @@ try {
   Remove-Item Env:\FUGU_MAP_GW_DEV_TOKEN -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_MAP_SHOTS_DIR -ErrorAction SilentlyContinue
   Remove-Item Env:\FUGU_BOT_OUT -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_VOICE_REQUIRE_GATEWAY -ErrorAction SilentlyContinue
+  Remove-Item Env:\FUGU_VOICE_TEST_SOURCE -ErrorAction SilentlyContinue
   if ($script:HostClientProc -and $script:EvidenceDir -and (Test-Path -LiteralPath $script:EvidenceDir)) {
     $doneFlag = Join-Path $script:EvidenceDir "done.flag"
     if (-not (Test-Path -LiteralPath $doneFlag)) {
