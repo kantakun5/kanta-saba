@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.combat.LifeRuneXpSpi;
 import dev.fugu.api.trader.TraderEquipmentProvider;
 import dev.fugu.api.trader.TrainingDummyLedgerService;
 import dev.fugu.combat.core.CombatMode;
@@ -209,6 +210,12 @@ public final class FuguCombatPlugin extends JavaPlugin {
         participation.setTreeService(treeService);
         companionBridge.setTreeService(treeService);
         command.setTreeService(treeService);
+        Bukkit.getServicesManager()
+                .register(
+                        LifeRuneXpSpi.class,
+                        new LifeRuneXpProvider(treeService),
+                        this,
+                        ServicePriority.Normal);
         studioService = new CombatStudioService(this, modeService, souls, dummyService);
         command.setStudioService(studioService);
         gui.setTreeService(treeService);

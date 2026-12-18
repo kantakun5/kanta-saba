@@ -4,26 +4,49 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 /**
- * Pure Wave 3 plugin settings: {@code database-file} (default {@code life.db})
- * and {@code verification-fixture} (production default {@code false}). The DB
- * file name is reduced to a plain file name so a configured absolute or
- * parent-relative path can never escape the plugin data folder.
+ * Pure plugin settings (Wave 3 base + B-245b Slice 1 payout wiring):
+ * {@code database-file} (default {@code life.db}),
+ * {@code verification-fixture} (production default {@code false}),
+ * {@code currency-id} (default {@code fugu_coin}) and
+ * {@code payout-retry-ticks} (default {@code 100}; values below 1 clamp to
+ * the default). The DB file name is reduced to a plain file name so a
+ * configured absolute or parent-relative path can never escape the plugin
+ * data folder.
  */
-public record LifePluginSettings(String databaseFile, boolean verificationFixture) {
+public record LifePluginSettings(String databaseFile, boolean verificationFixture,
+                                 String currencyId, long payoutRetryTicks) {
 
     public static final String DEFAULT_DATABASE_FILE = "life.db";
     public static final boolean DEFAULT_VERIFICATION_FIXTURE = false;
+    public static final String DEFAULT_CURRENCY_ID = "fugu_coin";
+    public static final long DEFAULT_PAYOUT_RETRY_TICKS = 100L;
 
     public LifePluginSettings {
         databaseFile = sanitize(databaseFile);
+        currencyId = sanitizeCurrencyId(currencyId);
+        if (payoutRetryTicks < 1L) {
+            payoutRetryTicks = DEFAULT_PAYOUT_RETRY_TICKS;
+        }
+    }
+
+    public LifePluginSettings(String databaseFile, boolean verificationFixture) {
+        this(databaseFile, verificationFixture, DEFAULT_CURRENCY_ID,
+                DEFAULT_PAYOUT_RETRY_TICKS);
     }
 
     public static LifePluginSettings defaults() {
-        return new LifePluginSettings(DEFAULT_DATABASE_FILE, DEFAULT_VERIFICATION_FIXTURE);
+        return new LifePluginSettings(DEFAULT_DATABASE_FILE, DEFAULT_VERIFICATION_FIXTURE,
+                DEFAULT_CURRENCY_ID, DEFAULT_PAYOUT_RETRY_TICKS);
     }
 
     public static LifePluginSettings of(String databaseFile, boolean verificationFixture) {
         return new LifePluginSettings(databaseFile, verificationFixture);
+    }
+
+    public static LifePluginSettings of(String databaseFile, boolean verificationFixture,
+                                        String currencyId, long payoutRetryTicks) {
+        return new LifePluginSettings(databaseFile, verificationFixture, currencyId,
+                payoutRetryTicks);
     }
 
     /** Resolves the DB path inside {@code dataFolder} using only the file name. */
@@ -42,5 +65,12 @@ public record LifePluginSettings(String databaseFile, boolean verificationFixtur
             return DEFAULT_DATABASE_FILE;
         }
         return name.toString();
+    }
+
+    private static String sanitizeCurrencyId(String value) {
+        if (value == null || value.isBlank()) {
+            return DEFAULT_CURRENCY_ID;
+        }
+        return value.trim();
     }
 }

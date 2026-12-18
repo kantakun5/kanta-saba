@@ -1,0 +1,447 @@
+{
+  "scenario": "b245b-life-slice1",
+  "startedAt": "2026-12-18T14:14:22.583Z",
+  "finishedAt": "2026-12-18T14:14:44.049Z",
+  "durationMs": 21466,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. プラグイン有効・ボット参加・クリーン採掘アリーナ準備",
+      "pass": true,
+      "durationMs": 6300,
+      "detail": "plugins ok, joined fugubot1/fugubot2, clean arena at 50000,151,50000"
+    },
+    {
+      "name": "2. fixture なしで実依頼が生成される (config false + life.db)",
+      "pass": true,
+      "durationMs": 1962,
+      "detail": "fixture=false, quests=3, MINER slot=0 goal=10 template=b_miner_stone"
+    },
+    {
+      "name": "3. 採掘 → 実 XP・依頼進捗完了・報酬 outbox CONFIRMED",
+      "pass": true,
+      "durationMs": 8789,
+      "detail": "mined 10 stone: jobXp=40 level=1, quest slot=0 COMPLETED, outbox CONFIRMED 10 rows gross=3000 net=3000"
+    },
+    {
+      "name": "4. ギルド依頼受取 (FLK1 QUEST_CLAIM) → 実コイン支給・ルーンXP還元",
+      "pass": true,
+      "durationMs": 2735,
+      "detail": "claim OK slot=0 payout=life_quest:2026-12-18:cb6b4337-d129-3943-88eb-75710f561fa2:0 gross=100000 net=100000 CONFIRMED; questStatus=2; runeXp+75 (30% of 250) in FuguCombat/players.yml"
+    },
+    {
+      "name": "5. 受取後も /life 応答・エラーなし",
+      "pass": true,
+      "durationMs": 915,
+      "detail": "fugubot1 /life ok after claim (no FuguLife log errors)"
+    }
+  ],
+  "notes": [
+    "bot1 pos={\"x\":50000.5,\"y\":151,\"z\":50000.5} mode=survival held=diamond_pickaxe",
+    "fugubot1 data head: fugubot1 has the following entity data: {Bukkit.updateLevel: 2, foodTickTimer: 6, AbsorptionAmount: 0.0f, XpTotal: 0, ac",
+    "fugubot2 data head: fugubot2 has the following entity data: {Bukkit.updateLevel: 2, foodTickTimer: 0, AbsorptionAmount: 0.0f, XpTotal: 0, ac",
+    "questSet day=2026-12-18 def=1 miner slot=0 template=b_miner_stone goal=10",
+    "rx fugu:life_s2c len=1071",
+    "rx fugu:life_hud_s2c len=34",
+    "dig#1 elapsed=563ms digTime=300 serverAir=true reply=Test passed held=diamond_pickaxe",
+    "rx fugu:life_s2c len=63",
+    "rx fugu:life_s2c len=1071",
+    "rx fugu:life_hud_s2c len=34",
+    "rx fugu:life_s2c len=1071"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 74,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:06] [Yggdrasil Key Fetcher/ERROR]: Failed to request yggdrasil public key"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from https://api.minecraftservices.com/publickeys due to Permission denied: getsockopt\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:151) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:81) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:65) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo.fetch(YggdrasilServicesKeyInfo.java:114) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo$1.run(YggdrasilServicesKeyInfo.java:89) ~[authlib-9.0.75.jar:?]\n\tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]\n\tat java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.net.SocketException: Permission denied: getsockopt\n\tat java.base/sun.nio.ch.Net.pollConnect(Native Method) ~[?:?]\n\tat java.base/sun.nio.ch.Net.pollConnectNow(Net.ja"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:11] [Server thread/ERROR]: [PlaceholderAPI] Failed to download anti malware hash check list from https://check.placeholderapi.com"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.SocketException: Permission denied: connect\n\tat java.base/sun.nio.ch.Net.connect0(Native Method) ~[?:?]\n\tat java.base/sun.nio.ch.Net.connect(Net.java:546) ~[?:?]\n\tat java.base/sun.nio.ch.Net.connect(Net.java:535) ~[?:?]\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:585) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284) ~[?:?]\n\tat java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]\n\tat java.base/sun.security.ssl.SSLSocketImpl.connect(SSLSocketImpl.java:304) ~[?:?]\n\tat java.base/sun.security.ssl.BaseSSLSocketImpl.connect(BaseSSLSocketImpl.java:181) ~[?:?]\n\tat java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:166) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.<init>(HttpsClient.java:207) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.New(HttpsClient.java:289) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.getNewHttpClient(AbstractDelegateHttpsURLConnection.java:196) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:963) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]\n\ta"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.SocketException: Permission denied: connect\n\tat java.base/sun.nio.ch.Net.connect0(Native Method) ~[?:?]\n\tat java.base/sun.nio.ch.Net.connect(Net.java:546) ~[?:?]\n\tat java.base/sun.nio.ch.Net.connect(Net.java:535) ~[?:?]\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:585) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284) ~[?:?]\n\tat java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]\n\tat java.base/sun.security.ssl.SSLSocketImpl.connect(SSLSocketImpl.java:304) ~[?:?]\n\tat java.base/sun.security.ssl.BaseSSLSocketImpl.connect(BaseSSLSocketImpl.java:181) ~[?:?]\n\tat java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:166) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.<init>(HttpsClient.java:207) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.New(HttpsClient.java:289) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.getNewHttpClient(AbstractDelegateHttpsURLConnection.java:196) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:963) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]\n\ta"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.SocketException: Permission denied: connect\n\tat java.base/sun.nio.ch.Net.connect0(Native Method) ~[?:?]\n\tat java.base/sun.nio.ch.Net.connect(Net.java:546) ~[?:?]\n\tat java.base/sun.nio.ch.Net.connect(Net.java:535) ~[?:?]\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:585) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284) ~[?:?]\n\tat java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]\n\tat java.base/sun.security.ssl.SSLSocketImpl.connect(SSLSocketImpl.java:304) ~[?:?]\n\tat java.base/sun.security.ssl.BaseSSLSocketImpl.connect(BaseSSLSocketImpl.java:181) ~[?:?]\n\tat java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:166) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.<init>(HttpsClient.java:207) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.New(HttpsClient.java:289) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.getNewHttpClient(AbstractDelegateHttpsURLConnection.java:196) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:963) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]\n\ta"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [pool-16-thread-1/ERROR]: [DiscordSRV] URLの取得に失敗しました https://raw.githubusercontent.com/DiscordSRV/DiscordSRV/randomaccessfiles/minimumbuild: java.net.SocketException: Permission denied: getsockopt"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [pool-16-thread-1/ERROR]: [DiscordSRV] URLの取得に失敗しました https://api.github.com/repos/DiscordSRV/DiscordSRV/compare/master...da9e027f7acd76e0f91d53a11e5b53832ac36e92?per_page=1: java.net.SocketException: Permission denied: getsockopt"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - JDA Rate Limit/ERROR]: [DiscordSRV] [JDA] There was an I/O error while executing a REST request: Permission denied: getsockopt"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] An unknown error occurred building JDA..."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] github.scarsz.discordsrv.dependencies.jda.api.exceptions.ErrorResponseException: -1: java.net.SocketException\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.RestActionImpl.complete(RestActionImpl.java:227)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.requests.RestAction.complete(RestAction.java:633)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.utils.SessionControllerAdapter.getGateway(SessionControllerAdapter.java:86)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.JDAImpl.getGateway(JDAImpl.java:317)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.JDAImpl.login(JDAImpl.java:275)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.JDAImpl.login(JDAImpl.java:267)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.JDABuilder.build(JDABuilder.java:1874)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.DiscordSRV.init(DiscordSRV.java:905)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.lang.Thread.run(Thread.java:1474)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] Caused by: java.net.SocketException: Permission denied: getsockopt\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/sun.nio.ch.Net.pollConnect(Native Method)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/sun.nio.ch.Net.pollConnectNow(Net.java:639)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/sun.nio.ch.NioSocketImpl.timedFinishConnect(NioSocketImpl.java:543)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:594)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.net.Socket.connect(Socket.java:659)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.platform.Platform.connectSocket(Platform.java:128)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.connection.RealConnection.connectSocket(RealConnection.java:247)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.connection.RealConnection.connect(RealConnection.java:167)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.connection.StreamAllocation.findConnection(StreamAllocation.java:257)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.connection.StreamAllocation.findHealthyConnection(StreamAllocation.java:135)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.connection.StreamAllocation.newStream(StreamAllocation.java:114)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.connection.ConnectInterceptor.intercept(ConnectInterceptor.java:42)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.java:147)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.java:121)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.cache.CacheInterceptor.intercept(CacheInterceptor.java:94)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.java:147)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.java:121)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.BridgeInterceptor.intercept(BridgeInterceptor.java:93)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.java:147)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RetryAndFollowUpInterceptor.intercept(RetryAndFollowUpInterceptor.java:125)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.java:147)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.internal.http.RealInterceptorChain.proceed(RealInterceptorChain.java:121)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.RealCall.getResponseWithInterceptorChain(RealCall.java:264)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.okhttp3.RealCall.execute(RealCall.java:93)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.Requester.execute(Requester.java:201)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.Requester.execute(Requester.java:252)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.Requester.execute(Requester.java:141)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.Requester.execute(Requester.java:124)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.ratelimit.BotRateLimiter$Bucket.run(BotRateLimiter.java:478)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \t... 1 more\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] Caused by: github.scarsz.discordsrv.dependencies.jda.api.exceptions.ContextException\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.exceptions.ContextException.here(ContextException.java:54)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.requests.Request.<init>(Request.java:71)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.requests.RestFuture.<init>(RestFuture.java:36)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.RestActionImpl.submit(RestActionImpl.java:209)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.requests.RestActionImpl.complete(RestActionImpl.java:219)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.requests.RestAction.complete(RestAction.java:633)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.utils.SessionControllerAdapter.getGateway(SessionControllerAdapter.java:86)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.JDAImpl.getGateway(JDAImpl.java:317)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.JDAImpl.login(JDAImpl.java:275)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.internal.JDAImpl.login(JDAImpl.java:267)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.dependencies.jda.api.JDABuilder.build(JDABuilder.java:1874)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \tat DiscordSRV-Build-1.30.5.jar//github.scarsz.discordsrv.DiscordSRV.init(DiscordSRV.java:905)\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:16] [DiscordSRV - Initialization/ERROR]: [DiscordSRV] \t... 1 more\r"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:17] [Yggdrasil Key Fetcher/ERROR]: Failed to request yggdrasil public key"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from https://api.minecraftservices.com/publickeys due to Permission denied: getsockopt\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:151) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:81) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:65) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo.fetch(YggdrasilServicesKeyInfo.java:114) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo$1.run(YggdrasilServicesKeyInfo.java:89) ~[authlib-9.0.75.jar:?]\n\tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]\n\tat java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.net.SocketException: Permission denied: getsockopt\n\tat java.base/sun.nio.ch.Net.pollConnect(Native Method) ~[?:?]\n\tat java.base/sun.nio.ch.Net.pollConnectNow(Net.ja"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:20] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b245b-life-slice1",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}
