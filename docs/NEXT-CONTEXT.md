@@ -17,6 +17,12 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **ボス×生活職 相互循環「覇王の残滓と達人の道」 実装済み Slice 1/2A/2B（`B-251` CLOSED PASS・`main` 統合 `c34dc1d9`）**:
+  - 9 ボス残滓（ハント 5＋レイド 4、既存討伐/脱出報酬の冪等キー、初回 1/MVP+1/追加 25%/日次上限 3・2・東京 02:00、`/fugu claim` 郵便退避、レイド強制停止時 MVP なし）と横断保護（取引・オークション・看板店・村人売却・ミニオン・ガチャ・ホッパー・クラフト・自動工作台 Crafter・入れ子容器 DataComponent、売却 0C・コイン産出 0）、死亡時保持（escrow 除外＋残滓 stash＋`death_owner` フォールバック）を実装。ハント残滓は保留＋確定＋日次枠の原子保存（失敗時ロールバック）、メール一時エラーは拒否回数に数えず再試行、本番パス `plugins/FuguRpg/hunt-residue.yml`（旧二重ネストは安全移行）。
+  - 攻略準備品はゲート既定 OFF のまま実装（覇王の饗宴 4 料理、王殺しの霊薬 4 種＝同系 1 本・既存濃縮仕様、砥石/補強 2 種＝20 分/1 討伐消費・退出死亡で消去、18 種はすべて対ボス限定・コイン 0）。OFF 時は一覧/生成/レシピ/コマンドから除外し、精錬残滓のステーション投入・調理開始・燻製回収を拒否、ボス料理は `item_model` 非設定でベース素材表示。
+  - 検証: 15 モジュール **2,976 tests / failures 0 / errors 0 / skipped 1**（既知 `PlayerdataPathsTest`）、独立パトロール（初回 4 体 P1 1→修正、再監査 4 体＋追加修正・マージ各 2 体すべて **P0=0/P1=0**）、`slot-3` 2-Bot ライブ `b251-boss-life` **2 回連続 PASS**（10/10・`fuguVia=0`・残滓×2/×1通知・`/fugu claim` PDC `chogath_void_residue`・`dishes=40`・ボス料理/霊薬拒否）、実クライアント OpenGL `alchemy-ui -RequireCompanion` **2 回連続 PASS**（各 7 枚・`fuguErrors=0`・Companion ゲート検証）、独立 Visual QA **PASS（P0/P1/P2=0・P3=2 既存軽微）**、`slot-3` 2,287 ファイル SHA-256 完全復元・lease 解放。
+  - 未実装（別バッチ）: 精錬、生活職 Lv10/30 解禁、Wave B（弱点・体勢ゲージ深化）、Wave C（マスタリー M1〜M10・週次巨匠試練・達人図鑑）。`B222-D021` は未解消の前提 P0 として `boss-potions.enabled` は OFF を維持（有効化前に要是正）。既知制約（DataComponent 実検出はヘッドレス未検証、死亡保持の既存クラッシュ窓、王殺し期限差、討伐消費 10 秒窓、牛乳の霊薬側既存解除等）は検証記録参照。本番・`pins.json`・秘密情報・人 OP 名は未接触。詳細 [計画](batches/B-251-BOSS-LIFE-CIRCULATION.md) / [検証](audits/2026-12-19-B-251-verification.md) / [証跡](audits/2026-12-19-B-251-evidence-shots/)。
+
 - **料理材料集め導線 KantaLab 反映（`B-263` CLOSED PASS・`main` 統合 `710301d1`）**:
   - KantaLab（`Platform/services/mc-live-hub`）の先頭 feature に `feat-cooking-ingredient-gathering-flow` を追加。種ショップ100C・マロン解放後、デイリー食材依頼（1日1件・02:00 JST・3個→250C＋おまかせ種1個）、食材ガイド48件・`/cook guide [1-3]`・`/cook daily`、`/cook` usage/desc、確率カード2件を反映。
   - 公開メディアはクリーンな既存実クライアント料理UI画像2枚（「既存画面。今回のアップデートで…」と正確に明記）。生ライブ検証チャット画像は Visual QA P1 を受けて公開から外し、監査証跡（`docs/audits/2026-12-19-B-262-evidence-shots/`）に非公開保持。

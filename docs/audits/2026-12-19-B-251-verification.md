@@ -113,6 +113,6 @@
 
 ## 7. 統合
 
-- 作業ブランチ最終コミット: `bf089b28`（`main` `42401da2` 取り込み済み）
-- `main` 統合コミット: （統合後に追記）
-- `main` 側 `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新: 統合後に main 側で実施
+- 作業ブランチ最終コミット: `bf089b28`（`main` `42401da2` 取り込み済み）＋検証記録 `6251e88a`
+- `main` 統合コミット: **`c34dc1d9`**（`merge(B-251): ボス×生活職 相互循環（実装済み Slice1/2A/2B）を検証・統合`）
+- `main` 側 `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新: 統合後の main コミットで実施（B-251 実装済み範囲の完了と未実装別バッチ範囲を記録）

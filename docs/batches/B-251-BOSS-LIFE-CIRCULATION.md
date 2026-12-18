@@ -1,6 +1,6 @@
 # B-251: ボス×生活職 相互循環「覇王の残滓と達人の道」
 
-- **状態**: `CLOSED PASS（実装済み Slice 1 / 2A / 2B を検証・統合完了。精錬・生活職 Lv10/30 解禁・Wave B・Wave C は未実装のまま別バッチへ分離）`（2026-12-19: 最新 main 取り込み・独立パトロール・2-Bot ライブ 2 回連続・実クライアント OpenGL 2 回連続＋独立 Visual QA まで完了。検証記録は [2026-12-19-B-251-verification.md](../audits/2026-12-19-B-251-verification.md)）
+- **状態**: `CLOSED PASS（実装済み Slice 1 / 2A / 2B を検証・統合完了。精錬・生活職 Lv10/30 解禁・Wave B・Wave C は未実装のまま別バッチへ分離）`（2026-12-19: 最新 main 取り込み・独立パトロール・2-Bot ライブ 2 回連続・実クライアント OpenGL 2 回連続＋独立 Visual QA まで完了。`main` 統合コミット `c34dc1d9`。検証記録は [2026-12-19-B-251-verification.md](../audits/2026-12-19-B-251-verification.md)）
 - **作成日**: 2026-12-15
 - **作業ブランチ / Worktree**: `feat/b251-boss-life-circulation` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-boss-life-circulation`（レーン `ses_d76b1186effe0wZKjSHOzXnzy5`・`docs` 登録済み。旧レーン `ses_d8acd3290ffeWQBldAwvYAIPb6` は lane-done 済み）
 - **設計正本（承認済み）**: [2026-12-15-BOSS-LIFE-CIRCULATION-DESIGN-DRAFT.md](../design/2026-12-15-BOSS-LIFE-CIRCULATION-DESIGN-DRAFT.md)（2026-12-15 ユーザー承認「いいかんじこれで一回すすめよう」）
