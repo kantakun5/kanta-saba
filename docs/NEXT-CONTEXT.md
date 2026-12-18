@@ -17,6 +17,12 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **料理材料集め導線 KantaLab 反映（`B-263` CLOSED PASS・`main` 統合 `710301d1`）**:
+  - KantaLab（`Platform/services/mc-live-hub`）の先頭 feature に `feat-cooking-ingredient-gathering-flow` を追加。種ショップ100C・マロン解放後、デイリー食材依頼（1日1件・02:00 JST・3個→250C＋おまかせ種1個）、食材ガイド48件・`/cook guide [1-3]`・`/cook daily`、`/cook` usage/desc、確率カード2件を反映。
+  - 公開メディアはクリーンな既存実クライアント料理UI画像2枚（「既存画面。今回のアップデートで…」と正確に明記）。生ライブ検証チャット画像は Visual QA P1 を受けて公開から外し、監査証跡（`docs/audits/2026-12-19-B-262-evidence-shots/`）に非公開保持。
+  - AI検索は `_B262_COOKING_GATHERING_SYNONYMS` を分離し、汎用語の誤爆なし・固有13語で1位。検証: pytest **234 PASS**・`node --check lab.js` PASS・独立パトロール4体＋再確認すべて **P0=0/P1=0**・Visual QA 再判定 **PASS（P0=0/P1=0/P2=1/P3=2）**・公開 `https://knt5.com/progress/` の API／2メディア HTTP 200・SHA一致／実 Chromium E2E（Desktop/Mobile・ライトボックス1/2・2/2）PASS。`mc-live-hub` のみ起動、cloudflared 既存・他 Platform サービス（元々停止中）は未操作。
+  - 残課題: 新サブビュー実写への将来差し替え推奨（P2）、ユーザー実機目視。詳細 [計画](batches/B-263-KANTALAB-COOKING-GATHERING.md) / [検証](audits/2026-12-19-B-263-kantalab-verification.md) / [Visual QA](audits/2026-12-19-B-263-kantalab-visual-qa.md) / [パトロール](audits/2026-12-19-B-263-kantalab-patrols.md)。
+
 - **導線再編 Wave D（`B-239` CLOSED・`main` 統合 `df92ef9a`）**:
   - 対面クイックメニュー（空手 Shift+右クリック <=5m・5ボタン・PAY 無効・サーバー両時点 Fail-Closed 再検証）、1章完結オンボーディング（ようこそ→独立ミニ HUD 3ステップ→完了演出＋Common ガチャチケット×3 生涯1回・既存過去進捗自動反映）、初回アクション toast 6種（等倍3行描画）、6h+ 復帰1行ダイジェスト（`/matome` 権限なし自動要約維持）、`/kasegi` 6タブ総合ガイド刷新（先頭 WALK・タイトル濃灰化）、`/menu` 設定再表示を実装。
   - 検証: 単体8モジュール 2,001 tests（統合後 2,277 tests）全 PASS・`compileClientBotJava` PASS・独立パトロール Savant PASS＋最終差分 P0=0/P1=0/P2=0・2-Bot `b239-onboarding-and-quick-action` fresh→same 計4回 PASS・実クライアント `navigation-wave-d -RequireCompanion` 同一製品コードで2回 PASS（`fuguErrors=0`）＋Visual QA 指摘修正。`FuguCore.jar` sha256 `95dcb76…` / deploymentId `09aad6f…`。

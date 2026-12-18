@@ -3,7 +3,7 @@
 - **実施日**: 2026-12-19
 - **状態**: **PASS**（CLOSED）
 - **対象バッチ**: [B-263](../batches/B-263-KANTALAB-COOKING-GATHERING.md)（対象機能: [B-262](../batches/B-262-COOKING-GATHERING-FLOW.md)）
-- **ブランチ**: `feat/b263-kantalab-cooking-gathering`
+- **ブランチ**: `feat/b263-kantalab-cooking-gathering` → `main` 統合 **`710301d1`**（`b4b1e045` で最新 main 取り込み）
 - **外部反映先**: `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（公開 URL: `https://knt5.com/progress/` / ローカル `127.0.0.1:8002`）
 
 ---
@@ -69,3 +69,14 @@
 - 本番サーバー（`C:\Users\12100f\Desktop\26.2 - コピー`）、`distribution/client-installer/pins.json`、本番 DB/playerdata、`secrets/`、`ai-worker/`、`.env` の値・ゲーム本体コード（B-262 実装済みのまま）は未接触・非出力。
 - ゲーム内 GUI の最終目視・手触り確認はユーザー担当（B-262 から継続）。新サブビュー画面のクリーンな実写が得られたら KantaLab 公開メディアを差し替えると訴求力向上（P2）。
 - 生ライブ検証画像の `D4961C` は Mineflayer 側の色コード表示、`入手先: 入手:` は B-262 チャット文言の軽微な重複（公開メディアには不使用）。ゲーム本体は本バッチで変更していない。
+
+## 7. `main` 統合後の最終再確認（通常 `.env`・main 参照）
+
+- **統合**: `main` へ `710301d1`（`merge(B-263)`）で統合。最新 main（`e77bbf55` 時点）をブランチへ取り込み済み（`b4b1e045`）。
+- **サービス**: worktree 上書きを解除し、通常 `.env`（`MC_REPO_PATH=C:\Users\12100f\Desktop\じさく`）で `mc-live-hub`（`127.0.0.1:8002`）を単独再起動。cloudflared 既存プロセス（PID 16700）・他 Platform サービスは不変。`.env` ファイルは未変更。
+- **公開／ローカル API**:
+  - `/api/lab/catalog`: HTTP 200、`catalog_version=v-6ba401c76a51a9d2`、`features[0].id=="feat-cooking-ingredient-gathering-flow"`、`screenshots=2`、`/cook` usage 更新・`rate-cooking-seed-shop` / `rate-cooking-daily-request` あり。
+  - 公開メディア2枚: 各 HTTP 200・`image/png`・`nosniff`、SHA-256 `D2E55CF0…23D6744`（227,655 B）/ `3B1F3D61…4F6C5878`（226,629 B）でリポジトリ実体と一致。
+  - `POST /api/lab/ai-search`（ローカル・公開、8クエリ）: 全件 HTTP 200・`no_match=false`、対象 feature が先頭（8/8）。「デイリーお題」は `/daily` が回答コマンド先頭で正答。
+- **最終 E2E**: `docs/audits/2026-12-19-B-263-kantalab-shots/e2e-result.json` を `repoMode="main-env-after-merge"` で再取得し **`ok:true`**（Chrome 159.0.8154.59、Desktop 1440×900・Mobile 390×844、先頭カード、ドロワー、ライトボックス1/2・2/2、壊れ画像0、横溢れ0、コンソール／ページエラー0、`/favicon.ico` 502 のみ `ignoredFaviconErrors` に分離）。実画面スクリーンショットも最終状態へ更新。
+- **片付け**: merge リース解放・レーン完了登録のうえ、worktree とローカルブランチを削除。サービスは通常設定で稼働継続（`mc-live-hub` のみ）。
