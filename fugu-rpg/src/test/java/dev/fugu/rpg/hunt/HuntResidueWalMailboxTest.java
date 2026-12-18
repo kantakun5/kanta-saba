@@ -257,7 +257,81 @@ class HuntResidueWalMailboxTest {
         assertEquals(
                 0,
                 store.grantedToday(playerId, "nikillum", HuntResidueDayKey.currentDayKey()));
+        assertTrue(store.pendingEncoded(playerId).isEmpty(), "保存失敗時は保留もメモリへ残さないこと");
         assertTrue(messages.isEmpty(), messages.toString());
+    }
+
+    // B-251 P1: 保留保存失敗時は保留・確定・日次枠をすべて巻き戻し、回復後の同一 encounter は
+    // 1回だけ成功し、同一日の追加試行で日次上限（3）を超えないこと。
+    @Test
+    void pendingSaveFailureRollsBackThenSameEncounterSucceedsOnceWithinDailyCap(@TempDir Path dir)
+            throws Exception {
+        Path blocker = dir.resolve("blocker");
+        Files.writeString(blocker, "not a directory");
+        Path file = blocker.resolve("hunt-residue.yml");
+        HuntResidueStore store = new HuntResidueStore(file, LOGGER);
+        FakeGateway gateway = new FakeGateway(HuntResidueMailbox.DeliveryOutcome.CORE_UNAVAILABLE);
+        UUID playerId = UUID.randomUUID();
+        List<String> messages = new ArrayList<>();
+        Player player = fakePlayer(playerId, messages, null);
+        HuntResidueService service =
+                service(dir, store, new HuntResidueMailbox(LOGGER, gateway), player);
+        String today = HuntResidueDayKey.currentDayKey();
+        String awardBase = HuntResidueMailbox.awardKey(ENC, playerId, residueId("nikillum"), "base");
+
+        // 保存先が書けない状態で付与を試みる（MVP でも base+mvp 2件とも失敗する）。
+        service.grantOnDefeat(
+                ENC, "nikillum", List.of(playerId), Optional.of(playerId), Optional.empty());
+        assertTrue(store.pendingEncoded(playerId).isEmpty(), "失敗後はメモリに保留が残らないこと");
+        assertFalse(store.hasAwarded(playerId, awardBase));
+        assertEquals(0, store.grantedToday(playerId, "nikillum", today));
+
+        // 保存先を回復し、失敗状態を flush しても何も残らないこと（後続保存でのリーク防止）。
+        Files.delete(blocker);
+        Files.createDirectories(blocker);
+        assertTrue(store.flush());
+        HuntResidueStore afterFailure = new HuntResidueStore(file, LOGGER);
+        assertTrue(afterFailure.pendingEncoded(playerId).isEmpty());
+        assertFalse(afterFailure.hasAwarded(playerId, awardBase));
+        assertEquals(0, afterFailure.grantedToday(playerId, "nikillum", today));
+
+        // 回復後は同一 encounterId で1回だけ成功する（MVP のため base+mvp = 2件）。
+        messages.clear();
+        service.grantOnDefeat(
+                ENC, "nikillum", List.of(playerId), Optional.of(playerId), Optional.empty());
+        assertEquals(2, store.pendingEncoded(playerId).size());
+        assertEquals(2, store.grantedToday(playerId, "nikillum", today));
+        assertTrue(store.hasAwarded(playerId, awardBase));
+
+        // 同一 encounterId の再試行では増えない（冪等）。
+        service.grantOnDefeat(
+                ENC, "nikillum", List.of(playerId), Optional.of(playerId), Optional.empty());
+        assertEquals(2, store.pendingEncoded(playerId).size());
+        assertEquals(2, store.grantedToday(playerId, "nikillum", today));
+
+        // 別 encounter の MVP 付与で上限3に達し、それ以上は増えない（上限超過なし）。
+        service.grantOnDefeat(
+                "fedcba9876543210fedcba98",
+                "nikillum",
+                List.of(playerId),
+                Optional.of(playerId),
+                Optional.empty());
+        assertEquals(3, store.grantedToday(playerId, "nikillum", today));
+        assertEquals(3, store.pendingEncoded(playerId).size());
+        service.grantOnDefeat(
+                "00112233445566778899aabb",
+                "nikillum",
+                List.of(playerId),
+                Optional.of(playerId),
+                Optional.empty());
+        assertEquals(3, store.grantedToday(playerId, "nikillum", today), "日次上限3を超えないこと");
+        assertEquals(3, store.pendingEncoded(playerId).size());
+
+        // ディスク再読込でも確定・枠・保留が一致する（保存失敗分の残留なし）。
+        HuntResidueStore reloaded = new HuntResidueStore(file, LOGGER);
+        assertEquals(3, reloaded.pendingEncoded(playerId).size());
+        assertEquals(3, reloaded.grantedToday(playerId, "nikillum", today));
+        assertTrue(reloaded.hasAwarded(playerId, awardBase));
     }
 
     @Test
@@ -283,9 +357,10 @@ class HuntResidueWalMailboxTest {
         assertTrue(messages.stream().anyMatch(m -> m.contains("配布")), messages.toString());
     }
 
-    // メール利用不可時の直接配布は「先に永続化→成功時のみ配布」の順であること
+    // B-251 P2: メール利用不可時は直接配布せず、同一メールキーのまま保留を維持すること。
+    // メールボックス復旧後の再ログイン配送で1回だけ届くこと。
     @Test
-    void deliverPendingDirectFallbackPersistsBeforeAddItem(@TempDir Path dir) {
+    void deliverPendingCoreUnavailableKeepsPendingThenMailboxDeliversOnRetry(@TempDir Path dir) {
         Path file = dir.resolve("hunt-residue.yml");
         HuntResidueStore store = new HuntResidueStore(file, LOGGER);
         UUID playerId = UUID.randomUUID();
@@ -294,10 +369,7 @@ class HuntResidueWalMailboxTest {
         store.addPending(playerId, token);
         assertTrue(store.save());
 
-        String migrated =
-                HuntResidueService.PendingToken.encode(
-                        residueId("nikillum"), mailKey, HuntResidueItems.encode(new FakeStack()));
-        AtomicBoolean persistedAtAddTime = new AtomicBoolean(false);
+        AtomicBoolean addItemCalled = new AtomicBoolean(false);
         PlayerInventory inventory =
                 (PlayerInventory)
                         Proxy.newProxyInstance(
@@ -305,25 +377,34 @@ class HuntResidueWalMailboxTest {
                                 new Class<?>[] {PlayerInventory.class},
                                 (proxy, method, args) -> {
                                     if (method.getName().equals("addItem")) {
-                                        List<String> onDisk =
-                                                new HuntResidueStore(file, LOGGER).pendingEncoded(playerId);
-                                        persistedAtAddTime.set(onDisk.contains(migrated));
+                                        addItemCalled.set(true);
                                         return new java.util.HashMap<>();
                                     }
                                     return defaultValue(method.getReturnType());
                                 });
         FakeGateway gateway = new FakeGateway(HuntResidueMailbox.DeliveryOutcome.CORE_UNAVAILABLE);
         List<String> messages = new ArrayList<>();
+        Player player = fakePlayer(playerId, messages, inventory);
         HuntResidueService service =
-                service(
-                        dir,
-                        store,
-                        new HuntResidueMailbox(LOGGER, gateway),
-                        fakePlayer(playerId, messages, inventory));
+                service(dir, store, new HuntResidueMailbox(LOGGER, gateway), player);
 
-        int delivered = service.deliverPending(fakePlayer(playerId, messages, inventory));
-        assertEquals(1, delivered);
-        assertTrue(persistedAtAddTime.get(), "addItem 時点で保留がディスクへ永続化されていること");
+        int delivered = service.deliverPending(player);
+        assertEquals(0, delivered, "CORE_UNAVAILABLE では成功通知・delivered 加算をしない");
+        assertFalse(addItemCalled.get(), "直接インベントリ配布は廃止されたこと");
+        assertEquals(1, store.pendingEncoded(playerId).size(), "同一メールキーのまま保留維持");
+        assertTrue(store.pendingEncoded(playerId).get(0).contains(mailKey));
+        HuntResidueStore reloaded = new HuntResidueStore(file, LOGGER);
+        assertEquals(1, reloaded.pendingEncoded(playerId).size(), "再起動後も保留が維持されること");
+        assertFalse(messages.stream().anyMatch(m -> m.contains("配布しました")), messages.toString());
+
+        // メールボックス復旧後の再配送で1回だけ届く。
+        FakeGateway recovered = new FakeGateway(HuntResidueMailbox.DeliveryOutcome.DELIVERED);
+        HuntResidueService retryService =
+                service(dir, store, new HuntResidueMailbox(LOGGER, recovered), player);
+        assertEquals(1, retryService.deliverPending(player));
+        assertEquals(List.of(mailKey), recovered.keys);
+        assertFalse(addItemCalled.get());
+        assertTrue(store.pendingEncoded(playerId).isEmpty());
         assertTrue(new HuntResidueStore(file, LOGGER).pendingEncoded(playerId).isEmpty());
     }
 

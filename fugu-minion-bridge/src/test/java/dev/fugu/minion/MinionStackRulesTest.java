@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import io.papermc.paper.datacomponent.DataComponentType;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
@@ -15,6 +16,7 @@ import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -103,6 +105,31 @@ class MinionStackRulesTest {
         assertTrue(MinionStackRules.skip(bossLife));
         // 対照: メタなし通常品は skip されない
         assertFalse(MinionStackRules.skip(stackWithMeta(null)));
+    }
+
+    @Test
+    void filledContainerProbeFailureFallsBackToLegacyDetection() {
+        // B-251 patrol follow-up: filledContainer now also probes Paper DataComponents
+        // (CONTAINER / BUNDLE_CONTENTS), mirroring fugu-trade. Headless,
+        // DataComponentTypes cannot initialise (no server RegistryAccess), so these
+        // tests pin the mandated fallback: probe failure must not propagate and the
+        // legacy BundleMeta result must be preserved. filledContainer is exercised
+        // directly because skip()'s meta path touches Keys (AxMinions is compileOnly
+        // and absent from the test runtime).
+        ItemMeta plainMeta = metaWithPdc(pdcContainerOf("other:key", "x"));
+
+        assertTrue(MinionStackRules.filledContainer(
+                stackWithThrowingData(Material.BUNDLE, bundleMeta(true))));
+        assertFalse(MinionStackRules.filledContainer(
+                stackWithThrowingData(Material.BUNDLE, bundleMeta(false))));
+        assertFalse(MinionStackRules.filledContainer(
+                stackWithThrowingData(Material.DIAMOND, plainMeta)));
+        assertFalse(MinionStackRules.filledContainer(
+                stackWithThrowingData(Material.DIAMOND, null)));
+        assertFalse(MinionStackRules.filledContainer(null));
+
+        // skip() with no meta goes straight to filledContainer and falls back likewise.
+        assertFalse(MinionStackRules.skip(stackWithThrowingData(Material.DIAMOND, null)));
     }
 
     @Test
@@ -324,6 +351,74 @@ class MinionStackRulesTest {
                             }
                             throw new UnsupportedOperationException(name);
                         });
+    }
+
+    private static BundleMeta bundleMeta(boolean hasItems) {
+        PersistentDataContainer emptyPdc =
+                (PersistentDataContainer)
+                        Proxy.newProxyInstance(
+                                PersistentDataContainer.class.getClassLoader(),
+                                new Class<?>[] {PersistentDataContainer.class},
+                                (proxy, method, args) ->
+                                        switch (method.getName()) {
+                                            case "isEmpty" -> true;
+                                            case "has" -> false;
+                                            case "get" -> null;
+                                            case "getKeys" -> Set.of();
+                                            default -> throw new UnsupportedOperationException(method.getName());
+                                        });
+        return (BundleMeta)
+                Proxy.newProxyInstance(
+                        BundleMeta.class.getClassLoader(),
+                        new Class<?>[] {BundleMeta.class},
+                        (proxy, method, args) ->
+                                switch (method.getName()) {
+                                    case "getPersistentDataContainer" -> emptyPdc;
+                                    case "getEnchants" -> Map.of();
+                                    case "hasItems" -> hasItems;
+                                    case "equals" -> proxy == args[0];
+                                    case "hashCode" -> System.identityHashCode(proxy);
+                                    default -> defaultReturn(method.getReturnType());
+                                });
+    }
+
+    private static ItemStack stackWithThrowingData(Material type, ItemMeta meta) {
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return type;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return meta != null;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                return meta;
+            }
+
+            @Override
+            public boolean hasData(DataComponentType componentType) {
+                throw new RuntimeException("no craft delegate in test double");
+            }
+
+            @Override
+            public <T> T getData(DataComponentType.Valued<T> componentType) {
+                throw new RuntimeException("no craft delegate in test double");
+            }
+
+            @Override
+            public ItemStack clone() {
+                return this;
+            }
+        };
     }
 
     // skip(ItemStack) 用: B158Lane3B2MinionEnchantSafetyTest 等と同作法の匿名 ItemStack + Proxy ItemMeta

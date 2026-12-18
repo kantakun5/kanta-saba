@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import io.papermc.paper.datacomponent.DataComponentType;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -170,6 +171,37 @@ class BossSoulbindGuardListenerTest {
     }
 
     @Test
+    void crafterCraftBlocksVanillaConversionButAllowsBossLifeResult() {
+        ItemStack residue = stackWithKey("fugu_bosslife:residue_id");
+        ItemStack refined = stackWithKey("fugu_bosslife:refined_id");
+        ItemStack vanillaResult = plainStack();
+        ItemStack toolResult = processedToolStack();
+        // バニラ結果で自動工作台の格子に残滓・精錬残滓がある場合は遮断（通常アイテム化の防止）
+        assertTrue(BossSoulbindGuardListener.shouldBlockCrafter(
+                vanillaResult, List.of(residue)));
+        assertTrue(BossSoulbindGuardListener.shouldBlockCrafter(
+                vanillaResult, List.of(plainStack(), refined)));
+        assertTrue(BossSoulbindGuardListener.shouldBlockCrafter(null, List.of(refined)));
+        // 格子が容器（バンドル）でも中の残滓を検出して遮断する
+        // （DataComponent プローブ失敗時も従来検出へ倒し、例外を伝播させない）
+        assertTrue(BossSoulbindGuardListener.shouldBlockCrafter(
+                vanillaResult, List.of(bundleStack(List.of(residue)))));
+        assertTrue(BossSoulbindGuardListener.shouldBlockCrafter(
+                vanillaResult,
+                List.of(stackWithThrowingData(
+                        Material.BUNDLE, bundleMeta(pdcFromKeys(), List.of(residue))))));
+        // 結果が fugu_bosslife 加工品（砥石・補強）の正規レシピなら許可する
+        // （厳密検証と差し替えは fugu-crafting 側の HIGHEST ハンドラが担当）
+        assertFalse(BossSoulbindGuardListener.shouldBlockCrafter(
+                toolResult, List.of(refined, plainStack())));
+        // 保護アイテムが無ければ遮断しない
+        assertFalse(BossSoulbindGuardListener.shouldBlockCrafter(
+                vanillaResult, List.of(plainStack())));
+        assertFalse(BossSoulbindGuardListener.shouldBlockCrafter(vanillaResult, List.of()));
+        assertFalse(BossSoulbindGuardListener.shouldBlockCrafter(null, List.of()));
+    }
+
+    @Test
     void nestedContainersAreProtectedRecursively() {
         ItemStack residue = stackWithKey("fugu_bosslife:residue_id");
         assertTrue(BossSoulbindGuardListener.isProtected(bundleStack(List.of(residue))));
@@ -184,6 +216,31 @@ class BossSoulbindGuardListenerTest {
         assertFalse(BossSoulbindGuardListener.isProtected(shulkerStack(List.of(plainStack()))));
         assertFalse(BossSoulbindGuardListener.isProtected(bundleStack(List.of())));
         assertFalse(BossSoulbindGuardListener.isProtected(shulkerStack(List.of())));
+    }
+
+    @Test
+    void dataComponentProbeFailureFallsBackToLegacyContainers() {
+        // containerChildren は Paper DataComponent (CONTAINER / BUNDLE_CONTENTS) も読むが、
+        // ヘッドレス単体テストでは DataComponentTypes を初期化できない
+        // (サーバー RegistryAccess が必要で MockBukkit も無い) ため、肯定側は
+        // fugu-trade / fugu-player-ux とのコード一致で担保し、ここではプローブ失敗時に
+        // 例外を伝播させず従来の BundleMeta / BlockStateMeta 検出へ倒れることを固定する。
+        ItemStack residue = stackWithKey("fugu_bosslife:residue_id");
+        // hasData/getData が例外を投げるスタックでも、従来容器の中身は検出する
+        assertTrue(BossSoulbindGuardListener.isProtected(stackWithThrowingData(
+                Material.BUNDLE, bundleMeta(pdcFromKeys(), List.of(residue)))));
+        assertTrue(BossSoulbindGuardListener.isProtected(stackWithThrowingData(
+                Material.SHULKER_BOX, blockStateMeta(pdcFromKeys(), List.of(residue)))));
+        // 残滓なし・通常アイテムでは失敗を伝播させず非保護のまま
+        assertFalse(BossSoulbindGuardListener.isProtected(stackWithThrowingData(
+                Material.BUNDLE, bundleMeta(pdcFromKeys(), List.of()))));
+        assertFalse(BossSoulbindGuardListener.isProtected(stackWithThrowingData(
+                Material.DIAMOND, metaWithPdc(pdcFromKeys()))));
+        assertFalse(BossSoulbindGuardListener.isProtected(stackWithThrowingData(
+                Material.DIAMOND, null)));
+        // DataComponent の委譲を持たない従来スタックも同様に倒れる
+        assertTrue(BossSoulbindGuardListener.isProtected(bundleStack(List.of(residue))));
+        assertFalse(BossSoulbindGuardListener.isProtected(plainStack()));
     }
 
     @Test
@@ -346,6 +403,46 @@ class BossSoulbindGuardListenerTest {
 
     private static ItemStack shulkerStack(List<ItemStack> children, String... ownKeys) {
         return stack(Material.SHULKER_BOX, blockStateMeta(pdcFromKeys(ownKeys), children));
+    }
+
+    /** {@code hasData}/{@code getData} が常に例外になるスタック（DataComponent プローブ失敗の模擬）。 */
+    private static ItemStack stackWithThrowingData(Material material, ItemMeta meta) {
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return material;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return meta != null;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                return meta;
+            }
+
+            @Override
+            public boolean hasData(DataComponentType componentType) {
+                throw new RuntimeException("no craft delegate in test double");
+            }
+
+            @Override
+            public <T> T getData(DataComponentType.Valued<T> componentType) {
+                throw new RuntimeException("no craft delegate in test double");
+            }
+
+            @Override
+            public ItemStack clone() {
+                return this;
+            }
+        };
     }
 
     private static ItemMeta bundleMeta(PersistentDataContainer pdc, List<ItemStack> children) {

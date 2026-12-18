@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import io.papermc.paper.datacomponent.DataComponentType;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.lang.reflect.Proxy;
 import java.util.Arrays;
@@ -15,6 +16,7 @@ import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.BundleMeta;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
 import org.bukkit.persistence.PersistentDataType;
@@ -203,6 +205,32 @@ class TraderEnchantmentsTest {
     }
 
     @Test
+    void nonEmptyContainerProbeFailureFallsBackToLegacyDetection() {
+        // B-251 patrol follow-up: isNonEmptyContainer now also probes Paper
+        // DataComponents (CONTAINER / BUNDLE_CONTENTS), mirroring fugu-trade. Headless,
+        // DataComponentTypes cannot initialise (no server RegistryAccess), so these
+        // tests pin the mandated fallback: probe failure must not propagate and the
+        // legacy BundleMeta result must be preserved.
+        ItemMeta plainMeta = metaWithPdc(pdcContainerOf("other:key", "x"));
+
+        assertTrue(TraderEnchantments.isNonEmptyContainer(
+                stackWithThrowingData(Material.BUNDLE, bundleMeta(true))));
+        assertFalse(TraderEnchantments.isNonEmptyContainer(
+                stackWithThrowingData(Material.BUNDLE, bundleMeta(false))));
+        assertFalse(TraderEnchantments.isNonEmptyContainer(
+                stackWithThrowingData(Material.DIAMOND, plainMeta)));
+        assertFalse(TraderEnchantments.isNonEmptyContainer(
+                stackWithThrowingData(Material.DIAMOND, null)));
+        assertFalse(TraderEnchantments.isNonEmptyContainer(null));
+
+        // Stacks without any hasData override behave the same way.
+        assertFalse(TraderEnchantments.isNonEmptyContainer(
+                stackWithMeta(Material.DIAMOND, pdcContainerOf("other:key", "x"))));
+        assertFalse(TraderEnchantments.isNonEmptyContainer(
+                stackWithMeta(Material.DIAMOND, null)));
+    }
+
+    @Test
     void raidArtifactAppraisalExtractsValidAndRejectsInvalidOrUnextracted() {
         assertFalse(TraderEnchantments.hasAnyRaidArtifactPdc((ItemStack) null));
         assertFalse(TraderEnchantments.hasAnyRaidArtifactPdc((PersistentDataContainerView) null));
@@ -360,6 +388,73 @@ class TraderEnchantmentsTest {
                             }
                             throw new UnsupportedOperationException(name);
                         });
+    }
+
+    private static BundleMeta bundleMeta(boolean hasItems) {
+        PersistentDataContainer emptyPdc =
+                (PersistentDataContainer)
+                        Proxy.newProxyInstance(
+                                PersistentDataContainer.class.getClassLoader(),
+                                new Class<?>[] {PersistentDataContainer.class},
+                                (proxy, method, args) ->
+                                        switch (method.getName()) {
+                                            case "isEmpty" -> true;
+                                            case "has" -> false;
+                                            case "getKeys" -> Set.of();
+                                            default -> throw new UnsupportedOperationException(method.getName());
+                                        });
+        return (BundleMeta)
+                Proxy.newProxyInstance(
+                        BundleMeta.class.getClassLoader(),
+                        new Class<?>[] {BundleMeta.class},
+                        (proxy, method, args) ->
+                                switch (method.getName()) {
+                                    case "getPersistentDataContainer" -> emptyPdc;
+                                    case "getEnchants" -> Map.of();
+                                    case "hasItems" -> hasItems;
+                                    case "equals" -> proxy == args[0];
+                                    case "hashCode" -> System.identityHashCode(proxy);
+                                    default -> throw new UnsupportedOperationException(method.getName());
+                                });
+    }
+
+    private static ItemStack stackWithThrowingData(Material type, ItemMeta meta) {
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return type;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return meta != null;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                return meta;
+            }
+
+            @Override
+            public boolean hasData(DataComponentType componentType) {
+                throw new RuntimeException("no craft delegate in test double");
+            }
+
+            @Override
+            public <T> T getData(DataComponentType.Valued<T> componentType) {
+                throw new RuntimeException("no craft delegate in test double");
+            }
+
+            @Override
+            public ItemStack clone() {
+                return this;
+            }
+        };
     }
 
     private static ItemStack stackWithMeta(Material type, PersistentDataContainer pdc) {

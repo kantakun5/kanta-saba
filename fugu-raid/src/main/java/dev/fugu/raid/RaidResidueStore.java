@@ -167,6 +167,17 @@ public final class RaidResidueStore {
         return awardKey != null && awardedKeys.contains(awardKey);
     }
 
+    /**
+     * {@link #tryClaimAward} の取消（保留保存失敗時の巻き戻し用・B-251 パトロール）。
+     * 取り消したキーは再付与試行で再び取得できるようになる。
+     */
+    public synchronized boolean removeAwarded(String awardKey) {
+        if (awardKey == null || awardKey.isBlank()) {
+            return false;
+        }
+        return awardedKeys.remove(awardKey);
+    }
+
     public synchronized int awardedCount() {
         return awardedKeys.size();
     }
@@ -189,6 +200,21 @@ public final class RaidResidueStore {
         }
         List<String> pending = pendingByPlayer.get(playerId);
         return pending == null ? List.of() : List.copyOf(pending);
+    }
+
+    /** 保留トークンを1件だけ除去する（保留保存失敗時の巻き戻し用）。同一トークンが複数ある場合は先頭1件。 */
+    public synchronized boolean removePending(UUID playerId, String pendingToken) {
+        if (playerId == null || pendingToken == null || pendingToken.isBlank()) {
+            return false;
+        }
+        List<String> pending = pendingByPlayer.get(playerId);
+        if (pending == null || !pending.remove(pendingToken)) {
+            return false;
+        }
+        if (pending.isEmpty()) {
+            pendingByPlayer.remove(playerId);
+        }
+        return true;
     }
 
     /** 配布後に残った分だけを保留として置き換える（空なら項目ごと除去）。 */

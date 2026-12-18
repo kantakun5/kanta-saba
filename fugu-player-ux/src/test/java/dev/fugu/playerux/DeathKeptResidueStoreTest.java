@@ -257,6 +257,107 @@ class DeathKeptResidueStoreTest {
         assertEquals(List.of(good), store(dir).takeForDelivery(player));
     }
 
+    /**
+     * B-251 patrol P2 regression: when the synchronous save inside {@code stash} fails, this
+     * call's additions must be rolled back and the original stacks returned to the caller (the
+     * death handler puts them back into the ground drops with {@code death_owner}), instead of
+     * lingering only in memory where a crash before the next flush would lose residue already
+     * removed from the drops. Pre-existing pending entries (this player and others) must stay
+     * intact, and a recovery {@code saveSync()} afterwards must not persist the rolled-back
+     * stacks either (which would duplicate the ground-dropped copies).
+     */
+    @Test
+    void saveFailureRollsBackStashReturnsStacksAndRecoverySaveDoesNotPersistThem(@TempDir Path dir)
+            throws Exception {
+        UUID player = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        FakeResidue existing =
+                new FakeResidue("minecraft:bone", 1, List.of("fugu_bosslife:residue_id"));
+        FakeResidue otherExisting =
+                new FakeResidue("minecraft:ender_eye", 1, List.of("fugu_bosslife:residue_id"));
+        FakeResidue rolledBack =
+                new FakeResidue("minecraft:magma_cream", 3, List.of("fugu_bosslife:refined_id"));
+
+        Path storeDir = dir.resolve("store");
+        Path file = storeDir.resolve(DeathKeptResidueStore.FILE_NAME);
+        DeathKeptResidueStore<FakeResidue> store =
+                new DeathKeptResidueStore<>(file, LOGGER, FAKE_CODEC);
+        assertEquals(List.of(), store.stash(player, List.of(existing)));
+        assertEquals(List.of(), store.stash(other, List.of(otherExisting)));
+        assertEquals(1, store.pendingEncodedCount(player));
+
+        // Sabotage the store path (replace the directory with a regular file) so the next
+        // synchronous save fails with an IOException, then stash again.
+        Files.delete(file);
+        Files.delete(storeDir);
+        Files.writeString(storeDir, "blocker", StandardCharsets.UTF_8);
+
+        List<FakeResidue> failures = store.stash(player, List.of(rolledBack));
+        assertEquals(
+                List.of(rolledBack),
+                failures,
+                "save-failed stacks returned to caller for the ground-drop fallback");
+        assertEquals(1, store.pendingEncodedCount(player), "pending must not grow on save failure");
+        assertEquals(1, store.pendingEncodedCount(other), "other player's pending untouched");
+
+        // Recovery: restore the directory and flush. The rolled-back stack must NOT be
+        // persisted by this later save (it was already handed back to the caller).
+        Files.delete(storeDir);
+        Files.createDirectories(storeDir);
+        assertTrue(store.saveSync(), "recovery save succeeds");
+        assertEquals(1, store.pendingEncodedCount(player), "pending still holds only the original");
+        String persisted = Files.readString(file, StandardCharsets.UTF_8);
+        assertFalse(persisted.contains("magma_cream"), persisted);
+
+        DeathKeptResidueStore<FakeResidue> restarted =
+                new DeathKeptResidueStore<>(file, LOGGER, FAKE_CODEC);
+        assertEquals(List.of(existing), restarted.takeForDelivery(player));
+        assertEquals(List.of(otherExisting), restarted.takeForDelivery(other));
+    }
+
+    /**
+     * Save failure with a mixed call (some stacks encode, some do not): the whole call is
+     * reported as failed and nothing is stored, so the death handler's ground fallback gets
+     * every stack back. Uses the degraded seam (save always refuses) for determinism.
+     */
+    @Test
+    void saveFailureWithMixedEncodeFailuresReturnsEverythingAndStoresNothing(@TempDir Path dir) {
+        UUID player = UUID.randomUUID();
+        FakeResidue good =
+                new FakeResidue("minecraft:bone", 1, List.of("fugu_bosslife:residue_id"));
+        FakeResidue bad = new FakeResidue("minecraft:bad", 1, List.of("fugu_bosslife:residue_id"));
+        FakeResidue blank =
+                new FakeResidue("minecraft:blank", 1, List.of("fugu_bosslife:residue_id"));
+        DeathKeptResidueStore.Codec<FakeResidue> pickyCodec =
+                new DeathKeptResidueStore.Codec<>(
+                        stack -> {
+                            if (stack.material().equals("minecraft:bad")) {
+                                throw new IllegalStateException("encode boom");
+                            }
+                            if (stack.material().equals("minecraft:blank")) {
+                                return " ";
+                            }
+                            return FAKE_CODEC.encode().apply(stack);
+                        },
+                        FAKE_CODEC.decode());
+        DeathKeptResidueStore<FakeResidue> store =
+                new DeathKeptResidueStore<>(
+                        dir.resolve(DeathKeptResidueStore.FILE_NAME), LOGGER, pickyCodec);
+        store.markDegradedForTest();
+
+        List<FakeResidue> failures = store.stash(player, List.of(good, bad, blank));
+        assertEquals(3, failures.size(), "whole call returned on save failure");
+        assertTrue(
+                failures.containsAll(List.of(good, bad, blank)),
+                "encode failures and rolled-back successes all returned: " + failures);
+        assertEquals(0, store.pendingEncodedCount(player), "nothing kept in memory either");
+        assertFalse(store.saveSync(), "degraded store still refuses to write");
+
+        // Nothing was ever persisted: a fresh store over the same path stays empty.
+        assertEquals(List.of(), store(dir).takeForDelivery(player));
+        assertFalse(dir.resolve(DeathKeptResidueStore.FILE_NAME).toFile().exists());
+    }
+
     @Test
     void degradedStoreRefusesSaveAndTakeRestoresPendingForRetry(@TempDir Path dir) {
         UUID player = UUID.randomUUID();

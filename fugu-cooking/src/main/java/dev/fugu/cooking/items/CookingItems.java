@@ -120,7 +120,7 @@ public final class CookingItems {
                 dish.id(),
                 dish.displayName(),
                 dish.category().displayName(),
-                dish.itemModelId(),
+                dishItemModelId(dish),
                 clampedStars,
                 clampedServings,
                 chefUuid,
@@ -202,7 +202,11 @@ public final class CookingItems {
         boolean effectiveSatiety = !bizarre && (hasSatiety || safeBuffs.stream().anyMatch(BuffSpec::satiety));
 
         if (meta != null) {
-            meta.setItemModel(CookingKeys.modelKey(modelId));
+            // B-251: ボス料理はリソースパックにモデルが無いため item_model を付けない
+            // （{@code modelId} が null の場合はベース素材のバニラ見た目へフォールバック）。
+            if (modelId != null && !modelId.isBlank()) {
+                meta.setItemModel(CookingKeys.modelKey(modelId));
+            }
             meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
 
             NamedTextColor titleColor = bizarre
@@ -460,6 +464,21 @@ public final class CookingItems {
         }
         pdc.set(KEY_BOSS_PREP_ITEM, PersistentDataType.BYTE, (byte) 1);
         return true;
+    }
+
+    /**
+     * 料理アイテムへ {@code item_model} を付けるべきか。
+     * ボス料理4種はリソースパックにモデル/テクスチャ/items定義が無いため付けず、
+     * ベース素材のバニラ見た目へフォールバックさせる（欠損モデル表示の回避）。
+     * 定番40種・AI創作料理は従来どおり付ける。
+     */
+    public static boolean shouldApplyDishItemModel(DishDefinition dish) {
+        return dish != null && !dish.isBossDish();
+    }
+
+    /** 料理アイテム生成時に渡すモデルID。ボス料理は {@code null}（item_modelなし）、それ以外は従来ID。 */
+    public static String dishItemModelId(DishDefinition dish) {
+        return shouldApplyDishItemModel(dish) ? dish.itemModelId() : null;
     }
 
     /** 保護マーカーを付けるべき料理か（ボス料理 = bossPrep 非空）。 */

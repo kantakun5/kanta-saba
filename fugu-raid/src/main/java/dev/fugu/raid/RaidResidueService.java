@@ -1,6 +1,11 @@
 package dev.fugu.raid;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
@@ -23,8 +28,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@code raid-residue-mail:<runId>:<uuid>:<residueId>:base|mvp}）を第一経路とし、
  * 「配布してから保存」の窓（消失・再配布の両方）をなくす。メールボックスが利用できない場合のみ
  * 保留リストへフォールバックするが、その場合も「先に永続化（{@code save}）→成功時のみ通知」の順で行い、
- * 保存失敗時は成功扱いにしない。保留分の再配送も同一メールボックスキーで行うため、
- * 再ログイン・再起動をまたいでも二重配送にならない（地面ドロップはしない）。</p>
+ * 保存失敗時は保留と冪等キーを巻き戻して再試行可能にし、成功扱いにしない。保留分の再配送も
+ * 同一メールボックスキーで行うため、再ログイン・再起動をまたいでも二重配送にならない
+ * （地面ドロップはしない）。旧形式保留の直接配布は、配布前に除去を永続化してから行う。</p>
  */
 public final class RaidResidueService {
     private final Logger logger;
@@ -81,7 +87,9 @@ public final class RaidResidueService {
 
     /**
      * ログイン時の保留再配送。メールボックス経由の保留は同一キーで再送するため冪等
-     * （旧形式の素の residueId 保留はインベントリ直接配布へフォールバック）。
+     * （旧形式の素の residueId 保留はインベントリ直接配布へフォールバックするが、
+     * 配布前に除去を永続化する）。未知の residueId は退避ファイルへ記録してから除去し、
+     * 記録できなければ保留として残す。
      * 配送できた個数を返し、保留の更新は保存が成功した場合のみ成功通知する。
      */
     public int deliverPending(Player player) {
@@ -94,14 +102,24 @@ public final class RaidResidueService {
             return 0;
         }
         List<String> remaining = new ArrayList<>();
+        List<String> unknownCandidates = new ArrayList<>();
         int delivered = 0;
-        for (String token : pending) {
+        for (int index = 0; index < pending.size(); index++) {
+            String token = pending.get(index);
             PendingToken parsed = PendingToken.parse(token);
             BossResidueCatalog.Residue residue =
                     BossResidueCatalog.byResidueId(parsed.residueId()).orElse(null);
             if (residue == null) {
+                // 無言で永久破棄しない: 末尾の退避記録が成功するまで保留として残し、
+                // 記録成功後に除去する（記録失敗時は保留維持で消失させない）。
                 logger.warning(
-                        "Dropping unknown pending raid residue id=" + parsed.residueId() + " player=" + uuid);
+                        "Unknown pending raid residue id="
+                                + parsed.residueId()
+                                + " player="
+                                + uuid
+                                + "; recording to retire file before dropping");
+                remaining.add(token);
+                unknownCandidates.add(token);
                 continue;
             }
             if (parsed.mailKey() != null) {
@@ -110,14 +128,66 @@ public final class RaidResidueService {
                 } else {
                     remaining.add(token);
                 }
-            } else if (deliverDirect(player, residue)) {
-                delivered++;
             } else {
-                remaining.add(token);
+                // 旧形式直接配布: 「除去保存→配布」の順にする。配布前に pending 除去を
+                // 永続化できない場合は配布せず保留を維持する（保存失敗＋再起動での二重付与を防ぐ）。
+                List<String> prospective = new ArrayList<>(remaining);
+                prospective.addAll(pending.subList(index + 1, pending.size()));
+                store.replacePending(uuid, prospective);
+                if (!store.save()) {
+                    logger.log(
+                            Level.SEVERE,
+                            "Failed persisting raid residue pending removal before direct delivery player="
+                                    + uuid
+                                    + " residue="
+                                    + residue.residueId()
+                                    + "; NOT delivering directly, token retained pending");
+                    remaining.add(token);
+                    continue;
+                }
+                if (deliverDirect(player, residue)) {
+                    delivered++;
+                } else {
+                    // 配布失敗・残りは再格納して直ちに永続化する（失敗時は末尾保存で再試行）。
+                    remaining.add(token);
+                    List<String> restore = new ArrayList<>(remaining);
+                    restore.addAll(pending.subList(index + 1, pending.size()));
+                    store.replacePending(uuid, restore);
+                    if (!store.save()) {
+                        logger.log(
+                                Level.SEVERE,
+                                "Failed re-persisting raid residue pending after direct delivery failure player="
+                                        + uuid
+                                        + " residue="
+                                        + residue.residueId()
+                                        + "; token retained in memory for final save retry");
+                    }
+                }
+            }
+        }
+        if (!unknownCandidates.isEmpty()) {
+            if (appendUnknownPendingRecord(uuid, unknownCandidates)) {
+                for (String unknownToken : unknownCandidates) {
+                    remaining.remove(unknownToken);
+                }
+                logger.warning(
+                        "Retired unknown pending raid residues to retire file player="
+                                + uuid
+                                + " count="
+                                + unknownCandidates.size());
+            } else {
+                logger.log(
+                        Level.SEVERE,
+                        "Failed recording unknown pending raid residues player="
+                                + uuid
+                                + "; tokens retained pending so they are not lost");
             }
         }
         store.replacePending(uuid, remaining);
         if (!store.save()) {
+            // メールボックス送達済みトークンがディスクに残っても、同一 mailKey の冪等性により
+            // 次回ログイン時の再送で二重付与にはならない（Core 側が同一キーを1回だけコミット）。
+            // 旧形式直接配布分は配布前に除去を永続化済みのため、ディスク上の保留からは消えている。
             logger.log(
                     Level.SEVERE,
                     "Failed saving raid-residue.yml after deliverPending player="
@@ -130,6 +200,36 @@ public final class RaidResidueService {
                     "§6[ボス残滓] §a保留されていたボス残滓 x" + delivered + " の再配送を受け取りました！");
         }
         return delivered;
+    }
+
+    /**
+     * 未知 residueId の保留トークンを退避ファイルへ追記する。成功したら {@code true}。
+     * 記録できなかった保留は呼び出し側で保留のまま保持し、消失させない。
+     */
+    private boolean appendUnknownPendingRecord(UUID playerId, List<String> tokens) {
+        Path storePath = store.storeFile();
+        Path parent = storePath == null ? null : storePath.getParent();
+        if (parent == null || tokens == null || tokens.isEmpty()) {
+            return false;
+        }
+        try {
+            Files.createDirectories(parent);
+            Path out = parent.resolve("raid-residue.unknown-pending.txt");
+            StringBuilder body = new StringBuilder();
+            for (String token : tokens) {
+                body.append("player=").append(playerId).append(" token=").append(token).append('\n');
+            }
+            Files.writeString(
+                    out,
+                    body.toString(),
+                    StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND);
+            return true;
+        } catch (IOException | RuntimeException ex) {
+            logger.log(Level.WARNING, "Failed recording unknown raid residue pending player=" + playerId, ex);
+            return false;
+        }
     }
 
     /** {@code onDisable} 用 flush。 */
@@ -179,7 +279,7 @@ public final class RaidResidueService {
             return true;
         }
         // DELIVERED 以外（Core停止・拒否・結果不明）は成功扱いにせず、永続化先行で保留へ倒す。
-        return fallbackToPending(player, playerId, residue, mailKey, kind, outcome);
+        return fallbackToPending(player, playerId, residue, mailKey, awardKey, kind, outcome);
     }
 
     private boolean fallbackToPending(
@@ -187,6 +287,7 @@ public final class RaidResidueService {
             UUID playerId,
             BossResidueCatalog.Residue residue,
             String mailKey,
+            String awardKey,
             RaidResidueRules.GrantKind kind,
             RaidMailboxFallback.DeliveryOutcome outcome) {
         logger.log(
@@ -200,15 +301,22 @@ public final class RaidResidueService {
                         + " key="
                         + mailKey
                         + "; falling back to persisted pending (save-first)");
-        store.addPending(playerId, PendingTokenCodec.encode(residue.residueId(), mailKey));
+        String token = PendingTokenCodec.encode(residue.residueId(), mailKey);
+        store.addPending(playerId, token);
         if (!store.save()) {
+            // 保存失敗時は award キーと追加した pending を巻き戻し、再試行可能にする。
+            // この巻き戻しがないと、後続の flush で award キーだけ（または保留なしで）が
+            // 永続化され、残滓が永久に失われる（B-251 パトロール）。
+            store.removePending(playerId, token);
+            store.removeAwarded(awardKey);
             logger.log(
                     Level.SEVERE,
                     "Failed persisting raid residue pending player="
                             + playerId
                             + " residue="
                             + residue.residueId()
-                            + "; NOT notifying success");
+                            + "; rolled back pending token and award key;"
+                            + " NOT notifying success");
             return false;
         }
         if (player != null && player.isOnline()) {

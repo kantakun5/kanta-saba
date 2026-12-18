@@ -1,6 +1,7 @@
 package dev.fugu.cooking.catalog;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import java.util.Collection;
 import java.util.Optional;
 
 /**
@@ -24,6 +25,53 @@ public final class BossResidueTokens {
     /** 精錬残滓 PDC 値からトークンを作る。生残滓・未知・blank は空。 */
     public static Optional<IngredientToken> tokenForPdcRefinedId(String pdcRefinedId) {
         return IngredientToken.refinedResidueTokenForPdcRefinedId(pdcRefinedId);
+    }
+
+    /** トークンが精錬残滓（{@link IngredientToken.Kind#BOSS_REFINED_RESIDUE}）か。 */
+    public static boolean isRefinedResidueToken(IngredientToken token) {
+        return token != null && token.kind() == IngredientToken.Kind.BOSS_REFINED_RESIDUE;
+    }
+
+    /**
+     * ゲートOFF時に料理ステーションへの投入を拒否すべきトークンか。
+     * 精錬残滓のみが対象で、ゲートON時は常に {@code false}（従来どおり投入可）。
+     * 投入経路（右クリック投入・地面ドロップ吸収・調理開始）の共通判定に使う。
+     */
+    public static boolean isBlockedWhenBossDishesDisabled(IngredientToken token, boolean bossDishesEnabled) {
+        return !bossDishesEnabled && isRefinedResidueToken(token);
+    }
+
+    /** トークン集合に精錬残滓が含まれるか（null/空は {@code false}）。 */
+    public static boolean containsRefinedResidue(Collection<? extends IngredientToken> tokens) {
+        if (tokens == null || tokens.isEmpty()) {
+            return false;
+        }
+        for (IngredientToken token : tokens) {
+            if (isRefinedResidueToken(token)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** トークン集合に、ゲートOFFで投入・調理を拒否すべき精錬残滓が含まれるか。 */
+    public static boolean containsBlockedWhenBossDishesDisabled(
+            Collection<? extends IngredientToken> tokens, boolean bossDishesEnabled) {
+        return !bossDishesEnabled && containsRefinedResidue(tokens);
+    }
+
+    /** 集合内の最初の精錬残滓トークン（フィードバック表示名の取得用）。無ければ空。 */
+    public static Optional<IngredientToken> firstRefinedResidueToken(
+            Collection<? extends IngredientToken> tokens) {
+        if (tokens == null || tokens.isEmpty()) {
+            return Optional.empty();
+        }
+        for (IngredientToken token : tokens) {
+            if (isRefinedResidueToken(token)) {
+                return Optional.of(token);
+            }
+        }
+        return Optional.empty();
     }
 
     /**

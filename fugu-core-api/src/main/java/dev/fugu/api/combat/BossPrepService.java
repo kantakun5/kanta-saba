@@ -1,5 +1,6 @@
 package dev.fugu.api.combat;
 
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -105,7 +106,9 @@ public interface BossPrepService {
      * 呼出側の {@code values} は防御的にコピーされ、保持されない。</p>
      *
      * <p>既定実装は旧実装向けのフォールバックとして {@link #apply} の繰り返しで近似する
-     * （複合効果は保証されない）。現在の実装（FuguCombat）は原子的に適用する。</p>
+     * （複合効果は保証されない）が、全エントリを事前検証してから適用するため、
+     * 1 件でも不正なエントリがあれば何も適用せず {@code false} を返す（原子的な拒否）。
+     * 現在の実装（FuguCombat）も同じ意味で原子的に適用する。</p>
      *
      * @param playerId 対象プレイヤー（null の場合は {@code false}）
      * @param family 系統（null の場合は {@code false}）
@@ -121,14 +124,25 @@ public interface BossPrepService {
         if (durationMillis < 1L || durationMillis > 3_600_000L) {
             return false;
         }
-        boolean applied = false;
+        // 全エントリを事前検証（値域も含む）してから適用する。途中で不正が見つかっても
+        // 既に適用した分が残らないよう、検証と防御的コピーを適用前に終える。
+        EnumMap<Kind, Double> copy = new EnumMap<>(Kind.class);
         for (Map.Entry<Kind, Double> entry : values.entrySet()) {
             Kind kind = entry.getKey();
             Double value = entry.getValue();
-            if (kind == null || value == null || kind.family() != family) {
+            if (kind == null
+                    || value == null
+                    || kind.family() != family
+                    || !Double.isFinite(value)
+                    || value < 0.0
+                    || value > 1.0) {
                 return false;
             }
-            applied = apply(playerId, kind, value, durationMillis) || applied;
+            copy.put(kind, value);
+        }
+        boolean applied = false;
+        for (Map.Entry<Kind, Double> entry : copy.entrySet()) {
+            applied = apply(playerId, entry.getKey(), entry.getValue(), durationMillis) || applied;
         }
         return applied;
     }

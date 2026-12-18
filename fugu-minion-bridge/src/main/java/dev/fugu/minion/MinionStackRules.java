@@ -4,6 +4,9 @@ import com.artillexstudios.axminions.api.utils.Keys;
 import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.api.trader.EquipmentProtectionPolicy;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -52,11 +55,11 @@ final class MinionStackRules {
             return true;
         }
         if (!stack.hasItemMeta()) {
-            return false;
+            return filledContainer(stack);
         }
         ItemMeta meta = stack.getItemMeta();
         if (meta == null) {
-            return false;
+            return filledContainer(stack);
         }
         var pdc = meta.getPersistentDataContainer();
         if (hasProtectedCustomPdc(pdc)) {
@@ -68,7 +71,7 @@ final class MinionStackRules {
         if (hasAnyType(pdc, Keys.MINION_TYPE)) {
             return true;
         }
-        return filledContainer(meta);
+        return filledContainer(stack);
     }
 
     static boolean hasProtectedCustomPdc(PersistentDataContainerView pdc) {
@@ -281,17 +284,53 @@ final class MinionStackRules {
         return key != null && pdc.has(key);
     }
 
-    private static boolean filledContainer(ItemMeta meta) {
-        if (meta instanceof BundleMeta bundle) {
-            return bundle.hasItems();
+    static boolean filledContainer(ItemStack stack) {
+        if (stack == null || isAir(stack.getType())) {
+            return false;
         }
-        if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
-            if (blockMeta.getBlockState() instanceof Container container) {
-                return hasAnyItem(container);
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+                return true;
             }
-            if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
-                return hasAnyItem(holder);
+            if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
+                if (blockMeta.getBlockState() instanceof Container container && hasAnyItem(container)) {
+                    return true;
+                }
+                if (blockMeta.getBlockState() instanceof InventoryHolder holder && hasAnyItem(holder)) {
+                    return true;
+                }
             }
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null) {
+                    for (ItemStack inner : contents.contents()) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null) {
+                    for (ItemStack inner : bundle.contents()) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
         }
         return false;
     }

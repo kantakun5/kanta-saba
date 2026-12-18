@@ -1,6 +1,9 @@
 package dev.fugu.signshop;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.Set;
 import org.bukkit.NamespacedKey;
@@ -86,31 +89,73 @@ final class ShopItemRules {
     static String rejectReason(ItemStack stack) {
         // ChestStock.isAir (enum compare) instead of Material#isAir(): the latter is
         // registry-backed and fails in offline unit tests. Semantics are the same.
-        if (stack == null || ChestStock.isAir(stack.getType()) || !stack.hasItemMeta()) {
+        if (stack == null || ChestStock.isAir(stack.getType())) {
             return null;
         }
-        ItemMeta meta = stack.getItemMeta();
-        if (meta == null) {
-            return null;
+        boolean bag = false;
+        boolean bossLife = false;
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta != null) {
+                var pdc = meta.getPersistentDataContainer();
+                bag = hasBagPdc(pdc);
+                bossLife = hasBossLifePdc(pdc);
+            }
         }
-        var pdc = meta.getPersistentDataContainer();
-        boolean bag = hasBagPdc(pdc);
-        boolean nonEmptyContainer = hasContainerContents(meta);
-        boolean bossLife = hasBossLifePdc(pdc);
+        boolean nonEmptyContainer = hasContainerContents(stack);
         return rejectReason(bag, nonEmptyContainer, bossLife);
     }
 
-    static boolean hasContainerContents(ItemMeta meta) {
-        if (meta instanceof BundleMeta bundle) {
-            return bundle.hasItems();
+    static boolean hasContainerContents(ItemStack stack) {
+        if (stack == null || ChestStock.isAir(stack.getType())) {
+            return false;
         }
-        if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
-            if (blockMeta.getBlockState() instanceof Container container) {
-                return hasNonEmpty(container.getInventory().getContents());
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+                return true;
             }
-            if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
-                return hasNonEmpty(holder.getInventory().getContents());
+            if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
+                var state = blockMeta.getBlockState();
+                if (state instanceof Container container
+                        && hasNonEmpty(container.getInventory().getContents())) {
+                    return true;
+                }
+                if (state instanceof InventoryHolder holder
+                        && hasNonEmpty(holder.getInventory().getContents())) {
+                    return true;
+                }
             }
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null) {
+                    for (ItemStack inner : contents.contents()) {
+                        if (inner != null && !ChestStock.isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null) {
+                    for (ItemStack inner : bundle.contents()) {
+                        if (inner != null && !ChestStock.isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
         }
         return false;
     }

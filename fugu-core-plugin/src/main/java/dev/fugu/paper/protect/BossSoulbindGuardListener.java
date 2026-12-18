@@ -13,6 +13,9 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Material;
@@ -20,12 +23,14 @@ import org.bukkit.NamespacedKey;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.BrewingStand;
 import org.bukkit.block.Container;
+import org.bukkit.block.Crafter;
 import org.bukkit.entity.HumanEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
+import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.BrewEvent;
 import org.bukkit.event.inventory.BrewingStandFuelEvent;
@@ -149,7 +154,10 @@ public final class BossSoulbindGuardListener implements Listener {
         }
     }
 
-    /** バンドル/ブロック状態容器の中身を返す。再帰走査は呼び出し側で深さ・循環を制御する。 */
+    /**
+     * バンドル/ブロック状態容器と Paper DataComponent 容器（{@code CONTAINER} /
+     * {@code BUNDLE_CONTENTS}）の中身を返す。再帰走査は呼び出し側で深さ・循環を制御する。
+     */
     private static List<ItemStack> containerChildren(ItemStack stack) {
         if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
             return List.of();
@@ -157,27 +165,48 @@ public final class BossSoulbindGuardListener implements Listener {
         List<ItemStack> children = new ArrayList<>();
         try {
             ItemMeta meta = stack.getItemMeta();
-            if (meta == null) {
-                return children;
-            }
-            if (meta instanceof BundleMeta bundle) {
-                List<ItemStack> items = bundle.getItems();
-                if (items != null) {
-                    children.addAll(items);
+            if (meta != null) {
+                if (meta instanceof BundleMeta bundle) {
+                    List<ItemStack> items = bundle.getItems();
+                    if (items != null) {
+                        children.addAll(items);
+                    }
                 }
-            }
-            if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
-                BlockState state = blockMeta.getBlockState();
-                if (state instanceof Container container
-                        && container.getInventory() != null) {
-                    Collections.addAll(children, container.getInventory().getContents());
-                } else if (state instanceof InventoryHolder holder
-                        && holder.getInventory() != null) {
-                    Collections.addAll(children, holder.getInventory().getContents());
+                if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
+                    BlockState state = blockMeta.getBlockState();
+                    if (state instanceof Container container
+                            && container.getInventory() != null) {
+                        Collections.addAll(children, container.getInventory().getContents());
+                    } else if (state instanceof InventoryHolder holder
+                            && holder.getInventory() != null) {
+                        Collections.addAll(children, holder.getInventory().getContents());
+                    }
                 }
             }
         } catch (RuntimeException ex) {
-            return children;
+            // 部分結果は保持し、DataComponent 側の走査へ進む。
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null && contents.contents() != null) {
+                    children.addAll(contents.contents());
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null && bundle.contents() != null) {
+                    children.addAll(bundle.contents());
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
         }
         return children;
     }
@@ -377,6 +406,16 @@ public final class BossSoulbindGuardListener implements Listener {
         return anyProtected(inputs) || isProtected(result);
     }
 
+    /**
+     * 自動工作台（Crafter）の遮断判定。
+     * 手動クラフトと同じく、結果が {@code fugu_bosslife} 加工品の正規レシピ
+     * （砥石・補強。厳密検証は {@code fugu-crafting} 側の {@code HIGHEST} ハンドラが担当）は
+     * 許可し、それ以外で格子（含む結果）へ保護アイテムがある場合は遮断する。
+     */
+    static boolean shouldBlockCrafter(ItemStack result, Iterable<ItemStack> contents) {
+        return shouldBlockProcessing(result, contents);
+    }
+
     // ---------- 遮断イベント ----------
 
     @EventHandler(priority = EventPriority.HIGH)
@@ -426,6 +465,17 @@ public final class BossSoulbindGuardListener implements Listener {
             if (event.getWhoClicked() instanceof Player player) {
                 notify(player, MSG_CRAFT);
             }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCrafterCraft(CrafterCraftEvent event) {
+        if (event.getBlock() != null
+                && event.getBlock().getState() instanceof Crafter crafter
+                && crafter.getInventory() != null
+                && shouldBlockCrafter(
+                        event.getResult(), Arrays.asList(crafter.getInventory().getContents()))) {
+            event.setCancelled(true);
         }
     }
 

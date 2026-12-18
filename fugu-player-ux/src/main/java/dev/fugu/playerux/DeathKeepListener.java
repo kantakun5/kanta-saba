@@ -128,8 +128,8 @@ public final class DeathKeepListener implements Listener {
                     DeathKeepListener::containsBossResidue,
                     ItemStack::clone);
         }
-        // Encode-failure fallback (P11): residue that could not be persisted goes back into the
-        // vanilla drops instead of vanishing with the already-removed filter copies. Each such
+        // Encode/save-failure fallback (P11): residue that could not be persisted goes back into
+        // the vanilla drops instead of vanishing with the already-removed filter copies. Each such
         // stack gets fugu_bosslife:death_owner = the dead player's UUID so the pickup guard
         // (C1) lets only that player re-acquire it from the ground.
         List<ItemStack> unstashable = stashPendingBossResidue(player.getUniqueId(), keptResidue);
@@ -189,12 +189,17 @@ public final class DeathKeepListener implements Listener {
         deliverPendingBossResidue(event.getPlayer());
     }
 
-    /** @return stacks that failed to encode and were NOT stored (caller keeps them in drops). */
+    /**
+     * @return stacks that failed to encode or persist and were NOT stored (caller keeps them in
+     *     drops)
+     */
     private List<ItemStack> stashPendingBossResidue(UUID playerId, List<ItemStack> keptResidue) {
         if (playerId == null || keptResidue == null || keptResidue.isEmpty()) {
             return List.of();
         }
-        // Persisted synchronously inside the store: a restart before respawn cannot lose it.
+        // Stored only when the store's synchronous save succeeds; on save failure the store
+        // rolls back this call's entries and returns the stacks here for the ground fallback,
+        // so a restart before respawn cannot lose them either way.
         return keptResidueStore.stash(playerId, keptResidue);
     }
 
@@ -255,10 +260,10 @@ public final class DeathKeepListener implements Listener {
             List<ItemStack> failures =
                     keptResidueStore.stash(player.getUniqueId(), result.leftover());
             if (!failures.isEmpty()) {
-                // Should be impossible (these stacks were decoded from the same codec), but
-                // never ground-drop: log loudly; the stacks are lost rather than duplicated.
+                // Encode/save failure on re-stash (these stacks were decoded from the same
+                // codec, so this is save-side only): never ground-drop here; log loudly.
                 plugin.getLogger().warning(
-                        "death-kept residue re-stash encode failed player="
+                        "death-kept residue re-stash failed player="
                                 + player.getUniqueId()
                                 + " count="
                                 + failures.size());

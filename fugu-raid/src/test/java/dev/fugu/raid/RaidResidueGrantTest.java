@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.Server;
@@ -534,6 +535,238 @@ final class RaidResidueGrantTest {
             assertEquals("lich_bone_residue", RaidResidueItems.readResidueId(captured.get(0)));
             assertTrue(storeBox[0].pendingOf(P1).isEmpty());
             assertTrue(fake.calls.isEmpty(), "旧形式はメールボックスを経由しない");
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // B-251 パトロール: 保留保存失敗時は award キーと pending を巻き戻し、回復後に再試行できること
+    @Test
+    void fallbackSaveFailureRollsBackAwardAndPendingThenRetrySucceedsOnce(@TempDir Path tempDir)
+            throws Exception {
+        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        try {
+            Path blocker = tempDir.resolve("blocker");
+            Files.writeString(blocker, "not-a-directory", StandardCharsets.UTF_8);
+            Path impossibleFile = blocker.resolve("raid-residue.yml");
+            FakeMailbox fake = new FakeMailbox();
+            fake.mode = RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE;
+            RaidResidueStore[] storeBox = new RaidResidueStore[1];
+            RaidResidueService service = newService(impossibleFile, fake, storeBox);
+            List<String> messages = new ArrayList<>();
+            Player player = mockPlayer(P1, "Alpha", new ArrayList<>(), false, messages);
+            String awardKey =
+                    RaidResidueRules.awardKey(
+                            "R-nosave-retry", P1, "warden_iron_residue", RaidResidueRules.GrantKind.BASE);
+
+            assertFalse(
+                    service.grantBaseOnExtracted(
+                            player, "R-nosave-retry", RaidTier.TIER_1, RaidParticipantState.EXTRACTED));
+            assertFalse(storeBox[0].hasAwarded(awardKey), "保存失敗時は award キーを巻き戻すこと");
+            assertTrue(storeBox[0].pendingOf(P1).isEmpty(), "保存失敗時は pending も巻き戻すこと");
+            assertTrue(messages.isEmpty(), messages.toString());
+
+            // 保存先を回復すると同一 runId で再試行でき、保留が1件だけ作られる。
+            Files.delete(blocker);
+            Files.createDirectories(blocker);
+            assertTrue(
+                    service.grantBaseOnExtracted(
+                            player, "R-nosave-retry", RaidTier.TIER_1, RaidParticipantState.EXTRACTED),
+                    "巻き戻し後は再試行可能であること");
+            assertTrue(storeBox[0].hasAwarded(awardKey));
+            assertEquals(1, storeBox[0].pendingOf(P1).size());
+
+            // メールボックス復旧後は同一キーで1回だけ届き、二度目は冪等キーで弾かれる。
+            fake.mode = RaidMailboxFallback.DeliveryOutcome.DELIVERED;
+            assertEquals(1, service.deliverPending(player));
+            assertEquals(1, fake.commitsByKey.size());
+            assertFalse(
+                    service.grantBaseOnExtracted(
+                            player, "R-nosave-retry", RaidTier.TIER_1, RaidParticipantState.EXTRACTED));
+            assertEquals(1, fake.commitsByKey.size());
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // 旧形式直接配布: 配布前に pending 除去が永続化されていること（保存→配布の順）
+    @Test
+    void legacyDirectDeliveryPersistsRemovalBeforeAddItem(@TempDir Path tempDir) throws Exception {
+        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        try {
+            Path file = tempDir.resolve("raid-residue.yml");
+            FakeMailbox fake = new FakeMailbox();
+            fake.mode = RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE;
+            RaidResidueStore[] storeBox = new RaidResidueStore[1];
+            RaidResidueService service = newService(file, fake, storeBox);
+            storeBox[0].addPending(P1, "lich_bone_residue");
+            assertTrue(storeBox[0].save());
+
+            AtomicBoolean persistedEmptyAtAddTime = new AtomicBoolean(false);
+            List<ItemStack> captured = new ArrayList<>();
+            PlayerInventory inventory =
+                    BukkitServerTestSupport.proxy(
+                            PlayerInventory.class,
+                            (m, a) -> {
+                                if ("addItem".equals(m.getName())) {
+                                    RaidResidueStore onDisk =
+                                            new RaidResidueStore(
+                                                    file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+                                    onDisk.load();
+                                    persistedEmptyAtAddTime.set(onDisk.pendingOf(P1).isEmpty());
+                                    captured.add(((ItemStack[]) a[0])[0].clone());
+                                    return new HashMap<>();
+                                }
+                                return null;
+                            });
+            Player player =
+                    BukkitServerTestSupport.proxy(
+                            Player.class,
+                            (m, a) -> {
+                                if ("sendMessage".equals(m.getName()) && a.length == 1) {
+                                    return null;
+                                }
+                                return switch (m.getName()) {
+                                    case "getUniqueId" -> P1;
+                                    case "getName" -> "Alpha";
+                                    case "isOnline" -> true;
+                                    case "getInventory" -> inventory;
+                                    default -> null;
+                                };
+                            });
+
+            assertEquals(1, service.deliverPending(player));
+            assertTrue(persistedEmptyAtAddTime.get(), "addItem 時点で除去がディスクへ永続化されていること");
+            assertEquals(1, captured.size());
+            assertEquals(Material.BONE, captured.get(0).getType());
+            assertTrue(storeBox[0].pendingOf(P1).isEmpty());
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // 旧形式直接配布: 除去保存が失敗したら配布せず保留を維持すること
+    @Test
+    void legacyDirectDeliverySkipsAddItemWhenRemovalSaveFails(@TempDir Path tempDir) throws Exception {
+        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        try {
+            Path sub = tempDir.resolve("sub");
+            Files.createDirectories(sub);
+            Path file = sub.resolve("raid-residue.yml");
+            FakeMailbox fake = new FakeMailbox();
+            fake.mode = RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE;
+            RaidResidueStore[] storeBox = new RaidResidueStore[1];
+            RaidResidueService service = newService(file, fake, storeBox);
+            storeBox[0].addPending(P1, "lich_bone_residue");
+            assertTrue(storeBox[0].save());
+
+            // 保存先を書けない状態にして除去保存を失敗させる。
+            Files.delete(file);
+            Files.delete(sub);
+            Files.writeString(sub, "blocker", StandardCharsets.UTF_8);
+
+            List<ItemStack> captured = new ArrayList<>();
+            List<String> messages = new ArrayList<>();
+            Player player = mockPlayer(P1, "Alpha", captured, false, messages);
+            assertEquals(0, service.deliverPending(player));
+            assertTrue(captured.isEmpty(), "除去保存失敗時は addItem しないこと");
+            assertEquals(
+                    List.of("lich_bone_residue"),
+                    storeBox[0].pendingOf(P1),
+                    "配布できなかった保留はメモリ上に残ること");
+            assertTrue(messages.isEmpty(), messages.toString());
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // 旧形式直接配布: インベントリ満杯で配布失敗した場合は再格納され、次回に配布できること
+    @Test
+    void legacyDirectDeliveryFailureRestoresPending(@TempDir Path tempDir) {
+        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        try {
+            FakeMailbox fake = new FakeMailbox();
+            fake.mode = RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE;
+            RaidResidueStore[] storeBox = new RaidResidueStore[1];
+            RaidResidueService service = newService(tempDir.resolve("raid-residue.yml"), fake, storeBox);
+            storeBox[0].addPending(P1, "lich_bone_residue");
+            assertTrue(storeBox[0].save());
+
+            List<ItemStack> capturedFull = new ArrayList<>();
+            Player fullPlayer = mockPlayer(P1, "Alpha", capturedFull, true, new ArrayList<>());
+            assertEquals(0, service.deliverPending(fullPlayer));
+            assertTrue(capturedFull.isEmpty());
+            assertEquals(List.of("lich_bone_residue"), storeBox[0].pendingOf(P1), "失敗分は再格納される");
+
+            List<ItemStack> captured = new ArrayList<>();
+            Player player = mockPlayer(P1, "Alpha", captured, false, new ArrayList<>());
+            assertEquals(1, service.deliverPending(player));
+            assertEquals(1, captured.size());
+            assertTrue(storeBox[0].pendingOf(P1).isEmpty());
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // 未知の residueId は退避ファイルへ記録してから除去され、消失しないこと
+    @Test
+    void unknownPendingIsRecordedToRetireFileBeforeDropping(@TempDir Path tempDir) throws Exception {
+        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        try {
+            Path file = tempDir.resolve("raid-residue.yml");
+            FakeMailbox fake = new FakeMailbox();
+            RaidResidueStore[] storeBox = new RaidResidueStore[1];
+            RaidResidueService service = newService(file, fake, storeBox);
+            storeBox[0].addPending(P1, "totally_unknown_residue");
+            assertTrue(storeBox[0].save());
+
+            Player player = mockPlayer(P1, "Alpha", new ArrayList<>(), false, new ArrayList<>());
+            assertEquals(0, service.deliverPending(player));
+            assertTrue(storeBox[0].pendingOf(P1).isEmpty(), "記録後の未知保留は除去される");
+            assertTrue(fake.calls.isEmpty());
+
+            Path retireFile = tempDir.resolve("raid-residue.unknown-pending.txt");
+            assertTrue(Files.exists(retireFile), "退避ファイルが作られること");
+            String body = Files.readString(retireFile, StandardCharsets.UTF_8);
+            assertTrue(body.contains("totally_unknown_residue"), body);
+            assertTrue(body.contains(P1.toString()), body);
+
+            RaidResidueStore reloaded =
+                    new RaidResidueStore(file, RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+            reloaded.load();
+            assertTrue(reloaded.pendingOf(P1).isEmpty());
+        } finally {
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // 末尾保存失敗でディスクに残ったメールボックス保留も、同一 mailKey の冪等性で二重付与にならないこと
+    @Test
+    void mailboxRedeliveryWithSameKeyIsIdempotentWhenTokenRemainsOnDisk(@TempDir Path tempDir) {
+        Server prev = BukkitServerTestSupport.install(RaidLootTagVanillaTest.PaperRuntime.defaultServer());
+        try {
+            FakeMailbox fake = new FakeMailbox();
+            RaidResidueStore[] storeBox = new RaidResidueStore[1];
+            RaidResidueService service = newService(tempDir.resolve("raid-residue.yml"), fake, storeBox);
+            String mailKey =
+                    RaidResidueRules.mailKey(
+                            "R-redeliver", P1, "titan_core_residue", RaidResidueRules.GrantKind.BASE);
+            String token = "titan_core_residue|" + mailKey;
+            Player player = mockPlayer(P1, "Alpha", new ArrayList<>(), false, new ArrayList<>());
+
+            storeBox[0].addPending(P1, token);
+            assertTrue(storeBox[0].save());
+            assertEquals(1, service.deliverPending(player));
+            assertEquals(1, fake.commitsByKey.size());
+
+            // 末尾保存に失敗してディスクの保留が残った状況を再現し、再ログインで再送する。
+            storeBox[0].addPending(P1, token);
+            assertTrue(storeBox[0].save());
+            assertEquals(1, service.deliverPending(player), "再送自体は試みられる");
+            assertEquals(2, fake.calls.size(), "同一キーで再送される");
+            assertEquals(mailKey, fake.calls.get(0));
+            assertEquals(mailKey, fake.calls.get(1));
+            assertEquals(1, fake.commitsByKey.size(), "Core 側の同一キー冪等で二重付与にならない");
         } finally {
             BukkitServerTestSupport.restore(prev);
         }

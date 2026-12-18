@@ -1674,18 +1674,21 @@ public final class ShopPurchaseService {
         if (Bukkit.getServer() != null) {
             return ShopItemRules.rejectReason(stack);
         }
-        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+        if (stack == null || isAir(stack.getType())) {
             return null;
         }
-        var meta = stack.getItemMeta();
-        if (meta == null) {
-            return null;
+        boolean bag = false;
+        boolean bossLife = false;
+        if (stack.hasItemMeta()) {
+            var meta = stack.getItemMeta();
+            if (meta != null) {
+                var pdc = meta.getPersistentDataContainer();
+                bag = ShopItemRules.hasBagPdc(pdc);
+                bossLife = ShopItemRules.hasBossLifePdc(pdc);
+            }
         }
-        var pdc = meta.getPersistentDataContainer();
         return ShopItemRules.rejectReason(
-                ShopItemRules.hasBagPdc(pdc),
-                ShopItemRules.hasContainerContents(meta),
-                ShopItemRules.hasBossLifePdc(pdc));
+                bag, ShopItemRules.hasContainerContents(stack), bossLife);
     }
 
     private MailOutcome mailOrDrop(

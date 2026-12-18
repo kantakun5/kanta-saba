@@ -301,6 +301,21 @@ public final class HuntResidueStore {
         markChangedLocked();
     }
 
+    /**
+     * {@link #addGranted} の取消用に日次枠を減算する（0未満にはしない）。
+     * 保留付与トランザクションの保存失敗時に確定を巻き戻すために使う（B-251 P1）。
+     */
+    public synchronized void subtractGranted(UUID playerId, String bossId, String todayKey, int delta) {
+        if (playerId == null || bossId == null || bossId.isBlank() || delta <= 0) {
+            return;
+        }
+        ensureDay(playerId, todayKey);
+        String path = base(playerId) + ".granted." + bossId.trim();
+        int current = Math.max(0, yaml.getInt(path, 0));
+        yaml.set(path, Math.max(0, current - delta));
+        markChangedLocked();
+    }
+
     private boolean hasAwardedLocked(UUID playerId, String encounterId) {
         String basePath = base(playerId);
         if (yaml.getStringList(basePath + ".awarded_encounters").contains(encounterId)) {
@@ -349,6 +364,46 @@ public final class HuntResidueStore {
         return markAwarded(playerId, encounterId, HuntResidueDayKey.currentDayKey());
     }
 
+    /**
+     * 冪等マークを取り消す（保留付与トランザクションの保存失敗時の巻き戻し用・B-251 P1）。
+     * 旧形式フラットリストと日次バケットの両方から1件だけ除去する。
+     */
+    public synchronized boolean removeAwarded(UUID playerId, String encounterId) {
+        if (playerId == null || encounterId == null || encounterId.isBlank()) {
+            return false;
+        }
+        String basePath = base(playerId);
+        boolean removed = false;
+        List<String> flat = new ArrayList<>(yaml.getStringList(basePath + ".awarded_encounters"));
+        if (flat.remove(encounterId)) {
+            if (flat.isEmpty()) {
+                yaml.set(basePath + ".awarded_encounters", null);
+            } else {
+                yaml.set(basePath + ".awarded_encounters", flat);
+            }
+            removed = true;
+        }
+        ConfigurationSection section = yaml.getConfigurationSection(basePath + ".awarded");
+        if (section != null) {
+            for (String day : new ArrayList<>(section.getKeys(false))) {
+                String path = basePath + ".awarded." + day;
+                List<String> entries = new ArrayList<>(yaml.getStringList(path));
+                if (entries.remove(encounterId)) {
+                    if (entries.isEmpty()) {
+                        yaml.set(path, null);
+                    } else {
+                        yaml.set(path, entries);
+                    }
+                    removed = true;
+                }
+            }
+        }
+        if (removed) {
+            markChangedLocked();
+        }
+        return removed;
+    }
+
     /** 保持中の冪等キー総数（テスト／剪定確認用）。 */
     synchronized int awardedCount(UUID playerId) {
         if (playerId == null) {
@@ -374,6 +429,30 @@ public final class HuntResidueStore {
         pending.add(encodedItem);
         yaml.set(path, pending);
         markChangedLocked();
+    }
+
+    /**
+     * 保留トークンを1件だけ除去する（保留付与トランザクションの保存失敗時の巻き戻し用・B-251 P1）。
+     * 同一トークンが複数ある場合は先頭の1件だけを取り除く。
+     */
+    public synchronized boolean removePending(UUID playerId, String encodedItem) {
+        if (playerId == null || encodedItem == null || encodedItem.isBlank()) {
+            return false;
+        }
+        String path = base(playerId) + ".pending";
+        List<String> pending = new ArrayList<>(yaml.getStringList(path));
+        int index = pending.indexOf(encodedItem);
+        if (index < 0) {
+            return false;
+        }
+        pending.remove(index);
+        if (pending.isEmpty()) {
+            yaml.set(path, null);
+        } else {
+            yaml.set(path, pending);
+        }
+        markChangedLocked();
+        return true;
     }
 
     public synchronized List<String> pendingEncoded(UUID playerId) {

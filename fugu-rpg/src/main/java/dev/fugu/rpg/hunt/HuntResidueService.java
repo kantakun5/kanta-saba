@@ -12,7 +12,6 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -35,9 +34,10 @@ import org.bukkit.plugin.java.JavaPlugin;
  * {@code hunt-residue-mail:<encounterId>:<uuid>:<residueId>:base|mvp}）を第一経路とし、
  * 「配布→保存」の窓をなくす。{@code DELIVERED} 確定後にローカル冪等マークと日次枠を記録して
  * 同期保存する。メール配送が確定しない場合（利用不可・拒否・結果不明）は成功扱いにせず、
- * 保留トークンを**先に同期永続化**してから通知する（保存失敗時は警告＋無通知で未確定のまま）。
- * インベントリ直接配布はメールボックス利用不可時のフォールバックに限定し、その場合も
- * 保留の永続化が先行する。地面ドロップはしない。
+ * 保留トークン追加＋確定マーク＋日次枠加算をメモリ上で一括トランザクションとして行い、
+ * 単一の同期保存で永続化してから通知する（保存失敗時は3つすべてを巻き戻し、警告＋無通知で
+ * 未確定のまま）。インベントリへの直接配布は行わず、メールボックス利用不可・結果不明の場合は
+ * 同一メールキーで保留を維持して次回ログイン時に再送する。地面ドロップはしない。
  * 旧形式保留（Base64 ItemStack 文字列）は初回配送時に新形式トークンへ移行し、
  * 同一トークンからは決定的なメールキーで二重配送を防ぐ。</p>
  */
@@ -321,33 +321,31 @@ public final class HuntResidueService {
             }
             return SlotOutcome.MAILBOX_DELIVERED;
         }
-        // DELIVERED以外は成功扱いにせず、保留トークンを先に永続化してから確定する（WAL）。
+        // DELIVERED以外は成功扱いにせず、保留＋確定＋日次枠を単一保存で原子的に永続化する（WAL）。
+        // 保存失敗時はメモリ上の保留・確定マーク・日次枠をすべて直前状態へ巻き戻すため、
+        // 後続の保存（grantOnDefeat 末尾の saveAsync 等）や再起動で「確定なしの保留だけ」が
+        // 残って日次上限を超過する窓はない（B-251 パトロール P1）。
         logger.log(
                 Level.WARNING,
                 "hunt residue mailbox delivery not confirmed outcome=" + outcome
                         + " player=" + playerId + " key=" + mailKey
-                        + "; falling back to persisted pending (save-first)");
+                        + "; falling back to persisted pending (single-save transaction)");
         String token = PendingToken.encode(residue.residueId(), mailKey, encoded);
         store.addPending(playerId, token);
+        store.markAwarded(playerId, awardKey, todayKey);
+        store.addGranted(playerId, residue.bossId(), todayKey, 1);
         if (!store.save()) {
+            store.removePending(playerId, token);
+            store.removeAwarded(playerId, awardKey);
+            store.subtractGranted(playerId, residue.bossId(), todayKey, 1);
             logger.log(
                     Level.SEVERE,
                     "Failed persisting hunt residue pending player=" + playerId
                             + " residue=" + residue.residueId()
                             + " key=" + mailKey
-                            + "; NOT marking award, NOT granting daily frame, NOT notifying success");
+                            + "; rolled back pending token, award mark and daily frame in memory;"
+                            + " NOT marking award, NOT granting daily frame, NOT notifying success");
             return SlotOutcome.FAILED;
-        }
-        store.markAwarded(playerId, awardKey, todayKey);
-        store.addGranted(playerId, residue.bossId(), todayKey, 1);
-        if (!store.save()) {
-            // P2-4: 第2保存失敗時はダーティを保持したまま（ストア側で未書込時はdirtyを落とさない）
-            // 次回flush/書込で必ず再試行する。保留トークンは第1保存で保全済みのため消失はしない。
-            logger.log(
-                    Level.SEVERE,
-                    "Failed saving hunt residue award marks player=" + playerId
-                            + " key=" + mailKey
-                            + "; pending token is durable, dirty retained for next flush retry");
         }
         return SlotOutcome.PENDING_SAVED;
     }
@@ -429,44 +427,9 @@ public final class HuntResidueService {
                 continue;
             }
             if (outcome == HuntResidueMailbox.DeliveryOutcome.CORE_UNAVAILABLE) {
-                // インベントリ直接配布フォールバック: 先に保留を永続化してから配布する。
-                List<String> prospective = new ArrayList<>(remaining);
-                prospective.add(withRejectedAttempts(migratedToken, rejectedAtt));
-                prospective.addAll(pending.subList(i + 1, pending.size()));
-                store.replacePending(playerId, prospective);
-                if (!store.save()) {
-                    logger.log(
-                            Level.SEVERE,
-                            "Failed persisting hunt residue pending before direct delivery player="
-                                    + playerId
-                                    + "; NOT delivering directly, NOT notifying success");
-                    remaining.add(withRejectedAttempts(migratedToken, rejectedAtt));
-                    continue;
-                }
-                ItemStack directStack = decodeOrCreate(residue, resolved.encoded());
-                if (directStack == null) {
-                    // 符号化済み文字列が壊れている場合は復元不能として試行回数に数える。
-                    int nextAttempts = attempts + 1;
-                    if (nextAttempts >= MAX_PENDING_DECODE_ATTEMPTS) {
-                        retireCandidates.add(original);
-                    } else {
-                        remaining.add(encodeCorruptAttempts(migratedToken, nextAttempts));
-                    }
-                    continue;
-                }
-                Map<Integer, ItemStack> leftover = player.getInventory().addItem(directStack.clone());
-                if (leftover == null || leftover.isEmpty()) {
-                    delivered++;
-                } else {
-                    ItemStack rest = leftover.values().stream().findFirst().orElse(directStack);
-                    remaining.add(
-                            withRejectedAttempts(
-                                    PendingToken.encode(
-                                            residue.residueId(),
-                                            resolved.mailKey(),
-                                            HuntResidueItems.encode(rest)),
-                                    rejectedAtt));
-                }
+                // 直接インベントリ配布は行わない（除去保存失敗＋再起動で二重付与になる窓をなくす）。
+                // OUTCOME_UNKNOWN と同様に一時障害として扱い、退避せず同一メールキーで次回再送する。
+                remaining.add(withRejectedAttempts(migratedToken, rejectedAtt));
                 continue;
             }
             if (outcome == HuntResidueMailbox.DeliveryOutcome.EXPLICIT_REJECTED) {
@@ -523,18 +486,6 @@ public final class HuntResidueService {
                             + "一部のボス残滓の復元に失敗しました。アイテムを取り戻すためサポートに連絡してください");
         }
         return delivered;
-    }
-
-    private ItemStack decodeOrCreate(BossResidueCatalog.Residue residue, String encoded) {
-        if (encoded != null && !encoded.isBlank()) {
-            return HuntResidueItems.decode(encoded);
-        }
-        try {
-            return itemFactory.apply(residue).orElse(null);
-        } catch (Throwable ex) {
-            logger.log(Level.WARNING, "hunt residue recreate failed boss=" + residue.bossId(), ex);
-            return null;
-        }
     }
 
     /** 保留トークンを残滓定義とメールキーへ解決する。解決できなければ null（復元不能）。 */

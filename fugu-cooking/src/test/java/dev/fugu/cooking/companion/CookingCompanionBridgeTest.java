@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.cooking.ai.AiVesselType;
+import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.db.CookingDatabase;
@@ -15,6 +16,7 @@ import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -422,5 +424,33 @@ class CookingCompanionBridgeTest {
 
         assertTrue(CookingCompanionBridge.hasAdminPermission(fakePlayer(true, Set.of())));
         assertFalse(CookingCompanionBridge.hasAdminPermission(null));
+    }
+
+    @Test
+    void classicDexDishesFollowBossDishGate() {
+        // B-251 P2-3: Companion図鑑スナップショットのゲート判定（classicDexSection が使う純ロジック）。
+        // ゲートOFFでは40件のみで、ボス料理のID・表示名のどちらも出ない。ONでは44件すべて出る。
+        List<String> bossIds = List.of(
+                "boss_ignis_grill", "boss_glacies_soup", "boss_ashvald_course", "boss_void_feast");
+        List<String> bossNames = List.of("紅蓮の炭火焼き", "氷結の冷製スープ", "灰燼の特製コース", "深淵の饗宴");
+
+        List<DishDefinition> off = CookingCompanionBridge.classicDexDishes(false);
+        assertEquals(40, off.size(), "ゲートOFFの図鑑は定番40件");
+        for (String id : bossIds) {
+            assertTrue(off.stream().noneMatch(d -> d.id().equals(id)), "ゲートOFFでIDを出さない: " + id);
+        }
+        for (String name : bossNames) {
+            assertTrue(off.stream().noneMatch(d -> d.displayName().equals(name)), "ゲートOFFで名前を出さない: " + name);
+        }
+        assertTrue(off.stream().noneMatch(DishDefinition::isBossDish));
+
+        List<DishDefinition> on = CookingCompanionBridge.classicDexDishes(true);
+        assertEquals(44, on.size(), "ゲートONの図鑑は44件");
+        for (String id : bossIds) {
+            assertTrue(on.stream().anyMatch(d -> d.id().equals(id)), "ゲートONでIDを出す: " + id);
+        }
+        for (String name : bossNames) {
+            assertTrue(on.stream().anyMatch(d -> d.displayName().equals(name)), "ゲートONで名前を出す: " + name);
+        }
     }
 }

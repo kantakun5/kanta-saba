@@ -6,10 +6,13 @@ import dev.fugu.api.combat.BossPrepService;
 import dev.fugu.api.item.BossResidueCatalog;
 import dev.fugu.cooking.core.CookingBuffCaps;
 import dev.fugu.cooking.core.CookingConfig;
+import dev.fugu.cooking.items.ItemTokenResolver;
+import dev.fugu.cooking.station.CookingPotState;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
@@ -306,5 +309,89 @@ class BossDishCatalogTest {
         for (String id : List.of("boss_ignis_grill", "boss_glacies_soup", "boss_ashvald_course", "boss_void_feast")) {
             assertTrue(shown.stream().anyMatch(d -> d.id().equals(id)), "ONで表示: " + id);
         }
+    }
+
+    /**
+     * 独立パトロール P2: ゲートOFF時は精錬残滓を料理ステーションへ投入できない
+     * （トークンが増えず・消費されず・AI創作料理が生成されない）。
+     * 各マネージャの投入経路（大釜右クリック/ドロップ吸収・スキレット・調理台系共通器具・
+     * 調理開始）は全て {@link BossResidueTokens#isBlockedWhenBossDishesDisabled} /
+     * {@code containsBlockedWhenBossDishesDisabled} を {@code addIngredient} と
+     * 手元消費の前に確認する。本テストはその共通ヘルパーと {@link CookingPotState} の
+     * 契約（既存の {@code CookingMinigameEngineTest.potStateEnforcesCapsAndTenSecondFishGuard}
+     * と同じ方式）を純ロジックで固定する。実機の投入・消費有無はライブテストで確認する。
+     */
+    @Test
+    void gateOffBlocksRefinedResidueInputAndLeavesPotEmpty() {
+        // カタログ9種すべての精錬残滓: ゲートOFFで遮断、ONで従来どおり許可
+        for (BossResidueCatalog.Residue residue : BossResidueCatalog.all()) {
+            IngredientToken refined = IngredientToken.ofRefinedResidue(residue.refinedId());
+            assertTrue(BossResidueTokens.isRefinedResidueToken(refined), residue.refinedId());
+            assertTrue(BossResidueTokens.isBlockedWhenBossDishesDisabled(refined, false), residue.refinedId());
+            assertFalse(BossResidueTokens.isBlockedWhenBossDishesDisabled(refined, true), residue.refinedId());
+            assertTrue(BossResidueTokens.containsRefinedResidue(List.of(refined)), residue.refinedId());
+            assertEquals(refined,
+                    BossResidueTokens.firstRefinedResidueToken(List.of(refined)).orElseThrow());
+        }
+
+        // 通常食材・調味料・タグ・カスタム魚はゲートOFFでも遮断しない（定番40種・通常AI創作は不変）
+        List<IngredientToken> normalTokens = List.of(
+                IngredientToken.parse("ing:chili"),
+                IngredientToken.parse("ing:rice"),
+                IngredientToken.ofMaterial("EGG"),
+                IngredientToken.ofSeasoning(SeasoningType.SECRET_DASHI),
+                IngredientToken.ofTag(IngredientToken.TAG_ANY_FISH),
+                IngredientToken.ofCustomFish("torafugu"));
+        for (IngredientToken token : normalTokens) {
+            assertFalse(BossResidueTokens.isRefinedResidueToken(token), token.toString());
+            assertFalse(BossResidueTokens.isBlockedWhenBossDishesDisabled(token, false), token.toString());
+            assertFalse(BossResidueTokens.isBlockedWhenBossDishesDisabled(token, true), token.toString());
+        }
+        assertFalse(BossResidueTokens.containsRefinedResidue(normalTokens));
+        assertFalse(BossResidueTokens.containsBlockedWhenBossDishesDisabled(normalTokens, false));
+        assertFalse(BossResidueTokens.isRefinedResidueToken(null));
+        assertFalse(BossResidueTokens.isBlockedWhenBossDishesDisabled(null, false));
+        assertFalse(BossResidueTokens.containsRefinedResidue(null));
+        assertFalse(BossResidueTokens.containsRefinedResidue(List.of()));
+        assertTrue(BossResidueTokens.firstRefinedResidueToken(normalTokens).isEmpty());
+        assertTrue(BossResidueTokens.firstRefinedResidueToken(null).isEmpty());
+
+        // ボス料理4種の食材集合はゲートOFFで遮断対象、定番40種の食材集合は一切遮断されない
+        for (DishDefinition boss : DishCatalog.bossDishes()) {
+            assertTrue(BossResidueTokens.containsBlockedWhenBossDishesDisabled(boss.ingredients(), false), boss.id());
+            assertFalse(BossResidueTokens.containsBlockedWhenBossDishesDisabled(boss.ingredients(), true), boss.id());
+        }
+        for (DishDefinition standard : DishCatalog.allDishes()) {
+            assertFalse(BossResidueTokens.containsRefinedResidue(standard.ingredients()), standard.id());
+            assertFalse(BossResidueTokens.containsBlockedWhenBossDishesDisabled(standard.ingredients(), false),
+                    standard.id());
+        }
+
+        // 投入シミュレーション（マネージャ分岐の再現）: ゲートOFFでは精錬残滓が大釜へ入らず、
+        // トークンは増えないため AI創作へ進む材料自体が存在しない。ゲートONでは従来どおり入る。
+        IngredientToken refined = IngredientToken.ofRefinedResidue("ignis_rex_refined");
+        ItemTokenResolver.ResolvedItem refinedItem = new ItemTokenResolver.ResolvedItem(
+                refined, Optional.empty(), "", false);
+        CookingPotState potOff = new CookingPotState();
+        if (!BossResidueTokens.isBlockedWhenBossDishesDisabled(refinedItem.token(), false)) {
+            potOff.addIngredient(refinedItem, null, true, null);
+        }
+        assertEquals(0, potOff.totalCount(), "ゲートOFFでは精錬残滓トークンが増えない");
+        assertTrue(potOff.tokens().isEmpty());
+        assertFalse(BossResidueTokens.containsBlockedWhenBossDishesDisabled(potOff.tokens(), false));
+
+        CookingPotState potOn = new CookingPotState();
+        if (!BossResidueTokens.isBlockedWhenBossDishesDisabled(refinedItem.token(), true)) {
+            assertTrue(potOn.addIngredient(refinedItem, null, true, null));
+        }
+        assertEquals(1, potOn.totalCount(), "ゲートONでは精錬残滓を投入できる（従来どおり）");
+        assertTrue(BossResidueTokens.containsRefinedResidue(potOn.tokens()));
+
+        // 精錬残滓を含まない通常AI創作の組み合わせはゲートOFFでも従来どおり AI_CUSTOM に倒れる
+        RecipeMatcher.MatchResult normalAi = RecipeMatcher.match(
+                DishStation.CAULDRON,
+                List.of(IngredientToken.parse("ing:chili"), IngredientToken.parse("ing:tomato")),
+                false);
+        assertTrue(normalAi.isAiCustom(), "精錬残滓なしの通常AI創作は不変");
     }
 }

@@ -415,6 +415,15 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         return true;
     }
 
+    /**
+     * B-251: Companion図鑑（classic dex）へ出す料理一覧。
+     * {@code boss-dishes.enabled} OFF時は定番40種のみ、ON時はボス料理を含む44種。
+     * {@link #classicDexSection} のゲート判定はこの純ロジックに集約する。
+     */
+    static List<DishDefinition> classicDexDishes(boolean bossDishesEnabled) {
+        return DishCatalog.visibleDishes(bossDishesEnabled);
+    }
+
     static String normalizeClassicFilter(String raw) {
         if (raw == null) {
             return "";
@@ -1578,7 +1587,7 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
     private Map<String, Object> classicDexSection(Player player, SessionState st) {
         UUID uuid = player.getUniqueId();
         // B-251: boss-dishes.enabled（既定OFF）のときはボス料理をCompanion図鑑にも出さない。
-        List<DishDefinition> all = DishCatalog.visibleDishes(config.bossDishesEnabled());
+        List<DishDefinition> all = classicDexDishes(config.bossDishesEnabled());
         String filter = st.categoryFilter == null ? "" : st.categoryFilter.strip();
         List<DishDefinition> filtered = new ArrayList<>();
         for (DishDefinition d : all) {

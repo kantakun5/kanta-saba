@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.item.BossResidueCatalog;
+import io.papermc.paper.datacomponent.DataComponentType;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.lang.reflect.Proxy;
 import java.util.LinkedHashMap;
@@ -200,6 +201,37 @@ class ShopItemRulesBossLifeTest {
         assertNull(ShopItemRules.rejectReason(emptyBundle));
     }
 
+    @Test
+    void dataComponentProbeFailureFallsBackToLegacyBundleDetection() {
+        // B-251 patrol follow-up: hasContainerContents now also probes Paper
+        // DataComponents (CONTAINER / BUNDLE_CONTENTS), mirroring fugu-trade. Headless,
+        // DataComponentTypes cannot initialise (no server RegistryAccess), so these
+        // tests pin the mandated fallback: probe failure must not propagate and the
+        // legacy BundleMeta result must be preserved on every sign-shop route.
+        ItemStack fullBundle = stackWithThrowingData(bundleMeta(true, Map.of()), Material.BUNDLE);
+        assertTrue(ShopItemRules.hasContainerContents(fullBundle));
+        assertEquals(CONTAINER_REJECT, ShopItemRules.rejectReason(fullBundle));
+        assertEquals(CONTAINER_REJECT, ShopPurchaseService.rejectForMode(fullBundle, true));
+        assertEquals(CONTAINER_REJECT, ShopPurchaseService.rejectForMode(fullBundle, false));
+
+        ItemStack emptyBundle = stackWithThrowingData(bundleMeta(false, Map.of()), Material.BUNDLE);
+        assertFalse(ShopItemRules.hasContainerContents(emptyBundle));
+        assertNull(ShopItemRules.rejectReason(emptyBundle));
+
+        // Plain meta / no meta: probe failure falls back to allowed without propagating.
+        assertFalse(ShopItemRules.hasContainerContents(
+                stackWithThrowingData(metaWithPdc(pdcView(Map.of())), Material.DIAMOND)));
+        assertFalse(ShopItemRules.hasContainerContents(stackWithThrowingData(null, Material.DIAMOND)));
+        assertNull(ShopItemRules.rejectReason(stackWithThrowingData(null, Material.DIAMOND)));
+        assertFalse(ShopItemRules.hasContainerContents(null));
+
+        // Stacks without any hasData override behave the same way.
+        assertFalse(ShopItemRules.hasContainerContents(
+                stackWithMeta(metaWithPdc(pdcView(Map.of())), Material.DIAMOND)));
+        assertNull(ShopItemRules.rejectReason(
+                stackWithMeta(metaWithPdc(pdcView(Map.of())), Material.DIAMOND)));
+    }
+
     // ---------- fakes ----------
 
     private static NamespacedKey bossKey(String bare) {
@@ -302,6 +334,48 @@ class ShopItemRulesBossLifeTest {
             @Override
             public ItemMeta getItemMeta() {
                 return meta;
+            }
+
+            @Override
+            public ItemStack clone() {
+                return this;
+            }
+        };
+    }
+
+    private static ItemStack stackWithThrowingData(ItemMeta meta, Material type) {
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return type;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public void setAmount(int amount) {}
+
+            @Override
+            public boolean hasItemMeta() {
+                return meta != null;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                return meta;
+            }
+
+            @Override
+            public boolean hasData(DataComponentType componentType) {
+                throw new RuntimeException("no craft delegate in test double");
+            }
+
+            @Override
+            public <T> T getData(DataComponentType.Valued<T> componentType) {
+                throw new RuntimeException("no craft delegate in test double");
             }
 
             @Override

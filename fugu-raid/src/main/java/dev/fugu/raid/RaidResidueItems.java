@@ -71,24 +71,28 @@ public final class RaidResidueItems {
                                                 "レイド残滓に未対応のボス ID: " + residue.bossId()));
         ItemStack stack = new ItemStack(material, 1);
         ItemMeta meta = stack.getItemMeta();
-        if (meta != null) {
-            meta.displayName(
-                    Component.text(residue.displayName(), NamedTextColor.GOLD)
-                            .decoration(TextDecoration.ITALIC, false));
-            meta.lore(
-                    java.util.List.of(
-                            Component.text(LORE_LINE_1, NamedTextColor.GRAY)
-                                    .decoration(TextDecoration.ITALIC, false),
-                            Component.text(LORE_LINE_2, NamedTextColor.DARK_GRAY)
-                                    .decoration(TextDecoration.ITALIC, false)));
-            meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
-            PersistentDataContainer pdc = meta.getPersistentDataContainer();
-            pdc.set(BOSS_ID_KEY, PersistentDataType.STRING, residue.bossId());
-            pdc.set(RESIDUE_ID_KEY, PersistentDataType.STRING, residue.residueId());
-            pdc.set(TIER_KEY, PersistentDataType.INTEGER, residue.tier());
-            pdc.set(BOSS_ONLY_KEY, PersistentDataType.BYTE, (byte) 1);
-            stack.setItemMeta(meta);
+        if (meta == null) {
+            // fail-closed: 保護タグなしの素アイテムを返さず、呼び出し側に失敗として処理させる
+            // （メールボックス経路では EXPLICIT_REJECTED、直接配布では失敗として保留維持）。
+            throw new IllegalStateException(
+                    "レイド残滓の ItemMeta が取得できないため作成を中止しました boss=" + residue.bossId());
         }
+        meta.displayName(
+                Component.text(residue.displayName(), NamedTextColor.GOLD)
+                        .decoration(TextDecoration.ITALIC, false));
+        meta.lore(
+                java.util.List.of(
+                        Component.text(LORE_LINE_1, NamedTextColor.GRAY)
+                                .decoration(TextDecoration.ITALIC, false),
+                        Component.text(LORE_LINE_2, NamedTextColor.DARK_GRAY)
+                                .decoration(TextDecoration.ITALIC, false)));
+        meta.addItemFlags(ItemFlag.HIDE_ATTRIBUTES);
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        pdc.set(BOSS_ID_KEY, PersistentDataType.STRING, residue.bossId());
+        pdc.set(RESIDUE_ID_KEY, PersistentDataType.STRING, residue.residueId());
+        pdc.set(TIER_KEY, PersistentDataType.INTEGER, residue.tier());
+        pdc.set(BOSS_ONLY_KEY, PersistentDataType.BYTE, (byte) 1);
+        stack.setItemMeta(meta);
         return stack;
     }
 

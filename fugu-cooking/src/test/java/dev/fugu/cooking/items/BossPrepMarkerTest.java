@@ -154,4 +154,33 @@ class BossPrepMarkerTest {
                 .filter(DishDefinition::isBossDish)
                 .allMatch(d -> CookingItems.shouldMarkBossPrep(d.bossPrep())));
     }
+
+    /**
+     * 独立パトロール P2: ボス料理4種には {@code item_model} を付けない
+     * （リソースパックにモデルが無く、欠損モデル表示になるため。ベース素材へフォールバック）。
+     * 定番40種には従来どおり付ける。実 {@code ItemStack} 生成は headless 不可のため、
+     * 生成ファンネル（{@code createStandardDish} → {@code buildDishItem}）が使う純ヘルパー
+     * {@link CookingItems#dishItemModelId} / {@link CookingItems#shouldApplyDishItemModel} で固定する。
+     */
+    @Test
+    void bossDishesGetNoItemModelWhileStandard40KeepTheirs() {
+        assertEquals(4, DishCatalog.bossDishes().size());
+        for (DishDefinition boss : DishCatalog.bossDishes()) {
+            assertTrue(boss.isBossDish(), boss.id());
+            assertFalse(CookingItems.shouldApplyDishItemModel(boss), boss.id());
+            assertNull(CookingItems.dishItemModelId(boss),
+                    "ボス料理には item_model を付けない: " + boss.id());
+        }
+
+        assertEquals(40, DishCatalog.allDishes().size());
+        for (DishDefinition standard : DishCatalog.allDishes()) {
+            assertFalse(standard.isBossDish(), standard.id());
+            assertTrue(CookingItems.shouldApplyDishItemModel(standard), standard.id());
+            assertEquals(standard.itemModelId(), CookingItems.dishItemModelId(standard), standard.id());
+            assertEquals("dish_" + standard.id(), CookingItems.dishItemModelId(standard), standard.id());
+        }
+
+        assertFalse(CookingItems.shouldApplyDishItemModel(null));
+        assertNull(CookingItems.dishItemModelId(null));
+    }
 }

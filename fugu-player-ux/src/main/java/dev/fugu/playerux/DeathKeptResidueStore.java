@@ -26,8 +26,11 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Durable pending store for boss-residue stacks pulled from death drops (B-251 Lane C2).
  *
  * <p>Death-keep behaviour: residue removed from {@code PlayerDeathEvent} drops is stashed here
- * (saved synchronously, so a restart between death and respawn cannot lose it) and returned on
- * respawn/join. Delivery is <b>save-then-distribute</b>: {@link #takeForDelivery(UUID)} removes
+ * only when the synchronous save succeeds (so a restart between death and respawn cannot lose
+ * it); when that save fails this call's additions are rolled back and the original stacks are
+ * returned to the caller, whose ground-drop fallback keeps them recoverable across a crash.
+ * Stashed residue is returned on respawn/join. Delivery is <b>save-then-distribute</b>:
+ * {@link #takeForDelivery(UUID)} removes
  * the player's entries and persists that removal <em>before</em> returning the stacks, so the
  * same residue can never be handed out twice across a crash. If the removal cannot be persisted
  * the entries are restored in memory and nothing is returned (retry on the next join/respawn).
@@ -94,15 +97,23 @@ public final class DeathKeptResidueStore<T> {
     /**
      * Adds stacks to the player's pending list and persists immediately (synchronous).
      *
-     * @return stacks that could NOT be encoded/stored (encode threw or produced blank output).
-     *         Callers must not discard these: on death they stay in the vanilla drops so the
-     *         player can pick them up (B-251 P11 encode-failure fallback).
+     * <p>If the synchronous save fails, this call's additions are rolled back out of the
+     * in-memory pending list (pre-existing entries for this or any other player are untouched)
+     * and every stack encoded by this call is reported as a failure below, alongside any
+     * encode failures. Keeping the entries only in memory would lose residue already removed
+     * from the death drops if the process crashes before the next flush (B-251 patrol P2).
+     *
+     * @return stacks that could NOT be encoded/stored (encode threw or produced blank output,
+     *         or the synchronous save failed). Callers must not discard these: on death they go
+     *         back into the vanilla drops so the player can pick them up (B-251 P11
+     *         encode/save-failure fallback).
      */
     public synchronized List<T> stash(UUID playerId, List<T> stacks) {
         if (playerId == null || stacks == null || stacks.isEmpty()) {
             return List.of();
         }
         List<String> encoded = new ArrayList<>(stacks.size());
+        List<T> encodedStacks = new ArrayList<>(stacks.size());
         List<T> failures = new ArrayList<>();
         for (T stack : stacks) {
             if (stack == null) {
@@ -112,6 +123,7 @@ public final class DeathKeptResidueStore<T> {
                 String value = codec.encode().apply(stack);
                 if (value != null && !value.isBlank()) {
                     encoded.add(value);
+                    encodedStacks.add(stack);
                 } else {
                     failures.add(stack);
                 }
@@ -121,10 +133,25 @@ public final class DeathKeptResidueStore<T> {
             }
         }
         if (!encoded.isEmpty()) {
-            pendingEncoded.computeIfAbsent(playerId, id -> new ArrayList<>()).addAll(encoded);
+            List<String> pending =
+                    pendingEncoded.computeIfAbsent(playerId, id -> new ArrayList<>());
+            int appendedAt = pending.size();
+            pending.addAll(encoded);
             if (!saveSyncInternal()) {
-                // In-memory state is kept: the next save/flush (or onDisable) retries persistence.
-                logger.warning("death-kept residue stash not yet persisted player=" + playerId);
+                // Roll back exactly this call's additions (fail-safe): the caller returns the
+                // original stacks to the ground drops, so a crash before the next flush cannot
+                // lose residue already removed from the drops. Prior pending entries stay intact.
+                pending.subList(appendedAt, pending.size()).clear();
+                if (pending.isEmpty()) {
+                    pendingEncoded.remove(playerId);
+                }
+                failures.addAll(encodedStacks);
+                logger.warning(
+                        "death-kept residue stash rolled back (save failed); stacks returned"
+                                + " to caller player="
+                                + playerId
+                                + " count="
+                                + encodedStacks.size());
             }
         }
         return List.copyOf(failures);
