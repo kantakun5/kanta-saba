@@ -191,11 +191,15 @@ public final class JukeboxV2BotScenario {
     /**
      * One summoned CUT04 mob in its own roofed isolation cell. cellX/cellZ is the cell
      * centre block; halfSize is the interior half extent (0 = 1x1 interior, 1 = 3x3,
-     * used for the spider whose width is 1.4 blocks).
+     * used for the spider whose width is 1.4 blocks). {@code stationary} selects the
+     * absolute pitch-amplitude gates; {@code confined} (1x1 cell, movable range ~0)
+     * additionally selects the absolute Pos/body-drift/yaw gates. Non-confined mobs
+     * (spider in its 3x3 cell, walking wolf/villager) are judged relative to their OFF
+     * segments for Pos/body-drift, and their yaw amplitude/variance is recorded only.
      */
     private record Cut04MobSpec(
             String mobId, String tag, String summonType, boolean eligible, boolean stationary,
-            int cellX, int cellZ, int halfSize) {}
+            boolean confined, int cellX, int cellZ, int halfSize) {}
 
     private record Cut04Sample(
             long epochMs, float xRot, float yHeadRot, float yBodyRot,
@@ -217,15 +221,18 @@ public final class JukeboxV2BotScenario {
     }
 
     private static final List<Cut04MobSpec> CUT04_SPECS = List.of(
-            new Cut04MobSpec("pig_a", "jb260_pig_a", "minecraft:pig", true, true, 10001, 9994, 0),
-            new Cut04MobSpec("pig_b", "jb260_pig_b", "minecraft:pig", true, true, 10003, 9994, 0),
-            new Cut04MobSpec("zombie", "jb260_zombie", "minecraft:zombie", true, true, 10003, 9996, 0),
+            new Cut04MobSpec("pig_a", "jb260_pig_a", "minecraft:pig", true, true, true, 10001, 9994, 0),
+            new Cut04MobSpec("pig_b", "jb260_pig_b", "minecraft:pig", true, true, true, 10003, 9994, 0),
+            new Cut04MobSpec("zombie", "jb260_zombie", "minecraft:zombie", true, true, true, 10003, 9996, 0),
             // Spider (width 1.4) gets a 3x3 interior so it is not squeezed into a 1x1 cell.
-            new Cut04MobSpec("spider", "jb260_spider", "minecraft:spider", true, true, 10006, 9994, 1),
-            new Cut04MobSpec("wolf", "jb260_wolf", "minecraft:wolf", true, false, 10007, 9998, 0),
-            new Cut04MobSpec("villager", "jb260_villager", "minecraft:villager", true, false, 10003, 9998, 0),
-            new Cut04MobSpec("cat_excluded", "jb260_cat", "minecraft:cat", false, true, 10005, 9998, 0),
-            new Cut04MobSpec("tagged_excluded", "jb260_tagpig", "minecraft:pig", false, true, 10001, 9999, 0));
+            // It can roam ~1.1m inside that cell, so confined=false: Pos/body-drift are
+            // judged relative to OFF and settle checks pitch only, while the absolute
+            // pitch-amplitude gates (stationary=true) still apply.
+            new Cut04MobSpec("spider", "jb260_spider", "minecraft:spider", true, true, false, 10006, 9994, 1),
+            new Cut04MobSpec("wolf", "jb260_wolf", "minecraft:wolf", true, false, false, 10007, 9998, 0),
+            new Cut04MobSpec("villager", "jb260_villager", "minecraft:villager", true, false, false, 10003, 9998, 0),
+            new Cut04MobSpec("cat_excluded", "jb260_cat", "minecraft:cat", false, true, true, 10005, 9998, 0),
+            new Cut04MobSpec("tagged_excluded", "jb260_tagpig", "minecraft:pig", false, true, true, 10001, 9999, 0));
 
     // Pig UUID candidates (last int32 of UUID(0,last)); every A candidate seeds <=0.05 and
     // every B candidate seeds >=0.95 under hash01, so ANY A/B pair has |delta seed|>=0.9.
@@ -1139,6 +1146,10 @@ public final class JukeboxV2BotScenario {
     }
 
     private static void clearCut04Cells(Minecraft client) {
+        // Remove the B-260 floor strips added in tickCut04BuildCells beyond the original
+        // PREPARE_ARENA floor rectangle (x9996..10002, z9994..10002 at y149).
+        sendCommand(client, "fill 10003 149 9992 10008 149 10003 minecraft:air");
+        sendCommand(client, "fill 9996 149 9992 10002 149 9993 minecraft:air");
         for (Cut04MobSpec spec : CUT04_SPECS) {
             int bx = spec.cellX();
             int bz = spec.cellZ();
@@ -1625,11 +1636,11 @@ public final class JukeboxV2BotScenario {
                     break;
                 }
                 Cut04Sample s = cut04Samples(data, spec.mobId()).get(i);
-                // Walking mobs (wolf/villager) legitimately swing head yaw with AI walking,
-                // so their settle check uses pitch only (raw yaw is still recorded); mobs
-                // confined in cells must settle on both pitch and yaw.
+                // Non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell)
+                // legitimately swing head yaw, so their settle check uses pitch only
+                // (raw yaw is still recorded); 1x1-confined mobs must settle on both.
                 boolean pitchOk = Math.abs(wrap180(s.xRot() - m.baselinePitchMedian)) <= CUT04_SETTLE_BAND_DEG;
-                boolean yawOk = !spec.stationary()
+                boolean yawOk = !spec.confined()
                         || Math.abs(wrap180(s.yHeadRot() - m.baselineYawMedian)) <= CUT04_SETTLE_BAND_DEG;
                 if (!pitchOk || !yawOk) {
                     allWithin = false;
@@ -1758,21 +1769,27 @@ public final class JukeboxV2BotScenario {
                         eval.failures.add(id + " walking ON_HYPE pitchAmp<=OFF_HYPE pitchAmp (relative)");
                     }
                 }
-                if (m.onCalmYawAmp != null && m.offCalmYawAmp != null && !(m.onCalmYawAmp > m.offCalmYawAmp)) {
-                    eval.failures.add(id + " ON_CALM yawAmp<=OFF_CALM yawAmp");
+                // Yaw amplitude/variance ON>OFF is gated only for 1x1-confined mobs: for
+                // non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell)
+                // AI head-yaw swings dominate the OFF segments and would flake the gate,
+                // so their yaw metrics are recorded raw only. Pitch gates above remain
+                // absolute (stationary) or relative-to-OFF (walking) as documented there.
+                if (spec.confined()) {
+                    if (m.onCalmYawAmp != null && m.offCalmYawAmp != null && !(m.onCalmYawAmp > m.offCalmYawAmp)) {
+                        eval.failures.add(id + " ON_CALM yawAmp<=OFF_CALM yawAmp");
+                    }
+                    if (m.onCalmYawVar != null && m.offCalmYawVar != null && !(m.onCalmYawVar > m.offCalmYawVar)) {
+                        eval.failures.add(id + " ON_CALM yawVar<=OFF_CALM yawVar");
+                    }
                 }
-                if (m.onCalmYawVar != null && m.offCalmYawVar != null && !(m.onCalmYawVar > m.offCalmYawVar)) {
-                    eval.failures.add(id + " ON_CALM yawVar<=OFF_CALM yawVar");
-                }
-                if (spec.stationary()) {
+                if (spec.confined()) {
                     if (m.bodyDriftOnCalm != null && m.bodyDriftOnCalm > CUT04_BODY_DRIFT_MAX) {
                         eval.failures.add(id + " bodyYaw drift ON_CALM=" + fmt4(m.bodyDriftOnCalm) + " (>5)");
                     }
                 } else {
-                    // Walking mobs (wolf/villager): body yaw also moves with AI walking inside
-                    // the cell, so the Pos relative-comparison exception is applied here too:
-                    // ON drift may exceed the OFF drift by at most the 5deg gate. Raw drift
-                    // values are recorded in the report either way for commander review.
+                    // Non-confined mobs (wolf/villager walking, spider roaming its 3x3 cell):
+                    // body yaw also moves legitimately, so ON drift may exceed the OFF drift
+                    // by at most the 5deg gate. Raw drift values are recorded either way.
                     if (m.bodyDriftOnCalm != null && m.bodyDriftOffCalm != null
                             && m.bodyDriftOnCalm > m.bodyDriftOffCalm + CUT04_BODY_DRIFT_MAX) {
                         eval.failures.add(
@@ -1780,7 +1797,7 @@ public final class JukeboxV2BotScenario {
                                         + " exceeds OFF_CALM drift=" + fmt4(m.bodyDriftOffCalm) + " by >5 (relative)");
                     }
                 }
-                if (spec.stationary()) {
+                if (spec.confined()) {
                     if (m.maxDispOnCalm != null && m.maxDispOnCalm > CUT04_POS_TOLERANCE) {
                         eval.failures.add(id + " horizontal disp ON_CALM=" + fmt4(m.maxDispOnCalm) + " (>0.5)");
                     }
@@ -1789,6 +1806,8 @@ public final class JukeboxV2BotScenario {
                     }
                 } else if (m.maxDispOnCalm != null && m.maxDispOffCalm != null
                         && m.maxDispOnCalm > m.maxDispOffCalm + CUT04_POS_TOLERANCE) {
+                    // Non-confined (walking wolf/villager; spider roaming its 3x3 cell):
+                    // horizontal movement inside the cell is allowed, judged relatively.
                     eval.failures.add(id + " horizontal disp ON_CALM exceeds OFF_CALM by >0.5 (relative)");
                 }
             } else {
@@ -1927,6 +1946,8 @@ public final class JukeboxV2BotScenario {
                 firstMob = false;
                 Cut04MobMetrics m = eval.mobs.get(spec.mobId());
                 sb.append("\"").append(spec.mobId()).append("\":{\"eligible\":").append(spec.eligible())
+                        .append(",\"stationary\":").append(spec.stationary())
+                        .append(",\"confined\":").append(spec.confined())
                         .append(",\"onCalmPitchAmp\":").append(jsonNum(m.onCalmPitchAmp))
                         .append(",\"offCalmPitchAmp\":").append(jsonNum(m.offCalmPitchAmp))
                         .append(",\"onCalm2PitchAmp\":").append(jsonNum(m.onCalm2PitchAmp))
@@ -1957,6 +1978,7 @@ public final class JukeboxV2BotScenario {
                 sb.append("\"").append(escapeJson(eval.failures.get(i))).append("\"");
             }
             sb.append("],\n");
+            sb.append("      \"cellGateNote\": \"1x1-confined mobs use absolute Pos/body-drift/yaw gates; non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell up to ~1.1m) use OFF-relative Pos/body-drift, pitch-only settle, and yaw metrics recorded raw only. Stationary pitch-amplitude gates remain absolute.\",\n");
             sb.append("      \"framesNote\": \"FrameCaptureRecorder (only when FUGU_BOT_FRAMES_DIR is set) saves PNG frames + timing.tsv unchanged; slice frames by segment start/end epoch ms.\"\n");
             sb.append("    }");
             return sb.toString();

@@ -2053,6 +2053,28 @@ export async function run(ctx) {
             return null;
           }
         }
+        // /jb headbang on|off only marks the in-memory setting dirty; the file is flushed
+        // by an async 100-tick (5s) task, so an immediate read usually still shows the old
+        // value. Poll (200ms x 35 = ~7s, covering one flush cycle with margin) until the
+        // persisted value matches, and fail verification (never silently pass) if the file
+        // stays unreadable (null) or never reaches the expected value.
+        async function waitForHeadbangSetting(expected, label) {
+          let last = null;
+          for (let attempt = 0; attempt < 35; attempt += 1) {
+            last = readBot1HeadbangSetting();
+            if (last === expected) return last;
+            await ctx.sleep(200);
+          }
+          last = readBot1HeadbangSetting();
+          if (last === null) {
+            throw new Error(
+              `${label}: settings persistence unverifiable (settings.json unreadable after ~7s polling)`
+            );
+          }
+          throw new Error(
+            `${label}: settings.json did not reach mobHeadbangEnabled=${expected} within ~7s (last=${last})`
+          );
+        }
 
         async function readPitch(tag) {
           const rot = await rcon(overworld(`data get entity @e[tag=${tag},limit=1] Rotation`));
@@ -2188,11 +2210,8 @@ export async function run(ctx) {
             throw new Error(`headbang off failed: ${hbOff}`);
           }
           headbangCurrentlyOff = true;
-          const offSetting = readBot1HeadbangSetting();
-          if (offSetting !== null && offSetting !== false) {
-            throw new Error(`/jb headbang off not persisted (mobHeadbangEnabled=${offSetting})`);
-          }
-          ctx.note(`headbang setting after off: mobHeadbangEnabled=${offSetting} (null=file unreadable)`);
+          const offSetting = await waitForHeadbangSetting(false, "headbang off");
+          ctx.note(`headbang setting persisted after off: mobHeadbangEnabled=${offSetting}`);
           await pollPhase(8, "pigB");
           if (pitches.pigB.length < 4) {
             throw new Error(`failed to read pig Rotation samples after headbang off: ${pitches.pigB.length}`);
@@ -2214,11 +2233,8 @@ export async function run(ctx) {
             throw new Error(`headbang on failed: ${hbOn}`);
           }
           headbangCurrentlyOff = false;
-          const onSetting = readBot1HeadbangSetting();
-          if (onSetting !== null && onSetting !== true) {
-            throw new Error(`/jb headbang on not persisted (mobHeadbangEnabled=${onSetting})`);
-          }
-          ctx.note(`headbang setting after on: mobHeadbangEnabled=${onSetting} (null=file unreadable)`);
+          const onSetting = await waitForHeadbangSetting(true, "headbang on");
+          ctx.note(`headbang setting persisted after on: mobHeadbangEnabled=${onSetting}`);
           await pollPhase(8, "pigC", { extras: true });
           if (!pitchMoving(pitches.pigC)) {
             throw new Error(`pig did not resume headbang after /jb headbang on (pitches=${fmtPitches(pitches.pigC)})`);
