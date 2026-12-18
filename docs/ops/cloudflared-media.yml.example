@@ -1,0 +1,53 @@
+# Cloudflare メディアトンネル設定例 (fugu-media / media.knt5.com)
+# 配置先: %USERPROFILE%\.cloudflared\fugu-media.yml
+#   下記の <USER> を実際のユーザー名に置き換えてから複写すること。
+#   資格情報ファイルの中身はリポジトリに置かない・表示しない。
+# 起動・状態確認・停止は distribution/scripts/start-media-tunnel.ps1 を使う。
+#   powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\start-media-tunnel.ps1 -Ensure
+#
+# 公開 ingress は最小 allowlist のみ。管理・制御系
+# (inspect / token validate / discord import・post / assets meta・read-token / DELETE assets /
+#  emoji catalog / blocks textures) はここでは通さず、Paper の loopback 制御 (127.0.0.1:8787) 専用とする。
+# Jukebox 音声はこのトンネルでは公開しない。ingress に Jukebox ルールは置かず、
+# media.knt5.com の /v1/jukebox/* はエッジで常時 404 にする。
+# 専用リスナー (jukebox.knt5.com -> 8786) は別承認時のみ有効化する
+# (docs/ops/MEDIA-GATEWAY-PLAYIT.md を参照)。
+tunnel: d4559ec6-f4ae-411b-9341-5c9e15812836
+credentials-file: C:\Users\<USER>\.cloudflared\d4559ec6-f4ae-411b-9341-5c9e15812836.json
+
+ingress:
+  # 死活確認 (認証なしの公開情報のみ)
+  - hostname: media.knt5.com
+    path: '^/health$'
+    service: http://127.0.0.1:8787
+  # リソースパック (FuguUnifiedPack.zip 等)。名は Gateway 側でも [A-Za-z0-9._-]+\.zip のみ受理する
+  - hostname: media.knt5.com
+    path: '^/packs/[A-Za-z0-9._-]+\.zip$'
+    service: http://127.0.0.1:8787
+  # Companion のアップロード用短命トークン発行。Gateway は Bearer grant (または loopback 制御) を要求し、
+  # 無認証では 401 になるため、ingress で通しても無認証発行にはならない
+  - hostname: media.knt5.com
+    path: '^/v1/token$'
+    service: http://127.0.0.1:8787
+  # Companion からの画像アップロード。Bearer upload token 必須 (Gateway 側で検証)
+  - hostname: media.knt5.com
+    path: '^/v1/upload$'
+    service: http://127.0.0.1:8787
+  # プレビュー取得。Bearer read token 必須 (Gateway 側で検証)。meta / read-token / DELETE は通さない
+  - hostname: media.knt5.com
+    path: '^/v1/assets/[A-Za-z0-9-]+/bytes$'
+    service: http://127.0.0.1:8787
+  # 許可済み Discord 絵文字の取得。Bearer grant 必須、ID は 17-20 桁の数値のみ。
+  # catalog (POST・制御専用) は数値でないためこの正規表現には入らない
+  - hostname: media.knt5.com
+    path: '^/v1/emoji/[0-9]{17,20}$'
+    service: http://127.0.0.1:8787
+  # ブラウザ表示用のクリック URL。短命 read token をクエリに持つ 1 回限り URL のみ Gateway が受理する
+  - hostname: media.knt5.com
+    path: '^/v1/view/[A-Za-z0-9-]+$'
+    service: http://127.0.0.1:8787
+  # media.knt5.com の上記以外 (Jukebox を含む) はすべて 404
+  - hostname: media.knt5.com
+    service: http_status:404
+  # 対象外 hostname の catch-all
+  - service: http_status:404

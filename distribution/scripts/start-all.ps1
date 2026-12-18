@@ -49,6 +49,9 @@ if ([string]::IsNullOrWhiteSpace($Target)) {
 $InfraCommon = Join-Path $PSScriptRoot "lib\infra-common.ps1"
 if (-not (Test-Path -LiteralPath $InfraCommon)) { throw "REFUSAL: infra-common.ps1 not found; .fugu-infra gate unavailable" }
 . $InfraCommon
+$PaperJvmScript = Join-Path $PSScriptRoot "fugu-paper-jvm.ps1"
+if (-not (Test-Path -LiteralPath $PaperJvmScript)) { throw "fugu-paper-jvm.ps1 が見つかりません: $PaperJvmScript" }
+. $PaperJvmScript
 $targetIdentity = Resolve-FuguTargetIdentity -Target $Target
 Assert-FuguTargetAllowed -Identity $targetIdentity
 $paperRoot = $targetIdentity.canonicalPath
@@ -288,8 +291,9 @@ function Start-PaperServer([string]$Root, [string]$Name, [string]$Label) {
   if (-not $java) { throw "Java が見つかりません。JAVA_HOME か C:\fugu-work\tools\jdk-25 を確認してください。" }
   $env:JAVA_HOME = $java.Home
   Write-Host "  $Label を起動しています..."
+  $jvmArgs = @(Get-FuguPaperJvmArgs)
   $p = Start-Process -FilePath $java.Exe `
-    -ArgumentList @("-Xms1G", "-Xmx2G", "-jar", "paper.jar", "--nogui") `
+    -ArgumentList ($jvmArgs + @("-jar", "paper.jar", "--nogui")) `
     -WorkingDirectory $Root -WindowStyle Normal -PassThru
   Save-Pid $Name $p.Id
   return $p
@@ -539,9 +543,25 @@ if ($siteIndex -ge 0 -and $script:results[$siteIndex].State -eq "starting") {
 if ($SkipTunnel) {
   Add-Result "cloudflared" "skipped" "指定によりスキップ"
 } else {
-  $existing = @(Get-Process -Name cloudflared -ErrorAction SilentlyContinue)
-  if ($existing.Count -gt 0) {
-    Add-Result "cloudflared" "up" "起動済み (PID $($existing[0].Id))"
+  # knt5 用トンネルだけを起動済みとみなす。media トンネル (fugu-media.yml) の
+  # プロセスが稼働中でも knt5 用を起動済みと誤判定しないよう CommandLine で振り分ける。
+  # CIM 取得に失敗した場合は起動トライ側に倒す (安全側)。
+  $knt5TunnelPid = $null
+  try {
+    $cfProcs = @(Get-CimInstance Win32_Process -Filter "Name='cloudflared.exe'" -ErrorAction Stop)
+    foreach ($cfProc in $cfProcs) {
+      $cmdLine = [string]$cfProc.CommandLine
+      if ($cmdLine -match 'fugu-media\.yml') { continue }
+      if (($cmdLine -match 'config\.yml') -or ($cmdLine -notmatch '--config')) {
+        $knt5TunnelPid = $cfProc.ProcessId
+        break
+      }
+    }
+  } catch {
+    $knt5TunnelPid = $null
+  }
+  if ($null -ne $knt5TunnelPid) {
+    Add-Result "cloudflared" "up" "起動済み (PID $knt5TunnelPid)"
   } else {
     $cf = Find-Cloudflared
     $config = Join-Path $env:USERPROFILE ".cloudflared\config.yml"
