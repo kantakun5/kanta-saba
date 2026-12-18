@@ -308,6 +308,13 @@
 - **独立パトロール**: 4体（Ember 3＋異種1）すべて **PASS**（P0/P1 なし）。残存 P2: `FuguTvPlugin` の `furnitureManager.setVerifyCompiledSupplier` だけ fail-closed 非対称、`TraderEquipmentRegistry` の `applyRegistration` 単体未到達、`ShopCompanionBridge` の「21 SKUs」コメント残存等（いずれも非ブロッキング）。
 - **L9 追加**: `stage-prod-26.2.ps1` の StageNext に FuguTv JAR ステージ＋初回 `config.yml` 配置を追加（設定保持・上書きなし）。ライブ実行はゲート 3 で実施。
 
+### ゲート 3 記録（2026-12-19・一般販売ライブ）
+
+- **一般販売シナリオ 2 回連続 PASS**: `b234b2-fugu-tv-general`（slot-2、各 8/8 ステップ、`fuguVia=0`）— 証跡は `docs/audits/2026-12-19-B-234b-2-evidence/live-test-run1.json` / `live-test-run2.json`（SHA-256 等は [検証記録](../audits/2026-12-19-B-234b-2-verification.md)）。
+- **実測**: 棚 3 品価格、FTC1 拒否系 3 種、購入 4 回 -500,000 minor/回、PDC 4 キー、`GENERAL_ORDER` 設置/ゼロロスト回収/再設置、公開履歴行＋FTH1、3 台上限＋4 台目拒否、売却保護 PROTECTED。
+- **検証ハーネス回帰（`stage-tv-verify.ps1 -Run`）**: `-SelfTest` は PASS。`-Run`（5 起動・Windows Firewall 操作）は UAC 承認待ちのため未実行（実施後に検証記録へ追記）。`b234b-fugu-tv.mjs` の `general-on` 期待値は Wave 2B マトリクスへ更新済み。
+- **注意**: `live-test.ps1 -Stage` の既知 op.lock 継承不整合のため「`stage-prod` 直接実行 → `live-test.ps1`」で実施（B-230 と同方式）。slot-2 の旧 claim-proof 台帳は Temp へバックアップ後、新 deployment で再初期化。
+
 ---
 
 ## 5. テスト・検証計画
