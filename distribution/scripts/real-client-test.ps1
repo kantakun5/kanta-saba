@@ -2580,6 +2580,9 @@ try {
             $respWd = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
             Write-Host "PEER watchdog retp x_before=$peerX y_before=$peerY z_before=$peerZ attempt=$wdAttempt => $respWd"
           }
+        } elseif (-not $script:PeerWatchdogParseWarned) {
+          $script:PeerWatchdogParseWarned = $true
+          Write-Host "WARN peer watchdog pos parse-failed raw=$peerPosRaw"
         }
       } catch {
         Write-Host "WARN peer watchdog: $($_.Exception.Message)"

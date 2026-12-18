@@ -78,6 +78,7 @@ public final class NavigationWaveDPeerBotScenario {
     private boolean peerScreenCloseRecorded;
     private int joinScreenOpenTicks;
     private int readyStableTicks;
+    private int readyGroundTicks;
     private boolean hostStopSeen;
     private boolean finished;
     private boolean reportWritten;
@@ -239,16 +240,23 @@ public final class NavigationWaveDPeerBotScenario {
             return;
         }
         // Stability gate before writing the ready flag: no screen open (loading screens
-        // are waited out, never closed), level/connection present, and a few stable
-        // ticks (onGround preferred; 40 ticks fallback). Prevents signalling ready
-        // mid-teleport/load like the run2 desync.
+        // are waited out, never closed), level/connection present, and the player must
+        // be CONTINUOUSLY onGround for 100 ticks (~5s; airborne fallback: 200 stable
+        // ticks). The previous 5-tick gate fired before initial chunks loaded, so the
+        // script's far teleport dropped the peer through the unloaded floor.
         if (client.gui.screen() != null || client.level == null || client.getConnection() == null) {
             readyStableTicks = 0;
+            readyGroundTicks = 0;
             return;
         }
         readyStableTicks++;
+        if (player.onGround()) {
+            readyGroundTicks++;
+        } else {
+            readyGroundTicks = 0;
+        }
         if (!readyFlagWritten) {
-            boolean settled = player.onGround() ? readyStableTicks >= 5 : readyStableTicks >= 40;
+            boolean settled = readyGroundTicks >= 100 || readyStableTicks >= 200;
             if (!settled) {
                 return;
             }
