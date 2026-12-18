@@ -491,7 +491,12 @@ public final class NavigationWaveDBotScenario {
                     now);
             closeCurrentScreen(client);
             subTicks = 0;
-            tickWait = 60;
+            // ~25s wait before the first mining toast: about 27s after join the second
+            // resource pack (FuguSoundboardPack) times out, triggering a ResourceManager
+            // reload + FuguCore unified-pack resend. Mining during that reload freezes
+            // the main thread inside the toast's 6s window (active never observed).
+            // Waiting here puts the first break at ~52s after join, after the reload.
+            tickWait = 500;
             phase = Phase.TOAST_PREP_CLEAR;
             return;
         }
