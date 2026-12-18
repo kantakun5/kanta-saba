@@ -9,6 +9,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.IllegalPluginAccessException;
 
 /**
  * {@code /media voice show <assetId>} (B-261): mints a one-time read token on the gateway and
@@ -31,8 +32,20 @@ public final class VoiceShowCommands {
                 client,
                 null,
                 client == null ? null : client::readTokenAsync,
-                task -> Bukkit.getScheduler().runTask(plugin, task),
+                task -> runOnMainThread(plugin, task),
                 () -> plugin == null || plugin.voiceEnabled());
+    }
+
+    /** Same guard as {@code VoicePublishService.runOnMainThread} (B-261 Fix-B). */
+    private static void runOnMainThread(FuguMediaBridgePlugin plugin, Runnable task) {
+        if (plugin == null || !plugin.isEnabled()) {
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, task);
+        } catch (IllegalPluginAccessException ignored) {
+            // plugin disabled concurrently
+        }
     }
 
     VoiceShowCommands(
@@ -117,11 +130,21 @@ public final class VoiceShowCommands {
             player.sendMessage(voiceCompanionNeededComponent());
             return;
         }
+        // Mime gate (B-261 Fix-B): a non-blank non-audio/ogg mime is never offered.
+        // The read token is already minted/consumed at this point, but nothing is sent.
+        // A blank mime keeps the legacy default of audio/ogg.
+        String rawMime = res.mime();
+        if (rawMime != null && !rawMime.isBlank() && !VoiceChat.isOggMime(rawMime)) {
+            player.sendMessage("再生できません（BAD_MIME）");
+            return;
+        }
         try {
             String fromGrant = ImageIds.canonicalUuid(res.assetId() == null ? "" : res.assetId());
             String assetId = fromGrant != null ? fromGrant : requestedId;
             String mime =
-                    res.mime() == null || res.mime().isBlank() ? "audio/ogg" : res.mime().trim();
+                    rawMime == null || rawMime.isBlank()
+                            ? "audio/ogg"
+                            : VoiceChat.normalizeMime(rawMime);
             byte[] payload =
                     VoiceOfferFrame.encode(
                             new VoiceOfferFrame.Offer(

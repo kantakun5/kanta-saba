@@ -101,8 +101,10 @@ public final class MediaGatewayMain {
             long voiceAssetTtlSeconds) {
         public ServerConfig {
             // B-261: an unset/invalid voice TTL falls back to the 7-day default instead of
-            // failing construction (the CLI layer additionally warns on bad input).
-            if (voiceAssetTtlSeconds < 1L) {
+            // failing construction (the CLI layer additionally warns on bad input). Values
+            // above the 366-day cap likewise fall back so now+ttl can never overflow.
+            if (voiceAssetTtlSeconds < 1L
+                    || voiceAssetTtlSeconds > AssetStore.MAX_VOICE_ASSET_TTL_SECONDS) {
                 voiceAssetTtlSeconds = AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS;
             }
             // Program-layer predicates only (B-221 §3.6 layer 2). This layer never reads
@@ -949,7 +951,7 @@ public final class MediaGatewayMain {
         }
         try {
             long value = Long.parseLong(raw.trim());
-            return value < 1L ? null : value;
+            return value < 1L || value > AssetStore.MAX_VOICE_ASSET_TTL_SECONDS ? null : value;
         } catch (NumberFormatException ex) {
             return null;
         }
@@ -1052,8 +1054,9 @@ public final class MediaGatewayMain {
                 case "--ttl-seconds" -> ttl = Long.parseLong(args[++i]);
                 case "--asset-ttl-seconds" -> assetTtl = Long.parseLong(args[++i]);
                 case "--voice-asset-ttl-seconds" -> {
-                    // B-261 rule: a missing/non-numeric/<1 value falls back to the 604800 s
-                    // default with a warning, instead of refusing to start or keeping garbage.
+                    // B-261 rule: a missing/non-numeric/<1 or over-cap (366 days) value falls
+                    // back to the 604800 s default with a warning, instead of refusing to
+                    // start or keeping garbage.
                     String raw = i + 1 < args.length ? args[++i] : null;
                     Long parsed = tryParseVoiceAssetTtlSeconds(raw);
                     if (parsed == null) {
@@ -1504,13 +1507,9 @@ public final class MediaGatewayMain {
                     String ctype = headers.getFirst("Content-Type");
                     byte[] raw = readLimited(ex.getRequestBody(), maxBody + 1);
                     InspectService.Result result = inspect.inspect(raw, ctype);
-                    int status =
-                            result.ok()
-                                    ? 200
-                                    : ("OVERSIZED".equals(result.code())
-                                                    || "VOICE_OVERSIZED".equals(result.code())
-                                            ? 413
-                                            : 400);
+                    // Legacy contract: /v1/inspect rejects with 400 even for OVERSIZED;
+                    // only /v1/upload maps OVERSIZED/VOICE_OVERSIZED to 413.
+                    int status = result.ok() ? 200 : 400;
                     StringBuilder json =
                             new StringBuilder(
                                     "{\"ok\":"

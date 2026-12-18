@@ -73,6 +73,29 @@ class VoiceOfferFrameTest {
     }
 
     @Test
+    void rejectsNegativeByteLengthAndDurationOnEncode() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        VoiceOfferFrame.encode(
+                                new VoiceOfferFrame.Offer("a", "audio/ogg", -1, 1, "t", "g")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        VoiceOfferFrame.encode(
+                                new VoiceOfferFrame.Offer("a", "audio/ogg", 1, -1, "t", "g")));
+        assertThrows(IllegalArgumentException.class, () -> VoiceOfferFrame.encode(null));
+    }
+
+    @Test
+    void rejectsNegativeByteLengthAndDurationOnDecode() {
+        assertThrows(
+                IllegalArgumentException.class, () -> VoiceOfferFrame.decode(frameWith(-1, 12000)));
+        assertThrows(
+                IllegalArgumentException.class, () -> VoiceOfferFrame.decode(frameWith(4800, -1)));
+    }
+
+    @Test
     void rejectsNullStringsOnEncode() {
         assertThrows(
                 IllegalArgumentException.class,
@@ -80,13 +103,17 @@ class VoiceOfferFrameTest {
     }
 
     static byte[] sampleFrame() {
+        return frameWith(4800, 12000);
+    }
+
+    static byte[] frameWith(int byteLength, int durationMs) {
         ByteBuffer buf = ByteBuffer.allocate(256);
         buf.putInt(0x46564F41);
         buf.putShort((short) 1);
         put(buf, "abc");
         put(buf, "audio/ogg");
-        buf.putInt(4800);
-        buf.putInt(12000);
+        buf.putInt(byteLength);
+        buf.putInt(durationMs);
         put(buf, "tok");
         put(buf, "https://gateway.example");
         byte[] out = new byte[buf.position()];

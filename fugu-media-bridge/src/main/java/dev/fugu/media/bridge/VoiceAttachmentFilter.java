@@ -7,7 +7,10 @@ import java.util.function.Predicate;
 
 /**
  * Pure selection of Discord voice attachments (B-261 inbound).
- * A voice attachment has an {@code audio/*} content type or an {@code .ogg}/{@code .opus} filename.
+ * Only Ogg/Opus candidates are selected (B-261 Fix-B): {@code audio/ogg} mime, or an
+ * {@code .ogg}/{@code .opus} filename whose mime is empty / {@code application/octet-stream}
+ * (tolerated) or {@code audio/ogg}/{@code audio/opus}. Other audio (mp3/wav/flac, …) is
+ * not selected, so it never consumes the per-channel inbound gate in {@link VoiceInbound}.
  * Self webhook posts (caption / recent URL matched in {@link SelfPostTracker}) are excluded,
  * mirroring {@link DiscordAttachmentFilter} for images.
  */
@@ -57,11 +60,16 @@ public final class VoiceAttachmentFilter {
 
     static boolean isVoice(DiscordAttachmentFilter.View view) {
         String mime = normalizeMime(view.contentType());
-        if (mime != null && mime.startsWith("audio/")) {
+        if ("audio/ogg".equals(mime)) {
             return true;
         }
         String ext = extension(view.filename());
-        return "ogg".equals(ext) || "opus".equals(ext);
+        if (!"ogg".equals(ext) && !"opus".equals(ext)) {
+            return false;
+        }
+        // Extension qualifies only when the declared mime does not contradict Ogg/Opus:
+        // empty/octet-stream is tolerated (normalizeMime maps it to null).
+        return mime == null || "audio/ogg".equals(mime) || "audio/opus".equals(mime);
     }
 
     private static String normalizeMime(String contentType) {

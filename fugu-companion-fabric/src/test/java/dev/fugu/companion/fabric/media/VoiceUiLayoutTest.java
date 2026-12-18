@@ -87,6 +87,45 @@ class VoiceUiLayoutTest {
     }
 
     @Test
+    void narrowWidthsKeepPanelAndButtonsInsideScreen() {
+        for (int width : new int[] {320, 360, 427}) {
+            for (boolean preview : new boolean[] {false, true}) {
+                Geometry geom = VoiceUiLayout.geometry(width, 240, preview);
+                assertTrue(geom.panel().x() >= 0 && geom.panel().right() <= width, "width=" + width);
+                assertTrue(geom.panel().y() >= 0 && geom.panel().bottom() <= 240, "width=" + width);
+                if (preview) {
+                    assertInside(geom.waveform(), geom.panel());
+                    assertInside(geom.play(), geom.panel());
+                    assertInside(geom.send(), geom.panel());
+                    assertInside(geom.discard(), geom.panel());
+                    assertFalse(VoiceUiLayout.intersects(geom.play(), geom.send()), "width=" + width);
+                    assertFalse(VoiceUiLayout.intersects(geom.send(), geom.discard()), "width=" + width);
+                    assertFalse(VoiceUiLayout.intersects(geom.play(), geom.discard()), "width=" + width);
+                } else {
+                    assertInside(geom.stop(), geom.panel());
+                    assertInside(geom.cancel(), geom.panel());
+                    assertFalse(VoiceUiLayout.intersects(geom.stop(), geom.cancel()), "width=" + width);
+                }
+            }
+        }
+    }
+
+    @Test
+    void pickerOpenNarrowsPanelOnNarrowScreen() {
+        for (int width : new int[] {320, 360}) {
+            Geometry geom = VoiceUiLayout.geometry(width, 240, true, true);
+            Rect picker = EmojiPickerLayout.pickerLayout(width, 240).panel();
+            assertFalse(VoiceUiLayout.intersects(geom.panel(), picker), "width=" + width);
+            assertTrue(geom.panel().right() <= width, "width=" + width);
+            assertInside(geom.play(), geom.panel());
+            assertInside(geom.send(), geom.panel());
+            assertInside(geom.discard(), geom.panel());
+            assertFalse(VoiceUiLayout.intersects(geom.play(), geom.send()), "width=" + width);
+            assertFalse(VoiceUiLayout.intersects(geom.send(), geom.discard()), "width=" + width);
+        }
+    }
+
+    @Test
     void recordingPanelDoesNotCoverEmojiPickerRightSide() {
         Geometry geom = VoiceUiLayout.geometry(854, 480, false);
         Rect picker = EmojiPickerLayout.pickerLayout(854, 480).panel();

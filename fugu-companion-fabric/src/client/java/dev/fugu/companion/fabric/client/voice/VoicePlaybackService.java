@@ -14,6 +14,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
@@ -28,6 +29,12 @@ import org.slf4j.LoggerFactory;
  * Only the clicking player hears it; nothing autoplays. Starting a clip
  * stops the previous one; the client-local stop line is intercepted in chat
  * and never sent to the server.
+ *
+ * <p>Fetch and Opus decode run on the worker thread; the client thread only
+ * updates state and starts the engine. Playback (loading or playing) stops
+ * when the chat screen closes or any other (modal) screen opens, and the
+ * engine releases its device/context/thread on failure, completion, stop,
+ * disconnect and level change.</p>
  */
 public final class VoicePlaybackService {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
@@ -81,21 +88,40 @@ public final class VoicePlaybackService {
         ENGINE.stopCurrent();
         lastError = "";
         final List<String> candidates = gateways;
-        WORKER.execute(
-                () -> {
-                    VoiceFetchClient.Fetch fetch =
-                            VoiceFetchClient.fetchWithFallback(
-                                    candidates,
-                                    offer.assetId(),
-                                    offer.readToken(),
-                                    3000,
-                                    20_000,
-                                    next -> LOG.info("voice fetch fallback"));
-                    client.execute(() -> onFetched(client, generation, offer, fetch));
-                });
+        try {
+            WORKER.execute(
+                    () -> {
+                        VoiceFetchClient.Fetch fetch;
+                        try {
+                            fetch =
+                                    VoiceFetchClient.fetchWithFallback(
+                                            candidates,
+                                            offer.assetId(),
+                                            offer.readToken(),
+                                            3000,
+                                            20_000,
+                                            next -> LOG.info("voice fetch fallback"));
+                        } catch (Throwable t) {
+                            LOG.warn("voice fetch failed: {}", t.getClass().getSimpleName());
+                            fetch = VoiceFetchClient.Fetch.fail("BAD_GATEWAY");
+                        }
+                        final VoiceFetchClient.Fetch result = fetch;
+                        client.execute(() -> onFetched(client, generation, offer, result));
+                    });
+        } catch (RuntimeException ex) {
+            MODEL.finish();
+            lastError = "BAD_GATEWAY";
+            tell(client, VoiceMessages.playbackFailure("BAD_GATEWAY"));
+            ENGINE.close();
+        }
     }
 
-    /** Decodes and locally plays our own just-recorded preview (no chat stop line). */
+    /**
+     * Decodes and locally plays our own just-recorded preview (no chat stop
+     * line). Returns true when the decode/playback was accepted; an actual
+     * decode or device failure is reported on the client thread with the
+     * model returned to idle (never a false "playing" state).
+     */
     public static boolean playPreview(Minecraft client, byte[] oggBytes, int durationMs) {
         if (client == null || oggBytes == null || oggBytes.length == 0) {
             return false;
@@ -104,9 +130,7 @@ public final class VoicePlaybackService {
         MODEL.beginLoading(VoicePlaybackModel.Kind.PREVIEW, "", durationMs);
         ENGINE.stopCurrent();
         lastError = "";
-        WORKER.execute(
-                () -> client.execute(() -> startDecoded(client, generation, oggBytes, durationMs, false)));
-        return true;
+        return decodeOnWorker(client, generation, oggBytes, durationMs, false);
     }
 
     /**
@@ -120,7 +144,7 @@ public final class VoicePlaybackService {
         SEQ.incrementAndGet();
         boolean wasActive = MODEL.isActive();
         MODEL.stop();
-        ENGINE.stopCurrent();
+        ENGINE.close();
         if (wasActive && client != null) {
             tell(client, VoiceMessages.STOPPED);
         }
@@ -132,20 +156,50 @@ public final class VoicePlaybackService {
         if (MODEL.kind() == VoicePlaybackModel.Kind.PREVIEW && MODEL.isActive()) {
             SEQ.incrementAndGet();
             MODEL.stop();
-            ENGINE.stopCurrent();
+            ENGINE.close();
         }
     }
 
+    /** Chat screen closed (or a modal replaced it): stop any remote/preview playback. */
+    public static void onChatRemoved(Minecraft client) {
+        stopForScreenChange();
+    }
+
     public static void tick(Minecraft client) {
+        if (!MODEL.isActive()) {
+            return;
+        }
+        // Screen-change stop (design §4.4): playback only lives while the
+        // chat screen is open; closing chat or opening any other (modal)
+        // screen stops loading/playing clips.
+        boolean chatOpen = false;
+        try {
+            chatOpen = client != null && client.gui != null && client.gui.screen() instanceof ChatScreen;
+        } catch (Throwable ignored) {
+            chatOpen = false;
+        }
+        if (!chatOpen) {
+            stopForScreenChange();
+            return;
+        }
         if (MODEL.isPlaying() && !ENGINE.isPlaying()) {
             MODEL.finish();
         }
     }
 
+    private static void stopForScreenChange() {
+        if (!MODEL.isActive()) {
+            return;
+        }
+        SEQ.incrementAndGet();
+        MODEL.stop();
+        ENGINE.close();
+    }
+
     public static void onDisconnect(Minecraft client) {
         SEQ.incrementAndGet();
         MODEL.stop();
-        ENGINE.stopCurrent();
+        ENGINE.close();
         lastError = "";
     }
 
@@ -163,49 +217,129 @@ public final class VoicePlaybackService {
             MODEL.finish();
             lastError = code == null ? "" : code;
             tell(client, VoiceMessages.playbackFailure(code));
+            ENGINE.close();
             return;
         }
-        startDecoded(client, generation, fetch.body(), offer.durationMs(), true);
+        decodeOnWorker(client, generation, fetch.body(), offer.durationMs(), true);
     }
 
-    private static void startDecoded(
+    /**
+     * Opus decode (and float-&gt;PCM16 conversion) on the worker, including the
+     * engine start (whose first-time device initialization may briefly wait).
+     * The client thread only applies the outcome (state + chat line).
+     */
+    private static boolean decodeOnWorker(
             Minecraft client, long generation, byte[] oggBytes, int durationHintMs, boolean remote) {
+        try {
+            WORKER.execute(
+                    () -> {
+                        short[] pcm = null;
+                        String errorCode = null;
+                        try {
+                            float[] stereo = OggOpusDecoder.decodeAll(oggBytes);
+                            if (stereo == null || stereo.length < 2) {
+                                errorCode = "EMPTY";
+                            } else {
+                                pcm = floatStereoToShort(stereo);
+                            }
+                        } catch (Throwable t) {
+                            LOG.warn("voice decode failed: {}", t.getClass().getSimpleName());
+                            errorCode = "BAD_OGG";
+                        }
+                        if (errorCode != null || pcm == null) {
+                            final String failure = errorCode == null ? "EMPTY" : errorCode;
+                            client.execute(() -> onDecodeFailed(client, generation, failure));
+                            return;
+                        }
+                        if (generation != SEQ.get()) {
+                            return;
+                        }
+                        int frames = pcm.length / 2;
+                        int durationMs =
+                                durationHintMs > 0
+                                        ? Math.min(durationHintMs, 60_000)
+                                        : (int) Math.min(60_000L, (long) frames * 1000L / 48_000L);
+                        ENGINE.setPreferredDeviceName(selectedDeviceName(client));
+                        boolean started =
+                                ENGINE.play(
+                                        pcm,
+                                        48_000,
+                                        masterGain(client),
+                                        generation,
+                                        new VoiceAudioEngine.FinishCallback() {
+                                            @Override
+                                            public void onFinished(long finished) {
+                                                client.execute(() -> onEngineFinished(finished));
+                                            }
+
+                                            @Override
+                                            public void onFailed(long failed, String reason) {
+                                                client.execute(() -> onEngineFailed(failed, reason));
+                                            }
+                                        });
+                        final boolean accepted = started;
+                        final int duration = durationMs;
+                        client.execute(() -> onEngineStarted(client, generation, duration, remote, accepted));
+                    });
+            return true;
+        } catch (RuntimeException ex) {
+            MODEL.finish();
+            lastError = "BAD_GATEWAY";
+            tell(client, VoiceMessages.GENERIC_FAILURE);
+            ENGINE.close();
+            return false;
+        }
+    }
+
+    private static void onDecodeFailed(Minecraft client, long generation, String errorCode) {
         if (generation != SEQ.get() || !MODEL.isLoading()) {
             return;
         }
-        float[] stereo;
-        try {
-            stereo = OggOpusDecoder.decodeAll(oggBytes);
-        } catch (Throwable t) {
-            LOG.warn("voice decode failed: {}", t.getClass().getSimpleName());
-            MODEL.finish();
-            lastError = "BAD_OGG";
-            tell(client, VoiceMessages.DECODE_FAILURE);
+        MODEL.finish();
+        lastError = errorCode;
+        tell(client, VoiceMessages.DECODE_FAILURE);
+        ENGINE.close();
+    }
+
+    private static void onEngineStarted(
+            Minecraft client, long generation, int durationMs, boolean remote, boolean started) {
+        if (generation != SEQ.get() || !MODEL.isLoading()) {
+            if (started) {
+                // Orphaned start (stopped while the worker initialized the
+                // engine): release the device/thread instead of leaking audio.
+                ENGINE.close();
+            }
             return;
         }
-        if (stereo == null || stereo.length < 2) {
+        if (!started) {
+            // Device/context/playback failure: never show a playing state.
             MODEL.finish();
-            lastError = "EMPTY";
-            tell(client, VoiceMessages.DECODE_FAILURE);
+            lastError = "PLAY_FAILED";
+            tell(client, VoiceMessages.GENERIC_FAILURE);
+            ENGINE.close();
             return;
         }
-        short[] pcm = floatStereoToShort(stereo);
-        int frames = pcm.length / 2;
-        int durationMs =
-                durationHintMs > 0
-                        ? Math.min(durationHintMs, 60_000)
-                        : (int) Math.min(60_000L, (long) frames * 1000L / 48_000L);
         String assetId = remote ? MODEL.assetId() : "";
         VoicePlaybackModel.Kind kind = remote ? VoicePlaybackModel.Kind.REMOTE : VoicePlaybackModel.Kind.PREVIEW;
         MODEL.beginPlaying(kind, assetId, durationMs);
-        ENGINE.play(
-                pcm,
-                48_000,
-                masterGain(client),
-                generation,
-                finished -> client.execute(() -> onEngineFinished(finished)));
         if (remote) {
             sendPlayingLine(client, durationMs);
+        }
+    }
+
+    /** Minecraft-selected sound device name, or null for the system default (safe on any failure). */
+    private static String selectedDeviceName(Minecraft client) {
+        try {
+            if (client == null || client.options == null) {
+                return null;
+            }
+            String name = client.options.soundDevice().get();
+            if (name == null || name.isBlank() || net.minecraft.client.Options.isSoundDeviceDefault(name)) {
+                return null;
+            }
+            return name;
+        } catch (Throwable t) {
+            return null;
         }
     }
 
@@ -216,6 +350,17 @@ public final class VoicePlaybackService {
         if (MODEL.isPlaying()) {
             MODEL.finish();
         }
+        ENGINE.close();
+    }
+
+    private static void onEngineFailed(long generation, String reason) {
+        if (generation != SEQ.get()) {
+            return;
+        }
+        MODEL.finish();
+        lastError = "PLAY_FAILED";
+        tell(Minecraft.getInstance(), VoiceMessages.GENERIC_FAILURE);
+        ENGINE.close();
     }
 
     private static void sendPlayingLine(Minecraft client, int durationMs) {

@@ -59,7 +59,8 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
                             }
                         },
                         message -> getLogger().warning(message),
-                        this::voiceEnabled);
+                        this::voiceEnabled,
+                        this::voiceMaxSeconds);
         PublicGatewayUrlValidator.startupWarning(
                         getConfig().getString("public-gateway-url", ""), client.baseUrl())
                 .ifPresent(msg -> getLogger().warning(msg));
@@ -320,7 +321,15 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
     }
 
     public int voiceMaxSeconds() {
-        return normalizeSeconds(configLong("voice-max-seconds", 30L), 30);
+        return normalizeVoiceMaxSeconds(configLong("voice-max-seconds", 30L));
+    }
+
+    /**
+     * {@code voice-max-seconds} normalization (B-261): default 30, clamped to 1..30 so the
+     * configured value can never exceed the fixed client (30s) / gateway (30.5s) limits.
+     */
+    static int normalizeVoiceMaxSeconds(long raw) {
+        return VoiceChat.normalizeMaxSeconds(raw);
     }
 
     private long configLong(String key, long defaultValue) {

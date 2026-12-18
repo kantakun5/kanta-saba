@@ -8,22 +8,30 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.client.voice.VoiceOggEncoder;
 import dev.fugu.companion.client.voice.VoiceSessionModel;
 import dev.fugu.companion.client.voice.VoiceTime;
+import dev.fugu.companion.fabric.client.ChatEmojiUi;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
 import dev.fugu.companion.fabric.media.UploadMessages;
 import dev.fugu.companion.fabric.media.VoiceMessages;
 import dev.fugu.companion.fabric.media.VoiceUiLayout;
 import dev.fugu.companion.fabric.media.VoiceUiLayout.Geometry;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,8 +40,13 @@ import org.slf4j.LoggerFactory;
  * Chat voice-message UI (B-261): voice button next to the emoji button,
  * recording/preview panel above the input, upload via the media gateway.
  * Clicks are resolved before the emoji UI. Closing the chat screen (or
- * disconnecting / changing level) discards any recording or preview without
- * uploading. Uses {@link McGuiChrome}/{@link McUiPalette} stone styling.
+ * disconnecting / changing level) discards any recording or preview and
+ * aborts an in-flight upload (connection disconnect + worker interrupt), so
+ * {@code /media voice} is never sent for an aborted upload. After a
+ * successful upload the preview is kept until the server's own
+ * {@code [ボイス]} line (or a rejection) confirms the publish. Mic
+ * open/stop and Opus encode run on a worker thread. Uses
+ * {@link McGuiChrome}/{@link McUiPalette} stone styling.
  */
 public final class ChatVoiceUi {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
@@ -42,6 +55,18 @@ public final class ChatVoiceUi {
     private static final AtomicBoolean SENDING = new AtomicBoolean(false);
     private static final AtomicLong SEND_SEQ = new AtomicLong(0L);
     private static final AtomicLong SENDING_GEN = new AtomicLong(0L);
+    /** Serial worker for mic open/stop and Opus encode; the render/client thread never blocks on them. */
+    private static final ExecutorService WORKER =
+            Executors.newSingleThreadExecutor(
+                    runnable -> {
+                        Thread thread = new Thread(runnable, "fugu-voice-ui-worker");
+                        thread.setDaemon(true);
+                        return thread;
+                    });
+    private static final AtomicLong ENCODE_SEQ = new AtomicLong(0L);
+    private static final AtomicBoolean ENCODING = new AtomicBoolean(false);
+    /** How long after {@code /media voice} we watch chat for our own line / a rejection before giving up. */
+    private static final long CONFIRM_WINDOW_MS = 5_000L;
 
     private static byte[] previewOgg;
     private static byte[] previewWaveform;
@@ -49,6 +74,18 @@ public final class ChatVoiceUi {
     private static int previewPcmCount;
     private static String lastSentAssetId;
     private static String lastSendError;
+
+    private static volatile boolean startingRecording;
+    private static volatile Thread sendThread;
+    private static volatile MediaUploadClient sendClient;
+    private static volatile AtomicBoolean sendCancelFlag;
+    private static volatile boolean uploadInFlight;
+    private static volatile boolean sendConfirmed;
+    // Send-confirmation watch state (client thread only).
+    private static String pendingConfirmAssetId;
+    private static long pendingConfirmDeadlineMs;
+    private static long pendingConfirmGeneration;
+    private static int pendingConfirmBaseline = -1;
 
     private ChatVoiceUi() {}
 
@@ -58,6 +95,7 @@ public final class ChatVoiceUi {
 
     /** Chat screen closed: discard recording/preview immediately and never upload. */
     public static void onChatRemoved() {
+        VoicePlaybackService.onChatRemoved(Minecraft.getInstance());
         discardAll();
     }
 
@@ -71,23 +109,67 @@ public final class ChatVoiceUi {
 
     private static void discardAll() {
         SEND_SEQ.incrementAndGet();
-        SENDING_GEN.set(0L);
-        SENDING.set(false);
-        RECORDER.discard();
+        ENCODE_SEQ.incrementAndGet();
+        startingRecording = false;
+        cancelInFlightSend();
+        clearPendingConfirm();
+        if (!uploadInFlight) {
+            // No worker will post a completion, so settle the sending state now.
+            // While an upload is in flight, SENDING/SENDING_GEN stay set until
+            // onSendFinished runs on the client thread (abort completion).
+            SENDING_GEN.set(0L);
+            SENDING.set(false);
+        }
+        queueRecorderDiscard();
         VoicePlaybackService.stopPreview();
         SESSION.cancel();
         clearPreview();
+        sendConfirmed = false;
     }
 
-    /** Per-tick driving: 30 second automatic stop while the chat screen is open. */
+    /** Cancels the in-flight upload (if any) without touching send state: disconnect + interrupt. */
+    private static void cancelInFlightSend() {
+        AtomicBoolean flag = sendCancelFlag;
+        if (flag != null) {
+            flag.set(true);
+        }
+        MediaUploadClient api = sendClient;
+        if (api != null) {
+            api.cancel();
+        }
+        Thread thread = sendThread;
+        if (thread != null) {
+            thread.interrupt();
+        }
+    }
+
+    private static void queueRecorderDiscard() {
+        try {
+            WORKER.execute(() -> RECORDER.discard());
+        } catch (RuntimeException ignored) {
+            // Worker unavailable: a later start/stop resets capture anyway.
+        }
+    }
+
+    private static void clearPendingConfirm() {
+        pendingConfirmAssetId = null;
+        pendingConfirmDeadlineMs = 0L;
+        pendingConfirmGeneration = 0L;
+        pendingConfirmBaseline = -1;
+    }
+
+    /** Per-tick driving: send-confirmation watch plus 30 second automatic stop. */
     public static void tick(Minecraft client) {
-        if (client == null || !SESSION.isRecording()) {
+        if (client == null) {
+            return;
+        }
+        checkSendConfirmation(client);
+        if (!SESSION.isRecording()) {
             return;
         }
         long now = System.currentTimeMillis();
         if (SESSION.tick(now)) {
-            short[] pcm = RECORDER.stopAndSnapshot();
-            encodePreview(client, pcm);
+            encodePreviewAsync(client);
         }
     }
 
@@ -101,7 +183,7 @@ public final class ChatVoiceUi {
         }
         double mx = event.x();
         double my = event.y();
-        Geometry geom = VoiceUiLayout.geometry(screen.width, screen.height, SESSION.isPreview());
+        Geometry geom = geometry(screen);
         if (SESSION.isRecording()) {
             if (geom.stop().contains(mx, my)) {
                 stopRecording(client);
@@ -118,7 +200,7 @@ public final class ChatVoiceUi {
             if (geom.play().contains(mx, my)) {
                 if (VoicePlaybackService.isPreviewPlayingForTest()) {
                     VoicePlaybackService.stopPreview();
-                } else {
+                } else if (previewOgg != null && previewOgg.length > 0) {
                     VoicePlaybackService.playPreview(client, previewOgg, previewDurationMs);
                 }
                 return true;
@@ -130,7 +212,12 @@ public final class ChatVoiceUi {
                 return true;
             }
             if (geom.discard().contains(mx, my)) {
-                discardPreview();
+                // Handler-level guard (not just the disabled look): while a
+                // send/confirmation is in flight, discard does nothing. The
+                // only way to abort mid-upload is closing the chat screen.
+                if (!SENDING.get()) {
+                    discardPreview();
+                }
                 return true;
             }
             if (geom.panel().contains(mx, my)) {
@@ -159,13 +246,18 @@ public final class ChatVoiceUi {
         }
         Minecraft client = Minecraft.getInstance();
         tick(client);
-        Geometry geom = VoiceUiLayout.geometry(screen.width, screen.height, SESSION.isPreview());
+        Geometry geom = geometry(screen);
         drawVoiceButton(g, font, geom.button(), mouseX, mouseY);
         if (SESSION.isRecording()) {
             drawRecordingPanel(g, font, geom, mouseX, mouseY);
         } else if (SESSION.isPreview()) {
             drawPreviewPanel(g, font, geom, mouseX, mouseY);
         }
+    }
+
+    private static Geometry geometry(ChatScreen screen) {
+        return VoiceUiLayout.geometry(
+                screen.width, screen.height, SESSION.isPreview(), ChatEmojiUi.isPickerOpenForTest());
     }
 
     private static void drawVoiceButton(GuiGraphicsExtractor g, Font font, Rect button, int mouseX, int mouseY) {
@@ -223,8 +315,21 @@ public final class ChatVoiceUi {
         McGuiChrome.drawTexturedContainerPanel(g, panel.x(), panel.y(), panel.width(), panel.height());
         drawWaveform(g, geom.waveform());
         boolean previewPlaying = VoicePlaybackService.isPreviewPlayingForTest();
-        drawStoneButton(g, font, geom.play(), previewPlaying ? "■ 停止" : "▶ 再生", geom.play().contains(mouseX, mouseY), false);
-        drawStoneButton(g, font, geom.send(), SENDING.get() ? "送信中…" : "送信", geom.send().contains(mouseX, mouseY), SENDING.get());
+        boolean encoding = previewOgg == null || previewOgg.length == 0;
+        drawStoneButton(
+                g,
+                font,
+                geom.play(),
+                previewPlaying ? "■ 停止" : "▶ 再生",
+                geom.play().contains(mouseX, mouseY),
+                encoding && !previewPlaying);
+        drawStoneButton(
+                g,
+                font,
+                geom.send(),
+                SENDING.get() ? "送信中…" : (encoding ? "準備中…" : "送信"),
+                geom.send().contains(mouseX, mouseY),
+                SENDING.get() || encoding);
         drawStoneButton(g, font, geom.discard(), "破棄", geom.discard().contains(mouseX, mouseY), SENDING.get());
         String duration = VoiceTime.format(Math.max(0L, previewDurationMs));
         int durationX = geom.discard().right() + 6;
@@ -296,24 +401,62 @@ public final class ChatVoiceUi {
     // --- Recording / preview / sending ---
 
     public static boolean startRecording(Minecraft client) {
-        if (client == null || client.player == null || !SESSION.isIdle()) {
+        if (client == null || client.player == null || !SESSION.isIdle() || startingRecording) {
             return false;
         }
         SEND_SEQ.incrementAndGet();
+        ENCODE_SEQ.incrementAndGet();
+        cancelInFlightSend();
+        clearPendingConfirm();
         SENDING_GEN.set(0L);
         SENDING.set(false);
+        sendConfirmed = false;
         clearPreview();
         lastSentAssetId = null;
         lastSendError = null;
+        startingRecording = true;
+        long generation = SEND_SEQ.get();
         try {
-            RECORDER.start();
-        } catch (Throwable t) {
-            LOG.warn("voice mic start failed: {}", t.getClass().getSimpleName());
-            SESSION.cancel();
+            // Mic open can block; do it on the worker and only flip state on the client thread.
+            WORKER.execute(
+                    () -> {
+                        boolean startedOk = true;
+                        Throwable failure = null;
+                        try {
+                            RECORDER.start();
+                        } catch (Throwable t) {
+                            startedOk = false;
+                            failure = t;
+                        }
+                        final boolean ok = startedOk;
+                        final Throwable error = failure;
+                        try {
+                            client.execute(
+                                    () -> {
+                                        startingRecording = false;
+                                        if (generation != SEND_SEQ.get()) {
+                                            queueRecorderDiscard();
+                                            return;
+                                        }
+                                        if (!ok) {
+                                            LOG.warn(
+                                                    "voice mic start failed: {}",
+                                                    error == null ? "?" : error.getClass().getSimpleName());
+                                            SESSION.cancel();
+                                            tell(client, VoiceMessages.MIC_UNAVAILABLE);
+                                            return;
+                                        }
+                                        SESSION.start(System.currentTimeMillis());
+                                    });
+                        } catch (Throwable ignored) {
+                            // Client gone: generation guard / next discard stops capture.
+                        }
+                    });
+        } catch (RuntimeException ex) {
+            startingRecording = false;
             tell(client, VoiceMessages.MIC_UNAVAILABLE);
             return false;
         }
-        SESSION.start(System.currentTimeMillis());
         return true;
     }
 
@@ -321,51 +464,118 @@ public final class ChatVoiceUi {
         if (!SESSION.isRecording()) {
             return;
         }
-        short[] pcm = RECORDER.stopAndSnapshot();
         SESSION.stop(System.currentTimeMillis());
         if (!SESSION.isPreview()) {
             return;
         }
-        encodePreview(client, pcm);
+        encodePreviewAsync(client);
     }
 
     public static void cancelRecording() {
-        RECORDER.discard();
+        ENCODE_SEQ.incrementAndGet();
         SESSION.cancel();
         clearPreview();
+        queueRecorderDiscard();
     }
 
     public static void discardPreview() {
+        if (SENDING.get()) {
+            return;
+        }
         VoicePlaybackService.stopPreview();
         SESSION.discard();
         SEND_SEQ.incrementAndGet();
+        ENCODE_SEQ.incrementAndGet();
+        clearPendingConfirm();
         SENDING_GEN.set(0L);
         SENDING.set(false);
+        sendConfirmed = false;
         clearPreview();
     }
 
-    private static void encodePreview(Minecraft client, short[] pcm) {
-        if (pcm == null || pcm.length == 0) {
+    /**
+     * Stops capture (mic close + join) and encodes Opus on the worker thread;
+     * the client/render thread only receives the finished preview. PCM held
+     * across the hand-off is the single 30s mono buffer (≒2.9MB), never copied.
+     */
+    private static void encodePreviewAsync(Minecraft client) {
+        if (client == null) {
+            queueRecorderDiscard();
+            return;
+        }
+        if (!ENCODING.compareAndSet(false, true)) {
+            return;
+        }
+        long generation = ENCODE_SEQ.incrementAndGet();
+        try {
+            WORKER.execute(
+                    () -> {
+                        int pcmCount = 0;
+                        byte[] ogg = null;
+                        int durationMs = 0;
+                        byte[] waveform = null;
+                        boolean failed = false;
+                        try {
+                            short[] pcm = RECORDER.stopAndSnapshot();
+                            pcmCount = pcm == null ? 0 : pcm.length;
+                            if (pcm == null || pcm.length == 0) {
+                                failed = true;
+                            } else {
+                                VoiceOggEncoder.Result result = VoiceOggEncoder.encodeAll(pcm);
+                                if (result.oggBytes() == null || result.oggBytes().length == 0) {
+                                    failed = true;
+                                } else {
+                                    ogg = result.oggBytes();
+                                    durationMs = result.durationMs();
+                                    waveform = result.waveform();
+                                }
+                            }
+                        } catch (Throwable t) {
+                            LOG.warn("voice encode failed: {}", t.getClass().getSimpleName());
+                            failed = true;
+                        }
+                        final int count = pcmCount;
+                        final byte[] bytes = ogg;
+                        final int duration = durationMs;
+                        final byte[] wave = waveform;
+                        final boolean failure = failed;
+                        try {
+                            client.execute(
+                                    () -> applyEncodeResult(client, generation, count, bytes, duration, wave, failure));
+                        } catch (Throwable ignored) {
+                            ENCODING.set(false);
+                        }
+                    });
+        } catch (RuntimeException ex) {
+            ENCODING.set(false);
+            SESSION.cancel();
+            clearPreview();
+            tell(client, VoiceMessages.RECORDING_EMPTY);
+        }
+    }
+
+    private static void applyEncodeResult(
+            Minecraft client,
+            long generation,
+            int pcmCount,
+            byte[] ogg,
+            int durationMs,
+            byte[] waveform,
+            boolean failed) {
+        ENCODING.set(false);
+        if (generation != ENCODE_SEQ.get() || !SESSION.isPreview()) {
+            return;
+        }
+        if (failed || ogg == null || ogg.length == 0) {
             SESSION.cancel();
             clearPreview();
             tell(client, VoiceMessages.RECORDING_EMPTY);
             return;
         }
-        previewPcmCount = pcm.length;
-        try {
-            VoiceOggEncoder.Result result = VoiceOggEncoder.encodeAll(pcm);
-            if (result.oggBytes() == null || result.oggBytes().length == 0) {
-                throw new IllegalStateException("empty ogg");
-            }
-            previewOgg = result.oggBytes();
-            previewDurationMs = result.durationMs();
-            previewWaveform = result.waveform();
-        } catch (Throwable t) {
-            LOG.warn("voice encode failed: {}", t.getClass().getSimpleName());
-            SESSION.cancel();
-            clearPreview();
-            tell(client, VoiceMessages.RECORDING_EMPTY);
-        }
+        previewPcmCount = pcmCount;
+        previewOgg = ogg;
+        previewDurationMs = durationMs;
+        previewWaveform = waveform;
     }
 
     public static void send(Minecraft client) {
@@ -377,16 +587,24 @@ public final class ChatVoiceUi {
         }
         long generation = SEND_SEQ.get();
         SENDING_GEN.set(generation);
+        AtomicBoolean cancelFlag = new AtomicBoolean(false);
+        sendCancelFlag = cancelFlag;
+        sendConfirmed = false;
+        uploadInFlight = true;
+        clearPendingConfirm();
         lastSentAssetId = null;
         lastSendError = null;
         final byte[] ogg = previewOgg.clone();
         final String subject = client.player.getUUID().toString();
+        BooleanSupplier cancelledSignal =
+                () -> cancelFlag.get() || Thread.currentThread().isInterrupted();
         Thread thread =
                 new Thread(
                         () -> {
                             String assetId = null;
                             String code = null;
                             Throwable error = null;
+                            boolean cancelled = false;
                             try {
                                 List<String> gateways =
                                         MediaGatewaySetting.uploadOrder(
@@ -395,68 +613,265 @@ public final class ChatVoiceUi {
                                                 MediaGatewayState.localGateway(),
                                                 MediaGatewayState.localServer());
                                 for (String gateway : gateways) {
-                                    MediaUploadClient api = new MediaUploadClient(gateway, 3000, 20_000);
-                                    String grant =
-                                            sameGateway(api.baseUrl(), MediaGatewayState.serverGateway())
-                                                            || (MediaGatewayState.localServer()
-                                                                    && sameGateway(
-                                                                            api.baseUrl(),
-                                                                            MediaGatewayState.localGateway()))
-                                                    ? MediaGatewayState.serverGrant()
-                                                    : "";
-                                    Optional<String> minted;
+                                    if (cancelFlag.get() || Thread.currentThread().isInterrupted()) {
+                                        cancelled = true;
+                                        break;
+                                    }
+                                    MediaUploadClient api = null;
                                     try {
-                                        minted = api.issueToken(subject, grant);
-                                    } catch (Exception ex) {
+                                        api = new MediaUploadClient(gateway, 3000, 20_000);
+                                        sendClient = api;
+                                        String grant =
+                                                sameGateway(api.baseUrl(), MediaGatewayState.serverGateway())
+                                                                || (MediaGatewayState.localServer()
+                                                                        && sameGateway(
+                                                                                api.baseUrl(),
+                                                                                MediaGatewayState.localGateway()))
+                                                        ? MediaGatewayState.serverGrant()
+                                                        : "";
+                                        Optional<String> minted = api.issueToken(subject, grant, cancelledSignal);
+                                        String token = minted.orElse(null);
+                                        if (token == null || token.isBlank()) {
+                                            continue;
+                                        }
+                                        if (cancelFlag.get() || Thread.currentThread().isInterrupted()) {
+                                            cancelled = true;
+                                            break;
+                                        }
+                                        MediaUploadClient.UploadResult result =
+                                                api.uploadBytes(token, ogg, "audio/ogg", cancelledSignal);
+                                        if (result.ok() && result.assetId() != null && !result.assetId().isBlank()) {
+                                            assetId = result.assetId();
+                                        } else {
+                                            code = result.code();
+                                        }
+                                        break;
+                                    } catch (Throwable ex) {
+                                        if (cancelFlag.get() || Thread.currentThread().isInterrupted()) {
+                                            cancelled = true;
+                                            break;
+                                        }
+                                        // IO failure on this candidate: fall through to the next gateway.
                                         error = ex;
-                                        continue;
+                                        code = null;
+                                    } finally {
+                                        if (sendClient == api) {
+                                            sendClient = null;
+                                        }
                                     }
-                                    String token = minted.orElse(null);
-                                    if (token == null || token.isBlank()) {
-                                        continue;
-                                    }
-                                    MediaUploadClient.UploadResult result = api.uploadBytes(token, ogg, "audio/ogg");
-                                    if (result.ok() && result.assetId() != null && !result.assetId().isBlank()) {
-                                        assetId = result.assetId();
-                                    } else {
-                                        code = result.code();
-                                    }
-                                    break;
                                 }
                             } catch (Throwable t) {
-                                error = t;
+                                if (cancelFlag.get() || Thread.currentThread().isInterrupted()) {
+                                    cancelled = true;
+                                } else {
+                                    error = t;
+                                }
                             }
                             final String foundAssetId = assetId;
                             final String foundCode = code;
                             final Throwable foundError = error;
-                            client.execute(
-                                    () -> onSendFinished(client, generation, foundAssetId, foundCode, foundError));
+                            final boolean foundCancelled = cancelled;
+                            try {
+                                client.execute(
+                                        () ->
+                                                onSendFinished(
+                                                        client,
+                                                        generation,
+                                                        foundAssetId,
+                                                        foundCode,
+                                                        foundError,
+                                                        foundCancelled));
+                            } catch (Throwable ignored) {
+                                // Client gone; generation was already invalidated by the close path.
+                            }
                         },
                         "fugu-voice-upload");
+        sendThread = thread;
         thread.setDaemon(true);
         thread.start();
     }
 
     private static void onSendFinished(
-            Minecraft client, long generation, String assetId, String code, Throwable error) {
+            Minecraft client,
+            long generation,
+            String assetId,
+            String code,
+            Throwable error,
+            boolean cancelled) {
+        uploadInFlight = false;
+        sendThread = null;
         if (generation != SENDING_GEN.get()) {
+            // Superseded (discarded/closed and a newer flow owns the state):
+            // never touch the newer send, never run /media voice.
             return;
         }
         SENDING_GEN.set(0L);
         SENDING.set(false);
-        if (generation != SEND_SEQ.get()) {
+        if (cancelled || generation != SEND_SEQ.get()) {
+            // Aborted by a chat close/discard mid-upload: no command, no
+            // success/error line; the close path already dropped the preview.
             return;
         }
-        if (assetId != null && !assetId.isBlank()) {
-            lastSentAssetId = assetId;
+        if (assetId == null || assetId.isBlank()) {
+            lastSendError = error != null ? UploadMessages.ioFailure(error) : VoiceMessages.sendFailure(code);
+            tell(client, lastSendError);
+            return;
+        }
+        // Upload succeeded: publish, then WAIT for confirmation (own [ボイス]
+        // line or a server rejection) before discarding the preview. The
+        // preview is retained during the whole window so a rejection or an
+        // unconfirmed send can simply be retried.
+        lastSentAssetId = assetId;
+        lastSendError = null;
+        sendConfirmed = false;
+        int baseline = chatMessageCount(client);
+        pendingConfirmAssetId = assetId;
+        pendingConfirmGeneration = generation;
+        pendingConfirmDeadlineMs = System.currentTimeMillis() + CONFIRM_WINDOW_MS;
+        pendingConfirmBaseline = baseline;
+        SENDING_GEN.set(generation);
+        SENDING.set(true);
+        runCommand(client, "media voice " + assetId);
+    }
+
+    /**
+     * Confirmation watch (client thread, per tick): our own {@code [ボイス]}
+     * line (matched by the click command's assetId) confirms the send; a
+     * server rejection line keeps the preview with an error; the 5s deadline
+     * keeps the preview as "unconfirmed, resendable". No client-side success
+     * line is emitted (the server already announces its outcome), which also
+     * removes the old double "送信しました" notification.
+     */
+    private static void checkSendConfirmation(Minecraft client) {
+        String assetId = pendingConfirmAssetId;
+        long generation = pendingConfirmGeneration;
+        if (assetId == null || generation == 0L) {
+            return;
+        }
+        if (generation != SEND_SEQ.get() || generation != SENDING_GEN.get()) {
+            clearPendingConfirm();
+            SENDING_GEN.set(0L);
+            SENDING.set(false);
+            return;
+        }
+        ConfirmScan scan = scanChatForConfirmation(client, assetId);
+        if (scan.confirmed()) {
+            clearPendingConfirm();
+            SENDING_GEN.set(0L);
+            SENDING.set(false);
+            sendConfirmed = true;
+            lastSendError = null;
             VoicePlaybackService.stopPreview();
             SESSION.cancel();
             clearPreview();
-            tell(client, "ボイスメッセージを送信しました");
-            runCommand(client, "media voice " + assetId);
-        } else {
-            lastSendError = error != null ? UploadMessages.ioFailure(error) : VoiceMessages.sendFailure(code);
+            return;
+        }
+        if (scan.rejectionText() != null) {
+            clearPendingConfirm();
+            SENDING_GEN.set(0L);
+            SENDING.set(false);
+            sendConfirmed = false;
+            lastSendError = scan.rejectionText().trim();
+            tell(client, "ボイス送信が拒否されました（プレビューを保持しました。再送信できます）");
+            return;
+        }
+        if (System.currentTimeMillis() >= pendingConfirmDeadlineMs) {
+            clearPendingConfirm();
+            SENDING_GEN.set(0L);
+            SENDING.set(false);
+            sendConfirmed = false;
+            lastSendError = "ボイス送信を確認できませんでした。再送信できます";
             tell(client, lastSendError);
+        }
+    }
+
+    private record ConfirmScan(boolean confirmed, String rejectionText) {}
+
+    private static ConfirmScan scanChatForConfirmation(Minecraft client, String assetId) {
+        try {
+            if (client.gui == null || client.gui.hud == null) {
+                return new ConfirmScan(false, null);
+            }
+            ChatComponent chat = client.gui.hud.getChat();
+            if (chat == null) {
+                return new ConfirmScan(false, null);
+            }
+            List<GuiMessage> messages = ((ChatMessagesAccessor) (Object) chat).fugu$allMessages();
+            if (messages == null || messages.isEmpty()) {
+                return new ConfirmScan(false, null);
+            }
+            int from = pendingConfirmBaseline;
+            if (from < 0 || from > messages.size()) {
+                from = 0;
+            }
+            for (int i = from; i < messages.size(); i++) {
+                GuiMessage message = messages.get(i);
+                if (message == null || message.content() == null) {
+                    continue;
+                }
+                String text = message.content().getString();
+                if (text == null || text.isBlank()) {
+                    continue;
+                }
+                if (isOwnVoiceLine(message.content(), assetId)) {
+                    return new ConfirmScan(true, null);
+                }
+                if (VoiceMessages.isSendRejection(text)) {
+                    return new ConfirmScan(false, text);
+                }
+            }
+        } catch (Throwable ignored) {
+            // Chat access is best-effort; the deadline path still settles the send.
+        }
+        return new ConfirmScan(false, null);
+    }
+
+    /** Our own broadcast line: {@code [ボイス]} text whose click command plays exactly this asset. */
+    private static boolean isOwnVoiceLine(Component content, String assetId) {
+        if (content == null || assetId == null || !content.getString().contains("[ボイス]")) {
+            return false;
+        }
+        String command = findRunCommand(content, 0);
+        if (command == null || !command.startsWith("media voice show ")) {
+            return false;
+        }
+        String id = command.substring("media voice show ".length()).trim().split("\\s+")[0];
+        return assetId.equals(id);
+    }
+
+    private static String findRunCommand(Component component, int depth) {
+        if (component == null || depth > 8) {
+            return null;
+        }
+        ClickEvent event = component.getStyle().getClickEvent();
+        if (event instanceof ClickEvent.RunCommand run) {
+            return run.command();
+        }
+        List<Component> siblings = component.getSiblings();
+        if (siblings != null) {
+            for (Component sibling : siblings) {
+                String nested = findRunCommand(sibling, depth + 1);
+                if (nested != null) {
+                    return nested;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static int chatMessageCount(Minecraft client) {
+        try {
+            if (client == null || client.gui == null || client.gui.hud == null) {
+                return -1;
+            }
+            ChatComponent chat = client.gui.hud.getChat();
+            if (chat == null) {
+                return -1;
+            }
+            List<GuiMessage> messages = ((ChatMessagesAccessor) (Object) chat).fugu$allMessages();
+            return messages == null ? -1 : messages.size();
+        } catch (Throwable ignored) {
+            return -1;
         }
     }
 
@@ -506,6 +921,18 @@ public final class ChatVoiceUi {
 
     public static boolean isSendingForTest() {
         return SENDING.get();
+    }
+
+    public static boolean isConfirmingForTest() {
+        return pendingConfirmAssetId != null;
+    }
+
+    public static boolean isSendConfirmedForTest() {
+        return sendConfirmed;
+    }
+
+    public static String pendingConfirmAssetIdForTest() {
+        return pendingConfirmAssetId;
     }
 
     public static int previewDurationMsForTest() {

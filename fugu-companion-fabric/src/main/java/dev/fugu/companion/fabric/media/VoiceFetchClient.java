@@ -75,13 +75,11 @@ public final class VoiceFetchClient {
         if (token == null || token.isBlank() || token.indexOf('\r') >= 0 || token.indexOf('\n') >= 0) {
             return Fetch.fail("NO_TOKEN");
         }
-        String base =
-                gatewayBase.endsWith("/")
-                        ? gatewayBase.substring(0, gatewayBase.length() - 1)
-                        : gatewayBase.trim();
-        URI uri = URI.create(base + "/v1/assets/" + assetId + "/bytes");
+        String trimmed = gatewayBase.trim();
+        String base = trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
         HttpURLConnection conn = null;
         try {
+            URI uri = URI.create(base + "/v1/assets/" + assetId + "/bytes");
             conn = (HttpURLConnection) uri.toURL().openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(connectMs);
@@ -115,6 +113,9 @@ public final class VoiceFetchClient {
                 return Fetch.ogg(body);
             }
             return Fetch.fail("BAD_OGG");
+        } catch (IllegalArgumentException ex) {
+            // URI.create failures (malformed gateway/asset text) are a bad gateway, never a crash.
+            return Fetch.fail("BAD_GATEWAY");
         } catch (Exception ex) {
             return Fetch.fail(PreviewMessages.ioCode(ex));
         } finally {

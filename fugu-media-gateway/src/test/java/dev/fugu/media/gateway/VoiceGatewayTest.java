@@ -3,6 +3,7 @@ package dev.fugu.media.gateway;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -130,6 +131,84 @@ final class VoiceOggFixtures {
         return out.toByteArray();
     }
 
+    private static int pageLengthForPacket(int packetLength) {
+        return 27 + (packetLength / 255 + 1) + packetLength;
+    }
+
+    /**
+     * Valid stream of exactly {@code targetBytes}: head/tags pages, filler audio pages
+     * (payload tuned per page, at most 255 Ogg segments), and a final audio page ending
+     * at granule 48000 (1000 ms). Page lengths skipped at segment boundaries are split
+     * across two pages so every target size is reachable.
+     */
+    static byte[] exactSizeStream(int targetBytes) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(page(opusHead(), 0L, 0x02, 0));
+        out.writeBytes(page(opusTags(List.of()), 0L, 0, 1));
+        byte[] tail = page(new byte[20], 48_000L, 0x04, 999);
+        int remaining = targetBytes - out.size() - tail.length;
+        int seq = 2;
+        while (remaining > 0) {
+            int desired = Math.min(remaining, 65_306);
+            if (remaining > 65_306 && remaining - desired < 28) {
+                desired = remaining - 28;
+            }
+            int payload = payloadForPageLength(desired);
+            if (payload < 0) {
+                if (desired == remaining && remaining > 28) {
+                    desired = remaining - 28;
+                    payload = payloadForPageLength(desired);
+                    if (payload < 0) {
+                        desired--;
+                        payload = payloadForPageLength(desired);
+                    }
+                } else {
+                    desired--;
+                    payload = payloadForPageLength(desired);
+                }
+            }
+            if (payload < 0 || desired < 28) {
+                throw new IllegalArgumentException("cannot build exact-size stream for " + targetBytes);
+            }
+            out.writeBytes(page(new byte[payload], 48_000L, 0, seq++));
+            remaining -= desired;
+        }
+        out.writeBytes(tail);
+        if (out.size() != targetBytes) {
+            throw new IllegalStateException("exact size mismatch: " + out.size() + " != " + targetBytes);
+        }
+        return out.toByteArray();
+    }
+
+    private static int payloadForPageLength(int pageLength) {
+        for (int payload = Math.max(0, pageLength - 282); payload <= pageLength - 28; payload++) {
+            if (pageLengthForPacket(payload) == pageLength) {
+                return payload;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * OpusTags packet whose first comment is the 5-byte {@code FUGU_} and whose second
+     * comment length field is the ASCII bytes {@code WAVE} followed by {@code FORM_v1=}:
+     * bytes spanning the boundary spell the waveform prefix. The second length value is
+     * huge, so a correctly bounded parser reports the packet malformed (empty) instead
+     * of matching the prefix across the comment boundary.
+     */
+    static byte[] boundarySpanningTagsPacket() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes("OpusTags".getBytes(StandardCharsets.US_ASCII));
+        writeLe32(out, 0); // vendor length
+        writeLe32(out, 2); // comment count
+        byte[] first = "FUGU_".getBytes(StandardCharsets.US_ASCII);
+        writeLe32(out, first.length);
+        out.writeBytes(first);
+        out.writeBytes("WAVE".getBytes(StandardCharsets.US_ASCII)); // fake length field
+        out.writeBytes("FORM_v1=AAAA".getBytes(StandardCharsets.US_ASCII));
+        return out.toByteArray();
+    }
+
     static byte[] knownWaveform() {
         byte[] waveform = new byte[VoiceOggParser.WAVEFORM_BYTES];
         for (int i = 0; i < waveform.length; i++) {
@@ -232,6 +311,26 @@ class VoiceOggParserTest {
     }
 
     @Test
+    void shortCommentSpanningPrefixBoundaryDoesNotMatchOrThrow() {
+        // FUGU_ (5 bytes) + WAVE length field + FORM_v1= spells the prefix across the
+        // boundary; parse() must return empty instead of throwing on a negative length.
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.writeBytes(VoiceOggFixtures.page(VoiceOggFixtures.opusHead(), 0L, 0x02, 0));
+        out.writeBytes(VoiceOggFixtures.page(VoiceOggFixtures.boundarySpanningTagsPacket(), 0L, 0, 1));
+        out.writeBytes(VoiceOggFixtures.page(new byte[] {1, 2, 3}, 48_000L, 0x04, 2));
+        byte[] boundary = out.toByteArray();
+        assertTrue(VoiceOggParser.parse(boundary).isEmpty());
+        assertEquals("BAD_MAGIC", inspect.inspect(boundary, "audio/ogg").code());
+
+        // 16-byte comment missing only '=' followed by a 61-byte comment ('=' is the
+        // next length byte): must not be treated as a waveform comment either.
+        byte[] nearPrefix =
+                VoiceOggFixtures.stream(48_000L, List.of("FUGU_WAVEFORM_v1", "x".repeat(61)));
+        VoiceOggParser.Info info = VoiceOggParser.parse(nearPrefix).orElseThrow();
+        assertEquals(VoiceOggParser.ZERO_WAVEFORM_BASE64, info.waveformBase64());
+    }
+
+    @Test
     void rejectsBadCrcTruncationAndMissingOpusHead() {
         byte[] valid = VoiceOggFixtures.stream(48_000L, List.of());
         byte[] corrupted = valid.clone();
@@ -282,6 +381,21 @@ class VoiceOggParserTest {
         InspectService.Result r = inspect.inspect(oversized, "audio/ogg");
         assertFalse(r.ok());
         assertEquals("VOICE_OVERSIZED", r.code());
+    }
+
+    @Test
+    void inspectExact512KiBVoiceBoundary() {
+        byte[] exact = VoiceOggFixtures.exactSizeStream(InspectService.MAX_VOICE_BYTES);
+        assertEquals(InspectService.MAX_VOICE_BYTES, exact.length);
+        InspectService.Result ok = inspect.inspect(exact, "audio/ogg");
+        assertTrue(ok.ok(), ok.code());
+        assertEquals(1_000L, ok.durationMs());
+
+        byte[] oneOver = VoiceOggFixtures.exactSizeStream(InspectService.MAX_VOICE_BYTES + 1);
+        assertEquals(InspectService.MAX_VOICE_BYTES + 1, oneOver.length);
+        InspectService.Result rejected = inspect.inspect(oneOver, "audio/ogg");
+        assertFalse(rejected.ok());
+        assertEquals("VOICE_OVERSIZED", rejected.code());
     }
 
     @Test
@@ -370,6 +484,41 @@ class VoiceAssetStoreTest {
         AssetStore store = new AssetStore(tmp, 3600L);
         assertEquals(604_800L, store.voiceAssetTtlSeconds());
         assertEquals(AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS, store.voiceAssetTtlSeconds());
+    }
+
+    @Test
+    void reloadSkipsInvalidOversizedAndTooLongVoiceFiles() throws Exception {
+        String invalidId = UUID.randomUUID().toString();
+        String oversizedId = UUID.randomUUID().toString();
+        String tooLongId = UUID.randomUUID().toString();
+        String validId = UUID.randomUUID().toString();
+        Files.write(tmp.resolve(invalidId + ".ogg"), "not an ogg stream".getBytes(StandardCharsets.US_ASCII));
+        Files.write(tmp.resolve(oversizedId + ".ogg"), new byte[InspectService.MAX_VOICE_BYTES + 1]);
+        Files.write(
+                tmp.resolve(tooLongId + ".ogg"),
+                VoiceOggFixtures.stream(31_000L * 48L, List.of()));
+        Files.write(tmp.resolve(validId + ".ogg"), VoiceOggFixtures.stream(48_000L, List.of()));
+
+        AssetStore restored = new AssetStore(tmp, 3600L, 604_800L);
+        assertTrue(restored.get(invalidId).isEmpty());
+        assertTrue(restored.get(oversizedId).isEmpty());
+        assertTrue(restored.get(tooLongId).isEmpty());
+        AssetStore.AssetMeta valid = restored.get(validId).orElseThrow();
+        assertEquals("audio/ogg", valid.mime());
+        assertEquals(1_000L, valid.durationMs());
+        assertEquals(1, restored.liveCount());
+    }
+
+    @Test
+    void voiceTtlAboveCapFallsBackAndSaturatingAddNeverOverflows() throws Exception {
+        AssetStore overCap = new AssetStore(tmp.resolve("over-cap"), 3600L, Long.MAX_VALUE);
+        assertEquals(AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS, overCap.voiceAssetTtlSeconds());
+        AssetStore atCap =
+                new AssetStore(tmp.resolve("at-cap"), 3600L, AssetStore.MAX_VOICE_ASSET_TTL_SECONDS);
+        assertEquals(31_622_400L, atCap.voiceAssetTtlSeconds());
+        assertEquals(12L, AssetStore.saturatingAdd(5L, 7L));
+        assertEquals(Long.MAX_VALUE, AssetStore.saturatingAdd(Long.MAX_VALUE, 1L));
+        assertEquals(Long.MAX_VALUE, AssetStore.saturatingAdd(Long.MAX_VALUE - 10L, 100L));
     }
 }
 
@@ -780,6 +929,69 @@ class VoiceHttpIntegrationTest {
         assertEquals(604_800L, MediaGatewayMain.parseVoiceAssetTtlSeconds("abc"));
         assertEquals(604_800L, MediaGatewayMain.parseVoiceAssetTtlSeconds("0"));
         assertEquals(604_800L, MediaGatewayMain.parseVoiceAssetTtlSeconds("-9"));
+    }
+
+    @Test
+    void voiceTtlAbove366DayCapFallsBackToDefault(@TempDir Path dir) {
+        assertEquals(31_622_400L, MediaGatewayMain.parseVoiceAssetTtlSeconds("31622400"));
+        assertEquals(604_800L, MediaGatewayMain.parseVoiceAssetTtlSeconds("31622401"));
+        assertEquals(604_800L, MediaGatewayMain.parseVoiceAssetTtlSeconds(String.valueOf(Long.MAX_VALUE)));
+        assertNull(MediaGatewayMain.tryParseVoiceAssetTtlSeconds("31622401"));
+        assertEquals(
+                31_622_400L,
+                MediaGatewayMain.tryParseVoiceAssetTtlSeconds("31622400").longValue());
+        MediaGatewayMain.ServerConfig cfg =
+                MediaGatewayMain.ServerConfig.defaults(
+                                0, SECRET, DEPLOYMENT, dir.resolve("assets"), dir.resolve("packs"), null)
+                        .withVoiceAssetTtlSeconds(Long.MAX_VALUE);
+        assertEquals(AssetStore.DEFAULT_VOICE_ASSET_TTL_SECONDS, cfg.voiceAssetTtlSeconds());
+    }
+
+    @Test
+    void inspectOversizedStays400WhileUploadStays413(@TempDir Path dir) throws Exception {
+        MediaGatewayMain.ServerConfig cfg =
+                MediaGatewayMain.ServerConfig.defaults(
+                        0, SECRET, DEPLOYMENT, dir.resolve("assets"), dir.resolve("packs"), null);
+        try (MediaGatewayMain.RunningServer server = MediaGatewayMain.startServer(cfg)) {
+            HttpClient http = HttpClient.newHttpClient();
+            String base = server.baseUrl();
+
+            // Oversized image on /v1/inspect: legacy contract is 400 (not 413).
+            byte[] hugePng = new byte[InspectService.DEFAULT_MAX_BYTES + 100];
+            System.arraycopy(InspectService.tinyPng(), 0, hugePng, 0, InspectService.tinyPng().length);
+            HttpResponse<String> inspectedPng =
+                    http.send(
+                            HttpRequest.newBuilder(URI.create(base + "/v1/inspect"))
+                                    .header("X-Fugu-Media-Secret", SECRET)
+                                    .header("Content-Type", "image/png")
+                                    .POST(HttpRequest.BodyPublishers.ofByteArray(hugePng))
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, inspectedPng.statusCode(), inspectedPng.body());
+            assertTrue(inspectedPng.body().contains("\"code\":\"OVERSIZED\""), inspectedPng.body());
+
+            // Oversized voice on /v1/inspect: also 400, while /v1/upload keeps 413.
+            HttpResponse<String> inspectedVoice =
+                    http.send(
+                            HttpRequest.newBuilder(URI.create(base + "/v1/inspect"))
+                                    .header("X-Fugu-Media-Secret", SECRET)
+                                    .header("Content-Type", "audio/ogg")
+                                    .POST(HttpRequest.BodyPublishers.ofByteArray(VoiceOggFixtures.oversizedStream()))
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofString());
+            assertEquals(400, inspectedVoice.statusCode(), inspectedVoice.body());
+            assertTrue(inspectedVoice.body().contains("VOICE_OVERSIZED"), inspectedVoice.body());
+
+            HttpResponse<String> uploadedVoice =
+                    upload(
+                            http,
+                            base,
+                            uploadToken(http, base, UUID.randomUUID().toString()),
+                            VoiceOggFixtures.oversizedStream(),
+                            "audio/ogg");
+            assertEquals(413, uploadedVoice.statusCode(), uploadedVoice.body());
+            assertTrue(uploadedVoice.body().contains("VOICE_OVERSIZED"), uploadedVoice.body());
+        }
     }
 
     private static String extractLong(String json, String field) {

@@ -60,6 +60,9 @@ public final class AssetStore {
     /** Default voice TTL: 7 days (B-261). */
     public static final long DEFAULT_VOICE_ASSET_TTL_SECONDS = 604_800L;
 
+    /** Upper bound for the voice TTL: 366 days (B-261 patrol Fix-A). Larger values fall back. */
+    public static final long MAX_VOICE_ASSET_TTL_SECONDS = 31_622_400L;
+
     private final Path root;
     private final long assetTtlSeconds;
     private final long voiceAssetTtlSeconds;
@@ -190,7 +193,9 @@ public final class AssetStore {
         this.root = root;
         this.assetTtlSeconds = Math.max(1L, assetTtlSeconds);
         this.voiceAssetTtlSeconds =
-                voiceAssetTtlSeconds < 1L ? DEFAULT_VOICE_ASSET_TTL_SECONDS : voiceAssetTtlSeconds;
+                voiceAssetTtlSeconds < 1L || voiceAssetTtlSeconds > MAX_VOICE_ASSET_TTL_SECONDS
+                        ? DEFAULT_VOICE_ASSET_TTL_SECONDS
+                        : voiceAssetTtlSeconds;
         this.nowEpochSec = nowEpochSec;
         this.maxTotalBytes = maxTotalBytes <= 0 ? Long.MAX_VALUE : maxTotalBytes;
         this.maxSubjectBytes = maxSubjectBytes <= 0 ? Long.MAX_VALUE : maxSubjectBytes;
@@ -210,6 +215,15 @@ public final class AssetStore {
 
     private long ttlForMime(String mime) {
         return "audio/ogg".equals(mime) ? voiceAssetTtlSeconds : assetTtlSeconds;
+    }
+
+    /** Saturating addition so {@code now + ttl} can never overflow into the past. */
+    static long saturatingAdd(long a, long b) {
+        long result = a + b;
+        if (((a ^ result) & (b ^ result)) < 0) {
+            return b < 0 ? Long.MIN_VALUE : Long.MAX_VALUE;
+        }
+        return result;
     }
 
     public long maxTotalBytes() {
@@ -275,13 +289,17 @@ public final class AssetStore {
                 long durationMs = 0L;
                 String waveform = null;
                 if ("audio/ogg".equals(mime)) {
-                    VoiceOggParser.Info info = parseVoiceQuietly(file, bytes);
-                    if (info != null) {
-                        durationMs = info.durationMs();
-                        waveform = info.waveformBase64();
-                    } else {
-                        waveform = VoiceOggParser.ZERO_WAVEFORM_BASE64;
+                    // B-261 patrol Fix-A: oversized / unparsable / too-long .ogg files are
+                    // skipped (no meta registered) instead of restored with zero metadata.
+                    if (bytes > InspectService.MAX_VOICE_BYTES) {
+                        continue;
                     }
+                    VoiceOggParser.Info info = parseVoiceQuietly(file, bytes);
+                    if (info == null || info.durationMs() > InspectService.MAX_VOICE_DURATION_MS) {
+                        continue;
+                    }
+                    durationMs = info.durationMs();
+                    waveform = info.waveformBase64();
                 }
                 metas.putIfAbsent(
                         id,
@@ -291,7 +309,7 @@ public final class AssetStore {
                                 (int) Math.min(bytes, Integer.MAX_VALUE),
                                 "restored",
                                 created,
-                                created + ttl,
+                                saturatingAdd(created, ttl),
                                 durationMs,
                                 waveform,
                                 ttl));
@@ -313,7 +331,7 @@ public final class AssetStore {
     }
 
     public boolean consumeJti(String jti) {
-        return consumeJti(jti, nowEpochSec.getAsLong() + 600L);
+        return consumeJti(jti, saturatingAdd(nowEpochSec.getAsLong(), 600L));
     }
 
     /**
@@ -335,7 +353,7 @@ public final class AssetStore {
             if (consumedJti.size() >= maxConsumedJti) {
                 return false;
             }
-            long effectiveExp = Math.max(now + 1L, expiresEpochSec);
+            long effectiveExp = Math.max(saturatingAdd(now, 1L), expiresEpochSec);
             try {
                 Files.writeString(
                         jtiFile,
@@ -417,6 +435,9 @@ public final class AssetStore {
             byte[] body, String mime, String subject, long durationMs, String waveformBase64, long ttlSeconds)
             throws IOException {
         long ttl = ttlSeconds < 1L ? ttlForMime(mime) : ttlSeconds;
+        if ("audio/ogg".equals(mime) && ttl > MAX_VOICE_ASSET_TTL_SECONDS) {
+            ttl = voiceAssetTtlSeconds;
+        }
         return putInternal(body, mime, subject, Math.max(0L, durationMs), waveformBase64, ttl);
     }
 
@@ -458,7 +479,15 @@ public final class AssetStore {
         long now = nowEpochSec.getAsLong();
         AssetMeta meta =
                 new AssetMeta(
-                        id, mime, body.length, subject, now, now + ttlSeconds, durationMs, waveformBase64, ttlSeconds);
+                        id,
+                        mime,
+                        body.length,
+                        subject,
+                        now,
+                        saturatingAdd(now, ttlSeconds),
+                        durationMs,
+                        waveformBase64,
+                        ttlSeconds);
         tombstones.remove(id);
         metas.put(id, meta);
         return meta;

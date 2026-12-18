@@ -87,6 +87,48 @@ class VoiceChatTest {
     }
 
     @Test
+    void voiceMaxSecondsIsClampedToOneToThirtyWithDefaultThirty() {
+        assertEquals(30, VoiceChat.normalizeMaxSeconds(30));
+        assertEquals(30, VoiceChat.normalizeMaxSeconds(31));
+        assertEquals(30, VoiceChat.normalizeMaxSeconds(100));
+        assertEquals(30, VoiceChat.normalizeMaxSeconds(86_400));
+        assertEquals(30, VoiceChat.normalizeMaxSeconds(0));
+        assertEquals(30, VoiceChat.normalizeMaxSeconds(-3));
+        assertEquals(30, VoiceChat.normalizeMaxSeconds(999_999));
+        assertEquals(5, VoiceChat.normalizeMaxSeconds(5));
+        assertEquals(1, VoiceChat.normalizeMaxSeconds(1));
+        // Plugin entry point delegates to the same normalization.
+        assertEquals(30, FuguMediaBridgePlugin.normalizeVoiceMaxSeconds(31));
+        assertEquals(30, FuguMediaBridgePlugin.normalizeVoiceMaxSeconds(0));
+        assertEquals(5, FuguMediaBridgePlugin.normalizeVoiceMaxSeconds(5));
+    }
+
+    @Test
+    void durationAndBytesLimitsIncludeHalfSecondToleranceAnd512KiB() {
+        assertEquals(30_500L, VoiceChat.maxDurationMs(30));
+        assertEquals(5_500L, VoiceChat.maxDurationMs(5));
+        assertFalse(VoiceChat.exceedsMaxDuration(30_000, 30));
+        assertFalse(VoiceChat.exceedsMaxDuration(30_500, 30));
+        assertTrue(VoiceChat.exceedsMaxDuration(30_501, 30));
+        assertTrue(VoiceChat.exceedsMaxDuration(-1, 30));
+        assertFalse(VoiceChat.exceedsMaxBytes(512 * 1024));
+        assertTrue(VoiceChat.exceedsMaxBytes(512 * 1024 + 1));
+        assertTrue(VoiceChat.exceedsMaxBytes(-1));
+    }
+
+    @Test
+    void oggMimeNormalizationIsCaseAndParameterTolerantButStrict() {
+        assertTrue(VoiceChat.isOggMime("audio/ogg"));
+        assertTrue(VoiceChat.isOggMime(" AUDIO/OGG "));
+        assertTrue(VoiceChat.isOggMime("audio/ogg; codecs=opus"));
+        assertFalse(VoiceChat.isOggMime(null));
+        assertFalse(VoiceChat.isOggMime(""));
+        assertFalse(VoiceChat.isOggMime("audio/mpeg"));
+        assertFalse(VoiceChat.isOggMime("audio/opus"));
+        assertFalse(VoiceChat.isOggMime("image/png"));
+    }
+
+    @Test
     void cooldownSecondsNormalizationFallsBackSafely() {
         assertEquals(10, FuguMediaBridgePlugin.normalizeSeconds(10, 10));
         assertEquals(10, FuguMediaBridgePlugin.normalizeSeconds(0, 10));

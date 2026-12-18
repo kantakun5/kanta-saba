@@ -41,9 +41,11 @@ import org.slf4j.LoggerFactory;
  * when available), waits for the server {@code [ボイス]} line, plays it back
  * via {@code media voice show}, and stops via the client-local stop line.
  * When the gateway is absent the send fails but the preview is retained and
- * the UI steps still pass; metrics in report.json say which path ran. With
- * {@code fugu.voice.requireGateway=true} (real-client-test.ps1) the upload,
- * voice line and playback are all mandatory for PASS.
+ * the UI steps still pass; metrics in report.json say which path ran. Playback
+ * is started and stopped by clicking the actual chat components through
+ * {@code ChatScreen.handleComponentClicked} (no direct sendCommand bypass).
+ * With {@code fugu.voice.requireGateway=true} (real-client-test.ps1) the
+ * upload, voice line, playback and stop-by-click are all mandatory for PASS.
  */
 public final class ChatVoiceUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
@@ -116,6 +118,9 @@ public final class ChatVoiceUiBotScenario {
     private boolean previewPlaySeen;
     private boolean playbackSeen;
     private boolean playbackStopped;
+    private boolean playbackStoppedByClick;
+    private boolean stopClickedWhilePlaying;
+    private boolean sendConfirmed;
     private String playbackDetail = "";
     private int fuguErrors;
     private final boolean gatewayRequired;
@@ -309,7 +314,7 @@ public final class ChatVoiceUiBotScenario {
     }
 
     private void tickHoldRecording(Minecraft client, long now) {
-        if (now - recordingStartMs < 2200L) {
+        if (now - recordingStartMs < 3500L) {
             return;
         }
         subTicks = 0;
@@ -326,12 +331,20 @@ public final class ChatVoiceUiBotScenario {
     }
 
     private void tickWaitPreview(Minecraft client, long now) {
-        if (!ChatVoiceUi.isPreviewForTest()) {
+        // Session flips to PREVIEW immediately at stop; the Ogg encode itself
+        // runs on the UI worker, so wait until the encoded bytes are applied.
+        if (ChatVoiceUi.previewOggBytesForTest() <= 0) {
             subTicks++;
-            if (subTicks > 100) {
-                throw new IllegalStateException("Preview did not appear after recording stop");
+            if (subTicks > 200) {
+                throw new IllegalStateException(
+                        "Preview encode did not finish after recording stop (preview="
+                                + ChatVoiceUi.isPreviewForTest()
+                                + ")");
             }
             return;
+        }
+        if (!ChatVoiceUi.isPreviewForTest()) {
+            throw new IllegalStateException("Preview disappeared after encode");
         }
         previewDurationMs = ChatVoiceUi.previewDurationMsForTest();
         previewPcmCount = ChatVoiceUi.previewPcmCountForTest();
@@ -427,6 +440,7 @@ public final class ChatVoiceUiBotScenario {
             }
             return;
         }
+        sendConfirmed = ChatVoiceUi.isSendConfirmedForTest();
         String sent = ChatVoiceUi.lastSentAssetIdForTest();
         if (sent != null && !sent.isBlank()) {
             uploadOk = true;
@@ -491,11 +505,19 @@ public final class ChatVoiceUiBotScenario {
     }
 
     private void tickClickPlayLine(Minecraft client, long now) {
-        if (client.getConnection() == null) {
-            throw new IllegalStateException("No connection to request voice playback");
+        // Real click path: take the actual [ボイス] component's Style from the
+        // chat history and run it through ChatScreen's own component-click
+        // handler (the same route a mouse click takes), never a direct
+        // sendCommand bypass.
+        if (!(client.gui.screen() instanceof ChatScreen chatScreen)) {
+            throw new IllegalStateException("Chat screen is not open to click the [ボイス] line");
         }
-        // Same command the [ボイス] line's RunCommand click would send.
-        client.getConnection().sendCommand("media voice show " + voiceLineAssetId);
+        Style style = findChatLineStyle(client, "[ボイス]", "media voice show " + voiceLineAssetId);
+        if (style == null) {
+            throw new IllegalStateException(
+                    "No clickable [ボイス] component for assetId=" + voiceLineAssetId);
+        }
+        clickComponentStyle(chatScreen, style);
         playStartMs = now;
         subTicks = 0;
         tickWait = 1;
@@ -529,16 +551,22 @@ public final class ChatVoiceUiBotScenario {
     }
 
     private void tickClickStopPlayback(Minecraft client) {
-        boolean wasPlaying = VoicePlaybackService.isPlayingForTest();
-        playbackDetail = wasPlaying ? "stop-click" : "finished-naturally";
-        Screen screen = client.gui.screen();
-        if (screen instanceof ChatScreen chatScreen) {
-            Style stopStyle =
-                    Style.EMPTY.withClickEvent(new ClickEvent.RunCommand(VoicePlaybackModel.STOP_COMMAND));
-            clickComponentStyle(chatScreen, stopStyle);
-        } else {
-            VoicePlaybackService.handleStopCommand(client, VoicePlaybackModel.STOP_COMMAND);
+        // Required evidence: while playback is still running, click the actual
+        // "[■ 停止]" component from the playing line through ChatScreen's own
+        // handler. Natural completion before the click is a scenario failure.
+        if (!VoicePlaybackService.isPlayingForTest()) {
+            throw new IllegalStateException("Playback finished before the stop line could be clicked");
         }
+        if (!(client.gui.screen() instanceof ChatScreen chatScreen)) {
+            throw new IllegalStateException("Chat screen is not open to click the stop line");
+        }
+        Style stopStyle = findChatLineStyle(client, "ボイスメッセージ再生中", VoicePlaybackModel.STOP_COMMAND);
+        if (stopStyle == null) {
+            throw new IllegalStateException("No clickable stop component in the playing line");
+        }
+        stopClickedWhilePlaying = true;
+        playbackDetail = "stop-click-actual-line";
+        clickComponentStyle(chatScreen, stopStyle);
         subTicks = 0;
         tickWait = 1;
         phase = Phase.WAIT_STOPPED;
@@ -553,7 +581,11 @@ public final class ChatVoiceUiBotScenario {
             return;
         }
         playbackStopped = true;
-        recordPass("voice_playback_stopped", "detail=" + playbackDetail, now);
+        playbackStoppedByClick = stopClickedWhilePlaying;
+        recordPass(
+                "voice_playback_stopped",
+                "detail=" + playbackDetail + " playbackStoppedByClick=" + playbackStoppedByClick,
+                now);
         subTicks = 0;
         tickWait = 2;
         phase = Phase.SHOT_STOPPED;
@@ -568,7 +600,7 @@ public final class ChatVoiceUiBotScenario {
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {
-        boolean gatewayPathOk = voiceLineFound && playbackSeen && playbackStopped;
+        boolean gatewayPathOk = voiceLineFound && playbackSeen && playbackStoppedByClick;
         boolean pass =
                 previewDurationMs >= 1200
                         && previewPlaySeen
@@ -614,7 +646,9 @@ public final class ChatVoiceUiBotScenario {
 
     /**
      * Invokes ChatScreen's private component-click handler so the real
-     * ChatScreenMixin interception runs (clientBot harness only).
+     * ChatScreenMixin interception runs (clientBot harness only). Reflection
+     * failure is a hard scenario failure: no direct-command fallback may
+     * bypass the mixin path being verified.
      */
     private static void clickComponentStyle(ChatScreen chatScreen, Style style) {
         try {
@@ -623,8 +657,63 @@ public final class ChatVoiceUiBotScenario {
             method.setAccessible(true);
             method.invoke(chatScreen, style, false);
         } catch (ReflectiveOperationException e) {
-            VoicePlaybackService.handleStopCommand(Minecraft.getInstance(), VoicePlaybackModel.STOP_COMMAND);
+            throw new IllegalStateException("ChatScreen.handleComponentClicked invocation failed", e);
         }
+    }
+
+    /**
+     * Finds the newest chat component whose plain text contains {@code mustContain}
+     * and whose click style runs exactly {@code commandEquals}; returns that
+     * component's Style (the same Style a real mouse click would resolve).
+     */
+    private static Style findChatLineStyle(Minecraft client, String mustContain, String commandEquals) {
+        if (client == null || client.gui == null || client.gui.hud == null) {
+            return null;
+        }
+        ChatComponent chat = client.gui.hud.getChat();
+        if (chat == null) {
+            return null;
+        }
+        List<GuiMessage> messages = ((ChatMessagesAccessor) (Object) chat).fugu$allMessages();
+        if (messages == null) {
+            return null;
+        }
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            GuiMessage message = messages.get(i);
+            if (message == null || message.content() == null) {
+                continue;
+            }
+            Component content = message.content();
+            if (!content.getString().contains(mustContain)) {
+                continue;
+            }
+            Style style = findStyleWithCommand(content, commandEquals, 0);
+            if (style != null) {
+                return style;
+            }
+        }
+        return null;
+    }
+
+    private static Style findStyleWithCommand(Component component, String command, int depth) {
+        if (component == null || depth > 8) {
+            return null;
+        }
+        Style style = component.getStyle();
+        ClickEvent event = style.getClickEvent();
+        if (event instanceof ClickEvent.RunCommand run && command.equals(run.command())) {
+            return style;
+        }
+        List<Component> siblings = component.getSiblings();
+        if (siblings != null) {
+            for (Component sibling : siblings) {
+                Style nested = findStyleWithCommand(sibling, command, depth + 1);
+                if (nested != null) {
+                    return nested;
+                }
+            }
+        }
+        return null;
     }
 
     private static String findVoiceLineAssetId(Minecraft client) {
@@ -780,6 +869,8 @@ public final class ChatVoiceUiBotScenario {
         sb.append("    \"voiceLineAssetId\": \"").append(escapeJson(voiceLineAssetId)).append("\",\n");
         sb.append("    \"playbackSeen\": ").append(playbackSeen).append(",\n");
         sb.append("    \"playbackStopped\": ").append(playbackStopped).append(",\n");
+        sb.append("    \"playbackStoppedByClick\": ").append(playbackStoppedByClick).append(",\n");
+        sb.append("    \"sendConfirmed\": ").append(sendConfirmed).append(",\n");
         sb.append("    \"playbackDetail\": \"").append(escapeJson(playbackDetail)).append("\",\n");
         sb.append("    \"gatewayRequired\": ").append(gatewayRequired).append(",\n");
         sb.append("    \"testTone\": true,\n");

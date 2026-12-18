@@ -127,10 +127,19 @@ public final class VoiceRecorder {
     private void readLoop() {
         TargetDataLine active = line;
         if (active == null) {
+            clearLoopState();
             return;
         }
         byte[] raw = new byte[4096];
         short[] chunk = new short[raw.length / 2];
+        try {
+            readLoopBody(active, raw, chunk);
+        } finally {
+            clearLoopState(active);
+        }
+    }
+
+    private void readLoopBody(TargetDataLine active, byte[] raw, short[] chunk) {
         while (running && !Thread.currentThread().isInterrupted()) {
             int read;
             try {
@@ -155,17 +164,45 @@ public final class VoiceRecorder {
     }
 
     private void toneLoop() {
-        short[] chunk = new short[960]; // 20ms @ 48kHz
-        long index = 0L;
-        while (running && !Thread.currentThread().isInterrupted()) {
-            VoiceTestTone.fill(chunk, 0, chunk.length, index);
-            index += chunk.length;
-            buffer.append(chunk, 0, chunk.length);
-            try {
-                Thread.sleep(20L);
-            } catch (InterruptedException e) {
-                break;
+        try {
+            short[] chunk = new short[960]; // 20ms @ 48kHz
+            long index = 0L;
+            while (running && !Thread.currentThread().isInterrupted()) {
+                VoiceTestTone.fill(chunk, 0, chunk.length, index);
+                index += chunk.length;
+                buffer.append(chunk, 0, chunk.length);
+                try {
+                    Thread.sleep(20L);
+                } catch (InterruptedException e) {
+                    break;
+                }
             }
+        } finally {
+            clearLoopState();
+        }
+    }
+
+    private void clearLoopState() {
+        clearLoopState(null);
+    }
+
+    /**
+     * Loop-exit bookkeeping: a loop that ends on its own (line closed, read
+     * error) must clear {@code running} and the thread reference so the next
+     * recording is not silently a no-op. Identity checks keep a dying loop
+     * from clearing a newer recording's state.
+     */
+    private void clearLoopState(TargetDataLine active) {
+        if (active != null && line == active) {
+            line = null;
+        }
+        if (thread == Thread.currentThread()) {
+            // Still the current recording: clear state so the next start()
+            // is not a no-op. (After stopCapture() the field is already null
+            // and running already false; a stale loop must not clobber a
+            // newer recording's state, hence the identity check.)
+            thread = null;
+            running = false;
         }
     }
 

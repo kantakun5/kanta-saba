@@ -44,6 +44,27 @@ class VoiceFetchMessagesTest {
     }
 
     @Test
+    void sendRejectionClassifierMatchesServerRejectionsOnly() {
+        org.junit.jupiter.api.Assertions.assertTrue(
+                VoiceMessages.isSendRejection("ボイス送信の間隔が短すぎます。しばらく待ってから再送してください"));
+        org.junit.jupiter.api.Assertions.assertTrue(VoiceMessages.isSendRejection("ボイスメッセージは無効です"));
+        org.junit.jupiter.api.Assertions.assertTrue(VoiceMessages.isSendRejection("ボイスを確認できません（IO）"));
+        org.junit.jupiter.api.Assertions.assertTrue(VoiceMessages.isSendRejection("ボイスメッセージは期限切れです"));
+        org.junit.jupiter.api.Assertions.assertTrue(VoiceMessages.isSendRejection("不明なボイスメッセージ"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                VoiceMessages.isSendRejection("このボイスメッセージの所有者ではありません"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                VoiceMessages.isSendRejection("ボイスメッセージが長すぎます（最大 30 秒）"));
+        // Success / broadcast lines must never classify as rejections.
+        org.junit.jupiter.api.Assertions.assertFalse(VoiceMessages.isSendRejection("ボイスメッセージを送信しました"));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                VoiceMessages.isSendRejection("ボイスメッセージを MC に配信しました（Discord 投稿は失敗しました: IO）"));
+        org.junit.jupiter.api.Assertions.assertFalse(VoiceMessages.isSendRejection("[ボイス] fugubot1 ▶ 0:02"));
+        org.junit.jupiter.api.Assertions.assertFalse(VoiceMessages.isSendRejection(null));
+        org.junit.jupiter.api.Assertions.assertFalse(VoiceMessages.isSendRejection(""));
+    }
+
+    @Test
     void sendMessagesAreJapanese() {
         assertEquals("ボイスメッセージを送信できませんでした", VoiceMessages.sendFailure(null));
         assertEquals("ボイスメッセージが長すぎます（30秒まで）", VoiceMessages.sendFailure("VOICE_TOO_LONG"));

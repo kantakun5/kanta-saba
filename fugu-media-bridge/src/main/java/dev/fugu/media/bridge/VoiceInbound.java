@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntSupplier;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 
@@ -24,6 +25,7 @@ public final class VoiceInbound {
     private final Consumer<Runnable> mainThreadRunner;
     private final Consumer<String> logFn;
     private final BooleanSupplier voiceEnabledFn;
+    private final IntSupplier voiceMaxSecondsFn;
 
     public VoiceInbound(
             RateGate inboundGate,
@@ -32,12 +34,42 @@ public final class VoiceInbound {
             Consumer<Runnable> mainThreadRunner,
             Consumer<String> logFn,
             BooleanSupplier voiceEnabledFn) {
+        this(
+                inboundGate,
+                importFn,
+                broadcastFn,
+                mainThreadRunner,
+                logFn,
+                voiceEnabledFn,
+                () -> VoiceChat.DEFAULT_MAX_SECONDS);
+    }
+
+    public VoiceInbound(
+            RateGate inboundGate,
+            BiFunction<String, String, CompletableFuture<GatewayClient.ReadGrant>> importFn,
+            Consumer<Component> broadcastFn,
+            Consumer<Runnable> mainThreadRunner,
+            Consumer<String> logFn,
+            BooleanSupplier voiceEnabledFn,
+            IntSupplier voiceMaxSecondsFn) {
         this.inboundGate = inboundGate;
         this.importFn = importFn;
         this.broadcastFn = broadcastFn;
         this.mainThreadRunner = mainThreadRunner != null ? mainThreadRunner : Runnable::run;
         this.logFn = logFn != null ? logFn : message -> {};
         this.voiceEnabledFn = voiceEnabledFn != null ? voiceEnabledFn : () -> true;
+        this.voiceMaxSecondsFn =
+                voiceMaxSecondsFn != null
+                        ? voiceMaxSecondsFn
+                        : () -> VoiceChat.DEFAULT_MAX_SECONDS;
+    }
+
+    private int voiceMaxSeconds() {
+        try {
+            return VoiceChat.normalizeMaxSeconds(voiceMaxSecondsFn.getAsInt());
+        } catch (RuntimeException ex) {
+            return VoiceChat.DEFAULT_MAX_SECONDS;
+        }
     }
 
     public void handle(
@@ -60,6 +92,11 @@ public final class VoiceInbound {
             return;
         }
         String key = channelKey == null || channelKey.isBlank() ? "discord" : channelKey;
+        // Gate timing (B-261 Fix-B): the per-channel gate is consumed only after
+        // VoiceAttachmentFilter selection, immediately before the gateway import below.
+        // Non-Ogg/Opus attachments (e.g. mp3/wav) therefore never consume the 10s gate;
+        // once an import is attempted the gate stays consumed even if the gateway response
+        // is later rejected (mime/duration/size) — kept as-is to protect the gateway.
         if (inboundGate != null && !inboundGate.allow(key, nowMs)) {
             logFn.accept("voice inbound rate limited code=RATE");
             return;
@@ -100,6 +137,20 @@ public final class VoiceInbound {
         String assetId = ImageIds.canonicalUuid(res.assetId() == null ? "" : res.assetId());
         if (assetId == null) {
             logFn.accept("voice inbound failed code=BAD_ASSET");
+            return;
+        }
+        // Re-validate the gateway import result (B-261 Fix-B): only audio/ogg within
+        // voice-max-seconds (+500ms) and 512 KiB is ever broadcast. Log-only, bare codes.
+        if (!VoiceChat.isOggMime(res.mime())) {
+            logFn.accept("voice inbound failed code=BAD_MIME");
+            return;
+        }
+        if (VoiceChat.exceedsMaxDuration(res.durationMs(), voiceMaxSeconds())) {
+            logFn.accept("voice inbound failed code=TOO_LONG");
+            return;
+        }
+        if (VoiceChat.exceedsMaxBytes(res.bytes())) {
+            logFn.accept("voice inbound failed code=TOO_BIG");
             return;
         }
         if (broadcastFn != null) {

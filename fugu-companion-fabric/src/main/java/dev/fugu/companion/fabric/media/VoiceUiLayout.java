@@ -41,10 +41,19 @@ public final class VoiceUiLayout {
 
     private VoiceUiLayout() {}
 
+    /** Full layout for one chat screen; {@code preview} selects the panel variant. */
     public static Geometry geometry(int screenWidth, int screenHeight, boolean preview) {
+        return geometry(screenWidth, screenHeight, preview, false);
+    }
+
+    /**
+     * Full layout aware of the emoji picker: when it is open, the panel is
+     * narrowed so it never overlaps the picker panel, even on narrow screens.
+     */
+    public static Geometry geometry(int screenWidth, int screenHeight, boolean preview, boolean emojiPickerOpen) {
         Rect button = voiceButtonRect(screenWidth, screenHeight);
         Rect input = chatInputRect(screenWidth, screenHeight);
-        Rect panel = panelRect(screenWidth, screenHeight, preview);
+        Rect panel = panelRect(screenWidth, screenHeight, preview, emojiPickerOpen);
         return new Geometry(
                 button,
                 input,
@@ -86,16 +95,30 @@ public final class VoiceUiLayout {
     }
 
     public static Rect panelRect(int screenWidth, int screenHeight, boolean preview) {
+        return panelRect(screenWidth, screenHeight, preview, false);
+    }
+
+    public static Rect panelRect(int screenWidth, int screenHeight, boolean preview, boolean emojiPickerOpen) {
         int inputY = chatInputRect(screenWidth, screenHeight).y();
         int wanted = preview ? PREVIEW_PANEL_HEIGHT : RECORDING_PANEL_HEIGHT;
         int avail = Math.max(0, inputY - 4);
         int h = Math.min(wanted, avail);
-        int w = Math.min(PANEL_WIDTH, Math.max(40, screenWidth - 8));
+        // Clamp to the screen: never wider than the screen minus margins, so
+        // narrow widths (320/360 and below) cannot overflow the right edge.
+        int w = Math.min(PANEL_WIDTH, Math.max(1, screenWidth - 8));
+        if (emojiPickerOpen) {
+            int pickerX = EmojiPickerLayout.pickerLayout(screenWidth, screenHeight).panel().x();
+            int cap = pickerX - PANEL_X - 4;
+            if (cap >= 24) {
+                w = Math.min(w, cap);
+            }
+        }
+        int x = Math.max(0, Math.min(PANEL_X, Math.max(0, screenWidth - w)));
         int y = h > 0 ? inputY - h - 4 : 4;
         if (y < 4) {
             y = 4;
         }
-        return new Rect(PANEL_X, y, w, h);
+        return new Rect(x, y, w, h);
     }
 
     public static Rect waveformRect(Rect panel) {
@@ -131,22 +154,45 @@ public final class VoiceUiLayout {
         return previewButton(panel, 2);
     }
 
+    /** Button width fitting {@code count} buttons inside the panel (shrinks on narrow panels). */
+    private static int panelButtonWidth(Rect panel, int count) {
+        int avail = panel.width() - 12 - (count - 1) * PANEL_BUTTON_GAP;
+        if (avail <= 0) {
+            return 0;
+        }
+        return Math.max(1, Math.min(PANEL_BUTTON_WIDTH, avail / count));
+    }
+
+    private static int panelButtonHeight(Rect panel) {
+        return Math.min(PANEL_BUTTON_HEIGHT, Math.max(1, panel.height()));
+    }
+
     private static Rect recordingButton(Rect panel, int fromRight) {
         if (panel.width() <= 0 || panel.height() <= 0) {
             return new Rect(0, 0, 0, 0);
         }
-        int x = panel.right() - 6 - PANEL_BUTTON_WIDTH - fromRight * (PANEL_BUTTON_WIDTH + PANEL_BUTTON_GAP);
-        int y = panel.y() + Math.max(0, (panel.height() - PANEL_BUTTON_HEIGHT) / 2);
-        return new Rect(Math.max(panel.x(), x), y, PANEL_BUTTON_WIDTH, PANEL_BUTTON_HEIGHT);
+        int bw = panelButtonWidth(panel, 2);
+        if (bw <= 0) {
+            return new Rect(0, 0, 0, 0);
+        }
+        int bh = panelButtonHeight(panel);
+        int x = panel.right() - 6 - bw - fromRight * (bw + PANEL_BUTTON_GAP);
+        int y = panel.y() + Math.max(0, (panel.height() - bh) / 2);
+        return new Rect(Math.max(panel.x(), x), y, bw, bh);
     }
 
     private static Rect previewButton(Rect panel, int index) {
         if (panel.width() <= 0 || panel.height() <= 0) {
             return new Rect(0, 0, 0, 0);
         }
-        int x = panel.x() + 6 + index * (PANEL_BUTTON_WIDTH + PANEL_BUTTON_GAP);
-        int y = panel.bottom() - 6 - PANEL_BUTTON_HEIGHT;
-        return new Rect(x, y, PANEL_BUTTON_WIDTH, PANEL_BUTTON_HEIGHT);
+        int bw = panelButtonWidth(panel, 3);
+        if (bw <= 0) {
+            return new Rect(0, 0, 0, 0);
+        }
+        int bh = panelButtonHeight(panel);
+        int x = panel.x() + 6 + index * (bw + PANEL_BUTTON_GAP);
+        int y = Math.max(panel.y(), panel.bottom() - 6 - bh);
+        return new Rect(x, y, bw, bh);
     }
 
     public static boolean intersects(Rect a, Rect b) {

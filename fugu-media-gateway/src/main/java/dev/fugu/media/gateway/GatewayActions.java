@@ -129,9 +129,11 @@ public final class GatewayActions {
     }
 
     /**
-     * Serves raw asset bytes after the exact same read-token verification and one-time JTI
-     * consumption as {@link #previewBytes}. Voice assets ({@code audio/ogg}) use this path in
-     * {@code previewWithToken} too: they are returned as the original Ogg bytes, never transcoded.
+     * Bearer-header-only byte endpoint ({@code /v1/assets/<id>/bytes}): same HMAC/deployment/
+     * expiry/subject binding and one-time JTI consumption as {@link #previewBytes}, but never
+     * accepts a query-string token (that is {@link #viewBytes}). Voice assets ({@code audio/ogg})
+     * are returned as the original Ogg bytes without transcoding; image assets are returned as
+     * the preview PNG from {@code previewWithToken}, not the originally uploaded bytes.
      */
     public static Reply rawBytes(
             TokenService tokens, AssetStore assets, String deploymentId, String assetId, String bearer) {

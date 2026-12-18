@@ -1,12 +1,12 @@
 package dev.fugu.media.bridge;
 
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -30,6 +30,7 @@ public final class VoicePublishService {
     private final Consumer<Component> broadcastFn;
     private final Consumer<Runnable> mainThreadRunner;
     private final LongSupplier clock;
+    private final IntSupplier voiceMaxSecondsFn;
 
     public VoicePublishService(FuguMediaBridgePlugin plugin, GatewayClient client, AssetRegistry assets) {
         this(
@@ -43,7 +44,8 @@ public final class VoicePublishService {
                 () -> plugin == null || plugin.voiceEnabled(),
                 component -> Bukkit.broadcast(component, "fugu.media.use"),
                 task -> runOnMainThread(plugin, task),
-                System::currentTimeMillis);
+                System::currentTimeMillis,
+                () -> plugin == null ? VoiceChat.DEFAULT_MAX_SECONDS : plugin.voiceMaxSeconds());
     }
 
     VoicePublishService(
@@ -56,6 +58,30 @@ public final class VoicePublishService {
             Consumer<Component> broadcastFn,
             Consumer<Runnable> mainThreadRunner,
             LongSupplier clock) {
+        this(
+                metaFn,
+                discordPostFn,
+                assets,
+                selfPosts,
+                voiceGate,
+                voiceEnabledFn,
+                broadcastFn,
+                mainThreadRunner,
+                clock,
+                () -> VoiceChat.DEFAULT_MAX_SECONDS);
+    }
+
+    VoicePublishService(
+            Function<String, CompletableFuture<GatewayClient.AssetMetaResult>> metaFn,
+            BiFunction<String, String, CompletableFuture<GatewayClient.DiscordPostResult>> discordPostFn,
+            AssetRegistry assets,
+            SelfPostTracker selfPosts,
+            RateGate voiceGate,
+            BooleanSupplier voiceEnabledFn,
+            Consumer<Component> broadcastFn,
+            Consumer<Runnable> mainThreadRunner,
+            LongSupplier clock,
+            IntSupplier voiceMaxSecondsFn) {
         this.metaFn = metaFn;
         this.discordPostFn = discordPostFn;
         this.assets = assets;
@@ -65,6 +91,18 @@ public final class VoicePublishService {
         this.broadcastFn = broadcastFn;
         this.mainThreadRunner = mainThreadRunner != null ? mainThreadRunner : Runnable::run;
         this.clock = clock != null ? clock : System::currentTimeMillis;
+        this.voiceMaxSecondsFn =
+                voiceMaxSecondsFn != null
+                        ? voiceMaxSecondsFn
+                        : () -> VoiceChat.DEFAULT_MAX_SECONDS;
+    }
+
+    private int voiceMaxSeconds() {
+        try {
+            return VoiceChat.normalizeMaxSeconds(voiceMaxSecondsFn.getAsInt());
+        } catch (RuntimeException ex) {
+            return VoiceChat.DEFAULT_MAX_SECONDS;
+        }
     }
 
     private static void runOnMainThread(FuguMediaBridgePlugin plugin, Runnable task) {
@@ -134,13 +172,25 @@ public final class VoicePublishService {
             player.sendMessage("ボイスメッセージは期限切れです");
             return;
         }
-        String mime = meta.mime() == null ? "" : meta.mime().trim().toLowerCase(Locale.ROOT);
-        if (!"audio/ogg".equals(mime)) {
+        if (!VoiceChat.isOggMime(meta.mime())) {
             player.sendMessage("ボイスメッセージではありません");
             return;
         }
         if (!MediaOwnership.owns(meta.subject(), player.getUniqueId())) {
             player.sendMessage("このボイスメッセージの所有者ではありません");
+            return;
+        }
+        // Gateway meta is re-validated here (B-261 Fix-B): never trust a >max/oversized asset
+        // into a broadcast. Limit = voice-max-seconds (1..30) + 500ms tolerance, aligning the
+        // client fixed 30s recording cap with the gateway 30.5s rejection. The per-player
+        // RateGate above is already consumed at this point (kept as-is for gateway protection).
+        int maxSeconds = voiceMaxSeconds();
+        if (VoiceChat.exceedsMaxDuration(meta.durationMs(), maxSeconds)) {
+            player.sendMessage("ボイスメッセージが長すぎます（最大 " + maxSeconds + " 秒）");
+            return;
+        }
+        if (VoiceChat.exceedsMaxBytes(meta.bytes())) {
+            player.sendMessage("ボイスメッセージが大きすぎます（最大 512 KiB）");
             return;
         }
         if (assets != null) {

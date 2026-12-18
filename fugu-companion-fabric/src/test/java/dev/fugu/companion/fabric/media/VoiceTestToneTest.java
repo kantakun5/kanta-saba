@@ -9,8 +9,11 @@ import org.junit.jupiter.api.Test;
 class VoiceTestToneTest {
     @Test
     void samplesAreDeterministicByAbsoluteIndex() {
+        // fill() at an absolute start index must reproduce sampleAt(index) exactly.
         for (long index : new long[] {0L, 1L, 100L, 47999L, 1_000_000L}) {
-            assertEquals(VoiceTestTone.sampleAt(index), VoiceTestTone.sampleAt(index));
+            short[] one = new short[1];
+            VoiceTestTone.fill(one, 0, 1, index);
+            assertEquals(VoiceTestTone.sampleAt(index), one[0], "index=" + index);
         }
         short[] a = new short[960];
         short[] b = new short[960];
@@ -18,6 +21,7 @@ class VoiceTestToneTest {
         VoiceTestTone.fill(b, 0, 960, 12345L);
         for (int i = 0; i < a.length; i++) {
             assertEquals(a[i], b[i]);
+            assertEquals(VoiceTestTone.sampleAt(12345L + i), a[i], "i=" + i);
         }
         // Chunked fill at an offset continues the same absolute sequence.
         short[] whole = new short[2000];

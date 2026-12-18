@@ -41,10 +41,17 @@ class VoiceInboundTest {
                                 List.of(voice(VOICE_URL, "clip.OGG", null)),
                                 false, "", true, null, false)
                         .size());
+        // audio/opus mime with an .opus/.ogg extension also qualifies (Fix-B).
         assertEquals(
                 1,
                 VoiceAttachmentFilter.select(
-                                List.of(voice(VOICE_URL, "clip", "audio/opus")),
+                                List.of(voice(VOICE_URL, "clip.opus", "audio/opus")),
+                                false, "", true, null, false)
+                        .size());
+        assertEquals(
+                1,
+                VoiceAttachmentFilter.select(
+                                List.of(voice(VOICE_URL, "clip.ogg", "audio/opus")),
                                 false, "", true, null, false)
                         .size());
     }
@@ -63,6 +70,40 @@ class VoiceInboundTest {
                                 List.of(voice(VOICE_URL.replace("voice.ogg", "movie.mp4"), "movie.mp4", "video/mp4")),
                                 false, "", true, null, false)
                         .isEmpty());
+        // Fix-B: non-Ogg/Opus audio (mp3/wav/flac, bare audio/*) is no longer selected,
+        // so it can never consume the inbound gate.
+        assertTrue(
+                VoiceAttachmentFilter.select(
+                                List.of(voice(VOICE_URL.replace("voice.ogg", "song.mp3"), "song.mp3", "audio/mpeg")),
+                                false, "", true, null, false)
+                        .isEmpty());
+        assertTrue(
+                VoiceAttachmentFilter.select(
+                                List.of(voice(VOICE_URL.replace("voice.ogg", "song.wav"), "song.wav", "audio/wav")),
+                                false, "", true, null, false)
+                        .isEmpty());
+        assertTrue(
+                VoiceAttachmentFilter.select(
+                                List.of(voice(VOICE_URL.replace("voice.ogg", "song.flac"), "song.flac", "audio/flac")),
+                                false, "", true, null, false)
+                        .isEmpty());
+        assertTrue(
+                VoiceAttachmentFilter.select(
+                                List.of(voice(VOICE_URL, "clip", "audio/opus")),
+                                false, "", true, null, false)
+                        .isEmpty(),
+                "bare audio/opus mime without an .ogg/.opus extension is not selected");
+        assertTrue(
+                VoiceAttachmentFilter.select(
+                                List.of(voice(VOICE_URL, "clip", "audio/mpeg")),
+                                false, "", true, null, false)
+                        .isEmpty());
+        assertTrue(
+                VoiceAttachmentFilter.select(
+                                List.of(voice(VOICE_URL, "voice.ogg", "audio/mpeg")),
+                                false, "", true, null, false)
+                        .isEmpty(),
+                "an .ogg name contradicted by a non-Ogg/Opus mime is not selected");
         assertTrue(
                 VoiceAttachmentFilter.select(
                                 List.of(voice(VOICE_URL, "voice.ogg", "audio/ogg")),
@@ -137,6 +178,7 @@ class VoiceInboundTest {
                 CompletableFuture.completedFuture(
                         GatewayClient.ReadGrant.ok(ASSET_ID, "audio/ogg", 4800, "tok", 12_000));
         volatile boolean enabled = true;
+        volatile int maxSeconds = 30;
         final VoiceInbound inbound;
 
         Harness() {
@@ -152,14 +194,19 @@ class VoiceInboundTest {
                             broadcasts::add,
                             Runnable::run,
                             logs::add,
-                            () -> enabled);
+                            () -> enabled,
+                            () -> maxSeconds);
         }
 
         void handle(long nowMs) {
+            handle(List.of(voice(VOICE_URL, "voice.ogg", "audio/ogg")), nowMs);
+        }
+
+        void handle(List<DiscordAttachmentFilter.View> attachments, long nowMs) {
             inbound.handle(
                     "discorduser",
                     "chan-1",
-                    List.of(voice(VOICE_URL, "voice.ogg", "audio/ogg")),
+                    attachments,
                     false,
                     "",
                     true,
@@ -199,6 +246,93 @@ class VoiceInboundTest {
         harness.handle(15_001L);
         assertEquals(2, harness.importCalls.get());
         assertEquals(2, harness.broadcasts.size());
+    }
+
+    @Test
+    void nonOggImportResultIsLogOnlyBadMime() {
+        Harness mpeg = new Harness();
+        mpeg.importResult =
+                CompletableFuture.completedFuture(
+                        GatewayClient.ReadGrant.ok(ASSET_ID, "audio/mpeg", 4800, "tok", 12_000));
+        mpeg.handle(5_000L);
+        assertTrue(mpeg.broadcasts.isEmpty());
+        assertEquals(List.of("voice inbound failed code=BAD_MIME"), mpeg.logs);
+        assertFalse(mpeg.logs.get(0).contains(VOICE_URL));
+
+        Harness nullMime = new Harness();
+        nullMime.importResult =
+                CompletableFuture.completedFuture(
+                        GatewayClient.ReadGrant.ok(ASSET_ID, null, 4800, "tok", 12_000));
+        nullMime.handle(5_000L);
+        assertTrue(nullMime.broadcasts.isEmpty());
+        assertEquals(List.of("voice inbound failed code=BAD_MIME"), nullMime.logs);
+    }
+
+    @Test
+    void tooLongOrTooBigImportResultIsIgnoredWithBareCode() {
+        Harness tooLong = new Harness();
+        tooLong.importResult =
+                CompletableFuture.completedFuture(
+                        GatewayClient.ReadGrant.ok(ASSET_ID, "audio/ogg", 4800, "tok", 30_501));
+        tooLong.handle(5_000L);
+        assertTrue(tooLong.broadcasts.isEmpty());
+        assertEquals(List.of("voice inbound failed code=TOO_LONG"), tooLong.logs);
+
+        Harness tooBig = new Harness();
+        tooBig.importResult =
+                CompletableFuture.completedFuture(
+                        GatewayClient.ReadGrant.ok(
+                                ASSET_ID, "audio/ogg", 512 * 1024 + 1, "tok", 12_000));
+        tooBig.handle(5_000L);
+        assertTrue(tooBig.broadcasts.isEmpty());
+        assertEquals(List.of("voice inbound failed code=TOO_BIG"), tooBig.logs);
+        assertFalse(tooBig.logs.get(0).contains(VOICE_URL));
+    }
+
+    @Test
+    void durationAndSizeBoundariesAreBroadcast() {
+        Harness at305 = new Harness();
+        at305.importResult =
+                CompletableFuture.completedFuture(
+                        GatewayClient.ReadGrant.ok(ASSET_ID, "audio/ogg", 4800, "tok", 30_500));
+        at305.handle(5_000L);
+        assertEquals(1, at305.broadcasts.size());
+        assertEquals(
+                "[ボイス] discorduser ▶ 0:30",
+                PlainTextComponentSerializer.plainText().serialize(at305.broadcasts.get(0)));
+
+        Harness exactBytes = new Harness();
+        exactBytes.importResult =
+                CompletableFuture.completedFuture(
+                        GatewayClient.ReadGrant.ok(
+                                ASSET_ID, "audio/ogg", 512 * 1024, "tok", 12_000));
+        exactBytes.handle(5_000L);
+        assertEquals(1, exactBytes.broadcasts.size());
+    }
+
+    @Test
+    void configuredMaxSecondsIsEnforcedOnInbound() {
+        Harness harness = new Harness();
+        harness.maxSeconds = 5;
+        harness.importResult =
+                CompletableFuture.completedFuture(
+                        GatewayClient.ReadGrant.ok(ASSET_ID, "audio/ogg", 4800, "tok", 6_000));
+        harness.handle(5_000L);
+        assertTrue(harness.broadcasts.isEmpty());
+        assertEquals(List.of("voice inbound failed code=TOO_LONG"), harness.logs);
+    }
+
+    @Test
+    void mp3AttachmentDoesNotConsumeInboundGate() {
+        Harness harness = new Harness();
+        harness.handle(
+                List.of(voice(VOICE_URL.replace("voice.ogg", "song.mp3"), "song.mp3", "audio/mpeg")),
+                5_000L);
+        assertEquals(0, harness.importCalls.get());
+        // A genuine Ogg voice right after still imports: the mp3 did not burn the gate.
+        harness.handle(5_000L);
+        assertEquals(1, harness.importCalls.get());
+        assertEquals(1, harness.broadcasts.size());
     }
 
     @Test

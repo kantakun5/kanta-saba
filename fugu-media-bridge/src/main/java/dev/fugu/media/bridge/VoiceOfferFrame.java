@@ -20,6 +20,15 @@ public final class VoiceOfferFrame {
     private VoiceOfferFrame() {}
 
     public static byte[] encode(Offer offer) {
+        if (offer == null) {
+            throw new IllegalArgumentException("null offer");
+        }
+        if (offer.byteLength() < 0) {
+            throw new IllegalArgumentException("negative byteLength");
+        }
+        if (offer.durationMs() < 0) {
+            throw new IllegalArgumentException("negative durationMs");
+        }
         byte[] assetId = utf(offer.assetId());
         byte[] mime = utf(offer.mime());
         byte[] token = utf(offer.readToken());
@@ -68,6 +77,12 @@ public final class VoiceOfferFrame {
         }
         int length = buf.getInt();
         int durationMs = buf.getInt();
+        if (length < 0) {
+            throw new IllegalArgumentException("negative byteLength");
+        }
+        if (durationMs < 0) {
+            throw new IllegalArgumentException("negative durationMs");
+        }
         String token = readUtf(buf);
         String gateway = readUtf(buf);
         if (buf.hasRemaining()) {

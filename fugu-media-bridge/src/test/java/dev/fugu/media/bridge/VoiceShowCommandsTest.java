@@ -158,6 +158,62 @@ class VoiceShowCommandsTest {
     }
 
     @Test
+    void nonOggMimeIsNotOfferedEvenThoughTokenWasMinted() {
+        AtomicInteger mintCalls = new AtomicInteger();
+        VoiceShowCommands cmds =
+                commands(
+                        (assetId, sub) ->
+                                CompletableFuture.completedFuture(
+                                        GatewayClient.ReadGrant.ok(
+                                                assetId, "audio/mpeg", 4800, "read-tok", 12_000)),
+                        mintCalls);
+        Stub stub = new Stub(Set.of(VoiceOfferFrame.CHANNEL));
+        cmds.show(stub.player, ASSET_ID);
+        assertEquals(1, mintCalls.get(), "read token is minted (and consumed) before the mime gate");
+        assertTrue(stub.channels.isEmpty());
+        assertTrue(stub.payloads.isEmpty());
+        assertEquals(List.of("再生できません（BAD_MIME）"), stub.plainMessages());
+
+        VoiceShowCommands imageMime =
+                commands(
+                        (assetId, sub) ->
+                                CompletableFuture.completedFuture(
+                                        GatewayClient.ReadGrant.ok(
+                                                assetId, "image/png", 4800, "read-tok", 1)),
+                        new AtomicInteger());
+        Stub imageStub = new Stub(Set.of(VoiceOfferFrame.CHANNEL));
+        imageMime.show(imageStub.player, ASSET_ID);
+        assertTrue(imageStub.channels.isEmpty());
+        assertEquals(List.of("再生できません（BAD_MIME）"), imageStub.plainMessages());
+    }
+
+    @Test
+    void blankMimeDefaultsToOggAndUppercaseOggIsNormalized() {
+        VoiceShowCommands blank =
+                commands(
+                        (assetId, sub) ->
+                                CompletableFuture.completedFuture(
+                                        GatewayClient.ReadGrant.ok(assetId, null, 4800, "tok", 1_000)),
+                        new AtomicInteger());
+        Stub blankStub = new Stub(Set.of(VoiceOfferFrame.CHANNEL));
+        blank.show(blankStub.player, ASSET_ID);
+        assertEquals(List.of(VoiceOfferFrame.CHANNEL), blankStub.channels);
+        assertEquals("audio/ogg", VoiceOfferFrame.decode(blankStub.payloads.get(0)).mime());
+
+        VoiceShowCommands upper =
+                commands(
+                        (assetId, sub) ->
+                                CompletableFuture.completedFuture(
+                                        GatewayClient.ReadGrant.ok(
+                                                assetId, " AUDIO/OGG ", 4800, "tok", 1_000)),
+                        new AtomicInteger());
+        Stub upperStub = new Stub(Set.of(VoiceOfferFrame.CHANNEL));
+        upper.show(upperStub.player, ASSET_ID);
+        assertEquals(List.of(VoiceOfferFrame.CHANNEL), upperStub.channels);
+        assertEquals("audio/ogg", VoiceOfferFrame.decode(upperStub.payloads.get(0)).mime());
+    }
+
+    @Test
     void otherFailuresShowSafeCodeOnly() {
         VoiceShowCommands cmds =
                 commands(

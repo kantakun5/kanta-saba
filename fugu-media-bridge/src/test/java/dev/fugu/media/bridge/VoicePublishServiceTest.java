@@ -64,6 +64,7 @@ class VoicePublishServiceTest {
         volatile GatewayClient.AssetMetaResult meta;
         volatile CompletableFuture<GatewayClient.DiscordPostResult> discordResult;
         volatile boolean enabled = true;
+        volatile int maxSeconds = 30;
         final VoicePublishService service;
 
         Harness() {
@@ -89,7 +90,8 @@ class VoicePublishServiceTest {
                             () -> enabled,
                             broadcasts::add,
                             Runnable::run,
-                            clock::get);
+                            clock::get,
+                            () -> maxSeconds);
         }
 
         String onlyBroadcastPlain() {
@@ -238,6 +240,78 @@ class VoicePublishServiceTest {
         outage.service.publish(outage.stub.player, ASSET_ID);
         assertTrue(outage.broadcasts.isEmpty());
         assertEquals(List.of("ボイスを確認できません（IO）"), outage.stub.messages);
+    }
+
+    @Test
+    void tooLongPublishIsRejectedWithoutBroadcastOrDiscordPost() {
+        Harness harness = new Harness();
+        harness.meta =
+                GatewayClient.AssetMetaResult.ok(
+                        harness.stub.id.toString(), 4800, "audio/ogg", 30_501, 0L);
+        harness.service.publish(harness.stub.player, ASSET_ID);
+        assertTrue(harness.broadcasts.isEmpty());
+        assertEquals(0, harness.discordCalls.get());
+        assertEquals(
+                List.of("ボイスメッセージが長すぎます（最大 30 秒）"), harness.stub.messages);
+        assertTrue(harness.assets.get(ASSET_ID).isEmpty());
+    }
+
+    @Test
+    void durationBoundaryAtThirtySecondsAndThirtyPointFiveSecondsIsAccepted() {
+        Harness at30 = new Harness();
+        at30.meta =
+                GatewayClient.AssetMetaResult.ok(at30.stub.id.toString(), 4800, "audio/ogg", 30_000, 0L);
+        at30.service.publish(at30.stub.player, ASSET_ID);
+        assertEquals("[ボイス] kantatest ▶ 0:30", at30.onlyBroadcastPlain());
+
+        Harness at305 = new Harness();
+        at305.meta =
+                GatewayClient.AssetMetaResult.ok(
+                        at305.stub.id.toString(), 4800, "audio/ogg", 30_500, 0L);
+        at305.service.publish(at305.stub.player, ASSET_ID);
+        assertEquals("[ボイス] kantatest ▶ 0:30", at305.onlyBroadcastPlain());
+    }
+
+    @Test
+    void oversizedPublishIsRejectedAndExactSizeBoundaryIsAccepted() {
+        Harness tooBig = new Harness();
+        tooBig.meta =
+                GatewayClient.AssetMetaResult.ok(
+                        tooBig.stub.id.toString(), 512 * 1024 + 1, "audio/ogg", 12_000, 0L);
+        tooBig.service.publish(tooBig.stub.player, ASSET_ID);
+        assertTrue(tooBig.broadcasts.isEmpty());
+        assertEquals(0, tooBig.discordCalls.get());
+        assertEquals(
+                List.of("ボイスメッセージが大きすぎます（最大 512 KiB）"), tooBig.stub.messages);
+        assertTrue(tooBig.assets.get(ASSET_ID).isEmpty());
+
+        Harness exact = new Harness();
+        exact.meta =
+                GatewayClient.AssetMetaResult.ok(
+                        exact.stub.id.toString(), 512 * 1024, "audio/ogg", 12_000, 0L);
+        exact.service.publish(exact.stub.player, ASSET_ID);
+        assertEquals("[ボイス] kantatest ▶ 0:12", exact.onlyBroadcastPlain());
+    }
+
+    @Test
+    void configuredMaxSecondsTightensTheDurationLimit() {
+        Harness tooLong = new Harness();
+        tooLong.maxSeconds = 5;
+        tooLong.meta =
+                GatewayClient.AssetMetaResult.ok(
+                        tooLong.stub.id.toString(), 4800, "audio/ogg", 5_501, 0L);
+        tooLong.service.publish(tooLong.stub.player, ASSET_ID);
+        assertTrue(tooLong.broadcasts.isEmpty());
+        assertEquals(
+                List.of("ボイスメッセージが長すぎます（最大 5 秒）"), tooLong.stub.messages);
+
+        Harness atLimit = new Harness();
+        atLimit.maxSeconds = 5;
+        atLimit.meta =
+                GatewayClient.AssetMetaResult.ok(
+                        atLimit.stub.id.toString(), 4800, "audio/ogg", 5_500, 0L);
+        atLimit.service.publish(atLimit.stub.player, ASSET_ID);
+        assertEquals("[ボイス] kantatest ▶ 0:05", atLimit.onlyBroadcastPlain());
     }
 
     @Test

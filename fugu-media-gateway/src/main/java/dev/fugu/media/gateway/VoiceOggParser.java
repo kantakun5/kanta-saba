@@ -151,7 +151,13 @@ public final class VoiceOggParser {
                 return MALFORMED;
             }
             int len = (int) commentLength;
-            if (found == null && startsWithAt(packet, pos, WAVEFORM_COMMENT_PREFIX)) {
+            // Only judge the prefix inside this comment's own range: a short comment
+            // followed by more bytes must not match across the boundary (which would
+            // also make len - prefix.length() negative).
+            if (found == null
+                    && len >= WAVEFORM_COMMENT_PREFIX.length()
+                    && pos + WAVEFORM_COMMENT_PREFIX.length() <= packet.length
+                    && startsWithAt(packet, pos, WAVEFORM_COMMENT_PREFIX)) {
                 String value =
                         new String(
                                 packet,
