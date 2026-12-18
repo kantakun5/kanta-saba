@@ -1,0 +1,6 @@
+name: FuguBlocksP2Probe
+version: 0.1.0-p2
+main: dev.fugu.blocks.harness.p2probe.P2ProbePlugin
+api-version: '26.2'
+description: "B-233b P2 live runtime fault-injection probe (Lane V, isolated verification only; never for production)."
+depend: [FuguCore, FuguBlocks]

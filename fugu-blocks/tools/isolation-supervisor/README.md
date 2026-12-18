@@ -151,3 +151,33 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File fugu-blocks\tools\isolat
 # 残余差替えケース（N-OUTER-03a-2 / N-INNER-04b）は上記に加えて次を指定する:
 #   -ResidualSourceImageDir <B3 sealed 像> -ResidualSourceManifest <seeded-baseline-b3-manifest.json>
 ```
+
+## 5-5. 工程2A `P2` 稼働時隔離障害・競合試験オーケストレーター（`run-p2-runtime.ps1`・別承認後にのみ）
+
+`P2` 11 ケース専用（`-Case` は `ValidateSet` 制約）。隔離 `WorkDir`（`%LOCALAPPDATA%\Temp\opencode\b233b-live-<RunId>\<CaseId>\`、既存時は終了コード2）へ、§5-4 と同一規則で標準ベース（16 層1アーティファクト・共通テンプレート・Paper ランタイム）を構築し、再計算 `configProfileId` が封印ソース/P1 proof/再現値 `2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98` の全てと一致すること、P1 proof の SHA-256 が `46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2` であることを確認する。母体はケース固定（`P2-01-ANCHOR` のみ B2=`SEEDED-STORED-DRAFT-SNAPSHOT`、他 10 件は B1=`BASELINE-EXISTING-ANCHOR`）で、不一致は WorkDir 作成前に終了コード2。封印状態の複製は source manifest の `files[]` 記載分のみ（`blocks-db/**`・`external-anchor/**`・`world/**`・`blocks-root/**`・`controller/desired-state.json`・`plugins/FuguCore/{fugu-core.db(+wal/shm),config.yml}`・`inspection/fugu-core-inspection.db(+sidecars)`）。manifest 外の source ファイル/symlink は持ち込まず skip として記録し（`runtime-observations.json` の `sourceExtraFilesSkipped`/`sourceSkippedSymlinks`）、manifest 記載でも複製対象外の封印側 live `plugins/FuguBlocks/config.yml` と封印側 `inspection/blocks-inspection-copy.db` は、それぞれ live レンダリング/fresh コピーへ置換する（skip 理由は同 `sourceSkippedManifestFiles` に記録）。封印元は読取専用で一切変更しない。
+
+流れは全ケース共通で **Paper のみ起動**（Worker/Gateway/模擬AI は起動しない。`-WorkerJar`/`-GatewayJar`/`-HarnessJar`/`-ProbeJar` は層1アーティファクトとして固定のみ）: 層1外ツール（`FuguBlocksP2Probe`・ライブ Wire クライアント・契約検証器・証跡検証器）を WorkDir 内で実行時コンパイルし SHA を `p2-tools.json`（`b233b-p2-tools/v1`）へ記録 → probe JAR を `plugins/` へ追加 → live config/attestation レンダリング（`run-gate-rejections.ps1` と同一形式、HMAC attestation）→ `layer1-before.json` → Paper 起動（authlib は `http://127.0.0.1:1` 固定、ready は `Done (`/`[FuguBlocks] enabled: gates 1..7 passed`/`[FuguBlocksP2Probe] FUGU_P2_PROBE_READY` を最大180秒待ち）→ 独立 Wire クライアント（通常は hold 1 本・deadline 120000ms の `fugubot1`。ready の hello 必須フィールドを検証）→ `probe/command.properties`（一時ファイル+原子的 rename）投入し `probe/result-p2cmd-1.json` を最大120秒（N01 は150秒）待ち `ok=true` を確認 →（`P2-CONTRACT` のみ Paper 稼働中に契約検証器を実行）→ 待受/閉域外送信を実測（`runtime-observations.json`、`b233b-p2-runtime-observations/v1`）→ release 書き込みでクライアントを終了させ Paper を `stop` でクリーン停止（最大60秒）・ポート解放を再実測 → `layer1-after.json` → 独立証跡検証器 `P2EvidenceVerifier`（`P2_VERIFIER_VERDICT PASS` 必須）。成功時のみ `P2_RESULT verdict=PASS case=<Case> runId=... runExecutionId=... configProfileId=... workDir=...` を出力し exit 0。全合格は証跡検証器とランナーの双方が成立した場合のみとし、失敗時は `verdict=FAIL`・exit 1（入力不正/既存 WorkDir は exit 2）・全所有プロセス停止/ログ flush のうえ証跡を WorkDir に残す。
+
+ケース一覧（母体/接続形態）: `P2-01-ANCHOR`（B2）、`P2-01B-ANCHOR-ORPHAN`、`P2-02-BASE-GUARD`、`P2-03-RUNTIME-GATE`、`P2-06-PHYSICAL`、`P2-07-FAILURE-CLASSES`、`P2-07B-LOCAL-UNKNOWN`、`P2-08-PLAYER-R01`、`P2-09-BREAK-R04`、`P2-N01-CHUNK-SYNC`、`P2-CONTRACT`（他ケースはいずれも B1。通常は hold 接続で、`P2-N01-CHUNK-SYNC` のみ split/legacy 2本接続。注入内容は計画書 §3 のケース表が正本）。
+
+`P2-N01-CHUNK-SYNC` のみ層2実効設定として live `plugins/FuguBlocks/config.yml` の `advertise-chunk-split: true`、live `server.properties` の `max-players=2` へ変更し、`whitelist.json` に `fugubot2` を追加、split（`fugubot1`）/legacy（`fugubot2`）の2本の Wire クライアントを起動する（テンプレートと層1アーティファクトは不変。実効値は `effective-config.json`（`b233b-p2-effective-config/v1`）と `run-init-manifest.json` の `effectiveConfig` へ記録。層1スナップショット対象は `artifacts/**`・`templates/**`・`plugins/FuguCore/config.yml`・`plugins/FuguBlocks/config.yml`・`p1-preflight-proof.json`・`upstream-drain-attestation.json` で、probe JAR/`tools/` は含めない）。
+
+WorkDir 内の主な成果物: `base-manifest.json`（16層1）・`run-init-manifest.json`（`profile=P2`、`evidenceClass=LIVE_HELLO_RUNTIME_FAULT_INJECTION`、`injectedFault=null`）・`p2-tools.json`・`effective-config.json`・`layer1-before.json`/`layer1-after.json`・`wire/{hold,split,legacy}-ready.json`・`wire/{hold,split,legacy}-report.json`・`probe/command.properties`・`probe/result-p2cmd-1.json`・（`P2-CONTRACT` のみ）`contract/p2-contract-report.json`・`runtime-observations.json`・`p2-verification-report.json`・`run-evidence.json`・各コンパイル/起動ログ（`logs/`・`wire/*.out.log` ほか）。秘密は WorkDir 内ファイルにのみ書き、コンソール・ログ・JSONへ出力しない（FAIL 行は伏字化）。
+
+非ゴール（別承認・完了扱い禁止）: `P2-MAINT`・`P3`（run-1/run-2）・`main` 統合/push・本番配備・`distribution/`/`pins.json` 変更・通常利用開放・`C-ALLOW`・共有スロット/共有ポート利用。本ランナーは既存ツール（`run-gate-rejections.ps1`/`run-seeded-baselines.ps1`/`isolation-supervisor.ps1`/`templates/**`）を変更せず、隔離ベース構築・Paper 直接起動・netstat 観測・秘密伏字・JSON BOM なし出力の実装を参考に自己完結する。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File fugu-blocks\tools\isolation-supervisor\run-p2-runtime.ps1 `
+  -Case P2-01-ANCHOR -RunId <runId> -RepoRoot <repoRoot> `
+  -SourceBaselineImageDir <B2 sealed 像> -SourceBaselineManifest <seeded-baseline-b2-manifest.json> `
+  -P1ProofPath <p1-preflight-proof.json> `
+  -PaperJar <paper-26.2-87.jar> -VaultJar <VaultUnlocked-2.20.2.jar> `
+  -FuguCoreJar <FuguCore.jar> -FuguBlocksJar <FuguBlocks.jar> `
+  -WorkerJar <FuguBlockGenWorker.jar> -GatewayJar <FuguMediaGateway.jar> `
+  -HarnessJar <FuguBlocks-test-harness.jar> -ProbeJar <FuguBlocks-preflight-probe.jar> `
+  -SqliteJdbcJar <sqlite-jdbc.jar> `
+  -PaperRuntimeDir <libraries/versions/cache を含むPaper実行時ディレクトリ> `
+  -JavaHome 'C:\fugu-work\tools\jdk-25'
+# B1 ケース（P2-01-ANCHOR 以外）は次を指定する:
+#   -SourceBaselineImageDir <B1 sealed 像> -SourceBaselineManifest <seeded-baseline-b1-manifest.json>
+```

@@ -1,0 +1,43 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "P2",
+    "caseId":  "P2-01-ANCHOR",
+    "runId":  "run-20261218-p2-01-final",
+    "runExecutionId":  "runexec-run-20261218-p2-01-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "sourceProfile":  "SEEDED-STORED-DRAFT-SNAPSHOT",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-p2-01-final\\P2-01-ANCHOR",
+    "ports":  {
+                  "paperGame":  38338,
+                  "worker":  38339,
+                  "gateway":  38340,
+                  "mockAi":  38341,
+                  "harnessBridge":  38342
+              },
+    "effectiveConfig":  {
+                            "schema":  "b233b-p2-effective-config/v1",
+                            "caseId":  "P2-01-ANCHOR",
+                            "runId":  "run-20261218-p2-01-final",
+                            "runExecutionId":  "runexec-run-20261218-p2-01-final",
+                            "advertiseChunkSplit":  false,
+                            "maxPlayers":  1,
+                            "whitelist":  [
+                                              "fugubot1"
+                                          ],
+                            "whitelistEntries":  [
+                                                     {
+                                                         "name":  "fugubot1",
+                                                         "uuid":  "cb6b4337-d129-3943-88eb-75710f561fa2"
+                                                     }
+                                                 ],
+                            "fuguBlocksConfigSha256":  "017fa3fe028e82f0db92aa67f49541df582d389f7623b05c4928230a3fa41c34",
+                            "serverPropertiesSha256":  "81195646abb0c3908df9a46b11cec9e1809c88db3164681fb494ef5951a5c19c",
+                            "note":  "template defaults (advertise-chunk-split=false, max-players=1, fugubot1 only)"
+                        },
+    "effectiveConfigPath":  "effective-config.json",
+    "evidenceClass":  "LIVE_HELLO_RUNTIME_FAULT_INJECTION",
+    "injectedFault":  null,
+    "note":  "B2 stored draft target-set proof, snapshot publish, then snapshot deletion halts anchor sync"
+}
