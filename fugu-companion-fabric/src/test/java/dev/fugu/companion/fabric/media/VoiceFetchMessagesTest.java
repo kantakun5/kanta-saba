@@ -65,6 +65,75 @@ class VoiceFetchMessagesTest {
     }
 
     @Test
+    void confirmScanCountUsesNewestFirstAnchor() {
+        // History is newest-first: entries before the anchor arrived after sending.
+        org.junit.jupiter.api.Assertions.assertEquals(0, VoiceMessages.confirmScanCount(0, -1));
+        org.junit.jupiter.api.Assertions.assertEquals(0, VoiceMessages.confirmScanCount(0, 3));
+        org.junit.jupiter.api.Assertions.assertEquals(2, VoiceMessages.confirmScanCount(5, 2));
+        org.junit.jupiter.api.Assertions.assertEquals(5, VoiceMessages.confirmScanCount(5, 9));
+        // Anchor absent (empty at send / trimmed / cleared): scan everything.
+        org.junit.jupiter.api.Assertions.assertEquals(5, VoiceMessages.confirmScanCount(5, -1));
+        org.junit.jupiter.api.Assertions.assertEquals(5, VoiceMessages.confirmScanCount(5, -99));
+    }
+
+    @Test
+    void confirmScanFindsNewOwnLineAndIgnoresOldLines() {
+        String asset = "123e4567-e89b-12d3-a456-426614174000";
+        String other = "123e4567-e89b-12d3-a456-426614174001";
+        var ownNew = new VoiceMessages.ConfirmEntry("[ボイス] fugubot1 ▶ 0:02", "media voice show " + asset);
+        var ownOld = new VoiceMessages.ConfirmEntry("[ボイス] fugubot1 ▶ 0:02", "media voice show " + asset);
+        var otherNew = new VoiceMessages.ConfirmEntry("[ボイス] someone ▶ 0:05", "media voice show " + other);
+        var plain = new VoiceMessages.ConfirmEntry("hello", null);
+        // Newest-first: [new own line, plain, ANCHOR(old own line behind it), ...]
+        java.util.List<VoiceMessages.ConfirmEntry> history = java.util.List.of(ownNew, plain, ownOld);
+        org.junit.jupiter.api.Assertions.assertTrue(
+                VoiceMessages.scanConfirm(history, VoiceMessages.confirmScanCount(history.size(), 2), asset)
+                        .confirmed());
+        // Only the OLD own line exists (behind the anchor): must not confirm this send.
+        java.util.List<VoiceMessages.ConfirmEntry> oldOnly = java.util.List.of(plain, ownOld);
+        org.junit.jupiter.api.Assertions.assertFalse(
+                VoiceMessages.scanConfirm(oldOnly, VoiceMessages.confirmScanCount(oldOnly.size(), 1), asset)
+                        .confirmed());
+        // Anchor trimmed away (-1): fallback scans all, assetId-exact own line confirms.
+        org.junit.jupiter.api.Assertions.assertTrue(
+                VoiceMessages.scanConfirm(oldOnly, VoiceMessages.confirmScanCount(oldOnly.size(), -1), asset)
+                        .confirmed());
+        // Newest-first with a different asset must not confirm ours.
+        java.util.List<VoiceMessages.ConfirmEntry> mismatch = java.util.List.of(otherNew, plain);
+        org.junit.jupiter.api.Assertions.assertFalse(
+                VoiceMessages.scanConfirm(mismatch, VoiceMessages.confirmScanCount(mismatch.size(), -1), asset)
+                        .confirmed());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                VoiceMessages.isOwnConfirmLine(ownNew.text(), ownNew.runCommand(), asset));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                VoiceMessages.isOwnConfirmLine(ownNew.text(), ownNew.runCommand(), other));
+        org.junit.jupiter.api.Assertions.assertFalse(
+                VoiceMessages.isOwnConfirmLine("[ボイス] x ▶ 0:01", null, asset));
+    }
+
+    @Test
+    void confirmScanDetectsNewRejectionAndIgnoresOldRejection() {
+        String asset = "123e4567-e89b-12d3-a456-426614174000";
+        var rejection =
+                new VoiceMessages.ConfirmEntry("ボイス送信の間隔が短すぎます。しばらく待ってから再送してください", null);
+        var plain = new VoiceMessages.ConfirmEntry("hello", null);
+        java.util.List<VoiceMessages.ConfirmEntry> history = java.util.List.of(rejection, plain);
+        var found = VoiceMessages.scanConfirm(history, VoiceMessages.confirmScanCount(history.size(), 1), asset);
+        org.junit.jupiter.api.Assertions.assertFalse(found.confirmed());
+        org.junit.jupiter.api.Assertions.assertEquals(rejection.text(), found.rejectionText());
+        // Same rejection behind the anchor (pre-send): ignored.
+        java.util.List<VoiceMessages.ConfirmEntry> oldOnly = java.util.List.of(plain, rejection);
+        org.junit.jupiter.api.Assertions.assertEquals(
+                VoiceMessages.ConfirmResult.NONE,
+                VoiceMessages.scanConfirm(oldOnly, VoiceMessages.confirmScanCount(oldOnly.size(), 1), asset));
+        // Null/empty inputs never confirm.
+        org.junit.jupiter.api.Assertions.assertEquals(
+                VoiceMessages.ConfirmResult.NONE, VoiceMessages.scanConfirm(null, 3, asset));
+        org.junit.jupiter.api.Assertions.assertEquals(
+                VoiceMessages.ConfirmResult.NONE, VoiceMessages.scanConfirm(history, 0, asset));
+    }
+
+    @Test
     void sendMessagesAreJapanese() {
         assertEquals("ボイスメッセージを送信できませんでした", VoiceMessages.sendFailure(null));
         assertEquals("ボイスメッセージが長すぎます（30秒まで）", VoiceMessages.sendFailure("VOICE_TOO_LONG"));

@@ -85,7 +85,17 @@ public final class ChatVoiceUi {
     private static String pendingConfirmAssetId;
     private static long pendingConfirmDeadlineMs;
     private static long pendingConfirmGeneration;
-    private static int pendingConfirmBaseline = -1;
+    /** Pre-send chat head message (identity anchor); history is newest-first, so newer lines sit before it. */
+    private static GuiMessage pendingConfirmAnchor;
+    private static boolean pendingConfirmTimedOut;
+    /** After the normal window expires unconfirmed, keep watching this long for a late own line. */
+    private static final long LATE_CONFIRM_WINDOW_MS = 60_000L;
+    /** Generation owning the ENCODING flag (0 = none); stale encodes must not clear a newer encode's flag. */
+    private static final java.util.concurrent.atomic.AtomicLong ENCODING_GEN =
+            new java.util.concurrent.atomic.AtomicLong(0L);
+    /** Capture generation of the last successful mic start (worker), for the discard generation guard. */
+    private static final java.util.concurrent.atomic.AtomicLong CAPTURE_GEN =
+            new java.util.concurrent.atomic.AtomicLong(0L);
 
     private ChatVoiceUi() {}
 
@@ -109,7 +119,7 @@ public final class ChatVoiceUi {
 
     private static void discardAll() {
         SEND_SEQ.incrementAndGet();
-        ENCODE_SEQ.incrementAndGet();
+        invalidateEncode();
         startingRecording = false;
         cancelInFlightSend();
         clearPendingConfirm();
@@ -144,8 +154,24 @@ public final class ChatVoiceUi {
     }
 
     private static void queueRecorderDiscard() {
+        queueRecorderDiscardUpTo(CAPTURE_GEN.get());
+    }
+
+    /**
+     * Queues a capture discard that only applies to captures started at or
+     * before {@code upToGeneration}. A stale discard (e.g. from a superseded
+     * start callback) must never kill a newer recording: the single worker
+     * serializes start/discard tasks, and a newer successful start raises
+     * {@link #CAPTURE_GEN} past the stale discard's generation.
+     */
+    private static void queueRecorderDiscardUpTo(long upToGeneration) {
         try {
-            WORKER.execute(() -> RECORDER.discard());
+            WORKER.execute(
+                    () -> {
+                        if (CAPTURE_GEN.get() <= upToGeneration) {
+                            RECORDER.discard();
+                        }
+                    });
         } catch (RuntimeException ignored) {
             // Worker unavailable: a later start/stop resets capture anyway.
         }
@@ -155,7 +181,26 @@ public final class ChatVoiceUi {
         pendingConfirmAssetId = null;
         pendingConfirmDeadlineMs = 0L;
         pendingConfirmGeneration = 0L;
-        pendingConfirmBaseline = -1;
+        pendingConfirmAnchor = null;
+        pendingConfirmTimedOut = false;
+    }
+
+    /**
+     * Invalidates any in-flight encode and releases the ENCODING flag so a
+     * fast discard → re-record → stop sequence can encode again immediately.
+     * The stale worker task still runs (single-worker FIFO) but its result
+     * is generation-dropped and it cannot clear the new encode's flag.
+     */
+    private static void invalidateEncode() {
+        ENCODE_SEQ.incrementAndGet();
+        ENCODING_GEN.set(0L);
+        ENCODING.set(false);
+    }
+
+    private static void releaseEncoding(long generation) {
+        if (ENCODING_GEN.compareAndSet(generation, 0L)) {
+            ENCODING.set(false);
+        }
     }
 
     /** Per-tick driving: send-confirmation watch plus 30 second automatic stop. */
@@ -405,7 +450,7 @@ public final class ChatVoiceUi {
             return false;
         }
         SEND_SEQ.incrementAndGet();
-        ENCODE_SEQ.incrementAndGet();
+        invalidateEncode();
         cancelInFlightSend();
         clearPendingConfirm();
         SENDING_GEN.set(0L);
@@ -424,6 +469,7 @@ public final class ChatVoiceUi {
                         Throwable failure = null;
                         try {
                             RECORDER.start();
+                            CAPTURE_GEN.set(generation);
                         } catch (Throwable t) {
                             startedOk = false;
                             failure = t;
@@ -435,7 +481,9 @@ public final class ChatVoiceUi {
                                     () -> {
                                         startingRecording = false;
                                         if (generation != SEND_SEQ.get()) {
-                                            queueRecorderDiscard();
+                                            // Stale start: only discard captures up to this
+                                            // generation, never a newer recording.
+                                            queueRecorderDiscardUpTo(generation);
                                             return;
                                         }
                                         if (!ok) {
@@ -472,7 +520,7 @@ public final class ChatVoiceUi {
     }
 
     public static void cancelRecording() {
-        ENCODE_SEQ.incrementAndGet();
+        invalidateEncode();
         SESSION.cancel();
         clearPreview();
         queueRecorderDiscard();
@@ -485,7 +533,7 @@ public final class ChatVoiceUi {
         VoicePlaybackService.stopPreview();
         SESSION.discard();
         SEND_SEQ.incrementAndGet();
-        ENCODE_SEQ.incrementAndGet();
+        invalidateEncode();
         clearPendingConfirm();
         SENDING_GEN.set(0L);
         SENDING.set(false);
@@ -507,6 +555,7 @@ public final class ChatVoiceUi {
             return;
         }
         long generation = ENCODE_SEQ.incrementAndGet();
+        ENCODING_GEN.set(generation);
         try {
             WORKER.execute(
                     () -> {
@@ -543,11 +592,11 @@ public final class ChatVoiceUi {
                             client.execute(
                                     () -> applyEncodeResult(client, generation, count, bytes, duration, wave, failure));
                         } catch (Throwable ignored) {
-                            ENCODING.set(false);
+                            releaseEncoding(generation);
                         }
                     });
         } catch (RuntimeException ex) {
-            ENCODING.set(false);
+            releaseEncoding(generation);
             SESSION.cancel();
             clearPreview();
             tell(client, VoiceMessages.RECORDING_EMPTY);
@@ -562,7 +611,7 @@ public final class ChatVoiceUi {
             int durationMs,
             byte[] waveform,
             boolean failed) {
-        ENCODING.set(false);
+        releaseEncoding(generation);
         if (generation != ENCODE_SEQ.get() || !SESSION.isPreview()) {
             return;
         }
@@ -724,11 +773,12 @@ public final class ChatVoiceUi {
         lastSentAssetId = assetId;
         lastSendError = null;
         sendConfirmed = false;
-        int baseline = chatMessageCount(client);
+        GuiMessage anchor = chatHeadMessage(client);
         pendingConfirmAssetId = assetId;
         pendingConfirmGeneration = generation;
         pendingConfirmDeadlineMs = System.currentTimeMillis() + CONFIRM_WINDOW_MS;
-        pendingConfirmBaseline = baseline;
+        pendingConfirmAnchor = anchor;
+        pendingConfirmTimedOut = false;
         SENDING_GEN.set(generation);
         SENDING.set(true);
         runCommand(client, "media voice " + assetId);
@@ -748,13 +798,21 @@ public final class ChatVoiceUi {
         if (assetId == null || generation == 0L) {
             return;
         }
-        if (generation != SEND_SEQ.get() || generation != SENDING_GEN.get()) {
+        boolean late = pendingConfirmTimedOut;
+        if (generation != SEND_SEQ.get() || (!late && generation != SENDING_GEN.get())) {
             clearPendingConfirm();
-            SENDING_GEN.set(0L);
-            SENDING.set(false);
+            if (!late) {
+                SENDING_GEN.set(0L);
+                SENDING.set(false);
+            }
             return;
         }
-        ConfirmScan scan = scanChatForConfirmation(client, assetId);
+        if (late && !SESSION.isPreview()) {
+            // Preview was discarded/resent after the timeout: stop watching silently.
+            clearPendingConfirm();
+            return;
+        }
+        VoiceMessages.ConfirmResult scan = scanChatForConfirmation(client, assetId);
         if (scan.confirmed()) {
             clearPendingConfirm();
             SENDING_GEN.set(0L);
@@ -764,6 +822,9 @@ public final class ChatVoiceUi {
             VoicePlaybackService.stopPreview();
             SESSION.cancel();
             clearPreview();
+            if (late) {
+                tell(client, "ボイス送信を確認しました");
+            }
             return;
         }
         if (scan.rejectionText() != null) {
@@ -776,67 +837,69 @@ public final class ChatVoiceUi {
             return;
         }
         if (System.currentTimeMillis() >= pendingConfirmDeadlineMs) {
-            clearPendingConfirm();
-            SENDING_GEN.set(0L);
-            SENDING.set(false);
-            sendConfirmed = false;
-            lastSendError = "ボイス送信を確認できませんでした。再送信できます";
-            tell(client, lastSendError);
+            if (!late) {
+                // Normal window expired: settle as unconfirmed (preview kept),
+                // then keep a late watch so a slow server broadcast can still
+                // confirm and discard the preview instead of inviting a resend.
+                SENDING_GEN.set(0L);
+                SENDING.set(false);
+                sendConfirmed = false;
+                lastSendError = "ボイス送信を確認できませんでした。再送信できます";
+                tell(client, lastSendError);
+                pendingConfirmTimedOut = true;
+                pendingConfirmDeadlineMs = System.currentTimeMillis() + LATE_CONFIRM_WINDOW_MS;
+            } else {
+                clearPendingConfirm();
+            }
         }
     }
 
-    private record ConfirmScan(boolean confirmed, String rejectionText) {}
-
-    private static ConfirmScan scanChatForConfirmation(Minecraft client, String assetId) {
+    /**
+     * Scans only messages that arrived after sending. History is newest-first
+     * (index 0 = newest): the anchor is the pre-send head message, so new
+     * entries are those before the anchor's current index. The range and
+     * judgment themselves are pure logic in {@link VoiceMessages}.
+     */
+    private static VoiceMessages.ConfirmResult scanChatForConfirmation(Minecraft client, String assetId) {
         try {
             if (client.gui == null || client.gui.hud == null) {
-                return new ConfirmScan(false, null);
+                return VoiceMessages.ConfirmResult.NONE;
             }
             ChatComponent chat = client.gui.hud.getChat();
             if (chat == null) {
-                return new ConfirmScan(false, null);
+                return VoiceMessages.ConfirmResult.NONE;
             }
             List<GuiMessage> messages = ((ChatMessagesAccessor) (Object) chat).fugu$allMessages();
             if (messages == null || messages.isEmpty()) {
-                return new ConfirmScan(false, null);
+                return VoiceMessages.ConfirmResult.NONE;
             }
-            int from = pendingConfirmBaseline;
-            if (from < 0 || from > messages.size()) {
-                from = 0;
+            int anchorIndex = -1;
+            GuiMessage anchor = pendingConfirmAnchor;
+            if (anchor != null) {
+                for (int i = 0; i < messages.size(); i++) {
+                    if (messages.get(i) == anchor) {
+                        anchorIndex = i;
+                        break;
+                    }
+                }
             }
-            for (int i = from; i < messages.size(); i++) {
+            int scanCount = VoiceMessages.confirmScanCount(messages.size(), anchorIndex);
+            List<VoiceMessages.ConfirmEntry> entries = new java.util.ArrayList<>(scanCount);
+            for (int i = 0; i < scanCount; i++) {
                 GuiMessage message = messages.get(i);
                 if (message == null || message.content() == null) {
+                    entries.add(new VoiceMessages.ConfirmEntry("", null));
                     continue;
                 }
-                String text = message.content().getString();
-                if (text == null || text.isBlank()) {
-                    continue;
-                }
-                if (isOwnVoiceLine(message.content(), assetId)) {
-                    return new ConfirmScan(true, null);
-                }
-                if (VoiceMessages.isSendRejection(text)) {
-                    return new ConfirmScan(false, text);
-                }
+                entries.add(
+                        new VoiceMessages.ConfirmEntry(
+                                message.content().getString(), findRunCommand(message.content(), 0)));
             }
+            return VoiceMessages.scanConfirm(entries, scanCount, assetId);
         } catch (Throwable ignored) {
             // Chat access is best-effort; the deadline path still settles the send.
         }
-        return new ConfirmScan(false, null);
-    }
-
-    /** Our own broadcast line: {@code [ボイス]} text whose click command plays exactly this asset. */
-    private static boolean isOwnVoiceLine(Component content, String assetId) {
-        if (content == null || assetId == null || !content.getString().contains("[ボイス]")) {
-            return false;
-        }
-        String command = findRunCommand(content, 0);
-        if (command == null || !command.startsWith("media voice show ")) {
-            return false;
-        }
-        String id = command.substring("media voice show ".length()).trim().split("\\s+")[0];
-        return assetId.equals(id);
+        return VoiceMessages.ConfirmResult.NONE;
     }
 
     private static String findRunCommand(Component component, int depth) {
@@ -859,19 +922,25 @@ public final class ChatVoiceUi {
         return null;
     }
 
-    private static int chatMessageCount(Minecraft client) {
+    /**
+     * Current chat head (newest message, index 0), used as the pre-send
+     * identity anchor. Returns null when history is empty or inaccessible;
+     * the scan then falls back to considering all current entries new
+     * (confirmation still requires an exact assetId match).
+     */
+    private static GuiMessage chatHeadMessage(Minecraft client) {
         try {
             if (client == null || client.gui == null || client.gui.hud == null) {
-                return -1;
+                return null;
             }
             ChatComponent chat = client.gui.hud.getChat();
             if (chat == null) {
-                return -1;
+                return null;
             }
             List<GuiMessage> messages = ((ChatMessagesAccessor) (Object) chat).fugu$allMessages();
-            return messages == null ? -1 : messages.size();
+            return messages == null || messages.isEmpty() ? null : messages.get(0);
         } catch (Throwable ignored) {
-            return -1;
+            return null;
         }
     }
 
@@ -924,7 +993,11 @@ public final class ChatVoiceUi {
     }
 
     public static boolean isConfirmingForTest() {
-        return pendingConfirmAssetId != null;
+        return pendingConfirmAssetId != null && !pendingConfirmTimedOut;
+    }
+
+    public static boolean isLateConfirmingForTest() {
+        return pendingConfirmAssetId != null && pendingConfirmTimedOut;
     }
 
     public static boolean isSendConfirmedForTest() {

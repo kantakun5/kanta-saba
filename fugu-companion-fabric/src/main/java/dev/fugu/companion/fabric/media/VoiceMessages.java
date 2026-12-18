@@ -1,5 +1,7 @@
 package dev.fugu.companion.fabric.media;
 
+import java.util.List;
+
 /** Japanese chat lines for voice playback/fetch failures (B-261). Codes only, never URLs or tokens. */
 public final class VoiceMessages {
     public static final String EXPIRED = "ボイスメッセージは期限切れです";
@@ -54,6 +56,77 @@ public final class VoiceMessages {
                 || text.contains("ボイスメッセージが大きすぎます")
                 || text.contains("他のプレイヤーが登録済みです")
                 || text.contains("assetId が不正");
+    }
+
+    // --- Send-confirmation scan (pure; newest-first chat history) ---
+
+    /**
+     * One chat-history entry snapshot for the confirmation scan. History is
+     * newest-first: vanilla {@code ChatComponent} prepends new messages
+     * ({@code addFirst}), so index 0 is the newest line and older lines sit
+     * at larger indices (trimmed from the tail at 100 entries).
+     */
+    public record ConfirmEntry(String text, String runCommand) {}
+
+    /** Confirmation outcome for one scan: own line found, a rejection line, or neither. */
+    public record ConfirmResult(boolean confirmed, String rejectionText) {
+        public static final ConfirmResult NONE = new ConfirmResult(false, null);
+    }
+
+    /**
+     * How many newest entries may belong to the in-flight send. The anchor is
+     * the pre-send head message (identity); entries before it
+     * ({@code [0, anchorIndex)}) arrived after sending, entries at/after it
+     * pre-date the send and must never confirm or reject this send. When the
+     * anchor is absent (empty history at send time, or anchor trimmed/cleared)
+     * every current entry is a candidate — the assetId-exact own-line check
+     * still guards confirmation.
+     */
+    public static int confirmScanCount(int currentSize, int anchorIndex) {
+        if (currentSize <= 0) {
+            return 0;
+        }
+        if (anchorIndex < 0) {
+            return currentSize;
+        }
+        return Math.min(anchorIndex, currentSize);
+    }
+
+    /** Our own broadcast line: {@code [ボイス]} text whose click command plays exactly this asset. */
+    public static boolean isOwnConfirmLine(String text, String runCommand, String assetId) {
+        if (text == null || assetId == null || !text.contains("[ボイス]")) {
+            return false;
+        }
+        if (runCommand == null || !runCommand.startsWith("media voice show ")) {
+            return false;
+        }
+        String id = runCommand.substring("media voice show ".length()).trim().split("\\s+")[0];
+        return assetId.equals(id);
+    }
+
+    /**
+     * Scans the newest {@code scanCount} entries (newest-first) for our own
+     * voice line or a server rejection. Newest-first order means the most
+     * recent outcome wins when both a rejection and a line are present.
+     */
+    public static ConfirmResult scanConfirm(List<ConfirmEntry> newestFirst, int scanCount, String assetId) {
+        if (newestFirst == null || newestFirst.isEmpty() || scanCount <= 0 || assetId == null) {
+            return ConfirmResult.NONE;
+        }
+        int limit = Math.min(scanCount, newestFirst.size());
+        for (int i = 0; i < limit; i++) {
+            ConfirmEntry entry = newestFirst.get(i);
+            if (entry == null || entry.text() == null || entry.text().isBlank()) {
+                continue;
+            }
+            if (isOwnConfirmLine(entry.text(), entry.runCommand(), assetId)) {
+                return new ConfirmResult(true, null);
+            }
+            if (isSendRejection(entry.text())) {
+                return new ConfirmResult(false, entry.text());
+            }
+        }
+        return ConfirmResult.NONE;
     }
 
     /** Maps an upload rejection code to a safe Japanese line. */

@@ -600,17 +600,28 @@ public final class ChatVoiceUiBotScenario {
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {
+        // Refresh before closing the screen (close discards UI state): a late
+        // confirmation after the normal window may have settled by now.
+        sendConfirmed = sendConfirmed || ChatVoiceUi.isSendConfirmedForTest();
+        boolean previewGoneAfterSend = !ChatVoiceUi.isPreviewForTest();
         boolean gatewayPathOk = voiceLineFound && playbackSeen && playbackStoppedByClick;
+        // Strict gate: the client's own confirmation watch must have matched
+        // our [ボイス] line and returned to IDLE (preview gone). If the scan
+        // misses the line, this FAILs instead of passing on upload alone.
+        boolean strictGatewayOk =
+                uploadOk && gatewayPathOk && sendConfirmed && previewGoneAfterSend;
         boolean pass =
                 previewDurationMs >= 1200
                         && previewPlaySeen
-                        && (gatewayRequired ? (uploadOk && gatewayPathOk) : (!uploadOk || gatewayPathOk));
+                        && (gatewayRequired ? strictGatewayOk : (!uploadOk || gatewayPathOk));
         String error = null;
         if (!pass) {
             error =
                     gatewayRequired && !uploadOk
                             ? "gateway required but upload did not succeed (see metrics)"
-                            : "UI flow incomplete (see metrics)";
+                            : gatewayRequired && uploadOk && (!sendConfirmed || !previewGoneAfterSend)
+                                    ? "gateway required but client send-confirmation did not settle (see metrics)"
+                                    : "UI flow incomplete (see metrics)";
         }
         closeCurrentScreen(client);
         finished = true;
