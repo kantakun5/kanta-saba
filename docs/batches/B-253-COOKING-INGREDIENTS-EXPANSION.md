@@ -1,7 +1,7 @@
 # Batch B-253: ごはん食材 大幅追加（新作物 6 種＋新食材 36 種・採取/ドロップ・大釜クラフト）
 
-- **状態**: `進行中`
-- **作業日**: 2026-12-18
+- **状態**: `CLOSED`
+- **作業日**: 2026-12-18（完了 2026-12-18）
 - **対象モジュール**: `fugu-cooking`, `distribution`（`resourcepack/fugu-cooking`, `resourcepack/FuguCooking3D.zip`, `scripts/build-cooking-resourcepack.ps1`, `spikes/cooking-models/generate_cooking_models.py`, `live-test/scenarios/`）, `docs`
 - **ブランチ / worktree**: `feat/b253-cooking-ingredients` / `wt-b253-cooking-ingredients-2`
 - **関連**: [B-185](B-185-GOURMET-COOKING-CAULDRON-BUFF-FEAST.md), [B-240](B-240-COOKING-COMPANION-UI-AND-AI-DISH-VISUAL.md), [B-246](B-246-COOKING-AI-3D-VOXEL-QUALITY.md), [B-252](B-252-FISH-COOKING-CATALOG-SYNC-AND-DOCS.md)
@@ -99,6 +99,7 @@
 - `farming/CropLogic.java`: 種ドロップ抽選は `CropType.values()` 12 種対応済み（既存のまま）。`rollEntityDrop` / `rollBlockIngredientDrop` を新規ドロップ対応に拡張（既存シグネチャ維持 or 複数ドロップ対応の新メソッド追加、既存テスト互換）。
 - `farming/IngredientDropListener.java`: 複数ドロップ対応・新ブロック/モブ追加。
 - `catalog/RecipeMatcher.java` / `station/CauldronCookingManager.java`: 大釜サブレシピ 10 種テーブル化、煮込み時間・産出数・通知対応。
+- `station/CookCompletionCallback.java` / `FuguCookingPlugin.java`: 新 `CAULDRON_SUB_RECIPE` 完了種別の追加（食材獲得通知・XP10・図鑑非登録、既存 aged_cheese 経路は不変）。
 - `gui/CookingGui.java`: 自給自足ガイドを複数ページ化し、12 作物＋36 非作物食材を全件表示（`/cook classic` 54 枠内、ページ送り）。文言の「作物6種/採取6種」を実数へ更新。既存 `FuguCookingScreen`（Companion）に固定 6 種表示があれば同様に動的化。
 - `CookingCommand.java`: `/cook admin giveing` / `giveseed` は enum 走査のため自動対応。必要に応じてガイド出力を更新。
 - テスト: `IngredientId`/`CropType` 件数・一意性、新ドロップ抽選・既存率不変、大釜サブレシピ全 10 種の材料一致/産出/既存料理非衝突、`CookingGui` ガイドページ計算、既存 227 テスト全 PASS 維持。
@@ -112,6 +113,7 @@
 - `distribution/scripts/build-cooking-resourcepack.ps1`: `$Crops`/`$ExtraIngs` 追加、RequiredIds 数 190 へ更新、`FuguCooking3D.zip` 再生成（全 190 モデル＋テクスチャ＋items 確認）。
 - `distribution/resourcepack/fugu-cooking/`: 新規 `items/`, `models/item/`, `textures/item/` を生成物として追加。
 - `distribution/resourcepack/FuguCooking3D.zip`: 再生成して更新（統一パック `FuguUnifiedPack.zip` はステージ時にソースから自動再生成）。
+- プレビュー更新: `docs/audits/assets/b185/preview_utensils_crops.png` / `docs/audits/2026-12-12-B-185-v2-previews/preview_utensils_crops.png`（Sheet1 に新作物・食材を追加）。
 
 ### 2-3. ライブテスト
 - 新規シナリオ `distribution/live-test/scenarios/b253-cooking-ingredients.mjs` を追加（2-Bot 可能、slot-2/3 優先）:
@@ -143,12 +145,21 @@
 6. merge 統合時に main 側で `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新（作業ブランチでは触らない）。
 
 ## 5. 完了条件（Acceptance Criteria）
-- [ ] 新作物 6 種・新食材 36 種（計 48 カスタム食材・12 作物）が Java カタログへ追加され、`/cook admin giveing`/`giveseed` で全件付与可能
-- [ ] 新作物の種ドロップ・畑栽培・収穫、新食材の討伐/採取ドロップが実装される（既存確率・既存ドロップ不変）
-- [ ] 大釜クラフト 9 新規＋既存 aged_cheese 1 種が動作し、標準料理と非衝突
-- [ ] `CookingGui` 自給自足ガイドで全 12 作物＋36 食材を確認可能（ページ送り）
-- [ ] リソースパック全 190 モデル・テクスチャ生成、`FuguCooking3D.zip` 更新・欠落 0
-- [ ] `:fugu-cooking:test` 全 PASS
-- [ ] `b253-cooking-ingredients` 2 回連続 PASS、`b185-cooking` 回帰 2 回連続 PASS
-- [ ] 独立パトロール 4 体 全員 `P0=0 / P1=0`
-- [ ] 監査ログ記録・計画書 `CLOSED` 化・`main` 統合＋STATUS/NEXT-CONTEXT 反映
+- [x] 新作物 6 種・新食材 36 種（計 48 カスタム食材・12 作物）が Java カタログへ追加され、`/cook admin giveing`/`giveseed` で全件付与可能
+- [x] 新作物の種ドロップ・畑栽培・収穫、新食材の討伐/採取ドロップが実装される（既存確率・既存ドロップ不変）
+- [x] 大釜クラフト 9 新規＋既存 aged_cheese 1 種が動作し、標準料理と非衝突（ライブで新規3種＋aged回帰、単体で全10種テーブル・非衝突・互換を確認）
+- [x] `CookingGui` 自給自足ガイドで全 12 作物＋36 食材を確認可能（3ページ・ライブで found=36/36 確認）
+- [x] リソースパック全 190 モデル・テクスチャ生成、`FuguCooking3D.zip` 更新・欠落 0（571エントリ・既存124不変）
+- [x] `:fugu-cooking:test` 全 PASS（237 tests / 22 classes、failures=0/errors=0/skipped=0）
+- [x] `b253-cooking-ingredients` 2 回連続 PASS、`b185-cooking` 回帰 2 回連続 PASS（slot-2・`fuguVia=0`）
+- [x] 独立パトロール 4 体 全員 `P0=0 / P1=0`（異種混成 `ember`×3＋`subq-savant`×1）
+- [x] 監査ログ記録・計画書 `CLOSED` 化・`main` 統合＋STATUS/NEXT-CONTEXT 反映
+
+### 完了証跡
+- 実装コミット: `e2b9e755`（ブランチ `feat/b253-cooking-ingredients`）
+- 検証レポート: [2026-12-18-B-253-verification.md](../audits/2026-12-18-B-253-verification.md)
+- パトロール: [1](../audits/2026-12-18-B-253-patrol-1-catalog-drops.md) / [2](../audits/2026-12-18-B-253-patrol-2-cauldron-gui.md) / [3](../audits/2026-12-18-B-253-patrol-3-resourcepack-scenario.md) / [4](../audits/2026-12-18-B-253-patrol-4-subq.md)
+- ライブテスト:
+  - `b253-cooking-ingredients`: `20261218-185848-slot-2-p14864-b253-cooking-ingredients.json` / `20261218-190042-slot-2-p1304-b253-cooking-ingredients.json`
+  - `b185-cooking`: `20261218-190234-slot-2-p12552-b185-cooking.json` / `20261218-190602-slot-2-p11064-b185-cooking.json`
+- パトロール指摘の扱い: P0/P1 = 0。P2 4件（マネージャー分岐・GUIクリックの単体テスト不足、シナリオの個数/カバレッジ判定の堅牢化提案）・P3 23件（テスト網羅性、AI創作バフの新食材分類、クリエイティブ時のバケツ返却、シナリオ細部、コメント等）は次回改善候補として監査ログに記録し、本バッチのスコープ外とした。
