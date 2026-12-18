@@ -471,7 +471,8 @@ public final class FishingUiBotScenario {
         discoveredObserved = snap.discoveredCount();
         inventoryFishObserved = snap.inventoryFish().size();
         shopItemsObserved = snap.shopItems().size();
-        if (dexEntriesObserved < 56 || discoveredObserved < 1 || inventoryFishObserved < 3) {
+        // B-255: the dex now carries 67 species, so a populated snapshot must list all of them.
+        if (dexEntriesObserved < 67 || discoveredObserved < 1 || inventoryFishObserved < 3) {
             subTicks++;
             if (subTicks == 20) {
                 FishingNetworking.refresh(snap.generation());

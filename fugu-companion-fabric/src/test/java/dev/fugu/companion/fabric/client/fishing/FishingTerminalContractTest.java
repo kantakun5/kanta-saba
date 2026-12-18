@@ -46,6 +46,10 @@ class FishingTerminalContractTest {
                 screen.contains("\"Legendary (3種)\""), "Legendary tooltip must count 3 species");
         assertTrue(screen.contains("\"全レア度 (67種)\""), "all-rarity tooltip must count 67 species");
         assertFalse(screen.contains("Common (18種)"), "stale 56-species Common count must be gone");
+        assertFalse(
+                screen.contains("Uncommon (15種)"), "stale 56-species Uncommon count must be gone");
+        assertFalse(screen.contains("Rare (11種)"), "stale 56-species Rare count must be gone");
+        assertFalse(screen.contains("Epic (9種)"), "stale 56-species Epic count must be gone");
         assertFalse(screen.contains("全レア度 (56種)"), "stale 56-species total must be gone");
     }
 
@@ -60,5 +64,25 @@ class FishingTerminalContractTest {
         assertFalse(
                 screen.contains("45 / 56種で報酬解放"),
                 "stale six-threshold milestone text must be gone");
+    }
+
+    @Test
+    void milestoneChipsUseSevenChipGapAndCountOnlyFallback() {
+        String screen =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/fishing/FishingTerminalScreen.java");
+        // Seven chips share the strip at nominal width, so the chip gap is tightened to 2px
+        // and long rewards (the new 100k chip) fall back to "<count>種" / the count alone
+        // instead of truncating mid-number.
+        assertTrue(screen.contains("int gap = 2;"), "seven-chip strip must use the 2px gap");
+        assertTrue(
+                screen.contains("m.count() + \"種\","),
+                "unclaimed chips must fall back to a count-with-suffix label");
+        assertTrue(
+                screen.contains("String.valueOf(m.count())"),
+                "unclaimed chips must fall back to the count alone as a last resort");
+        assertTrue(
+                screen.contains("int maxLabelW = Math.max(12, w - 4);"),
+                "chip labels must use the widened 4px-inset allowance");
     }
 }

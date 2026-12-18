@@ -7,10 +7,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
@@ -288,7 +292,6 @@ class FishCatalogTest {
         assertEquals(40_000L, config.milestoneRewardCoins(45));
         assertEquals(60_000L, config.milestoneRewardCoins(56));
         assertEquals(100_000L, config.milestoneRewardCoins(67));
-        assertNotNull(config.milestoneTitle(56));
         assertEquals("", config.milestoneTitle(56));
         assertEquals(FishingConfig.COMPLETE_TITLE_JA, config.milestoneTitle(67));
     }
@@ -309,6 +312,25 @@ class FishCatalogTest {
         assertEquals(100_000L, config.milestoneRewardCoins(67));
         assertEquals("", config.milestoneTitle(56));
         assertEquals(FishingConfig.COMPLETE_TITLE_JA, config.milestoneTitle(67));
+    }
+
+    @Test
+    void classpathConfigDexMilestonesMatchDefaultMilestones() throws IOException {
+        try (InputStream in = getClass().getResourceAsStream("/config.yml")) {
+            assertNotNull(in, "classpath config.yml must exist");
+            YamlConfiguration yaml =
+                    YamlConfiguration.loadConfiguration(
+                            new InputStreamReader(in, StandardCharsets.UTF_8));
+            var section = yaml.getConfigurationSection("dex-milestones");
+            assertNotNull(section, "config.yml must define dex-milestones");
+
+            Map<Integer, Long> fromYaml = new LinkedHashMap<>();
+            for (String key : section.getKeys(false)) {
+                fromYaml.put(Integer.parseInt(key.trim()), section.getLong(key));
+            }
+            assertEquals(FishingConfig.defaultMilestones(), fromYaml);
+            assertEquals(FishingConfig.defaultMilestones(), FishingConfig.fromConfig(yaml).milestones());
+        }
     }
 
     @Test

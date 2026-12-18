@@ -50,7 +50,7 @@
 - `FishCatalog`: `TOTAL_SPECIES=67`、新規 11 種追加、`black_bass` の `customTexture=true`、Javadoc 更新。
 - `FishSpecies` Javadoc 67 種へ。
 - `FishingConfig`: `defaultMilestones()` に `67: 100_000L` 追加。`COMPLETE_TITLE_JA` は全 67 種達成で付与（ロジック不変）。
-- `FishingChestGui`: `MILESTONE_COUNTS` を `{10,20,30,35,45,56,67}` へ。7 チップが 54 枠内に収まるようスロット配置確認・調整（既存 6 枠の並びを崩さない範囲で 1 枠追加）。
+- `FishingChestGui`: `MILESTONE_COUNTS` を `{10,20,30,35,45,56,67}` へ。既存 6 枠（10→38 … 56→43）は動かさず、新 67 種チップを空きスロット 44 へ追加（`MILESTONE_SLOTS = {38..44}`、slot 37 は filler 維持、filter 36・下部バー 45 以降と非競合）。
 - `FishingHubPanelProvider`: 固定「56種図鑑」文言を 67 種へ。`plugin.yml` description を 67-species へ。`config.yml` の `dex-milestones` に `67: 100000` とコメント更新。
 - テスト: 件数・レア度内訳（20/19/14/11/3）・新 11 種の存在/名前/material/生息地/時間/天気/価格/サイズ/密度/customTexture、`black_bass` customTexture true・他 56 種不変、マイルストーン既定値（67=100,000）、旧 56 マイルストーン config マージ互換、カスタムテクスチャ 42 ファイルとカタログ ID の突合（B-250 テスト更新）。
 
@@ -80,7 +80,7 @@
 ---
 
 ## 3. 非ゴール・互換性
-- 既存 56 種の魚名/ID/ステータス/確率/売価/サイズ/生息地は不変（`black_bass` は見た目のみ）。
+- 既存 56 種の魚名/ID/ステータス/売価/サイズ/生息地は不変（`black_bass` は見た目のみ）。レア度抽選の重み（52/27/14/5.5/1.5%）は不変だが、同レア度内に新 11 種が加わるため個別種の当選確率は再配分される（B-250 時と同様）。
 - 既存料理レシピ 40 種・料理食材・`fugu-cooking` の食材挙動は B-252 の共有カタログ同期のみ（新魚は料理互換 PDC 経由で自動利用可能、専用好み魚追加はしない）。
 - 旧セーブ・既存 DB・既存所持魚 PDC 互換。
 - 本番 `26.2 - コピー`・`pins.json`・本番 DB 未接触。
