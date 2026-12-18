@@ -31,13 +31,13 @@ class FishCatalogTest {
                     Material.PUFFERFISH);
 
     @Test
-    void catalogHasExactly56UniqueSpeciesWithValidMaterialsAndRarityBreakdown() {
-        assertEquals(56, FishCatalog.TOTAL_SPECIES);
-        assertEquals(56, FishCatalog.all().size());
-        assertEquals(18, FishCatalog.byRarity(FishRarity.COMMON).size());
-        assertEquals(15, FishCatalog.byRarity(FishRarity.UNCOMMON).size());
-        assertEquals(11, FishCatalog.byRarity(FishRarity.RARE).size());
-        assertEquals(9, FishCatalog.byRarity(FishRarity.EPIC).size());
+    void catalogHasExactly67UniqueSpeciesWithValidMaterialsAndRarityBreakdown() {
+        assertEquals(67, FishCatalog.TOTAL_SPECIES);
+        assertEquals(67, FishCatalog.all().size());
+        assertEquals(20, FishCatalog.byRarity(FishRarity.COMMON).size());
+        assertEquals(19, FishCatalog.byRarity(FishRarity.UNCOMMON).size());
+        assertEquals(14, FishCatalog.byRarity(FishRarity.RARE).size());
+        assertEquals(11, FishCatalog.byRarity(FishRarity.EPIC).size());
         assertEquals(3, FishCatalog.byRarity(FishRarity.LEGENDARY).size());
 
         Set<String> ids = new HashSet<>();
@@ -54,7 +54,7 @@ class FishCatalogTest {
     }
 
     @Test
-    void exactlyThirtySpeciesHaveCustomFriendTexturesWithExpectedItemModels() {
+    void exactly42SpeciesHaveCustomFriendTexturesWithExpectedItemModels() {
         Set<String> expectedCustomIds =
                 Set.of(
                         "funa", "aji", "namazu", "piranha", "madai", "unagi", "kuromaguro", "itou",
@@ -63,8 +63,11 @@ class FishCatalogTest {
                         "suzuki", "akagani", "nyuudou_kajika", "ise_ebi", "nishikigoi",
                         "ecchi_gani", "kajiki", "robofish", "omaewo_kesu_houhou",
                         "hoojirozame", "uo_wara", "mirabo_ankou", "gyaku_ningyo", "kanta_fish",
-                        "gold_kanta_fish");
-        assertEquals(30, expectedCustomIds.size());
+                        "gold_kanta_fish",
+                        "black_bass",
+                        "ika", "tanago", "kinsyake", "tako", "kame", "pinkkurage",
+                        "akaika", "tatunootoshigo", "ushigaeru", "manbo", "kurione");
+        assertEquals(42, expectedCustomIds.size());
 
         Set<String> customIds = new HashSet<>();
         for (FishSpecies species : FishCatalog.all()) {
@@ -130,6 +133,95 @@ class FishCatalogTest {
     }
 
     @Test
+    void b255NewSpecies11ArePresentWithConfirmedFields() {
+        record Expected(
+                String jaName,
+                FishRarity rarity,
+                Material material,
+                Set<FishHabitat> habitats,
+                TimeWindow timeWindow,
+                WeatherReq weatherReq,
+                double minCm,
+                double maxCm,
+                double densityFactor,
+                long priceCoins,
+                boolean deepSea,
+                String flavorNote) {}
+        Map<String, Expected> expected =
+                Map.ofEntries(
+                        Map.entry("ika", new Expected("イカ", FishRarity.COMMON, Material.COD,
+                                Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN, FishHabitat.COLD_OCEAN),
+                                TimeWindow.NIGHT, WeatherReq.ANY, 20, 55, 1.05, 110L, false, "夜の海をゆったり漂う軟体魚")),
+                        Map.entry("tanago", new Expected("タナゴ", FishRarity.COMMON, Material.COD,
+                                Set.of(FishHabitat.RIVER),
+                                TimeWindow.DAY, WeatherReq.ANY, 6, 14, 0.75, 65L, false, "淡い縞模様が愛らしい淡水の小魚")),
+                        Map.entry("kinsyake", new Expected("キンサケ", FishRarity.UNCOMMON, Material.SALMON,
+                                Set.of(FishHabitat.RIVER, FishHabitat.COLD_OCEAN),
+                                TimeWindow.ANY, WeatherReq.ANY, 40, 85, 1.00, 230L, false, "銀色の体で川を遡上する鮭")),
+                        Map.entry("tako", new Expected("タコ", FishRarity.UNCOMMON, Material.COD,
+                                Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN),
+                                TimeWindow.NIGHT, WeatherReq.ANY, 30, 90, 1.05, 250L, false, "8本の腕を器用に使う海の知恵者")),
+                        Map.entry("kame", new Expected("カメ", FishRarity.UNCOMMON, Material.TROPICAL_FISH,
+                                Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN),
+                                TimeWindow.DAY, WeatherReq.ANY, 30, 80, 1.05, 260L, false, "ゆっくりと大海を旅する甲羅の賢者")),
+                        Map.entry("pinkkurage", new Expected("ピンククラゲ", FishRarity.UNCOMMON, Material.TROPICAL_FISH,
+                                Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN),
+                                TimeWindow.ANY, WeatherReq.ANY, 12, 38, 0.65, 220L, false, "桃色に淡く輝く幻想的なクラゲ")),
+                        Map.entry("akaika", new Expected("アカイカ", FishRarity.RARE, Material.SALMON,
+                                Set.of(FishHabitat.OCEAN, FishHabitat.COLD_OCEAN),
+                                TimeWindow.NIGHT, WeatherReq.ANY, 45, 110, 1.35, 780L, true, "深い海を赤く染めて泳ぐ大型のイカ")),
+                        Map.entry("tatunootoshigo", new Expected("タツノオトシゴ", FishRarity.RARE, Material.TROPICAL_FISH,
+                                Set.of(FishHabitat.WARM_OCEAN),
+                                TimeWindow.DAY, WeatherReq.ANY, 6, 20, 0.85, 640L, false, "海草に擬態する愛らしい竜の末裔")),
+                        Map.entry("ushigaeru", new Expected("ウシガエル", FishRarity.RARE, Material.COD,
+                                Set.of(FishHabitat.SWAMP, FishHabitat.RIVER),
+                                TimeWindow.NIGHT, WeatherReq.ANY, 15, 32, 1.15, 700L, false, "夜の沼に響く低い鳴き声の主")),
+                        Map.entry("manbo", new Expected("マンボウ", FishRarity.EPIC, Material.TROPICAL_FISH,
+                                Set.of(FishHabitat.OCEAN, FishHabitat.WARM_OCEAN),
+                                TimeWindow.DAY, WeatherReq.ANY, 120, 320, 1.35, 2_100L, true, "巨体でゆったり漂う海の太陽")),
+                        Map.entry("kurione", new Expected("クリオネ", FishRarity.EPIC, Material.TROPICAL_FISH,
+                                Set.of(FishHabitat.COLD_OCEAN, FishHabitat.FROZEN),
+                                TimeWindow.ANY, WeatherReq.ANY, 2, 6, 0.80, 1_900L, true, "流氷の海を舞う天使のような珍魚")));
+        assertEquals(11, expected.size());
+        for (Map.Entry<String, Expected> entry : expected.entrySet()) {
+            String id = entry.getKey();
+            Expected e = entry.getValue();
+            FishSpecies species = FishCatalog.find(id).orElseThrow(() -> new AssertionError(id));
+            assertEquals(e.jaName(), species.jaName(), id);
+            assertEquals(e.rarity(), species.rarity(), id);
+            assertEquals(e.material(), species.material(), id);
+            assertEquals(e.habitats(), species.habitats(), id);
+            assertEquals(1, species.spawnRules().size(), id);
+            assertEquals(e.timeWindow(), species.primaryTimeWindow(), id);
+            assertEquals(e.weatherReq(), species.primaryWeatherReq(), id);
+            assertEquals(e.minCm(), species.minCm(), 1e-9, id);
+            assertEquals(e.maxCm(), species.maxCm(), 1e-9, id);
+            assertEquals(e.densityFactor(), species.densityFactor(), 1e-9, id);
+            assertEquals(e.priceCoins(), species.basePriceCoins(), id);
+            assertEquals(e.deepSea(), species.deepSea(), id);
+            assertEquals(e.flavorNote(), species.flavorNote(), id);
+            assertTrue(species.hasCustomTexture(), id);
+            assertEquals(new NamespacedKey("fugu_fishing", "fish_" + id), species.itemModelKey(), id);
+        }
+
+        // black_bass: texture-only change (customTexture true), every other field unchanged.
+        FishSpecies bass = FishCatalog.find("black_bass").orElseThrow();
+        assertTrue(bass.hasCustomTexture());
+        assertEquals("ブラックバス", bass.jaName());
+        assertEquals(FishRarity.UNCOMMON, bass.rarity());
+        assertEquals(Material.COD, bass.material());
+        assertEquals(Set.of(FishHabitat.RIVER, FishHabitat.SWAMP), bass.habitats());
+        assertEquals(TimeWindow.DAY, bass.primaryTimeWindow());
+        assertEquals(WeatherReq.ANY, bass.primaryWeatherReq());
+        assertEquals(30.0, bass.minCm(), 1e-9);
+        assertEquals(72.0, bass.maxCm(), 1e-9);
+        assertEquals(1.00, bass.densityFactor(), 1e-9);
+        assertEquals(190L, bass.basePriceCoins());
+        assertFalse(bass.deepSea());
+        assertEquals("引きが強いゲームフィッシュ", bass.flavorNote());
+    }
+
+    @Test
     void goldKantaFishHasEndAndNightRainOceanRiverSpawnRules() {
         FishSpecies gold = FishCatalog.find("gold_kanta_fish").orElseThrow();
         assertEquals(2, gold.spawnRules().size());
@@ -164,15 +256,17 @@ class FishCatalogTest {
     }
 
     @Test
-    void dexMilestonesHaveSixStagesUpTo56Species() {
+    void dexMilestonesHaveSevenStagesUpTo67Species() {
         Map<Integer, Long> expected =
-                Map.of(10, 2_000L, 20, 5_000L, 30, 12_000L, 35, 30_000L, 45, 40_000L, 56, 60_000L);
+                Map.of(10, 2_000L, 20, 5_000L, 30, 12_000L, 35, 30_000L, 45, 40_000L, 56, 60_000L, 67, 100_000L);
         assertEquals(expected, FishingConfig.defaultMilestones());
         FishingConfig config = FishingConfig.defaults();
         assertEquals(expected, config.milestones());
         assertEquals(40_000L, config.milestoneRewardCoins(45));
         assertEquals(60_000L, config.milestoneRewardCoins(56));
-        assertEquals(FishingConfig.COMPLETE_TITLE_JA, config.milestoneTitle(56));
+        assertEquals(100_000L, config.milestoneRewardCoins(67));
+        assertEquals(FishingConfig.COMPLETE_TITLE_JA, config.milestoneTitle(67));
+        assertEquals("", config.milestoneTitle(56));
         assertEquals("", config.milestoneTitle(45));
         assertEquals("", config.milestoneTitle(35));
     }
@@ -193,8 +287,28 @@ class FishCatalogTest {
         assertEquals(25_000L, config.milestoneRewardCoins(35));
         assertEquals(40_000L, config.milestoneRewardCoins(45));
         assertEquals(60_000L, config.milestoneRewardCoins(56));
+        assertEquals(100_000L, config.milestoneRewardCoins(67));
         assertNotNull(config.milestoneTitle(56));
-        assertEquals(FishingConfig.COMPLETE_TITLE_JA, config.milestoneTitle(56));
+        assertEquals("", config.milestoneTitle(56));
+        assertEquals(FishingConfig.COMPLETE_TITLE_JA, config.milestoneTitle(67));
+    }
+
+    @Test
+    void legacyConfigUpTo56MilestonesGains67DefaultMilestone() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set("dex-milestones.10", 2_000L);
+        yaml.set("dex-milestones.20", 5_000L);
+        yaml.set("dex-milestones.30", 12_000L);
+        yaml.set("dex-milestones.35", 30_000L);
+        yaml.set("dex-milestones.45", 40_000L);
+        yaml.set("dex-milestones.56", 65_000L);
+
+        FishingConfig config = FishingConfig.fromConfig(yaml);
+
+        assertEquals(65_000L, config.milestoneRewardCoins(56));
+        assertEquals(100_000L, config.milestoneRewardCoins(67));
+        assertEquals("", config.milestoneTitle(56));
+        assertEquals(FishingConfig.COMPLETE_TITLE_JA, config.milestoneTitle(67));
     }
 
     @Test
@@ -232,7 +346,7 @@ class FishCatalogTest {
             }
         }
 
-        assertEquals(30, customIds.size());
+        assertEquals(42, customIds.size());
         assertEquals(customIds, pngIds);
     }
 

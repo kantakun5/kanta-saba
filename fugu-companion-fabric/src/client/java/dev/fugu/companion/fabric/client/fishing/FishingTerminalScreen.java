@@ -762,7 +762,7 @@ public final class FishingTerminalScreen extends Screen {
                     g, strip.x(), strip.y(), strip.width(), strip.height(), strip.x() + 10, false, false);
             g.text(
                     font,
-                    trim("図鑑達成マイルストーン: 10 / 20 / 30 / 35 / 45 / 56種で報酬解放", Math.max(16, strip.width() - 12)),
+                    trim("図鑑達成マイルストーン: 10 / 20 / 30 / 35 / 45 / 56 / 67種で報酬解放", Math.max(16, strip.width() - 12)),
                     strip.x() + 6,
                     strip.y() + Math.max(1, (strip.height() - 8) / 2),
                     McUiPalette.INK_SECONDARY,
@@ -770,7 +770,9 @@ public final class FishingTerminalScreen extends Screen {
             return;
         }
         int count = milestones.size();
-        int gap = 3;
+        // B-255: 7 chips now share the strip (~38px each at nominal width); a 2px gap
+        // (was 3px for 6 chips) keeps every chip wide enough for its compact label.
+        int gap = 2;
         int totalGap = gap * (count - 1);
         int chipW = Math.max(24, (strip.width() - totalGap) / count);
         int x = strip.x();
@@ -795,11 +797,14 @@ public final class FishingTerminalScreen extends Screen {
                         m.claimed(),
                         m.claimed() ? McUiPalette.INK_GREEN : McUiPalette.ACCENT_NONE);
             }
-            // Six chips share the strip (~44px each), so full labels ellipsized and hid the
-            // reward. Pick the longest candidate that actually fits this chip
-            // (font.width <= maxLabelW): full "56種 ¥60k" when wide, otherwise compact forms
-            // ("56 ¥60k" / "56 60k", "20 受取!" / "20!", "10種✓" / "10✓") with 種/¥ dropped.
-            // The full detail stays available in the hover tooltip (buildMilestoneTooltip).
+            // Seven chips share the strip (~38px each at nominal width), so full labels
+            // ellipsized and hid the reward. Pick the longest candidate that actually fits
+            // this chip (font.width <= maxLabelW): full "67種 ¥100k" when wide, otherwise
+            // compact forms ("67 ¥100k" / "67 100k" / "67種" / "67", "56種 ¥60k" /
+            // "56 ¥60k" / "56 60k", "20 受取!" / "20!", "10種✓" / "10✓") with 種/¥ dropped
+            // and finally the count alone so a long reward (100k) never truncates
+            // mid-number. The full detail stays available in the hover tooltip
+            // (buildMilestoneTooltip).
             String reward = formatMilestoneCompact(m.rewardMinor());
             String[] candidates =
                     m.claimed()
@@ -811,9 +816,11 @@ public final class FishingTerminalScreen extends Screen {
                                     : new String[] {
                                         m.count() + "種 ¥" + reward,
                                         m.count() + " ¥" + reward,
-                                        m.count() + " " + reward
+                                        m.count() + " " + reward,
+                                        m.count() + "種",
+                                        String.valueOf(m.count())
                                     });
-            int maxLabelW = Math.max(12, w - 6);
+            int maxLabelW = Math.max(12, w - 4);
             String label = candidates[candidates.length - 1];
             for (String candidate : candidates) {
                 if (font.width(candidate) <= maxLabelW) {
@@ -1826,12 +1833,12 @@ public final class FishingTerminalScreen extends Screen {
 
     private static String filterTooltipLabel(String filterId) {
         return switch (filterId) {
-            case FishingSnapshot.FILTER_COMMON -> "Common (18種)";
-            case FishingSnapshot.FILTER_UNCOMMON -> "Uncommon (15種)";
-            case FishingSnapshot.FILTER_RARE -> "Rare (11種)";
-            case FishingSnapshot.FILTER_EPIC -> "Epic (9種)";
+            case FishingSnapshot.FILTER_COMMON -> "Common (20種)";
+            case FishingSnapshot.FILTER_UNCOMMON -> "Uncommon (19種)";
+            case FishingSnapshot.FILTER_RARE -> "Rare (14種)";
+            case FishingSnapshot.FILTER_EPIC -> "Epic (11種)";
             case FishingSnapshot.FILTER_LEGENDARY -> "Legendary (3種)";
-            default -> "全レア度 (56種)";
+            default -> "全レア度 (67種)";
         };
     }
 

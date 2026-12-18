@@ -7,17 +7,17 @@ import org.junit.jupiter.api.Test;
 
 class FishBonusLogicTest {
     @Test
-    void catalogContainsAll56SpeciesAcross5Rarities() {
-        assertEquals(56, FishBonusLogic.allSpecies().size());
+    void catalogContainsAll67SpeciesAcross5Rarities() {
+        assertEquals(67, FishBonusLogic.allSpecies().size());
         long common = countRarity(FishBonusLogic.FishRarity.COMMON);
         long uncommon = countRarity(FishBonusLogic.FishRarity.UNCOMMON);
         long rare = countRarity(FishBonusLogic.FishRarity.RARE);
         long epic = countRarity(FishBonusLogic.FishRarity.EPIC);
         long legendary = countRarity(FishBonusLogic.FishRarity.LEGENDARY);
-        assertEquals(18, common);
-        assertEquals(15, uncommon);
-        assertEquals(11, rare);
-        assertEquals(9, epic);
+        assertEquals(20, common);
+        assertEquals(19, uncommon);
+        assertEquals(14, rare);
+        assertEquals(11, epic);
         assertEquals(3, legendary);
     }
 
@@ -93,6 +93,23 @@ class FishBonusLogicTest {
         assertEquals("Q:お前を消す方法", FishBonusLogic.displayNameFor("omaewo_kesu_houhou"));
         assertEquals("カジキ", FishBonusLogic.displayNameFor("kajiki"));
         assertEquals("しょう油差し", FishBonusLogic.displayNameFor("shouyu_sashi"));
+        // B-255 new species
+        assertEquals("イカ", FishBonusLogic.displayNameFor("ika"));
+        assertEquals("タナゴ", FishBonusLogic.displayNameFor("tanago"));
+        assertEquals("キンサケ", FishBonusLogic.displayNameFor("kinsyake"));
+        assertEquals("タコ", FishBonusLogic.displayNameFor("tako"));
+        assertEquals("カメ", FishBonusLogic.displayNameFor("kame"));
+        assertEquals("ピンククラゲ", FishBonusLogic.displayNameFor("pinkkurage"));
+        assertEquals("アカイカ", FishBonusLogic.displayNameFor("akaika"));
+        assertEquals("タツノオトシゴ", FishBonusLogic.displayNameFor("tatunootoshigo"));
+        assertEquals("ウシガエル", FishBonusLogic.displayNameFor("ushigaeru"));
+        assertEquals("マンボウ", FishBonusLogic.displayNameFor("manbo"));
+        assertEquals("クリオネ", FishBonusLogic.displayNameFor("kurione"));
+        assertEquals("ブラックバス", FishBonusLogic.displayNameFor("black_bass"));
+        for (String id : List.of("ika", "manbo", "kurione", "ushigaeru")) {
+            assertEquals(FishBonusLogic.FishHabitat.OVERWORLD, FishBonusLogic.resolveHabitat(id), id);
+            assertTrue(FishBonusLogic.findSpecies(id).isPresent(), id);
+        }
     }
 
     @Test

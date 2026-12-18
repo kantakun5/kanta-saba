@@ -343,7 +343,7 @@ public final class FishingProtocolCodec {
                 asLong(root.get("dailySoldMinor"), 0L),
                 asLong(root.get("dailyLimitMinor"), 25_000L),
                 asInt(root.get("discoveredCount"), 0),
-                asInt(root.get("totalSpecies"), 56),
+                asInt(root.get("totalSpecies"), 67),
                 asInt(root.get("totalCaught"), 0),
                 asBoolean(root.get("minigameEnabled"), true),
                 asBoolean(root.get("classicUi"), false),
