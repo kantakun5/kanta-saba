@@ -1,0 +1,243 @@
+{
+    "scenario":  "chat-voice-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  420,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-18T19:57:41.6417505Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "chat-voice-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797623857335,
+                   "finishedAtMs":  1797623869201,
+                   "elapsedMs":  11866,
+                   "fuguErrors":  0,
+                   "metrics":  {
+                                   "previewDurationMs":  3640,
+                                   "previewPcmCount":  174720,
+                                   "previewOggBytes":  15250,
+                                   "previewPlaySeen":  true,
+                                   "uploadOk":  true,
+                                   "sentAssetId":  "15b90f87-752a-4a1a-a8fe-dd40064eb5e0",
+                                   "sendError":  "",
+                                   "voiceLineFound":  true,
+                                   "voiceLineAssetId":  "15b90f87-752a-4a1a-a8fe-dd40064eb5e0",
+                                   "playbackSeen":  true,
+                                   "playbackStopped":  true,
+                                   "playbackStoppedByClick":  true,
+                                   "sendConfirmed":  true,
+                                   "playbackDetail":  "stop-click-actual-line",
+                                   "gatewayRequired":  true,
+                                   "testTone":  true,
+                                   "fuguErrors":  0
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join",
+                                     "status":  "PASS",
+                                     "detail":  "user=fugubot1",
+                                     "durationMs":  5272
+                                 },
+                                 {
+                                     "name":  "chat_open_voice_button",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=01-chat-voice-button.png",
+                                     "durationMs":  362
+                                 },
+                                 {
+                                     "name":  "recording_started",
+                                     "status":  "PASS",
+                                     "detail":  "testSource=tone",
+                                     "durationMs":  246
+                                 },
+                                 {
+                                     "name":  "recording_to_preview",
+                                     "status":  "PASS",
+                                     "detail":  "durationMs=3640 oggBytes=15250 pcmCount=174720",
+                                     "durationMs":  3900
+                                 },
+                                 {
+                                     "name":  "preview_playing",
+                                     "status":  "PASS",
+                                     "detail":  "durationMs=3640",
+                                     "durationMs":  386
+                                 },
+                                 {
+                                     "name":  "preview_stopped",
+                                     "status":  "PASS",
+                                     "detail":  "previewPlaySeen=true",
+                                     "durationMs":  251
+                                 },
+                                 {
+                                     "name":  "voice_upload_ok",
+                                     "status":  "PASS",
+                                     "detail":  "assetId=15b90f87-752a-4a1a-a8fe-dd40064eb5e0",
+                                     "durationMs":  262
+                                 },
+                                 {
+                                     "name":  "voice_chat_line",
+                                     "status":  "PASS",
+                                     "detail":  "assetId=15b90f87-752a-4a1a-a8fe-dd40064eb5e0",
+                                     "durationMs":  242
+                                 },
+                                 {
+                                     "name":  "voice_playback_stopped",
+                                     "status":  "PASS",
+                                     "detail":  "detail=stop-click-actual-line playbackStoppedByClick=true",
+                                     "durationMs":  697
+                                 },
+                                 {
+                                     "name":  "stopped_screenshot",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=08-stopped.png",
+                                     "durationMs":  150
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-chat-voice-button.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\01-chat-voice-button.png",
+                                           "bytes":  461514
+                                       },
+                                       {
+                                           "name":  "02-recording.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\02-recording.png",
+                                           "bytes":  437140
+                                       },
+                                       {
+                                           "name":  "03-preview.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\03-preview.png",
+                                           "bytes":  342978
+                                       },
+                                       {
+                                           "name":  "04-preview-playing.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\04-preview-playing.png",
+                                           "bytes":  339300
+                                       },
+                                       {
+                                           "name":  "05-after-send.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\05-after-send.png",
+                                           "bytes":  343395
+                                       },
+                                       {
+                                           "name":  "06-voice-line.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\06-voice-line.png",
+                                           "bytes":  339493
+                                       },
+                                       {
+                                           "name":  "07-playing.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\07-playing.png",
+                                           "bytes":  335872
+                                       },
+                                       {
+                                           "name":  "08-stopped.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b261-voice-chat\\distribution\\spikes\\evidence\\real-client\\20261219-045706-slot-3-p30468-chat-voice-ui\\08-stopped.png",
+                                           "bytes":  331028
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  8,
+    "screenshots":  [
+                        {
+                            "name":  "01-chat-voice-button.png",
+                            "bytes":  461514,
+                            "relativePath":  "01-chat-voice-button.png"
+                        },
+                        {
+                            "name":  "02-recording.png",
+                            "bytes":  437140,
+                            "relativePath":  "02-recording.png"
+                        },
+                        {
+                            "name":  "03-preview.png",
+                            "bytes":  342978,
+                            "relativePath":  "03-preview.png"
+                        },
+                        {
+                            "name":  "04-preview-playing.png",
+                            "bytes":  339300,
+                            "relativePath":  "04-preview-playing.png"
+                        },
+                        {
+                            "name":  "05-after-send.png",
+                            "bytes":  343395,
+                            "relativePath":  "05-after-send.png"
+                        },
+                        {
+                            "name":  "06-voice-line.png",
+                            "bytes":  339493,
+                            "relativePath":  "06-voice-line.png"
+                        },
+                        {
+                            "name":  "07-playing.png",
+                            "bytes":  335872,
+                            "relativePath":  "07-playing.png"
+                        },
+                        {
+                            "name":  "08-stopped.png",
+                            "bytes":  331028,
+                            "relativePath":  "08-stopped.png"
+                        }
+                    ],
+    "logOffset":  37558,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-18T19:57:55.0559623Z"
+}

@@ -134,13 +134,31 @@ public final class GatewayClient {
     }
 
     public record AssetMetaResult(
-            boolean ok, String code, String subject, int bytes, String mime) {
+            boolean ok,
+            String code,
+            String subject,
+            int bytes,
+            String mime,
+            int durationMs,
+            long expiresEpochSeconds) {
         static AssetMetaResult ok(String subject, int bytes, String mime) {
-            return new AssetMetaResult(true, "OK", subject, bytes, mime);
+            return ok(subject, bytes, mime, 0, 0L);
+        }
+
+        static AssetMetaResult ok(
+                String subject, int bytes, String mime, int durationMs, long expiresEpochSeconds) {
+            return new AssetMetaResult(
+                    true,
+                    "OK",
+                    subject,
+                    bytes,
+                    mime,
+                    Math.max(0, durationMs),
+                    Math.max(0L, expiresEpochSeconds));
         }
 
         static AssetMetaResult fail(String code) {
-            return new AssetMetaResult(false, code, null, 0, null);
+            return new AssetMetaResult(false, code, null, 0, null, 0, 0L);
         }
     }
 
@@ -158,7 +176,9 @@ public final class GatewayClient {
                             return AssetMetaResult.ok(
                                     extractJsonString(body, "sub"),
                                     extractJsonInt(body, "bytes"),
-                                    extractJsonString(body, "mime"));
+                                    extractJsonString(body, "mime"),
+                                    Math.max(0, extractJsonInt(body, "durationMs")),
+                                    extractJsonLong(body, "expires"));
                         }
                         String code = extractJsonString(body, "code");
                         return AssetMetaResult.fail(code == null ? "FAIL" : code);
@@ -227,13 +247,19 @@ public final class GatewayClient {
                 });
     }
 
-    public record ReadGrant(boolean ok, String code, String assetId, String mime, int bytes, String readToken) {
+    public record ReadGrant(
+            boolean ok, String code, String assetId, String mime, int bytes, String readToken, int durationMs) {
         static ReadGrant ok(String assetId, String mime, int bytes, String readToken) {
-            return new ReadGrant(true, "OK", assetId, mime, bytes, readToken);
+            return ok(assetId, mime, bytes, readToken, 0);
+        }
+
+        static ReadGrant ok(String assetId, String mime, int bytes, String readToken, int durationMs) {
+            return new ReadGrant(
+                    true, "OK", assetId, mime, bytes, readToken, Math.max(0, durationMs));
         }
 
         static ReadGrant fail(String code) {
-            return new ReadGrant(false, code, null, null, 0, null);
+            return new ReadGrant(false, code, null, null, 0, null, 0);
         }
     }
 
@@ -274,13 +300,14 @@ public final class GatewayClient {
                 });
     }
 
-    private static ReadGrant parseGrant(String body) {
+    static ReadGrant parseGrant(String body) {
         if (body != null && body.contains("\"ok\":true")) {
             return ReadGrant.ok(
                     extractJsonString(body, "assetId"),
                     extractJsonString(body, "mime"),
                     extractJsonInt(body, "bytes"),
-                    extractJsonString(body, "readToken"));
+                    extractJsonString(body, "readToken"),
+                    Math.max(0, extractJsonInt(body, "durationMs")));
         }
         String code = extractJsonString(body, "code");
         return ReadGrant.fail(code == null || code.isBlank() ? "FAIL" : code);
@@ -498,6 +525,23 @@ public final class GatewayClient {
             return Integer.parseInt(json.substring(start, end));
         } catch (NumberFormatException ex) {
             return -1;
+        }
+    }
+
+    /** Numeric or quoted-numeric long field (e.g. gateway {@code expires}); 0 when absent/invalid. */
+    static long extractJsonLong(String json, String key) {
+        int numeric = extractJsonInt(json, key);
+        if (numeric > 0) {
+            return numeric;
+        }
+        String quoted = extractJsonString(json, key);
+        if (quoted == null) {
+            return 0L;
+        }
+        try {
+            return Math.max(0L, Long.parseLong(quoted.trim()));
+        } catch (NumberFormatException ex) {
+            return 0L;
         }
     }
 

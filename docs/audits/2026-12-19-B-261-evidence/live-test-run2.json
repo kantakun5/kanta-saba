@@ -1,0 +1,105 @@
+{
+  "scenario": "b261-voice-chat",
+  "startedAt": "2026-12-18T18:02:47.324Z",
+  "finishedAt": "2026-12-18T18:03:44.711Z",
+  "durationMs": 57387,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "0. モックGatewayを空きポートで起動（実Gatewayは起動・停止しない）",
+      "pass": true,
+      "durationMs": 4,
+      "detail": "mock gateway listening 127.0.0.1:8787（control-base-url ポート）"
+    },
+    {
+      "name": "1. プラグイン有効・fugubot1/fugubot2参加（bot1のみvoice_offer登録）",
+      "pass": true,
+      "durationMs": 2619,
+      "detail": "FuguMediaBridge 有効、両ボット参加、bot1は fugu:voice_offer 登録済み・bot2は未登録"
+    },
+    {
+      "name": "2. show 未知ID → 「不明なボイスメッセージ」（URL/トークン非表示）",
+      "pass": true,
+      "durationMs": 105,
+      "detail": "不明なボイスメッセージ"
+    },
+    {
+      "name": "3. show 期限切れID → 「ボイスメッセージは期限切れです」",
+      "pass": true,
+      "durationMs": 11015,
+      "detail": "ボイスメッセージは期限切れです"
+    },
+    {
+      "name": "4. 所有外アセットの公開試行を拒否（チャット行なし・Discord投稿なし）",
+      "pass": true,
+      "durationMs": 13997,
+      "detail": "このボイスメッセージの所有者ではありません（追加行なし・Discord投稿なし）"
+    },
+    {
+      "name": "5. bot1所有アセット1を公開 → 両ボットへ [ボイス] 行・Discord投稿1件",
+      "pass": true,
+      "durationMs": 8003,
+      "detail": "[ボイス] fugubot1 ▶ 0:02 | ボイスメッセージを送信しました | discordPosts=1 caption=MC:fugubot1"
+    },
+    {
+      "name": "6. 10秒以内の連投を抑止（追加のチャット行・Discord投稿なし）",
+      "pass": true,
+      "durationMs": 4127,
+      "detail": "クールダウン文言を確認: ボイス送信の間隔が短すぎます。しばらく待ってから再送してください（追加行なし・追加投稿なし）"
+    },
+    {
+      "name": "6b. 11秒以上空けて再実行 → 成功（[ボイス] 0:03 行・Discord投稿が増える）",
+      "pass": true,
+      "durationMs": 8998,
+      "detail": "[ボイス] fugubot1 ▶ 0:03 | discordPosts=2"
+    },
+    {
+      "name": "7. Companionなしbotでのshow → Companion案内・read-tokenリクエスト不増",
+      "pass": true,
+      "durationMs": 2123,
+      "detail": "ボイス再生には Fugu Companion が必要です"
+    },
+    {
+      "name": "8. スクリーンショット（チャット行の証跡・任意）",
+      "pass": true,
+      "durationMs": 5814,
+      "detail": "shot=01-b261-voice-chat.png"
+    }
+  ],
+  "notes": [
+    "fixtureBytes=8492 bot1Uuid=cb6b4337-d129-3943-88eb-75710f561fa2 bot2Uuid=027d603b-0e5e-397e-8a16-c3ecc151901b",
+    "モックGateway記録（件数のみ）: discordPosts=2 readTokenRequests=2 metaRequests=3"
+  ],
+  "shots": [
+    "01-b261-voice-chat.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[03:02:46] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "coordLeaseId": "lease-ba378a39cb71",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b261-voice-chat",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324"
+  }
+}

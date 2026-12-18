@@ -4,17 +4,48 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Allowlist MIME via magic bytes; no full decode on purpose for S9-0. */
+/**
+ * Allowlist MIME via magic bytes; no full decode on purpose for S9-0. B-261 adds Ogg/Opus voice
+ * acceptance on top of the image allowlist: images keep their existing judgement, while an {@code
+ * OggS} stream is parsed by {@link VoiceOggParser} and bounded by the voice size/duration limits.
+ */
 public final class InspectService {
     public static final int DEFAULT_MAX_BYTES = 2 * 1024 * 1024;
+    /** Voice assets are at most 512 KiB (30 s of Opus is roughly 120 KiB at 32 kbps). */
+    public static final int MAX_VOICE_BYTES = 512 * 1024;
+    /** 30 s recording limit plus container padding slack; longer voices are rejected. */
+    public static final long MAX_VOICE_DURATION_MS = 30_500L;
+    public static final String VOICE_MIME = "audio/ogg";
 
-    public record Result(boolean ok, String code, String detail) {
+    public record Result(
+            boolean ok, String code, String detail, String mime, long durationMs, String waveformBase64) {
+        /** Previous 3-component shape; kept for source compatibility. */
+        public Result(boolean ok, String code, String detail) {
+            this(ok, code, detail, null, 0L, null);
+        }
+
         static Result ok(String detail) {
-            return new Result(true, "OK", detail);
+            return new Result(true, "OK", detail, null, 0L, null);
+        }
+
+        static Result ok(String detail, String mime, long durationMs, String waveformBase64) {
+            return new Result(true, "OK", detail, mime, durationMs, waveformBase64);
         }
 
         static Result reject(String code, String detail) {
-            return new Result(false, code, detail);
+            return new Result(false, code, detail, null, 0L, null);
+        }
+
+        static Result reject(String code, String detail, String mime, long durationMs) {
+            return new Result(false, code, detail, mime, durationMs, null);
+        }
+
+        /** Detected MIME (voice or image), falling back to the leading {@code detail} token. */
+        public String effectiveMime() {
+            if (mime != null) {
+                return mime;
+            }
+            return detail == null ? null : detail.split(" ", 2)[0];
         }
     }
 
@@ -28,21 +59,80 @@ public final class InspectService {
         if (body == null || body.length == 0) {
             return Result.reject("EMPTY", "empty body");
         }
+        // Voice first so a >512 KiB Ogg reports VOICE_OVERSIZED rather than the generic cap;
+        // every other body keeps the legacy order (generic size cap before magic judgement).
+        if (isOggS(body)) {
+            return inspectVoice(body, declaredContentType);
+        }
         if (body.length > maxBytes) {
             return Result.reject("OVERSIZED", "bytes=" + body.length + " max=" + maxBytes);
         }
         Optional<String> magic = detectImageMime(body);
-        if (magic.isEmpty()) {
-            return Result.reject("BAD_MAGIC", "not an allowlisted image");
-        }
-        if (declaredContentType != null && !declaredContentType.isBlank()) {
-            String declared = declaredContentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
-            if (!declared.equals("application/octet-stream") && !declared.equals(magic.get())) {
+        if (magic.isPresent()) {
+            String declared = normalizeDeclared(declaredContentType);
+            if (declared != null
+                    && !declared.equals("application/octet-stream")
+                    && !declared.equals(magic.get())) {
                 return Result.reject(
                         "MIME_MISMATCH", "declared=" + declared + " magic=" + magic.get());
             }
+            return Result.ok(magic.get() + " bytes=" + body.length, magic.get(), 0L, null);
         }
-        return Result.ok(magic.get() + " bytes=" + body.length);
+        return Result.reject("BAD_MAGIC", "not an allowlisted image");
+    }
+
+    private Result inspectVoice(byte[] body, String declaredContentType) {
+        // The 512 KiB voice cap is definitive on size alone (and also covers bodies truncated
+        // by the caller's maxBody+1 read), so it takes precedence over structural parsing.
+        if (body.length > MAX_VOICE_BYTES) {
+            return Result.reject(
+                    "VOICE_OVERSIZED",
+                    "bytes=" + body.length + " max=" + MAX_VOICE_BYTES,
+                    VOICE_MIME,
+                    0L);
+        }
+        Optional<VoiceOggParser.Info> parsed = VoiceOggParser.parse(body);
+        if (parsed.isEmpty()) {
+            return Result.reject("BAD_MAGIC", "not a valid Ogg/Opus stream", VOICE_MIME, 0L);
+        }
+        VoiceOggParser.Info info = parsed.get();
+        if (info.durationMs() > MAX_VOICE_DURATION_MS) {
+            return Result.reject(
+                    "VOICE_TOO_LONG",
+                    "durationMs=" + info.durationMs() + " max=" + MAX_VOICE_DURATION_MS,
+                    VOICE_MIME,
+                    info.durationMs());
+        }
+        if (body.length > maxBytes) {
+            return Result.reject("OVERSIZED", "bytes=" + body.length + " max=" + maxBytes);
+        }
+        String declared = normalizeDeclared(declaredContentType);
+        if (declared != null
+                && !declared.equals("application/octet-stream")
+                && !declared.equals(VOICE_MIME)) {
+            return Result.reject(
+                    "MIME_MISMATCH", "declared=" + declared + " magic=" + VOICE_MIME);
+        }
+        return Result.ok(
+                VOICE_MIME + " bytes=" + body.length + " durationMs=" + info.durationMs(),
+                VOICE_MIME,
+                info.durationMs(),
+                info.waveformBase64());
+    }
+
+    private static String normalizeDeclared(String declaredContentType) {
+        if (declaredContentType == null || declaredContentType.isBlank()) {
+            return null;
+        }
+        return declaredContentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+    }
+
+    static boolean isOggS(byte[] body) {
+        return body.length >= 4
+                && body[0] == 'O'
+                && body[1] == 'g'
+                && body[2] == 'g'
+                && body[3] == 'S';
     }
 
     static Optional<String> detectImageMime(byte[] body) {
