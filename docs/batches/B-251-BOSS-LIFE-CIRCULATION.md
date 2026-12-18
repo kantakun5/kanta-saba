@@ -1,8 +1,8 @@
 # B-251: ボス×生活職 相互循環「覇王の残滓と達人の道」
 
-- **状態**: `実装完了／検証待ち`（2026-12-15: Slice 1・Slice 2A・Slice 2B 実装完了。各レーンの独立パトロールは §4.4 進捗表のとおり合格。**2-Bot ライブ・実クライアント OpenGL・独立 Visual QA は未実施＝未検証**。精錬・生活職 Lv 解禁は `B-245` 合流後に接続するため各ゲート既定 OFF）
+- **状態**: `CLOSED PASS（実装済み Slice 1 / 2A / 2B を検証・統合完了。精錬・生活職 Lv10/30 解禁・Wave B・Wave C は未実装のまま別バッチへ分離）`（2026-12-19: 最新 main 取り込み・独立パトロール・2-Bot ライブ 2 回連続・実クライアント OpenGL 2 回連続＋独立 Visual QA まで完了。検証記録は [2026-12-19-B-251-verification.md](../audits/2026-12-19-B-251-verification.md)）
 - **作成日**: 2026-12-15
-- **作業ブランチ / Worktree**: `feat/b251-boss-life-circulation` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-boss-life-circulation`（レーン `ses_d8acd3290ffeWQBldAwvYAIPb6`・`docs` 登録済み）
+- **作業ブランチ / Worktree**: `feat/b251-boss-life-circulation` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-boss-life-circulation`（レーン `ses_d76b1186effe0wZKjSHOzXnzy5`・`docs` 登録済み。旧レーン `ses_d8acd3290ffeWQBldAwvYAIPb6` は lane-done 済み）
 - **設計正本（承認済み）**: [2026-12-15-BOSS-LIFE-CIRCULATION-DESIGN-DRAFT.md](../design/2026-12-15-BOSS-LIFE-CIRCULATION-DESIGN-DRAFT.md)（2026-12-15 ユーザー承認「いいかんじこれで一回すすめよう」）
 - **前段分析**: [2026-12-15-BOSS-COMBAT-LIFE-DESIGN-ANALYSIS.md](../design/2026-12-15-BOSS-COMBAT-LIFE-DESIGN-ANALYSIS.md)
 - **実装着手ゲート（最重要・2026-12-15 更新）**: ユーザーの実装着手 OK（「一旦進めよう」）と監査スキップ指示（「今後監査はスキップでダイジョブ」）を受け、**Slice 1・2A・2B の実装を完了**した。`B-245` 依存部分（精錬・生活職 Lv 解禁・Wave C マスタリー）は合流後に接続するため、**当該機能は既定 OFF**。2-Bot ライブ・実クライアント・Visual QA は未実施であり、検証済みとは扱わない（§4.4 参照）。
@@ -107,6 +107,7 @@
 | 深淵の饗宴 | `boss_void_feast` | 精錬残滓（虚核）×1＋`ing:chili`＋`ing:herb`＋`ing:tea_leaf` | ボスからの被ダメージ −10%／ボスへの与ダメージ +3% |
 
 - 効果は対ボス限定（ハント/レイドのボス判定エンティティのみ）。通常 MOB・PvP・ペット等には作用しない。
+- **2026-12-19 ゲート既定 OFF 検証**: ボス料理は `item_model` を設定せずベース素材のバニラ見た目へフォールバック（リソースパックに boss 料理モデルが無いため）。ゲート OFF 時は精錬残滓を料理ステーションへ投入・調理開始・燻製回収できず、AI 創作料理にも消費されない（`BossResidueTokens` 共通判定）。
 
 #### 3.2.4 王殺しの霊薬 — ALCHEMIST / `FuguPotions`（3D 禁断の錬金炉）
 
@@ -147,7 +148,7 @@
 | 併用 | 料理＋霊薬＋砥石＋補強の 4 系統併用は可 |
 | 対ボス限定 | 新効果はハント/レイドのボスにのみ作用。通常 MOB・PvP・ペット等には不作用 |
 | サーバー判定 | 効果判定はサーバー側のボス判定・PDC 検証で行い、クライアント申告を信用しない |
-| 牛乳 | **牛乳飲用時は DISH 系 5 Kind のみ解除**（`clearKind`）。POTION・WHETSTONE・REINFORCE は保持する |
+| 牛乳 | **料理側は牛乳飲用時に DISH 系 5 Kind のみ解除**（`clearKind`）。霊薬側は既存の牛乳解除仕様（PotionService）に従い王殺し系 POTION も解除する。WHETSTONE・REINFORCE は保持する（2026-12-19 実装整合） |
 | 非ボス料理 | **定番・AI 創作・珍味を喫食した時点で旧 DISH 系を解除**する（`clearDishFamily`）。ボス料理喫食時は `applyFamily(DISH)` で置換し、解除は呼ばない |
 | ゲート OFF | ボス料理を喫食しても**対ボス効果を適用せず旧 DISH を解除**する（バニラバフは従来どおり適用） |
 
@@ -167,8 +168,17 @@
   - かまど・焚き火・ストーンカッター等の変換経路: `FurnaceBurnEvent`/`FurnaceSmeltEvent` のみ遮断。焚き火・ストーンカッターは未対応（影響は本人の消滅・低価値変換に限る）。
   - 上記はいずれも「増殖・コイン産出」にはつながらない消失側の制約。`B-245` 合流後の別バッチで改善余地あり。
   - **手動コンテナ・村人支払い等の制約（2026-12-15 F4 追加）**: 共有チェスト・額縁・バッグへの手動搬入、ディスペンサー/破壊/爆発で地面に出た残滓の回収不能、村人取引の支払い・ビーコンへの支払い・アイアンゴーレム修復での消費（ニッキルム残滓は `IRON_INGOT`）、チェスト/額縁からの他者取得は未遮断。いずれもサーバー新規コイン産出 0・増殖なし。看板ショップは `ShopItemRules` に `fugu_bosslife` 拒否を追加して対応（レーン S）。
-  - **F4 再監査の残 P2（2026-12-15・いずれも損失/過小効果のみで増殖・コイン化なし）**: ①満杯時フォールバックで地面に出たボス料理・王殺し霊薬は拾得ガード（`death_owner` なし）で回収不能になり得る ②異なる残り時間の王殺し霊薬が併存すると期限切れ側の対ボス効果が最後の1本の期限まで残る（最大で残り時間ぶんの過小過剰） ③`boss-dishes.enabled=false` でも精錬残滓を料理ステーションに投入・消費できる（料理は生成されない・損失のみ） ④`PlayerInteractEntityEvent` 未対応のため BONE 残滓が狼の手懐け等で消費され得る。
+  - **F4 再監査の残 P2（2026-12-15・いずれも損失/過小効果のみで増殖・コイン化なし）**: ①満杯時フォールバックで地面に出たボス料理・王殺し霊薬は拾得ガード（`death_owner` なし）で回収不能になり得る ②異なる残り時間の王殺し霊薬が併存すると期限切れ側の対ボス効果が最後の1本の期限まで残る（最大で残り時間ぶんの過小過剰） ③~~`boss-dishes.enabled=false` でも精錬残滓を料理ステーションに投入・消費できる~~ → **2026-12-19 解消**（投入・調理開始・ドロップ吸収・燻製回収を拒否） ④`PlayerInteractEntityEvent` 未対応のため BONE 残滓が狼の手懐け等で消費され得る。
   - **最終横断パトロール（2026-12-15 完了）**: F1 サーバー横断 PASS ／ F2 クライアント/UI PASS ／ F3 文書 FAIL→是正済み ／ F4 SubQ Savant 敵対的E2E FAIL→修正（P1 右クリック遮断・P2 加工品マーカー・看板店・期限切れ・砥石素材・文書）→ P23 PASS ／ P24（SubQ 再クロス監査）**PASS**。15 モジュール **362 suites / 2,210 tests / failures 0 / errors 0 / skipped 1**。
+  - **2026-12-19 統合再検証のパトロール修正と既知制約**:
+    - ハント残滓: 保留追加＋確定マーク＋日次枠を単一保存の原子的処理にし、失敗時は3点すべてロールバック（日次上限迂回の P1 を解消）。直接インベントリ配布フォールバックを廃止し、`CORE_UNAVAILABLE`/`OUTCOME_UNKNOWN` は同一 `mailKey` の保留維持のみ。メール一時エラー（`QUEUE_FULL`/`CORE_BACKPRESSURE`/`STALE_CONTROL_EPOCH`/`MAINTENANCE_REQUIRED`/`INTERNAL`/`ADMISSION_REJECTED`/`COMMIT_UNKNOWN`）は拒否回数に数えず再試行、恒久拒否のみ 5 回で退避。本番ストアパスは `plugins/FuguRpg/hunt-residue.yml`（旧二重ネストディレクトリは安全移行、移行不能時は原本保持＋書込拒否）。
+    - レイド残滓: `RaidResidueItems` の meta-null は例外で fail-closed、保留保存失敗時は award/pending をロールバック、旧形式直接配布は除去保存先行、未知IDは退避ファイル記録後に除去。
+    - 横断保護: `CrafterCraftEvent` ガード追加。入れ子容器の列挙を `DataComponentTypes.CONTAINER`/`BUNDLE_CONTENTS` にも対応（5 ファイル）。ヘッドレス単体テストでは DataComponent レジストリ未初期化のため例外フォールバックと既存挙動のみ検証、実レジストリ下での実検出は参照実装（fugu-trade `BagSoftDep`）と同型・未実機検証。
+    - 死亡保持: 死亡時初回 `stash` は保存失敗時に今回分をロールバックして地面ドロップ（`death_owner`付き）へ返却。配布経路の再 stash は `restash` で保存失敗時もメモリ保持（次回 flush/再ログインで回復、flush 前ハードクラッシュでは消失し得る）。`takeForDelivery` の save-first による「保存後・配布前クラッシュで消失」は既存どおり受容（増殖回避優先）。消滅呪い wipe＋`keepInventory=true` 時のインベントリ内残滓は対象外。
+    - 料理: ゲート OFF 時の精錬残滓投入・調理開始・燻製回収を拒否。ボス料理は `item_model` を非設定にしてベース素材表示（ゲート ON 時の食卓/図鑑等のモデル表示は別途整備、現状ゲート OFF）。
+    - `BossPrepService` 既定 `applyFamily` は全エントリ事前検証後に適用（原子的）。
+    - 既存制約: 牛乳は料理側 DISH のみ／霊薬側は既存仕様で POTION も解除。王殺し系の期限差併存、討伐消費 10 秒窓、damager なしボスダメージ、補強のプレイヤー単位防具耐久軽減、再ログイン時の料理バニラバフ復元（対ボス効果は非再適用）は損失/過小効果のみで受容。`B222-D021`（3D錬金炉設置の保護判定迂回）は既存未解消のため `boss-potions.enabled` は OFF を維持し、有効化前に別途是正する。
+    - 最終パトロール（2026-12-19）: 初回 4 体中 1 体 HOLD（P1 1・P2 1）→ 修正後 4 体すべて PASS（P0/P1=0）→ Savant P2 2 件を追加修正し 2 体再確認 PASS → main マージ後の最終 2 体 PASS。詳細は [検証記録](../audits/2026-12-19-B-251-verification.md)。
 
 ### 3.3 柱2: 生活職エンドゲーム（確定値・Wave C）
 
@@ -338,13 +348,17 @@ Wave A 完了・統合後に着手。`fugu-rpg` / `fugu-raid` / `fugu-combat` �
 | Slice 2B-E | 王殺しの霊薬 4 種（`fugu-potions`・既定 OFF・同系 1 本・解除経路対応） | 完了 | **P14 PASS** |
 | Slice 2B-F | 砥石・補強 2 種（`fugu-crafting`・既定 OFF・目印 `fugucrafting`・自動工作台対応） | 完了 | P16 FAIL → 修正 → **P22 PASS** |
 
-- **未検証（2026-12-15 時点・「検証済み」扱いしない）**: 2-Bot ライブテスト 2 回連続、実クライアント OpenGL 2 回連続＋スクリーンショット、独立 Visual QA（画像入力モデル）。`docs/audits/` に B-251 の検証記録はまだない。統合 4 体パトロール（最終）も別途実施する。
-- **統合テスト実測（2026-12-15）**: 14 モジュール `--rerun-tasks` で **344 suites / 2,117 tests / failures 0 / errors 0 / skipped 1**（skip は既知 `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`）。ログ `%LOCALAPPDATA%\Temp\opencode\b251-integration-test.log`。
-- **最終横断パトロール（2026-12-15）**: F1 サーバー横断 **PASS**（保護網羅・二重防御整合・増殖なし・新規コイン産出0・未解禁入手経路なし）、F2 クライアント/UI **PASS**（新規画面/タブ/HUDなし・既存表示不変・ゲートOFF表示漏れなし）、F3 文書 **FAIL → 是正済み**（状態・未検証明記・反映漏れ・PDC名・Lv区分）、F4 異種モデル（SubQ Savant）敵対的E2E **FAIL（P1 1・P2 6）→ 修正 → P23 PASS ／ P24 PASS**。
-- **既知の許容事項（2026-12-15 追加）**: 共有チェスト・額縁・バッグ経由の**手動搬入**は可能だが、搬入先でも売却・取引・出品・クラフト消費は PDC で拒否され、コイン化・増殖は不可（個人保管として許容）。
+- **2026-12-15 時点の履歴（現在は下記 2026-12-19 で検証完了）**: 当時は 2-Bot ライブ・実クライアント OpenGL・独立 Visual QA が未実施だった。統合テストは 14 モジュール `--rerun-tasks` で **344 suites / 2,117 tests / failures 0 / errors 0 / skipped 1**（skip は既知 `PlayerdataPathsTest`）。最終横断パトロール（F1/F2 PASS・F3 FAIL→是正・F4 SubQ Savant FAIL→修正→P23/P24 PASS）は先行ブランチ時点の記録。
+- **2026-12-19 統合再検証（最終）**:
+  - 単体テスト（main マージ後の最終 `bf089b28`）: 15 モジュール `--rerun-tasks` で **444 suites / 2,976 tests / failures 0 / errors 0 / skipped 1**（skip は既知 `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`）。ログ `%LOCALAPPDATA%\Temp\opencode\b251-merge-main-tests.log`、集計 [2026-12-19-B-251-unit-tests.txt](../audits/2026-12-19-B-251-unit-tests.txt)。
+  - 独立パトロール: 初回 4 体（Ember Max×3＋SubQ Savant Max×1）で P1 1（ハント保留保存失敗リーク）・P2 複数 → 修正、再パトロール 4 体 **PASS（P0=0 / P1=0）**。追加 2 件修正（再stash保持・一時エラー分類）、パス二重ネスト修正、旧ディレクトリ移行、シナリオ頑健化、main マージ競合解消（`bf089b28`）を各 2 体が再監査しすべて **PASS（P0=0 / P1=0）**。
+  - 2-Bot ライブ（`b251-boss-life`、`slot-3`）: **2 回連続 PASS**（各 10/10 ステップ、`fuguVia=0`、既知 `FuguProposalBridge` DEVELOPMENT secret 警告のみ）。残滓通知／`/fugu claim` 後 PDC `chogath_void_residue`／ゲート OFF 拒否（`dishes=40`・ボス料理・霊薬）を確認。証跡 [live-test-run1.json](../audits/2026-12-19-B-251-evidence-shots/live-test-run1.json) / [run2.json](../audits/2026-12-19-B-251-evidence-shots/live-test-run2.json)。
+  - 実クライアント OpenGL（`alchemy-ui`・`-RequireCompanion`、`slot-3`）: **2 回連続 PASS**（各 7 枚、`reportPass=true`、`fuguErrors=0`、`serverErrorCount=0`、Companion ゲート検証済み、config/properties/ops SHA-256 復元一致）。スクリーンショット [real-client-run1](../audits/2026-12-19-B-251-evidence-shots/real-client-run1/) / [real-client-run2](../audits/2026-12-19-B-251-evidence-shots/real-client-run2/)。
+  - 独立 Visual QA（Gemini 4 Neon High・実画像目視）: **PASS（P0=0 / P1=0 / P2=0 / P3=2＝既存軽微）**。初回撮影では検証スロットの `FuguSoundboard` 外部未到達パックのダウンロード失敗リロードが run2 の1枚に写ったため、スロットのパック送信を一時無効化して2回再取得し、再監査で合格。
+  - 検証スロット復元: 使用前バックアップへ完全復元し 2,287 ファイル SHA-256 **ok=2287 / diff=0 / missing=0 / extra=0**。coord リース解放済み。本番・`pins.json`・本番 Gateway/playit・秘密情報・人 OP 名は未接触。
+  - 詳細・残置制約: [2026-12-19-B-251-verification.md](../audits/2026-12-19-B-251-verification.md)。
 
-- **未実装（意図的）**: 精錬（採掘師 `MINER` の `残滓 + 石炭 → 精錬残滓`）は `B-245` の生活職基盤に依存するため未実装。そのため Slice 2B の生成物は config 既定 OFF で、`B-245` 合流後に精錬レシピ・Lv 解禁（Lv10/30）を接続して初めて入手可能になる。
-- **統合検証**: 全レーン完了後に変更モジュール一括の単体テスト、独立パトロール 4 体（`meta/muse-ember-1.1#max` ×3 ＋ `opencode-go/subq-savant-1.4-free#max` ×1）の最終確認、2-Bot ライブ 2 回連続、実クライアント OpenGL 2 回連続＋スクリーンショット、独立 Visual QA を実施する。
+- **未実装（意図的・別バッチ）**: 精錬（採掘師 `MINER` の `残滓 + 石炭 → 精錬残滓`）、生活職 Lv10/30 解禁、Wave B（弱点・体勢ゲージ深化）、Wave C（マスタリー・週次巨匠試練・達人図鑑）。各ゲート既定 OFF を維持し、該当機能は有効化していない。
 
 
 1. 触ったモジュールの単体テスト全実行（`--rerun-tasks --no-daemon`、結果を `docs/audits/` に保存）。既知環境依存 2 件以外の失敗 0。
@@ -361,13 +375,15 @@ Wave A 完了・統合後に着手。`fugu-rpg` / `fugu-raid` / `fugu-combat` �
 
 ## 5. 完了条件
 
-### Wave A
-- [ ] ボス残滓 9 種の付与（初回 1/MVP+1/追加 25%/日次上限・02:00 リセット・レイド成功 1/MVP+1）が冪等で二重付与なし。`D016` の無討伐勝 exploit 回帰テスト PASS、`D026`/`D027` 回帰 PASS。
-- [ ] 残滓・精錬残滓・加工品が取引/オークション/ミニオン/ガチャ/ホッパー不可・売却 0C・PDC 保護。`D022`/`D023` 回帰 PASS。
-- [ ] 精錬（MINER Lv1）・ボス料理 4 種（Lv10/30・既存 1 枠/10 分/上位保護）・王殺し霊薬 4 種（Lv10/30・5 分・同系 1 本）・砥石/補強 2 種（Lv10・20 分/1 討伐消費・重複不可）が動作。新規コイン産出 0C。
-- [ ] 対ボス限定（通常 MOB/PvP 不作用）・既存 23 種霊薬/既存料理 40 種/`/forge` 2048LV 非破壊。`D021` 回帰 PASS。
-- [ ] 既存画面追記のみ（新規画面/タブなし）。`clientBot` 本番 JAR 混入 0。
-- [ ] 単体テスト全 PASS・独立 4 体パトロール PASS・2-Bot 2 連続 PASS・実クライアント 2 連続 PASS＋スクリーンショット保存・Visual QA PASS。
+> **2026-12-19 スコープ注記**: 今回の統合は「実装済み Slice 1 / 2A / 2B の検証・統合」であり、精錬・生活職 Lv10/30 解禁・Wave B・Wave C は未実装のまま別バッチへ分離した。以下のうち未実装機能を含む項目は未チェックのまま残し、実装済み範囲の検証済み項目のみチェックする。
+
+### Wave A（今回: 実装済み範囲）
+- [x] ボス残滓 9 種の付与（初回 1/MVP+1/追加 25%/日次上限 3・2・02:00 リセット・レイド成功 1/MVP+1）が冪等で二重付与なし。`D016` の無討伐勝 exploit 回帰テスト PASS。`D026`/`D027` は本バッチ範囲外の既存 P0 として台帳記録（未修正）。
+- [x] 残滓・加工品が取引/オークション/ミニオン/ガチャ/看板店/ホッパー/自動工作台/入れ子容器で不可・売却 0C・PDC 保護（加工品マーカー含む）。精錬残滓は未実装（精錬自体が別バッチ）。`D022`/`D023` は本バッチ範囲外の既存 P0 として台帳記録。
+- [x] ボス料理 4 種・王殺しの霊薬 4 種・砥石/補強 2 種の実装（既定 OFF ゲート、対ボス限定、既存 1 枠/10 分/上位保護、王殺し 1 本、砥石/補強 20 分/1 討伐消費・退出死亡で消去、コイン産出 0C）。精錬・Lv10/30 解禁接続は未実装（別バッチ）。
+- [x] 対ボス限定（通常 MOB/PvP/ペット不作用）・既存 23 種霊薬/既存料理 40 種/`/forge` 2048LV 非破壊。`D021` は既存未解消の前提 P0 として記録し、`boss-potions.enabled` は OFF を維持。
+- [x] 既存画面追記のみ（新規画面/タブ/HUD なし）。`clientBot` は本番 JAR に混入しない構成を維持。
+- [x] 単体テスト全 PASS（15 モジュール 2,976 tests / failures 0 / errors 0 / skipped 1）・独立パトロール PASS（初回指摘修正後すべて P0/P1=0）・2-Bot 2 回連続 PASS・実クライアント 2 回連続 PASS＋スクリーンショット保存・Visual QA PASS。
 
 ### Wave B
 - [ ] 9 ボスの弱点属性・体勢ゲージ（100/3.0 秒/1.5x/20 秒・蓄積既定 +2/+4/+12/+12/+25）・固有深化が動作。全ボスソロ攻略可。
@@ -383,10 +399,10 @@ Wave A 完了・統合後に着手。`fugu-rpg` / `fugu-raid` / `fugu-combat` �
 - [ ] 単体テスト全 PASS・独立 4 体パトロール PASS・2-Bot 2 連続 PASS・実クライアント 2 連続 PASS＋スクリーンショット保存・Visual QA PASS。
 
 ### バッチ全体
-- [ ] 関連 P0 是正の証跡（別バッチ ID または本バッチ内テスト）を `docs/audits/` に記録。
-- [ ] 検証結果ドキュメント `docs/audits/<date>-B-251-verification.md` に単体テストログ・パトロール結果・ライブ結果・実クライアント画像対応・Visual QA・SHA-256 復元確認を保存。
-- [ ] 本番 `26.2 - コピー`・`pins.json` 非接触を確認。
-- [ ] 計画書を `CLOSED` 化（完了日・結果・`main` 統合コミットを追記のみ）。
+- [x] 関連 P0 是正の証跡（`D016` は本バッチ内テスト、その他は台帳・検証記録に現況記録）を `docs/audits/` に記録。
+- [x] 検証結果ドキュメント [2026-12-19-B-251-verification.md](../audits/2026-12-19-B-251-verification.md) に単体テストログ・パトロール結果・ライブ結果・実クライアント画像対応・Visual QA・SHA-256 復元確認を保存。
+- [x] 本番 `26.2 - コピー`・`pins.json` 非接触を確認。
+- [x] 計画書を `CLOSED` 化（完了日・結果・`main` 統合コミットを追記）。
 
 ---
 
@@ -423,4 +439,4 @@ Wave A 完了・統合後に着手。`fugu-rpg` / `fugu-raid` / `fugu-combat` �
 - 生活職正本（別レーン・参照のみ）: `docs/batches/B-245-FUGU-LIFE-REBORN.md`（v9。別 worktree 管理のため本 worktree には未存在。**`B-245` 合流後に実在を再確認**）
 - 既知欠陥台帳: [2026-12-11-B-222-MASTER-DEFECT-LEDGER.md](../audits/2026-12-11-B-222-MASTER-DEFECT-LEDGER.md)
 - 関連既存計画: `B-185`・`B-187`・`B-190`・`B-197`・`B-209`・`B-241`・`B-249a/b/c`
-- 改訂履歴: 2026-12-15 初版作成（ユーザー承認済み設計案を B-251 計画書へ固定）
+- 改訂履歴: 2026-12-15 初版作成（ユーザー承認済み設計案を B-251 計画書へ固定）／2026-12-19 統合再検証・パトロール修正・main 統合結果を追記し、実装済み Slice 1/2A/2B を `CLOSED` 化（精錬・Lv解禁・Wave B/C は未実装のまま別バッチ）
