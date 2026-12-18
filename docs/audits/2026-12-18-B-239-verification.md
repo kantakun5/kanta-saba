@@ -20,7 +20,7 @@
 
 - 作業ブランチ単独（main統合前）: 対象8モジュール `--rerun-tasks`（`:fugu-core-api:test :fugu-combat:test :fugu-discord-hub:test :fugu-sign-shop:test :fugu-player-ux:test :fugu-command-hub:test :fugu-companion-client:test :fugu-companion-fabric:test`）＋`:fugu-companion-fabric:compileClientBotJava`＋`:fugu-companion-fabric:jar`＋`:fugu-command-hub:jar`:
   - **2,001 tests / 0 fail / 0 error / 0 skip / EXIT=0**（`b239-gradle-test7.log`、最終変更 `3113fa3e` 後。内訳: core-api 141 / combat 219 / discord-hub 207 / sign-shop 76 / player-ux 154 / command-hub 75 / companion-client 727 / companion-fabric 402）。
-  - 既知の環境依存2件は対象テストに含まれず（`PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent` / `PhaseAClaimOrchestrationEvidenceTest.writesClaimedNosaveEvidence` 相当）。
+  - 既知の環境依存2件は対象テストに含まれず（`PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent` / `PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence` 相当）。
 - 最新 main 統合後（`df92ef9a`）: 競合解消（`FuguCombatPlugin` は B-239 の `CombatOnboardingQuerySpi` 登録と main の `LifeRuneXpSpi`/TAB 登録を両立、指揮官分析メモは main 版を採用、`platform-s0-s3.json` は統合後の `FuguCore.jar` から再生成）後、同じ対象8モジュール＋`compileClientBotJava`＋jar を再実行し **2,277 tests / 0 fail / 0 error / 0 skip / EXIT=0**（`b239-gradle-test8-merged.log`。内訳: core-api 181 / combat 236 / discord-hub 256 / sign-shop 76 / player-ux 154 / command-hub 76 / companion-client 859 / companion-fabric 439）。
 - `platform-s0-s3.json`: main統合後の `FuguCore.jar`（`fugu-core-plugin:jar`）sha256 `95dcb76129426eb81fa3494ad1da530ded38a3dd19ec88122cff932f86c773a5` / deploymentId `09aad6fbff2f4d84bb71d080cb3fb8458a7e201759dae5a358e353b9ff79d4bd` に更新済み（`df92ef9a`）。
 
