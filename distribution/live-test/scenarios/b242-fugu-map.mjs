@@ -1257,7 +1257,7 @@ export async function run(ctx) {
       return `branch=${branch} deathPos=${deathPos.x.toFixed(1)},${deathPos.y.toFixed(1)},${deathPos.z.toFixed(1)} recovered=${recovered} nav1=${nav1} nav2=${nav2}`;
     }, 240_000);
 
-    await ctx.step("4. 絵文字同期・双方向チャット・全経路ウィスパー", async () => {
+    await ctx.step("4. 絵文字同期・双方向チャット・全経路囁き", async () => {
       const injectEmojiReply = await rcon(`fugudiscord inject-emoji ${EMOJI_NAME} ${EMOJI_ID} false`);
       if (!injectEmojiReply.includes(EMOJI_NAME)) {
         throw new Error(`inject-emoji failed: ${injectEmojiReply.slice(0, 200)}`);
@@ -1518,6 +1518,14 @@ export async function run(ctx) {
         ctx.note(
           `05 render-stats="${String(renderStatsText).trim()}" sections=${sectionCount} data-mode=${renderStatsMode05} coords="${String(coordsText05).trim()}"`
         );
+        // B-242j W1: info-card first line follows the mode (3D = 回転).
+        const mapGuideText05 = (await page1.locator("#map-guide-drag").textContent()) || "";
+        if (!String(mapGuideText05).includes("回転")) {
+          throw new Error(
+            `05 #map-guide-drag must show the 3D wording (回転): "${String(mapGuideText05).trim()}"`
+          );
+        }
+        ctx.note(`05 map-guide-drag="${String(mapGuideText05).trim()}" (B-242j W1)`);
         await assertComputedDisplay(page1, "#pov-hud", "none", "05 before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "none", "05 before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "05 before shot");
@@ -1801,6 +1809,20 @@ export async function run(ctx) {
         }
         ctx.note(
           `05c render-stats="${String(renderStatsText05c).trim()}" data-mode=${renderStatsMode05c} coords="${String(coordsText05c).trim()}"`
+        );
+        // B-242j W1/W3: 2D info-card wording (移動) and data-sections reset to "0".
+        const mapGuideText05c = (await page1.locator("#map-guide-drag").textContent()) || "";
+        if (!String(mapGuideText05c).includes("移動")) {
+          throw new Error(
+            `05c #map-guide-drag must show the 2D wording (移動): "${String(mapGuideText05c).trim()}"`
+          );
+        }
+        const sections05c = await page1.locator("#render-stats").getAttribute("data-sections");
+        if (sections05c !== "0") {
+          throw new Error(`05c render-stats data-sections must be "0" in 2D, got ${sections05c}`);
+        }
+        ctx.note(
+          `05c map-guide-drag="${String(mapGuideText05c).trim()}" data-sections=${sections05c} (B-242j W1/W3)`
         );
         await delay(600);
         const cut5c = await shot(page1, "05c-web-map-2d-overworld.png");
@@ -2129,6 +2151,17 @@ export async function run(ctx) {
           throw new Error(`07 #tab-chat aria-selected expected "true", got ${tabChatAriaSelected}`);
         }
         ctx.note(`07 #tab-chat aria-selected=${tabChatAriaSelected}`);
+        // B-242j W2: chat heading and whisper-mode button use the 囁き wording.
+        const chatHeading07 = ((await page1.locator("#pane-chat h2").textContent()) || "").trim();
+        if (chatHeading07 !== "チャット / 囁き") {
+          throw new Error(`07 #pane-chat h2 must be "チャット / 囁き", got "${chatHeading07}"`);
+        }
+        const whisperModeText07 =
+          ((await page1.locator("#btn-whisper-mode").textContent()) || "").trim();
+        if (whisperModeText07 !== "囁き /w") {
+          throw new Error(`07 #btn-whisper-mode must be "囁き /w", got "${whisperModeText07}"`);
+        }
+        ctx.note(`07 chat heading="${chatHeading07}" whisper-mode="${whisperModeText07}" (B-242j W2)`);
         await assertComputedDisplay(page1, "#pane-chat", "not-none", "07 tab-chat activation");
         await assertComputedDisplay(page1, "#pane-players", "none", "07 tab-chat activation");
         await page1.locator("#btn-chat-mode").click().catch(() => {});
@@ -2300,7 +2333,7 @@ export async function run(ctx) {
         const mcMark2Whisper = col2.mark();
         await page1.locator("#btn-whisper-mode").click();
         await page1.locator("#whisper-target").waitFor({ state: "visible", timeout: 10_000 });
-        // B-242h W3: 個別（囁き）モードでは送信ボタンが「囁き送信」になる。
+        // B-242h W3: 囁きモードでは送信ボタンが「囁き送信」になる。
         await page1.waitForFunction(
           () => {
             const btn = document.querySelector("#btn-chat-send");

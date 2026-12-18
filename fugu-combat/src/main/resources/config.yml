@@ -30,6 +30,10 @@ crazy:
 hunt:
   guaranteed-boss-skill: true
 
+# TAB（B-215）: 戦闘職名をサーバーTABに出すか。既定は公開。Lvは存在しないので出さない。
+tab:
+  class-visible: true
+
 rewards:
   currency-id: fugu_coin
   currency-scale: 2

@@ -31,6 +31,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                 host,
                 port,
                 user);
+        if ("tab-overhaul-ui".equals(scenario)) {
+            TabOverhaulUiBotScenario runner =
+                    new TabOverhaulUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("b188-ui".equals(scenario)) {
             B188UiBotScenario runner =
                     new B188UiBotScenario(scenario, outDir, host, port, user);
@@ -157,6 +165,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
         }
         if ("b245c-life-ui".equals(scenario)) {
             LifeUiBotScenario runner = new LifeUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("b245b-slice1-ui".equals(scenario)) {
+            LifeSlice1UiBotScenario runner = new LifeSlice1UiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));

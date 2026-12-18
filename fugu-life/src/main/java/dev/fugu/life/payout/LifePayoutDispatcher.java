@@ -9,23 +9,34 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 import dev.fugu.life.ledger.LifeClock;
+import dev.fugu.life.quest.QuestBonusReconciler;
 
 /**
- * Slice 1 outbox relay for {@code life_payout_outbox} (B-245b): rows in
+ * Outbox relay for {@code life_payout_outbox} (B-245b): rows in
  * {@code PENDING_SEND} / {@code UNKNOWN_PENDING} are claimed atomically into
  * {@code IN_FLIGHT} (attempt/fence counters advanced in the same transaction),
- * then the net amount is handed to the {@link PayoutGateway} under the outbox
- * {@code idempotency_key}. {@code COMMITTED} confirms the row,
- * {@code RETRYABLE_UNKNOWN} (or a failed/null future) returns it to
- * {@code UNKNOWN_PENDING} for a later same-key re-inquiry, and
- * {@code PERMANENT_REJECTED} quarantines it as {@code UNPROVABLE_QUARANTINED}.
- * Rows with {@code net_minor <= 0} never reach the gateway and are confirmed
- * directly after the {@code IN_FLIGHT} claim. Only {@code net_minor} is sent;
- * {@code treasury_minor} stays recorded on the row (Slice 1 does not remit it).
+ * then the net and treasury amounts are handed to the {@link PayoutGateway}
+ * (Slice 2A two-leg delivery) under the outbox {@code idempotency_key}.
+ * {@code COMMITTED} confirms the row, {@code RETRYABLE_UNKNOWN} (or a
+ * failed/null/timed-out future) returns it to {@code UNKNOWN_PENDING} for a
+ * later same-key re-inquiry, and {@code PERMANENT_REJECTED} quarantines it as
+ * {@code UNPROVABLE_QUARANTINED}. Rows with both amounts non-positive never
+ * reach the gateway and are confirmed directly after the {@code IN_FLIGHT}
+ * claim. Gateway futures time out after {@code timeoutMillis} (default 10s)
+ * into the same {@code UNKNOWN_PENDING} path; {@link #recoverInFlight()}
+ * returns rows stranded in {@code IN_FLIGHT} by a stop/crash to
+ * {@code UNKNOWN_PENDING} at startup. When a row settles to {@code CONFIRMED}
+ * or {@code UNPROVABLE_QUARANTINED} inside its status transaction, the
+ * completion-bonus reservations are re-evaluated in that same transaction so
+ * the one-time {@code LIFE_QUEST_BONUS} outbox is enqueued atomically. A
+ * settled {@code LIFE_QUEST} row additionally moves its quest slot
+ * {@code CLAIMING} → {@code CLAIMED} (or {@code QUARANTINED} when quarantined)
+ * in that same transaction (spec §3.2.4).
  * All DB writes go through {@link LifeSingleWriterSqliteEngine} transactions;
  * gateway completion is applied from the future callback (already-completed
  * futures apply synchronously), failures are logged and never escape.
@@ -43,29 +54,72 @@ public final class LifePayoutDispatcher {
         boolean isReady();
 
         CompletableFuture<GatewayReply> sendReward(String idempotencyKey, UUID playerId,
-                                                   long netMinor, String payoutKind,
-                                                   String businessId);
+                                                   long netMinor, long treasuryMinor,
+                                                   String payoutKind, String businessId);
     }
 
     private record OutboxRow(String businessId, String idempotencyKey, String playerUuid,
-                             long netMinor, String payoutKind, String status) {
+                             long netMinor, long treasuryMinor, String payoutKind,
+                             String status) {
     }
 
     private record Attempt(int attemptNo, int fenceEpoch) {
     }
 
+    private static final long DEFAULT_TIMEOUT_MILLIS = 10_000L;
+
     private final LifeSingleWriterSqliteEngine engine;
     private final LifeClock clock;
     private final PayoutGateway gateway;
     private final Consumer<String> log;
+    private final long timeoutMillis;
     private final AtomicBoolean dispatching = new AtomicBoolean(false);
 
     public LifePayoutDispatcher(LifeSingleWriterSqliteEngine engine, LifeClock clock,
                                 PayoutGateway gateway, Consumer<String> log) {
+        this(engine, clock, gateway, log, DEFAULT_TIMEOUT_MILLIS);
+    }
+
+    /**
+     * @param timeoutMillis gateway completion timeout; values below 1 clamp to 1
+     */
+    public LifePayoutDispatcher(LifeSingleWriterSqliteEngine engine, LifeClock clock,
+                                PayoutGateway gateway, Consumer<String> log,
+                                long timeoutMillis) {
         this.engine = Objects.requireNonNull(engine, "engine");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.gateway = Objects.requireNonNull(gateway, "gateway");
         this.log = log == null ? ignored -> { } : log;
+        this.timeoutMillis = Math.max(1L, timeoutMillis);
+    }
+
+    /**
+     * Startup recovery (Slice 2A): returns every row stranded in
+     * {@code IN_FLIGHT} (stop/crash between claim and outcome apply) to
+     * {@code UNKNOWN_PENDING} in one transaction, leaving the
+     * attempt/fence counters and the in-flight timestamp untouched so the
+     * next dispatch re-inquires under the same idempotency key and counters.
+     *
+     * @return number of rows recovered; 0 on failure (never throws)
+     */
+    public int recoverInFlight() {
+        try {
+            Integer recovered = engine.execute(conn -> {
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE life_payout_outbox SET status='UNKNOWN_PENDING' "
+                                + "WHERE status='IN_FLIGHT'")) {
+                    return ps.executeUpdate();
+                }
+            });
+            int count = recovered == null ? 0 : recovered;
+            if (count > 0) {
+                log.accept("life payout recovered IN_FLIGHT rows=" + count);
+            }
+            return count;
+        } catch (Throwable failure) {
+            log.accept("life payout IN_FLIGHT recovery failed: " + describe(failure));
+            return 0;
+        }
     }
 
     /**
@@ -114,14 +168,15 @@ public final class LifePayoutDispatcher {
     private static List<OutboxRow> loadPendingRows(Connection conn) throws SQLException {
         List<OutboxRow> rows = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT business_id, idempotency_key, player_uuid, net_minor, payout_kind, status "
+                "SELECT business_id, idempotency_key, player_uuid, net_minor, treasury_minor, "
+                        + "payout_kind, status "
                         + "FROM life_payout_outbox "
                         + "WHERE status IN ('PENDING_SEND','UNKNOWN_PENDING') "
                         + "ORDER BY accepted_at_ms, business_id")) {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     rows.add(new OutboxRow(rs.getString(1), rs.getString(2), rs.getString(3),
-                            rs.getLong(4), rs.getString(5), rs.getString(6)));
+                            rs.getLong(4), rs.getLong(5), rs.getString(6), rs.getString(7)));
                 }
             }
         }
@@ -142,23 +197,25 @@ public final class LifePayoutDispatcher {
             // Lost the CAS (row moved concurrently): leave it to the next dispatch.
             return;
         }
-        if (row.netMinor() <= 0L) {
+        if (row.netMinor() <= 0L && row.treasuryMinor() <= 0L) {
             applyStatus(row.businessId(), attempt, "CONFIRMED", nowMs);
             return;
         }
         CompletableFuture<GatewayReply> future;
         try {
-            future = gateway.sendReward(row.idempotencyKey(),
-                    UUID.fromString(row.playerUuid()), row.netMinor(), row.payoutKind(),
-                    row.businessId());
+            CompletableFuture<GatewayReply> sent = gateway.sendReward(row.idempotencyKey(),
+                    UUID.fromString(row.playerUuid()), row.netMinor(), row.treasuryMinor(),
+                    row.payoutKind(), row.businessId());
+            if (sent == null) {
+                log.accept("life payout gateway returned null future businessId="
+                        + row.businessId());
+                applyStatus(row.businessId(), attempt, "UNKNOWN_PENDING", nowMs);
+                return;
+            }
+            future = sent.orTimeout(timeoutMillis, TimeUnit.MILLISECONDS);
         } catch (Throwable failure) {
             log.accept("life payout gateway send threw businessId=" + row.businessId()
                     + ": " + describe(failure));
-            applyStatus(row.businessId(), attempt, "UNKNOWN_PENDING", nowMs);
-            return;
-        }
-        if (future == null) {
-            log.accept("life payout gateway returned null future businessId=" + row.businessId());
             applyStatus(row.businessId(), attempt, "UNKNOWN_PENDING", nowMs);
             return;
         }
@@ -243,10 +300,21 @@ public final class LifePayoutDispatcher {
         }
     }
 
-    /** Applies a terminal/pending status bound to the claimed attempt + fence. */
+    /**
+     * Applies a terminal/pending status bound to the claimed attempt + fence.
+     * A successful settle ({@code CONFIRMED} / {@code UNPROVABLE_QUARANTINED})
+     * re-evaluates the completion-bonus reservations inside the same
+     * transaction (Slice 2A); any other outcome or a lost CAS skips it. A settled
+     * {@code LIFE_QUEST} row also moves its quest slot in the same transaction:
+     * {@code CLAIMING} (2) → {@code CLAIMED} (3) on confirm or {@code QUARANTINED}
+     * (5) on quarantine, bumping {@code quest_slot_version} and the profile
+     * {@code state_version} exactly once (spec §3.2.4). Slots already settled
+     * (status != 2) and rows without a claim acceptance are left untouched.
+     */
     private void applyStatus(String businessId, Attempt attempt, String targetStatus, long nowMs) {
         try {
             engine.execute(conn -> {
+                int updated;
                 try (PreparedStatement ps = conn.prepareStatement(
                         "UPDATE life_payout_outbox SET status=?, dispatched_at_ms=? "
                                 + "WHERE business_id=? AND status='IN_FLIGHT' "
@@ -256,13 +324,83 @@ public final class LifePayoutDispatcher {
                     ps.setString(3, businessId);
                     ps.setInt(4, attempt.attemptNo());
                     ps.setInt(5, attempt.fenceEpoch());
-                    ps.executeUpdate();
+                    updated = ps.executeUpdate();
+                }
+                if (updated == 1 && ("CONFIRMED".equals(targetStatus)
+                        || "UNPROVABLE_QUARANTINED".equals(targetStatus))) {
+                    applyLifeQuestSlotTransition(conn, businessId, targetStatus, nowMs);
+                    QuestBonusReconciler.reconcileAllWaitingInTx(conn, true, nowMs);
                 }
                 return null;
             });
         } catch (Throwable failure) {
             log.accept("life payout status apply failed businessId=" + businessId
                     + " target=" + targetStatus + ": " + describe(failure));
+        }
+    }
+
+    /**
+     * Settles the quest slot bound to a just-settled {@code LIFE_QUEST} outbox
+     * row (spec §3.2.4), inside the caller's status transaction: the slot found
+     * through its immutable claim acceptance moves {@code CLAIMING} (2) →
+     * {@code CLAIMED} (3) on {@code CONFIRMED} or {@code QUARANTINED} (5) on
+     * {@code UNPROVABLE_QUARANTINED}, with {@code quest_slot_version} +1 and —
+     * only when that update landed — the profile {@code state_version} +1 /
+     * {@code updated_at_ms} refresh. Other payout kinds, rows without an
+     * acceptance, and slots no longer CLAIMING are left untouched (idempotent).
+     */
+    private static void applyLifeQuestSlotTransition(Connection conn, String businessId,
+                                                     String targetStatus, long nowMs)
+            throws SQLException {
+        String payoutKind;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT payout_kind FROM life_payout_outbox WHERE business_id=?")) {
+            ps.setString(1, businessId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return;
+                }
+                payoutKind = rs.getString(1);
+            }
+        }
+        if (!"LIFE_QUEST".equals(payoutKind)) {
+            return;
+        }
+        String playerUuid;
+        String dayKey;
+        int slot;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT player_uuid, day_key, slot FROM life_quest_claim_acceptances "
+                        + "WHERE payout_business_id=? LIMIT 1")) {
+            ps.setString(1, businessId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return;
+                }
+                playerUuid = rs.getString(1);
+                dayKey = rs.getString(2);
+                slot = rs.getInt(3);
+            }
+        }
+        int questStatus = "CONFIRMED".equals(targetStatus) ? 3 : 5;
+        int updatedQuest;
+        try (PreparedStatement ps = conn.prepareStatement(
+                "UPDATE life_daily_quests SET status=?, quest_slot_version=quest_slot_version+1 "
+                        + "WHERE player_uuid=? AND day_key=? AND slot=? AND status=2")) {
+            ps.setInt(1, questStatus);
+            ps.setString(2, playerUuid);
+            ps.setString(3, dayKey);
+            ps.setInt(4, slot);
+            updatedQuest = ps.executeUpdate();
+        }
+        if (updatedQuest == 1) {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE life_profiles SET state_version=state_version+1, updated_at_ms=? "
+                            + "WHERE player_uuid=?")) {
+                ps.setLong(1, nowMs);
+                ps.setString(2, playerUuid);
+                ps.executeUpdate();
+            }
         }
     }
 

@@ -1,6 +1,24 @@
-# Fugu S4 seed - Discord presence in TAB via PlaceholderAPI.
-# Only applied when groups.yml is missing (won't overwrite live edits).
+# Fugu TAB seed (B-215). UTF-8 / BOMなし。
+# stage は plugins/TAB/groups.yml が無いときだけこのファイルをコピーする。
+# 既存ファイルへ適用するときは tab-groups-diff.ps1 で差分を見てから、
+# apply-tab-groups.ps1 -Target <server> -ReplaceExisting -ConfirmApply で backup して置き換える。
+#
+# プレイヤーリスト（tabprefix + customtabname）:
+#   顔（クライアント）[固定幅 status] MC名 [戦闘職] [Jobs代表 +他件数] [現在地]
+# tabprefix は固定幅の状態カッコ。`%fugutab_row_status%` は全角/半角スペースで
+# 8セルに近似する（サーバー側のみ。Companionは実フォント幅で中央寄せする）。
+# 戦闘職・Jobs代表・現在地は customtabname 側に出す。VC/AFKと未定義の共同状態は出さない。
+# 現在地は Core の coords-visible-worlds に明示した通常worldだけ。それ以外は「非公開」。
+# 値は FuguCore の fugutab expansion から読む。通常の非同期 placeholder で、main thread の
+# snapshot だけを参照する。同期評価は使わない。
+#
+# 顔は vanilla の PlayerInfo skin 描画。online-mode の通常TABでは自動で出る。
+# offline-mode の検証サーバーでは vanilla は顔を出さないが、Companion は PlayerInfo の
+# skin（既定skinを含む）を全行に描く。TAB側にskinを消す設定は入れない。
+#
+# tabprefix はプレイヤーリストの行頭、tagprefix は頭上のネームタグ。別機能。
+# tagprefix は従来の Discord presence 表示をそのまま維持し、nametagを消さない。
 _DEFAULT_:
-  tabprefix: "&8[&b%fugudiscord_presence%&8] "
+  tabprefix: "&8[%fugutab_row_status%&8] "
   tagprefix: "&8[&b%fugudiscord_presence%&8] "
-  customtabname: "%player%"
+  customtabname: "%fugutab_row_name_fixed% &8[&7%fugutab_row_class_fixed%&8] &8[&7%fugutab_row_jobs_fixed%&8] &8[&7%fugutab_row_coords%&8]"

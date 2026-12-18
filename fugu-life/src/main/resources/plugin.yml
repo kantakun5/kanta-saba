@@ -3,7 +3,7 @@ version: "${version}"
 main: dev.fugu.life.plugin.FuguLifePlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Fugu Life Wave 2 Slice 1 プラグイン（実登録版）。採掘師の活動記録・依頼受取・コイン支給・生活ルーンXP還元のみ接続し、他職・実スキル効果等は OFF。
+description: Fugu Life Wave 2 Slice 2A プログラム（内部登録）。採掘師の活動記録・依頼受取・コイン/国庫支給・生活ルーンXP還元・設置/炉/醸造ロット追跡まで接続し、他職・精錬/醸造の報酬導線・実スキル効果等は OFF。
 depend: [FuguCore]
 
 commands:

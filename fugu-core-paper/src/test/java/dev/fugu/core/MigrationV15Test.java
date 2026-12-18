@@ -23,8 +23,8 @@ class MigrationV15Test {
     void freshDatabaseHasV15TablesHistoryAndColumns() throws Exception {
         Path db = tempDir.resolve("fresh.db");
         try (FuguCore core = FuguCore.open(db)) {
-            assertEquals(15, MigrationRunner.MAX_SCHEMA_VERSION);
-            assertEquals(15, maxVersion(core));
+            assertEquals(16, MigrationRunner.MAX_SCHEMA_VERSION);
+            assertEquals(16, maxVersion(core));
             assertEquals(
                     MigrationRunner.V15_DESCRIPTION,
                     scalar(core, "SELECT description FROM schema_history WHERE version = 15"));
@@ -50,21 +50,24 @@ class MigrationV15Test {
     void v14DatabaseUpgradesToV15() throws Exception {
         Path db = tempDir.resolve("upgrade.db");
         try (FuguCore core = FuguCore.open(db)) {
-            assertEquals(15, maxVersion(core));
+            assertEquals(16, maxVersion(core));
         }
-        // Roll the file back to a V14-shaped state: no V15 tables, no V15 history row.
+        // Roll the file back to a V14-shaped state: no V15/V16 tables, no V15/V16 history rows.
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db.toAbsolutePath());
                 Statement st = c.createStatement()) {
             st.execute("DROP TABLE claim_attempt_intents");
             st.execute("DROP TABLE trader_npc_encounter_results");
             st.execute("DROP TABLE item_trade_log_dedup");
+            st.execute("DROP TABLE player_directory");
             st.execute("DELETE FROM schema_history WHERE version = 15");
+            st.execute("DELETE FROM schema_history WHERE version = 16");
         }
         try (FuguCore core = FuguCore.open(db)) {
-            assertEquals(15, maxVersion(core));
+            assertEquals(16, maxVersion(core));
             assertTrue(tableExists(core, "claim_attempt_intents"));
             assertTrue(tableExists(core, "trader_npc_encounter_results"));
             assertTrue(tableExists(core, "item_trade_log_dedup"));
+            assertTrue(tableExists(core, "player_directory"));
         }
     }
 
@@ -72,21 +75,21 @@ class MigrationV15Test {
     void newerUnknownSchemaVersionIsRejected() throws Exception {
         Path db = tempDir.resolve("future.db");
         try (FuguCore core = FuguCore.open(db)) {
-            assertEquals(15, maxVersion(core));
+            assertEquals(16, maxVersion(core));
         }
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db.toAbsolutePath());
                 Statement st = c.createStatement()) {
-            st.execute("INSERT INTO schema_history(version, description, applied_at_utc) VALUES (16, 'V16__future', '2026-01-01T00:00:00Z')");
+            st.execute("INSERT INTO schema_history(version, description, applied_at_utc) VALUES (17, 'V17__future', '2026-01-01T00:00:00Z')");
         }
         IllegalStateException ex = assertThrows(IllegalStateException.class, () -> FuguCore.open(db));
-        assertTrue(ex.getMessage().contains("unknown schema version: 16"), ex.getMessage());
+        assertTrue(ex.getMessage().contains("unknown schema version: 17"), ex.getMessage());
     }
 
     @Test
     void v15HistoryDescriptionMismatchIsRejected() throws Exception {
         Path db = tempDir.resolve("mismatch.db");
         try (FuguCore core = FuguCore.open(db)) {
-            assertEquals(15, maxVersion(core));
+            assertEquals(16, maxVersion(core));
         }
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db.toAbsolutePath());
                 Statement st = c.createStatement()) {
@@ -100,7 +103,7 @@ class MigrationV15Test {
     void partiallyAppliedV15IsRejected() throws Exception {
         Path db = tempDir.resolve("partial.db");
         try (FuguCore core = FuguCore.open(db)) {
-            assertEquals(15, maxVersion(core));
+            assertEquals(16, maxVersion(core));
         }
         // History claims V15 but a table is missing (partial application must never pass as success).
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db.toAbsolutePath());
@@ -115,10 +118,10 @@ class MigrationV15Test {
     void missingSchemaHistoryVersionIsRejected() throws Exception {
         Path db = tempDir.resolve("gap.db");
         try (FuguCore core = FuguCore.open(db)) {
-            assertEquals(15, maxVersion(core));
+            assertEquals(16, maxVersion(core));
         }
-        // Delete a middle history row: MAX(version) still reports 15, but the applied set
-        // {1..15} \ {7} is no longer contiguous and startup must fail closed.
+        // Delete a middle history row: MAX(version) still reports 16, but the applied set
+        // {1..16} \ {7} is no longer contiguous and startup must fail closed.
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db.toAbsolutePath());
                 Statement st = c.createStatement()) {
             st.execute("DELETE FROM schema_history WHERE version = 7");

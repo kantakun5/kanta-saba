@@ -41,12 +41,19 @@ public final class FuguDiscordExpansion extends PlaceholderExpansion {
             return "";
         }
         String key = params.toLowerCase(Locale.ROOT);
+        boolean hidden =
+                plugin.presencePrivacy() != null
+                        && !plugin.presencePrivacy().isPublic(player.getUniqueId());
         return switch (key) {
-            case "presence", "status" ->
-                    plugin.presenceBridge()
-                            .get(player.getUniqueId())
-                            .map(e -> e.presence().name().toLowerCase(Locale.ROOT))
-                            .orElse("unknown");
+            case "presence", "status" -> {
+                if (hidden) {
+                    yield "hidden";
+                }
+                yield plugin.presenceBridge()
+                        .get(player.getUniqueId())
+                        .map(e -> e.presence().name().toLowerCase(Locale.ROOT))
+                        .orElse("unknown");
+            }
             case "discordid", "discord_id" ->
                     plugin.presenceBridge()
                             .get(player.getUniqueId())

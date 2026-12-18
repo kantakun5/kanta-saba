@@ -1,6 +1,6 @@
 # NEXT-CONTEXT — いまの状態・やらないこと（2026-12-13）
 
-更新: 2026-12-18
+更新: 2026-12-19
 役割: **このファイルだけ 1 回読めば、いまの状態と「触らないこと」が全部わかる** 引き継ぎサマリー。詳細設計・履歴は各計画書と [STATUS.md](STATUS.md) へ。
 
 ---
@@ -15,7 +15,26 @@
 
 ---
 
-## 1. いまの到達点（2026-12-18 結論）
+## 1. いまの到達点（2026-12-19 結論）
+
+- **Fugu Life Wave 2 Slice 2A（`B-245b-SLICE2A` CLOSED PASS・`main` 統合 `f60201e4`・作業ブランチ `8f624439`）**:
+  - `fugu-life` へ ルーン XP 還元のメインスレッド移送、`LifePayoutDispatcher` の起動時 `IN_FLIGHT→UNKNOWN_PENDING` 復旧・10 秒タイムアウト・完走ボーナス同一 Tx 再評価・`LIFE_QUEST` 確定時 `CLAIMING→CLAIMED`（隔離時 `QUARANTINED`）遷移、`BukkitLifeCurrencyGateway` の国庫 2 脚目（`fugu-life:<idem>:treasury`・`fugu_life_tax_treasury`・国庫口座 `00000000-0000-0000-0000-000000000001`、`treasury_minor=0` は非発火）、反ファーム完全化（高価値/一般 2 バケット 2,048 上限・`ORIGIN_UNKNOWN` フェイルクローズ・12 イベント・ピストン元バケット・Falling unknown 伝播）、炉/醸造ロット追跡先行実装（PDC 台帳＋アイテム印 `fugu_life:furnace_lot`/`brew_lot`、手動投入/実移動数のみ消込/自動化除外/在庫管理、報酬未接続）を実装。
+  - `fugu-companion-fabric/src/clientBot` へ実クライアント UI シナリオ `b245b-slice1-ui`（実採掘 10 石→依頼 COMPLETED→受取クリック→`ACTION_RESULT OK`→`/life` 再オープンで `CLAIMED(3)` 受取済み表示・所持金 +1,000 を確認）＋`real-client-test.ps1` 限定分岐、`distribution` へ 2-Bot ライブ検証 `b245b-life-slice2a`（Slice 1 回帰＋反ファーム 0 成長＋`treasury_minor=0` 全行 CONFIRMED）を追加。
+  - 検証: `fugu-life` **335 テスト全 PASS**・`verifyLifeArtifacts` PASS・`compileClientBotJava`/`:test` PASS・独立パトロール（ember×3＋subq-savant×1＋再パトロール）全 **P0=0/P1=0**・`slot-2` 2-Bot ライブ **2 回連続 PASS**（7/7 ステップ・`fuguOrViaErrorCount=0`・`questStatus=3`・反ファーム parents/LIFE_PAY/jobXp 据置）・実クライアント `b245b-slice1-ui -RequireCompanion` PASS＋独立 Visual QA PASS・`slot-2` 3,442 ファイル完全復元・lease 解放。本番/`pins.json` 未接触。
+  - 残置 P2（次スライス候補）: `CLAIMED` 確定後の state page 自動プッシュ未実装（現状は `/life` 再オープンで最新取得）、炉/醸造の報酬導線接続と実サーバー E2E・drag 等操作網羅、反ファーム実挙動テストは契約中心、`reconcile` 例外時の `IN_FLIGHT` 残留（起動復旧で回復）、`ORIGIN_UNKNOWN` 管理リセット。詳細は [計画](batches/B-245b-SLICE2A-HARDENING.md) / [検証](audits/2026-12-19-B-245b-slice2a-verification.md)（[証跡](audits/2026-12-19-B-245b-slice2a-evidence/)）。
+
+- **B-215 TAB 再統合 Phase 1（`B-215R` CLOSED PASS・`main` 統合 `975b67f5`）**:
+  - B-215（`ae0e7243`）の TAB 機能（通常 TAB 6 列＋ミニマップ HUD 非交差、左 Alt 統合 TAB UI・検索/詳細、`fugu:tab_s2c/c2s`、サーバー集計・privacy/vanish・座標/現金制御、Combat/RPG/Discord データ源、Trade ブリッジ、`groups.yml` 新シード＋適用スクリプト）を最新 main へ再統合。
+  - Core DB は **V16 `player_directory`** を追加（B-238 の V15 契約維持・V16 PK/index 検証・fail-closed テスト）。**`/pay` は Phase 2 へ分離**（V17・PayService・`/pay` コマンド・権限なし、TAB 送金 UI 非表示・PAY は金銭操作なし拒否）。
+  - 検証: 9 モジュール **2,730 tests PASS**（failures=0/errors=0/skipped=1 既知）、`compileClientBotJava` PASS、`BOT_HITS=0`、`test-tab-seed.ps1` PASS、独立パトロール（Ember Max×3＋SubQ Savant Max×1＋再パトロール）全領域 **P0=0/P1=0**、`slot-3` 実クライアント OpenGL `tab-overhaul-ui -RequireCompanion` **2 回連続 PASS**（各4枚・`fuguErrors=0`）、独立 Visual QA **PASS（P0/P1/P2=0・P3=2）**、2-Bot 回帰 `b200-companion-required` **2 回連続 PASS**（`fuguVia=0`）。
+  - 既知残存: Phase 2 `/pay`（V17）、`lastSeen` 時系列相関（P2）、手書き複数行フロー YAML（P2）、`VC: VC未定`・現金初回未定（P3）、物理 Alt 長押し/狭幅/複数人 E2E/実取引/Jukebox チップ再生中は未検証。本番/`pins.json` 未接触（[計画](batches/B-215R-TAB-REINTEGRATION.md) / [検証](audits/2026-12-18-B-215R-verification.md) / [パトロール](audits/2026-12-18-B-215R-patrol.md) / [Visual QA](audits/2026-12-18-B-215R-visual-qa.md)）。
+
+- **友達作さかなテクスチャ12枚統合・新魚11種と67種化・67種報酬100,000C（`B-255` CLOSED PASS・`main` 統合 `0774d71b`）**:
+  - 友達作 16×16 テクスチャ12枚を統合（`brakkubasu.png`→既存 `black_bass` 差替のみ、残り11枚を新魚 `ika`/`tanago`/`kinsyake`/`tako`/`kame`/`pinkkurage`/`akaika`/`tatunootoshigo`/`ushigaeru`/`manbo`/`kurione` として追加）。全67種（Common20/Uncommon19/Rare14/Epic11/Legendary3）、既存56種のステータス・売価・ID不変。
+  - マイルストーン既存 `10/20/30/35/45/56` 維持＋`67=100,000C` 追加（称号「海神の釣り師」は67種達成）。`FishingChestGui` は既存6枠（10→38…56→43）を維持し67種チップを44へ追加（`{38..44}`）、`fugu-fishing-core`・`fugu-cooking` 共有カタログ67種同期、Companion 42カスタムモデル・フォールバック67・フィルタ件数20/19/14/11/3・7チップ、Hub「67種の魚図鑑」。
+  - リソースパック42種×3＝126ファイル（追加36のみ・元PNG12枚とSHA-256一致・既存30不変）、`FuguUnifiedPack.zip` 1259エントリ/fish126。
+  - 検証: 6モジュール **1,444 tests PASS**（core 4 / fishing 63 / cooking 237 / client 689 / fabric 379 / hub 72）、独立パトロール4体（`ember`×3＋`subq-savant`×1）＋再パトロール **P0=0/P1=0/P2=0**（P1 GUIスロットずれ・P2 clientBot 56ゲートを `0878e73c` で修正）、`slot-2` ライブ `b184-fishing` **2回連続 PASS**（クリーンDBから10種クレーム確認・`(b2)` manbo PDC/item_model・`fuguOrViaErrorCount=0`）。`stage-prod-26.2.ps1` は B-221 infra state 未初期化（`BACKUP_ROOT_REQUIRED`）で未完了のため、統一パック生成スクリプトとビルドJARを検証スロットへ直接配備（本番・`pins.json` 未接触）。
+  - 残課題: 未カスタムテクスチャ魚 25 種、新魚を使った料理レシピ追加、P3 テスト堅牢化（[計画](batches/B-255-FISH-67-SPECIES-AND-FRIEND-TEXTURES.md) / [検証](audits/2026-12-18-B-255-verification.md)）。
 
 - **Fugu Life Wave 2 Slice 1 — 採掘実 XP・依頼進捗・報酬受取・ルーン XP 還元・BulkMiningGuard（`B-245b-SLICE1` CLOSED PASS・`main` 統合 `b6a4782b`）**:
   - 本番依頼カタログ v1（検証カタログ 24 候補を昇格・`questDefVersion=1`）を実装し、`verification-fixture: false` でも `/life` が当日 3 枠を実生成。
@@ -51,10 +70,11 @@
   - 本番 `26.2 - コピー` 未配備、ユーザー実クライアント手触り確認待ち（[計画](batches/B-245c-LIFE-UI-HUD-WAVE3.md) / [検証](audits/2026-12-17-B-245c-p1-11-verification-evidence.md) / [Visual QA](audits/2026-12-17-B-245c-visual-qa.md) / [P2-02](audits/2026-12-16-B-245c-p2-02-ownership-contract.md) / [P1-11](audits/2026-12-16-B-245c-p1-11-verification-env-approval-request.md)）。
   - **実機ビジュアル確認ギャラリー（補遺 `B-245c-VISUAL-SHOWCASE` CLOSED PASS・`main` 統合 `4b45b5f1`）**: 実クライアント OpenGL 連続フレーム（`slot-2`・`pass=true` / `fuguErrors=0`・製品コード非変更）から生成した Animated WebP 3 本（生活職ハブ 5 タブ巡回＋王冠メイン職切替・FLV1 3D 補助描画＋生活 HUD＋HUD レイアウト・相手側同意プロンプト→承認）と最終静止画 12 枚・Before/After 比較 3 枚を収録。アニメーション独立 Visual QA **PASS（`P0=0/P1=0/P2=3`）**・独立パトロール 4 班 PASS（[計画](batches/B-245c-VISUAL-SHOWCASE.md) / [検証](audits/2026-12-18-B-245c-visual-showcase.md) / [ギャラリー](audits/2026-12-18-B-245c-evidence-shots/gallery.html)）。
 
-- **Fugu Fishing 56 種化＆料理×釣り魚カタログ単一ソース同期（`B-250` `ea03ef50` ＋ `B-252` `d56dd032` 全 CLOSED PASS）**:
+- **Fugu Fishing 56→67 種化＆料理×釣り魚カタログ単一ソース同期（`B-250` `ea03ef50` ＋ `B-252` `d56dd032` ＋ `B-255` `0774d71b` 全 CLOSED PASS）**:
   - `B-250`: 友達作 16×16 テクスチャ 30 種を既存 9 種差替＋新魚種 21 種追加＝全 56 種（Common 18 / Uncommon 15 / Rare 11 / Epic 9 / Legendary 3）、4 改名（しょう油差し / うお(笑) / カジキ / Q:お前を消す方法）、図鑑マイルストーン 10/20/30/35/45/56（45:40,000C / 56:60,000C＋称号「海神の釣り師」）、カスタム `item_model` を釣果・水槽・魚拓・Chest GUI・Companion `/fish` UI へ反映。`FuguUnifiedPack.zip` に `fugu_fishing` 90 ファイル統合。
   - `B-252`: 新設純 Java `fugu-fishing-core` に 56 種共有属性（id/名前/レア度/生息地タグ）を単一ソース化し、`fugu-cooking` の `FishBonusLogic` を旧 35 種ハードコードから共有カタログ構築へ移行。新 21 種の料理釣獲クレジット「新鮮な魚」フォールバック・END/NETHER 補助バフ欠落を解消し、`DishCatalog` の死んだ好み魚 `katsuo` を `suzuki` に修正、同期テスト追加。
   - 検証: 3 モジュール単体（`fugu-fishing-core` 4 / `fugu-fishing` 58 / `fugu-cooking` 227 = 289 tests PASS）、`FuguCooking.jar` に core 4 クラス同梱、独立パトロール 4 体（`ember`×3＋`subq-savant`×1）全員 `P0=0/P1=0`、`slot-1` ライブ `b184-fishing` 2 連続 PASS・`b185-cooking` 2 連続 PASS（`fuguVia=0`）。`README.md` 56 種化済み。※FuguCooking の追加レシピ・残り 26 種テクスチャ・バランス調整は別途確認（[B-250](batches/B-250-FRIEND-FISH-TEXTURES.md) / [B-252](batches/B-252-FISH-COOKING-CATALOG-SYNC-AND-DOCS.md) / [検証](audits/2026-12-17-B-252-verification.md)）。
+  - `B-255`: 友達作テクスチャ12枚（`black_bass` 差替＋新11種）で全67種化・67種報酬100,000C・Companion 42モデル/7チップ（既存38..43維持＋67→44）・RP 126ファイル。単体1,444 PASS・パトロール4体＋再パトロール P0=0/P1=0/P2=0・`slot-2` `b184-fishing` 2回連続 PASS（[計画](batches/B-255-FISH-67-SPECIES-AND-FRIEND-TEXTURES.md) / [検証](audits/2026-12-18-B-255-verification.md)）。
 
 - **B-238 導線再編 Wave C — 4 商人最大 21 設備集約＆Core V15 原子的 1-TX 郵便購入基盤（CLOSED PASS・`main` 統合 `057b2139`）**:
   - `fugu-core-api` / `fugu-core-paper` / `fugu-core-plugin` / `fugu-rewards-bridge` / `fugu-villager-bridge` / `fugu-minion-bridge` / `fugu-lounge` / `fugu-potions` / `fugu-fishing` / `fugu-cooking` / `fugu-market` / `fugu-combat` / `fugu-companion-client` / `fugu-companion-fabric` / `distribution` の 15 モジュールに、4 商人最大 21 設備 SKU 集約（数量1・束1・正本価格・100% SINK）、Core V15 3 表＋履歴の単一原子コミット、共通見積/注文/受取 1-TX 郵便基盤（`FIXED`/`START_GRANTED`/`CANCELLED_PRE_START`・`CanonicalSlotFingerprint`・独立外部アンカー・剪定実保存確認・Fail-Closed）、`equipment-orders.db` WAL + `synchronous=FULL` 5 フェーズ所有契約、5 ワイヤ両端協約（`equipmentContractVersion=2` 厳密一致・旧位置拒否・`EquipmentRejectReason`）、訓練かかし永続設置台帳（ディスク証明有界リトライ Fail-Closed・固定上限2）、旧 `FuguLounge`/`FuguMarket` 切替ゲート、専用隔離ラッパー `b238-ephemeral-verify.ps1` を実装。

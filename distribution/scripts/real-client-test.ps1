@@ -38,7 +38,7 @@ $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "b245b-slice1-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
@@ -1912,7 +1912,7 @@ try {
   }
 
   Write-Host "ARENA prep via RCON"
-  $prepCmds = if ($Scenario -eq "b245c-life-ui") {
+  $prepCmds = if ($Scenario -eq "b245c-life-ui" -or $Scenario -eq "b245b-slice1-ui") {
     # B-245c supplement: the 10000 arena sits inside an existing huge building in the
     # slot-1 synced world, so walls fill the FLV1/HUD evidence shots. Use a clean high
     # arena centred at 50000.5,150,50000.5 (stone floor y=149, air y=150..158) here only.
@@ -2046,7 +2046,7 @@ try {
           Write-Host "BOT joined: $BotUser -> preparing survival kit and position"
           # B-245c supplement: b245c-life-ui shoots in the clean 50000 arena (see ARENA prep
           # above); every other scenario keeps the existing 10000 arena teleport.
-          $joinTpCmd = if ($Scenario -eq "b245c-life-ui") { "tp $BotUser 50000.5 150 50000.5 0 0" } else { "tp $BotUser 10000.5 150 10000.5 0 0" }
+          $joinTpCmd = if ($Scenario -eq "b245c-life-ui" -or $Scenario -eq "b245b-slice1-ui") { "tp $BotUser 50000.5 150 50000.5 0 0" } else { "tp $BotUser 10000.5 150 10000.5 0 0" }
           $joinCmds = if ($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer" -or $Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover") {
             @(
               "gamemode survival $BotUser",
@@ -2055,6 +2055,17 @@ try {
               "effect give $BotUser resistance 600 4 true",
               "effect give $BotUser regeneration 600 2 true",
               $joinTpCmd
+            )
+          } elseif ($Scenario -eq "b245b-slice1-ui") {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "item replace entity $BotUser hotbar.0 with minecraft:diamond_pickaxe 1",
+              $joinTpCmd,
+              "execute at $BotUser run kill @e[type=!player,distance=..30]"
             )
           } else {
             @(

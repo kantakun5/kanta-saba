@@ -86,7 +86,7 @@ final class JobsDailyIncomeCoreTest {
                                             return rs.getInt(1);
                                         }
                                     });
-            assertEquals(15, version);
+            assertEquals(16, version);
             ExecutionException rejected =
                     assertThrows(
                             ExecutionException.class,
