@@ -3181,6 +3181,27 @@ function Find-TvPaperJar {
     if ($jars.Count -eq 0) { throw "paper jar not found in seed copy: $StageRootValue" }
     return $jars[0].FullName
 }
+function Get-TvClaimLedgerPath {
+    param([string]$RunRootValue, [string]$StageValue)
+    if ([string]::IsNullOrWhiteSpace($RunRootValue)) { throw 'claim ledger runRoot missing' }
+    if ([string]::IsNullOrWhiteSpace($StageValue)) { throw 'claim ledger stage missing' }
+    return (Normalize-TvPath (Join-Path (Join-Path (Normalize-TvPath $RunRootValue) ('.claim-proofs-ledger\' + $StageValue)) 'restore-ledger.jsonl'))
+}
+function Test-TvClaimLedgerPathExternal {
+    # Mirrors ExternalRestoreLedgerStore.isExternalPath (outside plugin data
+    # folder and server/deployment root = stageRoot) plus runRoot containment
+    # so the ephemeral ledger is removed together with the runRoot.
+    param([string]$LedgerPath, [string]$RunRootValue, [string]$StageRootValue)
+    if ([string]::IsNullOrWhiteSpace($LedgerPath) -or [string]::IsNullOrWhiteSpace($RunRootValue) -or [string]::IsNullOrWhiteSpace($StageRootValue)) { return $false }
+    $normLedger = Normalize-TvPath $LedgerPath
+    $normRun = Normalize-TvPath $RunRootValue
+    $normStage = Normalize-TvPath $StageRootValue
+    $normData = Normalize-TvPath (Join-Path $normStage 'plugins\FuguCore')
+    if (-not $normLedger.StartsWith($normRun + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    if ($normLedger -ieq $normStage -or $normLedger.StartsWith($normStage + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    if ($normLedger -ieq $normData -or $normLedger.StartsWith($normData + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    return $true
+}
 
 # ---------------- single launch (gate3 / -Run only) ----------------
 function Invoke-TvLaunch {
@@ -3507,7 +3528,17 @@ function Invoke-TvLaunch {
         $paperJar = Find-TvPaperJar $stageRoot
         $paperOut = Join-Path $stageRoot ('paper-stdout-' + $Def.id + '-' + $launchNonce.Substring(0, 8) + '.log')
         $paperErr = Join-Path $stageRoot ('paper-stderr-' + $Def.id + '-' + $launchNonce.Substring(0, 8) + '.log')
-        $paperProc = Start-Process -FilePath $RunCtx.javaExe -ArgumentList ('-jar "' + $paperJar + '" nogui') -WorkingDirectory $stageRoot -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -NoNewWindow
+        # B-238 claim fail-closed: FuguCore requires an external restore ledger
+        # (sysprop fugu.core.restore.ledger.path or config external-ledger-path);
+        # unset stops /fugu claim. Pass a per-stage ephemeral ledger under
+        # runRoot (outside this stageRoot deployment) without touching the
+        # product fail-closed behaviour. verify-run1 main/restart-check share
+        # the same stage path so the ledger persists across the restart.
+        $claimLedgerPath = Get-TvClaimLedgerPath $RunCtx.runRoot ([string]$Def.stage)
+        if (-not (Test-TvClaimLedgerPathExternal $claimLedgerPath $RunCtx.runRoot $stageRoot)) { throw "claim ledger path is not external to stage (fail-closed): $claimLedgerPath stage=$stageRoot" }
+        $claimLedgerDir = Split-Path -Parent $claimLedgerPath
+        if ($claimLedgerDir -and -not (Test-Path -LiteralPath $claimLedgerDir)) { [void](New-Item -ItemType Directory -Path $claimLedgerDir -Force) }
+        $paperProc = Start-Process -FilePath $RunCtx.javaExe -ArgumentList ('-Dfugu.core.restore.ledger.path="' + $claimLedgerPath + '" -jar "' + $paperJar + '" nogui') -WorkingDirectory $stageRoot -RedirectStandardOutput $paperOut -RedirectStandardError $paperErr -PassThru -NoNewWindow
         $paperPid = [int]$paperProc.Id
         [System.IO.File]::WriteAllText($pidFile, [string]$paperPid)
         $result | Add-Member -NotePropertyName 'paperPid' -NotePropertyValue $paperPid
@@ -6934,6 +6965,32 @@ function Invoke-SelfTest {
         if ($preSpamTextSt.IndexOf('check-for-updates: false', [System.StringComparison]::Ordinal) -lt 0) { throw 'ViaVersion update suppression write not wired' }
         if ($preSpamTextSt.IndexOf('update-check: false', [System.StringComparison]::Ordinal) -lt 0) { throw 'Vault update suppression write not wired' }
         'ephemeral stage spam thresholds + external-request suppression wired; all five configs in originals targets; yaml parent creation verified'
+    }
+    Step 'claim ledger (B-238): per-stage external path under runRoot reused for restart-check and JVM sysprop wired before Paper spawn' {
+        $synthRunRootCl = Join-Path $root 'claim-ledger-run'
+        $synthStageCl = Join-Path $synthRunRootCl 'verify-run1'
+        $ledgerMainCl = Get-TvClaimLedgerPath $synthRunRootCl 'verify-run1'
+        $ledgerRestartCl = Get-TvClaimLedgerPath $synthRunRootCl 'verify-run1'
+        $ledgerOtherStageCl = Get-TvClaimLedgerPath $synthRunRootCl 'verify-run2'
+        if ($ledgerMainCl -cne $ledgerRestartCl) { throw "same stage must reuse one ledger path: main=$ledgerMainCl restart=$ledgerRestartCl" }
+        if ($ledgerMainCl -ceq $ledgerOtherStageCl) { throw 'different stages must use different ledger paths' }
+        if (-not (Test-TvClaimLedgerPathExternal $ledgerMainCl $synthRunRootCl $synthStageCl)) { throw "per-stage ledger under runRoot/outside stage rejected: $ledgerMainCl" }
+        if (Test-TvClaimLedgerPathExternal (Join-Path $synthStageCl 'restore-ledger.jsonl') $synthRunRootCl $synthStageCl) { throw 'ledger inside stageRoot accepted as external' }
+        if (Test-TvClaimLedgerPathExternal (Join-Path $synthStageCl 'plugins\FuguCore\restore-ledger.jsonl') $synthRunRootCl $synthStageCl) { throw 'ledger inside FuguCore data folder accepted as external' }
+        if (Test-TvClaimLedgerPathExternal (Join-Path $root 'outside-ledger.jsonl') $synthRunRootCl $synthStageCl) { throw 'ledger outside runRoot accepted' }
+        if (Test-TvClaimLedgerPathExternal '' $synthRunRootCl $synthStageCl) { throw 'empty ledger path accepted as external' }
+        $synthCmdCl = ('"C:\fugu-work\tools\jdk-25\bin\java.exe" -Dfugu.core.restore.ledger.path="' + $ledgerMainCl + '" -jar "' + (Join-Path $synthStageCl 'paper.jar') + '" nogui')
+        $synthRowCl = [pscustomobject][ordered]@{ name = 'java.exe'; commandLine = $synthCmdCl }
+        if (-not (Test-TvPaperSignatureProcessRow $synthRowCl)) { throw 'Paper signature (java+nogui) broken by ledger sysprop argument' }
+        $preLedgerTextCl = Get-PreSelfTestText
+        if ($preLedgerTextCl.IndexOf('-Dfugu.core.restore.ledger.path="', [System.StringComparison]::Ordinal) -lt 0) { throw 'claim ledger JVM sysprop argument not wired' }
+        if ($preLedgerTextCl.IndexOf('Get-TvClaimLedgerPath $RunCtx.runRoot', [System.StringComparison]::Ordinal) -lt 0) { throw 'claim ledger path derivation from RunCtx.runRoot not wired' }
+        if ($preLedgerTextCl.IndexOf('Test-TvClaimLedgerPathExternal $claimLedgerPath $RunCtx.runRoot $stageRoot', [System.StringComparison]::Ordinal) -lt 0) { throw 'claim ledger external-path guard not wired' }
+        $ledgerDirIdxCl = $preLedgerTextCl.IndexOf('New-Item -ItemType Directory -Path $claimLedgerDir', [System.StringComparison]::Ordinal)
+        $paperSpawnIdxCl = $preLedgerTextCl.IndexOf('Start-Process -FilePath $RunCtx.javaExe', [System.StringComparison]::Ordinal)
+        if ($ledgerDirIdxCl -lt 0 -or $paperSpawnIdxCl -lt 0 -or $ledgerDirIdxCl -ge $paperSpawnIdxCl) { throw 'claim ledger parent directory creation is not before Paper spawn' }
+        if ($preLedgerTextCl.IndexOf(' -jar "', [System.StringComparison]::Ordinal) -lt 0 -or $preLedgerTextCl.IndexOf('" nogui', [System.StringComparison]::Ordinal) -lt 0) { throw 'existing -jar/nogui Paper argument contract missing' }
+        'per-stage ledger external to stageRoot+dataFolder and under runRoot; same-stage reuse + different-stage separation; sysprop wired after parent creation and before spawn; java+nogui signature intact'
     }
 
     Wait-TvSelfChildrenZero 15

@@ -105,6 +105,10 @@
 - **方式 A 実行シードのオフライン起動ブートストラップ事前配置**: 方式 A で実行するシードには Paperclip のオフライン起動用ブートストラップ成果物（`cache/mojang_26.2.jar`、`libraries/`、`versions/`）を `seed-manifest.json` 付きで事前配置し、起動時の外部ダウンロードを発生させない（シード検証で manifest どおりの配置を起動前に確認する）。
 - **Node 致命エラーの同期 stderr 出力**: `writeReport` 失敗時と `main()` の致命的例外時は、直後の `process.exit` で非同期出力が消失しないよう `fs.writeSync(2, ...)`（末尾改行付き）による同期 stderr 出力を行う。成否挙動と report スキーマは不変。
 
+#### 固定契約（ゲート 4 Fix-H 修正・PS 側：B-238 claim 台帳）
+
+- **検証ステージ専用の外部台帳パス**: マージ後 main の B-238 では `FuguCorePlugin.resolveLedgerPath()` が JVM システムプロパティ `fugu.core.restore.ledger.path`（または config `claim-proofs.external-ledger-path`）を要求し、未設定だと `/fugu claim` が fail-closed（受取停止）になる。その保護は無効化せず、本ハーネスは各 Paper 起動で `-Dfugu.core.restore.ledger.path=<runRoot>\.claim-proofs-ledger\<stage>\restore-ledger.jsonl` を渡す。パスは deployment（stageRoot）外かつ runRoot 配下で `ExternalRestoreLedgerStore.isExternalPath` を満たし、同一ステージ（`verify-run1` main／restart-check）は同一パスを再利用・別ステージは別パスとし、起動前に親ディレクトリを作成する。台帳は runRoot 配下のため `-CleanupStale` で消え、原状復元 `$targetRels` は変更しない。
+
 ### 2.3 `-SelfTest` 立証マトリクス（設計 §6.3 行617 の全項目）
 
 1. 禁止経路（共有スクリプト名の呼出検出・共有スロットパス書込検出で即失敗）
