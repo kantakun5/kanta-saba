@@ -2374,18 +2374,61 @@ try {
         }
       }
       if ($Scenario -eq "navigation-wave-d") {
-        # Two-stage teleport (run2e fall-through fix): the first tp above can arrive
-        # before the peer client has the x=10002 chunk/floor, so the peer falls to
-        # ground level (~y65, host dist ~85 -> "Peer too far"). Wait ~3s for chunk
-        # load, re-assert the same position, then proceed to host launch.
-        Start-Sleep -Milliseconds 3000
-        try {
-          $resp2 = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
-          Write-Host "RCON tp fugubot2 (2nd) => $resp2"
-        } catch {
-          Write-Host "WARN peer re-tp: $($_.Exception.Message)"
+        # Position-verified teleport loop (run2 fall-through fix): a fixed wait was not
+        # enough — the peer fell to ~y64 before the chunk/floor arrived (host dist ~86).
+        # Each attempt: tp -> 1200ms -> read server Pos; if y in [149.5,151.5], re-check
+        # after 800ms; two consecutive in-range reads = verified. Max 8 attempts, then
+        # fail clearly instead of starting the host against a fallen peer.
+        $peerVerified = $false
+        $peerLastY = "unknown"
+        for ($attempt = 1; $attempt -le 8 -and -not $peerVerified; $attempt++) {
+          try {
+            $respTp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "tp fugubot2 10002.5 150 10000.5 90 0"
+            Write-Host "RCON tp fugubot2 attempt=$attempt => $respTp"
+          } catch {
+            Write-Host "WARN peer tp attempt=$attempt`: $($_.Exception.Message)"
+          }
+          Start-Sleep -Milliseconds 1200
+          $posRaw = ""
+          try {
+            $posRaw = [string](Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "data get entity fugubot2 Pos")
+          } catch {
+            Write-Host "WARN peer pos read attempt=$attempt`: $($_.Exception.Message)"
+          }
+          $mPos = [regex]::Match($posRaw, "\[\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*\]")
+          if (-not $mPos.Success) {
+            $peerLastY = "unparsed"
+            Write-Host "PEER pos check attempt=$attempt parse-failed raw=$posRaw"
+            continue
+          }
+          $yVal = [double]::Parse($mPos.Groups[2].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+          $peerLastY = $yVal.ToString("0.00", [System.Globalization.CultureInfo]::InvariantCulture)
+          if ($yVal -lt 149.5 -or $yVal -gt 151.5) {
+            Write-Host "PEER pos check attempt=$attempt y=$peerLastY OUT-OF-RANGE raw=$posRaw -> re-tp next loop"
+            continue
+          }
+          Write-Host "PEER pos check attempt=$attempt y=$peerLastY in-range raw=$posRaw (confirming in 800ms)"
+          Start-Sleep -Milliseconds 800
+          $posRaw2 = ""
+          try {
+            $posRaw2 = [string](Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "data get entity fugubot2 Pos")
+          } catch {
+            Write-Host "WARN peer pos confirm attempt=$attempt`: $($_.Exception.Message)"
+          }
+          $mPos2 = [regex]::Match($posRaw2, "\[\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*,\s*(-?[\d.]+)d?\s*\]")
+          if ($mPos2.Success) {
+            $yVal2 = [double]::Parse($mPos2.Groups[2].Value, [System.Globalization.CultureInfo]::InvariantCulture)
+            $peerLastY = $yVal2.ToString("0.00", [System.Globalization.CultureInfo]::InvariantCulture)
+            if ($yVal2 -ge 149.5 -and $yVal2 -le 151.5) {
+              $peerVerified = $true
+            }
+          }
+          Write-Host "PEER pos confirm attempt=$attempt y=$peerLastY verified=$peerVerified raw=$posRaw2"
         }
-        Start-Sleep -Milliseconds 500
+        if (-not $peerVerified) {
+          throw "PEER position verification failed after 8 attempts (lastY=$peerLastY); peer not stable at 10002.5,150,10000.5 -> refusing to start host (would fail Peer-too-far)"
+        }
+        Write-Host "PEER pos verified y=$peerLastY (2 consecutive in-range reads)"
       }
     }
     $clientArgFile = New-ClientBotArgFile -Spec $launchSpec -ArgFilePath (Join-Path $script:EvidenceDir "clientbot-client.argfile") -BotScenario $Scenario -BotOutDir $script:EvidenceDir -BotHost "127.0.0.1" -BotPort $script:ServerPort -BotUserName $BotUser
