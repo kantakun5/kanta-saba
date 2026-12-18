@@ -43,6 +43,23 @@ public final class PlayerdataSaveBarrier {
         return player.getWorld();
     }
 
+    /**
+     * Plain {@code saveData()} invocation for the B-238 claim pipeline, where durability is
+     * proven afterwards by authoritative {@code .dat} read-back ({@code PlayerdataNbtInspector})
+     * rather than by mtime observation. Returns {@code false} only when the save itself throws;
+     * callers must still verify the saved image before confirming anything.
+     */
+    public boolean saveData(Player player) {
+        Objects.requireNonNull(player, "player");
+        try {
+            player.saveData();
+            return true;
+        } catch (RuntimeException ex) {
+            logger.warning("player.saveData failed for " + player.getUniqueId() + ": " + ex.getMessage());
+            return false;
+        }
+    }
+
     public boolean observeSave(Player player) {
         Objects.requireNonNull(player, "player");
         Path dat = playerdataPath(player);

@@ -926,6 +926,58 @@ export async function run(ctx) {
         "ui textures verified unauth: stone-panel.png,spruce-header.png HTTP 200 image/png PNG signature, nonexistent-uiv2.png HTTP 404"
       );
 
+      // B-242g: self-hosted IBM Plex fonts must be reachable without cookies
+      // (the unauthenticated login page needs them); unknown / OFL files stay 404.
+      const fontsCssRes = await fetch(`${gwUrl}/map/assets/fonts.css`, { redirect: "manual" });
+      const fontsCssContentType = fontsCssRes.headers.get("content-type") || "";
+      const fontsCssBody = await fontsCssRes.text();
+      if (fontsCssRes.status !== 200) {
+        throw new Error(`unauth fonts.css expected HTTP 200, got ${fontsCssRes.status}`);
+      }
+      if (!fontsCssContentType.includes("text/css")) {
+        throw new Error(`unauth fonts.css expected Content-Type text/css, got ${fontsCssContentType}`);
+      }
+      if (!fontsCssBody.includes("IBM Plex Sans JP") || !fontsCssBody.includes("IBM Plex Mono")) {
+        throw new Error(
+          `unauth fonts.css body missing IBM Plex Sans JP / IBM Plex Mono: ${fontsCssBody.slice(0, 300)}`
+        );
+      }
+      for (const woff2Name of [
+        "ibm-plex-sans-jp-latin-400-normal.woff2",
+        "ibm-plex-mono-latin-400-normal.woff2",
+      ]) {
+        const woff2Res = await fetch(`${gwUrl}/map/assets/fonts/${woff2Name}`, { redirect: "manual" });
+        const woff2ContentType = woff2Res.headers.get("content-type") || "";
+        const woff2Body = new Uint8Array(await woff2Res.arrayBuffer());
+        if (woff2Res.status !== 200) {
+          throw new Error(`unauth font ${woff2Name} expected HTTP 200, got ${woff2Res.status}`);
+        }
+        if (!woff2ContentType.includes("font/woff2")) {
+          throw new Error(`unauth font ${woff2Name} expected Content-Type font/woff2, got ${woff2ContentType}`);
+        }
+        const WOFF2_SIGNATURE = [0x77, 0x4f, 0x46, 0x32]; // "wOF2"
+        if (
+          woff2Body.length < WOFF2_SIGNATURE.length ||
+          WOFF2_SIGNATURE.some((byte, i) => woff2Body[i] !== byte)
+        ) {
+          throw new Error(
+            `unauth font ${woff2Name} body does not start with WOFF2 signature wOF2 (len=${woff2Body.length} first4=${Array.from(woff2Body.slice(0, 4)).join(",")})`
+          );
+        }
+      }
+      for (const fontMissingName of ["nonexistent-b242g.woff2", "OFL-IBM-PLEX.txt"]) {
+        const fontMissingRes = await fetch(`${gwUrl}/map/assets/fonts/${fontMissingName}`, {
+          redirect: "manual",
+        });
+        await fontMissingRes.arrayBuffer().catch(() => new ArrayBuffer(0));
+        if (fontMissingRes.status !== 404) {
+          throw new Error(`unauth font ${fontMissingName} expected HTTP 404, got ${fontMissingRes.status}`);
+        }
+      }
+      ctx.note(
+        "ibm fonts verified unauth: fonts.css HTTP 200 text/css (IBM Plex Sans JP + IBM Plex Mono), ibm-plex-sans-jp-latin-400-normal.woff2 + ibm-plex-mono-latin-400-normal.woff2 HTTP 200 font/woff2 wOF2 signature, nonexistent-b242g.woff2 + OFL-IBM-PLEX.txt HTTP 404"
+      );
+
       const forwarded = await devLogin(identity1, { "X-Forwarded-For": "127.0.0.1" });
       if (forwarded.status !== 403) {
         throw new Error(`dev-login with forwarded header expected 403, got ${forwarded.status} body=${forwarded.text.slice(0, 200)}`);
@@ -1450,6 +1502,51 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#pov-hud", "none", "05 before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "none", "05 before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "05 before shot");
+        // B-242g: IBM Plex Sans JP must actually be loaded/applied before the
+        // 05 screenshot, not merely declared in fonts.css.
+        const ibmFontDiag = await page1.evaluate(async () => {
+          await document.fonts.ready;
+          const collect = () => {
+            const faces = Array.from(document.fonts).map((face) => ({
+              family: String(face.family || ""),
+              status: String(face.status || ""),
+              weight: String(face.weight || ""),
+              style: String(face.style || ""),
+            }));
+            const hasSansLoaded = faces.some(
+              (face) =>
+                face.family.replace(/^['"]|['"]$/g, "").trim().toLowerCase().includes("ibm plex sans jp") &&
+                face.status === "loaded"
+            );
+            return {
+              fontFamily: window.getComputedStyle(document.body).fontFamily || "",
+              hasSansLoaded,
+              faces: faces.slice(0, 24),
+              faceCount: faces.length,
+            };
+          };
+          let diag = collect();
+          const deadline = Date.now() + 10_000;
+          while (
+            !(diag.fontFamily.includes("IBM Plex Sans JP") && diag.hasSansLoaded) &&
+            Date.now() < deadline
+          ) {
+            await document.fonts.ready;
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            diag = collect();
+          }
+          return diag;
+        });
+        const ibmFontPass =
+          ibmFontDiag.fontFamily.includes("IBM Plex Sans JP") && ibmFontDiag.hasSansLoaded;
+        ctx.note(
+          `05 ibm font check: computedFontFamily="${ibmFontDiag.fontFamily}" hasSansLoaded=${ibmFontDiag.hasSansLoaded} faceCount=${ibmFontDiag.faceCount} faces=${JSON.stringify(ibmFontDiag.faces).slice(0, 800)} pass=${ibmFontPass}`
+        );
+        if (!ibmFontPass) {
+          throw new Error(
+            `B-242g IBM Plex Sans JP not loaded/applied on /map: computedFontFamily="${ibmFontDiag.fontFamily}" hasSansLoaded=${ibmFontDiag.hasSansLoaded} faceCount=${ibmFontDiag.faceCount} faces=${JSON.stringify(ibmFontDiag.faces).slice(0, 800)}`
+          );
+        }
         const cut5a = await shot(page1, "05-web-map-3d-2d.png");
 
         // B-242f UIv2: 5 creative tabs + floating dock toggle (05d on jukebox tab).
@@ -1653,6 +1750,18 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#viewport-3d", "none", "05c before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "not-none", "05c before shot");
         await assertComputedDisplay(page1, "#pov-hud", "none", "05c before shot");
+        // B-242h W2: 1P/3P は 2D モードでは無効化される（3D へ戻すと再有効化）。
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("05c 2D mode: all 1P/3P buttons in #player-list are disabled (B-242h W2)");
         await delay(600);
         const cut5c = await shot(page1, "05c-web-map-2d-overworld.png");
 
@@ -1803,6 +1912,7 @@ export async function run(ctx) {
           const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
           const monitorPageErrorCount = monitors.reduce((n, m) => n + (m.pageErrors?.length || 0), 0);
           const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
+          if (povDiag && typeof povDiag === "object") povDiag.wsTrace = pageB2.wsTrace;
           throw new Error(
             `pov_revoked timeout on page2 (hud hidden + banner visible): ${
               povRevokedErr instanceof Error ? povRevokedErr.message : String(povRevokedErr)
@@ -1859,6 +1969,19 @@ export async function run(ctx) {
         }
         await assertElementClass(page1, "#btn-mode-3d", "is-active", true, "07 overworld restore before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "07 overworld restore before shot");
+        // B-242h W2 (Patrol follow-up): back in 3D, the 1P/3P buttons that
+        // were disabled in 2D (checked at 05c) must be re-enabled.
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled === false);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in 3D: all 1P/3P buttons in #player-list are re-enabled (B-242h W2)");
         const focusBtnFor07 = page1
           .locator("#player-list li", { hasText: BOT1 })
           .locator("button", { hasText: "注目" })
@@ -2063,6 +2186,9 @@ export async function run(ctx) {
             } catch (diagErr) {
               realEmojiDiagError = diagErr instanceof Error ? diagErr.message : String(diagErr);
             }
+            if (realEmojiDiag && typeof realEmojiDiag === "object") {
+              realEmojiDiag.wsTrace = pageB1.wsTrace;
+            }
             const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
             const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
             const realEmojiDiagText =
@@ -2118,6 +2244,16 @@ export async function run(ctx) {
         const mcMark2Whisper = col2.mark();
         await page1.locator("#btn-whisper-mode").click();
         await page1.locator("#whisper-target").waitFor({ state: "visible", timeout: 10_000 });
+        // B-242h W3: 個別（囁き）モードでは送信ボタンが「囁き送信」になる。
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "囁き送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 whisper mode: #btn-chat-send label is 囁き送信 (B-242h W3)");
         await page1.locator("#whisper-target").fill(BOT2);
         await page1.locator("#chat-input").fill("画面ウィスパーテスト");
         await page1.locator("#btn-chat-send").click();
@@ -2136,6 +2272,18 @@ export async function run(ctx) {
           "画面ウィスパーテスト",
           { timeout: 15_000 }
         );
+        // B-242h W3 (Patrol follow-up): returning to normal chat mode must
+        // restore the send button label from 囁き送信 back to 送信.
+        await page1.locator("#btn-chat-mode").click();
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in chat mode: #btn-chat-send label restored to 送信 (B-242h W3)");
         const popoverDisplayBefore = await page1.evaluate(() => {
           const el = document.querySelector("#emoji-picker-popover");
           return el ? window.getComputedStyle(el).display : null;

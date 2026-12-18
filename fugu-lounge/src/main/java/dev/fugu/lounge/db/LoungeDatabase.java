@@ -217,7 +217,31 @@ public final class LoungeDatabase implements AutoCloseable {
           updated_at_ms INTEGER NOT NULL)
         """,
         "CREATE INDEX IF NOT EXISTS lounge_claims_player ON lounge_claims(player_uuid, state, created_at_ms ASC)",
-        "CREATE INDEX IF NOT EXISTS lounge_claims_state ON lounge_claims(state, next_retry_ms ASC)"
+        "CREATE INDEX IF NOT EXISTS lounge_claims_state ON lounge_claims(state, next_retry_ms ASC)",
+        """
+        CREATE TABLE IF NOT EXISTS lounge_claims_legacy_quarantine(
+          op_id TEXT PRIMARY KEY,
+          reason_code TEXT NOT NULL,
+          evidence_notes TEXT NOT NULL DEFAULT '',
+          quarantined_at_ms INTEGER NOT NULL)
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS lounge_claims_legacy_archive(
+          claim_id TEXT PRIMARY KEY,
+          op_id TEXT NOT NULL UNIQUE,
+          player_uuid TEXT NOT NULL,
+          lounge_type TEXT NOT NULL DEFAULT '',
+          source_kind TEXT NOT NULL,
+          state TEXT NOT NULL,
+          amount_minor INTEGER NOT NULL DEFAULT 0,
+          payload TEXT NOT NULL DEFAULT '',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          next_retry_ms INTEGER NOT NULL DEFAULT 0,
+          created_at_ms INTEGER NOT NULL,
+          updated_at_ms INTEGER NOT NULL,
+          archived_at_ms INTEGER NOT NULL,
+          archive_reason TEXT NOT NULL DEFAULT '')
+        """
     };
 
     public record InstallationRecord(
@@ -628,6 +652,29 @@ public final class LoungeDatabase implements AutoCloseable {
             sourceKind = Objects.requireNonNull(sourceKind, "sourceKind");
             state = Objects.requireNonNull(state, "state");
             payload = payload == null ? "" : payload;
+        }
+    }
+
+    /**
+     * One quarantined legacy {@code PURCHASE} claim (B-238 design §8.2). Quarantine rows live in
+     * {@code lounge_claims_legacy_quarantine} only: the original {@code lounge_claims} row is kept
+     * byte-for-byte (no undefined state value is ever written into the legacy table) until an
+     * administrator explicitly migrates it.
+     */
+    public record LegacyQuarantineRecord(
+            UUID opId, String reasonCode, String evidenceNotes, long quarantinedAtMs) {
+        public LegacyQuarantineRecord {
+            opId = Objects.requireNonNull(opId, "opId");
+            reasonCode = Objects.requireNonNull(reasonCode, "reasonCode");
+            evidenceNotes = evidenceNotes == null ? "" : evidenceNotes;
+        }
+    }
+
+    /** One archived legacy claim row (terminal copy kept after the live row is deleted). */
+    public record ArchivedClaimRecord(ClaimRecord claim, long archivedAtMs, String archiveReason) {
+        public ArchivedClaimRecord {
+            claim = Objects.requireNonNull(claim, "claim");
+            archiveReason = archiveReason == null ? "" : archiveReason;
         }
     }
 
@@ -2247,6 +2294,254 @@ public final class LoungeDatabase implements AutoCloseable {
                 return ps.executeUpdate() > 0;
             }
         });
+    }
+
+    // ---- Legacy PURCHASE migration gate (B-238 design §8.2) ----
+
+    /**
+     * By-source-kind claim listing used by the legacy migration gate scan. The gate scans
+     * {@code PURCHASE} rows only; {@code PICKUP} rows are never scanned, quarantined, or archived.
+     */
+    public List<ClaimRecord> listClaimsBySourceKind(ClaimSourceKind sourceKind) throws IOException {
+        Objects.requireNonNull(sourceKind, "sourceKind");
+        return inRead(conn -> {
+            String sql = "SELECT * FROM lounge_claims WHERE source_kind = ? ORDER BY created_at_ms ASC, claim_id ASC";
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, sourceKind.name());
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<ClaimRecord> out = new ArrayList<>();
+                    while (rs.next()) {
+                        out.add(readClaim(rs));
+                    }
+                    return List.copyOf(out);
+                }
+            }
+        });
+    }
+
+    /** Count of non-terminal {@code PURCHASE} claims still live in {@code lounge_claims}. */
+    public long countOpenPurchaseClaims() throws IOException {
+        return inRead(conn -> {
+            String sql = "SELECT COUNT(*) FROM lounge_claims WHERE source_kind = 'PURCHASE' "
+                    + "AND state NOT IN ('DELIVERED', 'REFUNDED')";
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                    ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        });
+    }
+
+    /** Count of unresolved legacy quarantine rows. */
+    public long countLegacyQuarantine() throws IOException {
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT COUNT(*) FROM lounge_claims_legacy_quarantine");
+                    ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        });
+    }
+
+    /**
+     * Legacy gate clear condition (design §8.1-4 / §8.2): zero open {@code PURCHASE} claims and
+     * zero unresolved quarantine rows. Both counts are read in one synchronized snapshot.
+     */
+    public boolean isLegacyPurchaseGateClear() throws IOException {
+        return inRead(conn -> {
+            long open;
+            try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT COUNT(*) FROM lounge_claims WHERE source_kind = 'PURCHASE' "
+                                    + "AND state NOT IN ('DELIVERED', 'REFUNDED')");
+                    ResultSet rs = ps.executeQuery()) {
+                open = rs.next() ? rs.getLong(1) : 0L;
+            }
+            long quarantined;
+            try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT COUNT(*) FROM lounge_claims_legacy_quarantine");
+                    ResultSet rs = ps.executeQuery()) {
+                quarantined = rs.next() ? rs.getLong(1) : 0L;
+            }
+            return open == 0L && quarantined == 0L;
+        });
+    }
+
+    /**
+     * Records a quarantine row without touching {@code lounge_claims} at all (the legacy row keeps
+     * its exact state — no undefined value is written). Returns true when this call inserted it.
+     */
+    public boolean quarantineLegacyClaim(LegacyQuarantineRecord rec) throws IOException {
+        Objects.requireNonNull(rec, "rec");
+        return inWriteTransaction(conn -> {
+            String sql = """
+                    INSERT OR IGNORE INTO lounge_claims_legacy_quarantine(
+                      op_id, reason_code, evidence_notes, quarantined_at_ms)
+                    VALUES (?, ?, ?, ?)
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, rec.opId().toString());
+                ps.setString(2, rec.reasonCode());
+                ps.setString(3, rec.evidenceNotes());
+                ps.setLong(4, rec.quarantinedAtMs());
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    public Optional<LegacyQuarantineRecord> findLegacyQuarantine(UUID opId) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM lounge_claims_legacy_quarantine WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readLegacyQuarantine(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    public boolean isLegacyQuarantined(UUID opId) throws IOException {
+        return findLegacyQuarantine(opId).isPresent();
+    }
+
+    public List<LegacyQuarantineRecord> listLegacyQuarantine() throws IOException {
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT * FROM lounge_claims_legacy_quarantine ORDER BY quarantined_at_ms ASC, op_id ASC");
+                    ResultSet rs = ps.executeQuery()) {
+                List<LegacyQuarantineRecord> out = new ArrayList<>();
+                while (rs.next()) {
+                    out.add(readLegacyQuarantine(rs));
+                }
+                return List.copyOf(out);
+            }
+        });
+    }
+
+    public boolean deleteLegacyQuarantine(UUID opId) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        return inWriteTransaction(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM lounge_claims_legacy_quarantine WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                return ps.executeUpdate() > 0;
+            }
+        });
+    }
+
+    /**
+     * Atomically archives one legacy claim and deletes the live row plus any quarantine row in a
+     * single TX. {@code terminalStateOrNull} is the state recorded on the archive copy ({@code null}
+     * preserves the live row's state, used for tombstoned {@code INTENT} rows whose archive reason
+     * carries the fencing proof). Idempotent: when the live row is already gone but the archive
+     * copy exists, returns true (and clears any orphan quarantine row).
+     */
+    public boolean archiveAndDeleteClaim(
+            UUID opId, ClaimState terminalStateOrNull, String archiveReason, long archivedAtMs)
+            throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        return inWriteTransaction(conn -> {
+            ClaimRecord live = null;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM lounge_claims WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        live = readClaim(rs);
+                    }
+                }
+            }
+            if (live == null) {
+                boolean archived;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "SELECT 1 FROM lounge_claims_legacy_archive WHERE op_id = ?")) {
+                    ps.setString(1, opId.toString());
+                    try (ResultSet rs = ps.executeQuery()) {
+                        archived = rs.next();
+                    }
+                }
+                if (!archived) {
+                    return false;
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "DELETE FROM lounge_claims_legacy_quarantine WHERE op_id = ?")) {
+                    ps.setString(1, opId.toString());
+                    ps.executeUpdate();
+                }
+                return true;
+            }
+            String archivedState = terminalStateOrNull != null ? terminalStateOrNull.name() : live.state().name();
+            String insertSql = """
+                    INSERT OR IGNORE INTO lounge_claims_legacy_archive(
+                      claim_id, op_id, player_uuid, lounge_type, source_kind, state, amount_minor,
+                      payload, attempts, next_retry_ms, created_at_ms, updated_at_ms,
+                      archived_at_ms, archive_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """;
+            try (PreparedStatement ps = conn.prepareStatement(insertSql)) {
+                ps.setString(1, live.claimId());
+                ps.setString(2, live.opId().toString());
+                ps.setString(3, live.playerUuid().toString());
+                ps.setString(4, live.loungeType() == null ? "" : live.loungeType().name());
+                ps.setString(5, live.sourceKind().name());
+                ps.setString(6, archivedState);
+                ps.setLong(7, live.amountMinor());
+                ps.setString(8, live.payload());
+                ps.setInt(9, live.attempts());
+                ps.setLong(10, live.nextRetryMs());
+                ps.setLong(11, live.createdAtMs());
+                ps.setLong(12, live.updatedAtMs());
+                ps.setLong(13, archivedAtMs);
+                ps.setString(14, archiveReason == null ? "" : archiveReason);
+                ps.executeUpdate();
+            }
+            int deleted;
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM lounge_claims WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                deleted = ps.executeUpdate();
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "DELETE FROM lounge_claims_legacy_quarantine WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                ps.executeUpdate();
+            }
+            return deleted > 0;
+        });
+    }
+
+    public Optional<ArchivedClaimRecord> findArchivedClaim(UUID opId) throws IOException {
+        Objects.requireNonNull(opId, "opId");
+        return inRead(conn -> {
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM lounge_claims_legacy_archive WHERE op_id = ?")) {
+                ps.setString(1, opId.toString());
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(readArchivedClaim(rs)) : Optional.empty();
+                }
+            }
+        });
+    }
+
+    private static LegacyQuarantineRecord readLegacyQuarantine(ResultSet rs) throws SQLException {
+        return new LegacyQuarantineRecord(
+                UUID.fromString(rs.getString("op_id")),
+                rs.getString("reason_code"),
+                rs.getString("evidence_notes"),
+                rs.getLong("quarantined_at_ms"));
+    }
+
+    private static ArchivedClaimRecord readArchivedClaim(ResultSet rs) throws SQLException {
+        ClaimRecord claim = readClaim(rs);
+        ClaimState archivedState = claim.state();
+        // readClaim already parsed the archived state string via ClaimState.valueOf.
+        return new ArchivedClaimRecord(
+                new ClaimRecord(
+                        claim.claimId(), claim.opId(), claim.playerUuid(), claim.loungeType(),
+                        claim.sourceKind(), archivedState, claim.amountMinor(), claim.payload(),
+                        claim.attempts(), claim.nextRetryMs(), claim.createdAtMs(), claim.updatedAtMs()),
+                rs.getLong("archived_at_ms"),
+                rs.getString("archive_reason"));
     }
 
     // ---- Pending Ops (Crash-safe Escrow / Refund Recovery) ----

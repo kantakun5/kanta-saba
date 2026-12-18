@@ -8,7 +8,14 @@ import org.bukkit.plugin.Plugin;
 
 /** Softdepend on FuguPotions. Class refs are only reached when that plugin is enabled. */
 final class PotionSoftDep {
+    /** B-238: the 2x2 alchemy furnace is equipment (fugu-potions provider), never a direct sale. */
+    static final String ALCHEMY_CAULDRON_KIND = "alchemy_cauldron";
+
     private PotionSoftDep() {}
+
+    static boolean isAlchemyCauldronKind(String kindId) {
+        return ALCHEMY_CAULDRON_KIND.equals(kindId);
+    }
 
     static boolean available() {
         Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguPotions");
@@ -26,7 +33,9 @@ final class PotionSoftDep {
         }
         List<String> priced = new ArrayList<>();
         for (String id : ids) {
-            if (id != null && svc.price(id) > 0L) {
+            // B-238: exclude the alchemy furnace from the direct potion shelf (duplication 0);
+            // it is sold as equipment through the provider/coordinator path instead.
+            if (id != null && !isAlchemyCauldronKind(id) && svc.price(id) > 0L) {
                 priced.add(id);
             }
         }

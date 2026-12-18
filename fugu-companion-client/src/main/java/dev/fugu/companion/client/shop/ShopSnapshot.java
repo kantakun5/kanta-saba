@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.shop;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -36,7 +37,8 @@ public record ShopSnapshot(
         List<BuyEntry> buyItems,
         List<SellEntry> sellItems,
         DeliveryCard delivery,
-        List<ChatLine> chatLog) {
+        List<ChatLine> chatLog,
+        int equipmentContractVersion) {
 
     public static final Set<String> VALID_VIEWS =
             Set.of("HUB", "BUY", "SELL", "DELIVERY", "SEARCH");
@@ -111,6 +113,77 @@ public record ShopSnapshot(
         }
     }
 
+    /** Legacy (pre-B-238) construction: no equipment contract version (defaults to {@code 0}). */
+    public ShopSnapshot(
+            boolean open,
+            String view,
+            String traderId,
+            String traderName,
+            String traderGenre,
+            String modelId,
+            int tier,
+            String tierName,
+            int reputation,
+            int nextTierPoints,
+            int tierDiscountBps,
+            int haggleDiscountBps,
+            int mood,
+            int haggleTurnsUsed,
+            int haggleTurnsMax,
+            boolean haggleLocked,
+            boolean aiThinking,
+            String emotion,
+            String speechText,
+            long balanceMinor,
+            int currencyScale,
+            String searchQuery,
+            int page,
+            int totalPages,
+            String notice,
+            List<TraderCard> traders,
+            List<BuyEntry> buyItems,
+            List<SellEntry> sellItems,
+            DeliveryCard delivery,
+            List<ChatLine> chatLog) {
+        this(
+                open,
+                view,
+                traderId,
+                traderName,
+                traderGenre,
+                modelId,
+                tier,
+                tierName,
+                reputation,
+                nextTierPoints,
+                tierDiscountBps,
+                haggleDiscountBps,
+                mood,
+                haggleTurnsUsed,
+                haggleTurnsMax,
+                haggleLocked,
+                aiThinking,
+                emotion,
+                speechText,
+                balanceMinor,
+                currencyScale,
+                searchQuery,
+                page,
+                totalPages,
+                notice,
+                traders,
+                buyItems,
+                sellItems,
+                delivery,
+                chatLog,
+                0);
+    }
+
+    /** Strict B-238 guard: only {@code equipmentContractVersion == 2} enables equipment buys. */
+    public boolean hasStrictEquipmentContract() {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(equipmentContractVersion);
+    }
+
     public static String normalizeView(String raw) {
         if (raw == null || raw.isBlank()) {
             return "HUB";
@@ -161,7 +234,13 @@ public record ShopSnapshot(
         }
     }
 
-    /** Buyable entry shown in BUY or SEARCH view. */
+    /**
+     * Buyable entry shown in BUY or SEARCH view. B-238 equipment rows carry the durable quote
+     * binding ({@code equipment}, {@code itemKey}, {@code optionArg}, {@code quoteId},
+     * {@code expectedPriceMinor}, {@code catalogGeneration}, {@code providerRegEpoch}, {@code
+     * viewEpoch}, {@code lockedReason}, {@code traderLocationHint}) mirroring the server {@code
+     * ShopWireCodec.BuyEntry} field-for-field.
+     */
     public record BuyEntry(
             int index,
             String key,
@@ -182,7 +261,17 @@ public record ShopSnapshot(
             List<String> lore,
             String traderId,
             String traderName,
-            boolean traderUnlocked) {
+            boolean traderUnlocked,
+            boolean equipment,
+            String itemKey,
+            String optionArg,
+            String quoteId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            String lockedReason,
+            String traderLocationHint) {
 
         public BuyEntry {
             index = Math.max(0, index);
@@ -201,6 +290,134 @@ public record ShopSnapshot(
             lore = lore == null ? List.of() : lore.stream().filter(Objects::nonNull).toList();
             traderId = nonNull(traderId);
             traderName = nonNull(traderName);
+            itemKey = nonNull(itemKey);
+            optionArg = nonNull(optionArg);
+            quoteId = nonNull(quoteId);
+            lockedReason = nonNull(lockedReason);
+            traderLocationHint = nonNull(traderLocationHint);
+        }
+
+        /** Legacy (pre-B-238) construction: a non-equipment entry with no quote binding. */
+        public BuyEntry(
+                int index,
+                String key,
+                String displayName,
+                String material,
+                int amount,
+                long basePriceMinor,
+                long finalPriceMinor,
+                String priceBreakdown,
+                int stockRemaining,
+                int stockMax,
+                int dailyBought,
+                int dailyLimit,
+                boolean basic,
+                int minTier,
+                boolean lockedByTier,
+                boolean buyOnly,
+                List<String> lore,
+                String traderId,
+                String traderName,
+                boolean traderUnlocked) {
+            this(
+                    index,
+                    key,
+                    displayName,
+                    material,
+                    amount,
+                    basePriceMinor,
+                    finalPriceMinor,
+                    priceBreakdown,
+                    stockRemaining,
+                    stockMax,
+                    dailyBought,
+                    dailyLimit,
+                    basic,
+                    minTier,
+                    lockedByTier,
+                    buyOnly,
+                    lore,
+                    traderId,
+                    traderName,
+                    traderUnlocked,
+                    false,
+                    "",
+                    "",
+                    "",
+                    0L,
+                    0L,
+                    0L,
+                    0L,
+                    "",
+                    "");
+        }
+
+        /** Marks this entry as a B-238 equipment SKU bound to a durable quote (empty until issued). */
+        public BuyEntry asEquipment(
+                String newItemKey,
+                String newOptionArg,
+                String newQuoteId,
+                long newExpectedPriceMinor,
+                long newCatalogGeneration,
+                long newProviderRegEpoch,
+                long newViewEpoch,
+                String newLockedReason,
+                String newTraderLocationHint) {
+            return new BuyEntry(
+                    index,
+                    key,
+                    displayName,
+                    material,
+                    amount,
+                    basePriceMinor,
+                    finalPriceMinor,
+                    priceBreakdown,
+                    stockRemaining,
+                    stockMax,
+                    dailyBought,
+                    dailyLimit,
+                    basic,
+                    minTier,
+                    lockedByTier,
+                    buyOnly,
+                    lore,
+                    traderId,
+                    traderName,
+                    traderUnlocked,
+                    true,
+                    newItemKey,
+                    newOptionArg,
+                    newQuoteId,
+                    newExpectedPriceMinor,
+                    newCatalogGeneration,
+                    newProviderRegEpoch,
+                    newViewEpoch,
+                    newLockedReason,
+                    newTraderLocationHint);
+        }
+
+        /** True only when the strict root version and this row's quote id both allow buying. */
+        public boolean hasUsableEquipmentQuote(int contractVersion) {
+            return equipment
+                    && EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+        }
+
+        /**
+         * Player-facing equipment reject reason for this row, or {@code null} when the strict
+         * quote guard passes. Non-equipment rows always return {@code null} (legacy path).
+         */
+        public EquipmentRejectReason resolveEquipmentRejectReason(int contractVersion) {
+            if (!equipment) {
+                return null;
+            }
+            if (!EquipmentRejectReason.isStrictEquipmentContractVersion(contractVersion)) {
+                return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+            }
+            if (!EquipmentRejectReason.hasUsableQuoteId(quoteId)) {
+                EquipmentRejectReason parsed = EquipmentRejectReason.parseOrNull(lockedReason);
+                return parsed != null ? parsed : EquipmentRejectReason.QUOTE_REQUIRED_OR_EXPIRED;
+            }
+            return EquipmentRejectReason.parseOrNull(lockedReason);
         }
     }
 

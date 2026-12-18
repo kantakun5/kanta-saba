@@ -165,9 +165,9 @@ class CookingMinigameEngineTest {
         assertEquals(5, state.mainIngredientCount());
         assertEquals(2, state.seasoningCount());
 
-        FishBonusLogic.FishInput epicFish = FishBonusLogic.FishInput.of("ryugu_oarfish", "EPIC", 210.0);
+        FishBonusLogic.FishInput epicFish = FishBonusLogic.FishInput.of("ryugu_no_tsukai", "EPIC", 210.0);
         ItemTokenResolver.ResolvedItem epicResolved = new ItemTokenResolver.ResolvedItem(
-                IngredientToken.ofCustomFish("ryugu_oarfish"), Optional.of(epicFish), "釣り人", false);
+                IngredientToken.ofCustomFish("ryugu_no_tsukai"), Optional.of(epicFish), "釣り人", false);
         assertTrue(CookingPotState.requiresFishGuard(epicResolved));
 
         FishBonusLogic.FishInput commonFish = FishBonusLogic.FishInput.of("aji", "COMMON", 25.0);

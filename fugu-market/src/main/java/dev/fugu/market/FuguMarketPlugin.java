@@ -2,6 +2,7 @@ package dev.fugu.market;
 
 import dev.fugu.api.economy.ItemTradeLogService;
 import dev.fugu.api.economy.JobsDailyIncomeService;
+import dev.fugu.api.trader.TraderEquipmentProvider;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguMarketPlugin extends JavaPlugin {
@@ -77,8 +79,17 @@ public final class FuguMarketPlugin extends JavaPlugin {
         MarketGui gui = new MarketGui(broker);
         companionBridge = new MarketCompanionBridge(this, broker, gui, economy);
         companionBridge.start();
-        boardManager = new MarketBoardManager(this, broker, gui, settings, economy, companionBridge);
+        boardManager = new MarketBoardManager(this, broker, gui, settings, companionBridge);
         boardManager.start();
+        companionBridge.setBoardManager(boardManager);
+        companionBridge.setBoardSettings(settings);
+        getServer()
+                .getServicesManager()
+                .register(
+                        TraderEquipmentProvider.class,
+                        new MarketEquipmentProvider(settings, boardManager),
+                        this,
+                        ServicePriority.Normal);
         MarketAmountPrompt prompts = new MarketAmountPrompt(this, broker, gui);
         getServer().getPluginManager().registerEvents(new MarketListener(gui, broker, prompts), this);
         getServer().getPluginManager().registerEvents(companionBridge, this);

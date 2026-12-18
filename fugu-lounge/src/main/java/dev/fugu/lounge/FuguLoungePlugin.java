@@ -1,5 +1,20 @@
 package dev.fugu.lounge;
 
+import dev.fugu.api.control.ControlPlaneService;
+import dev.fugu.api.delivery.PlayerdataSnapshotReader;
+import dev.fugu.api.entitlement.MailboxItemPayloadVerifier;
+import dev.fugu.api.entitlement.VerifiedItemPayload;
+import dev.fugu.api.operation.AuthorizedOperationToken;
+import dev.fugu.api.operation.ExpectedOperationContract;
+import dev.fugu.api.operation.OperationAuthScope;
+import dev.fugu.api.operation.OperationAuthorizationService;
+import dev.fugu.api.operation.OperationInspectionResult;
+import dev.fugu.api.operation.OperationService;
+import dev.fugu.api.operation.PrincipalHandle;
+import dev.fugu.api.trader.TraderEquipmentProvider;
+import dev.fugu.contracts.control.ControlContext;
+import dev.fugu.contracts.error.FuguErrorCode;
+import dev.fugu.contracts.state.CoreLocalState;
 import dev.fugu.lounge.billiards.BilliardManager;
 import dev.fugu.lounge.blackjack.BlackjackManager;
 import dev.fugu.lounge.cards.CardGameManager;
@@ -21,11 +36,17 @@ import dev.fugu.lounge.roulette.RouletteCompanionBridge;
 import dev.fugu.lounge.roulette.RouletteManager;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
+import org.bukkit.command.CommandSender;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.RegisteredServiceProvider;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -58,6 +79,20 @@ public final class FuguLoungePlugin extends JavaPlugin {
     private LifeGameCompanionBridge lifeGameCompanionBridge;
     private LoungeCommand loungeCommand;
     private LoungeProtectionListener protectionListener;
+    // B-238 wiring: equipment provider, Core principal, and the legacy PURCHASE gate flag.
+    // The gate starts closed and opens only when the migration scan proves there is nothing
+    // left to resolve (zero open PURCHASE rows and zero unresolved quarantine rows).
+    private LoungeEquipmentProvider equipmentProvider;
+    private PrincipalHandle principalHandle;
+    private OperationAuthorizationService authorizationService;
+    private final AtomicBoolean legacyGateEvaluationInFlight = new AtomicBoolean(false);
+    private volatile boolean legacyPurchaseGateOpen;
+    private volatile boolean legacyPurchaseGateDetermined;
+    // Package-private test hook (null in production): when set, invoked instead of the
+    // Bukkit ServicesManager re-registration so unit tests can verify gate-transition
+    // refreshes without a running server.
+    Runnable equipmentProviderRefreshHookForTest;
+    private final LoungeClaimService.LegacyCorePort legacyCorePort = new PluginLegacyCorePort();
 
     private BukkitTask gameTickTask;
     private BukkitTask pendingOpsTask;
@@ -88,6 +123,15 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 }
             };
             claimService = new LoungeClaimService(database, economy.asLedger(), mainThreadDeliveryExecutor);
+            // B-238 §8.2: the legacy PURCHASE gate is closed before anything else starts —
+            // provider registration, pending-ops retries, and startup recovery all come after.
+            legacyPurchaseGateOpen = false;
+            legacyPurchaseGateDetermined = false;
+            legacyGateEvaluationInFlight.set(false);
+            claimService.setLegacyCorePort(legacyCorePort);
+            // Eager principal registration (revoked by FuguCore on disable; also dropped in
+            // safeShutdown). If FuguCore enables after us, principalHandle() retries lazily.
+            principalHandle();
             participationRegistry = new LoungeParticipationRegistry();
 
             resourcePackService = new LoungeResourcePackService(this);
@@ -198,6 +242,15 @@ public final class FuguLoungePlugin extends JavaPlugin {
                             || participationRegistry.isSettlementPending(id)
                             || rouletteManager.isPlayerSettling(id)
                             || blackjackManager.isPlayerSettling(id));
+            installationManager.setLegacyPurchaseGateOpenCheck(() -> legacyPurchaseGateOpen);
+            equipmentProvider = new LoungeEquipmentProvider(() -> loungeConfig, () -> legacyPurchaseGateOpen);
+            equipmentProvider.setPurchaseBlockedCheck(
+                    id -> escrow.isSettling(id)
+                            || participationRegistry.isSettlementPending(id)
+                            || rouletteManager.isPlayerSettling(id)
+                            || blackjackManager.isPlayerSettling(id));
+            Bukkit.getServicesManager().register(
+                    TraderEquipmentProvider.class, equipmentProvider, this, ServicePriority.Normal);
             menuGui = new LoungeMenuGui(
                     this, loungeConfig, database, installationManager, billiardManager, dartManager, cardGameManager, rouletteManager, blackjackManager, resourcePackService);
             companionBridge = new LoungeCompanionBridge(
@@ -268,6 +321,10 @@ public final class FuguLoungePlugin extends JavaPlugin {
                 ccrCmd.setTabCompleter(chinchiroCommand);
             }
 
+            // B-238 §8.2: start the legacy PURCHASE cutover scan before the pending-ops task
+            // and startup recovery below; sales stay closed until it reports the gate clear.
+            startLegacyGateEvaluation();
+
             installationManager.loadAll();
 
             gameTickTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
@@ -282,6 +339,11 @@ public final class FuguLoungePlugin extends JavaPlugin {
             }, 1L, 1L);
 
             pendingOpsTask = Bukkit.getScheduler().runTaskTimer(this, () -> {
+                if (!legacyPurchaseGateOpen) {
+                    // Keep re-evaluating until the legacy gate clears (Core-populated rows that
+                    // were quarantined during a transient Core absence resolve here).
+                    startLegacyGateEvaluation();
+                }
                 if (database != null && !database.isStartupRecoveryComplete()) {
                     // Financial gate closed: only drive startup recovery, never new retries.
                     triggerStartupRecoveryAsync();
@@ -356,6 +418,344 @@ public final class FuguLoungePlugin extends JavaPlugin {
         }
     }
 
+    /** Whether the legacy PURCHASE migration gate has cleared (sales may open). */
+    public boolean legacyPurchaseGateOpen() {
+        return legacyPurchaseGateOpen;
+    }
+
+    /**
+     * Pure transition decision: refresh when the value changed, or when the gate is first
+     * determined open (the villager registry may have snapshotted the closed-gate catalog).
+     */
+    static boolean shouldRefreshEquipmentProviderOnGateUpdate(
+            boolean previousOpen, boolean open, boolean previouslyDetermined) {
+        if (previousOpen != open) {
+            return true;
+        }
+        return open && !previouslyDetermined;
+    }
+
+    /**
+     * Records a new legacy gate value and, on a relevant transition, re-registers the
+     * equipment provider on the main thread so the villager registry re-snapshots the
+     * catalog (empty while closed, 6/7 SKUs once open). Returns whether a refresh was
+     * required (and scheduled, unless disabled or the test hook intercepted it).
+     */
+    synchronized boolean updateLegacyPurchaseGate(boolean open) {
+        boolean shouldRefresh = shouldRefreshEquipmentProviderOnGateUpdate(
+                legacyPurchaseGateOpen, open, legacyPurchaseGateDetermined);
+        legacyPurchaseGateOpen = open;
+        legacyPurchaseGateDetermined = true;
+        if (shouldRefresh) {
+            scheduleEquipmentProviderRefresh();
+        }
+        return shouldRefresh;
+    }
+
+    private void scheduleEquipmentProviderRefresh() {
+        if (!isEnabled()) {
+            return;
+        }
+        Runnable hook = equipmentProviderRefreshHookForTest;
+        if (hook != null) {
+            hook.run();
+            return;
+        }
+        try {
+            if (Bukkit.isPrimaryThread()) {
+                refreshEquipmentProviderRegistration();
+            } else {
+                Bukkit.getScheduler().runTask(this, this::refreshEquipmentProviderRegistration);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Server shutting down / scheduler unavailable: safe to skip.
+        }
+    }
+
+    private void refreshEquipmentProviderRegistration() {
+        if (!isEnabled() || equipmentProvider == null) {
+            return;
+        }
+        // Re-register so the villager registry re-snapshots the catalog (prices / lifegame gate).
+        try {
+            Bukkit.getServicesManager().unregister(TraderEquipmentProvider.class, equipmentProvider);
+            Bukkit.getServicesManager().register(
+                    TraderEquipmentProvider.class, equipmentProvider, this, ServicePriority.Normal);
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().log(Level.WARNING, "Failed to refresh lounge equipment provider registration", ex);
+        }
+    }
+
+    OperationAuthorizationService authorizationService() {
+        OperationAuthorizationService auth = authorizationService;
+        if (auth != null) {
+            return auth;
+        }
+        auth = loadCoreService(OperationAuthorizationService.class);
+        authorizationService = auth;
+        return auth;
+    }
+
+    /**
+     * Lazily registers this plugin as a Core principal (design §3.1). The direct call site is in
+     * this class so Core's StackWalker caller-classloader check sees the plugin class itself.
+     * FuguCore revokes the handle on {@code PluginDisableEvent}; {@link #onDisable} also drops
+     * our reference. Returns {@code null} (fail closed) while Core is absent or refuses.
+     */
+    PrincipalHandle principalHandle() {
+        PrincipalHandle principal = principalHandle;
+        if (principal != null) {
+            return principal;
+        }
+        OperationAuthorizationService auth = authorizationService();
+        if (auth == null) {
+            return null;
+        }
+        try {
+            principal = auth.registerPrincipal(this);
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().warning("FuguCore principal registration refused: " + ex.getMessage());
+            return null;
+        }
+        principalHandle = principal;
+        return principal;
+    }
+
+    private <T> T loadCoreService(Class<T> type) {
+        try {
+            RegisteredServiceProvider<T> rsp = Bukkit.getServicesManager().getRegistration(type);
+            return rsp == null ? null : rsp.getProvider();
+        } catch (RuntimeException | LinkageError ex) {
+            return null;
+        }
+    }
+
+    private Optional<ControlContext> controlContext() {
+        ControlPlaneService control = loadCoreService(ControlPlaneService.class);
+        if (control == null) {
+            return Optional.empty();
+        }
+        try {
+            ControlPlaneService.StatusResult status = control.status();
+            if (status == null
+                    || status.errorCode() != FuguErrorCode.OK
+                    || status.localState() != CoreLocalState.ACTIVE
+                    || status.adoptedContext().isEmpty()) {
+                return Optional.empty();
+            }
+            return status.adoptedContext();
+        } catch (RuntimeException | LinkageError ex) {
+            return Optional.empty();
+        }
+    }
+
+    /** Starts one legacy gate scan unless one is already running; completion updates the flag. */
+    void startLegacyGateEvaluation() {
+        LoungeClaimService svc = claimService;
+        if (svc == null || !legacyGateEvaluationInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        svc.setLegacyCorePort(legacyCorePort);
+        try {
+            svc.evaluateLegacyPurchaseGateAsync(System.currentTimeMillis())
+                    .whenComplete((report, err) -> {
+                        legacyGateEvaluationInFlight.set(false);
+                        if (err != null || report == null) {
+                            getLogger().warning("Lounge legacy gate evaluation failed; sales remain closed");
+                            return;
+                        }
+                        updateLegacyPurchaseGate(report.gateOpen());
+                        getLogger().info("Lounge legacy purchase gate: scanned=" + report.scanned()
+                                + " deliveredArchived=" + report.archivedDelivered()
+                                + " refundedArchived=" + report.archivedRefunded()
+                                + " intentTombstoned=" + report.tombstonedIntent()
+                                + " quarantined=" + report.quarantined()
+                                + " gateOpen=" + report.gateOpen());
+                    });
+        } catch (RuntimeException ex) {
+            legacyGateEvaluationInFlight.set(false);
+            getLogger().log(Level.WARNING, "Failed to start lounge legacy gate evaluation", ex);
+        }
+    }
+
+    /** Recomputes the gate flag from the DB (used after an explicit admin migration). */
+    void refreshLegacyPurchaseGateAsync() {
+        LoungeDatabase dbRef = database;
+        if (dbRef == null) {
+            return;
+        }
+        dbRef.callAsync(() -> dbRef.isLegacyPurchaseGateClear())
+                .whenComplete((clear, err) -> {
+                    if (err == null && clear != null) {
+                        updateLegacyPurchaseGate(clear);
+                    }
+                });
+    }
+
+    /**
+     * Administrator-only explicit migration entry point for {@code /lounge admin
+     * legacy-migrate-entitlement}. The evidence id has already been validated as mandatory by
+     * the command parser and is re-validated in {@link LoungeClaimService}; migration runs under
+     * the {@code LEGACY_MIGRATION_ENTITLEMENT} scope and archives the row only on Core commit.
+     */
+    public void migrateLegacyPurchaseEntitlement(CommandSender sender, UUID opId, String evidenceId) {
+        LoungeClaimService svc = claimService;
+        if (svc == null) {
+            LoungeTexts.sendError(sender, "ラウンジが起動していないため移行できません。");
+            return;
+        }
+        svc.setLegacyCorePort(legacyCorePort);
+        svc.migrateLegacyPurchaseEntitlementAsync(opId, evidenceId, true, System.currentTimeMillis())
+                .whenComplete((outcome, err) -> {
+                    Runnable report = () -> {
+                        if (!isEnabled()) {
+                            return;
+                        }
+                        if (err != null || outcome == null || !outcome.ok()) {
+                            String detail = outcome == null ? "UNKNOWN" : outcome.detail();
+                            LoungeTexts.sendError(sender,
+                                    "旧購入データの移行に失敗しました (op=" + opId + ", " + detail + ")。行はそのまま隔離保持されています。");
+                            return;
+                        }
+                        LoungeTexts.sendSuccess(sender,
+                                "旧購入データを郵便へ移行しました (op=" + opId
+                                        + ", operation=" + outcome.operationIdOrNull()
+                                        + ", entitlement=" + outcome.entitlementIdOrNull() + ")。");
+                        refreshLegacyPurchaseGateAsync();
+                    };
+                    try {
+                        if (Bukkit.isPrimaryThread()) {
+                            report.run();
+                        } else {
+                            Bukkit.getScheduler().runTask(this, report);
+                        }
+                    } catch (RuntimeException ignored) {
+                        // Server shutting down: the durable outcome is already recorded.
+                    }
+                });
+    }
+
+    /** {@code fugu-core-api} backed {@link LoungeClaimService.LegacyCorePort} (fail-closed). */
+    private final class PluginLegacyCorePort implements LoungeClaimService.LegacyCorePort {
+        private static final long TOKEN_TTL_MS = 120_000L;
+
+        @Override
+        public CompletableFuture<OperationInspectionResult> inspect(ExpectedOperationContract contract) {
+            OperationService operations = loadCoreService(OperationService.class);
+            Optional<ControlContext> ctx = controlContext();
+            if (operations == null || ctx.isEmpty()) {
+                return CompletableFuture.failedFuture(new IllegalStateException("core-unavailable"));
+            }
+            try {
+                return operations.inspectOperationByIdempotencyKeyAsync(
+                        new OperationService.OperationInspectionRequest(contract, ctx.get()));
+            } catch (RuntimeException ex) {
+                return CompletableFuture.failedFuture(ex);
+            }
+        }
+
+        @Override
+        public CompletableFuture<OperationService.OperationExecutionResult> abort(
+                ExpectedOperationContract contract, AuthorizedOperationToken token) {
+            OperationService operations = loadCoreService(OperationService.class);
+            Optional<ControlContext> ctx = controlContext();
+            if (operations == null || ctx.isEmpty()) {
+                return CompletableFuture.failedFuture(new IllegalStateException("core-unavailable"));
+            }
+            try {
+                return operations.abortUncommittedOperationAsync(
+                        new OperationService.AbortOperationRequest(contract, token, ctx.get()));
+            } catch (RuntimeException ex) {
+                return CompletableFuture.failedFuture(ex);
+            }
+        }
+
+        @Override
+        public CompletableFuture<OperationService.OperationExecutionResult> executeMigration(
+                ExpectedOperationContract migrationContract,
+                ExpectedOperationContract expectedSink,
+                ExpectedOperationContract expectedRefund,
+                VerifiedItemPayload verifiedItem,
+                AuthorizedOperationToken token) {
+            OperationService operations = loadCoreService(OperationService.class);
+            Optional<ControlContext> ctx = controlContext();
+            if (operations == null || ctx.isEmpty()) {
+                return CompletableFuture.failedFuture(new IllegalStateException("core-unavailable"));
+            }
+            try {
+                return operations.executeLegacyLoungeMigrationEntitlementAsync(
+                        new OperationService.LegacyMigrationEntitlementRequest(
+                                migrationContract, expectedSink, expectedRefund, verifiedItem, token, ctx.get()));
+            } catch (RuntimeException ex) {
+                return CompletableFuture.failedFuture(ex);
+            }
+        }
+
+        @Override
+        public AuthorizedOperationToken issueToken(
+                OperationAuthScope scope, ExpectedOperationContract contract) {
+            OperationAuthorizationService auth = authorizationService();
+            PrincipalHandle principal = principalHandle();
+            if (auth == null || principal == null) {
+                throw new SecurityException("core principal unavailable");
+            }
+            return auth.issueAuthorizedOperationToken(principal, scope, contract, null, 0L, 0L, TOKEN_TTL_MS);
+        }
+
+        @Override
+        public VerifiedItemPayload verifyMigrationItem(dev.fugu.lounge.core.LoungeType type) {
+            MailboxItemPayloadVerifier verifier = loadCoreService(MailboxItemPayloadVerifier.class);
+            LoungeEquipmentProvider provider = equipmentProvider;
+            if (verifier == null || provider == null || type == null) {
+                throw new IllegalStateException("item verifier unavailable");
+            }
+            String stableKey = LoungeEquipmentProvider.stableKeyFor(type);
+            byte[] bytes = provider.buildUnitItemBytes(
+                    new TraderEquipmentProvider.BuildUnitItemRequest(stableKey, ""));
+            return verifier.verifyItem(
+                    new MailboxItemPayloadVerifier.ItemVerifyRequest(stableKey, "", bytes));
+        }
+
+        @Override
+        public CompletableFuture<Boolean> snapshotProvesDelivered(UUID playerUuid, UUID opId) {
+            PlayerdataSnapshotReader reader = loadCoreService(PlayerdataSnapshotReader.class);
+            if (reader == null || playerUuid == null || opId == null) {
+                return CompletableFuture.completedFuture(false);
+            }
+            try {
+                // Design §8.2: only an offline player's authoritative .dat can prove delivery.
+                if (Bukkit.getPlayer(playerUuid) != null) {
+                    return CompletableFuture.completedFuture(false);
+                }
+            } catch (RuntimeException | LinkageError ignored) {
+                // No server handle (tests): fall through to the snapshot read.
+            }
+            CompletableFuture<PlayerdataSnapshotReader.PlayerdataSnapshot> snapshot;
+            try {
+                snapshot = reader.readAuthoritativeSnapshotAsync(playerUuid);
+            } catch (RuntimeException ex) {
+                return CompletableFuture.completedFuture(false);
+            }
+            if (snapshot == null) {
+                return CompletableFuture.completedFuture(false);
+            }
+            return snapshot.handle((snap, err) -> {
+                if (err != null || snap == null || !snap.isReadable()) {
+                    return false;
+                }
+                String wanted = opId.toString();
+                for (var entry : snap.inventoryStringPdcBySlotKey().entrySet()) {
+                    if (entry.getKey() != null
+                            && entry.getKey().endsWith("|fugu_lounge:claim_op_id")
+                            && wanted.equals(entry.getValue())) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+        }
+    }
+
     public LoungeConfig reloadLoungeConfig() {
         reloadConfig();
         LoungeConfig updated = LoungeConfig.from(getConfig());
@@ -402,10 +802,27 @@ public final class FuguLoungePlugin extends JavaPlugin {
         if (resourcePackService != null) {
             resourcePackService.start(updated);
         }
+        // Re-register so the villager registry re-snapshots the catalog (prices / lifegame gate).
+        refreshEquipmentProviderRegistration();
         return updated;
     }
 
     private void safeShutdown() {
+        // Drop the Core principal first (FuguCore also revokes it on PluginDisableEvent) and
+        // unregister the equipment provider so no quote can be issued while shutting down.
+        principalHandle = null;
+        authorizationService = null;
+        legacyPurchaseGateOpen = false;
+        legacyPurchaseGateDetermined = false;
+        legacyGateEvaluationInFlight.set(false);
+        if (equipmentProvider != null) {
+            try {
+                Bukkit.getServicesManager().unregister(TraderEquipmentProvider.class, equipmentProvider);
+            } catch (RuntimeException | LinkageError ignored) {
+                // Services may already be gone during shutdown.
+            }
+            equipmentProvider = null;
+        }
         if (gameTickTask != null) {
             try {
                 gameTickTask.cancel();

@@ -5,15 +5,19 @@ import java.util.Map;
 
 /**
  * Hierarchical 25-bone forward kinematics (FK) skeleton math for Ashvald:
- * 3.9m tall non-voxel gothic black-iron armor + 6.4m double-edged greatsword + 4-segment tattered cape.
+ * 4.20m tall non-voxel gothic black-iron armor + 6.20m double-edged greatsword + 4-segment tattered cape.
  * Coordinates are in model-local meters (Y-up, +Z forward, +X left, -X right).
  */
 public final class AshvaldSkeletonMath {
-    public static final float TOTAL_HEIGHT_METERS = 3.90f;
-    public static final float GREATSWORD_LENGTH_METERS = 6.40f;
-    public static final float SWORD_POMMEL_LOCAL_Z = -0.90f;
-    public static final float SWORD_GUARD_LOCAL_Z = 0.30f;
-    public static final float SWORD_TIP_LOCAL_Z = 5.50f;
+    public static final float TOTAL_HEIGHT_METERS = 4.20f;
+    public static final float GREATSWORD_LENGTH_METERS = 6.20f;
+    public static final float SWORD_POMMEL_LOCAL_Z = -1.05f;
+    public static final float SWORD_GUARD_LOCAL_Z = 0.35f;
+    public static final float SWORD_TIP_LOCAL_Z = 5.15f;
+    /** Rear two-handed grip point on the handle (sword-local z, pommel side of the right fist at z=0). */
+    public static final float SWORD_GRIP_REAR_LOCAL_Z = -0.56f;
+    /** Front grip point on the handle (sword-local z, guard side of the right fist). */
+    public static final float SWORD_GRIP_FRONT_LOCAL_Z = 0.18f;
 
     private AshvaldSkeletonMath() {}
 
@@ -22,36 +26,36 @@ public final class AshvaldSkeletonMath {
      */
     public enum BoneId {
         ROOT(null, 0.00f, 0.00f, 0.00f),
-        PELVIS(ROOT, 0.00f, 1.95f, 0.00f),
-        SPINE_LOWER(PELVIS, 0.00f, 0.40f, 0.00f),
-        SPINE_UPPER(SPINE_LOWER, 0.00f, 0.50f, 0.00f),
-        NECK(SPINE_UPPER, 0.00f, 0.42f, 0.02f),
-        HEAD(NECK, 0.00f, 0.23f, 0.02f),
+        PELVIS(ROOT, 0.00f, 2.02f, 0.00f),
+        SPINE_LOWER(PELVIS, 0.00f, 0.30f, 0.00f),
+        SPINE_UPPER(SPINE_LOWER, 0.00f, 0.46f, 0.00f),
+        NECK(SPINE_UPPER, 0.00f, 0.54f, 0.02f),
+        HEAD(NECK, 0.00f, 0.24f, 0.02f),
 
-        L_SHOULDER(SPINE_UPPER, 0.62f, 0.34f, 0.00f),
-        L_UPPER_ARM(L_SHOULDER, 0.18f, -0.10f, 0.00f),
-        L_FOREARM(L_UPPER_ARM, 0.00f, -0.74f, 0.00f),
-        L_HAND(L_FOREARM, 0.00f, -0.68f, 0.00f),
+        L_SHOULDER(SPINE_UPPER, 0.58f, 0.46f, 0.00f),
+        L_UPPER_ARM(L_SHOULDER, 0.16f, -0.10f, 0.00f),
+        L_FOREARM(L_UPPER_ARM, 0.00f, -0.76f, 0.00f),
+        L_HAND(L_FOREARM, 0.00f, -0.70f, 0.00f),
 
-        R_SHOULDER(SPINE_UPPER, -0.62f, 0.34f, 0.00f),
-        R_UPPER_ARM(R_SHOULDER, -0.18f, -0.10f, 0.00f),
-        R_FOREARM(R_UPPER_ARM, 0.00f, -0.74f, 0.00f),
-        R_HAND(R_FOREARM, 0.00f, -0.68f, 0.00f),
+        R_SHOULDER(SPINE_UPPER, -0.58f, 0.46f, 0.00f),
+        R_UPPER_ARM(R_SHOULDER, -0.16f, -0.10f, 0.00f),
+        R_FOREARM(R_UPPER_ARM, 0.00f, -0.76f, 0.00f),
+        R_HAND(R_FOREARM, 0.00f, -0.70f, 0.00f),
 
-        L_THIGH(PELVIS, 0.32f, 0.00f, 0.00f),
-        L_SHIN(L_THIGH, 0.00f, -0.92f, 0.00f),
+        L_THIGH(PELVIS, 0.31f, -0.04f, 0.00f),
+        L_SHIN(L_THIGH, 0.00f, -0.96f, 0.00f),
         L_FOOT(L_SHIN, 0.00f, -0.88f, 0.00f),
 
-        R_THIGH(PELVIS, -0.32f, 0.00f, 0.00f),
-        R_SHIN(R_THIGH, 0.00f, -0.92f, 0.00f),
+        R_THIGH(PELVIS, -0.31f, -0.04f, 0.00f),
+        R_SHIN(R_THIGH, 0.00f, -0.96f, 0.00f),
         R_FOOT(R_SHIN, 0.00f, -0.88f, 0.00f),
 
-        GREATSWORD(R_HAND, 0.00f, -0.12f, 0.18f),
+        GREATSWORD(R_HAND, 0.00f, -0.12f, 0.06f),
 
-        CAPE_0(SPINE_UPPER, 0.00f, 0.36f, -0.34f),
-        CAPE_1(CAPE_0, 0.00f, -0.62f, 0.00f),
-        CAPE_2(CAPE_1, 0.00f, -0.62f, 0.00f),
-        CAPE_3(CAPE_2, 0.00f, -0.60f, 0.00f);
+        CAPE_0(SPINE_UPPER, 0.00f, 0.48f, -0.44f),
+        CAPE_1(CAPE_0, 0.00f, -0.68f, 0.00f),
+        CAPE_2(CAPE_1, 0.00f, -0.68f, 0.00f),
+        CAPE_3(CAPE_2, 0.00f, -0.66f, 0.00f);
 
         private final BoneId parent;
         private final float pivotX;
@@ -317,5 +321,154 @@ public final class AshvaldSkeletonMath {
         Vec3f guard = swordWorld.transformPoint(0.0f, 0.0f, SWORD_GUARD_LOCAL_Z);
         Vec3f tip = swordWorld.transformPoint(0.0f, 0.0f, SWORD_TIP_LOCAL_Z);
         return new EvaluatedSkeleton(evaluated, pommel, guard, tip);
+    }
+
+    /** Shortest distance from a point to the segment {@code a-b}. */
+    public static float distancePointToSegment(Vec3f p, Vec3f a, Vec3f b) {
+        Vec3f ab = b.sub(a);
+        float denom = dot(ab, ab);
+        float t = denom <= 1e-8f ? 0.0f : Math.clamp(dot(p.sub(a), ab) / denom, 0.0f, 1.0f);
+        return p.distanceTo(a.add(ab.scale(t)));
+    }
+
+    /** Shortest distance between segments {@code p1-q1} and {@code p2-q2} (closest-point algorithm). */
+    public static float distanceBetweenSegments(Vec3f p1, Vec3f q1, Vec3f p2, Vec3f q2) {
+        Vec3f d1 = q1.sub(p1);
+        Vec3f d2 = q2.sub(p2);
+        Vec3f r = p1.sub(p2);
+        float a = dot(d1, d1);
+        float e = dot(d2, d2);
+        float f = dot(d2, r);
+        float s;
+        float t;
+        if (a <= 1e-8f && e <= 1e-8f) {
+            return p1.distanceTo(p2);
+        } else if (a <= 1e-8f) {
+            s = 0.0f;
+            t = Math.clamp(f / e, 0.0f, 1.0f);
+        } else {
+            float c = dot(d1, r);
+            if (e <= 1e-8f) {
+                t = 0.0f;
+                s = Math.clamp(-c / a, 0.0f, 1.0f);
+            } else {
+                float b = dot(d1, d2);
+                float denom = a * e - b * b;
+                s = denom > 1e-8f ? Math.clamp((b * f - c * e) / denom, 0.0f, 1.0f) : 0.0f;
+                t = (b * s + f) / e;
+                if (t < 0.0f) {
+                    t = 0.0f;
+                    s = Math.clamp(-c / a, 0.0f, 1.0f);
+                } else if (t > 1.0f) {
+                    t = 1.0f;
+                    s = Math.clamp((b - c) / a, 0.0f, 1.0f);
+                }
+            }
+        }
+        return p1.add(d1.scale(s)).distanceTo(p2.add(d2.scale(t)));
+    }
+
+    private static float dot(Vec3f a, Vec3f b) {
+        return a.x() * b.x() + a.y() * b.y() + a.z() * b.z();
+    }
+
+    private static Vec3f cross(Vec3f a, Vec3f b) {
+        return new Vec3f(
+                a.y() * b.z() - a.z() * b.y(),
+                a.z() * b.x() - a.x() * b.z(),
+                a.x() * b.y() - a.y() * b.x());
+    }
+
+    /** Applies the transpose (inverse) of {@code m}'s rotation part to {@code v}. */
+    private static Vec3f transposeRotate(Mat4f m, Vec3f v) {
+        return new Vec3f(
+                m.get(0, 0) * v.x() + m.get(0, 1) * v.y() + m.get(0, 2) * v.z(),
+                m.get(1, 0) * v.x() + m.get(1, 1) * v.y() + m.get(1, 2) * v.z(),
+                m.get(2, 0) * v.x() + m.get(2, 1) * v.y() + m.get(2, 2) * v.z());
+    }
+
+    /**
+     * YXZ Euler angles whose rotation maps the local arm segment direction {@code (0,-1,0)}
+     * onto the unit direction {@code d} (expressed in the parent bone's space), with yaw fixed at 0.
+     */
+    private static float[] eulerForDownDirection(Vec3f d) {
+        float rz = (float) Math.asin(Math.clamp(d.x(), -1.0f, 1.0f));
+        float rx = Math.cos(rz) > 1e-4f ? (float) Math.atan2(-d.z(), -d.y()) : 0.0f;
+        return new float[] {rx, 0.0f, rz};
+    }
+
+    /**
+     * Two-bone IK: rewrites the upper-arm and forearm rotations of {@code poses} so the hand bone
+     * origin lands on {@code handTargetWorld} (model space, root yaw 0), with the elbow biased
+     * toward {@code elbowPoleHintWorld}. Shoulder/hand rotations and all translations are preserved.
+     * Targets beyond arm reach are clamped onto the reach sphere (hand stretches toward the target).
+     * Assumes the arm segment offsets run along local {@code -Y} (true for this skeleton).
+     *
+     * @return a new pose map with the solved arm rotations
+     */
+    public static EnumMap<BoneId, BonePose> solveArmToTarget(
+            Map<BoneId, BonePose> poses,
+            BoneId shoulder,
+            BoneId upperArm,
+            BoneId forearm,
+            BoneId hand,
+            Vec3f handTargetWorld,
+            Vec3f elbowPoleHintWorld) {
+        EnumMap<BoneId, BonePose> out = new EnumMap<>(BoneId.class);
+        for (BoneId id : BoneId.values()) {
+            out.put(id, poses == null ? BonePose.ZERO : poses.getOrDefault(id, BonePose.ZERO));
+        }
+        if (handTargetWorld == null) {
+            return out;
+        }
+        EvaluatedSkeleton sk = evaluate(out);
+        Vec3f shoulderPivot = sk.position(upperArm);
+        Vec3f elbowCurrent = sk.position(forearm);
+        Vec3f handCurrent = sk.position(hand);
+        float upperLen = shoulderPivot.distanceTo(elbowCurrent);
+        float foreLen = elbowCurrent.distanceTo(handCurrent);
+        if (upperLen < 1e-6f || foreLen < 1e-6f) {
+            return out;
+        }
+        Vec3f toTarget = handTargetWorld.sub(shoulderPivot);
+        float dist = toTarget.length();
+        if (dist < 1e-6f) {
+            return out;
+        }
+        Vec3f dir = toTarget.normalize();
+        float clamped =
+                Math.max(
+                        Math.abs(upperLen - foreLen) + 1e-4f,
+                        Math.min(upperLen + foreLen - 1e-4f, dist));
+        Vec3f target = shoulderPivot.add(dir.scale(clamped));
+        float x = (upperLen * upperLen - foreLen * foreLen + clamped * clamped) / (2.0f * clamped);
+        float h = (float) Math.sqrt(Math.max(0.0f, upperLen * upperLen - x * x));
+        Vec3f poleDir =
+                elbowPoleHintWorld == null
+                        ? new Vec3f(0.0f, -1.0f, 0.0f)
+                        : elbowPoleHintWorld.sub(shoulderPivot);
+        Vec3f perp = poleDir.sub(dir.scale(dot(poleDir, dir)));
+        if (perp.length() < 1e-5f) {
+            perp = cross(dir, new Vec3f(0.0f, 1.0f, 0.0f));
+            if (perp.length() < 1e-5f) {
+                perp = cross(dir, new Vec3f(1.0f, 0.0f, 0.0f));
+            }
+        }
+        Vec3f elbowPos = shoulderPivot.add(dir.scale(x)).add(perp.normalize().scale(h));
+
+        Mat4f shoulderWorld = sk.matrix(shoulder);
+        float[] e1 =
+                eulerForDownDirection(
+                        transposeRotate(shoulderWorld, elbowPos.sub(shoulderPivot).normalize()));
+        BonePose ua = out.get(upperArm);
+        out.put(upperArm, new BonePose(ua.tx(), ua.ty(), ua.tz(), e1[0], e1[1], e1[2]));
+
+        Mat4f upperWorld =
+                shoulderWorld.multiply(Mat4f.fromTranslationEulerYXZ(0.0f, 0.0f, 0.0f, e1[0], e1[1], e1[2]));
+        float[] e2 =
+                eulerForDownDirection(transposeRotate(upperWorld, target.sub(elbowPos).normalize()));
+        BonePose fa = out.get(forearm);
+        out.put(forearm, new BonePose(fa.tx(), fa.ty(), fa.tz(), e2[0], e2[1], e2[2]));
+        return out;
     }
 }

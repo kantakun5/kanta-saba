@@ -149,12 +149,22 @@ class HuntVirtualHealthPoolTest {
         assertEquals(1, HuntAshvaldMove.phaseForRatio(0.56d));
         assertEquals(2, HuntAshvaldMove.phaseForRatio(0.55d));
         assertEquals(2, HuntAshvaldMove.phaseForRatio(0.10d));
-        assertEquals(4, HuntAshvaldMove.pooledCount(1));
-        assertEquals(6, HuntAshvaldMove.pooledCount(2));
+        assertEquals(6, HuntAshvaldMove.pooledCount(1));
+        assertEquals(10, HuntAshvaldMove.pooledCount(2));
         assertFalse(HuntAshvaldMove.SKY_METEOR_SLAM.unlocked(1));
         assertFalse(HuntAshvaldMove.MOLTEN_JUDGMENT.unlocked(1));
         assertTrue(HuntAshvaldMove.SKY_METEOR_SLAM.unlocked(2));
         assertTrue(HuntAshvaldMove.MOLTEN_JUDGMENT.unlocked(2));
+        // V3.41 new moves: vertical cleave & stomp thrust from phase 1,
+        // inferno whirlwind & cross rend are phase-2 only.
+        assertTrue(HuntAshvaldMove.ASH_VERTICAL_CLEAVE.unlocked(1));
+        assertTrue(HuntAshvaldMove.ASH_VERTICAL_CLEAVE.unlocked(2));
+        assertTrue(HuntAshvaldMove.STOMP_THRUST.unlocked(1));
+        assertTrue(HuntAshvaldMove.STOMP_THRUST.unlocked(2));
+        assertFalse(HuntAshvaldMove.INFERNO_WHIRLWIND.unlocked(1));
+        assertFalse(HuntAshvaldMove.CROSS_REND.unlocked(1));
+        assertTrue(HuntAshvaldMove.INFERNO_WHIRLWIND.unlocked(2));
+        assertTrue(HuntAshvaldMove.CROSS_REND.unlocked(2));
 
         Random rng = new Random(209L);
         for (int i = 0; i < 40; i++) {

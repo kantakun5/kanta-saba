@@ -27,6 +27,29 @@ class TraderSellServiceTest {
     }
 
     @Test
+    void partialReturnProofRequiresChangedSlotFingerprintsAndDatReadBack() {
+        // Gate-3 P2 (design §7.2 step 4): the inventory-restored portion of a partial return
+        // is exactly the changed-slot set, and true requires the .dat proof over it.
+        Map<Integer, String> before = Map.of(0, "a", 1, "b", 2, "c");
+        Map<Integer, String> after = Map.of(0, "a", 1, "B2", 2, "c", 3, "d");
+        assertEquals(Map.of(1, "B2", 3, "d"), TraderSellService.changedSlotFingerprints(before, after));
+        assertEquals(Map.of(), TraderSellService.changedSlotFingerprints(before, before));
+        assertEquals(Map.of(), TraderSellService.changedSlotFingerprints(before, null));
+        assertEquals(
+                Map.of(0, "a", 1, "b", 2, "c"),
+                TraderSellService.changedSlotFingerprints(null, before));
+
+        String sha = "e".repeat(64);
+        assertTrue(TraderSellService.isRestoredDatProof(true, 5L, 5L, sha, true));
+        assertTrue(TraderSellService.isRestoredDatProof(true, 9L, 5L, sha, true));
+        assertFalse(TraderSellService.isRestoredDatProof(false, 9L, 5L, sha, true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 4L, 5L, sha, true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 9L, 5L, "short", true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 9L, 5L, null, true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 9L, 5L, sha, false));
+    }
+
+    @Test
     void isPlainMetaRejectsChargedCrossbowOnly() {
         assertFalse(TraderSellService.isPlainMeta(crossbowMeta(true)));
         assertTrue(TraderSellService.isPlainMeta(crossbowMeta(false)));

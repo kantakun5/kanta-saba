@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.cooking;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
@@ -33,7 +34,14 @@ public record CookingAction(
         String dataBase64,
         String sku,
         String traderId,
-        List<String> visualKeys) {
+        List<String> visualKeys,
+        int contractVersion,
+        String itemKey,
+        String quoteId,
+        String orderOpId,
+        long expectedPriceMinor,
+        long catalogGeneration,
+        long viewEpoch) {
 
     public static final String HELLO = "HELLO";
     public static final String OPEN = "OPEN";
@@ -95,6 +103,91 @@ public record CookingAction(
         sku = safeTrim(sku);
         traderId = safeTrim(traderId).toLowerCase(Locale.ROOT);
         visualKeys = copyKeys(visualKeys);
+        itemKey = safeTrim(itemKey);
+        quoteId = safeTrim(quoteId);
+        orderOpId = safeTrim(orderOpId);
+        expectedPriceMinor = Math.max(0L, expectedPriceMinor);
+        catalogGeneration = Math.max(0L, catalogGeneration);
+        viewEpoch = Math.max(0L, viewEpoch);
+    }
+
+    /** Legacy (pre-B-238) construction: no equipment contract binding. */
+    public CookingAction(
+            String action,
+            long generation,
+            int protocolVersion,
+            String tab,
+            String category,
+            int page,
+            String milestoneId,
+            String selectedComboHash,
+            String comboHash,
+            String visualKey,
+            String vessel,
+            boolean reroll,
+            boolean applyToHeldItem,
+            String uploadId,
+            String name,
+            int totalBytes,
+            int totalChunks,
+            int chunkIndex,
+            String dataBase64,
+            String sku,
+            String traderId,
+            List<String> visualKeys) {
+        this(
+                action,
+                generation,
+                protocolVersion,
+                tab,
+                category,
+                page,
+                milestoneId,
+                selectedComboHash,
+                comboHash,
+                visualKey,
+                vessel,
+                reroll,
+                applyToHeldItem,
+                uploadId,
+                name,
+                totalBytes,
+                totalChunks,
+                chunkIndex,
+                dataBase64,
+                sku,
+                traderId,
+                visualKeys,
+                0,
+                "",
+                "",
+                "",
+                0L,
+                0L,
+                0L);
+    }
+
+    /** True for a strict v2 utensil equipment purchase carried by {@code SHOP_BUY}. */
+    public boolean isStrictEquipmentPurchase() {
+        return SHOP_BUY.equals(action)
+                && EquipmentRejectReason.isStrictEquipmentContractVersion(contractVersion)
+                && isEquipmentStableKey(itemKey)
+                && EquipmentRejectReason.hasUsableQuoteId(quoteId)
+                && !orderOpId.isBlank()
+                && expectedPriceMinor > 0L;
+    }
+
+    /** True when {@code stableKey} denotes one of the five cooking utensils. */
+    public static boolean isEquipmentStableKey(String stableKey) {
+        if (stableKey == null || !stableKey.startsWith("EQ:fugu-cooking:")) {
+            return false;
+        }
+        String id = stableKey.substring("EQ:fugu-cooking:".length());
+        return "iron_skillet".equals(id)
+                || "cutting_board".equals(id)
+                || "stone_oven".equals(id)
+                || "cafe_counter".equals(id)
+                || "smoker_hearth".equals(id);
     }
 
     /** Convenience constructor for simple generation-less actions. */
@@ -121,7 +214,13 @@ public record CookingAction(
                 || uploadId.length() > 128
                 || name.length() > 128
                 || sku.length() > 128
-                || traderId.length() > 64) {
+                || traderId.length() > 64
+                || itemKey.length() > 128
+                || quoteId.length() > 128
+                || orderOpId.length() > 128) {
+            return false;
+        }
+        if (contractVersion < 0 || expectedPriceMinor < 0L || catalogGeneration < 0L || viewEpoch < 0L) {
             return false;
         }
         return switch (action) {
@@ -355,6 +454,52 @@ public record CookingAction(
 
     public static CookingAction shopBuy(String sku) {
         return shopBuy(sku, 0L);
+    }
+
+    /**
+     * Strict v2 utensil equipment purchase. The server surface is {@code SHOP_BUY} carrying {@code
+     * sku="utensil:<id>"} plus the equipment binding (design §6.1 Cooking C2S column); legacy
+     * {@code SHOP_BUY} without the binding is rejected server-side at zero charge.
+     */
+    public static CookingAction buyUtensilEquipment(
+            String sku,
+            long generation,
+            String itemKey,
+            String quoteId,
+            String orderOpId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long viewEpoch) {
+        return new CookingAction(
+                SHOP_BUY,
+                Math.max(0L, generation),
+                0,
+                "",
+                "",
+                0,
+                "",
+                "",
+                "",
+                "",
+                "",
+                false,
+                false,
+                "",
+                "",
+                0,
+                0,
+                0,
+                "",
+                sku,
+                "",
+                List.of(),
+                EquipmentRejectReason.EQUIPMENT_CONTRACT_VERSION,
+                itemKey,
+                quoteId,
+                orderOpId,
+                expectedPriceMinor,
+                catalogGeneration,
+                viewEpoch);
     }
 
     public static CookingAction openTraderShop(String traderId, long generation) {

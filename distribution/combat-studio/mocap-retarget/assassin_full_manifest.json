@@ -1,0 +1,959 @@
+{
+  "batch": "B-249c",
+  "purpose": "Assassin main 16-clip Mixamo retarget manifest (B-249c Wave 1). Extends the B-249a/B-249b deterministic Blender 4.5.17 LTS CLI pipeline with one-hand DAGGER profiles (one_hand_swing, one_hand_combo, one_hand_flurry, one_hand_dash, one_hand_jump_slam, one_hand_throw, one_hand_utility, one_hand_ult_combo, one_hand_ult_flurry). Every candidate FBX in the local 34-file set was probe-measured in Blender (right/left hand speed profiles, grip distance, foot lift, hip drift, hand-axis-vs-forearm alignment); windows and exact warp anchors below place tip-speed peaks inside each clip's existing hitbox windows, valleys between multi-stage windows, and follow-throughs on calm settles. Non-keyframe metadata is sourced from the immutable B-249c pre-mocap backup (20261214-pre-mocap/client). Identities finalized to match the effective per-clip gate/override values after tuning.",
+  "fbxVarietyInspection": "Probe summary of the 34 local FBXs (all 30fps), aligned 1:1 with the final adopted composition in the clips below. Adopted (12 unique sources): the true one-hand anatomical sources are Standing_Melee_Attack_Horizontal (assassin_basic_1), Standing_Melee_Attack_Downward (assassin_basic_2, assassin_shuriken), Standing_Melee_Combo_Attack_Ver._2 (assassin_basic_3) and Standing_Melee_Attack_360_Low (assassin_shadow_step), all with bladeAxisMode=anatomical (forearm-extension blade calibration, no grip blend); probe: Horizontal/Downward grip 0.62-1.41m with single right-hand peaks 8.0-9.9m/s, Combo_Ver._2 three right-hand peaks src29/52/79 at 8.8/5.8/9.3m/s with valleys src39 and src64 at 1.5/0.8m/s. The remaining adopted sources are two-hand-grip sources reused under one-hand profiles with grip exemption (telemetry only, default grip calibration): Great_Sword_Slash_2 (assassin_heavy, assassin_venom), Great_Sword_Slash_4 (assassin_flurry, assassin_ult_evolved), Two_Hand_Sword_Combo (assassin_heavy_combo, assassin_ult), Great_Sword_Slash_5 true-spatial-mirrored (assassin_dash_attack; diagonal peak src18), Great_Sword_Jump_Attack (assassin_plunge; grounded takeoff src15, apex src24-25, slam peak src32), Heavy_Weapon_Swing (assassin_cull; overhead peak src78, calm valley src88), Roar.fbx first burst (assassin_smoke; peak src27, valley src38) and Mutant_Roaring.fbx second burst (assassin_detonate; src42-56). Not adopted (22): Standing_Melee_Attack_360_High, Standing_Melee_Combo_Attack_Ver._1 (both hands closed, grip 0.12-0.23m through src15-65, peaks src53/60/90, settle valley src73-75 at 0.7m/s), Great_Sword_Slide_Attack (rise peak src34 from the slide crouch) and Great_Sword_Casting (seal raise peak src68, dead-calm hold src75+) are probe-measured candidates that are not assigned in the final composition; Great_Sword_Slash (plain) is unassigned; all Idle/Walk/Run sources including Warrior_Idle (hand peaks <2m/s, skills read as idle drift); Great_Sword_Impact_2 (near-static flinch, peak 1.0m/s), Great_Sword_Power_Up (0.16m total hand travel), Great_Sword_Slash_3 (deep-crouch low sweep hips 0.48m), Kneeling_Down/Kneeling_Idle (folded kneeling legs), Two_Handed_Sword_Death(_2) (fall-to-ground poses), and Great_Sword_High_Spin_Attack (rejected in B-249b on step/knee/settle gates).",
+  "characters": {
+    "nativeFps": 30,
+    "fbxDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b209-v3-assets\\anims",
+    "targetCharacterHeightM": 1.8
+  },
+  "clips": [
+    {
+      "clipId": "assassin_basic_1",
+      "skill": "影刃・壱",
+      "profile": "one_hand_swing",
+      "fbx": "Standing_Melee_Attack_Horizontal.fbx",
+      "window": [
+        15,
+        35
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 3,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 6,
+          "exact": true
+        },
+        {
+          "srcFrame": 29,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 14,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 9,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "identity": "Horizontal one-hand swing (unmirrored, one_hand_swing): Standing_Melee_Attack_Horizontal src15-35, hand-speed peak src29 warped to dst10 inside hitbox 8-12 (follow-through src35 at dst14). Anatomical blade calibration (bladeAxisMode=anatomical: forearm-extension/finger axis, no grip blend) for the true one-hand source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=9. Overrides: localCapDeg=96, armTol=10, recBlendFrames=8, recStartOffset=-2, recoveryMode=quat, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, tolBoostFrames=[7,8], tipZMeanMin=0.2. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); tip-speed windup/settle, edge, wrist-Z, blade-forearm and grounding gates strict.",
+      "armTol": 10,
+      "tolBoostFrames": [
+        7,
+        8
+      ],
+      "recoveryMode": "quat",
+      "recBlendFrames": 8,
+      "localCapDeg": 96,
+      "recStartOffset": -2,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "tipZMeanMin": 0.2
+    },
+    {
+      "clipId": "assassin_basic_2",
+      "skill": "影刃・弐",
+      "profile": "one_hand_swing",
+      "fbx": "Standing_Melee_Attack_Downward.fbx",
+      "window": [
+        13,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 13,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 5,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 26,
+          "dstFrame": 11,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 15,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "identity": "Downward one-hand swing (unmirrored, one_hand_swing): Standing_Melee_Attack_Downward src13-33, peak src26 warped to dst11 inside hitbox 8-12 (follow-through src33 at dst15). Anatomical blade calibration (bladeAxisMode=anatomical) for the true one-hand source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=10. Overrides: localCapDeg=48, armTol=10, recBlendFrames=6, recoveryMode=quat, tolBoostFrames=[7]. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); tip-speed windup/settle, edge, wrist-Z, blade-forearm and grounding gates strict.",
+      "armTol": 10,
+      "tolBoostFrames": [
+        7
+      ],
+      "recoveryMode": "quat",
+      "recBlendFrames": 6,
+      "localCapDeg": 48
+    },
+    {
+      "clipId": "assassin_basic_3",
+      "skill": "影刃・双連閃",
+      "profile": "one_hand_combo",
+      "fbx": "Standing_Melee_Combo_Attack_Ver._2.fbx",
+      "window": [
+        19,
+        57
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 19,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 5,
+          "exact": true
+        },
+        {
+          "srcFrame": 29,
+          "dstFrame": 10,
+          "exact": true
+        },
+        {
+          "srcFrame": 39,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 52,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 23,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 11,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "identity": "Two-hit one-hand combo (unmirrored, one_hand_combo): Standing_Melee_Combo_Attack_Ver._2 src19-57, peaks src29 at dst10 inside hitbox 10-14 and src52 at dst20 inside hitbox 16-21, with the multi-stage speed-valley gate between the windows. Anatomical blade calibration (bladeAxisMode=anatomical) for the true one-hand source. Turned yaw reference allowed (allowTurnedYawRef=true) with yawRefSrcFrame=29; rootZBias=0.15. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=11. Overrides: localCapDeg=96, edgeRateLimitDeg=60, armTol=12, recBlendFrames=4, recoveryMode=quat, tolBoostFrames=[10,11,12]. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); per-window tip peaks, valley, windup/settle and edge gates strict.",
+      "armTol": 12,
+      "tolBoostFrames": [
+        10,
+        11,
+        12
+      ],
+      "recoveryMode": "quat",
+      "recBlendFrames": 4,
+      "localCapDeg": 96,
+      "edgeRateLimitDeg": 60,
+      "rootZBias": 0.15,
+      "yawRefSrcFrame": 29,
+      "allowTurnedYawRef": true
+    },
+    {
+      "clipId": "assassin_heavy",
+      "skill": "影縫い突進斬り",
+      "profile": "one_hand_dash",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        28,
+        48
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 11,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 48,
+          "dstFrame": 21,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Forward lunge heavy slash (unmirrored, one_hand_dash): Great_Sword_Slash_2 swing 2 src28-48, raise apex src35 at dst11, peak src44 warped to dst16 inside hitbox 12-19, follow-through src48 at dst21. Default grip blade calibration retained for the two-hand-grip source. Dash root cap rootPosCap=0.85m (profile default) is strictly verified (rootRadiusMax<=0.85m). Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=12. Overrides: shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tipZMeanMin=0.1, weaponRxClampDeg=25. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); tip-speed windup/settle, edge, wrist-Z, blade-forearm and grounding gates strict.",
+      "weaponRxClampDeg": 25,
+      "shinBoostDeg": 6,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "tipZMeanMin": 0.1
+    },
+    {
+      "clipId": "assassin_heavy_combo",
+      "skill": "連携・瞬影背面斬",
+      "profile": "one_hand_combo",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "window": [
+        28,
+        79
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 23,
+          "exact": true
+        },
+        {
+          "srcFrame": 67,
+          "dstFrame": 25,
+          "exact": true
+        },
+        {
+          "srcFrame": 79,
+          "dstFrame": 32,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Back-strike one-hand combo (unmirrored, one_hand_combo): Two_Hand_Sword_Combo src28-79, peak 1 src57 at dst20 inside hitbox 14-20, peak 2 src67 at dst25 inside hitbox 22-28, with the multi-stage speed-valley gate between the windows. Default grip blade calibration retained for the two-hand-grip source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=12. Overrides: localCapDeg=96, edgeRateLimitDeg=40, armTol=16, recBlendFrames=10, recStartOffset=-4, recoveryMode=quat, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, rightForearmBoostDeg=15, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-20, thighBoostLeftDeg=-30, tolBoostFrames=[18,19,20,21,22,23]. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); per-window tip peaks, valley, windup/settle and edge gates strict.",
+      "recBlendFrames": 10,
+      "localCapDeg": 96,
+      "edgeRateLimitDeg": 40,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -30,
+      "recoveryMode": "quat",
+      "tolBoostFrames": [
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "armTol": 16,
+      "recStartOffset": -4,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "rightForearmBoostDeg": 15
+    },
+    {
+      "clipId": "assassin_dash_attack",
+      "skill": "瞬歩一閃",
+      "profile": "one_hand_dash",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 22,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 11,
+      "mirror": true,
+      "identity": "Mirrored drive-by slash (TRUE spatial mirror, one_hand_dash): Great_Sword_Slash_5 src6-25 with full L/R label swap, peak src18 warped to dst17 inside hitbox 13-20, follow-through src25 at dst22. Default grip blade calibration retained for the two-hand-grip source. Dash root cap rootPosCap=0.85m (profile default) is strictly verified (rootRadiusMax<=0.85m). No guardPoseScale (guard entry unscaled), guard lead-in leadInFrames=11. Overrides: recStagger=false, shinBoostDeg=24, shinBoostRightDeg=20, shinBoostLeftDeg=20, thighBoostDeg=-12, thighBoostLeftDeg=-18, weaponRxClampDeg=0 (weapon rx clamped to 0). One-hand DAGGER gates: grip/blade-line exempt (telemetry only); tip-speed windup/settle, edge, wrist-Z, blade-forearm and grounding gates strict.",
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 20,
+      "shinBoostLeftDeg": 20,
+      "thighBoostDeg": -12,
+      "thighBoostLeftDeg": -18,
+      "weaponRxClampDeg": 0,
+      "recStagger": false
+    },
+    {
+      "clipId": "assassin_plunge",
+      "skill": "旋風双牙降下",
+      "profile": "one_hand_jump_slam",
+      "fbx": "Great_Sword_Jump_Attack.fbx",
+      "window": [
+        15,
+        40
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 7,
+          "exact": true
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 23,
+          "exact": true
+        },
+        {
+          "srcFrame": 36,
+          "dstFrame": 33,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 44,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 16,
+      "yawRefSrcFrame": 24,
+      "rootWindowFull": true,
+      "liftRampLo": 0.05,
+      "liftRampHi": 0.05,
+      "weaponRxClampDeg": 0,
+      "edgeRateLimitDeg": 40,
+      "guardPoseScale": 0.65,
+      "overheadSlam": false,
+      "localCapDeg": 100,
+      "worldCapDeg": 85,
+      "recoveryMode": "quat",
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "recStartOffset": -2,
+      "recBlendFrames": 12,
+      "mirror": false,
+      "identity": "Grounded-takeoff spinning leap dive (unmirrored, one_hand_jump_slam): Great_Sword_Jump_Attack src15-40, apex src24-25 at dst14-16, descent peak src32 warped to dst23 inside hitbox 19-26, touchdown src36 at dst33. The one_hand_jump_slam profile carries the same four jump conditions and jump* telemetry gates as jump_slam (grounded pre-takeoff/post-landing bands, leap apex, zero floor penetration). Default grip blade calibration retained for the two-hand-grip source. Guard pose scaled (guardPoseScale=0.65), guard lead-in leadInFrames=16, yawRefSrcFrame=24. Overrides: overheadSlam=false (explicitly off: the spinning dive carries the tip-height apex mid-descent), liftRampLo=0.05, liftRampHi=0.05, localCapDeg=100, worldCapDeg=85, edgeRateLimitDeg=40, recBlendFrames=12, recStartOffset=-2, recoveryMode=quat, weaponWindowFull=true, armWindowFull=true, rootWindowFull=true, weaponRxClampDeg=0 (weapon rx clamped to 0). One-hand DAGGER gates: grip/blade-line exempt (telemetry only); all jump and tip-speed gates strict."
+    },
+    {
+      "clipId": "assassin_cull",
+      "skill": "処刑の一閃",
+      "profile": "one_hand_swing",
+      "fbx": "Heavy_Weapon_Swing.fbx",
+      "window": [
+        68,
+        104
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 68,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 74,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 78,
+          "dstFrame": 23,
+          "exact": true
+        },
+        {
+          "srcFrame": 88,
+          "dstFrame": 31,
+          "exact": true
+        },
+        {
+          "srcFrame": 104,
+          "dstFrame": 38,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 18,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Overhead execution slash (unmirrored, one_hand_swing): Heavy_Weapon_Swing counter-style src68-104 (window starts at the coil src68), raise through src74 (dst20) into the riposte peak src78 warped to dst23 inside hitbox 19-25, follow-through rising back to src104 at dst38 so the recovery freeze sits in a calm rising pose. Default grip blade calibration retained for the two-hand-grip source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=18. Overrides: localCapDeg=120, edgeRateLimitDeg=45, recBlendFrames=12, recLinear=true, recStartOffset=0, recoveryMode=quat, weaponRxClampDeg=0 (weapon rx clamped to 0). One-hand DAGGER gates: grip/blade-line exempt (telemetry only); tip-speed windup/settle, edge, wrist-Z, blade-forearm and grounding gates strict.",
+      "localCapDeg": 120,
+      "recLinear": true,
+      "recStartOffset": 0,
+      "recBlendFrames": 12,
+      "weaponRxClampDeg": 0,
+      "edgeRateLimitDeg": 45,
+      "recoveryMode": "quat"
+    },
+    {
+      "clipId": "assassin_flurry",
+      "skill": "千刃乱舞",
+      "profile": "one_hand_flurry",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        85
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 17,
+          "dstFrame": 8,
+          "exact": true
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 11,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 18,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 22,
+          "exact": true
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 30,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 38,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 41,
+          "exact": true
+        },
+        {
+          "srcFrame": 77,
+          "dstFrame": 44,
+          "exact": true
+        },
+        {
+          "srcFrame": 85,
+          "dstFrame": 46,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 14,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Triple-spin one-hand flurry (unmirrored, one_hand_flurry): Great_Sword_Slash_4 src10-85 warped as src17->dst8, src23->dst13 (spin-1 peak inside hitbox 9-16), src33->dst18 with the speed valley in the gap before hitbox 19-26, src44->dst22 (spin-2 peak inside hitbox 19-26), src51->dst30 (spin-3 peak inside hitbox 29-34), tail src77->dst44, src85->dst46 (totalFrames=46). Recovery starts at recStart=34 (max hitbox end 34 + recStartOffset=0), so hitbox window 3 (29-34) stays on live mocap (Wave-2 fix; previously recStart=18 via recStartOffset=-16 with recBlendFrames=20 blended windows 2-3 toward the scaled freeze pose at u=0.75-0.90 across window 3), and quat-slerp recovery (recoveryMode=quat, recLinear=true simultaneous linear weight) returns to exact rest by frame 46 over recBlendFrames=6. Measured output in the final metrics: per-window tip-speed peaks [1.097, 0.6339, 0.4862], gap valley ratios 0.5965 at frame 18.5 and 0.0616 at frame 28.5 (gate <=0.85), recovery settle ratio 0.4696. Every window carries its own tip-speed peak and adjacent windows are separated by the multi-stage valley gate. Default grip blade calibration retained for the two-hand-grip source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=14. Overrides: armTol=4, bodyRxMaxAbs=62, bodyRzMaxAbs=58, edgeRateLimitDeg=84, localCapDeg=64, recBlendFrames=6, recLinear=true, recStartOffset=0, recoveryMode=quat, rootWindowFull=true, rootYawGain=0.6, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-20, thighBoostLeftDeg=-30, tipZMeanMin=0.0, tolBoostFrames=[25,26], weaponRxClampDeg=10. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); per-window tip peaks, valley, windup/settle and edge gates strict.",
+      "recBlendFrames": 6,
+      "edgeRateLimitDeg": 84,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -30,
+      "armTol": 4,
+      "recLinear": true,
+      "recoveryMode": "quat",
+      "bodyRxMaxAbs": 62,
+      "bodyRzMaxAbs": 58,
+      "tipZMeanMin": 0.0,
+      "rootYawGain": 0.6,
+      "rootWindowFull": true,
+      "recStartOffset": 0,
+      "weaponRxClampDeg": 10,
+      "localCapDeg": 64,
+      "tolBoostFrames": [
+        25,
+        26
+      ]
+    },
+    {
+      "clipId": "assassin_shadow_step",
+      "skill": "影歩・背後襲撃",
+      "profile": "one_hand_dash",
+      "fbx": "Standing_Melee_Attack_360_Low.fbx",
+      "window": [
+        15,
+        42
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 7,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 13,
+          "exact": true
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 38,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 42,
+          "dstFrame": 21,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 10,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "identity": "360-degree low spin backstab (unmirrored, one_hand_dash): Standing_Melee_Attack_360_Low src15-42, peak src32 warped to dst16 inside hitbox 13-19. Anatomical blade calibration (bladeAxisMode=anatomical) for the true one-hand source. Turned yaw reference allowed (allowTurnedYawRef=true) with yawRefSrcFrame=28 for the 360-degree yaw spin. Dash root cap rootPosCap=0.85m (profile default) is strictly verified (rootRadiusMax<=0.85m). Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=10. Overrides: localCapDeg=36, edgeRateLimitDeg=76, armTol=10, recBlendFrames=8, recStartOffset=-4, weaponRecoveryMode=quat, weaponWindowFull=true, armWindowFull=true, tipZMeanMin=-0.5, tolBoostFrames=[17,18,19]. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); tip-speed windup/settle, edge, wrist-Z, blade-forearm and grounding gates strict.",
+      "yawRefSrcFrame": 28,
+      "allowTurnedYawRef": true,
+      "armTol": 10,
+      "tipZMeanMin": -0.5,
+      "recStartOffset": -4,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "recBlendFrames": 8,
+      "tolBoostFrames": [
+        17,
+        18,
+        19
+      ],
+      "edgeRateLimitDeg": 76,
+      "localCapDeg": 36,
+      "weaponRecoveryMode": "quat"
+    },
+    {
+      "clipId": "assassin_shuriken",
+      "skill": "影手裏剣",
+      "profile": "one_hand_throw",
+      "fbx": "Standing_Melee_Attack_Downward.fbx",
+      "window": [
+        13,
+        33
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 13,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 5,
+          "exact": true
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 7,
+          "exact": true
+        },
+        {
+          "srcFrame": 26,
+          "dstFrame": 14,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 20,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 13,
+      "guardPoseScale": 0.6,
+      "bladeAxisMode": "anatomical",
+      "mirror": false,
+      "identity": "One-hand throw (unmirrored, one_hand_throw): Standing_Melee_Attack_Downward src13-33 repurposed as the throwing motion, release peak src26 warped to dst14 inside hitbox 11-18, follow-through src33 at dst20. Anatomical blade calibration (bladeAxisMode=anatomical) for the true one-hand source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=13. Overrides: localCapDeg=72, armTol=10, recBlendFrames=8, recStartOffset=-4, recoveryMode=quat, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, tolBoostFrames=[7,8,9,10,11]. Throw gates: edge dot exempt (telemetry only) and grip/blade-line exempt (telemetry only); tip peak and right-wrist speed peak inside the hitbox plus windup/settle ratios are strictly verified.",
+      "armTol": 10,
+      "tolBoostFrames": [
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "recoveryMode": "quat",
+      "recBlendFrames": 8,
+      "localCapDeg": 72,
+      "recStartOffset": -4,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true
+    },
+    {
+      "clipId": "assassin_smoke",
+      "skill": "煙幕隠身",
+      "profile": "one_hand_utility",
+      "fbx": "Roar.fbx",
+      "window": [
+        18,
+        34
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 18,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 22,
+          "dstFrame": 9,
+          "exact": true
+        },
+        {
+          "srcFrame": 27,
+          "dstFrame": 19,
+          "exact": true
+        },
+        {
+          "srcFrame": 30,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 34,
+          "dstFrame": 26,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Smoke-cover utility pose (unmirrored, one_hand_utility): Roar src18-34, first burst window with the action peak src27 warped to dst19 inside hitbox 15-20, settle src34 at dst26. Default grip blade calibration retained for the Roar source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=12. Overrides: recLinear=true, rootZBias=0.35. Utility gates: blade-tip speed ratios and edge dot exempt (telemetry only) and grip/blade-line exempt (telemetry only); instead the whole-body/right-hand action peak inside hitbox 15-20, windup below the hitbox action max, and recovery action <=1.5x the hitbox max are strictly verified, together with grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation.",
+      "rootZBias": 0.35,
+      "recLinear": true
+    },
+    {
+      "clipId": "assassin_venom",
+      "skill": "猛毒の刃",
+      "profile": "one_hand_swing",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "window": [
+        16,
+        28
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 16,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 15,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 17,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 21,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 12,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Venom edge swing (unmirrored, one_hand_swing): Great_Sword_Slash_2 swing 1 src16-28, coil src20 warped to dst15 into hitbox 13-19, peak src23 at dst17, follow-through src28 at dst21. Default grip blade calibration retained for the two-hand-grip source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=12, yawRefSrcFrame=28. Overrides: recBlendFrames=12, recLinear=true, shinBoostDeg=6, shinBoostRightDeg=21, shinBoostLeftDeg=7, thighBoostDeg=-12.5, thighBoostLeftDeg=10, tipZMeanMin=0.05. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); tip-speed windup/settle, edge, wrist-Z, blade-forearm and grounding gates strict.",
+      "yawRefSrcFrame": 28,
+      "shinBoostDeg": 6,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": 10,
+      "shinBoostRightDeg": 21,
+      "shinBoostLeftDeg": 7,
+      "recLinear": true,
+      "recBlendFrames": 12,
+      "tipZMeanMin": 0.05
+    },
+    {
+      "clipId": "assassin_detonate",
+      "skill": "毒刃起爆",
+      "profile": "one_hand_utility",
+      "fbx": "Mutant_Roaring.fbx",
+      "window": [
+        42,
+        56
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 42,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 20,
+          "exact": true
+        },
+        {
+          "srcFrame": 52,
+          "dstFrame": 24,
+          "exact": true
+        },
+        {
+          "srcFrame": 56,
+          "dstFrame": 26,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 14,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Venom detonation utility pose (unmirrored, one_hand_utility): Mutant_Roaring second burst src42-56, warp anchors src47->dst20, src52->dst24, src56->dst26; measured whole-body/right-hand action peak at frame 20.5 inside hitbox 17-24 (utilityActionPeakFrame=20.5 in the final metrics; the smoothed warp places the measured output peak at 20.5, not at the dst24 anchor itself), settle src56 at dst26. Default grip blade calibration retained for the Mutant_Roaring source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=14. Overrides: tipZMeanMin=0.1. Utility gates: blade-tip speed ratios and edge dot exempt (telemetry only) and grip/blade-line exempt (telemetry only); instead the whole-body/right-hand action peak inside hitbox 17-24, windup below the hitbox action max, and recovery action <=1.5x the hitbox max are strictly verified, together with grounding, pure-hinge joints, blade-forearm non-interference and linear-vs-SLERP deviation.",
+      "tipZMeanMin": 0.1
+    },
+    {
+      "clipId": "assassin_ult",
+      "skill": "無影・幻影斬",
+      "profile": "one_hand_ult_combo",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "window": [
+        6,
+        57
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 10,
+          "dstFrame": 16,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 29,
+          "exact": true
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 38,
+          "exact": true
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 43,
+          "exact": true
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 48,
+          "exact": true
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 61,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 24,
+      "guardPoseScale": 0.6,
+      "mirror": false,
+      "identity": "Twin-swing phantom ultimate (unmirrored, one_hand_ult_combo): Two_Hand_Sword_Combo src6-57, charge raise src19 at dst29, swing-1 strike src28 warped to dst38 (tip-speed peak verified inside hitbox 27-36), gap settle src35 at dst43, swing-2 peak src40 warped to dst48 inside hitbox 47-57, with the multi-stage speed-valley gate between the windows. Default grip blade calibration retained for the two-hand-grip source. Guard pose scaled (guardPoseScale=0.6), guard lead-in leadInFrames=24, yawRefSrcFrame=40. Overrides: localCapDeg=96, edgeRateLimitDeg=60, armTol=12, recBlendFrames=11, recStartOffset=-4, recoveryMode=quat, weaponBlendDelayFrames=4, armBlendDelayFrames=4, recBlendDelayFrames=4, weaponWindowFull=true, armWindowFull=true, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-12.5, thighBoostLeftDeg=-22, tolBoostFrames=[38,39,40,56,57]. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); per-window tip peaks, valley, windup/settle and edge gates strict.",
+      "recBlendFrames": 11,
+      "edgeRateLimitDeg": 60,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "localCapDeg": 96,
+      "thighBoostDeg": -12.5,
+      "thighBoostLeftDeg": -22,
+      "tolBoostFrames": [
+        38,
+        39,
+        40,
+        56,
+        57
+      ],
+      "armTol": 12,
+      "yawRefSrcFrame": 40,
+      "recoveryMode": "quat",
+      "recStartOffset": -4,
+      "weaponBlendDelayFrames": 4,
+      "armBlendDelayFrames": 4,
+      "recBlendDelayFrames": 4,
+      "weaponWindowFull": true,
+      "armWindowFull": true
+    },
+    {
+      "clipId": "assassin_ult_evolved",
+      "skill": "絶影・百花繚乱斬",
+      "profile": "one_hand_ult_flurry",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "window": [
+        10,
+        85
+      ],
+      "peakAnchors": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0,
+          "exact": true
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 22,
+          "exact": true
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 32,
+          "exact": true
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 38,
+          "exact": true
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 42,
+          "exact": true
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 46,
+          "exact": true
+        },
+        {
+          "srcFrame": 59,
+          "dstFrame": 48,
+          "exact": true
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 52,
+          "exact": true
+        },
+        {
+          "srcFrame": 77,
+          "dstFrame": 59,
+          "exact": true
+        },
+        {
+          "srcFrame": 85,
+          "dstFrame": 66,
+          "exact": true
+        }
+      ],
+      "leadInFrames": 24,
+      "mirror": false,
+      "identity": "Triple-spin evolved ultimate (unmirrored, one_hand_ult_flurry): Great_Sword_Slash_4 src10-85 warped as src19->dst22, src23->dst32 (spin-1 peak inside hitbox 28-37), src33->dst38 in the gap, src44->dst42 and src51->dst46 (spin-2 peak inside hitbox 39-48), src59->dst48, src62->dst52 (spin-3 initiation at the hitbox 52-63 start), src77->dst59, src85->dst66. Every window carries its own tip-speed peak and adjacent windows are separated by the multi-stage valley gate (gap minimum <=0.85x the smaller adjacent peak). Default grip blade calibration retained for the two-hand-grip source. No guardPoseScale (guard entry unscaled), guard lead-in leadInFrames=24. Overrides: armTol=4, bodyRxMaxAbs=58, bodyRzMaxAbs=55, edgeRateLimitDeg=84, localCapDeg=48, recBlendFrames=12, recStartOffset=-6, rootWindowFull=true, rootYawGain=0.85, shinBoostDeg=24, shinBoostRightDeg=27, shinBoostLeftDeg=24, thighBoostDeg=-20, thighBoostLeftDeg=-30, tipZMeanMin=-0.1, tolBoostFrames=[47,48,53,54,55,56,57], weaponRxClampDeg=10, weaponWindowFull=true, armWindowFull=true. One-hand DAGGER gates: grip/blade-line exempt (telemetry only); per-window tip peaks, valley, windup/settle and edge gates strict.",
+      "edgeRateLimitDeg": 84,
+      "shinBoostDeg": 24,
+      "shinBoostRightDeg": 27,
+      "shinBoostLeftDeg": 24,
+      "recBlendFrames": 12,
+      "armTol": 4,
+      "bodyRxMaxAbs": 58,
+      "bodyRzMaxAbs": 55,
+      "weaponRxClampDeg": 10,
+      "tipZMeanMin": -0.1,
+      "rootYawGain": 0.85,
+      "weaponWindowFull": true,
+      "armWindowFull": true,
+      "rootWindowFull": true,
+      "thighBoostDeg": -20,
+      "thighBoostLeftDeg": -30,
+      "localCapDeg": 48,
+      "recStartOffset": -6,
+      "tolBoostFrames": [
+        47,
+        48,
+        53,
+        54,
+        55,
+        56,
+        57
+      ]
+    }
+  ]
+}

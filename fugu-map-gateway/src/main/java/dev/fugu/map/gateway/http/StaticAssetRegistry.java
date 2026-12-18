@@ -22,7 +22,8 @@ public final class StaticAssetRegistry {
             ".js", "application/javascript; charset=utf-8",
             ".txt", "text/plain; charset=utf-8",
             ".json", "application/json; charset=utf-8",
-            ".png", "image/png");
+            ".png", "image/png",
+            ".woff2", "font/woff2");
 
     public record Asset(String path, String contentType, byte[] bytes) {
         public Asset {

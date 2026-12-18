@@ -77,6 +77,10 @@ dependencies {
     include(project(":fugu-contracts"))
     implementation(project(":fugu-jukebox-core"))
     include(project(":fugu-jukebox-core"))
+    implementation(project(":fugu-map-core"))
+    include(project(":fugu-map-core"))
+    implementation(project(":fugu-life-core"))
+    include(project(":fugu-life-core"))
     implementation("io.github.jaredmdobson:concentus:1.0.2")
     include("io.github.jaredmdobson:concentus:1.0.2")
 

@@ -143,6 +143,10 @@ public final class FishingUiBotScenario {
     private int gyotakuInitialCount;
     private int selectFishWaitTicks;
     private int prepWaitTicks;
+    private boolean packAccepted;
+    private boolean packLoaded;
+    private int packWaitTicks;
+    private int overlayClearTicks;
     private int fishInsertStage;
     private int failFlushTicks = -1;
     private boolean pendingFailureCleanupRefresh;
@@ -200,8 +204,31 @@ public final class FishingUiBotScenario {
             if (screenshotInFlight.get()) {
                 return;
             }
-            if (dismissPackConfirmIfOpen(client)) {
+            if (acceptPackConfirmIfOpen(client)) {
                 return;
+            }
+            // Same gate as CookingUiBotScenario: only once the pack has been confirmed
+            // loaded (packLoaded is set in tickJoinAndPrepare), hold every phase while a
+            // loading overlay is active or the pack is (re)loading, then settle 40 ticks
+            // after the overlay clears before any screenshot phase proceeds. Before
+            // packLoaded this gate stays inactive, so JOIN_AND_PREPARE can still run and
+            // acceptPackConfirmIfOpen above can fire before the server pack is even sent
+            // (no deadlock at world entry / before the first command).
+            if (packLoaded
+                    && phase != Phase.CLEANUP
+                    && phase != Phase.FINISH
+                    && phase != Phase.DONE) {
+                if (client.gui.overlay() != null || !isFishingResourcePackLoaded(client)) {
+                    overlayClearTicks = 0;
+                    if (phase == Phase.CLEAN_FRAME_WAIT) {
+                        cleanTicks = CLEAN_FRAME_TICKS;
+                    }
+                    return;
+                }
+                if (overlayClearTicks < 40) {
+                    overlayClearTicks++;
+                    return;
+                }
             }
             if (!"fishing-ui".equals(scenario)) {
                 throw new IllegalArgumentException("Unsupported fugu.bot.scenario: " + scenario);
@@ -275,6 +302,35 @@ public final class FishingUiBotScenario {
             }
             return;
         }
+        // Wait for the server resource pack (accepted in acceptPackConfirmIfOpen) to finish
+        // reloading before any screenshot: without it every friend-fish item model/texture
+        // is the purple-black checker. Bounded independently of the join-prep sword wait.
+        // acceptPackConfirmIfOpen runs before runTick in onEndTick, so a PackConfirm screen
+        // is accepted even while the level/screen guard above holds this tick.
+        if (!isFishingResourcePackLoaded(client)) {
+            packWaitTicks++;
+            if (packWaitTicks % 100 == 0) {
+                LOG.info(
+                        "Waiting for FuguUnifiedPack.zip resource reload (ticks={}, packAccepted={})",
+                        packWaitTicks,
+                        packAccepted);
+            }
+            if (packWaitTicks > 1000) {
+                throw new IllegalStateException(
+                        "FuguUnifiedPack.zip resource pack did not load within 1000 ticks (missing fugu_fishing:textures/item/fish_funa.png or overlay active, packAccepted="
+                                + packAccepted
+                                + ", overlay="
+                                + (client.gui.overlay() == null
+                                        ? "null"
+                                        : client.gui.overlay().getClass().getSimpleName())
+                                + ")");
+            }
+            return;
+        }
+        if (!packLoaded) {
+            packLoaded = true;
+            LOG.info("FuguUnifiedPack.zip resource pack loaded in {} ticks", packWaitTicks);
+        }
         prepWaitTicks++;
         if (!player.getInventory().getItem(0).is(Items.DIAMOND_SWORD) || prepWaitTicks < 30) {
             if (prepWaitTicks > 140) {
@@ -301,6 +357,12 @@ public final class FishingUiBotScenario {
         }
         if (!seedSent) {
             sendCommand(client, "fugujobs grant " + user + " 50000");
+            // B-250 friend-texture representatives first, so the aquarium/gyotaku
+            // insert steps (first custom fish in inventory slots) show custom models.
+            sendCommand(client, "fish admin catch " + user + " funa");
+            sendCommand(client, "fish admin catch " + user + " gold_kanta_fish");
+            sendCommand(client, "fish admin catch " + user + " uo_wara");
+            sendCommand(client, "fish admin catch " + user + " omaewo_kesu_houhou");
             sendCommand(client, "fish admin catch " + user + " golden_fugu_king");
             sendCommand(client, "fish admin catch " + user + " starlight_whale");
             sendCommand(client, "fish admin catch " + user + " ryugu_no_tsukai");
@@ -409,7 +471,7 @@ public final class FishingUiBotScenario {
         discoveredObserved = snap.discoveredCount();
         inventoryFishObserved = snap.inventoryFish().size();
         shopItemsObserved = snap.shopItems().size();
-        if (dexEntriesObserved < 35 || discoveredObserved < 1 || inventoryFishObserved < 3) {
+        if (dexEntriesObserved < 56 || discoveredObserved < 1 || inventoryFishObserved < 3) {
             subTicks++;
             if (subTicks == 20) {
                 FishingNetworking.refresh(snap.generation());
@@ -571,11 +633,12 @@ public final class FishingUiBotScenario {
         int aqSlot = findInventorySlot(player, aquariumKitItem(), "水槽");
         if (aqSlot < 0) {
             if (!aquariumBuySent || subTicks == 25) {
-                String aqId = findShopItemId(snap, "aquarium", "水槽", aquariumKitItem());
-                if (aqId != null) {
-                    FishingNetworking.buyItem(aqId, snap.generation());
-                }
+                buyShopKit(snap, "aquarium", "水槽", aquariumKitItem());
                 aquariumBuySent = true;
+            }
+            // B-238: equipment kits arrive as Core mail; claim them into the inventory.
+            if (subTicks == 15 || subTicks == 35 || subTicks == 50) {
+                sendCommand(client, "fugu claim");
             }
             subTicks++;
             if (subTicks > 65) {
@@ -588,18 +651,15 @@ public final class FishingUiBotScenario {
         if (gySlot < 0) {
             if (!gyotakuBuySent) {
                 subTicks = 0;
-                String gyId = findShopItemId(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
-                if (gyId != null) {
-                    FishingNetworking.buyItem(gyId, snap.generation());
-                }
+                buyShopKit(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
                 gyotakuBuySent = true;
                 return;
             }
             if (subTicks == 25) {
-                String gyId = findShopItemId(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
-                if (gyId != null) {
-                    FishingNetworking.buyItem(gyId, snap.generation());
-                }
+                buyShopKit(snap, "gyotaku", "魚拓", Items.ITEM_FRAME);
+            }
+            if (subTicks == 15 || subTicks == 35 || subTicks == 50) {
+                sendCommand(client, "fugu claim");
             }
             subTicks++;
             if (subTicks > 65) {
@@ -1156,18 +1216,76 @@ public final class FishingUiBotScenario {
         return entries.isEmpty() ? -1 : 0;
     }
 
-    private static String findShopItemId(
+    /**
+     * B-238: aquarium/gyotaku are equipment kits now. Buys the strict v2 quote-bound row when the
+     * snapshot carries one; falls back to legacy BUY_ITEM only for non-equipment rows.
+     *
+     * <p>Gate 3 (patrol P2-7): before any equipment purchase the row's {@code quoteId} / {@code
+     * lockedReason} guard is checked explicitly. A locked trader or a missing/expired quote
+     * fails immediately with a diagnostic message instead of timing out waiting for a kit that
+     * can never arrive.
+     */
+    private static void buyShopKit(
+            FishingSnapshot snap, String idHint, String nameHint, Item fallbackMat) {
+        var entry = findShopEntry(snap, idHint, nameHint, fallbackMat);
+        if (entry == null) {
+            throw new IllegalStateException(
+                    "Fishing shop kit row not found (diagnostic): idHint="
+                            + idHint
+                            + " nameHint="
+                            + nameHint
+                            + " shopItems="
+                            + snap.shopItems().size()
+                            + " itemIds="
+                            + snap.shopItems().stream().map(row -> row.itemId()).toList());
+        }
+        if (!entry.equipment()) {
+            FishingNetworking.buyItem(entry.itemId(), snap.generation());
+            return;
+        }
+        var reject = entry.resolveEquipmentRejectReason(snap.equipmentContractVersion());
+        boolean usableQuote = entry.hasUsableEquipmentQuote(snap.equipmentContractVersion());
+        if (reject != null || !usableQuote) {
+            throw new IllegalStateException(
+                    "Fishing equipment kit not purchasable (diagnostic), aborting purchase instead of timing out: itemId="
+                            + entry.itemId()
+                            + " nameJa="
+                            + entry.nameJa()
+                            + " unlocked="
+                            + entry.unlocked()
+                            + " quoteIdPresent="
+                            + (!entry.quoteId().isBlank())
+                            + " lockedReason='"
+                            + entry.lockedReason()
+                            + "' reject="
+                            + (reject == null ? "null" : reject.name())
+                            + " contractVersion="
+                            + snap.equipmentContractVersion()
+                            + " traderLocationHint='"
+                            + entry.traderLocationHint()
+                            + "'");
+        }
+        if (!FishingNetworking.buyEquipment(entry, snap.generation())) {
+            throw new IllegalStateException(
+                    "Fishing equipment buy send rejected (diagnostic): itemId="
+                            + entry.itemId()
+                            + " quoteIdPresent=true generation="
+                            + snap.generation());
+        }
+    }
+
+    private static FishingSnapshot.ShopItemEntry findShopEntry(
             FishingSnapshot snap, String idHint, String nameHint, Item fallbackMat) {
         for (var item : snap.shopItems()) {
             if (item.itemId().toLowerCase(Locale.ROOT).contains(idHint)
                     || item.nameJa().contains(nameHint)) {
-                return item.itemId();
+                return item;
             }
         }
         String key = fallbackMat.builtInRegistryHolder().key().identifier().getPath();
         for (var item : snap.shopItems()) {
             if (item.material().equalsIgnoreCase(key)) {
-                return item.itemId();
+                return item;
             }
         }
         return null;
@@ -1506,33 +1624,80 @@ public final class FishingUiBotScenario {
         LOG.info("Wrote clientBot report to {} (status={})", reportPath, status);
     }
 
-    private boolean dismissPackConfirmIfOpen(Minecraft client) {
+    /**
+     * True only when the integrated fishing pack is actually applied: a friend-fish texture
+     * is present in the resource manager and no loading overlay is active. Mirrors
+     * CookingUiBotScenario.isCookingResourcePackLoaded.
+     */
+    private static boolean isFishingResourcePackLoaded(Minecraft client) {
+        if (client == null || client.getResourceManager() == null || client.gui == null) {
+            return false;
+        }
+        return client.gui.overlay() == null
+                && client
+                        .getResourceManager()
+                        .getResource(
+                                Identifier.fromNamespaceAndPath(
+                                        "fugu_fishing", "textures/item/fish_funa.png"))
+                        .isPresent();
+    }
+
+    /**
+     * Accepts (never declines) the server resource-pack prompt: prefer yes/proceed/accept/
+     * download/承諾/同意 buttons, avoid いいえ/拒否/no/decline/cancel, and record {@code
+     * packAccepted}. Declining here was the root cause of every purple-black checker
+     * friend-fish texture in the B-250 Vision QA (FuguUnifiedPack.zip never loaded).
+     */
+    private boolean acceptPackConfirmIfOpen(Minecraft client) {
         Screen active = client.gui.screen();
         if (active == null || !active.getClass().getName().contains("PackConfirm")) {
             return false;
         }
+        Button acceptBtn = null;
+        Button fallbackNonDecline = null;
         for (AbstractWidget widget : Screens.getWidgets(active)) {
             if (widget instanceof Button button) {
-                String label = button.getMessage().getString().toLowerCase(Locale.ROOT);
-                if (label.contains("いいえ")
-                        || label.contains("拒否")
-                        || label.contains("no")
-                        || label.contains("decline")
-                        || label.contains("キャンセル")
-                        || label.contains("cancel")) {
-                    double cx = button.getX() + button.getWidth() * 0.5;
-                    double cy = button.getY() + button.getHeight() * 0.5;
-                    button.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
-                    tickWait = Math.max(tickWait, 2);
-                    return true;
+                String label = button.getMessage().getString().trim().toLowerCase(Locale.ROOT);
+                boolean isDecline =
+                        label.contains("いいえ")
+                                || label.contains("拒否")
+                                || label.equals("no")
+                                || label.contains("decline")
+                                || label.contains("キャンセル")
+                                || label.contains("cancel")
+                                || label.contains("disconnect")
+                                || label.contains("切断");
+                if (isDecline) {
+                    continue;
+                }
+                if (fallbackNonDecline == null) {
+                    fallbackNonDecline = button;
+                }
+                if (label.contains("はい")
+                        || label.contains("yes")
+                        || label.contains("proceed")
+                        || label.contains("accept")
+                        || label.contains("download")
+                        || label.contains("承諾")
+                        || label.contains("同意")) {
+                    acceptBtn = button;
+                    break;
                 }
             }
         }
-        active.onClose();
-        if (client.gui.screen() == active) {
-            client.gui.setScreen(null);
+        Button chosen = acceptBtn != null ? acceptBtn : fallbackNonDecline;
+        if (chosen != null) {
+            double cx = chosen.getX() + chosen.getWidth() * 0.5;
+            double cy = chosen.getY() + chosen.getHeight() * 0.5;
+            LOG.info(
+                    "Accepting PackConfirmScreen resource pack via button: {}",
+                    chosen.getMessage().getString());
+            chosen.onPress(new MouseButtonEvent(cx, cy, new MouseButtonInfo(0, 0)));
+            packAccepted = true;
+            tickWait = Math.max(tickWait, 40);
+            return true;
         }
-        return true;
+        return false;
     }
 
     private static void clearClientChat(Minecraft client) {

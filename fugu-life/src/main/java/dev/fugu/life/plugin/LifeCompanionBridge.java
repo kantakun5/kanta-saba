@@ -1,0 +1,380 @@
+package dev.fugu.life.plugin;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.plugin.messaging.PluginMessageListener;
+import dev.fugu.life.companion.LifeCompanionUiService;
+import dev.fugu.life.companion.LifeCompanionUiService.OutboundFrame;
+import dev.fugu.life.companion.SessionGens;
+import dev.fugu.life.companion.UiStateUnavailableException;
+import dev.fugu.life.core.LifeWireCodec;
+
+/**
+ * Wave 3 Lane 4b Companion bridge (P1 async fix): receives
+ * {@code fugu:life_c2s} (FLK1) on the main thread but never touches the DB
+ * there — the whole {@link LifeCompanionUiService#handleC2S} call is
+ * submitted to the bounded DB executor ({@link LifePluginRuntime}) and the
+ * recipient-addressed results are delivered back on the main thread via
+ * {@code runOnMain}. Before sending, delivery re-validates that the
+ * recipient is still online and that the session/world generations encoded
+ * in the frame still match the service's current generations, so stale
+ * results after a quit/world change are dropped. Join/world-change handling
+ * follows the same pattern (join initialises through
+ * {@link LifeCompanionUiService#openUi}). Every failure is logged and
+ * swallowed: this bridge never crashes the server. The plugin reference may
+ * be {@code null} only in unit tests (production always passes the owner).
+ */
+public final class LifeCompanionBridge implements PluginMessageListener, Listener {
+
+    private final JavaPlugin plugin;
+    private final LifeCompanionUiService service;
+    private final LifePluginRuntime runtime;
+    private Function<UUID, Player> playerResolver;
+
+    public LifeCompanionBridge(JavaPlugin plugin, LifeCompanionUiService service) {
+        this(plugin, service,
+                plugin == null ? new DirectLifePluginRuntime() : new BukkitLifePluginRuntime(plugin),
+                LifeCompanionBridge::resolveOnlinePlayer);
+    }
+
+    public LifeCompanionBridge(JavaPlugin plugin, LifeCompanionUiService service,
+                               LifePluginRuntime runtime) {
+        this(plugin, service, runtime, LifeCompanionBridge::resolveOnlinePlayer);
+    }
+
+    public LifeCompanionBridge(JavaPlugin plugin, LifeCompanionUiService service,
+                               LifePluginRuntime runtime,
+                               Function<UUID, Player> playerResolver) {
+        this.plugin = plugin;
+        this.service = Objects.requireNonNull(service, "service");
+        this.runtime = Objects.requireNonNull(runtime, "runtime");
+        this.playerResolver = playerResolver != null ? playerResolver
+                : LifeCompanionBridge::resolveOnlinePlayer;
+    }
+
+    LifeCompanionUiService service() {
+        return service;
+    }
+
+    LifePluginRuntime runtime() {
+        return runtime;
+    }
+
+    /** Test hook: fake-player harness resolver (same-package tests only). */
+    void setPlayerResolver(Function<UUID, Player> resolver) {
+        this.playerResolver = Objects.requireNonNull(resolver, "resolver");
+    }
+
+    Logger logger() {
+        return plugin != null ? plugin.getLogger()
+                : Logger.getLogger(LifeCompanionBridge.class.getName());
+    }
+
+    private static Player resolveOnlinePlayer(UUID playerId) {
+        try {
+            return Bukkit.getPlayer(playerId);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Registers the incoming C2S channel and the three outgoing channels. */
+    public void registerChannels() {
+        if (plugin == null) {
+            return;
+        }
+        var messenger = Bukkit.getMessenger();
+        messenger.registerOutgoingPluginChannel(plugin, LifeChannels.S2C);
+        messenger.registerOutgoingPluginChannel(plugin, LifeChannels.HUD);
+        messenger.registerOutgoingPluginChannel(plugin, LifeChannels.VFX);
+        messenger.registerIncomingPluginChannel(plugin, LifeChannels.C2S, this);
+    }
+
+    /** Unregisters all channels; safe to call repeatedly and after failure. */
+    public void unregisterChannels() {
+        if (plugin == null) {
+            return;
+        }
+        try {
+            var messenger = Bukkit.getMessenger();
+            messenger.unregisterIncomingPluginChannel(plugin, LifeChannels.C2S, this);
+            messenger.unregisterOutgoingPluginChannel(plugin, LifeChannels.S2C);
+            messenger.unregisterOutgoingPluginChannel(plugin, LifeChannels.HUD);
+            messenger.unregisterOutgoingPluginChannel(plugin, LifeChannels.VFX);
+        } catch (RuntimeException ex) {
+            logger().log(Level.FINE, "life channel unregister skipped", ex);
+        }
+    }
+
+    /**
+     * Pure delegation used by unit tests: returns the service response frames
+     * (recipient-addressed, possibly empty) for one C2S frame. Production
+     * delivery goes through {@link #submitIncoming(Player, byte[])}.
+     */
+    public List<OutboundFrame> handleIncoming(UUID playerId, UUID worldId, byte[] frame) {
+        return service.handleC2S(playerId, worldId, frame);
+    }
+
+    /** Sends one frame on the channel its magic/decoded type dictates. */
+    public boolean sendFrame(Player player, byte[] frame) {
+        if (player == null || frame == null) {
+            return false;
+        }
+        Optional<String> channel = LifeChannels.channelForFrame(frame);
+        if (channel.isEmpty() || !LifeChannels.isOutgoingChannel(channel.get())) {
+            logger().log(Level.FINE, "life frame dropped: no outgoing channel");
+            return false;
+        }
+        try {
+            player.sendPluginMessage(plugin, channel.get(), frame);
+            return true;
+        } catch (RuntimeException ex) {
+            logger().log(Level.FINE, "life plugin message send skipped", ex);
+            return false;
+        }
+    }
+
+    public void sendFrames(Player player, List<byte[]> frames) {
+        if (frames == null) {
+            return;
+        }
+        for (byte[] frame : frames) {
+            sendFrame(player, frame);
+        }
+    }
+
+    /**
+     * Main-thread delivery guard: the player must be online and still in the
+     * expected session/world generation (when one is given, the service's
+     * current generations must equal it and the Bukkit world must match).
+     */
+    public boolean canDeliverTo(Player player, UUID recipientId, SessionGens expected) {
+        if (player == null || recipientId == null) {
+            return false;
+        }
+        try {
+            if (!player.isOnline()) {
+                return false;
+            }
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        Optional<SessionGens> current = service.findSession(recipientId);
+        if (current.isEmpty()) {
+            return false;
+        }
+        if (expected != null && !current.get().equals(expected)) {
+            return false;
+        }
+        UUID worldId = worldId(player);
+        return worldId == null || worldId.equals(current.get().worldId());
+    }
+
+    /**
+     * Delivers recipient-addressed frames on the calling (main) thread.
+     * Per frame: resolve the recipient online player, require online, and
+     * require the generations encoded in the frame to still equal the
+     * service's current generations for that recipient; stale or offline
+     * frames are dropped silently. Returns the number of frames sent.
+     */
+    public int deliverOutbound(List<OutboundFrame> frames) {
+        if (frames == null || frames.isEmpty()) {
+            return 0;
+        }
+        int delivered = 0;
+        for (OutboundFrame outbound : frames) {
+            if (outbound == null) {
+                continue;
+            }
+            Player recipient = resolvePlayer(outbound.recipientId());
+            if (recipient == null || !isOnline(recipient)) {
+                continue;
+            }
+            if (!frameGenerationsCurrent(outbound)) {
+                continue;
+            }
+            if (sendFrame(recipient, outbound.frame())) {
+                delivered++;
+            }
+        }
+        return delivered;
+    }
+
+    private Player resolvePlayer(UUID playerId) {
+        try {
+            return playerResolver.apply(playerId);
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private static boolean isOnline(Player player) {
+        try {
+            return player.isOnline();
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private boolean frameGenerationsCurrent(OutboundFrame outbound) {
+        Optional<SessionGens> current = service.findSession(outbound.recipientId());
+        if (current.isEmpty()) {
+            return false;
+        }
+        LifeWireCodec.WireMessage decoded;
+        try {
+            decoded = LifeWireCodec.decode(outbound.frame());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        return decoded.sessionGen() == current.get().sessionGen()
+                && decoded.worldTransitionGen() == current.get().worldTransitionGen();
+    }
+
+    /**
+     * Async C2S entry point (main thread): captures ids, submits the DB work
+     * to the bounded executor and returns the result via {@code runOnMain}.
+     * Returns {@code false} when the DB queue is saturated (frame dropped).
+     */
+    public boolean submitIncoming(Player player, byte[] message) {
+        if (player == null || message == null) {
+            return false;
+        }
+        UUID playerId = player.getUniqueId();
+        UUID worldId = worldId(player);
+        byte[] payload = message.clone();
+        boolean accepted = submitDbTask(() -> {
+            try {
+                List<OutboundFrame> responses = service.handleC2S(playerId, worldId, payload);
+                runtime.runOnMain(() -> deliverOutbound(responses));
+            } catch (RuntimeException ex) {
+                logger().log(Level.FINE, "life_c2s handling failed", ex);
+            }
+        });
+        if (!accepted) {
+            logger().log(Level.FINE, "life db queue saturated; dropped life_c2s frame");
+        }
+        return accepted;
+    }
+
+    /** Submits one DB task without throwing on saturation; false when rejected. */
+    boolean submitDbTask(Runnable task) {
+        try {
+            return runtime.submitDbTask(task);
+        } catch (RuntimeException ex) {
+            logger().log(Level.FINE, "life db submit failed", ex);
+            return false;
+        }
+    }
+
+    @Override
+    public void onPluginMessageReceived(String channel, Player player, byte[] message) {
+        if (!LifeChannels.C2S.equals(channel) || player == null || message == null) {
+            return;
+        }
+        submitIncoming(player, message);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        if (event == null || event.getPlayer() == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        try {
+            UUID worldId = worldId(player);
+            if (worldId == null) {
+                return;
+            }
+            UUID playerId = player.getUniqueId();
+            service.onPlayerSession(playerId, worldId);
+            boolean accepted = submitDbTask(() -> {
+                try {
+                    // Join initialisation is a write entry point: bootstrap
+                    // (profile/jobs/verification quest set) happens here, in
+                    // the DB thread, never on the main thread.
+                    service.openUi(playerId);
+                    byte[] hud = service.encodeHudSnapshot(playerId);
+                    List<OutboundFrame> frames = new ArrayList<>(1);
+                    frames.add(new OutboundFrame(playerId, hud));
+                    runtime.runOnMain(() -> deliverOutbound(frames));
+                } catch (UiStateUnavailableException unavailable) {
+                    logger().log(Level.FINE, "life HUD unavailable on join: "
+                            + unavailable.getMessage());
+                } catch (RuntimeException ex) {
+                    logger().log(Level.FINE, "life join handling failed", ex);
+                }
+            });
+            if (!accepted) {
+                logger().log(Level.FINE, "life db queue saturated; dropped join init");
+            }
+        } catch (RuntimeException ex) {
+            logger().log(Level.FINE, "life join handling failed", ex);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        if (event == null || event.getPlayer() == null) {
+            return;
+        }
+        Player player = event.getPlayer();
+        try {
+            // Paper 26: PlayerChangedWorldEvent exposes the old world via
+            // getFrom(); the player's current world is the new one.
+            UUID newWorldId = worldId(player);
+            if (newWorldId == null) {
+                return;
+            }
+            UUID playerId = player.getUniqueId();
+            service.onWorldChanged(playerId, newWorldId);
+            boolean accepted = submitDbTask(() -> {
+                try {
+                    byte[] hud = service.encodeHudSnapshot(playerId);
+                    List<OutboundFrame> frames = new ArrayList<>(1);
+                    frames.add(new OutboundFrame(playerId, hud));
+                    runtime.runOnMain(() -> deliverOutbound(frames));
+                } catch (UiStateUnavailableException unavailable) {
+                    logger().log(Level.FINE, "life HUD unavailable on world change: "
+                            + unavailable.getMessage());
+                } catch (RuntimeException ex) {
+                    logger().log(Level.FINE, "life world-change handling failed", ex);
+                }
+            });
+            if (!accepted) {
+                logger().log(Level.FINE, "life db queue saturated; dropped world-change HUD");
+            }
+        } catch (RuntimeException ex) {
+            logger().log(Level.FINE, "life world-change handling failed", ex);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        // Wave 3 service has no session-eviction API: generations are retained
+        // in memory and nothing is sent to the quitting player. Never throws.
+    }
+
+    private static UUID worldId(Player player) {
+        try {
+            return player.getWorld() == null ? null : player.getWorld().getUID();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+}

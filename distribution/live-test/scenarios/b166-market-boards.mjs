@@ -41,7 +41,7 @@ function assertVerify(serverHome) {
   if (
     serverHome.includes("コピー") ||
     serverHome.includes("26.2 - ") ||
-    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder))
+    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder) || /^b238-ephemeral(?:-[a-z0-9]+)+$/i.test(folder))
   ) {
     throw new Error(`refusing server path ${serverHome}`);
   }
@@ -143,6 +143,73 @@ export async function run(ctx) {
     const wait = ctx.bots.waitMessage(bot, (line) => matcher(strip(line)), timeoutMs);
     bot.chat(text);
     return strip(await wait);
+  }
+
+  // B-238: /kabu board buy is two-step (Step 1 quote, Step 2
+  // "/kabu board buy <size> [symbol] confirm <quoteId>"); settlement arrives
+  // by Core mail and is claimed via /fugu claim before placement.
+  function extractQuoteId(text) {
+    const s = strip(text);
+    const patterns = [
+      /confirm\s+([A-Za-z0-9_-]{8,64})/,
+      /見積ID[:：]\s*([A-Za-z0-9_-]{8,64})/,
+      /quoteId\s*[:=]\s*([A-Za-z0-9_-]{8,64})/i,
+      /\b([0-9a-fA-F]{8}-[0-9a-fA-F-]{27,})\b/,
+    ];
+    for (const pattern of patterns) {
+      const match = s.match(pattern);
+      if (match) return match[1];
+    }
+    return null;
+  }
+
+  async function claimMailbox(bot) {
+    const heard = ctx.bots
+      .waitMessage(bot, (line) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(strip(line)), 6_000)
+      .catch(() => null);
+    await pause(bot);
+    bot.chat("/fugu claim");
+    const line = await heard;
+    if (line) ctx.note(`claim: ${strip(line)}`);
+    await ctx.sleep(400);
+  }
+
+  async function kabuBoardBuy2Step(bot, size, symbol) {
+    const step1Cmd = symbol ? `/kabu board buy ${size} ${symbol}` : `/kabu board buy ${size}`;
+    const step1 = await command(
+      bot,
+      step1Cmd,
+      (t) =>
+        /決済が確定しました|を購入しました/.test(t) ||
+        extractQuoteId(t) !== null ||
+        /購入できませんでした|見積発行に失敗|OPTION_ARG_MISMATCH/.test(t),
+      25_000
+    );
+    ctx.note(`kabu step1 ${size} ${symbol || ""}: ${step1}`);
+    if (/決済が確定しました|を購入しました/.test(step1)) {
+      await claimMailbox(bot);
+      return step1;
+    }
+    if (/購入できませんでした|見積発行に失敗|OPTION_ARG_MISMATCH/.test(step1)) {
+      throw new Error(`kabu quote rejected (${size} ${symbol || ""}): ${step1}`);
+    }
+    const quoteId = extractQuoteId(step1);
+    if (!quoteId) throw new Error(`no quoteId in kabu step1 reply: ${step1}`);
+    const step2Cmd = symbol
+      ? `/kabu board buy ${size} ${symbol} confirm ${quoteId}`
+      : `/kabu board buy ${size} confirm ${quoteId}`;
+    const step2 = await command(
+      bot,
+      step2Cmd,
+      (t) => /決済が確定しました|郵便|claim/.test(t) || /購入できませんでした|失敗|見つかりません/.test(t),
+      25_000
+    );
+    ctx.note(`kabu step2 ${size} ${symbol || ""}: ${step2}`);
+    if (/購入できませんでした|失敗|見つかりません/.test(step2) && !/決済が確定しました/.test(step2)) {
+      throw new Error(`kabu confirm rejected (${size} ${symbol || ""}): ${step2}`);
+    }
+    await claimMailbox(bot);
+    return step2;
   }
 
   function waitWindow(bot, timeoutMs = 15_000) {
@@ -374,8 +441,10 @@ export async function run(ctx) {
     }
 
     await ctx.step("一般プレイヤー 100% SINK 購入 (/kabu board buy 1x1 FUGU)", async () => {
+      // B-238 fixture: market boards are blocks-trader (Tobii) equipment.
+      ctx.note("unlock blocks -> " + (await rcon(`fuguvillager unlock ${BOT1} blocks b238-live-test-fixture`)));
       const before = await balance(bot1);
-      const buyMsg = await command(bot1, "/kabu board buy 1x1 FUGU", (t) => t.includes("を購入しました"));
+      const buyMsg = await kabuBoardBuy2Step(bot1, "1x1", "FUGU");
       ctx.note(buyMsg);
       await waitUntil("1x1 board item in inventory", () => countBoardItems(bot1) >= 1, 10_000);
       const after = await balance(bot1);

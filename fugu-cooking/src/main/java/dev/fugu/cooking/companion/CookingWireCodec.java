@@ -4,6 +4,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 /**
  * B-240 wire framing: {@code FGCS} S2C (max 131072B) / {@code FGCC} C2S (max 28672B),
@@ -19,6 +20,70 @@ public final class CookingWireCodec {
     public static final int MAX_C2S_BYTES = 28_672;
     public static final String S2C_CHANNEL = "fugu:cooking_s2c";
     public static final String C2S_CHANNEL = "fugu:cooking_c2s";
+
+    /**
+     * B-238 equipment wire contract version (design §6.1): emitted at the S2C snapshot root as
+     * {@code equipmentContractVersion} and required verbatim ({@code == 2}) on equipment C2S
+     * actions. Unknown future versions are never treated as v2.
+     */
+    public static final int EQUIPMENT_CONTRACT_VERSION = 2;
+
+    public static final String EQUIPMENT_STABLE_KEY_PREFIX = "EQ:fugu-cooking:";
+
+    /** Strict root-version guard: only exactly {@code 2} enables equipment purchase UI paths. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return version == EQUIPMENT_CONTRACT_VERSION;
+    }
+
+    /** An equipment element is purchasable only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return quoteId != null && !quoteId.isBlank();
+    }
+
+    /** Both halves of the strict equipment guard (root version == 2 and element quote id). */
+    public static boolean isUsableEquipmentQuote(int contractVersion, String quoteId) {
+        return isStrictEquipmentContractVersion(contractVersion) && hasUsableQuoteId(quoteId);
+    }
+
+    public static boolean isEquipmentStableKey(String stableKey) {
+        if (stableKey == null || !stableKey.startsWith(EQUIPMENT_STABLE_KEY_PREFIX)) {
+            return false;
+        }
+        String id = stableKey.substring(EQUIPMENT_STABLE_KEY_PREFIX.length());
+        return "iron_skillet".equals(id)
+                || "cutting_board".equals(id)
+                || "stone_oven".equals(id)
+                || "cafe_counter".equals(id)
+                || "smoker_hearth".equals(id);
+    }
+
+    /**
+     * Strict v2 equipment purchase shape (design §6.1 C2S column): {@code contractVersion == 2},
+     * a cooking equipment {@code itemKey}, a non-blank {@code quoteId} and {@code orderOpId}, and
+     * a positive expected price.
+     */
+    public static boolean isStrictEquipmentPurchase(
+            int contractVersion,
+            String itemKey,
+            String quoteId,
+            String orderOpId,
+            long expectedPriceMinor) {
+        return isStrictEquipmentContractVersion(contractVersion)
+                && isEquipmentStableKey(itemKey)
+                && hasUsableQuoteId(quoteId)
+                && orderOpId != null
+                && !orderOpId.isBlank()
+                && expectedPriceMinor > 0L;
+    }
+
+    /** True when a decoded S2C snapshot root carries the strict {@code equipmentContractVersion == 2}. */
+    public static boolean hasStrictEquipmentContract(Map<String, Object> snapshotRoot) {
+        if (snapshotRoot == null) {
+            return false;
+        }
+        Object version = snapshotRoot.get("equipmentContractVersion");
+        return version instanceof Number number && number.longValue() == EQUIPMENT_CONTRACT_VERSION;
+    }
 
     private CookingWireCodec() {}
 

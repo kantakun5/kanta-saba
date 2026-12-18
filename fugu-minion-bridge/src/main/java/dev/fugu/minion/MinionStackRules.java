@@ -1,10 +1,12 @@
 package dev.fugu.minion;
 
 import com.artillexstudios.axminions.api.utils.Keys;
+import dev.fugu.api.trader.EquipmentProtectionPolicy;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.block.Container;
@@ -22,8 +24,6 @@ final class MinionStackRules {
     private static final String RAID_NAMESPACE = "fugu_raid";
     private static final String COOKING_NAMESPACE = "fugu_cooking";
     private static final NamespacedKey BAG = NamespacedKey.fromString("fugu:bag_instance");
-    private static final NamespacedKey TICKET = NamespacedKey.fromString("fugu:gacha_ticket_rarity");
-    private static final NamespacedKey POTION = NamespacedKey.fromString("fugupotions:kind");
     static final NamespacedKey GACHA_PRIZE =
             NamespacedKey.fromString(
                     EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.GACHA_PRIZE_KEY);
@@ -32,9 +32,6 @@ final class MinionStackRules {
                     EnchantBridgeContract.PDC_NAMESPACE + ":" + EnchantBridgeContract.TRADER_BOUGHT_KEY);
     private static final NamespacedKey AFFIX_BODY = NamespacedKey.fromString("fugucrafting:affix_body");
     private static final NamespacedKey AFFIX_RARITY = NamespacedKey.fromString("fugucrafting:affix_rarity");
-    private static final NamespacedKey COMBAT_SKILL = NamespacedKey.fromString("fugucombat:skill_id");
-    private static final NamespacedKey TRAINING_DUMMY =
-            NamespacedKey.fromString("fugucombat:training_dummy_item");
     static final NamespacedKey TRUE_LEVEL =
             NamespacedKey.fromString(
                     EnchantBridgeContract.PDC_NAMESPACE
@@ -76,16 +73,81 @@ final class MinionStackRules {
         if (pdc == null) {
             return false;
         }
-        if (hasAnyType(pdc, BAG)
-                || hasAnyType(pdc, TICKET)
-                || hasAnyType(pdc, POTION)
-                || hasAnyType(pdc, AFFIX_BODY)
-                || hasAnyType(pdc, AFFIX_RARITY)
-                || hasAnyType(pdc, COMBAT_SKILL)
-                || hasAnyType(pdc, TRAINING_DUMMY)) {
+        // B-238 §7.1 shared policy (Tables A+B): every 3D equipment identity (training dummy,
+        // alchemy furnace, cooking utensils, fishing kits, stock boards, lounge tables) and the
+        // pre-existing protected keys (incl. fugupotions:kind) block the sale; a malformed
+        // Table A entry protects too (fail-closed). An unreadable snapshot also protects.
+        Map<String, Object> snapshot = pdcSnapshot(pdc);
+        if (snapshot == null || EquipmentProtectionPolicy.isProtected(snapshot)) {
+            return true;
+        }
+        // Minion-local protections the shared policy deliberately does not own (bag instances,
+        // crafting affixes), plus the incumbent namespace-wide raid/cooking guards — kept at
+        // full strength so this integration never weakens an existing rule.
+        if (hasAnyType(pdc, BAG) || hasAnyType(pdc, AFFIX_BODY) || hasAnyType(pdc, AFFIX_RARITY)) {
             return true;
         }
         return hasRaidPdc(pdc) || hasCookingPdc(pdc) || hasCurse(Map.of(), pdc);
+    }
+
+    /**
+     * Converts a PDC view into the {@code "<namespace>:<key>"} snapshot {@link
+     * EquipmentProtectionPolicy} consumes, keeping Bukkit scalar runtime types (String for
+     * STRING, Byte for BYTE, …). Returns {@code null} when the keys cannot even be enumerated.
+     */
+    static Map<String, Object> pdcSnapshot(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return null;
+        }
+        Set<NamespacedKey> keys;
+        try {
+            keys = pdc.getKeys();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+        if (keys == null) {
+            return Map.of();
+        }
+        LinkedHashMap<String, Object> snapshot = new LinkedHashMap<>();
+        for (NamespacedKey key : keys) {
+            if (key != null) {
+                snapshot.put(key.toString(), readTypedScalar(pdc, key));
+            }
+        }
+        return snapshot;
+    }
+
+    private static Object readTypedScalar(PersistentDataContainerView pdc, NamespacedKey key) {
+        Object value = getOrNull(pdc, key, PersistentDataType.STRING);
+        if (value == null) {
+            value = getOrNull(pdc, key, PersistentDataType.BYTE);
+        }
+        if (value == null) {
+            value = getOrNull(pdc, key, PersistentDataType.INTEGER);
+        }
+        if (value == null) {
+            value = getOrNull(pdc, key, PersistentDataType.LONG);
+        }
+        if (value == null) {
+            value = getOrNull(pdc, key, PersistentDataType.DOUBLE);
+        }
+        if (value == null) {
+            value = getOrNull(pdc, key, PersistentDataType.FLOAT);
+        }
+        if (value == null) {
+            value = getOrNull(pdc, key, PersistentDataType.SHORT);
+        }
+        return value;
+    }
+
+    private static Object getOrNull(
+            PersistentDataContainerView pdc, NamespacedKey key, PersistentDataType<?, ?> type) {
+        try {
+            return pdc.get(key, type);
+        } catch (RuntimeException ex) {
+            // Type-mismatched reads throw on some PDC implementations; try the next type.
+            return null;
+        }
     }
 
     private static boolean hasRaidPdc(PersistentDataContainerView pdc) {

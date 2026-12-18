@@ -292,9 +292,11 @@ class LifeGameWiringTest {
 
     @Test
     void rejectsPublicPurchaseWhenLockedWithZeroChargesAndZeroClaims(@TempDir Path tempDir) throws Exception {
+        // B-238: the new-install default is now public (true in both template and code);
+        // an explicitly configured false is still respected and locks the life-game table.
         LoungeConfig defaults = LoungeConfig.defaults();
-        assertFalse(defaults.lifeGamePublicPurchaseEnabled());
-        assertFalse(LoungeInstallationManager.isPublicPurchaseAllowed(defaults, LoungeType.LIFE_GAME_TABLE));
+        assertTrue(defaults.lifeGamePublicPurchaseEnabled());
+        assertTrue(LoungeInstallationManager.isPublicPurchaseAllowed(defaults, LoungeType.LIFE_GAME_TABLE));
         assertTrue(LoungeInstallationManager.isPublicPurchaseAllowed(defaults, LoungeType.ROULETTE_TABLE));
         assertEquals(20_000L * LoungeConfig.MINOR_PER_COIN, defaults.priceFor(LoungeType.LIFE_GAME_TABLE));
         assertEquals(2, defaults.limitFor(LoungeType.LIFE_GAME_TABLE));
@@ -305,6 +307,13 @@ class LifeGameWiringTest {
         assertTrue(enabledCfg.lifeGamePublicPurchaseEnabled());
         assertTrue(LoungeInstallationManager.isPublicPurchaseAllowed(enabledCfg, LoungeType.LIFE_GAME_TABLE));
 
+        YamlConfiguration lockedYaml = new YamlConfiguration();
+        lockedYaml.set("lifegame.public-purchase-enabled", false);
+        LoungeConfig lockedCfg = LoungeConfig.from(lockedYaml);
+        assertFalse(lockedCfg.lifeGamePublicPurchaseEnabled());
+        assertFalse(LoungeInstallationManager.isPublicPurchaseAllowed(lockedCfg, LoungeType.LIFE_GAME_TABLE));
+        assertTrue(LoungeInstallationManager.isPublicPurchaseAllowed(lockedCfg, LoungeType.ROULETTE_TABLE));
+
         RecordingLedger ledger = new RecordingLedger();
         World world = stubFloorWorld("world");
         UUID buyerId = UUID.randomUUID();
@@ -313,8 +322,8 @@ class LifeGameWiringTest {
 
         try (LoungeDatabase db = new LoungeDatabase(tempDir.resolve("purchase-lock.db"), 0)) {
             db.completeStartupRecovery();
-            LoungeInstallationManager mgr = LoungeInstallationManager.createForTest(defaults, db, ledger);
-            mgr.purchase(buyer, LoungeType.LIFE_GAME_TABLE);
+            LoungeInstallationManager mgr = LoungeInstallationManager.createForTest(lockedCfg, db, ledger);
+            mgr.requestEquipmentQuote(buyer, LoungeType.LIFE_GAME_TABLE);
 
             assertEquals(0, ledger.sinkChargeCalls.get());
             assertEquals(0, ledger.holdCalls.get());

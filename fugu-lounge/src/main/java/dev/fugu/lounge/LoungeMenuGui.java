@@ -1131,7 +1131,8 @@ public final class LoungeMenuGui implements Listener {
         if (config.lifeGamePublicPurchaseEnabled()) {
             inv.setItem(SLOT_LG_SHOP, button(Material.EMERALD, "フグ人生ゲーム卓を購入", NamedTextColor.GOLD, List.of(
                     LoungeTexts.lore("価格: " + LoungeTexts.formatCoins(config.lifeGameTablePriceMinor()), NamedTextColor.AQUA),
-                    LoungeTexts.lore("クリックで購入 (100% SINK)", NamedTextColor.GREEN))));
+                    LoungeTexts.lore("クリックで見積発行 (Step 1 / 100% SINK)", NamedTextColor.GREEN),
+                    LoungeTexts.lore("確定は /lounge buy confirm <quoteId>", NamedTextColor.YELLOW))));
         } else {
             inv.setItem(SLOT_LG_SHOP, button(Material.BARRIER, "一般購入: 準備中 (非公開)", NamedTextColor.RED, List.of(
                     LoungeTexts.lore("建築士トビの解放準備中のため", NamedTextColor.GRAY),
@@ -1791,7 +1792,9 @@ public final class LoungeMenuGui implements Listener {
         switch (slot) {
             case SLOT_LG_SHOP -> {
                 player.closeInventory();
-                installationManager.purchase(player, LoungeType.LIFE_GAME_TABLE);
+                // B-238 common purchase: Step-1 quote via TraderEquipmentService (free play on
+                // the installed shared table above is unchanged); confirm via /lounge buy confirm.
+                installationManager.requestEquipmentQuote(player, LoungeType.LIFE_GAME_TABLE);
             }
             case SLOT_LG_LEAVE -> {
                 player.closeInventory();

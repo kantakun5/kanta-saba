@@ -2,6 +2,9 @@ package dev.fugu.companion.fabric.client.gacha;
 
 import dev.fugu.companion.client.gacha.GachaClientState;
 import dev.fugu.companion.client.gacha.GachaJuiceEngine;
+import dev.fugu.companion.client.gacha.GachaLayoutMath;
+import dev.fugu.companion.client.gacha.GachaLayoutMath.Layout;
+import dev.fugu.companion.client.gacha.GachaLayoutMath.Rect;
 import dev.fugu.companion.client.gacha.GachaJuiceEngine.Particle;
 import dev.fugu.companion.client.gacha.GachaJuiceEngine.ParticleKind;
 import dev.fugu.companion.client.gacha.GachaJuiceEngine.Phase;
@@ -84,13 +87,21 @@ public final class FuguGachaScreen extends Screen {
     private Button skipBtn;
     private Button closeBtn;
 
+    // Widgets — Right tab row (B-248, only when the server presents drop pities)
+    private Button gachaTabBtn;
+    private Button dropPityTabBtn;
+    private boolean dropPityTabSelected;
+    private boolean screenOpenBootstrapDone;
+
     // Widgets — Right action deck & conditional reroll row
     private Button coinPullBtn;
     private Button ticketPullBtn;
     private Button multiPullBtn;
+    private Button confirmSessionBtn;
     private Button rerollItemBtn;
     private Button rerollEnchantBtn;
     private Button rerollLevelBtn;
+    private Button rerollFullBtn;
 
     // Computed responsive geometry
     private int leftX;
@@ -107,6 +118,7 @@ public final class FuguGachaScreen extends Screen {
     private int f9BadgeY;
     private int f9BadgeW;
     private int f9BadgeH;
+    private Layout layout;
 
     public FuguGachaScreen(Screen parent) {
         super(Component.literal("ふぐガチャ神殿"));
@@ -132,13 +144,39 @@ public final class FuguGachaScreen extends Screen {
         if (updated == null) {
             return;
         }
+        // Tab-row presence, the 3-vs-4 reroll split, and the confirm-vs-pulls primary mode are
+        // structural: rebuild widgets when the freshly accepted snapshot flips any of them (e.g.
+        // first new-server snapshot after EMPTY, or a Companion session appearing/clearing). The
+        // primary row is instantiated in exactly one mode at a time (see init()), so flipping the
+        // mode must rebuild rather than merely toggling visibility of overlapping widgets.
+        boolean prevTabPresent = layout != null && layout.tabPresent();
+        boolean prevFourReroll = layout != null && rerollFourButtonsShown();
+        boolean prevConfirmMode = hasActiveCompanionSession(this.snapshot);
         this.snapshot = updated;
+        if (!updated.dropPitiesPresent()) {
+            dropPityTabSelected = false;
+        }
         this.demoNoticeOverride = "";
         boolean triggered = juice.triggerEvent(updated, FovClientSettings.reduceMotion());
         if (triggered) {
             playUiSound("minecraft:ui.button.click", 0.55f, 1.30f);
         }
+        if (layout != null
+                && (updated.dropPitiesPresent() != prevTabPresent
+                        || rerollFourButtonsShown() != prevFourReroll
+                        || hasActiveCompanionSession(updated) != prevConfirmMode)) {
+            rebuildWidgets();
+            return;
+        }
         syncWidgets();
+    }
+
+    private boolean rerollFourButtonsShown() {
+        return snapshot != null && snapshot.rerollFullCostMinor() >= 0L;
+    }
+
+    private boolean hasActiveCompanionSession(GachaSnapshot snap) {
+        return snap != null && snap.hasActiveSession();
     }
 
     @Override
@@ -149,6 +187,13 @@ public final class FuguGachaScreen extends Screen {
         }
         lastFrameNanos = System.nanoTime();
         computeLayout();
+        if (!screenOpenBootstrapDone) {
+            // First init of this screen instance only (resize rebuilds must not re-adopt gens):
+            // ESTABLISHED -> reopen with a fresh pending gen, ESTABLISHING -> ensure OPEN sent,
+            // LEGACY_SERVER -> plain gen-0 OPEN. See GachaNetworking.onScreenOpened().
+            screenOpenBootstrapDone = true;
+            GachaNetworking.onScreenOpened();
+        }
 
         // Left dock 2x2 utility buttons
         int lx = leftX + 6;
@@ -250,64 +295,121 @@ public final class FuguGachaScreen extends Screen {
                                 .bounds(closeX, ctrlY, closeW, ctrlH)
                                 .build());
 
-        // Right action deck & conditional reroll row (bottom-up)
-        int rBottom = panelY + panelH - 6;
-        int noticeH = 15;
-        int noticeY = rBottom - noticeH;
-        int rerollH = compact ? 14 : 16;
-        int rerollY = noticeY - 3 - rerollH;
-        int primaryH = compact ? 18 : 20;
-        int primaryY = rerollY - 3 - primaryH;
+        // B-248 tab row (only for new servers presenting drop pities)
+        gachaTabBtn = null;
+        dropPityTabBtn = null;
+        if (layout != null && layout.tabPresent()) {
+            Rect gachaTab = layout.gachaTabRect();
+            Rect dropTab = layout.dropPityTabRect();
+            gachaTabBtn =
+                    addRenderableWidget(
+                            new McLightDisabledButton(
+                                    gachaTab.x(),
+                                    gachaTab.y(),
+                                    gachaTab.w(),
+                                    gachaTab.h(),
+                                    Component.literal("ガチャ"),
+                                    b -> {
+                                        dropPityTabSelected = false;
+                                        playUiSound("minecraft:ui.button.click", 0.45f, 1.30f);
+                                        syncWidgets();
+                                    }));
+            dropPityTabBtn =
+                    addRenderableWidget(
+                            new McLightDisabledButton(
+                                    dropTab.x(),
+                                    dropTab.y(),
+                                    dropTab.w(),
+                                    dropTab.h(),
+                                    Component.literal("入手天井"),
+                                    b -> {
+                                        dropPityTabSelected = true;
+                                        demoNoticeOverride = "";
+                                        juice.clearToIdle();
+                                        playUiSound("minecraft:ui.button.click", 0.45f, 1.35f);
+                                        syncWidgets();
+                                    }));
+        }
 
-        int btnGap = 4;
-        int pBtnW = (rw - btnGap * 2) / 3;
-        int pBtnWLast = rw - pBtnW * 2 - btnGap * 2;
+        // Right action deck & conditional reroll row — rects come from the B-248 catalog in
+        // GachaLayoutMath so widget geometry and assertions share one formula source.
+        //
+        // Primary row exclusivity (P2): the confirm button and the three pull buttons occupy the
+        // same primary rect band (confirm spans the full row), so they must never be instantiated
+        // together. Instantiate exactly one mode per snapshot — confirm-only while a Companion
+        // session is unconfirmed, the three pulls otherwise — via the shared catalog
+        // primaryRects(confirmMode). onSnapshotUpdated rebuilds widgets when the mode flips;
+        // syncWidgets only toggles active state on whichever group exists.
+        Layout lay = layout;
+        boolean confirmMode = hasActiveCompanionSession(snapshot);
+        List<Rect> primaryRects = lay.primaryRects(confirmMode);
+        List<Rect> rerollRects = lay.rerollRects(rerollFourButtonsShown());
 
-        coinPullBtn =
-                addRenderableWidget(
-                        new McLightDisabledButton(
-                                rx,
-                                primaryY,
-                                pBtnW,
-                                primaryH,
-                                Component.literal("コイン1回"),
-                                b -> {
-                                    playUiSound("minecraft:ui.button.click", 0.55f, 1.15f);
-                                    GachaNetworking.pullCoin();
-                                }));
-        ticketPullBtn =
-                addRenderableWidget(
-                        new McLightDisabledButton(
-                                rx + pBtnW + btnGap,
-                                primaryY,
-                                pBtnW,
-                                primaryH,
-                                Component.literal("チケ1回"),
-                                b -> {
-                                    playUiSound("minecraft:ui.button.click", 0.55f, 1.25f);
-                                    GachaNetworking.openTicket(activeSelectedRarity());
-                                }));
-        multiPullBtn =
-                addRenderableWidget(
-                        new McLightDisabledButton(
-                                rx + (pBtnW + btnGap) * 2,
-                                primaryY,
-                                pBtnWLast,
-                                primaryH,
-                                Component.literal("まとめて10連"),
-                                b -> {
-                                    playUiSound("minecraft:entity.experience_orb.pickup", 0.65f, 1.35f);
-                                    int count = Math.min(GachaSnapshot.MAX_BATCH_COUNT, Math.max(1, snapshot.selectedTicketCount()));
-                                    GachaNetworking.openMulti(activeSelectedRarity(), count);
-                                }));
+        if (confirmMode) {
+            coinPullBtn = null;
+            ticketPullBtn = null;
+            multiPullBtn = null;
+            Rect confirmRect = primaryRects.get(0);
+            confirmSessionBtn =
+                    addRenderableWidget(
+                            new McLightDisabledButton(
+                                    confirmRect.x(),
+                                    confirmRect.y(),
+                                    confirmRect.w(),
+                                    confirmRect.h(),
+                                    Component.literal("この結果で確定"),
+                                    b -> {
+                                        playUiSound("minecraft:ui.button.click", 0.55f, 1.20f);
+                                        GachaNetworking.confirmSession();
+                                    }));
+        } else {
+            confirmSessionBtn = null;
+            coinPullBtn =
+                    addRenderableWidget(
+                            new McLightDisabledButton(
+                                    primaryRects.get(0).x(),
+                                    primaryRects.get(0).y(),
+                                    primaryRects.get(0).w(),
+                                    primaryRects.get(0).h(),
+                                    Component.literal("コイン1回"),
+                                    b -> {
+                                        playUiSound("minecraft:ui.button.click", 0.55f, 1.15f);
+                                        GachaNetworking.pullCoin();
+                                    }));
+            ticketPullBtn =
+                    addRenderableWidget(
+                            new McLightDisabledButton(
+                                    primaryRects.get(1).x(),
+                                    primaryRects.get(1).y(),
+                                    primaryRects.get(1).w(),
+                                    primaryRects.get(1).h(),
+                                    Component.literal("チケ1回"),
+                                    b -> {
+                                        playUiSound("minecraft:ui.button.click", 0.55f, 1.25f);
+                                        GachaNetworking.openTicket(activeSelectedRarity());
+                                    }));
+            multiPullBtn =
+                    addRenderableWidget(
+                            new McLightDisabledButton(
+                                    primaryRects.get(2).x(),
+                                    primaryRects.get(2).y(),
+                                    primaryRects.get(2).w(),
+                                    primaryRects.get(2).h(),
+                                    Component.literal("まとめて10連"),
+                                    b -> {
+                                        playUiSound("minecraft:entity.experience_orb.pickup", 0.65f, 1.35f);
+                                        int count = Math.min(GachaSnapshot.MAX_BATCH_COUNT, Math.max(1, snapshot.selectedTicketCount()));
+                                        GachaNetworking.openMulti(activeSelectedRarity(), count);
+                                    }));
+        }
 
         rerollItemBtn =
                 addRenderableWidget(
                         new McLightDisabledButton(
-                                rx,
-                                rerollY,
-                                pBtnW,
-                                rerollH,
+                                rerollRects.get(0).x(),
+                                rerollRects.get(0).y(),
+                                rerollRects.get(0).w(),
+                                rerollRects.get(0).h(),
                                 Component.literal("品目再抽選"),
                                 b -> {
                                     playUiSound("minecraft:ui.button.click", 0.50f, 1.20f);
@@ -316,10 +418,10 @@ public final class FuguGachaScreen extends Screen {
         rerollEnchantBtn =
                 addRenderableWidget(
                         new McLightDisabledButton(
-                                rx + pBtnW + btnGap,
-                                rerollY,
-                                pBtnW,
-                                rerollH,
+                                rerollRects.get(1).x(),
+                                rerollRects.get(1).y(),
+                                rerollRects.get(1).w(),
+                                rerollRects.get(1).h(),
                                 Component.literal("エンチャ"),
                                 b -> {
                                     playUiSound("minecraft:ui.button.click", 0.50f, 1.25f);
@@ -328,80 +430,118 @@ public final class FuguGachaScreen extends Screen {
         rerollLevelBtn =
                 addRenderableWidget(
                         new McLightDisabledButton(
-                                rx + (pBtnW + btnGap) * 2,
-                                rerollY,
-                                pBtnWLast,
-                                rerollH,
+                                rerollRects.get(2).x(),
+                                rerollRects.get(2).y(),
+                                rerollRects.get(2).w(),
+                                rerollRects.get(2).h(),
                                 Component.literal("Lv再抽選"),
                                 b -> {
                                     playUiSound("minecraft:ui.button.click", 0.50f, 1.30f);
                                     GachaNetworking.reroll("LEVEL");
                                 }));
+        if (rerollRects.size() > 3) {
+            Rect fullRect = rerollRects.get(3);
+            rerollFullBtn =
+                    addRenderableWidget(
+                            new McLightDisabledButton(
+                                    fullRect.x(),
+                                    fullRect.y(),
+                                    fullRect.w(),
+                                    fullRect.h(),
+                                    Component.literal("全部再抽選"),
+                                    b -> {
+                                        playUiSound("minecraft:ui.button.click", 0.50f, 1.35f);
+                                        GachaNetworking.reroll("FULL");
+                                    }));
+        } else {
+            rerollFullBtn = null;
+        }
 
         syncWidgets();
     }
 
     private void computeLayout() {
-        int totalW = Math.min(448, Math.max(360, width - 16));
-        panelH = Math.min(256, Math.max(226, height - 16));
-        leftW = totalW >= 430 ? 152 : Math.max(132, (totalW * 34) / 100);
-        rightW = totalW - leftW - PANEL_GAP;
-        leftX = (width - totalW) / 2;
-        panelY = (height - panelH) / 2;
-        rightX = leftX + leftW + PANEL_GAP;
-
-        boolean compact = panelH < 244;
-        int headerH = compact ? 15 : 16;
-        int noticeH = 15;
-        int rerollH = compact ? 14 : 16;
-        int primaryH = compact ? 18 : 20;
-        int primaryY = (panelY + panelH - 6) - noticeH - 3 - rerollH - 3 - primaryH;
-
-        stageX = rightX + 6;
-        stageY = panelY + 6 + headerH + 3;
-        stageW = rightW - 12;
-        stageH = Math.max(100, primaryY - 4 - stageY);
+        boolean tabPresent = snapshot != null && snapshot.dropPitiesPresent();
+        layout = GachaLayoutMath.compute(width, height, tabPresent);
+        leftX = layout.leftX();
+        panelY = layout.panelY();
+        leftW = layout.leftW();
+        rightX = layout.rightX();
+        rightW = layout.rightW();
+        panelH = layout.panelH();
+        stageX = layout.stageX();
+        stageY = layout.stageY();
+        stageW = layout.stageW();
+        stageH = layout.stageH();
     }
 
     private void syncWidgets() {
         GachaSnapshot snap = snapshot == null ? GachaSnapshot.EMPTY : snapshot;
-        boolean busy = snap.inFlight();
+        GachaClientState clientState = GachaClientState.get();
+        // No elapsed-time in-flight release here (contract 4.4): the lock clears only on a
+        // matching lastAck, screen (re)open, or disconnect — see GachaClientState.
+        if (clientState.phase() == GachaClientState.BootstrapPhase.ESTABLISHING) {
+            // Retry the bootstrap OPEN until it has gone out once for the pending generation.
+            GachaNetworking.sendOpenPending(clientState.pendingScreenGen());
+        }
+        boolean localBusy = clientState.hasInFlightRequest();
+        boolean busy = snap.inFlight() || localBusy;
+        boolean actionable = clientState.isActionable();
         String selRarity = activeSelectedRarity();
         int held = snap.selectedTicketCount();
         boolean isGokujo = "GOKUJO".equalsIgnoreCase(selRarity);
         boolean dailyFull = snap.dailyCap() > 0 && snap.dailyBought() >= snap.dailyCap();
 
+        if (gachaTabBtn != null) {
+            gachaTabBtn.setMessage(
+                    Component.literal(dropPityTabSelected ? "ガチャ" : "▶ガチャ"));
+            gachaTabBtn.active = true;
+        }
+        if (dropPityTabBtn != null) {
+            dropPityTabBtn.setMessage(
+                    Component.literal(dropPityTabSelected ? "▶入手天井" : "入手天井"));
+            dropPityTabBtn.active = true;
+        }
         if (buy1Btn != null) {
-            buy1Btn.active = !busy && !dailyFull;
+            buy1Btn.active = actionable && !busy && !dailyFull;
         }
         if (buy5Btn != null) {
             int batch = buy5BatchCount(snap);
-            buy5Btn.active = !busy && batch > 0;
+            buy5Btn.active = actionable && !busy && batch > 0;
             buy5Btn.setMessage(Component.literal(batch > 0 ? "購入×" + batch : "上限到達"));
         }
         if (claimBtn != null) {
-            claimBtn.active = snap.pendingCount() > 0;
+            claimBtn.active = actionable && !busy && snap.pendingCount() > 0;
             claimBtn.setMessage(
                     Component.literal(
                             snap.pendingCount() > 0 ? "未受取(" + snap.pendingCount() + ")" : "未受取"));
         }
         if (resumeBtn != null) {
-            resumeBtn.active = !busy && snap.hasResumeSession();
+            resumeBtn.active = actionable && !busy && snap.hasResumeSession();
         }
         if (skipBtn != null) {
             skipBtn.active = juice.isAnimating();
         }
+
+        boolean hasActiveSession = hasActiveCompanionSession(snap);
+        boolean showPrimary = !hasActiveSession;
         if (coinPullBtn != null) {
-            coinPullBtn.active = !busy;
+            coinPullBtn.visible = showPrimary;
+            coinPullBtn.active = showPrimary && actionable && !busy;
             String cost = GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale());
-            coinPullBtn.setMessage(Component.literal("コイン1回 " + cost));
+            // Compact (360x226, 68px button): "コイン1回 ¥100" overflows and clips at the left edge.
+            boolean compactLayout = layout != null && layout.compact();
+            coinPullBtn.setMessage(
+                    Component.literal((compactLayout ? "コイン " : "コイン1回 ") + cost));
         }
         if (ticketPullBtn != null) {
-            ticketPullBtn.active = !busy && held > 0;
+            ticketPullBtn.visible = showPrimary;
+            ticketPullBtn.active = showPrimary && actionable && !busy && held > 0;
             ticketPullBtn.setMessage(Component.literal(held > 0 ? "チケ1回" : "チケなし"));
         }
         if (multiPullBtn != null) {
-            multiPullBtn.active = !busy && !isGokujo && held >= 2;
+            multiPullBtn.visible = showPrimary;
+            multiPullBtn.active = showPrimary && actionable && !busy && !isGokujo && held >= 2;
             String multiLabel =
                     isGokujo
                             ? "10連不可"
@@ -410,18 +550,36 @@ public final class FuguGachaScreen extends Screen {
                                     : "まとめて10連");
             multiPullBtn.setMessage(Component.literal(multiLabel));
         }
-        boolean showReroll = snap.canReroll();
-        if (rerollItemBtn != null) {
-            rerollItemBtn.visible = showReroll;
-            rerollItemBtn.active = showReroll && !busy;
+        if (confirmSessionBtn != null) {
+            // Only for unconfirmed Companion sessions on new servers; never on legacy/classic.
+            confirmSessionBtn.visible = hasActiveSession;
+            confirmSessionBtn.active = hasActiveSession && actionable && !busy;
         }
-        if (rerollEnchantBtn != null) {
-            rerollEnchantBtn.visible = showReroll;
-            rerollEnchantBtn.active = showReroll && !busy;
+
+        // Per-button reroll presentation: -1L hides that button, 0L shows explicit 無料,
+        // >0L shows the price. canReroll=false (classic/legacy origins) hides the whole row.
+        syncRerollButton(rerollItemBtn, snap.canReroll(), snap.rerollItemCostMinor(), "品目", snap);
+        syncRerollButton(rerollEnchantBtn, snap.canReroll(), snap.rerollEnchantCostMinor(), "エンチャ", snap);
+        syncRerollButton(rerollLevelBtn, snap.canReroll(), snap.rerollLevelCostMinor(), "Lv", snap);
+        syncRerollButton(rerollFullBtn, snap.canReroll(), snap.rerollFullCostMinor(), "全部", snap);
+    }
+
+    private void syncRerollButton(
+            Button btn, boolean canReroll, long costMinor, String shortLabel, GachaSnapshot snap) {
+        if (btn == null) {
+            return;
         }
-        if (rerollLevelBtn != null) {
-            rerollLevelBtn.visible = showReroll;
-            rerollLevelBtn.active = showReroll && !busy;
+        boolean actionable = GachaClientState.get().isActionable();
+        boolean busy = snap.inFlight() || GachaClientState.get().hasInFlightRequest();
+        boolean visible = canReroll && costMinor >= 0L;
+        btn.visible = visible;
+        btn.active = visible && actionable && !busy;
+        if (visible) {
+            String suffix =
+                    costMinor == 0L
+                            ? "無料"
+                            : GachaSnapshot.formatYen(costMinor, snap.scale());
+            btn.setMessage(Component.literal(shortLabel + " " + suffix));
         }
     }
 
@@ -657,15 +815,18 @@ public final class FuguGachaScreen extends Screen {
         int pityInk = nearPity ? McUiPalette.TEXT_PRICE_GOLD : McUiPalette.TEXT_PRIMARY;
         g.text(font, trim(pityLeft, lw - 34), lx, y, pityInk, false);
         if (!isGokujo) {
-            int rem = Math.max(0, pityThreshold - pityCount);
-            String remStr = rem == 0 ? "次確定!" : "残" + rem;
+            // Inclusive (B-248) servers: remaining clamps to >=1 and 1 means "next pull hits".
+            // Legacy servers keep the previous 0-at-threshold display.
+            int rem = snap.displayPityRemaining();
+            boolean nextGuaranteed = snap.upsidePityInclusive() ? rem <= 1 : rem == 0;
+            String remStr = nextGuaranteed ? "次確定!" : "残" + rem;
             int remW = font.width(remStr);
             g.text(
                     font,
                     remStr,
                     lx + lw - remW,
                     y,
-                    rem == 0 ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_SECONDARY,
+                    nextGuaranteed ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_SECONDARY,
                     false);
         }
         y += 10;
@@ -846,7 +1007,13 @@ public final class FuguGachaScreen extends Screen {
         int noticeY = rBottom - noticeH;
         int rerollH = compact ? 14 : 16;
         int rerollY = noticeY - 3 - rerollH;
-        if (!snap.canReroll()) {
+        boolean anyRerollVisible =
+                snap.canReroll()
+                        && (snap.rerollItemCostMinor() >= 0L
+                                || snap.rerollEnchantCostMinor() >= 0L
+                                || snap.rerollLevelCostMinor() >= 0L
+                                || snap.rerollFullCostMinor() >= 0L);
+        if (!anyRerollVisible) {
             String hint =
                     snap.inFlight()
                             ? "サーバーで抽選結果を確定中…"
@@ -916,6 +1083,11 @@ public final class FuguGachaScreen extends Screen {
 
         g.enableScissor(stageX + 1, stageY + 1, stageX + stageW - 1, stageY + stageH - 1);
         try {
+            if (dropPityTabSelected && snapshot != null && snapshot.dropPitiesPresent()) {
+                renderStageDropPity(g);
+                return;
+            }
+
             // Render stage-local 2D particles & gentle tier flash BEHIND cards/text so labels are never occluded
             if (!reduceMotion) {
                 float fa = juice.flashAlpha();
@@ -948,6 +1120,75 @@ public final class FuguGachaScreen extends Screen {
         }
     }
 
+    private static final String[] DROP_PITY_SOURCE_IDS = {
+        "CHEST", "SILK", "FISHING", "CRAZY_MOB", "SLOT"
+    };
+    private static final String[] DROP_PITY_SOURCE_LABELS = {
+        "宝箱開封", "シルク採掘", "釣り・投網", "イカれ討伐", "スロットおまけ"
+    };
+    private static final int[] DROP_PITY_DEFAULT_THRESHOLDS = {10, 10, 50, 10, 35};
+
+    private void renderStageDropPity(GuiGraphicsExtractor g) {
+        if (layout == null) {
+            computeLayout();
+        }
+        GachaSnapshot snap = snapshot;
+        if (!snap.dropPityEnabled()) {
+            drawCenteredText(
+                    g,
+                    trim("現在、入手天井機能は無効化されています", stageW - 16),
+                    stageX + stageW / 2,
+                    stageY + stageH / 2 - 4,
+                    McUiPalette.DARK_YELLOW,
+                    true);
+            return;
+        }
+        for (int i = 0; i < DROP_PITY_SOURCE_IDS.length; i++) {
+            Rect row = GachaLayoutMath.dropPityRowRect(layout, i);
+            GachaSnapshot.DropPity pity = snap.dropPityFor(DROP_PITY_SOURCE_IDS[i]);
+            int miss = pity != null ? pity.missStreak() : 0;
+            boolean pityOff = pity != null && pity.threshold() <= 0;
+            int threshold =
+                    pity != null && pity.threshold() > 0
+                            ? pity.threshold()
+                            : DROP_PITY_DEFAULT_THRESHOLDS[i];
+            String valueStr = pity != null ? pity.progressLabel() : miss + "/" + threshold;
+            int valueW = font.width(valueStr);
+            int remaining = threshold - miss;
+            int valueCol =
+                    pityOff
+                            ? McUiPalette.DARK_TEXT_MUTED
+                            : (remaining <= 1
+                                    ? McUiPalette.DARK_GREEN
+                                    : McUiPalette.DARK_TEXT_PRIMARY);
+            g.text(
+                    font,
+                    trim(DROP_PITY_SOURCE_LABELS[i], Math.max(10, row.w() - valueW - 6)),
+                    row.x(),
+                    row.y(),
+                    McUiPalette.DARK_TEXT_PRIMARY,
+                    true);
+            g.text(font, valueStr, row.x() + row.w() - valueW, row.y(), valueCol, true);
+            float ratio =
+                    pityOff
+                            ? 0.0f
+                            : (threshold > 0 ? Math.min(1.0f, miss / (float) threshold) : 0.0f);
+            int barCol =
+                    pityOff
+                            ? McUiPalette.DARK_TEXT_MUTED
+                            : (remaining <= 1 ? McUiPalette.BAR_GOOD : McUiPalette.CREATIVE_TAB_GOLD);
+            McGuiChrome.drawProgressBar(g, row.x(), row.y() + 10, row.w(), 6, ratio, barCol);
+        }
+        Rect note = GachaLayoutMath.dropPityNoteRect(layout);
+        g.text(
+                font,
+                trim("※ 釣り天井は運により 12〜50 回で変動します", note.w()),
+                note.x(),
+                note.y() + 1,
+                McUiPalette.DARK_TEXT_MUTED,
+                true);
+    }
+
     private void renderStageIdle(GuiGraphicsExtractor g, int sx, int sy) {
         GachaSnapshot snap = snapshot;
         String selRarity = activeSelectedRarity();
@@ -956,36 +1197,40 @@ public final class FuguGachaScreen extends Screen {
         int held = sel != null ? sel.count() : 0;
         int selAccent = sel != null ? brightenForDark(sel.colorArgb()) : McUiPalette.DARK_GOLD;
 
-        boolean compactStage = stageH < 148;
+        if (layout == null) {
+            computeLayout();
+        }
         int cx = stageX + stageW / 2 + sx;
-        int topY = stageY + (compactStage ? 6 : 8) + sy;
+        Rect itemRect = GachaLayoutMath.idleItemRect(layout, sx, sy);
+        int topY = GachaLayoutMath.idleTopY(layout, sy);
 
         // Selected rarity header pill on dark shrine backdrop
         String pillText = "✦ " + selName + "チケット  所持 ×" + held + " ✦";
         drawCenteredText(g, trim(pillText, stageW - 16), cx, topY, selAccent, true);
 
-        // Subtle warm lantern glow behind pedestal (non-neon)
-        int iconY = topY + (compactStage ? 12 : 15);
-        int glowCy = iconY + 16;
-        g.fill(cx - 34, glowCy - 18, cx + 34, glowCy + 16, McUiPalette.STALL_LANTERN_GLOW_OUTER);
-        g.fill(cx - 22, glowCy - 13, cx + 22, glowCy + 12, McUiPalette.STALL_LANTERN_GLOW_INNER);
+        // Subtle warm lantern glow behind pedestal (non-neon, layer B inside the scissor)
+        int glowCx = itemRect.x() + itemRect.w() / 2;
+        int glowCy = itemRect.y() + itemRect.h() / 2;
+        g.fill(glowCx - 34, glowCy - 18, glowCx + 34, glowCy + 16, McUiPalette.STALL_LANTERN_GLOW_OUTER);
+        g.fill(glowCx - 22, glowCy - 13, glowCx + 22, glowCy + 12, McUiPalette.STALL_LANTERN_GLOW_INNER);
 
-        // Gilded shrine pedestal
-        int plinthY = iconY + 31;
-        g.fill(cx - 30, plinthY, cx + 30, plinthY + 6, 0xFF3E352B);
-        g.fill(cx - 30, plinthY, cx + 30, plinthY + 1, McUiPalette.CREATIVE_TAB_GOLD);
-        g.outline(cx - 30, plinthY, 60, 6, McUiPalette.WOOD_BORDER_DARK);
+        // Gilded shrine pedestal (bottom 6px of the 60x34 item rect)
+        int plinthY = itemRect.bottom() - 6;
+        g.fill(itemRect.x(), plinthY, itemRect.right(), plinthY + 6, 0xFF3E352B);
+        g.fill(itemRect.x(), plinthY, itemRect.right(), plinthY + 1, McUiPalette.CREATIVE_TAB_GOLD);
+        g.outline(itemRect.x(), plinthY, 60, 6, McUiPalette.WOOD_BORDER_DARK);
 
-        // 2.0x scaled selected ticket / relic icon
+        // 2.0x scaled selected ticket / relic icon, kept inside the item rect while bobbing
         ItemStack pedestalIcon = ticketPedestalIcon(selRarity);
-        int bob = FovClientSettings.reduceMotion() ? 0 : (int) Math.round(Math.sin(idlePulseSec * 2.6) * 1.5);
-        drawScaledItem(g, pedestalIcon, cx - 16, iconY + bob, 2.0f);
+        int bob = FovClientSettings.reduceMotion() ? 0 : (int) Math.round(Math.sin(idlePulseSec * 2.6));
+        drawScaledItem(g, pedestalIcon, itemRect.x() + 14, itemRect.y() + 1 + bob, 2.0f);
 
-        // Lectern parchment info box (dark ink, shadow=false!)
-        int boxX = stageX + 10 + sx;
-        int boxW = stageW - 20;
-        int boxY = plinthY + (compactStage ? 10 : 12);
-        int boxH = Math.max(54, (stageY + stageH - 7 + sy) - boxY);
+        // Lectern parchment info box (dark ink, shadow=false!), height reaches the safe bottom
+        Rect boxRect = GachaLayoutMath.idleInfoBoxRect(layout, sx, sy);
+        int boxX = boxRect.x();
+        int boxW = boxRect.w();
+        int boxY = boxRect.y();
+        int boxH = boxRect.h();
         McGuiChrome.drawParchmentSpeechBox(g, boxX, boxY, boxW, boxH, 0, snap.inFlight(), false);
 
         int lineX = boxX + 8;
@@ -1031,31 +1276,42 @@ public final class FuguGachaScreen extends Screen {
                         ? (cracked ? GachaSnapshot.tierColorArgb(juice.showcaseTier()) : GachaSnapshot.tierColorArgb(dispTier))
                         : McUiPalette.CREATIVE_TAB_GOLD;
 
+        if (layout == null) {
+            computeLayout();
+        }
         int cx = stageX + stageW / 2 + sx;
-        int topY = stageY + 12 + sy;
+        int topY = GachaLayoutMath.reelTopY(layout, sy);
 
         if (fakeoutHold) {
             if (cracked) {
                 drawCenteredScaledText(
                         g,
-                        "✦ 昇格演出!! ✦",
+                        trim("✦ 昇格演出!! ✦", Math.round((stageW - 16) / 1.25f)),
                         cx,
-                        topY - 2,
+                        topY,
                         1.25f,
                         GILDED_GOLD,
                         true);
             } else {
-                drawCenteredText(g, "…何かが強く輝いている…！", cx, topY, McUiPalette.DARK_YELLOW, true);
+                drawCenteredText(
+                        g,
+                        trim("…何かが強く輝いている…！", stageW - 16),
+                        cx,
+                        topY,
+                        McUiPalette.DARK_YELLOW,
+                        true);
             }
         } else {
             drawCenteredText(g, "✦ 運命の抽選中… ✦", cx, topY, McUiPalette.DARK_GOLD, true);
         }
 
-        // Scissor-clipped horizontal reel track
-        int reelX = stageX + 10 + sx;
-        int reelW = stageW - 20;
-        int reelH = 54;
-        int reelY = stageY + Math.max(30, (stageH - reelH) / 2 - 4) + sy;
+        // Scissor-clipped horizontal reel track (B-248 clamp formulas; pointers/outline stay
+        // inside the reel frame parent rect [reelX-1, reelY-3, reelW+2, reelH+6])
+        Rect reel = GachaLayoutMath.reelRect(layout, sx, sy);
+        int reelX = reel.x();
+        int reelW = reel.w();
+        int reelH = reel.h();
+        int reelY = reel.y();
 
         g.fill(reelX, reelY, reelX + reelW, reelY + reelH, 0xFF131211);
         g.outline(reelX, reelY, reelW, reelH, borderAccent);
@@ -1120,9 +1376,9 @@ public final class FuguGachaScreen extends Screen {
         // Golden center pointer arrows (top ▼ & bottom ▲)
         drawCenterPointers(g, reelCenterX, reelY, reelH, cracked ? GILDED_GOLD : McUiPalette.CREATIVE_TAB_GOLD);
 
-        // Bottom caption
-        int botY = reelY + reelH + 12;
-        if (botY + 9 <= stageY + stageH - 4) {
+        // Bottom caption (design: y = reelY+54+5, bottom <= stageY+stageH-3)
+        int botY = GachaLayoutMath.reelCaptionY(layout, sx, sy);
+        if (botY + 9 <= stageY + stageH - 3) {
             if (fakeoutHold) {
                 String msg =
                         cracked
@@ -1152,20 +1408,29 @@ public final class FuguGachaScreen extends Screen {
         PullOutcome o = outcomes.get(0);
         String tier = o.tier().isEmpty() ? juice.showcaseTier() : o.tier();
         int tierCol = GachaSnapshot.tierColorArgb(tier);
-        boolean compactStage = stageH < 148;
+        if (layout == null) {
+            computeLayout();
+        }
+        boolean compactStage = layout.compact();
         int cx = stageX + stageW / 2;
 
-        // 1. Opaque tier badge pill (centered symmetrically, zero particle bleed-through)
-        int pillY = stageY + (compactStage ? 6 : 9);
+        // 1. Opaque tier badge pill (design rect y=stageY+4, h=12 compact / 13 max)
         String tierBadge = "✦ " + tier + " · " + GachaSnapshot.tierLabelJa(tier) + " ✦";
         int pillW = Math.min(stageW - 20, font.width(tierBadge) + 14);
-        int pillX = cx - pillW / 2;
-        g.fill(pillX, pillY, pillX + pillW, pillY + 13, 0xFF1A1918);
-        g.outline(pillX, pillY, pillW, 13, tierCol);
-        drawCenteredText(g, trim(tierBadge, pillW - 6), cx, pillY + 3, tierCol, true);
+        Rect pillRect = GachaLayoutMath.singlePillRect(layout, pillW);
+        g.fill(pillRect.x(), pillRect.y(), pillRect.right(), pillRect.bottom(), 0xFF1A1918);
+        g.outline(pillRect.x(), pillRect.y(), pillRect.w(), pillRect.h(), tierCol);
+        drawCenteredText(
+                g,
+                trim(tierBadge, pillW - 6),
+                pillRect.x() + pillW / 2,
+                pillRect.y() + Math.max(1, (pillRect.h() - 9) / 2),
+                tierCol,
+                true);
 
-        // 2. Symmetrical radiant tier spotlight + 2.5x scaled winning item
-        int itemCy = pillY + (compactStage ? 36 : 44);
+        // 2. Symmetrical radiant tier spotlight (design rect) + 2.5x scaled winning item
+        Rect spot = GachaLayoutMath.singleSpotRect(layout);
+        int itemCy = spot.y() + spot.h() / 2;
         float glow = juice.revealGlow01();
         int aOuter = Math.round(24f * glow);
         int aMid = Math.round(40f * glow);
@@ -1174,8 +1439,8 @@ public final class FuguGachaScreen extends Screen {
         g.fill(cx - 32, itemCy - 20, cx + 32, itemCy + 20, withAlpha(tierCol, aMid));
         g.fill(cx - 20, itemCy - 14, cx + 20, itemCy + 14, withAlpha(GILDED_GOLD, aInner));
 
-        // Framed shrine pedestal ring under item (perfectly symmetrical around cx)
-        g.outline(cx - 24, itemCy - 22, 48, 44, withAlpha(tierCol, 190));
+        // Framed shrine pedestal ring = the spotlight rect itself
+        g.outline(spot.x(), spot.y(), spot.w(), spot.h(), withAlpha(tierCol, 190));
 
         ItemStack winStack = resolveItemStack(o.material(), 1);
         if (o.enchantLevel() > 0 || o.gokujoWin()) {
@@ -1183,15 +1448,29 @@ public final class FuguGachaScreen extends Screen {
         }
         float scale = 2.5f * juice.revealScale();
         float iconPx = 16.0f * scale;
-        drawScaledItem(g, winStack, Math.round(cx + sx * 0.35f - iconPx * 0.5f), Math.round(itemCy + sy * 0.35f - iconPx * 0.5f), scale);
-        hoverTips.add(new HoverTip(cx - 26, itemCy - 24, 52, 48, buildOutcomeTooltip(o)));
+        int iconHalf = Math.round(iconPx * 0.5f);
+        int itemCx = cx;
+        int itemCyClamped = itemCy;
+        if (iconPx <= spot.w()) {
+            itemCx =
+                    GachaLayoutMath.clamp(
+                            Math.round(cx + sx * 0.35f), spot.x() + iconHalf, spot.right() - iconHalf);
+        }
+        if (iconPx <= spot.h()) {
+            itemCyClamped =
+                    GachaLayoutMath.clamp(
+                            Math.round(itemCy + sy * 0.35f),
+                            spot.y() + iconHalf,
+                            spot.bottom() - iconHalf);
+        }
+        drawScaledItem(g, winStack, itemCx - iconHalf, itemCyClamped - iconHalf, scale);
+        hoverTips.add(new HoverTip(spot.x(), spot.y(), spot.w(), spot.h(), buildOutcomeTooltip(o)));
 
-        // 3. Opaque dark plaque behind item name + Enchant/Lv + Badges (zero particle occlusion)
-        int nameY = itemCy + (compactStage ? 27 : 31);
-        int plaqueTop = nameY - 4;
-        int plaqueBot = stageY + stageH - 5;
-        g.fill(stageX + 8, plaqueTop, stageX + stageW - 8, plaqueBot, 0xFF191816);
-        g.outline(stageX + 8, plaqueTop, stageW - 16, Math.max(12, plaqueBot - plaqueTop), withAlpha(tierCol, 150));
+        // 3. Opaque dark plaque (design rect: y=spotBottom+3, h reaches stageY+stageH-4)
+        Rect plaque = GachaLayoutMath.singlePlaqueRect(layout);
+        int nameY = plaque.y() + 4;
+        g.fill(plaque.x(), plaque.y(), plaque.right(), plaque.bottom(), 0xFF191816);
+        g.outline(plaque.x(), plaque.y(), plaque.w(), plaque.h(), withAlpha(tierCol, 150));
         String itemTitle =
                 o.gokujoWin() && !o.gokujoPrizeName().isEmpty()
                         ? "極上当選: " + o.gokujoPrizeName()
@@ -1267,6 +1546,9 @@ public final class FuguGachaScreen extends Screen {
             renderStageIdle(g, sx, sy);
             return;
         }
+        if (layout == null) {
+            computeLayout();
+        }
         int cx = stageX + stageW / 2 + sx;
         int gridCount = Math.min(10, outcomes.size());
         boolean hasBonus11 = outcomes.size() > 10;
@@ -1274,21 +1556,25 @@ public final class FuguGachaScreen extends Screen {
         String topTier = juice.showcaseTier();
         int topTierCol = GachaSnapshot.tierColorArgb(topTier);
 
-        // 1. Opaque top summary header (blocks any particle bleed-through behind text)
-        int headerY = stageY + 6;
-        g.fill(stageX + 7, headerY - 2, stageX + stageW - 7, headerY + 10, 0xFF191816);
+        // 1. Opaque top summary header (design rect y=stageY+4 h=10; blocks particles)
+        Rect headerRect = GachaLayoutMath.multiHeaderRect(layout);
+        g.fill(headerRect.x(), headerRect.y(), headerRect.right(), headerRect.bottom(), 0xFF191816);
         String headerTxt =
                 "✦ まとめ開封 ×" + gridCount + "連 — 最高 [" + topTier + "]"
                         + (juice.fakeoutUpgrade() ? " ✦昇格!" : "");
-        drawCenteredText(g, trim(headerTxt, stageW - 18), stageX + stageW / 2, headerY, topTierCol, true);
+        drawCenteredText(
+                g, trim(headerTxt, stageW - 18), stageX + stageW / 2, headerRect.y() + 1, topTierCol, true);
 
-        // 2. 5 cols x 2 rows high-density slot gallery inside recessed #8B8B8B well
-        int footH = 18;
-        int footY = stageY + stageH - footH - 4 + sy;
-        int wellX = stageX + 7 + sx;
-        int wellW = stageW - 14;
-        int wellY = headerY + 12;
-        int wellH = Math.max(76, footY - 4 - wellY);
+        // 2. 5 cols x 2 rows gallery (design: wellY=stageY+16, wellH=footY-4-wellY,
+        //    footY clamped so the well stays >= 76px and the footer ends inside S_safe)
+        Rect footRect = GachaLayoutMath.multiFootRect(layout, sx, sy);
+        int footH = footRect.h();
+        int footY = footRect.y();
+        Rect wellRect = GachaLayoutMath.multiWellRect(layout, sx, sy);
+        int wellX = wellRect.x();
+        int wellW = wellRect.w();
+        int wellY = wellRect.y();
+        int wellH = wellRect.h();
         McGuiChrome.drawInsetWell(g, wellX, wellY, wellW, wellH, McUiPalette.WELL_BG);
 
         int pad = 3;
@@ -1547,7 +1833,14 @@ public final class FuguGachaScreen extends Screen {
         }
         if (multiPullBtn != null) {
             List<Component> lines = new ArrayList<>();
-            lines.add(Component.literal("まとめて10連開封").withStyle(ChatFormatting.GOLD));
+            lines.add(
+                    Component.literal(
+                                    held >= 2
+                                            ? "まとめて"
+                                                    + Math.min(GachaSnapshot.MAX_BATCH_COUNT, held)
+                                                    + "連開封"
+                                            : "まとめて開封")
+                            .withStyle(ChatFormatting.GOLD));
             if (isGokujo) {
                 lines.add(Component.literal("極上チケットは1枚ずつ開封専用のため10連不可です").withStyle(ChatFormatting.RED));
             } else if (held < 2) {
@@ -1565,53 +1858,70 @@ public final class FuguGachaScreen extends Screen {
                             multiPullBtn.getHeight(),
                             lines));
         }
-        if (snap.canReroll()) {
-            if (rerollItemBtn != null) {
-                hoverTips.add(
-                        new HoverTip(
-                                rerollItemBtn.getX(),
-                                rerollItemBtn.getY(),
-                                rerollItemBtn.getWidth(),
-                                rerollItemBtn.getHeight(),
-                                List.of(
-                                        Component.literal("品目のみ再抽選").withStyle(ChatFormatting.GOLD),
-                                        Component.literal(
-                                                        "費用: "
-                                                                + GachaSnapshot.formatYen(
-                                                                        snap.rerollItemCostMinor(), snap.scale()))
-                                                .withStyle(ChatFormatting.YELLOW))));
-            }
-            if (rerollEnchantBtn != null) {
-                hoverTips.add(
-                        new HoverTip(
-                                rerollEnchantBtn.getX(),
-                                rerollEnchantBtn.getY(),
-                                rerollEnchantBtn.getWidth(),
-                                rerollEnchantBtn.getHeight(),
-                                List.of(
-                                        Component.literal("エンチャント種別のみ再抽選").withStyle(ChatFormatting.GOLD),
-                                        Component.literal(
-                                                        "費用: "
-                                                                + GachaSnapshot.formatYen(
-                                                                        snap.rerollEnchantCostMinor(), snap.scale()))
-                                                .withStyle(ChatFormatting.YELLOW))));
-            }
-            if (rerollLevelBtn != null) {
-                hoverTips.add(
-                        new HoverTip(
-                                rerollLevelBtn.getX(),
-                                rerollLevelBtn.getY(),
-                                rerollLevelBtn.getWidth(),
-                                rerollLevelBtn.getHeight(),
-                                List.of(
-                                        Component.literal("エンチャントレベルのみ再抽選").withStyle(ChatFormatting.GOLD),
-                                        Component.literal(
-                                                        "費用: "
-                                                                + GachaSnapshot.formatYen(
-                                                                        snap.rerollLevelCostMinor(), snap.scale()))
-                                                .withStyle(ChatFormatting.YELLOW))));
-            }
+        if (gachaTabBtn != null && gachaTabBtn.visible) {
+            hoverTips.add(
+                    new HoverTip(
+                            gachaTabBtn.getX(),
+                            gachaTabBtn.getY(),
+                            gachaTabBtn.getWidth(),
+                            gachaTabBtn.getHeight(),
+                            List.of(
+                                    Component.literal("ガチャ本体ビュー").withStyle(ChatFormatting.GOLD),
+                                    Component.literal("抽選ステージと確定・再抽選ボタン").withStyle(ChatFormatting.GRAY))));
         }
+        if (dropPityTabBtn != null && dropPityTabBtn.visible) {
+            hoverTips.add(
+                    new HoverTip(
+                            dropPityTabBtn.getX(),
+                            dropPityTabBtn.getY(),
+                            dropPityTabBtn.getWidth(),
+                            dropPityTabBtn.getHeight(),
+                            List.of(
+                                    Component.literal("入手天井ビュー（5経路）").withStyle(ChatFormatting.GOLD),
+                                    Component.literal(
+                                                    snap.dropPityEnabled()
+                                                            ? "宝箱10/シルク10/釣り12〜50/イカれ10/スロット35"
+                                                            : "現在、入手天井機能は無効化されています")
+                                            .withStyle(
+                                                    snap.dropPityEnabled()
+                                                            ? ChatFormatting.GRAY
+                                                            : ChatFormatting.YELLOW))));
+        }
+        if (confirmSessionBtn != null && confirmSessionBtn.visible) {
+            hoverTips.add(
+                    new HoverTip(
+                            confirmSessionBtn.getX(),
+                            confirmSessionBtn.getY(),
+                            confirmSessionBtn.getWidth(),
+                            confirmSessionBtn.getHeight(),
+                            List.of(
+                                    Component.literal("この結果で確定して受取").withStyle(ChatFormatting.GOLD),
+                                    Component.literal("未確定セッションを明示確定します（再抽選は確定前に）")
+                                            .withStyle(ChatFormatting.GRAY))));
+        }
+        if (snap.canReroll()) {
+            addRerollTip(rerollItemBtn, "品目のみ再抽選", snap.rerollItemCostMinor(), snap);
+            addRerollTip(rerollEnchantBtn, "エンチャント種別のみ再抽選", snap.rerollEnchantCostMinor(), snap);
+            addRerollTip(rerollLevelBtn, "エンチャントレベルのみ再抽選", snap.rerollLevelCostMinor(), snap);
+            addRerollTip(rerollFullBtn, "品目・エンチャント・Lvを全部再抽選", snap.rerollFullCostMinor(), snap);
+        }
+    }
+
+    private void addRerollTip(Button btn, String title, long costMinor, GachaSnapshot snap) {
+        if (btn == null || !btn.visible || costMinor < 0L) {
+            return;
+        }
+        String fee =
+                costMinor == 0L ? "無料" : GachaSnapshot.formatYen(costMinor, snap.scale());
+        hoverTips.add(
+                new HoverTip(
+                        btn.getX(),
+                        btn.getY(),
+                        btn.getWidth(),
+                        btn.getHeight(),
+                        List.of(
+                                Component.literal(title).withStyle(ChatFormatting.GOLD),
+                                Component.literal("費用: " + fee).withStyle(ChatFormatting.YELLOW))));
     }
 
     private List<Component> buildTicketTooltip(TicketStock t, boolean selected) {
@@ -1778,7 +2088,18 @@ public final class FuguGachaScreen extends Screen {
                             snapshot.rerollItemCostMinor(),
                             snapshot.rerollEnchantCostMinor(),
                             snapshot.rerollLevelCostMinor(),
-                            snapshot.notice());
+                            snapshot.notice(),
+                            snapshot.upsidePityInclusive(),
+                            snapshot.dropPitiesPresent(),
+                            snapshot.dropPityEnabled(),
+                            snapshot.dropPities(),
+                            snapshot.connectionEpoch(),
+                            snapshot.screenGen(),
+                            snapshot.lastAckRequestId(),
+                            snapshot.lastAckStatus(),
+                            snapshot.activeSessionId(),
+                            snapshot.activeSessionVersion(),
+                            snapshot.rerollFullCostMinor());
             syncWidgets();
         }
     }
@@ -1802,6 +2123,7 @@ public final class FuguGachaScreen extends Screen {
                                 false,
                                 "");
         demoNoticeOverride = "★ " + GachaSnapshot.tierLabelJa(normTier) + " 昇格確定！ ★";
+        dropPityTabSelected = false;
         juice.triggerDemo(normTier, fakeout, List.of(), List.of(demo), true);
         syncWidgets();
     }
@@ -1821,7 +2143,59 @@ public final class FuguGachaScreen extends Screen {
                         new PullOutcome("ELYTRA", "エリトラ", "耐久力", 180, "RARE", "EPIC", false, false, false, ""),
                         new PullOutcome("TOTEM_OF_UNDYING", "不死のトーテム", "幸運", 880, "LEGENDARY", "LEGENDARY", false, true, false, ""));
         demoNoticeOverride = "★ 10連+無料1枠 開封完了！ホバーで詳細";
+        dropPityTabSelected = false;
         juice.triggerDemo("MYTHIC", true, List.of(), demoList, true);
+        syncWidgets();
+    }
+
+    /** Logical (GUI-scaled) screen width for bot dimension assertions. */
+    public int logicalWidthForTest() {
+        return width;
+    }
+
+    public int logicalHeightForTest() {
+        return height;
+    }
+
+    /** Current B-248 layout record for bot/geometry assertions (null before first init). */
+    public Layout layoutForTest() {
+        return layout;
+    }
+
+    /** Switches to the B-248 drop-pity tab (demo/visual-QA hook; no server traffic). */
+    public void showDropPityTabForTest() {
+        dropPityTabSelected = true;
+        demoNoticeOverride = "";
+        juice.clearToIdle();
+        syncWidgets();
+    }
+
+    /**
+     * Demo-only drop-pity view hook (DEMO_VISUAL_ONLY): injects five present rows into the local
+     * snapshot copy so the narrow-layout shot can render the tab. Never used for live values.
+     */
+    public void triggerDemoDropPityForTest() {
+        if (snapshot == null) {
+            snapshot = GachaSnapshot.EMPTY;
+        }
+        snapshot =
+                snapshot.withDropPities(
+                        true,
+                        true,
+                        List.of(
+                                new GachaSnapshot.DropPity("CHEST", 7, 10),
+                                new GachaSnapshot.DropPity("SILK", 3, 10),
+                                new GachaSnapshot.DropPity("FISHING", 21, 24),
+                                new GachaSnapshot.DropPity("CRAZY_MOB", 9, 10),
+                                new GachaSnapshot.DropPity("SLOT", 34, 35)));
+        dropPityTabSelected = true;
+        demoNoticeOverride = "";
+        juice.clearToIdle();
+        demoNoticeOverride = "★ 入手天井デモ表示（DEMO_VISUAL_ONLY）";
+        if (layout != null && !layout.tabPresent()) {
+            rebuildWidgets();
+            return;
+        }
         syncWidgets();
     }
 
@@ -1923,7 +2297,17 @@ public final class FuguGachaScreen extends Screen {
         if (text == null || text.isEmpty()) {
             return;
         }
-        g.text(font, text, centerX - font.width(text) / 2, y, argb, shadow);
+        int textW = font.width(text);
+        int cx = clampedStageCenterX(centerX, textW);
+        g.text(font, text, cx - textW / 2, y, argb, shadow);
+    }
+
+    /** Stage-local centered-text clamp (design: cx into S_safe by half text width). */
+    private int clampedStageCenterX(int rawCx, int textW) {
+        if (layout == null || stageW <= 0) {
+            return rawCx;
+        }
+        return GachaLayoutMath.clampCenterX(layout, rawCx, textW);
     }
 
     private void drawCenteredScaledText(
@@ -1938,10 +2322,11 @@ public final class FuguGachaScreen extends Screen {
             return;
         }
         int scaledW = Math.round(font.width(text) * scale);
+        int cx = clampedStageCenterX(centerX, scaledW);
         var pose = g.pose();
         pose.pushMatrix();
         try {
-            pose.translate(centerX - scaledW * 0.5f, y);
+            pose.translate(cx - scaledW * 0.5f, y);
             pose.scale(scale, scale);
             g.text(font, text, 0, 0, argb, shadow);
         } finally {

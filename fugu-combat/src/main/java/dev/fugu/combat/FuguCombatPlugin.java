@@ -1,5 +1,7 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.trader.TraderEquipmentProvider;
+import dev.fugu.api.trader.TrainingDummyLedgerService;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
 import java.util.List;
@@ -24,6 +26,8 @@ public final class FuguCombatPlugin extends JavaPlugin {
     private CombatDamageListener damage;
     private CombatModeService modeService;
     private TrainingDummyService dummyService;
+    private TrainingDummyPlacementStore placementStore;
+    private CombatEquipmentProvider equipmentProvider;
     private CombatHud hud;
     private CrazyEliteService crazy;
     private CombatParticipationService participation;
@@ -80,6 +84,15 @@ public final class FuguCombatPlugin extends JavaPlugin {
         modeService.setMotionBroadcaster(motionBroadcaster);
 
         dummyService = new TrainingDummyService(this);
+        placementStore =
+                new TrainingDummyPlacementStore(
+                        getDataFolder().toPath().resolve("training-dummies.db"));
+        dummyService.setPlacementStore(placementStore);
+        equipmentProvider = new CombatEquipmentProvider(this, config, dummyService, placementStore);
+        Bukkit.getServicesManager()
+                .register(TraderEquipmentProvider.class, equipmentProvider, this, ServicePriority.Normal);
+        Bukkit.getServicesManager()
+                .register(TrainingDummyLedgerService.class, placementStore, this, ServicePriority.Normal);
         skills.setDummyService(dummyService);
         hud = new CombatHud(this, store, souls, cooldowns);
         crazy = new CrazyEliteService(this, config);
@@ -105,6 +118,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
                         modeService,
                         dummyService,
                         config);
+        gui.setEquipmentProvider(equipmentProvider);
         SkillForgeService forgeService =
                 new SkillForgeService(this, store, itemFactory, stats, passives);
         SkillForgeGui forgeGui = new SkillForgeGui(forgeService, itemFactory, store, stats);
@@ -125,6 +139,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
                         forgeGui);
         modeService.setBridge(companionBridge);
         dummyService.setBridge(companionBridge);
+        companionBridge.setEquipmentProvider(equipmentProvider);
         companionBridge.setTargetTracker(targetTracker);
 
         CombatCommand command =
@@ -203,6 +218,7 @@ public final class FuguCombatPlugin extends JavaPlugin {
         lifeRuneListener = new LifeRuneListener(this, store, treeService, modeService);
         command.setRuneTreeBridge(runeTreeBridge);
         command.setCompanionBridge(companionBridge);
+        command.setEquipmentProvider(equipmentProvider);
         gui.setRuneTreeBridge(runeTreeBridge);
         companionBridge.setRuneTreeBridge(runeTreeBridge);
         classService.setOnJobChanged(p -> {
@@ -336,6 +352,10 @@ public final class FuguCombatPlugin extends JavaPlugin {
         }
         if (dummyService != null) {
             dummyService.stop();
+        }
+        if (placementStore != null) {
+            placementStore.close();
+            placementStore = null;
         }
         if (macroService != null) {
             macroService.stopAll();

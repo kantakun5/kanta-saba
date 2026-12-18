@@ -3,6 +3,7 @@ package dev.fugu.rpg.hunt;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.bukkit.Location;
 import org.bukkit.Particle;
@@ -42,13 +43,18 @@ public final class HuntTelegraph {
         private volatile HuntGroundAoE.Zone zone;
         private volatile BukkitTask task;
         private volatile BukkitTask impactTask;
+        private final int startTick;
+        private final double groundY;
+        private boolean companionDrawn;
 
-        private Ring(
+        Ring(
                 HuntGroundAoE.ZoneSpec spec,
                 Kind kind,
                 Particle particle,
                 boolean revealed,
-                long durationTicks) {
+                long durationTicks,
+                boolean companionDrawn,
+                int startTick) {
             this.spec = spec;
             this.origin = spec.anchor() == null ? null : spec.anchor().clone();
             this.radius = spec.boundingRadius();
@@ -56,6 +62,32 @@ public final class HuntTelegraph {
             this.particle = particle;
             this.revealed = revealed;
             this.durationTicks = Math.max(1L, durationTicks);
+            this.companionDrawn = companionDrawn;
+            this.startTick = startTick;
+            this.groundY = companionDrawn ? HuntGroundAoE.resolveGroundY(origin) : 0;
+        }
+
+        boolean companionDrawn() {
+            return companionDrawn && revealed && !cancelled && !impacted;
+        }
+
+        int elapsedTicks(int tick) {
+            return Math.clamp(tick - startTick, 0, (int) durationTicks);
+        }
+
+        int durationTicks() {
+            return (int) durationTicks;
+        }
+
+        double groundY() {
+            return groundY;
+        }
+
+        void useWorldDisplay() {
+            if (companionDrawn()) {
+                companionDrawn = false;
+                reveal();
+            }
         }
 
         public Location origin() {
@@ -88,7 +120,7 @@ public final class HuntTelegraph {
 
         public void reveal() {
             revealed = true;
-            if (!cancelled && !impacted && zone == null && spec != null) {
+            if (!companionDrawn && !cancelled && !impacted && zone == null && spec != null) {
                 zone = HuntGroundAoE.spawn(spec);
             }
         }
@@ -128,11 +160,24 @@ public final class HuntTelegraph {
     private final Predicate<String> encounterLive;
     private final String encounterId;
     private final List<Ring> rings = new CopyOnWriteArrayList<>();
+    private final Consumer<List<Ring>> zoneSync;
 
     public HuntTelegraph(JavaPlugin plugin, String encounterId, Predicate<String> encounterLive) {
+        this(plugin, encounterId, encounterLive, null);
+    }
+
+    HuntTelegraph(JavaPlugin plugin, String encounterId, Predicate<String> encounterLive,
+            Consumer<List<Ring>> zoneSync) {
         this.plugin = plugin;
         this.encounterId = encounterId;
         this.encounterLive = encounterLive;
+        this.zoneSync = zoneSync;
+    }
+
+    void syncZones() {
+        if (zoneSync != null) {
+            zoneSync.accept(live());
+        }
     }
 
     public Ring start(
@@ -160,8 +205,10 @@ public final class HuntTelegraph {
             boolean revealed,
             Runnable onImpact) {
         long delay = impactDelayTicks(telegraphTicks);
-        Ring ring = new Ring(spec, kind, particle, revealed, delay);
-        if (revealed && spec != null) {
+        boolean companion = zoneSync != null && revealed;
+        Ring ring = new Ring(spec, kind, particle, revealed, delay, companion,
+                companion ? org.bukkit.Bukkit.getCurrentTick() : 0);
+        if (revealed && !ring.companionDrawn()) {
             ring.zone = HuntGroundAoE.spawn(spec);
         }
         rings.add(ring);
@@ -173,6 +220,7 @@ public final class HuntTelegraph {
                 plugin.getServer()
                         .getScheduler()
                         .runTaskLater(plugin, () -> fireImpact(ring, onImpact), delay);
+        syncZones();
         return ring;
     }
 
@@ -228,6 +276,9 @@ public final class HuntTelegraph {
             rings.remove(r);
             n++;
         }
+        if (n > 0) {
+            syncZones();
+        }
         return n;
     }
 
@@ -236,6 +287,7 @@ public final class HuntTelegraph {
             r.cancel();
         }
         rings.clear();
+        syncZones();
     }
 
     static void drawStatic(Location origin, double radius, Particle particle, int points) {
@@ -271,7 +323,7 @@ public final class HuntTelegraph {
         if (ring.revealed && activeZone != null) {
             activeZone.updateProgress(progress);
         }
-        if ((idx & 1) == 0) {
+        if (!ring.companionDrawn() && (idx & 1) == 0) {
             drawAccent(ring);
         }
     }
@@ -297,6 +349,7 @@ public final class HuntTelegraph {
         if (ring.impactTask != null) {
             ring.impactTask.cancel();
         }
+        syncZones();
     }
 
     private static void drawAccent(Ring ring) {

@@ -726,6 +726,7 @@ public final class CookingGui implements Listener {
                     loreLine("遊び方: " + utensilPlayText(type), NamedTextColor.GREEN),
                     loreLine("クラフト: " + utensilRecipeText(type), NamedTextColor.GRAY),
                     loreLine("価格: " + CookingTexts.formatCoins(priceCoins), NamedTextColor.GOLD),
+                    loreLine("設備: 食料品商『マロン』解放後に共通購入（郵便 /fugu claim で受取）", NamedTextColor.YELLOW),
                     loreLine("▶ クリックして 1 個購入", NamedTextColor.GREEN)));
             meta.getPersistentDataContainer().set(
                     actionKey, PersistentDataType.STRING, "buy:utensil:" + type.id());
@@ -1024,40 +1025,70 @@ public final class CookingGui implements Listener {
                         () -> CookingItems.createSeasoning(type, 1), res, err));
     }
 
+    /**
+     * B-238: utensils purchase only via the common facade (quote + commit; Core mail delivery).
+     * The legacy direct utensil charge is removed from this surface entirely; unlock and
+     * emergency-stop checks are fail-closed inside the coordinator.
+     */
     private void purchaseUtensil(Player player, UtensilType type) {
         UUID uuid = player.getUniqueId();
-        // B-240: placeable utensils require the food trader (マロン) unlock when the
-        // gate is enabled and FuguVillagerBridge is active; no charge while locked.
-        dev.fugu.cooking.companion.CookingShopUnlockGate.GateResult gate =
-                dev.fugu.cooking.companion.CookingShopUnlockGate.checkWithLookup(
-                        config.requireFoodTraderUnlock(), true, this::resolveTraderService, uuid);
-        if (gate == dev.fugu.cooking.companion.CookingShopUnlockGate.GateResult.LOCKED) {
-            CookingTexts.sendWarn(player, dev.fugu.cooking.companion.CookingShopUnlockGate.LOCKED_MESSAGE);
+        if (!player.hasPermission("fugu.villager.buy")) {
+            CookingTexts.sendError(player, "設備購入の権限がありません。");
             return;
         }
-        if (gate == dev.fugu.cooking.companion.CookingShopUnlockGate.GateResult.DENIED_ERROR) {
-            CookingTexts.sendError(player, "解放状態の確認に失敗しました（購入は中止されました）。");
-            return;
-        }
+        // No sync unlock probe on the main thread: the coordinator re-verifies the food-trader
+        // unlock fail-closed at quote and commit time and returns TRADER_LOCKED.
         if (!inFlightPurchases.add(uuid)) {
             CookingTexts.sendWarn(player, "購入処理中です。完了までお待ちください。");
             return;
         }
-        long coins = config.utensilPriceCoins(type);
-        UUID nonce = UUID.randomUUID();
-        economy.chargeUtensilAsync(uuid, type, nonce).whenComplete((res, err) ->
-                handlePurchaseComplete(
-                        player, uuid, nonce, "utensil", type.id(), type.displayName(), coins,
-                        () -> CookingItems.createUtensil(type, 1), res, err));
+        CookingTexts.sendInfo(player, "購入手続き中...");
+        try {
+            dev.fugu.cooking.CookingEquipmentProvider
+                    .buyCommonAsync(uuid, type, "cooking-gui", 0L)
+                    .whenComplete((result, err) ->
+                            handleEquipmentPurchaseComplete(player, uuid, type, result, err));
+        } catch (RuntimeException | LinkageError ex) {
+            inFlightPurchases.remove(uuid);
+            CookingTexts.sendError(player, "購入処理に失敗しました (SERVER_CONTRACT_UNSUPPORTED)");
+        }
     }
 
-    private dev.fugu.api.trader.TraderStateService resolveTraderService() {
-        org.bukkit.plugin.Plugin villager =
-                Bukkit.getServer().getPluginManager().getPlugin("FuguVillagerBridge");
-        if (villager == null || !villager.isEnabled()) {
-            return null;
+    private void handleEquipmentPurchaseComplete(
+            Player player,
+            UUID uuid,
+            UtensilType type,
+            dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult result,
+            Throwable err) {
+        if (!plugin.isEnabled()) {
+            inFlightPurchases.remove(uuid);
+            return;
         }
-        return Bukkit.getServicesManager().load(dev.fugu.api.trader.TraderStateService.class);
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                try {
+                    if (err == null && result != null && result.ok()) {
+                        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.25f);
+                        CookingTexts.sendSuccess(
+                                player,
+                                "「" + type.displayName() + "」の購入が確定しました。`/fugu claim` で受け取れます");
+                    } else if (player.isOnline()) {
+                        dev.fugu.api.trader.EquipmentRejectReason reason =
+                                result != null && result.rejectReasonOrNull() != null
+                                        ? result.rejectReasonOrNull()
+                                        : dev.fugu.api.trader.EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+                        CookingTexts.sendError(
+                                player,
+                                dev.fugu.cooking.CookingEquipmentProvider.rejectMessage(reason));
+                    }
+                } finally {
+                    inFlightPurchases.remove(uuid);
+                }
+                refresh(player);
+            });
+        } catch (RuntimeException ex) {
+            inFlightPurchases.remove(uuid);
+        }
     }
 
     private void handlePurchaseComplete(

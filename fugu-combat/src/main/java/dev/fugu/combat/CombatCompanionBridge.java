@@ -13,7 +13,11 @@ import dev.fugu.combat.core.RuneEffectAggregator;
 import dev.fugu.combat.core.RuneEffectAggregator.RuneModifiers;
 import dev.fugu.combat.core.SkillDefinition;
 import dev.fugu.combat.core.SkillItem;
+import dev.fugu.api.trader.TraderEquipmentService;
+import dev.fugu.api.trader.TraderStateService;
+import dev.fugu.api.trader.TrainingDummyLedgerService;
 import dev.fugu.combat.core.WeaponPowerMath;
+import dev.fugu.contracts.ids.PlayerId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -31,6 +35,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.RegisteredServiceProvider;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import org.bukkit.scheduler.BukkitTask;
@@ -55,6 +60,31 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
     private final CombatProtocolCodec.C2sRateLimiter rateLimiter = new CombatProtocolCodec.C2sRateLimiter();
     public static final double PEER_SYNC_RADIUS = 48.0;
     public static final double PEER_SYNC_RADIUS_SQUARED = PEER_SYNC_RADIUS * PEER_SYNC_RADIUS;
+
+    private CombatEquipmentProvider equipmentProvider;
+    private final java.util.Map<UUID, DummyShopCache> dummyShopCaches = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static final class DummyShopCache {
+        CombatEquipmentProvider.DummyQuoteInfo quote;
+        Boolean traderUnlocked;
+        long traderUnlockedFetchedAtMs;
+        boolean unlockInFlight;
+        TrainingDummyLedgerService.PlacedDummySnapshot placed;
+        java.util.Set<String> inventoryOrigins = java.util.Set.of();
+        // Ownership-union sources 3/4: null means "not yet successfully fetched" (fail-closed).
+        java.util.Set<String> mailOrigins;
+        java.util.Set<String> inFlightOrigins;
+        boolean mailFetchInFlight;
+        boolean inFlightFetchInFlight;
+        long mailFetchedAtMs;
+        long inFlightFetchedAtMs;
+        long placedFetchedAtMs;
+        long quoteRequestedAtMs;
+        long viewEpoch;
+        String lastQuoteError = "";
+    }
+
+    private static final long DUMMY_SHOP_CACHE_TTL_MS = 5_000L;
 
     private ComboMacroService macroService;
     private CombatTreeService treeService;
@@ -90,6 +120,11 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
         this.dummyService = dummyService;
         this.gui = gui;
         this.forgeGui = forgeGui;
+    }
+
+    /** Wired by {@code FuguCombatPlugin} (B-238 equipment shop supply). */
+    public void setEquipmentProvider(CombatEquipmentProvider equipmentProvider) {
+        this.equipmentProvider = equipmentProvider;
     }
 
     public void setMacroService(ComboMacroService macroService) {
@@ -131,6 +166,7 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
         plugin.getServer()
                 .getMessenger()
                 .unregisterIncomingPluginChannel(plugin, CombatProtocolCodec.CHANNEL_INPUT_C2S, this);
+        dummyShopCaches.clear();
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -212,6 +248,7 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         rateLimiter.remove(event.getPlayer().getUniqueId());
+        dummyShopCaches.remove(event.getPlayer().getUniqueId());
     }
 
     @Override
@@ -241,6 +278,11 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
     }
 
     private String handleAction(Player player, String action) {
+        if (action.startsWith("OPEN:")) {
+            // Screen-open/display transition: drop the cached trader-unlock verdict so the next
+            // snapshot re-resolves it (TTL alone would serve a stale locked/unlocked verdict).
+            resetDummyShopUnlockCache(player.getUniqueId());
+        }
         switch (action) {
             case "MODE:TOGGLE" -> modeService.toggleMode(player);
             case "MODE:COMBAT" -> modeService.setMode(player, CombatMode.COMBAT);
@@ -289,13 +331,29 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
                 player.sendMessage("§a" + msg);
                 return msg;
             }
-            case "GIVE_DUMMY" -> {
-                if (dummyService.giveDummyItem(player)) {
-                    return "訓練かかしを付与";
-                }
-                return "";
-            }
             default -> {
+                if (action.startsWith("BUY_DUMMY:")) {
+                    // B-238: only the strict v2 form reaches the common purchase service.
+                    // Legacy GIVE_DUMMY / malformed v2 actions never reach here (0 charge).
+                    var parsed = CombatProtocolCodec.parseBuyDummyAction(action);
+                    if (parsed.isEmpty()) {
+                        return "CONTRACT_VERSION_MISMATCH";
+                    }
+                    if (equipmentProvider == null) {
+                        return "SERVER_CONTRACT_UNSUPPORTED";
+                    }
+                    var buy = parsed.get();
+                    equipmentProvider.confirmDummyPurchase(
+                            player,
+                            buy.quoteId(),
+                            buy.orderOpId(),
+                            "companion",
+                            buy.expectedPriceMinor(),
+                            buy.catalogGeneration(),
+                            buy.viewEpoch(),
+                            result -> pushImmediate(player, CombatEquipmentProvider.purchaseResultMessage(result)));
+                    return "";
+                }
                 if (action.startsWith("SKILL:")) {
                     if (modeService.mode(player) != CombatMode.COMBAT) {
                         return requireCombatModeNotice(player);
@@ -533,7 +591,251 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
                 dummyService.snapshotFor(player),
                 notice == null ? "" : notice,
                 targetSnapshot,
-                peers);
+                peers,
+                TraderEquipmentService.EQUIPMENT_CONTRACT_VERSION,
+                buildDummyShop(player));
+    }
+
+    /**
+     * Training-dummy shop row supply (B-238 design §6.1). Unlock/placed/quote data is refreshed
+     * asynchronously at most every few seconds; rows without a live durable quote carry an empty
+     * {@code quoteId} so the client keeps buying disabled.
+     */
+    private CombatProtocolCodec.DummyShop buildDummyShop(Player player) {
+        long priceMinor = config == null ? 0L : config.dummyPriceMinor();
+        boolean enabled = config != null && config.dummyPurchaseEnabled() && equipmentProvider != null;
+        if (player == null) {
+            return new CombatProtocolCodec.DummyShop(
+                    enabled,
+                    false,
+                    CombatEquipmentProvider.STABLE_KEY,
+                    "",
+                    priceMinor,
+                    "",
+                    0L,
+                    0L,
+                    0L,
+                    0,
+                    CombatEquipmentProvider.MAX_DUMMIES_PER_PLAYER,
+                    0,
+                    CombatEquipmentProvider.MAX_DUMMIES_PER_PLAYER,
+                    false,
+                    "SERVER_CONTRACT_UNSUPPORTED",
+                    "");
+        }
+        UUID playerId = player.getUniqueId();
+        DummyShopCache cache = dummyShopCaches.computeIfAbsent(playerId, k -> new DummyShopCache());
+        refreshDummyShopAsync(player, cache);
+        CombatEquipmentProvider.DummyQuoteInfo quote =
+                equipmentProvider == null ? null : equipmentProvider.cachedQuoteForPlayer(playerId);
+        if (quote != null && quote.isExpiredAt(System.currentTimeMillis())) {
+            quote = null;
+        }
+        cache.quote = quote;
+        boolean unlocked = Boolean.TRUE.equals(cache.traderUnlocked);
+        // 案A ownedCount = union of all four sources (ledger + live inventory + Core AVAILABLE
+        // mail + non-terminal orders), deduplicated by originKey.
+        java.util.Set<String> owned = new java.util.LinkedHashSet<>(cache.inventoryOrigins);
+        int placedCount = 0;
+        if (cache.placed != null) {
+            placedCount = cache.placed.activeOriginKeys().size();
+            owned.addAll(cache.placed.activeOriginKeys());
+        }
+        if (cache.mailOrigins != null) {
+            owned.addAll(cache.mailOrigins);
+        }
+        if (cache.inFlightOrigins != null) {
+            owned.addAll(cache.inFlightOrigins);
+        }
+        boolean backfillComplete = cache.placed != null && cache.placed.backfillComplete();
+        boolean pendingTransition = cache.placed == null || cache.placed.hasPendingTransition();
+        boolean ownershipSourcesComplete =
+                cache.placed != null && cache.mailOrigins != null && cache.inFlightOrigins != null;
+        boolean limitReached = owned.size() + 1 > CombatEquipmentProvider.MAX_DUMMIES_PER_PLAYER;
+        boolean eligible =
+                enabled
+                        && unlocked
+                        && quote != null
+                        && ownershipSourcesComplete
+                        && backfillComplete
+                        && !pendingTransition
+                        && !limitReached;
+        String reason;
+        if (eligible) {
+            reason = "";
+        } else if (!enabled) {
+            reason = "PURCHASES_DISABLED";
+        } else if (!unlocked) {
+            reason = "TRADER_LOCKED";
+        } else if (limitReached || !backfillComplete || pendingTransition || !ownershipSourcesComplete) {
+            reason = "INELIGIBLE_OWNERSHIP_LIMIT";
+        } else {
+            reason = "QUOTE_REQUIRED_OR_EXPIRED";
+        }
+        return new CombatProtocolCodec.DummyShop(
+                enabled,
+                unlocked,
+                CombatEquipmentProvider.STABLE_KEY,
+                "",
+                quote == null ? priceMinor : quote.priceMinor(),
+                quote == null ? "" : quote.quoteId(),
+                quote == null ? 0L : quote.catalogGeneration(),
+                quote == null ? 0L : quote.providerRegEpoch(),
+                quote == null ? cache.viewEpoch : quote.viewEpoch(),
+                placedCount,
+                CombatEquipmentProvider.MAX_DUMMIES_PER_PLAYER,
+                owned.size(),
+                CombatEquipmentProvider.MAX_DUMMIES_PER_PLAYER,
+                eligible,
+                reason,
+                "");
+    }
+
+    /** Drops the cached trader-unlock verdict (screen OPEN / display transition). */
+    private void resetDummyShopUnlockCache(UUID playerId) {
+        DummyShopCache cache = dummyShopCaches.get(playerId);
+        if (cache != null) {
+            cache.traderUnlocked = null;
+            cache.traderUnlockedFetchedAtMs = 0L;
+        }
+    }
+
+    /**
+     * Refreshes ownership-union sources 3 (Core {@code AVAILABLE} mail) and 4 (non-terminal
+     * orders) through the equipment provider, throttled to the same 5s TTL as the ledger source.
+     * A failed fetch clears the cached set to {@code null} so eligibility stays fail-closed until
+     * a later refresh succeeds.
+     */
+    private void refreshDummyOwnershipSourcesAsync(Player player, DummyShopCache cache, long now) {
+        if (equipmentProvider == null || player == null) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        if (!cache.mailFetchInFlight && now - cache.mailFetchedAtMs > DUMMY_SHOP_CACHE_TTL_MS) {
+            cache.mailFetchedAtMs = now;
+            cache.mailFetchInFlight = true;
+            try {
+                equipmentProvider
+                        .fetchAvailableMailDummyOriginsAsync(playerId)
+                        .whenComplete(
+                                (origins, err) -> {
+                                    cache.mailFetchInFlight = false;
+                                    cache.mailOrigins =
+                                            err == null && origins != null
+                                                    ? java.util.Set.copyOf(origins)
+                                                    : null;
+                                });
+            } catch (RuntimeException ex) {
+                cache.mailFetchInFlight = false;
+                cache.mailOrigins = null;
+            }
+        }
+        if (!cache.inFlightFetchInFlight && now - cache.inFlightFetchedAtMs > DUMMY_SHOP_CACHE_TTL_MS) {
+            cache.inFlightFetchedAtMs = now;
+            cache.inFlightFetchInFlight = true;
+            try {
+                equipmentProvider
+                        .fetchInFlightDummyOriginsAsync(playerId)
+                        .whenComplete(
+                                (origins, err) -> {
+                                    cache.inFlightFetchInFlight = false;
+                                    cache.inFlightOrigins =
+                                            err == null && origins != null
+                                                    ? java.util.Set.copyOf(origins)
+                                                    : null;
+                                });
+            } catch (RuntimeException ex) {
+                cache.inFlightFetchInFlight = false;
+                cache.inFlightOrigins = null;
+            }
+        }
+    }
+
+    private void refreshDummyShopAsync(Player player, DummyShopCache cache) {
+        UUID playerId = player.getUniqueId();
+        long now = System.currentTimeMillis();
+        boolean unlockStale =
+                cache.traderUnlocked == null
+                        || (cache.traderUnlockedFetchedAtMs > 0L
+                                && now - cache.traderUnlockedFetchedAtMs > DUMMY_SHOP_CACHE_TTL_MS);
+        if (unlockStale && !cache.unlockInFlight) {
+            TraderStateService stateService = null;
+            try {
+                RegisteredServiceProvider<TraderStateService> rsp =
+                        plugin.getServer().getServicesManager().getRegistration(TraderStateService.class);
+                stateService = rsp == null ? null : rsp.getProvider();
+            } catch (RuntimeException | LinkageError ignored) {
+                stateService = null;
+            }
+            if (stateService == null) {
+                // Service absent: leave the cache null so the next snapshot retries the lookup
+                // instead of pinning a permanent locked verdict.
+                cache.traderUnlocked = null;
+            } else {
+                cache.unlockInFlight = true;
+                try {
+                    var future =
+                            stateService.isUnlockedAsync(new PlayerId(playerId.toString()), "weapons");
+                    if (future == null) {
+                        cache.unlockInFlight = false;
+                        cache.traderUnlocked = null;
+                    } else {
+                        future.whenComplete(
+                                (unlocked, err) -> {
+                                    cache.unlockInFlight = false;
+                                    if (err == null && unlocked != null) {
+                                        cache.traderUnlocked = unlocked;
+                                        cache.traderUnlockedFetchedAtMs = System.currentTimeMillis();
+                                    } else {
+                                        // Fetch failure: stay null and retry on the next snapshot.
+                                        cache.traderUnlocked = null;
+                                        cache.traderUnlockedFetchedAtMs = 0L;
+                                    }
+                                    if (Boolean.TRUE.equals(cache.traderUnlocked) && player.isOnline()) {
+                                        pushImmediate(player, "");
+                                    }
+                                });
+                    }
+                } catch (RuntimeException ex) {
+                    cache.unlockInFlight = false;
+                    cache.traderUnlocked = null;
+                }
+            }
+        }
+        refreshDummyOwnershipSourcesAsync(player, cache, now);
+        if (now - cache.placedFetchedAtMs > 5_000L) {
+            cache.placedFetchedAtMs = now;
+            cache.inventoryOrigins = dummyService == null ? java.util.Set.of() : dummyService.scanInventoryDummyOrigins(player);
+            TrainingDummyPlacementStore store =
+                    dummyService == null ? null : dummyService.placementStore();
+            if (store != null) {
+                store.inspectPlacedDummyOriginsAsync(playerId)
+                        .whenComplete(
+                                (snapshot, err) -> {
+                                    if (err == null && snapshot != null) {
+                                        cache.placed = snapshot;
+                                    }
+                                });
+            }
+        }
+        boolean quoteLive =
+                cache.quote != null && !cache.quote.isExpiredAt(now);
+        if (!quoteLive
+                && equipmentProvider != null
+                && Boolean.TRUE.equals(cache.traderUnlocked)
+                && config != null
+                && config.dummyPurchaseEnabled()
+                && now - cache.quoteRequestedAtMs > 30_000L) {
+            cache.quoteRequestedAtMs = now;
+            cache.viewEpoch++;
+            final long requestViewEpoch = cache.viewEpoch;
+            equipmentProvider.requestDummyQuote(
+                    player,
+                    "companion",
+                    requestViewEpoch,
+                    info -> pushImmediate(player, ""),
+                    error -> cache.lastQuoteError = error);
+        }
     }
 
     private record PeerCandidate(double distSq, CombatProtocolCodec.PeerActorState state) {}

@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 /** Client lifecycle, keybinding, handshake retry, and screen coordinator for {@code /menu}. */
 public final class HubClientMod {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-hub");
-    public static final int DEFAULT_HUB_MENU_KEY = GLFW.GLFW_KEY_M;
+    public static final int DEFAULT_HUB_MENU_KEY = GLFW.GLFW_KEY_H;
     private static final int HELLO_MAX_RETRIES = 12;
     private static final int HELLO_RETRY_INTERVAL_TICKS = 10;
     private static final long OPEN_DEBOUNCE_MS = 250L;
@@ -55,7 +55,7 @@ public final class HubClientMod {
                                 DEFAULT_HUB_MENU_KEY,
                                 KeyMapping.Category.MISC));
 
-        LOG.info("Fugu Hub client module initialized (key=M, pins={})", pinFile);
+        LOG.info("Fugu Hub client module initialized (key=H, pins={})", pinFile);
     }
 
     public static HubMenuState state() {

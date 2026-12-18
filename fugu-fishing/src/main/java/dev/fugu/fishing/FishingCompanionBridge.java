@@ -8,6 +8,7 @@ import dev.fugu.fishing.FishingWireCodec.InventoryFishEntry;
 import dev.fugu.fishing.FishingWireCodec.MilestoneEntry;
 import dev.fugu.fishing.FishingWireCodec.ShopItemEntry;
 import dev.fugu.fishing.FishingWireCodec.TourneyState;
+import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.fishing.FishingWireCodec.TourneyTopEntry;
 import java.io.IOException;
 import java.time.Instant;
@@ -54,6 +55,25 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
         String noticeTone = FishingSnapshot.TONE_INFO;
         boolean open = true;
         boolean pushQueued = false;
+        // B-238 equipment state: null blocksUnlocked = not yet resolved (fail-closed display).
+        long viewEpoch = 1L;
+        Boolean blocksUnlocked = null;
+        boolean blocksUnlockPending = false;
+        final Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes =
+                new ConcurrentHashMap<>();
+        final Set<String> pendingEquipmentQuotes = ConcurrentHashMap.newKeySet();
+    }
+
+    /** Strict v2 equipment purchase shape (design §6.1): {@code contractVersion == 2} + durable quote. */
+    static boolean isStrictEquipmentAction(FishingAction action) {
+        return action != null && action.isStrictEquipmentPurchase();
+    }
+
+    /** Legacy equipment direct-buy framing: an equipment attempt missing the strict v2 binding. */
+    static boolean isLegacyEquipmentBuyAttempt(FishingAction action) {
+        return action != null
+                && action.isEquipmentPurchaseAttempt()
+                && !action.isStrictEquipmentPurchase();
     }
 
     private final JavaPlugin plugin;
@@ -135,6 +155,7 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
         }
         SessionState st = sessions.computeIfAbsent(player.getUniqueId(), k -> new SessionState());
         st.open = true;
+        bumpViewEpoch(st);
         if (tab != null && !tab.isBlank()) {
             st.tab = FishingSnapshot.normalizeTab(tab);
         }
@@ -233,6 +254,7 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
         switch (action.type()) {
             case FishingAction.SELECT_TAB -> {
                 st.tab = FishingSnapshot.normalizeTab(action.arg());
+                bumpViewEpoch(st);
                 st.notice = "";
                 st.noticeTone = FishingSnapshot.TONE_INFO;
                 schedulePush(playerId, st);
@@ -264,12 +286,8 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
                 st.noticeTone = res.tone();
                 schedulePush(playerId, st);
             }
-            case FishingAction.BUY_ITEM -> {
-                var res = gameplayService.buyShopItem(player, action.arg());
-                st.notice = res.message();
-                st.noticeTone = res.tone();
-                schedulePush(playerId, st);
-            }
+            case FishingAction.BUY_ITEM, FishingAction.BUY_EQUIPMENT ->
+                    handleBuyItem(player, st, action);
             case FishingAction.CLAIM_MILESTONE -> {
                 int count = parseIntSafe(action.arg(), -1);
                 var res = gameplayService.claimMilestone(player, count);
@@ -303,6 +321,193 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
             }
             case FishingAction.REFRESH -> schedulePush(playerId, st);
             default -> {}
+        }
+    }
+
+    private static void bumpViewEpoch(SessionState st) {
+        st.viewEpoch++;
+        st.equipmentQuotes.clear();
+    }
+
+    /**
+     * B-238: equipment buy routing. Baits keep the legacy direct purchase. Equipment attempts
+     * require the strict v2 binding ({@code contractVersion == 2} + non-blank {@code quoteId} +
+     * {@code orderOpId}); legacy {@code BUY_ITEM} equipment framing is rejected at zero charge and
+     * never reaches the economy. Strict commits go through the common {@code TraderEquipmentService}.
+     */
+    private void handleBuyItem(Player player, SessionState st, FishingAction action) {
+        UUID playerId = player.getUniqueId();
+        if (action.isEquipmentPurchaseAttempt()) {
+            if (!action.isStrictEquipmentPurchase()) {
+                st.notice =
+                        FishingEquipmentProvider.rejectMessage(
+                                dev.fugu.api.trader.EquipmentRejectReason.CONTRACT_VERSION_MISMATCH);
+                st.noticeTone = FishingSnapshot.TONE_WARN;
+                schedulePush(playerId, st);
+                return;
+            }
+            if (!player.hasPermission("fugu.villager.buy")) {
+                st.notice = "設備購入の権限がありません";
+                st.noticeTone = FishingSnapshot.TONE_WARN;
+                schedulePush(playerId, st);
+                return;
+            }
+            st.notice = "購入処理中...";
+            st.noticeTone = FishingSnapshot.TONE_INFO;
+            schedulePush(playerId, st);
+            String stableKey = action.itemKey();
+            try {
+                FishingEquipmentProvider.commitPurchaseAsync(
+                                playerId,
+                                action.quoteId(),
+                                action.orderOpId(),
+                                action.expectedPriceMinor(),
+                                action.catalogGeneration(),
+                                action.viewEpoch())
+                        .whenComplete(
+                                (result, err) -> {
+                                    if (!plugin.isEnabled()) {
+                                        return;
+                                    }
+                                    try {
+                                        Bukkit.getScheduler()
+                                                .runTask(
+                                                        plugin,
+                                                        () -> {
+                                                            SessionState cur =
+                                                                    sessions.get(playerId);
+                                                            if (cur == null) {
+                                                                cur = st;
+                                                            }
+                                                            cur.equipmentQuotes.remove(stableKey);
+                                                            if (err == null
+                                                                    && result != null
+                                                                    && result.ok()) {
+                                                                cur.notice =
+                                                                        "購入が確定しました。`/fugu claim` で受け取れます";
+                                                                cur.noticeTone = FishingSnapshot.TONE_OK;
+                                                            } else {
+                                                                dev.fugu.api.trader
+                                                                        .EquipmentRejectReason reason =
+                                                                        result != null
+                                                                                && result
+                                                                                        .rejectReasonOrNull()
+                                                                                != null
+                                                                                ? result
+                                                                                        .rejectReasonOrNull()
+                                                                                : dev.fugu.api.trader
+                                                                                        .EquipmentRejectReason
+                                                                                        .SERVER_CONTRACT_UNSUPPORTED;
+                                                                cur.notice =
+                                                                        FishingEquipmentProvider
+                                                                                .rejectMessage(reason);
+                                                                cur.noticeTone = FishingSnapshot.TONE_WARN;
+                                                            }
+                                                            schedulePush(playerId, cur);
+                                                        });
+                                    } catch (RuntimeException ex) {
+                                        plugin.getLogger()
+                                                .log(
+                                                        Level.FINE,
+                                                        "equipment purchase completion scheduling failed",
+                                                        ex);
+                                    }
+                                });
+            } catch (RuntimeException | LinkageError ex) {
+                st.notice = "購入処理に失敗しました";
+                st.noticeTone = FishingSnapshot.TONE_WARN;
+                schedulePush(playerId, st);
+            }
+            return;
+        }
+        var res = gameplayService.buyShopItem(player, action.arg());
+        st.notice = res.message();
+        st.noticeTone = res.tone();
+        schedulePush(playerId, st);
+    }
+
+    /**
+     * Resolves the blocks-trader unlock (async, fail-closed) and issues durable equipment quotes
+     * for the snapshot. Runs before each snapshot build; completions schedule a fresh push so the
+     * client converges on entries carrying non-blank {@code quoteId}s when purchasable.
+     */
+    private void ensureEquipmentState(Player player, SessionState st) {
+        if (player == null || st == null) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        if (st.blocksUnlocked == null) {
+            if (st.blocksUnlockPending) {
+                return;
+            }
+            st.blocksUnlockPending = true;
+            FishingEquipmentProvider.isTraderUnlockedAsync(playerId)
+                    .whenComplete(
+                            (unlocked, err) -> {
+                                if (!plugin.isEnabled()) {
+                                    return;
+                                }
+                                try {
+                                    Bukkit.getScheduler()
+                                            .runTask(
+                                                    plugin,
+                                                    () -> {
+                                                        st.blocksUnlockPending = false;
+                                                        st.blocksUnlocked =
+                                                                err == null
+                                                                        && Boolean.TRUE.equals(unlocked);
+                                                        if (st.open
+                                                                && sessions.get(playerId) == st) {
+                                                            schedulePush(playerId, st);
+                                                        }
+                                                    });
+                                } catch (RuntimeException ex) {
+                                    st.blocksUnlockPending = false;
+                                }
+                            });
+            return;
+        }
+        if (!st.blocksUnlocked) {
+            return;
+        }
+        for (DisplayKitKind kind : DisplayKitKind.values()) {
+            String stableKey = FishingEquipmentProvider.stableKeyFor(kind);
+            TraderEquipmentService.EquipmentQuoteResult cached = st.equipmentQuotes.get(stableKey);
+            if (cached != null) {
+                // Includes rejected verdicts: never re-quote on every snapshot push (the entry
+                // clears on view bump or after a purchase attempt).
+                continue;
+            }
+            if (!st.pendingEquipmentQuotes.add(stableKey)) {
+                continue;
+            }
+            long viewEpoch = st.viewEpoch;
+            FishingEquipmentProvider.createQuoteAsync(playerId, stableKey, viewEpoch)
+                    .whenComplete(
+                            (result, err) -> {
+                                if (!plugin.isEnabled()) {
+                                    st.pendingEquipmentQuotes.remove(stableKey);
+                                    return;
+                                }
+                                try {
+                                    Bukkit.getScheduler()
+                                            .runTask(
+                                                    plugin,
+                                                    () -> {
+                                                        st.pendingEquipmentQuotes.remove(stableKey);
+                                                        if (result != null
+                                                                && st.viewEpoch == viewEpoch) {
+                                                            st.equipmentQuotes.put(stableKey, result);
+                                                        }
+                                                        if (st.open
+                                                                && sessions.get(playerId) == st) {
+                                                            schedulePush(playerId, st);
+                                                        }
+                                                    });
+                                } catch (RuntimeException ex) {
+                                    st.pendingEquipmentQuotes.remove(stableKey);
+                                }
+                            });
         }
     }
 
@@ -380,6 +585,7 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
             return false;
         }
         try {
+            ensureEquipmentState(player, st);
             FishingSnapshot snap = buildSnapshot(player, st);
             byte[] bytes = FishingWireCodec.encodeSnapshotS2C(snap);
             player.sendPluginMessage(plugin, FishingWireCodec.S2C_CHANNEL, bytes);
@@ -457,16 +663,63 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
         }
 
         List<ShopItemEntry> shopEntries = new ArrayList<>();
+        boolean blocksUnlocked = st.blocksUnlocked != null && st.blocksUnlocked;
         for (FishingShopCatalog.ShopItem item : FishingShopCatalog.all()) {
+            if (item.displayKitKind() == null) {
+                shopEntries.add(
+                        new ShopItemEntry(
+                                item.id(),
+                                item.jaName(),
+                                item.category(),
+                                item.material().name(),
+                                FishingWireCodec.priceMinorFromCoins(item.priceCoins()),
+                                item.bundleCount(),
+                                item.description()));
+                continue;
+            }
+            String stableKey = FishingEquipmentProvider.stableKeyFor(item.displayKitKind());
+            long priceMinor = FishingWireCodec.priceMinorFromCoins(item.priceCoins());
+            TraderEquipmentService.EquipmentQuoteResult quote = st.equipmentQuotes.get(stableKey);
+            String lockedReason;
+            String quoteId = "";
+            long expectedPriceMinor = priceMinor;
+            long catalogGeneration = 0L;
+            long providerRegEpoch = 0L;
+            long viewEpoch = st.viewEpoch;
+            if (!blocksUnlocked) {
+                lockedReason = dev.fugu.api.trader.EquipmentRejectReason.TRADER_LOCKED.name();
+            } else if (quote != null && quote.ok()) {
+                quoteId = quote.quoteIdOrNull() == null ? "" : quote.quoteIdOrNull();
+                expectedPriceMinor = quote.priceMinor();
+                catalogGeneration = quote.catalogGeneration();
+                providerRegEpoch = quote.providerRegEpoch();
+                viewEpoch = quote.viewEpoch();
+                lockedReason = "";
+            } else if (quote != null && quote.rejectReasonOrNull() != null) {
+                lockedReason = quote.rejectReasonOrNull().name();
+            } else {
+                lockedReason =
+                        dev.fugu.api.trader.EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED.name();
+            }
             shopEntries.add(
                     new ShopItemEntry(
-                            item.id(),
-                            item.jaName(),
-                            item.category(),
-                            item.material().name(),
-                            item.priceCoins(),
-                            item.bundleCount(),
-                            item.description()));
+                                    item.id(),
+                                    item.jaName(),
+                                    item.category(),
+                                    item.material().name(),
+                                    priceMinor,
+                                    item.bundleCount(),
+                                    item.description())
+                            .asEquipment(
+                                    stableKey,
+                                    blocksUnlocked,
+                                    quoteId,
+                                    expectedPriceMinor,
+                                    catalogGeneration,
+                                    providerRegEpoch,
+                                    viewEpoch,
+                                    blocksUnlocked ? "" : "街の建築士『トビ』に話しかけて解放",
+                                    lockedReason));
         }
 
         int discoveredCount = dexMap.size();

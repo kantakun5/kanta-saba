@@ -31,6 +31,7 @@ public final class GokujoWinStore {
     private final File file;
     private final FileConfiguration yaml;
     private final Logger logger;
+    private volatile GachaLedgerDb ledger;
 
     public GokujoWinStore(File dataFolder, Logger logger) {
         this.file = new File(Objects.requireNonNull(dataFolder), "gokujo-wins.yml");
@@ -38,8 +39,38 @@ public final class GokujoWinStore {
         this.yaml = YamlConfiguration.loadConfiguration(file);
     }
 
+    /** B-248: ledger gokujo_wins is the authority when bound. */
+    public void bindLedger(GachaLedgerDb ledgerDb) {
+        this.ledger = ledgerDb;
+    }
+
     public Optional<Claim> recordWin(
             UUID playerId, String playerName, GokujoPrizePool.Prize prize) {
+        return recordWin(playerId, playerName, prize, null);
+    }
+
+    public Optional<Claim> recordWin(
+            UUID playerId, String playerName, GokujoPrizePool.Prize prize, String consumptionAttemptId) {
+        if (ledger != null) {
+            if (!ledger.isOpen() || ledger.isFailClosed()) {
+                logger.severe("GOKUJO WIN RECORD FAILED player=" + playerName + " (ledger unavailable)");
+                return Optional.empty();
+            }
+            String claimId = UUID.randomUUID().toString();
+            long now = System.currentTimeMillis();
+            try {
+                ledger.insertGokujoWin(
+                        new GachaLedgerDb.GokujoWinRow(
+                                claimId, consumptionAttemptId, playerId.toString(), playerName,
+                                prize.id(), prize.label(), now, false, null, 0L, null, now));
+            } catch (RuntimeException ex) {
+                logger.log(Level.SEVERE, "GOKUJO WIN RECORD FAILED player=" + playerName, ex);
+                return Optional.empty();
+            }
+            return Optional.of(
+                    new Claim(claimId, playerId, playerName, prize.id(), prize.label(), now, false,
+                            null, 0L, null));
+        }
         String claimId = UUID.randomUUID().toString().substring(0, 8);
         long now = System.currentTimeMillis();
         String path = "claims." + claimId;
@@ -50,7 +81,6 @@ public final class GokujoWinStore {
         yaml.set(path + ".createdAtMs", now);
         yaml.set(path + ".fulfilled", false);
         if (!save()) {
-            // Never hand out a claim id that is not durable.
             yaml.set(path, null);
             logger.severe(
                     "GOKUJO WIN RECORD FAILED player="
@@ -62,16 +92,8 @@ public final class GokujoWinStore {
         }
         return Optional.of(
                 new Claim(
-                        claimId,
-                        playerId,
-                        playerName,
-                        prize.id(),
-                        prize.label(),
-                        now,
-                        false,
-                        null,
-                        0L,
-                        null));
+                        claimId, playerId, playerName, prize.id(), prize.label(), now, false, null,
+                        0L, null));
     }
 
     public List<Claim> listOpen() {
@@ -79,11 +101,22 @@ public final class GokujoWinStore {
     }
 
     public List<Claim> listAll() {
+        if (ledger != null) {
+            if (!ledger.isOpen() || ledger.isFailClosed()) {
+                return List.of();
+            }
+            List<Claim> out = new ArrayList<>();
+            for (GachaLedgerDb.GokujoWinRow row : ledger.listGokujoWins()) {
+                fromLedgerRow(row).ifPresent(out::add);
+            }
+            out.sort(Comparator.comparingLong(Claim::createdAtMs));
+            return out;
+        }
+        List<Claim> out = new ArrayList<>();
         ConfigurationSection root = yaml.getConfigurationSection("claims");
         if (root == null) {
             return List.of();
         }
-        List<Claim> out = new ArrayList<>();
         for (String id : root.getKeys(false)) {
             read(id).ifPresent(out::add);
         }
@@ -95,7 +128,25 @@ public final class GokujoWinStore {
         if (claimId == null || claimId.isBlank()) {
             return Optional.empty();
         }
+        if (ledger != null) {
+            if (!ledger.isOpen() || ledger.isFailClosed()) {
+                return Optional.empty();
+            }
+            return ledger.getGokujoWin(claimId.trim()).flatMap(this::fromLedgerRow);
+        }
         return read(claimId.trim());
+    }
+
+    private Optional<Claim> fromLedgerRow(GachaLedgerDb.GokujoWinRow row) {
+        try {
+            return Optional.of(
+                    new Claim(
+                            row.claimId(), UUID.fromString(row.playerUuid()), row.playerName(),
+                            row.prizeId(), row.prizeLabel(), row.createdAtMs(), row.fulfilled(),
+                            row.fulfilledBy(), row.fulfilledAtMs(), row.note()));
+        } catch (RuntimeException ex) {
+            return Optional.empty();
+        }
     }
 
     public Optional<Claim> fulfill(String claimId, String by, String note) {
@@ -108,6 +159,18 @@ public final class GokujoWinStore {
             return Optional.of(c);
         }
         long now = System.currentTimeMillis();
+        if (ledger != null) {
+            if (!ledger.isOpen() || ledger.isFailClosed()
+                    || !ledger.updateGokujoFulfilled(
+                            c.claimId(), by == null ? "?" : by, note == null ? "" : note, now)) {
+                logger.severe("GOKUJO FULFILL RECORD FAILED claim=" + c.claimId());
+                return Optional.empty();
+            }
+            return Optional.of(
+                    new Claim(
+                            c.claimId(), c.playerId(), c.playerName(), c.prizeId(), c.prizeLabel(),
+                            c.createdAtMs(), true, by, now, note));
+        }
         String path = "claims." + c.claimId();
         yaml.set(path + ".fulfilled", true);
         yaml.set(path + ".fulfilledBy", by == null ? "?" : by);
@@ -123,19 +186,18 @@ public final class GokujoWinStore {
         }
         return Optional.of(
                 new Claim(
-                        c.claimId(),
-                        c.playerId(),
-                        c.playerName(),
-                        c.prizeId(),
-                        c.prizeLabel(),
-                        c.createdAtMs(),
-                        true,
-                        by,
-                        now,
-                        note));
+                        c.claimId(), c.playerId(), c.playerName(), c.prizeId(), c.prizeLabel(),
+                        c.createdAtMs(), true, by, now, note));
     }
 
     public boolean save() {
+        if (ledger != null) {
+            return true;
+        }
+        if (file.getParentFile() != null
+                && new File(file.getParentFile(), "gacha-ledger.db").isFile()) {
+            return true; // migrated to ledger gokujo_wins; do not recreate legacy YAML
+        }
         try {
             yaml.save(file);
             return true;

@@ -1,5 +1,8 @@
 package dev.fugu.companion.client.market;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.market.MarketSnapshot.BoardCatalogRow;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -123,6 +126,27 @@ public final class MarketClientState {
             toastQueue.clear();
             seenToastIds.clear();
         }
+    }
+
+    /** Strict B-238 guard on the latest snapshot root ({@code equipmentContractVersion == 2}). */
+    public boolean hasStrictEquipmentContract() {
+        return snapshot.get().hasStrictEquipmentContract();
+    }
+
+    /** True when the given board row may be bought against the latest snapshot root. */
+    public boolean isBoardPurchasable(BoardCatalogRow row) {
+        return row != null
+                && row.hasUsableEquipmentQuote(snapshot.get().equipmentContractVersion())
+                && row.unlocked()
+                && row.resolveRejectReason(snapshot.get().equipmentContractVersion()) == null;
+    }
+
+    /** Player-facing reject reason for a board row, or {@code null} when purchasable. */
+    public EquipmentRejectReason boardRejectReason(BoardCatalogRow row) {
+        if (row == null) {
+            return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+        }
+        return row.resolveRejectReason(snapshot.get().equipmentContractVersion());
     }
 
     public void clear() {

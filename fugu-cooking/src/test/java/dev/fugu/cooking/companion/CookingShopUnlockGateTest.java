@@ -80,17 +80,27 @@ class CookingShopUnlockGateTest {
     }
 
     @Test
-    void missingServiceFallsBackToAllowedAndGateDisabledAllows() {
+    void missingServiceFailsClosedAndGateFlagGrantsNoUnlockBypass() {
         UUID player = UUID.randomUUID();
+        // B-238: the legacy allow-when-service-absent fallback is abolished (fail-closed).
         assertEquals(
-                CookingShopUnlockGate.GateResult.ALLOWED,
+                CookingShopUnlockGate.GateResult.DENIED_ERROR,
                 CookingShopUnlockGate.check(true, true, null, player));
         assertEquals(
-                CookingShopUnlockGate.GateResult.ALLOWED,
+                CookingShopUnlockGate.GateResult.DENIED_ERROR,
+                CookingShopUnlockGate.check(false, true, null, player));
+        assertEquals(
+                CookingShopUnlockGate.GateResult.LOCKED,
                 CookingShopUnlockGate.check(false, true, new StubTraderService(false, false), player));
         assertEquals(
                 CookingShopUnlockGate.GateResult.ALLOWED,
+                CookingShopUnlockGate.check(false, true, new StubTraderService(true, false), player));
+        assertEquals(
+                CookingShopUnlockGate.GateResult.DENIED_ERROR,
                 CookingShopUnlockGate.checkWithLookup(true, true, () -> null, player));
+        assertEquals(
+                CookingShopUnlockGate.GateResult.DENIED_ERROR,
+                CookingShopUnlockGate.check(true, true, new StubTraderService(true, false), null));
     }
 
     @Test

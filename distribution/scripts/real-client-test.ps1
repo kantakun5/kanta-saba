@@ -16,7 +16,12 @@ param(
   [int]$EstimateMinutes = 10,
   [switch]$NoCoord,
   [string]$CoordDir = "",
-  [switch]$RequireCompanion
+  [switch]$RequireCompanion,
+  # B-238 Gate 3: non-OP separation. When set, the bot is never granted OP (no "op <bot>" prep
+  # command) and never deopped during cleanup; all prep/cleanup stays on RCON (console).
+  # ops.json must contain no bot entry before start and after Paper stops
+  # (isOpBefore=false and isOpAfter=false are recorded in summary.json and gate the pass).
+  [switch]$NoAutoOp
 )
 
 $ErrorActionPreference = "Stop"
@@ -25,6 +30,7 @@ $PeerScenarioMap = @{
   "jukebox-v2" = "jukebox-host"
   "jukebox-menu" = "jukebox-host"
   "lounge-lifegame-ui" = "lounge-lifegame-peer"
+  "b245c-life-ui" = "b245c-life-peer"
 }
 $PeerBotScenario = if ($PeerScenarioMap.ContainsKey($Scenario)) { $PeerScenarioMap[$Scenario] } else { "" }
 $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
@@ -32,11 +38,17 @@ $HasPeerClient = -not [string]::IsNullOrWhiteSpace($PeerBotScenario)
 if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -eq "jukebox-hud-customizer") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
-if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
 if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
+}
+if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 300
+}
+if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  $TimeoutSec = 300
 }
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
@@ -130,6 +142,17 @@ $script:FatalError = $null
 $script:ConfigItems = @()
 $script:CompanionGateVerified = $true
 $script:CompanionGateNote = ""
+$script:B248AuctionGacha = @{
+  attempted = $false
+  uuid = ""
+  ok = $false
+  responses = @()
+  seedError = ""
+}
+$script:IsOpBefore = $null
+$script:IsOpAfter = $null
+$script:BotOpsEntryBefore = $null
+$script:BotOpsEntryAfter = $null
 $script:CoordLeaseId = ""
 $script:CoordSlot = ""
 $script:CoordServerPort = 0
@@ -175,6 +198,34 @@ function Read-Utf8Shared([string]$Path) {
 function Write-Utf8([string]$Path, [string]$Text) {
   $enc = New-Object System.Text.UTF8Encoding $false
   [System.IO.File]::WriteAllBytes($Path, $enc.GetBytes($Text))
+}
+
+function Test-OpsEntryPresent([string]$OpsPath, [string]$UserName) {
+  if (-not (Test-Path -LiteralPath $OpsPath)) { return $true }
+  try {
+    $raw = Read-Utf8Shared $OpsPath
+    if ([string]::IsNullOrWhiteSpace($raw)) { return $true }
+    $entries = @($raw | ConvertFrom-Json)
+    foreach ($entry in $entries) {
+      if ($entry -and $entry.name -and ([string]$entry.name -ieq $UserName)) { return $true }
+    }
+    return $false
+  } catch {
+    return $true
+  }
+}
+
+function Get-NoAutoOpBotUsers {
+  $users = @($BotUser)
+  if ($HasPeerClient -and ($users -notcontains "fugubot2")) { $users += "fugubot2" }
+  return $users
+}
+
+function Test-AnyBotOpsEntry([string]$OpsPath) {
+  foreach ($userName in @(Get-NoAutoOpBotUsers)) {
+    if (Test-OpsEntryPresent $OpsPath $userName) { return $true }
+  }
+  return $false
 }
 
 function Test-HasProdCopyMarker([string]$Text) {
@@ -538,6 +589,67 @@ function Invoke-FuguRcon([string]$HostName, [int]$Port, [string]$Password, [stri
   }
 }
 
+function Invoke-B248AuctionGachaPitySeed {
+  if ($Scenario -ne "auction-gacha-ui") { return }
+  $script:B248AuctionGacha.attempted = $true
+  $sectionSign = [char]0x00A7
+  $latestLog = Join-Path $script:TargetFull "logs\latest.log"
+  $uuid = ""
+  $deadline = (Get-Date).AddSeconds(30)
+  while ((Get-Date) -lt $deadline -and -not $uuid) {
+    $text = ""
+    try { $text = Read-Utf8Shared $latestLog } catch { $text = "" }
+    if ($text) {
+      $pattern = "UUID of player " + [regex]::Escape($BotUser) + " is ([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})"
+      $found = [regex]::Matches($text, $pattern)
+      if ($found.Count -gt 0) {
+        $uuid = $found[$found.Count - 1].Groups[1].Value.ToLowerInvariant()
+      }
+    }
+    if (-not $uuid) { Start-Sleep -Seconds 1 }
+  }
+  if (-not $uuid) {
+    throw "B248 auction-gacha-ui: bot UUID not found in join log for $BotUser"
+  }
+  $script:B248AuctionGacha.uuid = $uuid
+  $seeds = @(
+    @{ Source = "CHEST"; Count = 7 },
+    @{ Source = "SILK"; Count = 6 },
+    @{ Source = "FISHING"; Count = 11 },
+    @{ Source = "CRAZY_MOB"; Count = 4 },
+    @{ Source = "SLOT"; Count = 20 }
+  )
+  foreach ($seed in $seeds) {
+    $cmd = "gacha pity drop set $uuid $($seed.Source) $($seed.Count)"
+    $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
+    $clean = ($resp -replace ([regex]::Escape([string]$sectionSign) + "."), "")
+    $line = (($clean -split "`r|`n") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+    if ($null -eq $line) { $line = "" }
+    $line = $line.Trim()
+    $script:B248AuctionGacha.responses += $line
+    $expect = "^OK pity-drop-set " + [regex]::Escape($uuid) + " " + $seed.Source + "=" + $seed.Count + "$"
+    if ($line -cnotmatch $expect) {
+      throw "B248 auction-gacha-ui: pity seed ^OK mismatch cmd=[$cmd] resp=[$line]"
+    }
+    Write-Host "B248 pity seed $line"
+  }
+  $getResp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command "gacha pity drop get $uuid"
+  $getClean = ($getResp -replace ([regex]::Escape([string]$sectionSign) + "."), "")
+  $getLine = (($getClean -split "`r|`n") | Where-Object { $_.Trim().Length -gt 0 } | Select-Object -First 1)
+  if ($null -eq $getLine) { $getLine = "" }
+  $getLine = $getLine.Trim()
+  if ($getLine -cnotmatch ("^OK pity-drop-get " + [regex]::Escape($uuid) + "\s")) {
+    throw "B248 auction-gacha-ui: pity get ^OK mismatch resp=[$getLine]"
+  }
+  foreach ($seed in $seeds) {
+    if ($getLine -notmatch ($seed.Source + "=" + $seed.Count + "/")) {
+      throw "B248 auction-gacha-ui: pity get does not reflect seed $($seed.Source)=$($seed.Count): [$getLine]"
+    }
+  }
+  $script:B248AuctionGacha.ok = $true
+  Write-Host "B248 pity seed complete uuid=$uuid get=[$getLine]"
+}
+
 function Get-FileHead([string]$Path) {
   if (-not (Test-Path -LiteralPath $Path)) { return "" }
   $stream = [System.IO.File]::Open($Path, "Open", "Read", "ReadWrite")
@@ -612,6 +724,7 @@ function Write-LiveMarker {
   "serverPort": $($script:ServerPort),
   "lockPath": $(Json-String $script:LockPath),
   "botUser": $(Json-String $BotUser),
+  "noAutoOp": $(if ($NoAutoOp) { "true" } else { "false" }),
   "jukeboxSeedState": $(Json-String $script:JukeboxSeedState),
   "viaJars": [],
   "configBackups": $configJson
@@ -703,6 +816,10 @@ function Restore-FromMarker([string]$MarkerFile) {
   $botsToDeop = @("fugubot1", "fugubot2", "fugubot3")
   if ($marker.botUser -and ($botsToDeop -notcontains [string]$marker.botUser)) {
     $botsToDeop += [string]$marker.botUser
+  }
+  # B-238: a previous -NoAutoOp run never granted OP, so it must not deop either.
+  if (($marker.PSObject.Properties.Name -contains "noAutoOp") -and ($marker.noAutoOp -eq $true)) {
+    $botsToDeop = @()
   }
   if ($paperPid -gt 0) {
     Stop-MarkedPaper -Proc $paperPid -Password $password -RconPort $rconPort -ExpectedCreated ([string]$marker.paperCreated) -BotsToDeop $botsToDeop
@@ -1016,6 +1133,17 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       Write-Host "RESOURCEPACK copied $bmBuildZip -> $rpDst"
     }
   }
+  if ($Scenario -eq "b238-trader-ui") {
+    $unifiedZip = Join-Path $Root "distribution\resourcepack\FuguUnifiedPack.zip"
+    if (Test-Path -LiteralPath $unifiedZip) {
+      $rpDir = Join-Path $RunDir "resourcepacks"
+      New-Item -ItemType Directory -Force -Path $rpDir | Out-Null
+      $rpDst = Join-Path $rpDir "fugu-unified.zip"
+      Copy-Item -LiteralPath $unifiedZip -Destination $rpDst -Force
+      $lines += 'resourcePacks:["vanilla","file/fugu-unified.zip"]'
+      Write-Host "RESOURCEPACK copied local unified pack $unifiedZip -> $rpDst (isolated aux HTTP hosts stay disabled)"
+    }
+  }
   Write-Utf8 $optionsPath (($lines -join "`n") + "`n")
   Write-Host "OPTIONS prepared $optionsPath"
 }
@@ -1212,6 +1340,9 @@ function New-ClientBotArgFile {
   [void]$tokens.Add("-Dfugu.bot.host=$BotHost")
   [void]$tokens.Add("-Dfugu.bot.port=$BotPort")
   [void]$tokens.Add("-Dfugu.bot.user=$BotUserName")
+  if (-not [string]::IsNullOrWhiteSpace([string]$env:FUGU_B248_RUN_ID)) {
+    [void]$tokens.Add("-Dfugu.bot.runId=$env:FUGU_B248_RUN_ID")
+  }
   [void]$tokens.Add("-cp")
   [void]$tokens.Add((@($Spec.classpath) | ForEach-Object { [string]$_ }) -join ";")
   [void]$tokens.Add([string]$Spec.mainClass)
@@ -1277,6 +1408,8 @@ function Invoke-Cleanup {
   if ($HasPeerClient -and ($botsToDeop -notcontains "fugubot2")) {
     $botsToDeop += "fugubot2"
   }
+  # B-238 -NoAutoOp: never granted OP, so cleanup deop is suppressed too (RCON stop still runs).
+  if ($NoAutoOp) { $botsToDeop = @() }
   Stop-MapGatewayForRealClient
   try {
     if ($script:PaperProc) {
@@ -1300,6 +1433,12 @@ function Invoke-Cleanup {
   }
 
   Start-Sleep -Seconds 2
+  # B-238 -NoAutoOp: capture ops.json state after Paper stopped but before byte-for-byte restore.
+  if ($NoAutoOp -and $script:OpsFile -and (Test-Path -LiteralPath $script:OpsFile)) {
+    $script:BotOpsEntryAfter = Test-AnyBotOpsEntry $script:OpsFile
+    $script:IsOpAfter = [bool]$script:BotOpsEntryAfter
+    Write-Host "NOAUTOOP ops check after stop: botEntryPresent=$($script:BotOpsEntryAfter) isOpAfter=$($script:IsOpAfter)"
+  }
   if ($script:PropsBackup -and $script:PropsFile -and (Test-Path -LiteralPath $script:PropsBackup)) {
     Copy-Item -LiteralPath $script:PropsBackup -Destination $script:PropsFile -Force
   }
@@ -1364,7 +1503,7 @@ function Read-PeerReport {
       $script:PeerReportError = $_.Exception.Message
       $script:PeerReportPass = $false
     }
-  } elseif ($Scenario -eq "lounge-lifegame-ui") {
+  } elseif ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
     $script:PeerReportFound = $false
     $script:PeerReportPass = $false
     $script:PeerReportError = "missing peer-report.json"
@@ -1411,6 +1550,12 @@ function Write-SummaryJson([bool]$OverallPass) {
     requireCompanion = [bool]$RequireCompanion
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
+    b248AuctionGachaPitySeed = $script:B248AuctionGacha
+    noAutoOp = [bool]$NoAutoOp
+    isOpBefore = $script:IsOpBefore
+    isOpAfter = $script:IsOpAfter
+    botOpsEntryBefore = $script:BotOpsEntryBefore
+    botOpsEntryAfter = $script:BotOpsEntryAfter
     restore = $script:RestoreResult
     fatalError = $script:FatalError
     finishedAt = (Get-Date).ToUniversalTime().ToString("o")
@@ -1537,6 +1682,16 @@ try {
 
   if (Test-Path -LiteralPath $script:MarkerPath) {
     Restore-FromMarker $script:MarkerPath
+  }
+
+  # B-238 -NoAutoOp precondition: ops.json exists (possibly "[]") but holds no bot entry.
+  if ($NoAutoOp) {
+    $script:BotOpsEntryBefore = Test-AnyBotOpsEntry $script:OpsFile
+    $script:IsOpBefore = [bool]$script:BotOpsEntryBefore
+    Write-Host "NOAUTOOP ops check before start: botEntryPresent=$($script:BotOpsEntryBefore) isOpBefore=$($script:IsOpBefore) bots=$(@(Get-NoAutoOpBotUsers) -join ',')"
+    if ($script:BotOpsEntryBefore) {
+      throw "REFUSAL: -NoAutoOp requires ops.json without bot entries before start ($script:OpsFile)"
+    }
   }
 
   $propsText = Read-Utf8 $script:PropsFile
@@ -1754,7 +1909,6 @@ try {
 
   Write-Host "ARENA prep via RCON"
   $prepCmds = @(
-    "op $BotUser",
     "forceload add 9990 9990 10010 10010",
     "fill 9990 149 9990 10010 149 10010 minecraft:stone",
     "fill 9990 150 9990 10010 155 10010 minecraft:air",
@@ -1762,8 +1916,12 @@ try {
     "time set noon",
     "weather clear"
   )
-  if ($HasPeerClient) {
-    $prepCmds += "op fugubot2"
+  # B-238 -NoAutoOp: skip bot OP grants entirely; every prep/cleanup action stays on RCON.
+  if (-not $NoAutoOp) {
+    $prepCmds = @("op $BotUser") + $prepCmds
+    if ($HasPeerClient) {
+      $prepCmds += "op fugubot2"
+    }
   }
   foreach ($cmd in $prepCmds) {
     $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
@@ -1780,7 +1938,8 @@ try {
   $env:FUGU_BOT_OUT = $script:EvidenceDir
   if ($HasPeerClient) {
     $launchSpec = Invoke-BuildClientBotLaunchSpec
-    Write-BotOptions $HostBotRunDir -HostLowSpec
+    # B-245c P1-11: b245c-life-ui peer needs normal resolution (1280x720/guiScale2) so the consent prompt text is readable (Visual QA P1-2); other scenarios keep -HostLowSpec.
+    if ($Scenario -eq "b245c-life-ui") { Write-BotOptions $HostBotRunDir } else { Write-BotOptions $HostBotRunDir -HostLowSpec }
     $hostCombatProps = Join-Path $HostBotRunDir "config\fugu-companion\combat.properties"
     if (Test-Path -LiteralPath $hostCombatProps) {
       Remove-Item -LiteralPath $hostCombatProps -Force
@@ -1870,9 +2029,27 @@ try {
             $resp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $cmd
             Write-Host "RCON $cmd => $resp"
           }
+          if ($Scenario -eq "auction-gacha-ui") {
+            try {
+              Invoke-B248AuctionGachaPitySeed
+            } catch {
+              # Seed failure is fatal, not a poll warning: mark it and rethrow with a
+              # stable prefix so the polling catch below propagates it to the outer
+              # try immediately instead of swallowing it and retrying the loop.
+              $script:B248AuctionGacha.seedError = [string]$_.Exception.Message
+              throw "B248_SEED_FATAL: $($_.Exception.Message)"
+            }
+          }
           $script:BotPrepared = $true
         }
       } catch {
+        if ([string]$_.Exception.Message.StartsWith("B248_SEED_FATAL:")) {
+          Write-Host "B248_SEED_FATAL propagating (no poll retry): $($_.Exception.Message)"
+          throw
+        }
+        if ($Scenario -eq "auction-gacha-ui" -and $script:B248AuctionGacha.attempted -and -not [string]::IsNullOrWhiteSpace([string]$script:B248AuctionGacha.seedError)) {
+          throw "B248_SEED_FATAL: $($script:B248AuctionGacha.seedError)"
+        }
         Write-Host "WARN rcon poll: $($_.Exception.Message)"
       }
     }
@@ -1934,7 +2111,7 @@ try {
     if (-not (Test-Path -LiteralPath $doneFlag)) {
       try { Write-Utf8 $doneFlag "status=cleanup`n" } catch { }
     }
-    if ($Scenario -eq "lounge-lifegame-ui") {
+    if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
       $hostStopFlag = Join-Path $script:EvidenceDir "host-stop.flag"
       if (-not (Test-Path -LiteralPath $hostStopFlag)) {
         try { Write-Utf8 $hostStopFlag "status=cleanup`n" } catch { }
@@ -1980,14 +2157,16 @@ try {
   if ($script:Refused) {
     $script:ExitCode = 2
   } else {
-    $peerGateOk = if ($Scenario -eq "lounge-lifegame-ui") {
+    $peerGateOk = if ($Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui") {
       ($script:PeerReportFound -and ($script:PeerReportPass -eq $true))
     } elseif ($script:PeerReportFound) {
       ($script:PeerReportPass -eq $true)
     } else {
       $true
     }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified
+    $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
+    $noAutoOpGateOk = if ($NoAutoOp) { ($script:IsOpBefore -eq $false) -and ($script:IsOpAfter -eq $false) -and (-not $script:BotOpsEntryBefore) -and (-not $script:BotOpsEntryAfter) } else { $true }
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $noAutoOpGateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client.cooking;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.cooking.CookingClientState;
 import dev.fugu.companion.client.cooking.CookingLayoutMath;
 import dev.fugu.companion.client.cooking.CookingLayoutMath.Layout;
@@ -784,7 +785,7 @@ public final class FuguCookingScreen extends Screen {
                             "所持 " + formatMoney(snapshot.player().balanceMinor(), snapshot.player().currencyScale()),
                             snapshot.shop().foodTraderUnlocked()
                                     ? "マロン商店で器具も購入可"
-                                    : nonEmpty(snapshot.shop().foodTraderHint(), "マロンと話すと器具が解放")),
+                                    : "初期スポーンのマロンに話すと解放"),
                     first == null ? new ItemStack(Items.PAPER) : resolveItemStack(first.materialId(), Items.PAPER),
                     "",
                     "plate");
@@ -2161,8 +2162,17 @@ public final class FuguCookingScreen extends Screen {
                         ? "初期スポーンの街にいる『食料品 マロン』に話しかけると調理器具の購入が解放されます！"
                         : snapshot.shop().foodTraderHint();
         if (!unlocked) {
-            g.text(font, trim(hint, w), x, y, McUiPalette.INK_PRIMARY, false);
-            y += 12;
+            List<String> hintLines = wrapLines(hint, w);
+            if (hintLines.size() > 2) {
+                hintLines = new ArrayList<>(hintLines.subList(0, 2));
+            }
+            if (hintLines.isEmpty()) {
+                hintLines = List.of(trim(hint, w));
+            }
+            for (String line : hintLines) {
+                g.text(font, line, x, y, McUiPalette.INK_PRIMARY, false);
+                y += 12;
+            }
         }
 
         List<ShopItem> utensils = new ArrayList<>();
@@ -2243,7 +2253,12 @@ public final class FuguCookingScreen extends Screen {
 
     private void renderShopUtensilCard(
             GuiGraphicsExtractor g, Rect c, ShopItem item, int mouseX, int mouseY, boolean unlocked) {
-        boolean locked = item.lockedByTrader() || !unlocked;
+        // B-238: utensils are equipment; buyable only under the strict v2 quote guard.
+        boolean locked =
+                item.lockedByTrader()
+                        || !unlocked
+                        || (item.equipment()
+                                && item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion()) != null);
         boolean afford = snapshot.player().balanceMinor() >= item.priceMinor();
         boolean hovered = c.contains(mouseX, mouseY);
         McGuiChrome.drawStoneCard(g, c.x(), c.y(), c.width(), c.height(), hovered, locked || !afford, McUiPalette.ACCENT_NONE);
@@ -2446,7 +2461,21 @@ public final class FuguCookingScreen extends Screen {
     }
 
     private void onBuyShopItem(ShopItem item, boolean locked, boolean afford) {
-        if (locked) {
+        if (item.equipment()) {
+            // B-238 utensil: strict v2 quote-bound purchase; blocked rows send nothing.
+            EquipmentRejectReason reject =
+                    item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion());
+            if (reject != null) {
+                String hint =
+                        !item.traderLocationHint().isBlank()
+                                ? item.traderLocationHint()
+                                : !snapshot.shop().foodTraderHint().isBlank()
+                                        ? snapshot.shop().foodTraderHint()
+                                        : reject.displayMessageJa();
+                setLocalFeedback(hint, CookingSnapshot.TONE_WARN);
+                return;
+            }
+        } else if (locked) {
             String hint = snapshot.shop().foodTraderHint();
             setLocalFeedback(
                     hint.isBlank()
@@ -2463,7 +2492,11 @@ public final class FuguCookingScreen extends Screen {
             return;
         }
         clearLocalFeedback();
-        CookingNetworking.shopBuy(item.sku(), generation());
+        if (item.equipment()) {
+            CookingNetworking.shopBuyEquipment(item, generation());
+        } else {
+            CookingNetworking.shopBuy(item.sku(), generation());
+        }
     }
 
     // ======================== Tab 6: settings ========================
@@ -3265,7 +3298,24 @@ public final class FuguCookingScreen extends Screen {
         tip.add(
                 Component.literal("価格: ¥" + formatComma(item.priceCoins()))
                         .withStyle(afford && !locked ? ChatFormatting.GREEN : ChatFormatting.RED));
-        if (locked) {
+        if (item.equipment()) {
+            // B-238 utensil: shared reject reason, or the mail-claim guidance.
+            EquipmentRejectReason reject =
+                    item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion());
+            if (reject != null) {
+                tip.add(
+                        Component.literal(reject.displayMessageJa())
+                                .withStyle(ChatFormatting.RED));
+                if (!item.traderLocationHint().isBlank()) {
+                    tip.add(Component.literal(item.traderLocationHint()).withStyle(ChatFormatting.YELLOW));
+                }
+            } else {
+                tip.add(Component.literal("クリックで購入").withStyle(ChatFormatting.YELLOW));
+                tip.add(
+                        Component.literal("購入確定後は郵便で届きます: " + EquipmentRejectReason.CLAIM_HINT_JA)
+                                .withStyle(ChatFormatting.AQUA));
+            }
+        } else if (locked) {
             tip.add(Component.literal("『食料品 マロン』と話すと解放されます").withStyle(ChatFormatting.YELLOW));
         } else if (afford) {
             tip.add(Component.literal("クリックで購入").withStyle(ChatFormatting.YELLOW));

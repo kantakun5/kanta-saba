@@ -1,6 +1,6 @@
 :root {
-  --font-sans: "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
+  --font-sans: "IBM Plex Sans JP", "Hiragino Sans", "Yu Gothic", "Meiryo", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 }
 
 *, *::before, *::after {
@@ -314,6 +314,7 @@ html, body {
 .mono-pill,
 .viewer-pill,
 .status-pill {
+  font-family: var(--font-mono);
   padding: 3px 8px;
   border-radius: 0;
   background-color: #1a1a1c;
@@ -513,6 +514,7 @@ html, body {
 }
 
 .tab-unread-badge {
+  font-family: var(--font-mono);
   position: absolute;
   top: 2px;
   right: 2px;
@@ -601,6 +603,7 @@ html, body {
 }
 
 .count-badge {
+  font-family: var(--font-mono);
   padding: 2px 7px;
   background-color: #1a1a1c;
   border: 2px solid #000000;
@@ -665,6 +668,7 @@ html, body {
 }
 
 .list-row-sub {
+  font-family: var(--font-mono);
   font-size: 11px;
   color: #404040;
   text-shadow: none;
@@ -691,6 +695,38 @@ html, body {
   border: 2px solid #5c5244;
   border-radius: 0;
   box-shadow: inset 2px 2px 0 #f8f3e6, inset -2px -2px 0 #d2c7ae;
+}
+
+.panel-info-card {
+  flex-shrink: 0;
+  padding: 7px 10px 8px;
+  background-color: #ece4d0;
+  border: 2px solid #5c5244;
+  border-radius: 0;
+  box-shadow: inset 2px 2px 0 #f8f3e6, inset -2px -2px 0 #d2c7ae;
+  color: #2b241b;
+  text-shadow: none;
+}
+
+.panel-info-title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #2b241b;
+  text-shadow: none;
+}
+
+.panel-info-list {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #2b241b;
+  text-shadow: none;
+}
+
+.panel-info-list li + li {
+  margin-top: 2px;
 }
 
 .jukebox-box {
@@ -820,7 +856,7 @@ html, body {
 }
 
 .chat-line.is-whisper {
-  color: #e9c9ff;
+  color: #f3e8ff;
 }
 
 .chat-line.is-system {
@@ -839,6 +875,20 @@ html, body {
   vertical-align: text-bottom;
   margin: 0 2px;
   image-rendering: pixelated;
+}
+
+.chat-emoji-fallback {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 4px;
+  background-color: #26262a;
+  border: 1px solid #555555;
+  border-radius: 0;
+  box-shadow: inset 1px 1px 0 #121214, inset -1px -1px 0 #48484e;
+  color: #b8b4aa;
+  text-shadow: 1px 1px 0 #121214;
+  font-size: 11px;
+  line-height: 1.4;
 }
 
 .chat-form {
@@ -884,6 +934,7 @@ html, body {
 }
 
 .chat-source-badge {
+  font-family: var(--font-mono);
   display: inline-block;
   margin-right: 4px;
   padding: 0 5px;
@@ -899,30 +950,31 @@ html, body {
 }
 
 .chat-source-badge.is-source-mc {
-  border-color: #3a7d44;
+  border-color: #4cc348;
   color: #55ff55;
 }
 
 .chat-source-badge.is-source-discord {
-  border-color: #6d7fc4;
-  color: #c3cdf5;
+  border-color: #a9b8e8;
+  color: #e6ecff;
 }
 
 .chat-source-badge.is-source-web {
-  border-color: #b07d2b;
+  border-color: #e0a838;
   color: #ffff55;
 }
 
 .chat-source-badge.is-source-whisper {
-  border-color: #8c6bb0;
-  color: #e4ccff;
+  border-color: #c4a6e8;
+  color: #f3e8ff;
 }
 
 .chat-webonly-badge {
+  font-family: var(--font-mono);
   display: inline-block;
   margin-left: 6px;
   padding: 0 5px;
-  border: 1px solid #b07d2b;
+  border: 1px solid #e0a838;
   border-radius: 0;
   background-color: #26262a;
   color: #ffff55;
@@ -996,28 +1048,36 @@ html, body {
 }
 
 .emoji-picker-fallback {
-  width: 24px;
+  min-width: 24px;
   height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
+  padding: 0 3px;
   background-color: #a8a8a8;
   border: 1px solid #555555;
   border-radius: 0;
   box-shadow: inset 1px 1px 0 #373737, inset -1px -1px 0 #ffffff;
   color: #222222;
   text-shadow: none;
-  font-size: 13px;
+  font-size: 9px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .emoji-picker-label {
   color: #222222;
   text-shadow: none;
   max-width: 100%;
+  min-height: 25px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: break-all;
+  text-align: center;
+  line-height: 1.25;
 }
 
 .emoji-empty {

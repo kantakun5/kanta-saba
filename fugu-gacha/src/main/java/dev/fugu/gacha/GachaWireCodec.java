@@ -36,7 +36,14 @@ public final class GachaWireCodec {
     public static final int MAX_BATCH_COUNT = 10;
     public static final int MAX_RARITY_CHARS = 32;
     public static final int MAX_TEXT_CHARS = 256;
+    public static final int MAX_DROP_PITIES = 5;
+    public static final int MAX_CLIENT_CAPS_CHARS = 128;
+    public static final int MAX_REQUEST_ID_CHARS = 64;
 
+    /** Capability token a new client always sends in {@code clientCaps} (design contract 6). */
+    public static final String CLIENT_CAP_REROLL_V1 = "companion_reroll_v1";
+
+    /** All 15 C2S action types (12 table rows; the four REROLL_* types counted individually). */
     public static final Set<String> VALID_ACTION_TYPES =
             Set.of(
                     "OPEN",
@@ -45,6 +52,7 @@ public final class GachaWireCodec {
                     "OPEN_TICKET",
                     "OPEN_MULTI",
                     "BUY_TICKET",
+                    "CONFIRM_SESSION",
                     "CLAIM",
                     "RESUME",
                     "CLASSIC",
@@ -86,6 +94,21 @@ public final class GachaWireCodec {
         }
     }
 
+    /** One drop-pity path row in the B-248 S2C tail (source is a {@link GachaDropPitySource}). */
+    public record DropPity(String source, int missStreak, int threshold) {
+        public DropPity {
+            source = source == null ? "" : source.trim().toUpperCase(Locale.ROOT);
+            missStreak = Math.max(0, missStreak);
+            threshold = Math.max(0, threshold);
+        }
+    }
+
+    /**
+     * S2C snapshot. The first 28 components are the legacy v1 core (kept byte-compatible); the
+     * trailing components are the B-248 contract-6 tail with old-server defaults ({@code false}/
+     * {@code []}/{@code 0}/{@code ""}/{@code -1}). Use the legacy 28-arg constructor to keep
+     * existing call sites compiling, and {@code with*} copy helpers to set tail fields.
+     */
     public record GachaSnapshot(
             boolean open,
             long seq,
@@ -114,7 +137,18 @@ public final class GachaWireCodec {
             long rerollItemCostMinor,
             long rerollEnchantCostMinor,
             long rerollLevelCostMinor,
-            String notice) {
+            String notice,
+            boolean upsidePityInclusive,
+            boolean dropPitiesPresent,
+            boolean dropPityEnabled,
+            List<DropPity> dropPities,
+            long connectionEpoch,
+            long screenGen,
+            String lastAckRequestId,
+            String lastAckStatus,
+            String activeSessionId,
+            long activeSessionVersion,
+            long rerollFullCostMinor) {
         public GachaSnapshot {
             tickets = copyCapped(tickets, MAX_TICKETS);
             selectedRarity = safeStr(selectedRarity, MAX_RARITY_CHARS);
@@ -123,13 +157,143 @@ public final class GachaWireCodec {
             reelStripMaterials = copyCappedStrings(reelStripMaterials, MAX_REEL_STRIP, 64);
             outcomes = copyCapped(outcomes, MAX_OUTCOMES);
             notice = safeStr(notice, MAX_TEXT_CHARS);
+            dropPities = copyCapped(dropPities, MAX_DROP_PITIES);
+            lastAckRequestId = safeStr(lastAckRequestId, MAX_REQUEST_ID_CHARS);
+            lastAckStatus = safeStr(lastAckStatus, 64);
+            activeSessionId = safeStr(activeSessionId, 128);
+        }
+
+        /** Legacy 28-component constructor: tail fields take old-server defaults. */
+        public GachaSnapshot(
+                boolean open,
+                long seq,
+                long eventId,
+                long balanceMinor,
+                int scale,
+                long pullCostMinor,
+                long ticketCostMinor,
+                int pityCount,
+                int pityThreshold,
+                int dailyBought,
+                int dailyCap,
+                int pendingCount,
+                boolean hasResumeSession,
+                boolean inFlight,
+                List<TicketStock> tickets,
+                String selectedRarity,
+                String animPhase,
+                String showcaseTier,
+                boolean fakeoutUpgrade,
+                boolean pityTriggered,
+                boolean freeSpinTriggered,
+                List<String> reelStripMaterials,
+                List<PullOutcome> outcomes,
+                boolean canReroll,
+                long rerollItemCostMinor,
+                long rerollEnchantCostMinor,
+                long rerollLevelCostMinor,
+                String notice) {
+            this(
+                    open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor,
+                    pityCount, pityThreshold, dailyBought, dailyCap, pendingCount,
+                    hasResumeSession, inFlight, tickets, selectedRarity, animPhase, showcaseTier,
+                    fakeoutUpgrade, pityTriggered, freeSpinTriggered, reelStripMaterials, outcomes,
+                    canReroll, rerollItemCostMinor, rerollEnchantCostMinor, rerollLevelCostMinor,
+                    notice, false, false, false, List.of(), 0L, 0L, "", "", "", -1L, -1L);
+        }
+
+        public GachaSnapshot withUpsidePityInclusive(boolean value) {
+            return copyWith(value, dropPitiesPresent, dropPityEnabled, dropPities, connectionEpoch,
+                    screenGen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                    rerollFullCostMinor);
+        }
+
+        public GachaSnapshot withDropPities(
+                boolean present, boolean enabled, List<DropPity> values) {
+            return copyWith(upsidePityInclusive, present, enabled, values, connectionEpoch, screenGen,
+                    lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                    rerollFullCostMinor);
+        }
+
+        public GachaSnapshot withConnectionEpochScreenGen(long epoch, long gen) {
+            return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities, epoch,
+                    gen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                    rerollFullCostMinor);
+        }
+
+        public GachaSnapshot withLastAck(String requestId, String status) {
+            return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                    connectionEpoch, screenGen, requestId, status, activeSessionId,
+                    activeSessionVersion, rerollFullCostMinor);
+        }
+
+        public GachaSnapshot withActiveSession(String sessionId, long version) {
+            return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                    connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, sessionId, version,
+                    rerollFullCostMinor);
+        }
+
+        public GachaSnapshot withRerollFullCostMinor(long value) {
+            return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                    connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                    activeSessionVersion, value);
+        }
+
+        private GachaSnapshot copyWith(
+                boolean upside, boolean present, boolean enabled, List<DropPity> pits, long epoch,
+                long gen, String ackId, String ackStatus, String sessionId, long sessionVersion,
+                long fullCost) {
+            return new GachaSnapshot(
+                    open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor, pityCount,
+                    pityThreshold, dailyBought, dailyCap, pendingCount, hasResumeSession, inFlight,
+                    tickets, selectedRarity, animPhase, showcaseTier, fakeoutUpgrade, pityTriggered,
+                    freeSpinTriggered, reelStripMaterials, outcomes, canReroll, rerollItemCostMinor,
+                    rerollEnchantCostMinor, rerollLevelCostMinor, notice, upside, present, enabled,
+                    pits, epoch, gen, ackId, ackStatus, sessionId, sessionVersion, fullCost);
+        }
+
+        /** Sentinel consistency required by contract 6: empty id iff version -1. */
+        public boolean hasConsistentActiveSessionSentinel() {
+            return activeSessionId == null
+                    ? activeSessionVersion == -1L
+                    : activeSessionId.isEmpty() == (activeSessionVersion == -1L);
         }
     }
 
-    public record GachaAction(String type, String rarity, int count) {
+    /**
+     * C2S action. The first three components are the legacy core; the trailing components are the
+     * B-248 contract-6 tail always sent by new clients ({@code clientCaps} included on every
+     * packet) and defaulted on the legacy path.
+     */
+    public record GachaAction(
+            String type,
+            String rarity,
+            int count,
+            String clientCaps,
+            long screenGen,
+            String requestId,
+            String expectedSessionId,
+            long expectedSessionVersion,
+            long expectedCostMinor) {
         public GachaAction {
             type = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
             rarity = rarity == null ? "" : rarity.trim().toUpperCase(Locale.ROOT);
+            clientCaps = safeStr(clientCaps, MAX_CLIENT_CAPS_CHARS);
+            requestId = safeStr(requestId, MAX_REQUEST_ID_CHARS);
+            expectedSessionId = safeStr(expectedSessionId, 128);
+        }
+
+        /** Legacy 3-component constructor with old-client tail defaults. */
+        public GachaAction(String type, String rarity, int count) {
+            this(type, rarity, count, "", 0L, "", "", -1L, -1L);
+        }
+
+        public boolean isNewClient() {
+            return GachaWireCodec.hasClientCap(clientCaps, CLIENT_CAP_REROLL_V1);
+        }
+
+        public boolean hasClientCap(String cap) {
+            return GachaWireCodec.hasClientCap(clientCaps, cap);
         }
 
         public boolean isValid() {
@@ -142,12 +306,86 @@ public final class GachaWireCodec {
             if (count < 0 || count > 64) {
                 return false;
             }
+            if (!requestId.isEmpty() && !isValidRequestId(requestId)) {
+                return false;
+            }
+            if (!expectedSessionId.isEmpty() && expectedSessionVersion < 0L) {
+                return false;
+            }
             return switch (type) {
                 case "SELECT_RARITY" -> !rarity.isEmpty();
                 case "OPEN_MULTI" -> count <= MAX_BATCH_COUNT;
                 case "BUY_TICKET" -> count == 0 || count <= GachaPullService.TICKET_SHOP_DAILY_CAP;
+                case "CONFIRM_SESSION" ->
+                        !expectedSessionId.isEmpty() && expectedSessionVersion >= 0L;
                 default -> true;
             };
+        }
+    }
+
+    public static boolean hasClientCap(String clientCaps, String cap) {
+        if (clientCaps == null || clientCaps.isBlank() || cap == null || cap.isBlank()) {
+            return false;
+        }
+        for (String token : clientCaps.split("[,;\\s]+")) {
+            if (token.equalsIgnoreCase(cap.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isValidRequestId(String requestId) {
+        return requestId != null && requestId.matches("[A-Za-z0-9_-]{8,64}");
+    }
+
+    /**
+     * Normalized-JSON request fingerprint (design contract 4.4): rarity upper-cased ({@code
+     * PULL_COIN} empty -&gt; {@code COMMON}), counts normalized ({@code OPEN_MULTI <=0 -> 10},
+     * {@code BUY_TICKET <=0 -> 1}), compact JSON hashed with SHA-256.
+     */
+    public static String requestFingerprint(
+            String action, String rarity, int count, String sessionId, long sessionVersion,
+            long totalCostMinor) {
+        String type = action == null ? "" : action.trim().toUpperCase(Locale.ROOT);
+        String normRarity = rarity == null ? "" : rarity.trim().toUpperCase(Locale.ROOT);
+        if (type.equals("PULL_COIN") && normRarity.isEmpty()) {
+            normRarity = "COMMON";
+        }
+        int normCount = count;
+        if (type.equals("OPEN_MULTI") && normCount <= 0) {
+            normCount = 10;
+        } else if (type.equals("BUY_TICKET") && normCount <= 0) {
+            normCount = 1;
+        }
+        StringBuilder sb = new StringBuilder(128);
+        sb.append("{\"a\":");
+        appendJsonString(sb, type);
+        sb.append(",\"r\":");
+        appendJsonString(sb, normRarity);
+        sb.append(",\"c\":").append(normCount);
+        sb.append(",\"sid\":");
+        appendJsonString(sb, sessionId == null ? "" : sessionId);
+        sb.append(",\"sv\":").append(sessionVersion);
+        sb.append(",\"cost\":").append(totalCostMinor);
+        sb.append('}');
+        return sha256Hex(sb.toString());
+    }
+
+    public static String requestFingerprint(GachaAction action) {
+        Objects.requireNonNull(action, "action");
+        return requestFingerprint(
+                action.type(), action.rarity(), action.count(), action.expectedSessionId(),
+                action.expectedSessionVersion(), action.expectedCostMinor());
+    }
+
+    static String sha256Hex(String text) {
+        try {
+            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of()
+                    .formatHex(digest.digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException ex) {
+            throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }
 
@@ -215,16 +453,79 @@ public final class GachaWireCodec {
         appendField(sb, "rerollEnchantCostMinor", s.rerollEnchantCostMinor(), false);
         appendField(sb, "rerollLevelCostMinor", s.rerollLevelCostMinor(), false);
         appendField(sb, "notice", s.notice(), false);
+        // B-248 v1 tail (old clients ignore unknown keys).
+        appendField(sb, "upsidePityInclusive", s.upsidePityInclusive(), false);
+        appendField(sb, "dropPitiesPresent", s.dropPitiesPresent(), false);
+        appendField(sb, "dropPityEnabled", s.dropPityEnabled(), false);
+        sb.append(",\"dropPities\":[");
+        for (int i = 0; i < s.dropPities().size(); i++) {
+            if (i > 0) sb.append(',');
+            DropPity p = s.dropPities().get(i);
+            sb.append('{');
+            appendField(sb, "source", p.source(), true);
+            appendField(sb, "missStreak", p.missStreak(), false);
+            appendField(sb, "threshold", p.threshold(), false);
+            sb.append('}');
+        }
+        sb.append(']');
+        appendField(sb, "connectionEpoch", s.connectionEpoch(), false);
+        appendField(sb, "screenGen", s.screenGen(), false);
+        appendField(sb, "lastAckRequestId", s.lastAckRequestId(), false);
+        appendField(sb, "lastAckStatus", s.lastAckStatus(), false);
+        appendField(sb, "activeSessionId", s.activeSessionId(), false);
+        appendField(sb, "activeSessionVersion", s.activeSessionVersion(), false);
+        appendField(sb, "rerollFullCostMinor", s.rerollFullCostMinor(), false);
         sb.append('}');
         return frame(MAGIC_S2C, sb.toString(), MAX_S2C_BYTES, "gacha_s2c");
     }
 
+    /** Required-core presence + range validation mirroring the client acceptance rules (contract 6). */
+    private static void requireCore(Map<?, ?> map) {
+        String[] required = {
+            "open", "seq", "scale", "pullCostMinor", "ticketCostMinor", "pityThreshold",
+            "canReroll", "rerollItemCostMinor", "rerollEnchantCostMinor", "rerollLevelCostMinor"
+        };
+        for (String key : required) {
+            if (map.get(key) == null) {
+                throw new IllegalArgumentException("missing required core field: " + key);
+            }
+        }
+        Object schema = map.get("schemaVersion");
+        if (schema != null && asLong(schema, -1L) != 1L) {
+            throw new IllegalArgumentException("schemaVersion must be 1: " + schema);
+        }
+        if (asLong(map.get("seq"), -1L) < 0L) {
+            throw new IllegalArgumentException("seq out of range");
+        }
+        if (asInt(map.get("scale"), -1) < 0) {
+            throw new IllegalArgumentException("scale out of range");
+        }
+        if (asLong(map.get("pullCostMinor"), -1L) < 0L
+                || asLong(map.get("ticketCostMinor"), -1L) < 0L) {
+            throw new IllegalArgumentException("cost out of range");
+        }
+        if (asInt(map.get("pityThreshold"), 0) < 1) {
+            throw new IllegalArgumentException("pityThreshold out of range");
+        }
+        if (asLong(map.get("rerollItemCostMinor"), -2L) < -1L
+                || asLong(map.get("rerollEnchantCostMinor"), -2L) < -1L
+                || asLong(map.get("rerollLevelCostMinor"), -2L) < -1L) {
+            throw new IllegalArgumentException("reroll cost out of range");
+        }
+        if (asLong(map.get("connectionEpoch"), 0L) < 0L
+                || asLong(map.get("screenGen"), 0L) < 0L) {
+            throw new IllegalArgumentException("connection/screen generation out of range");
+        }
+    }
+
     public static GachaSnapshot decodeSnapshotS2C(byte[] payload) {
         Map<?, ?> map = parseFrameObject(payload, MAGIC_S2C, MAX_S2C_BYTES, "gacha_s2c");
+        requireCore(map);
         List<TicketStock> tickets = parseTickets(map.get("tickets"));
         List<String> reelStrip = parseStringList(map.get("reelStripMaterials"), MAX_REEL_STRIP, 64);
         List<PullOutcome> outcomes = parseOutcomes(map.get("outcomes"));
-        return new GachaSnapshot(
+        GachaSnapshot snapshot =
+                new GachaSnapshot(
                 asBoolean(map.get("open"), false),
                 asLong(map.get("seq"), 0L),
                 asLong(map.get("eventId"), 0L),
@@ -252,7 +553,58 @@ public final class GachaWireCodec {
                 asLong(map.get("rerollItemCostMinor"), 0L),
                 asLong(map.get("rerollEnchantCostMinor"), 0L),
                 asLong(map.get("rerollLevelCostMinor"), 0L),
-                asString(map.get("notice")));
+                asString(map.get("notice")),
+                asBoolean(map.get("upsidePityInclusive"), false),
+                asBoolean(map.get("dropPitiesPresent"), false),
+                asBoolean(map.get("dropPityEnabled"), false),
+                parseDropPities(map.get("dropPities")),
+                asLong(map.get("connectionEpoch"), 0L),
+                asLong(map.get("screenGen"), 0L),
+                asString(map.get("lastAckRequestId")),
+                asString(map.get("lastAckStatus")),
+                asString(map.get("activeSessionId")),
+                asLong(map.get("activeSessionVersion"), -1L),
+                rerollFullCostOrThrow(map.get("rerollFullCostMinor")));
+        if (!snapshot.hasConsistentActiveSessionSentinel()) {
+            throw new IllegalArgumentException("activeSessionId/activeSessionVersion sentinel mismatch");
+        }
+        return snapshot;
+    }
+
+    private static long rerollFullCostOrThrow(Object raw) {
+        long value = asLong(raw, -1L);
+        if (value < -1L) {
+            throw new IllegalArgumentException("rerollFullCostMinor out of range: " + value);
+        }
+        return value;
+    }
+
+    private static List<DropPity> parseDropPities(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("dropPities must be array");
+        }
+        if (list.size() > MAX_DROP_PITIES) {
+            throw new IllegalArgumentException("dropPities exceeds max " + MAX_DROP_PITIES);
+        }
+        List<DropPity> out = new ArrayList<>(list.size());
+        for (Object elem : list) {
+            if (!(elem instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("dropPity entry must be object");
+            }
+            String source = asString(m.get("source")).toUpperCase(Locale.ROOT);
+            if (!source.isEmpty() && !GachaDropPitySource.isValidId(source)) {
+                throw new IllegalArgumentException("unknown dropPity source: " + source);
+            }
+            out.add(
+                    new DropPity(
+                            source,
+                            asInt(m.get("missStreak"), 0),
+                            asInt(m.get("threshold"), 0)));
+        }
+        return List.copyOf(out);
     }
 
     public static byte[] encodeActionC2S(GachaAction action) {
@@ -264,6 +616,13 @@ public final class GachaWireCodec {
         appendField(sb, "type", action.type(), true);
         appendField(sb, "rarity", action.rarity(), false);
         appendField(sb, "count", action.count(), false);
+        // B-248 v1 tail: new clients always send clientCaps; old servers ignore unknown keys.
+        appendField(sb, "clientCaps", action.clientCaps(), false);
+        appendField(sb, "screenGen", action.screenGen(), false);
+        appendField(sb, "requestId", action.requestId(), false);
+        appendField(sb, "expectedSessionId", action.expectedSessionId(), false);
+        appendField(sb, "expectedSessionVersion", action.expectedSessionVersion(), false);
+        appendField(sb, "expectedCostMinor", action.expectedCostMinor(), false);
         sb.append('}');
         return frame(MAGIC_C2S, sb.toString(), MAX_C2S_BYTES, "gacha_c2s");
     }
@@ -274,7 +633,13 @@ public final class GachaWireCodec {
                 new GachaAction(
                         asString(map.get("type")),
                         asString(map.get("rarity")),
-                        asInt(map.get("count"), 0));
+                        asInt(map.get("count"), 0),
+                        asString(map.get("clientCaps")),
+                        asLong(map.get("screenGen"), 0L),
+                        asString(map.get("requestId")),
+                        asString(map.get("expectedSessionId")),
+                        asLong(map.get("expectedSessionVersion"), -1L),
+                        asLong(map.get("expectedCostMinor"), -1L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid gacha_c2s action: " + action);
         }
