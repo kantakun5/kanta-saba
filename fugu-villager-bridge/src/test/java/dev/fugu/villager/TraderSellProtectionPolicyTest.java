@@ -33,6 +33,19 @@ class TraderSellProtectionPolicyTest {
         assertTrue(
                 TraderEnchantments.hasBlockedCustomPdc(
                         pdcWith("fugucombat:dummy_origin_id", "order:abc"), true));
+        // TV (B-234b-2): B-238 stamped key and TvItems.create trio (verify/pickup returns).
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu:trader_equipment", "EQ:fugu-tv:tv_wide_3x2"), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu_tv:place_item", (byte) 1), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu_tv:equipment_tag", "fugu_tv:tv_theater_4x3"), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu_tv:placement_token", "3f5c2d10-0000-4000-8000-000000000003"), true));
     }
 
     @Test
@@ -45,6 +58,16 @@ class TraderSellProtectionPolicyTest {
         assertTrue(
                 TraderEnchantments.hasBlockedCustomPdc(
                         pdcWith("fugu_lounge:place_item", "not_a_real_table"), true));
+        // Malformed TV values (BYTE 0 / unknown tag / blank token) still protect fail-closed.
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu_tv:place_item", (byte) 0), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu_tv:equipment_tag", "fugu_tv:unknown"), true));
+        assertTrue(
+                TraderEnchantments.hasBlockedCustomPdc(
+                        pdcWith("fugu_tv:placement_token", ""), true));
     }
 
     @Test

@@ -17,7 +17,7 @@ import org.bukkit.Material;
 import org.junit.jupiter.api.Test;
 
 /**
- * B-238 aggregation (design §2.1/§5): all 21 registry equipment SKUs surface on the /shop
+ * B-238 aggregation (design §2.1/§5): all 24 registry equipment SKUs surface on the /shop
  * shelf, search results, and quote pre-issuance targets exactly once per trader.
  */
 class ShopEquipmentAggregationTest {
@@ -64,7 +64,7 @@ class ShopEquipmentAggregationTest {
         };
     }
 
-    /** Registry populated with all 21 SKUs across the 6 providers. */
+    /** Registry populated with all 24 SKUs across the 7 providers. */
     private static TraderEquipmentRegistry fullRegistry() {
         TraderEquipmentRegistry registry = new TraderEquipmentRegistry();
         registry.refreshSnapshot(
@@ -113,7 +113,14 @@ class ShopEquipmentAggregationTest {
                                 "fugu-combat",
                                 "weapons",
                                 List.of(
-                                        offer("EQ:fugu-combat:training_dummy", "weapons", "fugu-combat", 50_000L, "minecraft:armor_stand", false)))));
+                                        offer("EQ:fugu-combat:training_dummy", "weapons", "fugu-combat", 50_000L, "minecraft:armor_stand", false))),
+                        fakeProvider(
+                                "fugu-tv",
+                                "blocks",
+                                List.of(
+                                        offer("EQ:fugu-tv:tv_small_1x1", "blocks", "fugu-tv", 500_000L, "minecraft:polished_blackstone_slab", false),
+                                        offer("EQ:fugu-tv:tv_wide_3x2", "blocks", "fugu-tv", 1_500_000L, "minecraft:polished_blackstone_slab", false),
+                                        offer("EQ:fugu-tv:tv_theater_4x3", "blocks", "fugu-tv", 3_000_000L, "minecraft:polished_blackstone_slab", false)))));
         return registry;
     }
 
@@ -134,9 +141,9 @@ class ShopEquipmentAggregationTest {
     }
 
     @Test
-    void registryAggregatesAll21SkusAcrossFourTraders() {
+    void registryAggregatesAll24SkusAcrossFourTraders() {
         TraderEquipmentRegistry registry = fullRegistry();
-        assertEquals(14, registry.offersForTrader("blocks").size());
+        assertEquals(17, registry.offersForTrader("blocks").size());
         assertEquals(1, registry.offersForTrader("potion").size());
         assertEquals(5, registry.offersForTrader("food").size());
         assertEquals(1, registry.offersForTrader("weapons").size());
@@ -146,7 +153,7 @@ class ShopEquipmentAggregationTest {
                 assertTrue(all.add(offer.stableKey()), "duplicate stableKey " + offer.stableKey());
             }
         }
-        assertEquals(21, all.size());
+        assertEquals(24, all.size());
     }
 
     @Test
@@ -166,7 +173,7 @@ class ShopEquipmentAggregationTest {
                         9L,
                         quotes,
                         minor -> Long.toString(minor));
-        assertEquals(14, entries.size());
+        assertEquals(17, entries.size());
         Set<String> keys = new LinkedHashSet<>();
         for (var entry : entries) {
             assertTrue(entry.equipment());
@@ -249,6 +256,9 @@ class ShopEquipmentAggregationTest {
         assertEquals("フグ人生ゲーム卓", TraderEquipmentRegistry.equipmentDisplayName("EQ:fugu-lounge:life_game_table"));
         assertEquals("訓練かかし", TraderEquipmentRegistry.equipmentDisplayName("EQ:fugu-combat:training_dummy"));
         assertEquals("ガラス水槽キット", TraderEquipmentRegistry.equipmentDisplayName("EQ:fugu-fishing:aquarium"));
+        assertEquals("Fugu TV 1x1", TraderEquipmentRegistry.equipmentDisplayName("EQ:fugu-tv:tv_small_1x1"));
+        assertEquals("Fugu TV 3x2", TraderEquipmentRegistry.equipmentDisplayName("EQ:fugu-tv:tv_wide_3x2"));
+        assertEquals("Fugu TV 4x3", TraderEquipmentRegistry.equipmentDisplayName("EQ:fugu-tv:tv_theater_4x3"));
         assertEquals("bar baz", TraderEquipmentRegistry.equipmentDisplayName("EQ:foo:bar_baz"));
     }
 
@@ -301,11 +311,11 @@ class ShopEquipmentAggregationTest {
         // Trader-name hit surfaces that trader's equipment too.
         var tobi = TraderSearch.search(traders, List.of("amplify"), identity, cooking, identity, byTrader, "トビ");
         long tobiEquipment = tobi.stream().filter(TraderSearch.Result::isEquipment).count();
-        assertEquals(14, tobiEquipment);
+        assertEquals(17, tobiEquipment);
     }
 
     @Test
-    void ensureTargetsUnionCoversAll21WithoutDuplicates() {
+    void ensureTargetsUnionCoversAll24WithoutDuplicates() {
         TraderEquipmentRegistry registry = fullRegistry();
         Set<String> union = new LinkedHashSet<>();
         for (String traderId : List.of("blocks", "potion", "food", "weapons")) {
@@ -318,6 +328,6 @@ class ShopEquipmentAggregationTest {
         for (var target : ShopCompanionBridge.equipmentQuoteTargetsFor(food, true)) {
             assertTrue(union.contains(target.stableKey()), "legacy target not in registry: " + target.stableKey());
         }
-        assertEquals(21, union.size());
+        assertEquals(24, union.size());
     }
 }
