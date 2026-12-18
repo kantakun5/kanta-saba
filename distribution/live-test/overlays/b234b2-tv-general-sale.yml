@@ -1,0 +1,3 @@
+# B-234b-2 Wave 2B general sale live-test overlay (restored byte-for-byte by harness).
+purchase.enabled: true
+public-history.enabled: true
