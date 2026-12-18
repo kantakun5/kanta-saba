@@ -564,42 +564,202 @@ export async function run(ctx) {
     // recipe book is unavailable (26.2/Via bots frequently get 0 recipes), bot.craft
     // throws, or bot.craft completes without producing planks.
     async function manualCraftFallback() {
-      if (bot1.currentWindow) {
+      // Diagnosis notes (C2 follow-up): the previous version clicked result slot 0 only
+      // 250ms after placing the log, before the server-computed preview arrived, so the
+      // shift-click hit an empty result (planks 0->0). b248's positive control waits up
+      // to 2s for slots[0] to appear before clicking it. Below: clickWindow (mineflayer
+      // inventory.js writes window_click and waits for the slot update) + waitForTicks(2)
+      // after every click, full window/cursor/planks notes after every click, and three
+      // strategies (A normal take+deposit, B shift-click, C alternate grid slot), each on
+      // a freshly opened workbench window. Success = oak_planks actually increased.
+      const sc = (s) => (s ? `${s.name}x${s.count}` : "empty");
+      const planksNow = () => countItem(bot1, "oak_planks");
+      async function tickWait(n = 3) {
         try {
-          await bot1.closeWindow(bot1.currentWindow);
-        } catch {}
-        await ctx.sleep(300);
+          if (typeof bot1.waitForTicks === "function") await bot1.waitForTicks(n);
+          else await ctx.sleep(150);
+        } catch {
+          await ctx.sleep(150);
+        }
       }
-      await lookAtPoint(bot1, BLOCK_X + 0.5, BLOCK_Y + 0.5, BLOCK_Z + 0.5);
-      const winP = new Promise((resolve) => {
-        const timer = setTimeout(() => resolve(null), 4_000);
-        bot1.once("windowOpen", (win) => {
-          clearTimeout(timer);
-          resolve(win);
+      function winSummary(win) {
+        if (!win) return "win=null";
+        const filled = [];
+        (win.slots || []).forEach((s, i) => {
+          if (s) filled.push(`${i}:${s.name}x${s.count}`);
         });
-      });
-      await bot1.activateBlock(table);
-      const win = await winP;
-      if (!win) throw new Error("craft fallback: workbench window did not open");
-      const logIdx = win.slots.findIndex((s, idx) => idx >= 10 && s && s.name === "oak_log");
-      if (logIdx < 0) throw new Error("craft fallback: oak_log not in player slots");
-      await bot1.clickWindow(logIdx, 0, 0);
-      await ctx.sleep(150);
-      await bot1.clickWindow(1, 0, 0);
-      await ctx.sleep(250);
-      await bot1.clickWindow(0, 0, 1);
-      await ctx.sleep(500);
-      if (bot1.currentWindow) {
-        try {
-          await bot1.closeWindow(bot1.currentWindow);
-        } catch {}
+        return `type=${win.type} id=${win.id} slots=${(win.slots || []).length} filled=[${filled.join(",")}]`;
       }
-      await ctx.sleep(300);
-      const afterFallback = countItem(bot1, "oak_planks");
-      ctx.note(`craft fallback: planks ${before}->${afterFallback}`);
+      function stateSummary(label) {
+        const w = bot1.currentWindow;
+        const cursor = w && w.selectedItem ? sc(w.selectedItem) : "empty";
+        const s0 = w && w.slots ? sc(w.slots[0]) : "?";
+        const s1 = w && w.slots ? sc(w.slots[1]) : "?";
+        return `${label}: cursor=${cursor} slot0=${s0} slot1=${s1} planks=${planksNow()}`;
+      }
+      async function clickSlot(win, slot, btn, mode, label) {
+        try {
+          await bot1.clickWindow(slot, btn, mode);
+        } catch (err) {
+          ctx.note(`craft click ${label} slot=${slot} btn=${btn} mode=${mode} ERROR ${String((err && err.message) || err).slice(0, 160)}`);
+          throw err;
+        }
+        await tickWait(2);
+        ctx.note(stateSummary(`after click ${label} slot=${slot} btn=${btn} mode=${mode}`));
+      }
+      async function closeWorkbench() {
+        if (bot1.currentWindow) {
+          try {
+            await bot1.closeWindow(bot1.currentWindow);
+          } catch {}
+          await ctx.sleep(300);
+        }
+      }
+      async function openWorkbench() {
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          await closeWorkbench();
+          try {
+            bot1.setQuickBarSlot(8);
+          } catch {}
+          await ctx.sleep(150);
+          await lookAtPoint(bot1, BLOCK_X + 0.5, BLOCK_Y + 0.5, BLOCK_Z + 0.5);
+          const winP = new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(null), 4_000);
+            bot1.once("windowOpen", (win) => {
+              clearTimeout(timer);
+              resolve(win);
+            });
+          });
+          try {
+            await bot1.activateBlock(table);
+          } catch {}
+          const win = await winP;
+          if (!win) {
+            ctx.note(`craft window attempt${attempt}: windowOpen timeout`);
+            continue;
+          }
+          await tickWait(2);
+          const cur = bot1.currentWindow || win;
+          ctx.note(`craft window attempt${attempt}: ${winSummary(cur)}`);
+          const slotCount = cur.slots ? cur.slots.length : 0;
+          if (slotCount !== 46 || String(cur.type || "").includes("generic_9x3")) {
+            ctx.note(`craft window attempt${attempt}: unexpected type/slots (type=${cur.type} slots=${slotCount}); retrying`);
+            continue;
+          }
+          return cur;
+        }
+        return null;
+      }
+      async function waitPreview(label, timeoutMs = 3_000) {
+        try {
+          const preview = await until(
+            `craft preview ${label}`,
+            () => {
+              const cw = bot1.currentWindow;
+              return cw && cw.slots && cw.slots[0] && cw.slots[0].name === "oak_planks" ? cw.slots[0] : null;
+            },
+            timeoutMs,
+            100
+          );
+          ctx.note(`craft preview ${label}: ${sc(preview)}`);
+          return preview;
+        } catch {
+          ctx.note(`craft preview ${label}: none within ${timeoutMs}ms; ${stateSummary("preview-timeout")}`);
+          return null;
+        }
+      }
+      function findLogSlot(win) {
+        return (win ? win.slots || [] : []).findIndex((s, idx) => idx >= 10 && s && s.name === "oak_log");
+      }
+      function firstEmptyPlayerSlot(win) {
+        const idx = (win ? win.slots || [] : []).findIndex((s, i) => i >= 10 && !s);
+        return idx >= 0 ? idx : 10;
+      }
+      async function placeLog(win, gridSlot, label) {
+        const cw = bot1.currentWindow || win;
+        const logIdx = findLogSlot(cw);
+        if (logIdx < 0) throw new Error(`craft ${label}: oak_log not in player slots (${winSummary(cw)})`);
+        ctx.note(`craft ${label}: logIdx=${logIdx} gridSlot=${gridSlot}`);
+        await clickSlot(win, logIdx, 0, 0, `${label}-pickup-log`);
+        await clickSlot(win, gridSlot, 0, 0, `${label}-place-log`);
+      }
+      async function takeByNormalClick(win, label) {
+        await clickSlot(win, 0, 0, 0, `${label}-take-result`);
+        for (let i = 0; i < 3; i++) {
+          if (planksNow() > before) return true;
+          const cw = bot1.currentWindow || win;
+          const dep = firstEmptyPlayerSlot(cw);
+          await clickSlot(win, dep, 0, 0, `${label}-deposit`);
+          if (planksNow() > before) return true;
+          const still = cw.slots && cw.slots[0];
+          if (!still) break;
+        }
+        return planksNow() > before;
+      }
+      async function takeByShiftClick(win, label) {
+        await clickSlot(win, 0, 0, 1, `${label}-shift-result`);
+        await tickWait(3);
+        return planksNow() > before;
+      }
+      async function runStrategy(label, gridSlot, taker) {
+        const win = await openWorkbench();
+        if (!win) return `${label}:no-window`;
+        try {
+          await placeLog(win, gridSlot, label);
+          const preview = await waitPreview(label);
+          if (!preview) return `${label}:no-preview`;
+          const ok = await taker(win, label);
+          ctx.note(`craft strategy ${label}: ${ok ? "SUCCESS" : "no-increase"} planks=${planksNow()}`);
+          return ok ? `${label}:ok` : `${label}:no-increase`;
+        } finally {
+          await closeWorkbench();
+        }
+      }
+
+      const attempts = [];
+      let resultA = "";
+      try {
+        resultA = await runStrategy("A", 1, takeByNormalClick);
+      } catch (err) {
+        resultA = `A:error:${String((err && err.message) || err).slice(0, 160)}`;
+        ctx.note(`craft strategy A failed: ${resultA}`);
+        await closeWorkbench();
+      }
+      attempts.push(resultA);
+      if (planksNow() > before) {
+        ctx.note(`craft fallback SUCCESS via strategy A (planks ${before}->${planksNow()})`);
+        return;
+      }
+      let resultB = "";
+      try {
+        resultB = await runStrategy("B", 1, takeByShiftClick);
+      } catch (err) {
+        resultB = `B:error:${String((err && err.message) || err).slice(0, 160)}`;
+        ctx.note(`craft strategy B failed: ${resultB}`);
+        await closeWorkbench();
+      }
+      attempts.push(resultB);
+      if (planksNow() > before) {
+        ctx.note(`craft fallback SUCCESS via strategy B (planks ${before}->${planksNow()})`);
+        return;
+      }
+      let resultC = "";
+      try {
+        resultC = await runStrategy("C", 5, async (win, label) => {
+          if (await takeByShiftClick(win, label)) return true;
+          return takeByNormalClick(win, label);
+        });
+      } catch (err) {
+        resultC = `C:error:${String((err && err.message) || err).slice(0, 160)}`;
+        ctx.note(`craft strategy C failed: ${resultC}`);
+        await closeWorkbench();
+      }
+      attempts.push(resultC);
+      const afterFallback = planksNow();
+      ctx.note(`craft fallback attempts=[${attempts.join(" | ")}] planks ${before}->${afterFallback}`);
       if (afterFallback <= before) {
         throw new Error(
-          `craft trigger failed: oak_planks did not increase via manual workbench fallback (before=${before}, after=${afterFallback})`
+          `craft trigger failed: oak_planks did not increase via manual workbench fallback strategies A/B/C (before=${before}, after=${afterFallback}, attempts=${attempts.join("; ")})`
         );
       }
     }
@@ -651,36 +811,280 @@ export async function run(ctx) {
   }
 
   async function triggerFishing() {
-    await rcon(`fill ${BLOCK_X + 1} ${BLOCK_Y} ${BLOCK_Z - 1} ${BLOCK_X + 4} ${BLOCK_Y} ${BLOCK_Z + 1} minecraft:water`);
+    // Adapted from b248's fishOneCatch (proven on 26.1/Via): bot.fish() times out or is
+    // cancelled there, so cast manually (activateItem), watch the bobber entity, detect
+    // the bite via Y-drop / entity_velocity / splash sound, then reel in (activateItem).
+    // Success = real loot arrived in inventory after the reel — that only happens when
+    // the server actually fires PlayerFishEvent CAUGHT_FISH — corroborated by a new
+    // TOAST_OFFER(id=5) when the toast bit is not yet set. Lure 3 shortens bite time.
+    // Open-water pool mirroring b248's OPEN_POOL (11x11, stone floor + stone outer wall
+    // ring, 2 still-water layers), placed east of the BLOCK arena so it does not overlap
+    // the 10000.5-arena craft/toast blocks at x=10003. The old single-layer shallow pool
+    // let the bobber settle on flowing water/land (no bites). Bot stands on the west
+    // outer wall top, like b248 (x0-0.5, floorY+2, centre z, yaw -90 pitch 25).
+    const POOL = { x0: 10012, x1: 10022, z0: 9995, z1: 10005, floorY: 150 };
+    await rcon(`forceload add ${POOL.x0 - 2} ${POOL.z0 - 2} ${POOL.x1 + 2} ${POOL.z1 + 2}`);
+    await rcon(`fill ${POOL.x0} ${POOL.floorY - 1} ${POOL.z0} ${POOL.x1} ${POOL.floorY - 1} ${POOL.z1} minecraft:stone`);
+    await rcon(`fill ${POOL.x0 - 1} ${POOL.floorY} ${POOL.z0 - 1} ${POOL.x1 + 1} ${POOL.floorY + 1} ${POOL.z1 + 1} minecraft:stone`);
+    await rcon(`fill ${POOL.x0} ${POOL.floorY} ${POOL.z0} ${POOL.x1} ${POOL.floorY + 1} ${POOL.z1} minecraft:water`);
+    await assertBlockPlaced(POOL.x0 + 5, POOL.floorY, POOL.z0 + 5, "water", "fishing pool prep");
     await rcon(`item replace entity ${BOT1} hotbar.0 with minecraft:fishing_rod 1`);
-    await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z} -90 10`);
+    await rcon(`tp ${BOT1} ${POOL.x0 - 0.5} ${POOL.floorY + 2} ${POOL.z0 + 5.5} -90 25`);
     await ctx.sleep(600);
-    bot1.setQuickBarSlot(0);
-    await lookAtPoint(bot1, BLOCK_X + 2.5, BLOCK_Y + 0.2, BLOCK_Z + 0.5);
-    const rod = bot1.inventory.items().find((i) => i && i.name === "fishing_rod");
-    if (!rod) throw new Error("fishing rod missing after give");
-    await bot1.equip(rod, "hand");
-    await ctx.sleep(300);
-    let caught = false;
-    let lastErr = "";
-    for (let attempt = 1; attempt <= 2 && !caught; attempt++) {
-      try {
-        await Promise.race([
-          bot1.fish(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("fish timeout 55s")), 55_000)),
-        ]);
-        caught = true;
-      } catch (err) {
-        lastErr = String((err && err.message) || err);
-        ctx.note(`fish attempt ${attempt} failed: ${lastErr}`);
-        await ctx.sleep(1_000);
+    ctx.note(
+      `fish pool built x=${POOL.x0}..${POOL.x1} z=${POOL.z0}..${POOL.z1} floorY=${POOL.floorY} ` +
+        `stand=${POOL.x0 - 0.5},${POOL.floorY + 2},${POOL.z0 + 5.5} (west wall top)`
+    );
+
+    const FISH_ITEMS = ["cod", "salmon", "tropical_fish", "pufferfish"];
+    const totalItems = () => bot1.inventory.items().reduce((sum, i) => sum + (i ? i.count : 0), 0);
+    const fishItems = () => FISH_ITEMS.reduce((sum, n) => sum + countItem(bot1, n), 0);
+    const toastMark = () => {
+      const st = states.get(BOT1);
+      return st ? st.toastOffers.length : 0;
+    };
+    const toastArrived = (mark) => {
+      const st = states.get(BOT1);
+      return !!st && st.toastOffers.slice(mark).some((o) => o.toastId === 5);
+    };
+
+    async function ensureAliveFish() {
+      if (bot1 && bot1.health > 0) return;
+      ctx.note(`fish: bot1 dead (health=${bot1 && bot1.health}) -> respawn`);
+      for (let attempt = 0; attempt < 3 && !(bot1 && bot1.health > 0); attempt++) {
         try {
-          await bot1.equip(rod, "hand");
+          bot1.respawn();
         } catch {}
+        const deadline = Date.now() + 10_000;
+        while (Date.now() < deadline && !(bot1 && bot1.health > 0)) await ctx.sleep(250);
+      }
+      if (!(bot1 && bot1.health > 0)) throw new Error(`fish: bot1 dead and respawn failed (health=${bot1 && bot1.health})`);
+      await ctx.sleep(600);
+    }
+
+    async function equipRod() {
+      await ensureAliveFish();
+      if (bot1.heldItem && bot1.heldItem.name === "fishing_rod") return;
+      const deadline = Date.now() + 8_000;
+      let rod = null;
+      while (Date.now() < deadline && !rod) {
+        rod = bot1.inventory.items().find((i) => i && i.name === "fishing_rod") || null;
+        if (!rod) await ctx.sleep(150);
+      }
+      if (!rod) throw new Error("fishing rod missing after give");
+      if (rod.slot >= 36 && rod.slot <= 44) bot1.setQuickBarSlot(rod.slot - 36);
+      else await bot1.equip(rod, "hand");
+      await ctx.sleep(200);
+    }
+
+    function soundNameOf(raw) {
+      if (raw == null) return "";
+      if (typeof raw === "string") return raw;
+      if (typeof raw === "number") {
+        try {
+          const reg = bot1.registry;
+          const byId = (reg && (reg.soundsById || reg.sounds)) || null;
+          const hit = byId && (Array.isArray(byId) ? byId[raw] : byId[raw]);
+          if (hit) return hit.name || "";
+        } catch {}
+        return "";
+      }
+      if (typeof raw === "object") {
+        if (typeof raw.name === "string") return raw.name;
+        if (raw.sound != null) return soundNameOf(raw.sound);
+        try {
+          return JSON.stringify(raw).slice(0, 200);
+        } catch {
+          return "";
+        }
+      }
+      return "";
+    }
+
+    function posOf(raw) {
+      if (!raw || typeof raw !== "object") return null;
+      const p = raw.location && typeof raw.location === "object" ? raw.location : raw;
+      if (Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) return p;
+      if (Number.isFinite(raw.x) && Number.isFinite(raw.y) && Number.isFinite(raw.z)) return raw;
+      return null;
+    }
+
+    function findBobber() {
+      const bp = bot1.entity && bot1.entity.position;
+      let best = null;
+      let bestDist = 24;
+      for (const e of Object.values(bot1.entities || {})) {
+        if (!e || e.name !== "fishing_bobber" || !e.position) continue;
+        const d = bp ? bp.distanceTo(e.position) : 0;
+        if (d <= bestDist) {
+          bestDist = d;
+          best = e;
+        }
+      }
+      return best;
+    }
+
+    await equipRod();
+    const enchantReply = await rcon(`enchant ${BOT1} minecraft:lure 3`);
+    ctx.note(`fish: lure enchant -> ${clip(enchantReply, 120)}`);
+    const offerMark = toastMark();
+    // Aim at the pool centre surface (x0+4.5, floorY+1.0, centre z), pitch ~25 applied
+    // via lookAt — same geometry as b248's open-water cast.
+    const aimX = POOL.x0 + 4.5;
+    const aimY = POOL.floorY + 1.0;
+    const aimZ = POOL.z0 + 5.5;
+    let lastDetail = "no cast attempted";
+
+    for (let cast = 0; cast < 6; cast++) {
+      await equipRod();
+      const client = bot1._client || null;
+      let bobber = null;
+      let settledY = null;
+      let settled = false;
+      let biteTrigger = null;
+      const dyFromSettled = () =>
+        bobber && bobber.position && settledY != null ? (bobber.position.y - settledY).toFixed(3) : "n/a";
+      const setBite = (trigger, detail) => {
+        if (biteTrigger) return;
+        biteTrigger = trigger;
+        ctx.note(`fish cast=${cast + 1} bite-trigger=${trigger} ${detail}`);
+      };
+      const onEntityVelocity = (pkt) => {
+        if (!settled || biteTrigger || !bobber || !pkt) return;
+        const velY = pkt.velocityY != null ? pkt.velocityY : pkt.velocity && pkt.velocity.y;
+        const eid = pkt.entityId != null ? pkt.entityId : pkt.entityID;
+        if (eid === bobber.id && velY <= -800) {
+          setBite("entity_velocity", `velY=${velY} dy=${dyFromSettled()}`);
+        }
+      };
+      const noteSplash = (name, pos) => {
+        if (!settled || biteTrigger || !bobber) return;
+        const s = String(name || "").toLowerCase();
+        if (!s.includes("bobber") || !s.includes("splash")) return;
+        let soundDy = "n/a";
+        if (pos && bobber.position) {
+          const dx = pos.x - bobber.position.x;
+          const dy = pos.y - bobber.position.y;
+          const dz = pos.z - bobber.position.z;
+          if (Math.sqrt(dx * dx + dy * dy + dz * dz) > 4) return;
+          soundDy = dy.toFixed(3);
+        }
+        setBite("splash-sound", `soundName=${name} dy=${dyFromSettled()} soundDy=${soundDy}`);
+      };
+      const onSoundEffectHeard = (...args) => {
+        noteSplash(soundNameOf(args[0]) || soundNameOf(args[1]), posOf(args[1]) || posOf(args[0]));
+      };
+      const onSoundEffect = (pkt) => {
+        if (!pkt) return;
+        noteSplash(soundNameOf(pkt.sound != null ? pkt.sound : pkt), posOf(pkt));
+      };
+
+      if (client && typeof client.on === "function") {
+        client.on("entity_velocity", onEntityVelocity);
+        client.on("sound_effect", onSoundEffect);
+      }
+      bot1.on("soundEffectHeard", onSoundEffectHeard);
+      try {
+        await lookAtPoint(bot1, aimX, aimY, aimZ);
+        await ctx.sleep(200);
+        const castStartedAt = Date.now();
+        bot1.activateItem(); // cast
+        const appearDeadline = Date.now() + 3_000;
+        while (Date.now() < appearDeadline && !bobber) {
+          bobber = findBobber();
+          if (!bobber) await ctx.sleep(100);
+        }
+        ctx.note(
+          `fish cast=${cast + 1} bobber=${bobber ? bobber.id : "none"}` +
+            (bobber && bobber.position
+              ? ` pos=${bobber.position.x.toFixed(1)},${bobber.position.y.toFixed(1)},${bobber.position.z.toFixed(1)}`
+              : "")
+        );
+        if (!bobber) {
+          lastDetail = `cast${cast + 1}: bobber never appeared (aim=${aimX},${aimY},${aimZ})`;
+          continue;
+        }
+        // Fail fast with a clear message if the bobber landed outside the pool water
+        // (previous shallow-pool failure settled at x=10002.5 on land/flowing water).
+        if (bobber.position) {
+          const bp = bobber.position;
+          const inPool = bp.x >= POOL.x0 && bp.x <= POOL.x1 + 1 && bp.z >= POOL.z0 && bp.z <= POOL.z1 + 1;
+          ctx.note(
+            `fish cast=${cast + 1} bobberInPool=${inPool} pos=${bp.x.toFixed(2)},${bp.y.toFixed(2)},${bp.z.toFixed(2)} ` +
+              `pool x=${POOL.x0}..${POOL.x1} z=${POOL.z0}..${POOL.z1}`
+          );
+          if (!inPool) {
+            throw new Error(
+              `fish cast=${cast + 1}: bobber landed outside pool at ${bp.x.toFixed(2)},${bp.y.toFixed(2)},${bp.z.toFixed(2)} ` +
+                `(pool x=${POOL.x0}..${POOL.x1} z=${POOL.z0}..${POOL.z1}, aim=${aimX},${aimY},${aimZ})`
+            );
+          }
+        }
+        // Let the bobber settle 2s so the landing splash is not mistaken for a bite.
+        await ctx.sleep(2_000);
+        bobber = bot1.entities[bobber.id] || bobber;
+        if (!bobber || !bobber.position) {
+          lastDetail = `cast${cast + 1}: bobber lost before settling`;
+          continue;
+        }
+        settledY = bobber.position.y;
+        settled = true;
+        ctx.note(
+          `fish cast=${cast + 1} settledY=${settledY.toFixed(3)} settledPos=${bobber.position.x.toFixed(3)},${bobber.position.y.toFixed(3)},${bobber.position.z.toFixed(3)}`
+        );
+        const castDeadline = castStartedAt + 65_000;
+        let minDy = 0;
+        while (Date.now() < castDeadline && !biteTrigger) {
+          const cur = bot1.entities[bobber.id];
+          if (!cur || !cur.position) break;
+          bobber = cur;
+          const dy = bobber.position.y - settledY;
+          if (dy < minDy) minDy = dy;
+          if (bobber.position.y <= settledY - 0.2) {
+            setBite("y-drop", `dy=${dy.toFixed(3)}`);
+            break;
+          }
+          await ctx.sleep(50);
+        }
+        if (!biteTrigger) {
+          lastDetail = `cast${cast + 1}: no bite within 65s (settledY=${settledY.toFixed(3)} minDy=${minDy.toFixed(3)})`;
+          ctx.note(`fish ${lastDetail}`);
+          if (bot1.entities[bobber.id]) {
+            bot1.activateItem();
+            await ctx.sleep(600);
+          }
+          continue;
+        }
+        const totalBefore = totalItems();
+        const fishBefore = fishItems();
+        bot1.activateItem(); // reel in
+        await ctx.sleep(1_200);
+        try {
+          if (typeof bot1.waitForTicks === "function") await bot1.waitForTicks(3);
+        } catch {}
+        const totalAfter = totalItems();
+        const fishAfter = fishItems();
+        const offered = toastArrived(offerMark);
+        const caught = totalAfter > totalBefore || fishAfter > fishBefore || offered;
+        ctx.note(
+          `fish cast=${cast + 1} bite=${biteTrigger} settledY=${settledY.toFixed(3)} reeled=true ` +
+            `total ${totalBefore}->${totalAfter} fish ${fishBefore}->${fishAfter} toastOffer=${offered} caught=${caught}`
+        );
+        lastDetail = `cast${cast + 1}: bite=${biteTrigger} caught=${caught} total=${totalBefore}->${totalAfter} fish=${fishBefore}->${fishAfter} toast=${offered}`;
+        if (caught) {
+          ctx.note("fishing trigger: real catch confirmed (loot arrived after reel)");
+          return;
+        }
+        // Reeled in but nothing arrived (missed bite): cast again.
+      } finally {
+        bot1.removeListener("soundEffectHeard", onSoundEffectHeard);
+        if (client && typeof client.removeListener === "function") {
+          client.removeListener("entity_velocity", onEntityVelocity);
+          client.removeListener("sound_effect", onSoundEffect);
+        }
       }
     }
-    if (!caught) throw new Error(`bot.fish() did not catch within 2 attempts (${lastErr})`);
-    ctx.note("fishing trigger: caught a fish");
+    throw new Error(`fishing trigger failed: no real catch in 6 casts (${lastDetail})`);
   }
 
   try {
