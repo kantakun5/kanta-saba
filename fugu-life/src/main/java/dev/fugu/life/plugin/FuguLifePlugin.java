@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
@@ -14,22 +15,26 @@ import dev.fugu.life.ledger.LifeClock;
 import dev.fugu.life.payout.LifePayoutDispatcher;
 
 /**
- * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 1
+ * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 2A
  * wiring): registers the {@code /life} / {@code /life1} / {@code /life2}
  * commands, the {@code fugu:life_c2s} incoming channel with the three
  * outgoing channels ({@code fugu:life_s2c} / {@code fugu:life_hud_s2c} /
- * {@code fugu:life_vfx_s2c}), join/world/quit events, the Slice 1 mining
- * listener, and the periodic payout retry. Business time comes from the
- * live {@link LifeClock} system clock, and all DB work runs on the bounded
- * {@link BukkitLifePluginRuntime} executor shared by the bridge, the
- * command executor and the mining listener — the main thread only captures
- * sessions/blocks and delivers results. Slice 1 connects only the miner
- * activity recording, quest claim, coin payout and life-rune XP return;
- * every other feature stays OFF ({@code featureFlagsMask=0x00000000}).
+ * {@code fugu:life_vfx_s2c}), join/world/quit events, the mining listener
+ * with placed-block origin tracking, the furnace/brewing lot listeners,
+ * startup payout recovery and the periodic payout retry. Business time
+ * comes from the live {@link LifeClock} system clock, and all DB work runs
+ * on the bounded {@link BukkitLifePluginRuntime} executor shared by the
+ * bridge, the command executor and the mining listener — the main thread
+ * only captures sessions/blocks and delivers results; life-rune XP grants
+ * hop back to the main thread inside {@link DynamicLifeRuneXpSpi}. Slice 2A
+ * connects the miner activity recording, quest claim, coin/treasury payout
+ * and life-rune XP return plus placed/furnace/brewing lot tracking; every
+ * other feature stays OFF ({@code featureFlagsMask=0x00000000}).
  * {@code onEnable} is guarded against double invocation and
  * {@code onDisable} is idempotent (retry task cancelled, dispatcher
- * reference dropped, channels unregistered, executor shut down, service
- * closed exactly once, preserving the existing shutdown order).
+ * reference dropped, placed-block memory stopped, channels unregistered,
+ * executor shut down, service closed exactly once, preserving the existing
+ * shutdown order).
  */
 public final class FuguLifePlugin extends JavaPlugin {
 
@@ -38,14 +43,18 @@ public final class FuguLifePlugin extends JavaPlugin {
     private LifeCommandExecutor commandExecutor;
     private LifePluginRuntime runtime;
     private volatile LifePayoutDispatcher payoutDispatcher;
+    private LifePlacedBlockStore placedBlockStore;
     private BukkitTask payoutRetryTask;
+    private final AtomicBoolean inFlightRecoveryDone = new AtomicBoolean(false);
 
     @Override
     public void onEnable() {
-        if (service != null || bridge != null || runtime != null || payoutDispatcher != null) {
+        if (service != null || bridge != null || runtime != null || payoutDispatcher != null
+                || placedBlockStore != null) {
             getLogger().warning("FuguLife は既に有効化されています（二重 onEnable を無視します）");
             return;
         }
+        inFlightRecoveryDone.set(false);
         saveDefaultConfig();
         LifePluginSettings settings = LifePluginSettings.of(
                 getConfig().getString("database-file", LifePluginSettings.DEFAULT_DATABASE_FILE),
@@ -85,22 +94,38 @@ public final class FuguLifePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(bridge, this);
         BukkitLifeCurrencyGateway payoutGateway =
                 new BukkitLifeCurrencyGateway(this, settings.currencyId());
-        payoutDispatcher = new LifePayoutDispatcher(service.engine(), clock, payoutGateway,
-                message -> getLogger().info(message));
+        LifePayoutDispatcher dispatcher = new LifePayoutDispatcher(service.engine(), clock,
+                payoutGateway, message -> getLogger().info(message));
+        payoutDispatcher = dispatcher;
         LifePlacedBlockStore placedBlocks = new LifePlacedBlockStore(this);
+        placedBlockStore = placedBlocks;
+        getServer().getPluginManager().registerEvents(
+                new LifePlacedBlockListener(this, placedBlocks), this);
         getServer().getPluginManager().registerEvents(
                 new LifeMiningListener(service, runtime, placedBlocks, getLogger()), this);
+        getServer().getPluginManager().registerEvents(
+                new LifeFurnaceLotListener(this), this);
+        getServer().getPluginManager().registerEvents(
+                new LifeBrewingLotListener(this), this);
         payoutRetryTask = Bukkit.getScheduler().runTaskTimer(this, this::triggerPayoutDispatch,
                 20L, settings.payoutRetryTicks());
+        // Single initial dispatch: the DB task piggybacks the one-time startup
+        // recovery (see triggerPayoutDispatch), so no separate recovery-only
+        // submission exists and nothing is submitted twice here.
         triggerPayoutDispatch();
-        getLogger().info("FuguLife Wave 2 Slice 1 を有効化しました"
-                + "（採掘師の活動記録・依頼受取・コイン支給・生活ルーンXP還元のみ接続、他は OFF）");
+        getLogger().info("FuguLife Wave 2 Slice 2A を有効化しました（採掘師の活動記録・依頼受取・コイン/国庫支給・生活ルーンXP還元・設置/炉/醸造ロット追跡、他は OFF）");
     }
 
     /**
      * Submits one payout dispatch to the DB executor when runtime and
      * dispatcher are live; saturation and failures are swallowed so neither
-     * mining recording nor the retry timer can crash the server.
+     * mining recording nor the retry timer can crash the server. The first
+     * submitted task that actually runs also performs the one-time startup
+     * recovery ({@code recoverInFlight}) before dispatching, guarded by
+     * {@link #inFlightRecoveryDone}: because the flag flips only inside the
+     * executed task, a submission dropped by a saturated queue or a failed
+     * submit leaves it false and the next periodic retry still runs the
+     * recovery exactly once instead of losing it until the next restart.
      */
     private void triggerPayoutDispatch() {
         LifePayoutDispatcher dispatcher = payoutDispatcher;
@@ -109,7 +134,16 @@ public final class FuguLifePlugin extends JavaPlugin {
             return;
         }
         try {
-            if (!activeRuntime.submitDbTask(dispatcher::dispatchPending)) {
+            boolean accepted = activeRuntime.submitDbTask(() -> {
+                if (inFlightRecoveryDone.compareAndSet(false, true)) {
+                    int recovered = dispatcher.recoverInFlight();
+                    if (recovered > 0) {
+                        getLogger().info("FuguLife 支給復旧: IN_FLIGHT から UNKNOWN_PENDING へ戻した行=" + recovered);
+                    }
+                }
+                dispatcher.dispatchPending();
+            });
+            if (!accepted) {
                 getLogger().log(Level.FINE, "life payout dispatch dropped (db queue saturated)");
             }
         } catch (RuntimeException ex) {
@@ -128,6 +162,14 @@ public final class FuguLifePlugin extends JavaPlugin {
             payoutRetryTask = null;
         }
         payoutDispatcher = null;
+        if (placedBlockStore != null) {
+            try {
+                placedBlockStore.stop();
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.FINE, "life placed-block store stop skipped", ex);
+            }
+            placedBlockStore = null;
+        }
         if (bridge != null) {
             try {
                 bridge.unregisterChannels();

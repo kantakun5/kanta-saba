@@ -11,18 +11,19 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
 import dev.fugu.life.activity.LifeMiningRules;
 import dev.fugu.life.companion.LifeCompanionUiService;
 
 /**
- * Miner activity capture (B-245b Slice 1): survival breaks of rewardable
+ * Miner activity capture (B-245b Slice 1+2A): survival breaks of rewardable
  * materials are forwarded to {@link LifeCompanionUiService#recordMiningActivity}
  * on the DB executor — the main thread only captures immutable values and
  * submits, so queue saturation or a recording failure never blocks or crashes
- * the tick. Survival placements of rewardable materials are marked via
- * {@link LifePlacedBlockStore} and their later break is consumed without
- * reward (anti-farm). All handlers are MONITOR/ignoreCancelled.
+ * the tick. Only {@link LifePlacedBlockStore.Origin#NATURAL} breaks are
+ * rewarded: placed and origin-unknown breaks earn nothing (spec 3.10
+ * anti-farm, fail-closed). Placement tracking itself lives in
+ * {@link LifePlacedBlockListener}; this listener never consumes markers, and
+ * its handler is MONITOR/ignoreCancelled.
  */
 public final class LifeMiningListener implements Listener {
 
@@ -47,11 +48,15 @@ public final class LifeMiningListener implements Listener {
                 return;
             }
             Block block = event.getBlock();
+            if (block == null) {
+                return;
+            }
             String materialName = block.getType().name();
             if (!LifeMiningRules.isRewardable(materialName)) {
                 return;
             }
-            if (placedBlocks.consumeIfPlaced(block)) {
+            LifePlacedBlockStore.Origin origin = placedBlocks.originOf(block);
+            if (origin != LifePlacedBlockStore.Origin.NATURAL) {
                 return;
             }
             UUID playerId = event.getPlayer().getUniqueId();
@@ -79,23 +84,6 @@ public final class LifeMiningListener implements Listener {
             }
         } catch (RuntimeException ex) {
             logger.log(Level.FINE, "life mining break handling skipped", ex);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onBlockPlace(BlockPlaceEvent event) {
-        try {
-            if (event.getPlayer() == null
-                    || event.getPlayer().getGameMode() != GameMode.SURVIVAL) {
-                return;
-            }
-            Block block = event.getBlockPlaced();
-            if (block == null || !LifeMiningRules.isRewardable(block.getType().name())) {
-                return;
-            }
-            placedBlocks.mark(block);
-        } catch (RuntimeException ex) {
-            logger.log(Level.FINE, "life mining place marking skipped", ex);
         }
     }
 }

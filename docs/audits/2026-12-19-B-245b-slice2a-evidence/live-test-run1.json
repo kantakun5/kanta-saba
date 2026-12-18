@@ -1,0 +1,98 @@
+{
+  "scenario": "b245b-life-slice2a",
+  "startedAt": "2026-12-18T15:46:50.157Z",
+  "finishedAt": "2026-12-18T15:47:18.072Z",
+  "durationMs": 27915,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. プラグイン有効・ボット参加・クリーン採掘アリーナ準備",
+      "pass": true,
+      "durationMs": 6073,
+      "detail": "plugins ok, joined fugubot1/fugubot2, clean arena at 50000,151,50000"
+    },
+    {
+      "name": "2. fixture なしで実依頼が生成される (config false + life.db)",
+      "pass": true,
+      "durationMs": 1199,
+      "detail": "fixture=false, quests=3, MINER slot=0 goal=10 template=b_miner_stone"
+    },
+    {
+      "name": "3. 採掘 → 実 XP・依頼進捗完了・報酬 outbox CONFIRMED",
+      "pass": true,
+      "durationMs": 8034,
+      "detail": "mined 10 stone: jobXp=40 level=1, quest slot=0 COMPLETED, outbox CONFIRMED 10 rows gross=3000 net=3000 treasury=0"
+    },
+    {
+      "name": "4. ギルド依頼受取 (FLK1 QUEST_CLAIM) → 実コイン支給・ルーンXP還元",
+      "pass": true,
+      "durationMs": 4009,
+      "detail": "claim OK slot=0 payout=life_quest:2026-12-18:cb6b4337-d129-3943-88eb-75710f561fa2:0 gross=100000 net=100000 CONFIRMED; questStatus=3; runeXp+75 (30% of 250) in FuguCombat/players.yml"
+    },
+    {
+      "name": "5. 受取後も /life 応答・エラーなし",
+      "pass": true,
+      "durationMs": 907,
+      "detail": "fugubot1 /life ok after claim (no FuguLife log errors)"
+    },
+    {
+      "name": "6. 反ファーム: プレイヤー設置→破壊は活動記録・報酬・XP 0",
+      "pass": true,
+      "durationMs": 6796,
+      "detail": "player-placed stone at 50000,151,49999 placed+broken with parents 10->10, LIFE_PAY 10->10, jobXp 40->40; then natural stone at 50000,152,49999 still recorded (parents=11 jobXp=44, LIFE_PAY CONFIRMED)"
+    },
+    {
+      "name": "7. 国庫脚の非発火確認 (treasury_minor=0 通常回・全行 CONFIRMED)",
+      "pass": true,
+      "durationMs": 277,
+      "detail": "outbox rows=12 all CONFIRMED, treasury_minor=0 on every row (net leg only; fugu_life_tax_treasury non-call covered by unit tests)"
+    }
+  ],
+  "notes": [
+    "bot1 pos={\"x\":50000.5,\"y\":151,\"z\":50000.5} mode=survival held=diamond_pickaxe",
+    "fugubot1 data head: fugubot1 has the following entity data: {Bukkit.updateLevel: 2, foodTickTimer: 0, AbsorptionAmount: 0.0f, XpTotal: 0, ac",
+    "fugubot2 data head: fugubot2 has the following entity data: {seenCredits: 0b, DeathTime: 0s, Bukkit.updateLevel: 2, foodTickTimer: 0, recipe",
+    "questSet day=2026-12-18 def=1 miner slot=0 template=b_miner_stone goal=10",
+    "rx fugu:life_s2c len=1071",
+    "rx fugu:life_hud_s2c len=34",
+    "dig#1 elapsed=581ms digTime=300 serverAir=true reply=Test passed held=diamond_pickaxe",
+    "rx fugu:life_s2c len=64",
+    "rx fugu:life_s2c len=1071",
+    "rx fugu:life_hud_s2c len=34",
+    "rx fugu:life_s2c len=1071",
+    "anti-farm baseline parents=10 LIFE_PAY=10 jobXp=40",
+    "placed attempt 1: serverStone=true",
+    "dig placed attempt 1: serverAir=true",
+    "anti-farm ok: placed=50000,151,49999 dug, parents=10->10 LIFE_PAY=10->10 jobXp=40->40"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[00:46:48] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b245b-life-slice2a",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324"
+  }
+}

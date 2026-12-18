@@ -1,5 +1,5 @@
-# FuguLife Wave 2 Slice 1 設定（B-245b）
-# Slice 1 で接続するのは採掘師の活動記録・依頼受取・コイン支給・生活ルーンXP還元のみで、他は OFF です。
+# FuguLife Wave 2 Slice 2A 設定（B-245b）
+# Slice 2A で接続するのは採掘師の活動記録・依頼受取・コイン/国庫支給・生活ルーンXP還元・設置/炉/醸造ロット追跡までで、他は OFF です。
 # SQLite ファイル名（プラグインのデータフォルダ内に配置されます）。
 database-file: life.db
 # 検証専用フィクスチャ（同意検証プロンプト・/life vfx 描画検証）。
