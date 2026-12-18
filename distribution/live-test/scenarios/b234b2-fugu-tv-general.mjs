@@ -577,7 +577,7 @@ export async function run(ctx) {
     if (!win || !Array.isArray(win.slots)) return -1;
     const containerEnd = win.inventoryStart ?? win.slots.length - 36;
     const barBase = Math.max(0, containerEnd - 9);
-    for (let i = 0; i < barBase; i += 1) {
+    for (let i = barBase; i < containerEnd; i += 1) {
       const s = win.slots[i];
       if (s && s.name === "arrow" && itemBlob(s).includes(label)) return i;
     }
