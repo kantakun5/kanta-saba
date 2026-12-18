@@ -1,0 +1,711 @@
+{
+  "schema": "b233b-p3-verification-report/v1",
+  "verifier": "P3E2EVerifier",
+  "runId": "run-20261219-p3-01-final",
+  "runExecutionId": "runexec-run-20261219-p3-01-final",
+  "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+  "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+  "profile": "P3-E2E",
+  "verdict": "PASS",
+  "passed": true,
+  "allPassed": true,
+  "failedCount": 0,
+  "checksPassed": 41,
+  "checksTotal": 41,
+  "checks": [
+    {
+      "id": "OUTPUTS_INSIDE_WORKDIR",
+      "passed": true,
+      "detail": "report/evidence outputs resolve inside the work dir and are not symlinks",
+      "observed": {
+        "outputEscapedWorkDir": false,
+        "outputIsSymlink": false
+      }
+    },
+    {
+      "id": "INPUTS_PRESENT_AND_PARSE",
+      "passed": true,
+      "detail": "every required workdir/source input exists as a non-symlink file or directory and strict-parses; workdir parent carries the b233b-live run id",
+      "observed": {
+        "sourceImageDirPresent": true,
+        "sourceManifestPresent": true,
+        "baseManifestPresent": true,
+        "runInitManifestPresent": true,
+        "p1ProofPresent": true,
+        "runtimeObservationsPresent": true,
+        "p3ToolsPresent": true,
+        "layer1BeforePresent": true,
+        "layer1AfterPresent": true,
+        "effectiveConfigPresent": true,
+        "drainAttestationPresent": true,
+        "desiredStatePresent": true,
+        "coreLiveConfigPresent": true,
+        "blocksLiveConfigPresent": true,
+        "serverPropertiesPresent": true,
+        "whitelistPresent": true,
+        "blocksDbPresent": true,
+        "externalAnchorDirPresent": true,
+        "probeDirPresent": true,
+        "wireDirPresent": true,
+        "p3StateFilePresent": true,
+        "initialInspectionCopyPresent": true,
+        "jsonParseFailures": "",
+        "workDirParentRunIdDerived": true,
+        "workDirParentPatternOk": true
+      }
+    },
+    {
+      "id": "SOURCE_MANIFEST_AND_FILES",
+      "passed": true,
+      "detail": "sealed baseline-A manifest hashes to the pinned value with the pinned schema/profile/initMode/ids; exactly 75 manifest files verify size and SHA-256 in the source image dir with no symlinks and zero extra files; source and work runExecutionIds differ",
+      "observed": {
+        "sourceManifestSha256": "7afd76465b74cd3fbcdbc6ca09a77fff30fc7cdeab835a4104128b0d916e6d28",
+        "expectedSourceManifestSha256": "7afd76465b74cd3fbcdbc6ca09a77fff30fc7cdeab835a4104128b0d916e6d28",
+        "schema": "b233b-sealed-baseline-a-manifest/v1",
+        "profile": "BASELINE-INIT-EMPTY",
+        "initMode": "INIT_EMPTY",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "sourceRunExecutionId": "runexec-run-20261216-baselineinit-02",
+        "workRunExecutionId": "runexec-run-20261219-p3-01-final",
+        "runExecutionIdsDistinct": true,
+        "manifestFileCount": 75,
+        "verifiedFileCount": 75,
+        "diskFileCount": 75,
+        "extraFileCount": 0,
+        "problemCount": 0,
+        "problems": [],
+        "extraFiles": []
+      }
+    },
+    {
+      "id": "P1_PROOF_PINNED",
+      "passed": true,
+      "detail": "the passed and workdir P1 proofs hash to the pinned value and carry the pinned schema/profile/result/pass flags with issuedRestoreGen 0, minValidRestoreAnchorSeq 0 and the issued restore set id",
+      "observed": {
+        "p1ProofArgSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "workdirP1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "expectedP1ProofSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "issuedRestoreGen": 0,
+        "minValidRestoreAnchorSeq": 0,
+        "issuedRestoreSetId": "rset-deploy-s3-paper-26-2-87",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "schema": "b233b-p1-preflight-proof/v1",
+        "profile": "P1-PREFLIGHT",
+        "result": "PASS",
+        "passed": true,
+        "allPassed": true
+      }
+    },
+    {
+      "id": "RUN_INIT_MANIFEST",
+      "passed": true,
+      "detail": "profile P3, EXISTING_HISTORY, runExecutionId is runexec-<RunId> derived from the workdir parent and distinct from the sealed source, sealed/config ids pinned, no injected fault or gate bypass, and all dedicated ports are unique, in range and outside the forbidden set",
+      "observed": {
+        "schema": "b233b-layer2-run-init-manifest/v1",
+        "profile": "P3",
+        "initMode": "EXISTING_HISTORY",
+        "runIdDerived": "run-20261219-p3-01-final",
+        "runExecutionId": "runexec-run-20261219-p3-01-final",
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "portNames": [
+          "paperGame",
+          "worker",
+          "gateway",
+          "mockAi",
+          "harnessBridge"
+        ],
+        "problems": []
+      }
+    },
+    {
+      "id": "BASE_MANIFEST_16_REAL_FILES",
+      "passed": true,
+      "detail": "workdir base-manifest pins exactly the 16 expected artifacts, recomputes to the pinned configProfileId, matches the source base-manifest pins, and every resolved real file (paper.jar, loaded plugin jars, artifacts, templates) hashes to its pin inside the workdir",
+      "observed": {
+        "recomputedConfigProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "manifestConfigProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "filePinOk:paper.jar": true,
+        "filePinOk:plugins/FuguCore-0.1.0-S3.jar": true,
+        "filePinOk:plugins/FuguBlocks-0.1.0-BLOCKS.jar": true,
+        "filePinOk:plugins/VaultUnlocked-2.20.2.jar": true,
+        "filePinOk:plugins/FuguBlocks-preflight-probe.jar": true,
+        "schemaOk": true,
+        "artifactCount": 16,
+        "namesExact16": true,
+        "configProfileOk": true,
+        "sourceBaseManifestFound": true,
+        "sourcePinsExact16Match": true,
+        "problemCount": 0,
+        "problems": []
+      }
+    },
+    {
+      "id": "PAPER_RUNTIME_FILES_HASHES",
+      "passed": true,
+      "detail": "every file referenced by artifacts/paper-runtime-manifest.json exists inside the workdir as a non-symlink with the recorded size and SHA-256",
+      "observed": {
+        "checkedFileCount": 105,
+        "mismatchedFileCount": 0,
+        "problems": []
+      }
+    },
+    {
+      "id": "P3_TOOLS_INVENTORY",
+      "passed": true,
+      "detail": "p3-tools.json carries the pinned schema and run identity; every entry resolves with matching size and SHA-256, no conflicting duplicates, mandatory probe/client/verifier/runner/readme sources, compiled classes, plugin.yml and the probe jar are present and verified",
+      "observed": {
+        "schemaOk": true,
+        "entryCount": 63,
+        "resolvedAndCheckedCount": 63,
+        "verifiedCount": 63,
+        "mismatchedCount": 0,
+        "unresolvedCount": 0,
+        "malformedCount": 0,
+        "duplicateConflictCount": 0,
+        "missingMandatoryEntries": [],
+        "problems": []
+      }
+    },
+    {
+      "id": "THIN_BLOCKS_JAR_AND_PLUGIN_YML",
+      "passed": true,
+      "detail": "the loaded FuguBlocks jar hashes to its pin and is thin (no contracts/api/core/sqlite/harness/test classes), plugin.yml pins api-version 26.2 with depend FuguCore and the three softdepends, required production classes are present, and the FuguCore jar hashes to its pin",
+      "observed": {
+        "blocksJarShaMatchesPin": true,
+        "coreJarShaMatchesPin": true,
+        "entryCount": 448,
+        "forbiddenEntryCount": 0,
+        "forbiddenEntries": [],
+        "mainClassPresent": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "PLUGINS_JAR_ALLOWLIST_AND_PINS",
+      "passed": true,
+      "detail": "plugins/ contains exactly Vault, FuguCore, FuguBlocks, the preflight probe and exactly one P3 probe jar; the four pinned jars hash to their base pins and the P3 probe jar hashes to its p3-tools entry, with no other jars",
+      "observed": {
+        "pluginJars": [
+          "FuguBlocks-0.1.0-BLOCKS.jar",
+          "FuguBlocks-preflight-probe.jar",
+          "FuguBlocksP3Probe-0.1.0-p3.jar",
+          "FuguCore-0.1.0-S3.jar",
+          "VaultUnlocked-2.20.2.jar"
+        ],
+        "p3ProbeJars": [
+          "FuguBlocksP3Probe-0.1.0-p3.jar"
+        ],
+        "unexpectedJars": [],
+        "p3ProbeJarShaMatchesTools": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "LAYER1_BEFORE_AFTER_AND_RECOMPUTE",
+      "passed": true,
+      "detail": "layer1-before/after strictly parse with the pinned snapshot schema, enumerate identical entries covering every artifacts/templates file plus the five single targets, contain no P3 tool files, and every listed file recomputes to its recorded size and SHA-256 in the workdir",
+      "observed": {
+        "schemaOk": true,
+        "beforeEntryCount": 18,
+        "afterEntryCount": 18,
+        "beforeAfterIdentical": true,
+        "recomputedVerifiedCount": 18,
+        "problemCount": 0,
+        "problems": [],
+        "structureProblems": [],
+        "missingRequiredEntries": [],
+        "toolContaminationEntries": [],
+        "beforeSha256": "cecb4ab65ae5fc9e99d18f080741ee3ec90c600837701085819a7b8de8784dc7",
+        "afterSha256": "cecb4ab65ae5fc9e99d18f080741ee3ec90c600837701085819a7b8de8784dc7"
+      }
+    },
+    {
+      "id": "LIVE_CONFIGS_ATTESTATION_AND_DESIRED_STATE",
+      "passed": true,
+      "detail": "Core live config pins unified pack disabled with the expected deployment/epoch; Blocks live config is rendered for workdir paths and this run (ids, ports, protected worlds, advertise-chunk-split true, no placeholders, no source paths, secrets present but never emitted); effective-config records the layer-2 override; the drain attestation matches with an independently recomputed proof (and HMAC when present); desired-state is ACTIVE at the expected deployment/epoch",
+      "observed": {
+        "coreUnifiedResourcePackDisabled": true,
+        "effectiveAdvertiseChunkSplit": true,
+        "attestationHmacPresent": true,
+        "attestationHmacVerified": true,
+        "desiredStateDeploymentOk": true,
+        "desiredStateEpoch": 1,
+        "desiredStateActive": true,
+        "recomputedAttestationProofSha256": "51b3f814c3f94b1830aec70775f7b25fdccbf606ca1e5774d4eaf1438b4b954d",
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_COPY_LOADED",
+      "passed": true,
+      "detail": "final blocks.db plus any wal/shm sidecars were copied to verifier-tmp and opened read-only; the live blocks.db hash is unchanged by the copy and read",
+      "observed": {
+        "liveBlocksDbSha256Before": "0e638c6a7dee92dd73476b06924d8e833e8acec313c1a1789410db31d3fcaa36",
+        "loaded": true,
+        "liveBlocksDbSha256After": "0e638c6a7dee92dd73476b06924d8e833e8acec313c1a1789410db31d3fcaa36",
+        "liveBlocksDbUnchangedByCopy": true,
+        "defRowCount": 2,
+        "quoteRowCount": 4,
+        "orderRowCount": 4,
+        "checkpointRowCount": 75,
+        "copySha256AfterOpen": "0e638c6a7dee92dd73476b06924d8e833e8acec313c1a1789410db31d3fcaa36"
+      }
+    },
+    {
+      "id": "DB_SCHEMA_AND_META",
+      "passed": true,
+      "detail": "the blocks inspection copy shows the frozen 24-table/32-index/2-trigger schema with exact DDL bodies, schema_meta version 1 at the expected schema SHA-256, and an ok quick_check",
+      "observed": {
+        "tableCount": 24,
+        "indexCount": 32,
+        "triggerCount": 2,
+        "schemaBodyMismatchCount": 0,
+        "schemaBodyMismatches": [],
+        "schemaMetaVersion": 1,
+        "schemaMetaSha256MatchesExpected": true,
+        "expectedSchemaSha256": "f4b41fd64e14cf327d2185cb59cb11adb75d7895d07892d884c3a974117bc799",
+        "quickCheckOk": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "EXTERNAL_WAL_AND_LOCAL_24COL_MATCH",
+      "passed": true,
+      "detail": "production ExternalWalStore self-consistency passes on the workdir anchor; raw WAL chain links, mirror equality, every local checkpoint stored-24 equality, seq/restoreGen agreement, sealed restore set on all rows, per-row event-chain verification, the max-checkpoint canonical digest recomputed over the final DB copy, and referenced snapshot file hashes all agree",
+      "observed": {
+        "walLineCount": 75,
+        "rawParseErrors": 0,
+        "productionVerifyOk": true,
+        "productionProblems": [],
+        "walLastSeq": 75,
+        "maxLocalSeq": 75,
+        "restoreGen": 0,
+        "chainLinksOk": true,
+        "chainProblem": "",
+        "mirrorMatchesLastWal": true,
+        "localExternalMatched24": 75,
+        "localExternalMismatched24": 0,
+        "canonicalMaxMatchesRecomputed": true,
+        "eventChainsSelfVerify": true,
+        "sealedDeploymentEpochOnAllRows": true,
+        "referencedSnapshotBasesChecked": 29,
+        "snapshotIssuingRowCount": 29,
+        "snapshotProblems": 0
+      }
+    },
+    {
+      "id": "DB_BLOCK_DEFS_FINAL",
+      "passed": true,
+      "detail": "exactly two defs exist: the MOVABLE def1 (creator fugubot1, DELETED_TOMBSTONE rev7 by CREATOR on its rev6 boundary, PRIVATE, content_rev 1, no script, price 0, sha1 texture, MOVABLE physics) and the BREAK_ON_PUSH def2 (rev1 by ADMIN on its rev0 boundary, sha2 texture), with no extra defs",
+      "observed": {
+        "defCount": 2,
+        "def1Id": "blk-181ae5d696160f9e0672b4fb",
+        "def2Id": "blk-c9d8060d814300488095dbc9",
+        "sha1": "5cbd3fb42d5f128af94f3e486e0f80954e944f8fef7b9a5b8c26078eb2721f45",
+        "sha2": "958e865d337b3b7d8ffef8570c3fb8f633b38f9fcd39d415fe8469b0cf743e34",
+        "fugubot1Uuid": "cb6b4337-d129-3943-88eb-75710f561fa2",
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_QUOTES_ORDERS_TERMS",
+      "passed": true,
+      "detail": "exactly four quotes/orders exist (REGISTER_PAID x2 with DRAFT_OWNER/150000 x16/PRIVATE rev0, CATALOG_BUY_FREE with BUYER/amount 0 x64/PUBLIC rev5 on def1, MASS_PRODUCE_MATERIAL with CREATOR/base material 64/PUBLIC rev5 on def1, CATALOG_BUY_PAID zero); every terms_json is strict canonical JSON whose SHA-256 equals terms_fingerprint and whose bytes equal the order immutable_terms_json, with role/amount/quantity/material/delivery fields consistent across terms, order rows and defs; all orders DELIVERED",
+      "observed": {
+        "quoteCount": 4,
+        "orderCount": 4,
+        "quoteKindCounts": {
+          "CATALOG_BUY_FREE": 1,
+          "MASS_PRODUCE_MATERIAL": 1,
+          "REGISTER_PAID": 2
+        },
+        "orderKindCounts": {
+          "CATALOG_BUY_FREE": 1,
+          "MASS_PRODUCE_MATERIAL": 1,
+          "REGISTER_PAID": 2
+        },
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_ORDER_EVENTS_AND_ASSETS",
+      "passed": true,
+      "detail": "every order event log follows its kind-specific transition subsequence ending DELIVERED (register via SINK_SUBMITTING, free without a payment stage, material via MATERIAL_DEBITING); the material order has PROVED DEBIT and GRANT attempts bound to fugubot1 generation reservations; fugubot1 lineage shows a committed generation with next_alloc above the committed floor and no UNKNOWN reservations",
+      "observed": {
+        "fugubot1MinCommittedGen": 8,
+        "fugubot1NextAllocGen": 9,
+        "eventOrderCount": 4,
+        "materialDebitRows": 1,
+        "materialDebitProved": 1,
+        "materialGrantRows": 1,
+        "materialGrantProved": 1,
+        "fugubot1ReservationCount": 8,
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_WORLD_ASSET_USES_AND_TEXTURE_ROWS",
+      "passed": true,
+      "detail": "both texture rows are UPLOADED_REFERENCED with ever_put_submitted 1 and ref_count at least 1, the two REGISTER_PAID orders each own a BOUND_ACTIVE world_asset_use on their def texture, and the free/material reuse orders add no spurious use rows",
+      "observed": {
+        "textureRowCount": 2,
+        "useRowCount": 2,
+        "sha1RefCount": "1",
+        "sha2RefCount": "1",
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_PLACED_AND_INTENTS_FINAL",
+      "passed": true,
+      "detail": "final placed_blocks holds exactly the A3 (def1, moved from A2 with the same placement id) and B2 (def2) rows as TOMBSTONE_PENDING with no ACTIVE rows and A1/A2/B1 absent; four PLACE intents committed, a PISTON_MOVE committed with exec gen at least 1 whose own intent_cells contain both the A2 input cell and the A3 output cell in the expected world, and two TOMBSTONE_STONE intents committed, with intent cells covering the placed, moved and stoned cells from shared state",
+      "observed": {
+        "placedRowCount": 2,
+        "activePlacedCount": 0,
+        "tombstonePendingPlacedCount": 2,
+        "placeCommittedCount": 4,
+        "pistonCommittedCount": 1,
+        "tombstoneStoneCommittedCount": 2,
+        "pistonMoveIntentsCheckedForCells": 1,
+        "pistonIntentHasA2InputCell": true,
+        "pistonIntentHasA3OutputCell": true,
+        "pistonIntentHasBothA2AndA3Cells": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_CHECKPOINT_BOUNDARIES",
+      "passed": true,
+      "detail": "checkpoint boundaries include four phys-place, one phys-piston and two phys-tombstone PRE+COMMITTED pairs; the refused admin deletion is a PRE+ABORTED pair on its del rev5 boundary while the creator (rev6) and admin (rev0) deletions are committed pairs and every other del boundary is well-formed; draft/generation/quote/order/pay/free/asset/def lifecycle prefixes are present; no fixed total anchor count is asserted",
+      "observed": {
+        "distinctBoundaryCount": 47,
+        "prefixBoundaryCounts": {
+          "asset:": 5,
+          "def-price:": 2,
+          "def-unvis:": 2,
+          "def-vis:": 2,
+          "del:": 4,
+          "draft-gen-sub:": 4,
+          "draft-new:": 2,
+          "fence-gc:": 7,
+          "free:": 1,
+          "init:": 1,
+          "ord-new:": 4,
+          "pay:": 2,
+          "phys-piston:": 1,
+          "phys-place:": 4,
+          "phys-tombstone:": 2,
+          "quote:": 4
+        },
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_FENCES_AND_RESIDUE_CLEAN",
+      "passed": true,
+      "detail": "final operation_fences contain no ACTIVE rows; every remaining COMMITTED_AWAITING_ANCHOR short fence has its bound boundary proved by a COMMITTED_BOUNDARY checkpoint/WAL row (design Step 3 normal terminal exception), and the refused-admin fence ends RELEASED; cell_reservations and active_redstone_pulses are zero; any drop rows are terminal and any break_script_audit rows are in a clean terminal status (UNKNOWN_PARTIAL_OR_UNPROVED_NO_REPLAY is a Step 3 residual halt state, not terminal); refused deletions left def1/placed state to be legitimately deleted only by the later general deletion",
+      "observed": {
+        "adminBlockedFenceState": "RELEASED",
+        "fenceRowCount": 23,
+        "unreleasedFenceCount": 6,
+        "activeFenceCount": 0,
+        "awaitingProvedFenceCount": 6,
+        "awaitingUnprovedFenceCount": 0,
+        "cellReservationCount": 0,
+        "activeRedstonePulseCount": 0,
+        "dropLedgerRowCount": 0,
+        "breakScriptAuditRowCount": 0,
+        "problems": []
+      }
+    },
+    {
+      "id": "GATEWAY_PNG_FILES",
+      "passed": true,
+      "detail": "for both defs the draft PNG (under its draft id) and the world PNG exist, hash to the texture SHA-256 in their filenames, agree byte-for-byte, carry PNG signature and IHDR height 16, and match the world_texture_assets byte counts",
+      "observed": {
+        "metaPropertiesFileCount": 2,
+        "sha1": "5cbd3fb42d5f128af94f3e486e0f80954e944f8fef7b9a5b8c26078eb2721f45",
+        "sha2": "958e865d337b3b7d8ffef8570c3fb8f633b38f9fcd39d415fe8469b0cf743e34",
+        "problems": []
+      }
+    },
+    {
+      "id": "DB_INITIAL_INSPECTION_COPY",
+      "passed": true,
+      "detail": "inspection/blocks-inspection-copy.db hashes to the sealed source blocks.db (the pre-run initial state), matching the source manifest blocksDbSha256 when recorded",
+      "observed": {
+        "initialInspectionCopyShaMatchesSource": true,
+        "initialInspectionCopySha256": "46c6a57bac993c470152633408378000b3d7d6d6cf53cedd66f3b543e1aa186c",
+        "sourceBlocksDbSha256": "46c6a57bac993c470152633408378000b3d7d6d6cf53cedd66f3b543e1aa186c"
+      }
+    },
+    {
+      "id": "DB_FINAL_INSPECTION_COPIES",
+      "passed": true,
+      "detail": "runner-created inspection/p3-final-blocks.db and inspection/p3-final-fugu-core.db hash byte-identically to the stopped live DB files",
+      "observed": {
+        "finalBlocksCopyShaMatchesLive": true,
+        "finalCoreCopyShaMatchesLive": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "CORE_DB_SCHEMA_AND_LEDGER",
+      "passed": true,
+      "detail": "the Core DB inspection copy (bound same-generation, live DB never opened directly) shows all 31 tables, control_contract ACTIVE at the expected deployment/epoch, exactly one 5,000,000 SOURCE grant and two 150,000 SINK charges for fugubot1 (balanced postings, fugubot1 projection/postings sum 4,700,000 minor, both register orders bound to Core operations), no currency postings for the free buyer, and the live Core DB SHA-256 unchanged across the copy and read",
+      "observed": {
+        "liveCoreDbSha256Before": "858626439557e0391f57c7f6703a3658231f498ee21faab32dc052db5096f1a9",
+        "liveCoreDbSha256AfterCopy": "858626439557e0391f57c7f6703a3658231f498ee21faab32dc052db5096f1a9",
+        "liveCoreDbSha256After": "858626439557e0391f57c7f6703a3658231f498ee21faab32dc052db5096f1a9",
+        "liveCoreDbUnchangedByCopy": true,
+        "liveCoreDbUnchangedByCopyAndRead": true,
+        "coreOperationCount": 3,
+        "fugubot1BalanceMinor": 4700000,
+        "fugubot1PostingsSumMinor": 4700000,
+        "sourceOperationCount": 1,
+        "sinkOperationCount": 2,
+        "registerCoreOperationCount": 2,
+        "coreTableCount": 31,
+        "problems": []
+      }
+    },
+    {
+      "id": "PROBE_REQUIRED_COMMANDS_AND_CHECKS",
+      "passed": true,
+      "detail": "all seventeen expected probe invocations (init, the seven observe labels, admin-delete-blocked, give-materials, place-first/more, physical, token-observe, delete-admin, tombstone-break, final) are present exactly once with pinned schema/case/run identity, ok true, null error, no duplicate or failed checks, every required per-command check id passed, and a non-empty afterImage",
+      "observed": {
+        "probeResultFileCount": 17,
+        "expectedLabelCount": 17,
+        "problems": []
+      }
+    },
+    {
+      "id": "PROBE_INIT_AND_TOKEN_FACTS",
+      "passed": true,
+      "detail": "P3-INIT afterImage/checks independently show NORMAL_START with gate OPEN, flattened advertise-chunk-split true, and a single non-replay 5,000,000 minor seed leaving a 5,000,000 balance; P3-TOKEN-OBSERVE shows a stable projection generation, SUBSCRIBER+CREATOR grounds without PUBLIC_CATALOG, bounded token lengths, and a verified world-scope token with positive expiry (token values never recorded)",
+      "observed": {
+        "problems": []
+      }
+    },
+    {
+      "id": "PROBE_AFTERIMAGES_MATCH_DB",
+      "passed": true,
+      "detail": "every observe-label afterImage matches the expected stage facts derived from the final DB and shared state (defs/revisions/visibilities, order kinds/statuses, attempts, placed rows, core balance/operations), physical/final images show the moved then tombstoned placed rows, and image identity fields stay pinned",
+      "observed": {
+        "problems": []
+      }
+    },
+    {
+      "id": "PROBE_DISABLED_MARKER",
+      "passed": true,
+      "detail": "probe/p3-probe-disabled.json carries the pinned schema and run identity, records probeReadyLogged true, and its commandCount equals the number of probe result files on disk",
+      "observed": {
+        "commandCount": 17,
+        "probeResultFileCount": 17,
+        "problems": []
+      }
+    },
+    {
+      "id": "P3_STATE_MATCHES_DB",
+      "passed": true,
+      "detail": "the shared p3-state def/sha/draft/quote/order mirrors and final revisions match the final DB rows, the base material key matches def1, and wire report state mirrors agree with their stage revisions",
+      "observed": {
+        "stateDef1Id": "blk-181ae5d696160f9e0672b4fb",
+        "stateDef2Id": "blk-c9d8060d814300488095dbc9",
+        "problems": []
+      }
+    },
+    {
+      "id": "WIRE_REQUIRED_MODES_HELLO_AND_CAPS",
+      "passed": true,
+      "detail": "all seven wire modes (creator-setup, buyer-free, creator-material-order, creator-unpublish-claim, hold-sync, creator-delete-general and hold-online) are present with pinned schema/mode/username/run identity, completed true, empty errors, no disconnect, Core configuration-challenge hello received and sent, configuration completed, PLAY entered, both Blocks hellos exchanged, all four negotiated caps, no duplicate or failed checks, and every required per-mode check id passed",
+      "observed": {
+        "wireModesPresent": [
+          "buyer-free",
+          "creator-delete-general",
+          "creator-material-order",
+          "creator-setup",
+          "creator-unpublish-claim",
+          "hold-online",
+          "hold-sync"
+        ],
+        "holdOnlineReportPresent": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "WIRE_MODE_SEMANTICS",
+      "passed": true,
+      "detail": "wire observed mirrors agree with the DB lineage: both register drafts quote/confirm/claim onto def1/def2, the buyer paid quote is refused FORBIDDEN/PAID_CATALOG_HOLD_DISABLED_UNPROVED before a free BUYER quote/claim, the material quote carries the def1 base material x64 and its general delete is refused with a non-terminal order present, unpublish-to-claim reaches rev6, and the general delete reaches rev7",
+      "observed": {
+        "problems": []
+      }
+    },
+    {
+      "id": "WIRE_HOLD_SYNC_AND_TOKEN",
+      "passed": true,
+      "detail": "hold-sync ready/resync/token marker files exist; the recovered snapshot has totalParts at least 1 with ack sent, an increased contentVersion and a changed seq versus the initial tuple; a world-scope token grant for def1 sha was received at least once and signature-verified with a positive expiry, without any token value appearing in wire files",
+      "observed": {
+        "readyFilePresent": true,
+        "resyncDoneFilePresent": true,
+        "tokenDoneFilePresent": true,
+        "totalParts": 1,
+        "ackSent": true,
+        "contentVersionIncreased": true,
+        "initialContentVersion": 0,
+        "recoveredContentVersion": 5,
+        "tokenGrantCount": 1,
+        "tokenVerified": true,
+        "tokenScopeWorld": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "RUNTIME_OBSERVATIONS_ISOLATION",
+      "passed": true,
+      "detail": "runtime observations carry the pinned schema/profile/run identity with paper clean stop, all owned processes stopped, ports freed, authlib pinned, unified/resource-pack listening off, zero external/shared/AI accesses, empty non-loopback/forbidden/unexpected listener lists, a positive owned-procs netstat sample, paper/worker/gateway/mockAi processes recorded and ended (paper exit 0), wireProcesses containing hold-sync and hold-online exiting 0, and each dedicated loopback listener recorded only on its dedicated port",
+      "observed": {
+        "wireProcessListKeyUsed": "wireProcesses",
+        "wireProcessEntryCount": 7,
+        "holdOnlineWireProcessOk": true,
+        "perProcessListenersOk": true,
+        "netstatSampledRowCount": 529,
+        "netstatEvidenceKind": "owned-procs-running-sample",
+        "problems": []
+      }
+    },
+    {
+      "id": "SERVER_PROPERTIES_AND_WHITELIST",
+      "passed": true,
+      "detail": "the real server.properties pins loopback, offline mode, whitelist enforcement, disabled query/RCON, compression -1 and the dedicated paper port; whitelist.json contains exactly fugubot1 and fugubot2 with their offline UUIDs",
+      "observed": {
+        "whitelistNames": [
+          "fugubot1",
+          "fugubot2"
+        ],
+        "problems": []
+      }
+    },
+    {
+      "id": "PAPER_LOG_GATES_AND_LIFECYCLE",
+      "passed": true,
+      "detail": "paper.out.log shows GATE_PASSED rank 1..7 in order, the single enabled gates line with mapSpiRegistered=false, the P3 probe READY line, baseline-probe completed, Done, no gate failures/halt/fatal startup patterns, and the ordered clean-stop sequence through FuguBlocks, the P3 probe, FuguCore and Saving players; both latest-log copies carry the same sequence",
+      "observed": {
+        "gateRanksInOrder": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "enabledLineCount": 1,
+        "baselineProbeCompletedLinePresent": true,
+        "stopSequenceOk": true,
+        "problems": []
+      }
+    },
+    {
+      "id": "LOG_FILES_AND_COPIES",
+      "passed": true,
+      "detail": "paper-latest.log is byte-identical to logs/latest.log; paper.err.log exists without fatal stack patterns; worker, gateway and mock-AI out logs exist without fatal startup patterns",
+      "observed": {
+        "paperLatestEqualsLogsLatest": true,
+        "paperErrBytes": 604,
+        "processLogsPresent": {
+          "mockAi": true,
+          "worker": true,
+          "gateway": true
+        },
+        "problems": []
+      }
+    },
+    {
+      "id": "HYGIENE_SECRETS_BOM_SYMLINK",
+      "passed": true,
+      "detail": "evidence text files (live configs, runtime secret files and DB originals excluded) contain no symlinks, no UTF-8 BOM, valid UTF-8, no credential-shaped strings, no live secret values, no token values, and no real operator names",
+      "observed": {
+        "scannedTextFileCount": 133,
+        "symlinkCount": 0,
+        "bomFileCount": 0,
+        "secretShapeHitCount": 0,
+        "liveSecretValueHitCount": 0,
+        "realOpNameHitCount": 0,
+        "invalidUtf8FileCount": 0,
+        "liveSecretValueCountCollected": 4,
+        "notes": []
+      }
+    },
+    {
+      "id": "SOURCE_FILES_UNCHANGED_FINAL",
+      "passed": true,
+      "detail": "the sealed source manifest and every one of its files are byte-identical after verification (source image untouched)",
+      "observed": {
+        "manifestShaUnchanged": true,
+        "reverifiedCount": 75,
+        "sourceFileCount": 75,
+        "problemCount": 0,
+        "problems": []
+      }
+    },
+    {
+      "id": "OUTPUT_JSON_SECRET_SCAN",
+      "passed": true,
+      "detail": "serialized outputs scanned before writing contain no credential-shaped substrings, no stored secret values, no absolute local paths and no BOM",
+      "observed": {
+        "secretShapeHitCount": 0,
+        "bomPresent": false,
+        "absolutePathPresent": false,
+        "scannedReportAndEvidence": true
+      }
+    }
+  ],
+  "requiredCheckIds": [
+    "OUTPUTS_INSIDE_WORKDIR",
+    "INPUTS_PRESENT_AND_PARSE",
+    "SOURCE_MANIFEST_AND_FILES",
+    "P1_PROOF_PINNED",
+    "RUN_INIT_MANIFEST",
+    "BASE_MANIFEST_16_REAL_FILES",
+    "PAPER_RUNTIME_FILES_HASHES",
+    "P3_TOOLS_INVENTORY",
+    "THIN_BLOCKS_JAR_AND_PLUGIN_YML",
+    "PLUGINS_JAR_ALLOWLIST_AND_PINS",
+    "LAYER1_BEFORE_AFTER_AND_RECOMPUTE",
+    "LIVE_CONFIGS_ATTESTATION_AND_DESIRED_STATE",
+    "DB_COPY_LOADED",
+    "DB_SCHEMA_AND_META",
+    "EXTERNAL_WAL_AND_LOCAL_24COL_MATCH",
+    "DB_BLOCK_DEFS_FINAL",
+    "DB_QUOTES_ORDERS_TERMS",
+    "DB_ORDER_EVENTS_AND_ASSETS",
+    "DB_WORLD_ASSET_USES_AND_TEXTURE_ROWS",
+    "DB_PLACED_AND_INTENTS_FINAL",
+    "DB_CHECKPOINT_BOUNDARIES",
+    "DB_FENCES_AND_RESIDUE_CLEAN",
+    "GATEWAY_PNG_FILES",
+    "DB_INITIAL_INSPECTION_COPY",
+    "DB_FINAL_INSPECTION_COPIES",
+    "CORE_DB_SCHEMA_AND_LEDGER",
+    "PROBE_REQUIRED_COMMANDS_AND_CHECKS",
+    "PROBE_INIT_AND_TOKEN_FACTS",
+    "PROBE_AFTERIMAGES_MATCH_DB",
+    "PROBE_DISABLED_MARKER",
+    "P3_STATE_MATCHES_DB",
+    "WIRE_REQUIRED_MODES_HELLO_AND_CAPS",
+    "WIRE_MODE_SEMANTICS",
+    "WIRE_HOLD_SYNC_AND_TOKEN",
+    "RUNTIME_OBSERVATIONS_ISOLATION",
+    "SERVER_PROPERTIES_AND_WHITELIST",
+    "PAPER_LOG_GATES_AND_LIFECYCLE",
+    "LOG_FILES_AND_COPIES",
+    "HYGIENE_SECRETS_BOM_SYMLINK",
+    "SOURCE_FILES_UNCHANGED_FINAL",
+    "OUTPUT_JSON_SECRET_SCAN"
+  ],
+  "optionalSkippedChecks": [],
+  "sourceManifestSha256": "7afd76465b74cd3fbcdbc6ca09a77fff30fc7cdeab835a4104128b0d916e6d28"
+}

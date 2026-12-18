@@ -1,0 +1,265 @@
+[02:27:14] [ServerMain/INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[02:27:14] [ServerMain/INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[02:27:14] [ServerMain/INFO]: [PluginInitializerManager] Initializing plugins...
+[02:27:14] [ServerMain/INFO]: [PluginInitializerManager] Initialized 5 plugins
+[02:27:14] [ServerMain/INFO]: [PluginInitializerManager] Bukkit plugins (5):
+ - FuguBlocks (0.1.0-BLOCKS), FuguBlocksP3Probe (0.1.0-p3), FuguBlocksPreflightProbe (0.1.0-PREFLIGHT), FuguCore (0.1.0-S3), Vault (2.20.2)
+[02:27:14] [CrashReport preload thread/WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[02:27:16] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[02:27:16] [ServerMain/INFO]: Environment: Environment[sessionHost=http://127.0.0.1:1, servicesHost=http://127.0.0.1:1, profilesHost=http://127.0.0.1:1, name=properties]
+[02:27:16] [Yggdrasil Key Fetcher/ERROR]: Failed to request yggdrasil public key
+com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from http://127.0.0.1:1/publickeys due to Connection refused: getsockopt
+	at com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:151) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:81) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:65) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo.fetch(YggdrasilServicesKeyInfo.java:114) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo$1.run(YggdrasilServicesKeyInfo.java:89) ~[authlib-9.0.75.jar:?]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.net.ConnectException: Connection refused: getsockopt
+	at java.base/sun.nio.ch.Net.pollConnect(Native Method) ~[?:?]
+	at java.base/sun.nio.ch.Net.pollConnectNow(Net.java:639) ~[?:?]
+	at java.base/sun.nio.ch.NioSocketImpl.timedFinishConnect(NioSocketImpl.java:543) ~[?:?]
+	at java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:594) ~[?:?]
+	at java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]
+	at java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:161) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.<init>(HttpClient.java:276) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.New(HttpClient.java:380) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.New(HttpClient.java:393) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getNewHttpClient(HttpURLConnection.java:1030) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:1008) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1377) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]
+	at java.base/java.net.HttpURLConnection.getResponseCode(HttpURLConnection.java:493) ~[?:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:130) ~[authlib-9.0.75.jar:?]
+	... 10 more
+[02:27:16] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 228.5ms
+[02:27:17] [ServerMain/INFO]: Loaded 1585 recipes
+[02:27:17] [ServerMain/INFO]: Loaded 1688 advancements
+[02:27:17] [Server thread/INFO]: Starting minecraft server version 26.2
+[02:27:17] [Server thread/INFO]: Loading properties
+[02:27:17] [Server thread/INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[02:27:17] [Server thread/INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[02:27:17] [Server thread/INFO]: Using 4 threads for Netty based IO
+[02:27:17] [Server thread/INFO]: Server Ping Player Sample Count: 12
+[02:27:17] [Server thread/INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[02:27:17] [Server thread/INFO]: Default game type: SURVIVAL
+[02:27:17] [Server thread/INFO]: Generating keypair
+[02:27:17] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:33228
+[02:27:17] [Server thread/INFO]: Paper: Using Java compression from Velocity.
+[02:27:17] [Server thread/INFO]: Paper: Using Java cipher from Velocity.
+[02:27:18] [Server thread/INFO]: [Vault] Loading server plugin Vault v2.20.2
+[02:27:18] [Server thread/INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[02:27:18] [Server thread/INFO]: [FuguBlocksPreflightProbe] Loading server plugin FuguBlocksPreflightProbe v0.1.0-PREFLIGHT
+[02:27:18] [Server thread/INFO]: [FuguBlocks] Loading server plugin FuguBlocks v0.1.0-BLOCKS
+[02:27:18] [Server thread/INFO]: [FuguBlocksP3Probe] Loading server plugin FuguBlocksP3Probe v0.1.0-p3
+[02:27:18] [Server thread/INFO]: [Vault] Enabling Vault v2.20.2
+[02:27:18] [Server thread/INFO]: [Vault] Enabled Version 2.20.2
+[02:27:18] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[02:27:18] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[02:27:18] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[02:27:18] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[02:27:18] [Server thread/INFO]: Preparing level "world"
+[02:27:18] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[02:27:18] [Server thread/INFO]: Preparing spawn area: 100%
+[02:27:18] [Server thread/INFO]: Prepared spawn area in 2 ms
+[02:27:18] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[02:27:18] [Server thread/INFO]: Prepared spawn area in 1 ms
+[02:27:18] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[02:27:18] [Server thread/INFO]: Preparing spawn area: 100%
+[02:27:18] [Server thread/INFO]: Prepared spawn area in 1 ms
+[02:27:18] [Server thread/INFO]: Done preparing level "world" (0.307s)
+[02:27:18] [Server thread/INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[02:27:18] [Server thread/INFO]: [FuguCore] unified resource pack hosting disabled
+[02:27:18] [Server thread/INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[02:27:18] [Server thread/INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[02:27:18] [Server thread/INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[02:27:18] [Server thread/INFO]: [FuguCore] Registered FuguCore as Vault Economy provider (priority=Highest, sync writes fail-closed)
+[02:27:18] [Server thread/INFO]: [FuguCore] Registered CurrencyService (priority=Highest) for Bridge async posting
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered AnonymousAggregateService
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered CashTopService
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered PriceOracleService
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered ItemTradeLogService
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered ItemHoldingsService
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered JobsDailyIncomeService
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered TraderStateService
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered ControlPlaneService (priority=Highest) for Bridge context
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered OperationService (priority=Highest) for Bridge reward grants
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered DailyChallengeProgressService
+[02:27:19] [Server thread/INFO]: [FuguCore] Achievement rewards enabled coverAll=true overrides=10
+[02:27:19] [Server thread/INFO]: [FuguCore] Companion HUD balance cache ms=5000
+[02:27:19] [Server thread/INFO]: [FuguCore] Companion HUD publisher enabled intervalTicks=5 sidebar=false
+[02:27:19] [Server thread/INFO]: [FuguCore] server-day session start day=1 difficultyPct=+0% (no cap)
+[02:27:19] [Server thread/INFO]: [FuguCore] Registered ServerDayQuery for bridges
+[02:27:19] [Server thread/INFO]: [FuguCore] FuguCore enabled db=plugins\FuguCore\fugu-core.db state=ACTIVE deployment=deploy-s3-paper-26.2-87 epoch=1 companionRequired=true currencyScale=2
+[02:27:19] [Server thread/INFO]: [FuguBlocksPreflightProbe] Enabling FuguBlocksPreflightProbe v0.1.0-PREFLIGHT
+[02:27:19] [Server thread/INFO]: [FuguBlocksPreflightProbe] FuguBlocksPreflightProbe: baseline mode scheduling report (30 ticks)
+[02:27:19] [Server thread/INFO]: [FuguBlocks] Enabling FuguBlocks v0.1.0-BLOCKS
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=1
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=2
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=3
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=4
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=5
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=6
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=7
+[02:27:19] [Server thread/INFO]: [FuguBlocks] [FuguBlocks] enabled: gates 1..7 passed=[1, 2, 3, 4, 5, 6, 7] mapSpiRegistered=false
+[02:27:19] [Server thread/INFO]: [FuguBlocksP3Probe] Enabling FuguBlocksP3Probe v0.1.0-p3
+[02:27:19] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] Core approved inspection copy producer installed (delegates to real FuguCore CurrencyService)
+[02:27:19] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] FUGU_P3_PROBE_READY runId=run-20261219-p3-02-final runExecutionId=runexec-run-20261219-p3-02-final
+[02:27:19] [Server thread/INFO]: [spark] The spark profiler will not be enabled because it is currently disabled in the configuration.
+[02:27:19] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[02:27:19] [Server thread/WARN]: A manual (plugin-induced) save has been detected while server is configured to auto-save. This may affect performance.
+[02:27:19] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:27:19] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[02:27:19] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world_nether
+[02:27:19] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[02:27:19] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world_the_end
+[02:27:19] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[02:27:19] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[02:27:19] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[02:27:19] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[02:27:19] [Server thread/INFO]: Running delayed init tasks
+[02:27:19] [Server thread/INFO]: Done (5.709s)! For help, type "help"
+[02:27:20] [Server thread/INFO]: [FuguBlocksPreflightProbe] baseline-probe-report.json written: completed=true
+[02:27:22] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] Core approved inspection copy refreshed count=1 sha256=4b19031031adefd2c39538b6ea6d98b6470a571fe59523808f776073f55ea65a
+[02:27:22] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-1 command=P3-INIT ok=true
+[02:27:23] [User Authenticator #0/INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[02:27:23] [Configuration Thread #0/INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[02:27:23] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] player data flushed on join player=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2
+[02:27:23] [Server thread/INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-19 pending=2
+[02:27:23] [Server thread/INFO]: fugubot1 joined the game
+[02:27:24] [Server thread/INFO]: fugubot1[/127.0.0.1:60941] logged in with entity id 22 at ([minecraft:overworld]-0.5, 80.0, -0.5)
+[02:27:24] [fugu-blocks-sqlite-writer/WARN]: [FuguBlocks] [FuguBlocks anchor] Windows directory fsync unavailable (C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261219-p3-02-final\P3-E2E\external-anchor\inventory-snapshots); file fsync + atomic rename carry durability on this platform
+[02:27:33] [fugu-sqlite-writer/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] Core approved inspection copy refreshed count=2 sha256=922f1e8ed0f21d51319f1bef338dedc80f0b332fb7a12e22608c7f91ce8fdb09
+[02:27:58] [Server thread/INFO]: fugubot1 lost connection: Disconnected
+[02:27:58] [Server thread/INFO]: fugubot1 left the game
+[02:27:58] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-2 command=P3-OBSERVE ok=true
+[02:27:58] [User Authenticator #1/INFO]: UUID of player fugubot2 is 027d603b-0e5e-397e-8a16-c3ecc151901b
+[02:27:58] [Configuration Thread #1/INFO]: [FuguCore] CONFIGURE accept profile=027d603b-0e5e-397e-8a16-c3ecc151901b mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[02:27:58] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] player data flushed on join player=fugubot2 uuid=027d603b-0e5e-397e-8a16-c3ecc151901b
+[02:27:58] [Server thread/INFO]: [FuguCore] login-reward hint player=027d603b-0e5e-397e-8a16-c3ecc151901b period=2026-12-19 pending=1
+[02:27:58] [Server thread/INFO]: fugubot2 joined the game
+[02:27:58] [Server thread/INFO]: fugubot2[/127.0.0.1:53520] logged in with entity id 142 at ([minecraft:overworld]-9.5, 80.0, 3.5)
+[02:28:00] [Server thread/INFO]: fugubot2 lost connection: Disconnected
+[02:28:00] [Server thread/INFO]: fugubot2 left the game
+[02:28:01] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-3 command=P3-OBSERVE ok=true
+[02:28:01] [User Authenticator #2/INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:01] [Configuration Thread #2/INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[02:28:01] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] player data flushed on join player=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:01] [Server thread/INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-19 pending=2
+[02:28:01] [Server thread/INFO]: fugubot1 joined the game
+[02:28:01] [Server thread/INFO]: fugubot1[/127.0.0.1:53528] logged in with entity id 147 at ([minecraft:overworld]-0.5, 80.0, -0.5)
+[02:28:02] [Server thread/INFO]: fugubot1 lost connection: Disconnected
+[02:28:02] [Server thread/INFO]: fugubot1 left the game
+[02:28:02] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-4 command=P3-ADMIN-DELETE-BLOCKED ok=true
+[02:28:02] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-5 command=P3-OBSERVE ok=true
+[02:28:03] [User Authenticator #3/INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:03] [Configuration Thread #3/INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[02:28:03] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] player data flushed on join player=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:03] [Server thread/INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-19 pending=2
+[02:28:03] [Server thread/INFO]: fugubot1 joined the game
+[02:28:03] [Server thread/INFO]: fugubot1[/127.0.0.1:60713] logged in with entity id 151 at ([minecraft:overworld]-0.5, 80.0, -0.5)
+[02:28:06] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-6 command=P3-GIVE-MATERIALS ok=true
+[02:28:09] [Server thread/INFO]: fugubot1 lost connection: Disconnected
+[02:28:09] [Server thread/INFO]: fugubot1 left the game
+[02:28:09] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-7 command=P3-OBSERVE ok=true
+[02:28:09] [User Authenticator #4/INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:09] [Configuration Thread #4/INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[02:28:09] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] player data flushed on join player=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:09] [Server thread/INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-19 pending=2
+[02:28:09] [Server thread/INFO]: fugubot1 joined the game
+[02:28:09] [Server thread/INFO]: fugubot1[/127.0.0.1:55474] logged in with entity id 163 at ([minecraft:overworld]-0.5, 80.0, -0.5)
+[02:28:11] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:28:12] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-8 command=P3-PLACE ok=true
+[02:28:12] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:28:13] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:28:13] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:28:13] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-9 command=P3-PLACE ok=true
+[02:28:14] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:28:15] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-10 command=P3-PHYSICAL ok=true
+[02:28:18] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-11 command=P3-TOKEN-OBSERVE ok=true
+[02:28:19] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-12 command=P3-OBSERVE ok=true
+[02:28:19] [Server thread/INFO]: fugubot1 lost connection: Disconnected
+[02:28:19] [Server thread/INFO]: fugubot1 left the game
+[02:28:19] [User Authenticator #5/INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:19] [Configuration Thread #5/INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[02:28:20] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] player data flushed on join player=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:20] [Server thread/INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-19 pending=2
+[02:28:20] [Server thread/INFO]: fugubot1 joined the game
+[02:28:20] [Server thread/INFO]: fugubot1[/127.0.0.1:63139] logged in with entity id 184 at ([minecraft:overworld]-0.5, 80.0, -0.5)
+[02:28:22] [Server thread/INFO]: fugubot1 lost connection: Disconnected
+[02:28:22] [Server thread/INFO]: fugubot1 left the game
+[02:28:22] [User Authenticator #6/INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:22] [Configuration Thread #6/INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[02:28:22] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] player data flushed on join player=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2
+[02:28:22] [Server thread/INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-19 pending=2
+[02:28:22] [Server thread/INFO]: fugubot1 joined the game
+[02:28:22] [Server thread/INFO]: fugubot1[/127.0.0.1:51695] logged in with entity id 189 at ([minecraft:overworld]-0.5, 80.0, -0.5)
+[02:28:24] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-13 command=P3-DELETE-ADMIN ok=true
+[02:28:24] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-14 command=P3-OBSERVE ok=true
+[02:28:25] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:28:25] [Server thread/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] world save flush forced save(true) world=world
+[02:28:25] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-15 command=P3-TOMBSTONE-BREAK ok=true
+[02:28:26] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-16 command=P3-OBSERVE ok=true
+[02:28:26] [fugu-p3-probe-command-poller/INFO]: [FuguBlocksP3Probe] [FuguBlocksP3Probe] result written commandId=p3cmd-17 command=P3-FINAL ok=true
+[02:28:26] [Server thread/INFO]: fugubot1 lost connection: Disconnected
+[02:28:26] [Server thread/INFO]: fugubot1 left the game
+[02:28:27] [Server thread/INFO]: Stopping the server
+[02:28:27] [Server thread/INFO]: Stopping server
+[02:28:27] [Server thread/INFO]: [FuguBlocksP3Probe] Disabling FuguBlocksP3Probe v0.1.0-p3
+[02:28:27] [Server thread/INFO]: [FuguBlocks] Disabling FuguBlocks v0.1.0-BLOCKS
+[02:28:27] [Server thread/INFO]: [FuguBlocksPreflightProbe] Disabling FuguBlocksPreflightProbe v0.1.0-PREFLIGHT
+[02:28:27] [Server thread/INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered ServerDayQuery
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered DailyChallengeProgressService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered ControlPlaneService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered OperationService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered PriceOracleService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered JobsDailyIncomeService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered TraderStateService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered ItemHoldingsService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered ItemTradeLogService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered CashTopService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered AnonymousAggregateService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered CurrencyService
+[02:28:27] [Server thread/INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
+[02:28:27] [Server thread/INFO]: [Vault] Disabling Vault v2.20.2
+[02:28:27] [Server thread/INFO]: Saving players
+[02:28:27] [Server thread/INFO]: Saving worlds
+[02:28:27] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Saved 988 block chunks, 36 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.13s
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[02:28:27] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[02:28:27] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[02:28:27] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[02:28:27] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[02:28:27] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[02:28:27] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[02:28:27] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[02:28:27] [Server thread/INFO]: Waiting for all RegionFile I/O tasks to complete...
+[02:28:27] [Server thread/INFO]: All RegionFile I/O tasks to complete
+[02:28:27] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[02:28:27] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...
