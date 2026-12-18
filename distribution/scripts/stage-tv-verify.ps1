@@ -3474,6 +3474,14 @@ function Invoke-TvLaunch {
         $bootDeadline = (Get-Date).AddSeconds([int]$Def.paperSec)
         while ((Get-Date) -lt $bootDeadline -and -not (Test-Path -LiteralPath $bootPath)) {
             if ($paperProc.HasExited) { throw "paper exited before boot-identity, exit=$($paperProc.ExitCode)" }
+            # boot-window outbound sampling: Paper bootstrap downloads
+            # (libraries / mojang jar) happen BEFORE boot-identity is written,
+            # so sampling only after boot would miss short-lived outbound
+            # flows that have already closed by then.
+            foreach ($bootSock in @(Get-TvParticipantSockets @($paperPid))) {
+                $bootSockKey = "$($bootSock.pid)|$($bootSock.localAddress)|$($bootSock.localPort)|$($bootSock.remoteAddress)|$($bootSock.remotePort)|$($bootSock.state)"
+                if (-not $participantSocketKeys.ContainsKey($bootSockKey)) { $participantSocketKeys[$bootSockKey] = $true; [void]$participantSockets.Add($bootSock) }
+            }
             Start-Sleep -Milliseconds 500
         }
         if (-not (Test-Path -LiteralPath $bootPath)) { throw "boot-identity not written within paper budget: $bootPath" }
@@ -6211,6 +6219,17 @@ function Invoke-SelfTest {
         $setIdx = $hookSeg.IndexOf('client.setSocket(sock);', [System.StringComparison]::Ordinal)
         if ($monitorIdx -lt 0 -or $setIdx -le $monitorIdx) { throw 'setSocket is not synchronous in hook after monitor attach (inside sock connect handler it is too late: handshake never sent)' }
         'setSocket exactly once, synchronous in connect hook after monitor attach'
+    }
+    Step 'boot-window sampling: participant sockets polled during boot-identity wait' {
+        $bootWinText = Get-PreSelfTestText
+        $spawnIdxBw = $bootWinText.IndexOf('Start-Process -FilePath $RunCtx.javaExe', [System.StringComparison]::Ordinal)
+        $pollIdxBw = $bootWinText.IndexOf('# boot-window outbound sampling', [System.StringComparison]::Ordinal)
+        $bootReadIdxBw = $bootWinText.IndexOf('$boot = Read-TvJsonFile $bootPath', [System.StringComparison]::Ordinal)
+        if ($spawnIdxBw -lt 0 -or $pollIdxBw -lt 0 -or $bootReadIdxBw -lt 0) { throw 'boot-window sampling markers missing' }
+        if (-not ($spawnIdxBw -lt $pollIdxBw -and $pollIdxBw -lt $bootReadIdxBw)) { throw 'boot-window sampling is not between spawn and boot-identity read' }
+        $bootWinSeg = $bootWinText.Substring($pollIdxBw, $bootReadIdxBw - $pollIdxBw)
+        if ($bootWinSeg.IndexOf('Get-TvParticipantSockets @($paperPid)', [System.StringComparison]::Ordinal) -lt 0) { throw 'boot wait loop does not sample participant sockets' }
+        'participant sockets sampled inside boot-identity wait (bootstrap downloads covered)'
     }
     Step 'restart-check hooks: no GetNewClosure (script functions must stay callable in hooks)' {
         $hookText = Get-PreSelfTestText
