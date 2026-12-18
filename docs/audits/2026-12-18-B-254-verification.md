@@ -6,7 +6,7 @@
 - **ブランチ / worktree**: `feat/b254-network-resilience` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b254-network-resilience`
 - **判定**:
   - **スクリプト・テスト・独立パトロール・ベースライン計測: PASS**
-  - **PC 側 NIC 省電力の適用: 未実施（UAC 昇格が「ユーザーによって取り消されました」／設定未変更）**
+  - **PC 側 NIC 省電力の適用: 実施済み（2026-12-18 22:04 UAC 承認・4 項目すべて RegistryValue=0 / 無効・変更後 soak 取得済み）**
   - **ゲーム内検証: 対象外・未実施（ゲーム内動作の変更なし。ゲーム内で検証済みとは主張しない）**
 
 ---
@@ -75,17 +75,18 @@
 
 ---
 
-## 5. PC 側 NIC 適用（未実施・要 UAC 承認）
-- 実行試行: 2026-12-18 19:12 頃、`Start-Process powershell.exe -Verb RunAs` で `fugu-nic-tune.ps1 -Apply` を昇格実行しようとしたが、**OS が「この操作はユーザーによって取り消されました」を返し、UAC 昇格は未承認**となった。
-- 結果: **NIC 設定は変更されていない**（全 4 項目 `RegistryValue=1` のまま、リンク Up / 1 Gbps を確認）。したがって変更後監査（`nic-audit-after`）・変更後 soak（`soak-after`）は取得していない。
-- 手動適用コマンド（管理者 PowerShell、承認後に実行。数秒リンクが切れる場合あり）:
-  ```powershell
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\fugu-nic-tune.ps1 `
-    -Apply -OutputDirectory docs\audits\2026-12-18-B-254-evidence\nic-apply
-  ```
-  その後 `-Audit -OutputDirectory ...\nic-audit-after` と `network-soak.ps1 -Label after-nic-tune -DurationSeconds 60 -OutputDirectory ...\soak-after` を実行し、4 項目 `RegistryValue=0` を確認する。
-- 復元: 適用時に保存される `nic-apply-*.json` を `-Restore -SnapshotPath <path>` に渡す（要管理者）。
-- NIC ドライバ更新（現行 `10.53.1001.2021`）も未実施。手順は [NETWORK-STABILITY.md](../ops/NETWORK-STABILITY.md) §3。
+## 5. PC 側 NIC 適用（実施済み・2026-12-18 22:04 UAC 承認）
+- 22:04（JST）に UAC プロンプトで承認を得て `fugu-nic-tune.ps1 -Apply -OutputDirectory docs\audits\2026-12-18-B-254-evidence\nic-apply` を昇格実行し、**exit 0 / success=4 / already=0 / failure=0 / skipped=0**。
+- 変更結果: `*EEE` / `EnableGreenEthernet` / `GigaLite` / `PowerSavingMode` すべて `RegistryValue=1 -> 0`。
+- 証跡:
+  - スナップショット: [evidence/nic-apply/nic-apply-20261218-220449519.json](2026-12-18-B-254-evidence/nic-apply/nic-apply-20261218-220449519.json)
+  - 昇格実行ログ: [evidence/nic-apply/apply-transcript.txt](2026-12-18-B-254-evidence/nic-apply/apply-transcript.txt) / `apply-exit.txt`（EXIT=0）
+  - 変更後監査: [evidence/nic-audit-after/nic-audit-20261218-220502309.json](2026-12-18-B-254-evidence/nic-audit-after/nic-audit-20261218-220502309.json) — **4 項目すべて `RegistryValue=0` / `DisplayValue=無効`**。アダプタは Status=Up / LinkSpeed=1 Gbps / FullDuplex=True を確認。
+- 変更後 soak 1 回目（22:05:00 開始・60 秒・[evidence/soak-after/report.md](2026-12-18-B-254-evidence/soak-after/report.md)）: **WARN / exit 2** — `8.8.8.8` のみ 2/54 タイムアウト（loss 3.704%）。gateway / 1.1.1.1 / atoms-buy / practically-terrier は **0%**。
+- 変更後 soak 2 回目（22:06:21 開始・60 秒・[evidence/soak-after-2/report.md](2026-12-18-B-254-evidence/soak-after-2/report.md)）: **WARN / exit 2** — `1.1.1.1` のみ 2/54 タイムアウト（loss 3.704%）。gateway / 8.8.8.8 / atoms-buy / practically-terrier は **0%**。
+- 解釈（正直な記録）: 2 回とも「その回の外部パブリック DNS 1 宛のみ」単発 2 パケットが欠落し、**gateway・playit ゲーム/メディア経路は両回ともロス 0%**。ローカル有線区間・NIC・playit 経路の恒常障害は観測されていない（外部 ICMP の一時欠落・レート制限等の可能性）。60 秒×2 回の比較だけでは統計的な改善主張はしない。継続監視は `network-soak.ps1` で可能。
+- 復元コマンド（要管理者）: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\fugu-nic-tune.ps1 -Restore -SnapshotPath docs\audits\2026-12-18-B-254-evidence\nic-apply\nic-apply-20261218-220449519.json`
+- NIC ドライバ更新（現行 `10.53.1001.2021`）は未実施。手順は [NETWORK-STABILITY.md](../ops/NETWORK-STABILITY.md) §3。
 
 ---
 
@@ -115,3 +116,6 @@
 | 2026-12-18 19:11 | 最終スクリプトで `nic-audit-before`・`soak-baseline` 取得 | PASS |
 | 2026-12-18 19:12 | UAC 昇格 `-Apply` 試行 → ユーザーにより取り消し（未適用） | 未実施 |
 | 2026-12-18 19:14 | `-WhatIf` 計画証跡保存・テスト一式再実行 | 全 PASS |
+| 2026-12-18 22:04 | UAC 承認 → `-Apply` 成功（4 項目 RegistryValue=1→0、exit 0） | PASS |
+| 2026-12-18 22:05 | `nic-audit-after`（4 項目 0/無効）・`soak-after` 60 秒（8.8.8.8 のみ 2/54 ロスで WARN） | 監査 PASS / soak WARN |
+| 2026-12-18 22:06 | `soak-after-2` 60 秒（1.1.1.1 のみ 2/54 ロスで WARN、gateway・playit は 0%） | WARN（外部 DNS 単発欠落） |

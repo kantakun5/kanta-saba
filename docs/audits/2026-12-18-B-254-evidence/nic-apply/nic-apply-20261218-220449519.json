@@ -1,0 +1,132 @@
+{
+    "timestamp":  "2026-12-18T13:04:49.4546995+00:00",
+    "mode":  "apply",
+    "admin":  true,
+    "adapter":  {
+                    "Name":  "イーサネット 3",
+                    "InterfaceDescription":  "Realtek PCIe GbE Family Controller",
+                    "MacAddress":  "D8-43-AE-C1-F7-A1",
+                    "LinkSpeed":  "1 Gbps",
+                    "DriverVersion":  "10.53.1001.2021",
+                    "DriverDate":  "2021-10-01"
+                },
+    "properties":  [
+                       {
+                           "RegistryKeyword":  "*EEE",
+                           "RegistryValue":  1,
+                           "DisplayValue":  "有効",
+                           "exists":  true,
+                           "targetRegistryValue":  0,
+                           "alreadyTarget":  false,
+                           "action":  "apply"
+                       },
+                       {
+                           "RegistryKeyword":  "EnableGreenEthernet",
+                           "RegistryValue":  1,
+                           "DisplayValue":  "有効",
+                           "exists":  true,
+                           "targetRegistryValue":  0,
+                           "alreadyTarget":  false,
+                           "action":  "apply"
+                       },
+                       {
+                           "RegistryKeyword":  "GigaLite",
+                           "RegistryValue":  1,
+                           "DisplayValue":  "有効",
+                           "exists":  true,
+                           "targetRegistryValue":  0,
+                           "alreadyTarget":  false,
+                           "action":  "apply"
+                       },
+                       {
+                           "RegistryKeyword":  "PowerSavingMode",
+                           "RegistryValue":  1,
+                           "DisplayValue":  "有効",
+                           "exists":  true,
+                           "targetRegistryValue":  0,
+                           "alreadyTarget":  false,
+                           "action":  "apply"
+                       }
+                   ],
+    "targetKeywords":  [
+                           "*EEE",
+                           "EnableGreenEthernet",
+                           "GigaLite",
+                           "PowerSavingMode"
+                       ],
+    "targetRegistryValue":  0,
+    "results":  [
+                    {
+                        "RegistryKeyword":  "*EEE",
+                        "status":  "success",
+                        "RegistryValue":  1,
+                        "targetRegistryValue":  0,
+                        "error":  null
+                    },
+                    {
+                        "RegistryKeyword":  "EnableGreenEthernet",
+                        "status":  "success",
+                        "RegistryValue":  1,
+                        "targetRegistryValue":  0,
+                        "error":  null
+                    },
+                    {
+                        "RegistryKeyword":  "GigaLite",
+                        "status":  "success",
+                        "RegistryValue":  1,
+                        "targetRegistryValue":  0,
+                        "error":  null
+                    },
+                    {
+                        "RegistryKeyword":  "PowerSavingMode",
+                        "status":  "success",
+                        "RegistryValue":  1,
+                        "targetRegistryValue":  0,
+                        "error":  null
+                    }
+                ],
+    "successCount":  4,
+    "failureCount":  0,
+    "skippedCount":  0,
+    "alreadyCount":  0,
+    "changedCount":  4,
+    "afterProperties":  [
+                            {
+                                "RegistryKeyword":  "*EEE",
+                                "RegistryValue":  0,
+                                "DisplayValue":  "無効",
+                                "exists":  true,
+                                "targetRegistryValue":  0,
+                                "alreadyTarget":  true,
+                                "action":  "apply"
+                            },
+                            {
+                                "RegistryKeyword":  "EnableGreenEthernet",
+                                "RegistryValue":  0,
+                                "DisplayValue":  "無効",
+                                "exists":  true,
+                                "targetRegistryValue":  0,
+                                "alreadyTarget":  true,
+                                "action":  "apply"
+                            },
+                            {
+                                "RegistryKeyword":  "GigaLite",
+                                "RegistryValue":  0,
+                                "DisplayValue":  "無効",
+                                "exists":  true,
+                                "targetRegistryValue":  0,
+                                "alreadyTarget":  true,
+                                "action":  "apply"
+                            },
+                            {
+                                "RegistryKeyword":  "PowerSavingMode",
+                                "RegistryValue":  0,
+                                "DisplayValue":  "無効",
+                                "exists":  true,
+                                "targetRegistryValue":  0,
+                                "alreadyTarget":  true,
+                                "action":  "apply"
+                            }
+                        ],
+    "completedTimestamp":  "2026-12-18T13:04:50.7000748+00:00"
+}

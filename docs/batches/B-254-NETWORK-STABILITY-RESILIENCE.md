@@ -1,6 +1,6 @@
 # Batch B-254: ネットワーク安定化 計測ツールキット＆PC側NIC省電力最適化
 
-- **状態**: `CLOSED`（スクリプト・テスト・独立パトロール・ベースライン計測は PASS。PC 側 NIC 省電力の適用のみ UAC 取り消しにより未実施・手順引継ぎ）
+- **状態**: `CLOSED`（スクリプト・テスト・独立パトロール・ベースライン計測・PC 側 NIC 省電力適用・変更後計測まで完了）
 - **作業日**: 2026-12-18
 - **対象**: `distribution/scripts/`（新規 PowerShell スクリプト・テスト）, `docs/ops/`, `docs/audits/`, `docs/batches/`
 - **ブランチ / worktree**: `feat/b254-network-resilience` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b254-network-resilience`
@@ -71,7 +71,7 @@
 - [x] `fugu-nic-tune.ps1` / `test-fugu-nic-tune.ps1` 追加、`-SelfTest`（46 checks）とテスト実行 PASS（PS5.1、PASS=9/SKIP=0/FAIL=0）、`-Audit` 2 回不変で読み取り専用を確認。
 - [x] 関連既存テスト（`test-parallel-coord.ps1` PASS=18/FAIL=0、`progress-report` Node テスト 34/34 PASS）を実行し結果を [検証レポート](../audits/2026-12-18-B-254-verification.md) と [evidence/test-results](../audits/2026-12-18-B-254-evidence/test-results/) に記録。Java モジュール未変更のため Gradle ビルド/テストは対象外である旨を明記。
 - [x] `docs/ops/NETWORK-STABILITY.md` 作成。
-- [ ] PC 側: 変更前 audit / soak は取得済み。**`-Apply`（省電力 4 項目無効化）は UAC 昇格がユーザーにより取り消され未実施**。変更後 audit / soak も未取得（設定は未変更）。適用コマンドと手順は [検証レポート §5](../audits/2026-12-18-B-254-verification.md) と運用ガイドに記載。証跡: [evidence/](../audits/2026-12-18-B-254-evidence/)。
+- [x] PC 側: 変更前 audit / soak 済み。UAC 承認のうえ 2026-12-18 22:04 に `-Apply`（省電力 4 項目無効化・success=4/failure=0・`RegistryValue=1→0`）、変更後 audit（4 項目すべて `RegistryValue=0` / 無効、リンク Up/1Gbps）、変更後 soak 2 回（`soak-after`: 8.8.8.8 のみ 2/54 ロスで WARN、`soak-after-2`: 1.1.1.1 のみ 2/54 ロスで WARN、gateway・playit 2 経路は両回 0%）を取得。証跡: [evidence/](../audits/2026-12-18-B-254-evidence/)。ドライバ更新は未実施（手順記載・別途）。
 - [x] 独立パトロール Round 1（FAIL・P0/P1 是正）→ Round 2 4 体（ember×3 + savant×1）全 `P0=0/P1=0` PASS、結果を [パトロール記録](../audits/2026-12-18-B-254-patrol.md) に記録（残存 P2 は受容・記録）。
 - [x] `docs/audits/2026-12-18-B-254-verification.md` 作成（日時・コマンド・結果・ゲーム内検証は「対象外・未実施（未検証）」と明記）。
 - [x] 本番保護パス・プレイヤーデータ・秘密情報への変更ゼロを確認（新規ファイル追加のみ）。
@@ -81,7 +81,7 @@
 - 追加ファイル: `distribution/scripts/network-soak.ps1` / `test-network-soak.ps1` / `fugu-nic-tune.ps1` / `test-fugu-nic-tune.ps1`、`docs/ops/NETWORK-STABILITY.md`、`docs/audits/2026-12-18-B-254-design.md` / `-patrol.md` / `-verification.md`、`docs/audits/2026-12-18-B-254-evidence/**`。
 - 検証: 新規テスト PASS（soak 8/8、nic-tune 9/9）、既存 distribution テスト PASS（並列調整 18/18、progress-report 34/34）、Round 2 独立パトロール 4/4 PASS（全 P0=0/P1=0）。
 - ベースライン soak（60 秒）: PASS、5 ターゲット全解決・ロス 0%（gateway 0.018ms / 1.1.1.1 4.145ms / 8.8.8.8 4.127ms / atoms-buy 10.236ms / practically-terrier 84.564ms 平均）。
-- PC 側 NIC 省電力 4 項目（`*EEE`, `EnableGreenEthernet`, `GigaLite`, `PowerSavingMode`）は変更前すべて有効（1）。`-Apply` は UAC 取り消しにより未実施で、設定は未変更のまま。手動適用コマンド・復元手順・`-WhatIf` 計画は証跡と運用ガイドに整備済み。
+- PC 側 NIC 省電力 4 項目（`*EEE`, `EnableGreenEthernet`, `GigaLite`, `PowerSavingMode`）は変更前すべて有効（1）→ 2026-12-18 22:04 に UAC 承認のうえ `-Apply` 成功（全 4 項目 `RegistryValue=0` / 無効、変更後監査 JSON・スナップショット保存済み、リンク Up / 1 Gbps）。変更後 soak 2 回は各回とも外部パブリック DNS 1 宛のみ 2/54 欠落の WARN（gateway・playit 2 経路は両回 0%）。復元は `-Restore -SnapshotPath ...nic-apply-20261218-220449519.json`。
 - 本番・プレイヤーデータ・secrets・playit/Cloudflare 設定は未接触。更新頻度は不変。サーバー JVM/Paper チューニング・配信経路分離・ドライバ更新は設計メモ §4 の要相談項目として分離。
 
 ---
