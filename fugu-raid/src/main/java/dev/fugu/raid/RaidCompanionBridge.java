@@ -346,10 +346,15 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
     }
 
     /**
-     * B-230 G7-M40-11: closes the UI for one viewer only on confirmed success; on failure the
-     * viewer stays open with a notice (wait-cancel remains available via {@code cancel_wait}).
+     * B-230 G7-M40-11 (patrol P2-1): only players who are currently viewing the UI are
+     * notified — on confirmed success their UI closes; on failure it stays open with a notice
+     * (wait-cancel remains available via {@code cancel_wait}). Players who never opened (or
+     * already closed) the UI are never force-opened by a start/join callback.
      */
     private void closeViewerOnConfirmed(UUID uuid, boolean confirmed, String failureNotice) {
+        if (!openViewers.contains(uuid)) {
+            return;
+        }
         Player viewer = Bukkit.getPlayer(uuid);
         if (viewer == null || !viewer.isOnline()) {
             openViewers.remove(uuid);
@@ -359,7 +364,6 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
             openViewers.remove(uuid);
             sendSnapshot(viewer, -1, false, "", "info");
         } else {
-            openViewers.add(uuid);
             sendSnapshot(viewer, -1, true, failureNotice, "warn");
         }
     }

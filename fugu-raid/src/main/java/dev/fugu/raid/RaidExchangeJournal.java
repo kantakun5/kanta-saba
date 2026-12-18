@@ -27,9 +27,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
  * separate phases afterwards. Every mutation is saved atomically (temp file + atomic move) before
  * the in-memory state is committed, so a failed save never pretends a phase was recorded.
  *
- * <p>A corrupt file is quarantined with its original bytes preserved (mirroring {@link
- * RaidRecoveryStore}); if quarantine itself fails the journal enters a read-only degraded mode and
- * refuses every save instead of overwriting the unreadable original.
+ * <p>B-230 load classification mirrors {@link RaidRecoveryStore}: {@link LoadStatus#EMPTY_NORMAL}
+ * (missing/blank/no entries), {@link LoadStatus#OK}, {@link LoadStatus#PARTIAL_REJECTED} (valid
+ * entries kept; the original file is copy-preserved to a {@code .corrupt-*} sibling first, and only
+ * then may a later save replace it), and {@link LoadStatus#ALL_REJECTED_DEGRADED} / {@link
+ * LoadStatus#UNREADABLE_DEGRADED} (original file left untouched, {@link #isDegraded()} stays true so
+ * saves — including shutdown flush — are refused until an operator repairs the file).
  */
 public final class RaidExchangeJournal {
 
@@ -79,7 +82,11 @@ public final class RaidExchangeJournal {
             boolean offHand,
             ReturnState returnState,
             String remainderItemB64,
-            int remainderCount) {
+            int remainderCount,
+            String material,
+            String artifactId,
+            int artifactTier,
+            long artifactValueMinor) {
         public StoredItem {
             if (itemB64 == null || itemB64.isBlank()) {
                 throw new IllegalArgumentException("itemB64 must not be blank");
@@ -98,15 +105,58 @@ public final class RaidExchangeJournal {
                 remainderItemB64 = "";
                 remainderCount = 0;
             }
+            // Material/artifact fingerprint captured at intent time so a later restart can
+            // recognize an already-placed stack in the live inventory without deserializing
+            // the snapshot (empty on legacy entries written before B-230 patrol P1).
+            material = material == null ? "" : material;
+            artifactId = artifactId == null ? "" : artifactId;
+            if (artifactTier < -1) {
+                artifactTier = -1;
+            }
+            if (artifactValueMinor < 0L) {
+                artifactValueMinor = 0L;
+            }
         }
 
         public StoredItem(String itemB64, int count, int slotIndex, boolean offHand) {
-            this(itemB64, count, slotIndex, offHand, ReturnState.PENDING, "", 0);
+            this(itemB64, count, slotIndex, offHand, ReturnState.PENDING, "", 0, "", "", -1, 0L);
+        }
+
+        public StoredItem(
+                String itemB64,
+                int count,
+                int slotIndex,
+                boolean offHand,
+                ReturnState returnState,
+                String remainderItemB64,
+                int remainderCount) {
+            this(
+                    itemB64,
+                    count,
+                    slotIndex,
+                    offHand,
+                    returnState,
+                    remainderItemB64,
+                    remainderCount,
+                    "",
+                    "",
+                    -1,
+                    0L);
         }
 
         public StoredItem withReturnState(ReturnState newState) {
             return new StoredItem(
-                    itemB64, count, slotIndex, offHand, newState, remainderItemB64, remainderCount);
+                    itemB64,
+                    count,
+                    slotIndex,
+                    offHand,
+                    newState,
+                    remainderItemB64,
+                    remainderCount,
+                    material,
+                    artifactId,
+                    artifactTier,
+                    artifactValueMinor);
         }
 
         public StoredItem withPartialRemainder(String remainderB64, int remainderAmount) {
@@ -117,7 +167,11 @@ public final class RaidExchangeJournal {
                     offHand,
                     ReturnState.INVENTORY_PARTIAL,
                     remainderB64,
-                    remainderAmount);
+                    remainderAmount,
+                    material,
+                    artifactId,
+                    artifactTier,
+                    artifactValueMinor);
         }
     }
 
@@ -236,6 +290,11 @@ public final class RaidExchangeJournal {
         String readString(Path path) throws IOException;
 
         void createDirectories(Path dir) throws IOException;
+
+        /** Copies a file (preserving the original in place); used for partial-load quarantine. */
+        default void copy(Path source, Path target) throws IOException {
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
     }
 
     private static final FileOps DEFAULT_FILE_OPS =
@@ -285,10 +344,34 @@ public final class RaidExchangeJournal {
     private final Path storeFile;
     private final Logger logger;
     private final FileOps fileOps;
+    /** B-230 load outcome classification; see class javadoc. */
+    public enum LoadStatus {
+        EMPTY_NORMAL,
+        OK,
+        PARTIAL_REJECTED,
+        ALL_REJECTED_DEGRADED,
+        UNREADABLE_DEGRADED
+    }
+
+    /** Summary of the most recent load. */
+    public record LoadReport(
+            LoadStatus status, int acceptedCount, int rejectedCount, Path quarantinedPathOrNull) {
+        public LoadReport {
+            Objects.requireNonNull(status, "status");
+        }
+
+        public boolean degraded() {
+            return status == LoadStatus.ALL_REJECTED_DEGRADED
+                    || status == LoadStatus.UNREADABLE_DEGRADED
+                    || (status == LoadStatus.PARTIAL_REJECTED && quarantinedPathOrNull == null);
+        }
+    }
+
     private final Map<String, Entry> entries = new LinkedHashMap<>();
     private boolean loaded;
     private boolean readOnlyDegraded;
     private Path lastQuarantinedPath;
+    private LoadReport lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
 
     public RaidExchangeJournal(Path storeFile) {
         this(storeFile, Logger.getLogger(RaidExchangeJournal.class.getName()), DEFAULT_FILE_OPS);
@@ -315,6 +398,12 @@ public final class RaidExchangeJournal {
 
     public synchronized Path lastQuarantinedPath() {
         return lastQuarantinedPath;
+    }
+
+    /** Classification of the most recent load; {@code EMPTY_NORMAL} before any load. */
+    public synchronized LoadReport lastLoadReport() {
+        ensureLoadedLocked();
+        return lastLoadReport;
     }
 
     public synchronized List<Entry> listEntries() {
@@ -404,107 +493,213 @@ public final class RaidExchangeJournal {
         }
         loaded = true;
         if (!fileOps.exists(storeFile)) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
             return;
         }
         final String content;
         try {
             content = fileOps.readString(storeFile);
         } catch (Exception ex) {
-            quarantineLocked(ex);
+            unreadableLocked(ex, "read failure");
             return;
         }
         if (content == null || content.isBlank()) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
             return;
         }
+        YamlConfiguration yaml = new YamlConfiguration();
         try {
-            Map<String, Entry> parsed = parse(content);
-            entries.clear();
-            entries.putAll(parsed);
-            readOnlyDegraded = false;
+            yaml.loadFromString(content);
+            if (yaml.contains("version") && (!yaml.isInt("version") || yaml.getInt("version") != 1)) {
+                throw new IllegalArgumentException("Unsupported exchange-journal.yml version");
+            }
         } catch (Exception ex) {
-            quarantineLocked(ex);
+            unreadableLocked(ex, "parse failure");
+            return;
+        }
+        if (!yaml.contains("entries")) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
+            return;
+        }
+        if (!yaml.isConfigurationSection("entries")) {
+            unreadableLocked(
+                    new IllegalArgumentException("Invalid 'entries' section"), "invalid root schema");
+            return;
+        }
+        ConfigurationSection entriesSec = yaml.getConfigurationSection("entries");
+        if (entriesSec == null || entriesSec.getKeys(false).isEmpty()) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
+            return;
+        }
+
+        Map<String, Entry> parsed = new LinkedHashMap<>();
+        int rejected = 0;
+        for (String key : entriesSec.getKeys(false)) {
+            try {
+                Entry entry = parseEntry(entriesSec, key);
+                if (parsed.putIfAbsent(entry.idem(), entry) != null) {
+                    rejected++;
+                    logger.warning("Skipping duplicate exchange-journal entry idem: " + entry.idem());
+                }
+            } catch (Exception ex) {
+                rejected++;
+                logger.warning(
+                        "Skipping malformed exchange-journal entry " + key + ": " + ex.getMessage());
+            }
+        }
+        entries.clear();
+        entries.putAll(parsed);
+
+        if (rejected == 0) {
+            readOnlyDegraded = false;
+            lastLoadReport = new LoadReport(LoadStatus.OK, parsed.size(), 0, null);
+            return;
+        }
+        if (parsed.isEmpty()) {
+            readOnlyDegraded = true;
+            lastLoadReport = new LoadReport(LoadStatus.ALL_REJECTED_DEGRADED, 0, rejected, null);
+            logger.severe(
+                    "All "
+                            + rejected
+                            + " exchange-journal.yml entries were rejected; leaving the original file"
+                            + " untouched and entering readOnlyDegraded mode at "
+                            + storeFile);
+            return;
+        }
+        // Partial rejection: copy-preserve the original bytes first (original stays in place).
+        // Only a successful preservation allows a later save to replace the file with the
+        // accepted subset; on failure we still return the accepted rows in memory but refuse saves.
+        Path quarantine = nextQuarantinePathLocked();
+        try {
+            fileOps.copy(storeFile, quarantine);
+            lastQuarantinedPath = quarantine;
+            readOnlyDegraded = false;
+            lastLoadReport =
+                    new LoadReport(LoadStatus.PARTIAL_REJECTED, parsed.size(), rejected, quarantine);
+            logger.log(
+                    Level.WARNING,
+                    "Rejected "
+                            + rejected
+                            + " invalid exchange-journal.yml row(s); kept "
+                            + parsed.size()
+                            + " valid entries. Original preserved at "
+                            + quarantine);
+        } catch (Exception quarantineEx) {
+            readOnlyDegraded = true;
+            lastLoadReport =
+                    new LoadReport(LoadStatus.PARTIAL_REJECTED, parsed.size(), rejected, null);
+            logger.log(
+                    Level.SEVERE,
+                    "Rejected "
+                            + rejected
+                            + " exchange-journal.yml row(s) but failed to preserve the original at "
+                            + quarantine
+                            + "; entering readOnlyDegraded mode (refusing saves)",
+                    quarantineEx);
         }
     }
 
-    private Map<String, Entry> parse(String content) throws Exception {
-        YamlConfiguration yaml = new YamlConfiguration();
-        yaml.loadFromString(content);
-        if (yaml.contains("version") && (!yaml.isInt("version") || yaml.getInt("version") != 1)) {
-            throw new IllegalArgumentException("Unsupported exchange-journal.yml version");
+    private Entry parseEntry(ConfigurationSection entriesSec, String key) {
+        if (!entriesSec.isConfigurationSection(key)) {
+            throw new IllegalArgumentException("Journal entry is not a section: " + key);
         }
-        if (!yaml.isConfigurationSection("entries")) {
-            throw new IllegalArgumentException("Missing or invalid 'entries' section");
+        ConfigurationSection sec = entriesSec.getConfigurationSection(key);
+        String idem = requireString(sec, "idem");
+        UUID playerId = UUID.fromString(requireString(sec, "playerId"));
+        String currencyId = requireString(sec, "currencyId");
+        long minorPerCoin = requireLong(sec, "minorPerCoin");
+        long totalMinor = requireLong(sec, "totalMinor");
+        int itemCount = requireInt(sec, "itemCount");
+        long createdAt = requireLong(sec, "createdAtMillis");
+        long updatedAt = requireLong(sec, "updatedAtMillis");
+        Phase phase = Phase.valueOf(requireString(sec, "phase"));
+        String settlementOutcome =
+                sec.contains("settlementOutcome") ? requireStringAllowEmpty(sec, "settlementOutcome") : "";
+        boolean removalConfirmed =
+                sec.contains("removalConfirmed") ? requireBoolean(sec, "removalConfirmed") : false;
+        String detail = sec.contains("detail") ? requireStringAllowEmpty(sec, "detail") : "";
+        if (!sec.contains("items") || !sec.isConfigurationSection("items")) {
+            throw new IllegalArgumentException("Journal entry items missing for " + idem);
         }
-        ConfigurationSection entriesSec = yaml.getConfigurationSection("entries");
-        Map<String, Entry> parsed = new LinkedHashMap<>();
-        for (String key : entriesSec.getKeys(false)) {
-            if (!entriesSec.isConfigurationSection(key)) {
-                throw new IllegalArgumentException("Journal entry is not a section: " + key);
+        ConfigurationSection itemsSec = sec.getConfigurationSection("items");
+        List<StoredItem> items = new ArrayList<>();
+        for (String itemKey : itemsSec.getKeys(false)) {
+            if (!itemsSec.isConfigurationSection(itemKey)) {
+                throw new IllegalArgumentException("Journal item is not a section: " + itemKey);
             }
-            ConfigurationSection sec = entriesSec.getConfigurationSection(key);
-            String idem = requireString(sec, "idem");
-            UUID playerId = UUID.fromString(requireString(sec, "playerId"));
-            String currencyId = requireString(sec, "currencyId");
-            long minorPerCoin = requireLong(sec, "minorPerCoin");
-            long totalMinor = requireLong(sec, "totalMinor");
-            int itemCount = requireInt(sec, "itemCount");
-            long createdAt = requireLong(sec, "createdAtMillis");
-            long updatedAt = requireLong(sec, "updatedAtMillis");
-            Phase phase = Phase.valueOf(requireString(sec, "phase"));
-            String settlementOutcome =
-                    sec.contains("settlementOutcome") ? requireStringAllowEmpty(sec, "settlementOutcome") : "";
-            boolean removalConfirmed =
-                    sec.contains("removalConfirmed") ? requireBoolean(sec, "removalConfirmed") : false;
-            String detail = sec.contains("detail") ? requireStringAllowEmpty(sec, "detail") : "";
-            if (!sec.contains("items") || !sec.isConfigurationSection("items")) {
-                throw new IllegalArgumentException("Journal entry items missing for " + idem);
-            }
-            ConfigurationSection itemsSec = sec.getConfigurationSection("items");
-            List<StoredItem> items = new ArrayList<>();
-            for (String itemKey : itemsSec.getKeys(false)) {
-                if (!itemsSec.isConfigurationSection(itemKey)) {
-                    throw new IllegalArgumentException("Journal item is not a section: " + itemKey);
-                }
-                ConfigurationSection itemSec = itemsSec.getConfigurationSection(itemKey);
-                String itemB64 = requireString(itemSec, "itemB64");
-                int count = requireInt(itemSec, "count");
-                int slotIndex = itemSec.contains("slotIndex") ? requireInt(itemSec, "slotIndex") : -1;
-                boolean offHand =
-                        itemSec.contains("offHand") ? requireBoolean(itemSec, "offHand") : false;
-                ReturnState returnState =
-                        itemSec.contains("returnState")
-                                ? ReturnState.valueOf(requireString(itemSec, "returnState"))
-                                : ReturnState.PENDING;
-                String remainderB64 =
-                        itemSec.contains("remainderItemB64")
-                                ? requireStringAllowEmpty(itemSec, "remainderItemB64")
-                                : "";
-                int remainderCount =
-                        itemSec.contains("remainderCount") ? requireInt(itemSec, "remainderCount") : 0;
-                items.add(
-                        new StoredItem(
-                                itemB64, count, slotIndex, offHand, returnState, remainderB64, remainderCount));
-            }
-            Entry entry =
-                    new Entry(
-                            idem,
-                            playerId,
-                            currencyId,
-                            minorPerCoin,
-                            totalMinor,
-                            itemCount,
-                            createdAt,
-                            updatedAt,
-                            phase,
-                            settlementOutcome,
-                            removalConfirmed,
-                            detail,
-                            items);
-            if (parsed.putIfAbsent(idem, entry) != null) {
-                throw new IllegalArgumentException("Duplicate journal idem: " + idem);
-            }
+            ConfigurationSection itemSec = itemsSec.getConfigurationSection(itemKey);
+            String itemB64 = requireString(itemSec, "itemB64");
+            int count = requireInt(itemSec, "count");
+            int slotIndex = itemSec.contains("slotIndex") ? requireInt(itemSec, "slotIndex") : -1;
+            boolean offHand =
+                    itemSec.contains("offHand") ? requireBoolean(itemSec, "offHand") : false;
+            ReturnState returnState =
+                    itemSec.contains("returnState")
+                            ? ReturnState.valueOf(requireString(itemSec, "returnState"))
+                            : ReturnState.PENDING;
+            String remainderB64 =
+                    itemSec.contains("remainderItemB64")
+                            ? requireStringAllowEmpty(itemSec, "remainderItemB64")
+                            : "";
+            int remainderCount =
+                    itemSec.contains("remainderCount") ? requireInt(itemSec, "remainderCount") : 0;
+            String material =
+                    itemSec.contains("material") ? requireStringAllowEmpty(itemSec, "material") : "";
+            String artifactId =
+                    itemSec.contains("artifactId") ? requireStringAllowEmpty(itemSec, "artifactId") : "";
+            int artifactTier =
+                    itemSec.contains("artifactTier") ? requireInt(itemSec, "artifactTier") : -1;
+            long artifactValueMinor =
+                    itemSec.contains("artifactValueMinor")
+                            ? requireLong(itemSec, "artifactValueMinor")
+                            : 0L;
+            items.add(
+                    new StoredItem(
+                            itemB64,
+                            count,
+                            slotIndex,
+                            offHand,
+                            returnState,
+                            remainderB64,
+                            remainderCount,
+                            material,
+                            artifactId,
+                            artifactTier,
+                            artifactValueMinor));
         }
-        return parsed;
+        return new Entry(
+                idem,
+                playerId,
+                currencyId,
+                minorPerCoin,
+                totalMinor,
+                itemCount,
+                createdAt,
+                updatedAt,
+                phase,
+                settlementOutcome,
+                removalConfirmed,
+                detail,
+                items);
+    }
+
+    private void unreadableLocked(Exception cause, String phase) {
+        readOnlyDegraded = true;
+        entries.clear();
+        lastLoadReport = new LoadReport(LoadStatus.UNREADABLE_DEGRADED, 0, 0, null);
+        logger.log(
+                Level.SEVERE,
+                "exchange-journal.yml unreadable ("
+                        + phase
+                        + ") at "
+                        + storeFile
+                        + "; leaving the original file untouched and entering readOnlyDegraded"
+                        + " mode (refusing saves, including shutdown flush)",
+                cause);
     }
 
     private static String requireString(ConfigurationSection sec, String field) {
@@ -548,34 +743,6 @@ public final class RaidExchangeJournal {
             throw new IllegalArgumentException("Missing or non-boolean field: " + field);
         }
         return sec.getBoolean(field);
-    }
-
-    private void quarantineLocked(Exception cause) {
-        Path quarantine = nextQuarantinePathLocked();
-        try {
-            fileOps.moveAtomicOrReplace(storeFile, quarantine);
-            lastQuarantinedPath = quarantine;
-            readOnlyDegraded = false;
-            entries.clear();
-            logger.log(
-                    Level.SEVERE,
-                    "Corrupt or unreadable exchange-journal.yml quarantined from "
-                            + storeFile
-                            + " to "
-                            + quarantine
-                            + "; original bytes preserved",
-                    cause);
-        } catch (Exception quarantineEx) {
-            readOnlyDegraded = true;
-            entries.clear();
-            logger.log(
-                    Level.SEVERE,
-                    "Failed to load AND failed to quarantine exchange-journal.yml at "
-                            + storeFile
-                            + "; entering read-only degraded mode (refusing saves)",
-                    quarantineEx);
-            logger.log(Level.SEVERE, "Original exchange-journal.yml load failure:", cause);
-        }
     }
 
     private Path nextQuarantinePathLocked() {
@@ -635,6 +802,10 @@ public final class RaidExchangeJournal {
                     yaml.set(itemBase + ".returnState", item.returnState().name());
                     yaml.set(itemBase + ".remainderItemB64", item.remainderItemB64());
                     yaml.set(itemBase + ".remainderCount", item.remainderCount());
+                    yaml.set(itemBase + ".material", item.material());
+                    yaml.set(itemBase + ".artifactId", item.artifactId());
+                    yaml.set(itemBase + ".artifactTier", item.artifactTier());
+                    yaml.set(itemBase + ".artifactValueMinor", item.artifactValueMinor());
                 }
             }
             fileOps.write(tmpFile, yaml.saveToString());

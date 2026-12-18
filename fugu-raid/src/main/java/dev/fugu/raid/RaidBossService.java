@@ -103,6 +103,7 @@ public final class RaidBossService implements Listener {
     private final Set<UUID> activePillarUuids = ConcurrentHashMap.newKeySet();
     private final Map<UUID, WeakReference<LivingEntity>> activePillarRefs = new ConcurrentHashMap<>();
     private final Set<UUID> unloadedPillarUuids = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> orphanedPillarUuids = ConcurrentHashMap.newKeySet();
     private final Set<UUID> summonedMinionUuids = ConcurrentHashMap.newKeySet();
     private final Set<UUID> unloadedMinionUuids = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean bossTemporarilyUnloaded = new AtomicBoolean(false);
@@ -429,6 +430,7 @@ public final class RaidBossService implements Listener {
         this.activePillarUuids.clear();
         this.activePillarRefs.clear();
         this.unloadedPillarUuids.clear();
+        this.orphanedPillarUuids.clear();
         this.summonedMinionUuids.clear();
         this.unloadedMinionUuids.clear();
         this.bossTemporarilyUnloaded.set(false);
@@ -670,6 +672,10 @@ public final class RaidBossService implements Listener {
         return pillarUuid != null && unloadedPillarUuids.contains(pillarUuid);
     }
 
+    boolean isPillarOrphaned(UUID pillarUuid) {
+        return pillarUuid != null && orphanedPillarUuids.contains(pillarUuid);
+    }
+
     private boolean hasTrackedPillars() {
         return !activePillarUuids.isEmpty() || !unloadedPillarUuids.isEmpty();
     }
@@ -691,6 +697,7 @@ public final class RaidBossService implements Listener {
         }
         boolean removed = activePillarUuids.remove(pillarUuid);
         removed |= unloadedPillarUuids.remove(pillarUuid);
+        removed |= orphanedPillarUuids.remove(pillarUuid);
         removed |= activePillarRefs.remove(pillarUuid) != null;
         return removed;
     }
@@ -1762,39 +1769,31 @@ public final class RaidBossService implements Listener {
         return true;
     }
 
+    /**
+     * B-230 §3.2: direct player attacks use the player's own location. Every indirect attack
+     * (projectile dispatched by a non-player, tamed/owned pet, owned minion) is judged by the
+     * attributable owner's position, so the owner {@link Player} must resolve; when it cannot
+     * (offline/unresolvable), the attack is unattributable and denied (null) rather than
+     * falling back to the pet/projectile entity's own location.
+     */
     private Location resolveAttackerLocation(Entity damager, UUID attackerUuid) {
         Entity direct = resolveDirectAttackerEntity(damager);
         if (direct instanceof Player player) {
             try {
-                Location loc = player.getLocation();
-                if (loc != null) {
-                    return loc;
-                }
-            } catch (RuntimeException ignored) {
-                // fall through to owner lookup
-            }
-        }
-        if (attackerUuid != null && Bukkit.getServer() != null) {
-            try {
-                Player owner = Bukkit.getPlayer(attackerUuid);
-                if (owner != null) {
-                    Location loc = owner.getLocation();
-                    if (loc != null) {
-                        return loc;
-                    }
-                }
-            } catch (RuntimeException ignored) {
-                // fall through to direct entity location
-            }
-        }
-        if (direct != null) {
-            try {
-                return direct.getLocation();
+                return player.getLocation();
             } catch (RuntimeException ignored) {
                 return null;
             }
         }
-        return null;
+        if (attackerUuid == null || Bukkit.getServer() == null) {
+            return null;
+        }
+        try {
+            Player owner = Bukkit.getPlayer(attackerUuid);
+            return owner != null ? owner.getLocation() : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     boolean isInSafeZone(Location loc) {
@@ -2114,17 +2113,35 @@ public final class RaidBossService implements Listener {
                     untrackPillar(loadedId);
                     entity.remove();
                 } else if (isOwnedPillar(entity)) {
-                    if (entity instanceof LivingEntity living && isBossActive()) {
+                    if (orphanedPillarUuids.contains(loadedId)) {
+                        // Pillar was unloaded when the boss died/was despawned: remove the
+                        // orphan now that its chunk loaded instead of leaving it behind.
+                        orphanedPillarUuids.remove(loadedId);
+                        entity.remove();
+                    } else if (entity instanceof LivingEntity living && isBossActive()) {
                         living.setPersistent(true);
                         registerPillar(loadedId, living);
+                    } else {
+                        // Boss no longer active (defeated/ended): a returning pillar is an
+                        // orphan and must not be left in the world.
+                        entity.remove();
                     }
                 } else if (entity instanceof LivingEntity livingBoss) {
                     if (activeBossUuid == null || Objects.equals(activeBossUuid, loadedId)) {
+                        boolean wasUnloaded = bossTemporarilyUnloaded.getAndSet(false);
+                        boolean wasUntrackedBoss = activeBossUuid == null;
                         activeBossUuid = loadedId;
                         activeBossRef = new WeakReference<>(livingBoss);
-                        bossTemporarilyUnloaded.set(false);
                         if (!bossDefeated) {
                             bossActive = true;
+                            if (wasUnloaded || wasUntrackedBoss || aiTask == null) {
+                                // Resume AI (idempotent restart) and re-attach the model so a
+                                // transient unload does not leave the boss inert/unmodelled.
+                                startAiTask();
+                                if (activeArchetype != null) {
+                                    scheduleBossModelAttach(livingBoss, activeArchetype);
+                                }
+                            }
                         }
                     } else {
                         // Duplicate boss for the same run: tracking stays unique to activeBossUuid.
@@ -2517,10 +2534,12 @@ public final class RaidBossService implements Listener {
     }
 
     private void despawnActivePillars(World world) {
+        Set<UUID> wereUnloaded = new java.util.HashSet<>(unloadedPillarUuids);
         if (world == null) {
             activePillarUuids.clear();
             activePillarRefs.clear();
             unloadedPillarUuids.clear();
+            orphanedPillarUuids.addAll(wereUnloaded);
             return;
         }
         Set<UUID> tracked = new java.util.HashSet<>(activePillarUuids);
@@ -2529,6 +2548,11 @@ public final class RaidBossService implements Listener {
             Entity e = safeGetEntity(pillarId);
             if (e != null) {
                 e.remove();
+            } else if (wereUnloaded.contains(pillarId)) {
+                // Unloaded at despawn time: the persistent pillar survives in the saved
+                // chunk. Retain its UUID as an orphan so the load handler removes it on
+                // reload instead of leaving it in the world forever.
+                orphanedPillarUuids.add(pillarId);
             }
         }
         activePillarUuids.clear();
@@ -2756,6 +2780,7 @@ public final class RaidBossService implements Listener {
         activePillarUuids.clear();
         activePillarRefs.clear();
         unloadedPillarUuids.clear();
+        orphanedPillarUuids.clear();
         summonedMinionUuids.clear();
         unloadedMinionUuids.clear();
         bossTemporarilyUnloaded.set(false);

@@ -80,6 +80,15 @@ public final class RaidConfig {
         return Math.max(2, Math.min(8, config().getInt("raid.layout.depth", 4)));
     }
 
+    /**
+     * Legacy accessor for {@code raid.layout.floors} (B-230 patrol P2: dead setting). Floor
+     * count is tier-driven ({@code RaidTier.floors()}; tier-unspecified test builds resolve
+     * to TIER_1), and the shipped {@code config.yml} no longer carries this key. Retained
+     * only for API compatibility; new code must not use it to size a build.
+     *
+     * @deprecated dead setting; use {@code RaidTier.floors()}
+     */
+    @Deprecated(forRemoval = false)
     public int layoutFloors() {
         return Math.max(2, Math.min(4, config().getInt("raid.layout.floors", 3)));
     }
@@ -143,6 +152,15 @@ public final class RaidConfig {
         return Math.max(64, Math.min(65_536, configured));
     }
 
+    /**
+     * Legacy accessor for {@code raid.run.duration-seconds} (B-230 patrol P2: dead setting).
+     * Run duration is tier-driven ({@code RaidTier.durationSeconds()}), and the shipped
+     * {@code config.yml} no longer carries this key. Retained only for API compatibility;
+     * new code must not use it to time a run.
+     *
+     * @deprecated dead setting; use {@code RaidTier.durationSeconds()}
+     */
+    @Deprecated(forRemoval = false)
     public int runDurationSeconds() {
         int configured = config().getInt("raid.run.duration-seconds", 1200);
         return Math.max(30, Math.min(7200, configured));

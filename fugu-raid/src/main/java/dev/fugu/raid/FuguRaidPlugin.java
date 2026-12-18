@@ -376,6 +376,15 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
             companionBridge.shutdown();
             companionBridge = null;
         }
+        // B-230 patrol P2-3: stop the billing retry background thread and retain the exchange
+        // journal BEFORE run settlement, so no background retry fires during disable.
+        // Refund obligations recorded afterwards stay journaled for the next enable.
+        if (entryBillingService != null) {
+            entryBillingService.shutdown();
+        }
+        if (exchangeService != null) {
+            exchangeService.flushJournalOnDisable();
+        }
         World raidWorld = world != null ? world.raidWorldOrNull() : null;
         if (runService != null) {
             runService.shutdown();
@@ -414,13 +423,6 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
         if (world != null) {
             world.shutdown();
-        }
-        // B-230: stop billing retry scheduler + flush its journal; retain exchange journal.
-        if (entryBillingService != null) {
-            entryBillingService.shutdown();
-        }
-        if (exchangeService != null) {
-            exchangeService.flushJournalOnDisable();
         }
         if (statsStore != null) {
             statsStore.save();

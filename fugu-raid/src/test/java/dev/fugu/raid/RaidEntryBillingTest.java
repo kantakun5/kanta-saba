@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -71,7 +74,7 @@ final class RaidEntryBillingTest {
         int chargePostCount = 0;
         int refundPostCount = 0;
         RaidEntryBillingService.PostingOutcome reconcileOutcome = RaidEntryBillingService.PostingOutcome.OUTCOME_UNKNOWN;
-        long probeMinorPerCoin = -1L;
+        long probeMinorPerCoin = 100L;
 
         void completeHeldChargeCommit(UUID playerId) {
             CompletableFuture<RaidEntryBillingService.PostingOutcome> future = heldChargeFutures.remove(playerId);
@@ -186,6 +189,60 @@ final class RaidEntryBillingTest {
                 clock::get,
                 journalPath,
                 RaidEntryBillingService.DEFAULT_COMPLETED_REFUND_CACHE_CAPACITY);
+    }
+
+    /** Journal FileOps seam with injectable append/read failures (delegates to NIO otherwise). */
+    private static final class FailingJournalFileOps implements RaidEntryBillingService.JournalFileOps {
+        private final RaidEntryBillingService.NioJournalFileOps delegate = new RaidEntryBillingService.NioJournalFileOps();
+        volatile boolean failAppend;
+        volatile boolean failRead;
+        volatile boolean failWriteAtomically;
+
+        @Override
+        public boolean exists(Path path) {
+            return delegate.exists(path);
+        }
+
+        @Override
+        public long size(Path path) throws IOException {
+            return delegate.size(path);
+        }
+
+        @Override
+        public List<String> readAllLines(Path path) throws IOException {
+            if (failRead) throw new IOException("injected journal read failure");
+            return delegate.readAllLines(path);
+        }
+
+        @Override
+        public void append(Path path, String content) throws IOException {
+            if (failAppend) throw new IOException("injected journal append failure");
+            delegate.append(path, content);
+        }
+
+        @Override
+        public void writeAtomically(Path path, String content) throws IOException {
+            if (failWriteAtomically) throw new IOException("injected journal compact failure");
+            delegate.writeAtomically(path, content);
+        }
+    }
+
+    private static RaidEntryBillingService billingWithJournalOps(
+            RaidConfig cfg,
+            RaidStatsStore stats,
+            StubBillingGateway gateway,
+            AtomicLong clock,
+            Path journalPath,
+            RaidEntryBillingService.JournalFileOps ops) {
+        return new RaidEntryBillingService(
+                cfg,
+                stats,
+                RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                gateway,
+                clock::get,
+                journalPath,
+                RaidEntryBillingService.DEFAULT_COMPLETED_REFUND_CACHE_CAPACITY,
+                ops);
     }
 
     @Test
@@ -458,13 +515,13 @@ final class RaidEntryBillingTest {
     }
 
     @Test
-    void r2p01StaleControlEpochIsExplicitRejectAndUnknownDoesNotMintCurrency(@TempDir Path tempDir) {
+    void r2p01StaleControlEpochIsUnknownAndDoesNotMintCurrency(@TempDir Path tempDir) {
         var logger = RaidLootTagVanillaTest.PaperRuntime.silentLogger();
         assertEquals(
-                RaidEntryBillingService.PostingOutcome.EXPLICIT_REJECTED,
+                RaidEntryBillingService.PostingOutcome.OUTCOME_UNKNOWN,
                 RaidEntryBillingService.classifyOutcome(
                         dev.fugu.contracts.error.FuguErrorCode.STALE_CONTROL_EPOCH, null, P1, logger),
-                "STALE_CONTROL_EPOCH must classify as EXPLICIT_REJECTED (0 minor charged)");
+                "STALE_CONTROL_EPOCH must classify as OUTCOME_UNKNOWN (safe side, unified with reconciliation)");
         assertEquals(
                 RaidEntryBillingService.PostingOutcome.OUTCOME_UNKNOWN,
                 RaidEntryBillingService.classifyOutcome(
@@ -913,6 +970,17 @@ final class RaidEntryBillingTest {
         AtomicLong clock = new AtomicLong(1_000_000L);
         RaidEntryBillingService billing = billingWith(cfg, stats, gateway, clock);
 
+        // UNVERIFIABLE (no probe) also stops new charges fail-closed (audit §3.3).
+        gateway.probeMinorPerCoin = -1L;
+        assertEquals(RaidEntryBillingService.CurrencyUnitStatus.UNVERIFIABLE, billing.currencyUnitStatus());
+        assertFalse(billing.canStartNewCharge(), "unverifiable currency unit must stop new charges");
+        RaidEntryBillingService.ChargeResult unverifiableBlocked =
+                billing.preflightAndChargeAsync("run-cur-unverifiable", RaidTier.TIER_1, List.of(P1)).join();
+        assertFalse(unverifiableBlocked.ok());
+        assertTrue(unverifiableBlocked.reason().contains("通貨単位"), unverifiableBlocked.reason());
+        assertEquals(0, gateway.chargePostCount);
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+
         gateway.probeMinorPerCoin = 1000L; // config is scale 2 => 100 minor/coin
         assertEquals(RaidEntryBillingService.CurrencyUnitStatus.MISMATCH, billing.currencyUnitStatus());
         assertFalse(billing.canStartNewCharge());
@@ -1224,6 +1292,7 @@ final class RaidEntryBillingTest {
         runService.bindEntryBillingService(billing);
         try {
             // 1) B-230 currency gate: UNVERIFIABLE Core unit stops NEW transactions.
+            gateway.probeMinorPerCoin = -1L;
             assertEquals(-1L, gateway.probeMinorPerCoin);
             assertFalse(runService.canStartNewRaidCurrencyTransaction());
             java.util.concurrent.atomic.AtomicBoolean confirmedFlag =
@@ -1313,5 +1382,185 @@ final class RaidEntryBillingTest {
             worldService.shutdown();
             BukkitServerTestSupport.restore(prev);
         }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // Patrol follow-up: journal fail-closed degraded mode + UNKNOWN absent cancel persistence.
+    // Tier 1 fee = 100,000 minor in these fixtures; stub probe defaults to MATCH (100).
+    // ---------------------------------------------------------------------------------------------
+
+    @Test
+    void journalWriteFailureBlocksNewChargesUntilRecovery(@TempDir Path tempDir) {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        FailingJournalFileOps ops = new FailingJournalFileOps();
+        ops.failAppend = true;
+        RaidEntryBillingService billing =
+                billingWithJournalOps(cfg, stats, gateway, clock, tempDir.resolve("journal.tsv"), ops);
+
+        RaidEntryBillingService.ChargeResult blocked =
+                billing.preflightAndChargeAsync("run-jfail-charge", RaidTier.TIER_1, List.of(P1)).join();
+        assertFalse(blocked.ok());
+        assertTrue(blocked.reason().contains("ジャーナル"), blocked.reason());
+        assertEquals(0, gateway.chargePostCount, "degraded journal must never post a charge");
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+        assertTrue(billing.isJournalDegraded());
+        assertFalse(billing.canStartNewCharge());
+
+        // Recovery: probe write succeeds, degraded clears, the same run can charge (fresh post).
+        ops.failAppend = false;
+        assertTrue(billing.preflightAndChargeAsync("run-jfail-charge", RaidTier.TIER_1, List.of(P1)).join().ok());
+        assertFalse(billing.isJournalDegraded());
+        assertEquals(1, gateway.chargePostCount);
+        assertEquals(400_000L, gateway.balancesMinor.get(P1));
+    }
+
+    @Test
+    void journalWriteFailureDefersRefundEnqueueUntilRecovery(@TempDir Path tempDir) {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        FailingJournalFileOps ops = new FailingJournalFileOps();
+        RaidEntryBillingService billing =
+                billingWithJournalOps(cfg, stats, gateway, clock, tempDir.resolve("journal.tsv"), ops);
+
+        assertTrue(billing.preflightAndChargeAsync("run-jfail-refund", RaidTier.TIER_1, List.of(P1)).join().ok());
+        assertEquals(400_000L, gateway.balancesMinor.get(P1));
+
+        ops.failAppend = true;
+        billing.refundRun("run-jfail-refund", "test_abort");
+        assertTrue(billing.isJournalDegraded());
+        assertEquals(0, billing.pendingRefundCount(), "no durable obligation may be created while degraded");
+        assertEquals(0, gateway.refundPostCount);
+        assertEquals(400_000L, gateway.balancesMinor.get(P1), "charge remains held, never minted or lost");
+        assertTrue(billing.isChargedForRun("run-jfail-refund", P1));
+
+        ops.failAppend = false;
+        billing.refundRun("run-jfail-refund", "test_abort");
+        assertFalse(billing.isJournalDegraded());
+        assertEquals(0, billing.pendingRefundCount());
+        assertEquals(500_000L, gateway.balancesMinor.get(P1), "deferred obligation completes exactly once after recovery");
+        assertEquals(1, gateway.refundKeys.size());
+    }
+
+    @Test
+    void journalReadFailureOnRestartPreservesOriginalAndStaysDegraded(@TempDir Path tempDir) throws Exception {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        Path journal = tempDir.resolve("journal.tsv");
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        RaidEntryBillingService billingA = billingWithJournal(cfg, stats, gateway, clock, journal);
+        assertTrue(billingA.preflightAndChargeAsync("run-jread", RaidTier.TIER_1, List.of(P1)).join().ok());
+        gateway.refundFailureOutcomes.add(RaidEntryBillingService.PostingOutcome.OUTCOME_UNKNOWN);
+        billingA.refundRun("run-jread", "test_shutdown");
+        assertEquals(1, billingA.pendingRefundCount());
+        billingA.shutdown();
+        String original = Files.readString(journal, StandardCharsets.UTF_8);
+        assertFalse(original.isBlank());
+
+        FailingJournalFileOps failingOps = new FailingJournalFileOps();
+        failingOps.failRead = true;
+        RaidEntryBillingService billingB = billingWithJournalOps(cfg, stats, gateway, clock, journal, failingOps);
+        assertTrue(billingB.isJournalDegraded(), "unreadable journal must latch degraded mode");
+        assertEquals(0, billingB.pendingRefundCount(), "no state is invented from an unreadable journal");
+        assertEquals(original, Files.readString(journal, StandardCharsets.UTF_8),
+                "original journal file must be preserved untouched on read failure");
+
+        int chargePosts = gateway.chargePostCount;
+        RaidEntryBillingService.ChargeResult blocked =
+                billingB.preflightAndChargeAsync("run-jread-2", RaidTier.TIER_1, List.of(P1)).join();
+        assertFalse(blocked.ok());
+        assertEquals(chargePosts, gateway.chargePostCount);
+
+        // With reads restored, a fresh instance loads the preserved obligations normally.
+        RaidEntryBillingService billingC = billingWithJournal(cfg, stats, gateway, clock, journal);
+        assertFalse(billingC.isJournalDegraded());
+        assertEquals(1, billingC.pendingRefundCount());
+        billingC.retryPendingRefundsNow();
+        assertEquals(0, billingC.pendingRefundCount());
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+        assertEquals(1, gateway.refundKeys.size());
+        billingC.shutdown();
+    }
+
+    @Test
+    void journalWriteFailureDoesNotReuseAttemptSequenceAfterRestart(@TempDir Path tempDir) {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        Path journal = tempDir.resolve("journal.tsv");
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        FailingJournalFileOps ops = new FailingJournalFileOps();
+        RaidEntryBillingService billingA = billingWithJournalOps(cfg, stats, gateway, clock, journal, ops);
+
+        assertTrue(billingA.preflightAndChargeAsync("run-jseq", RaidTier.TIER_1, List.of(P1)).join().ok());
+        billingA.refundRun("run-jseq", "test_abort");
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+
+        ops.failAppend = true;
+        RaidEntryBillingService.ChargeResult blocked =
+                billingA.chargeSingleForActiveJoinAsync("run-jseq", RaidTier.TIER_1, P1).join();
+        assertFalse(blocked.ok());
+        assertEquals(1, gateway.chargePostCount, "no charge may post while its CHARGING record is not durable");
+        ops.failAppend = false;
+
+        assertTrue(billingA.chargeSingleForActiveJoinAsync("run-jseq", RaidTier.TIER_1, P1).join().ok());
+        assertTrue(gateway.chargeKeys.get(1).contains("#a2"), gateway.chargeKeys.toString());
+        billingA.shutdown();
+
+        RaidEntryBillingService billingB = billingWithJournal(cfg, stats, gateway, clock, journal);
+        billingB.refundDirect("run-jseq", P1, RaidTier.TIER_1, "test_abort");
+        assertEquals(500_000L, gateway.balancesMinor.get(P1));
+        assertTrue(billingB.chargeSingleForActiveJoinAsync("run-jseq", RaidTier.TIER_1, P1).join().ok());
+        assertTrue(gateway.chargeKeys.get(2).contains("#a3"),
+                "sequence must continue after restart, never reuse a posted id: " + gateway.chargeKeys);
+        billingB.shutdown();
+    }
+
+    @Test
+    void confirmAbsentUnknownPersistsCancelIntentAndAutoRefundsAfterReconcile(@TempDir Path tempDir) {
+        RaidConfig cfg = configWithBilling(true, true);
+        RaidStatsStore stats = new RaidStatsStore(
+                tempDir.resolve("raid-stats.yml"), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        StubBillingGateway gateway = new StubBillingGateway();
+        gateway.balancesMinor.put(P1, 500_000L);
+        gateway.unknownOutcomeForPlayer = P1;
+        gateway.unknownDeductsBalance = true;
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        RaidEntryBillingService billing = billingWith(cfg, stats, gateway, clock);
+
+        assertFalse(billing.chargeSingleForActiveJoinAsync("run-unk-absent", RaidTier.TIER_1, P1).join().ok());
+        assertEquals(400_000L, gateway.balancesMinor.get(P1));
+
+        // Player absent at entry confirmation while outcome is still UNKNOWN.
+        billing.confirmEnteredAndRefundAbsent("run-unk-absent", RaidTier.TIER_1, List.of());
+        assertTrue(billing.isCancellationRequested("run-unk-absent", P1),
+                "absent UNKNOWN must persist a cancel intent");
+        assertEquals(1, billing.pendingUnknownChargeCount());
+        assertEquals(0, gateway.refundPostCount, "unknown must not be blind-refunded");
+
+        gateway.unknownOutcomeForPlayer = null;
+        gateway.reconcileOutcome = RaidEntryBillingService.PostingOutcome.COMMITTED;
+        RaidEntryBillingService.ReconcileOutcome reconciled =
+                billing.reconcileUnknownChargeAsync("run-unk-absent", P1).join();
+        assertEquals(RaidEntryBillingService.UnknownResolution.NOW_COMMITTED, reconciled.resolution());
+        assertEquals(500_000L, gateway.balancesMinor.get(P1),
+                "reconciled commit with persisted cancel intent must auto-refund exactly once");
+        assertEquals(1, gateway.refundKeys.size());
+        assertTrue(gateway.refundKeys.get(0).contains("run-unk-absent") && gateway.refundKeys.get(0).contains("#a1"));
+        assertEquals(0, billing.pendingRefundCount());
+        assertFalse(billing.hasUnresolvedAttempt("run-unk-absent", P1));
     }
 }

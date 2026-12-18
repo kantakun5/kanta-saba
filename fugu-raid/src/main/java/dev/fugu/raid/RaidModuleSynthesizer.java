@@ -882,7 +882,8 @@ public final class RaidModuleSynthesizer {
      * {@link RaidLootTier#TIER_4_ELITE_VAULT} rooms in ascending {@code (cellZ, cellX)} order up
      * to {@code min(cap, 2)}. Stage 2 then fills the remaining budget by deterministic
      * round-robin over cells: cell order is shuffled by a seed-derived {@link java.util.Random}
-     * derived from {@code layout.seed()} (see the seed overload), each visited cell contributes
+     * derived from {@code layout.seed()} (see the seed overload), the first cycle serves only
+     * cells not already covered by the elite reserve, each visited cell contributes
      * its next unchosen spec in slot order, and cycles repeat until the cap is filled or all
      * candidates are exhausted. This replaces the old canonical-order truncation (which
      * systematically starved south-east cells): with the same seed the result is identical
@@ -964,6 +965,36 @@ public final class RaidModuleSynthesizer {
             floorSeed ^= floorSeed >>> 33;
             java.util.Collections.shuffle(cellsInOrder, new java.util.Random(floorSeed));
             int[] cursorByCell = new int[cellsInOrder.size()];
+
+            // B-230 patrol P2: the first Stage-2 cycle prioritizes cells with no chosen spec
+            // yet. Cells already covered by the Stage-1 elite reserve are deferred to the
+            // regular cycles below, so with cap == candidate cell count every candidate
+            // cell receives a spec instead of an elite cell's escort starving a plain cell.
+            boolean[] cellHasReserved = new boolean[cellsInOrder.size()];
+            for (int c = 0; c < cellsInOrder.size(); c++) {
+                for (int index : cellsInOrder.get(c)) {
+                    if (chosen[index]) {
+                        cellHasReserved[c] = true;
+                        break;
+                    }
+                }
+            }
+            for (int c = 0; c < cellsInOrder.size() && selectedCount < cap; c++) {
+                if (cellHasReserved[c]) {
+                    continue;
+                }
+                List<Integer> cellIndices = cellsInOrder.get(c);
+                int cursor = cursorByCell[c];
+                while (cursor < cellIndices.size() && chosen[cellIndices.get(cursor)]) {
+                    cursor++;
+                }
+                if (cursor < cellIndices.size()) {
+                    chosen[cellIndices.get(cursor)] = true;
+                    cursor++;
+                    selectedCount++;
+                }
+                cursorByCell[c] = cursor;
+            }
 
             while (selectedCount < cap) {
                 boolean progressed = false;

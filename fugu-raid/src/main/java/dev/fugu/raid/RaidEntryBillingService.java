@@ -272,13 +272,80 @@ public final class RaidEntryBillingService implements AutoCloseable {
         }
     }
 
+    /**
+     * Filesystem seam for the billing journal so tests can inject write/read failures. Production
+     * uses {@link NioJournalFileOps}. Any {@link IOException} (or unchecked failure) from these
+     * methods flips the service into fail-closed degraded mode (see {@link #isJournalDegraded()}).
+     */
+    interface JournalFileOps {
+        boolean exists(Path path);
+
+        long size(Path path) throws IOException;
+
+        List<String> readAllLines(Path path) throws IOException;
+
+        void append(Path path, String content) throws IOException;
+
+        void writeAtomically(Path path, String content) throws IOException;
+    }
+
+    static final class NioJournalFileOps implements JournalFileOps {
+        @Override
+        public boolean exists(Path path) {
+            return Files.exists(path);
+        }
+
+        @Override
+        public long size(Path path) throws IOException {
+            return Files.size(path);
+        }
+
+        @Override
+        public List<String> readAllLines(Path path) throws IOException {
+            return Files.readAllLines(path, StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public void append(Path path, String content) throws IOException {
+            Path parent = path.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Files.writeString(
+                    path, content, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        }
+
+        @Override
+        public void writeAtomically(Path path, String content) throws IOException {
+            Path parent = path.getParent();
+            if (parent != null) Files.createDirectories(parent);
+            Path temp = path.resolveSibling(path.getFileName() + ".tmp");
+            Files.writeString(temp, content, StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
+            try {
+                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+    }
+
     private final RaidConfig config;
     private final RaidStatsStore statsStore;
     private final Logger logger;
     private final BillingGateway gateway;
     private final LongSupplier epochMsClock;
     private final Path journalPath;
+    private final JournalFileOps journalFileOps;
     private final int completedRefundCacheCapacity;
+    /** Fail-closed latch set on any journal IO failure; guarded by {@link #lock}. */
+    private boolean journalDegraded;
+    /**
+     * Set only when the journal could not be <em>read</em> at startup. In-memory state is then
+     * incomplete, so appends/compaction must never touch the original file (a fresh instance would
+     * otherwise reuse attempt sequences of obligations still recorded in the unread file). Guarded
+     * by {@link #lock}; cleared only by constructing a new instance that reads successfully.
+     */
+    private boolean journalReadFailed;
 
     private final Object lock = new Object();
     private final Map<String, AttemptRecord> attemptsByKey = new HashMap<>();
@@ -299,7 +366,8 @@ public final class RaidEntryBillingService implements AutoCloseable {
                 System::currentTimeMillis,
                 resolveJournalPath(plugin),
                 DEFAULT_COMPLETED_REFUND_CACHE_CAPACITY,
-                true);
+                true,
+                null);
     }
 
     private static Path resolveJournalPath(JavaPlugin plugin) {
@@ -326,7 +394,8 @@ public final class RaidEntryBillingService implements AutoCloseable {
                 epochMsClock,
                 null,
                 DEFAULT_COMPLETED_REFUND_CACHE_CAPACITY,
-                false);
+                false,
+                null);
     }
 
     RaidEntryBillingService(
@@ -345,7 +414,29 @@ public final class RaidEntryBillingService implements AutoCloseable {
                 epochMsClock,
                 journalPath,
                 completedRefundCacheCapacity,
-                false);
+                false,
+                null);
+    }
+
+    RaidEntryBillingService(
+            RaidConfig config,
+            RaidStatsStore statsStore,
+            Logger logger,
+            BillingGateway gateway,
+            LongSupplier epochMsClock,
+            Path journalPath,
+            int completedRefundCacheCapacity,
+            JournalFileOps journalFileOps) {
+        this(
+                config,
+                statsStore,
+                logger,
+                gateway,
+                epochMsClock,
+                journalPath,
+                completedRefundCacheCapacity,
+                false,
+                journalFileOps);
     }
 
     private RaidEntryBillingService(
@@ -356,13 +447,15 @@ public final class RaidEntryBillingService implements AutoCloseable {
             LongSupplier epochMsClock,
             Path journalPath,
             int completedRefundCacheCapacity,
-            boolean enableScheduler) {
+            boolean enableScheduler,
+            JournalFileOps journalFileOps) {
         this.config = Objects.requireNonNull(config, "config");
         this.statsStore = statsStore;
         this.logger = Objects.requireNonNull(logger, "logger");
         this.gateway = gateway;
         this.epochMsClock = Objects.requireNonNull(epochMsClock, "epochMsClock");
         this.journalPath = journalPath;
+        this.journalFileOps = journalFileOps != null ? journalFileOps : new NioJournalFileOps();
         this.completedRefundCacheCapacity = Math.max(16, completedRefundCacheCapacity);
         if (journalPath != null) {
             loadJournal();
@@ -465,11 +558,10 @@ public final class RaidEntryBillingService implements AutoCloseable {
      * Compares the Core effective minor-per-coin (when probeable) with {@code config.minorPerCoin()}.
      * Existing attempts/obligations always keep their journaled minor amount; this gate only guards
      * <em>new</em> charges. The production probe reads FuguCore's {@code currency-scale} config
-     * (see {@code CoreBridge.probeMinorPerCoin()}). When the effective unit cannot be verified the
-     * status is {@link CurrencyUnitStatus#UNVERIFIABLE}: this billing layer still only hard-blocks
-     * a verified {@link CurrencyUnitStatus#MISMATCH}, while the run-service gate
-     * ({@code RaidRunService.canStartNewRaidCurrencyTransaction}) additionally stops new runs/joins
-     * when unverifiable.
+     * (see {@code CoreBridge.probeMinorPerCoin()}). Per the locked audit contract, when the
+     * effective unit cannot be verified the status is {@link CurrencyUnitStatus#UNVERIFIABLE} and
+     * new charges are stopped fail-closed here as well (only {@link CurrencyUnitStatus#MATCH}
+     * proceeds); existing attempts keep their journaled amounts.
      */
     public CurrencyUnitStatus currencyUnitStatus() {
         long probe;
@@ -482,7 +574,8 @@ public final class RaidEntryBillingService implements AutoCloseable {
             if (currencyUnverifiableWarned.compareAndSet(false, true)) {
                 logger.warning(
                         "Raid entry currency unit is UNVERIFIABLE (FuguCore currency-scale unavailable); "
-                                + "new charges fall back to RaidConfig.minorPerCoin()="
+                                + "new charges are stopped fail-closed until the unit verifies against "
+                                + "RaidConfig.minorPerCoin()="
                                 + config.minorPerCoin()
                                 + ". Existing attempts keep their journaled amounts.");
             }
@@ -491,9 +584,13 @@ public final class RaidEntryBillingService implements AutoCloseable {
         return probe == config.minorPerCoin() ? CurrencyUnitStatus.MATCH : CurrencyUnitStatus.MISMATCH;
     }
 
-    /** False only on a verified currency-unit mismatch; unverifiable units do not block (see above). */
+    /**
+     * Fail-closed gate for brand-new charges: requires a verified currency-unit match and a healthy
+     * billing journal. {@code UNVERIFIABLE} units and a degraded journal both stop new charges;
+     * existing obligations/attempts are unaffected.
+     */
     public boolean canStartNewCharge() {
-        return currencyUnitStatus() != CurrencyUnitStatus.MISMATCH;
+        return !isJournalDegraded() && currencyUnitStatus() == CurrencyUnitStatus.MATCH;
     }
 
     public CompletableFuture<Long> fetchBalanceMinorAsync(UUID playerId) {
@@ -897,8 +994,20 @@ public final class RaidEntryBillingService implements AutoCloseable {
         } catch (ArithmeticException ex) {
             return ChargeResult.reject("§c入場料計算が上限を超えました。");
         }
-        if (minorCost > 0L && currencyUnitStatus() == CurrencyUnitStatus.MISMATCH) {
-            return ChargeResult.reject("§c通貨単位が Core の実効単位と一致しないため新規決済を停止しています。");
+        if (minorCost > 0L) {
+            synchronized (lock) {
+                if (journalDegraded) {
+                    tryRecoverJournalLocked();
+                }
+            }
+            if (isJournalDegraded()) {
+                return ChargeResult.reject(
+                        "§c課金記録ジャーナルが異常なため新規決済を停止しています（管理者へ連絡してください）。");
+            }
+            if (currencyUnitStatus() != CurrencyUnitStatus.MATCH) {
+                return ChargeResult.reject(
+                        "§c通貨単位を Core の実効単位と照合できないため新規決済を停止しています。");
+            }
         }
         if (minorCost > 0L && !isEconomyAvailable()) {
             return ChargeResult.reject("§c経済システム（FuguCore）が稼働していないため出撃できません（課金停止）。");
@@ -1050,7 +1159,11 @@ public final class RaidEntryBillingService implements AutoCloseable {
                                     "§c参加前にキャンセルが記録されたため参加を中止しました。"));
                         }
                         attempt.state = AttemptState.CHARGING;
-                        persistLocked(attempt);
+                        if (!persistLocked(attempt)) {
+                            attempt.state = AttemptState.NEW;
+                            return CompletableFuture.completedFuture(ChargeResult.reject(
+                                    "§c課金記録ジャーナルが異常なため参加決済を停止しました（管理者へ連絡してください）。"));
+                        }
                         // Journaled minor/currency/reason are authoritative from here on.
                         post = new ChargePost(
                                 attempt.playerId, attempt.currencyId, attempt.minorCost,
@@ -1249,7 +1362,16 @@ public final class RaidEntryBillingService implements AutoCloseable {
                         "§c" + resolvePlayerName(memberId) + " は決済中にキャンセルが記録されたため出撃を中止しました。"));
             }
             attempt.state = AttemptState.CHARGING;
-            persistLocked(attempt);
+            if (!persistLocked(attempt)) {
+                attempt.state = AttemptState.NEW;
+                List<AttemptRecord> toRefund = new ArrayList<>(committedRecords);
+                for (AttemptRecord committed : toRefund) {
+                    enqueueRefundLocked(committed, "raid_entry_abort_refund");
+                }
+                pumpRefunds(toRefund, true);
+                return CompletableFuture.completedFuture(ChargeResult.reject(
+                        "§c課金記録ジャーナルが異常なため出撃決済を停止しました（管理者へ連絡してください）。"));
+            }
             post = new ChargePost(
                     attempt.playerId, attempt.currencyId, attempt.minorCost,
                     attempt.chargeIdem(), attempt.chargeReason);
@@ -1426,9 +1548,15 @@ public final class RaidEntryBillingService implements AutoCloseable {
                     }
                     case UNKNOWN -> {
                         if (!enteredSet.contains(attempt.playerId)) {
+                            // Absent at entry confirmation counts as cancellation: persist the intent
+                            // so a later NOW_COMMITTED reconciliation auto-enqueues the refund under
+                            // the same attempt id instead of leaving a charged-but-never-entered attempt.
+                            attempt.cancelRequested = true;
+                            persistLocked(attempt);
                             logger.log(
                                     Level.WARNING,
-                                    "Entry charge still UNKNOWN at entry confirmation; held for reconciliation"
+                                    "Entry charge still UNKNOWN at entry confirmation; cancel intent persisted"
+                                            + " and held for reconciliation"
                                             + " player=" + attempt.playerId
                                             + " runId=" + runId
                                             + " idem=" + attempt.chargeIdem());
@@ -1581,13 +1709,27 @@ public final class RaidEntryBillingService implements AutoCloseable {
      * Caller must hold {@link #lock}; the returned record must be pumped after releasing it.
      */
     private AttemptRecord enqueueRefundLocked(AttemptRecord attempt, String reason) {
-        if (attempt.state == AttemptState.COMMITTED) {
-            attempt.state = AttemptState.REFUND_PENDING;
-            attempt.refundReason = reason != null && !reason.isBlank() ? reason : "raid_entry_refund";
+        if (attempt.state != AttemptState.COMMITTED) {
+            return attempt;
+        }
+        // Fail-closed while the journal is degraded: probe recovery with the current snapshot and
+        // defer the obligation (attempt stays COMMITTED) if the journal is still unwritable, so no
+        // refund obligation is ever created without a durable record.
+        if (journalDegraded && !persistLocked(attempt)) {
+            return attempt;
+        }
+        String previousRefundReason = attempt.refundReason;
+        attempt.state = AttemptState.REFUND_PENDING;
+        attempt.refundReason = reason != null && !reason.isBlank() ? reason : "raid_entry_refund";
+        attempt.refundAttempts = 0;
+        attempt.refundExhausted = false;
+        attempt.refundNextRetryAtMs = epochMsClock.getAsLong();
+        if (!persistLocked(attempt)) {
+            // Roll back to the journaled COMMITTED state; a later call retries once recovered.
+            attempt.state = AttemptState.COMMITTED;
+            attempt.refundReason = previousRefundReason;
             attempt.refundAttempts = 0;
             attempt.refundExhausted = false;
-            attempt.refundNextRetryAtMs = epochMsClock.getAsLong();
-            persistLocked(attempt);
         }
         return attempt;
     }
@@ -1737,32 +1879,85 @@ public final class RaidEntryBillingService implements AutoCloseable {
         return sb.toString();
     }
 
-    private void persistLocked(AttemptRecord attempt) {
-        if (journalPath == null) return;
+    /**
+     * Appends the attempt snapshot to the journal. On any IO failure the service latches into
+     * fail-closed degraded mode instead of silently continuing in memory: new charges are rejected
+     * and new refund obligations are deferred (rolled back) until a later write succeeds, so a
+     * restart can never lose an obligation or reuse an attempt sequence. Caller must hold {@link #lock}.
+     *
+     * @return true when the snapshot is durable (or no journal is configured)
+     */
+    private boolean persistLocked(AttemptRecord attempt) {
+        if (journalPath == null) return true;
+        if (journalReadFailed) {
+            // Never append to a journal we failed to read: its obligations are unknown here and a
+            // fresh sequence could collide with them. Stay degraded until a readable restart.
+            return false;
+        }
         try {
-            Path parent = journalPath.getParent();
-            if (parent != null) Files.createDirectories(parent);
-            boolean headerNeeded = !Files.exists(journalPath) || Files.size(journalPath) == 0L;
+            boolean headerNeeded = !journalFileOps.exists(journalPath) || journalFileOps.size(journalPath) == 0L;
             String content = (headerNeeded ? "FUBJ1\n" : "") + journalLine(attempt) + "\n";
-            Files.writeString(
-                    journalPath, content, StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (IOException | RuntimeException ex) {
+            journalFileOps.append(journalPath, content);
+            if (journalDegraded) {
+                journalDegraded = false;
+                logger.info("Raid entry billing journal recovered; degraded mode cleared");
+            }
+            return true;
+        } catch (IOException | RuntimeException | LinkageError ex) {
+            journalDegraded = true;
             logger.log(
                     Level.SEVERE,
                     "CRITICAL: Failed to persist raid entry billing journal for " + attempt.chargeIdem()
-                            + "; continuing with in-memory obligation only",
+                            + "; entering fail-closed degraded mode (new charges/refund obligations stopped"
+                            + " until the journal is writable again)",
                     ex);
+            return false;
+        }
+    }
+
+    /** True while the journal is unwritable/unreadable and new money movement is fail-closed stopped. */
+    public boolean isJournalDegraded() {
+        synchronized (lock) {
+            return journalDegraded;
+        }
+    }
+
+    /** Probes journal writability to clear degraded mode. Caller must hold {@link #lock}. */
+    private boolean tryRecoverJournalLocked() {
+        if (journalReadFailed) return false;
+        if (!journalDegraded) return true;
+        if (journalPath == null) {
+            journalDegraded = false;
+            return true;
+        }
+        try {
+            journalFileOps.append(journalPath, "#probe\n");
+            journalDegraded = false;
+            logger.info("Raid entry billing journal recovered (probe succeeded); degraded mode cleared");
+            return true;
+        } catch (IOException | RuntimeException | LinkageError ex) {
+            logger.log(Level.WARNING, "Raid entry billing journal still unwritable; remaining degraded", ex);
+            return false;
         }
     }
 
     private void loadJournal() {
-        if (!Files.exists(journalPath)) return;
         List<String> lines;
         try {
-            lines = Files.readAllLines(journalPath, StandardCharsets.UTF_8);
-        } catch (IOException | RuntimeException ex) {
-            logger.log(Level.SEVERE, "Failed to load raid entry billing journal; starting empty", ex);
+            if (!journalFileOps.exists(journalPath)) return;
+            lines = journalFileOps.readAllLines(journalPath);
+        } catch (IOException | RuntimeException | LinkageError ex) {
+            // Preserve the original file untouched and stay degraded/fail-closed: starting empty
+            // would lose refund obligations and could reuse attempt sequences after a restart.
+            synchronized (lock) {
+                journalDegraded = true;
+                journalReadFailed = true;
+            }
+            logger.log(
+                    Level.SEVERE,
+                    "CRITICAL: Failed to load raid entry billing journal; original preserved and service"
+                            + " degraded fail-closed (new charges/refund obligations stopped)",
+                    ex);
             return;
         }
         int loaded = 0;
@@ -1827,9 +2022,12 @@ public final class RaidEntryBillingService implements AutoCloseable {
      */
     private void writeCompactJournalLocked() {
         if (journalPath == null) return;
+        if (journalReadFailed) {
+            // Compaction would overwrite the unread original with incomplete in-memory state.
+            logger.log(Level.SEVERE, "Skipping journal compaction: original preserved (read-failed journal)");
+            return;
+        }
         try {
-            Path parent = journalPath.getParent();
-            if (parent != null) Files.createDirectories(parent);
             Map<String, AttemptRecord> newestTerminalByRunPlayer = new HashMap<>();
             for (AttemptRecord attempt : attemptsByKey.values()) {
                 if (!attempt.isTerminalResolved()) continue;
@@ -1848,16 +2046,13 @@ public final class RaidEntryBillingService implements AutoCloseable {
                 }
                 sb.append(journalLine(attempt)).append('\n');
             }
-            Path temp = journalPath.resolveSibling(journalPath.getFileName() + ".tmp");
-            Files.writeString(temp, sb.toString(), StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
-            try {
-                Files.move(temp, journalPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(temp, journalPath, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } catch (IOException | RuntimeException ex) {
-            logger.log(Level.SEVERE, "Failed to compact raid entry billing journal", ex);
+            journalFileOps.writeAtomically(journalPath, sb.toString());
+        } catch (IOException | RuntimeException | LinkageError ex) {
+            journalDegraded = true;
+            logger.log(
+                    Level.SEVERE,
+                    "Failed to compact raid entry billing journal; entering fail-closed degraded mode",
+                    ex);
         }
     }
 
@@ -2058,10 +2253,16 @@ public final class RaidEntryBillingService implements AutoCloseable {
                 return PostingOutcome.COMMITTED;
             }
             if (code == dev.fugu.contracts.error.FuguErrorCode.COMMIT_UNKNOWN
-                    || code == dev.fugu.contracts.error.FuguErrorCode.INTERNAL) {
+                    || code == dev.fugu.contracts.error.FuguErrorCode.INTERNAL
+                    || code == dev.fugu.contracts.error.FuguErrorCode.STALE_CONTROL_EPOCH) {
+                // Unified safe-side classification (patrol P2): the contracts enum documents no
+                // pre-commit zero-debit guarantee for STALE_CONTROL_EPOCH, and a stale-epoch reject
+                // only proves this submission did not run under the current epoch. The original
+                // submission may still have committed, so hold as OUTCOME_UNKNOWN exactly like the
+                // reconciliation classifier below; resolution happens via same-key reconciliation.
                 return PostingOutcome.OUTCOME_UNKNOWN;
             }
-            // STALE_CONTROL_EPOCH and all other rejections are pre-commit explicit rejects (0 minor debited).
+            // All other rejections are pre-commit explicit rejects (0 minor debited).
             return PostingOutcome.EXPLICIT_REJECTED;
         }
 

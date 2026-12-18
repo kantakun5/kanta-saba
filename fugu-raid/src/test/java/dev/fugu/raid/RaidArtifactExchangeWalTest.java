@@ -22,6 +22,7 @@ import java.util.SplittableRandom;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -166,40 +167,18 @@ final class RaidArtifactExchangeWalTest {
     }
 
     @Test
-    void journalCorruptionIsQuarantinedWithOriginalBytes(@TempDir Path tempDir) throws IOException {
+    void journalSyntaxCorruptionDegradesAndLeavesOriginalUntouched(@TempDir Path tempDir)
+            throws IOException {
         Path file = tempDir.resolve("exchange-journal.yml");
         byte[] corrupt = "entries: [broken".getBytes(StandardCharsets.UTF_8);
         Files.write(file, corrupt);
 
         RaidExchangeJournal journal = new RaidExchangeJournal(file, silent());
         assertTrue(journal.listEntries().isEmpty());
-        assertFalse(journal.isDegraded(), "successful quarantine must preserve the original");
-        Path quarantined = journal.lastQuarantinedPath();
-        assertNotNull(quarantined);
-        assertTrue(
-                quarantined.getFileName().toString().startsWith("exchange-journal.yml.corrupt-"));
-        assertTrue(java.util.Arrays.equals(corrupt, Files.readAllBytes(quarantined)));
-        assertFalse(Files.exists(file));
-
-        long now = System.currentTimeMillis();
-        assertTrue(journal.upsert(sampleEntry("raid:exchange:" + P1 + ":after", now)));
-        assertEquals(
-                1, new RaidExchangeJournal(file, silent()).listEntries().size());
-    }
-
-    @Test
-    void journalCorruptionWithFailedQuarantineDegradesAndRefusesSaves(@TempDir Path tempDir)
-            throws IOException {
-        Path file = tempDir.resolve("exchange-journal.yml");
-        byte[] corrupt = ":: not yaml ::".getBytes(StandardCharsets.UTF_8);
-        Files.write(file, corrupt);
-
-        FailOps ops = new FailOps();
-        ops.failMove = true;
-        RaidExchangeJournal journal = new RaidExchangeJournal(file, silent(), ops);
-        assertTrue(journal.listEntries().isEmpty());
-        assertTrue(journal.isDegraded(), "failed quarantine must force read-only degraded mode");
-        assertTrue(Files.exists(file), "original corrupt file must be preserved");
+        assertTrue(journal.isDegraded(), "unreadable syntax must enter read-only degraded mode");
+        assertEquals(RaidExchangeJournal.LoadStatus.UNREADABLE_DEGRADED, journal.lastLoadReport().status());
+        assertNull(journal.lastQuarantinedPath(), "unreadable files are never moved/copied away");
+        assertTrue(Files.exists(file), "the original file must stay in place for operator repair");
         assertTrue(java.util.Arrays.equals(corrupt, Files.readAllBytes(file)));
 
         long now = System.currentTimeMillis();
@@ -208,6 +187,110 @@ final class RaidArtifactExchangeWalTest {
         assertTrue(
                 java.util.Arrays.equals(corrupt, Files.readAllBytes(file)),
                 "degraded journal must never overwrite the unreadable original");
+    }
+
+    @Test
+    void journalMixedCorruptionKeepsValidEntriesAfterCopyPreservation(@TempDir Path tempDir)
+            throws Exception {
+        Path file = tempDir.resolve("exchange-journal.yml");
+        long now = System.currentTimeMillis();
+        RaidExchangeJournal.Entry valid = sampleEntry("raid:exchange:" + P1 + ":valid", now);
+        RaidExchangeJournal.Entry second = sampleEntry("raid:exchange:" + P1 + ":corrupt-me", now + 1);
+        assertTrue(new RaidExchangeJournal(file, silent()).upsert(valid));
+        assertTrue(new RaidExchangeJournal(file, silent()).upsert(second));
+
+        // Corrupt exactly one entry's field type (totalMinor becomes a string).
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(Files.readString(file, StandardCharsets.UTF_8));
+        yaml.set("entries.1.totalMinor", "broken");
+        Files.writeString(file, yaml.saveToString(), StandardCharsets.UTF_8);
+        byte[] mixedBytes = Files.readAllBytes(file);
+
+        RaidExchangeJournal journal = new RaidExchangeJournal(file, silent());
+        assertEquals(1, journal.listEntries().size(), "the valid entry must survive a corrupt sibling");
+        assertEquals(valid.idem(), journal.listEntries().get(0).idem());
+        assertEquals(valid.totalMinor(), journal.listEntries().get(0).totalMinor());
+        assertFalse(journal.isDegraded(), "copy-preserved partial load must allow later saves");
+        RaidExchangeJournal.LoadReport report = journal.lastLoadReport();
+        assertEquals(RaidExchangeJournal.LoadStatus.PARTIAL_REJECTED, report.status());
+        assertEquals(1, report.acceptedCount());
+        assertEquals(1, report.rejectedCount());
+        Path quarantined = journal.lastQuarantinedPath();
+        assertNotNull(quarantined, "partial load must copy-preserve the original first");
+        assertEquals(quarantined, report.quarantinedPathOrNull());
+        assertTrue(
+                quarantined.getFileName().toString().startsWith("exchange-journal.yml.corrupt-"));
+        assertTrue(
+                java.util.Arrays.equals(mixedBytes, Files.readAllBytes(quarantined)),
+                "the preserved copy must hold the exact pre-load bytes");
+        assertTrue(
+                java.util.Arrays.equals(mixedBytes, Files.readAllBytes(file)),
+                "original file stays in place until a later save replaces it");
+
+        RaidExchangeJournal.Entry replacement =
+                sampleEntry("raid:exchange:" + P1 + ":replacement", now + 2);
+        assertTrue(journal.upsert(replacement), "saves are allowed after copy preservation");
+        RaidExchangeJournal reloaded = new RaidExchangeJournal(file, silent());
+        assertEquals(2, reloaded.listEntries().size());
+        assertTrue(reloaded.listEntries().stream().anyMatch(e -> e.idem().equals(valid.idem())));
+        assertTrue(reloaded.listEntries().stream().anyMatch(e -> e.idem().equals(replacement.idem())));
+        assertTrue(
+                reloaded.listEntries().stream().noneMatch(e -> e.idem().equals(second.idem())),
+                "the rejected corrupt entry is dropped by the replacement save");
+    }
+
+    @Test
+    void journalAllEntriesRejectedDegradesAndLeavesOriginalUntouched(@TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("exchange-journal.yml");
+        String content = "version: 1\nentries:\n  0:\n    idem: raid:exchange:broken-only\n";
+        Files.writeString(file, content, StandardCharsets.UTF_8);
+        byte[] before = Files.readAllBytes(file);
+
+        RaidExchangeJournal journal = new RaidExchangeJournal(file, silent());
+        assertTrue(journal.listEntries().isEmpty());
+        assertTrue(journal.isDegraded());
+        assertEquals(
+                RaidExchangeJournal.LoadStatus.ALL_REJECTED_DEGRADED, journal.lastLoadReport().status());
+        assertNull(journal.lastQuarantinedPath());
+
+        long now = System.currentTimeMillis();
+        assertFalse(journal.upsert(sampleEntry("raid:exchange:" + P1 + ":blocked", now)));
+        assertFalse(journal.flush());
+        assertTrue(
+                java.util.Arrays.equals(before, Files.readAllBytes(file)),
+                "all-rejected load must never overwrite the original file");
+    }
+
+    @Test
+    void journalPartialCorruptionWithCopyFailureDegradesButKeepsValidInMemory(@TempDir Path tempDir)
+            throws Exception {
+        Path file = tempDir.resolve("exchange-journal.yml");
+        long now = System.currentTimeMillis();
+        RaidExchangeJournal.Entry valid = sampleEntry("raid:exchange:" + P1 + ":valid-copyfail", now);
+        RaidExchangeJournal.Entry second =
+                sampleEntry("raid:exchange:" + P1 + ":corrupt-copyfail", now + 1);
+        assertTrue(new RaidExchangeJournal(file, silent()).upsert(valid));
+        assertTrue(new RaidExchangeJournal(file, silent()).upsert(second));
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.loadFromString(Files.readString(file, StandardCharsets.UTF_8));
+        yaml.set("entries.1.phase", "NO_SUCH_PHASE");
+        Files.writeString(file, yaml.saveToString(), StandardCharsets.UTF_8);
+        byte[] mixedBytes = Files.readAllBytes(file);
+
+        FailOps ops = new FailOps();
+        ops.failCopy = true;
+        RaidExchangeJournal journal = new RaidExchangeJournal(file, silent(), ops);
+        assertEquals(1, journal.listEntries().size(), "valid entries stay available in memory");
+        assertEquals(valid.idem(), journal.listEntries().get(0).idem());
+        assertTrue(journal.isDegraded(), "failed copy preservation must refuse saves");
+        assertEquals(RaidExchangeJournal.LoadStatus.PARTIAL_REJECTED, journal.lastLoadReport().status());
+        assertNull(journal.lastLoadReport().quarantinedPathOrNull());
+
+        assertFalse(journal.upsert(sampleEntry("raid:exchange:" + P1 + ":blocked-copyfail", now + 2)));
+        assertTrue(
+                java.util.Arrays.equals(mixedBytes, Files.readAllBytes(file)),
+                "failed copy preservation must leave the original file untouched");
     }
 
     // ---------------------------------------------------------------- service tests
@@ -284,6 +367,10 @@ final class RaidArtifactExchangeWalTest {
             assertNotNull(h.storage[0], "explicit rejection must restore the consumed artifact");
             assertEquals(
                     expectedMinor, RaidArtifactItems.appraiseExtractedUnitMinor(h.storage[0]));
+            assertEquals(
+                    1,
+                    h.saveDataCalls.get(),
+                    "playerdata must be flushed after addItem and before DONE is persisted");
             assertTrue(h.journal().listEntries().isEmpty());
 
             AtomicReference<Integer> replayCalls = new AtomicReference<>(0);
@@ -809,6 +896,237 @@ final class RaidArtifactExchangeWalTest {
         }
     }
 
+    @Test
+    void donePersistFailureAfterSaveData_loginInspectionCompletesWithoutDoubleAdd(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        List<String> mailKeys = new ArrayList<>();
+        RaidMailboxFallback.MailGateway mailGateway =
+                (p, k, b, c) -> {
+                    mailKeys.add(k);
+                    return RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE;
+                };
+        try (Harness h = new Harness(journalPath, recoveryPath, mailGateway)) {
+            ItemStack art = extractedArtifact(3, 31L, "run-wal-donefail");
+            long expectedMinor = RaidArtifactItems.appraiseExtractedUnitMinor(art);
+            h.storage[0] = art;
+            FailOps ops = new FailOps();
+            // Writes: 1 INTENT, 2 REMOVED, 3 RETURN_PENDING, 4 ATTEMPTED, 5 DONE (fails).
+            ops.failOnWriteNumber = 5;
+            RaidExchangeJournal failingJournal = new RaidExchangeJournal(journalPath, silent(), ops);
+            CompletableFuture<RaidArtifactExchangeService.RewardOutcome> pending =
+                    new CompletableFuture<>();
+            RaidArtifactExchangeService exchange = h.newService((u, c, m, i) -> pending, failingJournal);
+            exchange.exchangeAllExtracted(h.player());
+            pending.complete(RaidArtifactExchangeService.RewardOutcome.EXPLICIT_REJECTED);
+
+            assertNotNull(h.storage[0], "addItem placed the artifact before the DONE write failed");
+            assertEquals(expectedMinor, RaidArtifactItems.appraiseExtractedUnitMinor(h.storage[0]));
+            assertEquals(1, h.saveDataCalls.get(), "saveData must run before the DONE persist attempt");
+            RaidExchangeJournal.Entry retained = freshJournal(journalPath).listEntries().get(0);
+            assertEquals(RaidExchangeJournal.Phase.RETURN_PENDING, retained.phase());
+            assertEquals(
+                    RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                    retained.items().get(0).returnState(),
+                    "failed DONE persist must leave the item ATTEMPTED, never DONE");
+
+            // Restart + login reconcile: inventory already (durably) holds the item, so the
+            // inspection path completes DONE without re-adding or mailing a second copy.
+            RaidArtifactExchangeService restarted =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, restarted.reconcilePendingForPlayer(h.player()));
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+            long artifacts =
+                    java.util.Arrays.stream(h.storage)
+                            .filter(s -> RaidArtifactItems.appraiseExtractedUnitMinor(s) > 0)
+                            .count();
+            assertEquals(1, artifacts, "login inspection must not add a duplicate copy");
+            assertEquals(2, h.saveDataCalls.get(), "inspection completion flushes before DONE");
+            assertTrue(mailKeys.isEmpty(), "ATTEMPTED items must never be mailed by the exchange path");
+            var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
+            assertTrue(
+                    !recovered.containsKey(P1) || recovered.get(P1).items().isEmpty(),
+                    "ATTEMPTED items must not be handed to the recovery store");
+        }
+    }
+
+    @Test
+    void attemptedCrashDeferredWhileOfflineThenPlacedAtLogin(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(2, 32L, "run-wal-attempted-crash");
+            long expectedMinor = RaidArtifactItems.appraiseExtractedUnitMinor(art);
+            String idem = "raid:exchange:" + P1 + ":attempted-crash";
+            // Simulate a crash after ATTEMPTED was persisted but before addItem ran.
+            assertTrue(h.journal().upsert(craftAttemptedEntry(idem, art)));
+
+            RaidArtifactExchangeService restarted =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            h.online.set(false);
+            assertEquals(
+                    0,
+                    restarted.recoverPendingOnEnable(),
+                    "offline ATTEMPTED entries are deferred, not mailed or lost");
+            RaidExchangeJournal.Entry retained = freshJournal(journalPath).find(idem).orElseThrow();
+            assertEquals(RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                    retained.items().get(0).returnState());
+            assertNull(h.storage[0]);
+            var recoveredOffline = new RaidRecoveryStore(recoveryPath, silent()).load();
+            assertTrue(!recoveredOffline.containsKey(P1) || recoveredOffline.get(P1).items().isEmpty());
+
+            h.online.set(true);
+            RaidArtifactExchangeService loginService =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
+            assertNotNull(h.storage[0], "login placement must deliver the attempted item exactly once");
+            assertEquals(art.getType(), h.storage[0].getType());
+            assertEquals(art.getAmount(), h.storage[0].getAmount());
+            assertEquals(
+                    expectedMinor,
+                    RaidArtifactItems.appraiseExtractedUnitMinor(h.storage[0]),
+                    "re-placement must restore the artifact value (fingerprint reconstruction"
+                            + " when headless deserializeBytes is unavailable)");
+            assertEquals(1, h.saveDataCalls.get());
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+        }
+    }
+
+    @Test
+    void saveDataFailureHoldsAttemptedThenLoginInspectionCompletesWithoutDuplicate(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(3, 33L, "run-wal-savedatafail");
+            long expectedMinor = RaidArtifactItems.appraiseExtractedUnitMinor(art);
+            h.storage[0] = art;
+            h.saveDataThrows = true;
+            CompletableFuture<RaidArtifactExchangeService.RewardOutcome> pending =
+                    new CompletableFuture<>();
+            RaidArtifactExchangeService exchange = h.newService((u, c, m, i) -> pending, h.journal());
+            exchange.exchangeAllExtracted(h.player());
+            pending.complete(RaidArtifactExchangeService.RewardOutcome.EXPLICIT_REJECTED);
+
+            assertNotNull(h.storage[0], "addItem ran before saveData failed");
+            assertEquals(1, h.saveDataCalls.get());
+            RaidExchangeJournal.Entry retained = freshJournal(journalPath).listEntries().get(0);
+            assertEquals(
+                    RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED,
+                    retained.items().get(0).returnState(),
+                    "saveData failure must not persist DONE");
+            assertFalse(exchange.isInFlight(P1));
+
+            h.saveDataThrows = false;
+            RaidArtifactExchangeService loginService =
+                    h.newService(
+                            (u, c, m, i) ->
+                                    CompletableFuture.completedFuture(
+                                            RaidArtifactExchangeService.RewardOutcome.OK),
+                            freshJournal(journalPath));
+            assertEquals(1, loginService.reconcilePendingForPlayer(h.player()));
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+            long artifacts =
+                    java.util.Arrays.stream(h.storage)
+                            .filter(s -> RaidArtifactItems.appraiseExtractedUnitMinor(s) > 0)
+                            .count();
+            assertEquals(1, artifacts, "login inspection must find the placed item, not add another");
+            assertEquals(expectedMinor, RaidArtifactItems.appraiseExtractedUnitMinor(h.storage[0]));
+            var recovered = new RaidRecoveryStore(recoveryPath, silent()).load();
+            assertTrue(!recovered.containsKey(P1) || recovered.get(P1).items().isEmpty());
+        }
+    }
+
+    @Test
+    void removalUnknownEntryBlocksNewExchangeUntilResolved(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack art = extractedArtifact(2, 34L, "run-wal-blocked");
+            h.storage[0] = art;
+            String idem = "raid:exchange:" + P1 + ":blocking-intent";
+            assertTrue(h.journal().upsert(craftIntent(idem, art, 0, false)));
+
+            AtomicReference<Integer> gatewayCalls = new AtomicReference<>(0);
+            AtomicBoolean callbackInvoked = new AtomicBoolean(false);
+            RaidArtifactExchangeService exchange =
+                    h.newService(
+                            (u, c, m, i) -> {
+                                gatewayCalls.set(gatewayCalls.get() + 1);
+                                return CompletableFuture.completedFuture(
+                                        RaidArtifactExchangeService.RewardOutcome.OK);
+                            },
+                            freshJournal(journalPath));
+            exchange.exchangeAllExtracted(h.player(), () -> callbackInvoked.set(true));
+
+            assertEquals(0, gatewayCalls.get(), "removal-unknown entry must block any new payment");
+            assertTrue(callbackInvoked.get());
+            assertFalse(exchange.isInFlight(P1));
+            assertTrue(h.storage[0] == art, "blocked exchange must not consume the artifact");
+            RaidExchangeJournal.Entry retained = freshJournal(journalPath).find(idem).orElseThrow();
+            assertEquals(RaidExchangeJournal.Phase.INTENT, retained.phase(), "journal must be unchanged");
+            assertTrue(
+                    h.messages.stream().anyMatch(m -> m.contains(idem) && m.contains("新規換金")),
+                    "player must be notified about the blocking transaction: " + h.messages);
+
+            // Authoritative denial (items never left) clears the block; the next exchange proceeds.
+            assertTrue(exchange.resolveUnknownRemoval(idem, false));
+            exchange.exchangeAllExtracted(h.player());
+            assertEquals(1, gatewayCalls.get());
+            assertNull(h.storage[0]);
+            assertTrue(freshJournal(journalPath).listEntries().isEmpty());
+        }
+    }
+
+    @Test
+    void settlementUnknownConfirmedRemovalDoesNotBlockNewExchange(@TempDir Path tempDir) {
+        Path journalPath = tempDir.resolve("exchange-journal.yml");
+        Path recoveryPath = tempDir.resolve("pending-recoveries.yml");
+        try (Harness h = new Harness(journalPath, recoveryPath, mailboxUnavailable())) {
+            ItemStack unknownArt = extractedArtifact(2, 35L, "run-wal-unknown-old");
+            String unknownIdem = "raid:exchange:" + P1 + ":settlement-unknown-old";
+            RaidExchangeJournal.Entry unknown =
+                    craftIntent(unknownIdem, unknownArt, 0, false)
+                            .withPhase(
+                                    RaidExchangeJournal.Phase.OUTCOME_UNKNOWN,
+                                    "OUTCOME_UNKNOWN",
+                                    true,
+                                    "settlement-unknown");
+            assertTrue(h.journal().upsert(unknown));
+
+            ItemStack freshArt = extractedArtifact(2, 36L, "run-wal-unknown-fresh");
+            h.storage[0] = freshArt;
+            AtomicReference<String> seenIdem = new AtomicReference<>();
+            RaidArtifactExchangeService exchange =
+                    h.newService(
+                            (u, c, m, i) -> {
+                                seenIdem.set(i);
+                                return CompletableFuture.completedFuture(
+                                        RaidArtifactExchangeService.RewardOutcome.OK);
+                            },
+                            freshJournal(journalPath));
+            exchange.exchangeAllExtracted(h.player());
+
+            assertNotNull(seenIdem.get(), "confirmed-removal unknown must not block a new exchange");
+            assertFalse(seenIdem.get().equals(unknownIdem), "new exchange uses its own operation id");
+            assertNull(h.storage[0]);
+            assertTrue(
+                    freshJournal(journalPath).find(unknownIdem).isPresent(),
+                    "the old settlement-unknown entry stays retained for same-id replay");
+        }
+    }
+
     // ---------------------------------------------------------------- helpers
 
     private static java.util.logging.Logger silent() {
@@ -835,6 +1153,26 @@ final class RaidArtifactExchangeWalTest {
             String idem, ItemStack art, int slot, boolean offHand) {
         String b64 = Base64.getEncoder().encodeToString(art.clone().serializeAsBytes());
         long now = System.currentTimeMillis();
+        String artifactId = "";
+        int artifactTier = -1;
+        try {
+            var meta = art.getItemMeta();
+            if (meta != null) {
+                var pdc = meta.getPersistentDataContainer();
+                String id =
+                        pdc.get(
+                                RaidArtifactItems.ARTIFACT_ID_KEY,
+                                org.bukkit.persistence.PersistentDataType.STRING);
+                Integer tier =
+                        pdc.get(
+                                RaidArtifactItems.ARTIFACT_TIER_KEY,
+                                org.bukkit.persistence.PersistentDataType.INTEGER);
+                artifactId = id == null ? "" : id;
+                artifactTier = tier == null ? -1 : tier;
+            }
+        } catch (Throwable ignored) {
+            // fingerprint stays empty; production entries always populate it at intent time
+        }
         return new RaidExchangeJournal.Entry(
                 idem,
                 P1,
@@ -850,7 +1188,17 @@ final class RaidArtifactExchangeWalTest {
                 "prepared",
                 List.of(
                         new RaidExchangeJournal.StoredItem(
-                                b64, art.getAmount(), slot, offHand)));
+                                b64,
+                                art.getAmount(),
+                                slot,
+                                offHand,
+                                RaidExchangeJournal.ReturnState.PENDING,
+                                "",
+                                0,
+                                art.getType().name(),
+                                artifactId,
+                                artifactTier,
+                                RaidArtifactItems.readAnyArtifactValueMinor(art))));
     }
 
     /** Binds a billing service whose Core-unit probe returns {@code probe} to the harness run service. */
@@ -897,11 +1245,26 @@ final class RaidArtifactExchangeWalTest {
         }
     }
 
+    /** Entry as left by a crash after INVENTORY_ATTEMPTED was persisted (before any DONE). */
+    private static RaidExchangeJournal.Entry craftAttemptedEntry(String idem, ItemStack art) {
+        RaidExchangeJournal.Entry intent = craftIntent(idem, art, 0, false);
+        RaidExchangeJournal.StoredItem attempted =
+                intent.items().get(0).withReturnState(RaidExchangeJournal.ReturnState.INVENTORY_ATTEMPTED);
+        return intent
+                .withItem(0, attempted)
+                .withPhase(
+                        RaidExchangeJournal.Phase.RETURN_PENDING,
+                        "EXPLICIT_REJECTED",
+                        true,
+                        "settlement-explicit-rejected");
+    }
+
     /** Fault-injectable journal file ops (mirrors the RecoveryStore test pattern). */
     static final class FailOps implements RaidExchangeJournal.FileOps {
         boolean failWrite;
         boolean failMove;
         boolean failDelete;
+        boolean failCopy;
         int failOnWriteNumber = -1;
         int writeCount;
 
@@ -939,6 +1302,14 @@ final class RaidArtifactExchangeWalTest {
         }
 
         @Override
+        public void copy(Path source, Path target) throws IOException {
+            if (failCopy) {
+                throw new IOException("injected copy failure");
+            }
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+
+        @Override
         public boolean exists(Path path) {
             return Files.exists(path);
         }
@@ -959,6 +1330,9 @@ final class RaidArtifactExchangeWalTest {
         final AtomicBoolean primary = new AtomicBoolean(true);
         final AtomicBoolean online = new AtomicBoolean(true);
         final AtomicBoolean onlineCheckedOffThread = new AtomicBoolean(false);
+        final AtomicInteger saveDataCalls = new AtomicInteger();
+        final AtomicBoolean saveDataResult = new AtomicBoolean(true);
+        volatile boolean saveDataThrows;
         final AtomicReference<Player> playerRef = new AtomicReference<>();
         final List<String> messages = new ArrayList<>();
         final ItemStack[] storage = new ItemStack[36];
@@ -1044,6 +1418,13 @@ final class RaidArtifactExchangeWalTest {
                                         }
                                         case "getWorld" -> world;
                                         case "getInventory" -> inventory;
+                                        case "saveData" -> {
+                                            saveDataCalls.incrementAndGet();
+                                            if (saveDataThrows) {
+                                                throw new RuntimeException("injected saveData failure");
+                                            }
+                                            yield saveDataResult.get();
+                                        }
                                         case "sendMessage" -> {
                                             messages.add(String.valueOf(a[0]));
                                             yield null;

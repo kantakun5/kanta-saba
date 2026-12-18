@@ -398,6 +398,8 @@ final class RaidMobServiceTest {
                                     case "getName" -> name;
                                     case "getEntities" -> entities;
                                     case "getLivingEntities" -> livingEntities;
+                                    case "getPlayers" -> List.of();
+                                    case "getEntitiesByClass" -> List.of();
                                     case "spawn" -> {
                                         Location loc = (Location) args[0];
                                         Class<? extends LivingEntity> clazz =
@@ -1895,6 +1897,21 @@ final class RaidMobServiceTest {
             assertEquals(2, fixture.raidWorld().spawns().size(), "wave1 must fire once per attempt");
             fixture.runService().handlePrimaryDefenseTick(pa, new RaidExtractionTracker.Update(RaidExtractionTracker.Status.IN_PROGRESS, primary, 8, 7), t0 + 8_000_000_000L);
             assertEquals(5, fixture.raidWorld().spawns().size(), "wave2 adds 3 more for this attempt");
+            // B-230 patrol P2-4: wave2 indices continue (2,3,4) instead of reusing wave1
+            // offsets (0,1) — no wave2 spawn may share wave1's exact block position.
+            {
+                java.util.Set<String> wave1Blocks = new java.util.HashSet<>();
+                for (int i = 0; i < 2; i++) {
+                    Location l = fixture.raidWorld().spawns().get(i).mob().state().location;
+                    wave1Blocks.add(l.getBlockX() + "," + l.getBlockZ());
+                }
+                for (int i = 2; i < 5; i++) {
+                    Location l = fixture.raidWorld().spawns().get(i).mob().state().location;
+                    assertFalse(
+                            wave1Blocks.contains(l.getBlockX() + "," + l.getBlockZ()),
+                            "wave2 spawn " + i + " must not reuse a wave1 position");
+                }
+            }
 
             // Attempt B gets its own waves (old run-wide 6-cap is gone).
             fixture.runService().handlePrimaryDefenseTick(pb, new RaidExtractionTracker.Update(RaidExtractionTracker.Status.IN_PROGRESS, primary, 8, 7), t0 + 9_000_000_000L);
@@ -1968,6 +1985,72 @@ final class RaidMobServiceTest {
                     new EntityDamageEvent(mob.entity(), EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 10.0);
             fixture.mobService().onEntityDamage(lethal);
             assertTrue(lethal.getFinalDamage() >= 5.0, "lethal final damage must cover remaining physical HP");
+        } finally {
+            fixture.close();
+        }
+    }
+
+    @Test
+    void alarmReinforcementsSpawnInsideReleasedExitZone(@TempDir Path tempDir) throws Exception {
+        ServiceFixture fixture = createFixture(tempDir);
+        try {
+            RaidLayout layout = layoutWithAllSafeRoomTypes();
+            RaidCell exitCell = new RaidCell(1, 0, 1);
+            Location exitLoc = cellCenter(fixture.raidWorld().world(), exitCell);
+            int combatX = RaidCoordinates.slotOriginX(0, 0, STRIDE, FLOOR_SEP_X) + 8;
+            int combatZ = RaidCoordinates.slotOriginZ(1, STRIDE) + 8;
+            RaidBuildPlan plan =
+                    buildPlan(
+                            layout,
+                            List.of(
+                                    new RaidMobSpec(
+                                            combatX,
+                                            FLOOR_Y + 1,
+                                            combatZ,
+                                            0,
+                                            0,
+                                            1,
+                                            0,
+                                            RaidMobArchetype.VAULT_WITHER_SKELETON)));
+            assertEquals(
+                    1,
+                    fixture.mobService()
+                            .spawnPlannedMobs(
+                                    fixture.raidWorld().world(), layout, plan, "R-alarm-release", true,
+                                    RaidTier.TIER_1, 1));
+            UUID extractor = UUID.randomUUID();
+            RaidExtractPoint primary =
+                    new RaidExtractPoint(
+                            "primary",
+                            exitCell.floor(),
+                            exitLoc.getBlockX(),
+                            FLOOR_Y + 1,
+                            exitLoc.getBlockZ(),
+                            exitCell);
+            fixture.mobService().acquirePrimaryExtractSafeZoneRelease(primary, extractor);
+            assertTrue(fixture.mobService().isInSafeZone(exitLoc));
+            assertFalse(fixture.mobService().isProtectedFromMobs(exitLoc));
+
+            MockMob scout =
+                    createMockMob(Zombie.class, fixture.raidWorld().world(), exitLoc.clone());
+            RaidMobService.configureMob(
+                    scout.entity(), RaidMobArchetype.FACILITY_GUARD_ZOMBIE, "R-alarm-release");
+            int spawnsBefore = fixture.raidWorld().spawns().size();
+            var trigger =
+                    RaidMobService.class.getDeclaredMethod(
+                            "triggerAlarmReinforcements", World.class, LivingEntity.class, String.class, long.class);
+            trigger.setAccessible(true);
+            trigger.invoke(
+                    fixture.mobService(),
+                    fixture.raidWorld().world(),
+                    scout.entity(),
+                    "R-alarm-release",
+                    System.nanoTime());
+            assertEquals(
+                    spawnsBefore + RaidMobService.REINFORCEMENTS_PER_ALARM,
+                    fixture.raidWorld().spawns().size(),
+                    "reinforcements must spawn inside a released EXIT (mob-protection predicate)");
+            assertEquals(RaidMobService.REINFORCEMENTS_PER_ALARM, fixture.mobService().reinforcementCount());
         } finally {
             fixture.close();
         }

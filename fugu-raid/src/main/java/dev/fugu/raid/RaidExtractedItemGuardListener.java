@@ -13,6 +13,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Crafter;
 import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.event.Event;
@@ -23,6 +24,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -33,6 +35,7 @@ import org.bukkit.event.inventory.PrepareGrindstoneEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.inventory.PrepareSmithingEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
@@ -52,8 +55,8 @@ import org.bukkit.persistence.PersistentDataType;
  * <p>Inside {@code fugu_raid} this listener never interferes: {@link RaidSessionGuardListener},
  * {@link RaidProtectionListener}, {@link RaidGimmickService} and {@link RaidTacticalListener} own
  * in-raid behaviour. Outside the raid world, appraised artifacts, raid keys, tactical items and
- * sealed skill tomes must not be accidentally placed, thrown, eaten, crafted, brewed, smelted or
- * otherwise consumed by vanilla mechanics. Identification deliberately reuses the permanent PDC
+ * sealed skill tomes must not be accidentally placed, thrown, dropped, eaten, crafted, brewed,
+ * smelted or otherwise consumed by vanilla mechanics. Identification deliberately reuses the permanent PDC
  * identity keys ({@code artifact_id}/{@code artifact_tier}/{@code artifact_value_minor},
  * {@code raid_key_tier}, {@code tactical_kind}/{@code tactical_uses},
  * {@code sealed_skill_tier}) so items are still recognised after extraction strips {@code
@@ -155,6 +158,35 @@ public final class RaidExtractedItemGuardListener implements Listener {
 
     static boolean isProcessingInventory(Inventory inventory) {
         return inventory != null && isProcessingInventoryType(inventory.getType());
+    }
+
+    /**
+     * Returns {@code true} for the top inventory of the player's own inventory screen (the 2x2
+     * crafting grid whose holder is the viewing player, type {@code CRAFTING}). Shift-clicking
+     * inside that screen only rearranges items between the hotbar and main inventory sections,
+     * so such moves stay within safe storage; only placing a protected item into the 2x2 grid
+     * itself is denied. A {@code CRAFTING}-typed top held by anyone else (or by nobody) is
+     * treated as a real workstation-style processing inventory. Unknown holder/type errors fail
+     * closed towards "not the player's own screen".
+     */
+    static boolean isPlayerSelfTop(Inventory top) {
+        if (top == null) {
+            return false;
+        }
+        InventoryType type;
+        try {
+            type = top.getType();
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        if (type != InventoryType.CRAFTING && type != InventoryType.PLAYER) {
+            return false;
+        }
+        try {
+            return top.getHolder() instanceof Player;
+        } catch (RuntimeException ex) {
+            return false;
+        }
     }
 
     /**
@@ -265,7 +297,7 @@ public final class RaidExtractedItemGuardListener implements Listener {
         if (isRaidPlayer(player)) {
             return;
         }
-        if (isProtectedItem(handItem(player, event.getHand()))) {
+        if (isHandItemProtected(player, event.getHand())) {
             event.setCancelled(true);
             notifyDenied(player);
         }
@@ -278,6 +310,21 @@ public final class RaidExtractedItemGuardListener implements Listener {
             return;
         }
         if (isProtectedItem(event.getPlayerItem())) {
+            event.setCancelled(true);
+            notifyDenied(player);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPlayerDropItem(PlayerDropItemEvent event) {
+        Player player = event.getPlayer();
+        if (isRaidPlayer(player)) {
+            // In-raid drops are owned by RaidSessionGuardListener (raid_loot denial and
+            // self-drop marking); never interfere there.
+            return;
+        }
+        Item dropped = event.getItemDrop();
+        if (dropped == null || isProtectedItem(dropped.getItemStack())) {
             event.setCancelled(true);
             notifyDenied(player);
         }
@@ -334,27 +381,45 @@ public final class RaidExtractedItemGuardListener implements Listener {
         if (block != null && isRaidWorld(block.getWorld())) {
             return;
         }
-        if (isProtectedItem(event.getResult()) || crafterContainsProtectedItem(block)) {
+        boolean denied;
+        try {
+            denied = isProtectedItem(event.getResult());
+        } catch (RuntimeException ex) {
+            // Unknown result (e.g. a null result clone in a test double) fails closed.
+            denied = true;
+        }
+        if (!denied) {
+            denied = crafterContainsProtectedItem(block);
+        }
+        if (denied) {
             event.setCancelled(true);
         }
     }
 
+    /**
+     * Returns {@code true} when the crafter inputs cannot be proven clean. Any failure to read
+     * the crafter state/inventory (missing block, non-crafter state, null inventory or contents,
+     * or a throwing test double) fails closed and denies the craft, matching the class-level
+     * fail-closed contract; a readable inventory is judged by its actual contents.
+     */
     private static boolean crafterContainsProtectedItem(Block block) {
         if (block == null) {
-            return false;
+            return true;
         }
         try {
             BlockState state = block.getState(false);
-            if (state instanceof Crafter crafter) {
-                Inventory inventory = crafter.getInventory();
-                return inventory != null && containsProtectedItem(inventory.getContents());
+            if (!(state instanceof Crafter crafter)) {
+                return true;
             }
+            Inventory inventory = crafter.getInventory();
+            if (inventory == null) {
+                return true;
+            }
+            ItemStack[] contents = inventory.getContents();
+            return contents == null || containsProtectedItem(contents);
         } catch (RuntimeException ex) {
-            // Test doubles / non-tile blocks may not expose a usable state; the result check
-            // and the InventoryClick/Move guards still fail closed for crafter inputs.
-            return false;
+            return true;
         }
-        return false;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -408,11 +473,19 @@ public final class RaidExtractedItemGuardListener implements Listener {
         if (player == null || isRaidPlayer(player)) {
             return;
         }
+        InventoryAction action = event.getAction();
+        // Q / ctrl-drop and click-outside drops are the same asset-loss path as
+        // PlayerDropItemEvent, in any GUI (including the player's own screen).
+        if (isDropAttempt(event, action)
+                && (isProtectedItem(event.getCurrentItem()) || isProtectedItem(event.getCursor()))) {
+            event.setCancelled(true);
+            notifyDenied(player);
+            return;
+        }
         Inventory top = event.getView() == null ? null : event.getView().getTopInventory();
         if (top == null || !isProcessingInventory(top) || isRaidInventory(top)) {
             return;
         }
-        InventoryAction action = event.getAction();
         if (action == null) {
             return;
         }
@@ -420,17 +493,22 @@ public final class RaidExtractedItemGuardListener implements Listener {
         if (isTopSlotClick(event, top)) {
             // Placing (or hotbar-swapping) a protected item INTO a processing slot is denied.
             // Picking a protected item back OUT of such a slot stays allowed as a rescue path.
+            // This includes the 2x2 grid of the player's own inventory screen.
             if (action == InventoryAction.PLACE_ALL
                     || action == InventoryAction.PLACE_SOME
                     || action == InventoryAction.PLACE_ONE
                     || action == InventoryAction.SWAP_WITH_CURSOR) {
                 denied = isProtectedItem(event.getCursor());
             } else if (action == InventoryAction.HOTBAR_SWAP) {
-                denied = isProtectedItem(hotbarItem(event, player));
+                denied = isHotbarItemProtected(event, player);
             }
         } else if (action == InventoryAction.MOVE_TO_OTHER_INVENTORY) {
-            // Shift-click from the player inventory into a processing top inventory.
-            denied = isProtectedItem(event.getCurrentItem());
+            // Shift-click from a bottom (player) slot towards the top inventory. For a real
+            // workstation top that would land in a processing/crafting slot and is denied.
+            // On the player's own inventory screen (CRAFTING top held by the player) a bottom
+            // shift-click only rearranges between hotbar and main inventory sections, so it
+            // stays allowed as safe storage; only 2x2 placement above is denied there.
+            denied = !isPlayerSelfTop(top) && isProtectedItem(event.getCurrentItem());
         }
         if (denied) {
             event.setCancelled(true);
@@ -528,47 +606,73 @@ public final class RaidExtractedItemGuardListener implements Listener {
         }
     }
 
+    private static boolean isDropAttempt(InventoryClickEvent event, InventoryAction action) {
+        if (event.getRawSlot() == -999) {
+            // Clicking outside the window drops the cursor stack.
+            return true;
+        }
+        if (action == InventoryAction.DROP_ALL_CURSOR
+                || action == InventoryAction.DROP_ONE_CURSOR
+                || action == InventoryAction.DROP_ALL_SLOT
+                || action == InventoryAction.DROP_ONE_SLOT) {
+            return true;
+        }
+        ClickType click = event.getClick();
+        return click == ClickType.DROP || click == ClickType.CONTROL_DROP;
+    }
+
+    /**
+     * Fail-closed sneak probe: an unreadable sneak state is treated as sneaking, so a
+     * right-click that might place/use the held item instead of opening a safe block is denied.
+     */
     private static boolean isSneaking(Player player) {
         try {
-            return player != null && player.isSneaking();
+            return player == null || player.isSneaking();
         } catch (RuntimeException ex) {
-            // Test doubles may not stub sneaking; the live server always answers here.
-            return false;
+            return true;
         }
     }
 
-    private static ItemStack hotbarItem(InventoryClickEvent event, Player player) {
+    /**
+     * Fail-closed hotbar probe for {@code HOTBAR_SWAP} into a top slot: if the swapped-in hotbar
+     * item cannot be read (no button/inventory, or a throwing accessor) the swap is denied.
+     */
+    private static boolean isHotbarItemProtected(InventoryClickEvent event, Player player) {
         try {
             int button = event.getHotbarButton();
             PlayerInventory inventory = player == null ? null : player.getInventory();
             if (button < 0 || inventory == null) {
-                return null;
+                return true;
             }
-            return inventory.getItem(button);
+            return isProtectedItem(inventory.getItem(button));
         } catch (RuntimeException ex) {
-            return null;
+            return true;
         }
     }
 
-    private static ItemStack handItem(Player player, EquipmentSlot hand) {
-        if (player == null || hand == null) {
-            return null;
-        }
+    /**
+     * Fail-closed hand-item probe for entity interacts (which carry no item accessor): if the
+     * live hand item cannot be read, the interact is denied as if it held a protected item.
+     */
+    private static boolean isHandItemProtected(Player player, EquipmentSlot hand) {
         try {
+            if (player == null || hand == null) {
+                return true;
+            }
             PlayerInventory inventory = player.getInventory();
             if (inventory == null) {
-                return null;
+                return true;
             }
             if (hand == EquipmentSlot.OFF_HAND) {
-                return inventory.getItemInOffHand();
+                return isProtectedItem(inventory.getItemInOffHand());
             }
             if (hand == EquipmentSlot.HAND) {
-                return inventory.getItemInMainHand();
+                return isProtectedItem(inventory.getItemInMainHand());
             }
+            return true;
         } catch (RuntimeException ex) {
-            return null;
+            return true;
         }
-        return null;
     }
 
     private boolean isRaidPlayer(Player player) {

@@ -154,6 +154,7 @@ final class RaidArtifactCatalogTest {
                                     case "isOnline" -> true;
                                     case "getWorld" -> overworld;
                                     case "getInventory" -> inv;
+                                    case "saveData" -> true;
                                     default -> null;
                                 });
 
@@ -434,6 +435,7 @@ final class RaidArtifactCatalogTest {
                                     }
                                     case "getWorld" -> overworld;
                                     case "getInventory" -> inv;
+                                    case "saveData" -> true;
                                     default -> null;
                                 });
         JavaPlugin plugin =

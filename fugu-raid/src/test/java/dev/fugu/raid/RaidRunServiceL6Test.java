@@ -10,6 +10,7 @@ import dev.fugu.raid.RaidUiWireCodec.Action;
 import dev.fugu.raid.RaidUiWireCodec.Snapshot;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -457,6 +458,12 @@ final class RaidRunServiceL6Test {
 
     private static final class StubGateway implements BillingGateway {
         final Map<UUID, Long> balances = new HashMap<>();
+        final List<String> allChargeKeys = new ArrayList<>();
+        final List<String> refundKeys = new ArrayList<>();
+        final java.util.Set<String> creditedRefundKeys = new java.util.HashSet<>();
+        UUID unknownFor = null;
+        boolean unknownDeducts = false;
+        PostingOutcome reconcileOutcome = PostingOutcome.OUTCOME_UNKNOWN;
         long probe = 100L;
 
         @Override
@@ -472,6 +479,13 @@ final class RaidRunServiceL6Test {
         @Override
         public CompletableFuture<PostingOutcome> postSinkChargeAsync(
                 UUID playerId, String currencyId, long minorCost, String idempotencyKey, String reason) {
+            allChargeKeys.add(idempotencyKey);
+            if (playerId.equals(unknownFor)) {
+                if (unknownDeducts) {
+                    balances.merge(playerId, -minorCost, Long::sum);
+                }
+                return CompletableFuture.completedFuture(PostingOutcome.OUTCOME_UNKNOWN);
+            }
             long bal = balances.getOrDefault(playerId, 0L);
             if (bal < minorCost) {
                 return CompletableFuture.completedFuture(PostingOutcome.EXPLICIT_REJECTED);
@@ -483,8 +497,17 @@ final class RaidRunServiceL6Test {
         @Override
         public CompletableFuture<PostingOutcome> postSourceRefundAsync(
                 UUID playerId, String currencyId, long minorAmount, String idempotencyKey, String reason) {
-            balances.merge(playerId, minorAmount, Long::sum);
+            if (creditedRefundKeys.add(idempotencyKey)) {
+                balances.merge(playerId, minorAmount, Long::sum);
+                refundKeys.add(playerId + ":" + idempotencyKey);
+            }
             return CompletableFuture.completedFuture(PostingOutcome.COMMITTED);
+        }
+
+        @Override
+        public CompletableFuture<PostingOutcome> reconcileChargeAsync(
+                UUID playerId, String currencyId, long minorCost, String idempotencyKey, String reason) {
+            return CompletableFuture.completedFuture(reconcileOutcome);
         }
 
         @Override
@@ -605,6 +628,419 @@ final class RaidRunServiceL6Test {
             assertFalse(snaps.get(snaps.size() - 1).notice().isBlank());
             assertTrue(openViewersOf(bridge).contains(ALICE_ID));
             assertFalse(runService.isActiveParticipant(ALICE_ID));
+        } finally {
+            worldService.shutdown();
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    // ------------------------------------------------------------------ Patrol round fixes
+
+    private record TimeoutFixture(
+            RaidRunService runService,
+            RaidStatsStore stats,
+            RaidWorldService worldService,
+            MockPlayer p1,
+            MockPlayer p2,
+            List<String> deliveredMailKeys,
+            Server prev,
+            UUID p1Id,
+            UUID p2Id,
+            String runId,
+            RaidRunSession session) {
+        void close() {
+            worldService.shutdown();
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    private TimeoutFixture createTimeoutFixture(
+            Path tempDir, String suffix, boolean p2OnlineObject, boolean corruptRetention,
+            int p1LootUnits, int tomesEach)
+            throws Exception {
+        UUID p1Id = UUID.fromString("00000000-0000-0000-0000-000000000601");
+        UUID p2Id = UUID.fromString("00000000-0000-0000-0000-000000000602");
+        String runId = "R-patrol-" + suffix;
+        World raidWorld =
+                BukkitServerTestSupport.proxy(
+                        World.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getName" -> "fugu_raid";
+                                    case "getEntities", "getLivingEntities", "getPlayers" -> List.of();
+                                    case "getEntitiesByClass" -> List.of();
+                                    default -> null;
+                                });
+        java.util.concurrent.atomic.AtomicReference<World> hubRef =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        World hubWorld =
+                BukkitServerTestSupport.proxy(
+                        World.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getName" -> "world";
+                                    case "getSpawnLocation" -> new Location(hubRef.get(), 0, 64, 0);
+                                    default -> null;
+                                });
+        hubRef.set(hubWorld);
+        MockPlayer p1 = new MockPlayer(p1Id, "PatrolP1", raidWorld);
+        MockPlayer p2 = new MockPlayer(p2Id, "PatrolP2", raidWorld);
+        for (int i = 0; i < p1LootUnits; i++) {
+            ItemStack loot = new ItemStack(Material.DIAMOND, 1);
+            RaidLootTag.mark(loot, runId);
+            p1.storage[i] = loot;
+        }
+        if (corruptRetention) {
+            Files.writeString(tempDir.resolve("raid-timeout-retention.tsv"), "GARBAGE\tbroken\n");
+        }
+        Server delegate = RaidLootTagVanillaTest.PaperRuntime.defaultServer();
+        Server server =
+                BukkitServerTestSupport.server(
+                        (m, a) -> {
+                            if ("getPlayer".equals(m.getName()) && a.length > 0) {
+                                if (p1Id.equals(a[0])) return p1.player;
+                                if (p2Id.equals(a[0])) return p2OnlineObject ? p2.player : null;
+                            }
+                            if ("getWorlds".equals(m.getName())) return List.of(hubWorld);
+                            if ("getWorld".equals(m.getName()) && a.length > 0) {
+                                if ("world".equals(a[0])) return hubWorld;
+                                if ("fugu_raid".equals(a[0])) return raidWorld;
+                            }
+                            if ("getOnlinePlayers".equals(m.getName())) {
+                                return p2OnlineObject ? List.of(p1.player, p2.player) : List.of(p1.player);
+                            }
+                            if ("isPrimaryThread".equals(m.getName())) return true;
+                            try {
+                                return m.invoke(delegate, a);
+                            } catch (Exception ex) {
+                                return null;
+                            }
+                        });
+        Server prev = BukkitServerTestSupport.install(server);
+        JavaPlugin plugin =
+                TestPluginSupport.plugin(
+                        new TestFileConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidConfig config = new RaidConfig(plugin);
+        RaidWorldService worldService =
+                new RaidWorldService(plugin, config, new RaidLiftService("fugu_raid", 1000L));
+        List<String> deliveredMailKeys = new ArrayList<>();
+        RaidMailboxFallback mailbox =
+                new RaidMailboxFallback(
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                        (pid, key, b64, count) -> {
+                            deliveredMailKeys.add(pid + ":" + key);
+                            return RaidMailboxFallback.DeliveryOutcome.DELIVERED;
+                        });
+        RaidRecoveryStore recoveryStore =
+                new RaidRecoveryStore(
+                        tempDir.resolve("pending-patrol-" + suffix + ".yml"),
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidRunService runService =
+                new RaidRunService(plugin, config, worldService, mailbox, recoveryStore);
+        RaidStatsStore stats =
+                new RaidStatsStore(
+                        tempDir.resolve("raid-stats-patrol-" + suffix + ".yml"),
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        stats.load();
+        runService.bindStatsStore(stats);
+        RaidRunSession session = extractSession(runService);
+        assertTrue(session.beginStarting(runId, 21L, 21L, RaidTier.TIER_1));
+        assertTrue(session.activate(System.nanoTime(), 600));
+        assertTrue(session.addParticipant(p1Id));
+        assertTrue(session.addParticipant(p2Id));
+        injectHeldTomes(runService, p1Id, runId, tomesEach);
+        injectHeldTomes(runService, p2Id, runId, tomesEach);
+        return new TimeoutFixture(
+                runService, stats, worldService, p1, p2, deliveredMailKeys, prev, p1Id, p2Id, runId, session);
+    }
+
+    private static long countDiamonds(MockPlayer p) {
+        return java.util.Arrays.stream(p.storage)
+                .filter(s -> s != null && s.getType() == Material.DIAMOND && s.getAmount() > 0)
+                .count();
+    }
+
+    private static long countSealedTomes(MockPlayer p) {
+        return java.util.Arrays.stream(p.storage)
+                .filter(
+                        s ->
+                                s != null
+                                        && s.getType() == Material.ENCHANTED_BOOK
+                                        && RaidSealedTomeItems.isSealedTome(s))
+                .count();
+    }
+
+    @Test
+    void shutdownSettlesLikeTimeoutWithTomesAndOfflineParity(@TempDir Path tempDir) throws Exception {
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "shutdown", false, false, 4, 2);
+        try {
+            fx.runService().shutdown();
+            assertEquals(RaidRunState.IDLE, fx.session().state());
+            assertEquals(
+                    3,
+                    countDiamonds(fx.p1()) + countSealedTomes(fx.p1()),
+                    "shutdown keeps floor(6*0.5)=3 across loot+tomes, online");
+            assertEquals(1, fx.stats().snapshot(fx.p1Id()).timeouts());
+            long p2Mail =
+                    fx.deliveredMailKeys().stream()
+                            .filter(k -> k.contains(fx.p2Id().toString()) && k.contains("timeout_tome"))
+                            .count();
+            assertEquals(1, p2Mail, "offline participant keeps floor(2*0.5)=1 tome at shutdown");
+            assertEquals(1, fx.stats().snapshot(fx.p2Id()).timeouts());
+            String p1Settlement =
+                    RaidRecoveryReconciler.buildTimeoutSettlementId(fx.runId(), fx.p1Id(), "timeout");
+            assertTrue(
+                    ((RaidRunService.FileRetentionDecisionStore) fx.runService().timeoutRetentionStoreForTest())
+                            .isApplied(p1Settlement));
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void quitCaptureFeedsTimeoutDrawExactlyOnce(@TempDir Path tempDir) throws Exception {
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "quit", true, false, 4, 2);
+        try {
+            fx.runService().onPlayerQuit(fx.p1().player);
+            assertEquals(0, countDiamonds(fx.p1()), "quit strip removes loot from live inventory");
+            Field capField = RaidRunService.class.getDeclaredField("pendingQuitCaptures");
+            capField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<UUID, ?> captures = (Map<UUID, ?>) capField.get(fx.runService());
+            assertTrue(captures.containsKey(fx.p1Id()), "disconnect capture retains loot+tomes");
+            Field tomeField = RaidRunService.class.getDeclaredField("pendingBossTomesByPlayer");
+            tomeField.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            Map<UUID, ?> tomes = (Map<UUID, ?>) tomeField.get(fx.runService());
+            assertFalse(tomes.containsKey(fx.p1Id()), "tomes moved into the quit capture");
+
+            Method endTimeout = RaidRunService.class.getDeclaredMethod("endRunTimeout");
+            endTimeout.setAccessible(true);
+            endTimeout.invoke(fx.runService());
+
+            long p1Deliveries =
+                    fx.deliveredMailKeys().stream()
+                            .filter(
+                                    k ->
+                                            k.contains(fx.p1Id().toString())
+                                                    && (k.contains("timeout_loot") || k.contains("timeout_tome")))
+                            .count();
+            assertEquals(3, p1Deliveries, "captured quit loot+tomes join the single 50% draw");
+            assertEquals(1, fx.stats().snapshot(fx.p1Id()).timeouts());
+            assertEquals(1, fx.stats().snapshot(fx.p2Id()).timeouts());
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void retentionPersistFailurePreservesAllOnlineAndOffline(@TempDir Path tempDir) throws Exception {
+        TimeoutFixture fx = createTimeoutFixture(tempDir, "degraded", false, true, 4, 2);
+        try {
+            Method endTimeout = RaidRunService.class.getDeclaredMethod("endRunTimeout");
+            endTimeout.setAccessible(true);
+            endTimeout.invoke(fx.runService());
+
+            // Online: everything preserved to the recovery store before any strip; no stats.
+            assertEquals(0, countDiamonds(fx.p1()));
+            assertEquals(0, countSealedTomes(fx.p1()));
+            var p1Entry = fx.runService().pendingRecovery(fx.p1Id());
+            assertTrue(p1Entry != null, "preserved online loot must be in recovery");
+            assertTrue(p1Entry.items().size() >= 6, "4 loot + 2 tomes preserved: " + p1Entry.items());
+            assertTrue(p1Entry.items().stream().allMatch(i -> i.idempotencyKey().contains("timeout_preserve")));
+            assertEquals(0, fx.stats().snapshot(fx.p1Id()).timeouts(), "no timeout stats without a durable plan");
+
+            // Offline: held tomes preserved likewise; nothing delivered by the 50% draw.
+            var p2Entry = fx.runService().pendingRecovery(fx.p2Id());
+            assertTrue(p2Entry != null, "preserved offline tomes must be in recovery");
+            assertEquals(2, p2Entry.items().size());
+            assertEquals(0, fx.stats().snapshot(fx.p2Id()).timeouts());
+            long p2Mail =
+                    fx.deliveredMailKeys().stream()
+                            .filter(k -> k.contains(fx.p2Id().toString()) && k.contains("timeout_tome"))
+                            .count();
+            assertEquals(0, p2Mail);
+            String p1Settlement =
+                    RaidRecoveryReconciler.buildTimeoutSettlementId(fx.runId(), fx.p1Id(), "timeout");
+            assertFalse(
+                    ((RaidRunService.FileRetentionDecisionStore) fx.runService().timeoutRetentionStoreForTest())
+                            .isApplied(p1Settlement));
+        } finally {
+            fx.close();
+        }
+    }
+
+    @Test
+    void retentionStorePrunesAppliedPlansButNeverUnapplied(@TempDir Path tempDir) {
+        RaidRunService.FileRetentionDecisionStore store =
+                new RaidRunService.FileRetentionDecisionStore(
+                        tempDir.resolve("raid-timeout-retention-prune.tsv"),
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        var unapplied =
+                new RaidRecoveryReconciler.TimeoutRetentionPlan(
+                        "raid:timeout:run:unapplied:timeout", Map.of("k", 1), 2, 1, 1);
+        assertTrue(store.saveIfAbsent(unapplied));
+        int cap = RaidRunService.FileRetentionDecisionStore.MAX_RETAINED_PLANS;
+        String lastId = null;
+        for (int i = 0; i < cap + 100; i++) {
+            String id = "raid:timeout:run:applied-" + i + ":timeout";
+            lastId = id;
+            assertTrue(
+                    store.saveIfAbsent(
+                            new RaidRecoveryReconciler.TimeoutRetentionPlan(id, Map.of("k", 1), 2, 1, 1)));
+            store.markApplied(id);
+        }
+        assertTrue(store.find(unapplied.settlementId()).isPresent(), "unapplied plan must never be pruned");
+        assertTrue(store.find("raid:timeout:run:applied-0:timeout").isEmpty(), "oldest applied plan pruned");
+        assertTrue(store.find(lastId).isPresent(), "newest applied plan retained");
+        assertTrue(store.planCountForTest() <= cap + 1, "plans bounded: " + store.planCountForTest());
+
+        RaidRunService.FileRetentionDecisionStore reloaded =
+                new RaidRunService.FileRetentionDecisionStore(
+                        tempDir.resolve("raid-timeout-retention-prune.tsv"),
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        assertTrue(reloaded.find(unapplied.settlementId()).isPresent());
+        assertTrue(reloaded.planCountForTest() <= cap + 1);
+    }
+
+    @Test
+    void unknownChargeStartAbortThenReconcileRefundsExactlyOnce(@TempDir Path tempDir) throws Exception {
+        Map<UUID, List<Snapshot>> sent = new ConcurrentHashMap<>();
+        AtomicBoolean primaryThread = new AtomicBoolean(true);
+        World overworld =
+                BukkitServerTestSupport.proxy(
+                        World.class, (m, a) -> "getName".equals(m.getName()) ? "world" : null);
+        Player alice = bridgePlayer(ALICE_ID, "Alice", overworld, sent);
+        Server prev =
+                BukkitServerTestSupport.install(
+                        installBridgeServer(Map.of(ALICE_ID, alice), overworld, primaryThread));
+        JavaPlugin plugin =
+                TestPluginSupport.enabledPlugin(
+                        new YamlConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidConfig config = new RaidConfig(plugin);
+        RaidWorldService worldService =
+                new RaidWorldService(plugin, config, new RaidLiftService("fugu_raid", 1000L));
+        StubGateway gateway = new StubGateway();
+        long initial = 20_000L * 100L;
+        gateway.balances.put(ALICE_ID, initial);
+        gateway.unknownFor = ALICE_ID;
+        gateway.unknownDeducts = true;
+        RaidStatsStore stats =
+                new RaidStatsStore(
+                        tempDir.resolve("stats-unk-abort.yml"),
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        stats.load();
+        RaidEntryBillingService billing =
+                new RaidEntryBillingService(
+                        config, stats, RaidLootTagVanillaTest.PaperRuntime.silentLogger(), gateway, () -> 1_000_000L);
+        RaidRunService runService =
+                new RaidRunService(
+                        plugin,
+                        config,
+                        worldService,
+                        new RaidMailboxFallback(
+                                RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                                (p, k, b, c) -> RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE),
+                        new RaidRecoveryStore(
+                                tempDir.resolve("pending-unk-abort.yml"),
+                                RaidLootTagVanillaTest.PaperRuntime.silentLogger()));
+        runService.bindStatsStore(stats);
+        runService.bindEntryBillingService(billing);
+        try {
+            runService.startRun(alice, null, RaidTier.TIER_1);
+            assertEquals(RaidRunState.IDLE, runService.state(), "unknown charge aborts the start");
+            assertFalse(gateway.allChargeKeys.isEmpty());
+            String idem = gateway.allChargeKeys.get(0);
+            String runId = idem.split(":")[2];
+            assertTrue(
+                    billing.isCancellationRequested(runId, ALICE_ID),
+                    "abort must record cancel intent on the unknown attempt");
+            assertTrue(billing.hasUnresolvedAttempt(runId, ALICE_ID));
+            assertEquals(initial - 100_000L, (long) gateway.balances.get(ALICE_ID));
+
+            gateway.reconcileOutcome = PostingOutcome.COMMITTED;
+            var outcome = billing.reconcileUnknownChargeAsync(runId, ALICE_ID).join();
+            assertEquals(RaidEntryBillingService.UnknownResolution.NOW_COMMITTED, outcome.resolution());
+            assertEquals(initial, (long) gateway.balances.get(ALICE_ID), "reconciled commit auto-refunds once");
+            assertEquals(1, gateway.refundKeys.size());
+
+            var again = billing.reconcileUnknownChargeAsync(runId, ALICE_ID).join();
+            assertEquals(RaidEntryBillingService.UnknownResolution.NO_UNKNOWN_ATTEMPT, again.resolution());
+            assertEquals(initial, (long) gateway.balances.get(ALICE_ID));
+            assertEquals(1, gateway.refundKeys.size(), "refund must happen exactly once");
+        } finally {
+            worldService.shutdown();
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    @Test
+    void companionPartyFailureOnlyNotifiesCurrentlyOpenViewers(@TempDir Path tempDir) throws Exception {
+        Map<UUID, List<Snapshot>> sent = new ConcurrentHashMap<>();
+        AtomicBoolean primaryThread = new AtomicBoolean(true);
+        UUID bobId = UUID.fromString("00000000-0000-0000-0000-000000000102");
+        World overworld =
+                BukkitServerTestSupport.proxy(
+                        World.class, (m, a) -> "getName".equals(m.getName()) ? "world" : null);
+        Player alice = bridgePlayer(ALICE_ID, "Alice", overworld, sent);
+        Player bob = bridgePlayer(bobId, "Bob", overworld, sent);
+        Server prev =
+                BukkitServerTestSupport.install(
+                        installBridgeServer(Map.of(ALICE_ID, alice, bobId, bob), overworld, primaryThread));
+        JavaPlugin plugin =
+                TestPluginSupport.enabledPlugin(
+                        new YamlConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidConfig config = new RaidConfig(plugin);
+        RaidWorldService worldService =
+                new RaidWorldService(plugin, config, new RaidLiftService("fugu_raid", 1000L));
+        RaidRunService runService =
+                new RaidRunService(
+                        plugin,
+                        config,
+                        worldService,
+                        new RaidMailboxFallback(
+                                RaidLootTagVanillaTest.PaperRuntime.silentLogger(),
+                                (p, k, b, c) -> RaidMailboxFallback.DeliveryOutcome.CORE_UNAVAILABLE),
+                        new RaidRecoveryStore(
+                                tempDir.resolve("pending-party-notify.yml"),
+                                RaidLootTagVanillaTest.PaperRuntime.silentLogger()));
+        RaidStatsStore stats =
+                new RaidStatsStore(
+                        tempDir.resolve("stats-party-notify.yml"),
+                        RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        stats.load();
+        StubGateway gateway = new StubGateway(); // zero balances -> party charge fails
+        RaidEntryBillingService billing =
+                new RaidEntryBillingService(
+                        config, stats, RaidLootTagVanillaTest.PaperRuntime.silentLogger(), gateway, () -> 1_000_000L);
+        runService.bindStatsStore(stats);
+        runService.bindEntryBillingService(billing);
+        RaidLobbyService lobbyService = new RaidLobbyService();
+        RaidCompanionBridge bridge =
+                new RaidCompanionBridge(
+                        plugin, config, worldService, runService, null, lobbyService, null, null, null, billing);
+        lobbyService.addGuiRefreshHook(bridge::refreshIfOpen);
+        try {
+            lobbyService.getOrCreateSoloParty(ALICE_ID);
+            assertEquals(
+                    RaidLobbyService.ActionOutcome.SUCCESS, lobbyService.invitePlayer(ALICE_ID, bobId));
+            assertEquals(
+                    RaidLobbyService.ActionOutcome.SUCCESS, lobbyService.joinParty(bobId, ALICE_ID));
+            lobbyService.toggleReady(bobId);
+            // Only Alice opens the UI; Bob never does.
+            assertTrue(bridge.open(alice, 0));
+            sent.clear();
+            byte[] payload = RaidUiWireCodec.encodeActionC2S(new Action("start_run", ""));
+            bridge.onPluginMessageReceived(RaidUiWireCodec.C2S_CHANNEL, alice, payload);
+            List<Snapshot> aliceSnaps = sent.getOrDefault(ALICE_ID, List.of());
+            assertFalse(aliceSnaps.isEmpty());
+            assertTrue(aliceSnaps.get(aliceSnaps.size() - 1).open(), "acting viewer stays open on failure");
+            assertFalse(aliceSnaps.get(aliceSnaps.size() - 1).notice().isBlank());
+            assertTrue(
+                    sent.getOrDefault(bobId, List.of()).isEmpty(),
+                    "non-viewer party member must not be force-opened");
+            assertFalse(openViewersOf(bridge).contains(bobId));
+            assertTrue(openViewersOf(bridge).contains(ALICE_ID));
         } finally {
             worldService.shutdown();
             BukkitServerTestSupport.restore(prev);

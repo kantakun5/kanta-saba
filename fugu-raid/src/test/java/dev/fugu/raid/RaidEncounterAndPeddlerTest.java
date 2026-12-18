@@ -641,6 +641,27 @@ final class RaidEncounterAndPeddlerTest {
                             });
             assertTrue(cancelledBy.apply(zombie), "unattributable attack must be denied");
 
+            // Owned pet: judged by the owner Player's position. When the owner cannot be
+            // resolved to a located Player, the attack is denied even though the wolf
+            // itself stands at a valid (non-safe) location.
+            Entity wolf =
+                    BukkitServerTestSupport.proxy(
+                            org.bukkit.entity.Wolf.class,
+                            (m, a) -> switch (m.getName()) {
+                                case "getUniqueId" -> UUID.randomUUID();
+                                case "isTamed" -> true;
+                                case "getOwnerUniqueId" -> P1;
+                                case "getLocation" -> pl.clone();
+                                default -> null;
+                            });
+            assertFalse(cancelledBy.apply(wolf), "owned pet of a located participant owner must be allowed");
+            playerLocRef.set(null);
+            assertTrue(
+                    cancelledBy.apply(wolf),
+                    "pet attack with unresolvable owner location must be denied (no pet-location fallback)");
+            playerLocRef.set(pl);
+            assertFalse(cancelledBy.apply(wolf), "pet attack must be allowed again once the owner location resolves");
+
             // Transient unload: tracked, tick does not drop it; reload re-registers uniquely.
             enc.onEntityRemove(new EntityRemoveEvent(hunter, EntityRemoveEvent.Cause.UNLOAD));
             entities.remove(hunterUuid);

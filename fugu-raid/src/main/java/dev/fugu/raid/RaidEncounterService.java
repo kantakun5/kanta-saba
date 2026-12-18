@@ -1354,39 +1354,30 @@ public final class RaidEncounterService implements Listener {
         return attackerLoc != null && !isInSafeZone(attackerLoc);
     }
 
+    /**
+     * B-230 §3.2 (miniboss twin of RaidBossService): direct player attacks use the player's
+     * own location; indirect attacks require the attributable owner {@link Player} to
+     * resolve, otherwise they are denied (null) instead of falling back to the pet/minion
+     * entity's own location.
+     */
     private Location resolveEncounterAttackerLocation(Entity damager, UUID attackerUuid) {
         Entity direct = RaidBossService.resolveDirectAttackerEntity(damager);
         if (direct instanceof Player player) {
             try {
-                Location loc = player.getLocation();
-                if (loc != null) {
-                    return loc;
-                }
-            } catch (RuntimeException ignored) {
-                // fall through to owner lookup
-            }
-        }
-        if (attackerUuid != null && Bukkit.getServer() != null) {
-            try {
-                Player owner = Bukkit.getPlayer(attackerUuid);
-                if (owner != null) {
-                    Location loc = owner.getLocation();
-                    if (loc != null) {
-                        return loc;
-                    }
-                }
-            } catch (RuntimeException ignored) {
-                // fall through to direct entity location
-            }
-        }
-        if (direct != null) {
-            try {
-                return direct.getLocation();
+                return player.getLocation();
             } catch (RuntimeException ignored) {
                 return null;
             }
         }
-        return null;
+        if (attackerUuid == null || Bukkit.getServer() == null) {
+            return null;
+        }
+        try {
+            Player owner = Bukkit.getPlayer(attackerUuid);
+            return owner != null ? owner.getLocation() : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

@@ -26,6 +26,7 @@ import org.bukkit.block.BlockState;
 import org.bukkit.block.Crafter;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.ItemFrame;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
@@ -45,6 +46,7 @@ import org.bukkit.event.inventory.PrepareGrindstoneEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
 import org.bukkit.event.inventory.PrepareSmithingEvent;
 import org.bukkit.event.player.PlayerArmorStandManipulateEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
@@ -112,6 +114,8 @@ final class RaidExtractedItemGuardListenerTest {
         final AtomicReference<ItemStack> mainHand = new AtomicReference<>();
         final AtomicReference<ItemStack> offHand = new AtomicReference<>();
         final AtomicBoolean sneaking = new AtomicBoolean(false);
+        volatile boolean sneakingThrows;
+        volatile boolean hotbarThrows;
         final ItemStack[] hotbar = new ItemStack[9];
         final List<String> notifications = new ArrayList<>();
         final PlayerInventory inventory;
@@ -135,6 +139,9 @@ final class RaidExtractedItemGuardListenerTest {
                                             yield null;
                                         }
                                         case "getItem" -> {
+                                            if (hotbarThrows) {
+                                                throw new RuntimeException("stubbed hotbar failure");
+                                            }
                                             int slot = (Integer) a[0];
                                             yield slot >= 0 && slot < hotbar.length ? hotbar[slot] : null;
                                         }
@@ -157,7 +164,12 @@ final class RaidExtractedItemGuardListenerTest {
                                         case "getName" -> "guardTester";
                                         case "isOnline" -> true;
                                         case "getWorld" -> world.get();
-                                        case "isSneaking" -> sneaking.get();
+                                        case "isSneaking" -> {
+                                            if (sneakingThrows) {
+                                                throw new RuntimeException("stubbed sneaking failure");
+                                            }
+                                            yield sneaking.get();
+                                        }
                                         case "getLocation" -> new Location(world.get(), 0, 64, 0);
                                         case "getInventory" -> inventory;
                                         case "sendMessage" -> {
@@ -306,6 +318,17 @@ final class RaidExtractedItemGuardListenerTest {
     private static ItemStack extracted(ItemStack stack) {
         RaidLootTag.clearToVanilla(stack);
         return stack;
+    }
+
+    private static Item droppedItem(ItemStack stack, World world) {
+        return BukkitServerTestSupport.proxy(
+                Item.class,
+                (m, a) ->
+                        switch (m.getName()) {
+                            case "getItemStack" -> stack;
+                            case "getWorld" -> world;
+                            default -> null;
+                        });
     }
 
     private static RaidArtifactCatalog.ArtifactSpec artifactSpecById(String id) {
@@ -1069,6 +1092,285 @@ final class RaidExtractedItemGuardListenerTest {
         assertFalse(normalIntoFurnace.isCancelled(), "normal hopper input must be allowed");
 
         assertArtifactPdcPreserved(artifact, spec);
+    }
+
+    // ------------------------------------------------------------------ patrol P2 regressions
+
+    @Test
+    void playerScreenShiftClickWithinPlayerInventoryAllowedButCraftingGridPlacementDenied() {
+        RaidExtractedItemGuardListener guard = new RaidExtractedItemGuardListener();
+        World overworld = world("world");
+        PlayerFixture fixture = new PlayerFixture(overworld);
+        RaidArtifactCatalog.ArtifactSpec spec = RaidArtifactCatalog.allSpecs().get(1);
+        ItemStack artifact = extractedArtifact(spec);
+
+        ItemStack[] bottomContents = new ItemStack[36];
+        bottomContents[0] = artifact;
+
+        // Player's own inventory screen: top is the 2x2 CRAFTING grid (size 5) held by the player.
+        // A bottom shift-click there only rearranges hotbar <-> main inventory, so it is allowed.
+        {
+            Inventory top =
+                    inventory(InventoryType.CRAFTING, 5, null, fixture.player, new ItemStack[5]);
+            Inventory bottom =
+                    inventory(InventoryType.PLAYER, 36, null, fixture.player, bottomContents);
+            assertTrue(
+                    RaidExtractedItemGuardListener.isPlayerSelfTop(top),
+                    "player-held CRAFTING top must be recognised as the player's own screen");
+            InventoryClickEvent event =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>()),
+                            InventoryType.SlotType.QUICKBAR,
+                            5,
+                            ClickType.SHIFT_LEFT,
+                            InventoryAction.MOVE_TO_OTHER_INVENTORY);
+            guard.onInventoryClick(event);
+            assertFalse(
+                    event.isCancelled(),
+                    "shift-click within the player's own inventory must be allowed as safe storage");
+        }
+
+        // Contrast: a real workbench top is not player-held, so shift-click into its crafting
+        // matrix stays denied.
+        {
+            Inventory top =
+                    inventory(
+                            InventoryType.WORKBENCH,
+                            10,
+                            new Location(overworld, 0, 64, 0),
+                            blockState(overworld, Material.CRAFTING_TABLE),
+                            null);
+            Inventory bottom =
+                    inventory(InventoryType.PLAYER, 36, null, fixture.player, bottomContents);
+            assertFalse(RaidExtractedItemGuardListener.isPlayerSelfTop(top));
+            InventoryClickEvent event =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>()),
+                            InventoryType.SlotType.QUICKBAR,
+                            10,
+                            ClickType.SHIFT_LEFT,
+                            InventoryAction.MOVE_TO_OTHER_INVENTORY);
+            guard.onInventoryClick(event);
+            assertTrue(event.isCancelled(), "shift-click into a workbench matrix must be denied");
+        }
+
+        // Placing a protected cursor item into the player's own 2x2 grid is still denied.
+        {
+            Inventory top =
+                    inventory(InventoryType.CRAFTING, 5, null, fixture.player, new ItemStack[5]);
+            Inventory bottom = inventory(InventoryType.PLAYER, 36, null, fixture.player, null);
+            AtomicReference<ItemStack> cursor = new AtomicReference<>(artifact);
+            InventoryClickEvent event =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, cursor, new HashMap<>()),
+                            InventoryType.SlotType.CONTAINER,
+                            1,
+                            ClickType.LEFT,
+                            InventoryAction.PLACE_ALL);
+            guard.onInventoryClick(event);
+            assertTrue(event.isCancelled(), "placing into the 2x2 crafting grid must be denied");
+            assertArtifactPdcPreserved(artifact, spec);
+        }
+
+        // Picking a protected item back out of the 2x2 grid stays allowed (rescue path).
+        {
+            ItemStack[] topContents = new ItemStack[5];
+            topContents[1] = artifact;
+            Inventory top =
+                    inventory(InventoryType.CRAFTING, 5, null, fixture.player, topContents);
+            Inventory bottom = inventory(InventoryType.PLAYER, 36, null, fixture.player, null);
+            InventoryClickEvent event =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>()),
+                            InventoryType.SlotType.CONTAINER,
+                            1,
+                            ClickType.LEFT,
+                            InventoryAction.PICKUP_ALL);
+            guard.onInventoryClick(event);
+            assertFalse(event.isCancelled(), "taking an item out of the 2x2 grid must be allowed");
+        }
+    }
+
+    @Test
+    void helperExceptionsFailClosedForSneakCrafterAndHotbarSwap() {
+        RaidExtractedItemGuardListener guard = new RaidExtractedItemGuardListener();
+        World overworld = world("world");
+        PlayerFixture fixture = new PlayerFixture(overworld);
+        RaidArtifactCatalog.ArtifactSpec spec = RaidArtifactCatalog.allSpecs().get(0);
+        ItemStack artifact = extractedArtifact(spec);
+
+        // Sneak probe throwing -> treated as sneaking, so even a safe chest right-click with a
+        // protected item in hand is denied (it might place/use the item instead of opening).
+        fixture.sneakingThrows = true;
+        fixture.clearNotifications();
+        PlayerInteractEvent sneakFail =
+                rightClickBlock(fixture.player, artifact, overworld, Material.CHEST);
+        guard.onPlayerInteract(sneakFail);
+        assertTrue(sneakFail.isCancelled(), "sneak-probe failure must fail closed");
+        assertEquals(Event.Result.DENY, sneakFail.useItemInHand());
+        assertTrue(fixture.notifications.stream().anyMatch(s -> s.contains("レイドアイテム")));
+        fixture.sneakingThrows = false;
+        PlayerInteractEvent sneakContrast =
+                rightClickBlock(fixture.player, artifact, overworld, Material.CHEST);
+        guard.onPlayerInteract(sneakContrast);
+        assertTrue(
+                sneakContrast.useItemInHand() != Event.Result.DENY,
+                "non-sneaking chest open with a protected item must stay allowed");
+
+        // Crafter state access throwing -> the automated craft is denied.
+        Block throwingBlock =
+                BukkitServerTestSupport.proxy(
+                        Block.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getWorld" -> overworld;
+                                    case "getType" -> Material.CRAFTER;
+                                    case "getLocation" -> new Location(overworld, 0, 64, 0);
+                                    case "getState" -> throw new RuntimeException(
+                                            "stubbed crafter state failure");
+                                    default -> null;
+                                });
+        CrafterCraftEvent crafterEvent =
+                new CrafterCraftEvent(throwingBlock, null, new ItemStack(Material.BREAD));
+        guard.onCrafterCraft(crafterEvent);
+        assertTrue(crafterEvent.isCancelled(), "unreadable crafter inputs must fail closed");
+
+        // Hotbar item access throwing during HOTBAR_SWAP into a processing top -> denied;
+        // a readable normal hotbar item stays allowed.
+        Inventory top = inventory(InventoryType.BREWING, 5, new Location(overworld, 0, 64, 0), null, null);
+        Inventory bottom = inventory(InventoryType.PLAYER, 36, null, fixture.player, null);
+        InventoryView hotbarView =
+                view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>());
+        fixture.hotbarThrows = true;
+        InventoryClickEvent hotbarFail =
+                new InventoryClickEvent(
+                        hotbarView,
+                        InventoryType.SlotType.CONTAINER,
+                        0,
+                        ClickType.NUMBER_KEY,
+                        InventoryAction.HOTBAR_SWAP,
+                        4);
+        guard.onInventoryClick(hotbarFail);
+        assertTrue(hotbarFail.isCancelled(), "unreadable hotbar item must fail closed on HOTBAR_SWAP");
+        fixture.hotbarThrows = false;
+        fixture.hotbar[4] = new ItemStack(Material.BREAD, 1);
+        InventoryClickEvent hotbarNormal =
+                new InventoryClickEvent(
+                        hotbarView,
+                        InventoryType.SlotType.CONTAINER,
+                        0,
+                        ClickType.NUMBER_KEY,
+                        InventoryAction.HOTBAR_SWAP,
+                        4);
+        guard.onInventoryClick(hotbarNormal);
+        assertFalse(hotbarNormal.isCancelled(), "normal hotbar swap into a brewing stand must be allowed");
+        fixture.hotbar[4] = null;
+        assertArtifactPdcPreserved(artifact, spec);
+    }
+
+    @Test
+    void overworldDropOfProtectedItemsIsCancelledButStorageOpeningAndNormalDropsStayAllowed() {
+        RaidExtractedItemGuardListener guard = new RaidExtractedItemGuardListener();
+        World overworld = world("world");
+        World raidWorld = world("fugu_raid");
+        PlayerFixture fixture = new PlayerFixture(overworld);
+        RaidArtifactCatalog.ArtifactSpec spec = RaidArtifactCatalog.allSpecs().get(1);
+        ItemStack artifact = extractedArtifact(spec);
+
+        // Q-drop of an extracted artifact on the ground is an asset-loss path.
+        fixture.clearNotifications();
+        PlayerDropItemEvent drop =
+                new PlayerDropItemEvent(fixture.player, droppedItem(artifact, overworld));
+        guard.onPlayerDropItem(drop);
+        assertTrue(drop.isCancelled(), "dropping an extracted artifact must be denied");
+        assertTrue(
+                fixture.notifications.stream().anyMatch(s -> s.contains("レイドアイテム")),
+                "drop denial must notify the player");
+        assertArtifactPdcPreserved(artifact, spec);
+
+        // Tactical item and sealed tome drops are denied the same way.
+        ItemStack medkit = extracted(RaidTacticalItems.createMedkit("run-1"));
+        PlayerDropItemEvent medkitDrop =
+                new PlayerDropItemEvent(fixture.player, droppedItem(medkit, overworld));
+        guard.onPlayerDropItem(medkitDrop);
+        assertTrue(medkitDrop.isCancelled(), "dropping a tactical item must be denied");
+        assertTrue(RaidTacticalItems.isTacticalItem(medkit));
+
+        ItemStack tome = extracted(RaidSealedTomeItems.createSealedTome("run-1", 2, false));
+        PlayerDropItemEvent tomeDrop =
+                new PlayerDropItemEvent(fixture.player, droppedItem(tome, overworld));
+        guard.onPlayerDropItem(tomeDrop);
+        assertTrue(tomeDrop.isCancelled(), "dropping a sealed tome must be denied");
+        assertTrue(RaidSealedTomeItems.isSealedTome(tome));
+
+        // Normal items drop as before.
+        PlayerDropItemEvent breadDrop =
+                new PlayerDropItemEvent(
+                        fixture.player, droppedItem(new ItemStack(Material.BREAD, 1), overworld));
+        guard.onPlayerDropItem(breadDrop);
+        assertFalse(breadDrop.isCancelled(), "dropping a normal item must be allowed");
+
+        // Inside fugu_raid the session guard owns drops, so this listener stays out.
+        fixture.setWorld(raidWorld);
+        fixture.clearNotifications();
+        PlayerDropItemEvent raidDrop =
+                new PlayerDropItemEvent(fixture.player, droppedItem(artifact, raidWorld));
+        guard.onPlayerDropItem(raidDrop);
+        assertFalse(raidDrop.isCancelled(), "raid-world drops must be left to the session guard");
+        assertTrue(fixture.notifications.isEmpty());
+        fixture.setWorld(overworld);
+
+        // Inventory-screen Q-drop (DROP click on a bottom slot) of a protected item is denied,
+        // while a normal item drop-click stays allowed.
+        {
+            ItemStack[] bottomContents = new ItemStack[36];
+            bottomContents[0] = artifact;
+            Inventory top =
+                    inventory(InventoryType.CRAFTING, 5, null, fixture.player, new ItemStack[5]);
+            Inventory bottom =
+                    inventory(InventoryType.PLAYER, 36, null, fixture.player, bottomContents);
+            InventoryClickEvent event =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, new AtomicReference<>(), new HashMap<>()),
+                            InventoryType.SlotType.QUICKBAR,
+                            5,
+                            ClickType.DROP,
+                            InventoryAction.DROP_ONE_SLOT);
+            guard.onInventoryClick(event);
+            assertTrue(event.isCancelled(), "inventory Q-drop of a protected item must be denied");
+
+            ItemStack[] breadContents = new ItemStack[36];
+            breadContents[0] = new ItemStack(Material.BREAD, 1);
+            Inventory breadBottom =
+                    inventory(InventoryType.PLAYER, 36, null, fixture.player, breadContents);
+            InventoryClickEvent breadEvent =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, breadBottom, new AtomicReference<>(), new HashMap<>()),
+                            InventoryType.SlotType.QUICKBAR,
+                            5,
+                            ClickType.DROP,
+                            InventoryAction.DROP_ONE_SLOT);
+            guard.onInventoryClick(breadEvent);
+            assertFalse(breadEvent.isCancelled(), "inventory Q-drop of a normal item must be allowed");
+        }
+
+        // Clicking outside the window with a protected cursor stack (drop) is denied.
+        {
+            Inventory top =
+                    inventory(InventoryType.CRAFTING, 5, null, fixture.player, new ItemStack[5]);
+            Inventory bottom = inventory(InventoryType.PLAYER, 36, null, fixture.player, null);
+            AtomicReference<ItemStack> cursor = new AtomicReference<>(artifact);
+            InventoryClickEvent event =
+                    new InventoryClickEvent(
+                            view(fixture.player, top, bottom, cursor, new HashMap<>()),
+                            InventoryType.SlotType.OUTSIDE,
+                            -999,
+                            ClickType.LEFT,
+                            InventoryAction.DROP_ONE_CURSOR);
+            guard.onInventoryClick(event);
+            assertTrue(event.isCancelled(), "click-outside drop of a protected cursor must be denied");
+            assertArtifactPdcPreserved(artifact, spec);
+        }
     }
 
     // ------------------------------------------------------------------ raid world non-interference

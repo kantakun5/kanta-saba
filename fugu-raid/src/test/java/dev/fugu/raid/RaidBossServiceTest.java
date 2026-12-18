@@ -1587,6 +1587,18 @@ final class RaidBossServiceTest {
             assertTrue(cancelled.apply(wolf), "owned pet attack commanded from outside must be denied");
             participant.location = center.clone().add(2.0, 0.0, 0.0);
 
+            // Owner Player unresolvable (offline): indirect attacks are denied even though
+            // the wolf/projectile entity itself is inside the arena (no location fallback).
+            org.bukkit.entity.Projectile wolfProjectile =
+                    BukkitServerTestSupport.proxy(
+                            org.bukkit.entity.Projectile.class,
+                            (m, a) -> "getShooter".equals(m.getName()) ? wolf : null);
+            playersById.remove(participant.uuid);
+            assertTrue(cancelled.apply(wolf), "pet attack with unresolvable owner must be denied");
+            assertTrue(cancelled.apply(wolfProjectile), "projectile from owned pet with unresolvable owner must be denied");
+            playersById.put(participant.uuid, participant.player);
+            assertFalse(cancelled.apply(wolf), "pet attack must be allowed again once the owner resolves");
+
             // Unattributable damager inside the arena: denied.
             Zombie zombie =
                     BukkitServerTestSupport.proxy(
@@ -1601,6 +1613,163 @@ final class RaidBossServiceTest {
             assertTrue(cancelled.apply(zombie), "unattributable attack must be denied");
         } finally {
             worldService.shutdown();
+            BukkitServerTestSupport.restore(prev);
+        }
+    }
+
+    /** Recording BetterModel bridge for reload attach assertions. */
+    private static final class RecordingBridge implements RaidBetterModel.Bridge {
+        final List<UUID> attachBossIds = new ArrayList<>();
+
+        @Override public boolean available() { return true; }
+        @Override public void attach(org.bukkit.plugin.Plugin plugin, LivingEntity boss, String modelId, float scale) {
+            attachBossIds.add(boss.getUniqueId());
+        }
+        @Override public void play(org.bukkit.plugin.Plugin plugin, LivingEntity boss, String modelId, String clip, boolean holdLast) {}
+        @Override public void stop(LivingEntity boss, String clip) {}
+        @Override public void snap(LivingEntity boss) {}
+        @Override public void resync(LivingEntity boss) {}
+        @Override public void detach(UUID bossId) {}
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void bossReloadRestartsAiAndModelAttachAndOrphanedPillarIsRemovedOnLoad() {
+        Server delegate = RaidLootTagVanillaTest.PaperRuntime.defaultServer();
+        List<MockBossState> spawned = new ArrayList<>();
+        List<Runnable> timerTasks = new ArrayList<>();
+        List<Runnable> laterTasks = new ArrayList<>();
+        org.bukkit.scheduler.BukkitTask dummyTask =
+                BukkitServerTestSupport.proxy(org.bukkit.scheduler.BukkitTask.class, (m, a) -> null);
+        org.bukkit.scheduler.BukkitScheduler scheduler =
+                BukkitServerTestSupport.proxy(
+                        org.bukkit.scheduler.BukkitScheduler.class,
+                        (m, a) -> {
+                            if ("runTaskTimer".equals(m.getName()) && a != null && a.length >= 2 && a[1] instanceof Runnable r) {
+                                timerTasks.add(r);
+                                return dummyTask;
+                            }
+                            if ("runTaskLater".equals(m.getName()) && a != null && a.length >= 2 && a[1] instanceof Runnable r) {
+                                laterTasks.add(r);
+                                return dummyTask;
+                            }
+                            return null;
+                        });
+        World world =
+                BukkitServerTestSupport.proxy(
+                        World.class,
+                        (m, a) ->
+                                switch (m.getName()) {
+                                    case "getName" -> "fugu_raid";
+                                    case "getPlayers" -> List.of();
+                                    case "getEntities" -> {
+                                        List<Entity> out = new ArrayList<>();
+                                        for (MockBossState s : spawned) {
+                                            if (!s.removed) out.add(s.entity);
+                                        }
+                                        yield out;
+                                    }
+                                    case "spawn" -> {
+                                        Location loc = (Location) a[0];
+                                        Class<? extends LivingEntity> cls = (Class<? extends LivingEntity>) a[1];
+                                        Class<? extends LivingEntity> iface =
+                                                cls == Blaze.class
+                                                        ? Blaze.class
+                                                        : (cls == PiglinBrute.class
+                                                                ? PiglinBrute.class
+                                                                : (cls == Stray.class
+                                                                        ? Stray.class
+                                                                        : WitherSkeleton.class));
+                                        MockBossState state = new MockBossState(iface, loc);
+                                        for (Object arg : a) {
+                                            if (arg instanceof java.util.function.Consumer c) {
+                                                c.accept(state.entity);
+                                            }
+                                        }
+                                        spawned.add(state);
+                                        yield state.entity;
+                                    }
+                                    default -> null;
+                                });
+        Server testServer =
+                BukkitServerTestSupport.server(
+                        (m, a) -> {
+                            if ("getScheduler".equals(m.getName())) return scheduler;
+                            if ("getWorld".equals(m.getName()) && a.length > 0 && "fugu_raid".equals(a[0])) {
+                                return world;
+                            }
+                            if ("getEntity".equals(m.getName()) && a.length > 0 && a[0] instanceof UUID id) {
+                                for (MockBossState s : spawned) {
+                                    if (s.uuid.equals(id) && !s.removed) return s.entity;
+                                }
+                                return null;
+                            }
+                            try {
+                                return m.invoke(delegate, a);
+                            } catch (Exception ex) {
+                                return null;
+                            }
+                        });
+        Server prev = BukkitServerTestSupport.install(testServer);
+        JavaPlugin plugin =
+                TestPluginSupport.enabledPlugin(
+                        new TestFileConfiguration(), RaidLootTagVanillaTest.PaperRuntime.silentLogger());
+        RaidBossService service = new RaidBossService(plugin, new RaidConfig(plugin));
+        RecordingBridge bridge = new RecordingBridge();
+        service.bindModelBridge(bridge);
+        RaidBuildPlan plan =
+                RaidModuleSynthesizer.synthesize(3, 4, 3, 8, 25, 256, 63, 9, 42L, null, 12, 2);
+        Chunk chunk = BukkitServerTestSupport.proxy(Chunk.class, (m, a) -> "getWorld".equals(m.getName()) ? world : null);
+        DamageSource dummySource = BukkitServerTestSupport.proxy(DamageSource.class, (m, a) -> null);
+        try {
+            // --- Boss transient unload -> reload restarts AI task and re-attaches model ---
+            assertTrue(service.spawnBossForRun(world, plan, "R-reload", RaidTier.TIER_1, 1));
+            MockBossState warden = spawned.get(0);
+            // Drain spawn-time scheduled work (initial model attach) to set baselines.
+            for (Runnable r : List.copyOf(laterTasks)) r.run();
+            laterTasks.clear();
+            timerTasks.clear();
+            assertEquals(List.of(warden.uuid), bridge.attachBossIds, "spawn must attach the model once");
+
+            service.onEntityRemove(new EntityRemoveEvent(warden.entity, EntityRemoveEvent.Cause.UNLOAD));
+            warden.removed = true; // simulate chunk unloaded: not resolvable, instance invalid
+            assertTrue(service.isBossActive(), "boss must stay active across a transient unload");
+
+            warden.removed = false; // chunk loads again
+            service.onEntitiesLoad(new EntitiesLoadEvent(chunk, List.of(warden.entity)));
+            assertTrue(service.isBossActive());
+            assertFalse(timerTasks.isEmpty(), "AI task must be restarted (idempotently) on boss reload");
+            assertFalse(laterTasks.isEmpty(), "model attach must be rescheduled on boss reload");
+            for (Runnable r : List.copyOf(laterTasks)) r.run();
+            assertEquals(2, bridge.attachBossIds.size(), "model must be re-attached on boss reload");
+            assertEquals(warden.uuid, bridge.attachBossIds.get(1));
+
+            // --- Pillar unloaded at boss death becomes an orphan removed on reload ---
+            spawned.clear();
+            assertTrue(service.spawnBossForRun(world, plan, "R-orphan", RaidTier.TIER_2, 1));
+            MockBossState lich = spawned.get(0);
+            lich.health = service.bossMaxHp() * 0.60;
+            service.tickBossStep(lich.entity, System.nanoTime());
+            List<MockBossState> pillars =
+                    spawned.stream().filter(s -> RaidBossService.isOwnedPillar(s.entity)).toList();
+            assertEquals(2, pillars.size());
+            MockBossState p1 = pillars.get(0);
+            MockBossState p2 = pillars.get(1);
+            service.onEntityRemove(new EntityRemoveEvent(p1.entity, EntityRemoveEvent.Cause.UNLOAD));
+            p1.removed = true; // p1's chunk is unloaded at death time
+            assertTrue(service.isPillarTemporarilyUnloaded(p1.uuid));
+
+            service.onEntityDeath(new EntityDeathEvent(lich.entity, dummySource, new ArrayList<>()));
+            assertTrue(p2.removed, "loaded pillar must be despawned at boss death");
+            assertTrue(service.isPillarOrphaned(p1.uuid), "unloaded pillar must be retained as an orphan for load-time cleanup");
+            assertEquals(0, service.trackedPillarCount(), "orphan must not keep the 50% reduction tracked");
+
+            p1.removed = false; // p1's chunk loads again after the boss died
+            service.onEntitiesLoad(new EntitiesLoadEvent(chunk, List.of(p1.entity)));
+            assertTrue(p1.removed, "orphaned pillar must be removed when its chunk loads");
+            assertFalse(service.isPillarOrphaned(p1.uuid));
+        } finally {
+            service.shutdown(world);
             BukkitServerTestSupport.restore(prev);
         }
     }

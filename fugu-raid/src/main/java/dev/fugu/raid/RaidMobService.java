@@ -1789,10 +1789,12 @@ public final class RaidMobService implements Listener {
             }
             double offsetX = (i == 0 ? 1.5 : -1.5);
             Location spawnLoc = loc.clone().add(offsetX, 0.0, 0.0);
-            if (isInSafeZone(spawnLoc)) {
+            // B-230 patrol P2-4: use the mob-protection predicate so reinforcements are not
+            // bounced out of an EXIT cell whose protection is released for primary extraction.
+            if (isProtectedFromMobs(spawnLoc)) {
                 spawnLoc = loc.clone();
             }
-            if (isInSafeZone(spawnLoc)) {
+            if (isProtectedFromMobs(spawnLoc)) {
                 continue;
             }
             try {

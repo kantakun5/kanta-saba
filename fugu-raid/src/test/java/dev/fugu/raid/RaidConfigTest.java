@@ -54,7 +54,6 @@ final class RaidConfigTest {
     @Test
     void defaultsMatchTheP4Design() {
         RaidConfig config = config(new TestFileConfiguration());
-        assertEquals(1200, config.runDurationSeconds());
         assertEquals(5, config.extractSeconds());
         assertEquals(3.0, config.extractRadius(), 1e-9);
         assertEquals(0.5, config.timeoutKeepRatio(), 1e-9);
@@ -64,13 +63,27 @@ final class RaidConfigTest {
     }
 
     @Test
-    void durationSecondsClampsTo30Through7200() {
+    @SuppressWarnings("deprecation")
+    void legacyDurationAndFloorAccessorsRetainedForCompatibilityButDeadInShippedConfig() {
+        // B-230 patrol P2: raid.run.duration-seconds and raid.layout.floors were removed
+        // from the shipped config.yml (run time / floor count are tier-driven now); the
+        // deprecated accessors keep their clamped legacy behaviour for compat only.
+        RaidConfig defaults = config(new TestFileConfiguration());
+        assertEquals(1200, defaults.runDurationSeconds());
+        assertEquals(3, defaults.layoutFloors());
+
         assertEquals(30, with(DURATION, 10).runDurationSeconds());
         assertEquals(30, with(DURATION, 30).runDurationSeconds());
         assertEquals(1200, with(DURATION, 1200).runDurationSeconds());
         assertEquals(7200, with(DURATION, 7200).runDurationSeconds());
         assertEquals(7200, with(DURATION, 99_999).runDurationSeconds());
         assertEquals(30, with(DURATION, -5).runDurationSeconds());
+
+        assertEquals(2, with("raid.layout.floors", 0).layoutFloors());
+        assertEquals(2, with("raid.layout.floors", 2).layoutFloors());
+        assertEquals(3, with("raid.layout.floors", 3).layoutFloors());
+        assertEquals(4, with("raid.layout.floors", 4).layoutFloors());
+        assertEquals(4, with("raid.layout.floors", 99).layoutFloors());
     }
 
     @Test

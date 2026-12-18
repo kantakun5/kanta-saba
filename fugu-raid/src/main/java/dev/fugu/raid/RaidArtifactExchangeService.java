@@ -243,6 +243,28 @@ public final class RaidArtifactExchangeService {
             runOnMainSafe(onComplete);
             return;
         }
+        // B-230 patrol P2: a removal-unconfirmed journal entry for this player may still have its
+        // items in the inventory. Starting a new exchange could consume and pay for them again,
+        // and a later confirmed-removal resolution would pay a second time — block new exchanges
+        // until that entry is authoritatively resolved (resolveUnknownRemoval / login reconcile).
+        // Settlement-unknown entries with confirmed removal do not block: their items are already
+        // out of the inventory, so a new exchange cannot re-consume them.
+        Optional<RaidExchangeJournal.Entry> blockingEntry =
+                journal.listForPlayer(uuid).stream()
+                        .filter(
+                                e ->
+                                        e.phase() == RaidExchangeJournal.Phase.INTENT
+                                                || (e.phase() == RaidExchangeJournal.Phase.OUTCOME_UNKNOWN
+                                                        && !e.removalConfirmed()))
+                        .findFirst();
+        if (blockingEntry.isPresent()) {
+            player.sendMessage(
+                    "§c以前の換金で結果不明の取引があるため、新規換金を停止しています。取引ID: §f"
+                            + blockingEntry.get().idem()
+                            + " §eを管理者へお伝えください。");
+            runOnMainSafe(onComplete);
+            return;
+        }
         // B-230 §2/§3.3 currency gate for NEW exchanges: stop before touching inventory or the
         // journal when the Core effective unit cannot be verified as canonical. Already-journaled
         // operations are unaffected (replay/reconcile keeps their stored amount/unit/id).
@@ -317,12 +339,7 @@ public final class RaidArtifactExchangeService {
                     serializeFailed = true;
                     break;
                 }
-                storedItems.add(
-                        new RaidExchangeJournal.StoredItem(
-                                b64,
-                                Math.max(1, slot.snapshot().getAmount()),
-                                slot.storageIndex(),
-                                slot.offHand()));
+                storedItems.add(fingerprint(slot.snapshot(), b64, slot.storageIndex(), slot.offHand()));
             }
             if (serializeFailed) {
                 logger.severe(
@@ -1019,10 +1036,13 @@ public final class RaidArtifactExchangeService {
 
     /**
      * Drives confirmed-removal items back to the player after an explicit rejection (or a
-     * pre-dispatch abort). Inventory placement is recorded per item ({@code ATTEMPTED} before,
-     * {@code DONE}/{@code PARTIAL} after) so a restart replay never re-adds an item that may
-     * already have been placed; overflow remainders and all file-only returns go through the
-     * idempotent mailbox key {@code <idem>-ret-<index>} or the recovery store.
+     * pre-dispatch abort). Inventory placement is recorded per item: {@code ATTEMPTED} is
+     * persisted before {@code addItem}, playerdata is flushed ({@code saveData()}) right after
+     * it, and only then is {@code DONE}/{@code PARTIAL} persisted — so a recorded placement is
+     * always durable inventory, and an {@code ATTEMPTED} item is resolved at login by inventory
+     * inspection (present =&gt; DONE, absent =&gt; re-place) instead of being mailed (double) or
+     * re-added blindly. Overflow remainders and all file-only returns go through the idempotent
+     * mailbox key {@code <idem>-ret-<index>} or the recovery store.
      */
     private ReturnResult returnJournalItems(
             RaidExchangeJournal.Entry entrySnapshot,
@@ -1084,13 +1104,59 @@ public final class RaidArtifactExchangeService {
                     // Already discharged in a previous attempt; never re-deliver.
                 }
                 case INVENTORY_ATTEMPTED -> {
-                    // Inventory result unknown (crash/failure around addItem): do not add again
-                    // and do not mail now; hand the snapshot to the recovery store as unknown.
-                    recoveryItems.add(
-                            new RaidRecoveryStore.StoredPendingItem(
-                                    mailKey(idem, i), item.itemB64(), item.count(), true, true, 0));
-                    recoveryUpdates.add(
-                            new PendingRecoveryUpdate(i, RaidExchangeJournal.ReturnState.UNKNOWN_HELD));
+                    // B-230 patrol P1: ATTEMPTED means addItem may have run but DONE was never
+                    // persisted (crash, DONE save failure or playerdata save failure). Never mail
+                    // it (the inventory copy may already exist) and never blindly re-add it.
+                    // Resolve authoritatively against the live inventory at login/reconcile:
+                    // a similar stack already present means the placement is durable -> DONE;
+                    // absent means it never reached durable inventory -> re-place via PENDING.
+                    // While the player cannot be touched, retain the entry in the journal only
+                    // (no recovery-store handoff) so nothing is mailed or lost.
+                    if (!canTouchInventory) {
+                        logger.warning(
+                                "Raid exchange return item retained INVENTORY_ATTEMPTED for login"
+                                        + " reconciliation idem="
+                                        + idem
+                                        + " index="
+                                        + i);
+                    } else {
+                        Boolean alreadyPlaced = resolveAlreadyPlaced(touchInventory, item);
+                        if (alreadyPlaced == null) {
+                            recoveryItems.add(
+                                    new RaidRecoveryStore.StoredPendingItem(
+                                            mailKey(idem, i),
+                                            item.itemB64(),
+                                            item.count(),
+                                            true,
+                                            true,
+                                            0));
+                            recoveryUpdates.add(
+                                    new PendingRecoveryUpdate(
+                                            i, RaidExchangeJournal.ReturnState.UNKNOWN_HELD));
+                        } else if (alreadyPlaced) {
+                            if (!savePlayerData(knownPlayer, idem)) {
+                                return ReturnResult.HELD;
+                            }
+                            if (!updateItemState(
+                                    entry, i, RaidExchangeJournal.ReturnState.INVENTORY_DONE)) {
+                                logger.severe(
+                                        "CRITICAL: Failed persisting INVENTORY_DONE for already-placed"
+                                                + " item; left ATTEMPTED for next reconciliation idem="
+                                                + idem);
+                                return ReturnResult.HELD;
+                            }
+                        } else {
+                            if (!updateItemState(
+                                    entry, i, RaidExchangeJournal.ReturnState.PENDING)) {
+                                logger.severe(
+                                        "CRITICAL: Failed resetting ATTEMPTED item to PENDING for"
+                                                + " re-placement idem="
+                                                + idem);
+                                return ReturnResult.HELD;
+                            }
+                            i--; // reprocess this index through the PENDING placement path
+                        }
+                    }
                 }
                 case INVENTORY_PARTIAL -> {
                     if (!routeRemainder(
@@ -1136,9 +1202,16 @@ public final class RaidArtifactExchangeService {
                             logger.log(
                                     Level.SEVERE,
                                     "CRITICAL: Exchange return addItem threw; item left in"
-                                            + " INVENTORY_ATTEMPTED for unknown-held handling idem="
+                                            + " INVENTORY_ATTEMPTED for login reconciliation idem="
                                             + idem,
                                     ex);
+                            return ReturnResult.HELD;
+                        }
+                        // B-230 patrol P1: flush playerdata BEFORE persisting DONE/PARTIAL, so a
+                        // recorded placement is always durable inventory. On save failure the
+                        // entry stays ATTEMPTED (never DONE) and is resolved at login by
+                        // inventory inspection instead of being mailed or re-added blindly.
+                        if (!savePlayerData(knownPlayer, idem)) {
                             return ReturnResult.HELD;
                         }
                         if (leftovers == null || leftovers.isEmpty()) {
@@ -1146,7 +1219,7 @@ public final class RaidArtifactExchangeService {
                                     entry, i, RaidExchangeJournal.ReturnState.INVENTORY_DONE)) {
                                 logger.severe(
                                         "CRITICAL: Failed persisting INVENTORY_DONE; item left as"
-                                                + " ATTEMPTED (will be unknown-held, not re-added) idem="
+                                                + " ATTEMPTED (resolved at login by inventory inspection) idem="
                                                 + idem);
                                 return ReturnResult.HELD;
                             }
@@ -1326,6 +1399,170 @@ public final class RaidArtifactExchangeService {
         return idem + "-ret-" + index;
     }
 
+    /**
+     * Flushes playerdata after an inventory return placement. Returns false (and the caller holds
+     * the item as {@code INVENTORY_ATTEMPTED}) when the flush fails or throws.
+     */
+    private boolean savePlayerData(Player player, String idem) {
+        try {
+            player.saveData();
+            return true;
+        } catch (Throwable ex) {
+            logger.log(
+                    Level.SEVERE,
+                    "CRITICAL: Exchange return playerdata save threw; holding item as"
+                            + " INVENTORY_ATTEMPTED idem="
+                            + idem,
+                    ex);
+            return false;
+        }
+    }
+
+    /** Captures material + artifact PDC fingerprint for later ATTEMPTED inventory inspection. */
+    private static RaidExchangeJournal.StoredItem fingerprint(
+            ItemStack snapshot, String b64, int slotIndex, boolean offHand) {
+        String material = "";
+        String artifactId = "";
+        int artifactTier = -1;
+        long artifactValueMinor = 0L;
+        try {
+            material = snapshot.getType().name();
+            var meta = snapshot.getItemMeta();
+            if (meta != null) {
+                var pdc = meta.getPersistentDataContainer();
+                String id =
+                        pdc.get(
+                                RaidArtifactItems.ARTIFACT_ID_KEY,
+                                org.bukkit.persistence.PersistentDataType.STRING);
+                Integer tier =
+                        pdc.get(
+                                RaidArtifactItems.ARTIFACT_TIER_KEY,
+                                org.bukkit.persistence.PersistentDataType.INTEGER);
+                artifactId = id == null ? "" : id;
+                artifactTier = tier == null ? -1 : tier;
+            }
+            artifactValueMinor = RaidArtifactItems.readAnyArtifactValueMinor(snapshot);
+        } catch (Throwable ignored) {
+            // Fingerprint is best-effort; legacy fallback is snapshot deserialization + isSimilar.
+        }
+        return new RaidExchangeJournal.StoredItem(
+                b64,
+                Math.max(1, snapshot.getAmount()),
+                slotIndex,
+                offHand,
+                RaidExchangeJournal.ReturnState.PENDING,
+                "",
+                0,
+                material,
+                artifactId,
+                artifactTier,
+                artifactValueMinor);
+    }
+
+    /**
+     * Resolves whether an {@code INVENTORY_ATTEMPTED} item is already durably placed: fingerprint
+     * match first (no deserialization needed), then snapshot similarity for legacy entries.
+     * Returns {@code null} when the snapshot cannot be decoded at all.
+     */
+    private Boolean resolveAlreadyPlaced(
+            PlayerInventory inventory, RaidExchangeJournal.StoredItem item) {
+        if (!item.material().isBlank()) {
+            return inventoryContainsFingerprint(inventory, item);
+        }
+        ItemStack snapshot = deserializeSafe(item.itemB64());
+        if (snapshot == null) {
+            return null;
+        }
+        return inventoryContainsSimilar(inventory, snapshot, item.count());
+    }
+
+    private static boolean inventoryContainsFingerprint(
+            PlayerInventory inventory, RaidExchangeJournal.StoredItem item) {
+        int total = 0;
+        try {
+            ItemStack[] storage = inventory.getStorageContents();
+            if (storage != null) {
+                for (ItemStack stack : storage) {
+                    if (matchesFingerprint(stack, item)) {
+                        total += Math.max(1, stack.getAmount());
+                        if (total >= item.count()) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            ItemStack offHand = inventory.getItemInOffHand();
+            if (matchesFingerprint(offHand, item)) {
+                total += Math.max(1, offHand.getAmount());
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return total >= item.count();
+    }
+
+    private static boolean matchesFingerprint(
+            ItemStack stack, RaidExchangeJournal.StoredItem item) {
+        if (stack == null || stack.getType().isAir()) {
+            return false;
+        }
+        if (!stack.getType().name().equals(item.material())) {
+            return false;
+        }
+        try {
+            var meta = stack.getItemMeta();
+            if (meta == null) {
+                return item.artifactId().isBlank();
+            }
+            var pdc = meta.getPersistentDataContainer();
+            String id =
+                    pdc.get(
+                            RaidArtifactItems.ARTIFACT_ID_KEY,
+                            org.bukkit.persistence.PersistentDataType.STRING);
+            Integer tier =
+                    pdc.get(
+                            RaidArtifactItems.ARTIFACT_TIER_KEY,
+                            org.bukkit.persistence.PersistentDataType.INTEGER);
+            if (!item.artifactId().isBlank() && !item.artifactId().equals(id)) {
+                return false;
+            }
+            if (item.artifactTier() >= 0 && (tier == null || tier.intValue() != item.artifactTier())) {
+                return false;
+            }
+            return item.artifactValueMinor() <= 0L
+                    || RaidArtifactItems.readAnyArtifactValueMinor(stack)
+                            == item.artifactValueMinor();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Whether storage+offhand already hold at least {@code needed} items similar to {@code snapshot}. */
+    private static boolean inventoryContainsSimilar(
+            PlayerInventory inventory, ItemStack snapshot, int needed) {
+        int total = 0;
+        try {
+            ItemStack[] storage = inventory.getStorageContents();
+            if (storage != null) {
+                for (ItemStack stack : storage) {
+                    if (stack != null && !stack.getType().isAir() && stack.isSimilar(snapshot)) {
+                        total += Math.max(1, stack.getAmount());
+                        if (total >= needed) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            ItemStack offHand = inventory.getItemInOffHand();
+            if (offHand != null && !offHand.getType().isAir() && offHand.isSimilar(snapshot)) {
+                total += Math.max(1, offHand.getAmount());
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+        return total >= needed;
+    }
+
     private static PlayerInventory safeInventory(Player player) {
         try {
             return player == null ? null : player.getInventory();
@@ -1339,7 +1576,8 @@ public final class RaidArtifactExchangeService {
         if (liveItems != null && index < liveItems.size() && liveItems.get(index) != null) {
             return liveItems.get(index).clone();
         }
-        return deserializeSafe(stored.itemB64());
+        ItemStack decoded = deserializeSafe(stored.itemB64());
+        return decoded != null ? decoded : reconstructFromFingerprint(stored);
     }
 
     private ItemStack deserializeSafe(String b64) {
@@ -1347,6 +1585,48 @@ public final class RaidArtifactExchangeService {
             return ItemStack.deserializeBytes(Base64.getDecoder().decode(b64));
         } catch (RuntimeException | LinkageError ex) {
             logger.log(Level.SEVERE, "Failed deserializing journaled exchange snapshot", ex);
+            return null;
+        }
+    }
+
+    /**
+     * Fallback when {@code deserializeBytes} is unavailable (bridge torn down / headless): rebuild
+     * the stack from the intent-time fingerprint (material + artifact PDC). Display name/lore are
+     * not restored, but material, amount and artifact identity/value are.
+     */
+    private static ItemStack reconstructFromFingerprint(RaidExchangeJournal.StoredItem item) {
+        if (item.material().isBlank()) {
+            return null;
+        }
+        try {
+            ItemStack stack =
+                    new ItemStack(
+                            org.bukkit.Material.valueOf(item.material()), Math.max(1, item.count()));
+            if (!item.artifactId().isBlank()) {
+                var meta = stack.getItemMeta();
+                if (meta != null) {
+                    var pdc = meta.getPersistentDataContainer();
+                    pdc.set(
+                            RaidArtifactItems.ARTIFACT_ID_KEY,
+                            org.bukkit.persistence.PersistentDataType.STRING,
+                            item.artifactId());
+                    if (item.artifactTier() >= 0) {
+                        pdc.set(
+                                RaidArtifactItems.ARTIFACT_TIER_KEY,
+                                org.bukkit.persistence.PersistentDataType.INTEGER,
+                                item.artifactTier());
+                    }
+                    if (item.artifactValueMinor() > 0L) {
+                        pdc.set(
+                                RaidArtifactItems.ARTIFACT_VALUE_MINOR_KEY,
+                                org.bukkit.persistence.PersistentDataType.LONG,
+                                item.artifactValueMinor());
+                    }
+                    stack.setItemMeta(meta);
+                }
+            }
+            return stack;
+        } catch (Throwable ignored) {
             return null;
         }
     }

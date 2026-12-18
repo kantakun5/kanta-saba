@@ -100,6 +100,16 @@ public final class RaidRunService {
     private record PendingBossTome(String runId, ItemStack tome) {}
 
     /**
+     * B-230 patrol P1-1: inventory loot + held tomes captured at disconnect (QUIT). The quit
+     * strip still removes them from the live inventory, but if the run later ends by
+     * timeout/shutdown they join that settlement's single 50% draw (delivered via
+     * mailbox/recovery) instead of vanishing with the tomes. Death/voluntary leave never
+     * create a capture. Discarded when the run ends any other way (clearWave3).
+     */
+    private record QuitCapture(
+            String runId, List<ItemStack> lootStacks, List<PendingBossTome> tomes) {}
+
+    /**
      * B-230 §3.2: one active primary-extraction attempt. Defense waves (2s/2 mobs, 8s/3 mobs)
      * are scheduled per attempt; spawned mobs are tracked here and removed when the attempt
      * ends for any reason. Stale attempts (different run/point) are invalidated on sight.
@@ -124,6 +134,8 @@ public final class RaidRunService {
     private final Set<UUID> raidPositiveBuffedPlayers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> activeJoinInFlight = ConcurrentHashMap.newKeySet();
     private final ConcurrentHashMap<UUID, List<PendingBossTome>> pendingBossTomesByPlayer =
+            new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<UUID, QuitCapture> pendingQuitCaptures =
             new ConcurrentHashMap<>();
     private volatile Runnable tacticalCooldownClearHook;
     private volatile java.util.function.Consumer<UUID> tacticalPlayerClearHook;
@@ -237,6 +249,10 @@ public final class RaidRunService {
      */
     static final class FileRetentionDecisionStore
             implements RaidRecoveryReconciler.RetentionDecisionStore {
+        /** B-230 patrol P2-2: bounds on retained settled plans / applied markers. */
+        static final int MAX_RETAINED_PLANS = 512;
+        static final int MAX_APPLIED_MARKERS = 1024;
+
         private final Path file;
         private final java.util.logging.Logger logger;
         private final Map<String, RaidRecoveryReconciler.TimeoutRetentionPlan> plans =
@@ -268,6 +284,7 @@ public final class RaidRunService {
             if (degraded || plans.containsKey(plan.settlementId())) {
                 return false;
             }
+            pruneLocked();
             plans.put(plan.settlementId(), plan);
             if (!persistLocked()) {
                 plans.remove(plan.settlementId());
@@ -285,11 +302,46 @@ public final class RaidRunService {
                 return;
             }
             applied.add(settlementId);
+            pruneLocked();
             if (!persistLocked()) {
                 logger.warning(
                         "Failed persisting timeout-retention applied marker for "
                                 + settlementId
                                 + "; in-memory marker retained for this process");
+            }
+        }
+
+        synchronized int planCountForTest() {
+            return plans.size();
+        }
+
+        synchronized int appliedCountForTest() {
+            return applied.size();
+        }
+
+        /**
+         * Bounds growth without ever dropping an unsettled plan: oldest <em>applied</em> plans
+         * are pruned first (their settlement is already determined and any in-process re-settle
+         * is additionally fenced by the session one-shot settlement); applied markers are capped
+         * oldest-first. Unapplied plans are never pruned here.
+         */
+        private void pruneLocked() {
+            if (plans.size() > MAX_RETAINED_PLANS) {
+                var iterator = plans.keySet().iterator();
+                while (plans.size() > MAX_RETAINED_PLANS && iterator.hasNext()) {
+                    String oldest = iterator.next();
+                    if (applied.contains(oldest)) {
+                        iterator.remove();
+                    }
+                }
+            }
+            while (applied.size() > MAX_APPLIED_MARKERS) {
+                var iterator = applied.iterator();
+                if (!iterator.hasNext()) {
+                    break;
+                }
+                iterator.next();
+                iterator.remove();
             }
         }
 
@@ -329,6 +381,7 @@ public final class RaidRunService {
                         throw new IllegalArgumentException("unknown retention line");
                     }
                 }
+                pruneLocked();
             } catch (IOException | RuntimeException ex) {
                 degraded = true;
                 plans.clear();
@@ -606,11 +659,36 @@ public final class RaidRunService {
         deliveredExtractSlotSeq.clear();
     }
 
+    /**
+     * Records durable billing cancellation for every starting candidate, then refunds confirmed
+     * charges (B-230 patrol P1-1). UNKNOWN/CHARGING attempts keep their journaled identity: the
+     * recorded cancel intent makes a later authoritative reconciliation refund exactly once
+     * instead of leaving an orphan COMMITTED charge.
+     */
+    private void notifyBillingCancellationForStartingAbort(String runId, String refundReason) {
+        if (entryBillingService == null || runId == null) {
+            return;
+        }
+        for (UUID candidate : List.copyOf(startingCandidates)) {
+            try {
+                entryBillingService.requestCancellation(runId, candidate);
+            } catch (RuntimeException ex) {
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "Failed recording billing cancellation for aborted starter " + candidate,
+                                ex);
+            }
+        }
+        entryBillingService.refundRun(runId, refundReason);
+    }
+
     /** Aborts a STARTING session back to IDLE (no build completion may resurrect it). */
     private void abortStartingSession(String runId) {
         if (runId == null || !runId.equals(session.runId())) {
             return;
         }
+        notifyBillingCancellationForStartingAbort(runId, "raid_start_aborted");
         session.tryBeginFinishing();
         session.finishToIdle();
         clearStartingRunState();
@@ -623,10 +701,8 @@ public final class RaidRunService {
             return;
         }
         long generationId = session.generationId();
+        notifyBillingCancellationForStartingAbort(runId, refundReason);
         session.tryBeginFinishing();
-        if (entryBillingService != null) {
-            entryBillingService.refundRun(runId, refundReason);
-        }
         try {
             worldService.cancelActiveRunBuild(generationId);
         } catch (RuntimeException ex) {
@@ -970,9 +1046,9 @@ public final class RaidRunService {
                     if (shuttingDown
                             || session.state() != RaidRunState.STARTING
                             || !runId.equals(session.runId())) {
-                        if (ok) {
-                            entryBillingService.refundRun(runId, "raid_start_cancelled_during_billing");
-                        }
+                        // Always obligate refunds/cancel intent (incl. UNKNOWN outcomes):
+                        // refundRun is idempotent and never mints for uncommitted charges.
+                        entryBillingService.refundRun(runId, "raid_start_cancelled_during_billing");
                         notifyConfirmed(onConfirmed, false);
                         return;
                     }
@@ -1233,9 +1309,7 @@ public final class RaidRunService {
                     if (shuttingDown
                             || session.state() != RaidRunState.STARTING
                             || !runId.equals(session.runId())) {
-                        if (ok) {
-                            entryBillingService.refundRun(runId, "raid_party_start_cancelled_during_billing");
-                        }
+                        entryBillingService.refundRun(runId, "raid_party_start_cancelled_during_billing");
                         notifyConfirmed(onConfirmed, false);
                         return;
                     }
@@ -2050,7 +2124,9 @@ public final class RaidRunService {
         clearPlayerTacticalState(player);
         clearRaidStatusEffects(player);
         cancelLiftCharge(uuid);
-        pendingBossTomesByPlayer.remove(uuid);
+        // B-230 patrol P1-1: held tomes are NOT discarded here. The ACTIVE-quit branch below
+        // captures them (with the inventory loot about to be stripped) for a later
+        // timeout/shutdown draw; STARTING/non-participant exits discard them explicitly.
         boolean wasPendingStarter = session.removePendingStarter(uuid);
         boolean wasStartingCandidate = startingCandidates.remove(uuid);
         endPrimaryDefenseAttempt(uuid);
@@ -2072,6 +2148,8 @@ public final class RaidRunService {
                     && startingRunId != null) {
                 abortStartingRun(startingRunId, "raid_starting_all_left_on_quit");
             }
+            pendingBossTomesByPlayer.remove(uuid);
+            pendingQuitCaptures.remove(uuid);
             return;
         }
 
@@ -2082,6 +2160,27 @@ public final class RaidRunService {
             }
             try {
                 CapturedSlots captured = captureSlots(player, runId, false);
+                // B-230 patrol P1-1: capture current-run loot + held tomes before the quit
+                // strip removes them from the live inventory. They join the run's later
+                // timeout/shutdown 50% draw (once) instead of being lost with the tomes.
+                // Death/voluntary leave do not capture (they remain total loss).
+                List<ItemStack> quitLoot = new ArrayList<>();
+                for (RaidSettlementPlanner.SlotInput input : captured.inputs()) {
+                    if (input != null
+                            && input.kind() == RaidSettlementPlanner.ItemKind.CURRENT_RAID_LOOT
+                            && input.amount() > 0) {
+                        ItemStack orig = captured.originals().get(input.slotIndex());
+                        if (orig != null && !orig.getType().isAir()) {
+                            quitLoot.add(orig.clone());
+                        }
+                    }
+                }
+                List<PendingBossTome> heldAtQuit = heldBossTomesForRun(uuid, runId);
+                if (!quitLoot.isEmpty() || !heldAtQuit.isEmpty()) {
+                    pendingQuitCaptures.put(
+                            uuid, new QuitCapture(runId, List.copyOf(quitLoot), heldAtQuit));
+                    pendingBossTomesByPlayer.remove(uuid);
+                }
                 List<StoredPendingItem> pendingItems = new ArrayList<>();
                 RaidSettlementPlanner.StripPlan plan =
                         RaidSettlementPlanner.planStrip(
@@ -2134,7 +2233,17 @@ public final class RaidRunService {
                 back = worldService.consumeReturnOrDefault(uuid);
                 mergeAndPersistPendingRecovery(uuid, back, runId, List.of());
             }
+            // Non-participant in the raid world: preserve held tomes of this run immediately
+            // instead of discarding them (disconnect must not silently lose tomes).
+            if (runId != null && !heldBossTomesForRun(uuid, runId).isEmpty()) {
+                deliverExtractedPendingBossTomes(player, uuid, runId, back);
+            } else {
+                pendingBossTomesByPlayer.remove(uuid);
+            }
+            pendingQuitCaptures.remove(uuid);
             recoverGroundSelfDrops(null, uuid, runId, back, false);
+        } else {
+            pendingBossTomesByPlayer.remove(uuid);
         }
     }
 
@@ -2207,56 +2316,27 @@ public final class RaidRunService {
                             .log(Level.WARNING, "Failed cancelling starter " + starter, ex);
                 }
             }
+            // B-230 patrol P1-1: shutdown settles EXACTLY like timeout (same durable 50%
+            // retention plan incl. held tomes, stats once, online/offline parity) instead of
+            // the old 100% strip. Disconnect-captured participants sweep in afterwards.
+            double shutdownKeepRatio = config.timeoutKeepRatio();
             for (UUID uuid : finishing.activeParticipants()) {
                 if (!session.tryBeginSettlement(uuid, finishing.runId())) {
                     continue;
                 }
                 try {
-                    Player online = Bukkit.getPlayer(uuid);
-                    if (online != null && online.isOnline()) {
-                        RaidBagSoftDep.closeOpenBagOnEntry(online);
-                        CapturedSlots captured = captureSlots(online, finishing.runId(), false);
-                        List<StoredPendingItem> pendingItems = new ArrayList<>();
-                        RaidSettlementPlanner.StripPlan plan =
-                                RaidSettlementPlanner.planStrip(
-                                        "shutdown",
-                                        captured.inputs(),
-                                        (type, slotKey, stackKey, amount, sourceSlot) ->
-                                                deliverAndCaptureOutcome(
-                                                        uuid,
-                                                        finishing.runId(),
-                                                        type,
-                                                        slotKey,
-                                                        captured.originals().get(sourceSlot),
-                                                        amount,
-                                                        false,
-                                                        pendingItems));
-                        Location back = worldService.consumeReturnOrDefault(uuid);
-                        boolean saved =
-                                mergeAndPersistPendingRecovery(
-                                        uuid, back, finishing.runId(), pendingItems);
-                        boolean safeToClearTransient = pendingItems.isEmpty() || saved;
-                        if (applyStripPlanWithWriteAhead(
-                                online,
-                                captured,
-                                plan,
-                                safeToClearTransient,
-                                "shutdown",
-                                finishing.runId())) {
-                            online.closeInventory();
-                        }
-
-                        recoverGroundSelfDrops(null, uuid, finishing.runId(), back, true);
-                        clearPlayerDownedState(online);
-                        clearPlayerTacticalState(online);
-                        clearRaidStatusEffects(online);
-                        if (worldService.teleportPlayer(online, back)
-                                && !worldService.isInRaid(online)) {
-                            reconcilePendingRecovery(online, back);
-                        }
-                        online.sendMessage("§eサーバー停止のためレイドを安全終了し、元の位置へ戻しました。");
+                    Player player = Bukkit.getPlayer(uuid);
+                    if (player == null) {
+                        settleTimeoutForOfflineParticipant(
+                                uuid, finishing.runId(), shutdownKeepRatio);
                     } else {
-                        recoverGroundSelfDrops(null, uuid, finishing.runId(), null, false);
+                        RaidBagSoftDep.closeOpenBagOnEntry(player);
+                        boolean settled =
+                                settleTimeoutForPlayer(
+                                        player, finishing.runId(), shutdownKeepRatio, true);
+                        if (settled && player.isOnline()) {
+                            player.sendMessage("§eサーバー停止のためレイドを安全終了し、元の位置へ戻しました。");
+                        }
                     }
                 } catch (Throwable ex) {
                     plugin.getLogger()
@@ -2265,9 +2345,10 @@ public final class RaidRunService {
                                     "Error settling participant on disable: " + uuid,
                                     ex);
                 } finally {
-                    session.completeSettlement(uuid, finishing.runId(), RaidParticipantState.QUIT);
+                    session.completeSettlement(uuid, finishing.runId(), RaidParticipantState.TIMED_OUT);
                 }
             }
+            settlePendingQuitCaptures(finishing.runId(), shutdownKeepRatio);
         }
         for (Player online : Bukkit.getOnlinePlayers()) {
             if (!worldService.isInRaid(online)) {
@@ -2675,7 +2756,7 @@ public final class RaidRunService {
                     continue;
                 }
                 RaidBagSoftDep.closeOpenBagOnEntry(player);
-                settleTimeoutForPlayer(player, finishing.runId(), keepRatio);
+                settleTimeoutForPlayer(player, finishing.runId(), keepRatio, false);
             } catch (RuntimeException ex) {
                 plugin.getLogger()
                         .log(
@@ -2687,6 +2768,8 @@ public final class RaidRunService {
                         uuid, finishing.runId(), RaidParticipantState.TIMED_OUT);
             }
         }
+        // Disconnect-captured participants (QUIT earlier in this run) join the same draw.
+        settlePendingQuitCaptures(finishing.runId(), keepRatio);
 
         try {
             broadcastMvpSummary(session.tier(), finishing.runId());
@@ -2800,16 +2883,26 @@ public final class RaidRunService {
             int partIndex,
             ItemStack stack,
             List<StoredPendingItem> pendingItems) {
+        captureTimeoutItemDelivery(
+                uuid, runId, "timeout_tome", "tome" + tomeIndex + "_" + partIndex, stack, pendingItems);
+    }
+
+    /** Serializes a kept timeout item and delivers it via mailbox, capturing non-DELIVERED outcomes. */
+    private void captureTimeoutItemDelivery(
+            UUID uuid,
+            String runId,
+            String deliveryType,
+            String keyPart,
+            ItemStack stack,
+            List<StoredPendingItem> pendingItems) {
         int count = Math.max(1, stack.getAmount());
-        String key =
-                RaidMailboxFallback.buildIdempotencyKey(
-                        runId, uuid, "timeout_tome", "tome" + tomeIndex + "_" + partIndex);
+        String key = RaidMailboxFallback.buildIdempotencyKey(runId, uuid, deliveryType, keyPart);
         String b64;
         try {
             b64 = Base64.getEncoder().encodeToString(stack.serializeAsBytes());
         } catch (RuntimeException ex) {
             plugin.getLogger()
-                    .log(Level.WARNING, "Failed serializing kept timeout tome key=" + key, ex);
+                    .log(Level.WARNING, "Failed serializing kept timeout item key=" + key, ex);
             return;
         }
         DeliveryOutcome outcome = mailboxFallback.deliverByKey(uuid, key, b64, count);
@@ -2821,7 +2914,34 @@ public final class RaidRunService {
                         key, b64, count, outcome == DeliveryOutcome.OUTCOME_UNKNOWN, false, 0));
     }
 
-    private void settleTimeoutForPlayer(Player player, String runId, double keepRatio) {
+    /** Serializes a preserved item for the recovery store, or {@code null} if it cannot be serialized. */
+    private StoredPendingItem serializePreservedItem(
+            UUID uuid, String runId, String type, String keyPart, ItemStack stack, boolean overworld) {
+        if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
+            return null;
+        }
+        String key = RaidMailboxFallback.buildIdempotencyKey(runId, uuid, type, keyPart);
+        try {
+            String b64 = Base64.getEncoder().encodeToString(stack.serializeAsBytes());
+            return new StoredPendingItem(key, b64, Math.max(1, stack.getAmount()), false, overworld, 0);
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(
+                            Level.WARNING,
+                            "Failed serializing preserved timeout item key=" + key + "; preservation aborts fail-closed",
+                            ex);
+            return null;
+        }
+    }
+
+    /**
+     * Applies the single durable timeout/shutdown settlement. Returns {@code true} when the
+     * settlement was applied (or safely preserved to the recovery store after a retention-plan
+     * failure); {@code false} when preservation also failed and the inventory/held tomes are
+     * left untouched (fail-closed: nothing deleted, player not returned by this path).
+     */
+    private boolean settleTimeoutForPlayer(
+            Player player, String runId, double keepRatio, boolean shutdownContext) {
         UUID uuid = player.getUniqueId();
         boolean online = player.isOnline();
         // B-230 §3.3: held boss tomes join the same 50% retention draw (never dropped here).
@@ -2862,9 +2982,9 @@ public final class RaidRunService {
                     .log(
                             Level.SEVERE,
                             "Timeout retention plan could not be persisted for " + settlementId
-                                    + "; aborting settlement without applying an undurable draw",
+                                    + "; preserving all loot/tomes to the recovery store instead of applying an undurable draw",
                             ex);
-            return;
+            return preserveAllOnRetentionFailure(player, uuid, runId, captured, heldTomes);
         }
         Map<Integer, Integer> keptBySlot = new HashMap<>();
         for (RaidSettlementPlanner.SlotInput input : captured.inputs()) {
@@ -2925,7 +3045,7 @@ public final class RaidRunService {
         if (online) {
             int keptTomes = retentionPlan.keptEligibleUnits() - plan.keptLootUnits();
             player.sendMessage(
-                    "§e時間切れ！戦利品の半分（"
+                    (shutdownContext ? "§eサーバー停止に伴う精算！戦利品の半分（" : "§e時間切れ！戦利品の半分（")
                             + plan.keptLootUnits()
                             + "/"
                             + plan.totalLootUnits()
@@ -2946,30 +3066,157 @@ public final class RaidRunService {
                                 + " lostItems="
                                 + plan.lostLootUnits()
                                 + " online="
-                                + online);
+                                + online
+                                + " shutdown="
+                                + shutdownContext);
+        return true;
     }
 
     /**
-     * B-230 §3.3 offline timeout settlement (no Player object): same durable 50% plan over
-     * held boss tomes, kept tomes delivered via mailbox/recovery capture, stats once.
-     * Inventory loot cannot be captured without a Player object (the quit path already
-     * settled it as QUIT), so only run-held tomes participate here.
+     * B-230 patrol P1-2 fail-closed preservation when the retention plan cannot be persisted:
+     * every raid-loot/foreign stack and held tome is serialized into the recovery store
+     * (Write-Ahead) BEFORE any inventory mutation; only then is the strip applied and the
+     * player returned (recovery items reconcile on return). If preservation itself cannot be
+     * persisted, nothing is deleted and {@code false} is returned (settlement stays
+     * incomplete; no stats/applied marker is recorded). No 50% draw is applied in either case.
      */
-    private void settleTimeoutForOfflineParticipant(UUID uuid, String runId, double keepRatio) {
-        List<PendingBossTome> heldTomes = heldBossTomesForRun(uuid, runId);
+    private boolean preserveAllOnRetentionFailure(
+            Player player,
+            UUID uuid,
+            String runId,
+            CapturedSlots captured,
+            List<PendingBossTome> heldTomes) {
+        boolean online = player != null && player.isOnline();
+        List<StoredPendingItem> preserveItems = new ArrayList<>();
+        Map<Integer, RaidSettlementPlanner.SlotInput> inputsBySlot = new HashMap<>();
+        for (RaidSettlementPlanner.SlotInput input : captured.inputs()) {
+            if (input != null) {
+                inputsBySlot.put(input.slotIndex(), input);
+            }
+        }
+        for (Map.Entry<Integer, ItemStack> entry : captured.originals().entrySet()) {
+            RaidSettlementPlanner.SlotInput input = inputsBySlot.get(entry.getKey());
+            if (input == null
+                    || input.kind() == RaidSettlementPlanner.ItemKind.SELF_OWNED
+                    || input.kind() == RaidSettlementPlanner.ItemKind.EMPTY
+                    || input.amount() <= 0) {
+                continue;
+            }
+            StoredPendingItem item =
+                    serializePreservedItem(
+                            uuid, runId, "timeout_preserve", "slot" + input.slotKey(), entry.getValue().clone(), false);
+            if (item == null) {
+                plugin.getLogger()
+                        .severe(
+                                "Preservation serialization failed for player=" + uuid + "; inventory left untouched");
+                return false;
+            }
+            preserveItems.add(item);
+        }
+        for (int i = 0; i < heldTomes.size(); i++) {
+            StoredPendingItem item =
+                    serializePreservedItem(
+                            uuid, runId, "timeout_preserve", "tome" + i, heldTomes.get(i).tome().clone(), false);
+            if (item == null) {
+                plugin.getLogger()
+                        .severe(
+                                "Preservation serialization failed for held tome player=" + uuid
+                                        + "; inventory left untouched");
+                return false;
+            }
+            preserveItems.add(item);
+        }
+        // Transient self-owned overflow goes through the strip planner WITHOUT delivering yet:
+        // queued overflow items join the same Write-Ahead persist below.
+        RaidSettlementPlanner.StripPlan strip =
+                RaidSettlementPlanner.planStrip("timeout_preserve", captured.inputs(), null);
+        for (RaidSettlementPlanner.QueuedItem queued : strip.overworldOverflow()) {
+            ItemStack orig = captured.originals().get(queued.sourceSlotIndex());
+            if (orig == null) {
+                continue;
+            }
+            ItemStack copy = orig.clone();
+            copy.setAmount(queued.amount());
+            StoredPendingItem item =
+                    serializePreservedItem(
+                            uuid, runId, "timeout_preserve", queued.slotKey(), copy, true);
+            if (item == null) {
+                plugin.getLogger()
+                        .severe(
+                                "Preservation serialization failed for transient overflow player=" + uuid
+                                        + "; inventory left untouched");
+                return false;
+            }
+            preserveItems.add(item);
+        }
+        Location back = worldService.consumeReturnOrDefault(uuid);
+        boolean saved = mergeAndPersistPendingRecovery(uuid, back, runId, preserveItems);
+        if (!saved) {
+            plugin.getLogger()
+                    .severe(
+                            "Failed preserving all timeout loot to recovery store for player="
+                                    + uuid
+                                    + "; settlement left incomplete, inventory and held tomes untouched");
+            return false;
+        }
+        applyStripPlanWithWriteAhead(player, captured, strip, true, "timeout_preserve", runId);
+        pendingBossTomesByPlayer.remove(uuid);
+        recoverGroundSelfDrops(null, uuid, runId, back, true);
+        if (online) {
+            player.sendMessage(
+                    "§e精算データの保存に問題が発生したため、戦利品をすべて回収ボックスへ保護保管しました。");
+            attemptReturnAndReconcile(player, back);
+        }
+        plugin.getLogger()
+                .severe(
+                        "Timeout retention plan unavailable; preserved all loot/tomes to recovery for player="
+                                + uuid
+                                + " runId="
+                                + runId
+                                + " preservedItems="
+                                + preserveItems.size());
+        return true;
+    }
+
+    /**
+     * B-230 §3.3 offline timeout settlement (no Player object): the same durable 50% plan,
+     * drawn over disconnect-captured inventory loot (see {@link QuitCapture}) plus held boss
+     * tomes, delivered via mailbox/recovery capture, stats recorded exactly once.
+     */
+    /**
+     * Returns {@code true} when the settlement was applied (or safely preserved to the recovery
+     * store after a retention-plan failure); {@code false} when preservation also failed and
+     * the captured loot/tomes remain held (nothing deleted, no stats/applied marker).
+     */
+    private boolean settleTimeoutForOfflineParticipant(UUID uuid, String runId, double keepRatio) {
+        QuitCapture capture = pendingQuitCaptures.get(uuid);
+        List<ItemStack> capturedLoot = List.of();
+        List<PendingBossTome> allTomes = new ArrayList<>(heldBossTomesForRun(uuid, runId));
+        if (capture != null && runId.equals(capture.runId())) {
+            capturedLoot = capture.lootStacks();
+            allTomes.addAll(0, capture.tomes());
+        }
         String settlementId = RaidRecoveryReconciler.buildTimeoutSettlementId(runId, uuid, "timeout");
         if (timeoutRetentionStore.isApplied(settlementId)) {
             pendingBossTomesByPlayer.remove(uuid);
-            return;
+            pendingQuitCaptures.remove(uuid);
+            return true;
         }
         RaidRecoveryReconciler.TimeoutRetentionPlan retentionPlan;
         try {
             List<RaidRecoveryReconciler.RetentionUnit> units = new ArrayList<>();
-            for (int i = 0; i < heldTomes.size(); i++) {
+            for (int i = 0; i < capturedLoot.size(); i++) {
+                units.add(
+                        new RaidRecoveryReconciler.RetentionUnit(
+                                timeoutSlotKey(-1000 - i),
+                                Math.max(1, capturedLoot.get(i).getAmount()),
+                                true));
+            }
+            for (int i = 0; i < allTomes.size(); i++) {
                 units.add(
                         new RaidRecoveryReconciler.RetentionUnit(
                                 timeoutTomeKey(i),
-                                Math.max(1, heldTomes.get(i).tome().getAmount()),
+                                Math.max(1, allTomes.get(i).tome().getAmount()),
                                 true));
             }
             retentionPlan =
@@ -2981,21 +3228,38 @@ public final class RaidRunService {
                             Level.SEVERE,
                             "Offline timeout retention plan could not be persisted for "
                                     + settlementId
-                                    + "; settlement aborted without delivery",
+                                    + "; preserving all captured loot/tomes to the recovery store",
                             ex);
-            return;
+            return preserveCapturedOfflineOnRetentionFailure(uuid, runId, capturedLoot, allTomes);
         }
         List<StoredPendingItem> pendingItems = new ArrayList<>();
-        deliverKeptBossTomesForTimeout(null, uuid, runId, heldTomes, retentionPlan, pendingItems);
+        long keptCoins = 0L;
+        long scale = Math.max(1L, minorPerCoin());
+        for (int i = 0; i < capturedLoot.size(); i++) {
+            int kept = retentionPlan.keptFor(timeoutSlotKey(-1000 - i));
+            if (kept <= 0) {
+                continue;
+            }
+            ItemStack clean = capturedLoot.get(i).clone();
+            RaidLootTag.clearToVanilla(clean);
+            clean.setAmount(kept);
+            captureTimeoutItemDelivery(uuid, runId, "timeout_loot", "q" + i + "_0", clean, pendingItems);
+            long minor = RaidArtifactItems.readAnyArtifactValueMinor(capturedLoot.get(i));
+            double unitCoins =
+                    minor > 0L ? (minor / (double) scale) : RaidTreasureGenerator.oracleUnitPrice(clean.getType());
+            keptCoins += Math.round(unitCoins * kept);
+        }
+        deliverKeptBossTomesForTimeout(null, uuid, runId, allTomes, retentionPlan, pendingItems);
         pendingBossTomesByPlayer.remove(uuid);
+        pendingQuitCaptures.remove(uuid);
         if (!pendingItems.isEmpty()) {
             if (!mergeAndPersistPendingRecovery(uuid, null, runId, pendingItems)) {
                 plugin.getLogger()
                         .severe(
-                                "Failed persisting offline timeout tome recovery for player=" + uuid);
+                                "Failed persisting offline timeout delivery recovery for player=" + uuid);
             }
         }
-        long keptCoins = estimateTomeCoins(heldTomes, retentionPlan);
+        keptCoins += estimateTomeCoins(allTomes, retentionPlan);
         if (statsStore != null) {
             statsStore.recordTimeout(uuid, RaidLobbyService.resolvePlayerName(uuid), keptCoins);
         }
@@ -3006,8 +3270,77 @@ public final class RaidRunService {
                                 + uuid
                                 + " runId="
                                 + runId
-                                + " keptTomes="
+                                + " keptItems="
                                 + retentionPlan.keptEligibleUnits());
+        return true;
+    }
+
+    /** Offline counterpart of {@link #preserveAllOnRetentionFailure} (no Player object). */
+    private boolean preserveCapturedOfflineOnRetentionFailure(
+            UUID uuid, String runId, List<ItemStack> capturedLoot, List<PendingBossTome> allTomes) {
+        List<StoredPendingItem> preserveItems = new ArrayList<>();
+        for (int i = 0; i < capturedLoot.size(); i++) {
+            StoredPendingItem item =
+                    serializePreservedItem(
+                            uuid, runId, "timeout_preserve", "qloot" + i, capturedLoot.get(i).clone(), false);
+            if (item == null) {
+                plugin.getLogger()
+                        .severe(
+                                "Offline preservation serialization failed for player=" + uuid
+                                        + "; captured loot/tomes retained unsettled");
+                return false;
+            }
+            preserveItems.add(item);
+        }
+        for (int i = 0; i < allTomes.size(); i++) {
+            StoredPendingItem item =
+                    serializePreservedItem(
+                            uuid, runId, "timeout_preserve", "tome" + i, allTomes.get(i).tome().clone(), false);
+            if (item == null) {
+                plugin.getLogger()
+                        .severe(
+                                "Offline preservation serialization failed for tome player=" + uuid
+                                        + "; captured loot/tomes retained unsettled");
+                return false;
+            }
+            preserveItems.add(item);
+        }
+        if (preserveItems.isEmpty()) {
+            return true;
+        }
+        if (!mergeAndPersistPendingRecovery(uuid, null, runId, preserveItems)) {
+            plugin.getLogger()
+                    .severe(
+                            "Failed preserving offline timeout loot/tomes to recovery store for player="
+                                    + uuid
+                                    + "; captured loot/tomes retained unsettled");
+            return false;
+        }
+        pendingBossTomesByPlayer.remove(uuid);
+        pendingQuitCaptures.remove(uuid);
+        plugin.getLogger()
+                .severe(
+                        "Offline timeout retention plan unavailable; preserved all captured loot/tomes for player="
+                                + uuid
+                                + " runId="
+                                + runId);
+        return true;
+    }
+
+    /**
+     * Settles disconnect-captured participants of {@code runId} (already QUIT in the session,
+     * so the timeout loop never sees them) under the same single timeout settlement.
+     */
+    private void settlePendingQuitCaptures(String runId, double keepRatio) {
+        if (runId == null) {
+            return;
+        }
+        for (Map.Entry<UUID, QuitCapture> entry : List.copyOf(pendingQuitCaptures.entrySet())) {
+            QuitCapture capture = entry.getValue();
+            if (capture != null && runId.equals(capture.runId())) {
+                settleTimeoutForOfflineParticipant(entry.getKey(), runId, keepRatio);
+            }
+        }
     }
 
     private record CapturedSlots(
@@ -3855,6 +4188,7 @@ public final class RaidRunService {
         secondaryGateWarnUntilNanos.clear();
         activeJoinInFlight.clear();
         pendingBossTomesByPlayer.clear();
+        pendingQuitCaptures.clear();
         // B-230: per-run transient state must not leak into the next run.
         deliveredExtractSlotSeq.clear();
         startingCandidates.clear();
@@ -4139,14 +4473,18 @@ public final class RaidRunService {
                     case TIER_4 -> new RaidMobArchetype[] {RaidMobArchetype.ABYSS_VOID_STALKER, RaidMobArchetype.ABYSS_RIFT_ZEALOT};
                 };
         int spawnedCount = 0;
+        // B-230 patrol P2-4: indices continue across waves of the same attempt so wave2
+        // does not reuse wave1 spawn offsets (archetype rotation follows the same index).
+        int baseIndex = attempt == null ? 0 : attempt.spawnedMobIds.size();
         for (int i = 0; i < desiredCount; i++) {
-            Location loc = resolveDefenseWaveSpawnLocation(world, layout, point, i);
+            int spawnIndex = baseIndex + i;
+            Location loc = resolveDefenseWaveSpawnLocation(world, layout, point, spawnIndex);
             if (loc == null) {
                 continue;
             }
             LivingEntity spawned =
                     mobService.spawnDynamicMob(
-                            world, loc, types[i % types.length], runId, effectiveTier, partySize);
+                            world, loc, types[spawnIndex % types.length], runId, effectiveTier, partySize);
             if (spawned != null) {
                 spawnedCount++;
                 if (attempt != null) {
