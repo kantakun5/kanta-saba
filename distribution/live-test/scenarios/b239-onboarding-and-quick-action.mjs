@@ -1328,6 +1328,56 @@ export async function run(ctx) {
       return notes.join("; ");
     }, 420_000);
 
+    // --------------------------------- quick action: ACTION-time revalidation (Savant P2-6)
+    await ctx.step("quick action revalidation: OPEN -> move away -> TOO_FAR on ACTION, session consumed, re-OPEN succeeds", async () => {
+      await chatCmd(bot1, "/combat mode life");
+      // 1) OPEN succeeds at close range.
+      const session = await openValidSession(st1r, st2, "revalidation setup");
+      ctx.note(`revalidation session=${session.sessionId} target=${session.targetName}`);
+      // 2) Target moves >5m away AFTER the session was issued.
+      await placePairFar();
+      await ctx.sleep(800);
+      // 3) ACTION_REQUEST on the same session must be re-validated server-side -> TOO_FAR(2).
+      const resMark = st1r.results.length;
+      sendQuick(st1r, encodeActionRequest(session.sessionId, 4));
+      const rejected = await waitQuickResult(st1r, resMark, (r) => r.sessionId === session.sessionId, "RESULT for moved-away ACTION", 15_000);
+      if (rejected.code !== 2) {
+        throw new Error(`revalidation: moved-away ACTION RESULT=${rejected.code}, expected 2 TOO_FAR (session=${session.sessionId})`);
+      }
+      ctx.note(`revalidation: moved-away ACTION rejected TOO_FAR(2) as required`);
+      // 4) Single consumption: the rejected ACTION consumed the session, so replaying the
+      //    same sessionId is now EXPIRED(6) (bridge consumes before validation).
+      const resMark2 = st1r.results.length;
+      sendQuick(st1r, encodeActionRequest(session.sessionId, 4));
+      const replay = await waitQuickResult(st1r, resMark2, (r) => r.sessionId === session.sessionId, "RESULT for consumed-session replay", 12_000);
+      if (replay.code !== 6) {
+        throw new Error(`revalidation: consumed-session replay RESULT=${replay.code}, expected 6 EXPIRED`);
+      }
+      ctx.note(`revalidation: consumed session replay -> EXPIRED(6)`);
+      // 5) Target returns; a fresh OPEN yields a NEW session and ACTION succeeds end-to-end
+      //    (EXECUTED + counterpart invite chat on bot2, same gate as the happy path).
+      const session2 = await openValidSession(st1r, st2, "revalidation recovery");
+      if (session2.sessionId === session.sessionId) {
+        throw new Error("revalidation: re-OPEN returned the consumed sessionId instead of a fresh session");
+      }
+      const bot2ChatMark = st2.chat.length;
+      const resMark3 = st1r.results.length;
+      sendQuick(st1r, encodeActionRequest(session2.sessionId, 4));
+      const recovered = await waitQuickResult(st1r, resMark3, (r) => r.sessionId === session2.sessionId, "RESULT for recovered ACTION", 15_000);
+      if (recovered.code !== 0) {
+        throw new Error(`revalidation: recovered ACTION RESULT=${recovered.code}, expected 0 EXECUTED (newSession=${session2.sessionId})`);
+      }
+      const inviteLine = await until(
+        "bot2 invite chat after recovery",
+        () => st2.chat.slice(bot2ChatMark).find((l) => /招待されました|パーティ|招待|party/i.test(l)) || null,
+        12_000,
+        250
+      ).catch((err) => {
+        throw new Error(`revalidation: recovered ACTION EXECUTED but counterpart invite chat never reached bot2: ${err.message}`);
+      });
+      return `moved-away ACTION=TOO_FAR(2); replay=EXPIRED(6); re-OPEN new session=${session2.sessionId} EXECUTED + counterpart (${clip(inviteLine, 100)})`;
+    }, 300_000);
+
     // ------------------------------------------------ quick action: spam
     await ctx.step("quick action spam: double ACTION_REQUEST executes exactly once", async () => {
       const session = await openValidSession(st1r, st2, "spam setup");

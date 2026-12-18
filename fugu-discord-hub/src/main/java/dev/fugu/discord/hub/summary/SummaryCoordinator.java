@@ -16,6 +16,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** Join delay, quit stamp, and {@code /matome}. Model work stays off the main thread. */
 public final class SummaryCoordinator implements Listener {
+    /** Permission required to run manual {@code /matome} (see {@code plugin.yml}). */
+    static final String MATOME_PERMISSION = "fugu.matome.use";
+
     private final JavaPlugin plugin;
     private final AbsenceTracker absence;
     private final ChatSummaryService service;
@@ -41,8 +44,10 @@ public final class SummaryCoordinator implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         UUID playerId = player.getUniqueId();
-        if (isSuppressedByDigest(playerId)) {
-            // B-239: the 6h+ return digest owns this join notification; manual /matome is unaffected.
+        if (isSuppressedByDigest(player)) {
+            // B-239 (P2-7): the 6h+ return digest owns this join notification only for players
+            // who can actually use /matome; without the permission the digest shows no /matome
+            // link, so the legacy automatic summary must still run. Manual /matome is unaffected.
             return;
         }
         Long lastQuit = absence.lastQuit(playerId);
@@ -82,14 +87,39 @@ public final class SummaryCoordinator implements Listener {
         }
     }
 
-    private boolean isSuppressedByDigest(UUID playerId) {
+    /**
+     * Gate verdict including the {@code /matome} permission (P2-7): suppression applies only
+     * when the player actually holds {@link #MATOME_PERMISSION}, because the return digest
+     * only links to {@code /matome} for permitted players. Without the permission the legacy
+     * automatic summary proceeds exactly as before.
+     */
+    static boolean shouldSuppress(JoinDigestGate gate, UUID playerId, boolean hasMatomePermission) {
+        if (!hasMatomePermission) {
+            return false;
+        }
+        return shouldSuppress(gate, playerId);
+    }
+
+    private boolean isSuppressedByDigest(Player player) {
+        if (player == null) {
+            return false;
+        }
+        boolean hasMatomePermission;
+        try {
+            hasMatomePermission = player.hasPermission(MATOME_PERMISSION);
+        } catch (RuntimeException | LinkageError ignored) {
+            return false;
+        }
+        if (!hasMatomePermission) {
+            return false;
+        }
         JoinDigestGate gate;
         try {
             gate = Bukkit.getServicesManager().load(JoinDigestGate.class);
         } catch (RuntimeException | LinkageError ignored) {
             return false;
         }
-        return shouldSuppress(gate, playerId);
+        return shouldSuppress(gate, player.getUniqueId(), hasMatomePermission);
     }
 
     private void deliver(Player player, CompletableFuture<ChatSummaryService.Answer> future) {

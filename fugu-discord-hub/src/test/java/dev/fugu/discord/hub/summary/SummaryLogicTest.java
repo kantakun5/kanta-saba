@@ -58,6 +58,31 @@ class SummaryLogicTest {
     }
 
     @Test
+    void joinDigestGateSuppressesOnlyWithMatomePermission() {
+        assertEquals("fugu.matome.use", SummaryCoordinator.MATOME_PERMISSION);
+        UUID player = UUID.randomUUID();
+        JoinDigestGate on = id -> player.equals(id);
+        JoinDigestGate off = id -> false;
+        JoinDigestGate broken =
+                id -> {
+                    throw new IllegalStateException("boom");
+                };
+
+        // Permission held + gate suppresses -> suppress (digest owns the join).
+        assertTrue(SummaryCoordinator.shouldSuppress(on, player, true));
+        // No permission + gate suppresses -> never suppress (P2-7): the digest would show no
+        // /matome link, so the legacy automatic summary must still run.
+        assertFalse(SummaryCoordinator.shouldSuppress(on, player, false));
+        // Gate off -> never suppress, with or without the permission.
+        assertFalse(SummaryCoordinator.shouldSuppress(off, player, true));
+        assertFalse(SummaryCoordinator.shouldSuppress(off, player, false));
+        // Missing/failing gate -> never suppress even with the permission.
+        assertFalse(SummaryCoordinator.shouldSuppress(null, player, true));
+        assertFalse(SummaryCoordinator.shouldSuppress(broken, player, true));
+        assertFalse(SummaryCoordinator.shouldSuppress(on, null, true));
+    }
+
+    @Test
     void rateLimitIsPerPlayer() {
         SummaryRateLimit rate = new SummaryRateLimit();
         UUID one = UUID.randomUUID();
