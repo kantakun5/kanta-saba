@@ -12,8 +12,10 @@ import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.map.core.protocol.MapDyeColor;
 import dev.fugu.map.core.protocol.MapStateCodec;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.function.ToIntFunction;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -40,10 +42,12 @@ public final class MinimapHudOverlay {
 
     public static final int BASE_WIDTH = 112;
     public static final int BASE_HEIGHT = 120;
+    public static final int TWO_LINE_HEIGHT = 128;
     private static final int MAP_X = 6;
     private static final int MAP_Y = 4;
     private static final int MAP_SIZE = 100;
     private static final int COORD_Y = 106;
+    private static final int COORD_Y_LINE2 = 115;
     private static final int MINIMAP_CANVAS_PX = 128;
 
     private static volatile boolean externalEditorSuppressed;
@@ -69,6 +73,58 @@ public final class MinimapHudOverlay {
 
     public static int[] measureBaseSize() {
         return new int[] {BASE_WIDTH, BASE_HEIGHT};
+    }
+
+    public static int[] measureBaseSize(Minecraft client) {
+        if (client == null || client.font == null) {
+            return new int[] {BASE_WIDTH, BASE_HEIGHT};
+        }
+        return new int[] {BASE_WIDTH, currentCoordLayout(client).height()};
+    }
+
+    record CoordLayout(List<String> lines, int height) {}
+
+    static CoordLayout resolveCoordLayout(
+            String x, String y, String z, ToIntFunction<String> widthMeasurer) {
+        int maxWidth = BASE_WIDTH - 10;
+        String single = x + ", " + y + ", " + z;
+        if (widthMeasurer.applyAsInt(single) <= maxWidth) {
+            return new CoordLayout(List.of(single), BASE_HEIGHT);
+        }
+        String b1Line1 = "X " + x;
+        String b1Line2 = "Z " + z + "  Y " + y;
+        if (widthMeasurer.applyAsInt(b1Line1) <= maxWidth
+                && widthMeasurer.applyAsInt(b1Line2) <= maxWidth) {
+            return new CoordLayout(List.of(b1Line1, b1Line2), TWO_LINE_HEIGHT);
+        }
+        String b2Line1 = "X " + x + "  Y " + y;
+        String b2Line2 = "Z " + z;
+        if (widthMeasurer.applyAsInt(b2Line1) <= maxWidth
+                && widthMeasurer.applyAsInt(b2Line2) <= maxWidth) {
+            return new CoordLayout(List.of(b2Line1, b2Line2), TWO_LINE_HEIGHT);
+        }
+        return new CoordLayout(List.of(b1Line1, b1Line2), TWO_LINE_HEIGHT);
+    }
+
+    private static CoordLayout currentCoordLayout(Minecraft client) {
+        if (client == null || client.font == null) {
+            return new CoordLayout(List.of("0, 0, 0"), BASE_HEIGHT);
+        }
+        boolean hasWorld = client.player != null && client.level != null;
+        String x;
+        String y;
+        String z;
+        if (hasWorld) {
+            x = String.format(Locale.ROOT, "%d", (int) Math.floor(client.player.getX()));
+            y = String.format(Locale.ROOT, "%d", (int) Math.floor(client.player.getY()));
+            z = String.format(Locale.ROOT, "%d", (int) Math.floor(client.player.getZ()));
+        } else {
+            x = "0";
+            y = "0";
+            z = "0";
+        }
+        Font font = client.font;
+        return resolveCoordLayout(x, y, z, s -> font.width(s));
     }
 
     /**
@@ -99,13 +155,15 @@ public final class MinimapHudOverlay {
         }
         float safeScale = CombatHudLayout.clampScale(scale);
         float op = CombatHudLayout.clampOpacity(opacity);
+        CoordLayout coordLayout = currentCoordLayout(client);
+        int panelHeight = coordLayout.height();
         var pose = gui.pose();
         pose.pushMatrix();
         try {
             pose.translate(x, y);
             pose.scale(safeScale, safeScale);
-            drawPanelWithOpacity(gui, 0, 0, BASE_WIDTH, BASE_HEIGHT, op);
-            drawContents(gui, client, settings, preview, op);
+            drawPanelWithOpacity(gui, 0, 0, BASE_WIDTH, panelHeight, op);
+            drawContents(gui, client, settings, preview, op, coordLayout);
         } finally {
             pose.popMatrix();
         }
@@ -137,7 +195,7 @@ public final class MinimapHudOverlay {
             int sw = client.getWindow().getGuiScaledWidth();
             int sh = client.getWindow().getGuiScaledHeight();
             var cfg = CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD);
-            int[] base = measureBaseSize();
+            int[] base = measureBaseSize(client);
             ScreenRect rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], cfg);
             renderAt(gui, client, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), false);
         } catch (Throwable t) {
@@ -153,7 +211,8 @@ public final class MinimapHudOverlay {
             Minecraft client,
             MapClientSettings settings,
             boolean preview,
-            float op) {
+            float op,
+            CoordLayout coordLayout) {
         Font font = client != null ? client.font : null;
         boolean hasWorld = client != null && client.player != null && client.level != null;
         MapClientState state = MapClientState.get();
@@ -208,21 +267,20 @@ public final class MinimapHudOverlay {
 
         // Bottom coordinate strip (1.0x, shadowless ink on stone).
         if (font != null) {
-            String coords;
-            if (hasWorld) {
-                coords =
-                        String.format(
-                                Locale.ROOT,
-                                "%d, %d, %d",
-                                (int) Math.floor(client.player.getX()),
-                                (int) Math.floor(client.player.getY()),
-                                (int) Math.floor(client.player.getZ()));
+            CoordLayout layout = coordLayout != null ? coordLayout : currentCoordLayout(client);
+            if (layout.lines().size() <= 1) {
+                String shown = trim(font, layout.lines().get(0), BASE_WIDTH - 10);
+                int coordsX = (BASE_WIDTH - font.width(shown)) / 2;
+                gui.text(font, shown, coordsX, COORD_Y, applyOp(McUiPalette.TEXT_PRIMARY, op), false);
             } else {
-                coords = "0, 0, 0";
+                String line1 = trim(font, layout.lines().get(0), BASE_WIDTH - 10);
+                String line2 = trim(font, layout.lines().get(1), BASE_WIDTH - 10);
+                int maxWidth = Math.max(font.width(line1), font.width(line2));
+                int blockX = (BASE_WIDTH - maxWidth) / 2;
+                int color = applyOp(McUiPalette.TEXT_PRIMARY, op);
+                gui.text(font, line1, blockX, COORD_Y, color, false);
+                gui.text(font, line2, blockX, COORD_Y_LINE2, color, false);
             }
-            String shown = trim(font, coords, BASE_WIDTH - 10);
-            int coordsX = (BASE_WIDTH - font.width(shown)) / 2;
-            gui.text(font, shown, coordsX, COORD_Y, applyOp(McUiPalette.TEXT_PRIMARY, op), false);
         }
 
         // Brief toast pill over the bottom of the map well.

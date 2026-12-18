@@ -40,7 +40,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Automated 7-cut real-client OpenGL verification scenario for B-242c Stage 2:
+ * Automated 8-cut real-client OpenGL verification scenario for B-242c Stage 2:
  * minimap HUD (circle / player-follow) + top compass nav bar, square / north-locked / far
  * live setting reflection, FuguMapScreen Pins / Deaths / Party tabs, and the unified HUD
  * editor with MINIMAP_HUD (all 11 parts + Row 3 four-setting toolbar; toolbar placement
@@ -55,7 +55,7 @@ public final class MapUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
     private static final long HARD_TIMEOUT_MS = 180_000L;
     private static final long MIN_SCREENSHOT_BYTES = 10_240L;
-    private static final int EXPECTED_SHOTS = 7;
+    private static final int EXPECTED_SHOTS = 8;
     private static final long SAMPLE_GEN_BASE = 9_000_000L;
 
     private static final UUID SAMPLE_PIN_BASE = UUID.fromString("00000000-0000-0000-0000-000000000101");
@@ -87,6 +87,11 @@ public final class MapUiBotScenario {
         CUT07_SELECT_MAP_NAV,
         CUT07_WAIT_EDITOR,
         CUT07_SHOT,
+        CUT08_OVERFLOW_PREPARE,
+        CUT08_OVERFLOW_WAIT,
+        CUT08_OVERFLOW_SHOT,
+        CUT08_RETURN_PREPARE,
+        CUT08_RETURN_WAIT,
         CLEANUP,
         FINISH,
         DONE
@@ -217,6 +222,11 @@ public final class MapUiBotScenario {
             case CUT07_SELECT_MAP_NAV -> tickCut07SelectMapNav(client);
             case CUT07_WAIT_EDITOR -> tickCut07WaitEditor(client);
             case CUT07_SHOT -> tickCut07Shot(client, now);
+            case CUT08_OVERFLOW_PREPARE -> tickCut08OverflowPrepare(client);
+            case CUT08_OVERFLOW_WAIT -> tickCut08OverflowWait(client);
+            case CUT08_OVERFLOW_SHOT -> tickCut08OverflowShot(client, now);
+            case CUT08_RETURN_PREPARE -> tickCut08ReturnPrepare(client);
+            case CUT08_RETURN_WAIT -> tickCut08ReturnWait(client);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
             case DONE -> {}
@@ -645,7 +655,136 @@ public final class MapUiBotScenario {
                 now);
         subTicks = 0;
         tickWait = 2;
-        phase = Phase.CLEANUP;
+        phase = Phase.CUT08_OVERFLOW_PREPARE;
+    }
+
+    private void tickCut08OverflowPrepare(Minecraft client) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+        }
+        MapClientSettings settings = MapClientSettings.get();
+        settings.setShape(MapClientSettings.Shape.CIRCLE);
+        settings.setRotation(MapClientSettings.Rotation.PLAYER_FOLLOW);
+        settings.setCaveMode(MapClientSettings.CaveMode.AUTO);
+        settings.setZoomLevel(MapClientSettings.ZoomLevel.MEDIUM);
+        settings.setMinimapVisible(true);
+        assertMapSettings(
+                MapClientSettings.Shape.CIRCLE,
+                MapClientSettings.Rotation.PLAYER_FOLLOW,
+                MapClientSettings.CaveMode.AUTO,
+                MapClientSettings.ZoomLevel.MEDIUM,
+                true);
+        sendCommand(client, "tp " + user + " -12345678 150 -12345678 0 0");
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.CUT08_OVERFLOW_WAIT;
+    }
+
+    private void tickCut08OverflowWait(Minecraft client) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+        }
+        subTicks++;
+        if (client.player != null
+                && client.level != null
+                && Math.abs(client.player.getX() + 12345678.5) <= 2.0
+                && Math.abs(client.player.getZ() + 12345678.5) <= 2.0
+                && client.gui.screen() == null) {
+            subTicks = 0;
+            tickWait = 10;
+            phase = Phase.CUT08_OVERFLOW_SHOT;
+            return;
+        }
+        if (subTicks > 200) {
+            String actualPos =
+                    client.player == null
+                            ? "<no player>"
+                            : String.format(
+                                    Locale.ROOT,
+                                    "x=%.2f y=%.2f z=%.2f",
+                                    client.player.getX(),
+                                    client.player.getY(),
+                                    client.player.getZ());
+            throw new IllegalStateException(
+                    "Timed out waiting for far-coords teleport to (-12345678,150,-12345678), actual="
+                            + actualPos
+                            + ", screen="
+                            + (client.gui.screen() == null
+                                    ? "null"
+                                    : client.gui.screen().getClass().getSimpleName()));
+        }
+    }
+
+    private void tickCut08OverflowShot(Minecraft client, long now) {
+        if (client.gui.screen() != null) {
+            throw new IllegalStateException(
+                    "Expected no screen during far-coords minimap shot, actual="
+                            + client.gui.screen().getClass().getSimpleName());
+        }
+        if (client.player == null) {
+            throw new IllegalStateException("Expected player during far-coords minimap shot");
+        }
+        if (!MapClientSettings.get().minimapVisible()) {
+            throw new IllegalStateException(
+                    "Expected minimap visible during far-coords minimap shot, actual=false");
+        }
+        captureScreenshot(client, "08-minimap-coords-overflow-twoline.png");
+        recordPass(
+                "08_minimap_coords_overflow_twoline",
+                "Far coords B-1 two-line minimap coords at tp (-12345678,150,-12345678), actual x="
+                        + (int) Math.floor(client.player.getX())
+                        + " y="
+                        + (int) Math.floor(client.player.getY())
+                        + " z="
+                        + (int) Math.floor(client.player.getZ()),
+                now);
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.CUT08_RETURN_PREPARE;
+    }
+
+    private void tickCut08ReturnPrepare(Minecraft client) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+        }
+        sendCommand(client, "tp " + user + " 10000.5 150 10000.5 0 0");
+        subTicks = 0;
+        tickWait = 2;
+        phase = Phase.CUT08_RETURN_WAIT;
+    }
+
+    private void tickCut08ReturnWait(Minecraft client) {
+        if (client.gui.screen() != null) {
+            closeCurrentScreen(client);
+        }
+        subTicks++;
+        if (client.player != null
+                && Math.abs(client.player.getX() - 10000.5) <= 3.0
+                && Math.abs(client.player.getZ() - 10000.5) <= 3.0
+                && client.gui.screen() == null) {
+            subTicks = 0;
+            tickWait = 10;
+            phase = Phase.CLEANUP;
+            return;
+        }
+        if (subTicks > 200) {
+            String actualPos =
+                    client.player == null
+                            ? "<no player>"
+                            : String.format(
+                                    Locale.ROOT,
+                                    "x=%.2f y=%.2f z=%.2f",
+                                    client.player.getX(),
+                                    client.player.getY(),
+                                    client.player.getZ());
+            throw new IllegalStateException(
+                    "Timed out waiting for return teleport to arena (10000.5,150,10000.5), actual="
+                            + actualPos
+                            + ", screen="
+                            + (client.gui.screen() == null
+                                    ? "null"
+                                    : client.gui.screen().getClass().getSimpleName()));
+        }
     }
 
     private void tickCleanup(Minecraft client) {
@@ -675,7 +814,9 @@ public final class MapUiBotScenario {
                 true);
         recordPass(
                 "cleanup_and_verify",
-                "All 7 screenshots verified (>=10KB), MapClientSettings reset to defaults, sample state cleared",
+                "All "
+                        + EXPECTED_SHOTS
+                        + " screenshots verified (>=10KB), MapClientSettings reset to defaults, sample state cleared",
                 now);
         // Stand finished only after report/done writes succeed: if a write throws, the
         // onEndTick catch must still reach failAndStop (not blocked by the finished guard)
@@ -1295,6 +1436,13 @@ public final class MapUiBotScenario {
             client.options.setCameraType(CameraType.FIRST_PERSON);
             client.options.keyPlayerList.setDown(false);
             closeCurrentScreen(client);
+        } catch (Throwable ignored) {
+        }
+        // Never leave the bot saved at far coords (Cut 08): best-effort return to the arena.
+        try {
+            if (client.getConnection() != null) {
+                sendCommand(client, "tp " + user + " 10000.5 150 10000.5 0 0");
+            }
         } catch (Throwable ignored) {
         }
     }

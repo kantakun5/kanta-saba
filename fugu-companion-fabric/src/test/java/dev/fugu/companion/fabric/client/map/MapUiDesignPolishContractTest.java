@@ -464,6 +464,116 @@ class MapUiDesignPolishContractTest {
                 "old 7px gold guide marker must be gone");
     }
 
+    // ------------------------------------------------------------------ B-242l coord overflow
+
+    /** MC-like measurer for coord layout: digits/sign/labels 6px, comma 2px, space 4px, ellipsis 8px. */
+    private static final ToIntFunction<String> COORD_FONT_MEASURER =
+            s ->
+                    s.chars()
+                            .map(
+                                    ch -> {
+                                        if (ch == ',') {
+                                            return 2;
+                                        }
+                                        if (ch == ' ') {
+                                            return 4;
+                                        }
+                                        if (ch == '…') {
+                                            return 8;
+                                        }
+                                        return 6;
+                                    })
+                            .sum();
+
+    @Test
+    void minimapCoordLayoutStaysSingleLineWithin102px() {
+        var normal = MinimapHudOverlay.resolveCoordLayout("10000", "150", "10000", COORD_FONT_MEASURER);
+        assertEquals(List.of("10000, 150, 10000"), normal.lines());
+        assertEquals(120, normal.height());
+        assertEquals(MinimapHudOverlay.BASE_HEIGHT, normal.height());
+
+        // Exactly 102px: still one line.
+        assertEquals(102, COORD_FONT_MEASURER.applyAsInt("999999, 150, 999999"));
+        var exact = MinimapHudOverlay.resolveCoordLayout("999999", "150", "999999", COORD_FONT_MEASURER);
+        assertEquals(List.of("999999, 150, 999999"), exact.lines());
+        assertEquals(120, exact.height());
+    }
+
+    @Test
+    void minimapCoordLayoutFallsBackToB1TwoLinesOnOverflow() {
+        var sevenDigit = MinimapHudOverlay.resolveCoordLayout("1000000", "150", "1000000", COORD_FONT_MEASURER);
+        assertEquals(List.of("X 1000000", "Z 1000000  Y 150"), sevenDigit.lines());
+        assertEquals(128, sevenDigit.height());
+        assertEquals(MinimapHudOverlay.TWO_LINE_HEIGHT, sevenDigit.height());
+
+        var negative = MinimapHudOverlay.resolveCoordLayout("-12345678", "150", "-12345678", COORD_FONT_MEASURER);
+        assertEquals(List.of("X -12345678", "Z -12345678  Y 150"), negative.lines());
+        assertEquals(64, COORD_FONT_MEASURER.applyAsInt("X -12345678"));
+        assertEquals(100, COORD_FONT_MEASURER.applyAsInt("Z -12345678  Y 150"));
+        assertEquals(128, negative.height());
+    }
+
+    @Test
+    void minimapCoordLayoutFallsBackToB2ThenB1Lines() {
+        // Single line (132px) and B-1 second line (118px) overflow the 102px limit,
+        // while B-2 lines fit at 100px / 58px (B-1 first line alone would fit at 40px).
+        assertEquals(132, COORD_FONT_MEASURER.applyAsInt("10000, 1234567, 99999999"));
+        assertEquals(40, COORD_FONT_MEASURER.applyAsInt("X 10000"));
+        assertEquals(118, COORD_FONT_MEASURER.applyAsInt("Z 99999999  Y 1234567"));
+        assertEquals(100, COORD_FONT_MEASURER.applyAsInt("X 10000  Y 1234567"));
+        assertEquals(58, COORD_FONT_MEASURER.applyAsInt("Z 99999999"));
+        var b2 = MinimapHudOverlay.resolveCoordLayout("10000", "1234567", "99999999", COORD_FONT_MEASURER);
+        assertEquals(List.of("X 10000  Y 1234567", "Z 99999999"), b2.lines());
+        assertEquals(128, b2.height());
+
+        // Neither B-1 nor B-2 fits (B-1 second line 148px, B-2 first line 118px, both over 102px):
+        // B-1 lines are returned at two-line height (trimmed per line when drawn).
+        assertEquals(148, COORD_FONT_MEASURER.applyAsInt("Z 1234567890  Y 1234567890"));
+        assertEquals(118, COORD_FONT_MEASURER.applyAsInt("X 10000  Y 1234567890"));
+        var extreme = MinimapHudOverlay.resolveCoordLayout("10000", "1234567890", "1234567890", COORD_FONT_MEASURER);
+        assertEquals(List.of("X 10000", "Z 1234567890  Y 1234567890"), extreme.lines());
+        assertEquals(128, extreme.height());
+    }
+
+    @Test
+    void minimapTwoLineHeightAndLayoutContracts() throws IOException {
+        String code = readSource(MAP_DIR + "MinimapHudOverlay.java");
+        assertEquals(128, MinimapHudOverlay.TWO_LINE_HEIGHT);
+        assertEquals(128, intConstant(code, "TWO_LINE_HEIGHT"));
+        int coordY = intConstant(code, "COORD_Y");
+        int coordYLine2 = intConstant(code, "COORD_Y_LINE2");
+        assertEquals(106, coordY);
+        assertEquals(115, coordYLine2, "second coord line Y must stay 115 (B-242l B-1)");
+        assertTrue(coordY + 8 < coordYLine2, "first coord line (8px) must clear the second line");
+        assertTrue(
+                coordYLine2 + 8 <= MinimapHudOverlay.TWO_LINE_HEIGHT - 3 - 1,
+                "second coord line (8px) must fit inside the 128px panel bevel with >=1px spare");
+        int[] nullBase = MinimapHudOverlay.measureBaseSize(null);
+        assertEquals(2, nullBase.length);
+        assertEquals(112, nullBase[0], "measureBaseSize(null) width must be 112");
+        assertEquals(120, nullBase[1], "measureBaseSize(null) must fall back to the 1-line height");
+
+        assertTrue(code.contains("resolveCoordLayout("), "pure coord layout function is required");
+        assertTrue(code.contains("\"X \" + x"), "B-1/B-2 first line must start with X label");
+        assertTrue(code.contains("\"Z \" + z + \"  Y \" + y"), "B-1 second line must be Z then Y");
+        assertTrue(code.contains("\"X \" + x + \"  Y \" + y"), "B-2 first line must be X then Y");
+        assertTrue(code.contains("measureBaseSize(client)"), "live HUD must use measureBaseSize(client)");
+        assertTrue(
+                code.contains("drawPanelWithOpacity(gui, 0, 0, BASE_WIDTH, panelHeight, op)"),
+                "renderAt panel height must follow the coord layout height");
+        assertTrue(code.contains("COORD_Y_LINE2"), "second line drawing must use COORD_Y_LINE2");
+
+        String editor = readSource(CLIENT_DIR + "CombatHudLayoutScreen.java");
+        String editorSection =
+                section(editor, "private ScreenRect minimapPreviewRect()", "private int toolbarHeight()");
+        assertTrue(
+                editorSection.contains("MinimapHudOverlay.measureBaseSize(minecraft)"),
+                "minimapPreviewRect must use measureBaseSize(minecraft) (B-242l)");
+        assertTrue(
+                editorSection.contains("base[0]") && editorSection.contains("base[1]"),
+                "minimapPreviewRect must pass base[0]/base[1] to computeRect");
+    }
+
     @Test
     void tileAtlasAreaAverageAndGridContracts() throws IOException {
         String code = readSource(MAP_DIR + "MapTileAtlas.java");
@@ -558,12 +668,17 @@ class MapUiDesignPolishContractTest {
         assertTrue(
                 code.contains("+ \"% 透明\" + cfg.opacityPercent() + \"%\""),
                 "pill must read 拡大..% 透明..%");
-        // Minimap fallback size must track the overlay constants (112x120), never a hardcoded literal.
+        // Minimap preview size must track the overlay (112x120, or 128 on coord overflow),
+        // never a hardcoded literal (B-242l).
         assertFalse(
                 code.contains("(minimap ? 120"),
-                "hardcoded minimap fallback height must be gone (use MinimapHudOverlay.BASE_HEIGHT)");
-        assertTrue(code.contains("MinimapHudOverlay.BASE_WIDTH"));
-        assertTrue(code.contains("MinimapHudOverlay.BASE_HEIGHT"));
+                "hardcoded minimap fallback height must be gone (use MinimapHudOverlay.measureBaseSize)");
+        assertTrue(
+                code.contains("MinimapHudOverlay.measureBaseSize(minecraft)"),
+                "minimapPreviewRect must use measureBaseSize(minecraft) so 2-line height is reflected");
+        assertTrue(
+                code.contains("MinimapHudOverlay.measureBaseSize()"),
+                "minimapPreviewRect must fall back to measureBaseSize() when minecraft is null");
         assertEquals(112, MinimapHudOverlay.BASE_WIDTH);
         // Hover must ignore parts behind the toolbar/helper rectangle while not dragging.
         assertTrue(
@@ -614,8 +729,11 @@ class MapUiDesignPolishContractTest {
                 "init() must share the toolbarX formula with HudToolbarPlacement");
         assertTrue(
                 normalized.contains(
-                        "CombatHudLayout.computeRect( width, height, MinimapHudOverlay.BASE_WIDTH, MinimapHudOverlay.BASE_HEIGHT, CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD))"),
+                        "CombatHudLayout.computeRect( width, height, base[0], base[1], CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD))"),
                 "minimap preview rect must come from the shared computeRect call");
+        assertTrue(
+                normalized.contains("MinimapHudOverlay.measureBaseSize(minecraft)"),
+                "minimapPreviewRect must pass measureBaseSize(minecraft) base[0]/base[1] (B-242l)");
         assertFalse(
                 placement.contains("height - toolbarHeight() - 16"),
                 "candidate Y formula must live in HudToolbarPlacement, not the screen");
