@@ -137,6 +137,7 @@ public final class NavigationWaveDBotScenario {
     private boolean hubShown;
     private boolean toastShown;
     private long toastFirstActiveMs;
+    private int toastMiningRetries;
     private boolean toastBlockSeen;
     private boolean traderUnlockChatSeen;
     private boolean kasegiShown;
@@ -612,10 +613,32 @@ public final class NavigationWaveDBotScenario {
                                 + "(activeToast=empty after first active at " + toastFirstActiveMs + ")");
             }
             subTicks++;
+            // Retry mining when the offer was suppressed before display (e.g. resource
+            // pack reload screen open -> TOAST_SUPPRESSED clears pending server-side and
+            // re-offers on the next mining event after ~3s). Re-place + re-break the dirt
+            // up to 3 times; only a shown toast (hasShownToast) blocks retrying.
+            if (!controller.hasShownToast(0) && toastMiningRetries < 3 && subTicks >= 70 && toastBlockPos != null) {
+                toastMiningRetries++;
+                toastBlockSeen = false;
+                toastBroken = false;
+                subTicks = 0;
+                tickWait = 5;
+                client.options.keyAttack.setDown(false);
+                sendCommand(
+                        client,
+                        "setblock " + toastBlockPos.getX() + " " + toastBlockPos.getY() + " " + toastBlockPos.getZ()
+                                + " minecraft:dirt");
+                LOG.info(
+                        "navigation-wave-d toast mining retry {}/3 (offer suppressed/not active after 70 ticks)",
+                        toastMiningRetries);
+                phase = Phase.TOAST_BREAK_WAIT;
+                return;
+            }
             if (subTicks > 200) {
                 throw new IllegalStateException(
                         "First-action toast (mining id=0) never became active within 200 ticks after break "
-                                + "(activeToast=empty; offer may have been suppressed)");
+                                + "(activeToast=empty; offer may have been suppressed; miningRetries="
+                                + toastMiningRetries + ")");
             }
             return;
         }
@@ -642,7 +665,8 @@ public final class NavigationWaveDBotScenario {
                 "first_action_toast_mining",
                 "observed activeToast id=" + toast.toastId() + " text=" + toast.text()
                         + " hasShownToast(0)=" + controller.hasShownToast(0)
-                        + " settleMs=" + settleMs + " remainingMs=" + remainingMs,
+                        + " settleMs=" + settleMs + " remainingMs=" + remainingMs
+                        + " miningRetries=" + toastMiningRetries,
                 now);
         subTicks = 0;
         tickWait = 60;
