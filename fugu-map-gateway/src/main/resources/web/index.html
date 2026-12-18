@@ -80,7 +80,7 @@
           <aside class="panel-info-card" aria-label="マップの見方">
             <h3 class="panel-info-title">マップの見方</h3>
             <ul class="panel-info-list">
-              <li>ドラッグで移動、ホイールで拡大・縮小します。</li>
+              <li id="map-guide-drag">ドラッグで回転、ホイールで拡大・縮小します。</li>
               <li>金色は自分、緑色はパーティメンバー、白は他のプレイヤーです。「約100m」はおおよその位置です。</li>
               <li>「注目」でプレイヤーへ移動します。1P / 3P 視点は 3D 表示で利用できます。</li>
               <li>イベントは「イベント」タブ、チャットは「チャット」タブで確認できます。</li>
@@ -137,10 +137,10 @@
 
         <section id="pane-chat" class="dock-pane panel-chat" role="tabpanel" aria-labelledby="tab-chat" hidden>
           <header class="panel-head ribbon-chat">
-            <h2>チャット / ウィスパー</h2>
+            <h2>チャット / 囁き</h2>
             <div class="mode-switch" role="group" aria-label="送信モード">
               <button id="btn-chat-mode" type="button" class="stone-btn btn-compact is-active">全体</button>
-              <button id="btn-whisper-mode" type="button" class="stone-btn btn-compact">個別 /w</button>
+              <button id="btn-whisper-mode" type="button" class="stone-btn btn-compact">囁き /w</button>
             </div>
           </header>
           <div id="chat-log" class="chat-log" aria-live="polite"></div>

@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.companion.client.combat.CombatHudLayout;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
 import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
+import dev.fugu.companion.fabric.client.HudToolbarPlacement;
 import dev.fugu.companion.client.map.MapClientState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.map.core.protocol.MapDyeColor;
@@ -563,7 +565,7 @@ class MapUiDesignPolishContractTest {
                 intConstant(code, "TOOLBAR_HEIGHT_JUKEBOX_2ROW"));
     }
 
-    // ------------------------------------------------------------------ B-242i C1
+    // ------------------------------------------------------------------ B-242j C1
 
     private static boolean rectsOverlapInts(
             int ax, int ay, int aw, int ah, int bx, int by, int bw, int bh) {
@@ -571,84 +573,286 @@ class MapUiDesignPolishContractTest {
     }
 
     @Test
-    void minimapSelectionDocksToolbarAtBottom() throws IOException {
+    void hudEditorToolbarPlacementUsesSharedPureFunction() throws IOException {
         String code = readSource(CLIENT_DIR + "CombatHudLayoutScreen.java");
-        String toolbarY = section(code, "private int toolbarY()", "private int toolbarHeight()");
+        String normalized = code.replaceAll("\\s+", " ");
+        String placement = section(code, "private HudToolbarPlacement.Placement toolbarPlacement()", "private int toolbarHeight()");
         for (String part :
                 new String[] {
-                    "selectedPart == HudPart.MINIMAP_HUD",
                     "selectedPart == HudPart.MAP_NAV_HUD",
                     "selectedPart == HudPart.TARGET_BAR",
                     "selectedPart == HudPart.RAID_BANNER",
                     "selectedPart == HudPart.RAID_HUD"
                 }) {
             assertTrue(
-                    toolbarY.contains(part),
-                    "toolbarY() must dock at the bottom for " + part + " (B-242i C1)");
+                    placement.contains(part),
+                    "toolbarPlacement() must force the bottom for " + part + " (B-242j C1)");
         }
         assertTrue(
-                toolbarY.contains("height - toolbarHeight() - 16"),
-                "docked toolbar must sit at height - toolbarHeight() - 16");
+                placement.contains("selectedPart == HudPart.MINIMAP_HUD ? minimapPreviewRect() : null"),
+                "MINIMAP_HUD must resolve against its preview rect instead of a fixed bottom dock");
+        assertTrue(
+                normalized.contains("HudToolbarPlacement.resolve( width, height, toolbarW, toolbarHeight(), TOOLBAR_Y, forceBottom, previewRect, 2, measuredHelperWidth())"),
+                "editor must delegate toolbar placement (with the measured helper width) to HudToolbarPlacement.resolve");
+        assertTrue(
+                code.contains("font.width(trimmedHelperText()) + 10"),
+                "helper width must be the font-measured width shared by placement and drawing");
+        assertTrue(
+                code.contains("HudToolbarPlacement.toolbarX(width, toolbarW)"),
+                "init() must share the toolbarX formula with HudToolbarPlacement");
+        assertTrue(
+                normalized.contains(
+                        "CombatHudLayout.computeRect( width, height, MinimapHudOverlay.BASE_WIDTH, MinimapHudOverlay.BASE_HEIGHT, CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD))"),
+                "minimap preview rect must come from the shared computeRect call");
+        assertFalse(
+                placement.contains("height - toolbarHeight() - 16"),
+                "candidate Y formula must live in HudToolbarPlacement, not the screen");
+        assertTrue(
+                code.contains("if (hy >= 0 && helperW > 0)"),
+                "helper strip must be omitted when helperY < 0 or the width is unmeasured");
         assertTrue(
                 code.contains("twoPartRows ? 348"),
                 "two-part-rows toolbar width cap must stay 348px");
+        assertEquals(112, MinimapHudOverlay.BASE_WIDTH);
+        assertEquals(114, MinimapHudOverlay.BASE_HEIGHT);
+    }
+
+    /** Stand-in for the screen's font-measured helper width (placement and tests share it). */
+    private static final int TEST_HELPER_W = 240;
+
+    private static HudToolbarPlacement.Placement resolveForMinimap(int width, int height, ScreenRect preview) {
+        return HudToolbarPlacement.resolve(width, height, 348, 104, 6, false, preview, 2, TEST_HELPER_W);
+    }
+
+    private static void assertHelperClearsExpandedPreview(
+            int width, HudToolbarPlacement.Placement placement, ScreenRect preview) {
+        if (placement.helperY() < 0 || preview == null) {
+            return;
+        }
+        int helperX = (width - TEST_HELPER_W) / 2;
+        assertFalse(
+                rectsOverlapInts(
+                        helperX,
+                        placement.helperY(),
+                        TEST_HELPER_W,
+                        11,
+                        preview.x() - 2,
+                        preview.y() - 2,
+                        preview.width() + 4,
+                        preview.height() + 4),
+                "centered helper rect must clear the framed preview (placement="
+                        + placement
+                        + ", preview="
+                        + preview
+                        + ")");
+    }
+
+    private static ScreenRect minimapPreview(int width, int height, HudPartConfig cfg) {
+        return CombatHudLayout.computeRect(
+                width, height, MinimapHudOverlay.BASE_WIDTH, MinimapHudOverlay.BASE_HEIGHT, cfg);
+    }
+
+    private static void assertToolbarClearsExpandedPreview(
+            int width, int height, HudToolbarPlacement.Placement placement, ScreenRect preview) {
+        int toolbarX = HudToolbarPlacement.toolbarX(width, 348);
+        assertFalse(
+                rectsOverlapInts(
+                        preview.x() - 2,
+                        preview.y() - 2,
+                        preview.width() + 4,
+                        preview.height() + 4,
+                        toolbarX,
+                        placement.toolbarY(),
+                        348,
+                        104),
+                "toolbar must clear the framed (+-2px) minimap preview at "
+                        + width
+                        + "x"
+                        + height
+                        + " (preview="
+                        + preview
+                        + ", placement="
+                        + placement
+                        + ")");
     }
 
     @Test
-    void bottomToolbarClearsMinimapPreviewAtRepresentativeSizes() throws IOException {
-        String code = readSource(CLIENT_DIR + "CombatHudLayoutScreen.java");
-        int toolbarTopY = intConstant(code, "TOOLBAR_Y");
-        // MINIMAP_HUD has a context row, so the docked toolbar uses the 104px height.
-        int toolbarH = intConstant(code, "TOOLBAR_HEIGHT_JUKEBOX_2ROW");
-        assertEquals(104, toolbarH);
-        for (int[] size : new int[][] {{542, 360}, {640, 360}}) {
+    void toolbarPlacementResolvesPerResolutionForDefaultMinimap() {
+        // MINIMAP_HUD has a context row, so the toolbar uses the 104px height (348px wide cap).
+        // 640x360: preview sits right of the centered toolbar -> top candidate clears it.
+        ScreenRect preview640 =
+                minimapPreview(640, 360, HudPart.MINIMAP_HUD.defaultConfig());
+        HudToolbarPlacement.Placement at640 = resolveForMinimap(640, 360, preview640);
+        assertEquals(6, at640.toolbarY(), "640x360 must keep the toolbar at the top");
+        assertEquals(112, at640.helperY(), "640x360 helper sits below the top toolbar");
+        assertToolbarClearsExpandedPreview(640, 360, at640, preview640);
+        assertHelperClearsExpandedPreview(640, at640, preview640);
+
+        // 542x360 / 480x270: the top candidate overlaps the framed preview -> bottom margin 16.
+        for (int[] size : new int[][] {{542, 360}, {480, 270}}) {
             int screenW = size[0];
             int screenH = size[1];
             ScreenRect preview =
-                    CombatHudLayout.computeRect(
-                            screenW,
-                            screenH,
-                            MinimapHudOverlay.BASE_WIDTH,
-                            MinimapHudOverlay.BASE_HEIGHT,
-                            HudPart.MINIMAP_HUD.defaultConfig());
-            // Selected gold frame + corner handles extend 2px beyond the preview rect.
-            int frameX = preview.x() - 2;
-            int frameY = preview.y() - 2;
-            int frameW = preview.width() + 4;
-            int frameH = preview.height() + 4;
-            // init() width math for the two-part-rows toolbar (cap 348, centered).
-            int toolbarW =
-                    Math.min(Math.max(8, screenW - 8), Math.min(Math.max(300, screenW - 12), 348));
-            int toolbarX = Math.max(4, (screenW - toolbarW) / 2);
-            int dockedY = Math.max(toolbarTopY, screenH - toolbarH - 16);
+                    minimapPreview(screenW, screenH, HudPart.MINIMAP_HUD.defaultConfig());
+            HudToolbarPlacement.Placement placement = resolveForMinimap(screenW, screenH, preview);
+            assertEquals(
+                    screenH - 104 - 16,
+                    placement.toolbarY(),
+                    screenW + "x" + screenH + " must dock at bottom margin 16");
+            assertEquals(
+                    placement.toolbarY() + 104 + 2,
+                    placement.helperY(),
+                    "helper must sit directly below the docked toolbar at " + screenW + "x" + screenH);
+            assertTrue(
+                    placement.helperY() + 11 + 2 <= screenH,
+                    "helper strip (incl. 2px pad) must fit on screen at " + screenW + "x" + screenH);
+            assertToolbarClearsExpandedPreview(screenW, screenH, placement, preview);
+            assertHelperClearsExpandedPreview(screenW, placement, preview);
+        }
+
+        // 384x240: bottom margin 16 still clips the framed preview, margin 8 clears it;
+        // the helper then fits neither below (off-screen) nor above (preview band) -> omitted.
+        ScreenRect preview384x240 =
+                minimapPreview(384, 240, HudPart.MINIMAP_HUD.defaultConfig());
+        HudToolbarPlacement.Placement at384x240 = resolveForMinimap(384, 240, preview384x240);
+        assertEquals(128, at384x240.toolbarY(), "384x240 must use bottom margin 8 (240-104-8)");
+        assertEquals(-1, at384x240.helperY(), "384x240 helper must be omitted instead of clipping");
+        assertToolbarClearsExpandedPreview(384, 240, at384x240, preview384x240);
+
+        // 384x216: no candidate fully clears the preview (logical height < ~236 is a known
+        // constraint); resolve must fall back to the smallest-overlap bottom margin 4.
+        ScreenRect preview384x216 =
+                minimapPreview(384, 216, HudPart.MINIMAP_HUD.defaultConfig());
+        HudToolbarPlacement.Placement at384x216 = resolveForMinimap(384, 216, preview384x216);
+        assertEquals(108, at384x216.toolbarY(), "384x216 must use the minimal-overlap margin 4");
+        assertEquals(-1, at384x216.helperY(), "384x216 helper must be omitted");
+        int toolbarX216 = HudToolbarPlacement.toolbarX(384, 348);
+        assertTrue(
+                rectsOverlapInts(
+                        preview384x216.x() - 2,
+                        preview384x216.y() - 2,
+                        preview384x216.width() + 4,
+                        preview384x216.height() + 4,
+                        toolbarX216,
+                        at384x216.toolbarY(),
+                        348,
+                        104),
+                "384x216 is the documented minimal-overlap exception (preview="
+                        + preview384x216
+                        + ")");
+    }
+
+    @Test
+    void toolbarPlacementFollowsMinimapMoveAndScale() {
+        // User moved the minimap to the bottom (via HudPartConfig + computeRect, so a
+        // conversion regression in the shared rect derivation is detectable here).
+        HudPartConfig bottomCfg =
+                HudPart.MINIMAP_HUD.defaultConfig().withPosition(0.992f, 0.986f);
+        ScreenRect bottomPreview =
+                CombatHudLayout.computeRect(
+                        542,
+                        360,
+                        MinimapHudOverlay.BASE_WIDTH,
+                        MinimapHudOverlay.BASE_HEIGHT,
+                        bottomCfg);
+        assertEquals(423, bottomPreview.x(), "bottom-moved preview x must derive from computeRect");
+        assertEquals(239, bottomPreview.y(), "bottom-moved preview y must derive from computeRect");
+        HudToolbarPlacement.Placement movedDown = resolveForMinimap(542, 360, bottomPreview);
+        assertEquals(6, movedDown.toolbarY(), "bottom-moved minimap must keep the toolbar at the top");
+        assertToolbarClearsExpandedPreview(542, 360, movedDown, bottomPreview);
+        assertHelperClearsExpandedPreview(542, movedDown, bottomPreview);
+
+        // Scale is reflected through computeRect: a shrunken minimap clears the top
+        // toolbar at 542x360, an enlarged one still forces the bottom dock.
+        HudPartConfig small = HudPart.MINIMAP_HUD.defaultConfig().withScale(0.50f);
+        ScreenRect smallPreview = minimapPreview(542, 360, small);
+        assertEquals(56, smallPreview.width(), "scale 0.5 must shrink the preview rect");
+        HudToolbarPlacement.Placement smallPlacement = resolveForMinimap(542, 360, smallPreview);
+        assertEquals(6, smallPlacement.toolbarY(), "shrunken minimap must clear the top toolbar");
+        assertHelperClearsExpandedPreview(542, smallPlacement, smallPreview);
+
+        HudPartConfig large = HudPart.MINIMAP_HUD.defaultConfig().withScale(1.30f);
+        ScreenRect largePreview = minimapPreview(542, 360, large);
+        assertEquals(146, largePreview.width(), "scale 1.3 must grow the preview rect");
+        HudToolbarPlacement.Placement largePlacement = resolveForMinimap(542, 360, largePreview);
+        assertEquals(240, largePlacement.toolbarY(), "enlarged minimap must dock the toolbar at margin 16");
+        assertToolbarClearsExpandedPreview(542, 360, largePlacement, largePreview);
+        assertHelperClearsExpandedPreview(542, largePlacement, largePreview);
+    }
+
+    @Test
+    void helperBelowToolbarAvoidsPreviewMovedJustBelowToolbar() {
+        // 640x360 with the minimap moved (via HudPartConfig + computeRect) to just below the
+        // top toolbar: the toolbar itself still clears the preview, but the helper strip
+        // directly under the toolbar would overlap it, and above the toolbar is off-screen.
+        HudPartConfig cfg = HudPart.MINIMAP_HUD.defaultConfig().withPosition(0.50f, 0.462f);
+        ScreenRect preview =
+                CombatHudLayout.computeRect(
+                        640,
+                        360,
+                        MinimapHudOverlay.BASE_WIDTH,
+                        MinimapHudOverlay.BASE_HEIGHT,
+                        cfg);
+        assertEquals(264, preview.x(), "preview x must derive from computeRect");
+        assertEquals(114, preview.y(), "preview y must derive from computeRect");
+        HudToolbarPlacement.Placement placement = resolveForMinimap(640, 360, preview);
+        assertEquals(6, placement.toolbarY(), "top toolbar must clear the preview moved below it");
+        assertEquals(
+                -1,
+                placement.helperY(),
+                "helper must be omitted instead of overlapping the preview below the toolbar");
+    }
+
+    @Test
+    void selectedMinimapPillBelowPreviewClearsResolvedToolbar() {
+        // Pill mirrors the editor: below the preview (y + height + 2), 12px tall, with a
+        // conservative fixed width (text-measured width would need the live MC font).
+        int pillW = 140;
+        int pillH = 12;
+        for (int[] size : new int[][] {{640, 360}, {542, 360}, {480, 270}}) {
+            int screenW = size[0];
+            int screenH = size[1];
+            ScreenRect preview =
+                    minimapPreview(screenW, screenH, HudPart.MINIMAP_HUD.defaultConfig());
+            HudToolbarPlacement.Placement placement = resolveForMinimap(screenW, screenH, preview);
+            int pillX = Math.max(2, Math.min(screenW - pillW - 2, preview.x()));
+            int pillY = preview.y() + preview.height() + 2;
             assertFalse(
-                    rectsOverlapInts(frameX, frameY, frameW, frameH, toolbarX, dockedY, toolbarW, toolbarH),
-                    "docked bottom toolbar must clear the framed minimap preview at "
+                    rectsOverlapInts(
+                            pillX,
+                            pillY,
+                            pillW,
+                            pillH,
+                            HudToolbarPlacement.toolbarX(screenW, 348),
+                            placement.toolbarY(),
+                            348,
+                            104),
+                    "selected-minimap pill below the preview must clear the toolbar at "
                             + screenW
                             + "x"
                             + screenH
-                            + " (preview="
-                            + preview
-                            + ", toolbar="
-                            + toolbarX
+                            + " (pill="
+                            + pillX
                             + ","
-                            + dockedY
-                            + ","
-                            + toolbarW
-                            + "x"
-                            + toolbarH
+                            + pillY
+                            + ", placement="
+                            + placement
                             + ")");
-            // The helper strip under the docked toolbar must still fit on screen.
-            assertTrue(
-                    dockedY + toolbarH + 2 + 11 <= screenH,
-                    "helper strip must fit below the docked toolbar at " + screenW + "x" + screenH);
-            if (screenW == 542) {
-                // Regression context: the old top placement really overlapped the preview.
-                assertTrue(
-                        rectsOverlapInts(
-                                frameX, frameY, frameW, frameH, toolbarX, toolbarTopY, toolbarW, toolbarH),
-                        "top toolbar must overlap the minimap preview at 542x360 (pre-C1 bug)");
-            }
         }
+    }
+
+    @Test
+    void forceBottomAndHelperAboveBranchesResolveDirectly() {
+        // Forced-bottom parts skip the top candidate entirely.
+        HudToolbarPlacement.Placement forced =
+                HudToolbarPlacement.resolve(640, 360, 348, 104, 6, true, null, 2, TEST_HELPER_W);
+        assertEquals(240, forced.toolbarY(), "forceBottom must dock at bottom margin 16");
+        assertEquals(346, forced.helperY(), "forced-bottom helper must sit below the toolbar");
+
+        // Helper above: a low top candidate whose below-helper would leave the screen.
+        HudToolbarPlacement.Placement helperAbove =
+                HudToolbarPlacement.resolve(640, 160, 348, 104, 50, false, null, 2, TEST_HELPER_W);
+        assertEquals(50, helperAbove.toolbarY());
+        assertEquals(37, helperAbove.helperY(), "helper must move above the toolbar when below overflows");
     }
 }

@@ -67,6 +67,7 @@ const els = {
   povLabel: document.getElementById('pov-label'),
   btnPovExit: document.getElementById('btn-pov-exit'),
   renderStats: document.getElementById('render-stats'),
+  mapGuideDrag: document.getElementById('map-guide-drag'),
   sidePanel: document.getElementById('side-panel'),
   playerCount: document.getElementById('player-count'),
   playerList: document.getElementById('player-list'),
@@ -479,6 +480,7 @@ function scheduleChunkSubscription(cx, cz, { isRetry = false } = {}) {
 }
 
 function updateWorldControls() {
+  if (els.renderStats) els.renderStats.setAttribute('data-sections', '0');
   const isNether = state.world.toLowerCase().includes('nether');
   if (els.netherSliceWrap) { // manual Nether Y slice slider
     els.netherSliceWrap.hidden = !isNether || state.mode !== '3D';
@@ -539,6 +541,11 @@ function setViewMode(nextMode) {
     els.renderStats.textContent = is3d
       ? 'ドラッグ: 回転 / ホイール: 拡大縮小'
       : 'ドラッグ: 移動 / ホイール: 拡大縮小';
+  }
+  if (els.mapGuideDrag) {
+    els.mapGuideDrag.textContent = is3d
+      ? 'ドラッグで回転、ホイールで拡大・縮小します。'
+      : 'ドラッグで移動、ホイールで拡大・縮小します。';
   }
 }
 
@@ -1335,7 +1342,7 @@ function bindUiEvents() {
         const target = (els.whisperTarget?.value || '').trim();
         const useReply = !target && Boolean(state.lastWhisperFrom);
         if (!target && !useReply) {
-          showBanner('ウィスパーの宛先 MC 名を入力してください。');
+          showBanner('囁きの宛先 MC 名を入力してください。');
           return;
         }
         const payload = useReply
@@ -1417,6 +1424,7 @@ async function init() {
   r3d = createRenderer3D(els.viewport3d, {
     onCameraChunkMove: (cx, cz) => scheduleChunkSubscription(cx, cz),
     onReadout: (x, y, z, chunkCount) => {
+      if (state.mode !== '3D') return;
       if (els.coordsReadout) els.coordsReadout.textContent = `視点 X: ${x} Y: ${y} Z: ${z}`;
       // B-242i W2: diagnostics go to data-sections; the visible hint text is untouched.
       if (els.renderStats) els.renderStats.setAttribute('data-sections', String(chunkCount));
