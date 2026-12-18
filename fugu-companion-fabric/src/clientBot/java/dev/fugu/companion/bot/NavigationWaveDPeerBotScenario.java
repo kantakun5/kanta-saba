@@ -75,6 +75,8 @@ public final class NavigationWaveDPeerBotScenario {
     private int subTicks;
     private boolean lifeModeSent;
     private boolean readyFlagWritten;
+    private boolean peerScreenCloseRecorded;
+    private int joinScreenOpenTicks;
     private boolean hostStopSeen;
     private boolean finished;
     private boolean reportWritten;
@@ -161,17 +163,20 @@ public final class NavigationWaveDPeerBotScenario {
             return;
         }
         if (client.gui.screen() != null) {
-            // Welcome guide (fresh peer data) or another blocking screen: close it politely.
-            subTicks++;
-            if (subTicks == 20) {
-                closeCurrentScreen(client);
-                recordPass("peer_screen_closed", "screen=" + screenName(client) + " closed on join", now);
-            }
-            if (subTicks > 200) {
-                throw new IllegalStateException("Screen did not close on peer join: " + screenName(client));
+            // Welcome guide (fresh peer data) can arrive late, after an earlier screen was
+            // already closed. Keep closing it every tick and reset subTicks so a late
+            // re-open never accumulates toward failure; only a screen that stays open
+            // continuously for >600 ticks (30s) is a hard failure.
+            closeBlockingScreenIfOpen(client, now, "WAIT_JOIN");
+            subTicks = 0;
+            joinScreenOpenTicks++;
+            if (joinScreenOpenTicks > 600) {
+                throw new IllegalStateException(
+                        "Screen stayed open >600 ticks on peer join: " + screenName(client));
             }
             return;
         }
+        joinScreenOpenTicks = 0;
         if (CombatHudState.get().snapshot().isEmpty() && subTicks < 40) {
             subTicks++;
             return;
@@ -196,9 +201,30 @@ public final class NavigationWaveDPeerBotScenario {
         phase = Phase.WRITE_READY_AND_SHOT;
     }
 
+    /** Closes a blocking screen (welcome guide etc.) if one is open; records only the first close. */
+    private boolean closeBlockingScreenIfOpen(Minecraft client, long now, String where) {
+        Screen active = client.gui == null ? null : client.gui.screen();
+        if (active == null) {
+            return false;
+        }
+        String name = active.getClass().getSimpleName();
+        closeCurrentScreen(client);
+        if (!peerScreenCloseRecorded) {
+            peerScreenCloseRecorded = true;
+            recordPass("peer_screen_closed", "screen=" + name + " closed at " + where, now);
+        } else {
+            LOG.info("navigation-wave-d-peer closed re-opened screen {} at {}", name, where);
+        }
+        return true;
+    }
+
     private void tickWriteReadyAndShot(Minecraft client, long now) throws IOException {
         LocalPlayer player = client.player;
         if (player == null) {
+            return;
+        }
+        // A late welcome screen must not block the ready flag / arena shot.
+        if (closeBlockingScreenIfOpen(client, now, "WRITE_READY_AND_SHOT")) {
             return;
         }
         Path dir = resolveOutDir(client);
@@ -236,6 +262,11 @@ public final class NavigationWaveDPeerBotScenario {
         if (isStopFlagPresent(client)) {
             hostStopSeen = true;
             finishAndStop(client);
+            return;
+        }
+        // Host-stop has priority (checked above / in onEndTick); a re-opened welcome
+        // screen here must not block aiming at the host.
+        if (closeBlockingScreenIfOpen(client, now, "WAIT_HOST_STOP")) {
             return;
         }
         // Keep facing the host so the quick-action menu targets this peer.

@@ -531,16 +531,36 @@ export async function run(ctx) {
     return session;
   }
 
+  // Client chunk/block visibility can lag the server-side setblock+probe under load
+  // (parallel runs): poll blockAt until the expected (or any non-air) block appears.
+  async function waitBlockAt(bot, x, y, z, expectedName, timeoutMs = 4_000) {
+    const deadline = Date.now() + timeoutMs;
+    let polls = 0;
+    while (Date.now() < deadline) {
+      polls++;
+      let b = null;
+      try {
+        b = bot.blockAt(vec(bot, x, y, z));
+      } catch {}
+      if (b && (!expectedName || b.name === expectedName)) {
+        if (polls > 3) ctx.note(`waitBlockAt ${expectedName || "block"} visible after ${polls} polls (${x},${y},${z})`);
+        return b;
+      }
+      await ctx.sleep(150);
+    }
+    return null;
+  }
+
   async function triggerMining(bitAlreadySet) {
     await rcon(`setblock ${BLOCK_X} ${BLOCK_Y} ${BLOCK_Z} minecraft:dirt`);
     await assertBlockPlaced(BLOCK_X, BLOCK_Y, BLOCK_Z, "dirt", "mining prep");
     await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z} -90 0`);
     await ctx.sleep(400);
+    const block = await waitBlockAt(bot1, BLOCK_X, BLOCK_Y, BLOCK_Z, "dirt");
+    if (!block) throw new Error("mining dirt block not visible to bot1 after 4s poll");
     await lookAtPoint(bot1, BLOCK_X + 0.5, BLOCK_Y + 0.5, BLOCK_Z + 0.5);
     await rcon(`gamemode creative ${BOT1}`);
     try {
-      const block = bot1.blockAt(vec(bot1, BLOCK_X, BLOCK_Y, BLOCK_Z));
-      if (!block) throw new Error("mining dirt block not visible to bot1");
       await bot1.dig(block);
     } finally {
       await rcon(`gamemode survival ${BOT1}`);
@@ -555,10 +575,10 @@ export async function run(ctx) {
     await until("oak_log in bot1 inventory after give", () => (countItem(bot1, "oak_log") >= 1 ? true : null), 8_000, 250);
     await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z} -90 0`);
     await ctx.sleep(600);
+    const table = await waitBlockAt(bot1, BLOCK_X, BLOCK_Y, BLOCK_Z, "crafting_table");
+    if (!table) throw new Error("crafting table not visible to bot1 after 4s poll");
     await lookAtPoint(bot1, BLOCK_X + 0.5, BLOCK_Y + 0.5, BLOCK_Z + 0.5);
     const before = countItem(bot1, "oak_planks");
-    const table = bot1.blockAt(vec(bot1, BLOCK_X, BLOCK_Y, BLOCK_Z));
-    if (!table) throw new Error("crafting table not visible to bot1");
     // Manual workbench fallback (b248 pattern): activateBlock -> windowOpen -> oak_log
     // click -> crafting grid slot 1 -> result slot 0 shift-click. Used whenever the
     // recipe book is unavailable (26.2/Via bots frequently get 0 recipes), bot.craft
@@ -818,9 +838,9 @@ export async function run(ctx) {
     await assertBlockPlaced(BLOCK_X, BLOCK_Y, BLOCK_Z, blockId, `${blockId} prep`);
     await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z} -90 0`);
     await ctx.sleep(500);
+    const block = await waitBlockAt(bot1, BLOCK_X, BLOCK_Y, BLOCK_Z, blockId);
+    if (!block) throw new Error(`${blockId} not visible to bot1 after 4s poll`);
     await lookAtPoint(bot1, BLOCK_X + 0.5, BLOCK_Y + 0.5, BLOCK_Z + 0.5);
-    const block = bot1.blockAt(vec(bot1, BLOCK_X, BLOCK_Y, BLOCK_Z));
-    if (!block) throw new Error(`${blockId} not visible to bot1`);
     await bot1.activateBlock(block);
     await ctx.sleep(600);
     if (bot1.currentWindow) {

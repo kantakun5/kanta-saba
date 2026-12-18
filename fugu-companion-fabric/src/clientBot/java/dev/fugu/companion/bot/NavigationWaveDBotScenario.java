@@ -142,6 +142,9 @@ public final class NavigationWaveDBotScenario {
     private boolean quickActionShown;
     private boolean quickActionExecuted;
     private long quickSessionId;
+    private boolean partyCreateSent;
+    private boolean partyCreateChatSeen;
+    private int partyCreateWaitTicks;
 
     private static boolean mouseReflectionInit;
     private static Method mouseOnMoveMethod;
@@ -768,9 +771,31 @@ public final class NavigationWaveDBotScenario {
             }
             return;
         }
+        // The host must lead a party or the server-side /party invite fails and the
+        // quick-action RESULT comes back BLOCKED(3). Send /party create exactly once,
+        // then wait up to 20 ticks for the creation chat (proceed either way after that).
+        if (!partyCreateSent) {
+            sendCommand(client, "party create");
+            partyCreateSent = true;
+            partyCreateWaitTicks = 0;
+            recordPass(
+                    "party_create_sent",
+                    "cmd=/party create (once, before QUICK_TRY so /party invite can succeed)",
+                    now);
+            return;
+        }
+        if (hasChatLineContaining(client, "パーティを作成しました")) {
+            partyCreateChatSeen = true;
+        }
+        partyCreateWaitTicks++;
+        if (!partyCreateChatSeen && partyCreateWaitTicks < 20) {
+            return;
+        }
         recordPass(
                 "peer_in_range",
-                "peerDist=" + String.format(Locale.ROOT, "%.2f", dist) + " mainHand=empty",
+                "peerDist=" + String.format(Locale.ROOT, "%.2f", dist) + " mainHand=empty"
+                        + " partyCreateChatSeen=" + partyCreateChatSeen
+                        + " partyCreateWaitTicks=" + partyCreateWaitTicks,
                 now);
         subTicks = 0;
         tickWait = 25; // let rotation packets reach the server
