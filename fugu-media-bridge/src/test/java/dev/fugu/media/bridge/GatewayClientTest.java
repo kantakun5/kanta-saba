@@ -135,6 +135,80 @@ class GatewayClientTest {
                         .get(5, TimeUnit.SECONDS));
     }
 
+    @Test
+    void parseGrantReadsDurationMsAndDefaultsToZero() {
+        GatewayClient.ReadGrant withDuration =
+                GatewayClient.parseGrant(
+                        "{\"ok\":true,\"assetId\":\"a\",\"mime\":\"audio/ogg\",\"bytes\":4800,"
+                                + "\"durationMs\":12000,\"readToken\":\"tok\"}");
+        assertTrue(withDuration.ok());
+        assertEquals(12000, withDuration.durationMs());
+        assertEquals("audio/ogg", withDuration.mime());
+        assertEquals(4800, withDuration.bytes());
+
+        GatewayClient.ReadGrant withoutDuration =
+                GatewayClient.parseGrant(
+                        "{\"ok\":true,\"assetId\":\"a\",\"mime\":\"image/png\",\"bytes\":10,\"readToken\":\"tok\"}");
+        assertTrue(withoutDuration.ok());
+        assertEquals(0, withoutDuration.durationMs());
+
+        GatewayClient.ReadGrant failed =
+                GatewayClient.parseGrant("{\"ok\":false,\"code\":\"ASSET_EXPIRED\"}");
+        assertFalse(failed.ok());
+        assertEquals("ASSET_EXPIRED", failed.code());
+        assertEquals(0, failed.durationMs());
+    }
+
+    @Test
+    void parseGrantKeepsLegacyFourArgFactoryCompatible() {
+        GatewayClient.ReadGrant grant = GatewayClient.ReadGrant.ok("a", "image/png", 5, "tok");
+        assertEquals(0, grant.durationMs());
+        assertEquals("tok", grant.readToken());
+    }
+
+    @Test
+    void assetMetaReadsDurationAndExpires() throws Exception {
+        String assetId = "11111111-1111-4111-8111-111111111111";
+        HttpServer server =
+                HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext(
+                "/v1/assets/" + assetId + "/meta",
+                exchange -> {
+                    byte[] resp =
+                            ("{\"ok\":true,\"assetId\":\""
+                                            + assetId
+                                            + "\",\"mime\":\"audio/ogg\",\"bytes\":4800,"
+                                            + "\"durationMs\":12000,\"sub\":\""
+                                            + assetId
+                                            + "\",\"expires\":1893456000}")
+                                    .getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(200, resp.length);
+                    exchange.getResponseBody().write(resp);
+                    exchange.close();
+                });
+        server.start();
+        try {
+            int port = server.getAddress().getPort();
+            String url = "http://127.0.0.1:" + port;
+            GatewayClient client = new GatewayClient(url, url, "secret-xyz", Logger.getLogger("test"));
+            GatewayClient.AssetMetaResult meta = client.assetMetaAsync(assetId).get(5, TimeUnit.SECONDS);
+            assertTrue(meta.ok());
+            assertEquals("audio/ogg", meta.mime());
+            assertEquals(4800, meta.bytes());
+            assertEquals(12000, meta.durationMs());
+            assertEquals(1893456000L, meta.expiresEpochSeconds());
+            assertEquals(assetId, meta.subject());
+        } finally {
+            server.stop(0);
+        }
+
+        // Legacy meta JSON without durationMs/expires keeps defaults.
+        GatewayClient.AssetMetaResult legacy =
+                GatewayClient.AssetMetaResult.ok("sub-1", 10, "image/png");
+        assertEquals(0, legacy.durationMs());
+        assertEquals(0L, legacy.expiresEpochSeconds());
+    }
+
     private static int unusedPort() throws IOException {
         try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             return socket.getLocalPort();

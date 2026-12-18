@@ -18,15 +18,51 @@ import java.util.function.LongSupplier;
 /** TTL asset store — bytes never leave the gateway process toward Paper. */
 public final class AssetStore {
     public record AssetMeta(
-            String assetId, String mime, int bytes, String subject, long createdEpochSec, long expiresEpochSec) {}
+            String assetId,
+            String mime,
+            int bytes,
+            String subject,
+            long createdEpochSec,
+            long expiresEpochSec,
+            long durationMs,
+            String waveformBase64,
+            long ttlSeconds) {
+        /** Previous 6-component shape; duration/waveform default to none, TTL derived from expiry. */
+        public AssetMeta(
+                String assetId,
+                String mime,
+                int bytes,
+                String subject,
+                long createdEpochSec,
+                long expiresEpochSec) {
+            this(
+                    assetId,
+                    mime,
+                    bytes,
+                    subject,
+                    createdEpochSec,
+                    expiresEpochSec,
+                    0L,
+                    null,
+                    Math.max(0L, expiresEpochSec - createdEpochSec));
+        }
+
+        public boolean isVoice() {
+            return "audio/ogg".equals(mime);
+        }
+    }
 
     public enum GoneReason {
         EXPIRED,
         DELETED
     }
 
+    /** Default voice TTL: 7 days (B-261). */
+    public static final long DEFAULT_VOICE_ASSET_TTL_SECONDS = 604_800L;
+
     private final Path root;
     private final long assetTtlSeconds;
+    private final long voiceAssetTtlSeconds;
     private final long maxTotalBytes;
     private final long maxSubjectBytes;
     static final int DEFAULT_MAX_CONSUMED_JTI = 100_000;
@@ -72,7 +108,56 @@ public final class AssetStore {
             long maxTotalBytes,
             long maxSubjectBytes)
             throws IOException {
-        this(root, assetTtlSeconds, nowEpochSec, maxTotalBytes, maxSubjectBytes, DEFAULT_MAX_CONSUMED_JTI);
+        this(
+                root,
+                assetTtlSeconds,
+                DEFAULT_VOICE_ASSET_TTL_SECONDS,
+                nowEpochSec,
+                maxTotalBytes,
+                maxSubjectBytes,
+                DEFAULT_MAX_CONSUMED_JTI);
+    }
+
+    /** Voice-aware constructor: image TTL and voice TTL are independent (B-261). */
+    public AssetStore(Path root, long assetTtlSeconds, long voiceAssetTtlSeconds) throws IOException {
+        this(
+                root,
+                assetTtlSeconds,
+                voiceAssetTtlSeconds,
+                () -> System.currentTimeMillis() / 1000L,
+                Long.MAX_VALUE,
+                DEFAULT_MAX_SUBJECT_BYTES);
+    }
+
+    /** Voice-aware constructor with an injectable clock (tests). */
+    public AssetStore(
+            Path root, long assetTtlSeconds, long voiceAssetTtlSeconds, LongSupplier nowEpochSec)
+            throws IOException {
+        this(
+                root,
+                assetTtlSeconds,
+                voiceAssetTtlSeconds,
+                nowEpochSec,
+                Long.MAX_VALUE,
+                DEFAULT_MAX_SUBJECT_BYTES);
+    }
+
+    public AssetStore(
+            Path root,
+            long assetTtlSeconds,
+            long voiceAssetTtlSeconds,
+            LongSupplier nowEpochSec,
+            long maxTotalBytes,
+            long maxSubjectBytes)
+            throws IOException {
+        this(
+                root,
+                assetTtlSeconds,
+                voiceAssetTtlSeconds,
+                nowEpochSec,
+                maxTotalBytes,
+                maxSubjectBytes,
+                DEFAULT_MAX_CONSUMED_JTI);
     }
 
     AssetStore(
@@ -83,8 +168,29 @@ public final class AssetStore {
             long maxSubjectBytes,
             int maxConsumedJti)
             throws IOException {
+        this(
+                root,
+                assetTtlSeconds,
+                DEFAULT_VOICE_ASSET_TTL_SECONDS,
+                nowEpochSec,
+                maxTotalBytes,
+                maxSubjectBytes,
+                maxConsumedJti);
+    }
+
+    AssetStore(
+            Path root,
+            long assetTtlSeconds,
+            long voiceAssetTtlSeconds,
+            LongSupplier nowEpochSec,
+            long maxTotalBytes,
+            long maxSubjectBytes,
+            int maxConsumedJti)
+            throws IOException {
         this.root = root;
         this.assetTtlSeconds = Math.max(1L, assetTtlSeconds);
+        this.voiceAssetTtlSeconds =
+                voiceAssetTtlSeconds < 1L ? DEFAULT_VOICE_ASSET_TTL_SECONDS : voiceAssetTtlSeconds;
         this.nowEpochSec = nowEpochSec;
         this.maxTotalBytes = maxTotalBytes <= 0 ? Long.MAX_VALUE : maxTotalBytes;
         this.maxSubjectBytes = maxSubjectBytes <= 0 ? Long.MAX_VALUE : maxSubjectBytes;
@@ -96,6 +202,14 @@ public final class AssetStore {
 
     public long assetTtlSeconds() {
         return assetTtlSeconds;
+    }
+
+    public long voiceAssetTtlSeconds() {
+        return voiceAssetTtlSeconds;
+    }
+
+    private long ttlForMime(String mime) {
+        return "audio/ogg".equals(mime) ? voiceAssetTtlSeconds : assetTtlSeconds;
     }
 
     public long maxTotalBytes() {
@@ -144,6 +258,7 @@ public final class AssetStore {
                             case ".jpg", ".jpeg" -> "image/jpeg";
                             case ".gif" -> "image/gif";
                             case ".webp" -> "image/webp";
+                            case ".ogg" -> "audio/ogg";
                             default -> null;
                         };
                 if (mime == null) {
@@ -156,6 +271,18 @@ public final class AssetStore {
                 }
                 long bytes = Files.size(file);
                 long created = Files.getLastModifiedTime(file).toMillis() / 1000L;
+                long ttl = ttlForMime(mime);
+                long durationMs = 0L;
+                String waveform = null;
+                if ("audio/ogg".equals(mime)) {
+                    VoiceOggParser.Info info = parseVoiceQuietly(file, bytes);
+                    if (info != null) {
+                        durationMs = info.durationMs();
+                        waveform = info.waveformBase64();
+                    } else {
+                        waveform = VoiceOggParser.ZERO_WAVEFORM_BASE64;
+                    }
+                }
                 metas.putIfAbsent(
                         id,
                         new AssetMeta(
@@ -164,11 +291,25 @@ public final class AssetStore {
                                 (int) Math.min(bytes, Integer.MAX_VALUE),
                                 "restored",
                                 created,
-                                created + assetTtlSeconds));
+                                created + ttl,
+                                durationMs,
+                                waveform,
+                                ttl));
             }
         }
         loadConsumedJtis();
         purgeExpired();
+    }
+
+    private VoiceOggParser.Info parseVoiceQuietly(Path file, long bytes) {
+        if (bytes > InspectService.MAX_VOICE_BYTES) {
+            return null;
+        }
+        try {
+            return VoiceOggParser.parse(Files.readAllBytes(file)).orElse(null);
+        } catch (IOException ignored) {
+            return null;
+        }
     }
 
     public boolean consumeJti(String jti) {
@@ -267,6 +408,33 @@ public final class AssetStore {
     }
 
     public synchronized AssetMeta put(byte[] body, String mime, String subject) throws IOException {
+        // Legacy entry point: audio/ogg gets the voice TTL, everything else the image TTL.
+        return putInternal(body, mime, subject, 0L, null, ttlForMime(mime));
+    }
+
+    /** Stores an asset with explicit voice metadata and a per-asset TTL. */
+    public synchronized AssetMeta put(
+            byte[] body, String mime, String subject, long durationMs, String waveformBase64, long ttlSeconds)
+            throws IOException {
+        long ttl = ttlSeconds < 1L ? ttlForMime(mime) : ttlSeconds;
+        return putInternal(body, mime, subject, Math.max(0L, durationMs), waveformBase64, ttl);
+    }
+
+    /** Stores a voice asset with the configured voice TTL and its parsed duration/waveform. */
+    public synchronized AssetMeta putVoice(byte[] body, String subject, long durationMs, String waveformBase64)
+            throws IOException {
+        return putInternal(
+                body,
+                InspectService.VOICE_MIME,
+                subject,
+                Math.max(0L, durationMs),
+                waveformBase64 == null ? VoiceOggParser.ZERO_WAVEFORM_BASE64 : waveformBase64,
+                voiceAssetTtlSeconds);
+    }
+
+    private AssetMeta putInternal(
+            byte[] body, String mime, String subject, long durationMs, String waveformBase64, long ttlSeconds)
+            throws IOException {
         long live = liveBytes();
         if (body.length > maxTotalBytes - live) {
             throw new QuotaExceededException(
@@ -289,7 +457,8 @@ public final class AssetStore {
         Files.write(file, body);
         long now = nowEpochSec.getAsLong();
         AssetMeta meta =
-                new AssetMeta(id, mime, body.length, subject, now, now + assetTtlSeconds);
+                new AssetMeta(
+                        id, mime, body.length, subject, now, now + ttlSeconds, durationMs, waveformBase64, ttlSeconds);
         tombstones.remove(id);
         metas.put(id, meta);
         return meta;
@@ -383,7 +552,7 @@ public final class AssetStore {
             Files.deleteIfExists(file);
             metas.remove(assetId, meta);
         } else {
-            for (String ext : new String[] {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bin"}) {
+            for (String ext : new String[] {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ogg", ".bin"}) {
                 Files.deleteIfExists(root.resolve(assetId + ext));
             }
         }
@@ -394,7 +563,7 @@ public final class AssetStore {
     }
 
     private boolean fileExistsAnyExt(String assetId) {
-        for (String ext : new String[] {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bin"}) {
+        for (String ext : new String[] {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ogg", ".bin"}) {
             if (Files.isRegularFile(root.resolve(assetId + ext))) {
                 return true;
             }
@@ -408,6 +577,7 @@ public final class AssetStore {
             case "image/jpeg" -> ".jpg";
             case "image/gif" -> ".gif";
             case "image/webp" -> ".webp";
+            case "audio/ogg" -> ".ogg";
             default -> ".bin";
         };
     }

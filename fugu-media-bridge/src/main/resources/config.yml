@@ -22,3 +22,8 @@ read-timeout-ms: 2000
 # DiscordSRV attachment listener. Click-to-load only; bytes stay on the gateway.
 discord-listen: true
 offer-ttl-seconds: 600
+# B-261 chat voice messages. Non-positive/invalid values fall back to these defaults.
+voice-enabled: true
+voice-cooldown-seconds: 10
+voice-inbound-cooldown-seconds: 10
+voice-max-seconds: 30

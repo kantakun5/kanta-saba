@@ -10,7 +10,7 @@ softdepend:
 commands:
   media:
     description: "MediaGateway status / upload / click-to-load preview (no image bytes on Paper)"
-    usage: "/media <status|token|session|complete|info|discord|forget|inbound|show>"
+    usage: "/media <status|token|session|complete|info|discord|forget|inbound|show|voice>"
     permission: fugu.media.use
 permissions:
   fugu.media.use:

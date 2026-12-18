@@ -3,12 +3,16 @@ package dev.fugu.companion.fabric.client.mixin;
 import dev.fugu.companion.client.emoji.EmojiPickerLayout;
 import dev.fugu.companion.fabric.client.ChatEmojiUi;
 import dev.fugu.companion.fabric.client.InlineThumbs;
+import dev.fugu.companion.fabric.client.voice.ChatVoiceUi;
+import dev.fugu.companion.fabric.client.voice.VoicePlaybackService;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import org.spongepowered.asm.mixin.Mixin;
@@ -36,6 +40,11 @@ public abstract class ChatScreenMixin extends Screen {
         } catch (Throwable t) {
             InlineThumbs.logFail("emoji init", t);
         }
+        try {
+            ChatVoiceUi.onChatInit((ChatScreen) (Object) this, input);
+        } catch (Throwable t) {
+            InlineThumbs.logFail("voice init", t);
+        }
     }
 
     @Inject(method = "setInitialFocus()V", at = @At("RETURN"))
@@ -53,6 +62,11 @@ public abstract class ChatScreenMixin extends Screen {
             ChatEmojiUi.onChatRemoved();
         } catch (Throwable t) {
             InlineThumbs.logFail("emoji removed", t);
+        }
+        try {
+            ChatVoiceUi.onChatRemoved();
+        } catch (Throwable t) {
+            InlineThumbs.logFail("voice removed", t);
         }
     }
 
@@ -96,6 +110,11 @@ public abstract class ChatScreenMixin extends Screen {
     private void fugu$emojiMouseClicked(
             MouseButtonEvent event, boolean doubleClick, CallbackInfoReturnable<Boolean> cir) {
         try {
+            // Voice button/panel first so it never fights the emoji picker or input.
+            if (ChatVoiceUi.onMouseClicked((ChatScreen) (Object) this, event, doubleClick)) {
+                cir.setReturnValue(true);
+                return;
+            }
             if (ChatEmojiUi.onMouseClicked((ChatScreen) (Object) this, input, event, doubleClick)) {
                 cir.setReturnValue(true);
             }
@@ -127,6 +146,12 @@ public abstract class ChatScreenMixin extends Screen {
         } catch (Throwable t) {
             InlineThumbs.logFail("emoji render", t);
         }
+        try {
+            ChatVoiceUi.render(
+                    (ChatScreen) (Object) this, input, graphics, font, mouseX, mouseY, partialTick);
+        } catch (Throwable t) {
+            InlineThumbs.logFail("voice render", t);
+        }
     }
 
     @Inject(method = "handleComponentClicked", at = @At("HEAD"), cancellable = true)
@@ -141,11 +166,26 @@ public abstract class ChatScreenMixin extends Screen {
                     return;
                 }
             }
+            String clickCommand = fugu$runCommand(style);
+            if (!insertion
+                    && clickCommand != null
+                    && VoicePlaybackService.handleStopCommand(Minecraft.getInstance(), clickCommand)) {
+                cir.setReturnValue(true);
+                return;
+            }
             if (InlineThumbs.interceptClick(style, insertion)) {
                 cir.setReturnValue(true);
             }
         } catch (Throwable t) {
             InlineThumbs.logFail("thumb click", t);
         }
+    }
+
+    private static String fugu$runCommand(Style style) {
+        if (style == null) {
+            return null;
+        }
+        ClickEvent event = style.getClickEvent();
+        return event instanceof ClickEvent.RunCommand run ? run.command() : null;
     }
 }

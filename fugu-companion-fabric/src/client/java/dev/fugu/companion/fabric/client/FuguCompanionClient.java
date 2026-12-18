@@ -52,6 +52,9 @@ import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.map.MapClientMod;
 import dev.fugu.companion.fabric.client.map.MapTileAtlas;
+import dev.fugu.companion.fabric.client.voice.ChatVoiceUi;
+import dev.fugu.companion.fabric.client.voice.VoiceNetworking;
+import dev.fugu.companion.fabric.client.voice.VoicePlaybackService;
 import dev.fugu.companion.fabric.client.boss.AshvaldAtmosphereClient;
 import dev.fugu.companion.fabric.client.boss.AshvaldBossHudOverlay;
 import dev.fugu.companion.fabric.client.boss.AshvaldBossRenderer;
@@ -153,6 +156,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         TabNetworking.register();
         TabOverlayController.register();
         MediaPreviewNetworking.register();
+        VoiceNetworking.register();
         MediaConfigNetworking.register();
         DiscordEmojiNetworking.register();
         DiscordEmojiTextureCache.register();
@@ -283,6 +287,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                                     CombatNetworking.clearBuffer();
                                     FovEffect.clear();
                                     InlineThumbs.clear(client);
+                                    ChatVoiceUi.onDisconnect();
+                                    VoicePlaybackService.onDisconnect(client);
                                     DiscordEmojiClientState.get().reset();
                                     DiscordEmojiTextureCache.get().clear(client);
                                     ChatEmojiRenderer.reset();
@@ -311,6 +317,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CookingVisualGpuCache.get().clear(client);
                     CookingNetworking.clearRequestCooldowns();
                     ForgeClientState.get().clear();
+                    ChatVoiceUi.onLevelChange();
+                    VoicePlaybackService.onLevelChange(client);
                     if (client.gui != null
                             && client.gui.screen() instanceof FishingTerminalScreen screen) {
                         screen.markClosedByServer();
@@ -402,6 +410,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     CombatNetworking.flushBufferedInput();
                     InlineThumbs.ensure(client);
                     InlineThumbs.tick(client);
+                    ChatVoiceUi.tick(client);
+                    VoicePlaybackService.tick(client);
                     DiscordEmojiTextureCache.get().tick(client);
                     ChatEmojiRenderer.tick(client);
                     CompanionNetworking.clientTick();

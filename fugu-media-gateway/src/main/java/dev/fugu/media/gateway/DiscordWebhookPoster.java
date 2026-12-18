@@ -12,13 +12,28 @@ import java.util.UUID;
 
 /** Posts inspected assets to Discord via webhook — bytes stay in the gateway process. */
 public final class DiscordWebhookPoster {
-    public record Result(boolean ok, String code, String messageUrl, String attachmentUrl, String detail) {
+    /** Discord voice-message attachment filename (B-261). */
+    public static final String VOICE_FILENAME = "voice-message.ogg";
+    /** Discord {@code flags} bit for voice messages: {@code 1 << 13} = 8192. */
+    public static final int VOICE_MESSAGE_FLAG = 8192;
+
+    public record Result(
+            boolean ok, String code, String messageUrl, String attachmentUrl, String detail, boolean voiceMessage) {
+        /** Previous 5-component shape (never a voice message). */
+        public Result(boolean ok, String code, String messageUrl, String attachmentUrl, String detail) {
+            this(ok, code, messageUrl, attachmentUrl, detail, false);
+        }
+
         static Result fail(String code, String detail) {
-            return new Result(false, code, null, null, detail);
+            return new Result(false, code, null, null, detail, false);
         }
 
         static Result ok(String messageUrl, String attachmentUrl, String detail) {
-            return new Result(true, "OK", messageUrl, attachmentUrl, detail);
+            return new Result(true, "OK", messageUrl, attachmentUrl, detail, false);
+        }
+
+        static Result ok(String messageUrl, String attachmentUrl, String detail, boolean voiceMessage) {
+            return new Result(true, "OK", messageUrl, attachmentUrl, detail, voiceMessage);
         }
     }
 
@@ -49,7 +64,40 @@ public final class DiscordWebhookPoster {
         }
         String boundary = "----FuguMedia" + UUID.randomUUID().toString().replace("-", "");
         byte[] multipart = buildMultipart(boundary, body, filename, contentType, caption);
+        return sendMultipart(boundary, multipart);
+    }
 
+    /**
+     * Posts a voice asset as a Discord voice message (flags/waveform/duration). When Discord
+     * rejects that form with an HTTP error, retries exactly once as a plain audio attachment
+     * and reports {@code voiceMessage=false} on that fallback success. The webhook URL itself
+     * is never included in results or logs.
+     */
+    public Result postVoice(byte[] body, String caption, long durationMs, String waveformBase64)
+            throws IOException {
+        if (!enabled()) {
+            return Result.fail("DISCORD_DISABLED", "webhook url not configured");
+        }
+        if (body == null || body.length == 0) {
+            return Result.fail("EMPTY", "no bytes");
+        }
+        String boundary = "----FuguMedia" + UUID.randomUUID().toString().replace("-", "");
+        byte[] multipart = buildVoiceMultipart(boundary, body, caption, durationMs, waveformBase64);
+        Result attempted = sendMultipart(boundary, multipart);
+        if (attempted.ok()) {
+            return Result.ok(attempted.messageUrl(), attempted.attachmentUrl(), attempted.detail(), true);
+        }
+        if (!attempted.code().startsWith("DISCORD_HTTP_")) {
+            return attempted;
+        }
+        Result fallback = post(body, VOICE_FILENAME, InspectService.VOICE_MIME, caption);
+        if (fallback.ok()) {
+            return Result.ok(fallback.messageUrl(), fallback.attachmentUrl(), fallback.detail(), false);
+        }
+        return fallback;
+    }
+
+    private Result sendMultipart(String boundary, byte[] multipart) throws IOException {
         String postUrl = webhookUrl.contains("?") ? webhookUrl + "&wait=true" : webhookUrl + "?wait=true";
         HttpURLConnection conn = (HttpURLConnection) URI.create(postUrl).toURL().openConnection();
         conn.setConnectTimeout(connectTimeoutMs);
@@ -95,6 +143,48 @@ public final class DiscordWebhookPoster {
                 file);
         bos.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         return bos.toByteArray();
+    }
+
+    static byte[] buildVoiceMultipart(
+            String boundary, byte[] file, String caption, long durationMs, String waveformBase64)
+            throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        String waveform =
+                (waveformBase64 == null || waveformBase64.isBlank())
+                        ? VoiceOggParser.ZERO_WAVEFORM_BASE64
+                        : waveformBase64;
+        String payloadJson =
+                "{\"content\":"
+                        + jsonString(caption == null || caption.isBlank() ? "Fugu media upload" : caption)
+                        + ",\"flags\":"
+                        + VOICE_MESSAGE_FLAG
+                        + ",\"attachments\":[{\"id\":0,\"filename\":\""
+                        + VOICE_FILENAME
+                        + "\",\"duration_sec\":"
+                        + formatDurationSec(durationMs)
+                        + ",\"waveform\":"
+                        + jsonString(waveform)
+                        + "}]}";
+        writePart(bos, boundary, "payload_json", null, "application/json", payloadJson.getBytes(StandardCharsets.UTF_8));
+        writePart(bos, boundary, "files[0]", VOICE_FILENAME, InspectService.VOICE_MIME, file);
+        bos.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        return bos.toByteArray();
+    }
+
+    /** Formats milliseconds as a JSON float number of seconds (never locale-dependent). */
+    static String formatDurationSec(long durationMs) {
+        long ms = Math.max(0L, durationMs);
+        long seconds = ms / 1000L;
+        long remainder = ms % 1000L;
+        if (remainder == 0L) {
+            return seconds + ".0";
+        }
+        String frac = String.format(java.util.Locale.ROOT, "%03d", remainder);
+        int end = frac.length();
+        while (end > 0 && frac.charAt(end - 1) == '0') {
+            end--;
+        }
+        return seconds + "." + frac.substring(0, end);
     }
 
     private static void writePart(

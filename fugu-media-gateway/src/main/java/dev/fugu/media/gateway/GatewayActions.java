@@ -23,6 +23,10 @@ public final class GatewayActions {
         public static Reply png(byte[] png) {
             return new Reply(200, "image/png", png);
         }
+
+        public static Reply ogg(byte[] ogg) {
+            return new Reply(200, InspectService.VOICE_MIME, ogg);
+        }
     }
 
     private GatewayActions() {}
@@ -53,29 +57,39 @@ public final class GatewayActions {
         }
         InspectService.Result inspected = inspect.inspect(downloaded.body(), downloaded.contentType());
         if (!inspected.ok()) {
+            int status =
+                    ("OVERSIZED".equals(inspected.code()) || "VOICE_OVERSIZED".equals(inspected.code()))
+                            ? 413
+                            : 400;
             return Reply.json(
-                    400,
+                    status,
                     "{\"ok\":false,\"code\":\""
                             + inspected.code()
                             + "\",\"detail\":\""
                             + escape(inspected.detail())
                             + "\"}");
         }
-        String mime = inspected.detail().split(" ", 2)[0];
+        String mime = inspected.effectiveMime();
         try {
-            AssetStore.AssetMeta meta = assets.put(downloaded.body(), mime, subject);
+            AssetStore.AssetMeta meta =
+                    InspectService.VOICE_MIME.equals(mime)
+                            ? assets.putVoice(
+                                    downloaded.body(), subject, inspected.durationMs(), inspected.waveformBase64())
+                            : assets.put(downloaded.body(), mime, subject);
             String token = tokens.issue(boundSubject(subject, meta.assetId()), READ_AUDIENCE);
-            return Reply.json(
-                    200,
-                    "{\"ok\":true,\"assetId\":\""
-                            + meta.assetId()
-                            + "\",\"mime\":\""
-                            + meta.mime()
-                            + "\",\"bytes\":"
-                            + meta.bytes()
-                            + ",\"readToken\":\""
-                            + token
-                            + "\"}");
+            StringBuilder json =
+                    new StringBuilder(
+                            "{\"ok\":true,\"assetId\":\""
+                                    + meta.assetId()
+                                    + "\",\"mime\":\""
+                                    + meta.mime()
+                                    + "\",\"bytes\":"
+                                    + meta.bytes());
+            if (meta.isVoice()) {
+                json.append(",\"durationMs\":").append(meta.durationMs());
+            }
+            json.append(",\"readToken\":\"").append(token).append("\"}");
+            return Reply.json(200, json.toString());
         } catch (IOException ex) {
             return Reply.json(500, "{\"ok\":false,\"code\":\"STORE_FAIL\"}");
         }
@@ -99,22 +113,39 @@ public final class GatewayActions {
         }
         String token = tokens.issue(boundSubject(subject, id), READ_AUDIENCE);
         AssetStore.AssetMeta m = meta.get();
-        return Reply.json(
-                200,
-                "{\"ok\":true,\"assetId\":\""
-                        + m.assetId()
-                        + "\",\"mime\":\""
-                        + m.mime()
-                        + "\",\"bytes\":"
-                        + m.bytes()
-                        + ",\"readToken\":\""
-                        + token
-                        + "\"}");
+        StringBuilder json =
+                new StringBuilder(
+                        "{\"ok\":true,\"assetId\":\""
+                                + m.assetId()
+                                + "\",\"mime\":\""
+                                + m.mime()
+                                + "\",\"bytes\":"
+                                + m.bytes());
+        if (m.isVoice()) {
+            json.append(",\"durationMs\":").append(m.durationMs());
+        }
+        json.append(",\"readToken\":\"").append(token).append("\"}");
+        return Reply.json(200, json.toString());
+    }
+
+    /**
+     * Serves raw asset bytes after the exact same read-token verification and one-time JTI
+     * consumption as {@link #previewBytes}. Voice assets ({@code audio/ogg}) use this path in
+     * {@code previewWithToken} too: they are returned as the original Ogg bytes, never transcoded.
+     */
+    public static Reply rawBytes(
+            TokenService tokens, AssetStore assets, String deploymentId, String assetId, String bearer) {
+        if (bearer == null || !bearer.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return Reply.json(401, "{\"ok\":false,\"code\":\"NO_TOKEN\"}");
+        }
+        return previewWithToken(
+                tokens, assets, deploymentId, assetId, bearer.substring(7).trim(), null, 0, false);
     }
 
     /**
      * Serves a still PNG, or an animation when {@code accept} asks for {@link AnimPng#CONTENT_TYPE}.
      * The read token is consumed before encode so a decompression bomb cannot be replayed.
+     * Voice assets bypass PNG encoding and are served as raw Ogg (see {@link #rawBytes}).
      */
     public static Reply previewBytes(
             TokenService tokens, AssetStore assets, String deploymentId, String assetId, String bearer) {
@@ -207,6 +238,11 @@ public final class GatewayActions {
             }
             if (raw.isEmpty()) {
                 return Reply.json(404, "{\"ok\":false,\"code\":\"UNKNOWN_ASSET\"}");
+            }
+            // B-261: voice assets are served as the original Ogg bytes; no preview transcode.
+            Optional<AssetStore.AssetMeta> voiceMeta = assets.get(id);
+            if (voiceMeta.isPresent() && voiceMeta.get().isVoice()) {
+                return Reply.ogg(raw.get());
             }
             boolean allowAnim = allowAnimationHeader && maxEdge <= 0 && PreviewEncoder.wantsAnimation(accept);
             PreviewPng.Result preview = PreviewEncoder.encode(raw.get(), allowAnim);

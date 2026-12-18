@@ -18,6 +18,9 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
     private RateGate showGate;
     private RateGate discordGate;
     private RateGate completeGate;
+    private RateGate voiceGate;
+    private RateGate voiceInboundGate;
+    private VoiceInbound voiceInbound;
     private BukkitTask discordAttachTask;
     private int discordAttachAttempts;
     private String mediaConfigUrl = "";
@@ -39,6 +42,24 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         showGate = new RateGate(3, 10_000);
         discordGate = new RateGate(8, 10_000);
         completeGate = new RateGate(5, 10_000);
+        voiceGate = new RateGate(1, voiceCooldownSeconds() * 1000L);
+        voiceInboundGate = new RateGate(1, voiceInboundCooldownSeconds() * 1000L);
+        voiceInbound =
+                new VoiceInbound(
+                        voiceInboundGate,
+                        client::importDiscordAsync,
+                        component -> Bukkit.broadcast(component, "fugu.media.use"),
+                        task -> {
+                            if (isEnabled()) {
+                                try {
+                                    Bukkit.getScheduler().runTask(this, task);
+                                } catch (RuntimeException ignored) {
+                                    // plugin disabled concurrently
+                                }
+                            }
+                        },
+                        message -> getLogger().warning(message),
+                        this::voiceEnabled);
         PublicGatewayUrlValidator.startupWarning(
                         getConfig().getString("public-gateway-url", ""), client.baseUrl())
                 .ifPresent(msg -> getLogger().warning(msg));
@@ -50,6 +71,7 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         }
         DiscordImageOffers.attach(this);
         getServer().getMessenger().registerOutgoingPluginChannel(this, MediaOfferFrame.CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, VoiceOfferFrame.CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, MediaConfigFrame.CHANNEL);
         getServer().getPluginManager().registerEvents(new MediaConfigListener(this), this);
         if (!mediaConfigUrl.isEmpty()) {
@@ -85,6 +107,8 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
                                 + client.baseUrl()
                                 + " channel="
                                 + MediaOfferFrame.CHANNEL
+                                + " voice-channel="
+                                + VoiceOfferFrame.CHANNEL
                                 + " config-channel="
                                 + MediaConfigFrame.CHANNEL);
     }
@@ -101,6 +125,7 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
         if (client != null) {
             getServer().getMessenger().unregisterOutgoingPluginChannel(this, MediaOfferFrame.CHANNEL);
         }
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, VoiceOfferFrame.CHANNEL);
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, MediaConfigFrame.CHANNEL);
     }
 
@@ -264,5 +289,53 @@ public final class FuguMediaBridgePlugin extends JavaPlugin {
 
     public RateGate completeGate() {
         return completeGate;
+    }
+
+    public RateGate voiceGate() {
+        return voiceGate;
+    }
+
+    public RateGate voiceInboundGate() {
+        return voiceInboundGate;
+    }
+
+    public VoiceInbound voiceInbound() {
+        return voiceInbound;
+    }
+
+    public boolean voiceEnabled() {
+        try {
+            return getConfig().getBoolean("voice-enabled", true);
+        } catch (RuntimeException ex) {
+            return true;
+        }
+    }
+
+    public int voiceCooldownSeconds() {
+        return normalizeSeconds(configLong("voice-cooldown-seconds", 10L), 10);
+    }
+
+    public int voiceInboundCooldownSeconds() {
+        return normalizeSeconds(configLong("voice-inbound-cooldown-seconds", 10L), 10);
+    }
+
+    public int voiceMaxSeconds() {
+        return normalizeSeconds(configLong("voice-max-seconds", 30L), 30);
+    }
+
+    private long configLong(String key, long defaultValue) {
+        try {
+            return getConfig().getLong(key, defaultValue);
+        } catch (RuntimeException ex) {
+            return defaultValue;
+        }
+    }
+
+    /** Non-positive or absurd values fall back to the safe default. */
+    static int normalizeSeconds(long raw, int defaultValue) {
+        if (raw <= 0 || raw > 86_400L) {
+            return defaultValue;
+        }
+        return (int) raw;
     }
 }
