@@ -291,6 +291,17 @@
 
 ---
 
+### ゲート 1 完了記録（2026-12-19）
+
+- **状態**: ゲート 1 合格（ゲート 2 は B-251 の `main` 統合待ち）。
+- **コミット**: `01d3ed3d`（L1〜L7 実装）→ `c8b54a1b`（パトロール初回指摘の P0/P1 修正）→ `d2e25d5a`（再パトロール指摘 P0/P1 修正＝`READY_NORMAL` 到達後のみ公開、P2 修正、計画書更新）。
+- **テスト**: `:fugu-tv:test` **295 件 / 失敗0・エラー0**、`:fugu-command-hub:test` **77 件 / 失敗0**、`:fugu-tv:check`・`:fugu-tv:gate1CandidateManifest` 検査 A/B PASS。
+- **独立パトロール**: 初回4体（Ember 3＋異種1）→ 指摘修正 → 再パトロール4体 → P0/P1 修正 → 最終パトロール4体（Ember 3＋異種1）すべて **PASS**（P0/P1 なし）。
+- **残存 P2（非ブロッキング・申し送り）**: Hub の `clearPlayer` 直後 pending の世代管理・`japaneseReason` の `tv:quote_required` 文言、`hubUnregister` の volatile 化、`TvPublicHistoryStore.recent()` の SQL LIMIT 境界、`TvTraderUnlockBridge` の検査B一覧への追加、`TvEquipmentProvider.buildUnitItemBytes` の多層防御、検証ハーネス `general-on` の期待値更新（L9）。
+- **Gate 2 申し送り**: §2.3 の `EquipmentProtectionPolicy` Table A `fugu_tv:*` 3 キー追加を L8 で必ず実施（回収返却品・検証品の売却保護）。
+
+---
+
 ## 5. テスト・検証計画
 
 ### 5.1 単体テスト（追加観点）
@@ -313,7 +324,7 @@
   4. 5,000C 品を購入し、残高がちょうど 5,000C 減ること（100% SINK）・`equipment-orders.db` の `COMPLETED` 行・Core 郵便権生成を実測。`/fugu claim` で受取後、設置 → `Shift+左クリック` ゼロロスト回収 → 再設置を確認。
   5. 15,000C / 30,000C 品（または追加 2 台）で設置 3 台到達後、4 台目の設置拒否を確認（個人上限 3 台）。
   6. 公開履歴: 適格共有メディアの再生開始で `tv_public_history` に 1 行記録され、`FTH1` `QueryHomePage` 応答に反映されることを実測（DB 読取＋raw-wire 応答）。クレーム返却品が `TraderSellService` 等で売却保護されることも確認（L8 の `fugu_tv:*` PDC Table A）。
-  7. 検証ハーネス回帰: 既存 `b234b-fugu-tv.mjs` を検証 JAR 用の別手順（`stage-tv-verify.ps1`）で 1 回以上 PASS（一般 JAR シナリオと混在させない）。
+  7. 検証ハーネス回帰: 既存 `b234b-fugu-tv.mjs` を検証 JAR 用の別手順（`stage-tv-verify.ps1`）で 1 回以上 PASS（一般 JAR シナリオと混在させない）。**注意**: Wave 2A ハーネスの `general-on` ステージは一般 JAR に全 7 フラグ `true` を入れて `b234b-fugu-tv.mjs:3454` が全 `false` を期待するが、Wave 2B では一般 JAR の `PURCHASE`/`PUBLIC_HISTORY` が設定追随になるため期待値の更新（または `general-on` 回帰の切り分け）が必要（L9 で対応）。
 - **実行環境注意**:
   - `FUGU_ARTIFACTS_DIR` を ASCII パス（例 `C:\fugu-work\artifacts-verify-b234b2`）へ複製した `distribution/artifacts` に指定して実行（`じさく` 非 ASCII パス問題の既知回避）。`FUGU_BUILD_ROOT` でビルド出力隔離。
   - 既知環境依存 2 件以外は 0 失敗必須: `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`、`PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence`。
