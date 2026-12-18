@@ -88,7 +88,7 @@ B-242k で座標行の下端クリップは解消したが、桁が増えると 
 ## 5. 実施結果（2026-12-19）
 
 - **実装**: `MinimapHudOverlay`（`TWO_LINE_HEIGHT=128`・`COORD_Y_LINE2=115`・純粋関数 `resolveCoordLayout`・`measureBaseSize(Minecraft)`・2段描画/動的パネル高）、`CombatHudLayoutScreen`（`minimapPreviewRect()` の動的高さ）、`MapUiDesignPolishContractTest`（境界・回帰テスト、28→32 テスト）、`MapUiBotScenario`（Cut 08 ＋ `CUT08_RETURN_*` 常用アリーナ帰還、`EXPECTED_SHOTS=8`）。
-- **Gradle**: `:fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-companion-fabric:jar --rerun-tasks --no-daemon` → BUILD SUCCESSFUL、**64 クラス / 412 テスト PASS**、`BOT_HITS=0`・`MAP_CORE_JIJ=1`。
+- **Gradle**: `:fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-companion-fabric:jar --rerun-tasks --no-daemon` → BUILD SUCCESSFUL（取り込み前 64 クラス / 412 テスト PASS、最新 main 120 コミット取り込み後 **67 クラス / 443 テスト PASS**）、`BOT_HITS=0`・`MAP_CORE_JIJ=1`。最新 main 取り込みは競合 0・当バッチ変更との重複なし（詳細と main 既存の CRLF 環境依存 1 件はテスト結果参照）。
 - **独立パトロール**: 4 体（Ember 1.1 max ×3 ＋ SubQ Savant 1.4 free ×1）＋ Patrol-2 差分再確認。初回 Patrol-2 の P1（撮影後遠方残置による次回ログイン落下リスク）を `CUT08_RETURN_*`＋`bestEffortCleanup` tp で修正し再確認 PASS、最終 **全 PASS（P0=0 / P1=0）**。[2026-12-19-B-242l-patrol.md](../audits/2026-12-19-B-242l-patrol.md)
 - **実クライアント検証（`slot-3`・`-RequireCompanion`・OP 前提）**: `fugu-map-ui` 2 回連続 PASS — `20261219-045415-slot-3-p1292-fugu-map-ui` / `20261219-045513-slot-3-p22352-fugu-map-ui`（各 8 カット・`fuguErrors=0`・手順 01〜08 PASS・Companion gate / 設定類 SHA-256 復元一致）。Run1 からアリーナ帰還後に Run2 が落下・死亡なく完走。未使用の一時予約 4 件はキャンセル済み。
 - **独立 Visual QA**: `gemini-4-neon-high` 3 シートすべて **PASS**。

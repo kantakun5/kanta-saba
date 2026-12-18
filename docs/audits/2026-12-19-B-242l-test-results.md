@@ -15,6 +15,11 @@
 
 補足: `:fugu-companion-fabric:compileClientBotJava` で既存 `FishingUiBotScenario.java` の推奨非 API / オーバーライド Note あり（当バッチ非変更・従来どおり）。
 
+### 最新 main 取り込み後（120 コミット統合・競合 0）
+
+- 実クライアント待機中に main が 120 コミット進んだため、`git merge main` で取り込み（競合 0、当バッチ変更 4 ファイルと main 変更の重複なし）。マージ後 `:fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-companion-fabric:jar --rerun-tasks --no-daemon` を再実行 → **BUILD SUCCESSFUL、67 クラス / 443 テスト PASS、`BOT_HITS=0`・`MAP_CORE_JIJ=1`**。
+- 注意（当バッチ非変更・main 既存）: 取り込み直後、main 側 B-239 で追加された `B239FabricContractSourceTest.networkingChannelsAndRegistrationAreWired` が、`OnboardingNetworking.java` の改行が Windows の `core.autocrlf=true` で CRLF チェックアウトされたことにより「`\n` 固定のソース文字列一致」で 1 件失敗した。当該ファイルは当バッチ非接触で、作業ツリーの当該ファイルのみ LF に戻して再実行すると全 443 テスト PASS（その後作業ツリー変更は破棄し、追跡差分なし）。main 側の既存テスト/環境依存として記録する。
+
 ## 2. 独立パトロール
 
 - 4 体（Ember 1.1 max × 3 ＋ SubQ Savant 1.4 free × 1）＋ Patrol-2 差分再確認。初回 Patrol-2 が **P1 1 件**（Cut 08 撮影後に遠方座標のまま切断すると次回実行で落下・死亡し 2 連検証を壊す恐れ）を検出 → 常用アリーナ帰還フェーズ（`CUT08_RETURN_*`）＋`bestEffortCleanup` の tp＋可視設定の明示検証を追加し、再確認 **PASS（0/0/0）**。
