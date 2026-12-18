@@ -1,8 +1,8 @@
 {
     "schemaVersion":  1,
     "packName":  "Fugu",
-    "packVersion":  "0.1.0-S9",
-    "installerVersion":  "1.0.5",
+    "packVersion":  "0.1.6-S9",
+    "installerVersion":  "1.0.6",
     "channelUrl":  "https://www.knt5.com/client/latest.json",
     "pageUrl":  "https://www.knt5.com/fugu#install",
     "profileName":  "Fugu",
@@ -29,8 +29,8 @@
                             "license":  "Apache-2.0"
                         },
     "companion":  {
-                      "filename":  "FuguCompanion-0.1.0-S9.jar",
-                      "sha256":  "c32c4f1453e6e682e8f2678d5a56a8626b7eb5071e7462c43186e222e885c1e5",
+                      "filename":  "FuguCompanion-0.1.6-S9.jar",
+                      "sha256":  "d36fd49baa7d5007ffc0005b024a392666ad113cdfcac484afae8a4272ca913f",
                       "license":  "All-Rights-Reserved",
                       "gradleTask":  ":fugu-companion-fabric:jar"
                   },
@@ -46,5 +46,5 @@
                         "acceptTextures":  1
                     }
                 ],
-    "builtAt":  "2026-09-07T04:33:29Z"
+    "builtAt":  "2026-12-18T13:12:13Z"
 }

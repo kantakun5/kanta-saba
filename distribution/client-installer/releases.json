@@ -1,5 +1,13 @@
 [
     {
+        "installerVersion":  "1.0.6",
+        "releasedAt":  "2026-12-18T13:12:14Z",
+        "notes":  "起動中の Minecraft / ランチャーを強制終了してから更新",
+        "sha256":  "afe1ab673f7a1392d55fdc619a0afbe4e183d4925cd21b3397f6af544a2ffa9d",
+        "downloadName":  "FuguClientInstaller-1.0.6.zip",
+        "sizeBytes":  19782841
+    },
+    {
         "installerVersion":  "1.0.5",
         "releasedAt":  "2026-09-07T04:33:29Z",
         "notes":  "起動中の Minecraft / ランチャーを強制終了してから更新",
