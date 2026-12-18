@@ -17,6 +17,8 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **レイド土台修復 `B-230`（CLOSED PASS・`main` 統合 `7b06f17a`）**: `fugu-raid` の既知欠陥 12 件（B-222 Group7）・新規重大バグ（EXIT 保護・ウェーブ試行単位・ボス攻撃ゲート・Tier 抽選/公平配分・過熱/Phase2/Blink・座標/設定）・経済/精算/復旧バグ（通貨プローブ・換金 WAL/返却マーカー・入場課金ジャーナル・返金・50% パリティ・mailbox/recovery/stats store 隔離・fail-closed 再試行）・テスト穴 8 件を修復し、`b149-raid-reborn.mjs` を現行 `/menu` へ追随。単体 571 tests PASS（main 統合後 590 tests）、独立パトロール R4 全 4 体＋統合 R5 全 4 体 PASS（P0=0/P1=0）、`slot-3` 2-Bot ライブ `b149-raid-reborn` / `b173-raid-abyss-events` 各 2 回連続 PASS、実クライアント OpenGL `raid-reborn` / `raid-menu-ui` 各 2 回連続 PASS（`fuguErrors=0`・PNG 10/9 枚×2・Companion ゲート検証）。残 P2 は検証レポート §8。本番・`pins.json` 未接触。詳細 [計画](batches/B-230-RAID-HARDENING-AND-CORE-BUGFIXES.md) / [検証](audits/2026-12-19-B-230-verification.md)（[証跡](audits/2026-12-19-B-230-evidence/)） / [統合パトロール](audits/2026-12-19-B-230-main-merge-patrol.md)。
+
 - **Fugu Life Wave 2 Slice 3 — 他職バニラ報酬導線（`B-245b-SLICE3` CLOSED PASS・`main` 統合 `b91b9830`・作業ブランチ `35e6d351`）**:
   - 農林料理師（作物 7C/10・原木 7C/10・竹 1C/2 RUNE・畜産 10C/15 RUNE、成体搾乳・30 秒 CD・竹 40/分）、漁師（バニラ釣果 12C/18 RUNE なし、水限定・AFK ガード・フック UUID 投 ID。FuguFishing 35 種 SPI 接続時に専用優先を適用予定）、鍛冶職人（装備/ツール正規クラフト 基本 15C/20・中級 30C/40・上級 50C/65、max16・Shift 空き容量考慮・FuguCrafting キャンセル Shift は 2 tick 差分、RUNE）、建築士（建材設置 3C/5 RUNE なし、建材・装飾系のみ・同座標 15 分／自己破壊同素材 60 秒／35 件/分・`canBuild`）、探検家（初踏破 15C/20・ルートチェスト 70C/90・ブラシ 30C/40、すべて RUNE、許可ワールド UUID ホワイトリスト既定空フェイルクローズ）。
   - `LifeOtherJobsPricing`＋純ルール/ガード群、`LifeCompanionUiService` 受理メソッド 10 件、新リスナー 5 件（Harvest/Angler/Blacksmith/Architect/Explorer）、`explorer-allowed-worlds` 設定、`FuguLifePlugin` 配線（Explorer `shutdown()` 含む）、`b245b-life-slice3.mjs`（13 ステップ）＋overlays、`live-test.ps1` 複数 configSwaps 修正を実装。
