@@ -17,6 +17,12 @@
 
 ## 1. いまの到達点（2026-12-18 結論）
 
+- **ごはん食材 大幅追加 — 新作物6種＋新食材36種・ドロップ・大釜クラフト・RP190モデル（`B-253` CLOSED PASS・`main` 統合 `b9fe93ad`）**:
+  - `fugu-cooking` に新作物6（ねぎ／だいこん／キャベツ／さつまいも／大豆／にんにく）＋新食材30を追加し、総食材 12→**48種**・総作物 6→**12種**（`FoodGroup.FRUIT` 追加）。新作物は既存の種ドロップ抽選（草8%/成熟バニラ作物15%）に自動追加＋畑栽培/骨粉/収穫を共用。
+  - 非作物30種は討伐・採取ドロップ（既存と独立併存・既存率不変、Looting/Fortune/上限/シルク除外/設置直後ガード）＋大釜クラフト9新規（生クリーム/バター/ヨーグルト/しょうゆ/みそ/みりん/とうふ/小麦粉/パン粉。既存 aged_cheese を一般化し全10種テーブル・既存互換維持）。料理レシピ40種は不変。
+  - `CookingGui` 自給自足ガイドを3ページ化（12作物＋36非作物食材を全件表示、`/cook classic` 54枠内）。リソースパックはモデル124→**190**（新規66＝作物6×4ステージ・種6・食材36）を追加し `FuguCooking3D.zip` 再生成（571エントリ、既存124モデルはバイト不変）、プレビュー2枚更新。
+  - 検証: `:fugu-cooking:test` **237 tests/22 classes 全PASS**、独立パトロール4体（`ember`×3＋`subq-savant`×1）全員 `P0=0/P1=0`、`slot-2` ライブ新規 `b253-cooking-ingredients` **2回連続 PASS**（6ステップ・新食材36付与/種6/ねぎ・大豆栽培収穫/大釜4種/ガイド36件表示）＋回帰 `b185-cooking` **2回連続 PASS**（`fuguVia=0`）。※P2/P3のテスト堅牢性・AIバフ分類等は次回改善候補（[計画](batches/B-253-COOKING-INGREDIENTS-EXPANSION.md) / [検証](audits/2026-12-18-B-253-verification.md)）。
+
 - **ネットワーク安定化 計測ツールキット＆PC側NIC省電力監査/復元（`B-254` CLOSED・`main` 統合 `f3785ee5`）**:
   - `distribution/scripts/network-soak.ps1`（読み取り専用 ICMP soak・既定 5 ターゲット・JSON/CSV/MD・exit 0/2/1・ログ件数集計・生ログ/秘密非出力）、`fugu-nic-tune.ps1`（既定 `-Audit` 読み取り専用、`-Apply`/`-Restore` 要管理者・スナップショット保存/復元同一性検証・対象 4 項目 `*EEE`/`EnableGreenEthernet`/`GigaLite`/`PowerSavingMode`・`-WhatIf`）、自己テスト 2 本、`docs/ops/NETWORK-STABILITY.md` を追加。更新頻度（tick・マップ 10Hz・HUD・パケットレート）は下げない。
   - 検証: 新規テスト PASS（soak 8/8・nic-tune 9/9）、既存 distribution テスト PASS（並列調整 18/18・progress-report 34/34）、独立パトロール Round 2 4 体（ember×3+savant×1）全 `P0=0/P1=0`、ベースライン 60 秒 soak PASS（5 ターゲット解決・ロス 0%）。
