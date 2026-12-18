@@ -6,8 +6,8 @@
 > - ユーザー確認 7 項目（2026-12-18）確定: ①入門報酬 Common ガチャチケット×3 ②新規・既存問わず生涯 1 回（既存は過去進捗自動反映・ようこそ画面強制なし） ③メニュー達成は実際の表示成功（経路不問） ④6h 以上不在は復帰 1 行ダイジェストに一本化（既存閾値・設定・手動コマンド不変） ⑤対面の手持ち条件は空手のみ ⑥トースト文言を現行仕様へ整合修正 ⑦B-255/B-242j と並列着手・ファイル非重複厳守。
 
 - **作成日**: 2026-12-12（**2026-12-18 V2 改訂**）
-- **状態**: `計画`（ユーザー確定済・最終監査官 Dot 審査待ち・実装未着手）
-- **ブランチ / Worktree / レーン ID**: `feat/b239-navigation-wave-d` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b239-navigation-wave-d` / `ses_d76bd375bffeSgYBQA54DcBy2i`
+- **状態**: `CLOSED`（実装・単体テスト・独立パトロール・2-Bot fresh/same・実クライアント検証・Visual QA 修正まで完了。検証詳細と残課題は [2026-12-18-B-239-verification.md](../audits/2026-12-18-B-239-verification.md)）
+- **ブランチ / Worktree / レーン ID**: `feat/b239-navigation-wave-d` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b239-navigation-wave-d` / `ses_d76bd375bffeSgYBQA54DcBy2i`
 - **技術設計正本**: [2026-12-18-B-239-design.md](../audits/2026-12-18-B-239-design.md)
 - **参照**: [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [LIVE-TEST.md](../ops/LIVE-TEST.md) / [VISUAL-CHECKS.md](../ops/VISUAL-CHECKS.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](../ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)
 - **本計画フェーズ対象**: `docs`（計画書・設計メモのみ。実装コード・本番・`pins.json`・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` 未接触）
