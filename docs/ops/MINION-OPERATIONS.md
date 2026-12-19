@@ -1,6 +1,6 @@
 # ミニオン運用 — 保留・隔離と手動解決（B-302）
 
-対象: `plugins/FuguMinionBridge/` のアップグレード意図、マイルストーン受取記録、生活職XP予約・観測記録、および復元世代アンカー。
+対象: `plugins/FuguMinionBridge/` のアップグレード意図・適用証跡、マイルストーン受取記録、生活職XP予約・観測記録、設置世代記録と復元世代マニフェスト、および復元対象外アンカー（既定パスは L1 修正でプラグイン外へ移行予定。下表参照）。
 関連: [S5-4-AXMINIONS.md](S5-4-AXMINIONS.md) / 実装契約追補（`docs/audits/2026-12-20-B-302-implementation-contract-addendum.md` R4〜R10）
 
 ## 原則
@@ -16,10 +16,12 @@
 | 台帳 | 内容 | 保持条件 |
 |---|---|---|
 | `upgrades/<intentId>.json` | アップグレード意図（PREPARED / CHARGING / COMMITTED / APPLIED_PENDING_VERIFY / APPLIED_UNVERIFIED_RECEIPT / QUARANTINED_* / FAILED_DEFINITE 等） | 終端確定（APPLIED_VERIFIED の記録完了、または確定失敗の証明）まで保持。削除は端末確定後のみ |
+| `upgrades/apply-evidence.jsonl` | アップグレード適用証跡（ストア名 `upgrade-evidence`。DB読戻し一致後の適用タスク証跡） | intent と対で保持。証跡欠落時は `APPLIED_UNVERIFIED_RECEIPT` のまま（現在レベルから再生成しない） |
 | `milestones/<claimId>.json` | マイルストーン請求のキャッシュ・保留記録（正本はCoreの `(owner, stage)` 恒久キーと受領証明） | `DELIVERED_CONFIRMED` 相当の確定まで保持。隔離時は再発行・消費・削除なし |
-| `life-xp/<eventId>.json`、`life-xp-state.txt` | XP予約（PENDING / CONFIRMED / DAY_MISMATCH_HOLD / 隔離）と観測カーソル（BASELINE_NO_GRANT / NO_GRANT はLifeへ送らない） | 未解決予約は予約から除かず保持。観測カーソルは未解決予約と重なる間は進めない |
-| `placement-generations.txt` | ミニオン個体・設置世代の耐久記録 | 世代は単調増加・再利用しない。欠落時は新規処理を止める |
-| 外部アンカー（復元対象外） | 不可逆操作前の `PENDING` と全正本一致後の `CONFIRMED`、最新確定高水位 | 欠落・読取不能・古い接頭辞（高水位未満）なら新規発行/付与/課金/適用を止め、旧権利を保持 |
+| `life-xp-journal.jsonl` | 生活職XPの単一ハッシュ連鎖ジャーナル（観測カーソル BASELINE_NO_GRANT / NO_GRANT と、予約 PENDING / CONFIRMED / HELD（DAY_MISMATCH）/ QUARANTINED を同一連鎖に記録） | 未解決予約は予約から除かず保持。観測カーソルは未解決予約と重なる間は進めない。破損時はXP連携全体を停止 |
+| `placement-generations.jsonl` | ミニオン個体・設置世代の耐久記録（ハッシュ連鎖台帳） | 世代は単調増加・再利用しない。欠落・破損時は新規処理を止める |
+| `restore-generation.json` | 復元世代マニフェスト（`generationId`。全台帳ヘッダの世代と一致必須） | 世代単位復元でのみ差し替える。欠落・不一致なら新規処理 OFF |
+| 復元対象外アンカー（`restore-anchor.jsonl`） | 不可逆操作前の `PENDING` と全正本一致後の `CONFIRMED`、最新確定高水位。設定キー `minion-overhaul.restore-anchor-file` で指定 | 欠落・読取不能・古い接頭辞（高水位未満）なら新規発行/付与/課金/適用を止め、旧権利を保持。既定パスは L1 修正（パトロールC P1-8）で `plugins/FuguMinionBridge` 外の復元対象外へ移行予定。本書執筆時点の実装既定はプラグイン内 `anchor/restore-anchor.jsonl` のため、移行後の実効既定パスは実装定数と起動時ログで確認し、プラグイン内パスを外部アンカーとして扱わないこと |
 
 ## 手動解決の共通手順
 
@@ -48,7 +50,7 @@
 
 ### XP event の個別注意
 
-- `PENDING`（結果不明）・`DAY_MISMATCH_HOLD`・照会不能は予約に残し、水位（観測カーソル）も進めない。別日への再送・別サイズでの再送は禁止。
+- `PENDING`（結果不明）・`HELD`（受理日不一致＝DAY_MISMATCH）・`QUARANTINED`・照会不能は `life-xp-journal.jsonl` の予約に残し、水位（観測カーソル）も進めない。別日への再送・別サイズでの再送は禁止。
 - 確定は、同一内容（`operationId` / parent / count / digest / 予約日＝受理日）の照合が一致した場合のみ。
 - `BASELINE_NO_GRANT` / `NO_GRANT` はLifeへ送らず、XP・予約・日次枠を変更しない。既にLifeへ送ったか不明な操作を無付与観測へ付け替えない。
 - 日次上限は base XP 500/人（`count` は残枠と増分の小さい方だけ。例: 残枠10・増分15なら10だけ予約・付与し、残り5は棄却して翌日へ繰り越さない）。
@@ -65,3 +67,4 @@
 - バックアップとマニフェスト: `<serverRoot>\fugu-backups\axminions-migration\generation-<n>\`（原本コピーとSHA一覧）。
 - 復元: `... -Restore -Generation <n>`。現状SHAがその世代の適用後SHAと一致する場合にだけ原本へ戻す（後からの手変更は上書きしない）。
 - 想定外の値（カスタム設定等）がある場合は適用が無変更で中止される。無理に上書きせず、差分を確認して個別に判断する。
+- seller の扱い（現行方針）: `stage-prod-26.2.ps1` は StageS5 のたびに生存する `plugins/AxMinions/minions/seller.yml` を**無条件に削除**する（seller 禁止維持）。AxMinions は起動時に jar から `seller.yml` を再抽出するため、この削除自体は耐久ゲートにならない。実ゲートは `AxSellerDenyListener`（give/place の cancel）と入手導線からの seller 除外であり、削除は stage ログに記録される運用上の除去として扱う。

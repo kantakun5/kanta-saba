@@ -504,6 +504,11 @@ function Invoke-StageIsolatedSimplePackBuild {
 }
 
 function Get-StageManagedPatterns {
+  # B-302 FuguMinionBridge ledger names mirror FuguMinionBridgePlugin constants
+  # (upgrades/<intentId>.json + upgrades/apply-evidence.jsonl, milestones/<claimId>.json,
+  # life-xp-journal.jsonl, placement-generations.jsonl, restore-generation.json).
+  # The restore anchor default moves outside the plugin folder in the L1 fix
+  # (patrol C P1-8); its pattern below then simply matches nothing.
   return @(
     "paper.jar", "eula.txt", "server.properties", "start.bat", "start.ps1", "README.txt",
     "plugins/*.jar", "plugins/*.jar.disabled",
@@ -511,9 +516,10 @@ function Get-StageManagedPatterns {
     "plugins/FuguVillagerBridge/traders.yml", "plugins/TAB/groups.yml",
     "plugins/LevelledMobs/rules.yml", "plugins/LevelledMobs/rules-fugu-day.yml",
     "plugins/AxMinions/config.yml", "plugins/AxMinions/messages.yml", "plugins/AxMinions/minions/*.yml",
-    "plugins/FuguMinionBridge/upgrades/*.json", "plugins/FuguMinionBridge/milestones/*.json",
-    "plugins/FuguMinionBridge/life-xp/*.json", "plugins/FuguMinionBridge/life-xp-state.txt",
-    "plugins/FuguMinionBridge/placement-generations.txt",
+    "plugins/FuguMinionBridge/upgrades/*.json", "plugins/FuguMinionBridge/upgrades/apply-evidence.jsonl",
+    "plugins/FuguMinionBridge/milestones/*.json",
+    "plugins/FuguMinionBridge/life-xp-journal.jsonl", "plugins/FuguMinionBridge/placement-generations.jsonl",
+    "plugins/FuguMinionBridge/restore-generation.json", "plugins/FuguMinionBridge/anchor/restore-anchor.jsonl",
     "plugins/QuickShop-Hikari/interaction.yml", "plugins/QuickShop-Hikari/config.yml",
     "plugins/DiscordSRV/messages.yml",
     "client-mods/FuguCompanion.jar",
