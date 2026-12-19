@@ -313,7 +313,34 @@ export async function run(ctx) {
   let bot1OppedByScenario = false;
 
   const mock = createMockLlm();
-  const payloadOf = (req) => req.payloadText || "";
+  // 検査用の復号ビュー: 生 JSON のままでは本文中の改行が "\n"（2文字）になり、
+  // 行頭アンカー (^) や複数行前提の検査が壊れる（2026-12-19 Run1 step9 で実証）。
+  // req.payloadText（メモリ内生保持）はそのまま保持し、ここでのみ parse して
+  // messages[].content を "\n" 連結した実プロンプト本文を返す。
+  // content が文字列でない形式（parts配列）にも対応し、parse できない場合は raw へ戻す。
+  const payloadOf = (req) => {
+    const raw = req && req.payloadText ? req.payloadText : "";
+    if (!raw) return "";
+    try {
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.messages)) return raw;
+      const texts = [];
+      for (const message of parsed.messages) {
+        const content = message && "content" in message ? message.content : "";
+        if (typeof content === "string") {
+          texts.push(content);
+        } else if (Array.isArray(content)) {
+          for (const part of content) {
+            if (part && typeof part.text === "string") texts.push(part.text);
+            else if (typeof part === "string") texts.push(part);
+          }
+        }
+      }
+      return texts.join("\n");
+    } catch {
+      return raw;
+    }
+  };
 
   let bot1 = null;
   let bot2 = null;
