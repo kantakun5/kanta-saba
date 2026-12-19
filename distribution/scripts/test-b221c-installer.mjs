@@ -56,6 +56,23 @@ function combined(res) {
   return `${res.stdout ?? ''}\n${res.stderr ?? ''}`;
 }
 
+// B-282: every flat self-update field in latest.json must describe the
+// verified Companion/Fabric API jars placed in downloads/.
+function assertSelfUpdateLatestFields(latest, exp) {
+  assert.equal(latest.companionVersion, exp.companionVersion, 'latest companionVersion mismatch');
+  assert.equal(latest.companionFilename, exp.companionFilename, 'latest companionFilename mismatch');
+  assert.equal(latest.companionUrl, `https://www.knt5.com/downloads/${exp.companionFilename}`, 'latest companionUrl mismatch');
+  assert.equal(latest.companionPath, `downloads/${exp.companionFilename}`, 'latest companionPath mismatch');
+  assert.equal(latest.companionSha256, exp.companionSha256, 'latest companionSha256 mismatch');
+  assert.equal(latest.companionSizeBytes, exp.companionSizeBytes, 'latest companionSizeBytes mismatch');
+  assert.equal(latest.fabricApiVersion, exp.fabricApiVersion, 'latest fabricApiVersion mismatch');
+  assert.equal(latest.fabricApiFilename, exp.fabricApiFilename, 'latest fabricApiFilename mismatch');
+  assert.equal(latest.fabricApiUrl, `https://www.knt5.com/downloads/${exp.fabricApiFilename}`, 'latest fabricApiUrl mismatch');
+  assert.equal(latest.fabricApiPath, `downloads/${exp.fabricApiFilename}`, 'latest fabricApiPath mismatch');
+  assert.equal(latest.fabricApiSha256, exp.fabricApiSha256, 'latest fabricApiSha256 mismatch');
+  assert.equal(latest.fabricApiSizeBytes, exp.fabricApiSizeBytes, 'latest fabricApiSizeBytes mismatch');
+}
+
 // Minimal ZIP reader (central directory) for synthetic artifacts.
 function readZipEntries(zipPath) {
   const buf = fs.readFileSync(zipPath);
@@ -376,6 +393,23 @@ function runTests() {
       assert.equal(latest.sizeBytes, fs.statSync(zipPath).size);
       assert.ok(fs.existsSync(path.join(iso, 'site-preview', 'downloads', 'FuguClientInstaller-1.0.6.zip')), 'site-preview download zip missing');
       assert.ok(fs.existsSync(path.join(iso, 'site-preview', 'downloads', 'Fugu-1.0.6.mrpack')), 'site-preview mrpack missing');
+      // B-282: isolated preview downloads also carry the verified jars
+      // described by latest.json (companion/fabricApi flat fields).
+      const isoCompanionJar = path.join(iso, 'site-preview', 'downloads', fx.companionFilename);
+      const isoApiJar = path.join(iso, 'site-preview', 'downloads', fx.pins.fabricApi.filename);
+      assert.equal(sha256File(isoCompanionJar), fx.candidateSha, 'isolated preview companion jar sha mismatch');
+      assert.equal(sha256File(isoApiJar), fx.fabricApiSha, 'isolated preview fabricApi jar sha mismatch');
+      assert.equal(latest.companionFilename, fx.companionFilename);
+      assertSelfUpdateLatestFields(latest, {
+        companionVersion: '0.1.0-S9',
+        companionFilename: fx.companionFilename,
+        companionSha256: fx.candidateSha,
+        companionSizeBytes: fs.statSync(isoCompanionJar).size,
+        fabricApiVersion: fx.pins.fabricApi.version,
+        fabricApiFilename: fx.pins.fabricApi.filename,
+        fabricApiSha256: fx.fabricApiSha,
+        fabricApiSizeBytes: fs.statSync(isoApiJar).size
+      });
 
       const releases = readJson(path.join(iso, 'releases.json'));
       const rel106 = releases.find((r) => r.installerVersion === '1.0.6');
@@ -402,6 +436,22 @@ function runTests() {
       assert.equal(res.status, 0, combined(res));
       const latest = readJson(path.join(iso, 'site-preview', 'client', 'latest.json'));
       assert.equal(latest.installerVersion, '1.0.7');
+      // B-282: the preview is generated even without -SkipSiteCopy,
+      // including both verified download jars and their latest.json fields.
+      const iso107CompanionJar = path.join(iso, 'site-preview', 'downloads', fx.companionFilename);
+      const iso107ApiJar = path.join(iso, 'site-preview', 'downloads', fx.pins.fabricApi.filename);
+      assert.equal(sha256File(iso107CompanionJar), fx.candidateSha, 'isolated (no SkipSiteCopy) companion jar sha mismatch');
+      assert.equal(sha256File(iso107ApiJar), fx.fabricApiSha, 'isolated (no SkipSiteCopy) fabricApi jar sha mismatch');
+      assertSelfUpdateLatestFields(latest, {
+        companionVersion: '0.1.0-S9',
+        companionFilename: fx.companionFilename,
+        companionSha256: fx.candidateSha,
+        companionSizeBytes: fs.statSync(iso107CompanionJar).size,
+        fabricApiVersion: fx.pins.fabricApi.version,
+        fabricApiFilename: fx.pins.fabricApi.filename,
+        fabricApiSha256: fx.fabricApiSha,
+        fabricApiSizeBytes: fs.statSync(iso107ApiJar).size
+      });
     });
 
     test('6. installer -PinsPath override is honoured in isolation', () => {
@@ -409,7 +459,13 @@ function runTests() {
       const altPath = path.join(root, 'alt-pins.json');
       writeFile(altPath, JSON.stringify(altPins, null, 2) + '\n');
       const iso = path.join(isoBase, 'inst-108');
-      seedIsoSnapshot(fx, iso);
+      // B-282 patrol D P2-5: the snapshot jar name must equal the
+      // effective pins filename, so seed it under the alt name (the
+      // candidate bytes are unchanged, keeping the override intent).
+      writeFile(
+        path.join(iso, 'build-root', 'fugu-companion-fabric', 'libs', 'FuguCompanion-9.9.9.jar'),
+        fs.readFileSync(path.join(fx.buildRoot, 'fugu-companion-fabric', 'libs', fx.companionFilename))
+      );
       const res = runPsFile(path.join(fx.scriptsDir, 'build-client-installer.ps1'), [
         '-OutputBaseDir', iso, '-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '1.0.8', '-PinsPath', altPath
       ], envFx);
@@ -418,6 +474,21 @@ function runTests() {
       assert.equal(sha256Buf(entries.get('payload/mods/FuguCompanion-9.9.9.jar')), fx.candidateSha);
       const isoManifest = readJson(path.join(iso, 'installer-manifest.json'));
       assert.equal(isoManifest.companion.filename, 'FuguCompanion-9.9.9.jar');
+      // B-282: companionVersion is captured from the effective (-PinsPath)
+      // filename, and the preview downloads carry that exact jar name.
+      const altLatest = readJson(path.join(iso, 'site-preview', 'client', 'latest.json'));
+      const altCompanionJar = path.join(iso, 'site-preview', 'downloads', 'FuguCompanion-9.9.9.jar');
+      assert.equal(sha256File(altCompanionJar), fx.candidateSha, 'alt-pins preview companion jar sha mismatch');
+      assertSelfUpdateLatestFields(altLatest, {
+        companionVersion: '9.9.9',
+        companionFilename: 'FuguCompanion-9.9.9.jar',
+        companionSha256: fx.candidateSha,
+        companionSizeBytes: fs.statSync(altCompanionJar).size,
+        fabricApiVersion: fx.pins.fabricApi.version,
+        fabricApiFilename: fx.pins.fabricApi.filename,
+        fabricApiSha256: fx.fabricApiSha,
+        fabricApiSizeBytes: fs.statSync(path.join(iso, 'site-preview', 'downloads', fx.pins.fabricApi.filename)).size
+      });
     });
 
     test('7. same-version foreign artifact refused before packaging (VERSION_ARTIFACT_MISMATCH)', () => {
@@ -654,6 +725,22 @@ function runTests() {
       assert.notEqual(resLatest.status, 0, 'latest same-version foreign artifact must be refused');
       assert.ok(combined(resLatest).includes('VERSION_ARTIFACT_MISMATCH'), combined(resLatest));
       assert.ok(combined(resLatest).includes('companionFilename'), combined(resLatest));
+
+      // B-282 patrol P2-1: baseline manifest present as a directory must
+      // fail closed with an explicit code (not bypass the gate as absent)
+      // and must not package a zip. (latest.json as a directory stays
+      // lenient here; the publish transaction rejects it - see b277 test 4.)
+      const fxDir = makeInstallerRepo(path.join(root, 'repo-manifest-dir'));
+      fs.rmSync(path.join(fxDir.ciDir, 'installer-manifest.json'), { force: true });
+      fs.mkdirSync(path.join(fxDir.ciDir, 'installer-manifest.json'), { recursive: true });
+      const isoDir = path.join(isoBase, 'inst-manifest-dir');
+      seedIsoSnapshot(fxDir, isoDir);
+      const resDir = runPsFile(path.join(fxDir.scriptsDir, 'build-client-installer.ps1'), [
+        '-OutputBaseDir', isoDir, '-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '1.0.6'
+      ], { FUGU_BUILD_ROOT: fxDir.buildRoot });
+      assert.notEqual(resDir.status, 0, 'baseline manifest directory must fail closed');
+      assert.ok(combined(resDir).includes('BASELINE_MANIFEST_INVALID'), combined(resDir));
+      assert.ok(!fs.existsSync(path.join(isoDir, 'out', 'FuguClientInstaller-1.0.6.zip')), 'no zip may be packaged when baseline manifest is a directory');
     });
 
     test('15. harness functional gates on synthetic fixtures (smoke/start-all/live/real/mapgw/phase-a)', () => {

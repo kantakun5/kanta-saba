@@ -1,0 +1,15 @@
+B-282 P1-1 Windows probe: helper launched from copied jar, target original jar replaced
+helperCopy=C:\Users\12100f\AppData\Local\Temp\opencode\b282-p1-probe\helper\FuguCompanion-helper-probe.jar
+target=C:\Users\12100f\AppData\Local\Temp\opencode\b282-p1-probe\game\mods\FuguCompanion-0.1.7-S9.jar
+exit=0
+state=#Sat Dec 19 14:48:50 JST 2026
+downloadedBytes=17378115
+message=applied
+phase=applied
+totalBytes=17378115
+updatedAtEpochMs=1797659330433
+version=0.1.7-S9
+oldTargetExistsAfter=True
+newContentShaMatch=True
+backups=backup=C:\Users\12100f\AppData\Local\Temp\opencode\b282-p1-probe\game\mods\_removed\20261219-144850-selfupdate\FuguCompanion-0.1.7-S9.jar size=17378096
+stdout=

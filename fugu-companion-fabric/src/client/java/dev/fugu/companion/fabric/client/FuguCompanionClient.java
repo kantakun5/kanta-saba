@@ -427,6 +427,8 @@ public final class FuguCompanionClient implements ClientModInitializer {
                     DiscordEmojiTextureCache.get().tick(client);
                     ChatEmojiRenderer.tick(client);
                     CompanionNetworking.clientTick();
+                    ClientUpdateProbe.tick(client);
+                    ClientAutoJoin.tick(client);
                     LifeClientState.get().tick();
                     CookingNetworking.tick();
                     JukeboxClientMod.onClientTick(client);

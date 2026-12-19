@@ -2,6 +2,7 @@ package dev.fugu.companion.fabric.client.mixin;
 
 import dev.fugu.companion.client.emoji.EmojiPickerLayout;
 import dev.fugu.companion.fabric.client.ChatEmojiUi;
+import dev.fugu.companion.fabric.client.ClientUpdateProbe;
 import dev.fugu.companion.fabric.client.InlineThumbs;
 import dev.fugu.companion.fabric.client.voice.ChatVoiceUi;
 import dev.fugu.companion.fabric.client.voice.VoicePlaybackService;
@@ -167,6 +168,19 @@ public abstract class ChatScreenMixin extends Screen {
                 }
             }
             String clickCommand = fugu$runCommand(style);
+            if (!insertion
+                    && clickCommand != null
+                    && ClientUpdateProbe.isUpdateClickCommand(clickCommand)) {
+                // Swallow first so the command can never reach the server,
+                // even if handling throws.
+                cir.setReturnValue(true);
+                try {
+                    ClientUpdateProbe.handleClickCommand(Minecraft.getInstance(), clickCommand);
+                } catch (Throwable ignored) {
+                    // already swallowed above
+                }
+                return;
+            }
             if (!insertion
                     && clickCommand != null
                     && VoicePlaybackService.handleStopCommand(Minecraft.getInstance(), clickCommand)) {

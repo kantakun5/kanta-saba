@@ -6,7 +6,7 @@ Download the zip from https://www.knt5.com/#install
 then double-click Install.bat.
 
 Each new installer has a new version (v1.0.0, v1.0.1, ...).
-If yours is old, the game will tell you to update from knt5.com.
+If yours is old, the game will tell you to update from knt5.com. Install.bat (the installer) is for setting up the Fabric loader and dedicated profile the first time; updates after that are handled in-game by Companion.
 
 Steps
 -----
@@ -25,7 +25,9 @@ Notes
 - If Minecraft or the launcher is running, Install.bat lists the running processes, warns that unsaved worlds may be lost, and asks before closing anything. Pressing Enter (the default) or n cancels without changing any files. Type y only if it is OK to close them
 - Mods you added yourself are kept. Only old Fugu Companion / Fabric API jars are moved aside (judged by mod id, moved to mods\_removed instead of being deleted). Moving every jar aside happens only when -WipeExtras is given explicitly
 - If a jar with the same name already exists, it is backed up to mods\_removed\<generation> after a content check, then updated. If the update fails, it tries to roll back to the original file and, if that is not possible, shows where the backup copy is
-- Run Install.bat again later to update the Companion mod. If it failed partway (for example during profile creation), running it again resumes creating the same dedicated profile
+- Running Install.bat again later can still update the mod, but normal updates happen in-game. If it failed partway (for example during profile creation), running it again resumes creating the same dedicated profile
+- When an update is found, the game notifies you and Companion downloads it automatically in the background. Closing Minecraft applies the update, so the next launch is already updated. Even if you close Minecraft before the download finishes, it continues in the background and is applied by the next launch
+- To update while connected to the server, click [更新して再接続] (Update & Reconnect) in chat once it is ready. A 5-second countdown starts (you can cancel with [キャンセル] / Cancel); at zero it updates and rejoins the same server automatically. If the direct restart fails, the official launcher opens and the game auto-connects to the server on the next launch
 - If it fails, fully quit Minecraft and retry. Each run saves a log under %LOCALAPPDATA%\FuguClient\logs\ when that succeeds, and the log path is shown on screen when something fails
 - Clean-Mods.bat targets only the Fugu dedicated profile / folder. Your added mods are kept, and if there is nothing to clean, the game is not closed. Run it if Fabric still complains
 - Gacha textures are sent by the server (no extra pack install)

@@ -25,6 +25,12 @@
 #    rollback on any failure, read-back verification before commit).
 # Required root templates are validated before packaging and re-verified
 # inside the finished zip (PL191).
+#
+# B-282: latest.json also carries flat companion/fabricApi download
+# fields (version/filename/url/path/sha256/size) for in-game self-update.
+# The verified Companion/Fabric API jars are placed in downloads/ in
+# every mode (isolated/candidate previews, publish transaction) and
+# their SHA-256/size are read back against latest.json before commit.
 [CmdletBinding()]
 param(
   [switch]$SkipBuild,
@@ -318,6 +324,27 @@ function Copy-FileAtomic([string]$Src, [string]$Dest) {
   }
 }
 
+function Copy-JarToDownloads {
+  param(
+    [Parameter(Mandatory = $true)][string]$Src,
+    [Parameter(Mandatory = $true)][string]$DownloadsDir,
+    [Parameter(Mandatory = $true)][string]$ExpectedSha256,
+    [Parameter(Mandatory = $true)][int64]$ExpectedSizeBytes
+  )
+  # B-282: place a verified jar into a preview downloads/ dir and verify
+  # the copy byte-for-byte (SHA-256 + size). Publish mode does NOT use
+  # this helper: its jars go through Invoke-PublishTransaction instead,
+  # so a mid-publish failure rolls them back like every other file.
+  $dest = Join-Path $DownloadsDir (Split-Path -Leaf $Src)
+  Copy-Item -LiteralPath $Src -Destination $dest -Force
+  Assert-Sha256 $dest $ExpectedSha256
+  $gotSize = Get-FileSize $dest
+  if ($gotSize -ne $ExpectedSizeBytes) {
+    throw "Download JAR size mismatch: $dest`n  got      $gotSize`n  expected $ExpectedSizeBytes"
+  }
+  return $dest
+}
+
 function Invoke-PublishTransaction {
   param(
     [Parameter(Mandatory = $true)][array]$Operations,
@@ -399,8 +426,25 @@ function Remove-UnreferencedModJars([string]$ModsDir, [string[]]$AllowedFileName
   }
 }
 
-function Read-JsonIfExists([string]$Path) {
+function Read-JsonIfExists {
+  param(
+    [Parameter(Mandatory = $true)][string]$Path,
+    [switch]$FailIfNotLeaf,
+    [string]$InvalidCode = "BASELINE_JSON_INVALID"
+  )
+  # Absent path -> $null. Present-but-not-a-file (e.g. a directory):
+  # only the published latest.json may be treated as absent here, so
+  # the publish transaction can reject its blocked destination with
+  # PUBLISH_DEST_IS_DIRECTORY. Baseline manifest/releases are the
+  # same-version gate inputs: FailIfNotLeaf callers fail closed with
+  # an explicit code instead of silently bypassing that gate.
   if (-not (Test-Path -LiteralPath $Path)) { return $null }
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+    if ($FailIfNotLeaf) {
+      throw "${InvalidCode}: baseline JSON path exists but is not a file: $Path"
+    }
+    return $null
+  }
   return (Read-Utf8Json $Path)
 }
 
@@ -425,7 +469,7 @@ function Assert-NotSameVersionForeign {
   # -NoBump or an explicit existing -InstallerVersion is refused before
   # packaging even when the deterministic fields match.
   $releasesEntries = @()
-  $releasesRead = Read-JsonIfExists $BaselineReleasesPath
+  $releasesRead = Read-JsonIfExists $BaselineReleasesPath -FailIfNotLeaf -InvalidCode "BASELINE_RELEASES_INVALID"
   if ($null -ne $releasesRead) { $releasesEntries = @($releasesRead) }
   $inReleases = $false
   foreach ($entry in $releasesEntries) {
@@ -436,7 +480,10 @@ function Assert-NotSameVersionForeign {
   # Entry conditions also include a same-version baseline manifest or
   # published latest.json, even when version.json/releases.json say a
   # different version (inconsistent baselines must not slip through).
-  $baselineManifest = Read-JsonIfExists $BaselineManifestPath
+  $baselineManifest = Read-JsonIfExists $BaselineManifestPath -FailIfNotLeaf -InvalidCode "BASELINE_MANIFEST_INVALID"
+  # latest.json keeps the lenient path: a directory there is the
+  # publish-transaction blocker (PUBLISH_DEST_IS_DIRECTORY), not a
+  # baseline to read before packaging.
   $baselineLatest = Read-JsonIfExists $BaselineLatestPath
   $manifestSameVersion = ($null -ne $baselineManifest -and [string]$baselineManifest.installerVersion -eq $ReleaseVer)
   $latestSameVersion = ($null -ne $baselineLatest -and [string]$baselineLatest.installerVersion -eq $ReleaseVer)
@@ -485,10 +532,40 @@ $Pins = Read-Utf8Json $EffectivePinsPath
 # (no zip, generated documents or release records are produced otherwise).
 Assert-RequiredTemplatesExist -Dir $InstallerDir -Names $RequiredTemplates
 
+# B-282 (fail-closed): companionVersion is captured from the pinned
+# Companion filename (FuguCompanion-<version>.jar). Any other shape
+# aborts before packaging instead of emitting an unusable manifest.
+$companionFilename = [string]$Pins.companion.filename
+$companionVersionMatch = [regex]::Match($companionFilename, '^FuguCompanion-(.+?)\.jar$')
+if (-not $companionVersionMatch.Success) {
+  throw "INVALID_COMPANION_FILENAME: '$companionFilename' (expected FuguCompanion-<version>.jar)"
+}
+$companionVersion = $companionVersionMatch.Groups[1].Value
+# B-282 patrol D P2-5/C2 P3 (fail-closed): the captured version itself
+# must be strict MAJOR.MINOR.PATCH[+/-suffix] (e.g. v1.2.3 is refused),
+# matching the installer/fabricApi version rules. Aborts before writes.
+if ($companionVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$') {
+  throw "INVALID_COMPANION_VERSION: '$companionVersion' (from companion filename '$companionFilename'; expected MAJOR.MINOR.PATCH with optional -suffix/+metadata)"
+}
+
+# B-282 patrol P3-1 (fail-closed): fabricApiVersion is emitted to
+# latest.json for in-game self-update, so an empty/malformed value
+# aborts before packaging instead of publishing a broken manifest.
+$fabricApiVersion = [string]$Pins.fabricApi.version
+if ($fabricApiVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$') {
+  throw "INVALID_FABRIC_API_VERSION: '$fabricApiVersion' (expected MAJOR.MINOR.PATCH with optional -suffix/+metadata)"
+}
+
 $VersionPath = Join-Path $InstallerDir "version.json"
 $BaselineManifestPath = Join-Path $InstallerDir "installer-manifest.json"
 $BaselineReleasesPath = Join-Path $InstallerDir "releases.json"
 $BaselineLatestPath = Join-Path $Root "distribution\patchnotes-site\client\latest.json"
+# B-282 patrol P2-1: baseline manifest/releases present as directories
+# fail closed here, before any staging output is written, instead of
+# slipping past the same-version gate as if they were absent. The
+# published latest.json is deliberately exempt (see above).
+[void](Read-JsonIfExists $BaselineManifestPath -FailIfNotLeaf -InvalidCode "BASELINE_MANIFEST_INVALID")
+[void](Read-JsonIfExists $BaselineReleasesPath -FailIfNotLeaf -InvalidCode "BASELINE_RELEASES_INVALID")
 $channelUrl = "https://www.knt5.com/client/latest.json"
 $pageUrl = "https://www.knt5.com/fugu#install"
 $currentVer = "1.0.0"
@@ -510,7 +587,7 @@ if ($InstallerVersion) {
 }
 # P3-4: reject malformed versions before any staging path (in particular
 # out/candidate-<ver>/) is derived from $releaseVer or anything is written.
-if ($releaseVer -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?$') {
+if ($releaseVer -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$') {
   throw "INVALID_INSTALLER_VERSION: '$releaseVer' (expected MAJOR.MINOR.PATCH with optional -suffix/+metadata)"
 }
 if (-not $Notes) { $Notes = "client v$releaseVer" }
@@ -615,6 +692,12 @@ $compSrc = Get-ChildItem (Join-Path $BuildRoot "fugu-companion-fabric\libs\FuguC
   Sort-Object LastWriteTime -Descending |
   Select-Object -First 1
 if (-not $compSrc) { throw "FuguCompanion jar not found. Run without -SkipBuild." }
+# B-282 patrol D P2-5 (fail-closed): the selected build jar must be the
+# exact pins-named artifact, otherwise the bundled jar version would
+# silently drift from pins/latest.json. Refused before packaging.
+if ([string]$compSrc.Name -ne [string]$Pins.companion.filename) {
+  throw "COMPANION_JAR_NAME_MISMATCH: build jar '$($compSrc.Name)' does not match pins companion filename '$($Pins.companion.filename)'"
+}
 
 # B-221c: refuse same-version foreign artifacts before any packaging write.
 # The candidate companion SHA comes from the read-only build snapshot jar.
@@ -626,6 +709,7 @@ Copy-Item -LiteralPath $compSrc.FullName -Destination $compDest -Force
 $compSha = Get-Sha256 $compDest
 $compSha1 = Get-Sha1 $compDest
 if ($compSha -ne $candidateCompanionSha) { throw "Companion copy SHA-256 mismatch: $compDest" }
+$compSize = Get-FileSize $compDest
 Write-Host "Companion $($Pins.companion.filename) sha256=$compSha"
 
 # Server-hosted packs stay out of the player zip (Discord size).
@@ -633,6 +717,7 @@ Write-Host "Companion $($Pins.companion.filename) sha256=$compSha"
 $apiPath = Join-Path $Payload ("mods\" + $Pins.fabricApi.filename)
 if (-not (Test-Path -LiteralPath $apiPath -PathType Leaf)) { throw "fabricApi payload missing: $apiPath" }
 Assert-Sha256 $apiPath ([string]$Pins.fabricApi.sha256)
+$apiSha = Get-Sha256 $apiPath
 $apiSha1 = Get-Sha1 $apiPath
 $apiSize = Get-FileSize $apiPath
 
@@ -884,7 +969,18 @@ $latestDoc = [ordered]@{
   sha256            = $zipSha
   sizeBytes         = $zipSize
   minecraft         = [string]$Pins.minecraft
+  companionVersion  = $companionVersion
   companionFilename = [string]$Pins.companion.filename
+  companionUrl      = ("https://www.knt5.com/downloads/" + [string]$Pins.companion.filename)
+  companionPath     = ("downloads/" + [string]$Pins.companion.filename)
+  companionSha256   = $compSha
+  companionSizeBytes = $compSize
+  fabricApiVersion  = [string]$Pins.fabricApi.version
+  fabricApiFilename = [string]$Pins.fabricApi.filename
+  fabricApiUrl      = ("https://www.knt5.com/downloads/" + [string]$Pins.fabricApi.filename)
+  fabricApiPath     = ("downloads/" + [string]$Pins.fabricApi.filename)
+  fabricApiSha256   = $apiSha
+  fabricApiSizeBytes = $apiSize
   history           = @($history | Select-Object -First 12)
 }
 
@@ -899,6 +995,10 @@ if ($Isolated) {
   if (Test-Path -LiteralPath $mrpack) {
     Copy-Item $mrpack (Join-Path $dlDir (Split-Path $mrpack -Leaf)) -Force
   }
+  # B-282: preview downloads/ also carries the verified Companion and
+  # Fabric API jars referenced by latest.json (SHA-256/size checked).
+  [void](Copy-JarToDownloads -Src $compDest -DownloadsDir $dlDir -ExpectedSha256 $compSha -ExpectedSizeBytes $compSize)
+  [void](Copy-JarToDownloads -Src $apiPath -DownloadsDir $dlDir -ExpectedSha256 $apiSha -ExpectedSizeBytes $apiSize)
   Write-Utf8NoBom (Join-Path $clientDir "latest.json") (ConvertTo-JsonDocument $latestDoc)
   Write-Host "Isolated site preview generated under $SitePreviewRoot (repository patchnotes-site untouched)"
 } elseif ($CandidateMode) {
@@ -913,6 +1013,10 @@ if ($Isolated) {
   if (Test-Path -LiteralPath $mrpack) {
     Copy-Item $mrpack (Join-Path $dlDir (Split-Path $mrpack -Leaf)) -Force
   }
+  # B-282: preview downloads/ also carries the verified Companion and
+  # Fabric API jars referenced by latest.json (SHA-256/size checked).
+  [void](Copy-JarToDownloads -Src $compDest -DownloadsDir $dlDir -ExpectedSha256 $compSha -ExpectedSizeBytes $compSize)
+  [void](Copy-JarToDownloads -Src $apiPath -DownloadsDir $dlDir -ExpectedSha256 $apiSha -ExpectedSizeBytes $apiSize)
   Write-Utf8NoBom (Join-Path $clientDir "latest.json") (ConvertTo-JsonDocument $latestDoc)
   Write-Host "Candidate v$releaseVer generated under $CandidateRoot (repository release documents untouched)"
 } elseif ($PublicMode) {
@@ -969,6 +1073,11 @@ if ($Isolated) {
   $operations += @{ Src = $zip; Dest = (Join-Path $repoDlDir $zipName) }
   $operations += @{ Src = $zip; Dest = (Join-Path $repoDlDir "FuguClientInstaller.zip") }
   $operations += @{ Src = $mrpack; Dest = (Join-Path $repoDlDir (Split-Path $mrpack -Leaf)) }
+  # B-282: the verified Companion/Fabric API jars are publish operations
+  # too (backed up, rolled back and read back like every other file), so
+  # a mid-publish failure never leaves a new jar behind in downloads/.
+  $operations += @{ Src = $compDest; Dest = (Join-Path $repoDlDir ([string]$Pins.companion.filename)) }
+  $operations += @{ Src = $apiPath; Dest = (Join-Path $repoDlDir ([string]$Pins.fabricApi.filename)) }
   $operations += @{ Src = $stagingLatestPath; Dest = (Join-Path $repoClientDir "latest.json"); Atomic = $true }
 
   $publishVerify = {
@@ -995,11 +1104,28 @@ if ($Isolated) {
     if ((Get-Sha256 (Join-Path $repoDlDir $zipName)) -ne $zipSha) { throw "publish read-back: downloads versioned zip sha256 mismatch" }
     if ((Get-Sha256 (Join-Path $repoDlDir "FuguClientInstaller.zip")) -ne $zipSha) { throw "publish read-back: downloads fixed zip sha256 mismatch" }
     if ((Get-Sha256 (Join-Path $repoDlDir (Split-Path $mrpack -Leaf))) -ne (Get-Sha256 $mrpack)) { throw "publish read-back: downloads mrpack sha256 mismatch" }
+    if (-not (Test-Path -LiteralPath (Join-Path $repoDlDir ([string]$Pins.companion.filename)) -PathType Leaf)) { throw "publish read-back: downloads companion jar missing" }
+    if ((Get-Sha256 (Join-Path $repoDlDir ([string]$Pins.companion.filename))) -ne $compSha) { throw "publish read-back: downloads companion jar sha256 mismatch" }
+    if ((Get-FileSize (Join-Path $repoDlDir ([string]$Pins.companion.filename))) -ne $compSize) { throw "publish read-back: downloads companion jar size mismatch" }
+    if (-not (Test-Path -LiteralPath (Join-Path $repoDlDir ([string]$Pins.fabricApi.filename)) -PathType Leaf)) { throw "publish read-back: downloads fabricApi jar missing" }
+    if ((Get-Sha256 (Join-Path $repoDlDir ([string]$Pins.fabricApi.filename))) -ne $apiSha) { throw "publish read-back: downloads fabricApi jar sha256 mismatch" }
+    if ((Get-FileSize (Join-Path $repoDlDir ([string]$Pins.fabricApi.filename))) -ne $apiSize) { throw "publish read-back: downloads fabricApi jar size mismatch" }
     $repoLatest = Read-Utf8Json (Join-Path $repoClientDir "latest.json")
     if ([string]$repoLatest.installerVersion -ne $releaseVer) { throw "publish read-back: latest.json installerVersion mismatch (expected $releaseVer)" }
     if ([string]$repoLatest.sha256 -ne $zipSha) { throw "publish read-back: latest.json sha256 mismatch" }
     if ([int64]$repoLatest.sizeBytes -ne $zipSize) { throw "publish read-back: latest.json sizeBytes mismatch" }
     if ([string]$repoLatest.companionFilename -ne [string]$Pins.companion.filename) { throw "publish read-back: latest.json companionFilename mismatch" }
+    if ([string]$repoLatest.companionVersion -ne $companionVersion) { throw "publish read-back: latest.json companionVersion mismatch" }
+    if ([string]$repoLatest.companionUrl -ne ("https://www.knt5.com/downloads/" + [string]$Pins.companion.filename)) { throw "publish read-back: latest.json companionUrl mismatch" }
+    if ([string]$repoLatest.companionPath -ne ("downloads/" + [string]$Pins.companion.filename)) { throw "publish read-back: latest.json companionPath mismatch" }
+    if ([string]$repoLatest.companionSha256 -ne $compSha) { throw "publish read-back: latest.json companionSha256 mismatch" }
+    if ([int64]$repoLatest.companionSizeBytes -ne $compSize) { throw "publish read-back: latest.json companionSizeBytes mismatch" }
+    if ([string]$repoLatest.fabricApiVersion -ne [string]$Pins.fabricApi.version) { throw "publish read-back: latest.json fabricApiVersion mismatch" }
+    if ([string]$repoLatest.fabricApiFilename -ne [string]$Pins.fabricApi.filename) { throw "publish read-back: latest.json fabricApiFilename mismatch" }
+    if ([string]$repoLatest.fabricApiUrl -ne ("https://www.knt5.com/downloads/" + [string]$Pins.fabricApi.filename)) { throw "publish read-back: latest.json fabricApiUrl mismatch" }
+    if ([string]$repoLatest.fabricApiPath -ne ("downloads/" + [string]$Pins.fabricApi.filename)) { throw "publish read-back: latest.json fabricApiPath mismatch" }
+    if ([string]$repoLatest.fabricApiSha256 -ne $apiSha) { throw "publish read-back: latest.json fabricApiSha256 mismatch" }
+    if ([int64]$repoLatest.fabricApiSizeBytes -ne $apiSize) { throw "publish read-back: latest.json fabricApiSizeBytes mismatch" }
   }
   try {
     Invoke-PublishTransaction -Operations $operations -BackupRoot (Join-Path $PublicStageRoot "publish-backup") -Verify $publishVerify
@@ -1028,6 +1154,31 @@ if ($finalLatestPath) {
   if ([string]$finalLatest.sha256 -ne $zipSha) { throw "latest.json sha256 mismatch (expected $zipSha): $finalLatestPath" }
   if ([int64]$finalLatest.sizeBytes -ne $zipSize) { throw "latest.json sizeBytes mismatch (expected $zipSize): $finalLatestPath" }
   if ([string]$finalLatest.companionFilename -ne [string]$Pins.companion.filename) { throw "latest.json companionFilename mismatch: $finalLatestPath" }
+  if ([string]$finalLatest.companionVersion -ne $companionVersion) { throw "latest.json companionVersion mismatch (expected $companionVersion): $finalLatestPath" }
+  if ([string]$finalLatest.companionUrl -ne ("https://www.knt5.com/downloads/" + [string]$Pins.companion.filename)) { throw "latest.json companionUrl mismatch: $finalLatestPath" }
+  if ([string]$finalLatest.companionPath -ne ("downloads/" + [string]$Pins.companion.filename)) { throw "latest.json companionPath mismatch: $finalLatestPath" }
+  if ([string]$finalLatest.companionSha256 -ne $compSha) { throw "latest.json companionSha256 mismatch (expected $compSha): $finalLatestPath" }
+  if ([int64]$finalLatest.companionSizeBytes -ne $compSize) { throw "latest.json companionSizeBytes mismatch (expected $compSize): $finalLatestPath" }
+  if ([string]$finalLatest.fabricApiVersion -ne [string]$Pins.fabricApi.version) { throw "latest.json fabricApiVersion mismatch: $finalLatestPath" }
+  if ([string]$finalLatest.fabricApiFilename -ne [string]$Pins.fabricApi.filename) { throw "latest.json fabricApiFilename mismatch: $finalLatestPath" }
+  if ([string]$finalLatest.fabricApiUrl -ne ("https://www.knt5.com/downloads/" + [string]$Pins.fabricApi.filename)) { throw "latest.json fabricApiUrl mismatch: $finalLatestPath" }
+  if ([string]$finalLatest.fabricApiPath -ne ("downloads/" + [string]$Pins.fabricApi.filename)) { throw "latest.json fabricApiPath mismatch: $finalLatestPath" }
+  if ([string]$finalLatest.fabricApiSha256 -ne $apiSha) { throw "latest.json fabricApiSha256 mismatch (expected $apiSha): $finalLatestPath" }
+  if ([int64]$finalLatest.fabricApiSizeBytes -ne $apiSize) { throw "latest.json fabricApiSizeBytes mismatch (expected $apiSize): $finalLatestPath" }
+  # B-282: the downloaded jars referenced by latest.json must exist and
+  # match SHA-256/size in the preview (isolated/candidate) or published
+  # downloads/ directory.
+  $finalDlDir = if ($Isolated -or $CandidateMode) { Join-Path $SitePreviewRoot "downloads" } elseif ($PublicMode) { Join-Path $Root "distribution\patchnotes-site\downloads" } else { $null }
+  if ($finalDlDir) {
+    $finalCompanionJar = Join-Path $finalDlDir ([string]$Pins.companion.filename)
+    if (-not (Test-Path -LiteralPath $finalCompanionJar -PathType Leaf)) { throw "latest.json companion jar missing in downloads: $finalCompanionJar" }
+    Assert-Sha256 $finalCompanionJar $compSha
+    if ((Get-FileSize $finalCompanionJar) -ne $compSize) { throw "latest.json companion jar size mismatch in downloads: $finalCompanionJar" }
+    $finalApiJar = Join-Path $finalDlDir ([string]$Pins.fabricApi.filename)
+    if (-not (Test-Path -LiteralPath $finalApiJar -PathType Leaf)) { throw "latest.json fabricApi jar missing in downloads: $finalApiJar" }
+    Assert-Sha256 $finalApiJar $apiSha
+    if ((Get-FileSize $finalApiJar) -ne $apiSize) { throw "latest.json fabricApi jar size mismatch in downloads: $finalApiJar" }
+  }
 }
 $finalReleases = @((Read-Utf8Json $GeneratedReleasesPath))
 $finalEntry = @($finalReleases | Where-Object { [string]$_.installerVersion -eq $releaseVer }) | Select-Object -First 1

@@ -1,0 +1,6 @@
+Gradle: .\gradlew.bat :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-companion-fabric:jar --no-daemon --rerun-tasks -> BUILD SUCCESSFUL (gradle-companion-tests.log)
+helper tests: 81 tests PASS (B2 independent rerun)
+ClientUpdateMessagesTest: 15 tests PASS (B2 independent rerun)
+node: test-b277-installer-build 8/8 PASS; test-b221c-installer 15/15 PASS; test-b277-installer-runtime 22/22 PASS; test-stage-epoch-rollback 36/36 PASS
+windows-probe: helper copy jar -> original jar replace applied, exit=0 phase=applied (p1-helper-copy-probe.txt)
+generated jar: FuguCompanion-0.1.7-S9.jar contains dev/fugu/companion/fabric/update/CompanionUpdateHelper.class

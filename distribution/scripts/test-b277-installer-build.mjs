@@ -57,6 +57,23 @@ function combined(res) {
   return `${res.stdout ?? ''}\n${res.stderr ?? ''}`;
 }
 
+// B-282: every flat self-update field in latest.json must describe the
+// verified Companion/Fabric API jars placed in downloads/.
+function assertSelfUpdateLatestFields(latest, exp) {
+  assert.equal(latest.companionVersion, exp.companionVersion, 'latest companionVersion mismatch');
+  assert.equal(latest.companionFilename, exp.companionFilename, 'latest companionFilename mismatch');
+  assert.equal(latest.companionUrl, `https://www.knt5.com/downloads/${exp.companionFilename}`, 'latest companionUrl mismatch');
+  assert.equal(latest.companionPath, `downloads/${exp.companionFilename}`, 'latest companionPath mismatch');
+  assert.equal(latest.companionSha256, exp.companionSha256, 'latest companionSha256 mismatch');
+  assert.equal(latest.companionSizeBytes, exp.companionSizeBytes, 'latest companionSizeBytes mismatch');
+  assert.equal(latest.fabricApiVersion, exp.fabricApiVersion, 'latest fabricApiVersion mismatch');
+  assert.equal(latest.fabricApiFilename, exp.fabricApiFilename, 'latest fabricApiFilename mismatch');
+  assert.equal(latest.fabricApiUrl, `https://www.knt5.com/downloads/${exp.fabricApiFilename}`, 'latest fabricApiUrl mismatch');
+  assert.equal(latest.fabricApiPath, `downloads/${exp.fabricApiFilename}`, 'latest fabricApiPath mismatch');
+  assert.equal(latest.fabricApiSha256, exp.fabricApiSha256, 'latest fabricApiSha256 mismatch');
+  assert.equal(latest.fabricApiSizeBytes, exp.fabricApiSizeBytes, 'latest fabricApiSizeBytes mismatch');
+}
+
 // Minimal ZIP reader (central directory) for synthetic artifacts.
 function readZipEntries(zipPath) {
   const buf = fs.readFileSync(zipPath);
@@ -111,7 +128,12 @@ function snapshotTree(rootDir) {
 }
 
 function snapshotRepoDocs(fx) {
-  const shaIfExists = (p) => (fs.existsSync(p) ? sha256File(p) : null);
+  // Directory entries (baseline-dir fixtures, test 4 latest.json blocker
+  // tree) snapshot as '[dir]' instead of EISDIR from sha256File.
+  const shaIfExists = (p) => {
+    if (!fs.existsSync(p)) return null;
+    return fs.statSync(p).isDirectory() ? '[dir]' : sha256File(p);
+  };
   return {
     manifest: shaIfExists(path.join(fx.ciDir, 'installer-manifest.json')),
     version: shaIfExists(path.join(fx.ciDir, 'version.json')),
@@ -271,6 +293,27 @@ function runTests() {
       assert.ok(combined(res).includes('Clean-Mods.bat'), combined(res));
       assert.ok(!fs.existsSync(path.join(fx.ciDir, 'out', 'candidate-1.0.6')), 'no candidate output may be generated');
       assert.deepEqual(snapshotRepoDocs(fx), before, 'repository documents must stay untouched');
+
+      // B-282 patrol P2-1: baseline manifest/releases present as
+      // directories must fail closed (never pass the same-version gate
+      // as if absent) before any candidate output is written. Only
+      // latest.json keeps the lenient path (see test 4 rollback).
+      for (const [label, fileName, code] of [
+        ['manifest', 'installer-manifest.json', 'BASELINE_MANIFEST_INVALID'],
+        ['releases', 'releases.json', 'BASELINE_RELEASES_INVALID']
+      ]) {
+        const fxD = makeSyntheticRepo(path.join(root, `repo-baseline-dir-${label}`));
+        const dirPath = path.join(fxD.ciDir, fileName);
+        fs.rmSync(dirPath, { force: true });
+        fs.mkdirSync(dirPath, { recursive: true });
+        const beforeDir = snapshotRepoDocs(fxD);
+        const resDir = runBuild(fxD, ['-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '1.0.6']);
+        assert.notEqual(resDir.status, 0, `baseline ${label} directory must fail closed`);
+        assert.ok(combined(resDir).includes(code), combined(resDir));
+        assert.ok(!fs.existsSync(path.join(fxD.ciDir, 'out', 'candidate-1.0.6')), `no candidate output may be generated for baseline ${label} directory`);
+        assert.ok(!fs.existsSync(path.join(fxD.ciDir, 'out')), `no out/ may be created for baseline ${label} directory`);
+        assert.deepEqual(snapshotRepoDocs(fxD), beforeDir, `repository must stay untouched for baseline ${label} directory`);
+      }
     });
 
     const fx = makeSyntheticRepo(path.join(root, 'repo-main'));
@@ -293,7 +336,9 @@ function runTests() {
         'site-preview/client/latest.json',
         'site-preview/downloads/FuguClientInstaller-1.0.6.zip',
         'site-preview/downloads/FuguClientInstaller.zip',
-        'site-preview/downloads/Fugu-1.0.6.mrpack'
+        'site-preview/downloads/Fugu-1.0.6.mrpack',
+        `site-preview/downloads/${fx.companionFilename}`,
+        `site-preview/downloads/${fx.pins.fabricApi.filename}`
       ]) {
         assert.ok(fs.existsSync(path.join(cand, rel)), `candidate artifact missing: ${rel}`);
       }
@@ -309,6 +354,13 @@ function runTests() {
       }
       assert.equal(sha256Buf(entries.get(`payload/mods/${fx.companionFilename}`)), fx.candidateSha);
       assert.equal(sha256Buf(entries.get(`payload/mods/${fx.pins.fabricApi.filename}`)), fx.fabricApiSha);
+      // B-282: candidate preview downloads/ carries the verified jars.
+      const candCompanionJar = path.join(cand, 'site-preview', 'downloads', fx.companionFilename);
+      const candApiJar = path.join(cand, 'site-preview', 'downloads', fx.pins.fabricApi.filename);
+      assert.equal(sha256File(candCompanionJar), fx.candidateSha, 'candidate preview companion jar sha mismatch');
+      assert.equal(fs.statSync(candCompanionJar).size, entries.get(`payload/mods/${fx.companionFilename}`).length, 'candidate preview companion jar size mismatch');
+      assert.equal(sha256File(candApiJar), fx.fabricApiSha, 'candidate preview fabricApi jar sha mismatch');
+      assert.equal(fs.statSync(candApiJar).size, fx.fabricApiBytes.length, 'candidate preview fabricApi jar size mismatch');
       const zipManifest = JSON.parse(entries.get('installer-manifest.json').toString('utf8'));
       assert.equal(zipManifest.installerVersion, '1.0.6');
       assert.equal(zipManifest.companion.sha256, fx.candidateSha);
@@ -337,6 +389,16 @@ function runTests() {
       assert.equal(latest.sha256, zipSha);
       assert.equal(latest.sizeBytes, fs.statSync(zipPath).size);
       assert.equal(latest.companionFilename, fx.companionFilename);
+      assertSelfUpdateLatestFields(latest, {
+        companionVersion: '0.1.0-S9',
+        companionFilename: fx.companionFilename,
+        companionSha256: fx.candidateSha,
+        companionSizeBytes: fs.statSync(candCompanionJar).size,
+        fabricApiVersion: fx.pins.fabricApi.version,
+        fabricApiFilename: fx.pins.fabricApi.filename,
+        fabricApiSha256: fx.fabricApiSha,
+        fabricApiSizeBytes: fx.fabricApiBytes.length
+      });
       const candReleases = readJson(path.join(cand, 'releases.json'));
       assert.ok(candReleases.some((r) => r.installerVersion === '1.0.6' && r.sha256 === zipSha));
       assert.ok(candReleases.some((r) => r.installerVersion === '1.0.5'), 'candidate history keeps baseline');
@@ -347,6 +409,31 @@ function runTests() {
       assert.deepEqual(snapshotRepoDocs(fx), mainBefore, 'trial candidate must not change repository documents');
       const repoReleases = readJson(path.join(fx.ciDir, 'releases.json'));
       assert.ok(!repoReleases.some((r) => r.installerVersion === '1.0.9'), 'trial version leaked into repo releases');
+
+      // B-282 isolated preview: site-preview/downloads carries both jars
+      // and latest.json describes them; the repository stays untouched.
+      const iso = path.join(root, 'iso-b277-preview');
+      writeFile(
+        path.join(iso, 'build-root', 'fugu-companion-fabric', 'libs', fx.companionFilename),
+        fs.readFileSync(path.join(fx.buildRoot, 'fugu-companion-fabric', 'libs', fx.companionFilename))
+      );
+      const isoRes = runBuild(fx, ['-OutputBaseDir', iso, '-SkipBuild', '-SkipDownload', '-InstallerVersion', '1.0.6']);
+      assert.equal(isoRes.status, 0, combined(isoRes));
+      assert.deepEqual(snapshotRepoDocs(fx), mainBefore, 'isolated preview must not change repository documents');
+      const isoCompanionJar = path.join(iso, 'site-preview', 'downloads', fx.companionFilename);
+      const isoApiJar = path.join(iso, 'site-preview', 'downloads', fx.pins.fabricApi.filename);
+      assert.equal(sha256File(isoCompanionJar), fx.candidateSha, 'isolated preview companion jar sha mismatch');
+      assert.equal(sha256File(isoApiJar), fx.fabricApiSha, 'isolated preview fabricApi jar sha mismatch');
+      assertSelfUpdateLatestFields(readJson(path.join(iso, 'site-preview', 'client', 'latest.json')), {
+        companionVersion: '0.1.0-S9',
+        companionFilename: fx.companionFilename,
+        companionSha256: fx.candidateSha,
+        companionSizeBytes: fs.statSync(isoCompanionJar).size,
+        fabricApiVersion: fx.pins.fabricApi.version,
+        fabricApiFilename: fx.pins.fabricApi.filename,
+        fabricApiSha256: fx.fabricApiSha,
+        fabricApiSizeBytes: fs.statSync(isoApiJar).size
+      });
     });
 
     test('3. publish mode: transactional update verified, trial version absent from history', () => {
@@ -376,6 +463,23 @@ function runTests() {
       assert.equal(latest.sizeBytes, fs.statSync(versionedZip).size);
       assert.equal(latest.companionFilename, fx.companionFilename);
 
+      // B-282: published downloads/ carries the verified jars and
+      // latest.json describes them exactly (version/url/path/sha/size).
+      const publishedCompanionJar = path.join(dlDir, fx.companionFilename);
+      const publishedApiJar = path.join(dlDir, fx.pins.fabricApi.filename);
+      assert.equal(sha256File(publishedCompanionJar), fx.candidateSha, 'published downloads companion jar sha mismatch');
+      assert.equal(sha256File(publishedApiJar), fx.fabricApiSha, 'published downloads fabricApi jar sha mismatch');
+      assertSelfUpdateLatestFields(latest, {
+        companionVersion: '0.1.0-S9',
+        companionFilename: fx.companionFilename,
+        companionSha256: fx.candidateSha,
+        companionSizeBytes: fs.statSync(publishedCompanionJar).size,
+        fabricApiVersion: fx.pins.fabricApi.version,
+        fabricApiFilename: fx.pins.fabricApi.filename,
+        fabricApiSha256: fx.fabricApiSha,
+        fabricApiSizeBytes: fs.statSync(publishedApiJar).size
+      });
+
       assert.equal(sha256File(path.join(dlDir, 'FuguClientInstaller.zip')), zipSha, 'fixed-name download must equal versioned zip');
       const mrpackPath = path.join(dlDir, 'Fugu-1.0.6.mrpack');
       assert.ok(fs.existsSync(mrpackPath), 'downloads mrpack missing');
@@ -400,10 +504,19 @@ function runTests() {
       assert.ok(!fs.existsSync(stage), 'temp publish stage must be cleaned after success');
     });
 
-    test('4. publish mid-failure rolls back manifest/version/releases/packwiz/site/out', () => {
+    test('4. publish mid-failure rolls back manifest/version/releases/packwiz/site/out/downloads jars', () => {
       const fxR = makeSyntheticRepo(path.join(root, 'repo-rollback'));
-      const blocker = path.join(fxR.dist, 'patchnotes-site', 'downloads', 'FuguClientInstaller.zip');
+      // B-282: fail at the LAST publish operation (latest.json dest is a
+      // directory), after both download jars have been applied, so the
+      // rollback really has to remove/restore them (not just never copy).
+      const blocker = path.join(fxR.dist, 'patchnotes-site', 'client', 'latest.json');
+      fs.rmSync(blocker, { force: true });
       fs.mkdirSync(blocker, { recursive: true });
+      // Pre-existing Fabric API jar sentinel must be restored byte-for-byte;
+      // the Companion jar intentionally starts absent and must be gone again.
+      const apiSentinel = 'sentinel-old-downloads-fabric-api-jar';
+      writeFile(path.join(fxR.dist, 'patchnotes-site', 'downloads', fxR.pins.fabricApi.filename), apiSentinel);
+      assert.ok(!fs.existsSync(path.join(fxR.dist, 'patchnotes-site', 'downloads', fxR.companionFilename)), 'fixture companion jar must start absent');
       // P2-1 sentinels: pre-existing out/ artifacts must survive a failed
       // publish byte-for-byte (out/ is part of the transaction).
       const outSentinels = {
@@ -416,7 +529,7 @@ function runTests() {
       }
       const before = snapshotRepoDocs(fxR);
       const res = runBuild(fxR, ['-SkipBuild', '-SkipDownload', '-InstallerVersion', '1.0.6']);
-      assert.notEqual(res.status, 0, 'directory-blocked fixed zip destination must fail publish');
+      assert.notEqual(res.status, 0, 'directory-blocked latest.json destination must fail publish');
       assert.ok(combined(res).includes('PUBLISH_DEST_IS_DIRECTORY'), combined(res));
       assert.ok(combined(res).includes('PUBLISH_FAILED_ROLLED_BACK'), combined(res));
       assert.deepEqual(snapshotRepoDocs(fxR), before, 'all repository files must be restored after rollback');
@@ -426,9 +539,14 @@ function runTests() {
       assert.ok(fs.statSync(blocker).isDirectory(), 'blocker directory must remain');
       assert.ok(!fs.existsSync(path.join(fxR.dist, 'patchnotes-site', 'downloads', 'FuguClientInstaller-1.0.6.zip')), 'created downloads must be rolled back');
       assert.ok(!fs.existsSync(path.join(fxR.dist, 'patchnotes-site', 'downloads', 'Fugu-1.0.6.mrpack')), 'created mrpack download must be rolled back');
+      assert.ok(!fs.existsSync(path.join(fxR.dist, 'patchnotes-site', 'downloads', fxR.companionFilename)), 'newly published companion jar must be removed by rollback');
+      assert.equal(
+        fs.readFileSync(path.join(fxR.dist, 'patchnotes-site', 'downloads', fxR.pins.fabricApi.filename), 'utf8'),
+        apiSentinel,
+        'pre-existing downloads fabricApi jar must be restored after rollback'
+      );
       assert.ok(fs.existsSync(path.join(fxR.dist, 'packwiz', 'mods', 'StalePackwiz.jar')), 'packwiz deletion must be rolled back');
       assert.equal(readJson(path.join(fxR.ciDir, 'version.json')).installerVersion, '1.0.5');
-      assert.equal(readJson(path.join(fxR.dist, 'patchnotes-site', 'client', 'latest.json')).installerVersion, '1.0.5');
       // P3-1: rollback completed, so the temp publish stage is cleaned up.
       const stage = stagePathFromOutput(res);
       assert.ok(stage, 'publish staging path must be logged');
@@ -467,11 +585,78 @@ function runTests() {
     test('6. invalid release version fails before packaging and creates no candidate output', () => {
       const fxI = makeSyntheticRepo(path.join(root, 'repo-invalid-version'));
       const before = snapshotRepoDocs(fxI);
-      const res = runBuild(fxI, ['-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '../evil']);
-      assert.notEqual(res.status, 0, 'malformed installer version must fail');
-      assert.ok(combined(res).includes('INVALID_INSTALLER_VERSION'), combined(res));
-      assert.ok(!fs.existsSync(path.join(fxI.ciDir, 'out')), 'no out/candidate output may be created for an invalid version');
-      assert.deepEqual(snapshotRepoDocs(fxI), before, 'repository must stay untouched for an invalid version');
+      // B-282 patrol P3-1: strict MAJOR.MINOR.PATCH only - traversal,
+      // separators and surrounding whitespace are all refused (valid
+      // shapes such as 1.2.3+45 / 1.2.3-rc1 stay accepted, see test 5).
+      for (const badVersion of ['../evil', '1.0.6/x', '1.0.6 ', ' 1.0.6']) {
+        const res = runBuild(fxI, ['-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', badVersion]);
+        assert.notEqual(res.status, 0, `malformed installer version must fail: ${JSON.stringify(badVersion)}`);
+        assert.ok(combined(res).includes('INVALID_INSTALLER_VERSION'), combined(res));
+        assert.ok(!fs.existsSync(path.join(fxI.ciDir, 'out')), 'no out/candidate output may be created for an invalid version');
+        assert.deepEqual(snapshotRepoDocs(fxI), before, 'repository must stay untouched for an invalid version');
+      }
+
+      // B-282 fail-closed: a pinned Companion filename that does not
+      // match FuguCompanion-<version>.jar aborts before packaging.
+      const fxBadName = makeSyntheticRepo(path.join(root, 'repo-bad-companion-name'));
+      const badPinsPath = path.join(fxBadName.ciDir, 'pins.json');
+      const badPins = readJson(badPinsPath);
+      badPins.companion.filename = 'Companion-0.1.0-S9.jar';
+      writeFile(badPinsPath, JSON.stringify(badPins, null, 2) + '\n');
+      const badBefore = snapshotRepoDocs(fxBadName);
+      const resBadName = runBuild(fxBadName, ['-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '1.0.6']);
+      assert.notEqual(resBadName.status, 0, 'malformed companion filename must fail closed');
+      assert.ok(combined(resBadName).includes('INVALID_COMPANION_FILENAME'), combined(resBadName));
+      assert.ok(!fs.existsSync(path.join(fxBadName.ciDir, 'out', 'candidate-1.0.6')), 'no candidate output may be generated for a malformed companion filename');
+      assert.deepEqual(snapshotRepoDocs(fxBadName), badBefore, 'repository must stay untouched for a malformed companion filename');
+
+      // B-282 patrol P3-1: empty/malformed fabricApiVersion fails closed
+      // before packaging (it is emitted to latest.json for self-update).
+      for (const [label, badApiVersion] of [['empty', ''], ['slash', 'bad/version']]) {
+        const fxBadApi = makeSyntheticRepo(path.join(root, `repo-bad-fabricapi-${label}`));
+        const badApiPinsPath = path.join(fxBadApi.ciDir, 'pins.json');
+        const badApiPins = readJson(badApiPinsPath);
+        badApiPins.fabricApi.version = badApiVersion;
+        writeFile(badApiPinsPath, JSON.stringify(badApiPins, null, 2) + '\n');
+        const badApiBefore = snapshotRepoDocs(fxBadApi);
+        const resBadApi = runBuild(fxBadApi, ['-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '1.0.6']);
+        assert.notEqual(resBadApi.status, 0, `malformed fabricApiVersion must fail closed: ${JSON.stringify(badApiVersion)}`);
+        assert.ok(combined(resBadApi).includes('INVALID_FABRIC_API_VERSION'), combined(resBadApi));
+        assert.ok(!fs.existsSync(path.join(fxBadApi.ciDir, 'out')), 'no out/ may be created for a malformed fabricApiVersion');
+        assert.deepEqual(snapshotRepoDocs(fxBadApi), badApiBefore, 'repository must stay untouched for a malformed fabricApiVersion');
+      }
+
+      // B-282 patrol D P2-5/C2 P3: companionVersion captured from the
+      // pins filename must itself be strict MAJOR.MINOR.PATCH[...]
+      // (FuguCompanion-v1.2.3.jar -> INVALID_COMPANION_VERSION).
+      const fxBadVer = makeSyntheticRepo(path.join(root, 'repo-bad-companion-version'));
+      const badVerPinsPath = path.join(fxBadVer.ciDir, 'pins.json');
+      const badVerPins = readJson(badVerPinsPath);
+      badVerPins.companion.filename = 'FuguCompanion-v1.2.3.jar';
+      writeFile(badVerPinsPath, JSON.stringify(badVerPins, null, 2) + '\n');
+      const badVerBefore = snapshotRepoDocs(fxBadVer);
+      const resBadVer = runBuild(fxBadVer, ['-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '1.0.6']);
+      assert.notEqual(resBadVer.status, 0, 'malformed companionVersion must fail closed');
+      assert.ok(combined(resBadVer).includes('INVALID_COMPANION_VERSION'), combined(resBadVer));
+      assert.ok(!fs.existsSync(path.join(fxBadVer.ciDir, 'out')), 'no out/ may be created for a malformed companionVersion');
+      assert.deepEqual(snapshotRepoDocs(fxBadVer), badVerBefore, 'repository must stay untouched for a malformed companionVersion');
+
+      // B-282 patrol D P2-5: the selected build jar name must equal the
+      // pins companion filename; a renamed snapshot jar is refused
+      // before packaging (no zip/latest artifacts are produced).
+      const fxJarName = makeSyntheticRepo(path.join(root, 'repo-companion-jar-name-mismatch'));
+      const jarLibsDir = path.join(fxJarName.buildRoot, 'fugu-companion-fabric', 'libs');
+      fs.renameSync(
+        path.join(jarLibsDir, fxJarName.companionFilename),
+        path.join(jarLibsDir, 'FuguCompanion-0.1.1-S9.jar')
+      );
+      const jarNameBefore = snapshotRepoDocs(fxJarName);
+      const resJarName = runBuild(fxJarName, ['-SkipBuild', '-SkipDownload', '-SkipSiteCopy', '-InstallerVersion', '1.0.6']);
+      assert.notEqual(resJarName.status, 0, 'renamed build jar must fail closed');
+      assert.ok(combined(resJarName).includes('COMPANION_JAR_NAME_MISMATCH'), combined(resJarName));
+      assert.ok(!fs.existsSync(path.join(fxJarName.ciDir, 'out', 'candidate-1.0.6', 'FuguClientInstaller-1.0.6.zip')), 'no zip may be packaged for a build jar name mismatch');
+      assert.ok(!fs.existsSync(path.join(fxJarName.ciDir, 'out', 'candidate-1.0.6', 'site-preview', 'client', 'latest.json')), 'no latest.json may be generated for a build jar name mismatch');
+      assert.deepEqual(snapshotRepoDocs(fxJarName), jarNameBefore, 'repository must stay untouched for a build jar name mismatch');
     });
 
     test('7. publish rollback removes out/ artifacts that did not exist before', () => {
@@ -485,6 +670,9 @@ function runTests() {
       for (const name of ['FuguClientInstaller-1.0.6.zip', 'FuguClientInstaller.zip', 'Fugu-1.0.6.mrpack']) {
         assert.ok(!fs.existsSync(path.join(fxN.ciDir, 'out', name)), `rolled-back out artifact must not remain: ${name}`);
       }
+      // B-282: no new download jar may remain after a failed publish.
+      assert.ok(!fs.existsSync(path.join(fxN.dist, 'patchnotes-site', 'downloads', fxN.companionFilename)), 'rolled-back companion jar must not remain in downloads');
+      assert.ok(!fs.existsSync(path.join(fxN.dist, 'patchnotes-site', 'downloads', fxN.pins.fabricApi.filename)), 'rolled-back fabricApi jar must not remain in downloads');
       assert.deepEqual(snapshotRepoDocs(fxN), before, 'all repository files must be restored after rollback');
       const stage = stagePathFromOutput(res);
       assert.ok(stage, 'publish staging path must be logged');

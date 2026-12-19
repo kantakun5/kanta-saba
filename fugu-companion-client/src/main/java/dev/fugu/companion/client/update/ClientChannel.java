@@ -11,7 +11,61 @@ public final class ClientChannel {
     public static final String DEFAULT_PAGE_URL = "https://www.knt5.com/#install";
 
     public record Snapshot(
-            String installerVersion, String downloadUrl, String pageUrl, String notes) {}
+            String installerVersion,
+            String downloadUrl,
+            String pageUrl,
+            String notes,
+            String companionVersion,
+            String companionFilename,
+            String companionUrl,
+            String companionPath,
+            String companionSha256,
+            long companionSizeBytes,
+            String fabricApiVersion,
+            String fabricApiFilename,
+            String fabricApiUrl,
+            String fabricApiPath,
+            String fabricApiSha256,
+            long fabricApiSizeBytes) {
+
+        public Snapshot {
+            installerVersion = installerVersion == null ? "" : installerVersion;
+            downloadUrl = downloadUrl == null ? "" : downloadUrl;
+            pageUrl = pageUrl == null ? "" : pageUrl;
+            notes = notes == null ? "" : notes;
+            companionVersion = companionVersion == null ? "" : companionVersion;
+            companionFilename = companionFilename == null ? "" : companionFilename;
+            companionUrl = companionUrl == null ? "" : companionUrl;
+            companionPath = companionPath == null ? "" : companionPath;
+            companionSha256 = companionSha256 == null ? "" : companionSha256;
+            fabricApiVersion = fabricApiVersion == null ? "" : fabricApiVersion;
+            fabricApiFilename = fabricApiFilename == null ? "" : fabricApiFilename;
+            fabricApiUrl = fabricApiUrl == null ? "" : fabricApiUrl;
+            fabricApiPath = fabricApiPath == null ? "" : fabricApiPath;
+            fabricApiSha256 = fabricApiSha256 == null ? "" : fabricApiSha256;
+        }
+
+        /** Legacy constructor kept for existing callers. */
+        public Snapshot(String installerVersion, String downloadUrl, String pageUrl, String notes) {
+            this(
+                    installerVersion,
+                    downloadUrl,
+                    pageUrl,
+                    notes,
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    0L,
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    0L);
+        }
+    }
 
     private ClientChannel() {}
 
@@ -35,7 +89,38 @@ public final class ClientChannel {
             }
         }
         String notes = extractString(json, "notes");
-        return Optional.of(new Snapshot(ver.trim(), dl, page, notes));
+        String companionVersion = trimOrEmpty(extractString(json, "companionVersion"));
+        String companionFilename = trimOrEmpty(extractString(json, "companionFilename"));
+        String companionPath = trimOrEmpty(extractString(json, "companionPath"));
+        String companionUrl = trimOrEmpty(extractString(json, "companionUrl"));
+        if (companionUrl.isEmpty() && !companionPath.isEmpty()) {
+            companionUrl = "https://www.knt5.com/" + companionPath.replaceFirst("^/", "");
+        }
+        String fabricApiVersion = trimOrEmpty(extractString(json, "fabricApiVersion"));
+        String fabricApiFilename = trimOrEmpty(extractString(json, "fabricApiFilename"));
+        String fabricApiPath = trimOrEmpty(extractString(json, "fabricApiPath"));
+        String fabricApiUrl = trimOrEmpty(extractString(json, "fabricApiUrl"));
+        if (fabricApiUrl.isEmpty() && !fabricApiPath.isEmpty()) {
+            fabricApiUrl = "https://www.knt5.com/" + fabricApiPath.replaceFirst("^/", "");
+        }
+        return Optional.of(
+                new Snapshot(
+                        ver.trim(),
+                        dl,
+                        page,
+                        notes,
+                        companionVersion,
+                        companionFilename,
+                        companionUrl,
+                        companionPath,
+                        trimOrEmpty(extractString(json, "companionSha256")),
+                        extractLong(json, "companionSizeBytes"),
+                        fabricApiVersion,
+                        fabricApiFilename,
+                        fabricApiUrl,
+                        fabricApiPath,
+                        trimOrEmpty(extractString(json, "fabricApiSha256")),
+                        extractLong(json, "fabricApiSizeBytes")));
     }
 
     public static boolean isNewer(String remoteVersion, String localVersion) {
@@ -121,5 +206,46 @@ public final class ClientChannel {
             sb.append(c);
         }
         return null;
+    }
+
+    /** Sizes may be JSON numbers or quoted numbers; absent/invalid values become {@code 0}. */
+    static long extractLong(String json, String key) {
+        if (json == null) {
+            return 0L;
+        }
+        String text = extractString(json, key);
+        String raw = text;
+        if (raw == null) {
+            String needle = "\"" + key + "\":";
+            int i = json.indexOf(needle);
+            if (i < 0) {
+                return 0L;
+            }
+            int start = i + needle.length();
+            while (start < json.length() && Character.isWhitespace(json.charAt(start))) {
+                start++;
+            }
+            int end = start;
+            while (end < json.length()
+                    && (Character.isDigit(json.charAt(end)) || json.charAt(end) == '-')) {
+                end++;
+            }
+            if (end <= start) {
+                return 0L;
+            }
+            raw = json.substring(start, end);
+        }
+        if (raw == null) {
+            return 0L;
+        }
+        try {
+            return Long.parseLong(raw.trim());
+        } catch (NumberFormatException ex) {
+            return 0L;
+        }
+    }
+
+    private static String trimOrEmpty(String value) {
+        return value == null ? "" : value.trim();
     }
 }
