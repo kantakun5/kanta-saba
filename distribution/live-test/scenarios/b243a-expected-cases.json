@@ -1,0 +1,119 @@
+{
+  "schemaVersion": 1,
+  "batch": "B-243a",
+  "description": "Fixed expected-case ledger for B-243a Gate 2B/3 live verification scenarios (3-stream evidence separation).",
+  "evidenceStreams": {
+    "bot_runtime": {
+      "label": "ボット実測証拠",
+      "automatedPassContribution": true,
+      "source": "evidence.steps[] + .cases.json"
+    },
+    "spi_manifest": {
+      "label": "SPI/マニフェスト証拠",
+      "automatedPassContribution": true,
+      "source": "ATTEST-OWNERSHIP + profile-inventory-<stage>.json"
+    },
+    "user_visual": {
+      "label": "ユーザー表示目視証拠",
+      "automatedPassContribution": false,
+      "source": "docs/audits/evidence/B-243a/04-user-visual-check.md"
+    }
+  },
+  "scenarios": {
+    "b243a-qol": {
+      "budgetMs": 240000,
+      "bots": ["fugubot1", "fugubot2"],
+      "opMode": "non-op",
+      "requiredCases": [
+        { "id": "ATTEST-OWNERSHIP", "expectedPass": true, "stream": "spi_manifest", "features": ["OWNERSHIP", "SPI-MATRIX"] },
+        { "id": "BOT-JOIN-NON-OP", "expectedPass": true, "stream": "bot_runtime", "features": ["NON-OP-GATE"] },
+        { "id": "E01-BETTER-MENDING", "expectedPass": true, "stream": "bot_runtime", "features": ["E-01"] },
+        { "id": "E02-ANVIL-OVER40", "expectedPass": true, "stream": "bot_runtime", "features": ["E-02"] },
+        { "id": "Q01-Q02-Q04-PLAYER-ASSIST", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-01", "Q-02", "Q-04"] },
+        { "id": "Q03-Q05-Q06-WORLD-INTERACT", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-03", "Q-05", "Q-06"] },
+        { "id": "Q07-Q08-Q09-DOOR-ELEVATOR", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-07", "Q-09"], "userVisualFeatures": ["Q-08"] },
+        { "id": "Q10-CONCRETE-MIXER-3PATHS", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-10"] },
+        { "id": "Q11-INVISIBLE-ITEM-FRAME", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-11"] },
+        { "id": "Q12-CREEPER-RECOVER-NEW-CHUNKS", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-12"] },
+        { "id": "Q13-Q14-Q18-Q19-Q20-Q21-AMBIENT", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-14", "Q-20", "Q-21"], "userVisualFeatures": ["Q-13", "Q-18", "Q-19"] },
+        { "id": "Q15-SNOWBALL-SEPARATED-EVIDENCE", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-15"] },
+        { "id": "Q16-ENDER-DRAGON-REWARDS", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-16-END-ARRIVAL", "Q-16-DRAGON-STATUS"], "killVerificationScenario": "b243a-dragon-kill" },
+        { "id": "Q17-MULTI-BED-RESPAWN", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-17"] },
+        { "id": "Q22-CHUNK-LOADER-SAVEPOINT1", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-22"] },
+        { "id": "Q23-INSPECT-STICK-GUIDANCE", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-23"] },
+        { "id": "DIAG-METRICS-GATE", "expectedPass": true, "stream": "spi_manifest", "features": ["METRICS-GATE", "E-01", "Q-22"] }
+      ]
+    },
+    "b243a-q22-claim": {
+      "budgetMs": 90000,
+      "bots": ["fugubot1", "fugubot2"],
+      "opMode": "non-op",
+      "requiredCases": [
+        { "id": "ATTEST-OWNERSHIP", "expectedPass": true, "stream": "spi_manifest", "features": ["OWNERSHIP", "SPI-MATRIX"] },
+        { "id": "Q22-RESTART-CLAIM", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-22"] }
+      ]
+    },
+    "b243a-qol-op": {
+      "budgetMs": 240000,
+      "bots": ["fugubot3"],
+      "opMode": "isolated-op",
+      "requiredCases": [
+        { "id": "ATTEST-OWNERSHIP", "expectedPass": true, "stream": "spi_manifest", "features": ["OWNERSHIP", "SPI-MATRIX"] },
+        { "id": "OP-BOT-JOIN-ISOLATED", "expectedPass": true, "stream": "bot_runtime", "features": ["OP-ISOLATION"] },
+        { "id": "OP-QOL-DIAG-AND-RELOAD", "expectedPass": true, "stream": "bot_runtime", "features": ["QOL-RELOAD", "QOL-DIAG", "QOL-OPS"] },
+        { "id": "OP-CHUNKLOADER-ADMIN", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-22"] }
+      ]
+    },
+    "b243a-load-baseline": {
+      "budgetMs": 180000,
+      "bots": ["fugubot1", "fugubot2"],
+      "opMode": "non-op",
+      "requiredCases": [
+        { "id": "ATTEST-OWNERSHIP", "expectedPass": true, "stream": "spi_manifest", "features": ["OWNERSHIP", "SPI-MATRIX"] },
+        { "id": "LOAD-SETUP-2BOT", "expectedPass": true, "stream": "bot_runtime", "features": ["PERF-BASELINE"] },
+        { "id": "LOAD-WORKLOAD-AND-60S-WINDOW", "expectedPass": true, "stream": "bot_runtime", "features": ["PERF-60S", "E-01"] },
+        { "id": "LOAD-1200T-PERF-WINDOW", "expectedPass": true, "stream": "bot_runtime", "features": ["PERF-1200T"] }
+      ]
+    },
+    "b243a-dragon-kill": {
+      "budgetMs": 120000,
+      "bots": ["fugubot1"],
+      "opMode": "non-op",
+      "requiredCases": [
+        { "id": "ATTEST-OWNERSHIP", "expectedPass": true, "stream": "spi_manifest", "features": ["OWNERSHIP", "SPI-MATRIX"] },
+        { "id": "DRAGONKILL-END-ARRIVAL", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-16-END-ARRIVAL"] },
+        { "id": "DRAGONKILL-DAMAGE-AND-KILL", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-16-DRAGON-KILL"] },
+        { "id": "DRAGONKILL-PAYOUT-DISPATCH", "expectedPass": true, "stream": "bot_runtime", "features": ["Q-16-PAYOUT-DISPATCH"] }
+      ]
+    }
+  },
+  "userVisualChecklist": {
+    "stream": "user_visual",
+    "automatedPassContribution": false,
+    "items": [
+      "E-01 ActionBar",
+      "E-02 Anvil 40+ UI",
+      "Q-01 Durability Alert",
+      "Q-02 Totem Replacer",
+      "Q-03 Anvil Repair",
+      "Q-04 Auto Tool",
+      "Q-05 Attack Through",
+      "Q-07 Double Doors",
+      "Q-08 Knock Sound/Particles",
+      "Q-09 Daylight Elevator",
+      "Q-10 Concrete Mixer",
+      "Q-11 Invisible Item Frame",
+      "Q-12 Creeper Recover Animation",
+      "Q-13 Catnip Approach",
+      "Q-15 Snowball Burst Particles/SE",
+      "Q-16 Dragon Top5 Chat",
+      "Q-17 /beds Display",
+      "Q-18 MiniMessage Announcements",
+      "Q-19 Lightning Boost Staging",
+      "Q-20 Stop Drop Roll Smoke/SE",
+      "Q-21 Enderman Anti-Grief Visual",
+      "Q-22 Chunk Loader & Claim",
+      "Q-23 Inspect Stick Guidance"
+    ]
+  }
+}

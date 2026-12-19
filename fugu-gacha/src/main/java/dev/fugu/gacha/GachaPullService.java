@@ -2504,9 +2504,29 @@ public final class GachaPullService implements GachaTicketShopService {
         consumeTicketWithProof(
                 player, 1, GachaTicketItems.Rarity.GOKUJO, "GOKUJO", attemptId, null,
                 verified -> {
-                    GokujoPrep prep = prepareGokujo(player, attemptId);
-                    // B-279 A-7: persist the outcome before the fulfillment TX.
-                    persistGokujoPrepare(playerId, attemptId, prep);
+                    GokujoPrep prep;
+                    try {
+                        prep = prepareGokujo(player, attemptId);
+                    } catch (RuntimeException ex) {
+                        plugin.getLogger()
+                                .log(
+                                        Level.WARNING,
+                                        "gokujo prepare failed player=" + playerId
+                                                + " attempt=" + attemptId,
+                                        ex);
+                        freezeConsumption(attemptId);
+                        player.sendMessage("§c極上チケットの準備に失敗しました（運営確認中）");
+                        endPull.run();
+                        return;
+                    }
+                    // Fix-5 (A-7): the prepare outcome must be durably persisted and read back
+                    // matching before any fulfillment TX / win announcement may proceed.
+                    if (!persistGokujoPrepare(playerId, attemptId, prep)) {
+                        freezeConsumption(attemptId);
+                        player.sendMessage("§c極上チケットの準備保存に失敗しました（運営確認中）");
+                        endPull.run();
+                        return;
+                    }
                     ledgerDb.executor()
                             .submit(
                                     () -> {
@@ -2523,9 +2543,20 @@ public final class GachaPullService implements GachaTicketShopService {
                                                         player.sendMessage(
                                                                 "§c極上チケット消費の確定に失敗しました（運営確認中）");
                                                     } else {
-                                                        // TX committed: only now may the win fire.
+                                                        // TX committed: only now may the win/miss fire.
                                                         recordPullHistory(gokujoHistoryRow(playerId, prep));
-                                                        announceGokujoWin(player, prep);
+                                                        if (prep.resolution() != null
+                                                                && prep.resolution().hit()) {
+                                                            announceGokujoWin(player, prep);
+                                                        } else {
+                                                            GachaFx.gokujoMiss(
+                                                                    player,
+                                                                    gokujoPrizes.winChanceLabel());
+                                                            plugin.getLogger()
+                                                                    .info(
+                                                                            "gokujo MISS player="
+                                                                                    + player.getName());
+                                                        }
                                                     }
                                                     endPull.run();
                                                 });
@@ -2542,8 +2573,8 @@ public final class GachaPullService implements GachaTicketShopService {
                 plugin.getConfig().getBoolean("gokujo.debug-always-hit", false)
                         || gokujoPrizes.rollHit();
         if (!hit) {
-            GachaFx.gokujoMiss(player, gokujoPrizes.winChanceLabel());
-            plugin.getLogger().info("gokujo MISS player=" + player.getName());
+            // Fix-5 (A-7): no miss FX/log here — the outcome is only returned. The miss is shown
+            // exactly once, after the prepare row is persisted and the fulfillment TX commits.
             return new GokujoPrep(new GokujoResolution(false, "", "", ""), null);
         }
         GokujoPrizePool.Prize prize = gokujoPrizes.rollPrize();
@@ -2560,27 +2591,53 @@ public final class GachaPullService implements GachaTicketShopService {
     }
 
     /**
-     * B-279 A-7 (EC78): persists the prepare outcome (hit/miss, claim, prize) linked to the
-     * consumption attempt BEFORE the fulfillment TX runs, so a failed/rolled-back fulfillment
-     * still leaves a traceable record. Best-effort: a failed upsert is logged but does not block
-     * the TX (the consumption freeze path remains the trace).
+     * B-279 A-7 (EC78) / Fix-5: persists the prepare outcome (hit/miss, claim, prize) linked to
+     * the consumption attempt BEFORE the fulfillment TX runs, then reads the row back and
+     * verifies player/hit/claim/prize match. Returns {@code true} only when the ledger is
+     * available, the upsert succeeded, and the read-back row matches exactly; callers must not
+     * submit the fulfillment TX (or announce/history-record anything) when it returns {@code false}.
      */
-    private void persistGokujoPrepare(UUID playerId, String consumptionAttemptId, GokujoPrep prep) {
-        if (prep == null || prep.resolution() == null || !ledgerBacked()) {
-            return;
+    private boolean persistGokujoPrepare(UUID playerId, String consumptionAttemptId, GokujoPrep prep) {
+        if (prep == null || prep.resolution() == null || playerId == null || !ledgerBacked()) {
+            return false;
         }
         GokujoResolution res = prep.resolution();
+        String expectedClaimId = res.claimId() == null ? "" : res.claimId();
+        String expectedPrizeId = res.prizeId() == null ? "" : res.prizeId();
+        String expectedPrizeLabel = res.prizeLabel() == null ? "" : res.prizeLabel();
         try {
             ledgerDb.upsertGokujoPrepareAttempt(
                     new GachaLedgerDb.GokujoPrepareRow(
                             consumptionAttemptId,
                             playerId.toString(),
                             res.hit(),
-                            res.claimId() == null ? "" : res.claimId(),
-                            res.prizeId() == null ? "" : res.prizeId(),
-                            res.prizeLabel() == null ? "" : res.prizeLabel(),
+                            expectedClaimId,
+                            expectedPrizeId,
+                            expectedPrizeLabel,
                             0L,
                             0L));
+            var readBack = ledgerDb.getGokujoPrepareAttempt(consumptionAttemptId);
+            if (readBack.isEmpty()) {
+                plugin.getLogger()
+                        .warning(
+                                "gokujo prepare read-back missing player=" + playerId
+                                        + " attempt=" + consumptionAttemptId);
+                return false;
+            }
+            GachaLedgerDb.GokujoPrepareRow stored = readBack.get();
+            boolean matches =
+                    Objects.equals(stored.playerUuid(), playerId.toString())
+                            && stored.hit() == res.hit()
+                            && Objects.equals(stored.claimId(), expectedClaimId)
+                            && Objects.equals(stored.prizeId(), expectedPrizeId)
+                            && Objects.equals(stored.prizeLabel(), expectedPrizeLabel);
+            if (!matches) {
+                plugin.getLogger()
+                        .warning(
+                                "gokujo prepare read-back mismatch player=" + playerId
+                                        + " attempt=" + consumptionAttemptId);
+            }
+            return matches;
         } catch (RuntimeException ex) {
             plugin.getLogger()
                     .log(
@@ -2588,6 +2645,7 @@ public final class GachaPullService implements GachaTicketShopService {
                             "gokujo prepare persist failed player=" + playerId
                                     + " attempt=" + consumptionAttemptId,
                             ex);
+            return false;
         }
     }
 
@@ -2732,9 +2790,40 @@ public final class GachaPullService implements GachaTicketShopService {
                 consumeTicketWithProof(
                         player, 1, rarity, "GOKUJO", attemptId, companion,
                         verified -> {
-                            GokujoPrep prep = prepareGokujo(player, attemptId);
-                            // B-279 A-7: persist the outcome before the fulfillment TX.
-                            persistGokujoPrepare(playerId, attemptId, prep);
+                            GokujoPrep prep;
+                            try {
+                                prep = prepareGokujo(player, attemptId);
+                            } catch (RuntimeException ex) {
+                                plugin.getLogger()
+                                        .log(
+                                                Level.WARNING,
+                                                "gokujo prepare failed player=" + playerId
+                                                        + " attempt=" + attemptId,
+                                                ex);
+                                String msg = "極上チケットの準備に失敗しました（運営確認中）";
+                                freezeConsumption(attemptId);
+                                if (callback == null) {
+                                    player.sendMessage("§c" + msg);
+                                }
+                                endPull.run();
+                                invokeBatchCallback(
+                                        callback, BatchPullResult.failure(rarity, msg));
+                                return;
+                            }
+                            // Fix-5 (A-7): persist + read-back verify before the fulfillment TX;
+                            // on failure freeze only — no TX submit, no success callback, no
+                            // win announcement or history record.
+                            if (!persistGokujoPrepare(playerId, attemptId, prep)) {
+                                String msg = "極上チケットの準備保存に失敗しました（運営確認中）";
+                                freezeConsumption(attemptId);
+                                if (callback == null) {
+                                    player.sendMessage("§c" + msg);
+                                }
+                                endPull.run();
+                                invokeBatchCallback(
+                                        callback, BatchPullResult.failure(rarity, msg));
+                                return;
+                            }
                             ledgerDb.executor()
                                     .submit(
                                             () -> {
@@ -2758,12 +2847,22 @@ public final class GachaPullService implements GachaTicketShopService {
                                                                                 "極上チケットの消費確定に失敗しました（運営確認中）"));
                                                                 return;
                                                             }
-                                                            // TX committed: only now may the win fire.
+                                                            // TX committed: only now may the win/miss fire.
                                                             recordPullHistory(
                                                                     gokujoHistoryRow(playerId, prep));
-                                                            announceGokujoWin(player, prep);
-                                                            endPull.run();
                                                             GokujoResolution res = prep.resolution();
+                                                            if (res != null && res.hit()) {
+                                                                announceGokujoWin(player, prep);
+                                                            } else {
+                                                                GachaFx.gokujoMiss(
+                                                                        player,
+                                                                        gokujoPrizes.winChanceLabel());
+                                                                plugin.getLogger()
+                                                                        .info(
+                                                                                "gokujo MISS player="
+                                                                                        + player.getName());
+                                                            }
+                                                            endPull.run();
                                                             String tier =
                                                                     classifyOutcomeTier(
                                                                             rarity, 0, false, res.hit());
@@ -4809,8 +4908,18 @@ public final class GachaPullService implements GachaTicketShopService {
         String state = row.state() == null ? "" : row.state().trim();
         boolean unfulfilledFrozen =
                 GachaPaymentPolicy.STATE_CHARGE_CONFIRMED_UNFULFILLED_FROZEN.equals(state);
-        if (!GachaPaymentPolicy.STATE_CHARGE_CONFIRMED_PENDING_FULFILL.equals(state)
-                && !unfulfilledFrozen) {
+        // Fix-5 (D-5): auto-refulfill is limited to charge-confirmed-unfulfilled rows with a
+        // recorded COMMITTED charge operation and an allow-listed action kind; anything else
+        // keeps its frozen state (the Phase-2 caller applies the same gate before calling).
+        if (!GachaLedgerDb.isRefulfillEvidenceSufficient(row)) {
+            plugin.getLogger()
+                    .warning(
+                            "recovery refulfill skipped: insufficient evidence/state attempt="
+                                    + attemptId
+                                    + " state="
+                                    + state
+                                    + " kind="
+                                    + row.actionKind());
             return false;
         }
         UUID playerId;
@@ -5117,6 +5226,27 @@ public final class GachaPullService implements GachaTicketShopService {
             return false;
         }
         int verifiedCount = diff.verifiedConsumed();
+        // Fix-5 (D-5): consumption is proven, but a linked business row already exists — the
+        // original fulfillment already landed (or partially did), so never fulfill twice.
+        try {
+            if (ledgerDb.hasConsumptionBusinessCompletion(row.attemptId())) {
+                plugin.getLogger()
+                        .warning(
+                                "login consumption recovery: business completion already exists, stays frozen attempt="
+                                        + row.attemptId());
+                freezeConsumption(row.attemptId());
+                return false;
+            }
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(
+                            Level.WARNING,
+                            "login consumption recovery: business-completion check failed, stays frozen attempt="
+                                    + row.attemptId(),
+                            ex);
+            freezeConsumption(row.attemptId());
+            return false;
+        }
         String mode =
                 row.pullMode() == null ? "" : row.pullMode().trim().toUpperCase(Locale.ROOT);
         GachaTicketItems.Rarity rarity =
@@ -5301,11 +5431,34 @@ public final class GachaPullService implements GachaTicketShopService {
                                     + row.attemptId());
             return false;
         }
+        // Fix-5 (A-7): restore the outcome ONLY from the persisted prepare row — never draw a
+        // fresh gokujo result here. A missing/mismatched row keeps the consumption frozen
+        // (no promotion, no fulfillment, no announcement).
+        GachaLedgerDb.GokujoPrepareRow prepared;
+        try {
+            prepared = ledgerDb.getGokujoPrepareAttempt(row.attemptId()).orElse(null);
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(
+                            Level.WARNING,
+                            "login consumption recovery: gokujo prepare read failed, stays frozen attempt="
+                                    + row.attemptId(),
+                            ex);
+            return false;
+        }
+        if (prepared == null || !playerId.toString().equals(prepared.playerUuid())) {
+            plugin.getLogger()
+                    .warning(
+                            "login consumption recovery: gokujo prepare row missing/mismatched, stays frozen attempt="
+                                    + row.attemptId()
+                                    + " player="
+                                    + playerId);
+            return false;
+        }
+        GokujoPrep prep = restoreGokujoPrep(playerId, online, row.attemptId(), prepared);
         if (!promoteConsumptionForRecovery(row)) {
             return false;
         }
-        GokujoPrep prep = prepareGokujo(online, row.attemptId());
-        persistGokujoPrepare(playerId, row.attemptId(), prep);
         boolean ok =
                 fulfillConsumption(
                         new GachaLedgerDb.ConsumptionFulfillment(
@@ -5327,6 +5480,32 @@ public final class GachaPullService implements GachaTicketShopService {
             announceGokujoWin(online, prep);
         }
         return true;
+    }
+
+    /** Fix-5 (A-7): rebuilds the in-memory prep from a persisted prepare row (no fresh draw). */
+    private GokujoPrep restoreGokujoPrep(
+            UUID playerId, Player online, String attemptId, GachaLedgerDb.GokujoPrepareRow prepared) {
+        GokujoResolution resolution =
+                new GokujoResolution(
+                        prepared.hit(), prepared.prizeLabel(), prepared.claimId(), prepared.prizeId());
+        GachaLedgerDb.GokujoWinRow winRow = null;
+        if (prepared.hit()) {
+            winRow =
+                    new GachaLedgerDb.GokujoWinRow(
+                            prepared.claimId(),
+                            attemptId,
+                            prepared.playerUuid(),
+                            online.getName(),
+                            prepared.prizeId(),
+                            prepared.prizeLabel(),
+                            prepared.createdMs(),
+                            false,
+                            null,
+                            0L,
+                            null,
+                            prepared.createdMs());
+        }
+        return new GokujoPrep(resolution, winRow);
     }
 
     private static List<String> parseSlotFingerprints(String json) {

@@ -1,0 +1,1096 @@
+Starting org.bukkit.craftbukkit.Main
+[19:46:43 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[19:46:43 INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[19:46:43 INFO]: [PluginInitializerManager] Initializing plugins...
+[19:46:43 WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[19:46:44 INFO]: [PluginInitializerManager] Initialized 42 plugins
+[19:46:44 INFO]: [PluginInitializerManager] Paper plugins (2):
+ - BetterModel (3.4.1), FuguSoundboard (0.1.0-SOUNDBOARD)
+[19:46:44 INFO]: [PluginInitializerManager] Bukkit plugins (40):
+ - AxMinions (1.0.19), BottledExp (3.2.4.0), CMILib (1.5.9.6), DiscordSRV (1.30.5), FuguAuction (0.1.0-AUCTION), FuguBags (0.1.0-BAG), FuguCombat (0.1.0-COMBAT), FuguCommandHub (0.1.0-HUB), FuguCooking (0.1.0-COOKING), FuguCore (0.1.0-S3), FuguCrafting (0.1.0-CRAFTING), FuguDiscordHub (0.1.0-S0), FuguEnchantBridge (0.1.0-S10), FuguFishing (0.1.0-FISHING), FuguGacha (0.1.0-S7), FuguHoldings (0.1.0-HOLDINGS), FuguJobsBridge (0.1.0-S0), FuguJukebox (0.1.0-JUKEBOX), FuguLounge (0.1.0-LOUNGE), FuguMap (0.1.0-MAP), FuguMarket (0.1.0-MARKET), FuguMediaBridge (0.1.0-S9), FuguMinionBridge (0.1.0-MINION), FuguMobBridge (0.1.0-S1), FuguPlayerUx (0.1.0-UX), FuguPotions (0.1.0-POTIONS), FuguProposalBridge (0.1.0-S11), FuguRaid (0.1.0-RAID), FuguRpg (0.1.0-S8), FuguSignShop (0.1.0-S6F), FuguTrade (0.1.0-TRADE), FuguTv (0.1.0-TV), FuguVillagerBridge (0.1.0-VILLAGER), GSit (3.5.1), Jobs (5.2.6.6), LevelledMobs (4.5.3.2 b159), LuckPerms (5.5.65), PlaceholderAPI (2.12.3), TAB (6.1.0), Vault (2.20.2)
+[19:46:46 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[19:46:46 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[19:46:46 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 272.8ms
+[19:46:47 INFO]: Loaded 1585 recipes
+[19:46:47 INFO]: Loaded 1688 advancements
+[19:46:47 INFO]: Starting minecraft server version 26.2
+[19:46:47 INFO]: Loading properties
+[19:46:47 INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[19:46:47 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[19:46:47 INFO]: Server Ping Player Sample Count: 12
+[19:46:47 INFO]: Using 4 threads for Netty based IO
+[19:46:47 INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[19:46:47 INFO]: Default game type: SURVIVAL
+[19:46:47 INFO]: Generating keypair
+[19:46:47 INFO]: Starting Minecraft server on 127.0.0.1:1125
+[19:46:47 INFO]: Paper: Using Java compression from Velocity.
+[19:46:47 INFO]: Paper: Using Java cipher from Velocity.
+[19:46:48 INFO]: [PlaceholderAPI] Loading server plugin PlaceholderAPI v2.12.3
+[19:46:48 INFO]: [LuckPerms] Loading server plugin LuckPerms v5.5.65
+[19:46:48 INFO]: [LuckPerms] Loading configuration...
+[19:46:48 INFO]: [Vault] Loading server plugin Vault v2.20.2
+[19:46:48 INFO]: [GSit] Loading server plugin GSit v3.5.1
+[19:46:48 INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[19:46:48 INFO]: [DiscordSRV] Loading server plugin DiscordSRV v1.30.5
+[19:46:48 INFO]: [FuguGacha] Loading server plugin FuguGacha v0.1.0-S7
+[19:46:48 INFO]: [FuguPotions] Loading server plugin FuguPotions v0.1.0-POTIONS
+[19:46:48 INFO]: [FuguEnchantBridge] Loading server plugin FuguEnchantBridge v0.1.0-S10
+[19:46:48 INFO]: [LevelledMobs] Loading server plugin LevelledMobs v4.5.3.2 b159
+[19:46:48 INFO]: [CMILib] Loading server plugin CMILib v1.5.9.6
+[19:46:48 INFO]: [FuguMobBridge] Loading server plugin FuguMobBridge v0.1.0-S1
+[19:46:48 INFO]: [Jobs] Loading server plugin Jobs v5.2.6.6
+[19:46:48 INFO]: [BetterModel] Loading server plugin BetterModel v3.4.1
+[19:46:48 INFO]: [FuguBags] Loading server plugin FuguBags v0.1.0-BAG
+[19:46:48 INFO]: [FuguCooking] Loading server plugin FuguCooking v0.1.0-COOKING
+[19:46:48 INFO]: [FuguRpg] Loading server plugin FuguRpg v0.1.0-S8
+[19:46:48 INFO]: [TAB] Loading server plugin TAB v6.1.0
+[19:46:48 INFO]: [FuguMediaBridge] Loading server plugin FuguMediaBridge v0.1.0-S9
+[19:46:48 INFO]: [FuguPlayerUx] Loading server plugin FuguPlayerUx v0.1.0-UX
+[19:46:48 INFO]: [FuguVillagerBridge] Loading server plugin FuguVillagerBridge v0.1.0-VILLAGER
+[19:46:48 INFO]: [FuguAuction] Loading server plugin FuguAuction v0.1.0-AUCTION
+[19:46:48 INFO]: [FuguCrafting] Loading server plugin FuguCrafting v0.1.0-CRAFTING
+[19:46:48 INFO]: [FuguCombat] Loading server plugin FuguCombat v0.1.0-COMBAT
+[19:46:48 INFO]: [AxMinions] Loading server plugin AxMinions v1.0.19
+[19:46:48 INFO]: [FuguFishing] Loading server plugin FuguFishing v0.1.0-FISHING
+[19:46:48 INFO]: [FuguDiscordHub] Loading server plugin FuguDiscordHub v0.1.0-S0
+[19:46:48 INFO]: [FuguJukebox] Loading server plugin FuguJukebox v0.1.0-JUKEBOX
+[19:46:48 INFO]: [FuguRaid] Loading server plugin FuguRaid v0.1.0-RAID
+[19:46:48 INFO]: [FuguHoldings] Loading server plugin FuguHoldings v0.1.0-HOLDINGS
+[19:46:48 INFO]: [FuguTrade] Loading server plugin FuguTrade v0.1.0-TRADE
+[19:46:48 INFO]: [FuguJobsBridge] Loading server plugin FuguJobsBridge v0.1.0-S0
+[19:46:48 INFO]: [FuguMinionBridge] Loading server plugin FuguMinionBridge v0.1.0-MINION
+[19:46:48 INFO]: [FuguMarket] Loading server plugin FuguMarket v0.1.0-MARKET
+[19:46:48 INFO]: [FuguSignShop] Loading server plugin FuguSignShop v0.1.0-S6F
+[19:46:48 INFO]: [FuguProposalBridge] Loading server plugin FuguProposalBridge v0.1.0-S11
+[19:46:48 INFO]: [FuguMap] Loading server plugin FuguMap v0.1.0-MAP
+[19:46:48 INFO]: [FuguSoundboard] Loading server plugin FuguSoundboard v0.1.0-SOUNDBOARD
+[19:46:48 INFO]: [BottledExp] Loading server plugin BottledExp v3.2.4.0
+[19:46:48 INFO]: [FuguTv] Loading server plugin FuguTv v0.1.0-TV
+[19:46:48 INFO]: [FuguLounge] Loading server plugin FuguLounge v0.1.0-LOUNGE
+[19:46:48 INFO]: [FuguCommandHub] Loading server plugin FuguCommandHub v0.1.0-HUB
+[19:46:48 INFO]: [LuckPerms] Enabling LuckPerms v5.5.65
+[19:46:49 INFO]: [38;5;14m       [38;5;6m __    [0m
+[19:46:49 INFO]: [38;5;14m  |    [38;5;6m|__)   [38;5;2mLuckPerms[0m [38;5;14mv5.5.65[0m
+[19:46:49 INFO]: [38;5;14m  |___ [38;5;6m|      [38;5;8mRunning on Bukkit - Paper[0m
+[19:46:49 INFO]: 
+[19:46:49 INFO]: [LuckPerms] Loading storage provider... [H2]
+[19:46:49 INFO]: [LuckPerms] Loading internal permission managers...
+[19:46:49 INFO]: [LuckPerms] Performing initial data load...
+[19:46:49 INFO]: [LuckPerms] Successfully enabled. (took 830ms)
+[19:46:49 INFO]: [Vault] Enabling Vault v2.20.2
+[19:46:49 INFO]: [Vault] Enabled Version 2.20.2
+[19:46:49 INFO]: [LuckPerms] Registered Vault permission & chat hook.
+[19:46:49 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[19:46:49 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[19:46:49 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[19:46:49 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[19:46:49 INFO]: Preparing level "world"
+[19:46:50 INFO]: Loading 94 persistent chunks for level 'minecraft:overworld'...
+[19:46:50 INFO]: Preparing spawn area: 9%
+[19:46:50 INFO]: Prepared spawn area in 617 ms
+[19:46:50 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[19:46:50 INFO]: Prepared spawn area in 1 ms
+[19:46:50 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[19:46:50 INFO]: Prepared spawn area in 1 ms
+[19:46:50 INFO]: Done preparing level "world" (0.981s)
+[19:46:50 INFO]: [PlaceholderAPI] Enabling PlaceholderAPI v2.12.3
+[19:46:50 INFO]: [PlaceholderAPI] Fetching available expansion information...
+[19:46:50 INFO]: [PlaceholderAPI] Successfully registered internal expansion: vaultunlocked [2.13.1]
+[19:46:50 INFO]: [GSit] Enabling GSit v3.5.1
+[19:46:50 INFO]: [PlaceholderAPI] Successfully registered internal expansion: gsit [3.5.1]
+[19:46:50 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m �v���O�C���͐���ɗL���ɂȂ�܂����B[0m
+[19:46:50 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;3m PlaceholderAPI[38;5;10m �Ɛ���ɘA�g����܂����I[0m
+[19:46:50 INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[19:46:50 INFO]: [FuguCore] unified resource pack hosted on port 8365 url=http://10.69.161.88:8365/FuguUnifiedPack.zip sha1=2887e28ed4214ffd7cc7939de72538f2a93192e4
+[19:46:50 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m �V�����o�[�W�������g�p�\�ɂȂ�܂���:[38;5;3m 3.9.0[38;5;10m�I ���ݎg���Ă���o�[�W����:[38;5;3m 3.5.1[38;5;10m�I ��������ŐV�ł�_�E�����[�h:[38;5;3m https://modrinth.com/plugin/gsit[0m
+[19:46:51 INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[19:46:51 INFO]: [FuguCore] Companion configuration gate: required=false timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[19:46:51 INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[19:46:51 INFO]: [FuguCore] Registered ActionBarService (priority=Highest)
+[19:46:51 INFO]: [FuguCore] Registered FuguCore as Vault Economy provider (priority=Highest, sync writes fail-closed)
+[19:46:51 INFO]: [FuguCore] Registered CurrencyService (priority=Highest) for Bridge async posting
+[19:46:51 INFO]: [FuguCore] Registered AnonymousAggregateService
+[19:46:51 INFO]: [FuguCore] Registered CashTopService
+[19:46:51 INFO]: [FuguCore] Registered PriceOracleService
+[19:46:51 INFO]: [FuguCore] Registered ItemTradeLogService
+[19:46:51 INFO]: [FuguCore] Registered ItemHoldingsService
+[19:46:51 INFO]: [FuguCore] Registered JobsDailyIncomeService
+[19:46:51 INFO]: [FuguCore] Registered TraderStateService
+[19:46:51 INFO]: [FuguCore] Registered EntitlementService (priority=Highest) for mailbox access
+[19:46:51 INFO]: [FuguCore] Registered DailyChallengeProgressService
+[19:46:51 INFO]: [FuguCore] Achievement rewards enabled coverAll=true overrides=10
+[19:46:51 INFO]: [FuguCore] Companion HUD balance cache ms=5000
+[19:46:51 INFO]: [FuguCore] Companion HUD publisher enabled intervalTicks=5 sidebar=false
+[19:46:51 INFO]: [FuguCore] TAB coordinates visible worlds=[] (all hidden)
+[19:46:51 INFO]: [FuguCore] TAB snapshot started intervalTicks=20 ttlMs=5000
+[19:46:51 INFO]: [FuguCore] TAB vanish entity hiding started intervalTicks=20 seePermission=fugu.tab.see-vanished
+[19:46:51 INFO]: [FuguCore] TAB Core services registered providers=3 cashPublicByDefault=true hideVanished=true
+[19:46:51 INFO]: [FuguCore] TAB Companion channel registered c2s=fugu:tab_c2s s2c=fugu:tab_s2c
+[19:46:51 INFO]: [FuguCore] server-day session start day=1 difficultyPct=+0% (no cap)
+[19:46:51 INFO]: [FuguCore] Registered ServerDayQuery for bridges
+[19:46:51 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugucoords [1.0.0]
+[19:46:51 INFO]: [FuguCore] PlaceholderAPI expansion fugucoords registered=true
+[19:46:51 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugu [1.0.0]
+[19:46:51 INFO]: [FuguCore] PlaceholderAPI expansion fugu (server_day) registered=true
+[19:46:51 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugutab [1.0.0]
+[19:46:51 INFO]: [FuguCore] PlaceholderAPI expansion fugutab registered=true
+[19:46:51 INFO]: [FuguCore] FuguCore enabled db=plugins\FuguCore\fugu-core.db state=ACTIVE deployment=72b566cad28180f0835dd5ff41036f5049796a889822c439787cb4b9d4871b87 epoch=20 companionRequired=false currencyScale=2
+[19:46:51 INFO]: [DiscordSRV] Enabling DiscordSRV v1.30.5
+[19:46:51 INFO]: [FuguGacha] Enabling FuguGacha v0.1.0-S7
+[19:46:51 INFO]: [FuguGacha] gacha ledger startup: StartupResult[step=STEP2_EXISTING, initMode=YAML_MIGRATED_V1, transitionEpoch=1]
+[19:46:51 INFO]: [FuguGacha] gacha recovery: pending-charge lookup phase LookupPhaseReport[scanned=0, confirmed=0, rejected=0, contradiction=0, unknownFrozen=0, lookedUp=0, deadlineExceeded=0]
+[19:46:51 INFO]: [FuguGacha] gacha ledger startup recovery (3a-3d): RecoveryReport[ticketConsumptionsFrozen=0, deliveryEntitlementsFrozen=0, paymentAttemptsFrozen=0, wagerHoldsFrozen=0, slotLegsFrozen=0, companionRequestsReconciled=0, statsRedriven=0, statsConflictFrozen=0, statsPending=0, jackpotReconciled=0, jackpotUnknownFrozen=0]
+[19:46:51 INFO]: [FuguGacha] Loaded ja_jp translations entries=8270
+[19:46:51 INFO]: [FuguGacha] gacha prize pool items=1434 enchants=43 sessions=0 gokujoWin%=1.0E-4
+[19:46:51 INFO]: [FuguGacha] gacha resource pack delegated to unified host url=http://10.69.161.88:8365/FuguUnifiedPack.zip
+[19:46:51 INFO]: [FuguGacha] gacha recovery: refulfill phase candidates=0 succeeded=0 returnedFalse=0 skippedCompleted=0 failed=0
+[19:46:51 INFO]: [FuguGacha] Slot: GSit linked
+[19:46:51 INFO]: [DiscordSRV] DiscordSRV is up-to-date. (da9e027f7acd76e0f91d53a11e5b53832ac36e92)
+[19:46:51 INFO]: [FuguGacha] B-279 A-1 mutual busy-exclusion wiring: ticketListener(slotBusy)=true slotListener(gachaBusy)=true
+[19:46:51 INFO]: [FuguGacha] FuguGacha enabled (reel+shop+chest+craft9+D-028/031 + coinflip + blackjack=true + slot=true gsit=true)
+[19:46:51 INFO]: [FuguPotions] Enabling FuguPotions v0.1.0-POTIONS
+[19:46:51 INFO]: [FuguPotions] potions resource pack delegated to unified host url=http://10.69.161.88:8365/FuguUnifiedPack.zip
+[19:46:51 INFO]: [FuguPotions] FuguPotions enabled mixes=13 kinds=23
+[19:46:51 INFO]: [FuguEnchantBridge] Enabling FuguEnchantBridge v0.1.0-S10
+[19:46:51 INFO]: [FuguEnchantBridge] FuguEnchantBridge enabled (flat-prot+stat-lore=true; dropRecovery=true; ranged+trident+mace; flatCap=1048576.0)
+[19:46:51 INFO]: [LevelledMobs] Enabling LevelledMobs v4.5.3.2 b159
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m Building reflection cache, use simple names: true[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading files...[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14msettings.yml[38;5;7m'...[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mmessages.yml[38;5;7m'...[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mexternalplugins.yml[38;5;7m'...[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mrules.yml[38;5;7m'...[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m Current rules hash: a6c83d6d3d71ef551ae2bc7e8b7e4e2efe2c5b6b7e620ea29a42600bbcd62372[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mFile Loader: [38;5;7mLoading file '[38;5;14mcustomdrops.yml[38;5;7m'...[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mListeners: [38;5;7mRegistering event listeners...[0m
+[19:46:51 INFO]: [PlaceholderAPI] Successfully registered internal expansion: LevelledMobs [4.5.3.2 b159]
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m Running misc procedures[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mTasks: [38;5;7mStarting async nametag auto update task...[0m
+[19:46:51 INFO]: [38;5;14m[LevelledMobs][38;5;7m Start-up complete (took 95ms)[0m
+[19:46:51 INFO]: [CMILib] Enabling CMILib v1.5.9.6
+[19:46:51 INFO]: [38;5;11mServer version detection by new method: [38;5;3mv26_2_0 [38;5;11mLegacy: [38;5;3mfalse [38;5;11mMojang Mappings: [38;5;3mtrue[0m
+[19:46:51 INFO]: [38;5;11mServer version: v26_2_0 - 26.2.0 - paper  26.2-87-a95ae8d (MC: 26.2)[0m
+[19:46:51 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[19:46:51 INFO]: [DiscordSRV] [JDA] Login Successful!
+[19:46:51 INFO]: [PlaceholderAPI] Successfully registered internal expansion: cmil [1.5.9.6]
+[19:46:51 INFO]: PlaceholderAPI hooked.
+[19:46:52 INFO]: Updated (EN) language file. Took [38;5;3m24ms[0m
+[19:46:52 INFO]: [FuguMobBridge] Enabling FuguMobBridge v0.1.0-S1
+[19:46:52 INFO]: [FuguMobBridge] FuguMobBridge enabled (crazy chance=0.08, rainbow chance=1.0E-6, enchant 5-25, pack=true, koma=enabled)
+[19:46:52 INFO]: [Jobs] Enabling Jobs v5.2.6.6
+[19:46:52 INFO]: [38;5;3m------------- [38;5;2mJobs [38;5;3m-------------[0m
+[19:46:52 INFO]: [PlaceholderAPI] Successfully registered internal expansion: jobsr [5.2.6.6]
+[19:46:52 INFO]: [38;5;3mPlaceholderAPI [38;5;11mhooked.[0m
+[19:46:52 INFO]: [38;5;11mConnected to database ([38;5;3mSqLite[38;5;11m)[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m8 [38;5;11mtitles[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m2 [38;5;11mrestricted areas![0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m53 [38;5;11mprotected blocks timers[0m
+[19:46:52 INFO]: [DiscordSRV] [JDA] Connected to WebSocket
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1661 [38;5;11mcustom item names[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m92 [38;5;11mcustom entity names[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m2 [38;5;11mcustom MythicMobs names[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m43 [38;5;11mcustom enchant names[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m46 [38;5;11mcustom enchant names[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m16 [38;5;11mcustom color names[0m
+[19:46:52 INFO]: [38;5;5mUpdate shops items icon section and use 'ItemStack' instead[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m4 [38;5;11mshop items[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m���t[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�_��[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�G���`�����^�[[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�T����[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�n���^�[[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m���z�m[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�؂���[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m���@��[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�E�l[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m����E�l[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�z�v[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m�����t[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m12 [38;5;11mjobs[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m0 [38;5;11mboosted items[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 furnace [38;5;11mfor reassigning.[0m
+[19:46:52 INFO]: [38;5;11mLoaded [38;5;3m1 brewing [38;5;11mfor reassigning.[0m
+[19:46:52 INFO]: [38;5;11mStarted database save task.[0m
+[19:46:52 INFO]: [38;5;11mStarted buffered payment thread.[0m
+[19:46:52 INFO]: [38;5;9mDuplicate in database for ([38;5;15m<redacted-player>[38;5;9m) -> ([38;5;15m<redacted-uuid>[38;5;9m) <-> ([38;5;15m<redacted-uuid>[38;5;9m)[0m
+[19:46:52 INFO]: [38;5;11mPreloaded [38;5;3m11 [38;5;11mplayers data in [38;5;3m0.0[0m
+[19:46:52 INFO]: [38;5;11mRegistering listeners...[0m
+[19:46:52 INFO]: [38;5;11mListeners registered successfully[0m
+[19:46:52 INFO]: [38;5;11mPlugin has been enabled successfully.[0m
+[19:46:52 INFO]: [38;5;3m------------------------------------[0m
+[19:46:52 INFO]: [BetterModel] Enabling BetterModel v3.4.1
+[19:46:52 INFO]: [FuguBags] Enabling FuguBags v0.1.0-BAG
+[19:46:52 INFO]: [FuguBags] FuguBags enabled (D-036) rarities=5 stored=25
+[19:46:52 INFO]: [FuguCooking] Enabling FuguCooking v0.1.0-COOKING
+[19:46:52 INFO]: [FuguCooking] cooking resource pack delegated to unified host url=http://10.69.161.88:8365/FuguUnifiedPack.zip
+[19:46:52 INFO]: [FuguCooking] FuguCooking enabled: dishes=40 pack=true:8365 ai=true:sarashina3-nano
+[19:46:52 INFO]: [FuguRpg] Enabling FuguRpg v0.1.0-S8
+[19:46:52 INFO]: [FuguRpg] TAB data provider registered (jobsRefresh=20t jobsStale=5000ms afk=300s papiCheck=10s/10cycle)
+[19:46:52 INFO]: [FuguRpg] hunt pack url=http://10.69.161.88:8366/nikillum.zip
+[19:46:52 INFO]: [FuguRpg] hunt pack bytes=2548723
+[19:46:52 INFO]: [FuguRpg] FuguRpg enabled (ATK + job skills daily-work + hunt minPlayers=1; Jobs=true)
+[19:46:52 INFO]: [FuguRpg] catch-up on max=25% perDay=500 grace=3 mobCut=on
+[19:46:52 INFO]: [TAB] Enabling TAB v6.1.0
+[19:46:52 INFO]: [TAB] [38;5;7mFound NMS implementation: me.neznamy.tab.platforms.bukkit.paper_26_2.NMSImplementationProvider[0m
+[19:46:52 INFO]: [TAB] [38;5;10mEnabled in 84ms[0m
+[19:46:52 INFO]: [FuguMediaBridge] Enabling FuguMediaBridge v0.1.0-S9
+[19:46:52 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ���w�ǂ�J�n���܂��� (���\�b�h��: 1 )
+[19:46:52 INFO]: [FuguMediaBridge] Discord image listen attached (click-to-load, no auto display)
+[19:46:52 INFO]: [FuguMediaBridge] FuguMediaBridge enabled (B-074 click-to-load) gateway=https://media.knt5.com channel=fugu:media_offer voice-channel=fugu:voice_offer config-channel=fugu:media_config
+[19:46:52 INFO]: [FuguPlayerUx] Enabling FuguPlayerUx v0.1.0-UX
+[19:46:52 INFO]: [FuguPlayerUx] B-239 onboarding/quick-action enabled (digest >= 6h)
+[19:46:52 INFO]: [FuguPlayerUx] B-287 guide advancements registered=29 total=29 skippedExisting=0
+[19:46:52 INFO]: [FuguPlayerUx] B-287 adventure guide enabled
+[19:46:52 INFO]: [FuguPlayerUx] FuguPlayerUx enabled (RTP/mirror/pet-rpg/deathkeep/coords-death/baltop)
+[19:46:52 INFO]: [FuguVillagerBridge] Enabling FuguVillagerBridge v0.1.0-VILLAGER
+[19:46:53 INFO]: [FuguVillagerBridge] Loaded 9 fixed traders
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'weapons' is not loaded; using vanilla
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'blocks' is not loaded; using vanilla
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'food' is not loaded; using vanilla
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'magic' is not loaded; using vanilla
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'ores' is not loaded; using vanilla
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'potion' is not loaded; using vanilla
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'armor' is not loaded; using vanilla
+[19:46:53 WARN]: [FuguVillagerBridge] BetterModel model 'blackmarket' is not loaded; using vanilla
+[19:46:53 INFO]: [FuguVillagerBridge] FuguVillagerBridge enabled (Oracle-priced SINK buys + barter + 9 fixed traders + /shop hub)
+[19:46:53 INFO]: [FuguAuction] Enabling FuguAuction v0.1.0-AUCTION
+[19:46:53 INFO]: [FuguAuction] FuguAuction enabled tax=2% FLOOR treasuryShare=50% announceSec=120 bidSec=120
+[19:46:53 INFO]: [FuguAuction] FuguAuctionHouse enabled maxPerPlayer=5 maxActive=200 tax=5% wire=FAH1/FAA1
+[19:46:53 INFO]: [FuguCrafting] Enabling FuguCrafting v0.1.0-CRAFTING
+[19:46:53 INFO]: [FuguCrafting] FuguCrafting enabled
+[19:46:53 INFO]: [FuguCombat] Enabling FuguCombat v0.1.0-COMBAT
+[19:46:53 INFO]: [FuguCombat] Registered TabDataSource (combat, class-visible=true)
+[19:46:53 INFO]: [FuguCombat] FuguCombat enabled (Combat Reborn P4, souls=100, rpgBridge=true; ���R�N���̃C�J�ꃂ�u��S������: HP+50% / �^�_��+20% / �ړ�+10%)
+[19:46:53 INFO]: [AxMinions] Enabling AxMinions v1.0.19
+[19:46:53 INFO]: [38;5;10m[AxMinions] [38;5;196mShopGuiPlus is set in the config.yml, but it isn't installed! Setting provider to the default one![0m
+[19:46:53 INFO]: [38;5;10m[AxMinions] Hooked into Vault![0m
+[19:46:53 INFO]: [38;5;10m[AxMinions] Hooked into Vault![0m
+[19:46:53 INFO]: [PlaceholderAPI] Successfully registered internal expansion: axminions [1.0.19]
+[19:46:53 INFO]: [38;5;10m[AxMinions] Hooked into PlaceholderAPI![0m
+[19:46:53 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Starting...
+[19:46:53 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.pool.HikariPool] HikariPool-1 - Added connection conn0: url=jdbc:h2:async:./plugins\AxMinions/data user=
+[19:46:53 INFO]: [com.artillexstudios.axminions.libs.hikaricp.hikari.HikariDataSource] HikariPool-1 - Start completed.
+[19:46:53 INFO]: [FuguFishing] Enabling FuguFishing v0.1.0-FISHING
+[19:46:53 INFO]: [FuguFishing] FuguFishing enabled (species=67, displays=0, lifeSpi=false)
+[19:46:53 INFO]: [FuguDiscordHub] Enabling FuguDiscordHub v0.1.0-S0
+[19:46:53 INFO]: [FuguDiscordHub] TAB presence provider=discord voice=on hidden=0
+[19:46:53 INFO]: [FuguDiscordHub] Identity registry open revision=3
+[19:46:53 INFO]: [FuguDiscordHub] chat summary off (config)
+[19:46:53 INFO]: [FuguDiscordHub] Chat relay left to DiscordSRV (no Bukkit HandlerList hook). Hub records MC chat + /fugudiscord inject only.
+[19:46:53 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugudiscord [0.1.0-S0]
+[19:46:53 INFO]: [FuguDiscordHub] PlaceholderAPI expansion fugudiscord registered=true
+[19:46:53 INFO]: [FuguDiscordHub] Link enforcement=off
+[19:46:53 INFO]: [FuguDiscordHub] FuguDiscordHub enabled linkRequired=false graceSeconds=120 identityRevision=3 catchup=true emojiGuildPinned=true eventLogEnabled=true
+[19:46:53 INFO]: [FuguJukebox] Enabling FuguJukebox v0.1.0-JUKEBOX
+[19:46:53 INFO]: [FuguJukebox] egressProxy bound host=127.0.0.1 port=61173
+[19:46:53 INFO]: [FuguJukebox] FuguJukebox standalone HTTP server listening on port 8368
+[19:46:53 INFO]: [PlaceholderAPI] Successfully registered internal expansion: fugujukebox [0.1.0-JUKEBOX]
+[19:46:53 INFO]: [FuguJukebox] PlaceholderAPI expansion fugujukebox registered=true
+[19:46:53 INFO]: [FuguJukebox] FuguCore QoL SPI not available; skipping jukebox QoL registration
+[19:46:53 INFO]: [FuguJukebox] FuguJukebox enabled mode=STANDALONE mediaRoot=C:\Users\12100f\AppData\Local\fugu-verify\slot-3\plugins\FuguJukebox\media deployment=deploy-s3-paper-26.2-87
+[19:46:53 INFO]: [FuguRaid] Enabling FuguRaid v0.1.0-RAID
+[19:46:53 INFO]: [FuguRaid] Loaded 12 raid entry billing journal record(s) from plugins\FuguRaid\raid-entry-billing-journal.tsv
+[19:46:53 INFO]: [FuguRaid] FuguRaid enabled (B-149 Wave 1, world=fugu_raid, grid=3x4, floorsByTier=2-4, floorSepX=256, sizeRange=8-25, interiorHeightRange=5-9, workers=4, budgetMs=3.0, maxBlocksPerTick=4096, customTreasure=true, rollsMultiplier=1.0, mobsEnabled=true, maxMobsPerFloor=12)
+[19:46:53 INFO]: [FuguHoldings] Enabling FuguHoldings v0.1.0-HOLDINGS
+[19:46:53 INFO]: [FuguHoldings] FuguHoldings enabled
+[19:46:53 INFO]: [FuguTrade] Enabling FuguTrade v0.1.0-TRADE
+[19:46:53 INFO]: [FuguTrade] FuguTrade enabled tax=0% FLOOR treasuryShare=50% windowMs=3000
+[19:46:53 INFO]: [FuguJobsBridge] Enabling FuguJobsBridge v0.1.0-S0
+[19:46:54 INFO]: [FuguJobsBridge] AxMinions seller give/place denied (S5-4 MVP)
+[19:46:54 INFO]: [FuguJobsBridge] FuguJobsBridge enabled currency=fugu_coin scale=2 reason=jobs_pay logSuccess=false flushTicks=1 reconcileTicks=5 tax=true treasuryBps=5000 (per-action SOURCE + Jobs MONEY��0 remainder)
+[19:46:54 INFO]: [FuguMinionBridge] Enabling FuguMinionBridge v0.1.0-MINION
+[19:46:54 INFO]: [FuguMinionBridge] FuguMinionBridge enabled intervalMinutes=10 capCoins=0
+[19:46:54 INFO]: [FuguMarket] Enabling FuguMarket v0.1.0-MARKET
+[19:46:54 WARN]: [FuguMarket] market signal-cap-bps=40 clamped to 15 (noise-bps=40)
+[19:46:54 INFO]: [FuguSignShop] Enabling FuguSignShop v0.1.0-S6F
+[19:46:54 INFO]: [FuguSignShop] Loaded ja_jp translations entries=8270
+[19:46:54 INFO]: [FuguSignShop] Loaded 11 sign shops
+[19:46:54 INFO]: [FuguSignShop] FuguSignShop enabled currency=fugu_coin tax=2% shops=11 oracle=true
+[19:46:54 INFO]: [FuguProposalBridge] Enabling FuguProposalBridge v0.1.0-S11
+[19:46:54 ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production.
+[19:46:54 INFO]: [FuguProposalBridge] oracle schedule started delayTicks=600 pollTicks=1200 safetyTicks=1728000 (24h safety net)
+[19:46:54 INFO]: [FuguProposalBridge] FuguProposalBridge enabled autoApply=false schedule=true bootstrap=false dualApprove=true worker=http://127.0.0.1:8788
+[19:46:54 INFO]: [FuguMap] Enabling FuguMap v0.1.0-MAP
+[19:46:54 INFO]: [dev.fugu.map.gateway.InternalGatewayServer] InternalGatewayServer listening on 127.0.0.1:8990
+[19:46:54 INFO]: [FuguMap] FuguMap enabled (gateway=true)
+[19:46:54 INFO]: [FuguSoundboard] Enabling FuguSoundboard v0.1.0-SOUNDBOARD
+[19:46:54 INFO]: [FuguSoundboard] custom sound pack mirrored to C:\Users\12100f\AppData\Local\fugu-verify\slot-3\media-gateway\packs\FuguSoundboardPack.zip
+[19:46:54 INFO]: [FuguSoundboard] custom sound pack hosted url=http://practically-terrier.tun.ply.gg:58136/packs/FuguSoundboardPack.zip bytes=524870 sha1=8c0dc74b3b5cb1345ff668752660e8e3f9fcac85
+[19:46:54 INFO]: [FuguSoundboard] FuguSoundboard enabled (48 sounds)
+[19:46:54 INFO]: [BottledExp] Enabling BottledExp v3.2.4.0
+[19:46:54 INFO]: [38;5;6m[BottledExp][38;5;3m Version 3.2.4.0 has been enabled[0m
+[19:46:54 INFO]: [BottledExp] Using LuckPerms via Vault.
+[19:46:54 INFO]: [FuguTv] Enabling FuguTv v0.1.0-TV
+[19:46:54 INFO]: [FuguTv] FuguTv boot channel=wave2a-general verifyCompiled=false dbMode=rw_normal reason=standalone
+[19:46:54 INFO]: [FuguLounge] Enabling FuguLounge v0.1.0-LOUNGE
+[19:46:54 INFO]: [FuguLounge] lounge resource pack delegated to unified host url=http://10.69.161.88:8365/FuguUnifiedPack.zip
+[19:46:54 INFO]: [FuguLounge] Loaded 0 FuguLounge installations.
+[19:46:54 INFO]: [FuguLounge] FuguLounge enabled.
+[19:46:54 WARN]: Plugin FuguCommandHub v0.1.0-HUB tried to register permission 'fugu.guide.use' but it's already registered
+[19:46:54 INFO]: [FuguLounge] Lounge legacy purchase gate: scanned=0 deliveredArchived=0 refundedArchived=0 intentTombstoned=0 quarantined=0 gateOpen=true
+[19:46:54 INFO]: [FuguCommandHub] Enabling FuguCommandHub v0.1.0-HUB
+[19:46:54 INFO]: [FuguCommandHub] FuguCommandHub enabled ? /menu (9 categories + home) /kasegi /bukka
+[19:46:54 INFO]: [spark] Starting background profiler...
+[19:46:54 INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[19:46:54 INFO]: [PlaceholderAPI] Placeholder expansion registration initializing...
+[19:46:54 INFO]: [38;5;3m0 placeholder hook(s) registered![0m
+[19:46:55 INFO]: [BetterModel] [38;5;10mPlugin is loaded. (438 ms)[0m
+[19:46:55 INFO]: [BetterModel] [38;5;14mMinecraft version: 26.2.0, NMS version: V26_R2[0m
+[19:46:55 INFO]: [BetterModel] [38;5;14mPlatform: Paper[0m
+[19:46:55 INFO]: Starting remote control listener
+[19:46:55 INFO]: Thread RCON Listener started
+[19:46:55 INFO]: RCON running on 127.0.0.1:25577
+[19:46:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[19:46:55 INFO]: [DiscordSRV] [JDA] Finished Loading!
+[19:46:55 INFO]: [DiscordSRV] �R���\�[���`���l��ID�͖����ł��邽�߁A�R���\�[���]���͍s���܂���
+[19:46:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[19:46:55 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[19:46:55 INFO]: [DiscordSRV] 5�~���b�Ń����N���ꂽ�A�J�E���g��ۑ����܂���
+[19:46:55 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[19:46:55 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[19:46:55 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[19:46:55 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[19:46:55 INFO]: Running delayed init tasks
+[19:46:55 INFO]: [FuguLounge] Lounge startup recovery: players=0 released=0 quarantined=0 resumed=0 pending=0 financialGateOpened=true
+[19:46:55 INFO]: [38;5;11m[Jobs] Successfully linked with Vault. (FuguCore)[0m
+[19:46:55 INFO]: [38;5;11m[Jobs] Successfully linked with Vault. (LuckPerms)[0m
+[19:46:55 INFO]: [DiscordSRV] LuckPerms �̐ڑ���L���ɂ��܂���
+[19:46:55 INFO]: [DiscordSRV] PlaceholderAPI �̐ڑ���L���ɂ��܂���
+[19:46:55 INFO]: [38;5;2mNew version of CMILib was detected. Please update it (1.5.9.6 -> 1.6.1.6)[0m
+[19:46:55 INFO]: [PlaceholderAPI] Successfully registered internal expansion: discordsrv [1.30.5]
+[19:46:55 INFO]: Done (12.445s)! For help, type "help"
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: [3m[38;5;7m[Rcon: Made fugubot1 a server operator][0m
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: [3m[38;5;7m[Rcon: Marked 4 chunks in minecraft:overworld from [624, 624] to [625, 625] to be force loaded][0m
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 WARN]: *** You are running an outdated version of Minecraft, which is 2 releases and 48 builds behind!
+[19:46:55 WARN]: *** Please update to the latest stable version on https://papermc.io/downloads/paper ***
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: [3m[38;5;7m[Rcon: Set minecraft:overworld to time marker minecraft:noon][0m
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: [3m[38;5;7m[Rcon: Set the weather to clear][0m
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 started
+[19:46:55 INFO]: [3m[38;5;7m[Rcon: Made fugubot2 a server operator][0m
+[19:46:55 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:46:56 INFO]: [DiscordSRV] Cleared all pre-existing slash commands in 3/3 guilds (0 cancelled)
+[19:46:56 INFO]: [FuguDiscordHub] Attached DiscordSRV AccountLinkManager
+[19:46:56 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ���w�ǂ�J�n���܂��� (���\�b�h��: 1 )
+[19:46:56 INFO]: [FuguDiscordHub] Identity unlink hook subscribed
+[19:46:56 INFO]: [FuguDiscordHub] Identity JDA guild-leave hook attached
+[19:46:57 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ���w�ǂ�J�n���܂��� (���\�b�h��: 1 )
+[19:46:57 INFO]: [FuguDiscordHub] summary vc listens on DiscordGuildMessageReceivedEvent for 0 channel ids. Voice chats DiscordSRV does not emit as text-channel messages are skipped.
+[19:46:57 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ���w�ǂ�J�n���܂��� (���\�b�h��: 2 )
+[19:46:57 INFO]: [FuguDiscordHub] emoji hook subscribed
+[19:46:57 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ���w�ǂ�J�n���܂��� (���\�b�h��: 3 )
+[19:46:57 INFO]: [FuguDiscordHub] eventlog hook subscribed
+[19:46:57 INFO]: [FuguDiscordHub] emoji catalog count=71
+[19:47:05 INFO]: [FuguVillagerBridge] BetterModel model keys={blackmarket, weapons, raid_iron_warden, raid_arch_lich, magic, nikillum, glacies_mech, armor, blocks, raid_forge_titan, general, food, raid_void_sovereign, ores, ignis_rex, potion, chogath}
+[19:47:15 INFO]: UUID of player fugubot2 is 027d603b-0e5e-397e-8a16-c3ecc151901b
+[19:47:15 INFO]: [HorriblePlayerLoginEventHack] You have plugins listening to the PlayerLoginEvent, this will cause re-configuration APIs to be unavailable: [LuckPerms, DiscordSRV]
+[19:47:16 INFO]: [FuguCore] CONFIGURE bypass companion-required=false profile=027d603b-0e5e-397e-8a16-c3ecc151901b
+[19:47:16 INFO]: [FuguCore] login-reward hint player=027d603b-0e5e-397e-8a16-c3ecc151901b period=2026-12-19 pending=1
+[19:47:16 INFO]: [38;5;11mfugubot2 joined the game[0m
+[19:47:16 INFO]: fugubot2[/127.0.0.1:51344] logged in with entity id 171 at ([minecraft:overworld]35902.5, 200.0, 36900.5)
+[19:47:16 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=https://media.knt5.com
+[19:47:16 INFO]: [FuguCore] Companion HUD hello from fugubot2
+[19:47:17 INFO]: fugubot2 issued server command: /gamemode survival fugubot2
+[19:47:17 INFO]: fugubot2 issued server command: /clear fugubot2
+[19:47:17 INFO]: fugubot2 issued server command: /effect clear fugubot2
+[19:47:17 INFO]: fugubot2 issued server command: /effect give fugubot2 minecraft:resistance 600 4 true
+[19:47:17 INFO]: [3m[38;5;7m[fugubot2: Applied effect Resistance to fugubot2][0m
+[19:47:17 INFO]: fugubot2 issued server command: /effect give fugubot2 minecraft:regeneration 600 2 true
+[19:47:17 INFO]: [3m[38;5;7m[fugubot2: Applied effect Regeneration to fugubot2][0m
+[19:47:17 INFO]: fugubot2 issued server command: /forceload add 9990 9990 10010 10010
+[19:47:17 INFO]: fugubot2 issued server command: /fill 10002 149 10000 10008 149 10008 minecraft:stone
+[19:47:17 INFO]: fugubot2 issued server command: /fill 10002 150 10000 10008 154 10008 minecraft:air
+[19:47:17 INFO]: fugubot2 issued server command: /setblock 10004 150 10002 minecraft:jukebox
+[19:47:17 INFO]: [3m[38;5;7m[fugubot2: Changed the block at 10004, 150, 10002][0m
+[19:47:17 INFO]: fugubot2 issued server command: /tp fugubot2 10007.1 150 10002.5 facing 10004.5 150.8 10002.5
+[19:47:17 INFO]: [3m[38;5;7m[fugubot2: Teleported fugubot2 to 10007.100000, 150.000000, 10002.500000][0m
+[19:47:18 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=https://media.knt5.com
+[19:47:18 INFO]: fugubot2 issued server command: /jb sync allow
+[19:47:18 INFO]: fugubot2 issued server command: /jb play trk_v2shot02
+[19:47:19 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:19 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:20 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:20 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:21 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=https://media.knt5.com
+[19:47:21 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:21 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:22 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:22 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:23 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:23 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:24 WARN]: [FuguRpg] Jobs/TAB: jobsr names disagree for fugubot2 (api=3 papi=3). TAB shows undetermined until they agree.
+[19:47:24 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:24 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:25 WARN]: [FuguProposalBridge] schedule skip: worker DOWN
+[19:47:25 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:25 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:26 INFO]: [FuguMediaBridge] media config sent player=027d603b-0e5e-397e-8a16-c3ecc151901b gateway=https://media.knt5.com
+[19:47:26 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:26 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:27 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:27 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:28 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:28 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:29 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:29 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:30 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:30 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:31 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:31 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:32 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:32 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:33 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:33 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:34 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:34 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:34 INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[19:47:35 INFO]: [FuguCore] CONFIGURE bypass companion-required=false profile=cb6b4337-d129-3943-88eb-75710f561fa2
+[19:47:35 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:35 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:35 INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-19 pending=1
+[19:47:35 INFO]: [38;5;11mfugubot1 joined the game[0m
+[19:47:35 INFO]: fugubot1[/127.0.0.1:59580] logged in with entity id 524 at ([minecraft:overworld]35232.5, 198.40739540236495, 36202.5)
+[19:47:35 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=https://media.knt5.com
+[19:47:36 INFO]: [FuguCore] Companion HUD hello from fugubot1
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:36 INFO]: [3m[38;5;7m[Rcon: Applied effect Resistance to fugubot1][0m
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:36 INFO]: [3m[38;5;7m[Rcon: Applied effect Regeneration to fugubot1][0m
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 started
+[19:47:36 INFO]: [3m[38;5;7m[Rcon: Teleported fugubot1 to 10000.500000, 150.000000, 10000.500000][0m
+[19:47:36 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:47:37 WARN]: [FuguCombat] dummy quote failed: ledger unavailable
+[19:47:37 INFO]: fugubot1 issued server command: /gamemode survival fugubot1
+[19:47:37 INFO]: fugubot1 issued server command: /clear fugubot1
+[19:47:37 INFO]: fugubot1 issued server command: /effect clear fugubot1
+[19:47:37 INFO]: [3m[38;5;7m[fugubot1: Removed every effect from fugubot1][0m
+[19:47:37 INFO]: fugubot1 issued server command: /effect give fugubot1 minecraft:resistance 600 4 true
+[19:47:37 INFO]: [3m[38;5;7m[fugubot1: Applied effect Resistance to fugubot1][0m
+[19:47:37 INFO]: fugubot1 issued server command: /effect give fugubot1 minecraft:regeneration 600 2 true
+[19:47:37 INFO]: [3m[38;5;7m[fugubot1: Applied effect Regeneration to fugubot1][0m
+[19:47:37 INFO]: fugubot1 issued server command: /forceload add 9990 9990 10010 10010
+[19:47:37 INFO]: fugubot1 issued server command: /forceload add 10070 9998 10080 10010
+[19:47:37 INFO]: [3m[38;5;7m[fugubot1: Marked 4 chunks in minecraft:overworld from [629, 624] to [630, 625] to be force loaded][0m
+[19:47:37 INFO]: fugubot1 issued server command: /fill 9996 149 9994 10002 149 10002 minecraft:stone
+[19:47:37 INFO]: fugubot1 issued server command: /fill 9996 150 9994 10002 155 10002 minecraft:air
+[19:47:37 INFO]: fugubot1 issued server command: /fill 10072 149 10001 10078 149 10007 minecraft:stone
+[19:47:37 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 49 block(s)][0m
+[19:47:37 INFO]: fugubot1 issued server command: /fill 10072 150 10001 10078 155 10007 minecraft:air
+[19:47:37 INFO]: fugubot1 issued server command: /setblock 10000 150 9997 minecraft:jukebox
+[19:47:37 INFO]: [3m[38;5;7m[fugubot1: Changed the block at 10000, 150, 9997][0m
+[19:47:37 INFO]: fugubot1 issued server command: /tp fugubot1 10000.5 150 10001.7 facing 10000.5 150.85 9997.5
+[19:47:37 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 10000.500000, 150.000000, 10001.700000][0m
+[19:47:37 INFO]: fugubot1 issued server command: /execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]
+[19:47:37 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=https://media.knt5.com
+[19:47:38 INFO]: fugubot1 issued server command: /jb play trk_v2shot01
+[19:47:40 INFO]: fugubot1 issued server command: /execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]
+[19:47:40 INFO]: fugubot1 issued server command: /tp fugubot1 10000.5 150 9999.5 facing 10000.5 148.8 9997.5
+[19:47:40 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 10000.500000, 150.000000, 9999.500000][0m
+[19:47:40 INFO]: fugubot1 issued server command: /jb backpack
+[19:47:40 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=https://media.knt5.com
+[19:47:40 INFO]: fugubot1 issued server command: /execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]
+[19:47:42 INFO]: fugubot1 issued server command: /tp fugubot1 10000.5 150 9999.5 facing 10000.5 149.8 9997.5
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 10000.500000, 150.000000, 9999.500000][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.0 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.1 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.2 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.3 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.4 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.5 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.6 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.7 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.8 with minecraft:stone 1
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;15m[Stone][38;5;7m][0m
+[19:47:42 INFO]: fugubot1 issued server command: /tp fugubot1 10000.5 150 9999.5 facing 10000.5 148.8 9997.5
+[19:47:42 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 10000.500000, 150.000000, 9999.500000][0m
+[19:47:43 INFO]: fugubot1 issued server command: /jb backpack
+[19:47:43 INFO]: fugubot1 issued server command: /clear fugubot1
+[19:47:43 INFO]: [3m[38;5;7m[fugubot1: Removed 9 item(s) from player fugubot1][0m
+[19:47:43 INFO]: fugubot1 issued server command: /time query daytime
+[19:47:43 INFO]: fugubot1 issued server command: /gamerule doDaylightCycle
+[19:47:43 INFO]: fugubot1 issued server command: /gamerule doMobSpawning
+[19:47:44 WARN]: [FuguRpg] Jobs/TAB: jobsr names disagree for fugubot1 (api=3 papi=3). TAB shows undetermined until they agree.
+[19:47:45 INFO]: fugubot1 issued server command: /time set midnight
+[19:47:45 INFO]: [3m[38;5;7m[fugubot1: Set minecraft:overworld to time marker minecraft:midnight][0m
+[19:47:45 INFO]: fugubot1 issued server command: /gamerule doDaylightCycle false
+[19:47:45 INFO]: fugubot1 issued server command: /gamerule doMobSpawning false
+[19:47:45 INFO]: [FuguMediaBridge] media config sent player=cb6b4337-d129-3943-88eb-75710f561fa2 gateway=https://media.knt5.com
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_pig_a]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_pig_b]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_zombie]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_spider]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_wolf]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_villager]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_villager_b]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_cat]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_tagpig]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=jb_v2_pig]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[tag=fugu_crazy_mob]
+[19:47:46 INFO]: Named entity Skeleton['�C�J�� Skeleton ? 52/52'/427, uuid='a19fda54-d31e-40e4-ab6b-0c79fee3ed90', l='ServerLevel[world]', x=10193.40, y=-26.00, z=10065.09, cpos=[637, 629], tl=0, v=true] died: �C�J�� Skeleton ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['�C�J�� Zombie ? 52/52'/376, uuid='04882bbd-8797-422f-92fc-b2a647ded19b', l='ServerLevel[world]', x=10058.49, y=37.00, z=10183.24, cpos=[628, 636], tl=0, v=true] died: �C�J�� Zombie ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['�C�J�� Zombie ? 52/52'/377, uuid='799585c2-209e-4f2e-aad4-b39082d84f37', l='ServerLevel[world]', x=10060.32, y=38.00, z=10178.34, cpos=[628, 636], tl=0, v=true] died: �C�J�� Zombie ? 52/52 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed 3 entities][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=zombie]
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/296, uuid='45ecec66-9bf7-415d-9bdb-1e4bce9a523d', l='ServerLevel[world]', x=10051.63, y=5.00, z=10155.06, cpos=[628, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/351, uuid='121d8fa9-e416-46dc-b15b-895d571f0c9e', l='ServerLevel[world]', x=10152.30, y=23.00, z=10106.74, cpos=[634, 631], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/302, uuid='e5f0c65e-a9a3-4a70-acef-a4743ed7513f', l='ServerLevel[world]', x=10067.81, y=61.00, z=10158.76, cpos=[629, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/303, uuid='75ac3d33-5036-4a97-9618-cd0a5cd73d23', l='ServerLevel[world]', x=10069.85, y=61.00, z=10158.40, cpos=[629, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/362, uuid='1e83d287-4fe2-4cdf-8cc5-bd51d3a18e21', l='ServerLevel[world]', x=9976.59, y=27.00, z=10005.30, cpos=[623, 625], tl=494, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/345, uuid='23a88a8f-a6e1-4393-a679-bb224542ee7f', l='ServerLevel[world]', x=10067.50, y=61.00, z=10160.50, cpos=[629, 635], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/450, uuid='7d180e63-16a1-49db-8db3-68931b683055', l='ServerLevel[world]', x=10163.50, y=-27.00, z=10157.30, cpos=[635, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/284, uuid='be12c260-c9a3-4787-a73a-71310bde8ca1', l='ServerLevel[world]', x=10019.30, y=38.00, z=10061.43, cpos=[626, 628], tl=518, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/506, uuid='9ae42d43-8216-4d21-abbb-a0cf57001563', l='ServerLevel[world]', x=10002.38, y=38.00, z=10032.81, cpos=[625, 627], tl=338, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/581, uuid='c2c67e83-58aa-4994-8bb6-4f901aa824d7', l='ServerLevel[world]', x=9898.50, y=90.00, z=9989.50, cpos=[618, 624], tl=8, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/534, uuid='096e637d-f49f-441b-a8c8-3381b26adb1c', l='ServerLevel[world]', x=10031.80, y=32.00, z=9979.50, cpos=[626, 623], tl=202, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/320, uuid='b63416ca-2993-4eb2-b412-fbda05b8a6e3', l='ServerLevel[world]', x=10153.50, y=26.00, z=10093.50, cpos=[634, 630], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/301, uuid='d3063d7a-7746-4e63-b75d-4f523a4b7b18', l='ServerLevel[world]', x=10075.50, y=61.00, z=10153.50, cpos=[629, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/539, uuid='31e76924-d03c-47c7-bd78-e75d7e550d84', l='ServerLevel[world]', x=9974.06, y=38.23, z=10023.30, cpos=[623, 626], tl=178, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/580, uuid='bfc86e56-3b2b-4ac2-8b8e-9a8e32449c12', l='ServerLevel[world]', x=9899.50, y=90.00, z=9989.50, cpos=[618, 624], tl=8, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/312, uuid='47e4243f-e0bb-4147-af41-c936bebba954', l='ServerLevel[world]', x=10017.50, y=34.00, z=9983.50, cpos=[626, 623], tl=509, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/526, uuid='0eb80af0-952a-4726-af4e-e90a0afb9c65', l='ServerLevel[world]', x=10023.50, y=35.00, z=9981.50, cpos=[626, 623], tl=216, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/297, uuid='ddec0aea-4e17-4549-911a-210d757af4ab', l='ServerLevel[world]', x=10054.50, y=5.00, z=10157.50, cpos=[628, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/537, uuid='9b25efac-9027-442e-a020-cc0cb461f60f', l='ServerLevel[world]', x=10038.51, y=32.00, z=10033.88, cpos=[627, 627], tl=183, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/574, uuid='0d909502-d63a-4f76-ba20-f1fcc1d91e29', l='ServerLevel[world]', x=9954.50, y=33.00, z=9999.50, cpos=[622, 624], tl=26, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Zombie['? 52/52'/300, uuid='d09cca44-ab99-4f96-8667-e26b875d9626', l='ServerLevel[world]', x=10073.45, y=61.00, z=10155.79, cpos=[629, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Zombie['? 20/20'/579, uuid='8cd7f1d5-1e65-44df-a6b2-dc5393c148fa', l='ServerLevel[world]', x=9903.50, y=90.00, z=9992.50, cpos=[618, 624], tl=8, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed 22 entities][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=husk]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=drowned]
+[19:47:46 INFO]: Named entity Drowned['? 20/20'/514, uuid='97257aef-f486-4be7-8bae-fd10436c31aa', l='ServerLevel[world]', x=10072.50, y=50.02, z=10013.47, cpos=[629, 625], tl=270, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed [0m[1m[3m[38;5;10m? 20/20[0m[3m[38;5;7m][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=zombie_villager]
+[19:47:46 INFO]: Named entity ZombieVillager['? 20/20'/575, uuid='7f54f90a-1c5e-41d1-a0a0-8be62cefba70', l='ServerLevel[world]', x=10041.79, y=37.00, z=10046.79, cpos=[627, 627], tl=24, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed [0m[1m[3m[38;5;10m? 20/20[0m[3m[38;5;7m][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=skeleton]
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/408, uuid='f9dbc85e-92ba-47ab-aea3-af397522a934', l='ServerLevel[world]', x=10088.45, y=0.00, z=10182.23, cpos=[630, 636], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/563, uuid='18bdb0ba-cb37-4301-8929-139170132b2d', l='ServerLevel[world]', x=10011.29, y=64.00, z=10080.56, cpos=[625, 630], tl=75, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/536, uuid='8415bc6c-a74e-4b7d-973e-c7654a93ca47', l='ServerLevel[world]', x=9984.50, y=31.00, z=10038.50, cpos=[624, 627], tl=194, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/409, uuid='bed68fd6-c6e7-44b4-94f7-2bc25e15a83f', l='ServerLevel[world]', x=10081.72, y=12.00, z=10177.50, cpos=[630, 636], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/573, uuid='14ea5c74-6eb5-4345-932b-6bc28c41680b', l='ServerLevel[world]', x=10017.50, y=40.00, z=10049.50, cpos=[626, 628], tl=26, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/421, uuid='f0bf09e6-e04c-43a4-b5fe-3dd451a29f4a', l='ServerLevel[world]', x=9971.50, y=38.00, z=10024.50, cpos=[623, 626], tl=476, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/564, uuid='809efd28-33a2-4336-992c-f3f791a4ea09', l='ServerLevel[world]', x=10010.50, y=63.00, z=10081.50, cpos=[625, 630], tl=75, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/561, uuid='4310a63c-c277-48bd-b1d8-d66f95bea196', l='ServerLevel[world]', x=10006.71, y=64.00, z=10076.75, cpos=[625, 629], tl=75, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/578, uuid='8338bc1e-448a-42dc-8726-2e872058822e', l='ServerLevel[world]', x=9967.50, y=36.00, z=10045.50, cpos=[622, 627], tl=8, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/493, uuid='73449739-ee63-42a0-bd35-e828fcbcbd8d', l='ServerLevel[world]', x=10012.50, y=37.00, z=10053.50, cpos=[625, 628], tl=405, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/471, uuid='f5df6db1-0391-4916-b6bf-1cc71c829a0b', l='ServerLevel[world]', x=10153.50, y=-18.00, z=10179.50, cpos=[634, 636], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/496, uuid='6ead56a1-1eec-440c-a716-e83b36bfe393', l='ServerLevel[world]', x=9958.50, y=35.00, z=10005.50, cpos=[622, 625], tl=387, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/554, uuid='ea21e803-937f-40eb-b733-927b2f33f14c', l='ServerLevel[world]', x=10002.50, y=65.00, z=10067.50, cpos=[625, 629], tl=127, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/487, uuid='b701059e-7f50-4c3a-9b90-872bd6b84f6d', l='ServerLevel[world]', x=10037.50, y=41.00, z=10038.50, cpos=[627, 627], tl=417, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/582, uuid='a3474d41-66ad-4432-9b95-babe6eb5d41a', l='ServerLevel[world]', x=10015.50, y=66.00, z=10005.50, cpos=[625, 625], tl=6, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/462, uuid='35137b89-a981-49e5-aeea-fbac91a3996f', l='ServerLevel[world]', x=10136.72, y=-33.00, z=10180.24, cpos=[633, 636], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/576, uuid='025bf3d4-0115-4fde-befe-6aee6bd8df59', l='ServerLevel[world]', x=10056.50, y=63.00, z=9933.50, cpos=[628, 620], tl=11, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/205, uuid='77cef1a5-eb5d-4d94-b121-82d9639136f1', l='ServerLevel[world]', x=10039.50, y=35.00, z=10015.50, cpos=[627, 625], tl=559, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/440, uuid='572bbf01-3a4e-4999-b6c0-0ecede400582', l='ServerLevel[world]', x=10133.81, y=-34.00, z=10175.25, cpos=[633, 635], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/577, uuid='0c210e88-a5bc-4d41-9839-823752a3d3e1', l='ServerLevel[world]', x=9897.50, y=89.00, z=10000.50, cpos=[618, 625], tl=10, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/511, uuid='07f7fc5d-4f18-4788-80fa-c032f3e0eb72', l='ServerLevel[world]', x=9972.52, y=37.00, z=10020.78, cpos=[623, 626], tl=313, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/370, uuid='2acef457-5d58-4eb9-b7b9-04621da5b25a', l='ServerLevel[world]', x=10086.50, y=13.00, z=10171.50, cpos=[630, 635], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/388, uuid='fca47bbc-999a-4c60-a9f4-c6d04ad6bf1c', l='ServerLevel[world]', x=10187.75, y=-26.00, z=10071.21, cpos=[636, 629], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/251, uuid='ae9533b8-f771-4afd-bebf-fe7cfa5bb21c', l='ServerLevel[world]', x=10015.00, y=37.00, z=10052.30, cpos=[625, 628], tl=539, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/405, uuid='24febd0e-5f79-4f20-86ee-050ccc8e4cde', l='ServerLevel[world]', x=10139.71, y=-37.02, z=10151.29, cpos=[633, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/463, uuid='2a50c717-6e31-44ea-a330-ded6e38f8e10', l='ServerLevel[world]', x=10138.79, y=-34.00, z=10177.21, cpos=[633, 636], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/517, uuid='84d9bfad-ae51-4106-b817-0f8f9c59025c', l='ServerLevel[world]', x=10011.50, y=40.00, z=10054.50, cpos=[625, 628], tl=264, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/510, uuid='1c93d6b7-c783-496a-bdd7-fbb7417d4734', l='ServerLevel[world]', x=9974.70, y=39.00, z=10022.87, cpos=[623, 626], tl=313, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/553, uuid='12313d38-21a8-4569-8134-869b05a31c68', l='ServerLevel[world]', x=10001.50, y=65.00, z=10073.23, cpos=[625, 629], tl=127, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/378, uuid='961f773c-84f2-4efa-8956-3390f7999079', l='ServerLevel[world]', x=10057.50, y=37.00, z=10185.32, cpos=[628, 636], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/533, uuid='b2b58713-4b2b-4644-801c-6723b5d49531', l='ServerLevel[world]', x=10039.50, y=35.00, z=10040.14, cpos=[627, 627], tl=204, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/540, uuid='1d38b529-91e2-4157-a849-86b8152f8c9e', l='ServerLevel[world]', x=9978.30, y=56.00, z=9920.58, cpos=[623, 620], tl=176, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/558, uuid='dfb95675-2cb9-4ebd-ac12-f6629b21b28b', l='ServerLevel[world]', x=10013.50, y=63.00, z=10094.32, cpos=[625, 630], tl=107, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/250, uuid='e92367f8-049d-4e31-a56d-ffdffdcb3660', l='ServerLevel[world]', x=10013.50, y=42.00, z=10058.30, cpos=[625, 628], tl=539, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/562, uuid='63c28556-e9f9-4e32-b58b-f11943b3a3da', l='ServerLevel[world]', x=10009.19, y=63.00, z=10078.76, cpos=[625, 629], tl=75, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/404, uuid='66f0dc2c-be2c-48ce-90bf-793329188d64', l='ServerLevel[world]', x=10135.60, y=-35.00, z=10154.13, cpos=[633, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/414, uuid='464473de-6482-4042-834f-02eb518b5152', l='ServerLevel[world]', x=10045.50, y=75.00, z=10199.50, cpos=[627, 637], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 52/52'/415, uuid='33ca62dc-f6bd-4778-bd2c-81a92e5cb0d5', l='ServerLevel[world]', x=10038.72, y=14.00, z=10194.52, cpos=[627, 637], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Skeleton['? 20/20'/519, uuid='6c958e8f-5a59-4ee7-890b-309353d93157', l='ServerLevel[world]', x=10019.30, y=39.00, z=10062.56, cpos=[626, 628], tl=248, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed 39 entities][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=stray]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=bogged]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=creeper]
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/542, uuid='066eb4be-157e-4673-a189-dca27a5a75d1', l='ServerLevel[world]', x=9981.50, y=56.00, z=9918.50, cpos=[623, 619], tl=176, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/338, uuid='d906988c-d5e7-423c-a482-6fb86dcbcb4b', l='ServerLevel[world]', x=9990.25, y=32.00, z=10021.19, cpos=[624, 626], tl=501, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/449, uuid='401bd81b-c234-4c6e-8a1c-33ab23bf0542', l='ServerLevel[world]', x=10164.82, y=-30.00, z=10145.47, cpos=[635, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/346, uuid='86aadc84-4230-4182-81cf-7437a601adec', l='ServerLevel[world]', x=10066.50, y=61.00, z=10162.50, cpos=[629, 635], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/485, uuid='18b945b5-3dff-4d6e-81fd-e27964d5adbf', l='ServerLevel[world]', x=10035.51, y=34.00, z=10028.18, cpos=[627, 626], tl=424, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/550, uuid='1867e0f2-0d66-4634-bba2-4ffb10eca6de', l='ServerLevel[world]', x=9973.50, y=38.00, z=10026.50, cpos=[623, 626], tl=136, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/491, uuid='12202ddb-93c7-4c1a-ae89-2a0fb756d5dc', l='ServerLevel[world]', x=10014.50, y=37.00, z=10051.50, cpos=[625, 628], tl=405, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/515, uuid='3569ed18-6a61-440a-878b-f063057969f5', l='ServerLevel[world]', x=9957.50, y=35.00, z=10007.50, cpos=[622, 625], tl=269, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/492, uuid='b00b5dd9-82be-4731-b630-6b6ee77156ff', l='ServerLevel[world]', x=10014.85, y=37.00, z=10052.98, cpos=[625, 628], tl=405, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/523, uuid='ef5b9e75-d9ce-4b72-8ab4-3893b4256cf9', l='ServerLevel[world]', x=9994.50, y=39.00, z=9954.50, cpos=[624, 622], tl=230, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/495, uuid='564729d5-9d90-4ed3-a879-d43be252db54', l='ServerLevel[world]', x=10010.42, y=41.00, z=10040.82, cpos=[625, 627], tl=387, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/549, uuid='ef349951-18d8-47eb-bd64-fe87173617ca', l='ServerLevel[world]', x=10031.04, y=33.00, z=9978.51, cpos=[626, 623], tl=140, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/543, uuid='c883ed77-07bd-461c-a987-c5c9ed29134a', l='ServerLevel[world]', x=9980.60, y=56.00, z=9920.66, cpos=[623, 620], tl=176, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/352, uuid='f4b09826-6480-4a04-97d8-afa742976946', l='ServerLevel[world]', x=10145.21, y=-14.00, z=10102.55, cpos=[634, 631], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/429, uuid='821cb57f-a4e2-41c1-97ab-9ee0b9e98cac', l='ServerLevel[world]', x=10173.56, y=-30.00, z=10140.82, cpos=[635, 633], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/363, uuid='2cb4d01a-8746-49d5-b685-23d67529f4b7', l='ServerLevel[world]', x=9980.15, y=28.00, z=10010.47, cpos=[623, 625], tl=494, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/541, uuid='fb384ea0-a5fe-44e4-96eb-204fad03ce32', l='ServerLevel[world]', x=9979.03, y=56.00, z=9920.40, cpos=[623, 620], tl=176, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/516, uuid='141324bf-d42a-4748-ac5d-d372b30ba3c6', l='ServerLevel[world]', x=9957.50, y=35.00, z=10006.50, cpos=[622, 625], tl=269, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/257, uuid='75f8b1ec-1e5f-405d-b74d-020570874d97', l='ServerLevel[world]', x=10020.70, y=38.00, z=10062.70, cpos=[626, 628], tl=536, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/289, uuid='26fbce4f-eead-4edb-a880-d960880f0ca9', l='ServerLevel[world]', x=10053.50, y=5.00, z=10155.50, cpos=[628, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/566, uuid='2c7e2b44-22d9-4ba1-b9bb-ae7576f4ff63', l='ServerLevel[world]', x=9985.01, y=30.00, z=10014.01, cpos=[624, 625], tl=74, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/525, uuid='4bfbc890-6208-4d85-8f40-c9f9c665a851', l='ServerLevel[world]', x=10030.30, y=33.00, z=9978.49, cpos=[626, 623], tl=224, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/482, uuid='7ee86620-4b3a-4c37-b2c3-93803e38c4a0', l='ServerLevel[world]', x=9979.50, y=32.00, z=10015.50, cpos=[623, 625], tl=438, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/291, uuid='e051983e-1e02-44af-aecb-67baa53f2015', l='ServerLevel[world]', x=10052.27, y=69.00, z=10153.66, cpos=[628, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/406, uuid='dd2fb32b-3d7f-4671-a47a-ec967237b4ca', l='ServerLevel[world]', x=10082.16, y=11.00, z=10187.16, cpos=[630, 636], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/476, uuid='1e15a526-6491-4daf-be9a-45f2d2b4cfd9', l='ServerLevel[world]', x=9961.50, y=43.00, z=9951.50, cpos=[622, 621], tl=454, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/419, uuid='345992c3-0738-4616-bef2-fea88b98a1a1', l='ServerLevel[world]', x=9975.21, y=39.00, z=10024.47, cpos=[623, 626], tl=476, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/261, uuid='97b9cbca-6426-4e6d-8e15-895cb769a5a7', l='ServerLevel[world]', x=9936.50, y=83.00, z=10058.50, cpos=[621, 628], tl=532, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/565, uuid='fe714779-d122-4d7f-b4f5-fe0b167bae6c', l='ServerLevel[world]', x=9986.50, y=32.00, z=10011.50, cpos=[624, 625], tl=74, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/532, uuid='ce6416bd-d8fe-4dc0-9a02-5148555bc2a2', l='ServerLevel[world]', x=10038.50, y=35.00, z=10016.50, cpos=[627, 626], tl=213, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/339, uuid='ce51f1dd-7bdc-4499-9c24-a94d03ad3218', l='ServerLevel[world]', x=9978.85, y=29.00, z=10006.95, cpos=[623, 625], tl=501, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/513, uuid='5a4c0799-64de-4f6e-b5f0-e1a631bd1bbd', l='ServerLevel[world]', x=10000.40, y=27.00, z=10010.84, cpos=[625, 625], tl=299, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/295, uuid='19befb1e-2268-4238-a005-eefa1b1d72da', l='ServerLevel[world]', x=10051.96, y=5.00, z=10155.80, cpos=[628, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/486, uuid='2dc05784-f6b0-43ac-9bb6-70d73ccf6a31', l='ServerLevel[world]', x=10036.50, y=36.00, z=10019.50, cpos=[627, 626], tl=419, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/292, uuid='916a3414-331a-4b2f-9ec5-c62a9cade0ef', l='ServerLevel[world]', x=10050.36, y=69.00, z=10154.34, cpos=[628, 634], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/236, uuid='f87f260a-5b37-4655-8ac2-81e497528a82', l='ServerLevel[world]', x=9974.01, y=39.00, z=10022.30, cpos=[623, 626], tl=546, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 20/20'/518, uuid='b8c2723a-a343-461e-916c-311ebed7cd8d', l='ServerLevel[world]', x=10016.50, y=44.00, z=10067.18, cpos=[626, 629], tl=248, v=true] died: ? 20/20 was killed
+[19:47:46 INFO]: Named entity Creeper['? 52/52'/386, uuid='e6cb87ea-9985-4be1-a5b0-be7d8b346b68', l='ServerLevel[world]', x=10107.79, y=-28.00, z=10167.51, cpos=[631, 635], tl=0, v=true] died: ? 52/52 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed 38 entities][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=spider]
+[19:47:46 INFO]: Named entity Spider['? 42/42'/365, uuid='7c6c2d84-14cc-4f45-998d-0e6e2753845e', l='ServerLevel[world]', x=10039.56, y=8.00, z=10186.78, cpos=[627, 636], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 42/42'/428, uuid='73c4396b-be96-49be-aab7-4ba04c5861fc', l='ServerLevel[world]', x=10194.50, y=-26.00, z=10072.50, cpos=[637, 629], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 42/42'/417, uuid='da2ac274-59ba-47e3-bbd4-bce202890945', l='ServerLevel[world]', x=10122.50, y=15.00, z=10161.50, cpos=[632, 635], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 42/42'/407, uuid='2ee5067b-fdd9-4132-8220-f8bc45f21a51', l='ServerLevel[world]', x=10087.96, y=13.00, z=10176.04, cpos=[630, 636], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 42/42'/379, uuid='c38a74f8-0a6a-4282-bee5-3331a4dad442', l='ServerLevel[world]', x=10051.50, y=9.00, z=10191.50, cpos=[628, 636], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 42/42'/441, uuid='24c10a81-7927-474b-941d-db6b6174f763', l='ServerLevel[world]', x=10141.56, y=-35.00, z=10169.78, cpos=[633, 635], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 42/42'/448, uuid='11909801-d969-4dec-816a-6aad9e2dc851', l='ServerLevel[world]', x=10107.50, y=-25.00, z=10200.50, cpos=[631, 637], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 42/42'/381, uuid='0d3f0ab6-6e6f-4e4a-b4df-9cd7575c8783', l='ServerLevel[world]', x=10124.50, y=15.00, z=10159.50, cpos=[632, 634], tl=0, v=true] died: ? 42/42 was killed
+[19:47:46 INFO]: Named entity Spider['? 16/16'/357, uuid='bc884ea1-4471-4d5f-851f-fa8fc0332af1', l='ServerLevel[world]', x=9957.98, y=40.00, z=10022.97, cpos=[622, 626], tl=497, v=true] died: ? 16/16 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed 9 entities][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=cave_spider]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=witch]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=pillager]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=vindicator]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=evoker]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=ravager]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=phantom]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=slime]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=magma_cube]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=enderman]
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/234, uuid='28bc9068-87fa-47f5-9d9f-dde9e80feac9', l='ServerLevel[world]', x=9916.50, y=66.00, z=10041.28, cpos=[619, 627], tl=523, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/1, uuid='0fe3b0c1-2e55-45db-9236-a501b9080683', l='ServerLevel[world]', x=10018.57, y=34.00, z=9982.53, cpos=[626, 623], tl=555, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/223, uuid='de5b58e3-9f7a-45a8-a87c-75d1d100c389', l='ServerLevel[world]', x=9921.28, y=76.00, z=10042.49, cpos=[620, 627], tl=529, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/369, uuid='8420f287-c92f-4c58-b841-311ea866e4b1', l='ServerLevel[world]', x=9842.47, y=107.00, z=10083.32, cpos=[615, 630], tl=0, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/2, uuid='e4f72a7e-ec28-4089-ae77-3c31ea1ac582', l='ServerLevel[world]', x=10028.29, y=34.00, z=9981.50, cpos=[626, 623], tl=555, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/221, uuid='16452977-fcbb-4af9-a951-5bc784bf3fbc', l='ServerLevel[world]', x=9988.50, y=58.00, z=9933.55, cpos=[624, 620], tl=533, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/227, uuid='ef02f985-5369-440d-a5fd-af60639a3309', l='ServerLevel[world]', x=9928.50, y=79.00, z=10067.44, cpos=[620, 629], tl=523, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 38/40'/208, uuid='9d3488dd-24b3-4d69-8d61-281fd19b9d05', l='ServerLevel[world]', x=10039.50, y=42.00, z=10048.33, cpos=[627, 628], tl=544, v=true] died: ? 38/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/222, uuid='842fa487-10c0-46c5-884b-3a3d64fab3bb', l='ServerLevel[world]', x=9987.51, y=57.00, z=9932.46, cpos=[624, 620], tl=533, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/356, uuid='e7f9c523-7e0d-424f-9550-9bc357bdab8d', l='ServerLevel[world]', x=9859.85, y=92.00, z=10097.50, cpos=[616, 631], tl=0, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/242, uuid='4f358831-5185-4a3d-8c85-8ae59288a4c5', l='ServerLevel[world]', x=9978.31, y=29.00, z=10006.25, cpos=[623, 625], tl=545, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/213, uuid='296f88f8-191e-4039-9b2b-f96631976b98', l='ServerLevel[world]', x=10010.45, y=63.00, z=10080.26, cpos=[625, 630], tl=533, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/241, uuid='9c39889b-3148-42da-96c3-8a7ee330f6fb', l='ServerLevel[world]', x=9930.52, y=78.00, z=10069.28, cpos=[620, 629], tl=517, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/383, uuid='d3364681-d2dd-4a77-ba3a-94ab40835bc3', l='ServerLevel[world]', x=9894.57, y=82.00, z=9875.50, cpos=[618, 617], tl=82, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: Named entity EnderMan['? 40/40'/240, uuid='a673188e-cc83-4ccb-920d-bab347e69042', l='ServerLevel[world]', x=9919.67, y=89.00, z=10072.32, cpos=[619, 629], tl=517, v=true] died: ? 40/40 was killed
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Killed 15 entities][0m
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=zombified_piglin]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=blaze]
+[19:47:46 INFO]: fugubot1 issued server command: /kill @e[type=ghast]
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10001 150 9996 10002 152 9998 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 9996 149 9992 10008 149 10003 minecraft:stone
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10001 150 9994 10001 152 9994 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 9993 10002 152 9993 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 9995 10002 152 9995 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 9994 10000 152 9994 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9994 10002 152 9994 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 153 9993 10002 153 9995 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10003 150 9994 10003 152 9994 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9993 10004 152 9993 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 6 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9995 10004 152 9995 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 6 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9994 10002 152 9994 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9994 10004 152 9994 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 153 9993 10004 153 9995 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 6 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10003 150 9996 10003 152 9996 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9995 10004 152 9995 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9997 10004 152 9997 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9996 10002 152 9996 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9996 10004 152 9996 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 153 9995 10004 153 9997 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 6 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10005 150 9993 10007 152 9995 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9992 10008 152 9992 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 15 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9996 10008 152 9996 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 12 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9993 10004 152 9995 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10008 150 9993 10008 152 9995 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 153 9992 10008 153 9996 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 21 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10007 150 9998 10007 152 9998 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10006 150 9997 10008 152 9997 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10006 150 9999 10008 152 9999 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10006 150 9998 10006 152 9998 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10008 150 9998 10008 152 9998 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10006 153 9997 10008 153 9999 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10003 150 9998 10003 152 9998 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9997 10004 152 9997 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9999 10004 152 9999 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9998 10002 152 9998 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9998 10004 152 9998 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 153 9997 10004 153 9999 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 6 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10001 150 10001 10001 152 10001 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 10000 10002 152 10000 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 10002 10002 152 10002 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 10001 10000 152 10001 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 10001 10002 152 10001 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 153 10000 10002 153 10002 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10005 150 9998 10005 152 9998 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9997 10006 152 9997 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9999 10006 152 9999 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 150 9998 10004 152 9998 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10006 150 9998 10006 152 9998 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10004 153 9997 10006 153 9999 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10001 150 9999 10001 152 9999 minecraft:air
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 9998 10002 152 9998 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 6 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 10000 10002 152 10000 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 150 9999 10000 152 9999 minecraft:glass
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 3 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10002 150 9999 10002 152 9999 minecraft:glass
+[19:47:46 INFO]: fugubot1 issued server command: /fill 10000 153 9998 10002 153 10000 minecraft:stone
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 4 block(s)][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:pig 10001.5 150 9994.5 {UUID:[I;0,0,0,1187],PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_pig_a"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new Pig][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:pig 10003.5 150 9994.5 {UUID:[I;0,0,0,18],PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_pig_b"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new Pig][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:zombie 10003.5 150 9996.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_zombie"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new Zombie][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:spider 10006.5 150 9994.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_spider"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new Spider][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:wolf 10007.5 150 9998.5 {Owner:[I;41771067,241056126,-1978219540,-1051619301],Sitting:0b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_wolf"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new Wolf][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:villager 10003.5 150 9998.5 {UUID:[I;0,0,0,257],CustomName:'{"text":"B260Villager"}',CustomNameVisible:1b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_villager"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new {"text":"B260Villager"}][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:villager 10001.5 150 10001.5 {UUID:[I;0,0,0,213],CustomName:'{"text":"B260VillagerB"}',CustomNameVisible:1b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_villager_b"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new {"text":"B260VillagerB"}][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:cat 10005.5 150 9998.5 {Owner:[I;-882162889,-785827517,-1997834895,257302434],Sitting:1b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["jb260_cat"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new Cat][0m
+[19:47:46 INFO]: fugubot1 issued server command: /summon minecraft:pig 10001.5 150 9999.5 {PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:["trader","jb260_tagpig"]}
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Summoned new Pig][0m
+[19:47:46 INFO]: fugubot1 issued server command: /tp fugubot1 9990.5 150 9990.5
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 9990.500000, 150.000000, 9990.500000][0m
+[19:47:46 INFO]: fugubot1 issued server command: /tp fugubot2 10010.5 150 10007.5
+[19:47:46 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot2 to 10010.500000, 150.000000, 10007.500000][0m
+[19:47:46 INFO]: fugubot1 issued server command: /jb play trk_v2cut04
+[19:47:46 INFO]: fugubot1 issued server command: /jb headbang off
+[19:47:46 INFO]: fugubot2 issued server command: /jb headbang off
+[19:47:47 INFO]: fugubot1 issued server command: /jb headbang off
+[19:47:48 INFO]: fugubot1 issued server command: /jb headbang on
+[19:47:52 INFO]: fugubot1 issued server command: /jb headbang off
+[19:47:55 INFO]: fugubot1 issued server command: /jb headbang on
+[19:47:59 INFO]: fugubot1 issued server command: /jb headbang on
+[19:48:03 INFO]: fugubot1 issued server command: /tp fugubot1 9999.5 150 9996.5 facing 10002.0 150.8 9995.0
+[19:48:03 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 9999.500000, 150.000000, 9996.500000][0m
+[19:48:03 INFO]: fugubot1 issued server command: /tp fugubot1 9990.5 150 9990.5
+[19:48:03 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 9990.500000, 150.000000, 9990.500000][0m
+[19:48:03 INFO]: fugubot1 issued server command: /jb headbang off
+[19:48:07 INFO]: fugubot1 issued server command: /jb headbang status
+[19:48:08 WARN]: [FuguCombat] dummy quote failed: ledger unavailable
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_pig_a]
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed Pig][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_pig_b]
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed Pig][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_zombie]
+[19:48:10 INFO]: Named entity Zombie['? 20/20'/705, uuid='db8dbecd-047d-4425-96a4-bb2b2771a584', l='ServerLevel[world]', x=10003.50, y=150.00, z=9996.50, cpos=[625, 624], tl=478, v=true] died: ? 20/20 was killed
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed [0m[1m[3m[38;5;10m? 20/20[0m[3m[38;5;7m][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_spider]
+[19:48:10 INFO]: Named entity Spider['? 16/16'/706, uuid='566700c3-cb0a-432c-aa72-a1c37c92ca2b', l='ServerLevel[world]', x=10006.15, y=150.00, z=9994.79, cpos=[625, 624], tl=478, v=true] died: ? 16/16 was killed
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed [0m[1m[3m[38;5;10m? 16/16[0m[3m[38;5;7m][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_wolf]
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed Wolf][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_villager]
+[19:48:10 INFO]: Villager Villager['{"text":"B260Villager"}'/708, uuid='00000000-0000-0000-0000-000000000101', l='ServerLevel[world]', x=10003.50, y=150.00, z=9998.50, cpos=[625, 624], tl=478, v=true] died, message: '{"text":"B260Villager"} was killed'
+[19:48:10 INFO]: Named entity Villager['{"text":"B260Villager"}'/708, uuid='00000000-0000-0000-0000-000000000101', l='ServerLevel[world]', x=10003.50, y=150.00, z=9998.50, cpos=[625, 624], tl=478, v=true] died: {"text":"B260Villager"} was killed
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed {"text":"B260Villager"}][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_villager_b]
+[19:48:10 INFO]: Villager Villager['{"text":"B260VillagerB"}'/709, uuid='00000000-0000-0000-0000-0000000000d5', l='ServerLevel[world]', x=10001.50, y=150.00, z=10001.50, cpos=[625, 625], tl=478, v=true] died, message: '{"text":"B260VillagerB"} was killed'
+[19:48:10 INFO]: Named entity Villager['{"text":"B260VillagerB"}'/709, uuid='00000000-0000-0000-0000-0000000000d5', l='ServerLevel[world]', x=10001.50, y=150.00, z=10001.50, cpos=[625, 625], tl=478, v=true] died: {"text":"B260VillagerB"} was killed
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed {"text":"B260VillagerB"}][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_cat]
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed Cat][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_tagpig]
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed Pig][0m
+[19:48:10 INFO]: fugubot1 issued server command: /kill @e[tag=jb_v2_pig]
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10000 150 9993 10002 153 9995 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 33 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10002 150 9993 10004 153 9995 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 21 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10002 150 9995 10004 153 9997 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 21 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10004 150 9992 10008 153 9996 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 57 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10006 150 9997 10008 153 9999 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 33 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10002 150 9997 10004 153 9999 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 21 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10000 150 10000 10002 153 10002 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 33 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10004 150 9997 10006 153 9999 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 9 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /fill 10000 150 9998 10002 153 10000 minecraft:air
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 13 block(s)][0m
+[19:48:10 INFO]: fugubot1 issued server command: /gamerule doDaylightCycle true
+[19:48:10 INFO]: fugubot1 issued server command: /gamerule doMobSpawning true
+[19:48:10 INFO]: fugubot1 issued server command: /time set day
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Set minecraft:overworld to time marker minecraft:day][0m
+[19:48:10 INFO]: fugubot1 issued server command: /jb headbang on
+[19:48:10 INFO]: fugubot1 issued server command: /tp fugubot1 10005.0 150 10007.2 facing 10005.5 150.85 10002.2
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 10005.000000, 150.000000, 10007.200000][0m
+[19:48:10 INFO]: fugubot1 issued server command: /tp fugubot2 10007.1 150 10002.5 facing 10004.5 150.8 10002.5
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot2 to 10007.100000, 150.000000, 10002.500000][0m
+[19:48:10 INFO]: fugubot1 issued server command: /execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]
+[19:48:10 INFO]: [3m[38;5;7m[fugubot1: Killed 6 entities][0m
+[19:48:10 INFO]: fugubot1 issued server command: /jb listen fugubot2
+[19:48:10 INFO]: fugubot2 issued server command: /jb headbang on
+[19:48:11 INFO]: fugubot1 issued server command: /tp fugubot1 10075.5 150 10004.5 90 0
+[19:48:11 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 10075.500000, 150.000000, 10004.500000][0m
+[19:48:12 INFO]: fugubot1 issued server command: /jb ui
+[19:48:13 INFO]: Named entity Skeleton['? 2/20'/754, uuid='7f036ea9-fd94-44a6-b44f-4ee34cfd652b', l='ServerLevel[world]', x=10026.55, y=64.00, z=9987.38, cpos=[626, 624], tl=499, v=true] died: ? 2/20 burned to death
+[19:48:13 INFO]: Named entity Skeleton['? 3/20'/803, uuid='f9959618-5cab-442f-b3ed-6b6f22e9260c', l='ServerLevel[world]', x=9952.27, y=69.00, z=9934.76, cpos=[622, 620], tl=284, v=true] died: ? 3/20 burned to death
+[19:48:13 INFO]: Named entity Zombie['? 3/20'/785, uuid='378ca751-419f-4aae-98fd-7319c7d4c945', l='ServerLevel[world]', x=9956.50, y=69.00, z=9952.50, cpos=[622, 622], tl=487, v=true] died: ? 3/20 burned to death
+[19:48:15 INFO]: Named entity Skeleton['? 3/20'/738, uuid='bf77bcab-1834-428c-9b2c-38c30485e50c', l='ServerLevel[world]', x=10006.17, y=64.00, z=9934.16, cpos=[625, 620], tl=554, v=true] died: ? 3/20 burned to death
+[19:48:15 INFO]: fugubot1 issued server command: /jb unlisten
+[19:48:15 INFO]: fugubot1 issued server command: /tp fugubot1 10000.5 150 10000.5 facing 10000.5 150.5 9997.5
+[19:48:15 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot1 to 10000.500000, 150.000000, 10000.500000][0m
+[19:48:15 INFO]: fugubot1 issued server command: /jb play trk_v2shot01
+[19:48:15 INFO]: fugubot1 issued server command: /item replace entity fugubot1 hotbar.0 with minecraft:music_disc_cat 1
+[19:48:15 INFO]: [3m[38;5;7m[fugubot1: Replaced a slot on fugubot1 with [38;5;11m[Music Disc][38;5;7m][0m
+[19:48:17 INFO]: Named entity Skeleton['? 1/20'/810, uuid='15eade66-c958-4f4c-b753-7bfc2c96d2ee', l='ServerLevel[world]', x=10088.53, y=66.00, z=9974.73, cpos=[630, 623], tl=283, v=true] died: ? 1/20 burned to death
+[19:48:17 INFO]: fugubot1 issued server command: /jb stop
+[19:48:17 INFO]: fugubot1 issued server command: /jb fallback
+[19:48:17 INFO]: Named entity Skeleton['? 13/20'/758, uuid='a34667fe-014e-4010-a795-6fd92970e8f5', l='ServerLevel[world]', x=9973.78, y=77.00, z=10018.78, cpos=[623, 626], tl=593, v=true] died: ? 13/20 burned to death
+[19:48:18 INFO]: fugubot1 issued server command: /jb headbang on
+[19:48:18 INFO]: fugubot1 issued server command: /tp fugubot2 10007.1 150 10002.5 facing 10004.5 150.8 10002.5
+[19:48:18 INFO]: [3m[38;5;7m[fugubot1: Teleported fugubot2 to 10007.100000, 150.000000, 10002.500000][0m
+[19:48:18 INFO]: fugubot1 issued server command: /jb unlisten
+[19:48:18 INFO]: fugubot1 issued server command: /jb stop
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb_v2_pig]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_pig_a]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_pig_b]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_zombie]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_spider]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_wolf]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_villager]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_villager_b]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_cat]
+[19:48:18 INFO]: fugubot1 issued server command: /kill @e[tag=jb260_tagpig]
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10000 150 9993 10002 153 9995 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10002 150 9993 10004 153 9995 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10002 150 9995 10004 153 9997 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10004 150 9992 10008 153 9996 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10006 150 9997 10008 153 9999 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10002 150 9997 10004 153 9999 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10000 150 10000 10002 153 10002 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10004 150 9997 10006 153 9999 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10000 150 9998 10002 153 10000 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10001 150 9996 10003 150 9998 minecraft:air
+[19:48:18 INFO]: fugubot1 issued server command: /setblock 10000 150 9997 minecraft:air
+[19:48:18 INFO]: [3m[38;5;7m[fugubot1: Changed the block at 10000, 150, 9997][0m
+[19:48:18 INFO]: fugubot1 issued server command: /setblock 10004 150 10002 minecraft:air
+[19:48:18 INFO]: [3m[38;5;7m[fugubot1: Changed the block at 10004, 150, 10002][0m
+[19:48:18 INFO]: fugubot1 issued server command: /forceload remove 10070 9998 10080 10010
+[19:48:18 INFO]: [3m[38;5;7m[fugubot1: Unmarked 4 chunks in minecraft:overworld from [629, 624] to [630, 625] for force loading][0m
+[19:48:18 INFO]: fugubot1 issued server command: /fill 10072 149 10001 10078 155 10007 minecraft:air
+[19:48:18 INFO]: [3m[38;5;7m[fugubot1: Successfully filled 49 block(s)][0m
+[19:48:18 INFO]: fugubot1 issued server command: /clear fugubot1
+[19:48:18 INFO]: fugubot1 lost connection: Disconnected
+[19:48:18 INFO]: [38;5;11mfugubot1 left the game[0m
+[19:48:18 INFO]: fugubot2 issued server command: /jb stop
+[19:48:18 INFO]: fugubot2 issued server command: /setblock 10004 150 10002 minecraft:air
+[19:48:18 INFO]: fugubot2 lost connection: Disconnected
+[19:48:18 INFO]: [38;5;11mfugubot2 left the game[0m
+[19:48:18 INFO]: Named entity Skeleton['? 6/20'/727, uuid='fb11da87-6ad7-4992-8b0d-c221ebf7ccde', l='ServerLevel[world]', x=9982.75, y=64.00, z=9963.19, cpos=[623, 622], tl=633, v=true] died: ? 6/20 burned to death
+[19:48:19 INFO]: Named entity Skeleton['? 3/20'/744, uuid='dbc6e906-9ad3-4f51-be8f-366dc6229dc6', l='ServerLevel[world]', x=10010.86, y=62.00, z=9960.51, cpos=[625, 622], tl=627, v=true] died: ? 3/20 burned to death
+[19:48:19 INFO]: Named entity Skeleton['? 5/20'/724, uuid='09eea7b9-b525-4201-af27-765e2291c416', l='ServerLevel[world]', x=9969.78, y=82.00, z=10052.71, cpos=[623, 628], tl=650, v=true] died: ? 5/20 burned to death
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 started
+[19:48:20 INFO]: [3m[38;5;7m[Rcon: Made fugubot1 no longer a server operator][0m
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 started
+[19:48:20 INFO]: [3m[38;5;7m[Rcon: Made fugubot2 no longer a server operator][0m
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 started
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 started
+[19:48:20 INFO]: [3m[38;5;7m[Rcon: Unmarked 4 chunks in minecraft:overworld from [624, 624] to [625, 625] for force loading][0m
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 started
+[19:48:20 INFO]: [3m[38;5;7m[Rcon: Stopping the server][0m
+[19:48:20 INFO]: Thread RCON Client /127.0.0.1 shutting down
+[19:48:20 INFO]: Stopping server
+[19:48:20 INFO]: [FuguCommandHub] Disabling FuguCommandHub v0.1.0-HUB
+[19:48:20 INFO]: [FuguLounge] Disabling FuguLounge v0.1.0-LOUNGE
+[19:48:20 INFO]: [FuguLounge] FuguLounge disabled.
+[19:48:20 INFO]: [FuguTv] Disabling FuguTv v0.1.0-TV
+[19:48:20 INFO]: [BottledExp] Disabling BottledExp v3.2.4.0
+[19:48:20 INFO]: [BottledExp] You are no longer able to fill XP into Bottles
+[19:48:20 INFO]: [FuguSoundboard] Disabling FuguSoundboard v0.1.0-SOUNDBOARD
+[19:48:20 INFO]: [FuguMap] Disabling FuguMap v0.1.0-MAP
+[19:48:20 INFO]: [FuguProposalBridge] Disabling FuguProposalBridge v0.1.0-S11
+[19:48:20 INFO]: [FuguSignShop] Disabling FuguSignShop v0.1.0-S6F
+[19:48:20 INFO]: [FuguMarket] Disabling FuguMarket v0.1.0-MARKET
+[19:48:20 INFO]: [FuguMinionBridge] Disabling FuguMinionBridge v0.1.0-MINION
+[19:48:20 INFO]: [FuguJobsBridge] Disabling FuguJobsBridge v0.1.0-S0
+[19:48:20 INFO]: [FuguTrade] Disabling FuguTrade v0.1.0-TRADE
+[19:48:20 INFO]: [FuguHoldings] Disabling FuguHoldings v0.1.0-HOLDINGS
+[19:48:20 INFO]: [FuguRaid] Disabling FuguRaid v0.1.0-RAID
+[19:48:20 INFO]: [FuguJukebox] Disabling FuguJukebox v0.1.0-JUKEBOX
+[19:48:20 INFO]: [FuguJukebox] egressProxy closed reason=plugin_disable port=61173
+[19:48:20 INFO]: [FuguDiscordHub] Disabling FuguDiscordHub v0.1.0-S0
+[19:48:20 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ���w�ǂ�I�����܂���
+[19:48:20 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ���w�ǂ�I�����܂���
+[19:48:20 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ���w�ǂ�I�����܂���
+[19:48:20 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ���w�ǂ�I�����܂���
+[19:48:20 INFO]: [FuguFishing] Disabling FuguFishing v0.1.0-FISHING
+[19:48:20 INFO]: [AxMinions] Disabling AxMinions v1.0.19
+[19:48:20 INFO]: [FuguCombat] Disabling FuguCombat v0.1.0-COMBAT
+[19:48:20 INFO]: [FuguCombat] Unregistered TabDataSource (combat)
+[19:48:20 INFO]: [FuguCrafting] Disabling FuguCrafting v0.1.0-CRAFTING
+[19:48:20 INFO]: [FuguAuction] Disabling FuguAuction v0.1.0-AUCTION
+[19:48:20 INFO]: [FuguVillagerBridge] Disabling FuguVillagerBridge v0.1.0-VILLAGER
+[19:48:20 INFO]: [FuguPlayerUx] Disabling FuguPlayerUx v0.1.0-UX
+[19:48:20 INFO]: [FuguMediaBridge] Disabling FuguMediaBridge v0.1.0-S9
+[19:48:20 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ���w�ǂ�I�����܂���
+[19:48:20 INFO]: [TAB] Disabling TAB v6.1.0
+[19:48:20 INFO]: [TAB] [38;5;10mDisabled in 0ms[0m
+[19:48:20 INFO]: [FuguRpg] Disabling FuguRpg v0.1.0-S8
+[19:48:20 INFO]: [FuguCooking] Disabling FuguCooking v0.1.0-COOKING
+[19:48:20 INFO]: [FuguBags] Disabling FuguBags v0.1.0-BAG
+[19:48:20 INFO]: [BetterModel] Disabling BetterModel v3.4.1
+[19:48:20 INFO]: [Jobs] Disabling Jobs v5.2.6.6
+[19:48:20 INFO]: [38;5;3m------------- [38;5;2mJobs [38;5;3m-------------[0m
+[19:48:20 INFO]: [38;5;11mCleared boss bar cache[0m
+[19:48:20 INFO]: [38;5;11mDatabase save task shutdown![0m
+[19:48:20 INFO]: [38;5;11mBuffered payment thread shutdown.[0m
+[19:48:20 INFO]: [38;5;11mSaved player data[0m
+[19:48:20 INFO]: [38;5;11mClosed database connection[0m
+[19:48:20 INFO]: [38;5;3m------------------------------------[0m
+[19:48:20 INFO]: [FuguMobBridge] Disabling FuguMobBridge v0.1.0-S1
+[19:48:20 INFO]: [CMILib] Disabling CMILib v1.5.9.6
+[19:48:20 INFO]: [LevelledMobs] Disabling LevelledMobs v4.5.3.2 b159
+[19:48:20 INFO]: [38;5;14m[LevelledMobs][38;5;7m [38;5;15mTasks: [38;5;7mShutting down other async tasks...[0m
+[19:48:20 INFO]: [38;5;14m[LevelledMobs][38;5;7m Shut-down complete (took 0ms)[0m
+[19:48:20 INFO]: [FuguEnchantBridge] Disabling FuguEnchantBridge v0.1.0-S10
+[19:48:20 INFO]: [38;5;14m[LevelledMobs][38;5;7m Nametag update queue Manager has exited[0m
+[19:48:20 INFO]: [38;5;14m[LevelledMobs][38;5;7m Mob processing queue Manager has exited[0m
+[19:48:20 INFO]: [FuguPotions] Disabling FuguPotions v0.1.0-POTIONS
+[19:48:20 INFO]: [FuguGacha] Disabling FuguGacha v0.1.0-S7
+[19:48:20 WARN]: [FuguGacha] casino-stats: casino.db wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[19:48:20 INFO]: [FuguGacha] gacha-ledger wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
+[19:48:20 INFO]: [DiscordSRV] Disabling DiscordSRV v1.30.5
+[19:48:20 INFO]: [DiscordSRV] 173�~���b�ŃV���b�g�_�E�����܂���
+[19:48:20 INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[19:48:20 INFO]: [FuguCore] Unregistered ActionBarService
+[19:48:20 INFO]: [FuguCore] Unregistered ServerDayQuery
+[19:48:20 INFO]: [FuguCore] Unregistered DailyChallengeProgressService
+[19:48:20 INFO]: [FuguCore] Unregistered ControlPlaneService
+[19:48:20 INFO]: [FuguCore] Unregistered OperationService
+[19:48:20 INFO]: [FuguCore] Unregistered EntitlementService
+[19:48:20 INFO]: [FuguCore] Unregistered PriceOracleService
+[19:48:20 INFO]: [FuguCore] Unregistered JobsDailyIncomeService
+[19:48:20 INFO]: [FuguCore] Unregistered TraderStateService
+[19:48:20 INFO]: [FuguCore] Unregistered ItemHoldingsService
+[19:48:20 INFO]: [FuguCore] Unregistered ItemTradeLogService
+[19:48:20 INFO]: [FuguCore] Unregistered CashTopService
+[19:48:20 INFO]: [FuguCore] Unregistered AnonymousAggregateService
+[19:48:20 INFO]: [FuguCore] Unregistered CurrencyService
+[19:48:20 INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
+[19:48:20 INFO]: [GSit] Disabling GSit v3.5.1
+[19:48:20 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m �v���O�C���͐���ɖ����ɂȂ�܂����B[0m
+[19:48:20 INFO]: [Vault] Disabling Vault v2.20.2
+[19:48:20 INFO]: [LuckPerms] Disabling LuckPerms v5.5.65
+[19:48:20 INFO]: [LuckPerms] Starting shutdown process...
+[19:48:20 INFO]: [LuckPerms] Closing storage...
+[19:48:20 INFO]: [LuckPerms] Goodbye!
+[19:48:20 INFO]: [PlaceholderAPI] Disabling PlaceholderAPI v2.12.3
+[19:48:20 INFO]: Saving players
+[19:48:20 INFO]: Saving worlds
+[19:48:20 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[19:48:20 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[19:48:20 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[19:48:20 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[19:48:21 INFO]: [ChunkHolderManager] Saved 1194 block chunks, 790 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.35s
+[19:48:21 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[19:48:21 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[19:48:21 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[19:48:21 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[19:48:21 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[19:48:21 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[19:48:21 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[19:48:21 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[19:48:21 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[19:48:21 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[19:48:21 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[19:48:21 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[19:48:21 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[19:48:21 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[19:48:21 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[19:48:21 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[19:48:21 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[19:48:21 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[19:48:21 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[19:48:21 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[19:48:21 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[19:48:21 INFO]: All RegionFile I/O tasks to complete
+[19:48:21 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[19:48:21 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

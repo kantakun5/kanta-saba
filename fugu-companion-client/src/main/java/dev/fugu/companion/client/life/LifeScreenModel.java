@@ -19,7 +19,10 @@ public record LifeScreenModel(
         List<MilestoneRowView> milestones,
         SettingsFlagsView settings,
         String dayKey,
-        long stateVersion) {
+        long stateVersion,
+        List<MasteryView> mastery,
+        WeeklyTrialView weeklyTrial,
+        List<CodexJobView> codex) {
 
     public static final LifeScreenModel EMPTY =
             new LifeScreenModel(
@@ -30,7 +33,10 @@ public record LifeScreenModel(
                     List.of(),
                     new SettingsFlagsView(true, 0, false, -1, 0L),
                     "",
-                    0L);
+                    0L,
+                    List.of(),
+                    WeeklyTrialView.EMPTY,
+                    List.of());
 
     public LifeScreenModel {
         roster = copyNonNull(roster);
@@ -41,6 +47,33 @@ public record LifeScreenModel(
         settings = settings == null ? EMPTY.settings() : settings;
         dayKey = dayKey == null ? "" : dayKey;
         stateVersion = Math.max(0L, stateVersion);
+        mastery = copyNonNull(mastery);
+        weeklyTrial = weeklyTrial == null ? WeeklyTrialView.EMPTY : weeklyTrial;
+        codex = copyNonNull(codex);
+    }
+
+    /** Backwards-compatible constructor: Wave C sections default to empty. */
+    public LifeScreenModel(
+            List<LifeRosterView> roster,
+            List<SkillSlotView> skillSlots,
+            List<QuestRowView> quests,
+            EconomyView economy,
+            List<MilestoneRowView> milestones,
+            SettingsFlagsView settings,
+            String dayKey,
+            long stateVersion) {
+        this(
+                roster,
+                skillSlots,
+                quests,
+                economy,
+                milestones,
+                settings,
+                dayKey,
+                stateVersion,
+                List.of(),
+                WeeklyTrialView.EMPTY,
+                List.of());
     }
 
     public static LifeScreenModel empty() {
@@ -85,6 +118,29 @@ public record LifeScreenModel(
 
     public List<MilestoneRowView> claimableMilestones() {
         return milestones.stream().filter(MilestoneRowView::claimable).toList();
+    }
+
+    public Optional<MasteryView> masteryForJob(int jobId) {
+        return mastery.stream().filter(m -> m.jobId() == jobId).findFirst();
+    }
+
+    public Optional<CodexJobView> codexForJob(int jobId) {
+        return codex.stream().filter(c -> c.jobId() == jobId).findFirst();
+    }
+
+    /** Weekly-trial row for a job (delegates to {@link WeeklyTrialView#rowForJob(int)}). */
+    public Optional<WeeklyTrialRowView> weeklyTrialRowForJob(int jobId) {
+        return weeklyTrial.rowForJob(jobId);
+    }
+
+    /** Total unlocked codex slots across all jobs (0..35). */
+    public int totalCodexUnlocked() {
+        return codex.stream().mapToInt(CodexJobView::unlockedCount).sum();
+    }
+
+    /** Total 巨匠の証 (mastery proofs) across all jobs. */
+    public long totalProofCount() {
+        return mastery.stream().mapToLong(MasteryView::proofCount).sum();
     }
 
     private static <T> List<T> copyNonNull(List<T> raw) {
@@ -685,6 +741,362 @@ public record LifeScreenModel(
 
         public String pinnedSlotLabel() {
             return hasPinnedQuest() ? "依頼枠" + (pinnedQuestSlot + 1) : "なし";
+        }
+    }
+
+    /**
+     * One job's mastery (達人マスタリー M1〜M10) display row (B-283 §2.1).
+     * Server values are trusted but clamped for display; {@code rank} is clamped
+     * to {@code 0..10} (not re-derived from XP on the client).
+     */
+    public record MasteryView(int jobId, long masteryXp, int rank, int proofCount) {
+
+        public static final long XP_PER_RANK = 25_000L;
+        public static final long MAX_XP = 250_000L;
+        public static final long WEEKLY_REWARD_XP = 5_000L;
+        public static final int WEEKLY_XP_GOAL = 2_000;
+        public static final int MAX_RANK = 10;
+
+        public MasteryView {
+            jobId = clamp(jobId, 0, 6);
+            masteryXp = Math.max(0L, Math.min(MAX_XP, masteryXp));
+            rank = clamp(rank, 0, MAX_RANK);
+            proofCount = Math.max(0, proofCount);
+        }
+
+        public static MasteryView of(int jobId, long masteryXp, int rank, int proofCount) {
+            return new MasteryView(jobId, masteryXp, rank, proofCount);
+        }
+
+        public static MasteryView zero(int jobId) {
+            return new MasteryView(jobId, 0L, 0, 0);
+        }
+
+        public String jobName() {
+            return LifeJob.japaneseNameOf(jobId);
+        }
+
+        public String rankLabel() {
+            return "M" + rank;
+        }
+
+        public boolean isMaxRank() {
+            return rank >= MAX_RANK;
+        }
+
+        /**
+         * XP accumulated within the current rank (0..25,000 for M0..M9).
+         * At M10 this returns {@link #MAX_XP} (250,000) per the fixed display contract.
+         */
+        public int xpIntoRank() {
+            if (isMaxRank()) {
+                return (int) MAX_XP;
+            }
+            long into = masteryXp - (long) rank * XP_PER_RANK;
+            return (int) Math.max(0L, Math.min(XP_PER_RANK, into));
+        }
+
+        /** XP still needed to reach the next rank; {@code 0} at M10. */
+        public long xpToNextRank() {
+            if (isMaxRank()) {
+                return 0L;
+            }
+            return Math.max(0L, XP_PER_RANK - xpIntoRank());
+        }
+
+        /** Progress within the current rank {@code 0.0..1.0}; {@code 1.0} at M10. */
+        public double xpFraction() {
+            if (isMaxRank()) {
+                return 1.0;
+            }
+            return fraction(xpIntoRank(), XP_PER_RANK);
+        }
+
+        public int xpPercent() {
+            return (int) Math.round(xpFraction() * 100.0);
+        }
+
+        /** Active-skill cooldown reduction percent (1%/rank, max 10%). */
+        public int cooldownReductionPercent() {
+            return rank;
+        }
+
+        /** Milestone check for M1/M2/M5/M8/M10 only; other values never unlock. */
+        public boolean milestoneUnlocked(int milestoneM) {
+            return (milestoneM == 1 || milestoneM == 2 || milestoneM == 5
+                            || milestoneM == 8 || milestoneM == 10)
+                    && rank >= milestoneM;
+        }
+
+        public boolean badgeUnlocked() {
+            return rank >= 1;
+        }
+
+        /** 極意パッシブ tier: 2 at M5+, 1 at M2+, otherwise 0. */
+        public int passiveTier() {
+            if (rank >= 5) {
+                return 2;
+            }
+            if (rank >= 2) {
+                return 1;
+            }
+            return 0;
+        }
+
+        /** 極意パッシブ名 (display mirror of server {@code LifeMasteryPassives}). */
+        public String passiveName() {
+            return switch (jobId) {
+                case 0 -> "鉱脈ソナー持続";
+                case 1 -> "料理★率";
+                case 2 -> "撒き餌・ナブラ持続";
+                case 3 -> "砥石持続";
+                case 4 -> "ボス霊薬持続";
+                case 5 -> "空中足場持続";
+                default -> "秘宝コンパス範囲";
+            };
+        }
+
+        public String passiveTierLabel() {
+            return switch (passiveTier()) {
+                case 2 -> "極意 II（M5）";
+                case 1 -> "極意 I（M2）";
+                default -> "未解禁（M2）";
+            };
+        }
+
+        /**
+         * Display-mirror of the server {@code LifeMasteryPassives} table
+         * (server is the source of truth): job0 1000/2000ms, job1 50/100bp,
+         * job2 5000/10000ms, job3 150000/300000ms, job4 15000/30000ms,
+         * job5 1000/2000ms, job6 2/4m (tier I / tier II).
+         */
+        public String passiveValueLabel() {
+            int tier = passiveTier();
+            if (tier == 0) {
+                return "―";
+            }
+            return switch (jobId) {
+                case 1 -> tier == 1 ? "+0.5%pt" : "+1%pt";
+                case 6 -> tier == 1 ? "+2m" : "+4m";
+                default -> formatDurationMs(tier == 1 ? passiveTierOneMs(jobId) : passiveTierTwoMs(jobId));
+            };
+        }
+
+        private static long passiveTierOneMs(int jobId) {
+            return switch (jobId) {
+                case 0, 5 -> 1_000L;
+                case 2 -> 5_000L;
+                case 3 -> 150_000L;
+                case 4 -> 15_000L;
+                default -> 0L;
+            };
+        }
+
+        private static long passiveTierTwoMs(int jobId) {
+            return switch (jobId) {
+                case 0, 5 -> 2_000L;
+                case 2 -> 10_000L;
+                case 3 -> 300_000L;
+                case 4 -> 30_000L;
+                default -> 0L;
+            };
+        }
+
+        private static String formatDurationMs(long ms) {
+            if (ms <= 0L) {
+                return "―";
+            }
+            if (ms < 60_000L) {
+                long secondsTenths = ms / 100L;
+                return (secondsTenths / 10) + "." + (secondsTenths % 10) + "秒";
+            }
+            long minutes = ms / 60_000L;
+            long seconds = (ms % 60_000L) / 1_000L;
+            return seconds == 0L ? "+" + minutes + "分" : "+" + minutes + "分" + seconds + "秒";
+        }
+
+        public boolean recipeUnlocked() {
+            return rank >= 8;
+        }
+
+        public boolean ultimateUnlocked() {
+            return rank >= 10;
+        }
+    }
+
+    /** One weekly-trial (週次「巨匠の試練」) row (B-283 §2.2). */
+    public record WeeklyTrialRowView(
+            int jobId, int choice, int status, int progressXp, boolean eligible) {
+
+        public static final int CHOICE_NONE = 0;
+        public static final int CHOICE_BOSS_ITEM = 1;
+        public static final int CHOICE_JOB_XP = 2;
+        public static final int STATUS_ACTIVE = 0;
+        public static final int STATUS_COMPLETED = 1;
+        public static final int STATUS_CLAIMED = 2;
+
+        public WeeklyTrialRowView {
+            jobId = clamp(jobId, 0, 6);
+            choice = clamp(choice, 0, 2);
+            status = clamp(status, 0, 2);
+            progressXp = clamp(progressXp, 0, MasteryView.WEEKLY_XP_GOAL);
+        }
+
+        public static WeeklyTrialRowView of(
+                int jobId, int choice, int status, int progressXp, boolean eligible) {
+            return new WeeklyTrialRowView(jobId, choice, status, progressXp, eligible);
+        }
+
+        public String jobName() {
+            return LifeJob.japaneseNameOf(jobId);
+        }
+
+        public boolean selected() {
+            return choice != CHOICE_NONE;
+        }
+
+        public boolean isBossItemChoice() {
+            return choice == CHOICE_BOSS_ITEM;
+        }
+
+        public boolean isJobXpChoice() {
+            return choice == CHOICE_JOB_XP;
+        }
+
+        public boolean canChoose() {
+            return choice == CHOICE_NONE && eligible;
+        }
+
+        public boolean claimable() {
+            return status == STATUS_COMPLETED;
+        }
+
+        public boolean claimed() {
+            return status == STATUS_CLAIMED;
+        }
+
+        public double progressFraction() {
+            return fraction(progressXp, MasteryView.WEEKLY_XP_GOAL);
+        }
+
+        public String choiceLabel() {
+            return switch (choice) {
+                case CHOICE_BOSS_ITEM -> "①ボス加工品納品";
+                case CHOICE_JOB_XP -> "②作業XP 2,000";
+                default -> "未選択";
+            };
+        }
+
+        public String statusLabel() {
+            return switch (status) {
+                case STATUS_COMPLETED -> "受取可能";
+                case STATUS_CLAIMED -> "受取済み";
+                default -> "進行中";
+            };
+        }
+    }
+
+    /** Current-week weekly-trial section (at most 2 rows on the server). */
+    public record WeeklyTrialView(String weekKey, List<WeeklyTrialRowView> rows) {
+
+        public static final WeeklyTrialView EMPTY = new WeeklyTrialView("", List.of());
+
+        public WeeklyTrialView {
+            weekKey = weekKey == null ? "" : weekKey;
+            rows = copyNonNull(rows);
+        }
+
+        public static WeeklyTrialView of(String weekKey, List<WeeklyTrialRowView> rows) {
+            return new WeeklyTrialView(weekKey, rows);
+        }
+
+        public Optional<WeeklyTrialRowView> rowForJob(int jobId) {
+            return rows.stream().filter(r -> r.jobId() == jobId).findFirst();
+        }
+
+        public boolean isEmpty() {
+            return rows.isEmpty();
+        }
+
+        public List<WeeklyTrialRowView> claimableRows() {
+            return rows.stream().filter(WeeklyTrialRowView::claimable).toList();
+        }
+    }
+
+    /**
+     * One job's 達人図鑑 row: 5 slots packed into {@code slotMask}
+     * (bit0=王殺しの霊薬, bit1=ボス料理, bit2=砥石・補強, bit3=極意品, bit4=週次納品).
+     */
+    public record CodexJobView(int jobId, int slotMask) {
+
+        public static final int SLOT_COUNT = 5;
+
+        public CodexJobView {
+            jobId = clamp(jobId, 0, 6);
+            slotMask = clamp(slotMask, 0, 31);
+        }
+
+        public static CodexJobView of(int jobId, int slotMask) {
+            return new CodexJobView(jobId, slotMask);
+        }
+
+        public static String slotLabel(int slot) {
+            return switch (clamp(slot, 0, SLOT_COUNT - 1)) {
+                case 0 -> "王殺しの霊薬";
+                case 1 -> "ボス料理";
+                case 2 -> "砥石・補強";
+                case 3 -> "極意品";
+                default -> "週次納品";
+            };
+        }
+
+        public static String slotShortLabel(int slot) {
+            return switch (clamp(slot, 0, SLOT_COUNT - 1)) {
+                case 0 -> "霊薬";
+                case 1 -> "料理";
+                case 2 -> "砥具";
+                case 3 -> "極意";
+                default -> "週次";
+            };
+        }
+
+        public String jobName() {
+            return LifeJob.japaneseNameOf(jobId);
+        }
+
+        public boolean slotUnlocked(int slot) {
+            return slot >= 0 && slot < SLOT_COUNT && (slotMask & (1 << slot)) != 0;
+        }
+
+        public int unlockedCount() {
+            return Integer.bitCount(slotMask);
+        }
+
+        public boolean titleUnlocked() {
+            return unlockedCount() >= 3;
+        }
+
+        public boolean badgeUnlocked() {
+            return unlockedCount() >= 4;
+        }
+
+        public boolean particleUnlocked() {
+            return unlockedCount() >= 5;
+        }
+
+        /** Decoration bitmask: bit0=称号, bit1=バッジ, bit2=粒子. */
+        public int decorationMask() {
+            int mask = 0;
+            if (titleUnlocked()) {
+                mask |= 1;
+            }
+            if (badgeUnlocked()) {
+                mask |= 2;
+            }
+            if (particleUnlocked()) {
+                mask |= 4;
+            }
+            return mask;
         }
     }
 }

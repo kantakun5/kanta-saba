@@ -1,0 +1,10 @@
+COORD acquired slot=slot-3 leaseId=lease-3b9a9a863589 target=C:\Users\12100f\AppData\Local\fugu-verify\slot-3 serverPort=1125 rconPort=25577
+RUN scenario b290-held-ticket-reel
+SHOT webgl renderer=ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) args=--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist --enable-webgl --disable-gpu-sandbox
+evidence=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b292-floating-reveal\distribution\spikes\evidence\live-test\20261219-234448-slot-3-p52716-b290-held-ticket-reel.json pass=true steps=6 errors=1 fuguVia=0
+NODE exit=0
+properties sha256 before=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 after=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 match=True
+ops sha256 before=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a after=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a match=True
+via jars removed=True
+COORD released leaseId=lease-3b9a9a863589
+EXIT 0

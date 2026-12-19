@@ -1,6 +1,7 @@
 package dev.fugu.companion.fabric.client.life;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Display-only skill/passive labels for {@code FuguLifeScreen} tab 2. Names mirror the
@@ -80,5 +81,37 @@ public final class LifeSkillLabels {
     /** Evolved form: Lv40 or higher while the job occupies a main slot. */
     public static boolean isEvolved(int level, boolean isMain) {
         return level >= EVOLVED_LEVEL && isMain;
+    }
+
+    /** Two-line weekly-trial row text (full job name on line 1, short status on line 2). */
+    public record WeeklyRowText(String jobLine, String statusLine) {}
+
+    /**
+     * Builds the two-line weekly-trial row labels (B-283). Pure and width-free by
+     * design: line 2 is kept short enough to fit the ~131px left text area at base
+     * size in a single line (e.g. {@code ②XP 2,000/2,000 受取可}), so the
+     * {@code /2,000} progress and the claim state never need an ellipsis trim.
+     * Wire values mirror {@code LifeScreenModel.WeeklyTrialRowView}:
+     * choice {@code 0=NONE, 1=BOSS_ITEM, 2=JOB_XP}; status {@code 0=ACTIVE,
+     * 1=COMPLETED, 2=CLAIMED}. Out-of-range values degrade to the unchosen label.
+     */
+    public static WeeklyRowText weeklyRowText(String jobName, int choice, int status, int progressXp) {
+        String jobLine = jobName == null || jobName.isBlank() ? MISSING : jobName;
+        String claimSuffix =
+                switch (status) {
+                    case 2 -> " 受取済";
+                    case 1 -> " 受取可";
+                    default -> "";
+                };
+        String statusLine =
+                switch (choice) {
+                    case 1 -> "①納品済" + claimSuffix;
+                    case 2 -> "②XP "
+                            + String.format(Locale.ROOT, "%,d", Math.max(0, progressXp))
+                            + "/2,000"
+                            + claimSuffix;
+                    default -> "未選択";
+                };
+        return new WeeklyRowText(jobLine, statusLine);
     }
 }

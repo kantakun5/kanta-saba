@@ -325,6 +325,8 @@ public final class AlchemyCauldronManager {
 
     public void start() {
         shuttingDown = false;
+        // Load state is propagated from AlchemyCauldronStore via the delegating getters
+        // below; a corrupt store stays degraded (false / generation 0) and fail-closed.
         cleanupOrphanDisplaysInLoadedWorlds();
         for (World world : plugin.getServer().getWorlds()) {
             reconcileLoadedWorld(world);
@@ -458,6 +460,47 @@ public final class AlchemyCauldronManager {
                 block.getWorld().getName(), block.getX(), block.getY(), block.getZ()) != null;
     }
 
+    /** Pure read for the QoL bridge: 2x2x3 protected space, footprint, or support floor cell. */
+    public boolean isAlchemyBlockOrSupport(UUID worldId, int x, int y, int z) {
+        if (worldId == null) {
+            return false;
+        }
+        World world = plugin.getServer().getWorld(worldId);
+        if (world == null) {
+            return false;
+        }
+        String worldName = world.getName();
+        return cauldronStore.findByProtectedBlock(worldName, x, y, z) != null
+                || cauldronStore.findByFootprint(worldName, x, y, z) != null;
+    }
+
+    /** Pure read for the QoL bridge: alchemy furnace display/interaction entities. */
+    public boolean isProtectedEntity(Entity entity) {
+        return AlchemyFurnaceVisuals.isFurnaceEntity(entity);
+    }
+
+    /** Pure read for the QoL bridge: the player is currently stirring a brew. */
+    public boolean isPlayerBrewing(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        for (AlchemyPotState pot : pots.values()) {
+            if (pot.isStirring() && playerId.equals(pot.ownerUuid())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Delegates to the cauldron store result (no unconditional success in {@code start()}). */
+    public boolean isLoadedSuccessfully() {
+        return cauldronStore.isLoadedSuccessfully();
+    }
+
+    public long loadGeneration() {
+        return cauldronStore.loadGeneration();
+    }
+
     public boolean tryPlaceFurnace(
             Player player, Block clickedBlock, BlockFace clickedFace, EquipmentSlot hand) {
         if (player == null || clickedBlock == null || clickedFace == null) {
@@ -523,6 +566,18 @@ public final class AlchemyCauldronManager {
         }
         FurnaceRecord rec = cauldronStore.put(
                 world.getName(), validOrigin.x(), validOrigin.y(), validOrigin.z(), facing, player.getUniqueId());
+        if (rec == null) {
+            // Store degraded (strict load failed): revert the footprint blocks just placed.
+            for (BlockPos bp : AlchemyFurnaceGeometry.footprint(validOrigin, facing)) {
+                Block placed = world.getBlockAt(bp.x(), bp.y(), bp.z());
+                if (placed.getType() == Material.BARRIER) {
+                    placed.setType(Material.AIR, false);
+                }
+            }
+            player.sendActionBar(Component.text(
+                    "錬金炉データが破損縮退中のため設置できません", NamedTextColor.RED));
+            return true;
+        }
         AlchemyFurnaceVisuals visuals = new AlchemyFurnaceVisuals(rec);
         visualsById.put(rec.id(), visuals);
         visuals.spawnAll(world, AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB, null);

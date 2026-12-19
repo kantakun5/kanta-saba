@@ -1,0 +1,166 @@
+{
+  "scenario": "b243a-qol",
+  "startedAt": "2026-12-19T04:20:18.044Z",
+  "finishedAt": "2026-12-19T04:22:52.195Z",
+  "durationMs": 154151,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "ATTEST-OWNERSHIP",
+      "pass": true,
+      "durationMs": 232,
+      "detail": "{\"id\":\"ATTEST-OWNERSHIP\",\"ok\":true,\"pid\":43632,\"enchantGen\":1,\"qolGen\":1,\"spiRows\":22}"
+    },
+    {
+      "name": "BOT-JOIN-NON-OP",
+      "pass": true,
+      "durationMs": 7976,
+      "detail": "{\"id\":\"BOT-JOIN-NON-OP\",\"ok\":true,\"bots\":2,\"nonOpVerifiedBots\":2,\"baselineTx\":1531}"
+    },
+    {
+      "name": "E01-BETTER-MENDING",
+      "pass": true,
+      "durationMs": 4708,
+      "detail": "{\"id\":\"E01-BETTER-MENDING\",\"ok\":true,\"damageDelta\":40,\"xpDelta\":20,\"mendingTxDelta\":3}"
+    },
+    {
+      "name": "E02-ANVIL-OVER40",
+      "pass": true,
+      "durationMs": 4083,
+      "detail": "{\"id\":\"E02-ANVIL-OVER40\",\"ok\":true,\"repairCostSeed\":45,\"outputAtZeroXp\":\"diamond_sword\",\"zeroXpTakeRefused\":true,\"combined\":\"diamond_sword\"}"
+    },
+    {
+      "name": "Q01-Q02-Q04-PLAYER-ASSIST",
+      "pass": true,
+      "durationMs": 13289,
+      "detail": "{\"id\":\"Q01-Q02-Q04-PLAYER-ASSIST\",\"ok\":true,\"q01Flipped\":\"OFF->ON\",\"q02TotemsDelta\":-1,\"q04Held\":\"diamond_pickaxe\"}"
+    },
+    {
+      "name": "Q03-Q05-Q06-WORLD-INTERACT",
+      "pass": true,
+      "durationMs": 4086,
+      "detail": "{\"id\":\"Q03-Q05-Q06-WORLD-INTERACT\",\"ok\":true,\"q03Anvil\":\"anvil\",\"q03IngotDelta\":2,\"q05HpDelta\":0.9400000000000013,\"farmland\":\"farmland\"}"
+    },
+    {
+      "name": "Q07-Q08-Q09-DOOR-ELEVATOR",
+      "pass": true,
+      "durationMs": 2304,
+      "detail": "{\"id\":\"Q07-Q08-Q09-DOOR-ELEVATOR\",\"ok\":true,\"doubleDoorSync\":\"both-open\",\"elevDeltaY\":4.39}"
+    },
+    {
+      "name": "Q10-CONCRETE-MIXER-3PATHS",
+      "pass": true,
+      "durationMs": 4483,
+      "detail": "{\"id\":\"Q10-CONCRETE-MIXER-3PATHS\",\"ok\":true,\"path1ConcreteDelta\":4,\"path2\":\"level:3->2\",\"path3\":\"inv:2\"}"
+    },
+    {
+      "name": "Q11-INVISIBLE-ITEM-FRAME",
+      "pass": true,
+      "durationMs": 2653,
+      "detail": "{\"id\":\"Q11-INVISIBLE-ITEM-FRAME\",\"ok\":true,\"shearsDamageDelta\":1,\"toggledInvisible\":\"1b\",\"autoShown\":\"visible\"}"
+    },
+    {
+      "name": "Q12-CREEPER-RECOVER-NEW-CHUNKS",
+      "pass": true,
+      "durationMs": 37409,
+      "detail": "{\"id\":\"Q12-CREEPER-RECOVER-NEW-CHUNKS\",\"ok\":true,\"newLoadDelta\":588,\"sealedDelta\":47,\"restored\":\"grass_block\"}"
+    },
+    {
+      "name": "Q13-Q14-Q18-Q19-Q20-Q21-AMBIENT",
+      "pass": true,
+      "durationMs": 10960,
+      "detail": "{\"id\":\"Q13-Q14-Q18-Q19-Q20-Q21-AMBIENT\",\"ok\":true,\"q14Persist1b\":\"1b\",\"q20Fire\":0,\"q21Block\":\"grass_block\"}"
+    },
+    {
+      "name": "Q15-SNOWBALL-SEPARATED-EVIDENCE",
+      "pass": true,
+      "durationMs": 4822,
+      "detail": "{\"id\":\"Q15-SNOWBALL-SEPARATED-EVIDENCE\",\"ok\":true,\"zombieHpDelta\":0,\"blazeHpDelta\":3}"
+    },
+    {
+      "name": "Q16-ENDER-DRAGON-REWARDS",
+      "pass": true,
+      "durationMs": 5023,
+      "detail": "{\"id\":\"Q16-ENDER-DRAGON-REWARDS\",\"ok\":true,\"endArrival\":\"passed\",\"dragonStatusStatus\":\"NONE\"}"
+    },
+    {
+      "name": "Q17-MULTI-BED-RESPAWN",
+      "pass": true,
+      "durationMs": 40292,
+      "detail": "{\"id\":\"Q17-MULTI-BED-RESPAWN\",\"ok\":true,\"bedsRecorded\":2,\"bedsAfterBreak\":1}"
+    },
+    {
+      "name": "Q22-CHUNK-LOADER-SAVEPOINT1",
+      "pass": true,
+      "durationMs": 8804,
+      "detail": "{\"id\":\"Q22-CHUNK-LOADER-SAVEPOINT1\",\"ok\":true,\"peakActive\":1,\"peakActual\":1,\"savepoint1Measured\":true}"
+    },
+    {
+      "name": "Q23-INSPECT-STICK-GUIDANCE",
+      "pass": true,
+      "durationMs": 1816,
+      "detail": "{\"id\":\"Q23-INSPECT-STICK-GUIDANCE\",\"ok\":true,\"issued\":0,\"guidanceCount\":1}"
+    },
+    {
+      "name": "DIAG-METRICS-GATE",
+      "pass": true,
+      "durationMs": 108,
+      "detail": "{\"id\":\"DIAG-METRICS-GATE\",\"ok\":true,\"tx_count\":7420,\"txDelta\":5889,\"mending_tx_count\":3,\"mendingDelta\":3,\"peak_active\":1,\"peak_actual\":1,\"queue_depth\":0,\"tx_p95_ms\":0.425,\"db_health\":\"healthy\"}"
+    }
+  ],
+  "notes": [
+    "shots disabled"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 9,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.UnknownHostException: jdk.internal.util.Exceptions$NonSocketInfo@a1027a8Unable to resolve host DESKTOP-JNV844T in hosts file C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\b243a-sandbox\\runs\\20261219-125611-p44420\\hosts.sandbox\n\tat java.base/java.net.InetAddress.getLocalHost(InetAddress.java:1800) ~[?:?]\n\tat org.eclipse.aether.internal.impl.synccontext.named.DiscriminatingNameMapper.getHostname(DiscriminatingNameMapper.java:90) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.DiscriminatingNameMapper.<init>(DiscriminatingNameMapper.java:69) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.NameMappers.discriminatingNameMapper(NameMappers.java:68) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.NamedLockFactoryAdapterFactoryImpl.getManuallyCreatedNameMappers(NamedLockFactoryAdapterFactoryImpl.java:78) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.NamedLockFactoryAdapterFactoryImpl.<init>(NamedLockFactoryAdapterFactoryImpl.java:107) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62) ~[?:?]\n\tat java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499) ~[?:?]\n\tat java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:483) ~[?:?]\n\tat org.ecli"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:20:06] [Yggdrasil Key Fetcher/ERROR]: Failed to request yggdrasil public key"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from https://api.minecraftservices.com/publickeys due to api.minecraftservices.com\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:151) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:81) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:65) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo.fetch(YggdrasilServicesKeyInfo.java:114) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo$1.run(YggdrasilServicesKeyInfo.java:89) ~[authlib-9.0.75.jar:?]\n\tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]\n\tat java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.net.UnknownHostException: api.minecraftservices.com\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:569) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:20:14] [Paper Async Task Handler Thread - 1/ERROR]: [PaperVersionFetcher] Error while parsing version list"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.UnknownHostException: fill.papermc.io\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:569) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284) ~[?:?]\n\tat java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]\n\tat java.base/sun.security.ssl.SSLSocketImpl.connect(SSLSocketImpl.java:304) ~[?:?]\n\tat java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:161) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.<init>(HttpsClient.java:207) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.New(HttpsClient.java:289) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.getNewHttpClient(AbstractDelegateHttpsURLConnection.java:196) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:963) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.connect(AbstractDelegateHttpsURLConnection.java:181) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1377) ~[?:?]\n\tat java.base/sun.net.www.prot"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:20:14] [Paper Async Task Handler Thread - 1/ERROR]: [PaperVersionFetcher] Error while parsing version"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.UnknownHostException: fill.papermc.io\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:569) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284) ~[?:?]\n\tat java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]\n\tat java.base/sun.security.ssl.SSLSocketImpl.connect(SSLSocketImpl.java:304) ~[?:?]\n\tat java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:161) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.<init>(HttpsClient.java:207) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.New(HttpsClient.java:289) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.getNewHttpClient(AbstractDelegateHttpsURLConnection.java:196) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:963) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.connect(AbstractDelegateHttpsURLConnection.java:181) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1377) ~[?:?]\n\tat java.base/sun.net.www.prot"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:20:14] [Paper Async Task Handler Thread - 1/ERROR]: *** Error obtaining version information! Cannot fetch version info ***"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:20:59] [Server thread/ERROR]: Block-attached entity at invalid position: null"
+    }
+  ]
+}

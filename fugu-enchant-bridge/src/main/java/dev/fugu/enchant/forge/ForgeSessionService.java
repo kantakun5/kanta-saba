@@ -247,6 +247,33 @@ public final class ForgeSessionService {
         return anvilBlock != null && worldStage.isAnvilActivelyForging(ForgeWorldStage.BlockPosKey.of(anvilBlock));
     }
 
+    /**
+     * True when the given anvil block (or its support cell) has a charging or actively forging
+     * session bound to it (B-243a QoL guard surface). {@link #isForgeBusy(UUID)} remains the
+     * per-player check.
+     */
+    public boolean isAnvilChargingOrActive(Block anvilBlock) {
+        if (anvilBlock == null || worldStage == null) {
+            return false;
+        }
+        ForgeWorldStage.BlockPosKey key = ForgeWorldStage.BlockPosKey.of(anvilBlock);
+        if (worldStage.isAnvilActivelyForging(key)) {
+            return true;
+        }
+        ForgeWorldStage.BlockPosKey above =
+                ForgeWorldStage.BlockPosKey.of(anvilBlock.getRelative(0, 1, 0));
+        if (worldStage.isAnvilActivelyForging(above)) {
+            return true;
+        }
+        for (SessionState st : sessions.values()) {
+            boolean busy = st.chargingInFlight || (st.activeRun != null && !st.activeRun.finalized);
+            if (busy && st.anvilKey != null && (st.anvilKey.equals(key) || st.anvilKey.equals(above))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void refreshView(Player player) {
         if (player == null || !player.isOnline()) {
             return;

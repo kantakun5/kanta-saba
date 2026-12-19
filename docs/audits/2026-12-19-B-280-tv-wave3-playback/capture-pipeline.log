@@ -1,0 +1,35 @@
+[13:50:59] pipeline armed; waiting until 2026-12-19 14:43:50 JST
+[14:43:54] wait complete; waiting for slot-3 to be free
+[14:43:55] taking backup of C:\Users\12100f\AppData\Local\fugu-verify\slot-3 -> C:\Users\12100f\AppData\Local\Temp\opencode\b280-slot3-backup
+[14:43:56] backup_files=126 backup_bytes=1033901 backup_dir=C:\Users\12100f\AppData\Local\Temp\opencode\b280-slot3-backup manifest_sha256=3646434cbc0b7d639dbc66b610579fa1bdc2f88c94b6ad7b0958f698840ae98c fuguTvDirExisted=False fuguTvJarExisted=False
+[14:43:56] deploying FuguTv.jar to C:\Users\12100f\AppData\Local\fugu-verify\slot-3
+[14:43:56] deployed jar hash=328688e2cd928a8e121e30638838c12d071d954285e6f32a0df1e988ebdadae4
+[14:43:56] starting real-client-test scenario=tv-playback on slot-3
+[14:46:50] real-client-test exit=0
+[14:46:50] runlog: RCON effect give fugubot1 resistance 600 4 true => Applied effect Resistance to fugubot1
+[14:46:50] runlog: RCON effect give fugubot1 regeneration 600 2 true => Applied effect Regeneration to fugubot1
+[14:46:50] runlog: RCON tp fugubot1 60009.0 150 60015.0 180 0 => Teleported fugubot1 to 60009.000000, 150.000000, 60015.000000
+[14:46:50] runlog: COMPANION_GATE verified=True gateEnabled=True configureAccepted=True legacyFailOpen=False
+[14:46:50] runlog: CLIENT exit=0 timedOut=False reportPass=True screenshots=3 fuguErrors=0
+[14:46:50] runlog: RCON tv cleanup kill @e[tag=fugu_tv_showcase] => No entity was found
+[14:46:50] runlog: RCON tv cleanup kill @e[tag=fugu_tv_playback] => Killed 4 entities
+[14:46:50] runlog: RCON tv cleanup fill 59998 150 59998 60020 157 60018 minecraft:air => Successfully filled 496 block(s)
+[14:46:50] runlog: RCON tv cleanup fill 59998 149 59998 60020 149 60018 minecraft:air => Successfully filled 483 block(s)
+[14:46:50] runlog: RCON tv cleanup forceload remove 59997 59997 60020 60018 => Unmarked 9 chunks in minecraft:overworld from [3749, 3749] to [3751, 3751] for force loading
+[14:46:50] runlog: config C:\Users\12100f\AppData\Local\fugu-verify\slot-3\plugins\FuguCore\config.yml sha256 before=6d54ac9519b23b44b9e36c98afd680ee478bfd59d8daadbff1ef3e9c9fcc8340 after=6d54ac9519b23b44b9e36c98afd680ee478bfd59d8daadbff1ef3e9c9fcc8340 match=True
+[14:46:50] runlog: properties sha256 before=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 after=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 match=True
+[14:46:50] runlog: ops sha256 before=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a after=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a match=True
+[14:46:50] runlog: COORD released leaseId=lease-19e91fbe78b1
+[14:46:50] runlog: EXIT 0
+[14:46:50] evidence dir=C:\Users\12100f\.local\share\opencode\worktree\779a04\b234b-tv-showcase\distribution\spikes\evidence\real-client\20261219-144546-slot-3-p37408-tv-playback
+[14:46:50] report pass=True screenshots=3 screenOpened=True buttonClicked=True accepted=True playbackVerified=True framesDecoded=49 audioStarted=True error=
+[14:46:50] summary pass=True reportPass=True timedOut=False clientExitCode=0 serverFuguErrorCount=0 serverErrorCount=0 companionGateVerified=True restoreOk=True
+[14:46:50] captured frames=119 dir=C:\Users\12100f\AppData\Local\Temp\opencode\b280-frames\fugubot1
+[14:46:50] frame summary: frames=119 errors=0 fps=10 dir=C:\Users\12100f\AppData\Local\Temp\opencode\b280-frames\fugubot1
+[14:46:50] restoring C:\Users\12100f\AppData\Local\fugu-verify\slot-3 from backup
+[14:46:51] removed_new_region_files=3 restored_files=126 mismatches=0 fuguTvDirExistsAfter=False fuguTvJarExistsAfter=False
+[14:46:51] restore exit=0
+[14:46:51] restore summary: { "target": "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3", "restoredFiles": 126, "mismatches": 0, "removedNewRegionFiles": [ "world\\dimensions\\minecraft\\overworld\\region\\r.117.117.mca", "world\\dimensions\\minecraft\\overworld\\entities\\r.117.117.mca", "world\\dimensions\\minecraft\\overworld\\poi\\r.117.117.mca" ], "fuguTvDirExistsAfter": false, "fuguTvJarExistsAfter": false }
+[14:46:51] after restore: jarExists=False fuguTvDirExists=False
+[14:46:51] leftover ffmpeg/yt-dlp processes=0
+[14:46:51] pipeline complete

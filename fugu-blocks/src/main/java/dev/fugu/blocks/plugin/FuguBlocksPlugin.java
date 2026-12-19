@@ -52,6 +52,7 @@ import dev.fugu.blocks.world.WorldCell;
 import dev.fugu.blocks.world.WorldProtectionListenerSupport;
 import dev.fugu.contracts.codec.Sha256;
 import dev.fugu.contracts.blocks.BlockOrderKind;
+import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.blocks.BlockWireChannel;
 import dev.fugu.contracts.blocks.BlockWireProtocol;
 import dev.fugu.contracts.error.FuguErrorCode;
@@ -991,7 +992,9 @@ public final class FuguBlocksPlugin extends JavaPlugin implements PluginMessageL
         var quoteService = new OrderQuoteService(scriptPolicyPort);
         var worker = new WorkerLoopbackClient(
                 config.workerBaseUri(), config.workerSecret(),
-                new JdkHttpTransportPort(Duration.ofSeconds(80)), Duration.ofSeconds(80));
+                new JdkHttpTransportPort(
+                        Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS)),
+                Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS));
         var gateway = new GatewayTextureClient(
                 config.gatewayBaseUri(), config.gatewayMediaSecret(),
                 new JdkHttpTransportPort(Duration.ofSeconds(30)), Duration.ofSeconds(30),

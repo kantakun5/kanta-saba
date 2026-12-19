@@ -61,6 +61,8 @@ public final class CropManager {
     private final Map<String, PlantedCropRow> cropsById = new HashMap<>();
     private final Map<BlockPosKey, String> idByPos = new HashMap<>();
     private final Map<String, CropVisuals> visualsById = new HashMap<>();
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
     private BukkitTask growthTask;
 
     public CropManager(Plugin plugin, CookingConfig config, CookingDatabase database) {
@@ -79,7 +81,10 @@ public final class CropManager {
                 cropsById.put(row.id(), row);
                 idByPos.put(new BlockPosKey(row.world(), row.x(), row.y(), row.z()), row.id());
             }
+            loadedSuccessfully = true;
+            loadGeneration++;
         } catch (SQLException ex) {
+            loadedSuccessfully = false;
             plugin.getLogger().log(Level.WARNING, "Failed to load planted_crops from database", ex);
         }
 
@@ -131,6 +136,20 @@ public final class CropManager {
         }
         cleanupOrphanEntitiesInLoadedWorlds();
         return removed;
+    }
+
+    /** B-243a QoL bridge pure reads. */
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** Crops have no minigame session; always {@code false} (pure read). */
+    public boolean isPlayerMinigaming(UUID playerId) {
+        return false;
     }
 
     public Optional<PlantedCropRow> findCropById(String cropId) {

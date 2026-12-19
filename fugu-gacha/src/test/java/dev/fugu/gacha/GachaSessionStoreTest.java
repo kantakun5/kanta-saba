@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
@@ -197,10 +198,22 @@ final class GachaSessionStoreTest {
                             "unbreaking",
                             "unbreaking",
                             now,
-                            now);
+                            now,
+                            GachaPrizePool.POOL_VERSION);
             db.upsertSession(existing);
 
-            GachaSessionStore store = new GachaSessionStore(tempDir, logger, session -> null);
+            GachaSessionStore store =
+                    new GachaSessionStore(
+                            tempDir,
+                            logger,
+                            session -> {
+                                return new ItemStack() {
+                                    @Override
+                                    public Material getType() {
+                                        return Material.COAL;
+                                    }
+                                };
+                            });
             store.bindLedger(db);
 
             GachaSessionStore.Session session =
@@ -277,7 +290,8 @@ final class GachaSessionStoreTest {
 
     @Test
     void finalizeGateHeldAcrossAsyncWorkBlocksSecondFinalizeUntilReleased() {
-        // GachaReelGuiListener calls finalizeSession on click and again on close.
+        // B-292: the chat button runs /gacha accept, which calls finalizeSession
+        // (previously GachaReelGuiListener called it on click and again on close).
         // While the first finalize holds FINALIZING (async TX + main callback pending),
         // the second call must be rejected instead of queueing a duplicate TX.
         GachaPlayerGate gate = new GachaPlayerGate();

@@ -106,6 +106,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     private CookingVisualAiClient visualAiClient;
     private CookingVisualService visualService;
     private CookingCompanionBridge companionBridge;
+    private CookingQolQueryBridge qolBridge;
     private DailyCookingRequestService dailyRequestService;
     private Runnable hubPanelUnregister;
     private final Map<UtensilType, NamespacedKey> utensilRecipeKeys = new EnumMap<>(UtensilType.class);
@@ -238,6 +239,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         pm.registerEvents(new IngredientDropListener(), this);
         pm.registerEvents(new DishConsumeListener(this, buffManager), this);
         pm.registerEvents(new StationListener(cauldronManager, skilletManager, kitchenStationManager), this);
+        registerQolBridges();
         pm.registerEvents(new FeastProtectionListener(feastManager), this);
         pm.registerEvents(cookingGui, this);
         pm.registerEvents(this, this);
@@ -278,6 +280,43 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 + " ai=" + config.aiEnabled() + ":" + config.aiModel());
     }
 
+    /** B-243a QoL SPI registration (depend on FuguCore): old bridge is unregistered first. */
+    private void registerQolBridges() {
+        unregisterQolBridges();
+        qolBridge =
+                new CookingQolQueryBridge(
+                        cauldronManager, skilletManager, kitchenStationManager, cropManager, feastManager);
+        qolBridge.markRegistered();
+        Bukkit.getServicesManager()
+                .register(
+                        dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                        qolBridge,
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+        Bukkit.getServicesManager()
+                .register(
+                        dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                        qolBridge,
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+    }
+
+    private void unregisterQolBridges() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            Bukkit.getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+            Bukkit.getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (RuntimeException ignored) {
+            // Services may already be gone during shutdown.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     private void pmRegisterCompanion(CookingCompanionBridge bridge) {
         if (bridge != null) {
             getServer().getPluginManager().registerEvents(bridge, this);
@@ -301,6 +340,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        unregisterQolBridges();
         if (hubPanelUnregister != null) {
             try {
                 hubPanelUnregister.run();

@@ -1,0 +1,141 @@
+{
+  "schemaVersion": 1,
+  "scenario": "b243a-qol-op",
+  "startedAt": "2026-12-19T04:26:37.471Z",
+  "updatedAt": "2026-12-19T04:27:02.424Z",
+  "evidencePath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\03-live-op-isolated.json",
+  "order": [
+    "ATTEST-OWNERSHIP",
+    "OP-BOT-JOIN-ISOLATED",
+    "OP-QOL-DIAG-AND-RELOAD",
+    "OP-CHUNKLOADER-ADMIN"
+  ],
+  "cases": {
+    "ATTEST-OWNERSHIP": {
+      "id": "ATTEST-OWNERSHIP",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:26:37.693Z",
+      "expectedCommon": {
+        "pid": 46536,
+        "process_start_ms": 1797654379432,
+        "os_process_start_ms": 1797654379377,
+        "profile": "F-ON",
+        "server_dir_hash": "a2674d171ecc867c5537720691bad9eef732175f5a088353f9f41940e69c3c6c"
+      },
+      "enchant": {
+        "boot_id": "ac7a7586-fb9a-4179-b18f-d5d9cc1a4239",
+        "boot_gen": 1,
+        "pid": 46536,
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      },
+      "qol": {
+        "boot_id": "982773d7-ca32-4b43-b31a-587019543aeb",
+        "boot_gen": 1,
+        "pid": 46536,
+        "db_health": "healthy",
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      }
+    },
+    "OP-BOT-JOIN-ISOLATED": {
+      "id": "OP-BOT-JOIN-ISOLATED",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:26:40.986Z",
+      "opBot": "fugubot3",
+      "arena": {
+        "x": 1600,
+        "y": 120,
+        "z": 1600
+      },
+      "onlineList": "There are 1 of a max of 20 players online: fugubot3",
+      "onlineNames": [
+        "fugubot3"
+      ]
+    },
+    "OP-QOL-DIAG-AND-RELOAD": {
+      "id": "OP-QOL-DIAG-AND-RELOAD",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:26:53.526Z",
+      "botIdentity": {
+        "boot_id": "982773d7-ca32-4b43-b31a-587019543aeb",
+        "boot_gen": 1,
+        "pid": 46536,
+        "db_health": "healthy"
+      },
+      "botMetrics": {
+        "queue_depth": 0,
+        "tx_count": 649,
+        "tx_p95_ms": 0.46,
+        "tx_max_ms": 4.07,
+        "dat_save_write_p95_ms": 0,
+        "dat_save_write_max_ms": 0,
+        "dat_snapshot_read_p95_ms": 0,
+        "dat_snapshot_read_max_ms": 0,
+        "active_loader_tickets": 0,
+        "activating_ticketed_count": 0,
+        "activating_pending_async_count": 0,
+        "actual_plugin_tickets": 0,
+        "peak_active_loader_tickets": 0,
+        "peak_actual_plugin_tickets": 0,
+        "creeper_new_chunk_load_count": 219,
+        "creeper_populate_event_count": 219,
+        "creeper_non_main_thread_event_count": 0,
+        "creeper_sealed_chunk_count": 28,
+        "db_health": "healthy",
+        "mending_total_ops": 0,
+        "mending_committed_ops": 0,
+        "mending_review_required_ops": 0,
+        "mending_rolled_back_ops": 0,
+        "mending_tx_count": 0,
+        "mending_queue_depth": 0,
+        "mending_tx_p95_ms": 0,
+        "mending_tx_max_ms": 0,
+        "mending_dat_save_write_p95_ms": 0,
+        "mending_dat_save_write_max_ms": 0,
+        "mending_dat_snapshot_read_p95_ms": 0,
+        "mending_dat_snapshot_read_max_ms": 0,
+        "mending_db_healthy": true
+      },
+      "reloadLines": [
+        "FuguQoL の設定を再読込しました。"
+      ],
+      "opsListLines": [
+        "使い方: /qol ops resolve <op_id> <paid|void|CONFIRMED_PAID|CONFIRMED_UNPAID_VOID> [coreEvidenceHash] [note...]"
+      ],
+      "opsResolveLines": [
+        "報酬解決に失敗しました: payout not found for op_id=00000000-0000-0000-0000-000000000000 (存在しない op_id です)"
+      ]
+    },
+    "OP-CHUNKLOADER-ADMIN": {
+      "id": "OP-CHUNKLOADER-ADMIN",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:27:02.308Z",
+      "beforeCount": 0,
+      "afterGiveCount": 1,
+      "giveLines": [
+        "fugubot3 にチャンクローダー ×1 を付与しました。"
+      ],
+      "placed": true,
+      "broken": true,
+      "placedCoordText": "座標=1601,120,1600",
+      "listLines": [
+        "[チャンクローダー] 設置中: 1 基",
+        "fe5259bd-4563-414b-8f9d-ac97acb54434 status=OUT_OF_FUEL 残り時間=0分 座標=1601,120,1600",
+        "[受取待ち] 返却: 0 件"
+      ],
+      "resolveLines": [
+        "解決に失敗しました (返却/ローダーが見つかりません)。",
+        "撤去を記録しました（残燃料は消滅します）。次のサーバー再起動後に /chunkloader claim でチャンクローダー本体（無燃料）を受け取れます。"
+      ]
+    }
+  }
+}

@@ -57,8 +57,15 @@ public final class CustomBlockContract {
     public static final int WORKER_MAX_QUEUE_DEPTH = 32;
     public static final int WORKER_MAX_IN_FLIGHT_PER_PLAYER = 1;
     public static final int WORKER_MAX_REQUEST_BODY_BYTES = 524_288;
-    public static final long WORKER_INFERENCE_TIMEOUT_MS = 60_000L;
-    public static final long WORKER_TOTAL_DEADLINE_MS = 75_000L;
+    /**
+     * Worker timeout envelopes (B-267; B-268e): the xhigh effort upper bounds
+     * ({@link BlockGenEffort#XHIGH}). Lower efforts use their own profile values in
+     * {@link BlockGenEffort}; these constants are the envelope caps.
+     */
+    public static final long WORKER_INFERENCE_TIMEOUT_MS = 370_000L;
+    public static final long WORKER_TOTAL_DEADLINE_MS = 390_000L;
+    /** Worker HTTP client cap (B-268e): xhigh request deadline 400s + 20s headroom. */
+    public static final long WORKER_CLIENT_HTTP_TIMEOUT_MS = 420_000L;
     public static final int WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES = 128;
     public static final long WORKER_IDEMPOTENCY_TTL_SECONDS = 300L;
     // Gateway storage / sweep / reads
@@ -74,8 +81,32 @@ public final class CustomBlockContract {
     // Companion client
     public static final long CLIENT_GPU_CACHE_MAX_BYTES = 64L * 1024 * 1024;
 
-    // ----- Texture / prompt bounds shared by AST and wire validation -----
-    public static final int MAX_TEXTURE_OPS_PER_FACE = 64;
+    // ----- Model / texture / prompt bounds shared by AST and wire validation -----
+    public static final int MODEL_UNITS_PER_CELL = 16;
+    public static final int MIN_MODEL_FOOTPRINT_CELLS = 1;
+    public static final int MAX_MODEL_FOOTPRINT_CELLS = 16;
+    public static final int MAX_MODEL_HEIGHT_CELLS = 8;
+    public static final int MIN_MODEL_VERTICES = 3;
+    public static final int MAX_MODEL_VERTICES = 1024;
+    public static final int MIN_MODEL_POLYGONS = 1;
+    public static final int MAX_MODEL_POLYGONS = 2048;
+    public static final int MIN_MODEL_MATERIALS = 1;
+    public static final int MAX_MODEL_MATERIALS = 32;
+    public static final int MAX_MODEL_TEXTURE_OPS_PER_MATERIAL = 32;
+    public static final int MAX_MODEL_EFFECTS = 64;
+    public static final int MAX_MODEL_CATALOG_ITEMS = 32;
+    public static final int MAX_MODEL_EMISSIVE = 255;
+    public static final int MAX_MODEL_EFFECT_RADIUS = 64;
+    public static final int MIN_MODEL_EFFECT_RADIUS = 1;
+    public static final int MAX_MODEL_PARTICLE_COUNT = 32;
+    public static final int MIN_MODEL_PARTICLE_COUNT = 1;
+    public static final int MAX_MODEL_PARTICLE_SPREAD = 32;
+    public static final int MIN_MODEL_EFFECT_PERIOD_TICKS = 2;
+    public static final int MAX_MODEL_EFFECT_PERIOD_TICKS = 200;
+    public static final int MIN_MODEL_DUTY_PERCENT = 1;
+    public static final int MAX_MODEL_DUTY_PERCENT = 99;
+    public static final int MAX_MODEL_ITEM_ID_CHARS = 96;
+    public static final int MAX_MODEL_JSON_CHARS = 200_000;
     public static final int MAX_PROMPT_CHARS = 240;
     public static final int MAX_DISPLAY_NAME_CHARS = 64;
 

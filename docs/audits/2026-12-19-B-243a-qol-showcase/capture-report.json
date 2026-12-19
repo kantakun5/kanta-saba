@@ -1,0 +1,553 @@
+{
+  "batch": "B-243A",
+  "scenario": "b243a-qol-showcase",
+  "capturedDate": "2026-12-19",
+  "finalMediaCount": 25,
+  "finalMediaTotals": {
+    "animations": 12,
+    "images": 13,
+    "cards": [
+      3,
+      5,
+      6,
+      7,
+      4
+    ]
+  },
+  "primaryRun": {
+    "evidenceDir": "distribution/spikes/evidence/real-client/20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "pass": false,
+    "softFailures": [
+      "clip:c4-01-creeper-recover: run5 selected a water-adjacent target and did not restore; replaced by the dedicated creeper-focus PASS capture",
+      "shot:c5-01-dragon-rewards: run5 captured no loaded dragon; replaced by dragon focus supplement"
+    ],
+    "steps": [
+      {
+        "name": "clip:c1-01-bettermending",
+        "status": "PASS",
+        "detail": "damage 600->440 while sneaking+using (xp set 30 levels)",
+        "durationMs": 10159
+      },
+      {
+        "name": "shot:c1-02-anvil-over40",
+        "status": "PASS",
+        "detail": "anvil output slot=diamond_sword (repair_cost=45 combination) at xpLevel=60; menu still open captured",
+        "durationMs": 1220
+      },
+      {
+        "name": "clip:c1-03-anvil-over40-take",
+        "status": "PASS",
+        "detail": "output taken; xpLevel 60->12",
+        "durationMs": 2219
+      },
+      {
+        "name": "shot:c2-01-durability-alert",
+        "status": "PASS",
+        "detail": "item damaged 1500->1501 (remaining ~3.8%); ActionBar alert captured right after break",
+        "durationMs": 2492
+      },
+      {
+        "name": "clip:c2-02-totem-replacer",
+        "status": "PASS",
+        "detail": "lethal hit: minHealth=2.0 absorptionSeen=true totalTotems 2->1 (1 consumed, spare refilled offhand); emptyOffhandObserved=false health=8.333334",
+        "durationMs": 8457
+      },
+      {
+        "name": "shot:c2-03-anvil-repair",
+        "status": "PASS",
+        "detail": "still captured pre-repair (damaged_anvil + iron ingot); repair verified: stage=chipped_anvil",
+        "durationMs": 3704
+      },
+      {
+        "name": "clip:c2-04-autotool-switch",
+        "status": "PASS",
+        "detail": "stone dug; held after dig=minecraft:diamond_pickaxe (auto-switched from stick)",
+        "durationMs": 3108
+      },
+      {
+        "name": "shot:c2-05-attack-through",
+        "status": "PASS",
+        "detail": "husk hp 20.0->19.807775 through short_grass",
+        "durationMs": 1314
+      },
+      {
+        "name": "shot:c3-01-farm-protect",
+        "status": "PASS",
+        "detail": "jumped/landed on farmland[moisture=7]; block still farmland after landing",
+        "durationMs": 2374
+      },
+      {
+        "name": "clip:c3-02-double-doors",
+        "status": "PASS",
+        "detail": "both lower door halves open=true after one use",
+        "durationMs": 3003
+      },
+      {
+        "name": "shot:c3-03-knock-on-door",
+        "status": "PASS",
+        "detail": "captured 2 ticks after bare-hand knock (swing+startAttack) on closed oak door; SMOKE particle visibility is visual-only, not machine-verified",
+        "durationMs": 1106
+      },
+      {
+        "name": "clip:c3-04-attollo-elevator",
+        "status": "PASS",
+        "detail": "y 150.375->154.375 (delta 4.0)",
+        "durationMs": 7142
+      },
+      {
+        "name": "clip:c3-05-concrete-mixer",
+        "status": "PASS",
+        "detail": "white_concrete in inventory=16, cauldron level=2",
+        "durationMs": 3105
+      },
+      {
+        "name": "clip:c3-06-invisible-frame",
+        "status": "PASS",
+        "detail": "frame toggled invisible then visible again via sneak+shears interact",
+        "durationMs": 3408
+      },
+      {
+        "name": "clip:c4-01-creeper-recover",
+        "status": "FAIL",
+        "detail": "broken=true restored=false now=water",
+        "durationMs": 75521
+      },
+      {
+        "name": "shot:c4-02-catnip",
+        "status": "PASS",
+        "detail": "untamed cat stayed in frame near player after ~4.5s (dist=2.00m)",
+        "durationMs": 6555
+      },
+      {
+        "name": "shot:c4-03-axolotl-persistent",
+        "status": "PASS",
+        "detail": "axolotl entity observed swimming in placed water; PersistenceRequired is set by the feature on spawn (server-side verified in Gate 2B, not re-read client-side)",
+        "durationMs": 1825
+      },
+      {
+        "name": "clip:c4-04-snowball-fight",
+        "status": "PASS",
+        "detail": "throws=4 husk hp unchanged 20.0; snow burst particles are visual-only",
+        "durationMs": 6204
+      },
+      {
+        "name": "shot:c4-05-lightning-boost",
+        "status": "PASS",
+        "detail": "lightning_bolt detected at (9982.5, 150.0, 10011.5) after 123 ticks of thunder weather; captured on the next end-tick (previous render in framebuffer)",
+        "durationMs": 7396
+      },
+      {
+        "name": "clip:c4-06-stop-drop-n-roll",
+        "status": "PASS",
+        "detail": "fire extinguished after 3 sneak starts (smoke is visual-only)",
+        "durationMs": 6305
+      },
+      {
+        "name": "shot:c4-07-no-enderman-grief",
+        "status": "PASS",
+        "detail": "grass_block intact after ~5.5s beside a normal-AI enderman (day, fixed aim off its eyes)",
+        "durationMs": 6828
+      },
+      {
+        "name": "shot:c5-01-dragon-rewards",
+        "status": "FAIL",
+        "detail": "End reached but no dragon entity loaded in frame during watch; still captured anyway",
+        "durationMs": 37146
+      },
+      {
+        "name": "shot:c5-02-multibed-respawn",
+        "status": "PASS",
+        "detail": "/beds list shows both heads (9994,150,9999) and (9992,150,9999); slept1=true slept2=true",
+        "durationMs": 37944
+      },
+      {
+        "name": "shot:c5-03-periodic-announcements",
+        "status": "PASS",
+        "detail": "announcement line received after history clear: [定期アナウンス] サーバーからのお知らせです。困ったときは /menu を確認してください。",
+        "durationMs": 50429
+      },
+      {
+        "name": "clip:c5-04-fuel-chunk-loader",
+        "status": "PASS",
+        "detail": "coal 16->15; listFound=true line=a08be9f1-73fe-46ee-8429-7d9ad5fa3d5a status=PAUSED_EMPTY 残り時間=30分 座標=10002,150,10000",
+        "durationMs": 3501
+      },
+      {
+        "name": "shot:c5-05-inspect-stick",
+        "status": "PASS",
+        "detail": "guidance line visible: CoreProtect が導入されていないため、調査棒を発行できません。",
+        "durationMs": 848
+      },
+      {
+        "name": "finish",
+        "status": "FAIL",
+        "detail": "stills=14/14 clips=12/12 missing=[] softFailures=[clip:c4-01-creeper-recover: broken=true restored=false now=water, shot:c5-01-dragon-rewards: End reached but no dragon entity loaded in frame during watch; still captured anyway]",
+        "durationMs": 168
+      }
+    ],
+    "clips": [
+      {
+        "name": "c1-01-bettermending",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 10.04,
+        "durationMs": 1893,
+        "firstFrameMs": 1797680297276,
+        "lastFrameMs": 1797680299169,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c1-01-bettermending",
+        "description": "E-01 BetterMending: sneaking use pulses repair the pickaxe with XP"
+      },
+      {
+        "name": "c1-03-anvil-over40-take",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 10.0,
+        "durationMs": 1900,
+        "firstFrameMs": 1797680300708,
+        "lastFrameMs": 1797680302608,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c1-03-anvil-over40-take",
+        "description": "E-02 Anvil 40+: taking the >40-cost output consumes levels"
+      },
+      {
+        "name": "c2-02-totem-replacer",
+        "frameCount": 44,
+        "intervalTicks": 2,
+        "fps": 10.0,
+        "durationMs": 4298,
+        "firstFrameMs": 1797680309259,
+        "lastFrameMs": 1797680313557,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c2-02-totem-replacer",
+        "description": "Q-02 TotemReplacer: lethal hit pops offhand totem, spare refills offhand"
+      },
+      {
+        "name": "c2-04-autotool-switch",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 9.96,
+        "durationMs": 1907,
+        "firstFrameMs": 1797680318464,
+        "lastFrameMs": 1797680320371,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c2-04-autotool-switch",
+        "description": "Q-04 AutoTool: digging with a stick auto-switches to the best tool"
+      },
+      {
+        "name": "c3-02-double-doors",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 9.99,
+        "durationMs": 1902,
+        "firstFrameMs": 1797680325159,
+        "lastFrameMs": 1797680327061,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c3-02-double-doors",
+        "description": "Q-07 DoubleDoors: opening one oak door opens its pair"
+      },
+      {
+        "name": "c3-04-attollo-elevator",
+        "frameCount": 60,
+        "intervalTicks": 2,
+        "fps": 10.0,
+        "durationMs": 5902,
+        "firstFrameMs": 1797680329421,
+        "lastFrameMs": 1797680335323,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c3-04-attollo-elevator",
+        "description": "Q-09 AttolloElevator: jumping on the lower daylight detector rises to the upper"
+      },
+      {
+        "name": "c3-05-concrete-mixer",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 9.97,
+        "durationMs": 1906,
+        "firstFrameMs": 1797680336509,
+        "lastFrameMs": 1797680338415,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c3-05-concrete-mixer",
+        "description": "Q-10 ConcreteMixer: powder right-click converts in the cauldron, level 3->2"
+      },
+      {
+        "name": "c3-06-invisible-frame",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 9.97,
+        "durationMs": 1905,
+        "firstFrameMs": 1797680339917,
+        "lastFrameMs": 1797680341822,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c3-06-invisible-frame",
+        "description": "Q-11 InvisibleItemFrame: sneak+shears hides then re-shows the framed apple"
+      },
+      {
+        "name": "c4-01-creeper-recover",
+        "frameCount": 160,
+        "intervalTicks": 4,
+        "fps": 5.0,
+        "durationMs": 31803,
+        "firstFrameMs": 1797680370473,
+        "lastFrameMs": 1797680402276,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c4-01-creeper-recover",
+        "description": "Q-12 CreeperRecover: ignited creeper destroys a sealed natural block, restored ~10s later"
+      },
+      {
+        "name": "c4-04-snowball-fight",
+        "frameCount": 48,
+        "intervalTicks": 2,
+        "fps": 10.07,
+        "durationMs": 4669,
+        "firstFrameMs": 1797680427241,
+        "lastFrameMs": 1797680431910,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c4-04-snowball-fight",
+        "description": "Q-15 SnowballFight: snowball bursts on the husk without damage"
+      },
+      {
+        "name": "c4-06-stop-drop-n-roll",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 9.99,
+        "durationMs": 1901,
+        "firstFrameMs": 1797680443711,
+        "lastFrameMs": 1797680445612,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c4-06-stop-drop-n-roll",
+        "description": "Q-20 StopDropNRoll: three quick sneaks while burning extinguish with smoke"
+      },
+      {
+        "name": "c5-04-fuel-chunk-loader",
+        "frameCount": 20,
+        "intervalTicks": 2,
+        "fps": 10.0,
+        "durationMs": 1900,
+        "firstFrameMs": 1797680579592,
+        "lastFrameMs": 1797680581492,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\clips\\c5-04-fuel-chunk-loader",
+        "description": "Q-22 FuelChunkLoader: coal fuels the placed lodestone loader; /chunkloader list at the end"
+      }
+    ],
+    "screenshots": [
+      {
+        "name": "c1-02-anvil-over40.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c1-02-anvil-over40.png",
+        "bytes": 193802,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c2-01-durability-alert.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c2-01-durability-alert.png",
+        "bytes": 470450,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c2-03-anvil-repair.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c2-03-anvil-repair.png",
+        "bytes": 414264,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c2-05-attack-through.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c2-05-attack-through.png",
+        "bytes": 375995,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c3-01-farm-protect.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c3-01-farm-protect.png",
+        "bytes": 542708,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c3-03-knock-on-door.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c3-03-knock-on-door.png",
+        "bytes": 242460,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c4-02-catnip.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c4-02-catnip.png",
+        "bytes": 438468,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c4-03-axolotl-persistent.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c4-03-axolotl-persistent.png",
+        "bytes": 456877,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c4-05-lightning-boost.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c4-05-lightning-boost.png",
+        "bytes": 712428,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c4-07-no-enderman-grief.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c4-07-no-enderman-grief.png",
+        "bytes": 297799,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c5-01-dragon-rewards.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c5-01-dragon-rewards.png",
+        "bytes": 1234421,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c5-02-multibed-respawn.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c5-02-multibed-respawn.png",
+        "bytes": 368931,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c5-03-periodic-announcements.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c5-03-periodic-announcements.png",
+        "bytes": 400374,
+        "width": 1084,
+        "height": 720
+      },
+      {
+        "name": "c5-05-inspect-stick.png",
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-203743-slot-3-p29772-b243a-qol-showcase\\stills\\c5-05-inspect-stick.png",
+        "bytes": 396860,
+        "width": 1084,
+        "height": 720
+      }
+    ]
+  },
+  "supplements": {
+    "c1-03-anvil-over40-take": {
+      "source": "polish focus on slot-2 (20261219-211410-slot-2-p14928-b243a-qol-showcase)",
+      "steps": [
+        {
+          "name": "clip:c1-03-anvil-over40-take",
+          "status": "PASS",
+          "detail": "output shown with inputs inserted, then taken; xpLevel 60->12",
+          "durationMs": 11348
+        }
+      ],
+      "note": "Re-captured to show inserted anvil inputs and output sword at XP 60, then QUICK_MOVE take reducing XP to 12 (48 levels); VQA P0-3 fix."
+    },
+    "c3-01-farm-protect": {
+      "source": "polish focus on slot-2 (20261219-211410-slot-2-p14928-b243a-qol-showcase)",
+      "steps": [
+        {
+          "name": "shot:c3-01-farm-protect",
+          "status": "PASS",
+          "detail": "jumped/landed on wide farmland[moisture=7] field, still farmland",
+          "durationMs": 2434
+        }
+      ],
+      "note": "Re-captured clean wide farmland[moisture=7] field; VQA P1-2 fix."
+    },
+    "c3-02-double-doors": {
+      "source": "polish focus on slot-2 (20261219-211410-slot-2-p14928-b243a-qol-showcase)",
+      "steps": [
+        {
+          "name": "clip:c3-02-double-doors",
+          "status": "PASS",
+          "detail": "both lower door halves open=true",
+          "durationMs": 2973
+        }
+      ],
+      "note": "Re-captured closed doors first, then opening at t=12; VQA P1-1 fix."
+    },
+    "c3-03-knock-on-door": {
+      "source": "polish focus on slot-2 (20261219-211410-slot-2-p14928-b243a-qol-showcase)",
+      "steps": [
+        {
+          "name": "shot:c3-03-knock-on-door",
+          "status": "PASS",
+          "detail": "captured 1 tick after bare-hand knock on dark oak door; SMOKE visibility is visual-only",
+          "durationMs": 1216
+        }
+      ],
+      "note": "Re-captured dark oak door with 1-tick smoke timing; VQA P1-3 fix."
+    },
+    "c4-01-creeper-recover": {
+      "source": "creeper focus on slot-2 (20261219-235942-slot-2-p45248-b243a-qol-showcase)",
+      "steps": [
+        {
+          "name": "clip:c4-01-creeper-recover",
+          "status": "PASS",
+          "detail": "plains (3008000,3008032) target BlockPos{x=3007996, y=77, z=3008028} (grass_block) destroyed then restored cam=BlockPos{x=3008008, y=103, z=3008036}",
+          "durationMs": 36481
+        }
+      ],
+      "clipMeta": {
+        "name": "c4-01-creeper-recover",
+        "frameCount": 78,
+        "intervalTicks": 4,
+        "fps": 5.0,
+        "durationMs": 15399,
+        "firstFrameMs": 1797692424941,
+        "lastFrameMs": 1797692440340,
+        "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243a-kantalab-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-235942-slot-2-p45248-b243a-qol-showcase\\clips\\c4-01-creeper-recover",
+        "description": "Q-12 CreeperRecover: ignited creeper destroys a sealed natural block on fresh plains, restored ~10s later"
+      },
+      "note": "Dedicated real-client capture on a freshly regenerated open plains test region using the Q-12 cap/scan-deadline/schema fixes; creeper explosion destroys the target grass block, a visible crater forms and it restores after the ~10s delay; VQA P0-2 fix."
+    },
+    "c5-01-dragon-rewards": {
+      "source": "dragon focus supplement on slot-2 (20261219-204920-slot-2-p52192-b243a-qol-showcase)",
+      "steps": [
+        {
+          "name": "shot:c5-01-dragon-rewards",
+          "status": "PASS",
+          "detail": "End island dragon capture; dragonSeen=true",
+          "durationMs": 10076
+        }
+      ],
+      "note": "Real Ender Dragon summoned with /summon inside the End for visual capture; kill/reward payout itself is not depicted and the caption says so."
+    },
+    "c4-06-stop-drop-n-roll": {
+      "source": "fire focus supplement on slot-2 (20261219-205106-slot-2-p43812-b243a-qol-showcase)",
+      "steps": [
+        {
+          "name": "clip:c4-06-stop-drop-n-roll",
+          "status": "PASS",
+          "detail": "burning before sneaks=true; extinguished after 3 sneak starts (smoke visual)",
+          "durationMs": 10690
+        }
+      ],
+      "note": "Third-person capture of standing in fire on netherrack, fire block removed, 3 sneak starts extinguish with smoke."
+    },
+    "c5-05-inspect-stick": {
+      "source": "excluded from published media",
+      "steps": [],
+      "note": "Removed from card 5 because CoreProtect is not installed in the verification slot and the command guidance/error chat showed an internal plugin name; card 5 is now 4 media (1 animation + 3 stills) and the article explains Q-23 honestly without media."
+    }
+  },
+  "finalMediaSources": {
+    "b-243a-1/c1-01-bettermending.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-1/c1-03-anvil-over40-take.webp": "20261219-211410-slot-2-p14928-b243a-qol-showcase",
+    "b-243a-1/c1-02-anvil-over40.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-2/c2-02-totem-replacer.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-2/c2-04-autotool-switch.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-2/c2-01-durability-alert.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-2/c2-03-anvil-repair.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-2/c2-05-attack-through.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-3/c3-02-double-doors.webp": "20261219-211410-slot-2-p14928-b243a-qol-showcase",
+    "b-243a-3/c3-04-attollo-elevator.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-3/c3-05-concrete-mixer.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-3/c3-06-invisible-frame.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-3/c3-01-farm-protect.png": "20261219-211410-slot-2-p14928-b243a-qol-showcase",
+    "b-243a-3/c3-03-knock-on-door.png": "20261219-211410-slot-2-p14928-b243a-qol-showcase",
+    "b-243a-4/c4-01-creeper-recover.webp": "20261219-235942-slot-2-p45248-b243a-qol-showcase",
+    "b-243a-4/c4-04-snowball-fight.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-4/c4-06-stop-drop-n-roll.webp": "20261219-205106-slot-2-p43812-b243a-qol-showcase",
+    "b-243a-4/c4-02-catnip.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-4/c4-03-axolotl-persistent.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-4/c4-05-lightning-boost.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-4/c4-07-no-enderman-grief.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-5/c5-04-fuel-chunk-loader.webp": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-5/c5-01-dragon-rewards.png": "20261219-204920-slot-2-p52192-b243a-qol-showcase",
+    "b-243a-5/c5-02-multibed-respawn.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase",
+    "b-243a-5/c5-03-periodic-announcements.png": "20261219-203743-slot-3-p29772-b243a-qol-showcase"
+  },
+  "mediaManifest": "media-manifest.json"
+}

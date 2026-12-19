@@ -371,6 +371,8 @@ public final class KitchenStationManager {
     private final BiConsumer<Player, Set<String>> immediateOutboxDeliverer;
     private final Map<String, StationRuntime> runtimesById = new HashMap<>();
     private final Map<BlockPosKey, String> idByPos = new HashMap<>();
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
     private BukkitTask tickTask;
 
     public KitchenStationManager(
@@ -436,7 +438,10 @@ public final class KitchenStationManager {
                     restoreSmokerState(runtime, job);
                 }
             }
+            loadedSuccessfully = true;
+            loadGeneration++;
         } catch (SQLException ex) {
+            loadedSuccessfully = false;
             plugin.getLogger().log(Level.WARNING, "Failed to load placed_stations from database", ex);
         }
         for (StationRuntime runtime : new ArrayList<>(runtimesById.values())) {
@@ -553,6 +558,32 @@ public final class KitchenStationManager {
         }
         StationRuntime runtime = runtimesById.get(id);
         return runtime == null ? Optional.empty() : Optional.of(runtime.row);
+    }
+
+    /** B-243a QoL bridge pure reads. */
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** Pure read: the player owns a station runtime that is in a minigame/cooking session. */
+    public boolean isPlayerMinigaming(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        for (StationRuntime runtime : runtimesById.values()) {
+            if (playerId.equals(runtime.state.ownerUuid())
+                    && (runtime.isCookingMinigame()
+                            || runtime.cuttingSession != null
+                            || runtime.stoneSession != null
+                            || runtime.cafeSession != null)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isMinigameCooking(String stationId) {

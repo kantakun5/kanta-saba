@@ -1,0 +1,77 @@
+{
+  "scenario": "b290-held-ticket-reel",
+  "startedAt": "2026-12-19T13:16:26.363Z",
+  "finishedAt": "2026-12-19T13:16:40.224Z",
+  "durationMs": 13861,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "FuguGacha稼働確認",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "FuguGacha enabled"
+    },
+    {
+      "name": "参加＆サバイバル準備",
+      "pass": true,
+      "durationMs": 1618,
+      "detail": "joined fugubot1 survival clear ok"
+    },
+    {
+      "name": "common手持ち開封（3段階停止順 slot11→13→15・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 3381,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | reelStop item=499ms enchant=1124ms level=1624ms claim=2245ms | bossbarSpinning=true stageBar=true | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (iron_shovel)"
+    },
+    {
+      "name": "common手持ち開封（スピン中断→/gacha resume再開・受け取る）",
+      "pass": true,
+      "durationMs": 4142,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | aborted during spin (bossbarBeforeClose=true clearedAfterAbort=true) | resumed reelStop item=632ms enchant=1130ms level=1752ms claim=2249ms | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (lime_glazed_terracotta)"
+    },
+    {
+      "name": "legendary手持ち開封（最高峰 tick59≒2.95秒・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 4125,
+      "detail": "give=レジェンダリー×1 を fugubot1 に付与\n | reelStop item=498ms enchant=1120ms level=1620ms claim=2990ms | bossbarSpinning=true stageBar=true | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (daylight_detector)"
+    }
+  ],
+  "notes": [
+    "タイトル（大きな文字3段階開示）・音等の演出は Mineflayer では観測しない（スロット遷移＋ボスバー＋受取で判定・ユーザー実機確認）"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 2,
+  "fuguOrViaErrorCount": 1,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[22:16:19] [Server thread/ERROR]: [FuguCore] claim-proof restore ledger verification failed closed: claim-proof lineage is partial (anchor/meta/ledger disagree on first boot) — claim/confirm/prune/link stay OFF until an administrator repairs the ledger"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[22:16:24] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-d0310747df19",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b290-held-ticket-reel",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

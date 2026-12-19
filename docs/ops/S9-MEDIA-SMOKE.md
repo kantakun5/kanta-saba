@@ -135,7 +135,7 @@ Discord CDN 側の添付は Gateway TTL では消えない（自前 copy のみ�
 
 1. Fabric 26.2 + Fabric API + `FuguCompanion-*.jar`（`:fugu-companion-fabric:remapJar`）  
 2. `/media session` → クリックで session コピー  
-3. キー **U**: session 取込 → 画像コピー → 再度 **U** で upload  
+3. チャット入力欄で **Ctrl+V**: クリップボード画像を upload（B-288 で旧キー U は廃止・Ctrl+V に統合）  
 4. `/media complete <assetId>`
 
 ヘッドレス（Fabric なし）:

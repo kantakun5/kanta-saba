@@ -25,7 +25,9 @@ import org.lwjgl.glfw.GLFW;
 /**
  * Mechanical proof (B-242c) that every Fugu Companion default keybinding is unique and none of
  * them squats on the vanilla chat key {@code /} ({@link GLFW#GLFW_KEY_SLASH}). The Fugu Map keys
- * {@code M} / {@code B} / {@code N} are exclusively owned by {@link MapClientMod}.
+ * {@code M} / {@code B} / {@code N} are exclusively owned by {@link MapClientMod}. The former
+ * clipboard upload binding (U) was removed in B-288: clipboard images are pasted with Ctrl+V
+ * in chat instead, and {@link #uploadKeybindingIsAbsentFromCompanionClientSource()} fixes that.
  *
  * <p>{@code CombatKeyBindings} is included too, but without referencing the class: its static
  * initializer registers a Minecraft {@code KeyMapping.Category} and it exposes no {@code
@@ -46,8 +48,7 @@ class KeybindNoConflictTest {
 
     private static List<Binding> allDefaultBindings() {
         List<Binding> bindings = new ArrayList<>();
-        // FuguCompanionClient (upload / file picker / job skills).
-        bindings.add(new Binding("FuguCompanionClient.upload", FuguCompanionClient.DEFAULT_UPLOAD_KEY));
+        // FuguCompanionClient (file picker / job skills; clipboard upload moved to Ctrl+V in B-288).
         bindings.add(new Binding("FuguCompanionClient.pickFile", FuguCompanionClient.DEFAULT_PICK_FILE_KEY));
         bindings.add(new Binding("FuguCompanionClient.jobSkill1", FuguCompanionClient.DEFAULT_JOB_SKILL_1_KEY));
         bindings.add(new Binding("FuguCompanionClient.jobSkill2", FuguCompanionClient.DEFAULT_JOB_SKILL_2_KEY));
@@ -218,7 +219,6 @@ class KeybindNoConflictTest {
 
     @Test
     void existingDefaultsKeepTheirExpectedKeys() {
-        assertEquals(GLFW.GLFW_KEY_U, FuguCompanionClient.DEFAULT_UPLOAD_KEY);
         assertEquals(GLFW.GLFW_KEY_J, FuguCompanionClient.DEFAULT_PICK_FILE_KEY);
         assertEquals(GLFW.GLFW_KEY_SEMICOLON, FuguCompanionClient.DEFAULT_JOB_SKILL_1_KEY);
         assertEquals(GLFW.GLFW_KEY_APOSTROPHE, FuguCompanionClient.DEFAULT_JOB_SKILL_2_KEY);
@@ -301,5 +301,51 @@ class KeybindNoConflictTest {
         assertFalse(otherKeys.contains(MapClientMod.DEFAULT_OPEN_MAP_KEY), "M must be Fugu Map only");
         assertFalse(otherKeys.contains(MapClientMod.DEFAULT_QUICK_PIN_KEY), "B must be Fugu Map only");
         assertFalse(otherKeys.contains(MapClientMod.DEFAULT_TOGGLE_MINIMAP_KEY), "N must be Fugu Map only");
+    }
+
+    @Test
+    void uploadKeybindingIsAbsentFromCompanionClientSource() {
+        String source =
+                readModuleText(
+                        "src/client/java/dev/fugu/companion/fabric/client/FuguCompanionClient.java");
+        assertFalse(source.contains("DEFAULT_UPLOAD_KEY"), "U upload default key must stay removed (B-288)");
+        assertFalse(source.contains("uploadKey"), "U upload KeyMapping field must stay removed (B-288)");
+        assertFalse(
+                source.contains("key.fugu-companion.upload"),
+                "U upload translation key must stay removed (B-288)");
+        assertFalse(source.contains("onUploadKey"), "old U handler must stay removed (B-288)");
+        assertTrue(
+                source.contains("pasteClipboardImageFromChat"),
+                "Ctrl+V chat paste entry point must exist (B-288)");
+        assertTrue(
+                source.contains("DEFAULT_PICK_FILE_KEY"),
+                "J file picker default key must be kept (B-288)");
+    }
+
+    @Test
+    void uploadTranslationKeyIsAbsentFromLangFiles() {
+        for (String lang : List.of("ja_jp.json", "en_us.json")) {
+            String content =
+                    readModuleText("src/client/resources/assets/fugu-companion/lang/" + lang);
+            assertFalse(
+                    content.contains("key.fugu-companion.upload"),
+                    lang + " must not keep the removed U upload key (B-288)");
+            assertTrue(
+                    content.contains("key.fugu-companion.pick_file"),
+                    lang + " must keep the J file picker key (B-288)");
+        }
+    }
+
+    private static String readModuleText(String moduleRelative) {
+        Path path = Path.of(moduleRelative);
+        if (!Files.exists(path)) {
+            path = Path.of("fugu-companion-fabric/" + moduleRelative);
+        }
+        assertTrue(Files.exists(path), "module file missing: " + path);
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new AssertionError("Failed to read " + path, e);
+        }
     }
 }

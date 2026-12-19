@@ -1,8 +1,9 @@
 package dev.fugu.blockgen.worker;
 
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
-import dev.fugu.contracts.blocks.BlockTextureAst;
+import dev.fugu.contracts.blocks.CustomModelAst;
 import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
 import java.util.ArrayList;
@@ -42,6 +43,9 @@ public final class BlockGenCoordinator implements AutoCloseable {
     private final int idempotencyMaxEntries;
     private final long idempotencyTtlMs;
     private final LongSupplier clockMillis;
+    private final BlockGenEffort defaultEffort;
+    /** True only for the custom 9-arg constructor: a null request effort uses the fixed timeouts. */
+    private final boolean fixedTimeoutsWhenRequestEffortUnspecified;
 
     private final Object stateLock = new Object();
     private final Map<String, TaskState> activeByRequestId = new HashMap<>();
@@ -56,21 +60,53 @@ public final class BlockGenCoordinator implements AutoCloseable {
     private final ThreadPoolExecutor rasterExecutor;
 
     public BlockGenCoordinator() {
+        this(BlockGenEffort.MEDIUM);
+    }
+
+    public BlockGenCoordinator(BlockGenEffort defaultEffort) {
         this(CustomBlockContract.WORKER_MAX_CONCURRENT_INFERENCE,
                 CustomBlockContract.WORKER_MAX_CONCURRENT_RASTER,
                 CustomBlockContract.WORKER_MAX_QUEUE_DEPTH,
                 CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER,
-                CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS,
-                CustomBlockContract.WORKER_TOTAL_DEADLINE_MS,
+                inferenceTimeoutMsFor(defaultEffort),
+                totalDeadlineMsFor(defaultEffort),
                 CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES,
                 CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS * 1000L,
-                System::currentTimeMillis);
+                System::currentTimeMillis,
+                normalizeDefaultEffort(defaultEffort),
+                false);
+    }
+
+    /** Test hook: profile-based coordinator driven by an injected clock. */
+    BlockGenCoordinator(BlockGenEffort defaultEffort, LongSupplier clockMillis) {
+        this(CustomBlockContract.WORKER_MAX_CONCURRENT_INFERENCE,
+                CustomBlockContract.WORKER_MAX_CONCURRENT_RASTER,
+                CustomBlockContract.WORKER_MAX_QUEUE_DEPTH,
+                CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER,
+                inferenceTimeoutMsFor(defaultEffort),
+                totalDeadlineMsFor(defaultEffort),
+                CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES,
+                CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS * 1000L,
+                clockMillis,
+                normalizeDefaultEffort(defaultEffort),
+                false);
     }
 
     public BlockGenCoordinator(
             int maxInference, int maxRaster, int maxQueueDepth, int maxInFlightPerPlayer,
             long inferenceTimeoutMs, long totalDeadlineMs,
             int idempotencyMaxEntries, long idempotencyTtlMs, LongSupplier clockMillis) {
+        this(maxInference, maxRaster, maxQueueDepth, maxInFlightPerPlayer,
+                inferenceTimeoutMs, totalDeadlineMs,
+                idempotencyMaxEntries, idempotencyTtlMs, clockMillis,
+                BlockGenEffort.MEDIUM, true);
+    }
+
+    private BlockGenCoordinator(
+            int maxInference, int maxRaster, int maxQueueDepth, int maxInFlightPerPlayer,
+            long inferenceTimeoutMs, long totalDeadlineMs,
+            int idempotencyMaxEntries, long idempotencyTtlMs, LongSupplier clockMillis,
+            BlockGenEffort defaultEffort, boolean fixedTimeoutsWhenRequestEffortUnspecified) {
         if (maxInference < 1 || maxRaster < 1 || maxQueueDepth < 0 || maxInFlightPerPlayer < 1
                 || inferenceTimeoutMs <= 0 || totalDeadlineMs <= 0
                 || idempotencyMaxEntries < 1 || idempotencyTtlMs <= 0) {
@@ -85,6 +121,8 @@ public final class BlockGenCoordinator implements AutoCloseable {
         this.idempotencyMaxEntries = idempotencyMaxEntries;
         this.idempotencyTtlMs = idempotencyTtlMs;
         this.clockMillis = Objects.requireNonNull(clockMillis, "clock");
+        this.defaultEffort = Objects.requireNonNull(defaultEffort, "defaultEffort");
+        this.fixedTimeoutsWhenRequestEffortUnspecified = fixedTimeoutsWhenRequestEffortUnspecified;
         this.cache = new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, CachedResult> eldest) {
@@ -99,6 +137,44 @@ public final class BlockGenCoordinator implements AutoCloseable {
                 maxRaster, maxRaster, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(Math.max(32, maxQueueDepth)),
                 daemonFactory("blockgen-raster"), new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    private static BlockGenEffort normalizeDefaultEffort(BlockGenEffort defaultEffort) {
+        return Objects.requireNonNull(defaultEffort, "defaultEffort");
+    }
+
+    private static long inferenceTimeoutMsFor(BlockGenEffort defaultEffort) {
+        return normalizeDefaultEffort(defaultEffort).inferenceTimeoutMs();
+    }
+
+    private static long totalDeadlineMsFor(BlockGenEffort defaultEffort) {
+        return normalizeDefaultEffort(defaultEffort).totalDeadlineMs();
+    }
+
+    BlockGenEffort defaultEffort() {
+        return defaultEffort;
+    }
+
+    BlockGenEffort effectiveEffort(BlockGenEffort requestEffort) {
+        return requestEffort != null ? requestEffort : defaultEffort;
+    }
+
+    /**
+     * Inference timeout for a request: an explicit request effort always uses
+     * its profile; a null request effort uses the fixed timeout only for the
+     * custom 9-arg constructor, otherwise the default effort's profile.
+     */
+    long resolveInferenceTimeoutMs(BlockGenEffort requestEffort) {
+        if (requestEffort != null) return requestEffort.inferenceTimeoutMs();
+        if (fixedTimeoutsWhenRequestEffortUnspecified) return inferenceTimeoutMs;
+        return defaultEffort.inferenceTimeoutMs();
+    }
+
+    /** Total deadline for a request; same resolution rule as {@link #resolveInferenceTimeoutMs}. */
+    long resolveTotalDeadlineMs(BlockGenEffort requestEffort) {
+        if (requestEffort != null) return requestEffort.totalDeadlineMs();
+        if (fixedTimeoutsWhenRequestEffortUnspecified) return totalDeadlineMs;
+        return defaultEffort.totalDeadlineMs();
     }
 
     private static ThreadFactory daemonFactory(String prefix) {
@@ -130,7 +206,7 @@ public final class BlockGenCoordinator implements AutoCloseable {
         }
     }
 
-    private record RasterOutcome(byte[] png, BlockTextureAst ast, BlockResolution resolution) {}
+    private record RasterOutcome(byte[] png, CustomModelAst ast, BlockResolution resolution) {}
 
     private final class TaskState {
         final String requestId;
@@ -191,59 +267,53 @@ public final class BlockGenCoordinator implements AutoCloseable {
         Objects.requireNonNull(generator, "generator");
         return executeTask(
                 request.requestId(), request.playerKey(), request.deadlineEpochMs(),
+                resolveInferenceTimeoutMs(request.effort()), resolveTotalDeadlineMs(request.effort()),
                 () -> generator.generate(request),
                 ast -> {
                     if (ast.resolution() != request.resolution()) {
-                        throw new WorkerException(CustomBlockErrorCode.TEXTURE_AST_INVALID);
+                        throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
                     }
                     return new RasterOutcome(
-                            BlockTextureRasterizer.rasterizeToPng(ast), ast, request.resolution());
+                            ModelPreviewRenderer.renderToPng(ast), ast, request.resolution());
                 });
     }
 
-    public BlockGenDtos.BlockGenResult editRegion(BlockGenDtos.EditRegionRequest request, BlockAstGenerator generator) {
+    public BlockGenDtos.BlockGenResult edit(BlockGenDtos.EditRequest request, BlockAstGenerator generator) {
         Objects.requireNonNull(request, "request");
         Objects.requireNonNull(generator, "generator");
-        // Pre-validate the base PNG BEFORE any AI inference slot is consumed:
+        // Pre-validate the base model BEFORE any AI inference slot is consumed:
         // a bad base must fail closed without ever calling the generator.
-        byte[] base;
         try {
-            request.rect().validateFor(request.resolution());
-            try {
-                base = Base64.getDecoder().decode(request.basePngBase64());
-            } catch (IllegalArgumentException e) {
-                throw new WorkerException(CustomBlockErrorCode.PNG_CORRUPT, e);
+            if (!CustomBlockContract.isValidSha256(request.baseModelSha256())) {
+                throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
             }
-            if (base.length > CustomBlockContract.MAX_PNG_BYTES) {
-                throw new WorkerException(CustomBlockErrorCode.PNG_SIZE_LIMIT_EXCEEDED);
+            if (request.baseModelJson() == null
+                    || request.baseModelJson().length() > CustomBlockContract.MAX_MODEL_JSON_CHARS) {
+                throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
             }
-            if (!Sha256.hex(base).equals(request.baseSha256())) {
-                throw new WorkerException(CustomBlockErrorCode.PNG_HASH_MISMATCH);
+            CustomModelAst baseModel = ModelAstParser.parse(request.baseModelJson());
+            baseModel.validate();
+            if (!Sha256.hex(request.baseModelJson()).equals(request.baseModelSha256())) {
+                throw new WorkerException(CustomBlockErrorCode.MODEL_HASH_MISMATCH);
             }
-            int[] dims = DeterministicPngCodec.peekDimensions(base);
-            int edge = request.resolution().edge();
-            if (dims[0] != 6 * edge || dims[1] != edge) {
-                throw new WorkerException(CustomBlockErrorCode.PNG_DIMENSION_INVALID);
+            if (baseModel.resolution() != request.resolution()) {
+                throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
             }
-            // Full decode pre-validation: a base with a valid IHDR but corrupt
-            // zlib stream / missing IEND also fails here, before any AI slot use.
-            DeterministicPngCodec.decode(base);
         } catch (WorkerException e) {
             return failedResult(request.requestId(), e.code());
         } catch (IllegalArgumentException e) {
-            return failedResult(request.requestId(), CustomBlockErrorCode.PNG_DIMENSION_INVALID);
+            return failedResult(request.requestId(), CustomBlockErrorCode.MODEL_AST_INVALID);
         }
-        final byte[] validatedBase = base;
         return executeTask(
                 request.requestId(), request.playerKey(), request.deadlineEpochMs(),
+                resolveInferenceTimeoutMs(request.effort()), resolveTotalDeadlineMs(request.effort()),
                 () -> generator.generateForEdit(request),
                 ast -> {
                     if (ast.resolution() != request.resolution()) {
-                        throw new WorkerException(CustomBlockErrorCode.TEXTURE_AST_INVALID);
+                        throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
                     }
-                    byte[] png = BlockTextureRasterizer.editRegion(
-                            validatedBase, request.baseSha256(), request.resolution(), request.rect(), ast);
-                    return new RasterOutcome(png, ast, request.resolution());
+                    return new RasterOutcome(
+                            ModelPreviewRenderer.renderToPng(ast), ast, request.resolution());
                 });
     }
 
@@ -353,14 +423,15 @@ public final class BlockGenCoordinator implements AutoCloseable {
     // ----- core execution -----
 
     private interface RasterCall {
-        RasterOutcome apply(BlockTextureAst ast) throws Exception;
+        RasterOutcome apply(CustomModelAst ast) throws Exception;
     }
 
     private BlockGenDtos.BlockGenResult executeTask(
             String requestId, String playerKey, long clientDeadlineEpochMs,
-            Callable<BlockTextureAst> inferenceCall, RasterCall rasterCall) {
+            long effectiveInferenceTimeoutMs, long effectiveTotalDeadlineMs,
+            Callable<CustomModelAst> inferenceCall, RasterCall rasterCall) {
         long now = clockMillis.getAsLong();
-        long effectiveDeadline = Math.min(now + totalDeadlineMs, clientDeadlineEpochMs);
+        long effectiveDeadline = Math.min(now + effectiveTotalDeadlineMs, clientDeadlineEpochMs);
 
         TaskState task;
         TaskState follower = null;
@@ -406,7 +477,7 @@ public final class BlockGenCoordinator implements AutoCloseable {
         }
 
         // Leader path: inference on the bounded inference pool.
-        Future<BlockTextureAst> infFuture;
+        Future<CustomModelAst> infFuture;
         try {
             infFuture = inferenceExecutor.submit(() -> {
                 synchronized (stateLock) {
@@ -436,8 +507,8 @@ public final class BlockGenCoordinator implements AutoCloseable {
             cancelAndRemoveInference(infFuture);
         }
 
-        BlockTextureAst ast;
-        long inferenceBudget = Math.min(inferenceTimeoutMs, task.deadlineEpochMs - clockMillis.getAsLong());
+        CustomModelAst ast;
+        long inferenceBudget = Math.min(effectiveInferenceTimeoutMs, task.deadlineEpochMs - clockMillis.getAsLong());
         if (inferenceBudget <= 0) {
             task.timedOut.set(true);
             cancelAndRemoveInference(infFuture);
@@ -479,12 +550,12 @@ public final class BlockGenCoordinator implements AutoCloseable {
         }
         if (ast == null) {
             return terminalize(task,
-                    failedResult(requestId, CustomBlockErrorCode.TEXTURE_AST_INVALID));
+                    failedResult(requestId, CustomBlockErrorCode.MODEL_AST_INVALID));
         }
 
         // Raster phase on the bounded raster pool.
         Future<RasterOutcome> rasFuture;
-        final BlockTextureAst astFinal = ast;
+        final CustomModelAst astFinal = ast;
         try {
             rasFuture = rasterExecutor.submit(() -> {
                 synchronized (stateLock) {
@@ -639,7 +710,7 @@ public final class BlockGenCoordinator implements AutoCloseable {
             return failedResult(requestId, we.code());
         }
         if (cause instanceof IllegalArgumentException) {
-            return failedResult(requestId, CustomBlockErrorCode.TEXTURE_AST_INVALID);
+            return failedResult(requestId, CustomBlockErrorCode.MODEL_AST_INVALID);
         }
         if (cause instanceof InterruptedException) {
             return timeoutResult(requestId);

@@ -1,0 +1,24 @@
+{
+    "schema":  "b268b-timeout-bridge-calls/v1",
+    "note":  "Bridge-side completion records for the first B-268b prompt over-generation attempt that timed out at the Worker budget.",
+    "calls":  [
+                  {
+                      "created_at_ms":  1797675386888,
+                      "model":  "gemini-helium-medium",
+                      "actual_model":  "gemini-helium-medium",
+                      "status":  "ok",
+                      "elapsed_ms":  90891,
+                      "output_tokens":  29855,
+                      "error_code":  null
+                  },
+                  {
+                      "created_at_ms":  1797675473780,
+                      "model":  "gemini-helium-high",
+                      "actual_model":  "gemini-helium-high",
+                      "status":  "ok",
+                      "elapsed_ms":  197219,
+                      "output_tokens":  63119,
+                      "error_code":  null
+                  }
+              ]
+}

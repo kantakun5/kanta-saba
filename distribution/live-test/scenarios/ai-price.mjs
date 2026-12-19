@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { startFakeJev } from "../lib/fake-jev.mjs";
 
-export const budgetMs = 4 * 60 * 1000;
+export const budgetMs = 5 * 60 * 1000;
 
 export const configSwaps = [
   { target: "plugins/FuguProposalBridge/config.yml", overlay: "overlays/ai-price.yml" },
@@ -89,6 +89,12 @@ export async function run(ctx) {
         "http://127.0.0.1:8792",
         "--jev-key-file",
         keyFile,
+        // B-295: B-061's few-trades gate holds zero-trade items at NO_CHANGE; the
+        // scenario has no trades, so relax the gate for this harness worker only.
+        "--min-trades",
+        "0",
+        "--min-qty",
+        "0",
       ],
       { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] }
     );
@@ -219,8 +225,20 @@ export async function run(ctx) {
     await ctx.step(
       "second pull cooldown",
       async () => {
-        await ctx.rcon.command("fuguai pull");
-        const deadline = Date.now() + 60_000;
+        // B-295: the manual PullGate cools down for manual-pull-cooldown-ms (default 60s);
+        // retry until the second pull is accepted, then wait for the per-target 24h
+        // Oracle cooldown to reject the fresh proposal with APPLY_FAILED/COOLDOWN.
+        const deadline = Date.now() + 95_000;
+        let started = false;
+        while (Date.now() < deadline) {
+          const reply = String(await ctx.rcon.command("fuguai pull"));
+          if (!reply.includes("クールダウン") && !reply.includes("実行中")) {
+            started = true;
+            break;
+          }
+          await ctx.sleep(2000);
+        }
+        if (!started) throw new Error("second pull never started");
         let last = "";
         while (Date.now() < deadline) {
           await ctx.sleep(400);
@@ -237,7 +255,7 @@ export async function run(ctx) {
         }
         throw new Error(`no cooldown: ${last.slice(0, 400)}`);
       },
-      70_000
+      110_000
     );
 
     const still = parsePrices(String(await ctx.rcon.command("fuguai prices")));

@@ -3,11 +3,15 @@ package dev.fugu.blocks.client;
 import dev.fugu.contracts.blocks.BlockGenDtos;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockWireProtocol;
+import dev.fugu.contracts.blocks.CustomBlockContract;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import dev.fugu.contracts.codec.CanonicalJson;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -21,10 +25,10 @@ import java.util.concurrent.CompletableFuture;
  * prompts or PNG bodies.
  *
  * <p>Existing loopback contract used: {@code POST /v1/blockgen/generate},
- * {@code POST /v1/blockgen/edit-region}, {@code POST /v1/blockgen/cancel}
+ * {@code POST /v1/blockgen/cancel}
  * with body {@code {"requestId":..., "reason":"user_cancel"}}. Request JSON
  * uses exactly the Worker's accepted key sets; responses are parsed leniently
- * into {@link WorkerResult} (status/texture/resolution/error fields) because
+ * into {@link WorkerResult} (status/preview/resolution/error fields) because
  * the full AST/PNG payload is consumed by the plugin lane's result boundary,
  * not by this client.
  *
@@ -36,16 +40,16 @@ public final class WorkerLoopbackClient {
 
     public static final String SECRET_HEADER = "X-Fugu-Blockgen-Secret";
     public static final String PATH_GENERATE = "/v1/blockgen/generate";
-    public static final String PATH_EDIT_REGION = "/v1/blockgen/edit-region";
     public static final String PATH_CANCEL = "/v1/blockgen/cancel";
     public static final String DEFAULT_CANCEL_REASON = "user_cancel";
-    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(80);
+    public static final Duration DEFAULT_TIMEOUT =
+            Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
 
     public record WorkerResult(
             int httpStatus,
             String requestId,
             String status,
-            String textureSha256,
+            String previewSha256,
             String resolution,
             String pngBase64,
             String errorCode,
@@ -85,27 +89,13 @@ public final class WorkerLoopbackClient {
         body.put("resolution", request.resolution().name());
         body.put("physics", physicsMap(request.physics()));
         body.put("deadlineEpochMs", request.deadlineEpochMs());
+        if (request.effort() != null) {
+            body.put("effort", request.effort().wireName());
+        }
+        if (request.itemCatalog() != null && !request.itemCatalog().isEmpty()) {
+            body.put("itemCatalog", itemCatalogList(request.itemCatalog()));
+        }
         return post(PATH_GENERATE, body);
-    }
-
-    public CompletableFuture<WorkerResult> editRegion(BlockGenDtos.EditRegionRequest request) {
-        Objects.requireNonNull(request, "request");
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("requestId", request.requestId());
-        body.put("draftId", request.draftId());
-        body.put("playerKey", request.playerKey());
-        body.put("draftRev", request.draftRev());
-        body.put("baseSha256", request.baseSha256());
-        body.put("basePngBase64", request.basePngBase64());
-        body.put("face", request.face().name());
-        body.put("x0", (long) request.x0());
-        body.put("y0", (long) request.y0());
-        body.put("x1", (long) request.x1());
-        body.put("y1", (long) request.y1());
-        body.put("resolution", request.resolution().name());
-        body.put("prompt", request.prompt());
-        body.put("deadlineEpochMs", request.deadlineEpochMs());
-        return post(PATH_EDIT_REGION, body);
     }
 
     public CompletableFuture<WorkerResult> cancel(String requestId, String reason) {
@@ -133,6 +123,18 @@ public final class WorkerLoopbackClient {
                 .thenApply(resp -> parseResult(resp.statusCode(), resp.body()));
     }
 
+    private static List<Object> itemCatalogList(List<ModelItemHint> itemCatalog) {
+        List<Object> list = new ArrayList<>(itemCatalog.size());
+        for (ModelItemHint hint : itemCatalog) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", hint.id());
+            m.put("name", hint.name());
+            m.put("colorRgb", (long) hint.colorRgb());
+            list.add(m);
+        }
+        return list;
+    }
+
     private static Map<String, Object> physicsMap(BlockPhysicsSpec physics) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("renderLayer", physics.renderLayer().name());
@@ -148,7 +150,7 @@ public final class WorkerLoopbackClient {
     static WorkerResult parseResult(int httpStatus, String body) {
         String requestId = null;
         String status = null;
-        String textureSha256 = null;
+        String previewSha256 = null;
         String resolution = null;
         String pngBase64 = null;
         String errorCode = null;
@@ -161,7 +163,7 @@ public final class WorkerLoopbackClient {
                     Map<String, Object> m = (Map<String, Object>) map;
                     requestId = asString(m.get("requestId"));
                     status = asString(m.get("status"));
-                    textureSha256 = asString(m.get("textureSha256"));
+                    previewSha256 = asString(m.get("previewSha256"));
                     resolution = asString(m.get("resolution"));
                     pngBase64 = asString(m.get("pngBase64"));
                     errorCode = asString(m.get("errorCode"));
@@ -171,7 +173,7 @@ public final class WorkerLoopbackClient {
                 // Non-JSON error bodies keep the raw text only.
             }
         }
-        return new WorkerResult(httpStatus, requestId, status, textureSha256, resolution,
+        return new WorkerResult(httpStatus, requestId, status, previewSha256, resolution,
                 pngBase64, errorCode, errorMessage, body);
     }
 

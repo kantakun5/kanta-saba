@@ -107,9 +107,10 @@ public final class GachaSessionStore {
     private final Function<Session, ItemStack> prizeRebuilder;
     private final ConcurrentHashMap<UUID, Session> byPlayer = new ConcurrentHashMap<>();
     /**
-     * B-279 A-5 (EC72): players whose ledger session row exists but cannot be rebuilt
+     * B-279 A-5 (EC72) / Fix-5: players whose ledger session row exists but cannot be rebuilt
      * ({@code fromRow} returned null). Their rows must never be silently overwritten by a new
-     * draw; only the admin discard command (evidence required) clears them.
+     * draw, and they are never auto-deleted: the original row and rights are preserved (the
+     * admin command also refuses deletion; recovery is an offline, separately approved procedure).
      */
     private final Set<UUID> corruptSessionPlayers = ConcurrentHashMap.newKeySet();
     private volatile GachaLedgerDb ledger;
@@ -135,10 +136,9 @@ public final class GachaSessionStore {
     }
 
     /**
-     * B-279 A-5: re-reads all ledger session rows, rebuilding both the live session map and the
-     * corrupt-session set from scratch. Returns the corrupt count. Safe to call from the admin
-     * discard command after {@code GachaLedgerDb.discardCorruptSession} (plus
-     * {@link #clearCorruptSession} for an immediate in-memory release).
+     * B-279 A-5 / Fix-5: re-reads all ledger session rows, rebuilding both the live session map
+     * and the corrupt-session set from scratch. Returns the corrupt count. No row is ever
+     * deleted or overwritten here — corrupt originals are preserved as-is.
      */
     public int refreshCorruptSessions() {
         if (ledger == null || !ledger.isOpen() || ledger.isFailClosed()) {
@@ -164,7 +164,7 @@ public final class GachaSessionStore {
         }
         if (!corruptSessionPlayers.isEmpty()) {
             logger.warning(
-                    "gacha ledger corrupt session(s) detected (fail-closed, admin discard required): players="
+                    "gacha ledger corrupt session(s) detected (fail-closed, original row preserved; no auto-delete): players="
                             + corruptSessionPlayers);
         }
     }
@@ -188,8 +188,9 @@ public final class GachaSessionStore {
     }
 
     /**
-     * B-279 A-5: forgets the corrupt marker (call only after the ledger row was discarded by the
-     * admin command, or after {@link #refreshCorruptSessions()} re-read it as healthy).
+     * B-279 A-5 / Fix-5: forgets the corrupt marker in memory only (call only after {@link
+     * #refreshCorruptSessions()} re-read the row as healthy, or after an approved offline
+     * recovery). The ledger original is never deleted by this store.
      */
     public void clearCorruptSession(UUID playerId) {
         if (playerId != null) {
@@ -209,6 +210,14 @@ public final class GachaSessionStore {
 
     public void put(Session session) {
         Objects.requireNonNull(session, "session");
+        // B-279 Fix-5 (A-5): internal guard — never overwrite a corrupt original (ledger row,
+        // YAML section, or memory entry) on the normal save path. Healthy sessions are unaffected.
+        if (isCorruptSession(session.playerId())) {
+            logger.warning(
+                    "gacha corrupt session put refused (original preserved) player="
+                            + session.playerId());
+            return;
+        }
         if (ledger != null) {
             requireLedger();
             String existingPayment = null;
@@ -230,9 +239,9 @@ public final class GachaSessionStore {
             ledger.upsertSession(
                     toRow(session, existingPayment, existingConsumption, existingLastReroll));
             byPlayer.put(session.playerId(), session);
-            // B-279 Fix-1 (A-03): never auto-clear the corrupt marker on the normal save path.
-            // Per design §3.1 A-5 the marker is released only by refreshCorruptSessions()
-            // re-reading the ledger (or clearCorruptSession() after an evidence-backed discard).
+            // B-279 Fix-1 (A-03) / Fix-5: never auto-clear the corrupt marker on the normal save
+            // path, and never auto-delete the original row. The marker is released only by
+            // refreshCorruptSessions() re-reading the ledger as healthy.
             return;
         }
         byPlayer.put(session.playerId(), session);
@@ -313,7 +322,7 @@ public final class GachaSessionStore {
                 return null;
             }
             ItemStack rebuilt = prizeRebuilder.apply(draft);
-            if (rebuilt == null || rebuilt.getType().isAir()) {
+            if (rebuilt == null || GachaFishingOdds.isAir(rebuilt.getType())) {
                 logger.warning("ledger session could not rebuild prize for " + playerId);
                 return null;
             }
@@ -331,13 +340,20 @@ public final class GachaSessionStore {
     }
 
     /**
-     * Removes the session definitively (memory + ledger row / YAML section). B-279 Fix-1 (A-03):
-     * this does <em>not</em> release the corrupt-session marker — a caller performing an
-     * evidence-backed discard must follow up with {@link #refreshCorruptSessions()} (which
-     * re-reads the ledger) or {@link #clearCorruptSession(UUID)}, keeping marker release an
-     * explicit, auditable step instead of a side effect of ordinary store operations.
+     * Removes the session definitively (memory + ledger row / YAML section) for healthy,
+     * completed sessions only. B-279 Fix-1 (A-03) / Fix-5: this does <em>not</em> release the
+     * corrupt-session marker and must never be used to delete a corrupt original — corrupt rows
+     * are preserved (no auto-delete). Marker release stays an explicit step via {@link
+     * #refreshCorruptSessions()} re-reading the ledger as healthy.
      */
     public Session take(UUID playerId) {
+        // B-279 Fix-5 (A-5): internal guard — a corrupt original is never deleted here (memory,
+        // ledger row, and YAML section all stay intact) and {@code null} is returned instead.
+        if (isCorruptSession(playerId)) {
+            logger.warning(
+                    "gacha corrupt session take refused (original preserved) player=" + playerId);
+            return null;
+        }
         Session removed = byPlayer.remove(playerId);
         if (ledger != null) {
             requireLedger();

@@ -26,12 +26,16 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private BlackjackService blackjackService;
     private SlotService slotService;
     private SlotMachineManager slotMachineManager;
+    private SlotMachineStore slotMachineStore;
+    private GachaQolQueryBridge qolBridge;
+    private long qolRegistrationGeneration;
     private CasinoWagerBook casinoWagers;
     private CasinoStatsStore casinoStats;
     private CrashService crashService;
     private RouletteService rouletteService;
     private CasinoCompanionBridge casinoBridge;
     private GachaCompanionBridge gachaBridge;
+    private GachaReelGui reelGui;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
     private Runnable hubPanelCleanup;
@@ -230,7 +234,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         chestClaims = new GachaChestClaimStore(getDataFolder(), getLogger());
         resourcePackService = new GachaResourcePackService(this);
         resourcePackService.start();
-        GachaReelGui reelGui = new GachaReelGui(this, pullService);
+        reelGui = new GachaReelGui(this, pullService);
         pullService.setReelGui(reelGui);
         // B-279 D-5 phase 2: auto-refulfill charge-confirmed attempts without a completion row
         // (S1 refulfill entry point re-checks completion in its TX). Runs during onEnable,
@@ -290,8 +294,10 @@ public final class FuguGachaPlugin extends JavaPlugin {
         coinflipService.setEventSink(casinoBridge);
         casinoBridge.start();
         SlotMachineStore slotStore = new SlotMachineStore(getDataFolder(), getLogger());
+        slotMachineStore = slotStore;
         slotMachineManager = new SlotMachineManager(this, slotService, slotStore);
         slotMachineManager.start();
+        registerQolSpi();
         ticketUpgradeRecipeKey = GachaTicketCraftListener.registerUpgradeRecipe(this);
         ticketDowngradeRecipeKey = GachaTicketCraftListener.registerDowngradeRecipe(this);
         getServer()
@@ -306,7 +312,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         // runs against either the pre-S1 listeners (port absent, logged) or the S1 ports.
         wireMutualBusyExclusion(ticketListener, slotMachineListener);
         getServer().getPluginManager().registerEvents(ticketListener, this);
-        getServer().getPluginManager().registerEvents(new GachaReelGuiListener(pullService, reelGui), this);
+        getServer().getPluginManager().registerEvents(new GachaReelGuiListener(reelGui), this);
         getServer().getPluginManager().registerEvents(new SlotReelGuiListener(slotService), this);
         getServer().getPluginManager().registerEvents(slotMachineListener, this);
         getServer().getPluginManager().registerEvents(new SlotFxListener(this), this);
@@ -379,7 +385,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
                                 casinoCmd),
                         this);
         if (getCommand("gacha") != null) {
-            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu, gachaBridge);
+            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu, gachaBridge, reelGui);
             getCommand("gacha").setExecutor(gacha);
             getCommand("gacha").setTabCompleter(gacha);
         }
@@ -412,8 +418,46 @@ public final class FuguGachaPlugin extends JavaPlugin {
                                 + ")");
     }
 
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        if (slotMachineManager == null || slotMachineStore == null) {
+            return;
+        }
+        try {
+            qolBridge =
+                    new GachaQolQueryBridge(
+                            slotMachineManager, slotMachineStore, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            getLogger().warning("QoL SPI registration unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         shuttingDown = true;
         if (hubPanelCleanup != null) {
             try {
@@ -445,6 +489,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         // (state-check only), then pull service; casino.db closes (checkpoint-verified) before
         // gacha-ledger.db closes last.
         SlotFx.cleanupAll();
+        if (reelGui != null) reelGui.cleanupAll();
         if (slotMachineManager != null) {
             slotMachineManager.shutdown();
         }

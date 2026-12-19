@@ -119,9 +119,22 @@ public final class FuguGachaScreen extends Screen {
     private int historyPage;
     private int codexPage;
 
-    // B-279 B-1 (GUX03): optimistic rarity selection awaiting the server echo (2s timeout).
+    // B-279 B-1 (GUX03) / Fix-5: optimistic rarity selection awaiting the causally matching
+    // server echo (selectionEchoRequestId + rarity + connectionEpoch + screenGen; 2s timeout
+    // reverts to the last confirmed snapshot selection).
     private String pendingRaritySelection;
+    private String pendingRarityRequestId;
+    private long pendingRarityEpoch;
+    private long pendingRarityScreenGen;
     private long pendingRaritySinceMs;
+
+    private void clearPendingRaritySelection() {
+        pendingRaritySelection = null;
+        pendingRarityRequestId = null;
+        pendingRarityEpoch = 0L;
+        pendingRarityScreenGen = 0L;
+        pendingRaritySinceMs = 0L;
+    }
 
     /**
      * Pure B-1 / C-01 / C-06 decisions extracted from this screen (B-279 C-03) so they can be
@@ -131,6 +144,13 @@ public final class FuguGachaScreen extends Screen {
      */
     static final class PureRules {
         static final long PENDING_RARITY_TIMEOUT_MS = 2_000L;
+
+        /**
+         * Fix-5: one-line reference-display note appended to history/codex hover tooltips
+         * only (no new on-screen text row): history/codex are reference views, not the
+         * authority for entitlement.
+         */
+        static final String REFERENCE_DISPLAY_NOTE_JA = "※参照表示（受領権の判断は権威台帳）";
 
         private PureRules() {}
 
@@ -151,6 +171,78 @@ public final class FuguGachaScreen extends Screen {
          */
         static boolean pendingExpired(long pendingSinceMs, long nowMs) {
             return nowMs - pendingSinceMs > PENDING_RARITY_TIMEOUT_MS;
+        }
+
+        /**
+         * Fix-5 B-1: only the causally matching server echo releases a pending selection —
+         * the echoed request id must equal the pending request id (both non-empty), the
+         * echoed rarity must match the pending rarity case-insensitively, and the snapshot's
+         * connection epoch / screen generation must be the ones the press was sent under. A
+         * rarity-only match (e.g. from an old server that never echoes, or a stale snapshot
+         * from another connection/generation) never confirms.
+         */
+        static boolean selectionEchoConfirmed(
+                String pendingRequestId,
+                String pendingRarity,
+                long pendingEpoch,
+                long pendingScreenGen,
+                String snapshotSelectedRarity,
+                String snapshotSelectionEchoRequestId,
+                long snapshotConnectionEpoch,
+                long snapshotScreenGen) {
+            return pendingRequestId != null
+                    && !pendingRequestId.isEmpty()
+                    && pendingRequestId.equals(snapshotSelectionEchoRequestId)
+                    && echoMatches(pendingRarity, snapshotSelectedRarity)
+                    && pendingEpoch == snapshotConnectionEpoch
+                    && pendingScreenGen == snapshotScreenGen;
+        }
+
+        /**
+         * Fix-5 B-1: snapshot form of {@link #selectionEchoConfirmed(String, String, long, long,
+         * String, String, long, long)}.
+         */
+        static boolean selectionEchoConfirmed(
+                String pendingRequestId,
+                String pendingRarity,
+                long pendingEpoch,
+                long pendingScreenGen,
+                GachaSnapshot snapshot) {
+            if (snapshot == null) {
+                return false;
+            }
+            return selectionEchoConfirmed(
+                    pendingRequestId,
+                    pendingRarity,
+                    pendingEpoch,
+                    pendingScreenGen,
+                    snapshot.selectedRarity(),
+                    snapshot.selectionEchoRequestId(),
+                    snapshot.connectionEpoch(),
+                    snapshot.screenGen());
+        }
+
+        /**
+         * Fix-5 B-1: the pending press was sent under a different connection epoch or screen
+         * generation than {@code snapshot} — the pending selection is stale and must be
+         * discarded in favor of the snapshot's confirmed selection.
+         */
+        static boolean pendingGenerationMismatch(
+                long pendingEpoch, long pendingScreenGen, long snapshotEpoch, long snapshotGen) {
+            return pendingEpoch != snapshotEpoch || pendingScreenGen != snapshotGen;
+        }
+
+        /**
+         * Fix-5 B-7 (EC87): the server-confirmed coin price is known only on a real snapshot
+         * ({@code seq > 0}; {@code EMPTY} has seq 0) carrying a non-negative {@code
+         * pullCostMinor} and scale. Unknown price holds the paid coin operation — there is
+         * no fixed fallback price.
+         */
+        static boolean coinPriceKnown(GachaSnapshot snap) {
+            return snap != null
+                    && snap.seq() > 0L
+                    && snap.pullCostMinor() >= 0L
+                    && snap.scale() >= 0;
         }
 
         /**
@@ -561,9 +653,28 @@ public final class FuguGachaScreen extends Screen {
         boolean prevFourReroll = layout != null && rerollFourButtonsShown();
         boolean prevConfirmMode = hasActiveCompanionSession(this.snapshot);
         this.snapshot = updated;
-        // B-279 B-1 (GUX03): the server echo of the pending rarity selection releases the lock.
-        if (PureRules.echoMatches(pendingRaritySelection, updated.selectedRarity())) {
-            pendingRaritySelection = null;
+        // B-279 B-1 (GUX03) / Fix-5: only the causally matching echo (request id + rarity +
+        // connection epoch + screen generation) releases the pending selection. A snapshot
+        // from another connection/generation discards the pending press and falls back to
+        // the snapshot's confirmed selection; a rarity-only match (old server, which never
+        // echoes) keeps the pending lock until the 2s timeout revert.
+        boolean pendingDiscardedByGeneration = false;
+        if (pendingRaritySelection != null && !pendingRaritySelection.isEmpty()) {
+            if (PureRules.selectionEchoConfirmed(
+                    pendingRarityRequestId,
+                    pendingRaritySelection,
+                    pendingRarityEpoch,
+                    pendingRarityScreenGen,
+                    updated)) {
+                clearPendingRaritySelection();
+            } else if (PureRules.pendingGenerationMismatch(
+                    pendingRarityEpoch,
+                    pendingRarityScreenGen,
+                    updated.connectionEpoch(),
+                    updated.screenGen())) {
+                clearPendingRaritySelection();
+                pendingDiscardedByGeneration = true;
+            }
         }
         if (!updated.dropPitiesPresent() && activeTab == StageTab.DROP_PITY) {
             activeTab = StageTab.GACHA;
@@ -572,6 +683,9 @@ public final class FuguGachaScreen extends Screen {
             activeTab = StageTab.GACHA;
         }
         this.localNoticeOverride = "";
+        if (pendingDiscardedByGeneration) {
+            showLocalNotice("選択の確認が取れませんでした — 直前の選択に戻します");
+        }
         boolean triggered = juice.triggerEvent(updated, FovClientSettings.reduceMotion());
         if (triggered) {
             playUiSound("minecraft:ui.button.click", 0.55f, 1.30f);
@@ -996,9 +1110,16 @@ public final class FuguGachaScreen extends Screen {
         boolean hasActiveSession = hasActiveCompanionSession(snap);
         boolean showPrimary = !hasActiveSession;
         if (coinPullBtn != null) {
+            // Fix-5 B-7: while the server-confirmed price is unknown the coin button stays
+            // inactive and shows 価格不明 instead of any fallback price.
+            boolean coinPriceKnown = PureRules.coinPriceKnown(snap);
             coinPullBtn.visible = showPrimary;
-            coinPullBtn.active = showPrimary && actionable && !busy && !rarityPending;
-            String cost = GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale());
+            coinPullBtn.active =
+                    showPrimary && actionable && !busy && !rarityPending && coinPriceKnown;
+            String cost =
+                    coinPriceKnown
+                            ? GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale())
+                            : "価格不明";
             // Compact (360x226, 68px button): "コイン1回 ¥100" overflows and clips at the left edge.
             boolean compactLayout = layout != null && layout.compact();
             coinPullBtn.setMessage(
@@ -2031,6 +2152,8 @@ public final class FuguGachaScreen extends Screen {
                                 Component.literal("極上景品の当選済み種数を含みます")
                                         .withStyle(ChatFormatting.GRAY),
                                 Component.literal("下の一覧は直近30件のみ表示します")
+                                        .withStyle(ChatFormatting.GRAY),
+                                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
                                         .withStyle(ChatFormatting.GRAY))));
         rows.add(
                 codexRow(
@@ -2042,6 +2165,8 @@ public final class FuguGachaScreen extends Screen {
                                 Component.literal("直近30件の抽選履歴から抽出した収集景品です")
                                         .withStyle(ChatFormatting.GRAY),
                                 Component.literal("上の収集数は保持最大300件のサーバー集計です")
+                                        .withStyle(ChatFormatting.GRAY),
+                                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
                                         .withStyle(ChatFormatting.GRAY))));
         for (CollectedPrize p : collected) {
             rows.add(
@@ -2059,6 +2184,8 @@ public final class FuguGachaScreen extends Screen {
                                                                     p.rarity(), p.rarity()))
                                             .withStyle(ChatFormatting.GRAY),
                                     Component.literal("直近30件中 " + p.count() + " 回入手")
+                                            .withStyle(ChatFormatting.GRAY),
+                                    Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
                                             .withStyle(ChatFormatting.GRAY))));
         }
         return rows;
@@ -2081,6 +2208,9 @@ public final class FuguGachaScreen extends Screen {
         lines.add(
                 Component.literal("当選数: " + c.ownedCount() + " 件")
                         .withStyle(c.ownedCount() > 0 ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        lines.add(
+                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                        .withStyle(ChatFormatting.GRAY));
         return lines;
     }
 
@@ -2092,6 +2222,9 @@ public final class FuguGachaScreen extends Screen {
         lines.add(
                 Component.literal(c.won() ? "★ 当選済みです" : "まだ当選していません")
                         .withStyle(c.won() ? ChatFormatting.GREEN : ChatFormatting.GRAY));
+        lines.add(
+                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                        .withStyle(ChatFormatting.GRAY));
         return lines;
     }
 
@@ -2160,6 +2293,9 @@ public final class FuguGachaScreen extends Screen {
         if (e.freeSpin()) {
             lines.add(Component.literal("✦ 無料スピン").withStyle(ChatFormatting.GREEN));
         }
+        lines.add(
+                Component.literal(PureRules.REFERENCE_DISPLAY_NOTE_JA)
+                        .withStyle(ChatFormatting.GRAY));
         return lines;
     }
 
@@ -2311,10 +2447,15 @@ public final class FuguGachaScreen extends Screen {
         g.text(font, trim(l2, maxLineW), lineX, ly, McUiPalette.TEXT_SECONDARY, false);
         ly += stepY;
 
-        // B-279 B-7 (EC87): coin pulls are always COMMON; the selected ticket's pity stays on
-        // the ticket shelf / pity meter, not on this price line.
-        String coinPrice = GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale());
-        String l3 = "コイン1回: " + coinPrice + "（コモン）";
+        // B-279 B-7 (EC87) / Fix-5: coin pulls are always COMMON; the selected ticket's pity
+        // stays on the ticket shelf / pity meter, not on this price line. The price is the
+        // server-confirmed pullCostMinor; while it is unknown, show 価格不明 (no fallback).
+        String l3 =
+                PureRules.coinPriceKnown(snap)
+                        ? "コイン1回: "
+                                + GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale())
+                                + "（コモン）"
+                        : "コイン1回: 価格不明（コモン）";
         g.text(font, trim(l3, maxLineW), lineX, ly, McUiPalette.PARCHMENT_THINKING, false);
         ly += stepY;
 
@@ -3181,8 +3322,9 @@ public final class FuguGachaScreen extends Screen {
                             snapshot.codex(),
                             snapshot.balanceOk(),
                             snapshot.enchantMaxLevel(),
-                            snapshot.bandHints());
-            pendingRaritySelection = null;
+                            snapshot.bandHints(),
+                            snapshot.selectionEchoRequestId());
+            clearPendingRaritySelection();
             syncWidgets();
         }
     }
@@ -3406,26 +3548,44 @@ public final class FuguGachaScreen extends Screen {
     }
 
     /**
-     * B-279 B-1 (GUX03): true while an optimistic rarity switch awaits its server echo. The
-     * pending selection expires after {@code PureRules.PENDING_RARITY_TIMEOUT_MS} (old-server
-     * compat: servers that never echo a selection still release the lock).
+     * B-279 B-1 (GUX03) / Fix-5: true while an optimistic rarity switch awaits its causally
+     * matching server echo. On the {@code PureRules.PENDING_RARITY_TIMEOUT_MS} timeout the
+     * pending selection is explicitly reverted to the last confirmed snapshot {@code
+     * selectedRarity} (the paid actions stay locked until then, never released by the
+     * unconfirmed rarity) and the revert notice is shown once; old servers never echo, so
+     * their pending selection always ends here and only the confirmed selection stays valid.
      */
     private boolean raritySelectionPending() {
         if (pendingRaritySelection == null || pendingRaritySelection.isEmpty()) {
             return false;
         }
         if (PureRules.pendingExpired(pendingRaritySinceMs, System.currentTimeMillis())) {
-            pendingRaritySelection = null;
+            // Revert only applies while the same connection/generation the press was sent
+            // under is still current; a generation change already discards via snapshot.
+            GachaClientState clientState = GachaClientState.get();
+            boolean sameGeneration =
+                    !PureRules.pendingGenerationMismatch(
+                            pendingRarityEpoch,
+                            pendingRarityScreenGen,
+                            clientState.activeConnectionEpoch(),
+                            clientState.actionScreenGen());
+            clearPendingRaritySelection();
+            if (sameGeneration) {
+                showLocalNotice("選択の確認が取れませんでした — 直前の選択に戻します");
+            }
             return false;
         }
         return true;
     }
 
     /**
-     * B-279 B-1 (GUX03): ticket-pill click = set the pending selection immediately, then send
-     * {@code SELECT_RARITY}. Paid/session actions stay locked (see {@link #syncWidgets()})
-     * until the server echo of the new rarity arrives ({@link #onSnapshotUpdated}) or the 2s
-     * timeout expires. A failed send clears the pending selection and shows the reason.
+     * B-279 B-1 (GUX03) / Fix-5: ticket-pill click sends {@code SELECT_RARITY} carrying a
+     * fresh request id and records the pending selection (rarity + request id + connection
+     * epoch + screen generation captured before the send) only when the send succeeded.
+     * Paid/session actions stay locked (see {@link #syncWidgets()}) until the causally
+     * matching server echo arrives ({@link #onSnapshotUpdated}) or the 2s timeout reverts to
+     * the last confirmed snapshot selection. A failed send clears any pending selection and
+     * shows the reason.
      */
     private void requestRaritySelection(String rarity) {
         if (rarity == null || rarity.isBlank()) {
@@ -3434,15 +3594,22 @@ public final class FuguGachaScreen extends Screen {
         if (juice.phase() == Phase.REVEAL) {
             juice.clearToIdle();
         }
-        pendingRaritySelection = rarity;
-        pendingRaritySinceMs = System.currentTimeMillis();
-        GachaNetworking.SendResult result = GachaNetworking.selectRarity(rarity);
+        GachaClientState clientState = GachaClientState.get();
+        long pressEpoch = clientState.activeConnectionEpoch();
+        long pressScreenGen = clientState.actionScreenGen();
+        GachaNetworking.SelectSendResult sent = GachaNetworking.selectRarityWithRequestId(rarity);
+        GachaNetworking.SendResult result = sent == null ? null : sent.result();
         boolean sendOk = result != null && result.isOk();
         if (sendOk) {
+            pendingRaritySelection = rarity;
+            pendingRarityRequestId = sent.requestId();
+            pendingRarityEpoch = pressEpoch;
+            pendingRarityScreenGen = pressScreenGen;
+            pendingRaritySinceMs = System.currentTimeMillis();
             playUiSound("minecraft:ui.button.click", 0.45f, 1.30f);
         } else {
             if (PureRules.shouldClearPendingAfterSend(sendOk)) {
-                pendingRaritySelection = null;
+                clearPendingRaritySelection();
             }
             showLocalNotice(result == null ? "送信に失敗しました" : result.noticeJa());
         }

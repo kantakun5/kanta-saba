@@ -1,0 +1,77 @@
+# FuguQoL configuration (B-243a). All 23 QoL features can be toggled individually.
+config-version: 1
+enabled: true
+excluded-worlds:
+  - fugu_raid
+  - fugu_lounge
+  - fugu_hunt_arena
+
+features:
+  durability-alert: true
+  totem-replacer: true
+  anvil-repair: true
+  auto-tool: true
+  attack-through: true
+  farm-protect: true
+  double-doors: true
+  knock-on-door: true
+  attollo-elevator: true
+  concrete-mixer: true
+  invisible-frames: true
+  creeper-recover: true
+  catnip: true
+  no-more-axolotl-despawns: true
+  snowball-fight: true
+  dragon-dmg: true
+  multiple-bed-spawn: true
+  periodic-announcements: true
+  lightning-boost: true
+  stop-drop-n-roll: true
+  no-enderman-grief: true
+  fuel-chunk-loader: true
+  inspect-stick-bridge: true
+
+# Q-08 KnockOnDoor: per-player cooldown applied on left click without sneak/axe.
+knock-on-door-cooldown-ms: 500
+
+# Q-11 InvisibleFrames: automatically show a hidden frame again when its contents are removed.
+invisible-frames-auto-show: true
+
+# Q-12 CreeperRecover
+creeper-recover:
+  delay-ticks: 200
+  restore-ticks-per-cell: 4
+  max-cells-per-world: 1024
+  max-cells-per-explosion: 128
+  allowed-worlds: []
+
+# Q-14 NoMoreAxolotlDespawns: existing axolotls in the chunk at/above this count keep the vanilla behaviour.
+axolotl-max-persistent-per-chunk: 16
+
+# Q-17 MultipleBedSpawn
+multiple-bed-spawn:
+  cooldown-seconds: 30
+  max-beds: 5
+
+# Q-18 PeriodicAnnouncements (MiniMessage lines, delivered in order)
+periodic-announcements:
+  interval-minutes: 15
+  messages:
+    - "<gray>FuguQoL: 定期連絡です。</gray>"
+
+# Q-19 LightningBoost: target multiplier for eligible weather lightning (2.0x).
+lightning-boost-multiplier: 2.0
+
+# Q-22 FuelChunkLoader
+fuel-chunk-loader:
+  max-per-player: 2
+  max-per-chunk: 1
+  max-total: 24
+  max-fuel-ms: 259200000
+  # fuel item Material name -> duration ms added per item
+  fuels:
+    COAL: 1800000
+    CHARCOAL: 1800000
+    COAL_BLOCK: 16200000
+    BLAZE_ROD: 7200000
+    DIAMOND: 43200000

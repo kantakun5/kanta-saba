@@ -1,0 +1,68 @@
+{
+  "schema": "b267-validation/v1",
+  "workerJar": "FuguBlockGenWorker-0.1.0-S9.jar (379,385 bytes; isolated build output)",
+  "results": [
+    {
+      "tag": "high-api",
+      "requestedEffort": "high",
+      "httpStatus": 200,
+      "elapsedMs": 77924,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "bridgeCalls": [
+        {
+          "created_at_ms": 1797644433911,
+          "model": "gemini-helium-high",
+          "actual_model": "gemini-helium-high",
+          "status": "ok",
+          "elapsed_ms": 77735,
+          "output_tokens": 25602
+        }
+      ],
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 192,
+      "polygons": 120,
+      "materials": 4,
+      "previewBytes": 42104,
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "previewSha256": "fe33649106cdf3d61879c09f065ddc22dee5e328698b52e552c4397f8b0afd98",
+      "responseSha": "fe33649106cdf3d61879c09f065ddc22dee5e328698b52e552c4397f8b0afd98"
+    },
+    {
+      "tag": "medium-default",
+      "requestedEffort": "omitted(default medium)",
+      "httpStatus": 200,
+      "elapsedMs": 29318,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "bridgeCalls": [
+        {
+          "created_at_ms": 1797644511783,
+          "model": "gemini-helium-medium",
+          "actual_model": "gemini-helium-medium",
+          "status": "ok",
+          "elapsed_ms": 29266,
+          "output_tokens": 8920
+        }
+      ],
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 144,
+      "polygons": 108,
+      "materials": 4,
+      "previewBytes": 39160,
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "previewSha256": "545f4216d05137d3a62d3d842a308920f6e6ae04da8c99ca368fd29760e93a26",
+      "responseSha": "545f4216d05137d3a62d3d842a308920f6e6ae04da8c99ca368fd29760e93a26"
+    }
+  ],
+  "workerCliArgs": "default (no --ai-effort / --ai-model); request effort explicit high vs omitted",
+  "bridgeState": "harness_bus updated 2026-12-19 (no-tools notice/denied-tools recovery/502); /api/v1/bridge/calls actual_model recorded"
+}

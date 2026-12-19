@@ -4,6 +4,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.fugu.proposal.ProposalDocument;
 import dev.fugu.proposal.ProposalSchemaValidator;
+import dev.fugu.proposal.ProposalSecretPolicy;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -26,7 +27,35 @@ import java.util.concurrent.atomic.AtomicInteger;
  * schema-validated before sign. No DB credentials. The API key is never logged.
  */
 public final class EconomyProposalWorkerMain {
-    static final String DEV_SECRET = "dev-only-change-me";
+    static final String DEV_SECRET = ProposalSecretPolicy.DEV_SECRET;
+
+    /** Running server plus the resources that must be closed on shutdown. Close is idempotent. */
+    record Running(HttpServer server, ExecutorService pool, JevClient jev) implements AutoCloseable {
+        @Override
+        public void close() {
+            if (server != null) {
+                try {
+                    server.stop(0);
+                } catch (Throwable ignored) {
+                    // Best-effort shutdown: remaining resources must still be closed.
+                }
+            }
+            if (pool != null) {
+                try {
+                    pool.shutdownNow();
+                } catch (Throwable ignored) {
+                    // Best-effort shutdown.
+                }
+            }
+            if (jev != null) {
+                try {
+                    jev.close();
+                } catch (Throwable ignored) {
+                    // Best-effort shutdown.
+                }
+            }
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         for (String arg : args) {
@@ -35,12 +64,26 @@ public final class EconomyProposalWorkerMain {
                 return;
             }
         }
-        HttpServer server = start(args);
+        Running running = startRunning(args);
+        Runtime.getRuntime()
+                .addShutdownHook(
+                        new Thread(
+                                () -> {
+                                    try {
+                                        running.close();
+                                    } catch (Throwable ignored) {
+                                        // Shutdown hook must never fail noisily.
+                                    }
+                                },
+                                "economy-worker-shutdown"));
         Thread.currentThread().join();
-        server.stop(0);
     }
 
     static HttpServer start(String[] args) throws Exception {
+        return startRunning(args).server();
+    }
+
+    static Running startRunning(String[] args) throws Exception {
         JevAssembly.TradeGate tradeGate = parseTradeGate(args);
         int port = 8788;
         String secret = DEV_SECRET;
@@ -53,17 +96,18 @@ public final class EconomyProposalWorkerMain {
         boolean production = isProductionEnv();
         for (int i = 0; i < args.length; i++) {
             if (isTradeGateFlag(args[i])) {
+                requiredArg(args, i + 1, args[i]);
                 i++;
                 continue;
             }
             switch (args[i]) {
-                case "--port" -> port = Integer.parseInt(args[++i]);
-                case "--secret" -> secret = args[++i];
-                case "--secret-file" -> secretFile = Path.of(args[++i]);
-                case "--deployment-id" -> deploymentId = args[++i];
-                case "--jev-key-file" -> jevKeyFile = Path.of(args[++i]);
-                case "--jev-base-url" -> jevBase = args[++i];
-                case "--jev-model" -> jevModel = args[++i];
+                case "--port" -> port = Integer.parseInt(requiredArg(args, ++i, "--port"));
+                case "--secret" -> secret = requiredArg(args, ++i, "--secret");
+                case "--secret-file" -> secretFile = Path.of(requiredArg(args, ++i, "--secret-file"));
+                case "--deployment-id" -> deploymentId = requiredArg(args, ++i, "--deployment-id");
+                case "--jev-key-file" -> jevKeyFile = Path.of(requiredArg(args, ++i, "--jev-key-file"));
+                case "--jev-base-url" -> jevBase = requiredArg(args, ++i, "--jev-base-url");
+                case "--jev-model" -> jevModel = requiredArg(args, ++i, "--jev-model");
                 case "--jev-required" -> jevRequired = true;
                 case "--production" -> production = true;
                 default -> throw new IllegalArgumentException("unknown arg: " + args[i]);
@@ -94,50 +138,54 @@ public final class EconomyProposalWorkerMain {
         server.createContext(
                 "/v1/propose",
                 ex -> {
-                    if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
-                        writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
-                        return;
-                    }
-                    String supplied = ex.getRequestHeaders().getFirst("X-Fugu-Proposal-Secret");
-                    if (!secretMatches(supplied, hmacSecret)) {
-                        writeJson(ex, 401, "{\"ok\":false,\"code\":\"NO_AUTH\"}");
-                        return;
-                    }
-                    String length = ex.getRequestHeaders().getFirst("Content-Length");
-                    if (length != null) {
+                    try {
+                        if (!"POST".equalsIgnoreCase(ex.getRequestMethod())) {
+                            writeJson(ex, 405, "{\"ok\":false,\"code\":\"METHOD\"}");
+                            return;
+                        }
+                        String supplied = ex.getRequestHeaders().getFirst("X-Fugu-Proposal-Secret");
+                        if (!secretMatches(supplied, hmacSecret)) {
+                            writeJson(ex, 401, "{\"ok\":false,\"code\":\"NO_AUTH\"}");
+                            return;
+                        }
+                        String length = ex.getRequestHeaders().getFirst("Content-Length");
+                        if (length != null) {
+                            try {
+                                if (Long.parseLong(length) > 1_048_576L) {
+                                    writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
+                                    return;
+                                }
+                            } catch (NumberFormatException ignored) {
+                                // The limited reader below handles malformed lengths.
+                            }
+                        }
+                        if (!proposeGate.tryAcquire()) {
+                            writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
+                            return;
+                        }
                         try {
-                            if (Long.parseLong(length) > 1_048_576L) {
+                            byte[] raw = ex.getRequestBody().readNBytes(1_048_577);
+                            if (raw.length > 1_048_576) {
                                 writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
                                 return;
                             }
-                        } catch (NumberFormatException ignored) {
-                            // The limited reader below handles malformed lengths.
+                            String body = new String(raw, StandardCharsets.UTF_8);
+                            ProposalDocument doc =
+                                    buildProposal(hmacSecret, dep, body, jev, requireJev, tradeGate);
+                            writeJson(ex, 200, "{\"ok\":true,\"proposal\":" + doc.toJson() + "}");
+                        } catch (Throwable err) {
+                            writeProposeFail(ex, err);
+                        } finally {
+                            proposeGate.release();
                         }
-                    }
-                    if (!proposeGate.tryAcquire()) {
-                        writeJson(ex, 429, "{\"ok\":false,\"code\":\"BUSY\"}");
-                        return;
-                    }
-                    try {
-                        byte[] raw = ex.getRequestBody().readNBytes(1_048_577);
-                        if (raw.length > 1_048_576) {
-                            writeJson(ex, 413, "{\"ok\":false,\"code\":\"BODY_TOO_LARGE\"}");
-                            return;
-                        }
-                        String body = new String(raw, StandardCharsets.UTF_8);
-                        ProposalDocument doc =
-                                buildProposal(hmacSecret, dep, body, jev, requireJev, tradeGate);
-                        writeJson(ex, 200, "{\"ok\":true,\"proposal\":" + doc.toJson() + "}");
-                    } catch (Exception err) {
-                        System.err.println("propose error: " + safe(err.getMessage()));
-                        writeJson(
-                                ex,
-                                500,
-                                "{\"ok\":false,\"code\":\"PROPOSE_FAIL\",\"detail\":\""
-                                        + esc(safe(err.getMessage()))
-                                        + "\"}");
+                    } catch (Throwable err) {
+                        writeProposeFail(ex, err);
                     } finally {
-                        proposeGate.release();
+                        try {
+                            ex.close();
+                        } catch (Throwable ignored) {
+                            // Already closed or response already sent; nothing else to do.
+                        }
                     }
                 });
         int threads = Math.max(4, Math.min(16, Runtime.getRuntime().availableProcessors() * 2));
@@ -159,7 +207,7 @@ public final class EconomyProposalWorkerMain {
                         + dep
                         + " mode="
                         + (jev != null ? "jev/" + jev.model() : "aggregate-heuristic"));
-        return server;
+        return new Running(server, pool, jev);
     }
 
     static String healthJson(JevClient jev) {
@@ -199,6 +247,10 @@ public final class EconomyProposalWorkerMain {
             assertSchema(fixture);
             return fixture;
         }
+        // The aggregate is JSON by contract: reject unparseable or over-deep input here
+        // (IllegalArgumentException) instead of fabricating a proposal by string scraping.
+        // The HTTP handler turns this into a 500 PROPOSE_FAIL response.
+        JsonMini.parse(aggregateJson);
         List<ProposalDocument.CatalogPrice> catalog = ProposalDocument.parseCatalog(aggregateJson);
         if (jev != null && !catalog.isEmpty()) {
             try {
@@ -284,7 +336,11 @@ public final class EconomyProposalWorkerMain {
             activity = new LinkedHashMap<>();
             for (Map.Entry<String, JevAssembly.ItemSignals> entry : signals.byId().entrySet()) {
                 JevAssembly.ItemSignals row = entry.getValue();
-                activity.put(entry.getKey(), new long[] {row.trades(), row.buyQty() + row.sellQty()});
+                activity.put(
+                        entry.getKey(),
+                        new long[] {
+                            row.trades(), SaturatingMath.saturatedAdd(row.buyQty(), row.sellQty())
+                        });
             }
         }
         return ProposalDocument.fromAggregateSigned(
@@ -319,16 +375,19 @@ public final class EconomyProposalWorkerMain {
         String aggregateSource = "";
         for (int i = 0; i < args.length; i++) {
             if (isTradeGateFlag(args[i])) {
+                requiredArg(args, i + 1, args[i]);
                 i++;
                 continue;
             }
             switch (args[i]) {
-                case "--jev-diagnose" -> out = Path.of(args[++i]);
-                case "--aggregate-file" -> aggregateFile = Path.of(args[++i]);
-                case "--aggregate-source" -> aggregateSource = args[++i];
-                case "--jev-key-file" -> jevKeyFile = Path.of(args[++i]);
-                case "--jev-base-url" -> jevBase = args[++i];
-                case "--jev-model" -> jevModel = args[++i];
+                case "--jev-diagnose" -> out = Path.of(requiredArg(args, ++i, "--jev-diagnose"));
+                case "--aggregate-file" ->
+                        aggregateFile = Path.of(requiredArg(args, ++i, "--aggregate-file"));
+                case "--aggregate-source" ->
+                        aggregateSource = requiredArg(args, ++i, "--aggregate-source");
+                case "--jev-key-file" -> jevKeyFile = Path.of(requiredArg(args, ++i, "--jev-key-file"));
+                case "--jev-base-url" -> jevBase = requiredArg(args, ++i, "--jev-base-url");
+                case "--jev-model" -> jevModel = requiredArg(args, ++i, "--jev-model");
                 default -> throw new IllegalArgumentException("unknown arg: " + args[i]);
             }
         }
@@ -417,12 +476,17 @@ public final class EconomyProposalWorkerMain {
         if (args != null) {
             for (int i = 0; i < args.length; i++) {
                 switch (args[i]) {
-                    case "--min-trades" -> minTrades = nonNegativeInt(argValue(args, ++i), "--min-trades");
-                    case "--min-qty" -> minQty = nonNegativeLong(argValue(args, ++i), "--min-qty");
-                    case "--heavy-held" -> heavyHeld = nonNegativeLong(argValue(args, ++i), "--heavy-held");
+                    case "--min-trades" ->
+                            minTrades = nonNegativeInt(requiredArg(args, ++i, "--min-trades"), "--min-trades");
+                    case "--min-qty" ->
+                            minQty = nonNegativeLong(requiredArg(args, ++i, "--min-qty"), "--min-qty");
+                    case "--heavy-held" ->
+                            heavyHeld = nonNegativeLong(requiredArg(args, ++i, "--heavy-held"), "--heavy-held");
                     case "--heavy-holders" ->
-                            heavyHolders = nonNegativeInt(argValue(args, ++i), "--heavy-holders");
-                    case "--heavy-cut-max" -> heavyCutMax = parseHeavyCutMax(argValue(args, ++i));
+                            heavyHolders =
+                                    nonNegativeInt(requiredArg(args, ++i, "--heavy-holders"), "--heavy-holders");
+                    case "--heavy-cut-max" ->
+                            heavyCutMax = parseHeavyCutMax(requiredArg(args, ++i, "--heavy-cut-max"));
                     default -> {
                     }
                 }
@@ -439,9 +503,9 @@ public final class EconomyProposalWorkerMain {
                 || "--heavy-cut-max".equals(arg);
     }
 
-    private static String argValue(String[] args, int index) {
-        if (index >= args.length) {
-            throw new IllegalArgumentException("missing value");
+    private static String requiredArg(String[] args, int index, String flag) {
+        if (index < 0 || index >= args.length) {
+            throw new IllegalArgumentException("missing value for " + flag);
         }
         return args[index];
     }
@@ -616,13 +680,55 @@ public final class EconomyProposalWorkerMain {
     }
 
     static JevAssembly.Metrics metrics(String json) {
+        double gini = 0.41;
+        int playerCount = 0;
+        long totalSupplyMinor = 0;
+        long sourceVolumeMinor = 0;
+        long sinkVolumeMinor = 0;
+        double basketIndex = 1.0;
+        try {
+            JsonMini.JsonValue root = JsonMini.parse(json);
+            if (root.kind() == JsonMini.JsonValue.Kind.OBJECT) {
+                Double v;
+                v = finiteNumber(root, "gini");
+                if (v != null) {
+                    gini = v;
+                }
+                v = finiteNumber(root, "playerCount");
+                if (v != null) {
+                    playerCount = SaturatingMath.clampToNonNegativeInt(v);
+                }
+                v = finiteNumber(root, "totalSupplyMinor");
+                if (v != null) {
+                    totalSupplyMinor = SaturatingMath.clampToNonNegativeLong(v);
+                }
+                v = finiteNumber(root, "sourceVolumeMinor");
+                if (v != null) {
+                    sourceVolumeMinor = SaturatingMath.clampToNonNegativeLong(v);
+                }
+                v = finiteNumber(root, "sinkVolumeMinor");
+                if (v != null) {
+                    sinkVolumeMinor = SaturatingMath.clampToNonNegativeLong(v);
+                }
+                v = finiteNumber(root, "basketIndex");
+                if (v != null) {
+                    basketIndex = v;
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Unparseable input (including null/blank) keeps every default above.
+        }
         return new JevAssembly.Metrics(
-                num(json, "gini", 0.41),
-                (int) num(json, "playerCount", 0),
-                (long) num(json, "totalSupplyMinor", 0),
-                (long) num(json, "sourceVolumeMinor", 0),
-                (long) num(json, "sinkVolumeMinor", 0),
-                num(json, "basketIndex", 1.0));
+                gini, playerCount, totalSupplyMinor, sourceVolumeMinor, sinkVolumeMinor, basketIndex);
+    }
+
+    private static Double finiteNumber(JsonMini.JsonValue root, String key) {
+        JsonMini.JsonValue value = root.get(key);
+        if (value == null || value.kind() != JsonMini.JsonValue.Kind.NUMBER) {
+            return null;
+        }
+        double number = value.number();
+        return Double.isFinite(number) ? number : null;
     }
 
     static String readKeyFile(Path path) throws IOException {
@@ -654,14 +760,18 @@ public final class EconomyProposalWorkerMain {
     }
 
     static void validateSecret(String secret, boolean production) {
+        if (production) {
+            ProposalSecretPolicy.Decision decision =
+                    ProposalSecretPolicy.accept(secret, false, true);
+            if (!decision.ok()) {
+                throw new IllegalStateException("refusing proposal secret: " + decision.code());
+            }
+            return;
+        }
         if (secret == null || secret.isBlank()) {
             throw new IllegalStateException("proposal secret is blank");
         }
         if (DEV_SECRET.equals(secret)) {
-            if (production) {
-                throw new IllegalStateException(
-                        "refusing to start with development default secret in --production mode");
-            }
             System.err.println(
                     "WARNING: EconomyProposalWorker is using the development default secret ("
                             + DEV_SECRET
@@ -679,33 +789,6 @@ public final class EconomyProposalWorkerMain {
         if (!v.ok()) {
             throw new IllegalStateException("local schema " + v.code() + " " + v.detail());
         }
-    }
-
-    private static double num(String json, String key, double def) {
-        String needle = "\"" + key + "\":";
-        int i = json.indexOf(needle);
-        if (i < 0) {
-            return def;
-        }
-        int start = i + needle.length();
-        int end = start;
-        while (end < json.length() && isJsonNumberChar(json.charAt(end))) {
-            end++;
-        }
-        try {
-            return Double.parseDouble(json.substring(start, end));
-        } catch (NumberFormatException ex) {
-            return def;
-        }
-    }
-
-    private static boolean isJsonNumberChar(char ch) {
-        return Character.isDigit(ch)
-                || ch == '.'
-                || ch == '-'
-                || ch == '+'
-                || ch == 'e'
-                || ch == 'E';
     }
 
     private static String safe(String s) {
@@ -736,6 +819,19 @@ public final class EconomyProposalWorkerMain {
             throw new IllegalArgumentException("number");
         }
         return Double.toString(v);
+    }
+
+    private static void writeProposeFail(HttpExchange ex, Throwable err) {
+        String detail = safe(err == null ? null : err.getMessage());
+        try {
+            System.err.println("propose error: " + detail);
+            writeJson(
+                    ex,
+                    500,
+                    "{\"ok\":false,\"code\":\"PROPOSE_FAIL\",\"detail\":\"" + esc(detail) + "\"}");
+        } catch (Throwable ignored) {
+            // Response may already be sent or the client may be gone; the handler closes the exchange.
+        }
     }
 
     private static void writeJson(HttpExchange ex, int status, String json) throws IOException {
