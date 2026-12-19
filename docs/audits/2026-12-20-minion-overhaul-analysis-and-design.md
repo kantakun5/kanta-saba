@@ -152,7 +152,7 @@
 - `FuguMinionBridge` の既定・同梱 config を `interval-minutes: 5` に変更（既存サーバーの config は運用で 5 に更新する旨を明記）。対象条件は現行どおり（非 seller 全ミニオン）。`/minionsell run`（OP）は即時実行として維持。
 
 ### F. 生活職XP
-- `fugu-life` に外部ソース `fugu_minions` の親仕様（例: `("minion","action",3)`）と専用アクションキー（`minion_action_miner` / `_lumber` / `_farmer` / `_fisher` / `_crafter` / `_slayer`）を追加。価格: `unitBaseXp=1, unitBaseMinor=0, maxCount=500, branches={JOB_XP} のみ`（コイン・クエスト進捗・ルーンXPは付与しない）。`RegisteredSourceRegistry` へ登録。
+- `fugu-life` に外部ソース `fugu_minions` の親仕様（`("minion","xp",3)`。R5 で統一）と専用アクションキー（`minion_action_miner` / `_lumber` / `_farmer` / `_fisher` / `_crafter` / `_slayer`）を追加。価格: `unitBaseXp=1, unitBaseMinor=0, maxCount=500, branches={JOB_XP} のみ`（コイン・クエスト進捗・ルーンXPは付与しない）。`RegisteredSourceRegistry` へ登録。
 - ミニオンの個体ID・設置世代・所有者・職・連続アクション区間・帰属日で操作を固定する。置換や所有者変更など連続性が不明なら基準のみ保存。東京02:00で増分の帰属日を判定できない区間は推測で当日付与しない。送出前に同一所有者・日で耐久的に上限を予約し、予約・履歴・活性接続を同じ直列境界で管理。操作IDと内容を保ち、成功や同一結果を記録できたときだけ確定し、不明は水位を進めず予約を保持。失敗を未付与と推定して別名で再送しない。
 - 割当・帰属日・上限・固定操作の成功を同一候補の証跡で確認。状態ファイルの原子的置換単独でLife側との原子性を主張しない。
 

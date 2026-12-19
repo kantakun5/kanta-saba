@@ -294,3 +294,84 @@ UI補記（追補160を訂正）：操作IDの32文字上限に種類名と128bi
 - `recordAttributedActivity` の同一 TX 日不一致拒否と、Fugu 単一ライター予約との整合（V-5）。
 - 共有復元世代マニフェストと各ストア世代の照合（V-10）。
 - 上記が揃うまで A/B/F と新規 UI 操作は既定 OFF。不足する Core API/フック・Ax 連携は別承認を得てから実装する。
+
+---
+
+## R5 回答 — 独立パトロール A/B/C（R4 文書）指摘の解消（2026-12-20）
+
+本節は R4 回答の該当記述に優先する。**全機能は再監査 GO・個別承認まで既定 OFF**。以下は実装契約の確定であり、実装・実機確認・設定適用・Core/Ax 変更の承認ではない。
+
+### R5-A（パトロール A: P1×4）
+1. **`setLevel` の内部保存を正とする（書込み瞬間裁定の訂正）**:
+   - AxMinions `Minion.setLevel(int)` は内部で `DataQueue.submit(saveMinion)` を無条件に投入する。`markDirty()` は永続化と無関係（使用しない）。Fugu は `saveMinion` を再実行しない。
+   - 適用は **単一のメインスレッドタスク**で: (a) 自分・対象プレイヤーがオンライン/権限あり/プラグイン有効（disable 処理中でない）(b) intent が `COMMITTED` で他の適用が無い (c) `getMinions()` から取得した**同一 Minion オブジェクト参照**が当該 location に存在し owner/type 一致 (d) level == fromLevel、`getActionAmount() >= requiredActions` (e) 耐久世代表の現在世代 == intent.generation、直近の probe で得た DB `id` == intent.individualId (f) ロード済み実効 `requirements.money` が階段一致、をすべて確認 → 一致時のみ `minion.setLevel(toLevel)` を呼ぶ（これが唯一の書込み）。不一致なら `setLevel` を呼ばない。
+   - `setLevel` 直後に同じ `DataQueue` へ**検証タスク**を投入する（内部保存タスクの後に FIFO で実行）。キュー上で `SELECT id, level, actions, owner_id, type_id, location_id FROM axminions_minions WHERE location_id=?` を実行し、同一 `id`・同一 location/owner/type・`level == toLevel` を確認できたときだけ `APPLIED_VERIFIED`（成功通知・耐久監査ログ）。不一致・行不在・読取不能は **`QUARANTINED_REFLECTED_UNVERIFIED`（DB 反映済み・未検証として保持。未適用扱い・「書かなかった」扱い・自動再適用/再課金/返金はしない）**。
+   - 復旧: 起動時に probe で判定し、同一 `id` で `level == toLevel` → `APPLIED_VERIFIED`、同一 `id` で `level == fromLevel` かつ `COMMITTED`・同一世代・復元世代一致 → 上記メインタスクの事前確認を全部通した場合のみ同一 intent で 1 回適用（再課金なし）、それ以外は隔離。意図・キーは不変。
+   - **書込み手一覧**（契約に明記）: 設置・撤去（`Minion.remove`）・`/axminions reset|extraSlot`・auto-save・`setLevel` 内部保存は AxMinions `ThreadedQueue` 経由で直列。`AxMinionsPlugin.disable()` の直接同期 `saveMinion` はキューの外（下記 V-2 必須ケース）。auto-save はキュー実行時に live リストを走査する無条件書き手。撤去は公開イベントが無く `getMinions()` 差分＋DB 行不在で検出（ポーリング上限 200 tick、世代無効化の遅延は DB `id` 照合が主防御）。`PreMinionPlaceEvent` 後の配置失敗でも世代 +1 される（誤隔離方向で安全と明記）。
+   - **disable/reload 競合**: 自分/サーバ停止処理では新規適用を拒否し、進行中 intent は `APPLIED_PENDING_VERIFY` として保持（再課金なし）。起動後は probe で上記復旧。`ThreadedQueue` の生存（スレッド/killed フラグ）を確認できない場合・disable 中競合が V-2 で未確認の間は A 機能 OFF。
+2. **ネイティブ停止の恒常化（`/axminions reload` 対策）**:
+   - `hooks.economy: custom` を設定シードに含め、起動時に fail-closed `EconomyIntegration` を登録する（`/axminions reload` が Vault/PlayerPoints を再登録しない構成にする）。
+   - それでも (a) 20 tick ごとの常駐監視で `getEconomyIntegration() == 登録インスタンス` を確認し、不一致なら即再登録＋A 機能を OFF（徴収停止）、(b) `PlayerCommandPreprocessEvent` で `/axminions reload` を検知し次 tick に再確認・再登録、(c) `gui.items.upgrade` 除去を設定シードに適用（auto-update で復活しないことを V-2 で確認。復活する場合はロード済み GUI 項目を無効化する確定手段を別途承認まで A OFF）、(d) economy が null の場合は残高検査がスキップされ無料になるため、null/不一致を即検知して A OFF。
+   - **V-2 必須ケース**: 起動直後・`/axminions reload` 後・`/axminions reload` 直後の連続クリック・再起動×2 後のネイティブ GUI アップグレード試行（Lv2/同種複数回）で、レベル・残高・統計・アイテムが不変であること。1 つでも成功経路があれば A 機能を開放しない。
+3. **money 実効値の常時再検証**: 操作直前と 20 tick ごとに、ロード済み全 `MinionType`（`MinionTypes.getMinionTypes()`、seller 除く 7 種）の `getType().getDouble("requirements.money", lv)`（lv=2..10 の 63 実効値）が上記階段（>0 の厳密一致）であることを確認。不一致・0・欠落・例外は徴収前から A 機能 OFF（未完了 intent は保留）。
+4. **全 0→有償**: 7 種 × 9 レベル = 63 キー、本人確認記録（2026-12-20 回答）と `B-302.v1.json` の差分・SHA で照合、設定適用は別承認（監査承認ではない）。
+
+### R5-B（パトロール B: P1×4 / P2×6 / P3×3）
+1. **引渡し直前 guard の境界と拒否遷移**（Core 既存コード変更・別承認。実装されるまで B OFF）:
+   - `MailboxClaimRunner` の 6 段（reservation→FIXED→grant→物理配置）に対し、`minion_reward` 限定で (1) **reservation 前**に入口検査（拒否は attempt を作らず理由付き SKIP、entitlement は AVAILABLE のまま）、(2) **FIXED 固定後・grant 直前**の main スレッド再検査（拒否は既存 `cancelUnstartedAttemptAsync` 相当で `CANCELLED_PRE_START`＋attempt 行削除、entitlement は AVAILABLE 保持、インベントリ無変更）、(3) grant 後・物理配置直前の再検査で拒否された場合の安全な中断は**未配置証明付きの新規 Core 遷移が承認されるまで実装しない**（その間 B OFF）。guard は DeliveryCore writer ではなく runner の main hop から呼ぶ。
+   - guard 判定は payload ではなく Core DB の `entitlementType == "minion_reward"` 固定値で行う。一般郵便（他 type）の挙動は不変更。
+2. **Companion 現行セッション確認 API の新設（別承認）**: `HubChannelHandler` の内部 set は公開 API が無く、HELLO は clientVersion 未検証で Companion 再起動に追従できない。`fugu-core-api` に `CompanionSessionService` を新設（HELLO で owner/セッション世代/クライアント種別/バージョンを記録、quit・再接続・再 HELLO・互換不一致で世代更新、`verifyCurrent(playerId, entitlementType)` のみ公開）。`HubChannelHandler` は HELLO 検証済みの場合だけ記録。API 完成・検証まで B OFF。既存 API で確認可能という前提を撤回。
+3. **`lookupDelivery` の再定義**: 既存 `ExpectedOperationContract` 6 種に reward は無いため「同一意味論」を撤回。新規 axis-1（reward 契約: COMMITTED・sourceAmount 0 で legs 0・player/type=`minion_reward`/payload hash 一致・entitlement ちょうど 1 件。ABSENT / COMMITTED_VERIFIED / CONTRADICTORY_OR_CORRUPT / LOOKUP_UNAVAILABLE を区別）＋既存 axis-2 判定の共通ヘルパー移植。実装先は `OperationService` 拡張または `EntitlementCore` への journal reader/claim attempt SQL 注入のいずれかを実装仕様で確定。既存 `inspectOperationByIdempotencyKeyAsync` の回帰テスト必須。照合責任: Core が attempt/entitlement/operation/player/payloadSha/saveGen/restoreCheckpoint/datasetFingerprint（要否を実装仕様で確定）内部照合、Bridge は entitlementId/operationId/payloadSha256/proofStage のみ照合（Bridge は保存世代を持たないため保存世代照合は Core 内部条件）。
+4. **`lookupRewardByKey` 仕様表**: 入力 `(ownerPlayerId, idempotencyKey, controlContext)`。キー埋込 UUID・引数 owner・`operations.player_id`・`entitlements.player_id` の 4 者一致、`entitlementType == "minion_reward"`、entitlement ちょうど 1（0/2+ は矛盾）、status は FOUND / ABSENT / CONTRADICTORY / LOOKUP_UNAVAILABLE を区別。FOUND の場合は `executeReward` を呼ばず保存済み payload をそのまま採用（型再選択・再生成禁止）。
+5. **payload スキーマ**: `{"id":"fugu:minion_reward","count":1,"item_b64":"<AxMinions getItem(1,0,0) の ItemStack バイト Base64>"}` 固定。`fugu:minion_reward` は実在 Material でないため `EntitlementItemPayload` の material フォールバックは空になり fail-closed。`item_b64` 復号後「PDC `Keys.MINION_TYPE` が許可 7 種のいずれか・`Keys.LEVEL == 1`・`Keys.STATISTICS == 0`・`Keys.CHARGE == 0`」を発行前と受取検証で確認（既存 `MailboxItemPayloadVerifier` が `item_b64` を通すこと・必要なら新 type 用検証追加は別承認）。V-3 で parse→PDC→配置可能性を実測。
+6. **状態再構築の統一**: stage 状態は Core の「FOUND（stage キー）× lookupDelivery の FULFILLED_PROVEN 集合」から再構築し、ローカル milestone ファイルはキャッシュ・保留記録に限定（正本にしない）。再構築後も未終端 1 件上限を維持。`lookupRewardByKey` が FOUND なら payload 不変。
+7. **復元世代の第一防御とマニフェスト（別承認）**: Core の `minion_reward` 発行 API/TX 内で、復元台帳（ClaimReceiptJournal の restoreLedgerGeneration / minCoreOperationsCount）を writer TX で検証し、基準未満・不一致・不明なら新規発行を拒否（既存権利は保持）。復元ツールは全ストア停止中に単一世代 `restore-generation.json` を発行（generationId、Core=台帳世代+minOps、Ax=バックアップ世代 ID＋DB SHA、Life=DB 世代（clock 水準＋activity 最大）、Bridge=台帳世代）し復元対象外の外部に保全。Bridge は新規 read-only 照合 API で Core 世代を取得して全世代一致を確認してから発行。不一致・API 未提供・不明は新規発行 OFF。
+8. **R4-D トークン符号化の確定**: `SecureRandom` 16byte（128bit）を RFC4648 無 pad base32（`a-z2-7` 26 文字、最終字下位 2bit=0）へ符号化。正規表現 `^(up|sl|mt|cl)_[a-z2-7]{26}$`（29 文字）。decoder は非正規（余り bit 非 0・大文字・長さ違い）を拒否。テストベクトル固定。対応表は key=`(playerUUID, token)`、値に固定パラメータ・発行時刻・失効・未使用。消費は main スレッドで副作用前に原子的 remove。期限切れ掃除と player あたり件数上限（例: 32）で inspect 濫用を防ぐ。`HubWireCodec.panelView` の 32KB trim/truncate で token が消えた場合は操作不能（fail-safe）として扱い、サーバ側でも形式検証を別途実施。
+
+### R5-F（パトロール C: F-1〜F-8）
+- **適用順序の固定**（`recordAttributedActivity`、同一 SQLite TX 内）: (1) 既存隔離親 → 既存隔離応答（無書込み） (2) 一時不可/時計後退 → `TEMPORARILY_BLOCKED`（無書込み） (3) 親存在（同一 canonical parent）→ 既存の重複/競合判定。重複応答（ACCEPTED 既存/DUPLICATE/DUPLICATE_CROSS_SOURCE）の `acceptedDayKey` は**保存親の日 Key** を返す。競合時のみ既存隔離書込み (4) 親不在かつ (source, operationId) 競合なしの場合のみ `acceptedDay = dayKey(clock.now())` を算出し `acceptedDay != attributionDayKey` → **無書込みで `DAY_MISMATCH`**（parent/claim/clock/journal を一切書かない） (5) 一致 → 既存と同じ TX で parent/claim/clock を作成。`requestedBranches={JOB_XP}` 固定、`fugu_minions` の (actionKey, job) 許可表に不一致なら無書込み `REJECTED`。各順序を単体ケース化。
+- **配線**: `ExternalSkillServiceProvider`（`LifeCompanionUiService:2306-2344`）に `recordAttributedActivity` override を追加し `activityService` へ委譲。`FuguLifePlugin` で `LifeActivityAcceptanceQuery` を ServicesManager 登録・解除（既存 `LifeSkillService` 登録と同寿命）。旧 provider の default `UNSUPPORTED` は「未確認」として付与停止側。
+- **親仕様統一**: 全文書で `("minion","xp",3)` に統一（R4 以前の `("minion","action",3)` は無効）。`LifeCompanionUiService` の production registry に `fugu_minions`→`("minion","xp",3)` を登録。`RegisteredSourceRegistry.createDefault()` にも同登録を追加（テスト用パリティ）。
+- **単一イベントジャーナル**: 真実源は `plugins/FuguMinionBridge/life-xp/events/<eventId>.json` のみ（`life-xp-state.txt` の二重管理を廃止）。状態 PENDING / CONFIRMED / ABANDONED / QUARANTINED。確定済み日次合計・予約はイベント集合から再構築（CONFIRMED 合計＋未解決 PENDING 予約、owner×day）。起動時は未解決 PENDING を**先に全件読み**、未解決 PENDING を持つ個体（individualId）はその区間の新規イベント作成と基準前進をブロック。書込み順は `events/<eventId>.json` PENDING を fsync →（送信）→ 同じファイルを確定状態へ原子的置換。確定前に別ファイル更新を先行させない。
+- **停止からの復旧手順**（`docs/ops/MINION-OPERATIONS.md`）: 受理照会で親の有無を判別。(a) 親有り → 保存親の日 Key を採用して確定・基準前進 (b) 親無しが証明でき、対象日経過後 → 当該区間を ABANDONED・予約解放・基準前進。自動復旧はせず手動手順のみ。停止範囲は当該プレイヤーのみ（他プレイヤーは継続）。
+- **executor 堅牢性**: 観測スナップショットはメインスレッドで取得し不変オブジェクトを単一ライターの有界キューへ投入。Life 呼出しはタイムアウト付き、タスク単位で `Throwable` を捕捉しスレッド生存を保証。キュー溢れ時は当該区間を付与せず基準のみ前進（破棄ログ）。1 プレイヤーの詰まりは他プレイヤーへ波及させない（所有者単位キューまたは時分割）。
+- **保守ゲート**: production 配線の `maintenance` は `() -> false` 固定のため本番不発と明記し検証対象外。`completedAt` は装飾（未使用）と定義。
+- **既存互換**: `evidenceVersion` は重複判定で比較されない。倍率は受理時固定。V-6 で固定する。
+
+### R5-C（パトロール C: C-1〜C-7）
+- **切替**: `stage-prod-26.2.ps1` の AxMinions 全面 Copy-Item 廃止・`apply-axminions-minion-config.ps1` 呼出し・元不在時のシード生成を同一変更で行う。apply はサーバ停止中のみ・`-Target` 必須。
+- **3 状態冪等**: 各ケースで旧値/新値/想定外を定義（旧値→書込み、新値→no-op で成功、想定外→無変更で中止）。数値はプレーン整数（カンマなし）、UTF-8 BOM なし、tmp→原子的置換。
+- **検証範囲**: 起動・`/axminions reload`・再起動×2 後に `messages.yml` 全キー値/プレースホルダ、`place-permissions=false`、7 種 63 キーの数値・型・階段を再検証（seller は検証対象外）。1 つでも不一致なら設定適用の成功とみなさず A OFF。
+- **messages 原本**: ピン留め AxMinions JAR 内エントリの SHA-256・全キー集合・プレースホルダ一覧を `B-302.v1.json` に固定し、適用前にキー集合完全一致・プレースホルダ集合一致を検査（不一致は中止）。
+- **バックアップ**: `backupRoot` 実パスと保持世代数を固定。`stage-prod-26.2.ps1` の managed patterns に `plugins/AxMinions/messages.yml`・`minion_reward` 台帳ディレクトリを追加。起動時自己検査で money/place-permissions 不一致は OFF。世代記録と stage 退避の不整合を避けるため、apply の generation は stage の退避世代と同じ採番系で記録。
+- **実ロード照合**: `Plugin#getClass().getProtectionDomain().getCodeSource()` のファイル SHA-256 を必須とし、クラスローダ資源は補助比較。配置マニフェストは stage/preflight で生成し固定。誤 JAR ロードの負テストを追加。
+- **復元世代**: §R5-B7 の外部マニフェスト・論理世代で定義し、Life DB を `INFRASTRUCTURE-MASTER-PLAN` の分類一覧へ追加。復元基盤（V-10）が整うまで未実施と明記し OFF 維持。
+
+### R5-G（パトロール C: G-1〜G-6）
+- **検証 ID 一本化**: 下表 V-01〜V-15 に統一（旧 V-1〜V-10・R4 の V-9/V-10 は下表へ読み替え）。§3.6・§5・本文の参照をすべて付け替える。
+
+| ID | 検証項目 | 区分 | 証拠 |
+|---|---|---|---|
+| V-01 | probe: saveMinion→DB 読戻し、`id` 保持/再設置で新 `id` | 隔離スロット（合成 Ax DB） | ログ/JSON＋単体 |
+| V-02 | ネイティブ停止: 起動/`reload`/reload 直後連続クリック/再起動×2/config 変更（money=0 復活含む）後に升級不可・残高/統計不変 | 隔離スロット＋実クライアント | スクショ＋前後 JSON＋単体 |
+| V-03 | マイルストーン発行〜受取: payload parse→PDC→配置、通知/満杯/停止/再起動/二重請求なし、`(owner,stage)` 冪等 replay、古いバックアップで再発行なし | 単体＋隔離＋実クライアント | スクショ＋Core/Bridge JSON |
+| V-04 | 設定差分 3 状態・冪等・世代バックアップ・messages 全キー・起動/reload/再起動×2 で保持 | 隔離スロット | SHA マニフェスト＋再検証 JSON |
+| V-05 | アップグレード: 表示額=徴収額、COMMITTED→適用→読戻し、残高不足/失敗/再起動/disable 中/二重クリック/別個体・世代不一致で二重課金・誤適用なし | 単体＋隔離＋実クライアント | スクショ＋台帳/DB JSON |
+| V-06 | XP 正常: 対応職のみ・1action=1baseXP・500base/日・メイン+20%/サブ50%・初回遡及なし・自動売却 OFF でも付与・collector/seller 除外 | 単体＋隔離ライブ | 単体結果＋Life DB 照会 JSON |
+| V-07 | XP 負/境界: 固定時計で DAY_MISMATCH が DB 行数不変（無書込み）、時計後退、日跨ぎ、別日/別サイズ再送、再起動再構築、pending 中個体ブロック、上限超過切捨て、Life 不在で停止 | 単体（固定時計・一時 DB） | 単体結果（DB 行数前後含む） |
+| V-08 | 引渡し guard: 対応 Companion なし/セッション切れ/権限なし/古い token/再接続/画面遷移で受取・育成不可、権利保持、一般郵便は不変 | 単体＋実クライアント | 単体結果＋スクショ |
+| V-09 | `lookupDelivery`/`lookupRewardByKey`: 全 status 分岐、既存 inspect 回帰、三/四者一致、ABSENT/CONTRADICTORY 区別 | 単体（core） | テスト結果 |
+| V-10 | 復元世代: マニフェスト不一致/欠落で新規発行 OFF・旧権利保持、部分復元で新規受領/確定 XP/課金が失われない（基盤未完の間は未実施・OFF） | 隔離 | マニフェスト＋JSON |
+| V-11 | 実ロード照合: 正常版一致、誤 JAR ロード（負）で A/B/F OFF | 隔離 | ログ＋SHA |
+| V-12 | 既存回帰: 自動売却 5 分既定・`minion-autosell`・既存パネル actionId/OP 確認・MinionStackRules・SellJournal v2 | 2-Bot＋単体 | 2 回連続 PASS 結果 |
+| V-13 | 既存フィーチャ 5 分バッチ実配置〜リンク〜入金・XP 増分（5 分×2 周期） | 隔離ライブ（予算 900,000ms/回） | 2 回連続 PASS ログ/JSON |
+| V-14 | 実クライアント `/menu` パネル表示・操作・スクショ（一覧/受取/アップグレード/権限/非対応案内） | 実クライアント | スクショ＋report |
+| V-15 | 復元・ロールバック後の整合（全世代一致時に限る） | 隔離 | マニフェスト＋SHA |
+
+- **ケース割当**: V-01/03/05/07/08/09/10/11/15 は単体（固定時計・一時 DB・合成 Ax DB）で境界/負を網羅し、V-02/03/04/05/06/08/12/13/14 の隔離ライブ・実クライアントは正常系＋観測可能な異常系のみ。固定時計は単体専用（本番 `LifeClock` は system）、隔離ライブの actions は停止中スロットの合成 Ax DB へ fixture 投入→起動後に増分観測（本番 DB 不使用、実施は別承認）。
+- **候補 SHA 定義**: 実装コミット SHA＋Docs 差分 SHA-256＋ビルド JAR 各 SHA-256 の組を証跡に記録。
+- **既知環境依存 2 件**: `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`、`PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence`。同一ケース・同一失敗理由を対照版で確認した場合のみ別記し、必須ケースの失敗・skip は PASS に含めない。
+- **完了条件の整合**: 「gui.items.upgrade 除去」は R4-A7/R5-A2 の補助であり、単独では合格条件にしない（ネイティブ停止の実証 V-02 が条件）。
+
+### R5 未確認（実装・隔離確認まで OFF）
+- V-01〜V-15 のうち、特に V-02（`reload`/disable 競合・economy null）、V-03（Core 新 API・guard）、V-05（disable 競合）、V-07（同一 TX 日拒否）、V-10（復元世代基盤）、V-11（実ロード）は別承認後の隔離確認まで未確認。Core API/フック・Ax 連携・設定適用はそれぞれ別承認。

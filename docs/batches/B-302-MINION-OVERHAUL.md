@@ -86,7 +86,7 @@
 - 既存サーバー（検証スロット・本番）の既存 `config.yml` は自動では書き換わらないため、検証スロットではテスト時に 5 へ更新（終了時復元ルールに従う）、本番反映時の手動/config 差分は収束報告に明記。
 
 ### F: 生活職XP連携の契約
-- `fugu-life`: 外部ソース `fugu_minions` を `RegisteredSourceRegistry` に登録（親仕様: domain `minion`, entityKind `action`, 3 components）。専用価格クラスを `LifeCompanionUiService` の production pricing に登録:
+- `fugu-life`: 外部ソース `fugu_minions` を `RegisteredSourceRegistry` に登録（親仕様: domain `minion`, entityKind `xp`, 3 components。R5 で統一）。専用価格クラスを `LifeCompanionUiService` の production pricing に登録:
   - アクションキー: `minion_action_miner`（MINER）/ `minion_action_lumber`（HARVESTER_CHEF）/ `minion_action_farmer`（HARVESTER_CHEF）/ `minion_action_fisher`（ANGLER）/ `minion_action_crafter`（BLACKSMITH）/ `minion_action_slayer`（EXPLORER）。
   - `unitBaseMinor=0`、`unitBaseXp=1`、`maxCount=500`、`pricingVersion=1`、`taxPolicyVersion="v1"`、`eligibleBranches={JOB_XP}` のみ（COIN_PAYOUT / QUEST_PROGRESS / RUNE_XP / BYPRODUCT なし）、`firstDiscovery=false`。
 - `fugu-minion-bridge`: 5 分ごとの定期処理で、全配置ミニオン（seller は除外、オンライン/オフライン・自動売却 ON/OFF と無関係）の `getActionAmount()` 前回値からの増分を算出。初回観測は基準値保存のみで付与しない。
@@ -152,7 +152,7 @@
 - [ ] パネル: 一覧・状態・ON/OFF・受取・アップグレード・OP 実行が動作し、既存パネル互換テスト PASS。
 - [ ] 生活職 XP: 対応職のみ・1 アクション=1XP・500XP/日上限・メイン/サブ倍率・冪等・初回遡及なし・Collector なし。
 - [ ] 自動売却既定 5 分、対象条件・上限・保護・会計は不変。既存 `minion-autosell` 回帰 PASS。
-- [ ] AxMinions `messages.yml` 日本語化、`place-permissions: false`、`gui.items.upgrade` 除去が実機で有効（自動復元なし）。
+- [ ] AxMinions `messages.yml` 日本語化、`place-permissions: false` が実機で有効（自動復元なし）。`gui.items.upgrade` 除去は補助であり、ネイティブ停止は V-02（起動/reload/再起動×2 後も GUI クリックで不変）で証明する。
 - [ ] 対象モジュールの必須ケースを承認後に全て実施し、記録に残す。識別不能な既知件数を免除せず、skipは未検証。
 - [ ] 独立パトロール 4 体（Ember×3＋Savant×1）合格（P0/P1=0）＋指摘再確認。
 - [ ] ライブ検証 2 回連続 PASS、実クライアント検証 2 回連続 PASS、スクリーンショット証跡保存、Visual QA 実施・記録。
