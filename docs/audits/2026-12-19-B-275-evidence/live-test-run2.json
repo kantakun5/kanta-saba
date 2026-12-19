@@ -1,0 +1,116 @@
+{
+  "scenario": "b275-boss-wave-b",
+  "startedAt": "2026-12-19T04:44:38.786Z",
+  "finishedAt": "2026-12-19T04:45:58.146Z",
+  "durationMs": 79360,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join bots",
+      "pass": true,
+      "durationMs": 1082,
+      "detail": "fugubot1 fugubot2"
+    },
+    {
+      "name": "prepare",
+      "pass": true,
+      "durationMs": 3437,
+      "detail": "prepared"
+    },
+    {
+      "name": "start nikillum",
+      "pass": true,
+      "durationMs": 3445,
+      "detail": "PASS startup"
+    },
+    {
+      "name": "first normal hit +2",
+      "pass": true,
+      "durationMs": 1028,
+      "detail": "PASS startup; PASS normal-gain"
+    },
+    {
+      "name": "hits 2-50 reach break at 100",
+      "pass": true,
+      "durationMs": 46229,
+      "detail": "PASS startup; PASS normal-gain; PASS break-start"
+    },
+    {
+      "name": "blocked during break + 1.5x incoming",
+      "pass": true,
+      "durationMs": 112,
+      "detail": "PASS startup; PASS normal-gain; PASS break-start; PASS break-blocked; PASS break-multiplier"
+    },
+    {
+      "name": "break end",
+      "pass": true,
+      "durationMs": 2686,
+      "detail": "PASS startup; PASS normal-gain; PASS break-start; PASS break-blocked; PASS break-multiplier; PASS break-end"
+    },
+    {
+      "name": "blocked during lock",
+      "pass": true,
+      "durationMs": 110,
+      "detail": "PASS startup; PASS normal-gain; PASS break-start; PASS break-blocked; PASS break-multiplier; PASS break-end; PASS lock-blocked"
+    },
+    {
+      "name": "lock end after 20s",
+      "pass": true,
+      "durationMs": 19865,
+      "detail": "PASS startup; PASS normal-gain; PASS break-start; PASS break-blocked; PASS break-multiplier; PASS break-end; PASS lock-blocked; PASS lock-end"
+    },
+    {
+      "name": "gain resumes after lock",
+      "pass": true,
+      "durationMs": 328,
+      "detail": "PASS startup; PASS normal-gain; PASS break-start; PASS break-blocked; PASS break-multiplier; PASS break-end; PASS lock-blocked; PASS lock-end; PASS lock-resume"
+    }
+  ],
+  "notes": [
+    "difficulty: 稼働日 Day 1 ｜ 体力・攻撃 x1.0（+8%/日） ｜ ドロップ・経験値 x1.0（+4%/日）\n次の日まで 約 22h 14m（サーバー停止中は進まない）",
+    "arena: §6[Hunt] §r専用コロシアム（fugu_hunt_arena）をアリーナに設定した",
+    "join: [Hunt] コロシアムへ移動した（/hunt leave で元の場所へ戻れます） / [Hunt] コロシアムへ移動した（/hunt leave で元の場所へ戻れます）",
+    "fugubot1 tpNear boss reply=Teleported fugubot1 to 4.500000, 64.000000, 0.500000",
+    "fugubot2 tpNear boss reply=Teleported fugubot2 to 18.500000, 64.000000, 0.500000",
+    "PASS startup: §6[Hunt] ニッキルム が現れた（Rcon / HP 580）\n§e[Hunt] のこぎり・回転はさみ。横に歩く。職スキルが正解\n§e[Hunt] 70%でビーム、40%でビームからのこ。採取はレイド技\n§6[Hunt] §r開始 encounter=12d237987bd44da3a53ff7b0 kit=nikillum hp=580 participants=2 model=vanilla",
+    "PASS normal-gain: gained=2.0 gauge=2.0",
+    "PASS break-start: 50th hit gauge=100 breakStarted=true, none earlier",
+    "PASS break-blocked: blocked=true gained=0.0 gauge=100.0",
+    "PASS break-multiplier: multiplier=1.5",
+    "PASS break-end: hunt debug stance boss=nikillum event=break_end gauge=0",
+    "PASS lock-blocked: blocked=true gained=0.0 gauge=0.0",
+    "PASS lock-end: hunt debug stance boss=nikillum event=lock_end gauge=0",
+    "PASS lock-resume: gained=2.0 gauge=2.0",
+    "PASS startup; PASS normal-gain; PASS break-start; PASS break-blocked; PASS break-multiplier; PASS break-end; PASS lock-blocked; PASS lock-end; PASS lock-resume"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:44:37] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b275-boss-wave-b",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324"
+  }
+}
