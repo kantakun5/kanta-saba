@@ -30,3 +30,11 @@
 - `docs/audits/2026-12-18-B-260-jukebox-mob-headbang-design.md` : `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`
 - `docs/audits/2026-12-18-jukebox-mob-headbang-current-analysis.md` : `F454EFD8068A1B41E42A52E0A1E498F8F9C55836AD945539F6A97175D2C4612A`（改訂2から変更なし）
 - Dot 監査へ改訂3を再提出する（改訂2 受付 `cf26bf47…` と改番版受付 `41bf87d1…` は結果未返却）。
+
+## 改訂4（名前付き村人・行商人の凍結対策）後の SHA-256（2026-12-19）
+
+- 経緯: ライブ検証 run1 で名前付き村人のヘドバン不動作（村人 Brain の LookControl 上書き）を確認。ユーザー承認「村人向け追加対策を調査・実装」に基づき、名前付き村人・行商人の一時凍結（`setAI(false)`・`frozenVillagers` 管理・`toCandidate` オーバーロード）を計画書 §2・§3.5・§3.8・§4.5 に追加（調査: `docs/audits/2026-12-19-B-260-villager-headbang-investigation.md`）。無名村人・他モブの AI は変更しない。テイム済みペット緩和は維持。
+- `docs/batches/B-260-JUKEBOX-MOB-HEADBANG-EXPANSION.md` : `629947D4C7597E02EF776A0BC7A2FCE136DC5EDBC3AA5DEC6EC88086DDE42E00`
+- `docs/audits/2026-12-19-B-260-villager-headbang-investigation.md` : `BB1101D2D5529C53166FE3CBCD04B65A91627DD51B289E5C6059C78C5330043B`
+- `docs/audits/2026-12-18-B-260-jukebox-mob-headbang-design.md` : `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`（変更なし）
+- Dot 監査へ改訂4を再提出する（改訂2・3 の結果は未返却）。

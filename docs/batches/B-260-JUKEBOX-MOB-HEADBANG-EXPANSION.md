@@ -1,11 +1,12 @@
 # B-260: ジュークボックス×モブのヘドバン拡張 — 種別個性・曲反応・群れの波・設定/コマンド詳細化・検証強化
 
-- **状態**: `実装中`（2026-12-19 ユーザー着工承認済み。承認対象: 改訂3 計画書 SHA-256 `F988A808E0012F642794649DACDFF6678E7544BD010621E3D27EA5E4A1CC073D`・設計メモ SHA-256 `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`、実装基準 main `8c95c460`。再パトロール4体全員 PASS（P0=0/P1=0）。12/19本人が演出数値一式を確定。数値確定は着工・実行・本番適用の承認ではない。非本番検証実行は 2026-12-19 ユーザー承認済み。CLOSED は責任者の独立レビュー後）。
+- **状態**: `実装中`（2026-12-19 ユーザー着工承認済み。承認対象: 改訂3 計画書 SHA-256 `F988A808E0012F642794649DACDFF6678E7544BD010621E3D27EA5E4A1CC073D`・設計メモ SHA-256 `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`、実装基準 main `8c95c460`。再パトロール4体全員 PASS（P0=0/P1=0）。12/19本人が演出数値一式を確定。数値確定は着工・実行・本番適用の承認ではない。非本番検証実行は 2026-12-19 ユーザー承認済み。CLOSED は責任者の独立レビュー後。改訂4（名前付き村人・行商人の凍結対策）は 2026-12-19 ユーザー承認済み）。
 - **作成日**: 2026-12-19
 - **設計参照 main**: `a10a0302`（2026-12-18）。**直近の監査提出HEAD**: `4481bb5a`。実装時の基準更新は別承認。
 - **改番履歴**: 2026-12-19、別レーン `feat/b259-cooking-gathering`（`docs/batches/B-259-COOKING-GATHERING-FLOW.md`）が B-259 を使用中のため、旧 B-259 から **B-260** へ改番（内容は旧 B-259 修正版と同一、番号表記のみ変更）。旧 B-259 の Dot 監査受付ID `3106fa39fb40e28faeef8eed4d1cafd770b10ed4ff77dee4ef4e2a6058cef05a`（判定: 文書修正・独立再読済み / 着工保留、修正版 SHA-256 `02EB168D9D3F3CBA29BC05356E15A2BA3C8E9C5A298BA7F43523CC4C3EA42CA8`）。
 - **改訂履歴（改訂2）**: 2026-12-19、実装前独立パトロール4体（A: 振り付け/曲反応、B: フィルタ/config/コマンド、C: サービス/I/O/性能/回帰、D: 監査反映/検証/境界）の P1 全件と P2/P3 主要項目を反映。主な確定: 頭部拍の源泉（`.viz` 実ビート配列）／hype 抽出式・最小被覆1秒／連続位相・yaw 式／hash01 式／ホップは生 `bassEnergy01` 比較・CD式・単調時計／config 不正値の安全側固定表／グループ ON/OFF API 形状／`EligibilityOptions` null 正規化／`.viz` 非同期方式（サービス内単一スレッド Executor＋ミラー＋失敗リトライ30秒）／`BeatView` 無状態再計算・世代キー／体 yaw 基準／20Hz 再確認セマンティクス／分類の網羅方針／CUT04・Step 7 の詳細手順と合否基準。パトロール記録は `docs/audits/2026-12-19-B-260-patrol-{A,B,C,D}-*.md`。
 - **改訂履歴（改訂3）**: 2026-12-19、再パトロール4体（A2/B2/C2/D2）が全員 `VERDICT: PASS`（P0=0/P1=0、前回 P1 全件解消）となった後、残存 P2/P3 の明確化のみを反映（P0/P1 に影響しない）。主な確定: bpm/spread 無効入力の一本化、`beatTimesMs` はミラー投入時にソート済み配列を1回生成し同一参照共有（clone しない・変更禁止）、時計ドメイン統一と初回ホップ「経過∞」、yaw ゲート文言統一（事前ゲートなし・ドリフト基準超過で振幅0差し戻し）、config の `isInt` 判定・groups 親節非セクション時、status の `equalsIgnoreCase` と null 省略、ミラー上限32・ホップ上限4096の確定、計測手段、CUT04 の検証基盤・指標定義・回帰範囲・案表記。記録は `docs/audits/2026-12-19-B-260-patrol-*-recheck.md` と `docs/audits/2026-12-19-B-260-patrol-recheck-summary.md`。
+- **改訂履歴（改訂4）**: 2026-12-19、ライブ検証 run1 で名前付き村人のヘドバン不動作（村人 Brain の LookControl 上書き）が判明し、ユーザー承認「村人向け追加対策を調査・実装」に基づく追加対策を反映。名前付き村人・行商人（`Villager`/`WanderingTrader` かつ `customName != null`）に限り、ヘドバン適用中は一時的に `setAI(false)` で凍結（`frozenVillagers` 管理）して LookControl 上書きを止め、`lookAt` で pitch/yaw を制御する。凍結中は `toCandidate` オーバーロードで `hasAi=true` 扱いとし、非適用 tick・`close()`・`reloadConfig`（allow-named-villagers=false）で `setAI(true)` 復帰。無名村人・他モブの AI は変更しない。調査は `docs/audits/2026-12-19-B-260-villager-headbang-investigation.md`。
 - **対象モジュール**: `fugu-jukebox`（本体＋テスト）、`fugu-companion-fabric`（`src/clientBot` 検証シナリオのみ・製品コード非変更）、`distribution/live-test/scenarios/b165-jukebox-sync.mjs`（検証シナリオのみ）、`distribution/scripts/jukebox-v2-seed.mjs`（必要な場合のみ・検証シード）、`docs/audits/`（記録・証跡）
 - **設計メモ**: [2026-12-18-B-260-jukebox-mob-headbang-design.md](../audits/2026-12-18-B-260-jukebox-mob-headbang-design.md)
 - **現行調査メモ**: [2026-12-18-jukebox-mob-headbang-current-analysis.md](../audits/2026-12-18-jukebox-mob-headbang-current-analysis.md)
@@ -20,7 +21,7 @@
 
 ### ゴール
 1. **振り付け・曲反応の深化（中規模）**: モブ種別グループ（8 分類）ごとに振幅・左右振り・ホップ傾向を変え、`.viz` の盛り上がり判定（hype）・省エネ時減衰（calm）・群れの位相ずれ（波）を追加する。動きは頭の向き（pitch / yaw）と既存安全小ホップ（`velY=0.18`）の範囲内に限定する。
-2. **対象の緩和**: 立ちテイム済みペット、名前付き通常村人・行商人を候補とし、2つの設定は既定 true。false は対応する旧除外に戻す。保護NPC、座り/リード/騎乗/睡眠、ボスなど既存の除外が常に優先。
+2. **対象の緩和**: 立ちテイム済みペット、名前付き通常村人・行商人を候補とし、2つの設定は既定 true。false は対応する旧除外に戻す。保護NPC、座り/リード/騎乗/睡眠、ボスなど既存の除外が常に優先。**名前付き村人・行商人は Brain の LookControl 上書きを避けるため、改訂4 でヘドバン適用中は一時凍結（setAI(false)）する**。
 3. **サーバー config の詳細化**: ペット参加許可・名前付き村人参加許可・盛り上がり閾値・位相ずれ幅・種別グループ別 ON/OFF を `config.yml` で調整可能にする（既存 4 キーは不変）。
 4. **`/jb headbang` 拡充**: `on|off`・引数なしトグルは自分が所有する再生の設定を変更。`status` は読み取りのみ。`on` はサーバーの禁止条件を解除せず、聴取者側の非表示ではない。
 5. **検証・証拠の充実**: 単体テスト追加、実クライアント CUT04 の複数種観測・ON/OFF 対照・連続フレーム Animated WebP 証拠、2-Bot ライブ Step 7 拡張、独立パトロール 4 体合格。
@@ -46,8 +47,8 @@
 | 対象モジュール | `fugu-jukebox` / `fugu-companion-fabric`（`src/clientBot` のみ） / `distribution/live-test/scenarios/b165-jukebox-sync.mjs` / `distribution/scripts/jukebox-v2-seed.mjs`（必要な場合のみ） / `docs/audits/`。`fugu-jukebox-core`・他モジュール非接触 |
 | 実行モデル | メインスレッド 20Hz（`PlaybackManager.tickHeadbang20Hz` → `MobHeadbangService.tickMainThread`）、候補スキャン 4 tick（5Hz）はヒント扱い、対象チャンクロード済みのみ、paused セッション除外。既存コンストラクタ `MobHeadbangService(JukeboxConfig, LibraryStore)` / 3 引数版互換維持 |
 | 既存の安全上限 | 半径 24m、per-session 32、global 64/tick、scan 256 を緩めない。**scan 256 は重複排除後の候補数でカウントし、グループ除外候補も含む**（現行どおり scanned++ の後に除外判定）。未ロードチャンクは作業しない。小ホップ 0.18・最終 pitch ±40° を維持。多数セッション時の tick 全体作業量は計測して証跡化 |
-| 既存の除外 | ボス（`Boss`）・無敵・AI なし・silent・リード・乗車・乗客あり・睡眠・座り（`Sittable`）・EntityType 除外（PLAYER/ENDER_DRAGON/WITHER/WARDEN/ELDER_GUARDIAN/ARMOR_STAND）・PDC トークン（`fugu-raid`/`fugu-rpg`/`fugu-villager-bridge`/`fugu-mob-bridge`/`citizens`/`npc` 等）・スコアボードタグ（`raid`/`boss`/`npc`/`trader`/`fugu_*` 等）は**すべて維持**。緩和設定 true でも常に除外が優先 |
-| 緩和仕様 | 立ちテイム済みペットと名前付き通常村人・行商人だけを候補に追加。2 設定は既定 true、false は対応する旧除外。座り・騎乗・乗客・リード・睡眠、PDC/タグ付き商人 NPC、ボス等は継続除外 |
+| 既存の除外 | ボス（`Boss`）・無敵・AI なし・silent・リード・乗車・乗客あり・睡眠・座り（`Sittable`）・EntityType 除外（PLAYER/ENDER_DRAGON/WITHER/WARDEN/ELDER_GUARDIAN/ARMOR_STAND）・PDC トークン（`fugu-raid`/`fugu-rpg`/`fugu-villager-bridge`/`fugu-mob-bridge`/`citizens`/`npc` 等）・スコアボードタグ（`raid`/`boss`/`npc`/`trader`/`fugu_*` 等）は**すべて維持**。緩和設定 true でも常に除外が優先。**改訂4 例外**: サービスが凍結管理する名前付き村人・行商人（`frozenVillagers` 登録済み）は `toCandidate` オーバーロードで `hasAi=true` 扱いとし、凍結により `hasAi=false` となっても対象を維持する（その他の除外は引き続き優先） |
+| 緩和仕様 | 立ちテイム済みペットと名前付き通常村人・行商人だけを候補に追加。2 設定は既定 true、false は対応する旧除外。座り・騎乗・乗客・リード・睡眠、PDC/タグ付き商人 NPC、ボス等は継続除外。**名前付き村人・行商人（Villager/WanderingTrader かつ customName あり）は適用中のみ一時凍結（setAI(false)）し、対象外・close・reload（allow-named-villagers=false）で setAI(true) 復帰。無名村人・他モブは凍結しない** |
 | 既存単一引数 API | `MobHeadbangFilter.isEligible(MobCandidate)` と既存 `selectForTick` 3/4 引数は厳格既定（緩和なし）を維持し、既存テストを壊さない。`MobHeadbangService` が config から `EligibilityOptions` を構築して新オーバーロードへ渡す。レガシー `selectForTick` は `DEFAULT` かつ**全 8 グループ有効**へ委譲 |
 | 数値（12/19本人確定） | §4.2–4.3 の係数・初期値一式。既定の盛り上がり閾値 0.62・位相ずれ 90ms、最終 yaw ±18°。ホップ CD は `max(350ms, 350ms × groupCdMul × (hype ? 0.70 : 1.0))` で最終間隔 350ms 以上。既存の安全上限は維持 |
 | グループ分類 | 新規 `MobHeadbangChoreography.MobGroup`（QUAD / HUMANOID / ARTHROPOD / SMALL / SLIME / FLOATING / HEAVY / DEFAULT）。**§3.1 の分類表に列挙した既知種別のみ分類し、列挙外・未知・null・空白は DEFAULT**。重複は優先順位（SMALL > ARTHROPOD > FLOATING > SLIME > HEAVY > HUMANOID > QUAD）で一意化。`classify` は `toUpperCase(Locale.ROOT)` 正規化してから照合。WARDEN 等の除外種は classify 上は分類されても Filter で除外される旨を注記 |
@@ -194,7 +195,8 @@
 - 向きの適用:
   - 基準: 各 tick の `mob.getLocation().getYaw()`（体 yaw）。`targetYawDeg = normalizeYaw(bodyYaw + pose.yawOffsetDeg())`。体 yaw が非有限なら yaw 適用を抑止し、現行どおり `eye.getYaw()` 方向へ pitch のみ適用する。
   - `lookAt` のターゲット: 既存計算と同型に、`eye` から `targetYawDeg` 方向へ水平距離 3.0、pitch `clampedPitch` 方向へ 3.0 の点。速度引数は `60f, 45f` 維持。前回命令値・前 tick の頭 yaw を基準に加算しない。
-  - 頭以外の制御・AI・パス探索を変更しない。事前の有効化ゲートは置かず、実機 CUT04 で体 yaw の正味ドリフトを観測する。基準超過時は yaw 振幅 0 へ差し戻して再検証し、本番配備は別承認とする。
+  - **名前付き村人・行商人の凍結（改訂4）**: 名前付き村人・行商人（`Villager`/`WanderingTrader` かつ `customName != null`）は Brain（`LookAtTargetSink`/`SetEntityLookTarget` 等）が `LookControl` を毎 tick 上書きし、`lookAt` が効かない（`LookControl.tick()` は常に `setXRot(0)` を先頭実行、`setAware(false)` は `LookAtPlayerGoal.canUse` に効かないことを Paper 26.2 サーバー jar で確認）。そのため適用時に未凍結なら `mob.setAI(false)` で凍結し、`frozenVillagers: Map<UUID, Long>`（最終適用単調 ms）に記録する。凍結中は `hasAi=false` となるため、`toCandidate(Mob, double, Set<UUID> frozenIds)` オーバーロードで凍結個体は `hasAi=true` 扱いとする（既存 static `toCandidate(mob, distSq)` は互換維持）。その tick に一度も適用されなかった凍結個体は `setAI(true)` で解放して記録削除（停止・paused・範囲外・チャンク未ロード・所有者 OFF・グループ OFF も同経路）。`close()` と `reloadConfig`（`allowNamedVillagers=false` へ変更時）で全凍結を解放する。エンティティが無効/未ロードなら記録のみ削除。凍結は名前付き村人・行商人限定で、無名村人・他モブの AI は変更しない。
+  - 頭以外の制御・AI・パス探索を変更しない（上記の名前付き村人・行商人の一時凍結を除く）。事前の有効化ゲートは置かず、実機 CUT04 で体 yaw の正味ドリフトを観測する。基準超過時は yaw 振幅 0 へ差し戻して再検証し、本番配備は別承認とする。
 - 小ホップ:
   - `shouldHop(group, beat, elapsedSinceLastHopMs) && canSafeMicroHop(onGround, headroomPassable, vel.y)`。速度 0.18・`fallDistance` 非変更・AI フラグ非変更。
   - 単調時計: `System.nanoTime() / 1_000_000L`（ms、long。テストは注入 `LongSupplier`）。`lastHopMsByMob: Map<UUID, Long>` は単調 ms に統一し、周期クリア・10 秒超過除去も同単位。上限は **4096 エントリ**（確定。超過時は古い順に除去）と空セッション時の周期クリアを設ける。**エントリが無いモブは「初回＝経過∞＝判定可能」**とし、ホップ時に単調 ms を記録する（既定 0 との差分で初回を抑止しない）。
@@ -243,6 +245,7 @@
 - 現行 Step 7 の合否 `maxPigFall > 0.01` を「最大 fall_distance <= 0.25（ホップ頂点相当）」「Y 変位上限（<= 0.25）」「Health 不変」に変更（**数値は案・再確認対象。12/19 確定の演出数値とは別枠**）。通常ゲーム全般の落下値を 0 と断言しない。プラグインが fallDistance を書き換えない根拠はコード/単体＋実測上限の組み合わせで記録。
 - 観測項目: 既定 ON のブタの pitch 振れ、fall_distance 上限、Health 不変、無敵村人の除外継続、`/jb headbang status` 出力、`/jb headbang off` で pitch 振れ停止＋`/jb headbang on` で再開、未知引数で設定不変、ON/OFF の対照。
 - テイム済みペット・名前付き村人の対象化と座りペット除外: 現行 harness で召喚・Rotation 観測が可能な範囲で実施（`Owner` 付き狼・カスタム名村人等）。難しい場合は Step 7 ではコマンド/status 検証までとし、ペット・名前付き村人の実機動作は CUT04 で担保する旨を検証記録に明記。
+- **改訂4**: 名前付き村人・行商人は凍結（`setAI(false)`）された状態で `lookAt` により pitch が振れることを確認し、`hasAI` が凍結中は false・解放後は true に復帰することを確認する（OFF/停止/範囲外/リロード）。無名村人・他モブの AI が変更されないことも確認する。
 - 重複セッション・冷キャッシュ/欠損・通常取引とペット行動の完全な対照は、harness でのセットアップ難度を考慮し「可能な範囲で実施し、実施できない項目は単体テスト・CUT04 で担保した旨を検証記録に明記」とする（取引 GUI 実操作は必須にしない）。
 - 2 回連続 PASS、`fuguOrViaErrorCount=0`、残留エンティティ 0、SHA-256 復元一致。
 
@@ -317,7 +320,7 @@
 - `MobHeadbangBeatAnalysis`: 定数（`BEAT_WINDOW_MS=110`, `HYPE_WINDOW_MS=2000`, `MAX_HYPE_SAMPLES=40`, `MIN_HYPE_COVERAGE_MS=1000`, `DEFAULT_HYPE_THRESHOLD=0.62`）、`record BeatView(boolean vizPresent, boolean onBeat, float bassEnergy01, float overallEnergy01, boolean hype, long posMs, float bpm, int[] beatTimesMs)`、`static int[] prepareBeatTimes(VizFile)`、`static BeatView fromViz(VizFile, int[] sortedBeatTimes, long posMs, int windowMs, double hypeThreshold)`（主 API。簡易版 `fromViz(VizFile, long, int, double)` は `prepareBeatTimes` を呼ぶテスト用）、`static BeatView fallback(long posMs)`、`static boolean isBeatNear(int[] sortedBeats, long posMs, int windowMs)`。
 - `MobHeadbangFilter`: `record EligibilityOptions(boolean allowTamedPets, boolean allowNamedVillagers)`＋`DEFAULT`、`static boolean isEligible(MobCandidate, EligibilityOptions)`、`static boolean isGroupEnabled(MobCandidate, Set<MobGroup>)`、`static Map<String, List<UUID>> selectForTick(List<SessionCandidates>, int, int, int, EligibilityOptions, Set<MobGroup>)`（既存シグネチャは委譲で維持）。
 - `JukeboxConfig`: getter `mobHeadbangAllowTamedPets()`, `mobHeadbangAllowNamedVillagers()`, `mobHeadbangHypeThreshold()`, `mobHeadbangPhaseSpreadMs()`, `mobHeadbangGroups()`（`Map<String, Boolean>`、8 キー固定）。
-- `MobHeadbangService`: 既存 2/3 引数コンストラクタ、`reloadConfig(JukeboxConfig)`、`close()`、status 用 `latestBeatForSession(String sessionId)`（返却は `BeatView` または null、メインスレッド読み取り限定）。テスト用に `ExecutorService` / `LongSupplier` 注入コンストラクタを追加（注入 Executor は Service が所有）。
+- `MobHeadbangService`: 既存 2/3 引数コンストラクタ、`reloadConfig(JukeboxConfig)`、`close()`、status 用 `latestBeatForSession(String sessionId)`（返却は `BeatView` または null、メインスレッド読み取り限定）。テスト用に `ExecutorService` / `LongSupplier` 注入コンストラクタを追加（注入 Executor は Service が所有）。改訂4: `toCandidate(Mob, double, Set<UUID> frozenIds)` オーバーロード（凍結個体は `hasAi=true` 扱い、既存 static `toCandidate(mob, distSq)` 互換維持）、`frozenVillagers` 凍結管理（`close()`・`reloadConfig`・非適用 tick で `setAI(true)` 解放）。
 
 ---
 
