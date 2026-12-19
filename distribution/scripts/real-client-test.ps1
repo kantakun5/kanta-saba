@@ -48,7 +48,10 @@ if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -e
   $TimeoutSec = 240
 }
 if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
-  $TimeoutSec = 300
+  # B-279 D1: base 300s covered cuts 01-10; C1 extension cuts (11+ history/codex tabs)
+  # need headroom. An explicit -TimeoutSec still wins. Bot-side HARD_TIMEOUT_MS in
+  # AuctionGachaUiBotScenario is C1-owned (see verification plan dependency note).
+  $TimeoutSec = 420
 }
 if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
@@ -159,6 +162,16 @@ $script:B248AuctionGacha = @{
   ok = $false
   responses = @()
   seedError = ""
+}
+# B-279 D1: evidence gate for C1 extension cuts in auction-gacha-ui (see
+# Test-B279AuctionGachaEvidence). Only this scenario is gated; all others pass $true.
+$script:B279AuctionGacha = @{
+  attempted = $false
+  ok = $false
+  screenshots = ""
+  missingCuts = ""
+  reportStepHits = ""
+  note = ""
 }
 # B-239 navigation-wave-d: fresh-player state items (backed up before Paper start to an
 # EXTERNAL folder under %LOCALAPPDATA%\fugu-verify\b239-real-backups\ — deliberately outside
@@ -817,6 +830,43 @@ function Invoke-B248AuctionGachaPitySeed {
   }
   $script:B248AuctionGacha.ok = $true
   Write-Host "B248 pity seed complete uuid=$uuid get=[$getLine]"
+}
+
+function Test-B279AuctionGachaEvidence {
+  # B-279 D1 gate (auction-gacha-ui only): C1 extension cuts must actually be captured.
+  # Assumed contract: screenshots numbered 11-* (history tab) and 12-* (codex tab);
+  # suffixes are free so C1 naming inside the number is not pinned here. An optional
+  # 13-* page-switch cut is recorded in summary screenshots but not gated (its existence
+  # depends on C1's cut split). Report step hits (history/codex) are informational only.
+  if ($Scenario -ne "auction-gacha-ui") { return }
+  $script:B279AuctionGacha.attempted = $true
+  $names = @()
+  foreach ($shot in @($script:Screenshots)) {
+    if ($shot -and $shot.name) { $names += [string]$shot.name }
+  }
+  if ($script:ReportObj -and $script:ReportObj.screenshots) {
+    foreach ($shot in @($script:ReportObj.screenshots)) {
+      if ($shot -and $shot.name -and ($names -notcontains [string]$shot.name)) { $names += [string]$shot.name }
+    }
+  }
+  $found = @()
+  $missing = @()
+  foreach ($prefix in @("11-", "12-")) {
+    $hit = @($names | Where-Object { $_ -like "$prefix*" })
+    if ($hit.Count -gt 0) { $found += $hit } else { $missing += $prefix }
+  }
+  $stepHits = @()
+  if ($script:ReportObj -and $script:ReportObj.steps) {
+    foreach ($step in @($script:ReportObj.steps)) {
+      if ($step -and $step.name -and ([string]$step.name -match "history|codex")) { $stepHits += [string]$step.name }
+    }
+  }
+  $script:B279AuctionGacha.screenshots = ($found -join ",")
+  $script:B279AuctionGacha.missingCuts = ($missing -join ",")
+  $script:B279AuctionGacha.reportStepHits = ($stepHits -join ",")
+  $script:B279AuctionGacha.ok = ($missing.Count -eq 0)
+  $script:B279AuctionGacha.note = "gates on screenshot prefixes 11-/12- (assumed C1 history/codex cuts, B-279 D1); suffixes free; 13- page-switch cut optional"
+  Write-Host "B279 evidence ok=$($script:B279AuctionGacha.ok) found=[$($script:B279AuctionGacha.screenshots)] missing=[$($script:B279AuctionGacha.missingCuts)] steps=[$($script:B279AuctionGacha.reportStepHits)]"
 }
 
 function Get-FileHead([string]$Path) {
@@ -1780,6 +1830,7 @@ function Write-SummaryJson([bool]$OverallPass) {
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
     b248AuctionGachaPitySeed = $script:B248AuctionGacha
+    b279AuctionGachaEvidence = $script:B279AuctionGacha
     b239FreshState = $script:B239FreshInfo
     b239FreshRestoreOk = [bool]$script:B239FreshOk
     noAutoOp = [bool]$NoAutoOp
@@ -2608,6 +2659,7 @@ try {
 
   Read-PeerReport
   $script:Screenshots = @(Collect-Screenshots $script:EvidenceDir)
+  Test-B279AuctionGachaEvidence
   $script:LogScan = Scan-ServerLogErrors -LogPath $latest -Offset $script:LogOffset -ExpectedHead $logHeadBeforeClient
   if ($RequireCompanion) {
     $paperLogText = ""
@@ -2703,6 +2755,7 @@ try {
       $true
     }
     $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
+    $b279EvidenceGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B279AuctionGacha.ok } else { $true }
     $b239FieldGateOk = $true
     if ($Scenario -eq "navigation-wave-d") {
       # Strict evidence gate (mirrors NavigationWaveDBotScenario.requiredFieldsOk):
@@ -2722,7 +2775,7 @@ try {
       Write-Host "B239 field gate ok=$b239FieldGateOk welcome=$($rep239.welcomeShown) hub=$($rep239.hubShown) toast=$($rep239.toastShown) celebrate=$($rep239.celebrateChatSeen) kasegi=$($rep239.kasegiShown) quickShown=$($rep239.quickActionShown) quickExec=$($rep239.quickActionExecuted) screenshots=$($rep239.screenshotCount)"
     }
     $noAutoOpGateOk = if ($NoAutoOp) { ($script:IsOpBefore -eq $false) -and ($script:IsOpAfter -eq $false) -and (-not $script:BotOpsEntryBefore) -and (-not $script:BotOpsEntryAfter) } else { $true }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b239FieldGateOk -and $noAutoOpGateOk
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b279EvidenceGateOk -and $b239FieldGateOk -and $noAutoOpGateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

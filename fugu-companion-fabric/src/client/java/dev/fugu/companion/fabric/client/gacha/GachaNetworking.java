@@ -5,6 +5,7 @@ import dev.fugu.companion.client.gacha.GachaClientState;
 import dev.fugu.companion.client.gacha.GachaProtocolCodec;
 import dev.fugu.companion.client.gacha.GachaSnapshot;
 import java.util.UUID;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -33,6 +34,12 @@ import org.slf4j.LoggerFactory;
  *       a screen (re)open, or disconnect (design contract 4.4). There is no client timeout
  *       release: freeing the lock on elapsed time and pressing again would mint a new UUID and
  *       could double-execute a durable op still in flight server-side.
+ *   <li>B-279 B-5 (GUX07): a server-originated open arriving while another custom screen is
+ *       showing is deferred ({@code pendingGachaOpen}) and drained on the client tick after that
+ *       screen closes; container screens keep the legacy close-then-open behavior.
+ *   <li>B-279 B-6 (GUX09): sends report a {@link SendResult} (OK / NOT_ACTIONABLE / LOCKED /
+ *       INVALID / ERROR) so the screen can sound only on success and show the failure reason
+ *       otherwise.
  * </ul>
  */
 public final class GachaNetworking {
@@ -41,6 +48,12 @@ public final class GachaNetworking {
             Identifier.fromNamespaceAndPath("fugu", "gacha_s2c");
     public static final Identifier GACHA_C2S_CHANNEL =
             Identifier.fromNamespaceAndPath("fugu", "gacha_c2s");
+
+    /**
+     * B-279 B-5 (GUX07): a server-open request that arrived while another custom screen was
+     * showing. Drained on the client tick once that screen closes.
+     */
+    private static volatile boolean pendingGachaOpen;
 
     private GachaNetworking() {}
 
@@ -77,29 +90,67 @@ public final class GachaNetworking {
                                                     }
                                                     Screen active = client.gui.screen();
                                                     if (active instanceof FuguGachaScreen screen) {
+                                                        pendingGachaOpen = false;
                                                         screen.onSnapshotUpdated(snap);
                                                     } else if (active == null
                                                             || active instanceof
                                                                     AbstractContainerScreen<?>) {
+                                                        // Container screens keep the legacy
+                                                        // close-then-open behavior (B-5).
+                                                        pendingGachaOpen = false;
                                                         if (active instanceof
                                                                 AbstractContainerScreen<?>) {
                                                             active.onClose();
                                                         }
                                                         client.gui.setScreen(
                                                                 new FuguGachaScreen(null));
+                                                    } else {
+                                                        // B-279 B-5 (GUX07): another custom screen
+                                                        // is showing; remember the open request
+                                                        // and surface it once that screen closes
+                                                        // (drained on the client tick below).
+                                                        pendingGachaOpen = true;
                                                     }
-                                                } else if (client.gui.screen()
-                                                        instanceof FuguGachaScreen screen) {
-                                                    screen.markServerClosed();
-                                                    client.gui.setScreen(null);
+                                                } else {
+                                                    pendingGachaOpen = false;
+                                                    if (client.gui.screen()
+                                                            instanceof FuguGachaScreen screen) {
+                                                        screen.markServerClosed();
+                                                        client.gui.setScreen(null);
+                                                    }
                                                 }
                                             } catch (Exception ex) {
                                                 LOG.debug("gacha_s2c decode failed", ex);
                                             }
                                         }));
 
+        // B-279 B-5 (GUX07): drain a deferred server-originated gacha open once the custom
+        // screen that was showing at receipt time has closed (or was replaced by a container).
+        ClientTickEvents.END_CLIENT_TICK.register(
+                client -> {
+                    if (!pendingGachaOpen || client == null) {
+                        return;
+                    }
+                    Screen active = client.gui.screen();
+                    if (active instanceof FuguGachaScreen) {
+                        pendingGachaOpen = false;
+                    } else if (active == null
+                            || active instanceof AbstractContainerScreen<?>) {
+                        if (active instanceof AbstractContainerScreen<?>) {
+                            active.onClose();
+                        }
+                        pendingGachaOpen = false;
+                        client.gui.setScreen(new FuguGachaScreen(null));
+                    }
+                });
+
         ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler, client) -> client.execute(() -> state().reset()));
+                (handler, client) ->
+                        client.execute(
+                                () -> {
+                                    state().reset();
+                                    pendingGachaOpen = false;
+                                }));
 
         LOG.info("Gacha channels: {}, {}", GACHA_S2C_CHANNEL, GACHA_C2S_CHANNEL);
     }
@@ -111,44 +162,71 @@ public final class GachaNetworking {
                 && ClientPlayNetworking.canSend(GachaActionPayload.TYPE);
     }
 
-    public static boolean sendAction(GachaAction action) {
+    /**
+     * B-279 B-6 (GUX09): result of a C2S send attempt. The screen plays the operation sound only
+     * on {@link #OK}; every failure carries a short Japanese reason for the notice strip.
+     */
+    public enum SendResult {
+        OK,
+        NOT_ACTIONABLE,
+        LOCKED,
+        INVALID,
+        ERROR;
+
+        public boolean isOk() {
+            return this == OK;
+        }
+
+        /** Short Japanese reason shown in the screen notice on failure (empty on success). */
+        public String noticeJa() {
+            return switch (this) {
+                case OK -> "";
+                case NOT_ACTIONABLE -> "応答待ちです";
+                case LOCKED -> "応答待ちです（処理中）";
+                case INVALID -> "操作できません";
+                case ERROR -> "送信に失敗しました";
+            };
+        }
+    }
+
+    public static SendResult sendAction(GachaAction action) {
         if (action == null || !action.isValid()) {
             LOG.debug("Rejecting invalid gacha_c2s action: {}", action);
-            return false;
+            return SendResult.INVALID;
         }
         if (!canSend()) {
             LOG.debug("gacha_c2s not sendable yet; dropping {}", action);
-            return false;
+            return SendResult.ERROR;
         }
         try {
             byte[] encoded = GachaProtocolCodec.encodeActionC2S(action);
             ClientPlayNetworking.send(new GachaActionPayload(encoded));
-            return true;
+            return SendResult.OK;
         } catch (Exception ex) {
             LOG.debug("gacha_c2s send failed: {}", action, ex);
-            return false;
+            return SendResult.ERROR;
         }
     }
 
     // ---- bootstrap OPEN ----
 
     /** Sends the pending {@code OPEN(pendingGen)} once per generation. */
-    public static boolean sendOpenPending(long gen) {
+    public static SendResult sendOpenPending(long gen) {
         if (gen <= 0L) {
-            return false;
+            return SendResult.INVALID;
         }
         if (state().openSentGen() == gen) {
-            return true;
+            return SendResult.OK;
         }
-        boolean ok =
+        SendResult result =
                 sendAction(
                         new GachaAction(
                                 "OPEN", "", 0, GachaProtocolCodec.CLIENT_CAP_REROLL_V1, gen, "",
                                 "", -1L, -1L));
-        if (ok) {
+        if (result.isOk()) {
             state().markOpenSent(gen);
         }
-        return ok;
+        return result;
     }
 
     /**
@@ -157,7 +235,7 @@ public final class GachaNetworking {
      * make sure their pending OPEN went out, LEGACY_SERVER screens send the plain gen-0 OPEN the
      * old server expects. UNESTABLISHED waits for the server-originated push.
      */
-    public static boolean onScreenOpened() {
+    public static SendResult onScreenOpened() {
         GachaClientState st = state();
         if (st.phase() == GachaClientState.BootstrapPhase.LEGACY_SERVER) {
             // Reopen (plain gen-0 OPEN) is a lock-release path (contract 4.4); beginReopen()
@@ -169,14 +247,14 @@ public final class GachaNetworking {
                             -1L, -1L));
         }
         long gen = st.beginReopen();
-        return gen > 0L && sendOpenPending(gen);
+        return gen > 0L ? sendOpenPending(gen) : SendResult.NOT_ACTIONABLE;
     }
 
     // ---- send helpers ----
 
-    private static boolean sendPlain(GachaAction base) {
+    private static SendResult sendPlain(GachaAction base) {
         if (!state().isActionable()) {
-            return false;
+            return SendResult.NOT_ACTIONABLE;
         }
         return sendAction(
                 base.withTail(
@@ -188,17 +266,17 @@ public final class GachaNetworking {
                         -1L));
     }
 
-    private static boolean sendDurable(
+    private static SendResult sendDurable(
             GachaAction base, String expectedSessionId, long expectedSessionVersion,
             long expectedCostMinor) {
         GachaClientState st = state();
         if (!st.isActionable()) {
-            return false;
+            return SendResult.NOT_ACTIONABLE;
         }
         // No timeout release (contract 4.4): while a durable press is in flight, every further
         // press is refused instead of minting a new UUID that could double-execute server-side.
         if (st.hasInFlightRequest()) {
-            return false;
+            return SendResult.LOCKED;
         }
         String requestId = UUID.randomUUID().toString();
         GachaAction action =
@@ -209,21 +287,24 @@ public final class GachaNetworking {
                         expectedSessionId,
                         expectedSessionVersion,
                         expectedCostMinor);
-        if (!action.isValid() || !st.tryBeginInFlight(requestId)) {
-            return false;
+        if (!action.isValid()) {
+            return SendResult.INVALID;
         }
-        boolean ok = sendAction(action);
-        if (!ok) {
-            // sendAction returned false before the packet was queued/sent, so the server never
+        if (!st.tryBeginInFlight(requestId)) {
+            return SendResult.LOCKED;
+        }
+        SendResult result = sendAction(action);
+        if (!result.isOk()) {
+            // sendAction failed before the packet was queued/sent, so the server never
             // saw this requestId: rolling back the local lock cannot double-execute anything.
             st.clearInFlight();
         }
-        return ok;
+        return result;
     }
 
     // ---- actions used by the screen / bot scenario ----
 
-    public static boolean open(String rarity) {
+    public static SendResult open(String rarity) {
         GachaClientState st = state();
         long gen =
                 st.phase() == GachaClientState.BootstrapPhase.ESTABLISHING
@@ -235,24 +316,24 @@ public final class GachaNetworking {
                                 GachaProtocolCodec.CLIENT_CAP_REROLL_V1, gen, "", "", -1L, -1L));
     }
 
-    public static boolean selectRarity(String rarity) {
+    public static SendResult selectRarity(String rarity) {
         return sendPlain(GachaAction.selectRarity(rarity));
     }
 
-    public static boolean pullCoin() {
+    public static SendResult pullCoin() {
         GachaSnapshot snap = state().snapshot();
         return sendDurable(GachaAction.pullCoin(), "", -1L, snap.pullCostMinor());
     }
 
-    public static boolean openTicket(String rarity) {
+    public static SendResult openTicket(String rarity) {
         return sendDurable(GachaAction.openTicket(rarity), "", -1L, -1L);
     }
 
-    public static boolean openMulti(String rarity, int count) {
+    public static SendResult openMulti(String rarity, int count) {
         return sendDurable(GachaAction.openMulti(rarity, count), "", -1L, -1L);
     }
 
-    public static boolean buyTicket(int count) {
+    public static SendResult buyTicket(int count) {
         GachaSnapshot snap = state().snapshot();
         int normCount = count <= 0 ? 1 : count;
         long totalCost = snap.ticketCostMinor() * (long) normCount;
@@ -260,10 +341,10 @@ public final class GachaNetworking {
     }
 
     /** Explicit companion-session confirm; never sent to legacy/classic sessions. */
-    public static boolean confirmSession() {
+    public static SendResult confirmSession() {
         GachaSnapshot snap = state().snapshot();
         if (state().isLegacyServer() || !snap.hasActiveSession()) {
-            return false;
+            return SendResult.INVALID;
         }
         return sendDurable(
                 GachaAction.confirmSession(snap.activeSessionId(), snap.activeSessionVersion()),
@@ -272,19 +353,19 @@ public final class GachaNetworking {
                 -1L);
     }
 
-    public static boolean claim() {
+    public static SendResult claim() {
         return sendDurable(GachaAction.claim(), "", -1L, -1L);
     }
 
-    public static boolean resume() {
+    public static SendResult resume() {
         return sendPlain(GachaAction.resume());
     }
 
-    public static boolean classic() {
+    public static SendResult classic() {
         return sendPlain(GachaAction.classic());
     }
 
-    public static boolean close() {
+    public static SendResult close() {
         GachaClientState st = state();
         long gen =
                 switch (st.phase()) {
@@ -297,11 +378,11 @@ public final class GachaNetworking {
                         .withTail(GachaProtocolCodec.CLIENT_CAP_REROLL_V1, gen, "", "", -1L, -1L));
     }
 
-    public static boolean reroll(String mode) {
+    public static SendResult reroll(String mode) {
         GachaSnapshot snap = state().snapshot();
         GachaAction base = GachaAction.reroll(mode);
         if (!base.isValid()) {
-            return false;
+            return SendResult.INVALID;
         }
         long cost;
         switch (base.type()) {
@@ -312,7 +393,7 @@ public final class GachaNetworking {
                 cost = snap.rerollFullCostMinor();
                 if (cost < 0L) {
                     // Full reroll is not presented by legacy servers; never send it there.
-                    return false;
+                    return SendResult.INVALID;
                 }
             }
             default -> cost = -1L;

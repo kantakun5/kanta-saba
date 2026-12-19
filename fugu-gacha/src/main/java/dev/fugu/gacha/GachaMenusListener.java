@@ -3,6 +3,7 @@ package dev.fugu.gacha;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.InventoryHolder;
@@ -18,7 +19,9 @@ public final class GachaMenusListener implements Listener {
         this.coinflip = coinflip;
     }
 
-    @EventHandler
+    // B-279 A-2 (GUX01): ignore already-cancelled clicks; only plain LEFT/RIGHT clicks on the
+    // top inventory act. Shift/number-key/DROP/SWAP etc. are cancelled without handling.
+    @EventHandler(ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
@@ -34,6 +37,10 @@ public final class GachaMenusListener implements Listener {
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
         }
+        ClickType click = event.getClick();
+        if (click != ClickType.LEFT && click != ClickType.RIGHT) {
+            return;
+        }
         if (holder instanceof GachaMenuGui.Holder) {
             handleMenu(player, menu.readAction(event.getCurrentItem()));
         } else if (holder instanceof BlackjackGui.Holder) {
@@ -43,7 +50,7 @@ public final class GachaMenusListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onDrag(InventoryDragEvent event) {
         InventoryHolder holder = event.getView().getTopInventory().getHolder();
         if (holder instanceof GachaMenuGui.Holder

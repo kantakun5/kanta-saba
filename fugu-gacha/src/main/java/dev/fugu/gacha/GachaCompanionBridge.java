@@ -6,11 +6,15 @@ import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.contracts.ids.PlayerId;
+import dev.fugu.gacha.GachaWireCodec.BandHint;
+import dev.fugu.gacha.GachaWireCodec.CodexEntry;
 import dev.fugu.gacha.GachaWireCodec.GachaAction;
 import dev.fugu.gacha.GachaWireCodec.GachaSnapshot;
+import dev.fugu.gacha.GachaWireCodec.HistoryEntry;
 import dev.fugu.gacha.GachaWireCodec.PullOutcome;
 import dev.fugu.gacha.GachaWireCodec.TicketStock;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,6 +40,22 @@ import org.bukkit.plugin.messaging.PluginMessageListener;
  */
 public final class GachaCompanionBridge implements Listener, PluginMessageListener {
     public static final long ACTION_COOLDOWN_MS = 150L;
+
+    /**
+     * B-279 B-4 contract (design §3.2): balance fetch outcome for snapshot assembly. {@code ok}
+     * distinguishes a genuine zero balance from a failed/unavailable fetch; {@code playerBalance}
+     * produces this and {@code buildSnapshot} sets S2C {@code balanceOk}/{@code balanceMinor}
+     * from it.
+     */
+    public record BalanceResult(boolean ok, long amountMinor) {
+        public static BalanceResult ok(long amountMinor) {
+            return new BalanceResult(true, Math.max(0L, amountMinor));
+        }
+
+        public static BalanceResult unavailable() {
+            return new BalanceResult(false, 0L);
+        }
+    }
 
     private static final class SessionState {
         boolean open;
@@ -560,15 +580,13 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                         companionCtxOf(action, st));
             }
             case "CLAIM" -> {
+                // B-03: split claimable vs confirmation-pending (verifying/frozen) counts. The
+                // frozen share is captured BEFORE the claim so rows just dispatched by this
+                // CLAIM (now verifying) are not misreported as pre-existing frozen residue.
+                PendingSplit before = pendingSplitFor(player.getUniqueId());
                 int claimed = pullService.claimPending(player, companionCtxOf(action, st));
-                int remaining = pullService.pending().size(player.getUniqueId());
-                if (claimed > 0) {
-                    st.notice = "未受取 " + claimed + " 件を受け取りました";
-                } else if (remaining > 0) {
-                    st.notice = "インベントリの空きが足りません（未受取 " + remaining + " 件）";
-                } else {
-                    st.notice = "未受取はありません";
-                }
+                PendingSplit after = pendingSplitFor(player.getUniqueId());
+                st.notice = claimNotice(claimed, after.claimable(), after.frozen(), before.frozen());
                 pushSnapshot(player, st);
             }
             case "RESUME" -> {
@@ -804,7 +822,8 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         int pityThreshold = pullService.pity().threshold();
         int dailyBought = pullService.boughtToday(id);
         int dailyCap = pullService.dailyCap();
-        int pendingCount = pullService.pending().size(id);
+        int pendingCount = pendingCountFor(id);
+        BalanceResult balance = playerBalance(player);
         GachaSessionStore.Session resumeSession = pullService.sessions().get(id);
         boolean hasResumeSession = resumeSession != null;
         boolean inFlight = st.pendingSpin || pullService.isBusy(id);
@@ -838,7 +857,7 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                 st.open,
                 st.seq,
                 st.eventId,
-                playerBalanceMinor(player),
+                balance.amountMinor(),
                 scale,
                 pullService.pullCostMinor(),
                 pullService.unitCostMinor(),
@@ -891,6 +910,40 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                         : -1L;
         String activeId = companionOriginSession ? sessionKeyOf(resumeSession) : "";
         long activeVer = companionOriginSession ? resumeSession.version() : -1L;
+        // B-279 tail (D-1/B-4/B-8): history/codex exist only when the ledger is open
+        // (historyPresent=false on old/non-ledger servers); balanceOk/enchantMaxLevel/bandHints
+        // come from the live balance fetch and server config and are always set when available.
+        GachaLevelBands bands = safeBands();
+        List<BandHint> bandHints = toBandHints(bands);
+        int enchantMaxLevel = bands == null ? 0 : bands.enchantMaxLevel();
+        List<HistoryEntry> historyEntries = List.of();
+        List<CodexEntry> codexEntries = List.of();
+        boolean historyLoadFailed = false;
+        if (present) {
+            try {
+                historyEntries = toHistoryEntries(ledger.listRecentPullHistory(id.toString()));
+            } catch (RuntimeException ex) {
+                // C-05: a failed history read must not masquerade as "no history yet"; the
+                // snapshot falls back to historyPresent=false (old UI) below.
+                historyLoadFailed = true;
+                plugin.getLogger().log(Level.WARNING, "gacha snapshot history load failed", ex);
+            }
+            try {
+                codexEntries =
+                        buildCodexEntries(
+                                bands,
+                                ledger.countDistinctOwnedByRarity(id.toString()),
+                                safeGokujoPrizes(),
+                                ledger.listWonGokujoPrizeIds(id.toString()),
+                                ledger.listWonGokujoPrizeLabels(id.toString()),
+                                historyEntries);
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "gacha snapshot codex load failed", ex);
+                codexEntries =
+                        buildCodexEntries(
+                                bands, Map.of(), safeGokujoPrizes(), Set.of(), Set.of(), historyEntries);
+            }
+        }
         return snapshot
                 .withUpsidePityInclusive(true)
                 .withDropPities(
@@ -900,7 +953,14 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                 .withConnectionEpochScreenGen(st.connectionEpoch, st.screenGen)
                 .withLastAck(st.lastAckRequestId, st.lastAckStatus)
                 .withActiveSession(activeId, activeVer)
-                .withRerollFullCostMinor(rerollFull);
+                .withRerollFullCostMinor(rerollFull)
+                .withB279Tail(
+                        resolveHistoryPresent(present, historyLoadFailed),
+                        historyEntries,
+                        codexEntries,
+                        balance.ok(),
+                        enchantMaxLevel,
+                        bandHints);
     }
 
     private void pushSnapshot(Player player, SessionState st) {
@@ -916,21 +976,29 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         }
     }
 
-    private long playerBalanceMinor(Player player) {
+    /**
+     * B-279 B-4 (GUX06): balance fetch outcome. Only a fully successful Core read is {@code ok};
+     * a missing service/control context, an error result, a null provider/result, or any
+     * exception is {@code unavailable()} so the client shows a fetch failure instead of a
+     * misleading zero balance.
+     */
+    private BalanceResult playerBalance(Player player) {
         if (player == null) {
-            return 0L;
+            return BalanceResult.unavailable();
         }
         try {
             RegisteredServiceProvider<CurrencyService> curRsp =
                     Bukkit.getServicesManager().getRegistration(CurrencyService.class);
             RegisteredServiceProvider<ControlPlaneService> ctrlRsp =
                     Bukkit.getServicesManager().getRegistration(ControlPlaneService.class);
-            if (curRsp == null || ctrlRsp == null) {
-                return 0L;
+            if (curRsp == null || ctrlRsp == null
+                    || curRsp.getProvider() == null || ctrlRsp.getProvider() == null) {
+                return BalanceResult.unavailable();
             }
             ControlPlaneService.StatusResult status = ctrlRsp.getProvider().status();
-            if (status.errorCode() != FuguErrorCode.OK || status.adoptedContext().isEmpty()) {
-                return 0L;
+            if (status == null || status.errorCode() != FuguErrorCode.OK
+                    || status.adoptedContext() == null || status.adoptedContext().isEmpty()) {
+                return BalanceResult.unavailable();
             }
             ControlContext ctx = status.adoptedContext().get();
             CurrencyService.BalanceResult bal =
@@ -941,12 +1009,240 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                                             currencyId,
                                             ctx));
             if (bal != null && bal.errorCode() == FuguErrorCode.OK && bal.balance().isPresent()) {
-                return Math.max(0L, bal.balance().get().amountMinor());
+                return BalanceResult.ok(bal.balance().get().amountMinor());
             }
         } catch (RuntimeException ignored) {
-            // best effort
+            // best effort: any failure is reported as balanceOk=false by the caller
         }
-        return 0L;
+        return BalanceResult.unavailable();
+    }
+
+    /**
+     * B-279 B-3 (GUX05): pending-delivery count with ledger priority. The ledger count wins
+     * whenever the ledger is open; the legacy YAML pending store is only the fallback for a
+     * closed/unavailable ledger (or a failed ledger read, logged here).
+     */
+    private int pendingCountFor(UUID playerId) {
+        if (ledgerBacked()) {
+            try {
+                return pendingCountFor(ledger, playerId, () -> pullService.pending().size(playerId));
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "gacha snapshot pending count failed", ex);
+            }
+        }
+        return pullService == null ? 0 : pullService.pending().size(playerId);
+    }
+
+    /**
+     * Ledger-priority pending count (static seam for tests). A null/closed/fail-closed ledger
+     * uses {@code fallback}; a ledger read failure propagates to the caller.
+     */
+    static int pendingCountFor(
+            GachaLedgerDb ledgerDb, UUID playerId, java.util.function.IntSupplier fallback) {
+        if (ledgerDb != null && playerId != null && ledgerDb.isOpen() && !ledgerDb.isFailClosed()) {
+            long count = ledgerDb.countPendingDeliveries(playerId);
+            return (int) Math.min(Integer.MAX_VALUE, Math.max(0L, count));
+        }
+        return fallback == null ? 0 : fallback.getAsInt();
+    }
+
+    /**
+     * B-03 split of the pending-delivery total: {@code claimable} rows CLAIM can dispatch now
+     * vs {@code frozen} rows that are only verifying / unknown-frozen (operator confirmation).
+     */
+    record PendingSplit(long claimable, long frozen) {}
+
+    /**
+     * B-03 CLAIM guidance text (pure seam for tests). The inventory-shortage wording is used
+     * only when claimable rows remain after the claim; when nothing claimable is left but
+     * confirmation-pending rows remain, the player is told those await operator confirmation
+     * instead of being misled about inventory space.
+     */
+    static String claimNotice(int claimed, long claimableAfter, long frozenAfter, long frozenBefore) {
+        if (claimed > 0) {
+            String notice = "未受取 " + claimed + " 件を受け取りました";
+            if (frozenBefore > 0L) {
+                notice += "（運営確認待ちの未受取 " + frozenBefore + " 件があります）";
+            }
+            return notice;
+        }
+        if (claimableAfter > 0L) {
+            String notice = "インベントリの空きが足りません（未受取 " + claimableAfter + " 件）";
+            if (frozenAfter > 0L) {
+                notice += "／運営確認待ち " + frozenAfter + " 件";
+            }
+            return notice;
+        }
+        if (frozenAfter > 0L) {
+            return "運営確認待ちの未受取があります（" + frozenAfter + " 件）";
+        }
+        return "未受取はありません";
+    }
+
+    /**
+     * Ledger-priority pending split for CLAIM guidance. Without an open ledger the legacy YAML
+     * pending size is treated as fully claimable (no frozen share), matching the pre-B-03
+     * fallback; a failed ledger read is logged and falls back the same way.
+     */
+    private PendingSplit pendingSplitFor(UUID playerId) {
+        if (ledgerBacked()) {
+            try {
+                long total = ledger.countPendingDeliveries(playerId);
+                long claimable = ledger.countClaimableDeliveries(playerId);
+                return new PendingSplit(claimable, Math.max(0L, total - claimable));
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "gacha claim pending split failed", ex);
+            }
+        }
+        long legacy = pullService == null ? 0L : pullService.pending().size(playerId);
+        return new PendingSplit(Math.max(0L, legacy), 0L);
+    }
+
+    private GachaLevelBands safeBands() {
+        try {
+            return pullService == null ? null : pullService.bands();
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    private List<GokujoPrizePool.Prize> safeGokujoPrizes() {
+        try {
+            GokujoPrizePool pool = pullService == null ? null : pullService.gokujoPrizes();
+            return pool == null ? List.of() : pool.prizes();
+        } catch (RuntimeException ex) {
+            return List.of();
+        }
+    }
+
+    /**
+     * C-05: {@code historyPresent} is true only when the ledger is open AND the history read
+     * actually succeeded; a read failure reports absence (legacy UI) instead of an empty history.
+     */
+    static boolean resolveHistoryPresent(boolean ledgerPresent, boolean historyLoadFailed) {
+        return ledgerPresent && !historyLoadFailed;
+    }
+
+    static List<HistoryEntry> toHistoryEntries(List<GachaLedgerDb.PullHistoryRow> rows) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<HistoryEntry> out = new ArrayList<>(rows.size());
+        for (GachaLedgerDb.PullHistoryRow row : rows) {
+            if (row == null) {
+                continue;
+            }
+            out.add(
+                    new HistoryEntry(
+                            row.rarity(),
+                            row.itemNameJa(),
+                            row.enchantNameJa(),
+                            row.enchantLevel() == null ? 0 : row.enchantLevel(),
+                            row.tier(),
+                            row.source(),
+                            row.createdMs(),
+                            row.upside(),
+                            row.pity(),
+                            row.freeSpin(),
+                            row.gokujoPrizeLabel()));
+        }
+        return List.copyOf(out);
+    }
+
+    /** One clamp of a raw band edge to {@code [1, enchantMax]}; inverted ranges collapse to 0. */
+    private static int[] clampBandEdge(int rawMin, int rawMax, int enchantMax) {
+        int lo = Math.max(1, Math.min(rawMin, enchantMax));
+        int hi = Math.min(rawMax, enchantMax);
+        return lo > hi ? new int[] {0, 0} : new int[] {lo, hi};
+    }
+
+    /** Band range for one rarity, mirroring {@code GachaLevelBands} level-list clamping. */
+    static BandHint toBandHint(GachaLevelBands bands, GachaTicketItems.Rarity rarity) {
+        if (bands == null || rarity == null) {
+            return new BandHint(rarity == null ? "" : rarity.name(), 0, 0, 0, 0);
+        }
+        GachaLevelBands.BandSpec spec = bands.spec(rarity);
+        if (spec == null) {
+            return new BandHint(rarity.name(), 0, 0, 0, 0);
+        }
+        int max = bands.enchantMaxLevel();
+        int[] main = clampBandEdge(spec.mainMin(), spec.mainMax(), max);
+        int[] upside = clampBandEdge(spec.upsideMin(), spec.upsideMax(), max);
+        if (upside[0] == 0 && upside[1] == 0) {
+            // upsideLevels() collapses an out-of-range upside band to the enchant max (D-028).
+            upside = new int[] {max, max};
+        }
+        return new BandHint(rarity.name(), main[0], main[1], upside[0], upside[1]);
+    }
+
+    static List<BandHint> toBandHints(GachaLevelBands bands) {
+        List<BandHint> out = new ArrayList<>(GachaTicketItems.Rarity.values().length);
+        for (GachaTicketItems.Rarity rarity : GachaTicketItems.Rarity.values()) {
+            out.add(toBandHint(bands, rarity));
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * B-279 D-1 codex rows: one row per rarity (11, server band + distinct-owned count from the
+     * retained history) followed by one won-mark row per configured gokujo prize (4 with the
+     * bundled config). {@code won} is proven by the gokujo_wins ledger rows (id or label) or by a
+     * gokujo history label in the recent entries. Capped at the wire maximum of 64.
+     */
+    static List<CodexEntry> buildCodexEntries(
+            GachaLevelBands bands,
+            Map<String, Integer> ownedByRarity,
+            List<GokujoPrizePool.Prize> gokujoPrizes,
+            Set<String> wonPrizeIds,
+            Set<String> wonPrizeLabels,
+            List<HistoryEntry> recentHistory) {
+        Map<String, Integer> owned = ownedByRarity == null ? Map.of() : ownedByRarity;
+        Set<String> wonIds = wonPrizeIds == null ? Set.of() : wonPrizeIds;
+        Set<String> wonLabels = new HashSet<>(wonPrizeLabels == null ? Set.of() : wonPrizeLabels);
+        if (recentHistory != null) {
+            for (HistoryEntry entry : recentHistory) {
+                if (entry != null && entry.gokujoPrizeName() != null && !entry.gokujoPrizeName().isBlank()) {
+                    wonLabels.add(entry.gokujoPrizeName());
+                }
+            }
+        }
+        List<CodexEntry> out = new ArrayList<>();
+        for (GachaTicketItems.Rarity rarity : GachaTicketItems.Rarity.values()) {
+            BandHint hint = toBandHint(bands, rarity);
+            out.add(
+                    new CodexEntry(
+                            rarity.name(),
+                            GachaPullService.stripLegacyFormatting(rarity.rarityLabel()),
+                            hint.mainMin(),
+                            hint.mainMax(),
+                            hint.upsideMin(),
+                            hint.upsideMax(),
+                            Math.max(0, owned.getOrDefault(rarity.name(), 0)),
+                            "",
+                            false));
+        }
+        if (gokujoPrizes != null) {
+            for (GokujoPrizePool.Prize prize : gokujoPrizes) {
+                if (prize == null || out.size() >= 64) {
+                    continue;
+                }
+                boolean won =
+                        (prize.id() != null && wonIds.contains(prize.id()))
+                                || (prize.label() != null && wonLabels.contains(prize.label()));
+                out.add(
+                        new CodexEntry(
+                                GachaTicketItems.Rarity.GOKUJO.name(),
+                                prize.label(),
+                                0,
+                                0,
+                                0,
+                                0,
+                                0,
+                                prize.id(),
+                                won));
+            }
+        }
+        return List.copyOf(out);
     }
 
     public static int rarityColorRgb(GachaTicketItems.Rarity rarity) {

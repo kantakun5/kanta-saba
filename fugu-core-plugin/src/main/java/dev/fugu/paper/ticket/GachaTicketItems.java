@@ -31,29 +31,35 @@ public final class GachaTicketItems {
         ItemMeta meta = stack.getItemMeta();
         meta.displayName(LEGACY.deserialize(rarity.displayName()));
         meta.setCustomModelData(rarity.customModelData());
-        if (rarity == GachaTicketRarity.GOKUJO) {
-            meta.lore(
-                    List.of(
-                            LEGACY.deserialize("§7レアリティ: §r" + rarity.rarityLabel()),
-                            LEGACY.deserialize("§6実物リターン抽選§7（エンチャント景品ではない）"),
-                            LEGACY.deserialize("§7メインハンド右クリックで1回抽選"),
-                            LEGACY.deserialize("§8当たり 0.0001% → 景品抽選 / それ以外ハズレ"),
-                            LEGACY.deserialize("§7作業台: かんたもりもり9枚→極上 / 極上1枚→もりもり9"),
-                            LEGACY.deserialize("§8" + rarity.itemId())));
-        } else {
-            meta.lore(
-                    List.of(
-                            LEGACY.deserialize("§7レアリティ: §r" + rarity.rarityLabel()),
-                            LEGACY.deserialize("§7メインハンド右クリックでガチャ1回"),
-                            LEGACY.deserialize("§7作業台: 同レア9枚→1ランク上 / 1枚→9ランク下"),
-                            LEGACY.deserialize("§8" + rarity.itemId())));
-        }
+        meta.lore(loreLines(rarity).stream().map(LEGACY::deserialize).toList());
         meta.getPersistentDataContainer()
                 .set(RARITY_KEY, PersistentDataType.STRING, rarity.name());
         meta.getPersistentDataContainer()
                 .set(IDENTITY_KEY, PersistentDataType.STRING, rarity.itemId());
         stack.setItemMeta(meta);
         return stack;
+    }
+
+    /**
+     * B-279 A-8 (EC83) / D-2 (EC85): lore matches the real craft processing (9 same → 1 rank up;
+     * 1 → 9 of one rank down). GOKUJO carries no fixed win percentage (config-driven; this side
+     * intentionally holds no probability value).
+     */
+    static List<String> loreLines(GachaTicketRarity rarity) {
+        if (rarity == GachaTicketRarity.GOKUJO) {
+            return List.of(
+                    "§7レアリティ: §r" + rarity.rarityLabel(),
+                    "§6実物リターン抽選§7（エンチャント景品ではない）",
+                    "§7メインハンド右クリックで1回抽選",
+                    "§7当たり確率はサーバー設定に準拠（/gacha odds参照）→ 景品抽選 / それ以外ハズレ",
+                    "§7作業台: かんたもりもり9枚→極上 / 極上1枚→かんたもりもり9枚",
+                    "§8" + rarity.itemId());
+        }
+        return List.of(
+                "§7レアリティ: §r" + rarity.rarityLabel(),
+                "§7メインハンド右クリックでガチャ1回",
+                "§7作業台: 同レア9枚→1ランク上 / 1枚→1ランク下×9枚",
+                "§8" + rarity.itemId());
     }
 
     public static Optional<GachaTicketRarity> readRarity(ItemStack stack) {

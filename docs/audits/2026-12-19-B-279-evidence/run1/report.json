@@ -1,0 +1,50 @@
+{
+  "scenario": "auction-gacha-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1797664855742,
+  "finishedAtMs": 1797664880650,
+  "elapsedMs": 24908,
+  "metrics": {
+    "auctionListingsObserved": 4,
+    "liveGachaOutcomesObserved": 10
+  },
+  "steps": [
+    { "name": "auction_browse", "status": "PASS", "detail": "listings=4 myActive=4", "durationMs": 13096 },
+    { "name": "auction_post_form", "status": "PASS", "detail": "quick-post form rendered", "durationMs": 300 },
+    { "name": "auction_mine", "status": "PASS", "detail": "myListings=4", "durationMs": 660 },
+    { "name": "auction_history", "status": "PASS", "detail": "historyCount=0", "durationMs": 644 },
+    { "name": "gacha_shrine_idle", "status": "PASS", "detail": "tickets=11 pity=6/50", "durationMs": 2905 },
+    { "name": "gacha_live_10pull", "status": "PASS", "detail": "outcomes=10", "durationMs": 3191 },
+    { "name": "gacha_mythic_reveal", "status": "PASS", "detail": "single spotlight + fakeout particles rendered", "durationMs": 462 },
+    { "name": "gacha_bonus_gallery", "status": "PASS", "detail": "5x2 + free bonus gallery rendered", "durationMs": 452 },
+    { "name": "gacha_drop_pity_live", "status": "PASS", "detail": "present=true enabled=true rows=5 playerUuid=cb6b4337-d129-3943-88eb-75710f561fa2 runId=auction-gacha-ui-1797664855742 epoch=1 gen=1", "durationMs": 295 },
+    { "name": "gacha_history_demo", "status": "PASS", "detail": "historyTab page=0 (demo rows, 10/page)", "durationMs": 344 },
+    { "name": "gacha_codex_demo", "status": "PASS", "detail": "codexTab page=0 (rarity bands + gokujo + collected)", "durationMs": 347 },
+    { "name": "gacha_codex_page2_demo", "status": "PASS", "detail": "codexTab page=1 (gokujo marks + collected headings)", "durationMs": 349 },
+    { "name": "gacha_codex_page3_demo", "status": "PASS", "detail": "codexTab page=2 (collected uniques remainder)", "durationMs": 360 },
+    { "name": "gacha_history_page2_demo", "status": "PASS", "detail": "historyTab page=1 (pager stepped)", "durationMs": 347 },
+    { "name": "gacha_narrow_layout", "status": "PASS", "detail": "window=720x452 guiScale=2 guiScaled=360x226 logical=360x226 panelH=226", "durationMs": 593 },
+    { "name": "cleanup", "status": "PASS", "detail": "auctionListings=4 liveGachaOutcomes=10", "durationMs": 563 }
+  ],
+  "screenshots": [
+    { "name": "01-auction-browse.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\01-auction-browse.png", "bytes": 160300 },
+    { "name": "02-auction-post-form.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\02-auction-post-form.png", "bytes": 168045 },
+    { "name": "03-auction-mine.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\03-auction-mine.png", "bytes": 152683 },
+    { "name": "04-auction-history.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\04-auction-history.png", "bytes": 138598 },
+    { "name": "05-gacha-shrine-idle.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\05-gacha-shrine-idle.png", "bytes": 148790 },
+    { "name": "06-gacha-live-10pull.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\06-gacha-live-10pull.png", "bytes": 169328 },
+    { "name": "07-gacha-mythic-reveal.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\07-gacha-mythic-reveal.png", "bytes": 152122 },
+    { "name": "08-gacha-bonus-gallery.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\08-gacha-bonus-gallery.png", "bytes": 165342 },
+    { "name": "09-gacha-drop-pity-live.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\09-gacha-drop-pity-live.png", "bytes": 153100 },
+    { "name": "11-gacha-history.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\11-gacha-history.png", "bytes": 168985 },
+    { "name": "12-gacha-codex.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\12-gacha-codex.png", "bytes": 159331 },
+    { "name": "12b-gacha-codex-page2.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\12b-gacha-codex-page2.png", "bytes": 161608 },
+    { "name": "12c-gacha-codex-page3.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\12c-gacha-codex-page3.png", "bytes": 156971 },
+    { "name": "13-gacha-history-page2.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\13-gacha-history-page2.png", "bytes": 150168 },
+    { "name": "10-gacha-narrow-layout.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b279-gacha-overhaul\\distribution\\spikes\\evidence\\real-client\\20261219-162014-slot-2-p44964-auction-gacha-ui\\10-gacha-narrow-layout.png", "bytes": 69543 }
+  ]
+}

@@ -119,6 +119,109 @@ class GachaProtocolCompat4WayTest {
         assertFalse(decoded.hasActiveSession());
     }
 
+    // ---------- B-279 tail: old-server defaults / server-shaped raw wire / discards ----------
+
+    private static String b279TailJson() {
+        return ",\"historyPresent\":true"
+                + ",\"history\":[{\"rarity\":\"RARE\",\"itemNameJa\":\"ダイヤの剣\","
+                + "\"enchantNameJa\":\"ダメージ増加\",\"enchantLevel\":95,\"tier\":\"RARE\","
+                + "\"source\":\"MULTI\",\"createdMs\":1734000000000,\"upside\":true,\"pity\":false,"
+                + "\"freeSpin\":true,\"gokujoPrizeName\":\"\"}]"
+                + ",\"codex\":[{\"rarity\":\"RARE\",\"labelJa\":\"レア\",\"mainMin\":28,\"mainMax\":58,"
+                + "\"upsideMin\":59,\"upsideMax\":95,\"ownedCount\":2,\"gokujoPrizeId\":\"\",\"won\":false},"
+                + "{\"rarity\":\"GOKUJO\",\"labelJa\":\"豪華景品A\",\"mainMin\":0,\"mainMax\":0,"
+                + "\"upsideMin\":0,\"upsideMax\":0,\"ownedCount\":0,\"gokujoPrizeId\":\"gokujo-a\","
+                + "\"won\":true}]"
+                + ",\"balanceOk\":false,\"enchantMaxLevel\":2048"
+                + ",\"bandHints\":[{\"rarity\":\"RARE\",\"mainMin\":28,\"mainMax\":58,"
+                + "\"upsideMin\":59,\"upsideMax\":95}]";
+    }
+
+    private static String b248DefaultsJson() {
+        return ",\"upsidePityInclusive\":false,\"dropPitiesPresent\":false,"
+                + "\"dropPityEnabled\":false,\"dropPities\":[],\"connectionEpoch\":0,"
+                + "\"screenGen\":0,\"lastAckRequestId\":\"\",\"lastAckStatus\":\"\","
+                + "\"activeSessionId\":\"\",\"activeSessionVersion\":-1,\"rerollFullCostMinor\":-1";
+    }
+
+    @Test
+    void b279OldServerWireDecodesToTailDefaults() {
+        GachaSnapshot decoded =
+                GachaProtocolCodec.decodeSnapshotS2C(frameRaw(GachaProtocolCodec.MAGIC_S2C, coreJson(21)));
+        assertEquals(21L, decoded.seq());
+        assertFalse(decoded.historyPresent());
+        assertTrue(decoded.history().isEmpty());
+        assertTrue(decoded.codex().isEmpty());
+        assertTrue(decoded.balanceOk()); // old server: balance assumed fetched
+        assertEquals(0, decoded.enchantMaxLevel()); // old server: unknown
+        assertTrue(decoded.bandHints().isEmpty());
+        assertTrue(decoded.hasLegacyB279TailDefaults());
+        assertTrue(decoded.hasLegacyTailDefaults());
+    }
+
+    @Test
+    void b279ServerShapedRawWireDecodesAndReencodesByteIdentical() {
+        String core = coreJson(22);
+        String expectedJson = core.substring(0, core.length() - 1) + b248DefaultsJson() + b279TailJson() + "}";
+        GachaSnapshot decoded =
+                GachaProtocolCodec.decodeSnapshotS2C(frameRaw(GachaProtocolCodec.MAGIC_S2C, expectedJson));
+        assertEquals(22L, decoded.seq());
+        assertTrue(decoded.historyPresent());
+        assertEquals(1, decoded.history().size());
+        assertEquals("ダイヤの剣", decoded.history().get(0).itemNameJa());
+        assertEquals(95, decoded.history().get(0).enchantLevel());
+        assertTrue(decoded.history().get(0).upside());
+        assertTrue(decoded.history().get(0).freeSpin());
+        assertEquals(2, decoded.codex().size());
+        assertEquals(28, decoded.codex().get(0).mainMin());
+        assertEquals(2, decoded.codex().get(0).ownedCount());
+        assertTrue(decoded.codex().get(1).won());
+        assertFalse(decoded.balanceOk());
+        assertEquals(2048, decoded.enchantMaxLevel());
+        assertEquals(1, decoded.bandHints().size());
+        assertEquals(95, decoded.bandHints().get(0).upsideMax());
+        assertFalse(decoded.hasLegacyB279TailDefaults());
+
+        // Re-encoding reproduces the server-shaped byte order exactly (WC/PC mirror).
+        byte[] wire = GachaProtocolCodec.encodeSnapshotS2C(decoded);
+        assertEquals(expectedJson, new String(wire, 5, wire.length - 5, StandardCharsets.UTF_8));
+
+        // The tail also flows through the client-state bootstrap untouched.
+        GachaClientState st = GachaClientState.get();
+        assertTrue(st.acceptSnapshot(newSnap(1, 7, 0).withB279Tail(
+                true, decoded.history(), decoded.codex(), false, 2048, decoded.bandHints())));
+        assertEquals(BootstrapPhase.ESTABLISHING, st.phase());
+        assertEquals(decoded.history(), st.snapshot().history());
+        assertFalse(st.snapshot().balanceOk());
+    }
+
+    @Test
+    void b279NegativeMaxLevelAndOversizeHistoryAreDiscarded() {
+        String core = coreJson(23);
+        String badLevel =
+                core.substring(0, core.length() - 1) + b248DefaultsJson()
+                        + ",\"historyPresent\":false,\"history\":[],\"codex\":[],\"balanceOk\":true,"
+                        + "\"enchantMaxLevel\":-1,\"bandHints\":[]}";
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> GachaProtocolCodec.decodeSnapshotS2C(frameRaw(GachaProtocolCodec.MAGIC_S2C, badLevel)));
+
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < GachaSnapshot.MAX_HISTORY_ENTRIES + 1; i++) {
+            if (i > 0) many.append(',');
+            many.append("{\"rarity\":\"COMMON\",\"itemNameJa\":\"\",\"enchantNameJa\":\"\","
+                    + "\"enchantLevel\":1,\"tier\":\"COMMON\",\"source\":\"COIN\",\"createdMs\":1,"
+                    + "\"upside\":false,\"pity\":false,\"freeSpin\":false,\"gokujoPrizeName\":\"\"}");
+        }
+        String oversize =
+                core.substring(0, core.length() - 1) + b248DefaultsJson()
+                        + ",\"historyPresent\":true,\"history\":[" + many + "],\"codex\":[],"
+                        + "\"balanceOk\":true,\"enchantMaxLevel\":0,\"bandHints\":[]}";
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> GachaProtocolCodec.decodeSnapshotS2C(frameRaw(GachaProtocolCodec.MAGIC_S2C, oversize)));
+    }
+
     @Test
     void oldClientWireWithoutTailDecodesToDefaults() {
         byte[] wire =

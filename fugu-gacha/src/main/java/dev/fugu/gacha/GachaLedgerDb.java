@@ -44,7 +44,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
  */
 public final class GachaLedgerDb implements AutoCloseable {
     public static final String DB_FILE_NAME = "gacha-ledger.db";
-    public static final int SCHEMA_VERSION = 1;
+    /** B-279 schema v2: additive only (see {@code migrateSchemaV1ToV2Locked}). */
+    public static final int SCHEMA_VERSION = 2;
+    /** B-279 D-1: pull-history rows kept per player (oldest pruned in the recording TX). */
+    public static final int MAX_PULL_HISTORY_PER_PLAYER = 300;
+    /** B-279 D-1: recent history entries sent in one S2C snapshot. */
+    public static final int PULL_HISTORY_SNAPSHOT_LIMIT = 30;
     public static final long HIGH_WATER_TOLERANCE_MS =
             GachaLedgerTransitionManifest.HIGH_WATER_TOLERANCE_MS;
 
@@ -68,7 +73,9 @@ public final class GachaLedgerDb implements AutoCloseable {
                     "gokujo_wins",
                     "casino_wager_daily_settled",
                     "casino_wager_pending_holds",
-                    "admin_reconcile_audit");
+                    "admin_reconcile_audit",
+                    "gacha_pull_history",
+                    "gokujo_prepare_attempts");
 
     public static final Set<String> PAYMENT_NON_TERMINAL_STATES =
             Set.of(
@@ -221,7 +228,8 @@ public final class GachaLedgerDb implements AutoCloseable {
                 enchant_label TEXT,
                 enchant_key TEXT,
                 created_at_ms INTEGER NOT NULL DEFAULT 0,
-                updated_ms INTEGER NOT NULL DEFAULT 0
+                updated_ms INTEGER NOT NULL DEFAULT 0,
+                prize_pool_version INTEGER NOT NULL DEFAULT 0
             )""";
     static final String DDL_PAYMENTS =
             """
@@ -417,6 +425,40 @@ public final class GachaLedgerDb implements AutoCloseable {
                 evidence_note TEXT,
                 created_ms INTEGER NOT NULL
             )""";
+    /** B-279 D-1 pull history (design §3.3): one row per settled pull, kept 300 per player. */
+    static final String DDL_PULL_HISTORY =
+            """
+            CREATE TABLE IF NOT EXISTS gacha_pull_history (
+                history_id TEXT PRIMARY KEY,
+                player_uuid TEXT NOT NULL,
+                created_ms INTEGER NOT NULL,
+                source TEXT NOT NULL,
+                rarity TEXT NOT NULL,
+                material_name TEXT,
+                item_name_ja TEXT,
+                enchant_key TEXT,
+                enchant_name_ja TEXT,
+                enchant_level INTEGER,
+                tier TEXT,
+                upside INTEGER NOT NULL DEFAULT 0,
+                pity INTEGER NOT NULL DEFAULT 0,
+                free_spin INTEGER NOT NULL DEFAULT 0,
+                gokujo_hit INTEGER NOT NULL DEFAULT 0,
+                gokujo_prize_label TEXT
+            )""";
+    /** B-279 A-7: gokujo prepare outcome persisted before the consumption TX (design §3.1). */
+    static final String DDL_GOKUJO_PREPARE_ATTEMPTS =
+            """
+            CREATE TABLE IF NOT EXISTS gokujo_prepare_attempts (
+                attempt_id TEXT PRIMARY KEY,
+                player_uuid TEXT NOT NULL,
+                hit INTEGER NOT NULL DEFAULT 0,
+                claim_id TEXT,
+                prize_id TEXT,
+                prize_label TEXT,
+                created_ms INTEGER NOT NULL,
+                updated_ms INTEGER NOT NULL
+            )""";
 
     public static final List<String> SCHEMA_DDL =
             List.of(
@@ -424,7 +466,8 @@ public final class GachaLedgerDb implements AutoCloseable {
                     DDL_DROP_PITY_METRICS, DDL_CHEST_CLAIMS, DDL_DROP_ATTEMPTS, DDL_DELIVERY,
                     DDL_UPSIDE_PITY, DDL_SESSIONS, DDL_PAYMENTS, DDL_REFUND_HISTORY,
                     DDL_REFUND_EVIDENCE, DDL_COMPANION_LEDGER, DDL_SLOT_SPINS, DDL_TICKET_SHOP,
-                    DDL_GOKUJO, DDL_WAGER_SETTLED, DDL_WAGER_HOLDS, DDL_ADMIN_AUDIT);
+                    DDL_GOKUJO, DDL_WAGER_SETTLED, DDL_WAGER_HOLDS, DDL_ADMIN_AUDIT,
+                    DDL_PULL_HISTORY, DDL_GOKUJO_PREPARE_ATTEMPTS);
 
     private static final String[] SCHEMA_INDEX_DDL = {
         "CREATE INDEX IF NOT EXISTS idx_ticket_consumptions_player_state ON ticket_consumptions(player_uuid, state)",
@@ -435,7 +478,8 @@ public final class GachaLedgerDb implements AutoCloseable {
         "CREATE INDEX IF NOT EXISTS idx_sessions_payment ON gacha_sessions(payment_attempt_id)",
         "CREATE INDEX IF NOT EXISTS idx_slot_spins_player_state ON slot_spins(player_uuid, state)",
         "CREATE INDEX IF NOT EXISTS idx_wager_holds_player_day ON casino_wager_pending_holds(player_uuid, day_key, state)",
-        "CREATE INDEX IF NOT EXISTS idx_companion_ack ON companion_request_ledger(ack_status)"
+        "CREATE INDEX IF NOT EXISTS idx_companion_ack ON companion_request_ledger(ack_status)",
+        "CREATE INDEX IF NOT EXISTS idx_gacha_pull_history_player_created ON gacha_pull_history(player_uuid, created_ms DESC)"
     };
 
     // ---- nested types ----
@@ -534,6 +578,45 @@ public final class GachaLedgerDb implements AutoCloseable {
         };
     }
 
+    /** B-279 D-5 (design §3.6): Core charge-lookup outcome for one {@code PENDING_CHARGE} row. */
+    public enum PendingChargeLookup {
+        /** Core found a COMMITTED charge whose payload hash matches this row. */
+        CONFIRMED_COMMITTED,
+        /** Core provably has no such charge (definitive rejection). */
+        NOT_FOUND,
+        /** Core has the key but the payload hash contradicts this row (freeze, never auto-resume). */
+        PAYLOAD_MISMATCH,
+        /** Unsupported / error / timeout: keep the legacy {@code CHARGE_UNKNOWN_FROZEN} outcome. */
+        UNKNOWN_FREEZE
+    }
+
+    /** B-279 D-5 lookup verdict carried back to the recovery driver (S2 applies the transition). */
+    public record PendingChargeDecision(
+            PendingChargeLookup outcome, String chargeOpId, String chargeStatus) {
+        public PendingChargeDecision {
+            outcome = outcome == null ? PendingChargeLookup.UNKNOWN_FREEZE : outcome;
+            chargeOpId = chargeOpId == null ? "" : chargeOpId;
+            chargeStatus = chargeStatus == null ? "" : chargeStatus;
+        }
+
+        public static PendingChargeDecision unknownFreeze() {
+            return new PendingChargeDecision(PendingChargeLookup.UNKNOWN_FREEZE, "", "");
+        }
+
+        public static PendingChargeDecision confirmedCommitted(String opId, String status) {
+            return new PendingChargeDecision(
+                    PendingChargeLookup.CONFIRMED_COMMITTED, opId, status);
+        }
+
+        public static PendingChargeDecision notFound() {
+            return new PendingChargeDecision(PendingChargeLookup.NOT_FOUND, "", "");
+        }
+
+        public static PendingChargeDecision payloadMismatch() {
+            return new PendingChargeDecision(PendingChargeLookup.PAYLOAD_MISMATCH, "", "");
+        }
+    }
+
     /** Cross-database recovery hooks (Lane A1 implements casino.db legs). */
     public interface RecoveryHooks {
         RecoveryHooks NONE =
@@ -545,6 +628,17 @@ public final class GachaLedgerDb implements AutoCloseable {
 
         default JackpotReconcileResult reconcileJackpot(String spinId, SlotSpinRow row) {
             return JackpotReconcileResult.unknownFrozen();
+        }
+
+        /**
+         * B-279 D-5 hook (design §3.6): consulted for {@code PENDING_CHARGE} rows before stage3a
+         * freezes them. The default keeps the legacy behavior exactly ({@code UNKNOWN_FREEZE} ->
+         * {@code CHARGE_UNKNOWN_FROZEN}); S2 overrides it with a bounded Core lookup and applies
+         * the transition through the {@code markPendingCharge*} hooks below. Stage3a itself is
+         * unchanged until S2 wires this hook.
+         */
+        default PendingChargeDecision lookupPendingCharge(PaymentAttemptRow row) {
+            return PendingChargeDecision.unknownFreeze();
         }
     }
 
@@ -635,9 +729,29 @@ public final class GachaLedgerDb implements AutoCloseable {
             boolean freeSpin, String freeSpinState, String parentAttemptOrSessionId,
             long configGeneration, byte[] prizeBytes, String ticketRarity, int level, boolean upside,
             String materialName, String enchantLabel, String enchantKey, long createdAtMs,
-            long updatedMs) {
+            long updatedMs, int prizePoolVersion) {
         public SessionRow {
             prizeBytes = prizeBytes == null ? null : prizeBytes.clone();
+            prizePoolVersion = Math.max(0, prizePoolVersion);
+        }
+
+        /**
+         * Legacy arity (pre-B-279): {@code prizePoolVersion} stays 0 (unversioned). S1/S2 switch
+         * call sites that record the live pool version to the canonical constructor.
+         */
+        public SessionRow(
+                String playerUuid, String sessionId, long version, String origin, boolean legacyLocked,
+                long screenGen, String paymentAttemptId, String lastRerollPaymentAttemptId,
+                String consumptionAttemptId, boolean pityForced, boolean revealed, boolean rerollUsed,
+                boolean freeSpin, String freeSpinState, String parentAttemptOrSessionId,
+                long configGeneration, byte[] prizeBytes, String ticketRarity, int level, boolean upside,
+                String materialName, String enchantLabel, String enchantKey, long createdAtMs,
+                long updatedMs) {
+            this(playerUuid, sessionId, version, origin, legacyLocked, screenGen, paymentAttemptId,
+                    lastRerollPaymentAttemptId, consumptionAttemptId, pityForced, revealed, rerollUsed,
+                    freeSpin, freeSpinState, parentAttemptOrSessionId, configGeneration, prizeBytes,
+                    ticketRarity, level, upside, materialName, enchantLabel, enchantKey, createdAtMs,
+                    updatedMs, 0);
         }
 
         @Override
@@ -697,6 +811,43 @@ public final class GachaLedgerDb implements AutoCloseable {
             String claimId, String consumptionAttemptId, String playerUuid, String playerName,
             String prizeId, String prizeLabel, long createdAtMs, boolean fulfilled,
             String fulfilledBy, long fulfilledAtMs, String note, long updatedMs) {}
+
+    /**
+     * B-279 D-1 history row (design §3.3). {@code historyId} is a UUID string assigned by the
+     * recording side; {@code enchantLevel} is nullable (gokujo/no-enchant pulls). Null strings
+     * normalize to {@code ""}, so record equality treats SQL NULL and empty alike.
+     */
+    public record PullHistoryRow(
+            String historyId, String playerUuid, long createdMs, String source, String rarity,
+            String materialName, String itemNameJa, String enchantKey, String enchantNameJa,
+            Integer enchantLevel, String tier, boolean upside, boolean pity, boolean freeSpin,
+            boolean gokujoHit, String gokujoPrizeLabel) {
+        public PullHistoryRow {
+            historyId = historyId == null ? "" : historyId;
+            playerUuid = playerUuid == null ? "" : playerUuid;
+            source = source == null ? "" : source;
+            rarity = rarity == null ? "" : rarity;
+            materialName = materialName == null ? "" : materialName;
+            itemNameJa = itemNameJa == null ? "" : itemNameJa;
+            enchantKey = enchantKey == null ? "" : enchantKey;
+            enchantNameJa = enchantNameJa == null ? "" : enchantNameJa;
+            tier = tier == null ? "" : tier;
+            gokujoPrizeLabel = gokujoPrizeLabel == null ? "" : gokujoPrizeLabel;
+        }
+    }
+
+    /** B-279 A-7 gokujo prepare row (design §3.1): outcome persisted before the consumption TX. */
+    public record GokujoPrepareRow(
+            String attemptId, String playerUuid, boolean hit, String claimId, String prizeId,
+            String prizeLabel, long createdMs, long updatedMs) {
+        public GokujoPrepareRow {
+            attemptId = attemptId == null ? "" : attemptId;
+            playerUuid = playerUuid == null ? "" : playerUuid;
+            claimId = claimId == null ? "" : claimId;
+            prizeId = prizeId == null ? "" : prizeId;
+            prizeLabel = prizeLabel == null ? "" : prizeLabel;
+        }
+    }
 
     public record WagerSettledRow(
             String playerUuid, String dayKey, long settledMinor, long legacyUnclassifiedBaseMinor,
@@ -1003,6 +1154,7 @@ public final class GachaLedgerDb implements AutoCloseable {
                 st.execute(ddl);
             }
             ensureDeliveryPlayerUuidColumn(connection);
+            ensureSessionsPrizePoolVersionColumn(connection);
             for (String ddl : SCHEMA_INDEX_DDL) {
                 st.execute(ddl);
             }
@@ -1030,6 +1182,50 @@ public final class GachaLedgerDb implements AutoCloseable {
                         "ALTER TABLE delivery_entitlements ADD COLUMN player_uuid TEXT NOT NULL DEFAULT ''");
             }
         }
+    }
+
+    static boolean hasColumn(Connection connection, String table, String column) throws SQLException {
+        try (Statement st = connection.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA table_info(" + table + ")")) {
+            while (rs.next()) {
+                if (column.equals(rs.getString("name"))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * B-279 D-4: adds {@code gacha_sessions.prize_pool_version} to pre-existing v1 tables
+     * (idempotent; existing rows keep {@code 0} = unversioned legacy).
+     */
+    public static void ensureSessionsPrizePoolVersionColumn(Connection connection) throws SQLException {
+        if (!hasColumn(connection, "gacha_sessions", "prize_pool_version")) {
+            try (Statement st = connection.createStatement()) {
+                st.execute(
+                        "ALTER TABLE gacha_sessions ADD COLUMN prize_pool_version INTEGER NOT NULL DEFAULT 0");
+            }
+        }
+    }
+
+    /**
+     * B-279 schema v1 -> v2 migration (design §3.4): additive only, idempotent. Runs inside the
+     * caller's single transaction; any {@link SQLException} propagates so {@code
+     * startupInitialize} fails closed. Existing tables/columns/meanings/state vocabulary are
+     * untouched; {@code schema_meta.schema_version} is advanced to {@link #SCHEMA_VERSION}.
+     */
+    static void migrateSchemaV1ToV2Locked(Connection c) throws SQLException {
+        try (Statement st = c.createStatement()) {
+            st.execute(DDL_SCHEMA_META);
+            st.execute(DDL_PULL_HISTORY);
+            st.execute(DDL_GOKUJO_PREPARE_ATTEMPTS);
+            st.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_gacha_pull_history_player_created "
+                            + "ON gacha_pull_history(player_uuid, created_ms DESC)");
+        }
+        ensureSessionsPrizePoolVersionColumn(c);
+        setMetaLocked(c, "schema_version", Integer.toString(SCHEMA_VERSION));
     }
 
     public void createSchemaIfAbsent() {
@@ -1246,7 +1442,22 @@ public final class GachaLedgerDb implements AutoCloseable {
             if (!integrityCheckOk(c)) {
                 throw new StartupFailClosedException("existing gacha-ledger.db integrity_check failed");
             }
-            createSchema(c);
+            // B-279 v1 -> v2 migration in one TX (fail-closed via the catch below): the full
+            // idempotent createSchema plus the v2 objects/meta advance commit or roll back
+            // together. A newer schema_version than this build understands is never downgraded.
+            txLocked(
+                    c,
+                    conn -> {
+                        createSchema(conn);
+                        long schemaVersion = metaLongLocked(conn, "schema_version", 1L);
+                        if (schemaVersion > SCHEMA_VERSION) {
+                            throw new StartupFailClosedException(
+                                    "existing gacha-ledger.db schema_version " + schemaVersion
+                                            + " is newer than supported " + SCHEMA_VERSION);
+                        }
+                        migrateSchemaV1ToV2Locked(conn);
+                        return null;
+                    });
             long epoch = metaLongLocked(c, "transition_epoch", 1L);
             if (snapshot.anyYamlPresent()) {
                 boolean resumeOk = false;
@@ -1453,12 +1664,68 @@ public final class GachaLedgerDb implements AutoCloseable {
 
     public RecoveryReport runStartupRecovery(RecoveryHooks hooks) {
         Objects.requireNonNull(hooks, "hooks");
+        // B-279 D-5 (design §3.3/§3.6): consult the pending-charge lookup hook BEFORE stage3a
+        // freezes PENDING_CHARGE rows. The hook may call Core (an external service), so it runs
+        // outside dbLock/the recovery TX; only the resulting decisions are applied inside the TX
+        // below (each is a PENDING_CHARGE-guarded CAS, so a second application is a no-op).
+        // UNKNOWN_FREEZE decisions are deliberately left for stage3a's legacy bulk freeze.
+        Map<String, PendingChargeDecision> pendingDecisions = new LinkedHashMap<>();
+        List<PaymentAttemptRow> pendingChargeRows;
+        try {
+            pendingChargeRows = listPendingChargeAttempts(1000);
+        } catch (RuntimeException ex) {
+            logger.log(Level.WARNING, "gacha-ledger pending-charge pre-recovery list failed", ex);
+            pendingChargeRows = List.of();
+        }
+        if (pendingChargeRows.size() >= 1000) {
+            logger.warning(
+                    "gacha-ledger pending-charge lookup truncated at 1000 rows; the remainder keeps the legacy freeze");
+        }
+        for (PaymentAttemptRow row : pendingChargeRows) {
+            PendingChargeDecision decision;
+            try {
+                decision = hooks.lookupPendingCharge(row);
+            } catch (RuntimeException ex) {
+                logger.log(
+                        Level.WARNING,
+                        "gacha-ledger pending-charge lookup hook failed attempt=" + row.attemptId(),
+                        ex);
+                decision = PendingChargeDecision.unknownFreeze();
+            }
+            pendingDecisions.put(
+                    row.attemptId(), decision == null ? PendingChargeDecision.unknownFreeze() : decision);
+        }
         synchronized (dbLock) {
             Connection c = connectionLocked();
             try {
                 return txLocked(
                         c,
                         conn -> {
+                            for (Map.Entry<String, PendingChargeDecision> e : pendingDecisions.entrySet()) {
+                                PendingChargeDecision decision = e.getValue();
+                                boolean applied =
+                                        switch (decision.outcome()) {
+                                            case CONFIRMED_COMMITTED ->
+                                                    markPendingChargeConfirmedLocked(
+                                                            conn,
+                                                            e.getKey(),
+                                                            decision.chargeOpId(),
+                                                            decision.chargeStatus());
+                                            case NOT_FOUND -> markPendingChargeRejectedLocked(conn, e.getKey());
+                                            case PAYLOAD_MISMATCH ->
+                                                    markPendingChargeContradictionLocked(conn, e.getKey());
+                                            case UNKNOWN_FREEZE -> false;
+                                        };
+                                if (applied || decision.outcome() != PendingChargeLookup.UNKNOWN_FREEZE) {
+                                    logger.info(
+                                            "gacha-ledger pending-charge lookup attempt="
+                                                    + e.getKey()
+                                                    + " outcome="
+                                                    + decision.outcome()
+                                                    + " applied="
+                                                    + applied);
+                                }
+                            }
                             long[] counts = new long[11];
                             stage3aBusinessRecoveryLocked(conn, counts);
                             stage3bCompanionReconcileLocked(conn, counts);
@@ -2701,8 +2968,9 @@ public final class GachaLedgerDb implements AutoCloseable {
                                 + "screen_gen, payment_attempt_id, last_reroll_payment_attempt_id, consumption_attempt_id, "
                                 + "pity_forced, revealed, reroll_used, free_spin, free_spin_state, "
                                 + "parent_attempt_or_session_id, config_generation, prize_bytes, ticket_rarity, level, "
-                                + "upside, material_name, enchant_label, enchant_key, created_at_ms, updated_ms) "
-                                + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                                + "upside, material_name, enchant_label, enchant_key, created_at_ms, updated_ms, "
+                                + "prize_pool_version) "
+                                + "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                                 + "ON CONFLICT(player_uuid) DO UPDATE SET session_id=excluded.session_id, "
                                 + "version=excluded.version, origin=excluded.origin, legacy_locked=excluded.legacy_locked, "
                                 + "screen_gen=excluded.screen_gen, payment_attempt_id=excluded.payment_attempt_id, "
@@ -2715,7 +2983,7 @@ public final class GachaLedgerDb implements AutoCloseable {
                                 + "ticket_rarity=excluded.ticket_rarity, level=excluded.level, upside=excluded.upside, "
                                 + "material_name=excluded.material_name, enchant_label=excluded.enchant_label, "
                                 + "enchant_key=excluded.enchant_key, created_at_ms=excluded.created_at_ms, "
-                                + "updated_ms=excluded.updated_ms")) {
+                                + "updated_ms=excluded.updated_ms, prize_pool_version=excluded.prize_pool_version")) {
             ps.setString(1, r.playerUuid());
             ps.setString(2, r.sessionId());
             ps.setLong(3, r.version());
@@ -2745,6 +3013,7 @@ public final class GachaLedgerDb implements AutoCloseable {
             ps.setString(23, r.enchantKey());
             ps.setLong(24, r.createdAtMs());
             ps.setLong(25, r.updatedMs() == 0 ? now : r.updatedMs());
+            ps.setInt(26, r.prizePoolVersion());
             ps.executeUpdate();
         }
     }
@@ -2788,7 +3057,7 @@ public final class GachaLedgerDb implements AutoCloseable {
                 rs.getLong("config_generation"), rs.getBytes("prize_bytes"), rs.getString("ticket_rarity"),
                 rs.getInt("level"), rs.getInt("upside") == 1, rs.getString("material_name"),
                 rs.getString("enchant_label"), rs.getString("enchant_key"), rs.getLong("created_at_ms"),
-                rs.getLong("updated_ms"));
+                rs.getLong("updated_ms"), intOrZero(rs, "prize_pool_version"));
     }
 
     public boolean deleteSession(String playerUuid) {
@@ -5075,6 +5344,665 @@ public final class GachaLedgerDb implements AutoCloseable {
                 rs.getLong("fulfilled_at_ms"), rs.getString("note"), rs.getLong("updated_ms"));
     }
 
+    // ---- B-279 D-1 pull history ----
+
+    /**
+     * Inserts one history row and prunes the player back to {@link #MAX_PULL_HISTORY_PER_PLAYER}
+     * rows, all in the caller's transaction (S2 calls this from the recording TX). A blank {@code
+     * historyId} is assigned a fresh UUID; {@code createdMs == 0} means now.
+     */
+    static void insertPullHistoryLocked(Connection c, PullHistoryRow row) throws SQLException {
+        Objects.requireNonNull(row, "row");
+        long now = System.currentTimeMillis();
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        "INSERT INTO gacha_pull_history(history_id, player_uuid, created_ms, source, "
+                                + "rarity, material_name, item_name_ja, enchant_key, enchant_name_ja, "
+                                + "enchant_level, tier, upside, pity, free_spin, gokujo_hit, "
+                                + "gokujo_prize_label) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+            ps.setString(1, row.historyId().isBlank() ? UUID.randomUUID().toString() : row.historyId());
+            ps.setString(2, row.playerUuid());
+            ps.setLong(3, row.createdMs() == 0L ? now : row.createdMs());
+            ps.setString(4, row.source());
+            ps.setString(5, row.rarity());
+            ps.setString(6, row.materialName());
+            ps.setString(7, row.itemNameJa());
+            ps.setString(8, row.enchantKey());
+            ps.setString(9, row.enchantNameJa());
+            if (row.enchantLevel() == null) {
+                ps.setNull(10, java.sql.Types.INTEGER);
+            } else {
+                ps.setInt(10, row.enchantLevel());
+            }
+            ps.setString(11, row.tier());
+            ps.setInt(12, row.upside() ? 1 : 0);
+            ps.setInt(13, row.pity() ? 1 : 0);
+            ps.setInt(14, row.freeSpin() ? 1 : 0);
+            ps.setInt(15, row.gokujoHit() ? 1 : 0);
+            ps.setString(16, row.gokujoPrizeLabel());
+            ps.executeUpdate();
+        }
+        prunePullHistoryLocked(c, row.playerUuid(), MAX_PULL_HISTORY_PER_PLAYER);
+    }
+
+    /** Deletes all but the newest {@code keepMax} history rows of one player. Caller owns the TX. */
+    static int prunePullHistoryLocked(Connection c, String playerUuid, int keepMax) throws SQLException {
+        int keep = Math.max(0, keepMax);
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        "DELETE FROM gacha_pull_history WHERE player_uuid=? AND history_id NOT IN ("
+                                + "SELECT history_id FROM gacha_pull_history WHERE player_uuid=? "
+                                + "ORDER BY created_ms DESC, rowid DESC LIMIT ?)")) {
+            ps.setString(1, playerUuid);
+            ps.setString(2, playerUuid);
+            ps.setInt(3, keep);
+            return ps.executeUpdate();
+        }
+    }
+
+    /** Standalone insert+prune in one transaction (convenience wrapper of the Locked form). */
+    public void insertPullHistory(PullHistoryRow row) {
+        Objects.requireNonNull(row, "row");
+        synchronized (dbLock) {
+            try {
+                Connection c = connectionLocked();
+                txLocked(
+                        c,
+                        conn -> {
+                            insertPullHistoryLocked(conn, row);
+                            return null;
+                        });
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pull history insert failed", ex);
+            }
+        }
+    }
+
+    /** Standalone prune in one transaction; returns the number of deleted rows. */
+    public int prunePullHistory(String playerUuid, int keepMax) {
+        synchronized (dbLock) {
+            try {
+                Connection c = connectionLocked();
+                Integer deleted =
+                        txLocked(c, conn -> prunePullHistoryLocked(conn, playerUuid, keepMax));
+                return deleted == null ? 0 : deleted;
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pull history prune failed", ex);
+            }
+        }
+    }
+
+    /** Newest-first history for one player; {@code limit} is clamped to {@code [0, 300]}. */
+    public List<PullHistoryRow> listPullHistory(String playerUuid, int limit) {
+        if (limit <= 0) {
+            return List.of();
+        }
+        int capped = Math.min(limit, MAX_PULL_HISTORY_PER_PLAYER);
+        synchronized (dbLock) {
+            List<PullHistoryRow> out = new ArrayList<>();
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT * FROM gacha_pull_history WHERE player_uuid=? "
+                                            + "ORDER BY created_ms DESC, rowid DESC LIMIT ?")) {
+                ps.setString(1, playerUuid);
+                ps.setInt(2, capped);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(pullHistoryFromRs(rs));
+                    }
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pull history list failed", ex);
+            }
+            return List.copyOf(out);
+        }
+    }
+
+    /** Newest {@link #PULL_HISTORY_SNAPSHOT_LIMIT} rows (the S2C history payload size). */
+    public List<PullHistoryRow> listRecentPullHistory(String playerUuid) {
+        return listPullHistory(playerUuid, PULL_HISTORY_SNAPSHOT_LIMIT);
+    }
+
+    public long countPullHistory(String playerUuid) {
+        synchronized (dbLock) {
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT COUNT(*) FROM gacha_pull_history WHERE player_uuid=?")) {
+                ps.setString(1, playerUuid);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? rs.getLong(1) : 0L;
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pull history count failed", ex);
+            }
+        }
+    }
+
+    /**
+     * B-279 D-1 codex aggregation: distinct owned prize combinations ({@code material_name} x
+     * {@code enchant_key}) per rarity over the player's retained history (at most 300 rows).
+     * The sum over rarities is the distinct-owned total shown by the codex. B-07: GOKUJO rarity
+     * rows only count actual wins ({@code gokujo_hit=1}); miss rows (PAPER / NETHER_STAR
+     * placeholders) never inflate the owned count.
+     */
+    public Map<String, Integer> countDistinctOwnedByRarity(String playerUuid) {
+        synchronized (dbLock) {
+            Map<String, Integer> out = new LinkedHashMap<>();
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT rarity, COUNT(DISTINCT COALESCE(material_name,'') || '|' "
+                                            + "|| COALESCE(enchant_key,'')) AS owned FROM gacha_pull_history "
+                                            + "WHERE player_uuid=? "
+                                            + "AND (rarity<>'GOKUJO' OR gokujo_hit=1) GROUP BY rarity")) {
+                ps.setString(1, playerUuid);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.put(rs.getString(1), (int) Math.min(Integer.MAX_VALUE, rs.getLong(2)));
+                    }
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pull history codex aggregation failed", ex);
+            }
+            return Map.copyOf(out);
+        }
+    }
+
+    /** B-279 D-1 codex: prize ids with a fulfilled gokujo win row for this player. */
+    public Set<String> listWonGokujoPrizeIds(String playerUuid) {
+        synchronized (dbLock) {
+            Set<String> out = new java.util.HashSet<>();
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT DISTINCT prize_id FROM gokujo_wins WHERE player_uuid=? "
+                                            + "AND prize_id IS NOT NULL AND prize_id<>''")) {
+                ps.setString(1, playerUuid);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(rs.getString(1));
+                    }
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("gokujo won prize id list failed", ex);
+            }
+            return Set.copyOf(out);
+        }
+    }
+
+    /** B-279 D-1 codex: prize labels with a fulfilled gokujo win row for this player. */
+    public Set<String> listWonGokujoPrizeLabels(String playerUuid) {
+        synchronized (dbLock) {
+            Set<String> out = new java.util.HashSet<>();
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT DISTINCT prize_label FROM gokujo_wins WHERE player_uuid=? "
+                                            + "AND prize_label IS NOT NULL AND prize_label<>''")) {
+                ps.setString(1, playerUuid);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(rs.getString(1));
+                    }
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("gokujo won prize label list failed", ex);
+            }
+            return Set.copyOf(out);
+        }
+    }
+
+    /** Non-locked business-completion probe (D-5 refulfill filter); see {@link #hasBusinessCompletionLocked}. */
+    public boolean hasBusinessCompletion(PaymentAttemptRow row) {
+        if (row == null) {
+            return false;
+        }
+        synchronized (dbLock) {
+            try {
+                return hasBusinessCompletionLocked(connectionLocked(), row);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("business completion check failed", ex);
+            }
+        }
+    }
+
+    /**
+     * D-5 startup refulfill candidates, oldest first: charge-confirmed attempts whose business
+     * fulfillment is still outstanding ({@code CHARGE_CONFIRMED_PENDING_FULFILL} residue that
+     * stage3a did not convert, plus {@code CHARGE_CONFIRMED_UNFULFILLED_FROZEN}).
+     */
+    public List<PaymentAttemptRow> listChargeConfirmedAttempts(int limit) {
+        synchronized (dbLock) {
+            List<PaymentAttemptRow> out = new ArrayList<>();
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT * FROM payment_attempts WHERE state IN "
+                                            + "('CHARGE_CONFIRMED_PENDING_FULFILL',"
+                                            + "'CHARGE_CONFIRMED_UNFULFILLED_FROZEN') "
+                                            + "ORDER BY created_ms ASC LIMIT ?")) {
+                ps.setInt(1, Math.max(1, limit));
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(paymentFromRs(rs));
+                    }
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("charge-confirmed attempt list failed", ex);
+            }
+            return List.copyOf(out);
+        }
+    }
+
+    static PullHistoryRow pullHistoryFromRs(ResultSet rs) throws SQLException {
+        return new PullHistoryRow(
+                rs.getString("history_id"), rs.getString("player_uuid"), rs.getLong("created_ms"),
+                rs.getString("source"), rs.getString("rarity"), rs.getString("material_name"),
+                rs.getString("item_name_ja"), rs.getString("enchant_key"),
+                rs.getString("enchant_name_ja"), intOrNull(rs, "enchant_level"),
+                rs.getString("tier"), rs.getInt("upside") == 1, rs.getInt("pity") == 1,
+                rs.getInt("free_spin") == 1, rs.getInt("gokujo_hit") == 1,
+                rs.getString("gokujo_prize_label"));
+    }
+
+    static Integer intOrNull(ResultSet rs, String column) throws SQLException {
+        int v = rs.getInt(column);
+        return rs.wasNull() ? null : v;
+    }
+
+    // ---- B-279 A-7 gokujo prepare attempts ----
+
+    /** Upserts the prepare outcome; on conflict {@code created_ms} is preserved, rest refreshed. */
+    static void upsertGokujoPrepareAttemptLocked(Connection c, GokujoPrepareRow row)
+            throws SQLException {
+        Objects.requireNonNull(row, "row");
+        long now = System.currentTimeMillis();
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        "INSERT INTO gokujo_prepare_attempts(attempt_id, player_uuid, hit, claim_id, "
+                                + "prize_id, prize_label, created_ms, updated_ms) "
+                                + "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(attempt_id) DO UPDATE SET "
+                                + "player_uuid=excluded.player_uuid, hit=excluded.hit, "
+                                + "claim_id=excluded.claim_id, prize_id=excluded.prize_id, "
+                                + "prize_label=excluded.prize_label, updated_ms=excluded.updated_ms")) {
+            ps.setString(1, row.attemptId());
+            ps.setString(2, row.playerUuid());
+            ps.setInt(3, row.hit() ? 1 : 0);
+            ps.setString(4, row.claimId());
+            ps.setString(5, row.prizeId());
+            ps.setString(6, row.prizeLabel());
+            ps.setLong(7, row.createdMs() == 0L ? now : row.createdMs());
+            ps.setLong(8, row.updatedMs() == 0L ? now : row.updatedMs());
+            ps.executeUpdate();
+        }
+    }
+
+    public void upsertGokujoPrepareAttempt(GokujoPrepareRow row) {
+        synchronized (dbLock) {
+            try {
+                upsertGokujoPrepareAttemptLocked(connectionLocked(), row);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("gokujo prepare upsert failed", ex);
+            }
+        }
+    }
+
+    public Optional<GokujoPrepareRow> getGokujoPrepareAttempt(String attemptId) {
+        synchronized (dbLock) {
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT * FROM gokujo_prepare_attempts WHERE attempt_id=?")) {
+                ps.setString(1, attemptId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? Optional.of(gokujoPrepareFromRs(rs)) : Optional.empty();
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("gokujo prepare read failed", ex);
+            }
+        }
+    }
+
+    /** Newest-first prepare attempts of one player (S2 recovery/admin surfaces). */
+    public List<GokujoPrepareRow> listGokujoPrepareAttempts(String playerUuid) {
+        synchronized (dbLock) {
+            List<GokujoPrepareRow> out = new ArrayList<>();
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT * FROM gokujo_prepare_attempts WHERE player_uuid=? "
+                                            + "ORDER BY created_ms DESC")) {
+                ps.setString(1, playerUuid);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(gokujoPrepareFromRs(rs));
+                    }
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("gokujo prepare list failed", ex);
+            }
+            return List.copyOf(out);
+        }
+    }
+
+    public boolean deleteGokujoPrepareAttempt(String attemptId) {
+        synchronized (dbLock) {
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "DELETE FROM gokujo_prepare_attempts WHERE attempt_id=?")) {
+                ps.setString(1, attemptId);
+                return ps.executeUpdate() == 1;
+            } catch (SQLException ex) {
+                throw new IllegalStateException("gokujo prepare delete failed", ex);
+            }
+        }
+    }
+
+    static GokujoPrepareRow gokujoPrepareFromRs(ResultSet rs) throws SQLException {
+        return new GokujoPrepareRow(
+                rs.getString("attempt_id"), rs.getString("player_uuid"), rs.getInt("hit") == 1,
+                rs.getString("claim_id"), rs.getString("prize_id"), rs.getString("prize_label"),
+                rs.getLong("created_ms"), rs.getLong("updated_ms"));
+    }
+
+    // ---- B-279 B-3 pending deliveries / A-5 corrupt sessions / D-5 pending charge ----
+
+    /** Owner linkage of {@link #countPendingDeliveries} (6 bound player-uuid parameters). */
+    private static final String DELIVERY_OWNER_PREDICATE =
+            "(d.player_uuid=? "
+                    + "OR d.parent_attempt_or_session_id=? "
+                    + "OR d.payment_attempt_id IN (SELECT attempt_id FROM payment_attempts WHERE player_uuid=?) "
+                    + "OR d.parent_attempt_or_session_id IN (SELECT session_id FROM gacha_sessions WHERE player_uuid=?) "
+                    + "OR d.attempt_id IN (SELECT attempt_id FROM ticket_consumptions WHERE player_uuid=?) "
+                    + "OR d.parent_attempt_or_session_id IN (SELECT spin_id FROM slot_spins WHERE player_uuid=?))";
+
+    /**
+     * B-3: ledger-backed pending-delivery count for one player. Counts the undelivered states
+     * (PENDING_DELIVERY / DELIVERY_DISPATCHED_VERIFYING / DELIVERED_INVENTORY_VERIFYING /
+     * DELIVERY_UNKNOWN_FROZEN / PARTIAL_DELIVERED_PAUSED) owned directly or through the indirect
+     * parent linkage (same owner resolution as {@link #hasVerifyingDelivery(UUID)}).
+     */
+    public long countPendingDeliveries(UUID playerUuid) {
+        return countDeliveriesByStates(
+                playerUuid,
+                "'PENDING_DELIVERY','DELIVERY_DISPATCHED_VERIFYING',"
+                        + "'DELIVERED_INVENTORY_VERIFYING','DELIVERY_UNKNOWN_FROZEN',"
+                        + "'PARTIAL_DELIVERED_PAUSED'");
+    }
+
+    /**
+     * B-03 split of {@link #countPendingDeliveries}: only the states CLAIM can actually advance
+     * ({@code PENDING_DELIVERY} / {@code PARTIAL_DELIVERED_PAUSED}, the same pair
+     * {@code listPendingDeliveries} dispatches). The remainder (verifying / unknown-frozen) is
+     * confirmation-pending and must never be described to the player as an inventory shortage.
+     * Both counts use the identical owner linkage, so claimable + remainder partition the total.
+     */
+    public long countClaimableDeliveries(UUID playerUuid) {
+        return countDeliveriesByStates(playerUuid, "'PENDING_DELIVERY','PARTIAL_DELIVERED_PAUSED'");
+    }
+
+    private long countDeliveriesByStates(UUID playerUuid, String statesCsv) {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        synchronized (dbLock) {
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT COUNT(*) FROM delivery_entitlements d WHERE "
+                                            + "d.state IN ("
+                                            + statesCsv
+                                            + ") AND "
+                                            + DELIVERY_OWNER_PREDICATE)) {
+                String pid = playerUuid.toString();
+                for (int i = 1; i <= 6; i++) {
+                    ps.setString(i, pid);
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    return rs.next() ? rs.getLong(1) : 0L;
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pending delivery count failed", ex);
+            }
+        }
+    }
+
+    /**
+     * A-5: deletes one corrupt (unrebuildable) session row and writes the admin audit in the same
+     * TX. Returns {@code false} when no such session row exists. Blank evidence is rejected here
+     * (fail-closed); S2 maps it to its {@code ERR EMPTY_EVIDENCE} command surface.
+     */
+    public boolean discardCorruptSession(String playerUuid, String actor, String evidence) {
+        Objects.requireNonNull(playerUuid, "playerUuid");
+        if (playerUuid.isBlank()) {
+            throw new IllegalArgumentException("playerUuid must not be blank");
+        }
+        if (evidence == null || evidence.isBlank()) {
+            throw new IllegalArgumentException("evidence is required to discard a corrupt session");
+        }
+        synchronized (dbLock) {
+            try {
+                Connection c = connectionLocked();
+                Boolean discarded =
+                        txLocked(
+                                c,
+                                conn -> {
+                                    Optional<SessionRow> current =
+                                            getSessionByPlayerLocked(conn, playerUuid);
+                                    if (current.isEmpty()) {
+                                        return false;
+                                    }
+                                    String prev =
+                                            current.get().origin() == null ? "" : current.get().origin();
+                                    try (PreparedStatement ps =
+                                            conn.prepareStatement(
+                                                    "DELETE FROM gacha_sessions WHERE player_uuid=?")) {
+                                        ps.setString(1, playerUuid);
+                                        if (ps.executeUpdate() != 1) {
+                                            return false;
+                                        }
+                                    }
+                                    insertAdminAuditLocked(
+                                            conn,
+                                            actor,
+                                            "ledger discard-corrupt-session",
+                                            "gacha_sessions",
+                                            playerUuid,
+                                            prev,
+                                            "DISCARDED_CORRUPT",
+                                            evidence);
+                                    return true;
+                                });
+                return Boolean.TRUE.equals(discarded);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("corrupt session discard failed", ex);
+            }
+        }
+    }
+
+    /** All {@code PENDING_CHARGE} attempts, oldest first (D-5 startup lookup order). */
+    public List<PaymentAttemptRow> listPendingChargeAttempts(int limit) {
+        synchronized (dbLock) {
+            List<PaymentAttemptRow> out = new ArrayList<>();
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "SELECT * FROM payment_attempts WHERE state='PENDING_CHARGE' "
+                                            + "ORDER BY created_ms ASC LIMIT ?")) {
+                ps.setInt(1, Math.max(1, limit));
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(paymentFromRs(rs));
+                    }
+                }
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pending charge list failed", ex);
+            }
+            return List.copyOf(out);
+        }
+    }
+
+    static boolean markPendingChargeConfirmedLocked(
+            Connection c, String attemptId, String chargeOpId, String chargeStatus)
+            throws SQLException {
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        "UPDATE payment_attempts SET state='CHARGE_CONFIRMED_PENDING_FULFILL', "
+                                + "charge_op_id=?, charge_status=COALESCE(?, charge_status), updated_ms=? "
+                                + "WHERE attempt_id=? AND state='PENDING_CHARGE'")) {
+            ps.setString(1, chargeOpId);
+            ps.setString(2, chargeStatus);
+            ps.setLong(3, System.currentTimeMillis());
+            ps.setString(4, attemptId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    static boolean markPendingChargeRejectedLocked(Connection c, String attemptId) throws SQLException {
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        "UPDATE payment_attempts SET state='CHARGE_REJECTED_DEFINITIVE', updated_ms=? "
+                                + "WHERE attempt_id=? AND state='PENDING_CHARGE'")) {
+            ps.setLong(1, System.currentTimeMillis());
+            ps.setString(2, attemptId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    static boolean markPendingChargeContradictionLocked(Connection c, String attemptId)
+            throws SQLException {
+        try (PreparedStatement ps =
+                c.prepareStatement(
+                        "UPDATE payment_attempts SET state='LEDGER_CONTRADICTION_FROZEN', updated_ms=? "
+                                + "WHERE attempt_id=? AND state='PENDING_CHARGE'")) {
+            ps.setLong(1, System.currentTimeMillis());
+            ps.setString(2, attemptId);
+            return ps.executeUpdate() == 1;
+        }
+    }
+
+    /** D-5 FOUND(COMMITTED) transition; {@code charge_replay} is deliberately left untouched. */
+    public boolean markPendingChargeConfirmed(String attemptId, String chargeOpId, String chargeStatus) {
+        synchronized (dbLock) {
+            try {
+                Connection c = connectionLocked();
+                Boolean ok =
+                        txLocked(
+                                c,
+                                conn ->
+                                        markPendingChargeConfirmedLocked(
+                                                conn, attemptId, chargeOpId, chargeStatus));
+                return Boolean.TRUE.equals(ok);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pending charge confirm failed", ex);
+            }
+        }
+    }
+
+    /** D-5 NOT_FOUND transition (provably never charged: definitive rejection). */
+    public boolean markPendingChargeRejectedDefinitive(String attemptId) {
+        synchronized (dbLock) {
+            try {
+                Connection c = connectionLocked();
+                Boolean ok =
+                        txLocked(c, conn -> markPendingChargeRejectedLocked(conn, attemptId));
+                return Boolean.TRUE.equals(ok);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pending charge rejection failed", ex);
+            }
+        }
+    }
+
+    /** D-5 PAYLOAD_MISMATCH transition (contradiction freeze; never auto-resumed). */
+    public boolean markPendingChargeContradiction(String attemptId) {
+        synchronized (dbLock) {
+            try {
+                Connection c = connectionLocked();
+                Boolean ok =
+                        txLocked(c, conn -> markPendingChargeContradictionLocked(conn, attemptId));
+                return Boolean.TRUE.equals(ok);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("pending charge contradiction freeze failed", ex);
+            }
+        }
+    }
+
+    /**
+     * B-279 Patrol-A A-01 rollback (Fix-1 contract): demotes a promoted
+     * {@code CHARGE_CONFIRMED_PENDING_FULFILL} row back to {@code CHARGE_CONFIRMED_UNFULFILLED_FROZEN}
+     * when the refulfill attempt that promoted it failed, so the frozen state is restored within
+     * the same run instead of waiting for the next startup's stage3a.
+     *
+     * <p>Returns {@code false} (no transition) when the attempt is blank/unknown, when the row is
+     * not in {@code CHARGE_CONFIRMED_PENDING_FULFILL} (CAS/state mismatch), or when a business
+     * completion row already exists (the fulfillment actually landed; stage3a will isolate it as
+     * {@code LEDGER_CONTRADICTION_FROZEN} on the next startup). The completion check and the CAS
+     * run in one transaction under {@code dbLock}.
+     */
+    public boolean demoteConfirmedPendingFulfillToFrozen(String attemptId) {
+        if (attemptId == null || attemptId.isBlank()) {
+            return false;
+        }
+        synchronized (dbLock) {
+            try {
+                Connection c = connectionLocked();
+                Boolean demoted =
+                        txLocked(
+                                c,
+                                conn -> {
+                                    Optional<PaymentAttemptRow> current = getPaymentLocked(conn, attemptId);
+                                    if (current.isEmpty()) {
+                                        return false;
+                                    }
+                                    PaymentAttemptRow row = current.get();
+                                    if (!"CHARGE_CONFIRMED_PENDING_FULFILL".equals(row.state())) {
+                                        return false;
+                                    }
+                                    if (hasBusinessCompletionLocked(conn, row)) {
+                                        return false;
+                                    }
+                                    try (PreparedStatement ps =
+                                            conn.prepareStatement(
+                                                    "UPDATE payment_attempts SET "
+                                                            + "state='CHARGE_CONFIRMED_UNFULFILLED_FROZEN', updated_ms=? "
+                                                            + "WHERE attempt_id=? "
+                                                            + "AND state='CHARGE_CONFIRMED_PENDING_FULFILL'")) {
+                                        ps.setLong(1, System.currentTimeMillis());
+                                        ps.setString(2, attemptId);
+                                        return ps.executeUpdate() == 1;
+                                    }
+                                });
+                boolean ok = Boolean.TRUE.equals(demoted);
+                if (ok) {
+                    logger.info(
+                            "gacha-ledger demoted attempt="
+                                    + attemptId
+                                    + " CHARGE_CONFIRMED_PENDING_FULFILL -> CHARGE_CONFIRMED_UNFULFILLED_FROZEN");
+                }
+                return ok;
+            } catch (SQLException ex) {
+                throw new IllegalStateException("demote confirmed pending fulfill failed", ex);
+            }
+        }
+    }
+
+    /** D-4 helper: stamps the prize-pool version onto the player's live session row. */
+    public boolean setSessionPrizePoolVersion(String playerUuid, int poolVersion) {
+        synchronized (dbLock) {
+            try (PreparedStatement ps =
+                    connectionLocked()
+                            .prepareStatement(
+                                    "UPDATE gacha_sessions SET prize_pool_version=? WHERE player_uuid=?")) {
+                ps.setInt(1, Math.max(0, poolVersion));
+                ps.setString(2, playerUuid);
+                return ps.executeUpdate() == 1;
+            } catch (SQLException ex) {
+                throw new IllegalStateException("session prize pool version update failed", ex);
+            }
+        }
+    }
+
     public boolean casWagerHoldStateTx(
             Connection conn, String reservationId, String expectedState, String newState,
             String holdOpId) throws SQLException {
@@ -5209,6 +6137,16 @@ public final class GachaLedgerDb implements AutoCloseable {
     static Boolean boolOrNull(ResultSet rs, String column) throws SQLException {
         int v = rs.getInt(column);
         return rs.wasNull() ? null : v == 1;
+    }
+
+    /** Column-tolerant int read for additive columns (pre-v2 rows without the column read as 0). */
+    static int intOrZero(ResultSet rs, String column) {
+        try {
+            int v = rs.getInt(column);
+            return rs.wasNull() ? 0 : v;
+        } catch (SQLException ex) {
+            return 0;
+        }
     }
 
     static String toJsonArray(List<String> values) {
