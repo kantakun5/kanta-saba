@@ -295,11 +295,23 @@ public final class GachaFx {
                     .spawnParticle(Particle.TOTEM_OF_UNDYING, at, 24, 0.6, 0.7, 0.6, 0.08);
         }
         // B-290 patrol: restrained screen flash on notable reveals (never on plain low tiers).
+        // FLASH requires Color data on Paper 26.2; isolate failures so later FX still run.
         boolean supreme = isLegendaryOrAbove(rarity) || (epic && upside);
-        if (supreme) {
-            player.getWorld().spawnParticle(Particle.FLASH, player.getEyeLocation(), 2, 0, 0, 0, 0);
-        } else if (epic || upside || pityForced) {
-            player.getWorld().spawnParticle(Particle.FLASH, player.getEyeLocation(), 1, 0, 0, 0, 0);
+        try {
+            if (supreme || epic || upside || pityForced) {
+                player.getWorld()
+                        .spawnParticle(
+                                Particle.FLASH,
+                                player.getEyeLocation(),
+                                1,
+                                0,
+                                0,
+                                0,
+                                0,
+                                Color.fromRGB(0xFFF8E0));
+            }
+        } catch (RuntimeException ignored) {
+            // Flash is decorative; never abort fireworks, fanfare, or the action bar.
         }
 
         int fireworks = GachaReelCeremony.fireworkCount(rarity);
@@ -398,7 +410,20 @@ public final class GachaFx {
             playSound(player, "minecraft:entity.lightning_bolt.thunder", 0.25f, 0.8f);
             playSound(player, "minecraft:ui.toast.challenge_complete", 0.9f, 1.1f);
             playSound(player, "minecraft:entity.ender_dragon.growl", 0.25f, 1.6f);
-            player.getWorld().spawnParticle(Particle.FLASH, player.getEyeLocation(), 1, 0, 0, 0, 0);
+            try {
+                player.getWorld()
+                        .spawnParticle(
+                                Particle.FLASH,
+                                player.getEyeLocation(),
+                                1,
+                                0,
+                                0,
+                                0,
+                                0,
+                                Color.fromRGB(0xFFF8E0));
+            } catch (RuntimeException ignored) {
+                // Flash is decorative; never abort the remaining fakeout particles.
+            }
             player.getWorld().spawnParticle(Particle.END_ROD, at, 24, 0.6, 0.7, 0.6, 0.04);
             player.getWorld().spawnParticle(Particle.FIREWORK, at, 12, 0.5, 0.6, 0.5, 0.06);
         } else {

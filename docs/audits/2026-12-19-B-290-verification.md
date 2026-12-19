@@ -61,6 +61,12 @@
 
 ---
 
+## 7. Fix-1（`Particle.FLASH` データ不足・2026-12-19）
+- 初回 B-290 ライブ検証後、Paper ログに `[FuguGacha] gacha reel tick failed: missing required data class org.bukkit.Color` を確認。`Particle.FLASH` は Color データ必須で、未有効だったため legendary のフェイク昇格 tick で catch→即 finishReveal となり結果表示が早まっていた（スロット遷移は PASS していたが警告を見落としていた）。
+- 修正: `Particle.FLASH` に `org.bukkit.Color.WHITE` を渡す。`revealHeldTicket` / `heldFakeout` の例外で本演出が止まらないよう try/catch で装飾フォールバック。
+- 再検証: 単体 **53 suites / 399 tests PASS**、`b290-held-ticket-reel` **2 回連続 PASS**（Run1 `20261219-213010-slot-2-p44480` / Run2 `20261219-213057-slot-2-p52356`、各 5/5、`fuguVia=0`。legendary の最終停止が 2990ms / 2999ms＝約60tick に正常化し、Paper ログに `gacha reel tick failed` / `missing required data` なし）。`slot-2` の claim-proof 台帳は他レーン利用後の不整合を `b290-flash-claim-proof-backup-slot-2` へ退避・再初期化して再実行（環境要因）。証跡 [flash-fix-run1.json](./2026-12-19-B-290-evidence/flash-fix-run1.json) / [run2.json](./2026-12-19-B-290-evidence/flash-fix-run2.json) / [flash-fix-stage-prod-slot2-log.txt](./2026-12-19-B-290-evidence/flash-fix-stage-prod-slot2-log.txt) / [flash-fix-live-b290-run1.log](./2026-12-19-B-290-evidence/flash-fix-live-b290-run1.log) / [run2.log](./2026-12-19-B-290-evidence/flash-fix-live-b290-run2.log)。`b175` 2 回連続は Fix-1 前の同一ブランチ実装で確認済み（Fix-1 は手持ち演出の FLASH のみで b175 経路に影響なし）。
+- main 統合: （統合後に追記）
+
 ## 6. main 統合
 - 基準 main `506eb048`（B-288 統合後）へ `feat/b290-held-ticket-reel-juice` を `--no-ff` マージし、**merge `948eb93f`** を作成（2026-12-19 21:14 JST 頃、merge lease `lease-98efdf11e004`）。main 取り込み前に作業ブランチへ main をマージ済み（`8980f288`、対象ファイル重複なし）。取り込み後 `:fugu-gacha:test` は UP-TO-DATE で PASS。
 - 実機検証は `1a0f8f54` 基準の B-290 実装に対して実施（main 取り込み差分は非 Gacha モジュールのみ）。manifest の FuguCore/deploymentId は変更なし（`b0d4b293…` / `dc7dd225…`）。
