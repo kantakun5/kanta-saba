@@ -45,10 +45,12 @@ import org.slf4j.LoggerFactory;
 
 /**
  * B-283 real-client OpenGL evidence scenario ({@code life-mastery}, {@code fugubot1}):
- * seeds mastery/weekly state via {@code /lifeadmin}, then drives {@link FuguLifeScreen}
- * tabs 0/1/4 — miner JOB_XP weekly claim, chef boss-item delivery + claim, M5/M10
- * skills screenshots and the 達人図鑑 before/after screenshots. Cleanup always sends
- * {@code lifeadmin resetmastery} so no verification state remains.
+ * seeds mastery/weekly state via {@code /lifeadmin} (in order: resetmastery,
+ * setlevel, setmain, setmasteryxp, grantxp, clear, giveprep), then drives
+ * {@link FuguLifeScreen} tabs 0/1/4 — miner JOB_XP weekly claim, chef boss-item
+ * delivery + claim, M5/M10 skills screenshots and the 達人図鑑 before/after
+ * screenshots. Cleanup always sends {@code lifeadmin resetmastery} so no
+ * verification state remains.
  *
  * <p>Note on the miner XP assertion: C1b {@code grantxp} credits through the JOB_XP
  * ledger path, which also adds mastery XP 1:1 (125,000 + 2,000 = 127,000 before the
@@ -57,10 +59,11 @@ import org.slf4j.LoggerFactory;
  *
  * <p>After {@code /life} opens, the seeded state (miner M5 / chef M10 / 2 eligible
  * weekly rows) is verified against the screen model. If it is not ready within the
- * wait budget, the seeding commands are resent exactly once (recovery starts with
- * {@code setmasteryxp}, which overwrites XP back to the seed values before
- * {@code grantxp}, so a double grant cannot accumulate beyond the same totals) and
- * verification resumes; the normal path sends nothing extra.
+ * wait budget, the seeding commands are resent exactly once in the same order as
+ * the initial seeding (setlevel, setmain, setmasteryxp, grantxp, clear, giveprep);
+ * {@code setmasteryxp} precedes {@code grantxp} and overwrites XP back to the seed
+ * values first, so a double grant cannot accumulate beyond the same totals.
+ * Verification then resumes; the normal path sends nothing extra.
  */
 public final class LifeMasteryBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");

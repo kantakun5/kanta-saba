@@ -348,7 +348,9 @@ class LifeFabricContractSourceTest {
         assertTrue(screen.contains("weeklyHeadingRect"), "weekly heading must use the heading strip API");
         assertTrue(screen.contains("月02:00更新"), "weekly heading must show the Monday 02:00 update note");
         assertTrue(screen.contains("weeklyRowLayouts"), "weekly rows must use the layout API");
-        assertTrue(screen.contains("cell.height() < 8"), "tiny codex cells must skip their symbol");
+        assertTrue(screen.contains("cell.height() < 9"), "tiny codex cells must skip their symbol");
+        assertTrue(screen.contains("weeklyRowText"), "weekly rows must use the two-line label helper");
+        assertTrue(screen.contains("rowRect.y() + 10"), "weekly line 2 must sit in the lower half of the row");
         assertTrue(screen.contains("codexCells"), "codex grid must use the layout API");
         assertTrue(screen.contains("FovClientSettings.reduceMotion"), "M10 must honour reduceMotion");
         assertTrue(screen.contains("称号『究極』"), "M10 ultimate title must be shown");

@@ -982,6 +982,66 @@ class LifeClientStateTest {
     }
 
     @Test
+    void weeklyRowTextKeepsFullJobNameProgressAndClaimStateInTwoShortLines() {
+        // Line 1 keeps the full job name (also the longest one).
+        assertEquals(
+                "農林料理師",
+                LifeSkillLabels.weeklyRowText("農林料理師", 2, 1, 2_000).jobLine());
+        assertEquals(
+                "採掘師",
+                LifeSkillLabels.weeklyRowText("採掘師", 1, 2, 0).jobLine());
+
+        // Unchosen.
+        assertEquals(
+                "未選択", LifeSkillLabels.weeklyRowText("採掘師", 0, 0, 0).statusLine());
+
+        // Boss-item delivery: delivered + claim state, no progress numbers.
+        assertEquals(
+                "①納品済 受取可",
+                LifeSkillLabels.weeklyRowText("農林料理師", 1, 1, 0).statusLine());
+        assertEquals(
+                "①納品済 受取済",
+                LifeSkillLabels.weeklyRowText("農林料理師", 1, 2, 0).statusLine());
+        assertEquals(
+                "①納品済", LifeSkillLabels.weeklyRowText("農林料理師", 1, 0, 0).statusLine());
+
+        // JOB_XP: the /2,000 progress figure is always present in full.
+        assertEquals(
+                "②XP 1,900/2,000",
+                LifeSkillLabels.weeklyRowText("採掘師", 2, 0, 1_900).statusLine());
+        assertEquals(
+                "②XP 2,000/2,000 受取可",
+                LifeSkillLabels.weeklyRowText("農林料理師", 2, 1, 2_000).statusLine());
+        assertEquals(
+                "②XP 2,000/2,000 受取済",
+                LifeSkillLabels.weeklyRowText("採掘師", 2, 2, 2_000).statusLine());
+
+        // Every status line is short (<= 19 chars) and needs no ellipsis trim at
+        // the ~131px base-size left text width; progress keeps "/2,000" intact.
+        for (int choice = 0; choice <= 2; choice++) {
+            for (int status = 0; status <= 2; status++) {
+                LifeSkillLabels.WeeklyRowText text =
+                        LifeSkillLabels.weeklyRowText("農林料理師", choice, status, 1_900);
+                assertTrue(
+                        text.statusLine().length() <= 19,
+                        "status line too long for choice=" + choice + " status=" + status
+                                + ": " + text.statusLine());
+                assertFalse(text.statusLine().contains("…"), text.statusLine());
+                if (choice == 2) {
+                    assertTrue(
+                            text.statusLine().contains("/2,000"),
+                            "progress figure must survive: " + text.statusLine());
+                }
+            }
+        }
+
+        // Defensive degradation: blank job name and out-of-range choice.
+        assertEquals("―", LifeSkillLabels.weeklyRowText(" ", 0, 0, 0).jobLine());
+        assertEquals(
+                "未選択", LifeSkillLabels.weeklyRowText("採掘師", 9, 0, 0).statusLine());
+    }
+
+    @Test
     void vfxRendererColorsAreDistinctPerTierAndStatus() {
         int previous = -1;
         for (int tier = 0; tier <= 3; tier++) {

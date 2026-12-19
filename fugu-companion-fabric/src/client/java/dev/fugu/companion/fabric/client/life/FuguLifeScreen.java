@@ -620,31 +620,43 @@ public final class FuguLifeScreen extends Screen {
                 drawChip(g, claimBtn, "―", false, true);
                 continue;
             }
-            // Short single-line labels fitted to the narrow left text area
-            // (about 139px at base size; trim() guards smaller widths).
-            String leftText;
-            if (wView.choice() == LifeScreenModel.WeeklyTrialRowView.CHOICE_NONE) {
-                leftText = wView.jobName() + " 未選択";
-            } else if (wView.isBossItemChoice()) {
-                leftText =
-                        wView.jobName()
-                                + " ①納品済"
-                                + (wView.claimed() ? "・受取済" : wView.claimable() ? "・受取可" : "");
-            } else {
-                leftText =
-                        wView.jobName()
-                                + " ②XP "
-                                + String.format(Locale.ROOT, "%,d", wView.progressXp())
-                                + "/2,000"
-                                + (wView.claimed() ? "・受取済" : wView.claimable() ? "・受取可" : "");
-            }
-            int leftColor =
+            // Two-line row text (job name / short status+progress) fitted to the
+            // ~131px left text area; labels come from the pure LifeSkillLabels
+            // helper so the /2,000 progress and claim state never need trimming.
+            LifeSkillLabels.WeeklyRowText weeklyText =
+                    LifeSkillLabels.weeklyRowText(
+                            wView.jobName(), wView.choice(), wView.status(), wView.progressXp());
+            int statusColor =
                     wView.claimable()
                             ? McUiPalette.INK_GREEN
                             : wView.claimed()
                                     ? McUiPalette.INK_SECONDARY
                                     : McUiPalette.INK_PRIMARY;
-            g.text(font, trim(leftText, textMaxW), textX, textY, leftColor, false);
+            if (rowRect.height() >= 16) {
+                g.text(
+                        font,
+                        trim(weeklyText.jobLine(), textMaxW),
+                        textX,
+                        rowRect.y() + 1,
+                        McUiPalette.INK_PRIMARY,
+                        false);
+                g.text(
+                        font,
+                        trim(weeklyText.statusLine(), textMaxW),
+                        textX,
+                        rowRect.y() + 10,
+                        statusColor,
+                        false);
+            } else {
+                // Small screens: single-line fallback (trimmed combined label).
+                g.text(
+                        font,
+                        trim(weeklyText.jobLine() + " " + weeklyText.statusLine(), textMaxW),
+                        textX,
+                        textY,
+                        statusColor,
+                        false);
+            }
             final int weeklyJobId = wView.jobId();
             if (wView.choice() == LifeScreenModel.WeeklyTrialRowView.CHOICE_NONE) {
                 boolean canChoose = wView.canChoose();
@@ -1030,7 +1042,7 @@ public final class FuguLifeScreen extends Screen {
                         unlocked ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.ACCENT_NONE);
                 // Small screens can squeeze cells below one text line: keep the
                 // card/border but skip the symbol so it cannot bleed into neighbours.
-                if (cell.height() < 8) {
+                if (cell.height() < 9) {
                     // Symbol omitted on sub-text-line cells (see above).
                 } else {
                     String symbol = trim(unlocked ? "●" : "○", Math.max(6, cell.width() - 4));
