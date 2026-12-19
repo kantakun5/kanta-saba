@@ -163,6 +163,67 @@ public final class CauldronCookingManager {
         return pot == null || (pot.state.isEmpty() && !pot.state.isCooking());
     }
 
+    /**
+     * Pure read (B-243a QoL bridge): the player owns a pot that is cooking, in its minigame,
+     * or waiting for AI. Iterates {@code pots} read-only ({@code computeIfAbsent} never used).
+     */
+    public boolean isPlayerCookingOrMinigaming(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        for (ActivePot pot : new ArrayList<>(pots.values())) {
+            if (playerId.equals(pot.state.ownerUuid())
+                    && (pot.minigame != null || pot.state.isCooking() || pot.waitingForAi)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Pure read (B-243a QoL bridge): an active or pending pot exists at this block. */
+    public boolean hasActiveOrPendingPotAt(Block block) {
+        if (block == null) {
+            return false;
+        }
+        ActivePot pot = pots.get(keyOf(block));
+        return pot != null
+                && (!pot.state.isEmpty()
+                        || pot.state.isCooking()
+                        || pot.minigame != null
+                        || pot.waitingForAi
+                        || pot.state.ownerUuid() != null);
+    }
+
+    /**
+     * Pure read (B-243a QoL bridge): an active/pending cooking cauldron, a water cauldron
+     * directly above a campfire (lit or unlit, either campfire type), or that support campfire
+     * itself.
+     */
+    public boolean isCookingCauldronOrSupport(Block block) {
+        if (block == null) {
+            return false;
+        }
+        if (hasActiveOrPendingPotAt(block)) {
+            return true;
+        }
+        if (isWaterCauldronWithContent(block)) {
+            return isCampfire(block.getRelative(BlockFace.DOWN));
+        }
+        return isCampfire(block) && isWaterCauldronWithContent(block.getRelative(BlockFace.UP));
+    }
+
+    private static boolean isWaterCauldronWithContent(Block block) {
+        if (block == null || block.getType() != Material.WATER_CAULDRON) {
+            return false;
+        }
+        return block.getBlockData() instanceof Levelled levelled && levelled.getLevel() >= 1;
+    }
+
+    private static boolean isCampfire(Block block) {
+        return block != null
+                && (block.getType() == Material.CAMPFIRE || block.getType() == Material.SOUL_CAMPFIRE);
+    }
+
     public boolean canPlayerBreak(Player player, Block cauldronBlock) {
         if (player == null || cauldronBlock == null) {
             return true;
@@ -1070,7 +1131,8 @@ public final class CauldronCookingManager {
         }
     }
 
-    private static boolean isPotItemEntity(Entity entity) {
+    /** Pure read (B-243a QoL bridge): whether this entity is a floating pot ingredient display. */
+    public static boolean isPotItemEntity(Entity entity) {
         if (entity == null) {
             return false;
         }

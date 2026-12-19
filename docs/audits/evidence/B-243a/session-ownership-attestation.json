@@ -1,0 +1,105 @@
+{
+    "utc":  "2026-12-19T04:30:26.6758967Z",
+    "runId":  "20261219-125611-p44420",
+    "seedProof":  {
+                      "manifestPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-b243a-seed\\seed-manifest.json",
+                      "verifiedCount":  1146,
+                      "pinnedArtifacts":  {
+                                              "paper-26.2-87.jar":  "3ab7536642d04c504a06fe43174b8a94f8c5f25d5847d4672212413f6e54b906",
+                                              "sqlite-jdbc-3.49.1.0.jar":  "5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291",
+                                              "VaultUnlocked-2.20.2.jar":  "bd9e7a31f1b2d31a591497174887eea7ae7e632c6b179da13e4f0ad732de2df7"
+                                          }
+                  },
+    "stages":  [
+                   {
+                       "stage":  "S",
+                       "ownership":  {
+                                         "profile":  "S",
+                                         "common":  {
+                                                        "pid":  45256,
+                                                        "process_start_ms":  1797652594083,
+                                                        "os_process_start_ms":  1797652594030,
+                                                        "profile":  "S",
+                                                        "server_dir_hash":  "0e441ce8f85d54e0f57a7f3b71c8feeb378f0a2f33acbeba5c7e409984ff2459"
+                                                    },
+                                         "enchant":  {
+                                                         "boot_id":  null,
+                                                         "boot_gen":  null
+                                                     },
+                                         "qol":  {
+                                                     "boot_id":  "f806fcee-5e4d-49bb-8530-b71d47e9ee1d",
+                                                     "boot_gen":  1
+                                                 }
+                                     },
+                       "rconSha256":  "a6e0996023bfadfd578661c5b2b0b3d74d8cc570d276e467a821c56397939293",
+                       "inspectStick":  "§c調査棒の発行はプレイヤーのみ実行できます。\n",
+                       "dragonStatus":  "{\"latest_op_id\":null,\"status\":\"NONE\",\"unknown_needs_review_count\":0,\"pending_ops\":[]}\n"
+                   },
+                   {
+                       "stage":  "F-ON1",
+                       "ownership":  {
+                                         "profile":  "F-ON",
+                                         "common":  {
+                                                        "pid":  36496,
+                                                        "process_start_ms":  1797652609650,
+                                                        "os_process_start_ms":  1797652609608,
+                                                        "profile":  "F-ON",
+                                                        "server_dir_hash":  "07a94402f62f503b36b5255bf41ddb53255b40525489b05003de8ef972b42b71"
+                                                    },
+                                         "enchant":  {
+                                                         "boot_id":  "a95b3fee-b040-46c7-81cf-05201d9d949e",
+                                                         "boot_gen":  1
+                                                     },
+                                         "qol":  {
+                                                     "boot_id":  "b72ea8eb-e3b4-4388-a0b7-a4457668aa4b",
+                                                     "boot_gen":  1
+                                                 }
+                                     },
+                       "rconSha256":  "a5ddc80cd7f79ae6c7ae40fb3485133a87187aa00f896d06eaf948f1b782c59b"
+                   },
+                   {
+                       "stage":  "F-OFF",
+                       "ownership":  {
+                                         "profile":  "F-OFF",
+                                         "common":  {
+                                                        "pid":  45368,
+                                                        "process_start_ms":  1797653414445,
+                                                        "os_process_start_ms":  1797653414406,
+                                                        "profile":  "F-OFF",
+                                                        "server_dir_hash":  "58f548199ffbab1c4569d90fc4f69dbd10e54ff89f5c59b7c186f9e71065e219"
+                                                    },
+                                         "enchant":  {
+                                                         "boot_id":  "c3532ca2-6dd1-4816-bce0-802162bc0838",
+                                                         "boot_gen":  2
+                                                     },
+                                         "qol":  {
+                                                     "boot_id":  null,
+                                                     "boot_gen":  null
+                                                 }
+                                     },
+                       "rconSha256":  "4f62b07dd0ba2c3e2419d1a1339a3243c280404e1ec4179f40741ea49f3e839d"
+                   },
+                   {
+                       "stage":  "F-ON2",
+                       "ownership":  {
+                                         "profile":  "F-ON",
+                                         "common":  {
+                                                        "pid":  45520,
+                                                        "process_start_ms":  1797653551635,
+                                                        "os_process_start_ms":  1797653551590,
+                                                        "profile":  "F-ON",
+                                                        "server_dir_hash":  "07a94402f62f503b36b5255bf41ddb53255b40525489b05003de8ef972b42b71"
+                                                    },
+                                         "enchant":  {
+                                                         "boot_id":  "36d68c3e-c073-4816-b8f3-72b1dabe688c",
+                                                         "boot_gen":  3
+                                                     },
+                                         "qol":  {
+                                                     "boot_id":  "521c2930-dea5-44b0-ac43-18cbc2d7a649",
+                                                     "boot_gen":  2
+                                                 }
+                                     },
+                       "rconSha256":  "e4a2a9120644514cb983f97e7aae5cba5662ba42944bd866c82b5c0325a8c594"
+                   }
+               ]
+}

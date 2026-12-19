@@ -168,6 +168,8 @@ public final class RaidRecoveryStore {
     private final FileOps fileOps;
     private volatile boolean readOnlyDegraded;
     private volatile Path lastQuarantinedPath;
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
     private volatile LoadReport lastLoadReport =
             new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
 
@@ -197,6 +199,16 @@ public final class RaidRecoveryStore {
         return lastQuarantinedPath;
     }
 
+    /** True only when the most recent {@link #load()} completed without quarantine/degradation. */
+    public synchronized boolean loadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    /** Monotonically increasing generation, incremented only on a successful {@link #load()}. */
+    public synchronized long loadGeneration() {
+        return loadGeneration;
+    }
+
     /** Classification of the most recent load; {@code EMPTY_NORMAL} before any load. */
     public synchronized LoadReport lastLoadReport() {
         return lastLoadReport;
@@ -205,6 +217,8 @@ public final class RaidRecoveryStore {
     public synchronized Map<UUID, StoredRecoveryEntry> load() {
         if (!fileOps.exists(storeFile)) {
             readOnlyDegraded = false;
+            loadedSuccessfully = true;
+            loadGeneration++;
             lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
             return new LinkedHashMap<>();
         }
@@ -215,8 +229,17 @@ public final class RaidRecoveryStore {
             unreadableDegraded(ex, "read failure");
             return new LinkedHashMap<>();
         }
+        if (content != null && content.isEmpty()) {
+            // Zero-length file = truncated write (crash mid-save): corrupt, moved aside to
+            // quarantine (B-243a semantics kept). Whitespace-only content below stays main's
+            // EMPTY_NORMAL classification.
+            quarantineZeroLengthStore();
+            return new LinkedHashMap<>();
+        }
         if (content == null || content.isBlank()) {
             readOnlyDegraded = false;
+            loadedSuccessfully = true;
+            loadGeneration++;
             lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
             return new LinkedHashMap<>();
         }
@@ -232,6 +255,8 @@ public final class RaidRecoveryStore {
         }
         if (!yaml.contains("players")) {
             readOnlyDegraded = false;
+            loadedSuccessfully = true;
+            loadGeneration++;
             lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
             return new LinkedHashMap<>();
         }
@@ -248,6 +273,8 @@ public final class RaidRecoveryStore {
         }
         if (playersSec.getKeys(false).isEmpty()) {
             readOnlyDegraded = false;
+            loadedSuccessfully = true;
+            loadGeneration++;
             lastLoadReport = new LoadReport(LoadStatus.EMPTY_NORMAL, 0, 0, null);
             return new LinkedHashMap<>();
         }
@@ -323,11 +350,15 @@ public final class RaidRecoveryStore {
 
         if (rejected == 0) {
             readOnlyDegraded = false;
+            loadedSuccessfully = true;
+            loadGeneration++;
             lastLoadReport = new LoadReport(LoadStatus.OK, loaded.size(), 0, null);
             return loaded;
         }
         if (loaded.isEmpty()) {
             readOnlyDegraded = true;
+            loadedSuccessfully = false;
+            loadGeneration = 0;
             lastLoadReport =
                     new LoadReport(LoadStatus.ALL_REJECTED_DEGRADED, 0, rejected, null);
             logger.log(
@@ -347,6 +378,9 @@ public final class RaidRecoveryStore {
             fileOps.copy(storeFile, quarantine);
             lastQuarantinedPath = quarantine;
             readOnlyDegraded = false;
+            // Quarantine occurred, so this is not a clean successful load (generation resets).
+            loadedSuccessfully = false;
+            loadGeneration = 0;
             lastLoadReport =
                     new LoadReport(LoadStatus.PARTIAL_REJECTED, loaded.size(), rejected, quarantine);
             logger.log(
@@ -359,6 +393,8 @@ public final class RaidRecoveryStore {
                             + quarantine);
         } catch (Exception quarantineEx) {
             readOnlyDegraded = true;
+            loadedSuccessfully = false;
+            loadGeneration = 0;
             lastLoadReport =
                     new LoadReport(LoadStatus.PARTIAL_REJECTED, loaded.size(), rejected, null);
             logger.log(
@@ -414,8 +450,41 @@ public final class RaidRecoveryStore {
                 || section.isLong(field);
     }
 
+    /**
+     * Zero-length store file (truncated write): moved aside to quarantine and failed closed.
+     * Unlike {@link #unreadableDegraded} (main's leave-untouched classification), a 0-byte
+     * file carries no recoverable bytes, so moving it aside mirrors the B-243a corrupt path.
+     */
+    private void quarantineZeroLengthStore() {
+        loadedSuccessfully = false;
+        loadGeneration = 0;
+        readOnlyDegraded = true;
+        Path quarantine = nextQuarantinePath();
+        try {
+            fileOps.moveAtomicOrReplace(storeFile, quarantine);
+            lastQuarantinedPath = quarantine;
+            lastLoadReport = new LoadReport(LoadStatus.UNREADABLE_DEGRADED, 0, 0, quarantine);
+            logger.log(
+                    Level.SEVERE,
+                    "Zero-length pending-recoveries.yml quarantined from "
+                            + storeFile
+                            + " to "
+                            + quarantine);
+        } catch (Exception quarantineEx) {
+            lastLoadReport = new LoadReport(LoadStatus.UNREADABLE_DEGRADED, 0, 0, null);
+            logger.log(
+                    Level.SEVERE,
+                    "Failed to quarantine zero-length pending-recoveries.yml at "
+                            + storeFile
+                            + "; entering readOnlyDegraded mode (refusing saves/deletes)",
+                    quarantineEx);
+        }
+    }
+
     private void unreadableDegraded(Exception cause, String phase) {
         readOnlyDegraded = true;
+        loadedSuccessfully = false;
+        loadGeneration = 0;
         lastLoadReport = new LoadReport(LoadStatus.UNREADABLE_DEGRADED, 0, 0, null);
         logger.log(
                 Level.SEVERE,

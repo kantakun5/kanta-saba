@@ -658,6 +658,29 @@ public final class CombatDamageListener implements Listener {
         }
     }
 
+    /**
+     * Pure read (B-243a QoL bridge): whether a left-click from this player would be consumed
+     * as a mage bolt input. Uses {@code store.get(uuid)} only (never {@code getOrCreate} /
+     * {@code mode()}), mirroring {@code scheduleMageBoltIfAir} job/weapon/combat-mode checks.
+     */
+    public boolean isMageBoltInput(Player player, ItemStack stack) {
+        if (player == null) {
+            return false;
+        }
+        CombatPlayer data = store.get(player.getUniqueId());
+        if (data == null || data.job() != CombatJob.MAGE) {
+            return false;
+        }
+        if (data.mode() != CombatMode.COMBAT) {
+            return false;
+        }
+        ItemStack hand = stack;
+        if (hand == null && player.getInventory() != null) {
+            hand = player.getInventory().getItemInMainHand();
+        }
+        return isMageWeapon(hand);
+    }
+
     public int comboIndex(UUID playerId) {
         if (playerId == null) {
             return 0;

@@ -9,10 +9,13 @@ dependencies {
     compileOnly(project(":fugu-contracts"))
     compileOnly(project(":fugu-core-api"))
     compileOnly(project(":fugu-gacha"))
+    // Paper ships sqlite-jdbc at runtime; do NOT shade it into FuguEnchantBridge.jar.
+    compileOnly(libs.sqlite.jdbc)
 
     testImplementation(libs.paper.api)
     testImplementation(project(":fugu-contracts"))
     testImplementation(project(":fugu-core-api"))
+    testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

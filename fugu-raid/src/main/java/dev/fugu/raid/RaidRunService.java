@@ -967,6 +967,76 @@ public final class RaidRunService {
         return session.isPendingStarter(uuid);
     }
 
+    /** Local (Wave 1a, pre-SPI) respawn-override decision mirroring ALLOWED / DENIED / UNKNOWN. */
+    public enum RespawnOverrideDecision {
+        ALLOWED,
+        DENIED,
+        UNKNOWN
+    }
+
+    public boolean hasPendingRecovery(UUID uuid) {
+        return uuid != null && pendingRecoveries.containsKey(uuid);
+    }
+
+    public boolean isRecoveryStoreLoaded() {
+        return recoveryStore.loadedSuccessfully();
+    }
+
+    public long recoveryLoadGeneration() {
+        return recoveryStore.loadGeneration();
+    }
+
+    /**
+     * Pure-read respawn-override pre-check implementing the seven raid conditions of B-243a
+     * section 3.1 (Q-17): (1) store not loaded / player (or uuid) null -&gt; UNKNOWN, (2) placing
+     * into the raid world -&gt; DENIED, (3) pending recovery -&gt; DENIED, (4) saved return location
+     * -&gt; DENIED, (5) raid respawn/death world or active participant -&gt; DENIED, (6) non-placing
+     * non-participant whose recovery strip would overflow to the overworld -&gt; DENIED, (7)
+     * otherwise -&gt; ALLOWED. No inventory, pending-recovery, session, or return-location state
+     * is mutated: {@code captureSlots} only clones stacks and {@code planStrip} is a pure
+     * planner. Wave 1b adapts the future SPI {@code RespawnContext} onto this local signature.
+     */
+    public RespawnOverrideDecision willOverrideRespawn(
+            UUID uuid, Player player, World respawnWorld, World deathWorld) {
+        try {
+            if (uuid == null
+                    || player == null
+                    || !uuid.equals(player.getUniqueId())
+                    || !isRecoveryStoreLoaded()) {
+                return RespawnOverrideDecision.UNKNOWN;
+            }
+            if (worldService.isPlacing() && worldService.isRaidWorld(respawnWorld)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (pendingRecoveries.containsKey(uuid)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (worldService.hasReturnLocation(uuid)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (worldService.isRaidWorld(respawnWorld)
+                    || worldService.isRaidWorld(deathWorld)
+                    || session.isParticipant(uuid)) {
+                return RespawnOverrideDecision.DENIED;
+            }
+            if (!worldService.isPlacing() && !session.isParticipant(uuid)) {
+                try {
+                    CapturedSlots captured = captureSlots(player, "__none__", false);
+                    if (!RaidSettlementPlanner.planStrip("recovery", captured.inputs(), null)
+                            .overworldOverflow()
+                            .isEmpty()) {
+                        return RespawnOverrideDecision.DENIED;
+                    }
+                } catch (RuntimeException ex) {
+                    return RespawnOverrideDecision.UNKNOWN;
+                }
+            }
+            return RespawnOverrideDecision.ALLOWED;
+        } catch (RuntimeException ex) {
+            return RespawnOverrideDecision.UNKNOWN;
+        }
+    }
+
     public boolean isExtractionInProgress(UUID uuid) {
         return extractionTracker.isInProgress(uuid);
     }

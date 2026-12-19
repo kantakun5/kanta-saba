@@ -1,0 +1,84 @@
+{
+  "scenario": "b243a-load-baseline",
+  "startedAt": "2026-12-19T04:16:39.276Z",
+  "finishedAt": "2026-12-19T04:18:48.178Z",
+  "durationMs": 128902,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "ATTEST-OWNERSHIP",
+      "pass": true,
+      "durationMs": 109,
+      "detail": "{\"id\":\"ATTEST-OWNERSHIP\",\"ok\":true,\"mode\":\"F-OFF\",\"pid\":45084,\"enchantGen\":1,\"qolGen\":null,\"spiRows\":22}"
+    },
+    {
+      "name": "LOAD-SETUP-2BOT",
+      "pass": true,
+      "durationMs": 4163,
+      "detail": "{\"id\":\"LOAD-SETUP-2BOT\",\"ok\":true,\"bots\":2,\"mode\":\"F-OFF\"}"
+    },
+    {
+      "name": "LOAD-WORKLOAD-AND-60S-WINDOW",
+      "pass": true,
+      "durationMs": 62631,
+      "detail": "{\"id\":\"LOAD-WORKLOAD-AND-60S-WINDOW\",\"ok\":true,\"mode\":\"F-OFF\",\"wallMs\":61454,\"cycles\":22,\"blocksCycled\":22,\"combatVerified\":5,\"mendingDelta\":160,\"avgMspt\":3.819,\"p95Mspt\":7.627}"
+    },
+    {
+      "name": "LOAD-1200T-PERF-WINDOW",
+      "pass": true,
+      "durationMs": 61469,
+      "detail": "{\"id\":\"LOAD-1200T-PERF-WINDOW\",\"ok\":true,\"mode\":\"F-OFF\",\"deltaTicks\":1227,\"win\":1200,\"avg\":2.727,\"p95\":3.944,\"tps\":20}"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "mode=F-OFF pid=45084 enchantGen=1"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 8,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.UnknownHostException: jdk.internal.util.Exceptions$NonSocketInfo@a1027a8Unable to resolve host DESKTOP-JNV844T in hosts file C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\b243a-sandbox\\runs\\20261219-125611-p44420\\hosts.sandbox\n\tat java.base/java.net.InetAddress.getLocalHost(InetAddress.java:1800) ~[?:?]\n\tat org.eclipse.aether.internal.impl.synccontext.named.DiscriminatingNameMapper.getHostname(DiscriminatingNameMapper.java:90) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.DiscriminatingNameMapper.<init>(DiscriminatingNameMapper.java:69) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.NameMappers.discriminatingNameMapper(NameMappers.java:68) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.NamedLockFactoryAdapterFactoryImpl.getManuallyCreatedNameMappers(NamedLockFactoryAdapterFactoryImpl.java:78) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat org.eclipse.aether.internal.impl.synccontext.named.NamedLockFactoryAdapterFactoryImpl.<init>(NamedLockFactoryAdapterFactoryImpl.java:107) ~[maven-resolver-impl-1.9.18.jar:1.9.18]\n\tat java.base/jdk.internal.reflect.DirectConstructorHandleAccessor.newInstance(DirectConstructorHandleAccessor.java:62) ~[?:?]\n\tat java.base/java.lang.reflect.Constructor.newInstanceWithCaller(Constructor.java:499) ~[?:?]\n\tat java.base/java.lang.reflect.Constructor.newInstance(Constructor.java:483) ~[?:?]\n\tat org.ecli"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:16:31] [Yggdrasil Key Fetcher/ERROR]: Failed to request yggdrasil public key"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from https://api.minecraftservices.com/publickeys due to api.minecraftservices.com\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:151) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:81) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:65) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo.fetch(YggdrasilServicesKeyInfo.java:114) ~[authlib-9.0.75.jar:?]\n\tat com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo$1.run(YggdrasilServicesKeyInfo.java:89) ~[authlib-9.0.75.jar:?]\n\tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]\n\tat java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]\nCaused by: java.net.UnknownHostException: api.minecraftservices.com\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:569) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:16:37] [Paper Async Task Handler Thread - 1/ERROR]: [PaperVersionFetcher] Error while parsing version list"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.UnknownHostException: fill.papermc.io\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:569) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284) ~[?:?]\n\tat java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]\n\tat java.base/sun.security.ssl.SSLSocketImpl.connect(SSLSocketImpl.java:304) ~[?:?]\n\tat java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:161) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.<init>(HttpsClient.java:207) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.New(HttpsClient.java:289) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.getNewHttpClient(AbstractDelegateHttpsURLConnection.java:196) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:963) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.connect(AbstractDelegateHttpsURLConnection.java:181) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1377) ~[?:?]\n\tat java.base/sun.net.www.prot"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:16:37] [Paper Async Task Handler Thread - 1/ERROR]: [PaperVersionFetcher] Error while parsing version"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "java.net.UnknownHostException: fill.papermc.io\n\tat java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:569) ~[?:?]\n\tat java.base/java.net.SocksSocketImpl.connect(SocksSocketImpl.java:284) ~[?:?]\n\tat java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]\n\tat java.base/sun.security.ssl.SSLSocketImpl.connect(SSLSocketImpl.java:304) ~[?:?]\n\tat java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:161) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]\n\tat java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.<init>(HttpsClient.java:207) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsClient.New(HttpsClient.java:289) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.getNewHttpClient(AbstractDelegateHttpsURLConnection.java:196) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:963) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.AbstractDelegateHttpsURLConnection.connect(AbstractDelegateHttpsURLConnection.java:181) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1377) ~[?:?]\n\tat java.base/sun.net.www.prot"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:16:37] [Paper Async Task Handler Thread - 1/ERROR]: *** Error obtaining version information! Cannot fetch version info ***"
+    }
+  ]
+}
