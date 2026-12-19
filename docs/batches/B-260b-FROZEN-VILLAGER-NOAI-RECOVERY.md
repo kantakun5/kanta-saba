@@ -1,6 +1,6 @@
 # B-260b: ジュークボックス×モブのヘッドバン — 凍結村人・行商人の NoAI 残留復帰（次スライス）
 
-- **状態**: `実装中`（2026-12-19 計画作成・ユーザー仕様確認済み）
+- **状態**: `CLOSED PASS`（2026-12-19 実装・検証完了。単体 **210 tests PASS**、新規ライブシナリオ **2 回連続 PASS**、実クライアント `jukebox-v2` 回帰 **2 回連続 PASS**、独立パトロール A/B/C/D 全員 **PASS（P0=0/P1=0）**。詳細 [検証記録](../audits/2026-12-19-B-260b-verification.md)。main 統合は別途 merge リース経由で実施）
 - **作成日**: 2026-12-19
 - **親バッチ**: [B-260-JUKEBOX-MOB-HEADBANG-EXPANSION.md](B-260-JUKEBOX-MOB-HEADBANG-EXPANSION.md)（§3.5 改訂4/5 の「PDC マーカー＋ロード時復帰は次スライス候補」）
 - **作業ブランチ**: `feat/b260b-frozen-villager-noai-recovery`
@@ -55,12 +55,13 @@
    - `FrozenVillagerRecoveryListenerTest`（新規）: Load/Unload イベント委譲（Proxy イベント）を確認。
    - コマンド: `:fugu-jukebox:test --no-daemon`（必要に応じ `--rerun-tasks`）、`node --check` 対象シナリオ。
 2. **2-Bot ライブ検証**（新規 `distribution/live-test/scenarios/b260b-frozen-villager-recovery.mjs`、検証スロットで **2 回連続 PASS**）:
-   - 遠方チャンクに PDC マーカー＋`NoAI:1b` の名前付き村人を配置し、プレイヤー/BOT の移動でチャンクアンロード→`EntitiesUnloadEvent` により AI 復帰＋マーカー消去を確認。
-   - サーバー再起動を挟める場合は、マーカー＋NoAI を残したまま再起動し、有効化時走査／`EntitiesLoadEvent` で AI 復帰＋マーカー消去を確認。
-   - 実行前後のスロット config / ファイル SHA-256 復元、lease 解放。
+   - 遠方セルに PDC マーカー＋`NoAI:1b` 付きの名前付き村人を召喚し、初期状態（NoAI=1b・マーカーあり）を実測確認後、両 BOT を 700m 超遠方へ退避させてエンティティセレクタから消えるまで待ち（チャンクアンロード実証）、戻して同一 UUID で再ロード→`NoAI` 消滅（AI ON）＋マーカー消去を確認する。サイクル 2 は別個体を再召喚して同じ復帰を再確認する。
+   - ネガティブ対照として、マーカーなし＋`NoAI:1b` の名前付き村人も同じアンロード/リロードを経由させ、`NoAI:1b` 維持・マーカーなし（プレイヤー設定 NoAI 不触）を確認する。
+   - **実証範囲の明示**: このハーネスでは永続化された NoAI が必ずアンロードを通過してから再ロードされるため、`EntitiesUnloadEvent` 単独と `EntitiesLoadEvent` 単独は分離できず、**Unload+Load 合算経路**の証明とする。サーバー再起動・プラグイン有効化時走査（クラッシュ残留）・stale 記録除去はハーネス制約でライブ未実施とし、単体テストで委譲を検証したうえで検証記録の残存課題へ明記する。
+   - **ステージングと実行**: 予約キュー経由で検証スロットのリースを取得し（`acquire -Owner <id> -Slot <slot> -Resources verify-server,gui-client -Wait`）、リース保持中にスロットの `plugins/FuguJukebox.jar`・`plugins/FuguJukebox/config.yml`・`plugins/FuguMobBridge/config.yml` をバックアップして SHA-256 を記録、ビルドした `FuguJukebox-0.1.0-JUKEBOX.jar` を配備して `live-test.ps1 -Scenario b260b-frozen-villager-recovery -Target <slot> -Owner <id> -NoCoord` を実行する（`-NoCoord` は自前リース保持中のため。`-EstimateMinutes` は既定 8 分より余裕を取る）。終了後にバックアップから SHA-256 一致で復元し、リースを解放する。
 3. **回帰検証**:
-   - 実クライアント `jukebox-v2` **2 回連続 PASS**（凍結ライフサイクル・CUT04 を含む既存シナリオの回帰）。
-   - 既存 `b165-jukebox-sync` は必要に応じ 1 回 PASS を確認。
+   - 実クライアント `jukebox-v2` **2 回連続 PASS**（凍結ライフサイクル・CUT04 を含む既存シナリオの回帰）。実行時のみ検証スロットの `plugins/FuguJukebox/config.yml` を `mode: "standalone"`、`plugins/FuguMobBridge/config.yml` を `enabled: false` に一時変更（バイトバックアップ＋終了後 SHA-256 一致復元）。
+   - 既存 `b165-jukebox-sync` は今回未実施とし、通常凍結・解放経路を含む `jukebox-v2` CUT04 2 回連続 PASS と新規ライブシナリオ 2 回連続 PASS で代替する（b165 再実行は残存課題に明記）。
 4. **独立パトロール**（Read-Only・新規セッション 4 体: Ember×3＋SubQ×1）:
    - A: コード・テスト・例外安全・計画整合、B: ライブ証跡・SHA 復元、C: 保護ルール・差分範囲、D: 仕様漏れ・エッジケース。全員 P0=0/P1=0 で合格。
 5. **完了条件**:
@@ -70,11 +71,11 @@
 
 ## 5. 完了チェックリスト
 
-- [ ] 計画書先行コミット（本ファイル）
-- [ ] 実装（`MobHeadbangService` / `FrozenVillagerRecoveryListener` / `FuguJukeboxPlugin`）
-- [ ] 単体テスト追加＋`fugu-jukebox` 全テスト PASS
-- [ ] 新規ライブシナリオ 2 回連続 PASS＋証跡保存
-- [ ] 実クライアント `jukebox-v2` 回帰 2 回連続 PASS
-- [ ] 独立パトロール 4 観点 P0=0/P1=0
-- [ ] 検証記録・最終サマリ保存、計画書 CLOSED PASS 化
+- [x] 計画書先行コミット（本ファイル `2cbb4600`）
+- [x] 実装（`MobHeadbangService` / `FrozenVillagerRecoveryListener` / `FuguJukeboxPlugin`）
+- [x] 単体テスト追加＋`fugu-jukebox` 全テスト PASS（30 suites / 210 tests、failures=0/errors=0/skipped=0）
+- [x] 新規ライブシナリオ 2 回連続 PASS＋証跡保存（runA/runB 各 6/6 steps、`fuguOrViaErrorCount=0`）
+- [x] 実クライアント `jukebox-v2` 回帰 2 回連続 PASS（各 15 steps・14 枚・`serverFuguErrorCount=0`）
+- [x] 独立パトロール 4 観点 P0=0/P1=0（A/B/C/D 全員 PASS）
+- [x] 検証記録・最終サマリ保存、計画書 CLOSED PASS 化（`docs/audits/2026-12-19-B-260b-verification.md`）
 - [ ] main 統合（merge リース・check-main-clean・統合記録）
