@@ -26,7 +26,7 @@
 | 本 worktree | `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter` |
 | ブランチ | `feat/b272-actionbar-arbiter` |
 | レーン登録 | `ses_d743adcafffej0wUBxywdtZ6Ff`（modules=`fugu-core-api,fugu-core-plugin,fugu-combat,fugu-cooking,fugu-raid,fugu-potions,fugu-lounge,fugu-fishing,fugu-gacha,fugu-rpg,fugu-player-ux,fugu-market,fugu-auction,fugu-mob-bridge,distribution,docs`） |
-| ベース差分 | `d6558d8a..main` の対象モジュール変更は **`fugu-fishing` のみ**（B-245b Slice 4: `FishingDatabase`, `FishingGameplayService`, `FishingLifeBridge`, `FishingListener`, `FishingSellBonus`, `FuguFishingPlugin`, `plugin.yml`＋テスト）。着工時に `main` を取り込み、`fugu-fishing` の最新差分で台帳を再棚卸しする |
+| ベース差分 | **取り込み済み**: 2026-12-19 に `main` `b58228c0` を取り込み（マージ `a000a4ab`）。対象モジュールの main 変更は `fugu-fishing` のみ（B-245b Slice 4）。取り込み後の再棚卸しでも `sendActionBar(` は **323 呼び出し / 55 ファイル**で不変。`FishingListener.java` は最新 main 基準で置換する |
 | `main` の `sendActionBar(` 集計（最新） | **323 呼び出し / 55 ファイル**（対象 13 モジュール、`src/main/java`） |
 | `check-main-clean` | **false**（dirtyCount=5・すべて他レーン生成物: `docs/batches/B-260-...md` 変更、`docs/audits/2026-12-19-B-260-villager-headbang-investigation.md`、`docs/audits/2026-12-19-commander-repo-analysis-design-memo.md`、`docs/audits/2026-12-19-jinarashi-recheck/`、`distribution/spikes/cooking-models/__pycache__/`）→ 触らない |
 
@@ -239,6 +239,6 @@ fugu-rpg/src/main/java/dev/fugu/rpg/hunt/HuntHud.java (3: 2置換+1削除 at L46
 
 - [x] ユーザー（所有者）の着工承認（対象 HEAD・修正版 2 SHA・本台帳の変更パス）— 2026-12-19 案 B で確定
 - [x] 重複レーン調整の確定（案 B: 最小差分で先行・統合時に順次調整）
-- [ ] 最新 `main`（2026-12-19 時点 `b58228c0`）を取り込み、コンフリクト解消・差分再棚卸し
+- [x] 最新 `main`（`b58228c0`）を取り込み、コンフリクト解消・差分再棚卸し（マージ `a000a4ab`・323/55 不変）
 - [ ] L0 実装 → 単体・ビルド → L1〜L6 並列実装 → 統合テスト
 - [ ] 検証枠・実行・復元は別承認、実クライアントは別承認、統合・CLOSED・B-270 は別承認
