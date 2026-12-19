@@ -74,3 +74,9 @@
   - パトロール C P3: シナリオの最終 PASS ゲートに `pressedViaButton` を含まない（両 Run とも `true` で実押下は証明済み）／失敗経路でテストキー残存・`tickFinish` 書込例外時の終了保証／証跡ログに検証環境固有情報（検証用トンネルホスト・検証内 IP・既存 DB 警告の `kantatest` 名/UUID。秘密・webhook・本番情報ではなく実行ボットは `fugubot1` のみ）。
   - テスト専用フック `setTestDeviceLabelsForTest` は clientBot 専用（本番未呼び出し）。
   - 実機の手触り・最終目視はユーザー確認事項。
+
+## 6. main 統合
+
+- ブランチ `feat/b281-voice-mic-settings`（作業コミット `e7d18746`）を `main` へ `--no-ff` merge（merge コミット **`723f5923`**、merge 前 main `1d8c1192`）。コード・テスト・計画・監査・証跡のみを統合。
+- merge 時点の main に他レーンの未コミット 6 件（B-260 batch/audit、`__pycache__`、commander design memo、gacha-improvement-candidates、jinarashi-recheck）があり `check-main-clean=false` だったが、B-281 変更ファイルとのパス重複 0 を確認し未接触のまま merge（merge 前後で同じ 6 件が残存）。merge リース `lease-2e5f1f3bd2bc` を取得・merge 後に release。
+- 統合後 `main` 上で計画書を `CLOSED PASS`・最終チェック済みへ更新し、`STATUS.md` / `NEXT-CONTEXT.md`「いまここ」へ B-281 を追記。

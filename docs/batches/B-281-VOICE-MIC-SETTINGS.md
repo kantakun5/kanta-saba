@@ -1,6 +1,6 @@
 # B-281: マイク入力デバイスのゲーム内設定（サウンド設定 → マイク選択、既定: システム既定）
 
-- **状態**: `実装中`（実装・検証完了、main 統合待ち）
+- **状態**: `CLOSED PASS`（2026-12-19。`main` 統合 `723f5923`・統合コミット `e7d18746`。詳細は [検証記録](../audits/2026-12-19-B-281-verification.md) / [Visual QA](../audits/2026-12-19-B-281-visual-qa.md)）
 - **作成日**: 2026-12-19
 - **関連**: [B-261-CHAT-VOICE-MESSAGES.md](./B-261-CHAT-VOICE-MESSAGES.md) / [B-276-CHAT-BUTTON-ICONS.md](./B-276-CHAT-BUTTON-ICONS.md) / [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 - **対象モジュール**: `fugu-companion-fabric`（`client` 音声入力設定・サウンド設定画面・新規設定画面・`clientBot` 検証シナリオ・テスト）／`docs`
@@ -143,7 +143,7 @@
 - [x] `fugu-companion-fabric` 単体テスト全件 PASS（新規テスト含む）、`compileClientBotJava` 成功
 - [x] 実クライアント `voice-input-settings-ui` 2 回連続 PASS＋スクリーンショット証跡（`docs/audits/`）
 - [x] 独立パトロール 4 体 PASS、Visual QA PASS（P0/P1=0）
-- [ ] 検証記録・計画書 CLOSED・`main` 統合・`STATUS`/`NEXT-CONTEXT` 更新・保護対象非接触
+- [x] 検証記録・計画書 CLOSED・`main` 統合（`723f5923`）・`STATUS`/`NEXT-CONTEXT` 更新・保護対象非接触
 
 ## 4. 実装チャットへの依頼文
 > B-281 の設計（§2）に従い、`fugu-companion-fabric` にマイク入力デバイス設定（`VoiceInputSettings`／`VoiceInputDevices`／`VoiceRecorder` 選択と既定フォールバック／`SoundOptionsScreenMixin` 注入／`VoiceInputSettingsScreen`／言語ファイル／`FuguCompanionClient` ロード／clientBot `voice-input-settings-ui` シナリオ／単体・契約テスト）を実装してください。既存の Jukebox 音量設定・FOV 設定・録音フロー・他シナリオを壊さない最小差分とし、編集前に対象ファイルを再読込してください。実装後に `:fugu-companion-fabric:compileClientBotJava` と `:fugu-companion-fabric:test`（全件）を実行し、結果を報告してください（自己検証を完了扱いにしない）。

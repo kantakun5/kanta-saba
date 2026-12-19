@@ -17,6 +17,8 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **マイク入力デバイスのゲーム内設定（`B-281` CLOSED PASS・`main` 統合 `723f5923`・コミット `e7d18746`）**: サウンド設定（`SoundOptionsScreen`）に「マイク入力」見出し＋現在値ボタン「マイク: システム既定」を追加。選択画面 `VoiceInputSettingsScreen`（石調＋木目・非ネオン）で「システム既定」＋録音可能デバイスを `●/○` 一覧からクリック即保存、長い名前は省略＋ツールチップ、スクロール、戻る/Esc。設定は `config/fugu-companion/voice.properties`（''＝システム既定）にローカル保存し、`VoiceRecorder` は選択デバイス優先・未選択/利用不可時はシステム既定へ自動フォールバック。`VoiceTestTone`・録音フロー・Jukebox・FOV は不変。検証: `fugu-companion-fabric` **503 tests / 76 スイート PASS**（新規 22 tests）、実クライアント `voice-input-settings-ui` **2 回連続 PASS**（`slot-3`・4 枚×2・ボタン実押下→選択→即保存→既定復帰・`fuguErrors=0`・Companion ゲート検証・復元 SHA 一致）、パトロール 4 体＋再確認 PASS、Visual QA **PASS（P0〜P3=0）**。未検証: 実マイク録音・実デバイス切替（本 PC に録音ミキサーなし・実環境は 04 スクショと単体テストで担保）、音質/聴感（B-261 継続）。残置 P3 は検証記録 §5。詳細 [計画](batches/B-281-VOICE-MIC-SETTINGS.md) / [検証](audits/2026-12-19-B-281-verification.md) / [Visual QA](audits/2026-12-19-B-281-visual-qa.md) / [証跡](audits/2026-12-19-B-281-evidence/)。
+
 - **生活職・戦闘職・ボス最新版 KantaLab ショーケース（`B-274` CLOSED PASS・`main` 統合 `b022e781`・作業ブランチ `efa15405`）**:
   - KantaLab（`Platform/services/mc-live-hub`・git 管理外）の公開フィード先頭に3ショーケースを追加: 生活職 `feat-life-jobs-real-showcase`（全7職・5タブ・依頼受取・HUD/VFX・同意フロー、実機アニメ3＋画像14＝17件）、戦闘職 `feat-six-job-real-showcase`（全6職の3連コンボ・職構え/オーラ・照準HUD・地面範囲・ターゲットHPバー、実機アニメ6＋画像9＝15件）、ボス `feat-boss-latest-real-showcase`（覇王アシュヴァルド実機アニメ9＋画像11＝20件）。6点上限を回避し、カード全N件バッジ・ドロワー全サムネイル・ライトボックス1/N→N/N（distinctSrc検証）・アニメーション一覧18本・モバイル1列/3ドロワーで全52点を閲覧可能。公開文面・キャプションは実画面表記（受取済み・灰の落雷・体勢崩し）に整合。
   - 検証: `pytest` **254 passed**・`node --check lab.js` PASS、専用 `:8014` でカタログ70件・52/52メディア HTTP 200/SHA一致・禁止語0・AI 14/14 top4（9/14 1位）・E2E `ok:true`、独立パトロール4体（ember×3＋subq-savant×1、A/C初回P1→修正→再確認含む）最終 **P0=0/P1=0**、独立 Visual QA 最終 **PASS（P0=0/P1=0/P2=0/P3=5既知）**。
