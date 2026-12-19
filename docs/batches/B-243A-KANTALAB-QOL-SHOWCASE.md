@@ -1,6 +1,6 @@
 # Batch B-243a-KANTALAB-QOL-SHOWCASE: B-243a エンチャント＆QoL 23機能を5カードに分割し実機スクショ＋Animated WebPで KantaLab 配信
 
-- **状態**: `CLOSED PASS`（2026-12-20 00:22 JST：最終メディア25点・独立パトロール4体／Visual QA／`main` 統合 `5bb16ba6`／共有 `:8002` 再起動／公開 `https://knt5.com/progress/` 最終確認まで完了）
+- **状態**: `CLOSED PASS`（2026-12-20 00:28 JST：最終メディア25点・独立パトロール4体／Visual QA／`main` 統合 `5bb16ba6`／共有 `:8002` 再起動／公開 `https://knt5.com/progress/` 最終確認まで完了）
 - **作成日**: 2026-12-19
 - **ユーザー依頼（2026-12-19）**: 「入れた要素たちをわけてカンタラボに実機スクショとアニメーションを使い分けて配信して」
 - **関連**: [B-243A-ENCHANT-AND-QOL-REBUILD](./B-243A-ENCHANT-AND-QOL-REBUILD.md)（凍結設計書・編集禁止） / [Gate 3 検証記録](../audits/2026-12-19-B-243a-gate3-verify-report.md) / [B-243a main 統合記録](../audits/2026-12-19-B-243a-main-integration.md) / [B-274 KantaLab ショーケース計画](./B-274-KANTALAB-LIFE-COMBAT-BOSS-SHOWCASE.md)

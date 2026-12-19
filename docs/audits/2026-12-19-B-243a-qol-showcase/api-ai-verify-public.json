@@ -1,7 +1,7 @@
 {
   "base": "https://knt5.com",
   "mode": "public",
-  "checked_at": "2026-12-20T00:19:15+0900",
+  "checked_at": "2026-12-20T00:25:40+0900",
   "features": {
     "feat-qol-enchant-anvil-showcase": {
       "index": 0,
@@ -488,12 +488,13 @@
   "ai_search": {
     "エンチャント 金床 修繕": {
       "status": 200,
-      "elapsed_s": 9.39,
+      "elapsed_s": 14.83,
       "expected_first": "feat-qol-enchant-anvil-showcase",
       "no_match": false,
       "feature_ids": [
         "feat-qol-enchant-anvil-showcase",
-        "feat-enchant-forge-anvil-tug"
+        "feat-enchant-forge-anvil-tug",
+        "feat-enchant-2048-overhaul"
       ],
       "in_top4": true,
       "is_first": true,
@@ -501,7 +502,7 @@
     },
     "金床 上限超え": {
       "status": 200,
-      "elapsed_s": 8.66,
+      "elapsed_s": 8.59,
       "expected_first": "feat-qol-enchant-anvil-showcase",
       "no_match": false,
       "feature_ids": [
@@ -513,7 +514,7 @@
     },
     "手持ち修繕": {
       "status": 200,
-      "elapsed_s": 8.15,
+      "elapsed_s": 6.94,
       "expected_first": "feat-qol-enchant-anvil-showcase",
       "no_match": false,
       "feature_ids": [
@@ -525,7 +526,7 @@
     },
     "耐久警告 トーテム": {
       "status": 200,
-      "elapsed_s": 8.19,
+      "elapsed_s": 7.62,
       "expected_first": "feat-qol-player-assist-showcase",
       "no_match": false,
       "feature_ids": [
@@ -537,7 +538,7 @@
     },
     "自動ツール 攻撃貫通": {
       "status": 200,
-      "elapsed_s": 7.51,
+      "elapsed_s": 17.61,
       "expected_first": "feat-qol-player-assist-showcase",
       "no_match": false,
       "feature_ids": [
@@ -549,7 +550,7 @@
     },
     "耕地保護 両開きドア": {
       "status": 200,
-      "elapsed_s": 8.03,
+      "elapsed_s": 7.49,
       "expected_first": "feat-qol-world-build-showcase",
       "no_match": false,
       "feature_ids": [
@@ -561,7 +562,7 @@
     },
     "コンクリート 透明額縁": {
       "status": 200,
-      "elapsed_s": 7.58,
+      "elapsed_s": 7.9,
       "expected_first": "feat-qol-world-build-showcase",
       "no_match": false,
       "feature_ids": [
@@ -573,7 +574,7 @@
     },
     "エレベーター ドアノック": {
       "status": 200,
-      "elapsed_s": 7.45,
+      "elapsed_s": 7.29,
       "expected_first": "feat-qol-world-build-showcase",
       "no_match": false,
       "feature_ids": [
@@ -585,7 +586,7 @@
     },
     "クリーパー復元 猫": {
       "status": 200,
-      "elapsed_s": 7.71,
+      "elapsed_s": 6.4,
       "expected_first": "feat-qol-survival-fun-showcase",
       "no_match": false,
       "feature_ids": [
@@ -597,7 +598,7 @@
     },
     "雪合戦 追加落雷": {
       "status": 200,
-      "elapsed_s": 7.38,
+      "elapsed_s": 6.63,
       "expected_first": "feat-qol-survival-fun-showcase",
       "no_match": false,
       "feature_ids": [
@@ -609,7 +610,7 @@
     },
     "エンダーマン 持ち去らない": {
       "status": 200,
-      "elapsed_s": 6.74,
+      "elapsed_s": 6.35,
       "expected_first": "feat-qol-survival-fun-showcase",
       "no_match": false,
       "feature_ids": [
@@ -621,7 +622,7 @@
     },
     "ドラゴン討伐報酬 ベッド履歴": {
       "status": 200,
-      "elapsed_s": 6.71,
+      "elapsed_s": 7.29,
       "expected_first": "feat-qol-server-utility-showcase",
       "no_match": false,
       "feature_ids": [
@@ -633,7 +634,7 @@
     },
     "定期アナウンス チャンクローダー": {
       "status": 200,
-      "elapsed_s": 8.42,
+      "elapsed_s": 7.3,
       "expected_first": "feat-qol-server-utility-showcase",
       "no_match": false,
       "feature_ids": [
@@ -645,7 +646,7 @@
     },
     "調査ログ棒 QoL": {
       "status": 200,
-      "elapsed_s": 8.62,
+      "elapsed_s": 6.62,
       "expected_first": "feat-qol-server-utility-showcase",
       "no_match": false,
       "feature_ids": [
@@ -658,7 +659,7 @@
   },
   "catalog_http": 200,
   "catalog": {
-    "version": "v-bd1d0169b73e0a1a",
+    "version": "v-e536dd454bfa73aa",
     "feature_count": 76,
     "top_ids": [
       "feat-qol-enchant-anvil-showcase",

@@ -1,7 +1,7 @@
 {
   "baseUrl": "https://knt5.com",
   "repoMode": "unspecified",
-  "startedAt": "2026-12-19T15:21:13.483Z",
+  "startedAt": "2026-12-19T15:27:52.351Z",
   "consoleErrors": [],
   "pageErrors": [],
   "failedRequests": [],
@@ -555,7 +555,7 @@
   },
   "apiCatalog": {
     "status": 200,
-    "version": "v-bd1d0169b73e0a1a",
+    "version": "v-e536dd454bfa73aa",
     "featureCount": 76,
     "topFeatureIds": [
       "feat-qol-enchant-anvil-showcase",
@@ -699,6 +699,6 @@
     }
   },
   "browser": "Chrome/159.0.8154.59",
-  "finishedAt": "2026-12-19T15:21:52.975Z",
+  "finishedAt": "2026-12-19T15:28:31.716Z",
   "ok": true
 }
