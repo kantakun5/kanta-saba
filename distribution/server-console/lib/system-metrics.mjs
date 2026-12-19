@@ -172,6 +172,38 @@ function validTempValue(value) {
   return value;
 }
 
+function parseTempNumber(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : Number.NaN;
+  }
+  if (typeof value !== 'string') {
+    return Number.NaN;
+  }
+  const text = value.trim();
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text)) {
+    return Number(text);
+  }
+  const celsius = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*°C$/.exec(text);
+  if (celsius) {
+    return Number(celsius[1]);
+  }
+  return Number.NaN;
+}
+
+function sensorTempValue(sensor) {
+  if (
+    sensor &&
+    typeof sensor === 'object' &&
+    Object.prototype.hasOwnProperty.call(sensor, 'RawValue')
+  ) {
+    const raw = parseTempNumber(sensor.RawValue);
+    if (Number.isFinite(raw)) {
+      return raw;
+    }
+  }
+  return parseTempNumber(sensor?.Value);
+}
+
 export function classifyTemps(sensors) {
   const empty = { cpuC: null, cpuPackageC: null, gpuC: null, motherboardC: null };
   if (!Array.isArray(sensors)) {
@@ -182,30 +214,59 @@ export function classifyTemps(sensors) {
     if (!sensor || typeof sensor !== 'object') {
       continue;
     }
-    if (sensor.SensorType !== undefined && sensor.SensorType !== null) {
-      if (String(sensor.SensorType).toLowerCase() !== 'temperature') {
+    const sensorType =
+      sensor.SensorType !== undefined && sensor.SensorType !== null
+        ? sensor.SensorType
+        : sensor.Type;
+    if (sensorType !== undefined && sensorType !== null) {
+      if (String(sensorType).toLowerCase() !== 'temperature') {
         continue;
       }
     }
-    const name = typeof sensor.Name === 'string' ? sensor.Name.trim() : '';
+    const rawName =
+      typeof sensor.Name === 'string' && sensor.Name.trim()
+        ? sensor.Name
+        : typeof sensor.Text === 'string'
+          ? sensor.Text
+          : '';
+    const name = rawName.trim();
     if (!name) {
       continue;
     }
-    const value = validTempValue(sensor.Value);
+    const value = validTempValue(sensorTempValue(sensor));
     if (value === null) {
       continue;
     }
     candidates.push({ name, value: Math.round(value * 10) / 10 });
   }
 
-  const packageRe = /cpu package|package|tctl\/tdie|tctl|tdie/i;
+  const isGpuName = (name) => /gpu/i.test(name);
+  const isSocketName = (name) => /socket/i.test(name);
+  const isCcdName = (name) => /ccd/i.test(name);
+  const packageRe = /package|tctl|tdie/i;
   const cpuRe = /core max|core average|cores average|cpu core|cpu\b/i;
   const gpuRe = /gpu/i;
-  const gpuExcludeRe = /hot ?spot|hotspot|memory|fan|clock|load|power|vram|junction/i;
+  // GPU VR SoC 等の電圧レギュレータ系は GPU コア温度として採用しない。
+  const gpuExcludeRe =
+    /hot ?spot|hotspot|memory|fan|clock|load|power|vram|junction|vr ?soc|vrm/i;
   const motherboardRe = /motherboard|mainboard|chipboard|system/i;
 
-  const packageSensor = candidates.find((c) => packageRe.test(c.name) && !gpuRe.test(c.name));
-  const cpuSensor = candidates.find((c) => cpuRe.test(c.name) && !gpuRe.test(c.name));
+  // CCD (Tdie) は Package ではなく CPU 本体が無い場合の補助としてのみ扱う。
+  const packageSensor = candidates.find(
+    (c) =>
+      packageRe.test(c.name) &&
+      !isGpuName(c.name) &&
+      !isSocketName(c.name) &&
+      !isCcdName(c.name),
+  );
+  const cpuSensor = candidates.find(
+    (c) =>
+      cpuRe.test(c.name) &&
+      !isGpuName(c.name) &&
+      !isSocketName(c.name) &&
+      !isCcdName(c.name),
+  );
+  const ccdSensor = candidates.find((c) => isCcdName(c.name) && !isGpuName(c.name));
   // 除外語を含む GPU センサー（Hot Spot/Memory 等）は採用しない。フォールバックもしない。
   const gpuSensor = candidates.find((c) => gpuRe.test(c.name) && !gpuExcludeRe.test(c.name));
   const motherboardSensor = candidates.find(
@@ -213,7 +274,13 @@ export function classifyTemps(sensors) {
   );
 
   const cpuPackageC = packageSensor ? packageSensor.value : null;
-  const cpuC = packageSensor ? packageSensor.value : cpuSensor ? cpuSensor.value : null;
+  const cpuC = packageSensor
+    ? packageSensor.value
+    : cpuSensor
+      ? cpuSensor.value
+      : ccdSensor
+        ? ccdSensor.value
+        : null;
   return {
     cpuC,
     cpuPackageC,
@@ -246,27 +313,13 @@ function exceedsDepth(value, maxDepth = MAX_LHM_JSON_DEPTH) {
 }
 
 function extractHttpTempValue(node) {
-  const raw = node.RawValue;
-  if (typeof raw === 'number' && Number.isFinite(raw)) {
+  const raw = parseTempNumber(node?.RawValue);
+  if (Number.isFinite(raw)) {
     return raw;
   }
-  if (typeof raw === 'string') {
-    const text = raw.trim();
-    if (/^[+-]?\d+(?:\.\d+)?$/.test(text)) {
-      const n = Number(text);
-      if (Number.isFinite(n)) {
-        return n;
-      }
-    }
-  }
-  if (typeof node.Value === 'string') {
-    const match = /^([+-]?\d+(?:\.\d+)?)\s*°C$/.exec(node.Value.trim());
-    if (match) {
-      const n = Number(match[1]);
-      if (Number.isFinite(n)) {
-        return n;
-      }
-    }
+  const value = parseTempNumber(node?.Value);
+  if (Number.isFinite(value)) {
+    return value;
   }
   return Number.NaN;
 }
@@ -286,8 +339,10 @@ function collectHttpTempSensors(root) {
       continue;
     }
     if (node.Type === 'Temperature') {
+      const textName = typeof node.Text === 'string' ? node.Text : '';
+      const fallbackName = typeof node.Name === 'string' ? node.Name : '';
       sensors.push({
-        Name: typeof node.Name === 'string' ? node.Name : '',
+        Name: textName.trim() ? textName : fallbackName,
         SensorType: 'Temperature',
         Value: extractHttpTempValue(node),
       });

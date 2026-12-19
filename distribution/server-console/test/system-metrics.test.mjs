@@ -550,6 +550,58 @@ test('classifyTemps: 温度値は小数1桁に丸める', () => {
   );
 });
 
+test('classifyTemps: 実在ラベル（CPU/Core (Tctl/Tdie)/System、Socket・CCD・GPU VR SoC）', () => {
+  const s = (Name, Value) => ({ Name, SensorType: 'Temperature', Value });
+  // 順序に依存せず Package (Core (Tctl/Tdie)) が cpuC/cpuPackageC に入り、System がマザーボードになる。
+  assert.deepEqual(
+    classifyTemps([
+      s('CCD1 (Tdie)', 46.5),
+      s('CPU Socket', 43.5),
+      s('GPU VR SoC', 42),
+      s('DIMM #0', 36.3),
+      s('VRM MOS', 73),
+      s('System', 39),
+      s('CPU', 57),
+      s('Core (Tctl/Tdie)', 58.6),
+    ]),
+    { cpuC: 58.6, cpuPackageC: 58.6, gpuC: null, motherboardC: 39 },
+  );
+  // CPU Socket 単体は CPU 温度に採用しない。
+  assert.deepEqual(classifyTemps([s('CPU Socket', 43.5)]), {
+    cpuC: null,
+    cpuPackageC: null,
+    gpuC: null,
+    motherboardC: null,
+  });
+  // CPU 完全一致は cpuC（Package が無いので cpuPackageC は null）。
+  assert.deepEqual(classifyTemps([s('CPU', 57), s('System', 39)]), {
+    cpuC: 57,
+    cpuPackageC: null,
+    gpuC: null,
+    motherboardC: 39,
+  });
+  // CCD は CPU 本体が無い場合の補助（cpuC のみ。Package にはしない）。
+  assert.deepEqual(classifyTemps([s('CCD1 (Tdie)', 46.5)]), {
+    cpuC: 46.5,
+    cpuPackageC: null,
+    gpuC: null,
+    motherboardC: null,
+  });
+  // Package / Tctl/Tdie 単体名も cpuPackageC（兼 cpuC）になる。
+  assert.deepEqual(classifyTemps([s('Package', 60)]), {
+    cpuC: 60,
+    cpuPackageC: 60,
+    gpuC: null,
+    motherboardC: null,
+  });
+  assert.deepEqual(classifyTemps([s('Tctl/Tdie', 61)]), {
+    cpuC: 61,
+    cpuPackageC: 61,
+    gpuC: null,
+    motherboardC: null,
+  });
+});
+
 test('LHM HTTP フォールバック: RawValue 優先・redirect=error・signal 渡し', async () => {
   let seenUrl = null;
   let seenOpts = null;
@@ -605,6 +657,119 @@ test('LHM HTTP: °C 表記のみ採用（°F・カンマ小数を拒否）', asy
   assert.equal(snap.temps.gpuC, null);
   assert.equal(snap.temps.motherboardC, null);
   assert.equal(snap.temps.available, true);
+});
+
+test('LHM HTTP: 実機 data.json 形状（Text・RawValue "57.0 °C"・実在ラベル）', async () => {
+  const tempNode = (id, Text, value) => ({
+    id,
+    Text,
+    Type: 'Temperature',
+    Value: `${value} °C`,
+    RawValue: `${value} °C`,
+    SensorId: `/sensor/${id}`,
+    Children: [],
+  });
+  const tree = {
+    id: 0,
+    Text: 'Sensor',
+    Type: 'Sensor',
+    Children: [
+      {
+        id: 1,
+        Text: 'DESKTOP',
+        Type: 'Computer',
+        Children: [
+          {
+            id: 2,
+            Text: 'Temperatures',
+            Type: 'Group',
+            Children: [
+              tempNode(3, 'CCD1 (Tdie)', '46.5'),
+              tempNode(4, 'CPU Socket', '43.5'),
+              tempNode(5, 'GPU VR SoC', '42.0'),
+              tempNode(6, 'CPU', '57.0'),
+              tempNode(7, 'Core (Tctl/Tdie)', '58.6'),
+              tempNode(8, 'System', '39.0'),
+              tempNode(9, 'VRM MOS', '73.0'),
+              tempNode(10, 'DIMM #0', '36.3'),
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify(tree),
+    }),
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.temps.source, 'librehardwaremonitor-http');
+  assert.equal(snap.temps.available, true);
+  assert.equal(snap.temps.cpuPackageC, 58.6);
+  assert.equal(snap.temps.cpuC, 58.6);
+  assert.equal(snap.temps.motherboardC, 39);
+  assert.equal(snap.temps.gpuC, null);
+  assert.equal(snap.temps.errorCode, null);
+});
+
+test('LHM HTTP: Text 優先・Name フォールバック・RawValue 形式バリエーション', async () => {
+  const tree = {
+    Children: [
+      // Text を Name より優先し、符号・空白付き °C 文字列 RawValue を採用（Value の 1 °C は使わない）。
+      { Type: 'Temperature', Text: 'Core (Tctl/Tdie)', Name: 'Wrong Name', RawValue: ' +62.5 °C ', Value: '1 °C' },
+      // Text が非文字列なら Name へフォールバックし、数値文字列 RawValue を採用。
+      { Type: 'Temperature', Text: 123, Name: 'GPU Core', RawValue: '47', Value: '47 °F' },
+      // RawValue が無ければ Value の整数 °C 文字列へフォールバック。
+      { Type: 'Temperature', Text: 'System', Value: '39 °C' },
+    ],
+  };
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify(tree),
+    }),
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.temps.cpuPackageC, 62.5);
+  assert.equal(snap.temps.cpuC, 62.5);
+  assert.equal(snap.temps.gpuC, 47);
+  assert.equal(snap.temps.motherboardC, 39);
+  assert.equal(snap.temps.errorCode, null);
+});
+
+test('LHM HTTP: RawValue の °F・カンマ小数・範囲外 °C は採用しない', async () => {
+  const tree = {
+    Children: [
+      { Type: 'Temperature', Text: 'CPU Package', RawValue: '130 °F', Value: '130 °F' },
+      { Type: 'Temperature', Text: 'GPU Core', RawValue: '55,5 °C', Value: '55,5 °C' },
+      { Type: 'Temperature', Text: 'System', RawValue: '200 °C', Value: '200 °C' },
+      { Type: 'Temperature', Text: 'CPU', RawValue: '-50 °C', Value: '-50 °C' },
+    ],
+  };
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify(tree),
+    }),
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.temps.available, false);
+  assert.equal(snap.temps.cpuC, null);
+  assert.equal(snap.temps.cpuPackageC, null);
+  assert.equal(snap.temps.gpuC, null);
+  assert.equal(snap.temps.motherboardC, null);
+  assert.equal(snap.temps.errorCode, 'NO_SENSORS');
 });
 
 const httpInvalidCases = [
