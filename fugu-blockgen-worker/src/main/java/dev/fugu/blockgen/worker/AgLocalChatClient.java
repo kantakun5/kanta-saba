@@ -1,6 +1,7 @@
 package dev.fugu.blockgen.worker;
 
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
 import dev.fugu.contracts.blocks.CustomModelAst;
 import java.io.IOException;
@@ -18,6 +19,8 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.LongSupplier;
 
 /**
  * Loopback-only AI bridge client ({@code <fixedBase>/chat/completions}).
@@ -32,21 +35,32 @@ public final class AgLocalChatClient implements BlockAstGenerator {
     private final String model;
     private final HttpClient client;
     private final Duration requestTimeout;
+    private final LongSupplier nanoClock;
 
     public AgLocalChatClient(URI aiBaseUrl, String model) {
         this(aiBaseUrl, model, defaultClient(), Duration.ofSeconds(60));
     }
 
     public AgLocalChatClient(URI aiBaseUrl, String model, HttpClient client, Duration requestTimeout) {
+        this(aiBaseUrl, model, client, requestTimeout, System::nanoTime);
+    }
+
+    AgLocalChatClient(URI aiBaseUrl, String model, HttpClient client, Duration requestTimeout,
+                      LongSupplier nanoClock) {
         URI base = WorkerConfig.validateAiBaseUrl(aiBaseUrl);
         this.chatCompletionsUrl = URI.create(base.toString() + "/chat/completions");
         if (model == null || model.isBlank()) throw new IllegalArgumentException("ai model invalid");
         this.model = model;
-        this.client = java.util.Objects.requireNonNull(client, "client");
+        this.client = Objects.requireNonNull(client, "client");
         if (this.client.followRedirects() != HttpClient.Redirect.NEVER) {
             throw new IllegalArgumentException("ai http client must not follow redirects");
         }
-        this.requestTimeout = requestTimeout == null ? Duration.ofSeconds(60) : requestTimeout;
+        Duration timeout = requestTimeout == null ? Duration.ofSeconds(60) : requestTimeout;
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("ai request timeout must be positive");
+        }
+        this.requestTimeout = timeout;
+        this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock");
     }
 
     public AgLocalChatClient(WorkerConfig config) {
@@ -65,11 +79,7 @@ public final class AgLocalChatClient implements BlockAstGenerator {
 
     @Override
     public CustomModelAst generate(BlockGenDtos.GenerateRequest request) {
-        CustomModelAst ast = callAi(buildGeneratePrompt(request));
-        if (ast.resolution() != request.resolution()) {
-            throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
-        }
-        return ast;
+        return callAi(buildGeneratePrompt(request), request.resolution());
     }
 
     String buildGeneratePrompt(BlockGenDtos.GenerateRequest request) {
@@ -99,11 +109,7 @@ public final class AgLocalChatClient implements BlockAstGenerator {
 
     @Override
     public CustomModelAst generateForEdit(BlockGenDtos.EditRequest request) {
-        CustomModelAst ast = callAi(buildEditPrompt(request));
-        if (ast.resolution() != request.resolution()) {
-            throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
-        }
-        return ast;
+        return callAi(buildEditPrompt(request), request.resolution());
     }
 
     String buildEditPrompt(BlockGenDtos.EditRequest request) {
@@ -130,6 +136,47 @@ public final class AgLocalChatClient implements BlockAstGenerator {
     }
 
     CustomModelAst callAi(String userPrompt) {
+        return callAi(userPrompt, null);
+    }
+
+    /**
+     * Runs one attempt and, only when it fails with {@code MODEL_AST_INVALID}
+     * (empty content, malformed/schema-invalid JSON, or resolution mismatch),
+     * exactly one retry within the remaining part of the total
+     * {@code requestTimeout} budget. Every other failure (HTTP errors,
+     * communication errors, timeouts, oversized responses, interruption) is
+     * thrown immediately without a retry; a second failure is thrown as-is.
+     */
+    CustomModelAst callAi(String userPrompt, BlockResolution expectedResolution) {
+        long startNanos = nanoClock.getAsLong();
+        try {
+            return callAiOnce(userPrompt, requestTimeout, expectedResolution);
+        } catch (WorkerException first) {
+            if (first.code() != CustomBlockErrorCode.MODEL_AST_INVALID) {
+                throw first;
+            }
+            long elapsedNanos = nanoClock.getAsLong() - startNanos;
+            if (elapsedNanos < 0) {
+                elapsedNanos = 0;
+            }
+            Duration remaining = requestTimeout.minus(Duration.ofNanos(elapsedNanos));
+            if (remaining.isZero() || remaining.isNegative()) {
+                throw first;
+            }
+            return callAiOnce(userPrompt, remaining, expectedResolution);
+        }
+    }
+
+    CustomModelAst callAiOnce(String userPrompt, Duration attemptTimeout) {
+        return callAiOnce(userPrompt, attemptTimeout, null);
+    }
+
+    CustomModelAst callAiOnce(String userPrompt, Duration attemptTimeout,
+                              BlockResolution expectedResolution) {
+        Duration timeout = attemptTimeout == null ? requestTimeout : attemptTimeout;
+        if (timeout.isZero() || timeout.isNegative()) {
+            throw new IllegalArgumentException("ai attempt timeout must be positive");
+        }
         Map<String, Object> systemMsg = new LinkedHashMap<>();
         systemMsg.put("role", "system");
         systemMsg.put("content", "You output only strict JSON matching the requested schema. "
@@ -144,7 +191,7 @@ public final class AgLocalChatClient implements BlockAstGenerator {
         String body = StrictJson.stringify(payload);
 
         HttpRequest httpRequest = HttpRequest.newBuilder(chatCompletionsUrl)
-                .timeout(requestTimeout)
+                .timeout(timeout)
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
@@ -184,7 +231,11 @@ public final class AgLocalChatClient implements BlockAstGenerator {
         } catch (IOException e) {
             throw new WorkerException(CustomBlockErrorCode.WORKER_UNAVAILABLE, e);
         }
-        return parseAiResponse(text);
+        CustomModelAst ast = parseAiResponse(text);
+        if (expectedResolution != null && ast.resolution() != expectedResolution) {
+            throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
+        }
+        return ast;
     }
 
     private static void closeQuietly(HttpResponse<InputStream> r) {
