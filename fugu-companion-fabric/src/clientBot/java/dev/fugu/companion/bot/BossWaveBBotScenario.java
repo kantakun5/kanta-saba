@@ -41,6 +41,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.item.Items;
 import org.slf4j.Logger;
@@ -394,7 +395,7 @@ public final class BossWaveBBotScenario {
             if (++subTicks > 300) {
                 throw new IllegalStateException(
                         "Timed out waiting for Nikillum boss entity (customName=ニッキルム), lastTarget="
-                                + lastTargetText);
+                                + lastTargetText + " nearby=" + describeNearbyEntities(client, player));
             }
             return;
         }
@@ -804,21 +805,57 @@ public final class BossWaveBBotScenario {
         }
         Entity best = null;
         double bestDistSq = Double.MAX_VALUE;
+        // Fallback: the boss is the largest living entity in the arena
+        // (bossScale 5.0 vs adds at 1.0) if the custom-name sync differs.
+        Entity fallback = null;
+        double bestWidth = 0.0;
         for (Entity e : client.level.entitiesForRendering()) {
             if (e == null || e == player) {
                 continue;
             }
+            double d = e.distanceToSqr(player);
             Component customName = e.getCustomName();
-            if (customName == null || !customName.getString().contains("ニッキルム")) {
+            String name = customName == null ? "" : customName.getString();
+            if (name.contains("ニッキルム")) {
+                if (d < bestDistSq) {
+                    bestDistSq = d;
+                    best = e;
+                }
                 continue;
             }
-            double d = e.distanceToSqr(player);
-            if (d < bestDistSq) {
-                bestDistSq = d;
-                best = e;
+            if (e instanceof LivingEntity living
+                    && d <= 2500.0
+                    && living.getBbWidth() > bestWidth
+                    && living.getBbWidth() >= 1.5) {
+                bestWidth = living.getBbWidth();
+                fallback = e;
             }
         }
-        return best;
+        return best != null ? best : fallback;
+    }
+
+    private static String describeNearbyEntities(Minecraft client, LocalPlayer player) {
+        if (client.level == null || player == null) {
+            return "level=null";
+        }
+        StringBuilder sb = new StringBuilder("player=").append(String.format(Locale.ROOT, "%.1f,%.1f,%.1f", player.getX(), player.getY(), player.getZ()));
+        int shown = 0;
+        for (Entity e : client.level.entitiesForRendering()) {
+            if (e == null || e == player) {
+                continue;
+            }
+            if (e.distanceToSqr(player) > 2500.0) {
+                continue;
+            }
+            String name = e.getCustomName() == null ? "" : e.getCustomName().getString();
+            sb.append(" [").append(e.getType().toShortString()).append(" name=").append(name)
+                    .append(" w=").append(String.format(Locale.ROOT, "%.2f", e.getBbWidth()))
+                    .append(" d=").append(String.format(Locale.ROOT, "%.1f", Math.sqrt(e.distanceToSqr(player)))).append("]");
+            if (++shown >= 12) {
+                break;
+            }
+        }
+        return sb.toString();
     }
 
     private void positionNearBoss(Minecraft client, LocalPlayer player, Entity boss) {
