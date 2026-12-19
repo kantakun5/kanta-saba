@@ -148,7 +148,7 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
 
 ---
 
-## 9. システムメトリクス（B-293）
+## 9. システムメトリクス（B-293・B-299 UI 簡素化）
 
 概要タブ下部の「システムメトリクス」にホストとサーバーの状態を表示します（5 秒ごと更新・最新スナップショットのみ）。
 
@@ -157,11 +157,13 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
 | CPU | 合計使用率（`<progress>`・75%以上で警告色/90%以上で赤）、コア別ミニバー（最大 32）、モデル・コア数 | Node `os.cpus()` の差分（PowerShell 起動**前**に取得） |
 | メモリ | 使用量/合計・使用率バー、コミット量/上限/% 、Available MB、キャッシュ、Pages/sec・Page Read/Write | Node `os.totalmem()/freemem()` ＋ CIM `Win32_PerfFormattedData_PerfOS_Memory` |
 | ディスク | 読み/書き速度、サーバードライブ空き/合計・使用率バー | CIM `Win32_PerfFormattedData_PerfDisk_PhysicalDisk`（`_Total`）＋ Node `fs.statfsSync` |
-| ネットワーク | 受信/送信速度 | CIM `Win32_PerfFormattedData_Tcpip_NetworkInterface`（仮想 NIC 除外で合算） |
-| 温度 | CPU パッケージ / CPU / GPU / マザーボード（℃）、取得元表示 | LibreHardwareMonitor v0.9.6 の HTTP `http://127.0.0.1:8085/data.json` |
+| ネットワーク・TPS | 受信/送信速度、TPS、MSPT（`MSPT (avg/min/max, ms)` を期間ごとに 3 行）。`system` 未取得時もこのカードは出し、受信/送信 `--`＋TPS/MSPT 実値＋「システムメトリクスを取得中…」 | CIM `Win32_PerfFormattedData_Tcpip_NetworkInterface`（仮想 NIC 除外で合算）＋ RCON `tps` / `mspt`（Paper 26.2 の実応答形式に整形） |
+| 温度 | **CPU 温度のみ 1 行**（CPU Package 優先、無ければ CPU、℃）、取得元表示。GPU・マザーボードは表示しない（`temps` には含まれる） | LibreHardwareMonitor v0.9.6 の HTTP `http://127.0.0.1:8085/data.json` |
 | サーバープロセス | PID・ワーキングセット MB・プライベート MB・CPU 使用率 | 対象ポートの所有 PID ＋ `Get-Process`（プロセス不在/停止中は `--`） |
 | ホスト稼働時間 | `Xd Yh Zm`（1 日未満は `Xh Ym`） | `os.uptime()` |
-| TPS・MSPT | 既存「TPS・ログ」カードに TPS と MSPT（`avg/min/max, ms` を期間ごとに改行） | RCON `tps` / `mspt`（Paper 26.2 の実応答形式に整形） |
+| ログ（上部カード） | 最終ログ時刻・ログバッファ件数のみ（旧「TPS・ログ」から TPS/MSPT を「ネットワーク・TPS」へ移した） | 既存ログバッファ |
+
+- **UI 簡素化（B-299・2026-12-20 ユーザー要望）**: 温度は CPU 温度のみ表示（GPU・マザーボード行を削除）、TPS/MSPT は下部「ネットワーク・TPS」カードへ統合、上部は「ログ」カード（最終ログ時刻・件数のみ）。API/SSE/収集ロジックと `temps` の形は不変（表示だけの変更）。`system:null` のときは「ネットワーク・TPS」カードのみ（受信/送信 `--`・TPS/MSPT 実値・取得中表示）で、他のメトリクスカードは出さない。
 
 - **サンプリング**: 5 秒間隔・**需要駆動**（`/api/state`・SSE state へのアクセスで `noteDemand()`。直近 30 秒に需要が無ければ PowerShell を実行しない）。処理中は次の tick をスキップ。PowerShell タイムアウト 3.5 秒＋LHM HTTP 1.0 秒（最大 4.5 秒 < 5 秒）。停止時（`stop()`）は実行中の子プロセス/fetch を中断し、サーバー終了時は `http.close()` より前に停止。
 - **失敗時**: 前回スナップショットを `stale:true` で保持し、UI 先頭に「前回値（更新失敗）」を表示。未取得は「--」。
@@ -198,7 +200,7 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
   ```
   この規則は 2026-12-19 に追加済み（`Enabled=True / Direction=Inbound / Action=Block / Protocol=TCP / LocalPort=8085 / Profile=Any`）。**この規則を削除した状態で LHM を起動しないこと。** なお同一 PC 内から LAN IP 宛てに接続した場合は Windows のループバック免除によりこの規則を経由せず応答するため、遮断確認は別ホストから行うこと（2026-12-19 は規則の内容確認まで・外部ホストからの確認は未実施）。
 - LHM は常駐 GUI が必要。**自動起動（タスクスケジューラ等）は登録していません**。使うときだけ管理者起動し、使わないときは終了してよい（その場合コンソールは未取得表示）。
-- 温度分類: CPU Package 系（`Core (Tctl/Tdie)` / `CPU Package` / `Package` 等）→ CPU パッケージ、`CPU` / `Core Max` / `Core Average` 等 → CPU、`GPU Core` 等（`Hot Spot`/`Memory`/`VRAM`/`Junction` 等は除外）→ GPU、`System` / `Motherboard` / `Mainboard` → マザーボード。値は -40〜150℃ の範囲外を `null`。この PC では GPU 温度センサーが無く `GPU --`（iGPU のみ）になります。
+- 温度分類（API 値）: CPU Package 系（`Core (Tctl/Tdie)` / `CPU Package` / `Package` 等）→ CPU パッケージ、`CPU` / `Core Max` / `Core Average` 等 → CPU、`GPU Core` 等（`Hot Spot`/`Memory`/`VRAM`/`Junction` 等は除外）→ GPU、`System` / `Motherboard` / `Mainboard` → マザーボード。値は -40〜150℃ の範囲外を `null`。この PC では GPU 温度センサーが無く `GPU --`（iGPU のみ）になります。**画面表示は CPU 温度 1 行のみ（Package 優先、無ければ CPU）**で、GPU・マザーボードは表示しません（B-299）。
 - 表示の未取得文言: `LHM_NOT_RUNNING` →「未取得（LibreHardwareMonitor 未起動）」、`NO_SENSORS` →「未取得（温度センサーなし）」、`LHM_INVALID` →「未取得（LHM 応答不正）」。
 
 ### 9.2 性能目安・既知の制限
@@ -207,4 +209,4 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
 - メトリクスは最新スナップショットのみで履歴グラフ・長期保存なし。
 - CPU 使用率の初回サンプルは基準取得のみで 0% になり、2 回目（5 秒後）から実値。`server.mjs` 起動直後に閲覧した場合も同様。
 - 停止中サーバーでは `PID/ワーキングセット/プライベート/CPU使用率` は `--`、`mspt` は `--`。
-- 詳細・証跡: `docs/audits/2026-12-19-B-293-verification.md` / `docs/audits/2026-12-19-B-293-evidence/`。
+- 詳細・証跡: `docs/audits/2026-12-19-B-293-verification.md` / `docs/audits/2026-12-19-B-293-evidence/` / UI 簡素化 `docs/audits/2026-12-20-B-299-verification.md` / `docs/audits/2026-12-20-B-299-evidence/`。

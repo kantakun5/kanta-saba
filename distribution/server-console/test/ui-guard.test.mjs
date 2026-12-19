@@ -256,6 +256,19 @@ test('システムメトリクスは progress バーと警告クラス・未取�
   assert.ok(!css.includes('url('), 'url( があります');
 });
 
+test('B-299: CPU温度のみ・ネットワーク・TPS・ログカードの表示文字列がある', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(source.includes('CPU温度'), 'CPU温度 がありません');
+  assert.ok(source.includes('ネットワーク・TPS'), 'ネットワーク・TPS がありません');
+  assert.ok(source.includes('st.mspt'), 'st.mspt がありません');
+  assert.ok(source.includes('msptRow(st.mspt)'), 'msptRow(st.mspt) がありません');
+  assert.ok(source.includes('renderSystemMetrics(sys, st)'), 'renderSystemMetrics(sys, st) がありません');
+  assert.ok(source.includes('makeCard("ログ")'), 'makeCard("ログ") がありません');
+  assert.ok(!source.includes('TPS・ログ'), '旧 TPS・ログ カードが残っています');
+  assert.ok(!source.includes('CPU パッケージ'), '旧 CPU パッケージ行が残っています');
+  assert.ok(!source.includes('マザーボード'), '旧マザーボード行が残っています');
+});
+
 test('MSPT は凡例付きラベルと pre-line の改行表示を使う', () => {
   const source = fs.readFileSync(appJsPath, 'utf8');
   const css = fs.readFileSync(styleCssPath, 'utf8');
