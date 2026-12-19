@@ -1,4 +1,4 @@
-package dev.fugu.proposal.bridge;
+package dev.fugu.proposal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -27,6 +27,30 @@ class ProposalSecretPolicyTest {
     void blankIsAlwaysRefused() {
         assertFalse(ProposalSecretPolicy.allowed("", true, false));
         assertFalse(ProposalSecretPolicy.allowed(null, true, false));
+    }
+
+    @Test
+    void decisionToStringDoesNotLeakSecret() {
+        String dummy = "dummy-secret-value-0123456789-do-not-log";
+        ProposalSecretPolicy.Decision ready = ProposalSecretPolicy.accept(dummy, false, false);
+        assertTrue(ready.ok());
+        assertEquals(dummy, ready.secret());
+        String text = ready.toString();
+        assertFalse(text.contains(dummy), text);
+        assertTrue(text.contains("ok=true"), text);
+        assertTrue(text.contains("secret=[redacted]"), text);
+        assertTrue(text.contains("devWarning=false"), text);
+
+        // Direct construction and the dev-warning path are redacted too.
+        assertFalse(new ProposalSecretPolicy.Decision(true, null, dummy, true).toString().contains(dummy));
+        assertFalse(
+                ProposalSecretPolicy.accept(ProposalSecretPolicy.DEV_SECRET, true, false)
+                        .toString()
+                        .contains(ProposalSecretPolicy.DEV_SECRET));
+        // Failure decisions carry no secret and stay readable.
+        String failed = ProposalSecretPolicy.accept("", false, false).toString();
+        assertTrue(failed.contains("ok=false"), failed);
+        assertTrue(failed.contains("code=EMPTY_SECRET"), failed);
     }
 
     @Test

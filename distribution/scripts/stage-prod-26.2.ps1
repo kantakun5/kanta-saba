@@ -67,6 +67,9 @@ if (-not (Test-Path -LiteralPath $InfraCommonScript)) {
   throw "Missing $InfraCommonScript (B-221 infra-common contract)"
 }
 . $InfraCommonScript
+$ProposalWorkerOpsScript = Join-Path $PSScriptRoot "lib\proposal-worker-ops.ps1"
+if (-not (Test-Path -LiteralPath $ProposalWorkerOpsScript)) { throw "Missing $ProposalWorkerOpsScript (B-295 proposal worker ops)" }
+. $ProposalWorkerOpsScript
 $PaperJvmScript = Join-Path $PSScriptRoot "fugu-paper-jvm.ps1"
 if (-not (Test-Path -LiteralPath $PaperJvmScript)) { throw "Missing $PaperJvmScript (B-256 Paper JVM helper)" }
 . $PaperJvmScript
@@ -1876,6 +1879,8 @@ if ($StageS10) {
   if ($WorkerJar) {
     Copy-Item $WorkerJar.FullName (Join-Path $AiDir "FuguEconomyProposalWorker.jar") -Force
     $workerGateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0..\.fugu-infra'
+    $workerDeploymentId = Get-FuguProposalWorkerDeploymentId -TargetPath $Target -Fallback "deploy-s3-paper-26.2-87"
+    $null = Assert-FuguProposalDeploymentIdSafe -Value $workerDeploymentId -Label "worker deployment-id"
     $startW = @"
 @echo off
 setlocal
@@ -1889,7 +1894,7 @@ if not exist "%SECRET_FILE%" (
   exit /b 1
 )
 rem Optional: place typesafe-api-key.txt next to this bat (never commit). Or set TYPESAFE_API_KEY.
-java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0typesafe-api-key.txt"
+java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%SECRET_FILE%" --deployment-id "$workerDeploymentId" --jev-key-file "%~dp0typesafe-api-key.txt"
 "@
     Set-Content -Path (Join-Path $AiDir "start-worker.bat") -Value $startW -Encoding ascii
     $gitignoreKey = Join-Path $AiDir "typesafe-api-key.txt.example"

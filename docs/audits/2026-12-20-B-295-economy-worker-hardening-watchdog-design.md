@@ -114,6 +114,7 @@
 #### (b) `/v1/propose` ハンドラと停止クローズ（`[G3-M26-01]`・`[G3-M26-03]`）
 
 - ハンドラ全体を `try/finally` で囲み、`HttpExchange`（または response body）を確実にクローズする。`catch (Exception err)` に加えて `Throwable` も捕捉し、**500 `PROPOSE_FAIL`** を返してクローズする。`proposeGate.release()` は必ず `finally`（二重クローズ例外は握りつぶす）。
+- aggregate は契約上 JSON のため、`buildProposal` 冒頭（空/`{}` の fixture 分岐の後）で `JsonMini.parse(aggregateJson)` により構文検証する。深さ超過に加えて一般の不正 JSON も **500 `PROPOSE_FAIL`** とし、部分抽出データで署名提案を作らない（fail-closed。パトロール B-01 で妥当判定済み）。
 - `start(args)` の互換維持:
   - 内部で `Running`（`HttpServer server`, `ExecutorService pool`, `JevClient jev`）を持つ `AutoCloseable` を返す `static Running startRunning(String[] args)` を導入し、`static HttpServer start(String[] args)` は `startRunning(args).server()` を返す。
   - `main` は `startRunning` の結果を保持し、`Runtime.getRuntime().addShutdownHook` で `server.stop(0)` → `pool.shutdownNow()` → `jev.close()`（null 安全）を実行。その後 `Thread.currentThread().join()`（既存どおり）。

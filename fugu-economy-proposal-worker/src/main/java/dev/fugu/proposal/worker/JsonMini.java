@@ -7,6 +7,8 @@ import java.util.Map;
 
 /** Minimal JSON reader for Jev request checks and responses. No third-party parser. */
 final class JsonMini {
+    static final int MAX_DEPTH = 32;
+
     private final String text;
     private int i;
 
@@ -17,7 +19,7 @@ final class JsonMini {
     static JsonValue parse(String text) {
         JsonMini p = new JsonMini(text);
         p.skip();
-        JsonValue value = p.readValue();
+        JsonValue value = p.readValue(0);
         p.skip();
         if (p.i != p.text.length()) {
             throw new IllegalArgumentException("trailing json");
@@ -25,17 +27,17 @@ final class JsonMini {
         return value;
     }
 
-    private JsonValue readValue() {
+    private JsonValue readValue(int depth) {
         skip();
         if (i >= text.length()) {
             throw new IllegalArgumentException("truncated json");
         }
         char ch = text.charAt(i);
         if (ch == '{') {
-            return readObject();
+            return readObject(depth + 1);
         }
         if (ch == '[') {
-            return readArray();
+            return readArray(depth + 1);
         }
         if (ch == '"') {
             return JsonValue.string(readString());
@@ -53,7 +55,10 @@ final class JsonMini {
         throw new IllegalArgumentException("bad json at " + i);
     }
 
-    private JsonValue readObject() {
+    private JsonValue readObject(int depth) {
+        if (depth > MAX_DEPTH) {
+            throw new IllegalArgumentException("json nesting too deep");
+        }
         expect('{');
         Map<String, JsonValue> map = new LinkedHashMap<>();
         skip();
@@ -69,7 +74,7 @@ final class JsonMini {
             String key = readString();
             skip();
             expect(':');
-            JsonValue value = readValue();
+            JsonValue value = readValue(depth);
             map.put(key, value);
             skip();
             if (peek('}')) {
@@ -80,7 +85,10 @@ final class JsonMini {
         }
     }
 
-    private JsonValue readArray() {
+    private JsonValue readArray(int depth) {
+        if (depth > MAX_DEPTH) {
+            throw new IllegalArgumentException("json nesting too deep");
+        }
         expect('[');
         List<JsonValue> list = new ArrayList<>();
         skip();
@@ -89,7 +97,7 @@ final class JsonMini {
             return JsonValue.array(list);
         }
         while (true) {
-            list.add(readValue());
+            list.add(readValue(depth));
             skip();
             if (peek(']')) {
                 i++;

@@ -1,4 +1,4 @@
-package dev.fugu.proposal.bridge;
+package dev.fugu.proposal;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -21,13 +21,21 @@ import java.util.List;
  * backup mask are never accepted as a production secret. Secret values are never
  * logged; only reason codes leave this class.
  */
-final class ProposalSecretPolicy {
-    static final String DEV_SECRET = "dev-only-change-me";
-    static final String RESUPPLY_PLACEHOLDER = "__RESUPPLY_REQUIRED__";
-    static final int MIN_PRODUCTION_LENGTH = 16;
-    static final int MAX_SECRET_FILE_BYTES = 4096;
+public final class ProposalSecretPolicy {
+    public static final String DEV_SECRET = "dev-only-change-me";
+    public static final String RESUPPLY_PLACEHOLDER = "__RESUPPLY_REQUIRED__";
+    public static final int MIN_PRODUCTION_LENGTH = 16;
+    public static final int MAX_SECRET_FILE_BYTES = 4096;
 
-    record Decision(boolean ok, String code, String secret, boolean devWarning) {
+    public record Decision(boolean ok, String code, String secret, boolean devWarning) {
+        @Override
+        public String toString() {
+            return "Decision[ok=" + ok
+                    + ", code=" + code
+                    + ", secret=" + (secret == null ? "null" : "[redacted]")
+                    + ", devWarning=" + devWarning + "]";
+        }
+
         static Decision fail(String code) {
             return new Decision(false, code, null, false);
         }
@@ -39,7 +47,7 @@ final class ProposalSecretPolicy {
 
     private ProposalSecretPolicy() {}
 
-    static boolean allowed(String secret, boolean allowDevSecret, boolean production) {
+    public static boolean allowed(String secret, boolean allowDevSecret, boolean production) {
         return accept(secret, allowDevSecret, production).ok();
     }
 
@@ -49,7 +57,7 @@ final class ProposalSecretPolicy {
      * server root. With no file configured, a blank inline value only yields the dev secret
      * for an explicit non-production verify opt-in ({@code allowDevSecret}).
      */
-    static Decision resolve(
+    public static Decision resolve(
             String inlineSecret,
             String secretFileSetting,
             Path serverRoot,
@@ -87,7 +95,7 @@ final class ProposalSecretPolicy {
      * its expected real location (a symlink/junction component redirecting anywhere — even to
      * another place inside the root — is refused fail-closed).
      */
-    static Path resolveWithinRoot(String setting, Path serverRoot) {
+    public static Path resolveWithinRoot(String setting, Path serverRoot) {
         if (setting == null || setting.isBlank() || serverRoot == null) {
             return null;
         }
@@ -183,7 +191,7 @@ final class ProposalSecretPolicy {
         }
     }
 
-    private static Decision accept(String secret, boolean allowDevSecret, boolean production) {
+    public static Decision accept(String secret, boolean allowDevSecret, boolean production) {
         if (secret == null || secret.isBlank()) {
             return Decision.fail("EMPTY_SECRET");
         }
@@ -244,7 +252,7 @@ final class ProposalSecretPolicy {
     }
 
     /** First line with BOM stripped and CR/LF cut, trimmed (mirrors {@code MediaSecret}). */
-    static String firstLine(String text) {
+    public static String firstLine(String text) {
         if (text == null) {
             return "";
         }

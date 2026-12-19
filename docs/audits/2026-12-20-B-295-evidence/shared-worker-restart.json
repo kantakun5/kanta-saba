@@ -1,0 +1,19 @@
+﻿{
+    "killedPid":  30636,
+    "newPid":  32940,
+    "health":  "{\"ok\":true,\"service\":\"EconomyProposalWorker\",\"mode\":\"jev\",\"model\":\"jev-1.13.0\",\"input_tokens\":0,\"output_tokens\":0}",
+    "state":  {
+                  "schemaVersion":  1,
+                  "updatedAtUtc":  "2026-12-19T18:10:42.5631205Z",
+                  "pid":  32940,
+                  "processStartTimeUtc":  "2026-12-19T18:10:42.4976982Z",
+                  "commandLineSha256":  "940a087cb9c30205b137e6f21cbc580d6f42200734940041bf60c5360ce66031",
+                  "generation":  2,
+                  "unhealthyConsecutiveCycles":  0,
+                  "startHistoryUtc":  [
+                                          "2026-12-19T18:09:51.9355364Z",
+                                          "2026-12-19T18:10:40.2409067Z"
+                                      ],
+                  "lastAction":  "STARTED"
+              }
+}
