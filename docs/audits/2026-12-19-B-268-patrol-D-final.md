@@ -2,7 +2,7 @@
 
 - 担当: `opencode-go/subq-savant-1.4-free#max`（Read-Only・pytest は許可された読み取り専用実行のみ）
 - 実施: 2026-12-19（最終スナップショット監査）
-- **初回判定: FAIL（P0=0 / P1=1 / P2=0 / P3=3）** → P1 解消後に再確認（下記「P1 解消」参照）
+- **初回判定: FAIL（P0=0 / P1=1 / P2=0 / P3=3）** — P1（effective worktree 切替による一時的な公開メディア消失）は main merge `c8628aa1` で解消し、[再確認](2026-12-19-B-268-patrol-D-recheck.md)で **PASS（P0=0/P1=0/P2=0/P3=2）** を確認済み。
 
 ## P1 指摘（唯一のブロッカー）
 - **公開メディア 4 枚が effective worktree 依存で、監査時点の公開カタログから消失**（`collector.py:1297-1301`, `collector.py:2196-2197`）。

@@ -1,6 +1,6 @@
 # B-268: チャット ボイスメッセージ（B-261）の KantaLab ショーケース反映
 
-- **状態**: `CLOSED PASS`（2026-12-19。KantaLab 公開反映・PASS。詳細は [検証記録](../audits/2026-12-19-B-268-verification.md) / [Visual QA](../audits/2026-12-19-B-268-visual-qa.md)。Dot 監査は計画書提出済み・結果未返却）
+- **状態**: `CLOSED PASS`（2026-12-19。KantaLab 公開反映・main 統合 `c8628aa1`・PASS。詳細は [検証記録](../audits/2026-12-19-B-268-verification.md) / [Visual QA](../audits/2026-12-19-B-268-visual-qa.md)。Dot 監査は計画書提出済み・結果未返却）
 - **作成日**: 2026-12-19
 - **関連**: [B-261-CHAT-VOICE-MESSAGES.md](./B-261-CHAT-VOICE-MESSAGES.md) / [B-263-KANTALAB-COOKING-GATHERING.md](./B-263-KANTALAB-COOKING-GATHERING.md) / [B-247-KANTALAB-COOKING-SHOWCASE.md](./B-247-KANTALAB-COOKING-SHOWCASE.md)
 - **対象モジュール**: `docs`（計画・監査・検証記録）／外部 `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（KantaLab。git 管理外のため直接反映）
