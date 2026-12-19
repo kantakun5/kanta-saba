@@ -5,6 +5,7 @@
 - 環境: `JAVA_HOME=C:\fugu-work\tools\jdk-25`、`GRADLE_USER_HOME=C:\gradle-home-fugu`、最終ビルドルート `%LOCALAPPDATA%\Temp\fugu-build\b257-raid-boundary-prote-a5c65d2f`
 - 結果: **BUILD SUCCESSFUL / 243 suites / 1,453 tests / failures=0 / errors=0 / skipped=0**（2 回実行、修正後も全 PASS）
 - ログ: [2026-12-19-B-257-unit-test.log](2026-12-19-B-257-unit-test.log)（PowerShell の UTF-16 出力を UTF-8 テキストへ変換して保存）
+- 最新 `main`（`5e77acad`）統合後再実行: **BUILD SUCCESSFUL / 243 suites / 1,454 tests / failures=0 / errors=0 / skipped=0**（`fugu-command-hub` が main 側 B-234b2/B-267 の `HubCatalog` 変更で +1）。ログ: [2026-12-19-B-257-unit-test-postmain-merge.log](2026-12-19-B-257-unit-test-postmain-merge.log)
 
 | モジュール | suites | tests | 主な新規テスト |
 |---|---:|---:|---|

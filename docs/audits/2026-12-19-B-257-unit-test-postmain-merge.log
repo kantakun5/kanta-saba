@@ -1,0 +1,285 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+
+> Task :fugu-command-hub:compileJava
+.\gradlew.bat : 繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-command-
+hub\src\main\java\dev\fugu\hub\MailboxIcons.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:569
++ ... tmain.log'; .\gradlew.bat :fugu-command-hub:test :fugu-player-ux:test ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-command-hub:processResources
+> Task :fugu-command-hub:classes
+> Task :fugu-command-hub:compileTestJava
+> Task :fugu-command-hub:processTestResources NO-SOURCE
+> Task :fugu-command-hub:testClasses
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-command-hub:test
+
+> Task :fugu-bags:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-bags\src\main\java\dev\f
+ugu\bags\BagItems.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-player-ux:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-player-ux\src\main\java\
+dev\fugu\playerux\DeathItemSummaryBuilder.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-player-ux:processResources
+> Task :fugu-player-ux:classes
+> Task :fugu-player-ux:compileTestJava
+> Task :fugu-player-ux:processTestResources NO-SOURCE
+> Task :fugu-player-ux:testClasses
+> Task :fugu-player-ux:test
+> Task :fugu-fishing:compileJava
+> Task :fugu-fishing:processResources
+> Task :fugu-fishing:classes
+> Task :fugu-fishing-core:compileJava
+> Task :fugu-fishing:compileTestJava
+> Task :fugu-fishing:processTestResources NO-SOURCE
+> Task :fugu-fishing:testClasses
+> Task :fugu-fishing-core:processResources NO-SOURCE
+> Task :fugu-fishing-core:classes
+> Task :fugu-fishing-core:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-fishing:test
+> Task :fugu-trade:compileJava
+> Task :fugu-trade:processResources
+> Task :fugu-trade:classes
+> Task :fugu-trade:compileTestJava
+> Task :fugu-trade:processTestResources NO-SOURCE
+> Task :fugu-trade:testClasses
+> Task :fugu-trade:test
+> Task :fugu-auction:compileJava
+> Task :fugu-auction:processResources
+> Task :fugu-auction:classes
+> Task :fugu-auction:compileTestJava
+> Task :fugu-auction:processTestResources NO-SOURCE
+> Task :fugu-auction:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-auction:test
+> Task :fugu-bags:processResources
+> Task :fugu-bags:classes
+
+> Task :fugu-bags:compileTestJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-bags\src\test\java\dev\f
+ugu\bags\BagBoundaryProtectionTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-bags:processTestResources NO-SOURCE
+> Task :fugu-bags:testClasses
+> Task :fugu-bags:test
+> Task :fugu-rewards-bridge:compileJava
+> Task :fugu-map-core:compileJava
+> Task :fugu-companion-bridge:compileJava
+
+> Task :fugu-gacha:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-enchant-bridge\src\main\java\d
+ev\fugu\enchant\FortuneRules.java:33: 隴ｦ蜻・ [removal] Material縺ｮLEGACY_AIR縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・      
+          || m == Material.LEGACY_AIR;
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-enchant-bridge\src\main\java\d
+ev\fugu\enchant\RangedEnchantListener.java:233: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹
+∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            arrow.setKnockbackStrength(0);
+                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-enchant-bridge\src\main\java\d
+ev\fugu\enchant\RangedEnchantListener.java:386: 隴ｦ蜻・ [removal] AbstractArrow縺ｮgetKnockbackStrength()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎
+髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-enchant-bridge\src\main\java\d
+ev\fugu\enchant\RangedEnchantListener.java:386: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹
+∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-enchant-bridge\src\main\java\d
+ev\fugu\enchant\RangedEnchantListener.java:390: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetShotFromCrossbow(boolean)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫
+ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-enchant-bridge\src\main\java\d
+ev\fugu\enchant\LootingNativeLootPolicy.java:282: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_LOOT縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ
+縺ｦ縺・∪縺・                        entity.getWorld().getGameRuleValue(GameRule.DO_MOB_LOOT));
+                                                                   ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-mob-bridge:compileJava
+
+> Task :fugu-rpg:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-rpg\src\main\java\dev\fugu\rpg
+\hunt\HuntColosseumService.java:196: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・  
+      world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-rpg\src\main\java\dev\fugu\rpg
+\hunt\HuntColosseumService.java:197: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・
+        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-rpg\src\main\java\dev\fugu\rpg
+\hunt\HuntColosseumService.java:198: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・ 
+       world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-rpg\src\main\java\dev\fugu\rpg
+\hunt\HuntColosseumService.java:199: 隴ｦ蜻・ [removal] GameRule縺ｮDO_FIRE_TICK縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・     
+   world.setGameRule(GameRule.DO_FIRE_TICK, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-rpg\src\main\java\dev\fugu\rpg
+\hunt\HuntColosseumService.java:200: 隴ｦ蜻・ [removal] GameRule縺ｮMOB_GRIEFING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・     
+   world.setGameRule(GameRule.MOB_GRIEFING, false);
+                                  ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-combat:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-combat\src\main\java\dev\fugu\
+combat\CombatMotionBroadcaster.java:634: 隴ｦ蜻・ [removal] java.lang縺ｮThreadDeath縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・ 
+       if (ex instanceof ThreadDeath td) {
+                          ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+
+> Task :fugu-combat:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-combat\src\test\java\dev\fugu\
+combat\B176CombatWave2Test.java:81: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.
+annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@or
+g.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new EntityD
+amageByEntityEvent(
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-combat\src\test\java\dev\fugu\
+combat\prep\BossPrepListenerTest.java:172: 隴ｦ蜻・ [removal] PlayerQuitEvent縺ｮPlayerQuitEvent(@org.jetbrains.annotations.N
+otNull Player,@org.jetbrains.annotations.Nullable String)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        listener.onQui
+t(new PlayerQuitEvent(victim, "quit"));
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-combat\src\test\java\dev\fugu\
+combat\prep\BossPrepListenerTest.java:260: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jet
+brains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCa
+use,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        return new E
+ntityDamageByEntityEvent(
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-combat\src\test\java\dev\fugu\
+combat\prep\BossPrepListenerTest.java:273: 隴ｦ蜻・ [removal] PlayerItemDamageEvent縺ｮPlayerItemDamageEvent(@org.jetbrains.a
+nnotations.NotNull Player,@org.jetbrains.annotations.NotNull ItemStack,int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・    
+    return new PlayerItemDamageEvent(player, null, damage);
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-combat\src\test\java\dev\fugu\
+combat\SoulListenerRaidTest.java:167: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrain
+s.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@
+org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new Entit
+yDamageByEntityEvent(
+                ^
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-combat\src\test\java\dev
+\fugu\combat\B158Lane3B3CombatEnchantSafetyTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-combat:testClasses
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-ho
+me-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc
+-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+
+> Task :fugu-combat:test
+> Task :fugu-mob-bridge:processResources
+> Task :fugu-mob-bridge:classes
+> Task :fugu-mob-bridge:jar
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes
+> Task :fugu-rewards-bridge:jar
+> Task :fugu-rpg:compileTestJava
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses
+> Task :fugu-rpg:test
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:classes
+> Task :fugu-gacha:jar
+> Task :fugu-mob-bridge:compileTestJava
+> Task :fugu-mob-bridge:processTestResources NO-SOURCE
+> Task :fugu-mob-bridge:testClasses
+> Task :fugu-mob-bridge:test
+
+> Task :fugu-potions:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-potions\src\main\java\dev\fugu
+\potions\alchemy\AlchemyCauldronManager.java:269: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝
+槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                meta.hasLocalizedName(),
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-potions\src\main\java\dev\fugu
+\potions\alchemy\AlchemyCauldronManager.java:293: 隴ｦ蜻・ [removal] PotionMeta縺ｮhasCustomName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭
+・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        return !meta.hasCustomName()
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-potions\src\main\java\dev\fugu
+\potions\alchemy\AlchemyCauldronManager.java:295: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝
+槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasLocalizedName()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-potions\src\main\java\dev\fugu
+\potions\alchemy\AlchemyCauldronManager.java:1964: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ
+繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        && !meta.hasLocalizedName()
+                                ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-potions:processResources
+> Task :fugu-potions:classes
+> Task :fugu-potions:compileTestJava
+> Task :fugu-potions:processTestResources NO-SOURCE
+> Task :fugu-potions:testClasses
+> Task :fugu-potions:test
+
+> Task :fugu-crafting:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b257-raid-boundary-protection\fugu-crafting\src\main\java\d
+ev\fugu\crafting\WorkbenchLevelDisplay.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-crafting:processResources
+> Task :fugu-crafting:classes
+> Task :fugu-crafting:compileTestJava
+> Task :fugu-crafting:processTestResources NO-SOURCE
+> Task :fugu-crafting:testClasses
+> Task :fugu-crafting:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b257-raid-boundary-protection/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 1m 36s
+60 actionable tasks: 60 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

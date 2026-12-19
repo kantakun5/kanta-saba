@@ -43,7 +43,8 @@
 
 - 11 モジュール一括 `--rerun-tasks --no-daemon`: **BUILD SUCCESSFUL / 243 suites / 1,453 tests / failures=0 / errors=0 / skipped=0**
 - ログ: [2026-12-19-B-257-unit-test.log](2026-12-19-B-257-unit-test.log) / [サマリー](2026-12-19-B-257-unit-test-summary.md)
-- モジュール内訳: command-hub 83、player-ux 193、fishing 71、trade 42、auction 58、bags 37、combat 307、rpg 344、mob-bridge 90、potions 80、crafting 148。新規回帰テスト 94 件。
+- 最新 `main`（`5e77acad`、B-234b2/B-267 等）統合後再実行: **243 suites / 1,454 tests / failures=0 / errors=0 / skipped=0**（`fugu-command-hub` が main 側 `HubCatalog` 変更で +1）。ログ: [2026-12-19-B-257-unit-test-postmain-merge.log](2026-12-19-B-257-unit-test-postmain-merge.log)。main 側変更は `fugu-command-hub` の `HubCatalog`/`plugin.yml`/テストと manifest 等で、自動マージ（競合なし）後に再テストを実施。
+- モジュール内訳: command-hub 83、player-ux 193、fishing 71、trade 42、auction 58、bags 37、combat 307、rpg 344、mob-bridge 90、potions 80、crafting 148。新規回帰テスト 94 件（統合後 command-hub 84）。
 
 ---
 
