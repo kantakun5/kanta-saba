@@ -1,13 +1,14 @@
 # B-270 設計メモ: チャット内 AI アシスタント（`/ai` `/a`）
 
 - 作成: 2026-12-19（指揮官: DeepSeek V4.1 Flash 1214）
-- 状態: 実装前設計（ユーザー確定仕様に基づく）
+- 状態: **改訂 v3（B-272 仲裁基盤統合反映）／着工・実接続保留（Dot 再監査提出）**。実装・実接続・本番は未実施（ユーザー確定仕様に基づく）。
 - 対象: 新設モジュール `fugu-chat-ai`＋`docs/player`＋`distribution`＋`fugu-companion-fabric/src/clientBot`（検証シナリオのみ）
-- 基準 main: `c627cacf`（2026-12-19 05:12 JST）
+- 基準 main: `4146c12e`（2026-12-19、B-272 CLOSED 時点）
+- 関連: [B-272-ACTIONBAR-ARBITER.md](../batches/B-272-ACTIONBAR-ARBITER.md)（CLOSED PASS・main `c5158397`）。アクションバーは B-272 の `ActionBarOutbox` のみを使用し、owner は `FuguChatAi`。
 
 ---
 
-> 同意・送信・データ・台帳・表示・承認の具体契約は同版の [追加設計メモ](2026-12-19-B-270-chat-ai-additional-design.md) §0・§1–7 と併読。矛盾・未確認があれば安全側で停止し、未承認経路は利用しない。
+> 同意・送信・データ・台帳・表示・承認の具体契約は同版の [追加設計メモ](2026-12-19-B-270-chat-ai-additional-design.md) §0・§1–7 と併読。アクションバー表示は B-272 仲裁基盤（CLOSED PASS・main `c5158397`）の `ActionBarOutbox` 契約（追加設計 §5）に従う。矛盾・未確認があれば安全側で停止し、未承認経路は利用しない。
 
 ## 1. ユーザー確定仕様（2026-12-19 質問ツール回答）
 
@@ -15,7 +16,7 @@
 |---:|---|---|
 | 1 | AI 接続先 | 既定OFF。両プロバイダーの設定互換は保つが、管理者が経路と処理先・保持条件を確認するまでデータを取得・送信しない。localhostは非転送の証明にならない。外部送信は、管理者が接続先・モデル・認証・予算を版固定で許可し、本人が送信先・項目・保持・撤回方法を送信前に明示同意した場合のみ。許可がなければ質問を保留してdocsを案内。経路・処理先・項目が変われば再同意し、撤回・設定変更で旧要求を失効。暗黙の切替・転送・再試行なし。 |
 | 2 | コマンド | `/ai` と `/a` の両方で反応（`/ai` に `aliases: [a]`） |
-| 3 | 進行表示 | **チャット。アクションバーは実所有を確認できる承認済み環境のみ**。受付→思考中→調査中→回答作成中→回答の段階表示。アクションバーにスピナー風表示 |
+| 3 | 進行表示 | **チャットは常に実施する**。アクションバーは任意の追加表示（チャットは置き換えない）。受付→思考中→調査中→回答作成中→回答の段階表示。アクションバーは B-272 仲裁基盤の `ActionBarOutbox` でトークン保持できた場合のみスピナー風表示を最大30秒・4 tick 間隔で更新し、直接送信は持たない。正規サービス未確認時はチャットのみ（fail-closed） |
 | 4 | 回答の表示範囲 | **質問者本人だけ**（`Player#sendMessage`）。他プレイヤーには見せない |
 | 5 | 会話履歴 | 本人の完全な最大100ターン（最大200行）。`/ai clear` は本人のローカル会話のみ。削除と履歴世代更新を同じDB直列処理の一つのTXにし、完了前に削除成功と返さない。旧世代の非同期保存・関連検索・表示は拒否。利用回数・人格とは別。WAL、バックアップ、モデル側の保持や複製が同時に消える保証はしない。アクセスを限定し、保存期間とバックアップ・WALの扱いは有効化前に設定・告知する。 |
 | 6 | 人格 | プレイヤーが**自由文で設定**（`/ai persona <自由文>`・最大 200 文字）、`/ai persona reset` で既定「フグAI（丁寧な案内役）」へ戻す。自分限定・永続保存 |
@@ -90,7 +91,7 @@
   ├─ 文字数 > 200 → 拒否（CD 非消費）
   ├─ 実行中(inFlight) / クールダウン10s / 日次上限50 / 全体同時2 → 拒否理由を本人へ
   ├─ 本人・要求ID・受理日・世代を固定、利用・費用枠を予約
-  ├─ 受付チャット送信 + ProgressNotifier 開始（現行はチャット。実所有確認時のみアクションバー）
+  ├─ 受付チャット送信 + ProgressNotifier 開始（チャットは常に実施。アクションバーは ActionBarOutbox.acquire("FuguChatAi", player, <非空スピナーComponent>, ttlMs) でトークン保持できた場合のみ追加表示。直接送信なし）
   ├─ メインスレッドでは必要なオンライン状態だけ短時間で取得
   └─ 非同期ワーカー投入（固定プール・全体同時2）
        ├─ 段階表示: 思考中（最低300ms）
@@ -114,7 +115,12 @@
   3. `[AI] 調査中...`（データ収集・知識検索フェーズ。前段から最低 500ms）
   4. `[AI] 回答を作成中...`（LLM 呼び出しフェーズ）
   5. 回答: `[フグAI] <本文>`（カスタム人格時は `[AI] <本文>`）
-- 進行表示は同じ接続と要求の世代だけに送信。段階時間は表示間隔であり処理を止めない。短い応答では途中を省略。アクションバーは所有が確認できる間だけ期限付きで更新し、他機能の表示を空文字で消さない。終了・切断・reloadで以後の更新を止め、所有不明時はチャットのみ。
+- 進行表示は同じ接続と要求の世代だけに送信。段階時間は表示間隔であり処理を止めない。短い応答では途中を省略。チャット進行・完了表示は常に実施する（アクションバーはチャットを置き換えない）。
+- アクションバー契約（B-272 仲裁基盤・詳細は追加設計 §5）:
+  - `fugu-chat-ai` は `fugu-core-api` の `dev.fugu.api.actionbar.ActionBarOutbox` のみを使用し、`Player#sendActionBar` 等の直接送信・生パケット・リフレクション送信を一切持たない。受理・進行開始時（メインスレッド専用）に `ActionBarOutbox.acquire("FuguChatAi", player, <非空スピナーComponent>, ttlMs)` を試行する。トークンが空（未登録・正規 FuguCore サービス未確認・未受理・空/空白）ならアクションバーは使わずチャットのみとし、例外・未登録でも直接送信へ落ちない（fail-closed）。正規サービスが確認できない場合（未登録・旧版・異常・停止）は何も送らない。
+  - トークン保持時のみ、**4 tick 間隔（最大4 tickに1回）・絶対上限30秒**で `ActionBarOutbox.renew(player, token, <非空スピナーComponent>)` を呼ぶ。30秒は単調時計で B-270 側が別途管理し、B-272 の renew 更新（記憶 TTL で期限更新・最大15,000ms）で30秒を超えない。
+  - `renew` が false（接続・提供世代・トークン不一致・期限・利用不可）のとき、または非受理のときは、即座にアクションバー更新を停止し再取得・自動リトライしない（チャットのみ継続）。トークンは破棄/`release` 試行する。30秒上限到達時はそれ以上 renew せず `ActionBarOutbox.release(player, token)` する（空文字は送らない＝自然フェード）。
+  - 完了表示（成功/失敗/タイムアウトの短い完了メッセージ）は、同一トークンで `renew(player, token, <完了Component>)` が true のときのみ送る扱いとし、false/上限超過なら送らない。完了/失敗/取消/切断（PlayerQuit・表示時点でオンライン/世代不一致）/`/ai clear`・同意撤回・`/ai reload`・`/ai status` による停止・プラグイン disable では更新を止め、保持トークンがあれば `release` を試みる（空送信なし・再取得なし）。文言は非ネオン設計（`GRAY` 等）に従う短文・非空のみ（スピナー段階表示・必要なら短い完了表示）とし、他機能のアクションバーを空文字で消さない。所有が不確実ならチャットのみ。
 - 完了が各段階の最小表示時間より先に来た場合、未送信の段階は省略して回答を送る（待たせない）。
 - 色は非ネオン: 進行/補助 `GRAY`、人格名 `GOLD`、本文 `WHITE`、エラー `RED`。既存 UI デザイン方針（`docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md` の非ネオン）に従う。
 
@@ -124,7 +130,7 @@
 
 ### 4.1 モジュール・ビルド
 - モジュール: `fugu-chat-ai`、パッケージ `dev.fugu.chatai`。
-- `build.gradle.kts`: `java-library`、`version = "0.1.0-CHATAI"`、`compileOnly(libs.paper.api)`・`compileOnly(libs.sqlite.jdbc)`、テストに `libs.junit.jupiter`・`libs.junit.platform.launcher`・`libs.paper.api`・`libs.sqlite.jdbc`。
+- `build.gradle.kts`: `java-library`、`version = "0.1.0-CHATAI"`、`compileOnly(libs.paper.api)`・`compileOnly(libs.sqlite.jdbc)`・`compileOnly(project(":fugu-core-api"))`（`CurrencyService` と `ActionBarOutbox` の利用。アクションバーの直接送信は持たない）、テストに `libs.junit.jupiter`・`libs.junit.platform.launcher`・`libs.paper.api`・`libs.sqlite.jdbc`・`testImplementation(project(":fugu-core-api"))`。
   - `tasks.jar { archiveBaseName.set("FuguChatAi"); archiveVersion.set(version.toString()) }`
   - `tasks.processResources`: `rootProject.file("docs/player")` の `*.md` を `knowledge/` へ同梱（見つからない場合はビルド失敗させる）。
   - `tasks.test { useJUnitPlatform() }`
@@ -290,7 +296,7 @@ CREATE TABLE IF NOT EXISTS chat_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)
 ### 4.8 セキュリティ・ログ
 - APIキー・本文・個人データ・要求URLをログや証跡に出さない。アプリ外のコマンドログとは区別し、非記録の保証をしない。
 - 承認済み接続先・モデルのみ。HTTPSを要する外部と確認済み非転送経路を分離。モデルや入力が接続先・権限を変えない。
-- `CurrencyService` は `Bukkit.getServicesManager().getRegistration(CurrencyService.class)` から取得（`fugu-chat-ai` は `fugu-core-api` に compileOnly 依存）。Services 未登録は「取得できませんでした」。
+- `CurrencyService` は `Bukkit.getServicesManager().getRegistration(CurrencyService.class)` から取得（`fugu-chat-ai` は `fugu-core-api` に `compileOnly(project(":fugu-core-api"))` 依存。テストは `testImplementation(project(":fugu-core-api"))`）。Services 未登録は「取得できませんでした」。アクションバーも同依存の `ActionBarOutbox`（§3・追加設計 §5）のみで送信し、直接送信・生パケット・リフレクション送信は持たない。正規サービス未確認時はチャットのみ（fail-closed）。
 - 既存他モジュールのDBへのアダプタ接続だけは読取専用。B-270自身のSQLiteは §4.4 の単一直列処理で書き込む。欠損、版不一致、本人照合不能、タイムアウトは表示を保留。lib/yaml等の未確認読込を根拠に他人や別世代データを返さない。
 
 ---
@@ -312,6 +318,7 @@ fugu-chat-ai/src/main/java/dev/fugu/chatai/
   ChatRateLimiter.java
   AnswerFormatter.java
   ProgressNotifier.java
+  core/ActionBarLease.java
   ChatJson.java
   store/ChatAiDatabase.java
   store/StoredMessage.java
@@ -359,6 +366,7 @@ distribution/scripts/real-client-test.ps1                 （追記: chat-ai-ui 
 - `LifeDataReaderTest` / `CombatDataReaderTest` / `RpgDataReaderTest` / `FishingDataReaderTest` / `CookingDataReaderTest` / `RaidDataReaderTest` / `HuntDataReaderTest` / `PlayerUxDataReaderTest`: 一時ディレクトリにフィクスチャ DB/YAML を作り実フォーマット読み取り・欠損ファイル時空結果・読み取り専用で元ファイル不変。
 - `PlayerDataSnapshotTest`: 整形順序、優先度上限、取得不可表示、Life テンプレート日本語名、ハンター 2 系統、次レベル残り XP 計算。
 - `ChatAiServiceTest`（フェイク player/scheduler/executor/DB/client）: 停止中・文字数超過・CD・日次上限・同時 2・成功時保存と日次確定・失敗時戻しと非保存・タイムアウト・段階表示順・個人 in-flight・リロード反映。
+- `ActionBarLeaseTest`（`ActionBarOutbox` の実API契約＝`acquire`/`renew`/`release` を記録するフェイク境界＋偽 player/scheduler。直接送信 0 を確認）: acquire 空（未登録・正規サービス未確認・未受理・空/空白）でアクションバー呼び出しなし・チャットのみ（fail-closed、直接送信へ落ちない）、トークン保持時のみ 4 tick 間隔・絶対上限30秒（単調時計）で renew、renew false（所有喪失・世代/接続不一致・期限・利用不可・トークン不一致）で即時停止・再取得/リトライなし・`release` 試行、30秒到達で renew 停止・`release`、完了表示は同一トークンの renew true のときのみ、切断（PlayerQuit・表示時点のオンライン/世代不一致）・`clear`・同意撤回・`reload`・`status` による停止・disable で更新停止・`release` 試行、空パケット 0。
 
 ---
 
@@ -367,7 +375,7 @@ distribution/scripts/real-client-test.ps1                 （追記: chat-ai-ui 
 | レーン | 担当 | 所有ファイル | 内容 |
 |---|---|---|---|
 | L0（骨格） | 実装係 1 体（ember-max） | `settings.gradle.kts`, `fugu-chat-ai/build.gradle.kts`, `plugin.yml`, `config.yml`, `FuguChatAiPlugin.java`, 全クラスの公開シグネチャ雛形 | ビルドが通る最小骨格とインターフェース固定。FuguSelfTest なし |
-| L1（本体） | 実装係 | `ChatAiConfig`, `ChatAiCommand`, `ChatAiCommandParser`, `ChatAiService`, `ChatAiClient`, `ChatRateLimiter`, `AnswerFormatter`, `ProgressNotifier`, `ChatJson`, `FuguChatAiPlugin` の本体＋テスト | コマンド・レート・HTTP・整形・段階表示 |
+| L1（本体） | 実装係 | `ChatAiConfig`, `ChatAiCommand`, `ChatAiCommandParser`, `ChatAiService`, `ChatAiClient`, `ChatRateLimiter`, `AnswerFormatter`, `ProgressNotifier`, `core/ActionBarLease`, `ChatJson`, `FuguChatAiPlugin` の本体＋テスト | コマンド・レート・HTTP・整形・段階表示（チャット常時＋`ActionBarOutbox` 所有時のみアクションバー） |
 | L2（永続・プロンプト・知識） | 実装係 | `store/*`, `prompt/*`, `knowledge/*` ＋テスト | DB・検索・プロンプト |
 | L3（データ収集） | 実装係 | `data/*` ＋テスト | 読み取り専用アダプタ群・整形 |
 | L4（ドキュメント） | 実装係 | `docs/player/*.md` | 18 本＋README（現行コードから裏取り） |
@@ -409,12 +417,15 @@ distribution/scripts/real-client-test.ps1                 （追記: chat-ai-ui 
 - 2 回連続 PASS・スロット完全復元・lease 解放。
 
 ### 7.4 実クライアント OpenGL（`chat-ai-ui -RequireCompanion`・2 回連続 PASS）
-- 遅い合成モックで段階表示と、所有不明時はアクションバーを更新しないこと、速い合成モックで途中省略と応答遅延がないことを独立確認。docsも別途確認。
+- 遅い合成モックでチャット段階表示（常に実施）と、速い合成モックで途中省略と応答遅延がないことを独立確認。docsも別途確認。アクションバーは構成を分けて確認する:
+  - (a) 仲裁サービス有効構成（正規 FuguCore サービス確認可）: 進行中のみ 4 tick 更新・最大30秒（単調時計で B-270 側管理）・完了表示は所有時のみ（同一トークンの `renew` true のときのみ）・所有喪失（`renew` false）/世代不一致・利用不可/期限/切断/`clear`/同意撤回/`reload`/停止（`/ai status` で停止確認含む）で更新停止・`release` 試行・空パケット 0・`/fugu actionbar status` の所有者 `FuguChatAi` と整合すること。
+  - (b) 仲裁サービス未登録/利用不可/旧版相当の構成: チャットのみ・直接送信 0（fail-closed。`acquire` 空で直接送信へ落ちないこと）を確認する。
 - スクショ証跡を `docs/audits/2026-12-19-B-270-evidence-shots/` に保存（手順・日時・対応づけ）。`fuguErrors=0`、Companion ゲート検証済み。
 - 独立 Visual QA（画像対応モデル）PASS。
 - 静的監査は外部API・実ブリッジ・本番・実行・Git変更を認可しない。実装・予約枠検証・実接続・公開／統合はそれぞれ対象版・条件の別承認が必要。モック検証は合成データだけ、本文や鍵を証跡に残さない。
 
 ### 7.5 完了条件
 - 証跡の承認対象、未確認を明記。モックの受入は実プロバイダーや配備成功を証明しない。CLOSED／統合は責任者が別判断。
+- アクションバー（B-272 `ActionBarOutbox`・owner `FuguChatAi`）: (a) サービス有効構成で所有時のみ更新・完了表示、4 tick・絶対上限30秒、所有喪失/世代不一致・利用不可・期限・切断・`clear`・同意撤回・`reload`・停止での停止・`release`・空パケット 0・`/fugu actionbar status` と所有者整合、(b) サービス未登録/利用不可/旧版相当ではチャットのみ・直接送信 0（fail-closed）。チャット進行・完了は両構成で常に実施。
 - 本番・`pins.json`・秘密・人 OP 名・他レーン計画書は非接触（検証ボットは `fugubot1`〜`fugubot3` のみ）。
 - 完了報告前にビルド・単体テスト結果をファイル保存。
