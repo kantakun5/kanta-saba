@@ -404,6 +404,11 @@ public final class LifeCompanionUiService implements AutoCloseable {
         return activityService;
     }
 
+    /** Typed activity service (verification admin conduit, e.g. {@code /lifeadmin}). */
+    public LifeActivityService activityService() {
+        return activityService;
+    }
+
     public boolean verificationFixture() {
         return verificationFixture;
     }

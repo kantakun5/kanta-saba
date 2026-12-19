@@ -60,6 +60,7 @@ public final class FuguLifePlugin extends JavaPlugin {
     private LifeSkillService lifeSkillService;
     private LifeCompanionBridge bridge;
     private LifeCommandExecutor commandExecutor;
+    private LifeAdminCommandExecutor adminCommandExecutor;
     private LifePluginRuntime runtime;
     private volatile LifePayoutDispatcher payoutDispatcher;
     private LifePlacedBlockStore placedBlockStore;
@@ -142,6 +143,14 @@ public final class FuguLifePlugin extends JavaPlugin {
         registerCommand("life");
         registerCommand("life1");
         registerCommand("life2");
+        // B-268: verification-only admin conduit (/lifeadmin, OP permission).
+        adminCommandExecutor = new LifeAdminCommandExecutor(this, service, runtime);
+        PluginCommand adminCommand = getCommand("lifeadmin");
+        if (adminCommand != null && adminCommandExecutor != null) {
+            adminCommand.setExecutor(adminCommandExecutor);
+        } else {
+            getLogger().warning("FuguLife コマンドが plugin.yml にありません: /lifeadmin");
+        }
         bridge.registerChannels();
         getServer().getPluginManager().registerEvents(bridge, this);
         BukkitLifeCurrencyGateway payoutGateway =
@@ -284,6 +293,7 @@ public final class FuguLifePlugin extends JavaPlugin {
             service = null;
         }
         commandExecutor = null;
+        adminCommandExecutor = null;
     }
 
     private void registerCommand(String name) {

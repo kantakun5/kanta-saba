@@ -19,6 +19,10 @@ commands:
     description: 生活技スロット2（既定は準備中・実効果 OFF）。verification-fixture=true の検証時のみ引数で対象プレイヤーへ同意検証プロンプトを発行
     usage: /life2 [<targetPlayerName>]
     permission: fugulife.use
+  lifeadmin:
+    description: 生活職の検証専用管理コマンド（管理者専用・ライブテスト用）。status/setlevel/giveboss
+    usage: /lifeadmin <status|setlevel|giveboss> ...
+    permission: fugu.life.admin
 
 permissions:
   fugulife.use:
@@ -27,3 +31,6 @@ permissions:
   fugu.life.use:
     description: ハブメニュー（HubCatalog）の生活職ハブ導線表示用（Wave 3 契約）
     default: true
+  fugu.life.admin:
+    description: 検証専用管理コマンド /lifeadmin の実行権限（ライブテストでのレベル設定・状態確認・残滓付与のみ）
+    default: op
