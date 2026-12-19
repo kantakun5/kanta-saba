@@ -19,7 +19,7 @@
 | 既存回帰（実クライアント `b245c-life-ui`） | **PASS** | `slot-3`、`reportPass=True`・12 枚（host 8＋peer 4）・`serverFuguErrorCount=0`。`20261219-175551` |
 | 独立 Visual QA（Gemini 4 Neon High・18 枚×4 回） | **PASS（最終）** | 初回 FAIL（P2=2）→ `307cb14c` → 再 FAIL（P2=1）→ `77cd9f9d` → **PASS（P0/P1/P2=0、P3=4）**。main 取り込み後（`e21c9bc4`）の統合 UI 再撮影も **PASS（P0〜P3=0、B-284 の +20% タグ・フッター文言含む）** |
 | 検証スロット復元・リース | **PASS（slot-2 / slot-3）** | `slot-2` 3,631/3,631 ファイル復元・外部 claim-proof 台帳 1/1 復元、`slot-3` 2,437/2,437 ファイル復元・外部台帳 10,074 bytes 復元、取得リース全解放済み。詳細は §7 |
-| main 統合 | _TBD_ | §8 で記録 |
+| main 統合 | **PASS** | main `6509c10b` を取り込み（`e21c9bc4`、競合2ファイル解消）→ 4 モジュール **2,151 tests PASS** → main へ統合 **`a7f27ffe`**。取り込み後実クライアント再2連続＋統合 UI Visual QA PASS |
 
 ## 1. 実装・修正コミット
 
@@ -128,5 +128,11 @@
 - **保護**: 本番 `26.2 - コピー`・`pins.json`・本番 Gateway/playit/DB・`secrets/`・人 OP 名 5 名は未接触。
 
 ## 8. main 統合・片付け
-
-_TBD（統合後に記録）_
+- main（`6509c10b`、B-279 ガチャ改修・B-284 生活職メイン/サブ格差ほか）をブランチへ取り込み（merge `e21c9bc4`）。競合 2 ファイルを解消:
+  - `distribution/manifests/platform-s0-s3.json`: main 側（B-279 が FuguCore 更新時に同期済みの `f3a31fb7…` / deploymentId `b7c5bced…`）を採用。
+  - `fugu-companion-fabric/.../FuguLifeScreen.java`: B-284 のタブ5フッター文言（`Lv60/80/100はメイン限定 … 工房Wave4予定`）を採用し、B-283 の図鑑解禁数は図鑑ヘッダへ集約（重複排除）。B-284 の +20% タグ等は自動マージで共存。
+  - 追随修正: `LifeMasteryActivityXpTest` の base XP を B-284 非メイン XP 50% に合わせ 2 倍化（観測値 10,000/3,000 は不変、テスト意図維持）。
+- 取り込み後 4 モジュール単体テスト（`--rerun-tasks`）: **2,151 tests / failures 0 / errors 0 / skipped 1**（`fugu-life-core` 167 / `fugu-life` 502 / `fugu-companion-client` 928 / `fugu-companion-fabric` 554）。注: main ワークツリー（`C:\Users\12100f\Desktop\じさく`）での再実行では `fugu-life-core`/`fugu-life`/`fugu-companion-client` は実行できたが、`fugu-companion-fabric:test` のみテスト worker の Minecraft クラス未解決（`NoClassDefFoundError: net/minecraft/network/chat/Component`）で discovery error となった。同一ソースツリー（`e21c9bc4`）を隔離 worktree の ASCII ビルドルートで実行した 4 モジュール 2,151 tests PASS を最終コードの単体証跡とし、main 側は環境要因（既存 `.gradle`/main パス）として記録する。
+- main 取り込み後の統合 UI で実クライアント `life-mastery -RequireCompanion` を **2 回連続再実行**（`20261219-180756` / `20261219-180927`、各 9 枚・`reportPass=True`・`serverFuguErrorCount=0`・claim-proof エラー 0）し、証跡を差し替え。独立 Visual QA（Round 4、統合 UI 18 枚）も **PASS（P0=0/P1=0/P2=0/P3=0）**。`slot-3` は 2,437/2,437 ファイル復元・外部台帳（10,074 bytes）復元・リース全解放済み。
+- `feat/b283-life-wave-c` を main へ統合: **merge commit `a7f27ffe`**（`merge(B-283): B-251 Wave C（達人マスタリー・週次巨匠試練・達人図鑑）を統合`）。main の既存未コミット文書（`docs/audits/2026-12-19-commander-session-analysis.md`・`jinarashi-recheck/`・`distribution/spikes/cooking-models/__pycache__/`）は未接触のまま保持。
+- 統合後の main docs コミットで `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を更新し、本検証記録の統合結果を反映。作業 worktree・ブランチ・レーン・merge リースを片付ける。
