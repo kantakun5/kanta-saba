@@ -1,6 +1,6 @@
 # B-243a KantaLab QoL ショーケース検証記録（2026-12-19）
 
-- **状態**: `IN PROGRESS`（最終メディア／E2E／独立パトロール・Visual QA／main 統合・公開確認を追記中）
+- **状態**: `CLOSED PASS`（2026-12-20 00:22 JST：最終メディア／独立パトロール4体・Visual QA／`main` 統合／共有 `:8002` 再起動／公開 `https://knt5.com/progress/` 最終確認まで完了）
 - **計画書**: [B-243A-KANTALAB-QOL-SHOWCASE](../batches/B-243A-KANTALAB-QOL-SHOWCASE.md)
 - **ブランチ / worktree**: `feat/b243a-kantalab-showcase` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b243a-kantalab-showcase`（起点 `main` `a6d7721d`）
 - **外部反映先**: `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（KantaLab / `https://knt5.com/progress/`）
@@ -100,6 +100,8 @@
 | `node --check src/mc_live_hub/web/lab.js` | **PASS** | exit 0 |
 | 専用ローカル `:8013` API/AI検証 | **PASS** | `ok=true`。カタログ76件・先頭5カード index0〜4（3/5/6/7/4点）・25/25メディア HTTP200・SHA一致・VP8X ANIM・禁止語0・AI検索14/14 top4・14/14 1位。結果: `api-ai-verify-local-8013.json` |
 | 実ブラウザ E2E（Desktop/Mobile、`kantalab-e2e-b243a.mjs`） | **PASS** | `e2e/e2e-result.json` の `ok=true`。先頭5カード index0〜4、件数 3/5/6/7/4、全ドロワー・ライトボックス移動、アニメ12/12読込、Mobile1列、横溢れ0、壊れ画像0、コンソール/ページ/HTTP/失敗リクエスト0。スクリーンショット22枚を `e2e/` に保存 |
+| 公開 `https://knt5.com` API/AI検証 | **PASS** | `api-ai-verify-public.json` の `ok=true`（2026-12-20 00:19 JST、catalog `v-bd1d0169b73e0a1a`）。カタログ76件・先頭5カード index0〜4（3/5/6/7/4点）・25/25メディア HTTP200/SHA一致/VP8X ANIM・禁止語0・AI検索14/14 top4・14/14 1位 |
+| 公開 実ブラウザ E2E（Desktop/Mobile） | **PASS** | `e2e-public-result.json` の `ok=true`（`baseUrl=https://knt5.com`、00:21 JST）。先頭5カード index0〜4・件数 3/5/6/7/4・ドロワー/ライトボックス/アニメ12/12・Mobile1列・横溢れ0・壊れ画像0・コンソール/ページ/HTTP/失敗リクエスト0 |
 
 再現用スクリプトは `docs/audits/2026-12-19-B-243a-qol-showcase/tools/` に保存（`b243a_process_media.py`、`b243a_anim_contacts.py`、`b243a_build_capture_report.py`、`b243a_verify.py`、`kantalab-e2e-b243a.mjs`、ステージング/復元スクリプト）。
 
@@ -129,4 +131,13 @@
 
 ## 5. main 統合・公開反映
 
-**【最終追記】**（merge リース／`main` 統合コミット、共有 `:8002` 再起動と他サービス PID 不変、公開 `https://knt5.com/progress/` のカタログ・25メディア・AI検索・実ブラウザ E2E・公開安全、レーン/worktree 片付け結果）
+- **merge リース**: `fugu-coord acquire -Resources merge` → `lease-bb94168839cd` 取得、`check-main-clean` で `main` クリーン（`clean=true`）を確認。
+- **作業ブランチのコミット**: `7424373c`（feat(B-243a) 実機メディア25点・シナリオ・Q-12修正・検証記録）。最新 `main` `6c6be975` を作業ブランチへマージして `1d860d74`（`real-client-test.ps1` は B-288 の `chat-input-ui` 分岐と本件 `b243a-qol-showcase` 分岐が両立）。マージ後に `:fugu-qol:test :fugu-companion-fabric:compileClientBotJava` を再実行し **BUILD SUCCESSFUL**。
+- **`main` 統合コミット**: `5bb16ba6` `merge(B-243a): KantaLab QoL 5カード実機メディア・検証・Q-12修正を統合`（`git -C C:\Users\12100f\Desktop\じさく merge --no-ff`、競合なし）。
+- **共有 `mc-live-hub`（`:8002`）再起動**: 旧 PID `48532` / `50688` を停止し新 PID `35604`（子 `44048`）を起動。`site_hub`（PID `25384` / `19088`）ほか他 Platform サービス PID は不変（`OTHERS_UNCHANGED=True`）。`http://127.0.0.1:8002/api/lab/catalog` は 76件・先頭5カード 3/5/6/7/4 点。共有設定・`.env` の値は非表示・未変更。
+- **公開最終確認（`https://knt5.com/progress/`、2026-12-20 00:19〜00:22 JST）**:
+  - API/AI検証 `api-ai-verify-public.json`: **`ok=true`**。catalog `v-bd1d0169b73e0a1a`・76件、先頭5カード index0〜4、**25/25メディア HTTP 200・Content-Type/nosniff・SHA一致・VP8X ANIM**、禁止語ヒット0、**AI検索 14/14 が上位4件・14/14 が1位**。
+  - 公開実ブラウザ E2E `e2e-public-result.json`: **`ok=true`**（`baseUrl=https://knt5.com`）。先頭5カード 3/5/6/7/4、ドロワー・ライトボックス・アニメ12/12・Mobile1列・横溢れ0・壊れ画像0、コンソール/ページ/HTTP/失敗リクエスト 0。
+  - 公開安全: 公開 `/progress/` HTML と API カタログ・キャプションに内部語・プラグイン名・ボット名・パス・ポート・人間 OP 名の混入なし（禁止語スキャン0件）。Q-23 はメディア非掲載＋本文注記、Q-19 は追加落雷断定なしを維持。
+- **計画・監査記録**: 本追記と `docs/batches/B-243A-KANTALAB-QOL-SHOWCASE.md` の `CLOSED PASS` 化を `main` の統合記録コミットとして反映。
+- **片付け**: 検証用ローカル `:8013` は停止済み（8002とは別）。`slot-2` / `slot-3` は SHA-256 復元・VERIFY 済みでリース解放済み。`merge` リース `lease-bb94168839cd` を解放し、レーン `ses_d92b786a3ffeCPSlwN7ML2eMN5` を `lane-done`、作業 worktree を削除（統合済みブランチを保持したままクリーンアップ）。保護対象（本番・`pins.json`・本番 DB/`playerdata`/`bags.yml`・本番 Gateway/playit・`secrets/`・`ai-worker/`・`.env` の値）は未接触・非出力。
