@@ -1982,6 +1982,16 @@ export async function run(ctx) {
         );
 
         const ownerNbt = uuidToNbtInts(uuids[BOT1]);
+        // AI ブタが中央のジュークボックス（高さ1）に自動ジャンプして Y 変位 1.000 になるフレーク（run5/runB）を防ぐ 1x1 ガラスペン。lookAt/ホップは 1x1 内でも検証可能
+        const ix = jukeboxPos.x + 2;
+        const iy = jukeboxPos.y;
+        const iz = jukeboxPos.z + 2;
+        for (const layerY of [iy, iy + 1]) {
+          await rcon(overworld(`fill ${ix - 1} ${layerY} ${iz - 1} ${ix + 1} ${layerY} ${iz - 1} minecraft:glass`));
+          await rcon(overworld(`fill ${ix - 1} ${layerY} ${iz + 1} ${ix + 1} ${layerY} ${iz + 1} minecraft:glass`));
+          await rcon(overworld(`fill ${ix - 1} ${layerY} ${iz} ${ix - 1} ${layerY} ${iz} minecraft:glass`));
+          await rcon(overworld(`fill ${ix + 1} ${layerY} ${iz} ${ix + 1} ${layerY} ${iz} minecraft:glass`));
+        }
         await rcon(
           overworld(
             `summon minecraft:pig ${jukeboxPos.x + 2.5} ${jukeboxPos.y} ${jukeboxPos.z + 2.5} {PersistenceRequired:1b,Tags:["${PIG_TAG}"]}`
@@ -2420,6 +2430,11 @@ export async function run(ctx) {
             } catch {
               // entity already gone
             }
+          }
+          try {
+            await rcon(overworld(`fill ${ix - 1} ${iy} ${iz - 1} ${ix + 1} ${iy + 3} ${iz + 1} minecraft:air`));
+          } catch {
+            // pen already gone (best effort)
           }
         }
       },
