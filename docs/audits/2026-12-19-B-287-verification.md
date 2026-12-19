@@ -85,5 +85,5 @@
 
 ## 8. 統合・片付け状況
 
-- 本記録作成時点で作業ブランチ `feat/b287-tutorial-guide` にコミット。`main` 統合（merge リース経由）は、`main` に他レーン生成の untracked 3件があり `check-main-clean=false` のため、ルールに従い無理に統合せず保留（merge リース未取得）。`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は作業ブランチでは未編集。
+- 本記録作成時点で作業ブランチ `feat/b287-tutorial-guide` にコミット済み（`bdcdd5ab`、117ファイル）。`main` は作業中に他レーン統合で 84 コミット進行（`feeaa9bd` 時点）しており、`git merge --no-commit main` の事前確認では `distribution/manifests/platform-s0-s3.json` に競合が発生したため、ルールに従い無理に統合せず `git merge --abort` で作業ツリーをクリーンに戻した（merge リース未取得・main 未変更）。統合時は manifest の FuguCore sha/deploymentId をマージ後ビルドで再計算し、`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` を merge 側で更新する必要がある。`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は作業ブランチでは未編集。
 - 検証スロット `slot-3` は実行ごとに lease 解放済み。テスト用に変更した slot-3 データ（freshリセット）は検証スロット内のもの。バックアップは `%LOCALAPPDATA%\Temp\opencode\b287-slot3-*` に保持。

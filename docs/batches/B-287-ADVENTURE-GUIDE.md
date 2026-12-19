@@ -1,7 +1,7 @@
 # B-287: 冒険ガイド — 必須プラグイン相互連携チュートリアル導線＋カスタム実績7章
 
 - **作成日**: 2026-12-19
-- **状態**: `CLOSED`（2026-12-19 実装・単体テスト・独立パトロール・2-Botライブ2回連続・実クライアント2回連続・Visual QA PASS。`main` 統合は他レーン稼働中・main dirtyのため保留）
+- **状態**: `CLOSED`（2026-12-19 実装・検証完了。コミット `bdcdd5ab`。`main` は作業中に他レーン統合で 84 コミット進行し manifest 競合が発生したため、`git merge --abort` で保留し統合は別途調整）
 - **ブランチ / Worktree / レーン**: `feat/b287-tutorial-guide` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b287-tutorial-guide` / `ses_d72a229faffeDu4Ih2uxhl6SBa`
 - **技術設計正本**: [docs/audits/2026-12-19-B-287-tutorial-guide-design.md](../audits/2026-12-19-B-287-tutorial-guide-design.md)
 - **参照**: [docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [docs/ops/LIVE-TEST.md](../ops/LIVE-TEST.md) / [docs/ops/VISUAL-CHECKS.md](../ops/VISUAL-CHECKS.md) / [docs/batches/README.md](README.md)
