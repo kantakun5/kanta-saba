@@ -1,0 +1,146 @@
+[
+  {
+    "id": "database-locked",
+    "match": {
+      "messageRegex": "SQLITE_BUSY|SQLITE_LOCKED|database is locked|database table is locked"
+    },
+    "category": "database",
+    "severity": "error",
+    "titleJa": "DB がロック競合しています",
+    "causeJa": "複数の処理が同時にデータベースを書き込もうとしてロックが競合しています。",
+    "recommendationJa": "少し待ってから状態を再取得してください。繰り返す場合はサーバーの負荷や長時間トランザクションを確認してください。",
+    "suggestedActions": ["refresh-state", "rcon-tps", "fugu-status"]
+  },
+  {
+    "id": "database-error",
+    "match": {
+      "exceptionRegex": "SQLException|SQLiteException"
+    },
+    "category": "database",
+    "severity": "error",
+    "titleJa": "データベースエラーが発生しました",
+    "causeJa": "DB の読み書き中に SQL エラーが発生しています。パス・権限・スキーマの不整合の可能性があります。",
+    "recommendationJa": "状態を再取得し、FuguCore の状態を確認してください。改善しない場合はログのスタックトレースで原因箇所を特定してください。",
+    "suggestedActions": ["refresh-state", "fugu-status"]
+  },
+  {
+    "id": "plugin-class-not-found",
+    "match": {
+      "exceptionRegex": "NoClassDefFoundError|ClassNotFoundException"
+    },
+    "category": "plugin",
+    "severity": "error",
+    "titleJa": "プラグインのクラスが見つかりません",
+    "causeJa": "依存プラグインやライブラリ JAR が不足しているか、バージョン不一致の可能性があります。",
+    "recommendationJa": "プラグイン一覧を確認し、依存関係とバージョンが揃っているか確認してください。",
+    "suggestedActions": ["plugins-list", "fugu-status", "refresh-state"]
+  },
+  {
+    "id": "config-parse-failed",
+    "match": {
+      "messageRegex": "YAML|InvalidConfiguration|ConfigurationException|failed to load configuration|config parse|parse.*config|設定ファイル"
+    },
+    "category": "config",
+    "severity": "error",
+    "titleJa": "設定ファイルの読み込みに失敗しました",
+    "causeJa": "設定ファイルの YAML 構文エラーや不正な値の可能性があります。",
+    "recommendationJa": "設定ファイルの該当箇所を修正してから FuguCore のリロードを試してください。",
+    "suggestedActions": ["fugu-reload", "refresh-state", "fugu-status"]
+  },
+  {
+    "id": "plugin-enable-failed",
+    "match": {
+      "messageRegex": "Error occurred while enabling|Failed to enable plugin|Could not load plugin"
+    },
+    "category": "plugin",
+    "severity": "error",
+    "titleJa": "プラグインの有効化に失敗しました",
+    "causeJa": "プラグイン初期化中に例外が発生しています。依存不足・設定不正・データ不整合などが考えられます。",
+    "recommendationJa": "プラグイン一覧とスタックトレースを確認し、原因プラグインの設定や依存関係を見直してください。",
+    "suggestedActions": ["plugins-list", "fugu-status", "refresh-state"]
+  },
+  {
+    "id": "network-port-in-use",
+    "match": {
+      "messageRegex": "Address already in use"
+    },
+    "category": "network",
+    "severity": "critical",
+    "titleJa": "ポートが使用中です",
+    "causeJa": "対象ポートを別のプロセスが使用しているか、同じサーバーが二重に起動しています。",
+    "recommendationJa": "状態を再取得して使用中プロセスを確認し、不要な起動があれば終了してください。",
+    "suggestedActions": ["refresh-state", "fugu-status"]
+  },
+  {
+    "id": "network-connection-refused",
+    "match": {
+      "messageRegex": "Connection refused|ConnectException|UnknownHostException"
+    },
+    "category": "network",
+    "severity": "error",
+    "titleJa": "接続先に接続できません",
+    "causeJa": "接続先が起動していないか、ポートが閉じている・監視対象が停止している可能性があります。",
+    "recommendationJa": "状態を再取得し、接続先サービスの稼働状況を確認してください。",
+    "suggestedActions": ["refresh-state", "rcon-list", "fugu-status"]
+  },
+  {
+    "id": "server-lagging",
+    "match": {
+      "messageRegex": "Can't keep up"
+    },
+    "category": "performance",
+    "severity": "warn",
+    "titleJa": "サーバーの処理が追いついていません",
+    "causeJa": "tick 処理が重く、サーバーの負荷が高い状態です。重いプラグイン処理やエンティティ過多の可能性があります。",
+    "recommendationJa": "TPS を確認し、負荷の高い時間帯や処理がないか様子を見てください。",
+    "suggestedActions": ["rcon-tps", "refresh-state"]
+  },
+  {
+    "id": "moved-too-quickly",
+    "match": {
+      "messageRegex": "Moved too quickly|moved wrongly"
+    },
+    "category": "performance",
+    "severity": "warn",
+    "titleJa": "プレイヤーの移動が速すぎると判定されました",
+    "causeJa": "移動速度がサーバー判定の上限を超えています。通常は瞬間移動や回線由来の一時的なずれです。",
+    "recommendationJa": "再発するようであれば TPS とプレイヤーの回線状態を確認してください。",
+    "suggestedActions": ["rcon-tps", "refresh-state"]
+  },
+  {
+    "id": "integration-proposal-bridge",
+    "match": {
+      "messageRegex": "ProposalBridge|連携先"
+    },
+    "category": "integration",
+    "severity": "error",
+    "titleJa": "連携先（ProposalBridge）に接続できません",
+    "causeJa": "連携先サービスが起動していないか、接続設定（ホスト・ポート・共有シークレット）が一致していません。",
+    "recommendationJa": "連携先の状態を確認し、必要であれば FuguCore の状態取得で接続状況を見てください。",
+    "suggestedActions": ["refresh-state", "fugu-status"]
+  },
+  {
+    "id": "chunk-corrupt-exception",
+    "match": {
+      "exceptionRegex": "CorruptChunkException|ChunkLoadException"
+    },
+    "category": "chunk",
+    "severity": "critical",
+    "titleJa": "チャンク読み込みで破損の疑いがあります",
+    "causeJa": "リージョンファイルやチャンクデータが破損している可能性があります。",
+    "recommendationJa": "該当座標付近の読み込みを避け、バックアップからの復旧可否を検討してください。状態取得で影響範囲を確認してください。",
+    "suggestedActions": ["refresh-state", "fugu-status"]
+  },
+  {
+    "id": "chunk-corrupt-message",
+    "match": {
+      "messageRegex": "Chunk.*corrupt|region.*corrupt|Failed to load chunk|チャンク.*破損|リージョン.*破損"
+    },
+    "category": "chunk",
+    "severity": "critical",
+    "titleJa": "チャンク/リージョンデータの破損の疑いがあります",
+    "causeJa": "ワールドデータ（チャンク/リージョン）が破損している可能性があります。",
+    "recommendationJa": "該当座標付近の読み込みを避け、バックアップからの復旧可否を検討してください。",
+    "suggestedActions": ["refresh-state", "fugu-status"]
+  }
+]

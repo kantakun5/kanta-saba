@@ -251,7 +251,7 @@ Caused by: ...
 | GET | `/healthz` | `{ ok: true }`（認証不要・Host 検証あり） |
 | GET | `/api/meta` | `{ tool, version, target: { slot, path }, startedAt, dataDir }` |
 | GET | `/api/state` | `{ server, players, errors: { banner, top }, coord, lastLogAt, generatedAt }` |
-| GET | `/api/logs?limit=200&level=&source=&q=&errorsOnly=0|1` | `{ records: [...], total }`（新しい順、mask 済み） |
+| GET | `/api/logs?limit=200&level=&source=&q=&errorsOnly=0|1` | `{ records: [...], total }`（**古い→新しいの時系列順**・直近 `limit` 件、`total` はフィルタ一致総数、mask 済み） |
 | GET | `/api/errors` | `{ errors: [...], banner }` |
 | GET | `/api/errors/:fingerprint` | `{ error, samples: [...], pattern, suggestedActions }` |
 | GET | `/api/actions` | `{ actions: [{ id, nameJa, descriptionJa, danger, requiresConfirm, available, unavailableReason? }] }` |

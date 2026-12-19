@@ -1,0 +1,277 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createErrorDigest,
+  loadDefaultPatterns,
+} from '../lib/error-digest.mjs';
+
+const ALLOWED_ACTIONS = new Set([
+  'refresh-state',
+  'rcon-list',
+  'rcon-tps',
+  'plugins-list',
+  'fugu-status',
+  'fugu-reload',
+  'pack-reload',
+  'server-restart',
+]);
+
+function rec(overrides = {}) {
+  return {
+    id: 1,
+    time: '12:00:00',
+    level: 'ERROR',
+    thread: 'Server thread',
+    source: 'FuguCore',
+    message: 'something failed',
+    exceptionClass: '',
+    exceptionMessage: '',
+    stack: [],
+    fingerprint: 'aaaaaaaaaaaaaaaa',
+    rawLines: [],
+    ...overrides,
+  };
+}
+
+test('ingest aggregates by fingerprint and counts occurrences', () => {
+  const digest = createErrorDigest();
+  const first = digest.ingest(rec());
+  const second = digest.ingest(rec({ message: 'something failed again' }));
+  assert.equal(first.count, 1);
+  assert.equal(second.count, 2);
+  assert.equal(second.fingerprint, 'aaaaaaaaaaaaaaaa');
+  assert.ok(second.lastSeen >= second.firstSeen);
+  assert.equal(digest.list().length, 1);
+  assert.equal(digest.get('aaaaaaaaaaaaaaaa').count, 2);
+  assert.equal(digest.get('bbbbbbbbbbbbbbbb'), null);
+});
+
+test('list is sorted by lastSeen descending', async () => {
+  const digest = createErrorDigest();
+  digest.ingest(rec({ fingerprint: 'aaaaaaaaaaaaaaaa' }));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  digest.ingest(rec({ fingerprint: 'bbbbbbbbbbbbbbbb' }));
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  digest.ingest(rec({ fingerprint: 'aaaaaaaaaaaaaaaa' }));
+  const list = digest.list();
+  assert.equal(list[0].fingerprint, 'aaaaaaaaaaaaaaaa');
+  assert.equal(list[1].fingerprint, 'bbbbbbbbbbbbbbbb');
+});
+
+test('only ERROR/FATAL/WARN are aggregated', () => {
+  const digest = createErrorDigest();
+  assert.equal(digest.ingest(rec({ level: 'INFO' })), null);
+  assert.equal(digest.ingest(rec({ level: 'DEBUG' })), null);
+  assert.equal(digest.ingest(null), null);
+  assert.equal(digest.list().length, 0);
+  digest.ingest(rec({ level: 'WARN', fingerprint: 'cccccccccccccccc' }));
+  assert.equal(digest.list().length, 1);
+});
+
+test('unknown fingerprint falls back to uncategorized summary', () => {
+  const digest = createErrorDigest();
+  const entry = digest.ingest(rec({ source: 'FuguCooking' }));
+  assert.equal(entry.isNew, true);
+  assert.equal(entry.patternId, null);
+  assert.equal(entry.pattern, null);
+  assert.equal(entry.titleJa, '未分類のエラー（FuguCooking）');
+  assert.equal(entry.severity, 'error');
+  assert.equal(entry.category, 'unknown');
+  assert.equal(digest.summaryFor(entry.fingerprint), null);
+});
+
+test('severity fallback derives from level', () => {
+  const digest = createErrorDigest();
+  assert.equal(
+    digest.ingest(rec({ level: 'FATAL', fingerprint: '1111111111111111' }))
+      .severity,
+    'critical',
+  );
+  assert.equal(
+    digest.ingest(rec({ level: 'WARN', fingerprint: '2222222222222222' }))
+      .severity,
+    'warn',
+  );
+});
+
+test('known pattern match is not new and carries the pattern summary', () => {
+  const digest = createErrorDigest({ patterns: loadDefaultPatterns() });
+  const entry = digest.ingest(
+    rec({
+      message: 'Failed to save data',
+      exceptionClass: 'java.sql.SQLException',
+      exceptionMessage: '[SQLITE_BUSY] database is locked',
+      fingerprint: 'dddddddddddddddd',
+    }),
+  );
+  assert.equal(entry.isNew, false);
+  assert.equal(entry.patternId, 'database-locked');
+  assert.equal(entry.category, 'database');
+  assert.equal(entry.severity, 'error');
+  assert.match(entry.titleJa, /ロック/);
+  assert.ok(entry.pattern);
+  assert.equal(entry.pattern.id, 'database-locked');
+  assert.ok(entry.pattern.causeJa.length > 0);
+  assert.ok(entry.pattern.recommendationJa.length > 0);
+  assert.deepEqual(
+    entry.pattern.suggestedActions,
+    digest.summaryFor('dddddddddddddddd').suggestedActions,
+  );
+});
+
+test('custom patterns match with AND semantics and bad regex is tolerated', () => {
+  const digest = createErrorDigest({
+    patterns: [
+      { id: 'broken', match: { messageRegex: '[' }, category: 'x', severity: 'error', titleJa: 'broken', causeJa: '', recommendationJa: '', suggestedActions: [] },
+      {
+        id: 'both-required',
+        match: { messageRegex: 'boom', sourceRegex: 'FuguCore' },
+        category: 'custom',
+        severity: 'warn',
+        titleJa: 'custom',
+        causeJa: 'c',
+        recommendationJa: 'r',
+        suggestedActions: ['refresh-state'],
+      },
+    ],
+  });
+  const matched = digest.ingest(
+    rec({ message: 'boom happened', fingerprint: 'eeeeeeeeeeeeeeee' }),
+  );
+  assert.equal(matched.patternId, 'both-required');
+  const unmatched = digest.ingest(
+    rec({
+      message: 'boom happened',
+      source: 'OtherPlugin',
+      fingerprint: 'ffffffffffffffff',
+    }),
+  );
+  assert.equal(unmatched.patternId, null);
+  assert.equal(unmatched.isNew, true);
+});
+
+test('banner counts ERROR/FATAL in window with new/known split', () => {
+  const digest = createErrorDigest({ patterns: loadDefaultPatterns() });
+  // Unknown ERROR x2 (new), known ERROR x1, WARN x3 (excluded from banner).
+  digest.ingest(rec({ fingerprint: 'aaaaaaaaaaaaaaaa' }));
+  digest.ingest(rec({ fingerprint: 'aaaaaaaaaaaaaaaa' }));
+  digest.ingest(
+    rec({
+      fingerprint: 'dddddddddddddddd',
+      exceptionClass: 'java.sql.SQLException',
+      exceptionMessage: 'database is locked',
+      message: 'save failed',
+    }),
+  );
+  digest.ingest(
+    rec({ level: 'WARN', fingerprint: 'cccccccccccccccc', message: 'slow' }),
+  );
+  digest.ingest(
+    rec({ level: 'WARN', fingerprint: 'cccccccccccccccc', message: 'slow' }),
+  );
+  digest.ingest(
+    rec({ level: 'WARN', fingerprint: 'cccccccccccccccc', message: 'slow' }),
+  );
+
+  const banner = digest.banner(Date.now());
+  assert.equal(banner.windowMinutes, 15);
+  assert.equal(banner.totalErrors, 3);
+  assert.equal(banner.newErrors, 2);
+  assert.equal(banner.knownErrors, 1);
+  assert.equal(banner.totalErrors, banner.newErrors + banner.knownErrors);
+  assert.equal(banner.topError.fingerprint, 'aaaaaaaaaaaaaaaa');
+  assert.equal(banner.topError.count, 2);
+  assert.match(banner.topError.titleJa, /未分類/);
+  assert.equal(typeof banner.lastErrorAt, 'number');
+});
+
+test('banner window excludes old events and honors custom window', () => {
+  const digest = createErrorDigest();
+  digest.ingest(rec());
+  const now = Date.now();
+  const later = digest.banner(now + 16 * 60 * 1000);
+  assert.equal(later.totalErrors, 0);
+  assert.equal(later.topError, null);
+  const custom = digest.banner(now, 5 * 60 * 1000);
+  assert.equal(custom.windowMinutes, 5);
+  assert.equal(custom.totalErrors, 1);
+});
+
+test('banner of empty digest is all zeros with nulls', () => {
+  const digest = createErrorDigest();
+  const banner = digest.banner(Date.now());
+  assert.equal(banner.totalErrors, 0);
+  assert.equal(banner.newErrors, 0);
+  assert.equal(banner.knownErrors, 0);
+  assert.equal(banner.topError, null);
+  assert.equal(banner.lastErrorAt, null);
+});
+
+test('reset clears all entries', () => {
+  const digest = createErrorDigest();
+  digest.ingest(rec());
+  assert.equal(digest.list().length, 1);
+  digest.reset();
+  assert.equal(digest.list().length, 0);
+  assert.equal(digest.get('aaaaaaaaaaaaaaaa'), null);
+  assert.equal(digest.banner(Date.now()).totalErrors, 0);
+});
+
+test('messageSample follows the latest record for a fingerprint', () => {
+  const digest = createErrorDigest();
+  digest.ingest(rec({ message: 'first attempt' }));
+  const entry = digest.ingest(rec({ message: 'second attempt' }));
+  assert.equal(entry.messageSample, 'second attempt');
+});
+
+test('records without a fingerprint still aggregate stably', () => {
+  const digest = createErrorDigest();
+  const a = digest.ingest(
+    rec({ fingerprint: undefined, message: 'retry 12 failed' }),
+  );
+  const b = digest.ingest(
+    rec({ fingerprint: undefined, message: 'retry 34 failed' }),
+  );
+  assert.match(a.fingerprint, /^[0-9a-f]{16}$/);
+  assert.equal(a.fingerprint, b.fingerprint);
+  assert.equal(digest.list().length, 1);
+});
+
+test('default patterns are well-formed and cover the required categories', () => {
+  const patterns = loadDefaultPatterns();
+  assert.ok(Array.isArray(patterns) && patterns.length > 0);
+  const ids = new Set();
+  const categories = new Set();
+  for (const pattern of patterns) {
+    assert.equal(typeof pattern.id, 'string');
+    assert.ok(!ids.has(pattern.id), `duplicate id ${pattern.id}`);
+    ids.add(pattern.id);
+    categories.add(pattern.category);
+    assert.ok(['critical', 'error', 'warn'].includes(pattern.severity));
+    assert.ok(pattern.titleJa.length > 0);
+    assert.ok(pattern.causeJa.length > 0);
+    assert.ok(pattern.recommendationJa.length > 0);
+    assert.ok(Array.isArray(pattern.suggestedActions));
+    for (const action of pattern.suggestedActions) {
+      assert.ok(ALLOWED_ACTIONS.has(action), `unknown action ${action}`);
+    }
+    assert.ok(pattern.match && typeof pattern.match === 'object');
+    // Regexes must compile.
+    for (const key of ['exceptionRegex', 'messageRegex', 'sourceRegex']) {
+      if (pattern.match[key]) {
+        new RegExp(pattern.match[key], 'i');
+      }
+    }
+  }
+  for (const category of [
+    'database',
+    'config',
+    'plugin',
+    'network',
+    'performance',
+    'integration',
+    'chunk',
+  ]) {
+    assert.ok(categories.has(category), `missing category ${category}`);
+  }
+});
