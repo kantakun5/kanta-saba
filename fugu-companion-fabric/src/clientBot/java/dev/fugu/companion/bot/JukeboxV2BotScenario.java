@@ -1636,6 +1636,8 @@ public final class JukeboxV2BotScenario {
         Double maxDispOnCalm;
         Double maxDispOffCalm;
         Double maxDispOnHype;
+        Double maxCellOffsetOnCalm;
+        Double maxCellOffsetOnHype;
         Double baselinePitchMedian;
         Double baselineYawMedian;
         Double healthDeltaMax;
@@ -1795,6 +1797,19 @@ public final class JukeboxV2BotScenario {
         return max;
     }
 
+    private static Double maxCellOffset(List<Cut04Sample> samples, Cut04MobSpec spec) {
+        if (samples.isEmpty()) {
+            return null;
+        }
+        double cx = spec.cellX() + 0.5;
+        double cz = spec.cellZ() + 0.5;
+        double max = 0.0;
+        for (Cut04Sample s : samples) {
+            max = Math.max(max, Math.hypot(s.posX() - cx, s.posZ() - cz));
+        }
+        return max;
+    }
+
     /** Returns {bestLagTicks, bestPearsonCorr}; positive lag means series B is delayed vs A. */
     private static double[] bestCorrelationLag(List<Double> aOrig, List<Double> bOrig, int maxLagTicks) {
         int n = Math.min(aOrig.size(), bOrig.size());
@@ -1923,6 +1938,8 @@ public final class JukeboxV2BotScenario {
             m.maxDispOnCalm = maxHorizontalDisplacement(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), spec.mobId()));
             m.maxDispOffCalm = maxHorizontalDisplacement(cut04Samples(cut04SegmentData(Cut04Segment.OFF_CALM), spec.mobId()));
             m.maxDispOnHype = maxHorizontalDisplacement(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), spec.mobId()));
+            m.maxCellOffsetOnCalm = maxCellOffset(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), spec.mobId()), spec);
+            m.maxCellOffsetOnHype = maxCellOffset(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), spec.mobId()), spec);
             List<Cut04Sample> baseline = cut04Samples(cut04SegmentData(Cut04Segment.BASELINE_OFF), spec.mobId());
             m.baselinePitchMedian = medianOf(pitchSeries(baseline));
             Double baselineYawMedian = medianOf(unwrapYaw(yawSeries(baseline, true)));
@@ -2020,11 +2037,20 @@ public final class JukeboxV2BotScenario {
                     if (m.maxDispOnHype != null && m.maxDispOnHype > CUT04_POS_TOLERANCE) {
                         eval.failures.add(id + " horizontal disp ON_HYPE=" + fmt4(m.maxDispOnHype) + " (>0.5)");
                     }
-                } else if (m.maxDispOnCalm != null && m.maxDispOffCalm != null
-                        && m.maxDispOnCalm > m.maxDispOffCalm + CUT04_POS_TOLERANCE) {
-                    // Non-confined (walking wolf/villager; spider roaming its 3x3 cell):
-                    // horizontal movement inside the cell is allowed, judged relatively.
-                    eval.failures.add(id + " horizontal disp ON_CALM exceeds OFF_CALM by >0.5 (relative)");
+                } else {
+                    // Non-confined (spider/wolf/villager): the spider roams randomly
+                    // inside its 3x3 cell, so the previous ON/OFF relative gate
+                    // (ON disp > OFF disp + 0.5) breaks by chance whenever OFF happens
+                    // to stay still while ON wanders. Judge cell retention instead by
+                    // the absolute distance from the cell centre (maxCellOffset);
+                    // OFF maxDisp is recorded only for diagnostics.
+                    double cellLimit = spec.halfSize() + 1.0;
+                    if (m.maxCellOffsetOnCalm != null && m.maxCellOffsetOnCalm > cellLimit) {
+                        eval.failures.add(id + " horizontal cell offset ON_CALM=" + fmt4(m.maxCellOffsetOnCalm) + " (>limit=" + fmt4(cellLimit) + ")");
+                    }
+                    if (m.maxCellOffsetOnHype != null && m.maxCellOffsetOnHype > cellLimit) {
+                        eval.failures.add(id + " horizontal cell offset ON_HYPE=" + fmt4(m.maxCellOffsetOnHype) + " (>limit=" + fmt4(cellLimit) + ")");
+                    }
                 }
             } else {
                 if (m.onCalmPitchAmp != null && m.onCalmPitchAmp >= CUT04_EXCLUDED_PITCH_AMP_MAX) {
@@ -2213,6 +2239,8 @@ public final class JukeboxV2BotScenario {
                         .append(",\"maxDispOnCalm\":").append(jsonNum(m.maxDispOnCalm))
                         .append(",\"maxDispOffCalm\":").append(jsonNum(m.maxDispOffCalm))
                         .append(",\"maxDispOnHype\":").append(jsonNum(m.maxDispOnHype))
+                        .append(",\"maxCellOffsetOnCalm\":").append(jsonNum(m.maxCellOffsetOnCalm))
+                        .append(",\"maxCellOffsetOnHype\":").append(jsonNum(m.maxCellOffsetOnHype))
                         .append(",\"baselinePitchMedian\":").append(jsonNum(m.baselinePitchMedian))
                         .append(",\"baselineYawMedian\":").append(jsonNum(m.baselineYawMedian))
                         .append(",\"healthDeltaMax\":").append(jsonNum(m.healthDeltaMax))
