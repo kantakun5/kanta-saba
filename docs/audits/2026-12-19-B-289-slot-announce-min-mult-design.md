@@ -132,7 +132,7 @@ slot-announce-min-mult: 12
     3. チケット告知（Ultimate 以上）: `minMult`・コイン判定と独立に公開リストへ（`broadcast` 経由でログも 1 回）。
     4. 公開リストは `announcementsFor(...)` を唯一の組み立て元とし、コイン→チケットの順を維持、`List.copyOf` で不変。
   - テスト用 `deliver(..., AnnounceOutput fake)` で、×10 の両送出 0・ログ 1、×12 で `broadcast` 1・ログは `broadcast` 側のみ（重複なし）、Ultimate 単独・順序、偽出力で Discord 拒否相当（`broadcast` 内で MC のみ記録）でも再送・重複がないことを確認する。実 Discord 送信は一切行わない。
-- 6 引数・7 引数の既定 12 への実委譲テスト: 記録用 `Server` プロキシを `Bukkit.setServer` で 1 回設置し、`getLogger()` を上書きしたテスト用 `JavaPlugin` を用いて 6/7 引数を直接呼ぶ（`isEnabled()` は false で Discord 経路を試行しない）。×8 で全体放送 0・ローカルログ 1、×12 で全体放送 1・ログ 1 を確認する。設置できない場合はテスト失敗とし、フォールバックで通さない（必須ケースをスキップしない）。
+- 6 引数・7 引数の既定 12 への実委譲テスト: 記録用 `Server` プロキシを `Bukkit.server` 私有 static フィールドへ反射で直接設置し（`Bukkit.setServer` の Paper バージョンログ処理による失敗を回避）、`getLogger()` を上書きしたテスト用 `JavaPlugin` を用いて 6/7 引数を直接呼ぶ（`isEnabled()` は false で Discord 経路を試行しない）。×8 で全体放送 0・ローカルログ 1、×12 で全体放送 1・ログ 1 を確認する。設置できない場合はテスト失敗とし、フォールバックで通さない（必須ケースをスキップしない）。
 - 設定スナップショット: `SlotService` に package-private `record AnnounceSettings(DiscordSrvRelay.AnnounceConfig discord, long minMult)` と `static AnnounceSettings announceSettingsOf(ConfigurationSection config)` を追加（`announceConfigOf(config)` と `announceMinMultOf(config)` を同じ `config` 参照から読む）。`presentLedgerSettled` は `AnnounceSettings settings = announceSettingsOf(plugin.getConfig());` の 1 回取得結果を 8 引数へ渡す。テストで同一 `YamlConfiguration` の変更前後・再読込相当（別 `YamlConfiguration` へ差し替え）で組が混ざらないこと、欠落/型不正/1 未満が 12 になることを確認する。
 - 個人通知・演出・台帳の不変は、変更差分の確認と既存 `fugu-gacha` テスト全実行で担保する（`presentLedgerSettled` の 1375 行以降は差分なし）。
 

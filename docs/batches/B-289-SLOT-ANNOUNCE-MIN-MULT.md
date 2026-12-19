@@ -1,6 +1,6 @@
 # B-289: スロット告知の最低倍率フィルタ（slot-announce-min-mult）
 
-- **状態**: `着工中`（2026-12-19 ユーザー着工承認済み。main 統合・CLOSED・試験結果の受入・本番配備・実 Discord 送信は別承認）
+- **状態**: `検証完了・統合承認待ち`（2026-12-19 実装・単体テスト 370 tests PASS・独立パトロール4体 PASS。main 統合・CLOSED・本番配備・実 Discord 送信は別承認）
 - **作成日**: 2026-12-19
 - **ユーザー要望（2026-12-19）**: 「スロットのチャットだけ頻度落としたい」
 - **関連**: [設計メモ](../audits/2026-12-19-B-289-slot-announce-min-mult-design.md) / [B-285-DISCORD-WHITELIST-AUTO-AND-BOT-CHAT-TIDY](./B-285-DISCORD-WHITELIST-AUTO-AND-BOT-CHAT-TIDY.md) / [B-279-GACHA-OVERHAUL](./B-279-GACHA-OVERHAUL.md)
@@ -145,4 +145,5 @@ slot-announce-min-mult: 12
 
 - 2026-12-19: 初版作成と文書修正。共通通知入口、ログ保存、設定世代、実配線の検証・承認条件を明文化。
 - 2026-12-19: Dot 文書監査（受付 `e1325626…8bae90`）の修正版を反映し、ユーザー着工承認を取得。実装へ着手。
+- 2026-12-19: `ember-max` 実装＋パトロール指摘修正、`:fugu-gacha:cleanTest :fugu-gacha:test :fugu-gacha:jar` 370 tests PASS（失敗・エラー・スキップ 0）、独立パトロール4体 PASS（P0/P1/P2=0）。候補 `8c88d23f`。検証記録は [2026-12-19-B-289-verification.md](../audits/2026-12-19-B-289-verification.md)。main 統合・CLOSED は別承認待ち。
 > 静的な文書修正版。実装・試験・配備・外部操作はしていない（以降の実施結果は検証記録に記載）。
