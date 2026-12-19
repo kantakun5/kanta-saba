@@ -223,12 +223,6 @@ public final class JukeboxHostBotScenario {
             }
             return;
         }
-        LOG.info(
-                "jukebox-host own placed session active: sessionId={} instanceId={} syncListen={} ownerName={}",
-                own.sessionId(),
-                own.instanceId(),
-                own.syncListen(),
-                own.ownerName());
         writeHostReadyFlag(client);
         subTicks = 0;
         phase = Phase.KEEP_ALIVE;
@@ -240,24 +234,7 @@ public final class JukeboxHostBotScenario {
         client.options.setCameraType(CameraType.FIRST_PERSON);
         if (findOwnPlacedSession() == null) {
             subTicks++;
-            if (subTicks == 1 || subTicks % 20 == 0) {
-                LOG.info(
-                        "jukebox-host keep-alive diagnostics: user={} sessionsSize={} sessions=[{}] subTicks={}",
-                        user,
-                        JukeboxClientMod.state().sessions().size(),
-                        describeSessions(),
-                        subTicks);
-            }
             if (subTicks >= 30) {
-                LOG.info(
-                        "jukebox-host replaying own placed session: sessions={} reason={}",
-                        describeSessions(),
-                        "findOwnPlacedSession()==null user="
-                                + user
-                                + " sessionsSize="
-                                + JukeboxClientMod.state().sessions().size()
-                                + " subTicks="
-                                + subTicks);
                 subTicks = 0;
                 sendCommand(client, "jb play " + HOST_TRACK_ID);
             }
@@ -327,28 +304,6 @@ public final class JukeboxHostBotScenario {
             }
         }
         return null;
-    }
-
-    private String describeSessions() {
-        StringBuilder sb = new StringBuilder();
-        for (JukeboxClientState.ClientJukeboxSession s : JukeboxClientMod.state().sessions()) {
-            if (sb.length() > 0) {
-                sb.append(" | ");
-            }
-            sb.append("sessionId=")
-                    .append(s.sessionId())
-                    .append(",mode=")
-                    .append(s.mode())
-                    .append(",ownerName=")
-                    .append(s.ownerName())
-                    .append(",syncListen=")
-                    .append(s.syncListen())
-                    .append(",instanceId=")
-                    .append(s.instanceId())
-                    .append(",paused=")
-                    .append(s.paused());
-        }
-        return sb.toString();
     }
 
     private void writeHostReadyFlag(Minecraft client) throws IOException {
