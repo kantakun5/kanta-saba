@@ -1,5 +1,11 @@
 # 何分ごとに、オンのミニオンがリンクしたチェストを売る
-interval-minutes: 10
+interval-minutes: 5
+# B-302 総合改修（既定すべて OFF。個別開放条件の証拠が揃うまで有効化しない）
+minion-overhaul:
+  upgrades-enabled: false
+  milestone-rewards-enabled: false
+  life-xp-enabled: false
+  panel-actions-enabled: false
 # 1人あたりの1日の上限（ふぐコイン）。0 は上限なし。上限があるときの区切りは東京 02:00
 daily-cap-coins: 0
 # 通貨ID
