@@ -65,18 +65,18 @@ WARNING: sun.misc.Unsafe::objectFieldOffset will be removed in a future release
 
 [Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b270-chat-ai/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 44s
+BUILD SUCCESSFUL in 53s
 26 actionable tasks: 26 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
 ====================================================================
 B-270 統合テスト実行サマリ（指揮官記録・2026-12-19 最終）
 - 実行コマンド: .\gradlew.bat :fugu-chat-ai:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava --rerun-tasks --no-daemon
 - 結果: BUILD SUCCESSFUL (exit=0)
-- :fugu-chat-ai:test: 34 suites / 357 tests / failures=0 / errors=0 / skipped=1
+- :fugu-chat-ai:test: 34 suites / 361 tests / failures=0 / errors=0 / skipped=1
   - skipped: dev.fugu.chatai.knowledge.KnowledgeBaseTest.symlinkedExternalFileFallsBack（Windows非管理者でsymlink作成不可のため Assumption aborted）
 - :fugu-companion-fabric:test: 78 suites / 514 tests / failures=0 / errors=0 / skipped=0
 - :fugu-companion-fabric:compileClientBotJava: BUILD SUCCESSFUL
 - :fugu-chat-ai:jar: BUILD SUCCESSFUL
-  - FuguChatAi-0.1.0-CHATAI.jar: 426989 bytes / SHA-256 7A61E4C1FD79AAE70447DFA237CB8289F8DD21970F38DEBCDB020A9C06CC36AD
+  - FuguChatAi-0.1.0-CHATAI.jar: 426946 bytes / SHA-256 A959A1DB7DC8F215A9A20F72783E60D59FB3C0B02F9B16E3883F7F0DEA9C63A6
   - plugin.yml 同梱=True / config.yml 同梱=True / knowledge 18本=18本（+README.md） / クラス数=149 / BOT_HITS=0
 ====================================================================

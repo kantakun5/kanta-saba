@@ -42,8 +42,26 @@
 - C: Combat SP 算出ラベル意味論（C-6・正本 §2.3 の式どおり現状維持とし、ラベル改訂か算出切替えは指揮官判断事項）、ほか P3 9 件。
 - D: ライブ未検査項目（02:00 跨ぎ・DB 再起動復旧・予算台帳内部状態・3件目同時・Core 不在構成）の単体代替可否の責任者判断、Core 不在構成の実クライアント未実施、ほか P3 5 件。
 
-## 未実施（別承認事項）
+## ポストライブ差分検証（ライブ・実クライアントで検出した修正後）
 
-- 2-Bot ライブ検証（`b270-chat-ai` 2 回連続・予約枠・実予約枠の開始時 SHA 復元・lease 解放）
-- 実クライアント OpenGL（`chat-ai-ui -RequireCompanion` 2 回連続・`fuguErrors=0`・スクリーンショット・独立 Visual QA）
-- 実 API 接続・実データ・本番配備・`pins.json`・CLOSED 化・main 統合・`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` 更新
+初回パトロール P0/P1=0 の後、2-Bot ライブ・実クライアント検証でシナリオ／実装の不具合を検出して修正し、その差分を独立 `ember-patrol` 2 体で再検証した。
+
+| 差分検証 | 対象 | 結果 |
+|---|---|---|
+| `post-live-patrol-prompt.md` | `19ce8efb`: LOCAL プロンプトの `player_data` を必要カテゴリのみへ限定（Life 質問の所持金見出し混入を解消） | **PASS（P0=0 / P1=0 / P2=0 / P3=2）** |
+| `post-live-patrol-harness.md` | `5d280132`・`a32edf80` シナリオの `payloadOf` 復号化・ステップ 17 実ブロック判定・履歴トークン検査、`70a8e7cf` `ChatAiUiBotScenario` 新着検出、証跡整合 | **PASS（P0=0 / P1=0 / P2=1〈承認記録事項〉/ P3=7）** |
+
+最終単体テスト（`2026-12-19-B-270-unit-test.log`）: chat-ai **361 tests / 34 suites / failures=0 / skipped=1**、companion-fabric **514 tests / 78 suites PASS**、JAR `FuguChatAi-0.1.0-CHATAI.jar` 426,946 bytes / SHA-256 `A959A1DB7DC8F215A9A20F72783E60D59FB3C0B02F9B16E3883F7F0DEA9C63A6`（knowledge 18 本＋README・149 クラス・`BOT_HITS=0`）。詳細は `docs/audits/2026-12-19-B-270-verification.md`。
+
+## 最終検証状況（2026-12-19 完了）
+
+- **2-Bot ライブ**: `b270-chat-ai` 2 回連続 PASS（slot-2・予約キュー・23 ステップ全 PASS・`fuguOrViaErrorCount=0`・開始時 SHA 復元一致・lease 解放）。証跡 `docs/audits/2026-12-19-B-270-evidence/live-b270-run{1,2}.json`
+- **実クライアント OpenGL**: `chat-ai-ui -RequireCompanion` 2 回連続 PASS（21/21 ステップ・`fuguErrors=0`・Companion ゲート true・スクショ 6 枚×2）。証跡 `docs/audits/2026-12-19-B-270-evidence/real-b270-run{1,2}/`
+- **独立 Visual QA**: PASS（`gemini-4-neon-high`・P0=0/P1=0/P2=0/P3=4）。`docs/audits/2026-12-19-B-270-visual-qa.md`
+- **slot-2 原状復元**: 41 JAR SHA 一致・合成データ削除・marker なし・ポート非 LISTEN・lease 解放済み
+
+## 未実施（対象外・別承認事項）
+
+- 実 API 接続・実データ送信・本番配備・`pins.json` 更新
+- 実クライアント §7.4(b)（Core 不在・旧 API 構成）の別構成検証、および ActionBar owner `FuguChatAi` 使用の別承認（当面チャットのみ既定）
+- ライブ未検査項目（02:00 跨ぎ実時間・DB 再起動復旧・予算台帳内部状態・同時 3 件目・自由文アイテム live 投入）の単体テスト代替の承認記録（`docs/audits/2026-12-19-B-270-verification.md` §7 に明記）
