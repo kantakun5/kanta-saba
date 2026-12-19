@@ -34,6 +34,19 @@ public final class SlotAnnounce {
             long stakeMinor,
             long profitMinor,
             int scale) {
+        afterSettle(
+                plugin, playerName, result, stakeMinor, profitMinor, scale,
+                DiscordSrvRelay.LEGACY_ANNOUNCE_CONFIG);
+    }
+
+    static void afterSettle(
+            JavaPlugin plugin,
+            String playerName,
+            SlotMath.SpinResult result,
+            long stakeMinor,
+            long profitMinor,
+            int scale,
+            DiscordSrvRelay.AnnounceConfig discordAnnounceConfig) {
         if (plugin == null || result == null || playerName == null || playerName.isBlank()) {
             return;
         }
@@ -50,7 +63,8 @@ public final class SlotAnnounce {
                             .append(
                                     Component.text(
                                             " 賭け金 " + stake + " → " + profit, NamedTextColor.GRAY)),
-                    coinPlain(playerName, result.displayLine(), result.profitMultiplier(), stake, profit));
+                    coinPlain(playerName, result.displayLine(), result.profitMultiplier(), stake, profit),
+                    discordAnnounceConfig);
         }
         if (result.ticketBonuses() == null) {
             return;
@@ -70,7 +84,8 @@ public final class SlotAnnounce {
                                     Component.text(
                                             " チケット×" + SlotMath.TICKET_PAYOUT + " を当てた！",
                                             NamedTextColor.WHITE)),
-                    ticketPlain(playerName, label, SlotMath.TICKET_PAYOUT));
+                    ticketPlain(playerName, label, SlotMath.TICKET_PAYOUT),
+                    discordAnnounceConfig);
         }
     }
 
@@ -81,9 +96,13 @@ public final class SlotAnnounce {
         return raw.replaceAll("§[0-9A-FK-ORa-fk-or]", "");
     }
 
-    private static void broadcast(JavaPlugin plugin, Component rich, String plain) {
+    private static void broadcast(
+            JavaPlugin plugin,
+            Component rich,
+            String plain,
+            DiscordSrvRelay.AnnounceConfig discordAnnounceConfig) {
         Bukkit.getServer().broadcast(rich);
-        DiscordSrvRelay.send(plugin, plain);
+        DiscordSrvRelay.send(plugin, plain, discordAnnounceConfig);
         plugin.getLogger().info(plain);
     }
 }

@@ -1,6 +1,6 @@
 # B-285: Discord連携ホワイトリスト自動追加＋ボット投稿の内容・カテゴリ整理
 
-- **状態**: 計画。静的文書監査の返却のみ。着工・自動有効化・外部実証・統合・配備は保留。
+- **状態**: 実装・単体テスト・独立パトロール完了（2026-12-19、ユーザー着工承認「着工しちゃお」による）。外部実証・有効化・統合・CLOSED・配備は別決裁待ち。
 - **作成日**: 2026-12-19
 - **ユーザー要望（2026-12-19）**: 「discordを登録したら自動的にホワイトリストに入るようにするのと、ボットが送信するチャットの内容、カテゴリを整理したい」＋追加要望「プレイヤーチャットのやつをボットが言うけど、プレイヤーごとにアイコンを反映するようにしてほしいな」
 - **関連**: [B-194-DISCORD-EVENT-LOG-CHANNEL](./B-194-DISCORD-EVENT-LOG-CHANNEL.md) / [B-168-DISCORD-CHAT-HARDENING-AND-SERVER-EMOJI](./B-168-DISCORD-CHAT-HARDENING-AND-SERVER-EMOJI.md) / [B-261-CHAT-VOICE-MESSAGES](./B-261-CHAT-VOICE-MESSAGES.md) / [B-279-GACHA-OVERHAUL](./B-279-GACHA-OVERHAUL.md) / [設計メモ](../audits/2026-12-19-B-285-discord-whitelist-bot-chat-design.md)
@@ -250,3 +250,11 @@ B-285 の実装を担当してください。計画書は docs/batches/B-285-DIS
 3. 設定（計画140・設計198）：隔離した合成ファイルで、重複キー・型/構文/文字コード異常・原本世代競合は無変更、正当な2回目適用は差分なし、対象外設定は不変、後から変更の入った世代への復元は拒否、運用の除外・未確定には触れない、外部操作は0件を個別に確認する。原本・更新後・復元後の証跡をそれぞれ記録。
 今回の確認は文書のみ。着工・自動有効化・実Discord・外部取得・統合／本番は別決裁。上記は実行済みの証跡ではない。
 設定の最終原本照合と原子的置換は同じ競合防止境界で行い、実配置後の読み戻しまで別途確認する。複数対象で片側だけ確定、または結果不明なら保留・非成功とし、旧状態で自動上書き復元しない。
+
+### 実装・検証の実施結果（2026-12-19 着工分）
+- 着工承認: ユーザー指示「着工しちゃお」。実装レーン L1〜L3（ember-max 並列）→ 単体テスト・ビルド → 独立パトロール（ember-patrol×3 ＋ D は Savant タイムアウトのため general 代替 4 体）。
+- 単体テスト・ビルド: `fugu-discord-hub` 37 suites / 323 tests（標準 :test、skipped 1 は JDA 不在の JdaEventLogSenderTest）＋専用 `discordSrvJdaTest` 3 tests、`fugu-gacha` 49 suites / 344 tests。合計 670 tests / 失敗 0。`:fugu-discord-hub:jar` / `:fugu-gacha:jar` BUILD SUCCESSFUL。
+- 独立パトロール: A 初回 FAIL（P0×2・P1×2）→修正→再 CONDITIONAL→修正→最終 CONDITIONAL（P3×1）→修正（LinkageError 捕捉）で P0/P1/P2=0。B PASS（P2 修正後 PASS）。C CONDITIONAL（P1×1）→修正→PASS。D PASS（P2/P3 修正→合成検証で確認）。最終 **P0=0 / P1=0**。
+- 合成スクリプト検証: `apply-discordsrv-chat-formats.ps1` の構文 0 エラー・ASCII-only、正常適用/冪等/復元/非対象キー不変、異常系（重複・型・BOM・改行混在・0件・先頭インデント・非Leaf）すべて REFUSAL 無変更、世代変更後の復元拒否、既存 test-b221c テスト 13 PASS。詳細は [検証記録](../audits/2026-12-19-B-285-verification.md)。
+- 未実施・別決裁: 外部 Discord 操作（Webhook 作成・投稿・削除、crafthead.net 取得、実チャンネル送信）、会話 Webhook 配信の実装・有効化、新規専用チャンネルの設定値投入、実クライアント/実機検証、2-Bot ライブ、`main` 統合、CLOSED、本番配備。これらは未検証・別ゲート。
+- 保護対象非接触（本番・pins.json・本番 DB・secrets・人 OP 名）。

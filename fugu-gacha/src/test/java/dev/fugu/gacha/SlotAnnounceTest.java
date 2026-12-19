@@ -1,9 +1,10 @@
 package dev.fugu.gacha;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import org.bukkit.plugin.java.JavaPlugin;
 import org.junit.jupiter.api.Test;
 
 class SlotAnnounceTest {
@@ -41,5 +42,39 @@ class SlotAnnounceTest {
                         java.util.List.of(GachaTicketItems.Rarity.DIRT),
                         false);
         assertEquals("ダート | ダート | ダート", result.ticketDisplayLine());
+    }
+
+    @Test
+    void afterSettleKeepsLegacySignatureAndAddsDestinationOverload() throws Exception {
+        // B-285: the legacy 6-arg signature stays for compatibility; the 7-arg overload
+        // additionally carries the configured Discord announce destination.
+        assertNotNull(
+                SlotAnnounce.class.getDeclaredMethod(
+                        "afterSettle",
+                        JavaPlugin.class,
+                        String.class,
+                        SlotMath.SpinResult.class,
+                        long.class,
+                        long.class,
+                        int.class));
+        assertNotNull(
+                SlotAnnounce.class.getDeclaredMethod(
+                        "afterSettle",
+                        JavaPlugin.class,
+                        String.class,
+                        SlotMath.SpinResult.class,
+                        long.class,
+                        long.class,
+                        int.class,
+                        DiscordSrvRelay.AnnounceConfig.class));
+        assertNotNull(
+                DiscordSrvRelay.class.getDeclaredMethod(
+                        "send", JavaPlugin.class, String.class, String.class));
+        assertNotNull(
+                DiscordSrvRelay.class.getDeclaredMethod(
+                        "send",
+                        JavaPlugin.class,
+                        String.class,
+                        DiscordSrvRelay.AnnounceConfig.class));
     }
 }

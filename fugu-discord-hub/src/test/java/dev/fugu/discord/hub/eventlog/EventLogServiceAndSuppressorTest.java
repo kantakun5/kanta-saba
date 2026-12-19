@@ -19,6 +19,10 @@ class EventLogServiceAndSuppressorTest {
 
     private static final String LOG_CHANNEL = "123456789012345678";
     private static final String OTHER_CHANNEL = "123456789012345679";
+    private static final String JOIN_CHANNEL = "123456789012345680";
+    private static final String DEATH_CHANNEL = "123456789012345681";
+    private static final String ACHIEVEMENT_CHANNEL = "123456789012345682";
+    private static final String LIFECYCLE_CHANNEL = "123456789012345683";
 
     private record CapturedSend(
             String channelId, EventLogMessage message, boolean blocking, long timeoutMs) {}
@@ -30,10 +34,11 @@ class EventLogServiceAndSuppressorTest {
         String avatarUrl = "https://example.com/head.png";
         List<String> duplicates = List.of();
         final List<CapturedSend> sends = new CopyOnWriteArrayList<>();
+        final java.util.Map<String, ChannelState> stateByChannel = new java.util.HashMap<>();
 
         @Override
         public ChannelState checkChannel(String channelId) {
-            return state;
+            return stateByChannel.getOrDefault(channelId, state);
         }
 
         @Override
@@ -280,5 +285,278 @@ class EventLogServiceAndSuppressorTest {
         service.reload(new EventLogConfig("bad-id", true, true, true, true, true, true));
         assertTrue(DiscordSrvEventSuppressor.shouldCancelDeath(service, false));
         assertEquals(2, service.status().suppressedCount());
+    }
+
+    @Test
+    void perKindChannelsRouteEachKindToItsResolvedDestination() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogConfig cfg =
+                new EventLogConfig(
+                        LOG_CHANNEL, true, true, true, true, true, true,
+                        JOIN_CHANNEL, DEATH_CHANNEL, ACHIEVEMENT_CHANNEL, LIFECYCLE_CHANNEL);
+        EventLogService service = new EventLogService(cap.logger, sender, cfg);
+        UUID id = UUID.randomUUID();
+
+        assertTrue(service.handleJoin("fugubot1", id, true, true));
+        assertTrue(service.handleQuit("fugubot1", id, true));
+        assertTrue(service.handleDeath("fugubot1", id, "fugubot1 fell", true));
+        assertTrue(
+                service.handleAdvancement(
+                        "fugubot1", id, "minecraft:story/mine_stone", true, true, "Stone Age", true));
+        assertTrue(service.handleShutdown(3000L));
+
+        List<String> destinations = new ArrayList<>();
+        for (CapturedSend send : sender.sends) {
+            destinations.add(send.channelId());
+        }
+        assertEquals(
+                List.of(JOIN_CHANNEL, JOIN_CHANNEL, DEATH_CHANNEL, ACHIEVEMENT_CHANNEL, LIFECYCLE_CHANNEL),
+                destinations);
+        for (String message : cap.messages) {
+            assertFalse(message.contains(JOIN_CHANNEL));
+            assertFalse(message.contains(LIFECYCLE_CHANNEL));
+        }
+    }
+
+    @Test
+    void malformedExplicitJoinChannelSendsNothingAndNeverFallsBackToBase() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogConfig cfg =
+                new EventLogConfig(
+                        LOG_CHANNEL, true, true, true, true, true, true,
+                        "bad-join-id", "", "", "");
+        EventLogService service = new EventLogService(cap.logger, sender, cfg);
+        UUID id = UUID.randomUUID();
+
+        assertFalse(service.handleJoin("fugubot1", id, true, true));
+        assertFalse(service.handleJoin("fugubot1", id, false, true));
+        assertFalse(service.handleQuit("fugubot1", id, true));
+        assertTrue(sender.sends.isEmpty());
+        // Death has a blank override, so the valid base channel still applies.
+        assertTrue(service.handleDeath("fugubot1", id, "fugubot1 fell", true));
+        assertEquals(1, sender.sends.size());
+        assertEquals(LOG_CHANNEL, sender.sends.get(0).channelId());
+        for (String message : cap.messages) {
+            assertFalse(message.contains("bad-join-id"));
+        }
+    }
+
+    @Test
+    void permissionRevokedWhileQueuedDiscardsWithoutSending() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogService service =
+                new EventLogService(
+                        cap.logger,
+                        sender,
+                        new EventLogConfig(LOG_CHANNEL, true, true, true, true, true, true));
+        service.setDeferPendingDispatchForTest(true);
+
+        assertTrue(service.handleJoin("fugubot1", UUID.randomUUID(), true, true));
+        assertEquals(1, service.pendingCountForTest());
+        assertTrue(sender.sends.isEmpty());
+
+        sender.state = EventLogSender.ChannelState.CANNOT_TALK;
+        service.drainPendingForTest();
+
+        assertEquals(0, service.pendingCountForTest());
+        assertTrue(sender.sends.isEmpty());
+        assertEquals(1, service.status().failedCount());
+        assertTrue(cap.messages.stream().anyMatch(m -> m.contains("CHANNEL_CANNOT_TALK")));
+        assertTrue(cap.messages.stream().noneMatch(m -> m.contains(LOG_CHANNEL)));
+    }
+
+    @Test
+    void generationChangeWhileQueuedDiscardsAndNeverResendsToNewDestination() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogConfig cfg = new EventLogConfig(LOG_CHANNEL, true, true, true, true, true, true);
+        EventLogService service = new EventLogService(cap.logger, sender, cfg);
+        long beforeGeneration = service.configGeneration();
+        service.setDeferPendingDispatchForTest(true);
+
+        assertTrue(service.handleJoin("fugubot1", UUID.randomUUID(), true, true));
+        assertEquals(1, service.pendingCountForTest());
+
+        // Reload even to an identical config: the generation bump invalidates the old queue.
+        service.reload(cfg);
+        assertEquals(beforeGeneration + 1, service.configGeneration());
+        assertEquals(0, service.pendingCountForTest());
+        service.drainPendingForTest();
+        assertTrue(sender.sends.isEmpty());
+
+        service.setDeferPendingDispatchForTest(false);
+        assertTrue(service.handleQuit("fugubot1", UUID.randomUUID(), true));
+        assertEquals(1, sender.sends.size());
+        assertEquals(LOG_CHANNEL, sender.sends.get(0).channelId());
+    }
+
+    @Test
+    void destinationChangeWhileQueuedDiscardsInsteadOfRerouting() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogService service =
+                new EventLogService(
+                        cap.logger,
+                        sender,
+                        new EventLogConfig(LOG_CHANNEL, true, true, true, true, true, true));
+        service.setDeferPendingDispatchForTest(true);
+
+        assertTrue(service.handleJoin("fugubot1", UUID.randomUUID(), true, true));
+        service.reload(new EventLogConfig(OTHER_CHANNEL, true, true, true, true, true, true));
+        service.drainPendingForTest();
+
+        assertTrue(sender.sends.isEmpty());
+        assertTrue(sender.sends.stream().noneMatch(s -> s.channelId().equals(OTHER_CHANNEL)));
+    }
+
+    @Test
+    void unknownDeliveryOutcomeIsNeverRetried() {
+        FakeSender sender = new FakeSender();
+        sender.failAsyncDelivery = true;
+        CapturingLogger cap = new CapturingLogger();
+        EventLogService service =
+                new EventLogService(
+                        cap.logger,
+                        sender,
+                        new EventLogConfig(LOG_CHANNEL, true, true, true, true, true, true));
+
+        assertTrue(service.handleJoin("fugubot1", UUID.randomUUID(), true, true));
+        assertEquals(1, sender.sends.size());
+        assertEquals(1, service.status().failedCount());
+
+        service.drainPendingForTest();
+        assertEquals(1, sender.sends.size());
+    }
+
+    @Test
+    void shutdownUsesOnlyApprovedLifecycleChannelOnceAndFailsClosedWhenMalformed() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogConfig malformedLifecycle =
+                new EventLogConfig(
+                        LOG_CHANNEL, true, true, true, true, true, true,
+                        "", "", "", "bad-lifecycle-id");
+        EventLogService blocked = new EventLogService(cap.logger, sender, malformedLifecycle);
+        assertFalse(blocked.handleShutdown(3000L));
+        assertTrue(sender.sends.isEmpty());
+
+        EventLogConfig validLifecycle =
+                new EventLogConfig(
+                        LOG_CHANNEL, true, true, true, true, true, true,
+                        "", "", "", LIFECYCLE_CHANNEL);
+        EventLogService service = new EventLogService(cap.logger, sender, validLifecycle);
+        assertTrue(service.handleShutdown(3000L));
+        assertFalse(service.handleShutdown(3000L));
+        assertEquals(1, sender.sends.size());
+        assertEquals(LIFECYCLE_CHANNEL, sender.sends.get(0).channelId());
+        assertTrue(sender.sends.get(0).blocking());
+    }
+
+    @Test
+    void statusAndReloadReportPerKindFixedStatesWithoutChannelIds() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogConfig cfg =
+                new EventLogConfig(
+                        LOG_CHANNEL, true, true, true, true, true, true,
+                        JOIN_CHANNEL, "bad-death-id", "", LIFECYCLE_CHANNEL);
+        EventLogService service = new EventLogService(cap.logger, sender, cfg);
+
+        EventLogService.StatusSnapshot status = service.status();
+        assertEquals(EventLogSender.ChannelState.READY.name(), status.joinState());
+        assertEquals("INVALID", status.deathState());
+        assertEquals(EventLogSender.ChannelState.READY.name(), status.lifecycleState());
+        String summary = status.formatAdminSummary();
+        assertTrue(summary.contains("generation=" + status.generation()));
+        assertFalse(summary.contains(LOG_CHANNEL));
+        assertFalse(summary.contains(JOIN_CHANNEL));
+        assertFalse(summary.contains(LIFECYCLE_CHANNEL));
+        assertFalse(summary.contains("bad-death-id"));
+
+        long generationBefore = service.configGeneration();
+        EventLogService.ReloadResult reloaded =
+                service.reload(new EventLogConfig(LOG_CHANNEL, true, true, true, false, true, true));
+        assertEquals(generationBefore + 1, reloaded.generation());
+        assertEquals("DISABLED", reloaded.deathState());
+        assertFalse(reloaded.formatAdminReply().contains(LOG_CHANNEL));
+    }
+
+    @Test
+    void statusAggregatesPerKindStateWhenBaseChannelBlankOrMalformed() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogConfig blankBase =
+                new EventLogConfig(
+                        "", true, true, true, true, true, true,
+                        "", "", "", LIFECYCLE_CHANNEL);
+        EventLogService service = new EventLogService(cap.logger, sender, blankBase);
+        EventLogService.StatusSnapshot status = service.status();
+        assertTrue(status.ready());
+        assertEquals(EventLogSender.ChannelState.READY, status.channelState());
+        assertEquals(EventLogSender.ChannelState.READY.name(), status.lifecycleState());
+        assertFalse(status.formatAdminSummary().contains(LIFECYCLE_CHANNEL));
+
+        EventLogConfig malformedBase =
+                new EventLogConfig(
+                        "bad-base", true, true, true, true, true, true,
+                        JOIN_CHANNEL, "", "", "");
+        EventLogService malformedService = new EventLogService(cap.logger, sender, malformedBase);
+        EventLogService.StatusSnapshot malformedStatus = malformedService.status();
+        assertTrue(malformedStatus.ready());
+        assertEquals(EventLogSender.ChannelState.READY, malformedStatus.channelState());
+        assertEquals(EventLogSender.ChannelState.READY.name(), malformedStatus.joinState());
+
+        EventLogService.ReloadResult reloaded =
+                malformedService.reload(
+                        new EventLogConfig(
+                                "", true, true, true, true, true, true,
+                                "", "", "", LIFECYCLE_CHANNEL));
+        assertEquals(EventLogSender.ChannelState.READY, reloaded.channelState());
+    }
+
+    @Test
+    void aggregateStateStaysConsistentWhenBaseWellFormedButMissingAndKindReady() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        // Base channel is a well-formed snowflake but does not exist; the join override is ready.
+        sender.stateByChannel.put(LOG_CHANNEL, EventLogSender.ChannelState.CHANNEL_NOT_FOUND);
+        sender.stateByChannel.put(JOIN_CHANNEL, EventLogSender.ChannelState.READY);
+        EventLogConfig cfg =
+                new EventLogConfig(
+                        LOG_CHANNEL, true, true, true, true, true, true,
+                        JOIN_CHANNEL, "", "", "");
+        EventLogService service = new EventLogService(cap.logger, sender, cfg);
+
+        EventLogService.StatusSnapshot status = service.status();
+        assertTrue(status.validSnowflake());
+        assertEquals(EventLogSender.ChannelState.READY, status.channelState());
+        assertTrue(status.ready());
+        assertEquals(EventLogSender.ChannelState.READY.name(), status.joinState());
+        assertEquals(EventLogSender.ChannelState.CHANNEL_NOT_FOUND.name(), status.deathState());
+        assertFalse(status.formatAdminSummary().contains(LOG_CHANNEL));
+        assertFalse(status.formatAdminSummary().contains(JOIN_CHANNEL));
+
+        EventLogService.ReloadResult reloaded = service.reload(cfg);
+        assertEquals(EventLogSender.ChannelState.READY, reloaded.channelState());
+        assertTrue(reloaded.validSnowflake());
+    }
+
+    @Test
+    void startupNotificationUsesLifecycleChannelWhenBaseIsBlank() {
+        FakeSender sender = new FakeSender();
+        CapturingLogger cap = new CapturingLogger();
+        EventLogConfig cfg =
+                new EventLogConfig(
+                        "", true, true, true, true, true, true,
+                        "", "", "", LIFECYCLE_CHANNEL);
+        EventLogService service = new EventLogService(cap.logger, sender, cfg);
+
+        assertTrue(service.onDiscordReadyOrPoll());
+        assertEquals(1, sender.sends.size());
+        assertEquals(LIFECYCLE_CHANNEL, sender.sends.get(0).channelId());
+        assertEquals(EventLogMessage.EventKind.SERVER_STARTUP, sender.sends.get(0).message().kind());
     }
 }
