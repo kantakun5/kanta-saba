@@ -8,7 +8,6 @@ import dev.fugu.chatai.data.PlayerDataSnapshot;
 import dev.fugu.chatai.knowledge.KnowledgeDoc;
 import dev.fugu.chatai.store.StoredMessage;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 
@@ -55,10 +54,12 @@ public final class ChatPromptBuilder {
     }
 
     /**
-     * Builds messages with explicit external category approval. For the local-verified scope
-     * every allow-listed category is requested (the L3 projection keeps the full typed list);
-     * for the external scope only {@code approvedExternalCategories} intersected with
-     * {@code neededCategories} may render, and history/persona are still never included.
+     * Builds messages with explicit category selection. Only categories in
+     * {@code neededCategories} may render as player data: for the local-verified scope that
+     * set is passed through as-is (null/empty means no {@code <player_data>} block at all, so
+     * unneeded headings such as the balance section never leak into the prompt); for the
+     * external scope the rendered set is {@code approvedExternalCategories} intersected with
+     * {@code neededCategories}, and history/persona are still never included.
      */
     public List<ChatAiClient.Message> build(
             PromptInput input,
@@ -119,7 +120,11 @@ public final class ChatPromptBuilder {
         return List.copyOf(messages);
     }
 
-    /** Renders the typed player-data block for a scope (external: approved categories only). */
+    /**
+     * Renders the typed player-data block without a category selection: with no approved or
+     * needed categories nothing renders for either scope (use the four-argument {@code build}
+     * with explicit needed categories for the production prompt path).
+     */
     public String buildPlayerDataText(PlayerDataSnapshot snapshot, ConsentPolicy.Scope scope) {
         ConsentPolicy.Scope effectiveScope =
                 scope == null ? ConsentPolicy.Scope.EXTERNAL : scope;
@@ -141,9 +146,17 @@ public final class ChatPromptBuilder {
         try {
             String text;
             if (scope == ConsentPolicy.Scope.LOCAL_VERIFIED) {
+                // Only the categories the question actually needs may render (design section
+                // 4.6 / live-test step 2): passing every category would also emit headings for
+                // sections the collector never gathered (e.g. an unavailable balance).
+                Set<ConsentPolicy.Category> needed =
+                        neededCategories == null ? Set.of() : neededCategories;
+                if (needed.isEmpty()) {
+                    return "";
+                }
                 text =
                         snapshot.formatForModel(
-                                ConsentPolicy.Scope.LOCAL_VERIFIED, Set.of(), allCategories());
+                                ConsentPolicy.Scope.LOCAL_VERIFIED, Set.of(), needed);
             } else {
                 Set<ConsentPolicy.Category> approved =
                         approvedExternalCategories == null ? Set.of() : approvedExternalCategories;
@@ -273,10 +286,6 @@ public final class ChatPromptBuilder {
         return message.role() == StoredMessage.Role.ASSISTANT
                 ? ChatAiClient.Message.assistant(content)
                 : ChatAiClient.Message.user(content);
-    }
-
-    private static Set<ConsentPolicy.Category> allCategories() {
-        return EnumSet.allOf(ConsentPolicy.Category.class);
     }
 
     private static String neutralize(String value, String tagName) {

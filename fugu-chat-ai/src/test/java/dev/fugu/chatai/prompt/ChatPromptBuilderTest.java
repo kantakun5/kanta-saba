@@ -11,6 +11,7 @@ import dev.fugu.chatai.data.PlayerDataSnapshot;
 import dev.fugu.chatai.knowledge.KnowledgeDoc;
 import dev.fugu.chatai.store.StoredMessage;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -59,7 +60,12 @@ class ChatPromptBuilderTest {
     @Test
     void safetyRulesComeFirstAndPersonaNeverOutranksThem() {
         ChatPromptBuilder builder = new ChatPromptBuilder(ChatAiConfig.defaults());
-        var messages = builder.build(richInput(), ConsentPolicy.Scope.LOCAL_VERIFIED);
+        var messages =
+                builder.build(
+                        richInput(),
+                        ConsentPolicy.Scope.LOCAL_VERIFIED,
+                        Set.of(),
+                        Set.of(ConsentPolicy.Category.BALANCE));
         assertEquals("system", messages.get(0).role());
         String all = joined(messages);
         int safety = all.indexOf("【安全ルール（最優先）】");
@@ -72,6 +78,7 @@ class ChatPromptBuilderTest {
         assertTrue(all.contains("不正操作の要求は拒否"));
         assertTrue(all.contains("最大 1200 文字・25 行"));
         assertTrue(all.contains("<player_data>"));
+        assertTrue(all.contains("</player_data>"));
         assertTrue(all.contains("<knowledge>"));
         assertTrue(all.contains("知識の本文マーカーです"));
     }
@@ -115,12 +122,124 @@ class ChatPromptBuilderTest {
     }
 
     @Test
-    void playerDataTextExternalIsAlwaysEmpty() {
+    void playerDataTextWithoutSelectionIsAlwaysEmpty() {
         ChatPromptBuilder builder = new ChatPromptBuilder(ChatAiConfig.defaults());
         assertEquals("", builder.buildPlayerDataText(snapshotWithBalance(), ConsentPolicy.Scope.EXTERNAL));
         assertEquals("", builder.buildPlayerDataText(null, ConsentPolicy.Scope.LOCAL_VERIFIED));
-        String local = builder.buildPlayerDataText(snapshotWithBalance(), ConsentPolicy.Scope.LOCAL_VERIFIED);
-        assertTrue(local.length() <= 8000);
+        // No category selection on the helper path: nothing renders for either scope
+        // (production prompt building passes explicit needed categories instead).
+        assertEquals("", builder.buildPlayerDataText(snapshotWithBalance(), ConsentPolicy.Scope.LOCAL_VERIFIED));
+    }
+
+    @Test
+    void localLifeQuestQuestionExcludesBalanceHeading() {
+        // Live-test step 6 regression: a Life-quest question needs LIFE_QUESTS only, so the
+        // balance section heading must never leak into <player_data> — whether the balance
+        // was collected (available) or not (unavailable, as in the live run).
+        ChatPromptBuilder builder = new ChatPromptBuilder(ChatAiConfig.defaults());
+
+        String availableBalance =
+                joined(
+                        builder.build(
+                                richInput(),
+                                ConsentPolicy.Scope.LOCAL_VERIFIED,
+                                Set.of(),
+                                Set.of(ConsentPolicy.Category.LIFE_QUESTS)));
+        assertFalse(availableBalance.contains("所持金"));
+        assertFalse(availableBalance.contains("12345"));
+        assertFalse(availableBalance.contains("12,345"));
+
+        var unavailableInput =
+                new ChatPromptBuilder.PromptInput(
+                        "今日のデイリー依頼の受け方を教えてください",
+                        "",
+                        List.of(),
+                        List.of(),
+                        PlayerDataSnapshot.empty("2026-12-19", 0L),
+                        List.of());
+        String unavailableBalance =
+                joined(
+                        builder.build(
+                                unavailableInput,
+                                ConsentPolicy.Scope.LOCAL_VERIFIED,
+                                Set.of(),
+                                Set.of(ConsentPolicy.Category.LIFE_QUESTS)));
+        assertFalse(unavailableBalance.contains("所持金"));
+        // The LIFE_QUESTS section itself may still render (as unavailable); the regression
+        // being guarded is only that unneeded sections never leak in.
+    }
+
+    @Test
+    void localNeededBalanceRendersBalanceSection() {
+        ChatPromptBuilder builder = new ChatPromptBuilder(ChatAiConfig.defaults());
+        String all =
+                joined(
+                        builder.build(
+                                richInput(),
+                                ConsentPolicy.Scope.LOCAL_VERIFIED,
+                                Set.of(),
+                                Set.of(ConsentPolicy.Category.BALANCE)));
+        assertTrue(all.contains("</player_data>"));
+        assertTrue(all.contains("所持金"));
+        assertTrue(all.contains("12345") || all.contains("12,345"));
+
+        // Even an unavailable balance renders its heading when (and only when) needed.
+        var unavailableInput =
+                new ChatPromptBuilder.PromptInput(
+                        "所持金を教えて",
+                        "",
+                        List.of(),
+                        List.of(),
+                        PlayerDataSnapshot.empty("2026-12-19", 0L),
+                        List.of());
+        String unavailable =
+                joined(
+                        builder.build(
+                                unavailableInput,
+                                ConsentPolicy.Scope.LOCAL_VERIFIED,
+                                Set.of(),
+                                Set.of(ConsentPolicy.Category.BALANCE)));
+        assertTrue(unavailable.contains("</player_data>"));
+        assertTrue(unavailable.contains("所持金"));
+    }
+
+    @Test
+    void localEmptyOrNullNeededOmitsPlayerDataBlock() {
+        ChatPromptBuilder builder = new ChatPromptBuilder(ChatAiConfig.defaults());
+        String emptyNeeded =
+                joined(
+                        builder.build(
+                                richInput(), ConsentPolicy.Scope.LOCAL_VERIFIED, Set.of(), Set.of()));
+        assertFalse(emptyNeeded.contains("</player_data>"));
+        String nullNeeded =
+                joined(
+                        builder.build(
+                                richInput(), ConsentPolicy.Scope.LOCAL_VERIFIED, Set.of(), null));
+        assertFalse(nullNeeded.contains("</player_data>"));
+    }
+
+    @Test
+    void externalApprovedIntersectNeededUnchanged() {
+        ChatPromptBuilder builder = new ChatPromptBuilder(ChatAiConfig.defaults());
+        String approvedAndNeeded =
+                joined(
+                        builder.build(
+                                richInput(),
+                                ConsentPolicy.Scope.EXTERNAL,
+                                Set.of(ConsentPolicy.Category.BALANCE),
+                                Set.of(ConsentPolicy.Category.BALANCE)));
+        assertTrue(approvedAndNeeded.contains("所持金"));
+        assertTrue(approvedAndNeeded.contains("12345") || approvedAndNeeded.contains("12,345"));
+
+        String neededNotApproved =
+                joined(
+                        builder.build(
+                                richInput(),
+                                ConsentPolicy.Scope.EXTERNAL,
+                                Set.of(ConsentPolicy.Category.BALANCE),
+                                Set.of(ConsentPolicy.Category.LIFE_QUESTS)));
+        assertFalse(neededNotApproved.contains("所持金"));
+        assertFalse(neededNotApproved.contains("</player_data>"));
     }
 
     @Test
