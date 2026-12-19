@@ -1,7 +1,7 @@
 # B-234b 補遺: Fugu TV 実機ビジュアル確認ギャラリー 検証記録
 
 - **作成日**: 2026-12-19
-- **状態**: 検証完了（独立パトロール 4 体・Visual QA PASS、`main` 統合待ち）
+- **状態**: 検証完了（独立パトロール 4 体・Visual QA PASS、`main` 統合保留：他セッション未コミット 9 件で main dirty）
 - **計画書**: [B-234b-TV-VISUAL-SHOWCASE.md](../batches/B-234b-TV-VISUAL-SHOWCASE.md)
 - **親バッチ**: [B-234b-FUGU-TV-PAPER-PLUGIN.md](../batches/B-234b-FUGU-TV-PAPER-PLUGIN.md)
 - **閲覧用ギャラリー**: [gallery.html](2026-12-19-B-234b-tv-showcase/gallery.html)
@@ -18,6 +18,12 @@
 - **レーンID**: `ses_d930c9b24ffeJDlKciYo8wo2mG`
 
 Fugu TV Wave 2A の実機スクリーンショットと、TV 画面にリックロールを映した実クライアント OpenGL アニメーションを、閲覧用ギャラリー HTML（[gallery.html](2026-12-19-B-234b-tv-showcase/gallery.html)）にまとめた。
+
+### main 統合状況
+
+- 作業枝 HEAD は `bd6ed803`（`main` `eafb3052` 取り込み済み）。検証対象コードコミット `8c063088` からコード差分はなく、`:fugu-companion-fabric:compileClientBotJava` の再確認も BUILD SUCCESSFUL。`git diff --stat main..HEAD` は本バッチ 32 ファイルのみ。
+- `merge` リース `lease-afb22d5d42ad` を取得して `check-main-clean` を実行したが、`clean=false dirtyCount=9`（他セッション由来の未追跡/変更ファイル）となったため、並列ルールに従いリースを解放し、統合は未実施（強制マージなし、他セッションのファイルには未接触）。
+- 本作業枝・worktree は保持し、`main` がクリーンになった後に統合し、`STATUS.md` / `NEXT-CONTEXT.md` へ追記を行う。本状況は計画書 [B-234b-TV-VISUAL-SHOWCASE.md](../batches/B-234b-TV-VISUAL-SHOWCASE.md) の状態と一致させる。
 
 ## 2. 正直なスコープ・前提
 

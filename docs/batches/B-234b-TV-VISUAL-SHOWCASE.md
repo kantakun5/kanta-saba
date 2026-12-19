@@ -1,7 +1,7 @@
 # B-234b 補遺: Fugu TV 実機ビジュアル確認ギャラリー（スクショ＋リックロールアニメーション）
 
 - **作成日**: 2026-12-19
-- **状態**: 検証中（実装・実機撮影・ギャラリー／検証記録作成済み。独立パトロール・Visual QA・`main` 統合待ち）
+- **状態**: 検証完了（独立パトロール 4 体・Visual QA PASS、検証対象コード `8c063088`。`main` は他セッション未コミット 9 件で dirty のため統合保留、作業枝 HEAD `bd6ed803`）
 - **親バッチ**: [B-234b-FUGU-TV-PAPER-PLUGIN.md](B-234b-FUGU-TV-PAPER-PLUGIN.md)（`CLOSED PASS`・`main` 統合済み `3f2161c8`）
 - **ユーザー依頼**: 2026-12-19「実機スクショみたい 各画面とか 実際にリックロールを写したアニメーションも頼む」
 - **ブランチ / Worktree**: `feat/b234b-tv-showcase` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b234b-tv-showcase`
@@ -74,4 +74,4 @@
 - [x] WebP が `RIFF/WEBP/VP8X/ANIM` を満たし、TV 3 サイズすべてでリックロールが表示・連続再生されていることを目視確認する。
 - [x] 独立パトロール 4 体と Visual QA が合格し、`slot-2` の復元・ステージ消去を確認する。
 - [x] ギャラリー HTML のリンク切れ 0
-- [ ] `main` 統合後に `STATUS.md` / `NEXT-CONTEXT.md` へ記録する。
+- [ ] `main` 統合後に `STATUS.md` / `NEXT-CONTEXT.md` へ記録する（main dirty のため保留）。
