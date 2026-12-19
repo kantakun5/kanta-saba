@@ -1603,6 +1603,14 @@ public final class FuguAlchemyScreen extends Screen {
         switchTab(tab);
     }
 
+    /** B-268 verification hook: jump to a valid page of the active tab (clamped). */
+    public void selectPageForTest(int page) {
+        int total = totalItemsForActiveTab();
+        int perPage = Math.max(1, perPageForActiveTab());
+        int maxPage = Math.max(0, (Math.max(1, total) - 1) / perPage);
+        listPage = Math.max(0, Math.min(maxPage, page));
+    }
+
     private void notifyServerCloseOnce() {
         if (!serverClosed && !closeNotified) {
             closeNotified = true;
@@ -2085,6 +2093,14 @@ public final class FuguAlchemyScreen extends Screen {
             return null;
         }
         String norm = material.trim().toLowerCase(Locale.ROOT);
+        if (norm.startsWith("refined:")) {
+            // B-268: boss-refined residue pseudo keys use the same base material icon as
+            // the raw residue item (text labels still come from the server's namesJa list).
+            Item refinedIcon = refinedResidueIcon(norm.substring("refined:".length()));
+            if (refinedIcon != null) {
+                return refinedIcon;
+            }
+        }
         Identifier id =
                 norm.contains(":")
                         ? Identifier.tryParse(norm)
@@ -2094,6 +2110,21 @@ public final class FuguAlchemyScreen extends Screen {
         }
         Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
         return item == Items.AIR ? null : item;
+    }
+
+    private static Item refinedResidueIcon(String refinedId) {
+        return switch (refinedId) {
+            case "nikillum_refined" -> Items.IRON_INGOT;
+            case "chogath_refined" -> Items.AMETHYST_SHARD;
+            case "ignis_rex_refined" -> Items.BLAZE_POWDER;
+            case "glacies_mech_refined" -> Items.BLUE_ICE;
+            case "ashvald_refined" -> Items.NETHERITE_SCRAP;
+            case "iron_warden_refined" -> Items.NETHERITE_INGOT;
+            case "arch_lich_refined" -> Items.BONE;
+            case "forge_titan_refined" -> Items.MAGMA_CREAM;
+            case "void_sovereign_refined" -> Items.ENDER_EYE;
+            default -> null;
+        };
     }
 
     private static ItemStack resolveItemStack(String material, int amount) {

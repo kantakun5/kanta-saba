@@ -8,6 +8,8 @@ import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.Mixer;
 import javax.sound.sampled.TargetDataLine;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Microphone (or deterministic test-tone) capture on a daemon thread
@@ -16,6 +18,8 @@ import javax.sound.sampled.TargetDataLine;
  * closes the line, interrupts and briefly joins the capture thread.
  */
 public final class VoiceRecorder {
+    private static final Logger LOG = LoggerFactory.getLogger("fugu-companion");
+
     /** Growable, thread-safe PCM16 mono buffer capped at the 30 second limit. */
     private static final class PcmBuffer {
         private short[] data = new short[8192];
@@ -207,8 +211,40 @@ public final class VoiceRecorder {
     }
 
     private static TargetDataLine openMicrophone() throws Exception {
-        AudioFormat format = new AudioFormat(48_000.0f, 16, 1, true, false);
+        AudioFormat format = VoiceInputDevices.FORMAT;
         Exception last = null;
+        // B-281: prefer the user-selected microphone; any failure falls back
+        // to the existing system-default acquisition below (never blocks recording).
+        String selected = VoiceInputSettings.selectedDevice();
+        if (!selected.isEmpty()) {
+            try {
+                javax.sound.sampled.Line.Info selectedInfo =
+                        new TargetDataLine.Info(TargetDataLine.class, format);
+                for (Mixer.Info info : AudioSystem.getMixerInfo()) {
+                    try {
+                        if (!VoiceInputDevices.mixerKey(info.getName(), info.getDescription())
+                                .equals(selected)) {
+                            continue;
+                        }
+                        Mixer mixer = AudioSystem.getMixer(info);
+                        if (!mixer.isLineSupported(selectedInfo)) {
+                            continue;
+                        }
+                        TargetDataLine candidate = (TargetDataLine) mixer.getLine(selectedInfo);
+                        candidate.open(format);
+                        candidate.start();
+                        return candidate;
+                    } catch (Exception e) {
+                        last = e;
+                    }
+                }
+            } catch (Exception e) {
+                last = e;
+            }
+            LOG.warn(
+                    "selected microphone unavailable, falling back to system default: {}",
+                    VoiceInputDevices.deviceNameFromKey(selected));
+        }
         try {
             TargetDataLine candidate = AudioSystem.getTargetDataLine(format);
             candidate.open(format);

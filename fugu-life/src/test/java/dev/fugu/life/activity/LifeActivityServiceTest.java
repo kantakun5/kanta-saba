@@ -765,4 +765,28 @@ class LifeActivityServiceTest {
         assertEquals(4L, service.getProfile(PLAYER).totalXp().get(LifeJobKey.MINER));
         assertTrue(Map.of(RewardBranch.COIN_PAYOUT, 1).size() == 1);
     }
+
+    // B-268 verification conduit: adminSetJobLevel aligns level/total and
+    // satisfies the Lv25 slot CHECK in both directions.
+    @Test
+    void adminSetJobLevelAlignsLevelAndTotalXp() throws Exception {
+        assertTrue(service.adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 10));
+        assertEquals(10, service.getJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF));
+        assertEquals(LifeXpCurve.cumulativeXpToLevel(10),
+                service.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
+        assertTrue(service.adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 30));
+        assertEquals(30, service.getJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF));
+        assertEquals(LifeXpCurve.cumulativeXpToLevel(30),
+                service.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
+        // Downgrade back below 25 must reset both skill slots (DDL CHECK).
+        assertTrue(service.adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 9));
+        assertEquals(9, service.getJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF));
+        assertEquals(LifeXpCurve.cumulativeXpToLevel(9),
+                service.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
+        String where = " WHERE player_uuid='" + PLAYER + "' AND job_id="
+                + LifeJobKey.HARVESTER_CHEF.stableId();
+        assertEquals(0, queryLong("SELECT slot1_skill_ord FROM life_job_progress" + where));
+        assertEquals(0, queryLong("SELECT slot2_skill_ord FROM life_job_progress" + where));
+        assertEquals(0, queryLong("SELECT xp_carry_rem FROM life_job_progress" + where));
+    }
 }

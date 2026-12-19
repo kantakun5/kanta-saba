@@ -227,11 +227,15 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
         if (!unknown.isEmpty()) {
             player.sendMessage(host.chatComponent("未発見: " + unknown));
         }
-        // B-251: 解禁時のみ「王殺しの霊薬」区分を一覧へ出す（図鑑完了条件には含めない）。
+        // B-251/B-268: config 解禁かつ錬金術師レベル解禁時のみ「王殺しの霊薬」区分を一覧へ出す
+        // （図鑑完了条件には含めない。未解禁種は一般向け一覧にも出さない）。
+        int alchemistLevel = AlchemyCauldronManager.resolveAlchemistLevel(player.getUniqueId());
         StringBuilder bossFound = new StringBuilder();
         StringBuilder bossUnknown = new StringBuilder();
         for (PotionKind kind : PotionKind.values()) {
-            if (!kind.isBossPrep() || !host.isKindEnabled(kind)) {
+            if (!kind.isBossPrep()
+                    || !host.isKindEnabled(kind)
+                    || !BossPotionUnlock.isUnlocked(kind, alchemistLevel)) {
                 continue;
             }
             int cnt = snap.discoveredCounts().getOrDefault(kind.id(), 0);

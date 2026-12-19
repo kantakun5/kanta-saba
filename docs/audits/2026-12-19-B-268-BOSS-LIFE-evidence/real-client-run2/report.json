@@ -1,0 +1,51 @@
+{
+  "scenario": "alchemy-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797647484963,
+  "finishedAtMs": 1797647518991,
+  "elapsedMs": 34028,
+  "metrics": {
+    "packAccepted": false,
+    "packLoaded": true,
+    "fuguEntriesObserved": 27,
+    "discoveredObserved": 8,
+    "vanillaEntriesObserved": 19,
+    "activeEffectsObserved": 1,
+    "cauldronIngredientsObserved": 2,
+    "worldDisplaysObserved": 6,
+    "stirItemDisplaysObserved": 6
+  },
+  "steps": [
+    { "name": "place_3d_furnace", "status": "PASS", "detail": "packAccepted=false itemDisplays=3 interactions=1", "durationMs": 13038 },
+    { "name": "seed_3d_furnace_ingredients", "status": "PASS", "detail": "itemDisplays=5 textDisplays=1", "durationMs": 1455 },
+    { "name": "alchemy_dex", "status": "PASS", "detail": "fuguEntries=27 discovered=8", "durationMs": 5686 },
+    { "name": "alchemy_boss_boss_slayer_guard", "status": "PASS", "detail": "discovered=true name=王殺しの守り", "durationMs": 399 },
+    { "name": "alchemy_boss_boss_slayer_focus", "status": "PASS", "detail": "discovered=true name=王殺しの集中", "durationMs": 411 },
+    { "name": "alchemy_boss_boss_slayer_purge", "status": "PASS", "detail": "discovered=true name=王殺しの浄化", "durationMs": 391 },
+    { "name": "alchemy_boss_abyss_elixir", "status": "PASS", "detail": "discovered=true name=深淵の霊薬", "durationMs": 404 },
+    { "name": "alchemy_vanilla", "status": "PASS", "detail": "vanillaEntries=19", "durationMs": 507 },
+    { "name": "alchemy_active", "status": "PASS", "detail": "activeEffects=1", "durationMs": 492 },
+    { "name": "alchemy_cauldron", "status": "PASS", "detail": "hasNearby=true ing=2", "durationMs": 504 },
+    { "name": "world_furnace", "status": "PASS", "detail": "displays=6", "durationMs": 1852 },
+    { "name": "world_furnace_stir", "status": "PASS", "detail": "itemDisplays=6", "durationMs": 1096 },
+    { "name": "world_effects", "status": "PASS", "detail": "rainbow aura trail + decoy clone separated", "durationMs": 5605 },
+    { "name": "cleanup", "status": "PASS", "detail": "fugu=27 discovered=8 vanilla=19 cauldronIng=2 displays=6 stirItems=6", "durationMs": 2188 }
+  ],
+  "screenshots": [
+    { "name": "01-dex.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\01-dex.png", "bytes": 162362 },
+    { "name": "01b-boss-slayer-guard.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\01b-boss-slayer-guard.png", "bytes": 156964 },
+    { "name": "01c-boss-slayer-focus.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\01c-boss-slayer-focus.png", "bytes": 156925 },
+    { "name": "01d-boss-slayer-purge.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\01d-boss-slayer-purge.png", "bytes": 146910 },
+    { "name": "01e-abyss-elixir.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\01e-abyss-elixir.png", "bytes": 145572 },
+    { "name": "02-vanilla.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\02-vanilla.png", "bytes": 170064 },
+    { "name": "03-active.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\03-active.png", "bytes": 147135 },
+    { "name": "04-cauldron.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\04-cauldron.png", "bytes": 155570 },
+    { "name": "05-world-furnace.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\05-world-furnace.png", "bytes": 508958 },
+    { "name": "05b-world-furnace-stir.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\05b-world-furnace-stir.png", "bytes": 510482 },
+    { "name": "06-world-effects.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b251-refining-unlock\\distribution\\spikes\\evidence\\real-client\\20261219-113052-slot-3-p42860-alchemy-ui\\06-world-effects.png", "bytes": 391942 }
+  ]
+}

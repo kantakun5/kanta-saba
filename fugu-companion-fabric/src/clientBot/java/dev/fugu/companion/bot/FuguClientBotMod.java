@@ -82,6 +82,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("chat-buttons-ui".equals(scenario)) {
+            ChatButtonsUiBotScenario runner =
+                    new ChatButtonsUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("discord-emoji".equals(scenario)) {
             DiscordEmojiBotScenario runner =
                     new DiscordEmojiBotScenario(scenario, outDir, host, port, user);
@@ -369,6 +377,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
         }
         if ("fugu-map-ui".equals(scenario)) {
             MapUiBotScenario runner = new MapUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("voice-input-settings-ui".equals(scenario)) {
+            VoiceInputSettingsBotScenario runner =
+                    new VoiceInputSettingsBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));
