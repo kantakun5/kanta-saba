@@ -1,0 +1,85 @@
+{
+  "scenario": "raid-boundary-guards",
+  "startedAt": "2026-12-19T01:45:41.914Z",
+  "finishedAt": "2026-12-19T01:46:23.736Z",
+  "durationMs": 41822,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "準備・残高確保・ペットデモ配置",
+      "pass": true,
+      "durationMs": 5491,
+      "detail": "bot1=cb6b4337-d129-3943-88eb-75710f561fa2 bal1=15826915 bot2=027d603b-0e5e-397e-8a16-c3ecc151901b bal2=350000 petDemo=OK"
+    },
+    {
+      "name": "地上対照 (kasegi text / fish toggle / craftlevel text / bag未所持)",
+      "pass": true,
+      "durationMs": 4258,
+      "detail": "kasegi==== サーバー総合ガイド（歩き方＆稼ぎ方）：歩き方・基本操作 ===; fish=引き上げミニゲームを OFF にしました; craft=作業台レベル: Lv1; bagNoBag=OK"
+    },
+    {
+      "name": "レイドテストワールド境界 (G7-M30-02 kasegi / G5-M44-02 fish / G5-M18-03 pet / G6-M29-03 bag)",
+      "pass": true,
+      "durationMs": 8630,
+      "detail": "kasegi=レイド中は /kasegi を開けません; fish=レイド・保護区域では釣り機能は使用できません; pet=レイド／コロシアム中はペットを呼び寄せできません; bag=レイド中はバッグ操作ができません"
+    },
+    {
+      "name": "レイドテストワールド境界2 (G5-M18-05 rtp/mirror / G6-M35-05 craftlevel GUIクリック)",
+      "pass": true,
+      "durationMs": 4901,
+      "detail": "rtp=レイド／コロシアム中は RTP できません; mirror=レイド／コロシアム中は魔法の鏡を使えません; craftClick=レイド内では作業台熟練度GUIを操作できません; craftClosed=true"
+    },
+    {
+      "name": "地上帰還後の新規操作成功 (pet call / kasegi text / fish toggle)",
+      "pass": true,
+      "durationMs": 5219,
+      "detail": "petCalled=ポチ を呼び寄せました; kasegi=OK; fish=引き上げミニゲームを ON にしました"
+    },
+    {
+      "name": "実ラン突入と汎用ガード (raid start tier1 / kasegi・pet call 遮断 / raid leave帰還)",
+      "pass": true,
+      "durationMs": 9126,
+      "detail": "entered2bots; sinkBots=-200000 minor total; kasegiGeneric=レイド中はそのコマンドを使用できません。; petGeneric=レイド中はそのコマンドを使用できません。"
+    },
+    {
+      "name": "後片付け・残留確認 (raid end / CDリセット / ペットデモ削除 / Dimension / ログエラー)",
+      "pass": true,
+      "durationMs": 1843,
+      "detail": "dim1=fugubot1 has the following entity data: \"minecraft:overworld; dim2=fugubot2 has the following entity data: \"minecraft:overworld; fuguViaErrors=0"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "raid test: レイドを生成中です…完了後に自動で移動します。"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[10:45:39] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "raid-boundary-guards",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}
