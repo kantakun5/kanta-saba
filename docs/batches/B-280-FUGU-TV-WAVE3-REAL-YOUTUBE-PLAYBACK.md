@@ -1,6 +1,6 @@
 # B-280: Fugu TV Wave 3 実 YouTube 再生（TV 操作 UI・リンク貼付・実動画 3D 描画・音声）＋KantaLab 実機ショーケース
 
-- **状態**: `実装中`
+- **状態**: `検証完了`（単体テスト 978 件・slot-3 実機撮影・KantaLab 16 メディア・ローカル/公開 API・実 Chromium E2E・独立パトロール 4 体 P0=0/P1=0・独立 Visual QA PASS。`main` は他セッション未コミットで dirty のため統合保留）
 - **作成日**: 2026-12-19
 - **ユーザー承認**: 2026-12-19 選択肢「Wave 3実再生まで実装」を選択済み（TV 右クリック操作 UI・YouTube URL 取得・動画デコード・TV 画面への 3D 描画・音声再生まで）。
 - **関連**: [B-234-FUGU-TV-FIRETV-SYNC-WATCH.md](./B-234-FUGU-TV-FIRETV-SYNC-WATCH.md) / [B-234a-FUGU-TV-CORE-AND-MODELS.md](./B-234a-FUGU-TV-CORE-AND-MODELS.md) / [B-234b-FUGU-TV-PAPER-PLUGIN.md](./B-234b-FUGU-TV-PAPER-PLUGIN.md) / [B-234b-TV-VISUAL-SHOWCASE.md](./B-234b-TV-VISUAL-SHOWCASE.md) / [B-272-KANTALAB-TV-SHOWCASE.md](./B-272-KANTALAB-TV-SHOWCASE.md) / [B-275-TV-URL-PASTE-AND-SHOTS.md](./B-275-TV-URL-PASTE-AND-SHOTS.md)
@@ -38,11 +38,11 @@
 ### 2-1. `fugu-tv-core`（純 Java 契約・幾何）
 - 新規 `dev.fugu.tv.core.protocol.TvInteractionProtocol`:
   - チャネル: `fugu:tv_interact_c2s`（クライアント→サーバー）/ `fugu:tv_interact_s2c`（サーバー→クライアント）。既存 7 チャネル（`FTV1` 等）には触れない。
-  - C2S: `interact`（UTF-8、最大 16B）。S2C: `OK <tvId>` または `ERR <CODE>`（`NO_TV` / `OUT_OF_RANGE` / `TV_NOT_ACTIVE` / `PERMISSION_DENIED` / `NOT_READY` / `BAD_REQUEST`、ASCII・最大 64B）。厳格に長さ・文字種・UTF-8 を検証し、例外は呼び出し側で破棄。
+  - C2S: `interact`（UTF-8、最大 16B）。S2C: `OK <tvId>` または `ERR <CODE>`（`NO_TV` / `OUT_OF_RANGE` / `TV_NOT_ACTIVE` / `PERMISSION_DENIED` / `NOT_READY` / `BAD_REQUEST`、ASCII・最大 80B）。厳格に長さ・文字種・UTF-8 を検証し、例外は呼び出し側で破棄。
 - 新規 `dev.fugu.tv.core.furniture.TvScreenRay`:
   - `rayHitDistance(BlockPos origin, TvFacing facing, TvSizeType sizeType, TvMountType mountType, double eyeX, double eyeY, double eyeZ, double dirX, double dirY, double dirZ, double maxDistance)`。
   - `TvFurnitureGeometry.screenRect` / `screenCornersWorld` と同一幾何の画面平面・矩形へレイ交差を計算し、命中距離（block 単位）または `-1` を返す。正面外側からのみ命中、許容誤差は上下左右 0.05 block。
-  - 単体テスト: 正对命中/距離超過/背面/画面外/各サイズ・マウント/斜め視線/境界。
+  - 単体テスト: 正対命中/距離超過/背面/画面外/各サイズ・マウント/斜め視線/境界。
 - 単体テスト: `TvInteractionProtocolTest`。
 
 ### 2-2. `fugu-tv`（Paper プラグイン）
@@ -51,7 +51,7 @@
   - 受信時: ペイロード検証 → player online / `fugu.tv.use` / watchAlong でないこと / プラグイン ready を確認 → `playback.listActiveSnapshots()` から同一ワールド・射程 6m 以内で `TvScreenRay` が命中する最寄り ACTIVE TV を選び `TvPlaybackPermissions.canView(snapshot, uuid, isAdmin)` を確認 → `OK <tvId>`、不合格は対応する `ERR`。ログへは tvId / 理由のみ（URL・秘密なし）。
   - `FuguTvPlugin` から `playbackManager` / `subscriptionManager` / 権限判定を受け取る形にし、テスト可能な `handle(PlayerView, byte[])` を公開。
 - 単体テスト: `TvInteractionHandlerTest`（命中/範囲外/非アクティブ/権限/未 ready/不正ペイロード、既存 `/tv`・7 チャネル回帰なし）。
-- **検証用 fixture DB**: 新規一時 DB を作成し、slot-2 の既存バックアップ DB の ACTIVE 行 1 台を検証用ルーム（例: `origin=(60007,150,60010)`, `THEATER_4X3`, `WALL`, `facing=SOUTH`, `world=world`, `world_uuid=<slot-2 world UUID>`）へ変更。プラグインの `respawnMissing` により実 TV モデル（ItemDisplay 4 パーツ）を自動生成させ、クライアント描画クアッドと幾何を完全一致させる。fixture DB は一時領域のみ・本番不使用。
+- **検証用 fixture DB**: 新規一時 DB を作成し、slot-2 の既存バックアップ DB の ACTIVE 行 1 台を検証用ルーム（例: `origin=(60007,150,60010)`, `THEATER_4X3`, `WALL`, `facing=SOUTH`, `world=world`, `world_uuid=00000000-0000-0000-0000-000000000000`）へ変更。プラグインの respawn は抑止し、RCON で TV モデル 4 パーツ（ItemDisplay: `fugu_tv:tv_theater_4x3_wall_*`）を幾何どおりに配置してクライアント描画クアッドと一致させる。fixture DB は一時領域のみ・本番不使用。
 
 ### 2-3. `fugu-companion-fabric`（クライアント TV モジュール）
 - `build.gradle.kts`: `implementation(project(":fugu-tv-core"))` と `include(project(":fugu-tv-core"))` を追加（純 Java jar-in-jar）。既存モジュール依存は不変。
@@ -78,13 +78,13 @@
 
 ### 2-4. 検証専用ハーネス（clientBot / `real-client-test.ps1`）
 - 新規 `TvPlaybackBotScenario`（`src/clientBot/.../bot`）＋ `FuguClientBotMod` へ `"tv-playback"` 分派追加:
-  - 結合後: 位置 `60009.0 150 60015.0 180 0` へ TP → 右クリック（`client.options.keyUse.setDown(true/false)`）→ `TvControlScreen` 表示待ち → `EditBox` に `https://www.youtube.com/watch?v=dQw4w9WgXcQ` 設定（`setValue`・値一致検証）→ 静止画 `09-tv-control-ui-link-paste.png` → 「再生」ボタンクリック → 画面クローズ・チャット `tv: accepted` 検出 → `TvClientRuntime` の `framesDecoded` が十分増えるまで待機（上限 90 秒、ffmpeg/yt-dlp の進行と `lastError` を step detail に記録）→ 静止画 `10-tv-youtube-rickroll-real-play.png` → 終了レポート（`playbackVerified=true`, `framesDecoded>0`, `screenOpened=true`, `buttonClicked=true`, `acceptedObserved=true` 等）。未達は FAIL。
+  - 結合後: 位置 `60009.0 150 60015.0 180 0` へ TP → 右クリック（`client.options.keyUse.setDown(true/false)`）→ `TvControlScreen` 表示待ち → `EditBox` に `https://www.youtube.com/watch?v=dQw4w9WgXcQ` 設定（`setValue`・値一致検証）→ 静止画 `09-tv-control-ui-link-paste.png` → 「再生」ボタンクリック → 画面クローズ・チャット `tv: accepted` 検出 → `TvClientRuntime` の `framesDecoded` が十分増えるまで待機（上限 45 秒＝900 ticks、ffmpeg/yt-dlp の進行と `lastError` を step detail に記録）→ 静止画 `10-tv-youtube-rickroll-real-play.png` → 終了レポート（`playbackVerified=true`, `framesDecoded>0`, `screenOpened=true`, `buttonClicked=true`, `acceptedObserved=true` 等）。未達は FAIL。
   - `FrameCaptureRecorder`（既存の `FUGU_BOT_FRAMES_DIR` / `FUGU_BOT_FRAMES_FPS`）で操作〜再生開始の連続フレームを取得し、後で WebP アニメーションへエンコード。
-- `distribution/scripts/real-client-test.ps1`: `$Scenario -eq "tv-playback"` を `b234b-tv-showcase` と同様のリソースパック適用・fixture DB 差し替え・RCON ルーム構築（新規座標、TV モデルはプラグイン respawn に任せて RCON では壁/床/装飾のみ）・join 設定・クリーンアップ対象へ追加。他シナリオ・既存引数は不変。
+- `distribution/scripts/real-client-test.ps1`: `$Scenario -eq "tv-playback"` を `b234b-tv-showcase` と同様のリソースパック適用・fixture DB 差し替え・RCON ルーム構築（新規座標、壁/床/装飾＋TV 4 パーツの ItemDisplay を RCON で配置）・join 設定・クリーンアップ対象へ追加。他シナリオ・既存引数は不変。
 - 検証用リソースパック: 既存 `tv-showcase-pack.zip` のモデル/テクスチャ構成をベースに、TV スクリーンテクスチャだけを静止の暗色待機画面へ差し替えたローカル一時パック（`tv-playback-pack.zip`）を用意（既存パック本体・B-234b 証跡は不変）。これにより再生前は「待機画面」、再生後は「実際にデコードされたリックロール映像」が TV に映る対比を明確にする。
 
 ### 2-5. KantaLab 反映（`Platform/services/mc-live-hub`、git 管理外）
-- `collector.py`: `_CURATED_BATCH_SHOT_SPECS["B-234b"]` を 13→16 メディアへ拡張（末尾に `09-tv-control-ui-link-paste.png`、`10-tv-youtube-rickroll-real-play.png`、`anim/05-tv-youtube-rickroll-real-play.webp`）。summary/detail/specs/07・08 キャプション/`rate-fugutv-showcase` を「Wave 3 実 YouTube 取得・デコード再生対応（静止画11枚＋アニメ5本／全16メディア）」へ整合し、旧「実動画デコード・再生は今後（Wave 3）」の未実装注記を実態に合わせて更新。ショーケース用テクスチャである既存 01-04/anim01-04 の正直な注記は維持。
+- `collector.py`: `_CURATED_BATCH_SHOT_SPECS["B-234b"]` を 13→16 メディアへ拡張（末尾に `09-tv-control-ui-link-paste.png`、`10-tv-youtube-rickroll-real-play.png`、`anim/05-tv-youtube-real-play.webp`）。summary/detail/specs/07・08 キャプション/`rate-fugutv-showcase` を「Wave 3 実 YouTube 取得・デコード再生対応（静止画11枚＋アニメ5本／全16メディア）」へ整合し、旧「実動画デコード・再生は今後（Wave 3）」の未実装注記を実態に合わせて更新。ショーケース用テクスチャである既存 01-04/anim01-04 の正直な注記は維持。
 - `ai_search.py`: TV シノニムへ `TV操作` / `YouTube再生` / `実再生` 等の固有複合語を最小追加（裸語は追加せず誤爆防止）。既存負例を維持。
 - `tests/test_collector.py` / `tests/test_ai_search.py`: 16 メディア・キャプション完全一致・kinds・文言・公開安全・AI 検索正例/負例を更新。
 - 検証: 全 pytest・`node --check lab.js`・`mc-live-hub` 単独再起動（`MC_REPO_PATH` のみ worktree 上書き）・ローカル/公開 `/api/lab/catalog`・16 メディア HTTP 200/Content-Type/nosniff/バイト一致・AI 検索・`b275-e2e` を 16 メディア対応へ拡張した実 Chromium E2E（Desktop/Mobile）。証跡は新規 `docs/audits/2026-12-19-B-280-kantalab-shots/`、実機証跡は新規 `docs/audits/2026-12-19-B-280-tv-wave3-playback/`。
@@ -95,9 +95,9 @@
 
 1. **単体テスト／ビルド**: `fugu-tv-core`, `fugu-tv`, `fugu-companion-fabric` の対象テスト全実行 PASS、`:fugu-tv:compileJava`/`:fugu-tv:jar`、`:fugu-companion-fabric:compileClientBotJava` BUILD SUCCESSFUL。
 2. **実機撮影（slot-2 / slot-3 を coord 予約）**: `real-client-test.ps1 -Scenario tv-playback -Target slot-2 -Owner <self> -ReservationId <res> -RequireCompanion -TimeoutSec 360 -EstimateMinutes 10`。`FUGU_TV_FIXTURE_DB`（検証用一時 DB）、`FUGU_TV_SHOWCASE_PACK`（待機画面パック）、`FUGU_TV_YTDLP` / `FUGU_TV_FFMPEG`（ローカル既存バイナリ）、`FUGU_BOT_FRAMES_DIR` / `FUGU_BOT_FRAMES_FPS=10` を設定。
-   - `pass=true` / `reportPass=true` / `screenshots=3`（09/10 の 2 枚を B-280 証跡へ保存、03 は任意） / `fuguErrors=0` / `companionGateVerified=true` / `playbackVerified=true` / `framesDecoded>0` / `screenOpened=true` / `acceptedObserved=true`。client stdout/サーバーログで `yt-dlp`/`ffmpeg` 実行とフレーム増加を確認。
+   - `pass=true` / `reportPass=true` / `screenshots=3`（01 待機照準・09 操作 UI・10 実再生を B-280 証跡へ保存、KantaLab 公開は 09/10/anim05） / `fuguErrors=0` / `companionGateVerified=true` / `playbackVerified=true` / `framesDecoded>0` / `screenOpened=true` / `acceptedObserved=true`。`capture-report.json` / サーバーログで再生検証値とフレーム増加を確認（動画 URL は非ログ）。
    - 実行後 slot-2/3 は実行前バックアップへ SHA-256 復元（`mismatches=0`、新規 region ファイル削除、fixture/配布 JAR 復元）。`ffmpeg.exe` / `yt-dlp.exe` の残留プロセス 0。
-   - 静止画 2 枚・連続フレームから WebP アニメーション 1 本（960×638・8fps 目安）を作成し、新規 B-280 証跡へ保存（既存 B-234b/B-275 証跡は未変更）。
+   - KantaLab 公開用の静止画 2 枚（09/10）・証跡用 01 を含め 3 枚を保存し、連続フレームから WebP アニメーション 1 本（960×638・8fps・7.875 秒・ループ）を作成して B-280 証跡へ保存（既存 B-234b/B-275 証跡は未変更）。
 3. **KantaLab**: 全 pytest PASS・`node --check` PASS・ローカル/公開 API 一致・16 メディア全件 200/nosniff/バイト一致・AI 検索全件 1 位・実 Chromium E2E `ok=true`（Desktop/Mobile・全16件・バッジ `全16件`）。
 4. **独立 Read-Only パトロール 4 体**（Muse Ember 1.1 Max ×3＋SubQ Savant 1.4 Free Max ×1）**P0=0 / P1=0**、**独立 Visual QA**（`gemini-4-neon-high`）PASS。
 5. **記録・コミット**: 検証記録・パトロール記録・Visual QA 記録を作成し、計画書を検証完了化してコミット。`main` が他セッション未コミットで dirty の間は統合を保留し、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで編集しない（統合後に更新）。
@@ -105,9 +105,14 @@
 ---
 
 ## 4. 完了条件
-- [ ] TV 右クリック操作（照準・距離・権限検証）と TV 操作 UI（URL 貼付・再生）が実機で動作
-- [ ] `/tv play` 受理後、実 YouTube URL をクライアントで取得・デコードし、TV 画面へ実映像を 3D 描画、音声再生を試行（プロセスリークゼロ）
-- [ ] 実機スクショ 2 枚＋連続アニメーション 1 本を取得し、slot-2/3 を SHA-256 復元
-- [ ] KantaLab 16 メディア・文言・AI 検索・テスト・ローカル/公開 API・実 Chromium E2E PASS
-- [ ] 独立パトロール 4 体 PASS（P0=0 / P1=0）・独立 Visual QA PASS
-- [ ] 検証記録・計画書 検証完了化・コミット（`main` 統合は dirty 解消後）
+- [x] TV 右クリック操作（照準・距離・権限検証）と TV 操作 UI（URL 貼付・再生）が実機で動作
+- [x] `/tv play` 受理後、実 YouTube URL をクライアントで取得・デコードし、TV 画面へ実映像を 3D 描画、音声再生を試行（プロセスリークゼロ）
+- [x] 実機スクショ 2 枚（証跡用 01 を含め 3 枚保存）＋連続アニメーション 1 本を取得し、slot-3 を SHA-256 復元
+- [x] KantaLab 16 メディア・文言・AI 検索・テスト・ローカル/公開 API・実 Chromium E2E PASS
+- [x] 独立パトロール 4 体 PASS（P0=0 / P1=0、P2 は将来の堅牢性 1 件を既知記録）・独立 Visual QA PASS
+- [x] 検証記録・計画書 検証完了化・コミット（`main` 統合は dirty 解消後）
+
+### 検証記録
+- [検証記録](../audits/2026-12-19-B-280-tv-wave3-playback-verification.md)
+- [独立パトロール記録](../audits/2026-12-19-B-280-patrols.md)
+- [独立 Visual QA 記録](../audits/2026-12-19-B-280-kantalab-visual-qa.md)
