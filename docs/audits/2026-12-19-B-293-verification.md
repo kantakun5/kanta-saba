@@ -171,3 +171,12 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs
 
 - 本番（`C:\Users\12100f\Desktop\26.2 - コピー`）、`slot-1`、`distribution/client-installer/pins.json`、`secrets/`、本番プレイヤーデータ、他レーンのファイルは未接触。
 - 検証スロットで起動した Paper・コンソール・LHM 検証プロセスは停止／解放済み（LHM はユーザー利用のため稼働中・FW 規則追加済み）。
+
+---
+
+## 10. main 統合
+
+- 統合日: 2026-12-20
+- merge リース: `lease-e4b4fc0ce4b3`（`fugu-coord.ps1 acquire -Resources merge -Wait`、取得前 `check-main-clean` clean=true）
+- ブランチ `feat/b293-server-console-metrics` に `main`（`3250ebe0` 時点）を取り込み（`60a7d9c7`）→ 統合後テスト **321 tests / 320 PASS / 1 skip（opt-in）/ 0 FAIL** → `main` へ `--no-ff` マージ **`e5bfcc5b`**。
+- `main` 側で `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新・本計画書の最終チェック更新・本節追記をコミット。`check-main-clean` 後に merge リースを解放し、`lane-done`・worktree 片付けを実施。

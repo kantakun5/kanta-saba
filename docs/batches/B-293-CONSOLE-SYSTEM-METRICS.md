@@ -116,7 +116,7 @@
 - [x] Visual QA 再判定 **PASS**（R2・R3 とも P0/P1 なし、P2=0）。
 - [x] 未検証事項を検証記録に明記、`docs/ops/SERVER-CONSOLE.md` 追記、計画書 CLOSED 化。
 - [x] 本番・`slot-1`・`pins.json`・秘密・他レーンへのファイル非接触。
-- [ ] （`main` 統合時に実施）`main` 統合と `STATUS.md`/`NEXT-CONTEXT.md` 更新・`lane-done`・worktree 片付け。
+- [x] （`main` 統合時に実施）`main` 統合（merge commit `e5bfcc5b`・`main` 統合後テスト 321/320/0/1 PASS）と `STATUS.md`/`NEXT-CONTEXT.md` 更新・`lane-done`・worktree 片付け。
 
 ---
 
