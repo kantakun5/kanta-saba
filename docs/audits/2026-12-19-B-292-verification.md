@@ -88,4 +88,7 @@
 
 ## 7. main 統合
 
-（統合後に追記）
+- merge `875fbab2`（2026-12-19、基準 main `409ba3a6`。他レーン B-282 取り込み後の main `0ccb4d27` へ `--no-ff` でクリーン統合、対象ファイル重複なし）。`GachaPullService.java` は未変更（B-287 とファイル非重複）。
+- main 取り込み後の単体テスト: `:fugu-gacha:cleanTest :fugu-gacha:test --no-daemon` **53 suites / 409 tests / failures 0 / errors 0 / skipped 0** PASS。
+- プレビュー: `C:\Users\12100f\Desktop\b292-held-ticket-floating\`（index.html / webm / webp / gif / key-01〜10 / README）。
+- 未検証（変わらず）: 実クライアントでの浮遊3Dアイテムの見え方・音の聴感・チャットボタンの実クリック・手触り（ユーザー実機確認）。b248 ライブは環境要因で未実行。

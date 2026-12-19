@@ -91,4 +91,4 @@ B-291 のプレビュー・実装に対するユーザー追加要望:
 - **未検証**: 実クライアントでの浮遊3Dアイテムの見え方・音の聴感・チャットボタンの実クリック・手触り（ユーザー実機確認）。Visual QA 未実施。b248 ライブ未実行。
 - **保護**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は未接触。
 - **詳細**: [2026-12-19-B-292-verification.md](../audits/2026-12-19-B-292-verification.md) / [証跡](../audits/2026-12-19-B-292-evidence/)。
-- **main 統合**: （統合後に追記）
+- **main 統合**: merge `875fbab2`（2026-12-19、基準 main `409ba3a6`。B-282 取り込み後の main `0ccb4d27` へ `--no-ff` クリーン統合、main 取り込み後 `:fugu-gacha:test` 53 suites / 409 tests PASS）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新済み。
