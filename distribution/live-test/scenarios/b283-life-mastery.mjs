@@ -10,8 +10,10 @@
 //   mastery（7職 m/xp/proof＋week＋今週trialsを1行）/ setmasteryxp（整合シード・台帳なし・
 //   rank>=8 で図鑑slot3解禁）/ grantxp（Lv100限定のJOB_XP台帳1件）/ resetmastery（4新テーブル削除）/
 //   setmain（メイン職を最大2職へ設定）/ giveprep（PDC付きボス加工品付与）。
-//   非同期DB系コマンドの完了メッセージは RCON応答＋サーバログの合算で確認し、状態は
-//   life.db / lifeadmin 出力のポーリングで確定する（b268 setlevel の流儀）。
+//   非同期DB系コマンド（setlevel/setmain/setmasteryxp/grantxp/resetmastery）は
+//   RCON即時応答・サーバログに完了メッセージが現れないため、完了判定は完了文待ちにせず
+//   life.db / lifeadmin status の状態ポーリングで行う（b268 setlevel の流儀）。
+//   同期実装の status / mastery の RCON 応答はそのまま利用する。
 // - Lv100後の精錬は作業台クラフト（生残滓＋石炭→精錬残滓、b268 ヘルパー流用）。
 //   非メイン時は base 8XP→8蓄積、メイン時は +20% と xp_carry が乗るため加算値は
 //   ハードコードせず /lifeadmin status の totalXp 差分と台帳を突き合わせる。
@@ -468,40 +470,11 @@ export async function run(ctx) {
     if (dow !== 1) throw new Error(`mastery week=${week} is not a Monday (getUTCDay=${dow})`);
   }
 
-  // ---- async /lifeadmin output capture: RCON応答＋サーバログ合算（b268 setlevel の補強） ----
-  function logMark() {
-    try {
-      return typeof ctx.log?.length === "function" ? ctx.log.length() : 0;
-    } catch {
-      return 0;
-    }
-  }
-
-  function logSince(mark) {
-    try {
-      return strip(ctx.log.textSince(mark));
-    } catch {
-      return "";
-    }
-  }
-
-  async function adminCapture(command) {
-    const mark = logMark();
-    const out = await rcon(command);
-    return { out, mark, combined: () => `${out}\n${logSince(mark)}` };
-  }
-
-  async function expectAdminOutput(cap, pattern, label, timeoutMs = 12_000) {
-    return until(
-      label,
-      () => {
-        const m = cap.combined().match(pattern);
-        return m ? m[0] : null;
-      },
-      timeoutMs,
-      250
-    );
-  }
+  // 非同期DB系 /lifeadmin コマンドの完了判定方針:
+  // BukkitLifePluginRuntime の非同期DBタスク＋runOnMain 経由のため、RCON即時応答にも
+  // サーバーログにも完了メッセージは現れない（実機確認済み）。完了文は一切待たず、
+  // 送信後に life.db / lifeadmin status の状態をポーリングして完了とする（b268 setlevel 流儀）。
+  // 同期実装の status / mastery の RCON 応答はそのままパースして利用する。
 
   // ---- DB row helpers (read-only) ----
   function jobRow(uuid, jobId) {
@@ -573,21 +546,19 @@ export async function run(ctx) {
   async function setMain(playerName, jobKeys) {
     const uuid = uuidOf(playerName);
     const sorted = [...jobKeys].sort((a, b) => JOB[a] - JOB[b]);
-    const cap = await adminCapture(`lifeadmin setmain ${playerName} ${jobKeys.join(" ")}`);
-    ctx.note(`setmain ${playerName} ${jobKeys.join(" ")} rcon: ${cap.out.slice(0, 200)}`);
-    await expectAdminOutput(
-      cap,
-      new RegExp(`lifeadmin setmain player=${playerName} mains=${sorted.join(",")}\\s*完了`),
-      `setmain ${playerName} ${sorted.join(",")} completion message`
-    );
+    // 非同期DBコマンド: 完了メッセージは待たない。DB＋同期statusの一致で完了とする。
+    const out = await rcon(`lifeadmin setmain ${playerName} ${jobKeys.join(" ")}`);
+    ctx.note(`setmain ${playerName} ${jobKeys.join(" ")} rcon(async): ${out.slice(0, 200)}`);
     return until(
-      `setmain ${playerName} DB mains=${sorted.join(",")}`,
-      () => {
+      `setmain ${playerName} DB/status mains=${sorted.join(",")}`,
+      async () => {
         const p = profileRow(uuid);
         if (!p) return null;
         const got = [p.main_job_0, p.main_job_1].filter((v) => v !== null && v !== undefined).map(Number);
         const want = sorted.map((k) => JOB[k]);
-        return JSON.stringify(got) === JSON.stringify(want) ? p : null;
+        if (JSON.stringify(got) !== JSON.stringify(want)) return null;
+        const st = await lifeStatus(playerName);
+        return JSON.stringify(st.mainJobs) === JSON.stringify(sorted) ? p : null;
       },
       15_000,
       300
@@ -596,13 +567,11 @@ export async function run(ctx) {
 
   async function resetMastery(playerName) {
     const uuid = uuidOf(playerName);
-    const cap = await adminCapture(`lifeadmin resetmastery ${playerName}`);
-    ctx.note(`resetmastery ${playerName} rcon: ${cap.out.slice(0, 200)}`);
-    await expectAdminOutput(
-      cap,
-      new RegExp(`lifeadmin resetmastery player=${playerName}\\s*完了`),
-      `resetmastery ${playerName} completion message`
-    );
+    // 非同期DBコマンド: 完了メッセージは待たない。既に0行でも非同期タスクが処理される
+    // 猶予として少し待ってからDB再確認し、4新テーブル0行ポーリングを完了条件にする。
+    const out = await rcon(`lifeadmin resetmastery ${playerName}`);
+    ctx.note(`resetmastery ${playerName} rcon(async): ${out.slice(0, 200)}`);
+    await ctx.sleep(300);
     await until(
       `resetmastery ${playerName} new tables zero`,
       () => NEW_TABLES.every((t) => newTableCount(uuid, t) === 0),
@@ -615,18 +584,24 @@ export async function run(ctx) {
     const uuid = uuidOf(playerName);
     const jobId = JOB[jobKey];
     const rank = rankForXp(xp);
-    const cap = await adminCapture(`lifeadmin setmasteryxp ${playerName} ${jobKey} ${xp}`);
-    ctx.note(`setmasteryxp ${playerName} ${jobKey} ${xp} rcon: ${cap.out.slice(0, 200)}`);
-    await expectAdminOutput(
-      cap,
-      new RegExp(`lifeadmin setmasteryxp player=${playerName} job=${jobKey} xp=${xp} rank=${rank}\\s*完了`),
-      `setmasteryxp ${playerName} ${jobKey} xp=${xp} completion message`
-    );
+    // 非同期DBコマンド: 完了メッセージは待たない。progress行（xp/rank）のポーリングで完了とする。
+    // rank>=8 では図鑑slot3（MASTERY_ITEM）解禁も同一ポーリング条件に含める。
+    const out = await rcon(`lifeadmin setmasteryxp ${playerName} ${jobKey} ${xp}`);
+    ctx.note(`setmasteryxp ${playerName} ${jobKey} ${xp} rcon(async): ${out.slice(0, 200)}`);
     return until(
       `setmasteryxp ${playerName} ${jobKey} xp=${xp} DB`,
       () => {
         const m = masteryRow(uuid, jobId);
-        return m && Number(m.mastery_xp) === xp && Number(m.mastery_rank) === rank ? m : null;
+        if (!m || Number(m.mastery_xp) !== xp || Number(m.mastery_rank) !== rank) return null;
+        if (rank >= 8) {
+          const slot3 =
+            lQuery(
+              "SELECT entry_kind FROM life_mastery_collection WHERE player_uuid=? AND job_id=? AND slot=3",
+              [uuid, jobId]
+            )[0] || null;
+          if (!slot3 || slot3.entry_kind !== "MASTERY_ITEM") return null;
+        }
+        return m;
       },
       15_000,
       300
@@ -1175,13 +1150,9 @@ export async function run(ctx) {
       const adminBefore = before.filter((r) => String(r.source_key).startsWith("admin_grant:")).length;
       if (adminBefore !== 0) throw new Error(`pre-grantxp admin_grant rows=${adminBefore} (expected 0)`);
 
-      const cap = await adminCapture(`lifeadmin grantxp ${BOT1} MINER 2000`);
-      ctx.note(`grantxp MINER 2000 rcon: ${cap.out.slice(0, 200)}`);
-      await expectAdminOutput(
-        cap,
-        new RegExp(`lifeadmin grantxp player=${BOT1} job=MINER xp=2000\\s*完了`),
-        "grantxp MINER completion message"
-      );
+      // 非同期DBコマンド: 完了メッセージは待たない。admin_grant台帳行の出現ポーリングで完了とする。
+      const grantOut = await rcon(`lifeadmin grantxp ${BOT1} MINER 2000`);
+      ctx.note(`grantxp MINER 2000 rcon(async): ${grantOut.slice(0, 200)}`);
 
       const granted = await until(
         "grantxp admin ledger row",
@@ -1215,34 +1186,25 @@ export async function run(ctx) {
       }
 
       // Lv<100 職への grantxp は拒否され、台帳・mastery を変えない。
+      // 非同期DBコマンドのため拒否メッセージの到着は待たない（RCON/ログに現れない場合がある）。
+      // 送信後3秒程度、台帳件数と BLACKSMITH mastery が不変であることをポーリング観測する。
       await setLevel(BOT1, "BLACKSMITH", 1);
       const bsLedgerBefore = ledgerRows(uuid1, JOB.BLACKSMITH).length;
-      const rejCap = await adminCapture(`lifeadmin grantxp ${BOT1} BLACKSMITH 2000`);
-      ctx.note(`grantxp BLACKSMITH(Lv1) rcon: ${rejCap.out.slice(0, 200)}`);
-      const rejCombined = await until(
-        "grantxp BLACKSMITH rejection message",
-        () => {
-          const c = rejCap.combined();
-          if (/lifeadmin grantxp player=fugubot1 job=BLACKSMITH xp=2000\s*完了/.test(c)) {
-            throw new Error(`grantxp BLACKSMITH Lv1 unexpectedly succeeded: ${c.slice(0, 400)}`);
-          }
-          return /BLACKSMITH|Lv100|失敗|拒否|必要|レベル/.test(c) ? c : null;
-        },
-        10_000,
-        300
-      );
-      void rejCombined;
-      // 拒否が非同期DBタスク経由の場合でも取りこぼさないよう、最大3秒間台帳件数と
-      // 成功文言の不在をポーリング観測してから再確認する。
+      const bsMasteryBefore = masteryRow(uuid1, JOB.BLACKSMITH);
+      const bsMasteryXpBefore = bsMasteryBefore ? Number(bsMasteryBefore.mastery_xp) : 0;
+      const rejOut = await rcon(`lifeadmin grantxp ${BOT1} BLACKSMITH 2000`);
+      ctx.note(`grantxp BLACKSMITH(Lv1) rcon(async): ${rejOut.slice(0, 200)}`);
       const rejObserveUntil = Date.now() + 3_000;
       while (Date.now() < rejObserveUntil) {
         const c = ledgerRows(uuid1, JOB.BLACKSMITH).length;
         if (c !== bsLedgerBefore) {
           throw new Error(`rejected grantxp wrote ledger during observation: BLACKSMITH rows ${bsLedgerBefore}->${c}`);
         }
-        if (/lifeadmin grantxp player=fugubot1 job=BLACKSMITH xp=2000\s*完了/.test(rejCap.combined())) {
+        const bm = masteryRow(uuid1, JOB.BLACKSMITH);
+        const bmXp = bm ? Number(bm.mastery_xp) : 0;
+        if (bmXp !== bsMasteryXpBefore) {
           throw new Error(
-            `grantxp BLACKSMITH Lv1 unexpectedly succeeded during observation: ${rejCap.combined().slice(0, 400)}`
+            `rejected grantxp moved BLACKSMITH mastery during observation: xp ${bsMasteryXpBefore}->${bmXp}`
           );
         }
         await ctx.sleep(300);

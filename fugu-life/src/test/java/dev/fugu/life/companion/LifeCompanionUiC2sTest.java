@@ -19,6 +19,7 @@ import dev.fugu.api.skill.LifeSkillService.LifeJobKey;
 import dev.fugu.life.companion.LifeCompanionUiService.OutboundFrame;
 import dev.fugu.life.core.LifeConsentClientState;
 import dev.fugu.life.core.LifeWireCodec;
+import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 import dev.fugu.life.ledger.LifeClock;
 
 /**
@@ -627,6 +628,7 @@ class LifeCompanionUiC2sTest {
         LifeCompanionUiService.C2SReply delivered = service.handleC2SDetailed(
                 PLAYER, WORLD, frame, 0);
         assertTrue(delivered.deliveryAccepted());
+        assertFalse(delivered.deliveryOutcomeUnknown());
         assertEquals("OK", actionOf(delivered.frames()).reasonCode());
         assertEquals(version + 1, service.latestStateVersion(PLAYER));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
@@ -638,6 +640,7 @@ class LifeCompanionUiC2sTest {
         LifeCompanionUiService.C2SReply replay = service.handleC2SDetailed(
                 PLAYER, WORLD, frame, 0);
         assertFalse(replay.deliveryAccepted());
+        assertFalse(replay.deliveryOutcomeUnknown());
         assertEquals("OK", actionOf(replay.frames()).reasonCode());
         assertEquals(version + 1, service.latestStateVersion(PLAYER));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
@@ -785,6 +788,43 @@ class LifeCompanionUiC2sTest {
                 + "WHERE player_uuid='" + PLAYER + "'"));
         assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_request_journal "
                 + "WHERE player_uuid='" + PLAYER + "' AND request_id='c2s:wt-clock-1'"));
+    }
+
+    @Test
+    void outcomeUnknownCauseChainDetection() {
+        LifeSingleWriterSqliteEngine.OutcomeUnknownException unknown =
+                new LifeSingleWriterSqliteEngine.OutcomeUnknownException("LOCAL_COMMIT_OUTCOME_UNKNOWN");
+        assertTrue(LifeCompanionUiService.isOutcomeUnknown(unknown));
+        assertTrue(LifeCompanionUiService.isOutcomeUnknown(
+                new IllegalStateException("life companion ui transaction failed", unknown)));
+        assertTrue(LifeCompanionUiService.isOutcomeUnknown(
+                new RuntimeException("LOCAL_COMMIT_OUTCOME_UNKNOWN: durable outcome must be reconciled")));
+        assertTrue(LifeCompanionUiService.isOutcomeUnknown(new RuntimeException("a",
+                new IllegalStateException("b", new RuntimeException("LOCAL_COMMIT_OUTCOME_UNKNOWN")))));
+        assertFalse(LifeCompanionUiService.isOutcomeUnknown(new IllegalStateException("boom")));
+        assertFalse(LifeCompanionUiService.isOutcomeUnknown(null));
+
+        // Compat 2-arg constructor defaults to a known outcome; 3-arg preserves the flag.
+        LifeCompanionUiService.C2SReply compat = new LifeCompanionUiService.C2SReply(List.of(), false);
+        assertFalse(compat.deliveryOutcomeUnknown());
+        LifeCompanionUiService.C2SReply flagged =
+                new LifeCompanionUiService.C2SReply(List.of(), false, true);
+        assertTrue(flagged.deliveryOutcomeUnknown());
+        assertFalse(flagged.deliveryAccepted());
+    }
+
+    @Test
+    void commitOutcomeUnknownSurfacesAsDeliveryOutcomeUnknownWithNoFrames() throws Exception {
+        setMainAndLevel(LifeJobKey.MINER, false);
+        long version = service.latestStateVersion(PLAYER);
+        service.engine().setNextFault(LifeSingleWriterSqliteEngine.TxFault.FAIL_COMMIT_AFTER_WORK);
+        LifeCompanionUiService.C2SReply reply = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-unknown-1", version, 0, 0), 0);
+        assertTrue(reply.frames().isEmpty());
+        assertFalse(reply.deliveryAccepted());
+        assertTrue(reply.deliveryOutcomeUnknown());
+        // Engine recovered from the poisoned writer: reads work again.
+        assertEquals(version, service.latestStateVersion(PLAYER));
     }
 
     @Test

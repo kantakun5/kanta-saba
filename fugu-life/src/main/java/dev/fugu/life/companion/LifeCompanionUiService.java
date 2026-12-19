@@ -180,11 +180,20 @@ public final class LifeCompanionUiService implements AutoCloseable {
      * weekly-trial boss-item delivery was freshly consumed. {@code deliveryAccepted}
      * is true only for a first-time successful WeeklyTrialAction action 0 (never
      * for replays, rejections or other message types), so the bridge keeps the
-     * temporarily removed item exactly in that case.
+     * temporarily removed item exactly in that case. {@code deliveryOutcomeUnknown}
+     * is true when the DB commit outcome is unknown (B-251: never assume an
+     * uncommitted rejection): the bridge must then hold the removed item as
+     * consumed instead of returning it, to avoid a double grant.
      */
-    public record C2SReply(List<OutboundFrame> frames, boolean deliveryAccepted) {
+    public record C2SReply(List<OutboundFrame> frames, boolean deliveryAccepted,
+                           boolean deliveryOutcomeUnknown) {
         public C2SReply {
             frames = frames == null ? List.of() : List.copyOf(frames);
+        }
+
+        /** Compatibility constructor: outcome known (not unknown). */
+        public C2SReply(List<OutboundFrame> frames, boolean deliveryAccepted) {
+            this(frames, deliveryAccepted, false);
         }
     }
 
@@ -1091,6 +1100,8 @@ public final class LifeCompanionUiService implements AutoCloseable {
      * {@code deliveryKind} (0..2, or -1 when no valid item was found/removed)
      * is consumed only by a fresh WeeklyTrialAction action 0, and the reply's
      * {@code deliveryAccepted} is true only in that freshly-consumed case.
+     * When the DB commit outcome is unknown the reply instead carries
+     * {@code deliveryOutcomeUnknown=true} with no frames (never a plain rejection).
      * All other behaviour matches {@link #handleC2S(UUID, UUID, byte[])}.
      */
     public C2SReply handleC2SDetailed(UUID playerId, UUID worldId, byte[] frame, int deliveryKind) {
@@ -1167,8 +1178,32 @@ public final class LifeCompanionUiService implements AutoCloseable {
                     actionResultFrame(gens, requestIdOf(decoded),
                     OUTCOME_REJECTED, unavailable.reasonCode(), unavailable.latestVersion()))), false);
         } catch (RuntimeException e) {
-            return new C2SReply(List.of(), false);
+            // COMMIT_UNKNOWN (engine OutcomeUnknownException) must never be
+            // treated as a plain rejection: flag it so the bridge holds any
+            // temporarily removed delivery item instead of returning it.
+            return new C2SReply(List.of(), false, isOutcomeUnknown(e));
         }
+    }
+
+    /**
+     * True when {@code failure}'s cause chain carries a commit-outcome-unknown
+     * signal: an engine {@link LifeSingleWriterSqliteEngine.OutcomeUnknownException}
+     * or any cause whose message contains {@code LOCAL_COMMIT_OUTCOME_UNKNOWN}.
+     */
+    static boolean isOutcomeUnknown(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof LifeSingleWriterSqliteEngine.OutcomeUnknownException) {
+                return true;
+            }
+            String message = cause.getMessage();
+            if (message != null && message.contains("LOCAL_COMMIT_OUTCOME_UNKNOWN")) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
     }
 
     private static String requestIdOf(LifeWireCodec.WireMessage message) {

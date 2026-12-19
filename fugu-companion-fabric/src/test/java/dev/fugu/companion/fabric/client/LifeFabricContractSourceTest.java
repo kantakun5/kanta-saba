@@ -387,6 +387,17 @@ class LifeFabricContractSourceTest {
         assertTrue(bot.contains("isPrepStateReady"), "bot prep verification must check the screen model");
         assertTrue(bot.contains("02-codex-before.png"), "bot must capture the codex-before shot");
         assertTrue(bot.contains("08-codex-after.png"), "bot must capture the codex-after shot");
+        assertTrue(
+                bot.contains("09-skills-m10-reduced-motion.png"),
+                "bot must capture the reduceMotion M10 shot");
+        assertTrue(bot.contains("EXPECTED_SHOTS = 9"), "bot must expect 9 screenshots including 09");
+        assertTrue(bot.contains("toggleReduceMotion"), "bot must toggle reduceMotion for the 09 shot");
+        assertTrue(
+                bot.contains("restoreReduceMotionIfToggled"),
+                "bot must restore the original reduceMotion value");
+        assertTrue(
+                bot.contains("reduceMotionOriginal"), "bot must save the original reduceMotion value");
+        assertTrue(bot.contains("reduceMotionShot"), "bot report must record the reduceMotion shot");
         assertTrue(bot.contains("\\\"pass\\\""), "bot report must keep the pass field");
     }
 

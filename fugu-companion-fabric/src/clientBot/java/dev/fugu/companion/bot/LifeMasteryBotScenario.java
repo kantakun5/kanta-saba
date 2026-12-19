@@ -12,6 +12,7 @@ import dev.fugu.companion.client.life.LifeUiLayoutMath;
 import dev.fugu.companion.client.life.LifeUiLayoutMath.Layout;
 import dev.fugu.companion.client.life.LifeUiLayoutMath.Rect;
 import dev.fugu.companion.client.life.LifeUiLayoutMath.WeeklyRowLayout;
+import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
 import dev.fugu.companion.fabric.client.life.FuguLifeScreen;
 import dev.fugu.companion.fabric.client.life.LifeClientState;
@@ -48,9 +49,10 @@ import org.slf4j.LoggerFactory;
  * seeds mastery/weekly state via {@code /lifeadmin} (in order: resetmastery,
  * setlevel, setmain, setmasteryxp, grantxp, clear, giveprep), then drives
  * {@link FuguLifeScreen} tabs 0/1/4 — miner JOB_XP weekly claim, chef boss-item
- * delivery + claim, M5/M10 skills screenshots and the 達人図鑑 before/after
- * screenshots. Cleanup always sends {@code lifeadmin resetmastery} so no
- * verification state remains.
+ * delivery + claim, M5/M10 skills screenshots (plus an M10 shot with
+ * reduceMotion ON, restoring the original setting afterwards) and the 達人図鑑
+ * before/after screenshots. Cleanup always sends {@code lifeadmin resetmastery}
+ * so no verification state remains.
  *
  * <p>Note on the miner XP assertion: C1b {@code grantxp} credits through the JOB_XP
  * ledger path, which also adds mastery XP 1:1 (125,000 + 2,000 = 127,000 before the
@@ -68,7 +70,7 @@ import org.slf4j.LoggerFactory;
 public final class LifeMasteryBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
     private static final long HARD_TIMEOUT_MS = 400_000L;
-    private static final int EXPECTED_SHOTS = 8;
+    private static final int EXPECTED_SHOTS = 9;
     private static final int PREP_COMMAND_WAIT_TICKS = 20;
 
     private enum Phase {
@@ -102,6 +104,9 @@ public final class LifeMasteryBotScenario {
         ROSTER_CHEF_VERIFY,
         GOTO_SKILLS_CHEF_WAIT,
         SKILLS_M10_SHOT,
+        REDUCED_MOTION_ENABLE,
+        REDUCED_MOTION_SHOT,
+        REDUCED_MOTION_RESTORE,
         GOTO_CODEX_AFTER_WAIT,
         CODEX_AFTER_SHOT,
         CLEANUP,
@@ -145,6 +150,9 @@ public final class LifeMasteryBotScenario {
     private int recoveryIndex;
     private boolean prepRecoverySent;
     private boolean prepVerifyLifeResent;
+    private boolean reduceMotionOriginal;
+    private boolean reduceMotionToggledByBot;
+    private boolean reduceMotionCaptured;
     private boolean lastClickHit;
     private String lastClickDesc = "";
 
@@ -306,6 +314,9 @@ public final class LifeMasteryBotScenario {
             case ROSTER_CHEF_VERIFY -> tickSelectedJobVerify(client, 1, Phase.GOTO_SKILLS_CHEF_WAIT);
             case GOTO_SKILLS_CHEF_WAIT -> tickGotoSkillsChefWait(client);
             case SKILLS_M10_SHOT -> tickSkillsM10Shot(client, now);
+            case REDUCED_MOTION_ENABLE -> tickReducedMotionEnable(client);
+            case REDUCED_MOTION_SHOT -> tickReducedMotionShot(client, now);
+            case REDUCED_MOTION_RESTORE -> tickReducedMotionRestore(client);
             case GOTO_CODEX_AFTER_WAIT -> tickGotoTab(client, 4, Phase.CODEX_AFTER_SHOT, "codex_after");
             case CODEX_AFTER_SHOT -> tickCodexAfterShot(client, now);
             case CLEANUP -> tickCleanup(client);
@@ -730,7 +741,79 @@ public final class LifeMasteryBotScenario {
                         + " " + chef.passiveName() + " " + chef.passiveValueLabel()
                         + " cd=-" + chef.cooldownReductionPercent() + "% ultimate=" + chef.ultimateUnlocked()
                         + " " + weeklyDetail(model, 1),
-                Phase.GOTO_CODEX_AFTER_WAIT);
+                Phase.REDUCED_MOTION_ENABLE);
+    }
+
+    // ------------------------------------------------------------------ reduceMotion shot (B-283 §4 evidence)
+
+    /**
+     * Saves the original reduceMotion value and turns it ON for the M10 stillness
+     * evidence shot. When it was already ON the setting is left completely untouched;
+     * when this bot turned it ON, {@link #restoreReduceMotionIfToggled()} always
+     * flips it back (success, failure and disconnect paths included).
+     */
+    private void tickReducedMotionEnable(Minecraft client) {
+        requireLifeScreen(client, "reduceMotion enable");
+        reduceMotionOriginal = FovClientSettings.reduceMotion();
+        if (!reduceMotionOriginal) {
+            FovClientSettings.toggleReduceMotion();
+            reduceMotionToggledByBot = true;
+            LOG.info("life-mastery reduceMotion ON for 09 shot (original=false, toggledByBot=true)");
+        } else {
+            LOG.info("life-mastery reduceMotion already ON for 09 shot (original=true, left untouched)");
+        }
+        if (!FovClientSettings.reduceMotion()) {
+            throw new IllegalStateException("reduceMotion could not be enabled for the 09 shot");
+        }
+        advance(Phase.REDUCED_MOTION_SHOT, 10);
+    }
+
+    private void tickReducedMotionShot(Minecraft client, long now) {
+        requireLifeScreen(client, "reduceMotion shot");
+        if (!FovClientSettings.reduceMotion()) {
+            throw new IllegalStateException("reduceMotion is not ON at the 09 shot");
+        }
+        LifeScreenModel model = LifeClientState.get().screenModel();
+        boolean chefM10 =
+                model.masteryForJob(1).map(m -> m.rank() == 10).orElse(false);
+        if (!chefM10) {
+            throw new IllegalStateException("Expected chef M10 for 09 shot: " + describeState(model));
+        }
+        reduceMotionCaptured = true;
+        tickShot(
+                client, now, "09-skills-m10-reduced-motion.png", "skills_m10_reduced_motion",
+                masteryDetail(model, 1)
+                        + " reduceMotion=true original=" + reduceMotionOriginal
+                        + " toggledByBot=" + reduceMotionToggledByBot,
+                Phase.REDUCED_MOTION_RESTORE);
+    }
+
+    private void tickReducedMotionRestore(Minecraft client) {
+        requireLifeScreen(client, "reduceMotion restore");
+        restoreReduceMotionIfToggled();
+        parkCursorTopLeft(client);
+        advance(Phase.GOTO_CODEX_AFTER_WAIT, 6);
+    }
+
+    /**
+     * Restores the pre-toggle reduceMotion value (false) iff this bot turned it ON.
+     * No-op when reduceMotion was already ON at capture time. Also invoked from the
+     * failure/disconnect cleanup so a failed run never leaves the setting flipped.
+     */
+    private void restoreReduceMotionIfToggled() {
+        if (!reduceMotionToggledByBot) {
+            return;
+        }
+        try {
+            if (FovClientSettings.reduceMotion()) {
+                FovClientSettings.toggleReduceMotion();
+            }
+            LOG.info("life-mastery reduceMotion restored to original false");
+        } catch (Throwable t) {
+            LOG.warn("life-mastery reduceMotion restore failed: {}", t.getMessage());
+        } finally {
+            reduceMotionToggledByBot = false;
+        }
     }
 
     private void tickCodexBeforeShot(Minecraft client, long now) {
@@ -777,6 +860,7 @@ public final class LifeMasteryBotScenario {
     // ------------------------------------------------------------------ cleanup / finish
 
     private void tickCleanup(Minecraft client) {
+        restoreReduceMotionIfToggled();
         closeCurrentScreen(client);
         try {
             sendCommand(client, "lifeadmin resetmastery " + user);
@@ -926,6 +1010,7 @@ public final class LifeMasteryBotScenario {
     }
 
     private void bestEffortCleanup(Minecraft client) {
+        restoreReduceMotionIfToggled();
         if (client == null) {
             return;
         }
@@ -1014,7 +1099,8 @@ public final class LifeMasteryBotScenario {
         sb.append("  \"metrics\": {\n");
         sb.append("    \"screenshotCount\": ").append(screenshots.size()).append(",\n");
         sb.append("    \"expectedScreenshots\": ").append(EXPECTED_SHOTS).append(",\n");
-        sb.append("    \"prepCommands\": ").append(prepCommands.size()).append("\n");
+        sb.append("    \"prepCommands\": ").append(prepCommands.size()).append(",\n");
+        sb.append("    \"reduceMotionShot\": ").append(reduceMotionCaptured).append("\n");
         sb.append("  },\n");
         sb.append("  \"steps\": [\n");
         for (int i = 0; i < stepResults.size(); i++) {

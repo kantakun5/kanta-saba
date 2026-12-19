@@ -375,6 +375,16 @@ class LifeCompanionBridgeTest {
     }
 
     @Test
+    void removedItemReturnDecisionCoversAcceptedRejectedUnknown() {
+        // Freshly accepted: never return. Known rejection: return.
+        // Commit outcome unknown: hold as consumed (never return).
+        assertFalse(LifeCompanionBridge.shouldReturnRemovedItem(true, false));
+        assertFalse(LifeCompanionBridge.shouldReturnRemovedItem(true, true));
+        assertTrue(LifeCompanionBridge.shouldReturnRemovedItem(false, false));
+        assertFalse(LifeCompanionBridge.shouldReturnRemovedItem(false, true));
+    }
+
+    @Test
     void bridgeSaturatedQueueReturnsItemImmediately() throws Exception {
         mainMinerLv100();
         LifePluginRuntime rejecting = new LifePluginRuntime() {

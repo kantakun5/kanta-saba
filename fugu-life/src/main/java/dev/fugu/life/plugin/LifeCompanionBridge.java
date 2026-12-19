@@ -26,6 +26,7 @@ import dev.fugu.life.mastery.LifeBossProcessedItems;
 import dev.fugu.life.companion.SessionGens;
 import dev.fugu.life.companion.UiStateUnavailableException;
 import dev.fugu.life.core.LifeWireCodec;
+import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 
 /**
  * Wave 3 Lane 4b Companion bridge (P1 async fix): receives
@@ -259,15 +260,24 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
                 && decoded.worldTransitionGen() == current.get().worldTransitionGen();
     }
 
-    /**
-     * Async C2S entry point (main thread): captures ids, submits the DB work
-     * to the bounded executor and returns the result via {@code runOnMain}.
-     * Returns {@code false} when the DB queue is saturated (frame dropped).
-     */
     /** One temporarily removed boss-processed item awaiting the DB verdict. */
     private record RemovedItem(ItemStack item, int kind) {
     }
 
+    /**
+     * Async C2S entry point (main thread): captures ids, submits the DB work
+     * to the bounded executor and returns the result via {@code runOnMain}.
+     * Returns {@code false} when the DB queue is saturated (frame dropped).
+     *
+     * <p>B-283 delivery contract: for a WeeklyTrialAction action 0 the first
+     * valid boss-processed item is temporarily removed here on the main
+     * thread. It stays consumed only when the service freshly accepts the
+     * delivery; it is returned when the service rejects the delivery with a
+     * known outcome. When the DB commit outcome is unknown
+     * ({@code deliveryOutcomeUnknown}, B-251 COMMIT_UNKNOWN) the item is
+     * held as consumed and never returned, so a committed trial/codex unlock
+     * cannot be paired with a free item return (no double grant).
+     */
     public boolean submitIncoming(Player player, byte[] message) {
         if (player == null || message == null) {
             return false;
@@ -277,8 +287,10 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
         byte[] payload = message.clone();
         // B-283: on this (main) thread only, a WeeklyTrialAction delivery
         // (action 0) temporarily removes the first valid boss-processed item
-        // from the player's inventory; its kind travels to the DB task and
-        // the item is kept only when the service freshly accepts delivery.
+        // from the player's inventory; its kind travels to the DB task. The
+        // item is kept when the service freshly accepts delivery, returned
+        // on a known rejection, and held consumed when the commit outcome
+        // is unknown (see the method contract above).
         int deliveryKind = -1;
         RemovedItem removed = null;
         try {
@@ -301,17 +313,27 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
                 reply = service.handleC2SDetailed(playerId, worldId, payload, finalDeliveryKind);
             } catch (RuntimeException ex) {
                 logger().log(Level.FINE, "life_c2s handling failed", ex);
-                if (finalRemoved != null) {
+                if (finalRemoved != null && shouldReturnRemovedItem(false, isOutcomeUnknown(ex))) {
                     runtime.runOnMain(() -> returnRemovedItem(player, finalRemoved));
+                } else if (finalRemoved != null) {
+                    // COMMIT_UNKNOWN: the delivery may have committed; hold
+                    // the item as consumed instead of returning it.
+                    logger().log(Level.FINE, "life boss item delivery outcome unknown; "
+                            + "item held consumed player=" + playerId + " kind=" + finalRemoved.kind());
                 }
                 return;
             }
             List<OutboundFrame> responses = reply.frames();
             boolean deliveryAccepted = reply.deliveryAccepted();
+            boolean deliveryOutcomeUnknown = reply.deliveryOutcomeUnknown();
             runtime.runOnMain(() -> {
                 deliverOutbound(responses);
-                if (finalRemoved != null && !deliveryAccepted) {
+                if (finalRemoved != null
+                        && shouldReturnRemovedItem(deliveryAccepted, deliveryOutcomeUnknown)) {
                     returnRemovedItem(player, finalRemoved);
+                } else if (finalRemoved != null && deliveryOutcomeUnknown) {
+                    logger().log(Level.FINE, "life boss item delivery outcome unknown; "
+                            + "item held consumed player=" + playerId + " kind=" + finalRemoved.kind());
                 }
             });
         });
@@ -322,6 +344,33 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
             logger().log(Level.FINE, "life db queue saturated; dropped life_c2s frame");
         }
         return accepted;
+    }
+
+    /**
+     * Return decision for a temporarily removed delivery item: return it only
+     * on a known rejection — never when freshly accepted, and never when the
+     * DB commit outcome is unknown (B-251 COMMIT_UNKNOWN).
+     */
+    static boolean shouldReturnRemovedItem(boolean deliveryAccepted,
+                                           boolean deliveryOutcomeUnknown) {
+        return !deliveryAccepted && !deliveryOutcomeUnknown;
+    }
+
+    /** Bridge-side mirror of the service outcome-unknown cause-chain check. */
+    private static boolean isOutcomeUnknown(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof LifeSingleWriterSqliteEngine.OutcomeUnknownException) {
+                return true;
+            }
+            String message = cause.getMessage();
+            if (message != null && message.contains("LOCAL_COMMIT_OUTCOME_UNKNOWN")) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
     }
 
     /** Removes (main thread) the first valid boss-processed item, keeping a 1-count copy. */
