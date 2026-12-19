@@ -187,6 +187,10 @@ class SlotAnnounceTest {
             bundled = YamlConfiguration.loadConfiguration(reader);
         }
         assertTrue(bundled.contains(SlotAnnounce.MIN_MULT_CONFIG_KEY));
+        assertEquals(
+                Integer.valueOf(12),
+                bundled.get(SlotAnnounce.MIN_MULT_CONFIG_KEY),
+                "bundled raw value must be the integer 12");
         assertEquals(12L, SlotAnnounce.readMinMult(bundled));
         assertEquals(12L, SlotService.announceMinMultOf(bundled));
     }
@@ -421,9 +425,9 @@ class SlotAnnounceTest {
 
     @Test
     void deliverDoesNotRetryOrDuplicateWhenDiscordRejects() {
-        // The fake mirrors production broadcast() with the Discord gate rejecting: MC shout
-        // recorded, the single internal log line written, nothing sent to Discord. deliver must
-        // neither retry the broadcast nor add a second local log.
+        // The fake models production broadcast() when the Discord gate rejects: MC shout
+        // recorded, the single internal log line written, nothing retried or rerouted. deliver
+        // must neither retry the broadcast nor add a second local log.
         DiscordRejectingOutput fake = new DiscordRejectingOutput();
         deliverTo(fake, win(SlotMath.Symbol.DIAMOND), 12L);
         assertEquals(1, fake.broadcastCalls);
@@ -435,33 +439,9 @@ class SlotAnnounceTest {
     @Test
     void deliverGuardsNullInputs() {
         FakeOutput fake = new FakeOutput();
-        SlotAnnounce.deliver(
-                null,
-                win(SlotMath.Symbol.DIAMOND),
-                1L,
-                1L,
-                2,
-                DiscordSrvRelay.LEGACY_ANNOUNCE_CONFIG,
-                12L,
-                fake);
-        SlotAnnounce.deliver(
-                "kanta",
-                null,
-                1L,
-                1L,
-                2,
-                DiscordSrvRelay.LEGACY_ANNOUNCE_CONFIG,
-                12L,
-                fake);
-        SlotAnnounce.deliver(
-                "kanta",
-                win(SlotMath.Symbol.DIAMOND),
-                1L,
-                1L,
-                2,
-                DiscordSrvRelay.LEGACY_ANNOUNCE_CONFIG,
-                12L,
-                null);
+        SlotAnnounce.deliver(null, win(SlotMath.Symbol.DIAMOND), 1L, 1L, 2, 12L, fake);
+        SlotAnnounce.deliver("kanta", null, 1L, 1L, 2, 12L, fake);
+        SlotAnnounce.deliver("kanta", win(SlotMath.Symbol.DIAMOND), 1L, 1L, 2, 12L, null);
         assertTrue(fake.broadcasts.isEmpty());
         assertTrue(fake.localLogs.isEmpty());
     }
@@ -470,11 +450,13 @@ class SlotAnnounceTest {
     void legacyOverloadsDelegateWithDefaultMinMult() {
         TestPlugin plugin = newTestPlugin();
         Server installed = installRecordingServer();
+        // Real delegation through the 6/7-arg overloads is mandatory: the recording Server must
+        // be installable in this JVM. Fail loudly here instead of falling back to the fake seam.
+        assertNotNull(installed, "recording Server を設置できること");
         try {
-            // ×8 is below the default ×12: suppressed on every path. The suppressed path never
-            // reaches Bukkit.getServer().broadcast(...), so these legs also run when no recording
-            // server could be installed; the plugin is never enabled, so DiscordSrvRelay.send is
-            // a no-op and no real Discord traffic occurs.
+            // ×8 is below the default ×12: suppressed on the real 6/7-arg paths (no MC/Discord
+            // broadcast, single local log). The plugin is never enabled, so DiscordSrvRelay.send
+            // is a no-op and no real Discord traffic occurs.
             SERVER_BROADCASTS.clear();
             plugin.handler.infos.clear();
             SlotAnnounce.afterSettle(
@@ -495,47 +477,33 @@ class SlotAnnounceTest {
             assertEquals(0, SERVER_BROADCASTS.size(), "7-arg ×8 must not broadcast");
             assertEquals(1, plugin.handler.infos.size(), "7-arg ×8 keeps the single local log");
 
-            if (installed != null) {
-                SERVER_BROADCASTS.clear();
-                plugin.handler.infos.clear();
-                SlotAnnounce.afterSettle(
-                        plugin, "kanta", win(SlotMath.Symbol.DIAMOND), 10_000L, 120_000L, 2);
-                assertEquals(1, SERVER_BROADCASTS.size(), "6-arg ×12 broadcasts once");
-                assertEquals(
-                        1, plugin.handler.infos.size(), "6-arg ×12 logs once (inside broadcast)");
+            SERVER_BROADCASTS.clear();
+            plugin.handler.infos.clear();
+            SlotAnnounce.afterSettle(
+                    plugin, "kanta", win(SlotMath.Symbol.DIAMOND), 10_000L, 120_000L, 2);
+            assertEquals(1, SERVER_BROADCASTS.size(), "6-arg ×12 broadcasts once");
+            assertEquals(
+                    1, plugin.handler.infos.size(), "6-arg ×12 logs once (inside broadcast)");
 
-                SERVER_BROADCASTS.clear();
-                plugin.handler.infos.clear();
-                SlotAnnounce.afterSettle(
-                        plugin,
-                        "kanta",
-                        win(SlotMath.Symbol.DIAMOND),
-                        10_000L,
-                        120_000L,
-                        2,
-                        DiscordSrvRelay.LEGACY_ANNOUNCE_CONFIG);
-                assertEquals(1, SERVER_BROADCASTS.size(), "7-arg ×12 broadcasts once");
-                assertEquals(
-                        1, plugin.handler.infos.size(), "7-arg ×12 logs once (inside broadcast)");
-            } else {
-                // Bukkit.setServer was unavailable in this JVM (the singleton was already owned
-                // by another server), so the ×12 real-delegation leg cannot observe
-                // Bukkit.getServer().broadcast(...). Fall back to verifying the same
-                // DEFAULT_MIN_MULT core through the fake output seam; the ×8 legs above still
-                // exercised the real 6/7-arg calls end to end.
-                FakeOutput bell = new FakeOutput();
-                deliverTo(bell, win(SlotMath.Symbol.BELL), SlotAnnounce.DEFAULT_MIN_MULT);
-                assertEquals(0, bell.broadcasts.size());
-                assertEquals(1, bell.localLogs.size());
-                FakeOutput diamond = new FakeOutput();
-                deliverTo(diamond, win(SlotMath.Symbol.DIAMOND), SlotAnnounce.DEFAULT_MIN_MULT);
-                assertEquals(1, diamond.broadcasts.size());
-                assertEquals(0, diamond.localLogs.size());
-            }
+            SERVER_BROADCASTS.clear();
+            plugin.handler.infos.clear();
+            SlotAnnounce.afterSettle(
+                    plugin,
+                    "kanta",
+                    win(SlotMath.Symbol.DIAMOND),
+                    10_000L,
+                    120_000L,
+                    2,
+                    DiscordSrvRelay.LEGACY_ANNOUNCE_CONFIG);
+            assertEquals(1, SERVER_BROADCASTS.size(), "7-arg ×12 broadcasts once");
+            assertEquals(
+                    1, plugin.handler.infos.size(), "7-arg ×12 logs once (inside broadcast)");
         } finally {
-            if (installed != null) {
-                uninstallRecordingServer();
-            }
+            uninstallRecordingServer();
+            Server afterUninstall = Bukkit.getServer();
+            assertTrue(
+                    afterUninstall == null || afterUninstall == recordingServerProxy,
+                    "uninstall 後も recording Server 以外が残っていないこと");
         }
     }
 
@@ -630,15 +598,7 @@ class SlotAnnounceTest {
 
     private static void deliverTo(
             SlotAnnounce.AnnounceOutput output, SlotMath.SpinResult result, long minMult) {
-        SlotAnnounce.deliver(
-                "kanta",
-                result,
-                10_000L,
-                120_000L,
-                2,
-                DiscordSrvRelay.LEGACY_ANNOUNCE_CONFIG,
-                minMult,
-                output);
+        SlotAnnounce.deliver("kanta", result, 10_000L, 120_000L, 2, minMult, output);
     }
 
     private static final class FakeOutput implements SlotAnnounce.AnnounceOutput {
@@ -660,8 +620,10 @@ class SlotAnnounceTest {
     }
 
     /**
-     * Mirrors production {@code broadcast(...)} when the Discord gate rejects the message: only
-     * the MC shout and the single internal log line happen (no Discord attempt).
+     * Test double modelling the production {@code broadcast(...)} contract when the Discord send
+     * gate rejects the message: MC shout only, no resend/reroute. The Discord gate itself is
+     * verified in {@code DiscordSrvRelayTest}; here we only verify that {@code deliver} neither
+     * retries, duplicates the local log, nor double-sends.
      */
     private static final class DiscordRejectingOutput implements SlotAnnounce.AnnounceOutput {
         int broadcastCalls;
@@ -739,7 +701,14 @@ class SlotAnnounceTest {
     }
 
     private static final List<Object> SERVER_BROADCASTS = new ArrayList<>();
+    private static final Logger RECORDING_SERVER_LOGGER = createRecordingServerLogger();
     private static Server recordingServerProxy;
+
+    private static Logger createRecordingServerLogger() {
+        Logger logger = Logger.getLogger("b289-recording-server");
+        logger.setUseParentHandlers(false);
+        return logger;
+    }
 
     private static Server newRecordingServer() {
         InvocationHandler handler =
@@ -748,6 +717,20 @@ class SlotAnnounceTest {
                     if (name.equals("broadcast")) {
                         SERVER_BROADCASTS.add(args != null && args.length > 0 ? args[0] : null);
                         return 0;
+                    }
+                    // Bukkit.setServer logs the install via getLogger().info(...) and builds its
+                    // version message from getName()/getBukkitVersion(); returning null for these
+                    // makes setServer fail after the static field was already overwritten.
+                    if (name.equals("getLogger")) {
+                        return RECORDING_SERVER_LOGGER;
+                    }
+                    if (name.equals("getName")) {
+                        return "B289RecordingServer";
+                    }
+                    if (name.equals("getVersion")
+                            || name.equals("getBukkitVersion")
+                            || name.equals("getMinecraftVersion")) {
+                        return "test";
                     }
                     if (name.equals("toString")) {
                         return "B289RecordingServer";
@@ -768,23 +751,28 @@ class SlotAnnounceTest {
     }
 
     /**
-     * Installs the recording {@code Server} once via {@code Bukkit.setServer} when the singleton
-     * is still free; returns {@code null} when it is already owned by another server.
+     * Installs the recording {@code Server} once when the singleton is still free; returns
+     * {@code null} when it is already owned by another server. The private static {@code server}
+     * field is set directly by reflection instead of going through {@code Bukkit.setServer}:
+     * setServer's install logging / version-message path (Paper ServerBuildInfo dependent) can
+     * throw inside a unit test even though the field assignment itself already happened.
      */
     private static Server installRecordingServer() {
-        Server current = Bukkit.getServer();
-        if (current != null) {
-            return current == recordingServerProxy ? current : null;
-        }
-        if (recordingServerProxy == null) {
-            recordingServerProxy = newRecordingServer();
-        }
         try {
-            Bukkit.setServer(recordingServerProxy);
-        } catch (RuntimeException ex) {
+            Field field = Bukkit.class.getDeclaredField("server");
+            field.setAccessible(true);
+            Object current = field.get(null);
+            if (current != null) {
+                return current == recordingServerProxy ? recordingServerProxy : null;
+            }
+            if (recordingServerProxy == null) {
+                recordingServerProxy = newRecordingServer();
+            }
+            field.set(null, recordingServerProxy);
+            return Bukkit.getServer() == recordingServerProxy ? recordingServerProxy : null;
+        } catch (ReflectiveOperationException | RuntimeException ex) {
             return null;
         }
-        return Bukkit.getServer() == recordingServerProxy ? recordingServerProxy : null;
     }
 
     private static void uninstallRecordingServer() {

@@ -125,14 +125,14 @@ slot-announce-min-mult: 12
   }
   ```
   - 本番用 `productionOutput(plugin, announceConfig)` は `broadcast` で既存 `broadcast(plugin, rich, plain, announceConfig)` を呼び、`logLocal` で `plugin.getLogger().info(plain)` を呼ぶ。
-  - 8 引数 `afterSettle` はガード後に `normalizeMinMult(minMult)` を確定し、内部コア `deliver(playerName, result, stakeMinor, profitMinor, scale, announceConfig, minMult, output)` を呼ぶ。
+  - 8 引数 `afterSettle` はガード後に `normalizeMinMult(minMult)` を確定し、内部コア `deliver(playerName, result, stakeMinor, profitMinor, scale, minMult, output)` を呼ぶ（宛先設定は `productionOutput` 側で捕捉する）。
   - 内部コアの挙動:
     1. コイン当選で `shouldAnnounceCoin` が true: 公開リストへ（`broadcast` が MC→Discord→ログを 1 回）。
     2. コイン当選で false: 公開リストへ入れず、`coinAnnouncement(...)` で作った同文面を `output.logLocal(plain)` で **1 回だけ** 記録する（MC 全体放送・Discord 呼び出しは 0、ログ重複なし）。
     3. チケット告知（Ultimate 以上）: `minMult`・コイン判定と独立に公開リストへ（`broadcast` 経由でログも 1 回）。
-    4. 公開リストはコイン→チケットの順を維持し、`List.copyOf` で不変。
+    4. 公開リストは `announcementsFor(...)` を唯一の組み立て元とし、コイン→チケットの順を維持、`List.copyOf` で不変。
   - テスト用 `deliver(..., AnnounceOutput fake)` で、×10 の両送出 0・ログ 1、×12 で `broadcast` 1・ログは `broadcast` 側のみ（重複なし）、Ultimate 単独・順序、偽出力で Discord 拒否相当（`broadcast` 内で MC のみ記録）でも再送・重複がないことを確認する。実 Discord 送信は一切行わない。
-- 6 引数・7 引数の既定 12 への実委譲テスト: 記録用 `Server` プロキシを `Bukkit.setServer` で 1 回設置し、`getLogger()` を上書きしたテスト用 `JavaPlugin` を用いて 6/7 引数を直接呼ぶ（`isEnabled()` は false で Discord 経路を試行しない）。×8 で全体放送 0・ローカルログ 1、×12 で全体放送 1・ログ 1 を確認する。`Bukkit.setServer` が既存環境と競合する場合は、6/7 引数が既定 12 を渡す共通コアを直接検証し、その旨をテストコメントに明記する。
+- 6 引数・7 引数の既定 12 への実委譲テスト: 記録用 `Server` プロキシを `Bukkit.setServer` で 1 回設置し、`getLogger()` を上書きしたテスト用 `JavaPlugin` を用いて 6/7 引数を直接呼ぶ（`isEnabled()` は false で Discord 経路を試行しない）。×8 で全体放送 0・ローカルログ 1、×12 で全体放送 1・ログ 1 を確認する。設置できない場合はテスト失敗とし、フォールバックで通さない（必須ケースをスキップしない）。
 - 設定スナップショット: `SlotService` に package-private `record AnnounceSettings(DiscordSrvRelay.AnnounceConfig discord, long minMult)` と `static AnnounceSettings announceSettingsOf(ConfigurationSection config)` を追加（`announceConfigOf(config)` と `announceMinMultOf(config)` を同じ `config` 参照から読む）。`presentLedgerSettled` は `AnnounceSettings settings = announceSettingsOf(plugin.getConfig());` の 1 回取得結果を 8 引数へ渡す。テストで同一 `YamlConfiguration` の変更前後・再読込相当（別 `YamlConfiguration` へ差し替え）で組が混ざらないこと、欠落/型不正/1 未満が 12 になることを確認する。
 - 個人通知・演出・台帳の不変は、変更差分の確認と既存 `fugu-gacha` テスト全実行で担保する（`presentLedgerSettled` の 1375 行以降は差分なし）。
 

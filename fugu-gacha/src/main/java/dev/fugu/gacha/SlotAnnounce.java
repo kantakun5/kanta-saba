@@ -154,7 +154,6 @@ public final class SlotAnnounce {
                 stakeMinor,
                 profitMinor,
                 scale,
-                discordAnnounceConfig,
                 effectiveMinMult,
                 productionOutput(plugin, discordAnnounceConfig));
     }
@@ -171,31 +170,20 @@ public final class SlotAnnounce {
             long stakeMinor,
             long profitMinor,
             int scale,
-            DiscordSrvRelay.AnnounceConfig discordAnnounceConfig,
             long minMult,
             AnnounceOutput output) {
         if (result == null || playerName == null || playerName.isBlank() || output == null) {
             return;
         }
         long effectiveMinMult = normalizeMinMult(minMult);
-        if (result.coinWin()) {
-            OutboundAnnouncement coin =
-                    coinAnnouncement(playerName, result, stakeMinor, profitMinor, scale);
-            if (shouldAnnounceCoin(result.profitMultiplier(), effectiveMinMult)) {
-                output.broadcast(coin.rich(), coin.plain());
-            } else {
-                output.logLocal(coin.plain());
-            }
+        if (result.coinWin()
+                && !shouldAnnounceCoin(result.profitMultiplier(), effectiveMinMult)) {
+            output.logLocal(
+                    coinAnnouncement(playerName, result, stakeMinor, profitMinor, scale).plain());
         }
-        if (result.ticketBonuses() == null) {
-            return;
-        }
-        for (GachaTicketItems.Rarity rarity : result.ticketBonuses()) {
-            if (!SlotMath.ultimateOrAbove(rarity)) {
-                continue;
-            }
-            OutboundAnnouncement ticket = ticketAnnouncement(playerName, rarity);
-            output.broadcast(ticket.rich(), ticket.plain());
+        for (OutboundAnnouncement announcement :
+                announcementsFor(playerName, result, stakeMinor, profitMinor, scale, effectiveMinMult)) {
+            output.broadcast(announcement.rich(), announcement.plain());
         }
     }
 
