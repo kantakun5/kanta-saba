@@ -132,6 +132,10 @@ public final class HuntLobbyCompanionBridge implements PluginMessageListener {
             long soloHp = Math.round(HuntRules.scaledBossHealth(config, 1, kind));
             long partyHp = Math.round(HuntRules.scaledBossHealth(config, 4, kind));
             String iconItemId = "minecraft:" + kind.icon().name().toLowerCase(Locale.ROOT);
+            // B-275 §2.6: FHL1 v1 形式は不変。弱点行を moveLoreLines の先頭へ追加する。
+            List<String> loreWithWeakness = new ArrayList<>(kind.moveLoreLines().size() + 1);
+            loreWithWeakness.add(kind.weaknessLoreLine());
+            loreWithWeakness.addAll(kind.moveLoreLines());
             list.add(
                     new BossData(
                             kind.id(),
@@ -144,7 +148,7 @@ public final class HuntLobbyCompanionBridge implements PluginMessageListener {
                             kind.usesVirtualHealthPool(),
                             (float) kind.hpMultiplier(),
                             iconItemId,
-                            kind.moveLoreLines()));
+                            loreWithWeakness));
         }
         return List.copyOf(list);
     }

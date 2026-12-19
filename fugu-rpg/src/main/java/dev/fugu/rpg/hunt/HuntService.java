@@ -1,5 +1,8 @@
 package dev.fugu.rpg.hunt;
 
+import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossStanceRegistry;
+import dev.fugu.api.combat.BossStanceTuning;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.rpg.jobskill.EncounterGate;
 import dev.fugu.rpg.jobskill.JobSkillModes;
@@ -566,6 +569,7 @@ public final class HuntService {
                         virtualHealth,
                         companionBridge,
                         encounterGate::members);
+        kit.applyStanceTuning(stanceTuningFromConfig(plugin.getConfig()));
         active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit, virtualHealth, companionBridge);
         stats.clear();
         long now = System.currentTimeMillis();
@@ -697,6 +701,10 @@ public final class HuntService {
             }
         }
         containBoss();
+        if (!enc.dying) {
+            // B-275: 体勢ビューを 2 tick 間隔で公開する（崩し/ロック残り時間の供給元）。
+            enc.kit.publishStanceView();
+        }
         if (enc.companionBridge != null) {
             Entity entity = Bukkit.getEntity(enc.bossId);
             if (entity instanceof LivingEntity living && living.isValid()) {
@@ -722,6 +730,7 @@ public final class HuntService {
             active.companionBridge.sendClear(encounterGate.members());
         }
         active.kit.shutdown();
+        BossStanceRegistry.remove(active.bossId);
         HuntGroundAoE.clearAll();
         HuntFx.clearAll();
         cleanupMobs();
@@ -870,7 +879,65 @@ public final class HuntService {
         if (bossDamager != null && !enc.bossId.equals(bossDamager.getUniqueId())) {
             return;
         }
-        enc.kit.onPlayerJustDodgedAshvald(player);
+        if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+            enc.kit.onPlayerJustDodgedAshvald(player);
+        } else {
+            // B-275: 非 Ashvald は共通体勢へ +12（既存 dedup により 1 回避 1 回）。
+            enc.kit.onPlayerJustDodged(player);
+        }
+    }
+
+    /** B-275 {@code hunt.stance.*} のチューニング（未設定はコア既定）。 */
+    static BossStanceTuning stanceTuningFromConfig(org.bukkit.configuration.file.FileConfiguration config) {
+        return HuntStanceMath.tuningFromConfig(config);
+    }
+
+    /**
+     * 非 Ashvald ボスへのヒット蓄積入口（§3.3-3）。{@code HuntListener.onDamage} から
+     * {@code onDamage} の後に 1 回だけ呼ばれる。Ashvald は仮想 HP 経路のみ（二重計上防止）。
+     */
+    public void onBossStanceHit(Player attacker, LivingEntity boss, BossElement element) {
+        Active enc = active;
+        if (enc == null || attacker == null || boss == null) {
+            return;
+        }
+        if (!enc.bossId.equals(boss.getUniqueId())) {
+            return;
+        }
+        if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+            return;
+        }
+        enc.kit.onBossStanceHit(attacker, boss, element);
+    }
+
+    /** カウンターシグナル入口: ソースがアクティブボスと一致したときのみ共通体勢へ +12。 */
+    public void onBossCounter(UUID playerId, UUID sourceEntityId) {
+        Active enc = active;
+        if (enc == null || sourceEntityId == null || !enc.bossId.equals(sourceEntityId)) {
+            return;
+        }
+        if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+            return;
+        }
+        enc.kit.onStanceCounter();
+    }
+
+    /** グラキエス氷牢への他プレイヤー攻撃の肩代わり委譲。適用したら true。 */
+    public boolean absorbPrisonShellHit(Player attacker, Player target) {
+        Active enc = active;
+        if (enc == null || attacker == null || target == null) {
+            return false;
+        }
+        return enc.kit.onPrisonShellHit(target.getUniqueId(), attacker.getUniqueId());
+    }
+
+    /** グラキエス氷牢への右クリック委譲。適用したら true。 */
+    public boolean interactPrisonShell(Player attacker, Player target) {
+        Active enc = active;
+        if (enc == null || attacker == null || target == null) {
+            return false;
+        }
+        return enc.kit.onPrisonInteractHit(target.getUniqueId(), attacker.getUniqueId());
     }
 
     /** Applies hit stance damage for a boss hit that was already scaled by {@link #incomingBossMultiplier()}. */
@@ -1405,6 +1472,7 @@ public final class HuntService {
             enc.companionBridge.sendClear(encounterGate.members());
         }
         enc.kit.shutdown();
+        BossStanceRegistry.remove(enc.bossId);
         HuntGroundAoE.clearAll();
         HuntFx.clearAll();
         cleanupMobs();
@@ -1606,6 +1674,7 @@ public final class HuntService {
                             active.companionBridge.sendClear(encounterGate.members());
                         }
                         active.kit.shutdown();
+                        BossStanceRegistry.remove(active.bossId);
                         cleanupMobs();
                         clearBar();
                         clearHud();

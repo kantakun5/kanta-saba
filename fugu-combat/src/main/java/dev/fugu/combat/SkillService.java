@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.combat.BossHitContext;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -1606,7 +1607,7 @@ public final class SkillService {
         double finalDamage = damage;
         boolean isDummy = dummyService != null && dummyService.isDummy(victim);
         double before = Math.max(0.0, victim.getHealth()) + Math.max(0.0, victim.getAbsorptionAmount());
-        runSkillDamage(() -> victim.damage(finalDamage, player));
+        runSkillDamage(element, () -> victim.damage(finalDamage, player));
         double after = Math.max(0.0, victim.getHealth()) + Math.max(0.0, victim.getAbsorptionAmount());
         boolean hitLanded = !isDummy && (victim.isDead() || after < before - 1.0e-6);
         if (hitLanded && mods != null) {
@@ -1703,7 +1704,7 @@ public final class SkillService {
                                     Math.max(0.0, splashTarget.getHealth())
                                             + Math.max(0.0, splashTarget.getAbsorptionAmount());
                             splashTarget.setNoDamageTicks(0);
-                            runSkillDamage(() -> splashTarget.damage(clamped, player));
+                            runSkillDamage(element, () -> splashTarget.damage(clamped, player));
                             double after =
                                     Math.max(0.0, splashTarget.getHealth())
                                             + Math.max(0.0, splashTarget.getAbsorptionAmount());
@@ -1731,7 +1732,7 @@ public final class SkillService {
         double reactionDamage = DamageMath.clamp(outcome.bonusDamage(), config.skillDamageCap());
         if (reactionDamage > 0.0 && !victim.isDead()) {
             victim.setNoDamageTicks(0);
-            runSkillDamage(() -> victim.damage(reactionDamage, player));
+            runSkillDamage(element, () -> victim.damage(reactionDamage, player));
             if (motionBroadcaster != null) {
                 CombatJob casterJob = store.getOrCreate(player).job();
                 motionBroadcaster.broadcastHitFeedback(
@@ -1763,6 +1764,15 @@ public final class SkillService {
 
     public boolean isSkillDamage() {
         return skillDamageDepth.get() > 0;
+    }
+
+    /**
+     * 元素付きスキルダメージ実行（B-275 §3.3-1）。既存の {@link #isSkillDamage()} 計測に加え、
+     * 同一スレッドのボス体勢リスナーへ {@link BossHitContext} で元素を伝播する。
+     * ネスト時は {@link BossHitContext#run} が外側の値を復元する。ダメージ計算・順序は変えない。
+     */
+    private void runSkillDamage(ElementType element, Runnable action) {
+        BossHitContext.run(CombatBossElement.from(element), () -> runSkillDamage(action));
     }
 
     private void runSkillDamage(Runnable action) {
@@ -2129,7 +2139,7 @@ public final class SkillService {
             owner.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, 0.8f, 1.3f);
         }
         double before = Math.max(0.0, victim.getHealth()) + Math.max(0.0, victim.getAbsorptionAmount());
-        runSkillDamage(() -> victim.damage(finalDamage, owner));
+        runSkillDamage(element, () -> victim.damage(finalDamage, owner));
         double after = Math.max(0.0, victim.getHealth()) + Math.max(0.0, victim.getAbsorptionAmount());
         boolean hitLanded = !isDummy && (victim.isDead() || after < before - 1.0e-6);
         if (hitLanded && mods != null && mods.lifestealPct() > 0.0 && !owner.isDead() && owner.getHealth() > 0.0) {
@@ -2167,7 +2177,7 @@ public final class SkillService {
                             Math.max(0.0, living.getHealth())
                                     + Math.max(0.0, living.getAbsorptionAmount());
                     living.setNoDamageTicks(0);
-                    runSkillDamage(() -> living.damage(aoeDmg, owner));
+                    runSkillDamage(element, () -> living.damage(aoeDmg, owner));
                     double aoeAfter =
                             Math.max(0.0, living.getHealth())
                                     + Math.max(0.0, living.getAbsorptionAmount());
@@ -2207,7 +2217,7 @@ public final class SkillService {
                                         || !owner.getWorld().equals(victim.getWorld())) {
                                     return;
                                 }
-                                runSkillDamage(() -> victim.damage(1.0, owner));
+                                runSkillDamage(ElementType.NATURE, () -> victim.damage(1.0, owner));
                                 emitSkillHitFeedback(
                                         owner, victim, 1.0, false, false, ElementType.NATURE, false);
                                 victim.getWorld()

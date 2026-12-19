@@ -59,10 +59,14 @@ class HuntLobbyCodecTest {
                 assertEquals(
                         "minecraft:" + kind.icon().name().toLowerCase(java.util.Locale.ROOT),
                         in.readUTF());
+                // B-275 §2.6: 弱点行が先頭に追加される（ワイヤ形式自体は FHL1 v1 のまま）。
+                java.util.List<String> expectedLore = new java.util.ArrayList<>();
+                expectedLore.add(kind.weaknessLoreLine());
+                expectedLore.addAll(kind.moveLoreLines());
                 int loreCount = in.readInt();
-                assertEquals(kind.moveLoreLines().size(), loreCount);
+                assertEquals(expectedLore.size(), loreCount);
                 for (int j = 0; j < loreCount; j++) {
-                    assertEquals(kind.moveLoreLines().get(j), in.readUTF());
+                    assertEquals(expectedLore.get(j), in.readUTF());
                 }
             }
             assertEquals(0, in.available(), "No trailing bytes allowed in FHL1 v1 packet");
@@ -88,7 +92,10 @@ class HuntLobbyCodecTest {
         assertTrue(ashvald.virtualHp());
         assertEquals(1.0f, ashvald.hpMultiplier(), 1.0e-6f);
         assertEquals("minecraft:netherite_sword", ashvald.iconItemId());
-        assertEquals(4, ashvald.moveLoreLines().size());
+        // B-275 §2.6: 弱点行が先頭に付いた 5 行になる（kind 本体の moveLoreLines は従来どおり 4 行）。
+        assertEquals(5, ashvald.moveLoreLines().size());
+        assertEquals(4, HuntKitKind.ASHVALD.moveLoreLines().size());
+        assertTrue(ashvald.moveLoreLines().get(0).contains("弱点:"));
 
         for (int i = 0; i < 4; i++) {
             assertFalse(bosses.get(i).virtualHp(), "Only ashvald uses virtual HP");
