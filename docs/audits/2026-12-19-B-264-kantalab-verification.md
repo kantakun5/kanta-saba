@@ -84,4 +84,9 @@
 
 ## 6. `main` 統合後の最終再確認（通常 `.env`・main 参照）
 
-- （統合後に追記）
+- **統合**: 初回 `992573f6`（`main` 取り込みマージ）で `main` へ fast-forward 統合。並行レーン（B-261/B-253/B-268 等）の変更は保持。他レーンの未コミット変更（B-260 計画書等）には非接触。
+- **サービス**: worktree 上書きを解除し、通常 `.env`（`MC_REPO_PATH=C:\Users\12100f\Desktop\じさく`）で **`mc-live-hub` のみ**再起動（PID 38116・`:8002`、10:39 JST、`/health` 200）。cloudflared 既存 PID 16700 不変、他サービス未操作、`.env` 未変更。別レーンの別ポート `:8012` の mc-live-hub プロセス（10:14 起動）も非接触。
+- **ローカル／公開 `/api/lab/catalog`**（version `v-af494136d0341d86`、E2E 時 `v-f025229614e47808`）: HTTP 200、`features=64`、先頭 `feat-chat-voice-messages`／**Fugu Map `feat-fugumap-minimap-and-realtime-web` は index 1**、`implemented_date=2026-12-19`、9 スクリーンショット、`related_commands` 5 件、コマンド usage 正常。
+- **公開メディア 9 枚**: 全件 HTTP 200・`image/png`・`nosniff`・サイズ/SHA-256 が main 実ファイルと 9/9 完全一致（ローカル・公開とも）。
+- **最終 E2E**（`repoMode="main-env-after-merge"`・`e2e-result.json` 更新）: **`ok:true`**。Desktop 1440×900 / Mobile 390×844 とも cardCount 64・Fugu Map index 1・破損画像 0・横溢れ 0、ドロワー 10 画像・破損 0、ライトボックス 1/2 とも 1084×720、コンソール/ページ/HTTP/失敗リクエストエラー 0・favicon 無視 0。
+- **片付け**: 本ドキュメント追記を後続コミットで `main` 統合後、レーン完了・worktree/ブランチ削除。サービスは通常設定で稼働継続（`mc-live-hub` のみ）。

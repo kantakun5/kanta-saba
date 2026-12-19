@@ -92,6 +92,6 @@
 
 - **KantaLab 反映**: `mc-live-hub` の `collector.py` / `ai_search.py` / テスト 2 ファイルを更新。B-242 追加（`feat-fugumap-minimap-and-realtime-web`・実カタログ index 1・9 メディア・日付 2026-12-19）、`_MAX_CURATED_FEATURES` 64→80、AI 誤爆防止。並行レーン（B-261/B-253 等）の変更は保持。
 - **検証**: `pytest` **246 passed**・`node --check` PASS。独立パトロール 4 体（初回 P1 5 件→修正→再確認全 PASS 0/0）・独立 Visual QA 3 シート PASS。実 Chromium E2E `ok:true`（エラー 0・破損画像 0・横溢れ 0）、ローカル／公開 API 200、9 メディア HTTP 200/`image/png`/`nosniff`/SHA-256 一致、AI 検索ローカル 21 クエリ検証済み。
-- **サービス**: `mc-live-hub` のみ再起動（cloudflared PID 16700 不変・他サービス未操作・`.env` 未変更）。
+- **サービス**: `mc-live-hub` のみ再起動（cloudflared PID 16700 不変・他サービス未操作・`.env` 未変更）。`main` 統合後は通常 `.env`（main 参照）で同サービスを再起動し、公開 API・9 メディア SHA-256 一致・実 Chromium E2E `ok:true`（`repoMode=main-env-after-merge`）を最終確認済み。
 - **記録・証跡**: [検証記録](../audits/2026-12-19-B-264-kantalab-verification.md) / [パトロール記録](../audits/2026-12-19-B-264-kantalab-patrols.md) / [Visual QA 記録](../audits/2026-12-19-B-264-kantalab-visual-qa.md) / [実画面・メディア証跡](../audits/2026-12-19-B-264-kantalab-shots/)。
 - **残 P2（非ブロッキング）**: ひらがな `なび` 正規化の抑制対称性、計画書の一部要約表記、フレンドレポート経路の既存 cap break。
