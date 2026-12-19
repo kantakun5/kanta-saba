@@ -33,6 +33,12 @@
 - 影響: 凍結中の村人・行商人は移動しない（ジュークボックス近くに留まって踊る）。取引 UI は開ける。ヘドバン対象から外れる/停止/プラグイン無効化で AI が復帰する。
 - リスク: 解放漏れ（毎 tick 非適用チェック＋`close()` 全解放＋`onDisable` 配線済み）、取引/AI への影響（実機 Step 7・CUT04 で確認）、名前付き村人の相対ゲートは凍結により安定化。
 
+## 4.1 改訂5 補正（パトロール F2 指摘後）
+- パトロール F2 の javap 解析で、`setAI(false)`（NoAI）中は `LivingEntity.aiStep()` が `isEffectiveAi()` false のため `serverAiStep()` を呼ばず、`LookControl.tick()` が動かないことが判明（`CraftMob.lookAt` は target 設定のみ）。したがって NoAI 中の `lookAt` は pitch を動かさない。
+- 改訂5 では凍結方式（NoAI・`frozenVillagers` 管理・`hasAi` オーバーライド・解放経路）は維持し、凍結個体への頭部適用のみ `mob.setRotation(currentBodyYaw, clampedPitch)` の直接適用へ変更する。NoAI 中は LookControl が動かないため上書きされず、pitch が保持される。体 yaw は現在値のまま、左右 `yawOffsetDeg` は凍結個体では適用しない（pitch のみ）。通常個体は従来どおり `lookAt`。
+- 例外安全性（解放個体別 try/catch・適用ループ/close の try/finally）、管理下個体の `hasAI()` 再確認、チャンクアンロード/クラッシュ時の NoAI 残留リスク・Brain 全体停止・行商人デスポーン進行・凍結中のプレイヤー NoAI 上書きを既知リスクとして計画書に明記。
+- Step 7 に RCON `NoAI` 確認（ON 中 `1b`・OFF 後 `0b`・再 ON `1b`・無名村人/ブタ不変）を追加。
+
 ## 5. 検証計画
 - L1: `MobHeadbangFilter`/フィルタテストへの影響なし（`toCandidate` をサービス側でオーバーロード）。必要なら候補生成テスト追加。
 - L2: `MobHeadbangService` に凍結管理・`toCandidate` オーバーロード・解放経路・`close/reload` 解放・単体テスト（凍結→hasAi=true 扱い、非適用 tick で解放、close で全解放、allow=false で解放、無名村人は対象外）。

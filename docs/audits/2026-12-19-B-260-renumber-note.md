@@ -38,3 +38,11 @@
 - `docs/audits/2026-12-19-B-260-villager-headbang-investigation.md` : `BB1101D2D5529C53166FE3CBCD04B65A91627DD51B289E5C6059C78C5330043B`
 - `docs/audits/2026-12-18-B-260-jukebox-mob-headbang-design.md` : `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`（変更なし）
 - Dot 監査へ改訂4を再提出する（改訂2・3 の結果は未返却）。
+
+## 改訂5（凍結個体への setRotation 直接適用・例外安全・NoAI 検証）後の SHA-256（2026-12-19）
+
+- 経緯: 改訂4 実装（コミット `e2e80934`）の独立パトロールで F1 PASS（P2=1/P3=2）・F2 FAIL（P1=1: NoAI 中は `LookControl.tick()` が動かず `lookAt` が適用されない）。凍結方式は維持し、凍結個体は `setRotation(bodyYaw, clampedPitch)` を直接適用（pitch のみ・`yawOffsetDeg` なし）、通常個体は `lookAt` のまま。例外安全（解放個体別 try/catch・適用ループ/close の try/finally・適用成功後に `appliedThisTick` 登録）、管理下個体の `hasAI()` 再確認、Step 7 NoAI 確認、既知リスク（NoAI 残留・Brain 停止・行商人デスポーン・凍結中プレイヤー NoAI 上書き）を計画書に追記。
+- `docs/batches/B-260-JUKEBOX-MOB-HEADBANG-EXPANSION.md` : `1A80E23E9B615DBD74CF000880CDB1119EAAB9EAD55A047F484EE39A05339D22`
+- `docs/audits/2026-12-19-B-260-villager-headbang-investigation.md` : `673F00F35143D7EED53D34F4B07B1B60F68C3209432C3371F5D4185E9CA958AF`
+- `docs/audits/2026-12-18-B-260-jukebox-mob-headbang-design.md` : `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`（変更なし）
+- Dot 監査へ改訂5を提出する（改訂2〜4 の結果は未返却）。
