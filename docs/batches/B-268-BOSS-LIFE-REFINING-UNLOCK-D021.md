@@ -1,6 +1,6 @@
 # B-268: B-251 追補① — 精錬・生活職Lv10/30解禁・D021是正（ボス循環完成）
 
-- **状態**: `計画確定・実装中`（2026-12-19 ユーザー承認「残りをこちらのレーンで片付ける」／XP 値は下記で確定）
+- **状態**: `CLOSED PASS`（2026-12-19 ユーザー承認「残りをこちらのレーンで片付ける」／XP 値は下記で確定。検証記録: [2026-12-19-B-268-verification.md](../audits/2026-12-19-B-268-verification.md)）
 - **作成日**: 2026-12-19
 - **基準 `main`**: `c627cacf`
 - **親計画**: [B-251-BOSS-LIFE-CIRCULATION.md](B-251-BOSS-LIFE-CIRCULATION.md)（実装済み Slice 1/2A/2B は `CLOSED PASS`・`main` 統合 `c34dc1d9`）
@@ -54,12 +54,12 @@
 
 ## 4. 完了条件
 
-- [ ] 精錬: 残滓1+石炭1→精錬残滓1（PDC `refined_id` 正規9種）、通常アイテム・不正PDC拒否、シフト/Crafter整合、XP 8/個・コイン0、既存保護維持。
-- [ ] Lv10/30 解禁: 料理4・霊薬4・道具2 が各職レベルで解禁/拒否、未解禁時の一覧非表示・消費なし、ゲート OFF は全員不可。
-- [ ] XP: 精錬8・料理40・霊薬55・砥石/補強20 XP、コイン0、失敗時なし、既存 B-245 の依頼/ルーンに影響なし。
-- [ ] D021: `BlockPlaceEvent` キャンセル/`canBuild=false`/`fugu_hunt_arena` で設置拒否、BARRIER 0・消費0、通常世界は従来どおり。
-- [ ] 単体テスト（触った全モジュール `--rerun-tasks --no-daemon`）失敗0、独立パトロール 4 体 PASS（P0/P1=0）、2-Bot ライブ 2 回連続、実クライアント（ゲート ON 一時 overlay）2 回連続＋Visual QA、検証記録・計画書 CLOSED 化、main 統合。
-- [ ] 本番・`pins.json`・秘密情報・`STATUS.md`/`NEXT-CONTEXT.md`（作業ブランチ）未接触。
+- [x] 精錬: 残滓1+石炭1→精錬残滓1（PDC `refined_id` 正規9種）、通常アイテム・不正PDC拒否、シフト/Crafter整合、XP 8/個・コイン0、既存保護維持。
+- [x] Lv10/30 解禁: 料理4・霊薬4・道具2 が各職レベルで解禁/拒否、未解禁時の一覧非表示・消費なし、ゲート OFF は全員不可。
+- [x] XP: 精錬8・料理40・霊薬55・砥石/補強20 XP、コイン0、失敗時なし、既存 B-245 の依頼/ルーンに影響なし（検証で検出した合成プローブのルーンXP副作用は `RegionProbeContext` で抑止）。
+- [x] D021: `BlockPlaceEvent` キャンセル/`canBuild=false`/`fugu_hunt_arena` で設置拒否、BARRIER 0・消費0、通常世界は従来どおり。
+- [x] 単体テスト（触った全モジュール `--rerun-tasks --no-daemon`）失敗0、独立パトロール 4 体 PASS（P0/P1=0）、最終差分パトロール 2 体 PASS（P0/P1=0）、2-Bot ライブ 2 回連続、実クライアント（ゲート ON 一時 overlay）2 回連続＋Visual QA PASS、検証記録・計画書 CLOSED 化、main 統合。
+- [x] 本番・`pins.json`・秘密情報・`STATUS.md`/`NEXT-CONTEXT.md`（作業ブランチ）未接触。
 
 ## 5. 参照
 
