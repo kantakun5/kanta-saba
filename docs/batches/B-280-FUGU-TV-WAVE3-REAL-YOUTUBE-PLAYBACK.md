@@ -1,6 +1,6 @@
 # B-280: Fugu TV Wave 3 実 YouTube 再生（TV 操作 UI・リンク貼付・実動画 3D 描画・音声）＋KantaLab 実機ショーケース
 
-- **状態**: `検証完了`（単体テスト 978 件・slot-3 実機撮影・KantaLab 16 メディア・ローカル/公開 API・実 Chromium E2E・独立パトロール 4 体 P0=0/P1=0・独立 Visual QA PASS。`main` は他セッション未コミットで dirty のため統合保留）
+- **状態**: `CLOSED PASS`（2026-12-19 `main` 統合 `fc3bfb9b`・作業ブランチ `feat/b234b-tv-showcase`。単体テスト 978 件・main 取り込み後対象 3 モジュール 1,063 件・slot-3 実機撮影・KantaLab 16 メディア・ローカル/公開 API・実 Chromium E2E・独立パトロール 4 体 P0=0/P1=0・独立 Visual QA PASS）
 - **作成日**: 2026-12-19
 - **ユーザー承認**: 2026-12-19 選択肢「Wave 3実再生まで実装」を選択済み（TV 右クリック操作 UI・YouTube URL 取得・動画デコード・TV 画面への 3D 描画・音声再生まで）。
 - **関連**: [B-234-FUGU-TV-FIRETV-SYNC-WATCH.md](./B-234-FUGU-TV-FIRETV-SYNC-WATCH.md) / [B-234a-FUGU-TV-CORE-AND-MODELS.md](./B-234a-FUGU-TV-CORE-AND-MODELS.md) / [B-234b-FUGU-TV-PAPER-PLUGIN.md](./B-234b-FUGU-TV-PAPER-PLUGIN.md) / [B-234b-TV-VISUAL-SHOWCASE.md](./B-234b-TV-VISUAL-SHOWCASE.md) / [B-272-KANTALAB-TV-SHOWCASE.md](./B-272-KANTALAB-TV-SHOWCASE.md) / [B-275-TV-URL-PASTE-AND-SHOTS.md](./B-275-TV-URL-PASTE-AND-SHOTS.md)
@@ -100,7 +100,7 @@
    - KantaLab 公開用の静止画 2 枚（09/10）・証跡用 01 を含め 3 枚を保存し、連続フレームから WebP アニメーション 1 本（960×638・8fps・7.875 秒・ループ）を作成して B-280 証跡へ保存（既存 B-234b/B-275 証跡は未変更）。
 3. **KantaLab**: 全 pytest PASS・`node --check` PASS・ローカル/公開 API 一致・16 メディア全件 200/nosniff/バイト一致・AI 検索全件 1 位・実 Chromium E2E `ok=true`（Desktop/Mobile・全16件・バッジ `全16件`）。
 4. **独立 Read-Only パトロール 4 体**（Muse Ember 1.1 Max ×3＋SubQ Savant 1.4 Free Max ×1）**P0=0 / P1=0**、**独立 Visual QA**（`gemini-4-neon-high`）PASS。
-5. **記録・コミット**: 検証記録・パトロール記録・Visual QA 記録を作成し、計画書を検証完了化してコミット。`main` が他セッション未コミットで dirty の間は統合を保留し、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで編集しない（統合後に更新）。
+5. **記録・コミット・main統合**: 検証記録・パトロール記録・Visual QA 記録を作成し、計画書を検証完了化してコミット（`1fea808d`）。最新 main を取り込んで（`55ae5009`）対象 3 モジュール 1,063 tests を再実行後、`main` へ統合（`fc3bfb9b`）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチでは編集せず、統合後に main 上で更新。詳細 [main 統合記録](../audits/2026-12-19-B-280-main-integration.md)。
 
 ---
 
@@ -116,3 +116,4 @@
 - [検証記録](../audits/2026-12-19-B-280-tv-wave3-playback-verification.md)
 - [独立パトロール記録](../audits/2026-12-19-B-280-patrols.md)
 - [独立 Visual QA 記録](../audits/2026-12-19-B-280-kantalab-visual-qa.md)
+- [main 統合記録](../audits/2026-12-19-B-280-main-integration.md)
