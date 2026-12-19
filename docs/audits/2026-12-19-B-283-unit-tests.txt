@@ -1,20 +1,20 @@
-﻿B-283 unit tests (final commits: 688318d0 / 467c87bb; gradlew --rerun-tasks --no-daemon)
+﻿B-283 unit tests (final merged tree e21c9bc4; gradlew --rerun-tasks --no-daemon)
 date=2026-12-19
 
-[fugu-life-core] tests=162 failures=0 errors=0 skipped=0
+[fugu-life-core] tests=167 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeConsentClientStateTest: tests=12 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeForgeRepairTest: tests=6 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeHudSyncStateTest: tests=12 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeMasteryCatalogTest: tests=9 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeMasteryPassivesTest: tests=3 failures=0 errors=0 skipped=0
-dev.fugu.life.core.LifePayoutCalculatorTest: tests=18 failures=0 errors=0 skipped=0
+dev.fugu.life.core.LifePayoutCalculatorTest: tests=23 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeQuestDrawerTest: tests=7 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeStatePageAssemblerTest: tests=23 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeVfxSyncStateTest: tests=10 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeWireCodecTest: tests=56 failures=0 errors=0 skipped=0
 dev.fugu.life.core.LifeXpCurveTest: tests=6 failures=0 errors=0 skipped=0
 
-[fugu-life] tests=501 failures=0 errors=0 skipped=1
+[fugu-life] tests=502 failures=0 errors=0 skipped=1
 dev.fugu.life.activity.LifeActivityServiceTest: tests=26 failures=0 errors=0 skipped=0
 dev.fugu.life.activity.LifeAnglerGuardTest: tests=7 failures=0 errors=0 skipped=0
 dev.fugu.life.activity.LifeAnglerRulesTest: tests=1 failures=0 errors=0 skipped=0
@@ -33,7 +33,7 @@ dev.fugu.life.activity.RegisteredSourceRegistryTest: tests=4 failures=0 errors=0
 dev.fugu.life.command.LifeCommandEligibilityTest: tests=8 failures=0 errors=0 skipped=0
 dev.fugu.life.companion.LifeBossProcessingActivityTest: tests=5 failures=0 errors=0 skipped=0
 dev.fugu.life.companion.LifeCompanionUiC2sTest: tests=21 failures=0 errors=0 skipped=0
-dev.fugu.life.companion.LifeCompanionUiServiceTest: tests=9 failures=0 errors=0 skipped=0
+dev.fugu.life.companion.LifeCompanionUiServiceTest: tests=10 failures=0 errors=0 skipped=0
 dev.fugu.life.companion.LifeContainerActivityTest: tests=6 failures=0 errors=0 skipped=0
 dev.fugu.life.companion.LifeMiningActivityTest: tests=3 failures=0 errors=0 skipped=0
 dev.fugu.life.companion.LifeOtherJobsActivityTest: tests=31 failures=0 errors=0 skipped=0
@@ -75,7 +75,7 @@ dev.fugu.life.skill.LifeForgeAndRepairModelTest: tests=5 failures=0 errors=0 ski
 dev.fugu.life.skill.LifeSkillCatalogTest: tests=6 failures=0 errors=0 skipped=0
 dev.fugu.life.skill.WandGhostModelTest: tests=5 failures=0 errors=0 skipped=0
 
-[fugu-companion-client] tests=914 failures=0 errors=0 skipped=0
+[fugu-companion-client] tests=928 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.alchemy.AlchemyProtocolCodecTest: tests=5 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.auction.AuctionProtocolAndStateTest: tests=6 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.BalanceDeltaAnimatorTest: tests=7 failures=0 errors=0 skipped=0
@@ -135,8 +135,9 @@ dev.fugu.companion.client.fishing.FishingCustomModelsTest: tests=6 failures=0 er
 dev.fugu.companion.client.fishing.FishingLayoutMathTest: tests=3 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.fishing.FishingProtocolCodecTest: tests=5 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.forge.ForgeProtocolAndLayoutTest: tests=4 failures=0 errors=0 skipped=0
-dev.fugu.companion.client.gacha.GachaProtocolAndJuiceTest: tests=9 failures=0 errors=0 skipped=0
-dev.fugu.companion.client.gacha.GachaProtocolCompat4WayTest: tests=11 failures=0 errors=0 skipped=0
+dev.fugu.companion.client.gacha.GachaProtocolAndJuiceTest: tests=12 failures=0 errors=0 skipped=0
+dev.fugu.companion.client.gacha.GachaProtocolCompat4WayTest: tests=14 failures=0 errors=0 skipped=0
+dev.fugu.companion.client.gacha.GachaSnapshotFormatTest: tests=7 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.gltf.GltfEngineTest: tests=23 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.HudRendererModelTest: tests=4 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.InventoryOverlayLayoutTest: tests=19 failures=0 errors=0 skipped=0
@@ -149,7 +150,7 @@ dev.fugu.companion.client.koma.KomaPhysicsEngineTest: tests=7 failures=0 errors=
 dev.fugu.companion.client.koma.KomaProtocolCodecTest: tests=3 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.life.LifeHudClientStateTest: tests=10 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.life.LifeHudLayoutMathTest: tests=5 failures=0 errors=0 skipped=0
-dev.fugu.companion.client.life.LifeScreenModelTest: tests=15 failures=0 errors=0 skipped=0
+dev.fugu.companion.client.life.LifeScreenModelTest: tests=16 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.life.LifeUiLayoutMathTest: tests=12 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.life.LifeVfxPreviewStateTest: tests=9 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.lounge.LifeGameProtocolAndLayoutTest: tests=4 failures=0 errors=0 skipped=0
@@ -213,7 +214,7 @@ dev.fugu.companion.client.voice.VoiceSessionModelTest: tests=12 failures=0 error
 dev.fugu.companion.client.voice.VoiceTimeTest: tests=2 failures=0 errors=0 skipped=0
 dev.fugu.companion.client.voice.VoiceWaveformTest: tests=7 failures=0 errors=0 skipped=0
 
-[fugu-companion-fabric] tests=519 failures=0 errors=0 skipped=0
+[fugu-companion-fabric] tests=554 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.alchemy.FuguAlchemyScreenContractTest: tests=5 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.B239FabricContractSourceTest: tests=8 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.boss.AshvaldEldenGltfIntegrationTest: tests=13 failures=0 errors=0 skipped=0
@@ -233,14 +234,16 @@ dev.fugu.companion.fabric.client.cooking.CookingUiFabricContractTest: tests=31 f
 dev.fugu.companion.fabric.client.EnchantTooltipHandlerTest: tests=3 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.fishing.FishingTerminalContractTest: tests=3 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.FovScaleTest: tests=3 failures=0 errors=0 skipped=0
-dev.fugu.companion.fabric.client.gacha.FuguGachaLayoutTest: tests=9 failures=0 errors=0 skipped=0
+dev.fugu.companion.fabric.client.gacha.FuguGachaLayoutTest: tests=16 failures=0 errors=0 skipped=0
+dev.fugu.companion.fabric.client.gacha.FuguGachaScreenPureLogicTest: tests=23 failures=0 errors=0 skipped=0
+dev.fugu.companion.fabric.client.gacha.GachaSendResultTest: tests=3 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.InlineThumbsRaceTest: tests=2 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.JobVisualIdentityFabricTest: tests=8 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.life.LifeClientStateTest: tests=29 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.life.LifeConsentBarLogicTest: tests=6 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.life.LifeHudCooldownMathTest: tests=5 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.life.LifeHudFloatLayoutMathTest: tests=5 failures=0 errors=0 skipped=0
-dev.fugu.companion.fabric.client.life.LifeMilestoneScrollMathTest: tests=5 failures=0 errors=0 skipped=0
+dev.fugu.companion.fabric.client.life.LifeMilestoneScrollMathTest: tests=7 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.life.LifeScreenHitTestTest: tests=4 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.LifeFabricContractSourceTest: tests=13 failures=0 errors=0 skipped=0
 dev.fugu.companion.fabric.client.lounge.FuguLifeGameScreenTest: tests=10 failures=0 errors=0 skipped=0

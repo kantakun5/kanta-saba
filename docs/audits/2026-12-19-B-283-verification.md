@@ -4,20 +4,20 @@
 - **ブランチ / Worktree**: `feat/b283-life-wave-c` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b283-life-wave-c`（レーン `ses_d76b1186effe0wZKjSHOzXnzy5`・Batch `B-283`）
 - **基準 main**: `4146c12e`（B-251 Wave A / 追補① / Wave B=B-275 統合済み）
 - **計画書**: [B-283-LIFE-WAVE-C.md](../batches/B-283-LIFE-WAVE-C.md)（親: [B-251-BOSS-LIFE-CIRCULATION.md](../batches/B-251-BOSS-LIFE-CIRCULATION.md) §3.3/§3.5/§3.6/§4.3/§4.4/§5）
-- **最終検証コード**: `77cd9f9d`（実装・修正履歴は §1）
+- **最終検証コード**: `e21c9bc4`（main `6509c10b` 取り込み後）＋検証記録追記コミット（実装・修正履歴は §1）
 - **保護**: 本番 `26.2 - コピー`・`distribution/client-installer/pins.json`・本番 Gateway/playit/DB・`secrets/`・人 OP 名 5 名は未接触。検証ボットは `fugubot1`/`fugubot2` のみ。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチ未編集（`main` 統合後に更新）。
 
 ## 0. 総括
 
 | ゲート | 判定 | 概要 |
 |---|---|---|
-| 単体テスト（4 モジュール `--rerun-tasks`） | **PASS** | **2,096 tests / failures 0 / errors 0 / skipped 1**（skip 1 は `LifeBossProcessedItemsTest` のサーバー必須 Assumption。既知環境依存 2 件は対象外モジュール）。[単体一覧](2026-12-19-B-283-unit-tests.txt) |
+| 単体テスト（4 モジュール `--rerun-tasks`） | **PASS** | ブランチ最終: **2,096 tests / failures 0 / errors 0 / skipped 1**。main 取り込み後（`e21c9bc4`）: **2,151 tests / failures 0 / errors 0 / skipped 1**（`fugu-life-core` 167 / `fugu-life` 502 / `fugu-companion-client` 928 / `fugu-companion-fabric` 554、skip は `LifeBossProcessedItemsTest` 1 件のみ）。[単体一覧](2026-12-19-B-283-unit-tests.txt) |
 | 独立パトロール（初回 4 体: Ember×3＋SubQ Savant×1） | 指摘あり → 修正 | Ember A: P0 1 / P2 2 / P3 6、Ember B: P1 1 / P3 5、Ember C: P1 1 / P2 3 / P3 6、SubQ Savant: 条件付き PASS（P0/P1=0・P2 3） |
 | 独立再パトロール（Ember×3）＋SubQ 再確認 | **PASS** | A1/B1/C1: P0/P1/P2=0（C1 残 P2 は追修正後 PASS）、SubQ 再確認: **PASS（P0/P1/P2=0）**。残 P3 のみ |
 | 2-Bot ライブ（`b283-life-mastery`） | **PASS（2 回連続）** | `slot-2`、各 8/8 ステップ、`fuguVia=0`、`errors=1`（既知 `FuguProposalBridge` DEVELOPMENT 警告のみ）。Run1 `20261219-165558` / Run2 `20261219-165657`（最終ビルド `688318d0`） |
-| 実クライアント OpenGL（`life-mastery -RequireCompanion`） | **PASS（2 回連続）** | `slot-3`、各 **9 枚**・`reportPass=True`・`clientExitCode=0`・`serverFuguErrorCount=0`・Companion ゲート `verified=True`/`configureAccepted=True`。Run1 `20261219-174951` / Run2 `20261219-175105`（最終コード `77cd9f9d`） |
-| 既存回帰（実クライアント `b245c-life-ui`） | **PASS** | `slot-3`、`reportPass=True`・12 枚（host 8＋peer 4）・`serverFuguErrorCount=0`。`20261219-175551`（最終コード） |
-| 独立 Visual QA（Gemini 4 Neon High・18 枚×3 回） | **PASS（最終）** | 初回 FAIL（P2=2: マイルストーン行下余白・WELL_BG コントラスト）→ 修正 `307cb14c` → 再 FAIL（P2=1: 週次行 2 行テキスト下余白）→ 修正 `77cd9f9d` → 最終 **P0=0 / P1=0 / P2=0 / P3=4** |
+| 実クライアント OpenGL（`life-mastery -RequireCompanion`） | **PASS（2 回連続、main 取り込み後も再実施）** | `slot-3`、各 **9 枚**・`reportPass=True`・`clientExitCode=0`・`serverFuguErrorCount=0`・Companion ゲート `verified=True`。ブランチ: `20261219-174951` / `175105`、main 取り込み後: `20261219-180756` / `180927`（`e21c9bc4`） |
+| 既存回帰（実クライアント `b245c-life-ui`） | **PASS** | `slot-3`、`reportPass=True`・12 枚（host 8＋peer 4）・`serverFuguErrorCount=0`。`20261219-175551` |
+| 独立 Visual QA（Gemini 4 Neon High・18 枚×4 回） | **PASS（最終）** | 初回 FAIL（P2=2）→ `307cb14c` → 再 FAIL（P2=1）→ `77cd9f9d` → **PASS（P0/P1/P2=0、P3=4）**。main 取り込み後（`e21c9bc4`）の統合 UI 再撮影も **PASS（P0〜P3=0、B-284 の +20% タグ・フッター文言含む）** |
 | 検証スロット復元・リース | **PASS（slot-2 / slot-3）** | `slot-2` 3,631/3,631 ファイル復元・外部 claim-proof 台帳 1/1 復元、`slot-3` 2,437/2,437 ファイル復元・外部台帳 10,074 bytes 復元、取得リース全解放済み。詳細は §7 |
 | main 統合 | _TBD_ | §8 で記録 |
 
@@ -35,6 +35,7 @@
 | `688318d0` | SubQ Savant 監査 P2 修正: `COMMIT_UNKNOWN` 時に納品アイテムを返却しない（`C2SReply.deliveryOutcomeUnknown`/`isOutcomeUnknown`/`shouldReturnRemovedItem`）、`reduceMotion` 静止画 9 枚目追加、ライブシナリオの RCON 非同期コマンドを DB/状態ポーリング化 |
 | `307cb14c` | 独立 Visual QA P2 修正: マイルストーン行の 2 行目下余白（`row.y()+2`/`+11`）、週次行の stone card 背景追加、図鑑列見出し・装飾ラベル・タブ2ヘッダの `INK_PRIMARY` 化 |
 | `77cd9f9d` | 独立 Visual QA 再判定 P2 修正: 週次行高を 21〜22px へ拡張（`weeklyH = clamp(h*25/100,34,66)`、`activeWell` 58px）し 2 行テキスト下余白 2px 以上を確保 |
+| `e21c9bc4` | main（`6509c10b`、B-279/B-284 等含む）取り込み merge。競合解消: `platform-s0-s3.json` は main 側（B-279 の FuguCore ビルド済み manifest `f3a31fb7…`/`b7c5bced…`）を採用、`FuguLifeScreen` フッターは B-284 文言（メイン限定報酬注記・工房Wave4予定）を採用。`LifeMasteryActivityXpTest` を B-284 非メイン XP 50% に合わせ base XP を 2 倍化（観測値 10,000/3,000 は不変）。main 取り込み後 4 モジュール **2,151 tests PASS** |
 
 ### 実装要点（計画書 §2 との一致）
 - マスタリー: 25,000 XP/ランク・M1〜M10・上限 250,000（`rank = xp/25000` を DDL CHECK でも固定）・Lv100 後の JOB_XP のうち Lv100 到達分を超える分を `total_xp` 差分から算出して同一 tx で 1:1 蓄積（`life_job_progress` CHECK 不変）。CD −1%/ランク（`base - base*rank*100/10000`、最大 −10%）。M1 達人バッジ／M2 極意パッシブ I（例示値の半分）／M5 極意 II（例示値全量・置換）／M8 極意レシピ（図鑑 slot3）／M10 称号『究極』＋非ネオン演出（`FovClientSettings.reduceMotion()` 時静止）。極意 7 職の判定値は `LifeMasteryPassives` に固定し単体テストで検証（外部モジュールへの実効果配線は計画書どおり対象外＝既存実スキル効果 OFF）。
@@ -103,6 +104,7 @@
   - `report.json` の状態アサーション全 PASS（週次 MINER: 選択→COMPLETED→claim で xp 127,000→132,000／CHEF: 納品→mask 28 count3 title=true→claim proof1／cleanup `resetmastery`・9/9 枚確認）。
 - **既存回帰 `b245c-life-ui -RequireCompanion`**（最終コード）: `20261219-175551-slot-3-p13056-b245c-life-ui` → **PASS**（12 枚、`reportPass=True`、`serverFuguErrorCount=0`、Companion ゲート verified、既存 5 タブ・クラウン・直接コマンド・ESC 再オープン・FLV1 vfx・HUD レイアウト・同意/拒否フロー） — [real-client-regression-b245c-life-ui/](2026-12-19-B-283-evidence/real-client-regression-b245c-life-ui/)。
   - 補足: 回帰初回実行（`20261219-173105`）は `verification-fixture: false` のまま `/life vfx` を呼び FLV1 待ちで失敗（環境設定）。同設定を一時 true にして `20261219-173334` で PASS。最終 UI 修正後の再実行では 1 回目 `20261219-175227` が既存の FuguPlayerUx ウェルカムガイド画面（`WelcomeGuideScreen`）が peer の同意プロンプト画面を覆う環境フレークで失敗したが、再実行 `20261219-175551` で PASS。B-283 差分起因のエラーは 0。
+- **main 取り込み後（`e21c9bc4`）の再確認**: 最終 main 統合 UI（B-284 の左ドック `+20%` タグ・タブ2ヘッダ `（メイン +20%）` タグ・タブ5フッター「メイン限定報酬…工房Wave4予定」を含む）で `life-mastery` を **2 回連続再実行**し PASS（`20261219-180756-slot-3-p49024-life-mastery` / `20261219-180927-slot-3-p51804-life-mastery`、各 9 枚、`reportPass=True`、`serverFuguErrorCount=0`、claim-proof エラー 0）。証跡は上記 `real-client-run1/` / `real-client-run2/` を最終版へ差し替え。独立 Visual QA も統合 UI 18 枚を再確認し **PASS（P0〜P3=0）**（B-284 タグ・フッターの折り返し/省略/重なりなし）。
 - 注意: `real-client-test` の `b245c-life-ui` は peer クライアント（`b245c-life-peer`）を伴い、初回環境では `slot` の FuguLife config が既定 false のため `verification-fixture: true` が必要（本検証では一時変更し、バックアップ復元で原状回復）。
 
 ## 6. 独立 Visual QA
@@ -117,11 +119,12 @@
 - **修正（`77cd9f9d`: 週次行高 21〜22px 化・`row.y()+2`/`+11`）→ Round 3（最終 18 枚）: PASS（P0=0 / P1=0 / P2=0 / P3=4）**
   - 週次行 2 行テキスト下余白 2px 以上・行間・ボタン中央揃え、`#C6C6C6` カード＋濃色テキスト、図鑑見出し/装飾 `INK_PRIMARY`、マイルストーン下余白、非ネオン原則、activeWell 58px の既存パッシブ 3 行・スキルスロット 2 枚、期待状態全一致、Run1/Run2 再現性を確認。
   - 残 P3（4 件・非ブロッキング）: ①図鑑「称」の凡例なし、②タブ2 は選択職（証 1）・タブ5 は全職合計（証 2）で集計単位が読み取りにくい、③既存パッシブ値「現在 - 次段階 -」の淡色表示、④テスト環境のバニラ Toast 重なり（Run1 `01`/`06`）。いずれも改修必須としない。
+- **Round 4（main 取り込み後 `e21c9bc4` の統合 UI・18 枚）: PASS（P0=0 / P1=0 / P2=0 / P3=0）** — B-284 の `+20%` メインタグ（左ドック・タブ2ヘッダ）と B-284 フッター文言が折り返し・省略・重なりなく表示され、B-283 の全状態・余白・コントラスト・非ネオン・Run 間再現性も維持。テスト環境 Toast のみ非表示 Run で確認。
 
 ## 7. 検証スロット復元・保護
 - **slot-2**: 検証前バックアップへ `robocopy /MIR` で復元、**3,631 / 3,631 ファイル一致**（`FuguLife.jar` 不在の原状へ復帰）。外部 claim-proof 台帳 `C:\Users\12100f\AppData\Local\fugu-core-ledger\slot-2` もバックアップから復元（1/1 ファイル）。coord リース `lease-694bc2d569d0` は 16:58 に解放。
 - **slot-3**: バックアップ `D:\fugu-temp\b283-slot3-backup-20261219-1727`（2,437 ファイル）へ `robocopy /MIR` で復元、**2,437 / 2,437 ファイル一致**。外部 claim-proof 台帳 `%TEMP%\opencode\b215r-slot3-restore-ledger.jsonl`（10,074 bytes）をバックアップから復元。取得リース `lease-6044f5946220`/`lease-dfac2293d3f0`・`lease-deffce460f64`/`lease-059de40578bc` をすべて解放。途中検証で `slot-3` の FuguLife config を一時 `verification-fixture: true` に変更したがバックアップ復元で原状回復。
-- **リース**: `lease-694bc2d569d0`（slot-2）・`lease-6044f5946220` / `lease-dfac2293d3f0` / `lease-deffce460f64` / `lease-059de40578bc`（slot-3/gui-client）すべて解放済み。予約 `res-088fb210ede9`・`res-ed662ceaf97c` は消費済み。
+- **リース**: `lease-694bc2d569d0`（slot-2）・`lease-6044f5946220` / `lease-dfac2293d3f0` / `lease-deffce460f64` / `lease-059de40578bc` / `lease-5457d1bc0100` / `lease-508ce436ab64`（slot-3/gui-client）すべて解放済み。予約 `res-088fb210ede9`・`res-ed662ceaf97c` は消費済み。main 取り込み後の再検証でも `slot-3` は 2,437/2,437 ファイル復元・外部台帳（10,074 bytes）復元済み。
 - **保護**: 本番 `26.2 - コピー`・`pins.json`・本番 Gateway/playit/DB・`secrets/`・人 OP 名 5 名は未接触。
 
 ## 8. main 統合・片付け
