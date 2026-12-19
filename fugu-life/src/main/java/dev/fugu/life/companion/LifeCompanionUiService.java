@@ -19,6 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import dev.fugu.api.combat.LifeRuneXpSpi;
+import dev.fugu.api.life.AttributedActivityRequest;
+import dev.fugu.api.life.AttributedActivityResult;
 import dev.fugu.api.life.LifeActivityAcceptanceQuery;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.ActionPricingTable;
@@ -2326,13 +2328,13 @@ public final class LifeCompanionUiService implements AutoCloseable {
      * (day mismatch, rejection, temporary block, quarantine) fire neither the callback nor any
      * rune grant, because the attributed path is JOB_XP-only by contract.
      */
-    public LifeSkillService.AttributedActivityResult recordAttributedExternalActivity(
-            LifeSkillService.AttributedActivityRequest request) {
+    public AttributedActivityResult recordAttributedExternalActivity(
+            AttributedActivityRequest request) {
         requireOpen();
         Objects.requireNonNull(request, "request");
-        LifeSkillService.AttributedActivityResult result =
+        AttributedActivityResult result =
                 activityService.recordAttributedActivity(request);
-        if (result.status() == LifeSkillService.AttributedActivityResult.Status.CONFIRMED) {
+        if (result.status() == AttributedActivityResult.Status.CONFIRMED) {
             try {
                 onOutboxChanged.run();
             } catch (RuntimeException failure) {
@@ -2383,8 +2385,8 @@ public final class LifeCompanionUiService implements AutoCloseable {
         }
 
         @Override
-        public LifeSkillService.AttributedActivityResult recordAttributedActivity(
-                LifeSkillService.AttributedActivityRequest request) {
+        public AttributedActivityResult recordAttributedActivity(
+                AttributedActivityRequest request) {
             return recordAttributedExternalActivity(request);
         }
     }
