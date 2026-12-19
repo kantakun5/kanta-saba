@@ -90,7 +90,13 @@
 - ゲートウェイを使う場合は各 `.example` を実名コピーして秘密を記入し、対応プラグイン設定（`plugins/FuguMediaBridge/config.yml` / `plugins/FuguProposalBridge/config.yml` / `plugins/FuguMap/config.yml` 等）と整合させる必要がある。
 - claim-proof 外部台帳フォルダ `Desktop\fugu-core-ledger-beta` はサーバーフォルダと兄弟で初回起動時に作成される。サーバーフォルダと一緒に管理し、勝手に削除・移動しない。
 - FuguBlocks は仕様上β対象外（完全除外）。将来有効化する場合は Wave 4 共存解禁・隔離検証設定・BlockGen worker/gateway 等の別バッチ作業が必要。なお `FuguMap.jar` の `plugin.yml` `softdepend` に `FuguBlocks` 名が残るが上流ソース由来でプラグイン不在時の機能影響はない。
-- パトロール残置 P2/P3（受容・記録のみ）:
-  - スクリプト堅牢化提案: Unified パックは既存 `build-unified-resourcepack.ps1` を `-OutDir` 指定で直接実行（隔離コピーなし・実害なし確認）、コピー失敗時ロールバックは対象全子要素を削除（直前に空確認済み・短窓）、最終コピー後の検証は件数一致のみ（配備後に独立 SHA-256 照合済み 107/107）、パス正規化は `fugu-env.ps1` ヘルパー依存、JAR 選択は最新 1 件取得（FuguTv のみ `-verify` 除外）、`sourceCommit` は dirty 状態を記録しない。
+- パトロール残置 P2/P3（受容・記録のみ）:  - スクリプト堅牢化提案: Unified パックは既存 `build-unified-resourcepack.ps1` を `-OutDir` 指定で直接実行（隔離コピーなし・実害なし確認）、コピー失敗時ロールバックは対象全子要素を削除（直前に空確認済み・短窓）、最終コピー後の検証は件数一致のみ（配備後に独立 SHA-256 照合済み 107/107）、パス正規化は `fugu-env.ps1` ヘルパー依存、JAR 選択は最新 1 件取得（FuguTv のみ `-verify` 除外）、`sourceCommit` は dirty 状態を記録しない。
   - 起動時既存警告: BetterModel 既定アーマー取得失敗、FuguVillagerBridge の Oracle quote 未登録、CMILib 更新通知は非致命的な既存挙動。
   - ドキュメント/運用: README のポート注意は Paper 25565 のみでゲートウェイ 8787/8788/8789-8790 の競合注意は本記録に記載。BetterModel jar は `artifacts.lock.json` の pin 外（`artifacts` と `third-party` の SHA 一致確認のみ）。FuguCore 既定 `daily-challenge-secret` と traders `delivery-secret` は開発用既定値（ソース同一・本番運用時に差し替え）。
+
+---
+
+## 6. main 統合（2026-12-20）
+
+- 起点 `main` `60319cb5` を取り込み（merge `137b944f`）。`fugu-sign-shop/src/main/java/dev/fugu/signshop/ShopStore.java` は main 側 B-243a に同一の空店舗保存修正が既に取り込まれていたため main 側を採用し、`ShopStoreTest.java` はこちらの回帰テスト 2 件を維持して自動マージ。`:fugu-sign-shop:test :fugu-sign-shop:jar` 実行 **BUILD SUCCESSFUL 29s・19 ファイル / 104 tests / failures 0 / errors 0 / skipped 0**（ログ: `docs/audits/2026-12-19-B-286-evidence/merge-main-signshop-test.log`）。
+- `fugu-coord.ps1 acquire -Resources merge -Wait` で merge リース確保後、main クリーン（`b125498d`）を確認し `merge --no-ff` 統合 **`28450714`**（2026-12-20）。統合後 `check-main-clean` = true。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新済み。

@@ -3,7 +3,7 @@
 - **状態**: `CLOSED`（2026-12-19・検証 PASS / 独立パトロール 4 体 P0=0/P1=0）
 - **作成日**: 2026-12-19
 - **更新**: 2026-12-19（起動スモークでの判明を反映: FuguCore 独立起動シード・外部台帳パス・FuguBlocks β除外〔ユーザー確定〕・FuguSignShop 空保存バグ付随修正・検証完了）
-- **結果**: `C:\Users\12100f\Desktop\26.2 beta` に 108 ファイル（41 プラグイン jar＝Fugu 31＋外部9＋BetterModel、FuguBlocks なし）を配備。全マニフェスト SHA-256 一致、秘密/ワールド/DB/ログ混入 0。単体テスト一式 9,430 tests / failures 0 / errors 0 / skipped 6、ヘッドレス起動スモーク 2 回連続 PASS（FuguCore ACTIVE・claim 台帳継続・FuguSignShop エラー 0）、独立パトロール 4 体（Ember×3＋Savant×1）全 PASS。詳細 [検証記録](../audits/2026-12-19-B-286-beta-staging-verification.md) / [証跡](../audits/2026-12-19-B-286-evidence/)。実クライアント/ゲーム内検証・ゲートウェイ実起動は未検証。main 統合は main 未クリーンのため保留（作業ブランチ `feat/b286-beta-staging`）。
+- **結果**: `C:\Users\12100f\Desktop\26.2 beta` に 108 ファイル（41 プラグイン jar＝Fugu 31＋外部9＋BetterModel、FuguBlocks なし）を配備。全マニフェスト SHA-256 一致、秘密/ワールド/DB/ログ混入 0。単体テスト一式 9,430 tests / failures 0 / errors 0 / skipped 6、ヘッドレス起動スモーク 2 回連続 PASS（FuguCore ACTIVE・claim 台帳継続・FuguSignShop エラー 0）、独立パトロール 4 体（Ember×3＋Savant×1）全 PASS。詳細 [検証記録](../audits/2026-12-19-B-286-beta-staging-verification.md) / [証跡](../audits/2026-12-19-B-286-evidence/)。実クライアント/ゲーム内検証・ゲートウェイ実起動は未検証。`main` 統合 `28450714`（2026-12-20・main `b125498d` 取り込み、ShopStore 競合は main 側同一修正採用＋回帰テスト2件維持、`:fugu-sign-shop:test` 104 tests PASS）。
 - **ユーザー要望（2026-12-19）**: 「βテストをするので `C:\Users\unnti\OneDrive\Desktop\26.2 beta` に構築したやつをぶち込む準備をしてほしい」→ 質問ツールで確認し、実際の配備先はこのPCの `C:\Users\12100f\Desktop\26.2 beta`（新規作成・空）に確定。
 - **ユーザー確定仕様（質問ツール回答）**:
   1. 配備先: `C:\Users\12100f\Desktop\26.2 beta`（このPCのデスクトップ、新規・空）
