@@ -110,4 +110,7 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test\system-metrics.test.mjs
 
 ## 8. main 統合
 
-（統合後に追記）
+- 統合日: 2026-12-20
+- merge リース: `lease-e5fe4a2b90f5`（`fugu-coord.ps1 acquire -Resources merge -Wait`、取得前 `check-main-clean` clean=true）
+- ブランチ `feat/b299-console-metrics-ui` に `main`（`fa4587f5` 時点・他レーン B-296 docs のみ）を取り込み（`f64754ee`）→ 統合後テスト **323 tests / 322 PASS / 1 skip / 0 FAIL** → `main` へ `--no-ff` マージ **`2662e55d`**。
+- `main` 側で `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新・本計画書の最終チェック更新・本節追記をコミット。`check-main-clean` 後に merge リースを解放し、`lane-done`・worktree 片付けを実施。

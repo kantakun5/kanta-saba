@@ -108,7 +108,7 @@
 - [x] 実機 `slot-2` でスクリーンショット撮影（1440px＋800px）・トークン非露出・Paper RCON 停止・リース解放。
 - [x] Visual QA（`gemini-4-neon-high`）PASS（P0/P1=0）。
 - [x] `docs/ops/SERVER-CONSOLE.md` 更新、検証記録・Visual QA 記録、計画書 CLOSED PASS 化。
-- [ ] （`main` 統合時に実施）`main` 統合（merge リース・`check-main-clean`・`STATUS.md`/`NEXT-CONTEXT.md` 更新）・`lane-done`・worktree 片付け。
+- [x] main 統合（merge commit `2662e55d`・統合後テスト 323/322/0/1 PASS）・`STATUS.md`/`NEXT-CONTEXT.md` 更新・`lane-done`・worktree 片付け。
 - [x] 本番・`slot-1`・`pins.json`・秘密・他レーンファイル非接触。
 
 ---
