@@ -123,7 +123,7 @@
 - [x] 未検証事項（本番未対応・`pack-reload` 実機未実施・`SLOT_BUSY` 実機拒否未実施など）を検証記録 §6 に明記。
 - [x] 本番・`slot-1`・`pins.json`・秘密・人 OP 名・他レーンのファイル非接触。
 - [x] `docs/audits/2026-12-19-B-282-verification.md` 作成、`docs/audits/2026-12-19-B-282-visual-qa.md` 作成、`docs/ops/SERVER-CONSOLE.md` 作成、計画書 CLOSED 化。
-- [ ] `main` 統合（`acquire merge` + `check-main-clean` 経由）と `lane-done`・worktree 片付け。
+- [ ] `main` 統合（`acquire merge` + `check-main-clean` 経由）と `lane-done`・worktree 片付け。※2026-12-19 17:26 時点 `main` が他レーン未コミット 3 件で dirty のため保留（検証記録 §9）。
 
 ### 完了記録
 
