@@ -6,6 +6,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerCommandPreprocessEvent;
+import org.bukkit.event.server.PluginDisableEvent;
 
 /** Placement-generation bumps: every place attempt advances the coordinate generation durably. */
 final class AxPlacementListener implements Listener {
@@ -30,6 +31,26 @@ final class AxPlacementListener implements Listener {
             }
         } catch (RuntimeException ignored) {
             // Generation store failures surface as fail-closed in the services.
+        }
+    }
+}
+
+/**
+ * Closes the apply gate when AxMinions itself disables (including its reload cycle), so a stop-save
+ * can never race a running Fugu apply task. The command-preprocess reload listener below is only an
+ * auxiliary re-verification trigger and is never treated as a gate.
+ */
+final class AxDisableListener implements Listener {
+    private final AxMinionPlatform platform;
+
+    AxDisableListener(AxMinionPlatform platform) {
+        this.platform = platform;
+    }
+
+    @EventHandler
+    void onPluginDisable(PluginDisableEvent event) {
+        if (event.getPlugin() != null && "AxMinions".equals(event.getPlugin().getName())) {
+            platform.closeGateAndAwait();
         }
     }
 }

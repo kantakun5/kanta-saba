@@ -165,7 +165,7 @@ class MinionHubPanelOverhaulTest {
         assertTrue(view.sections().size() <= 6);
         assertTrue(view.actions().size() <= 8);
         assertEquals(2, tokenActions(view, "sl_").size());
-        assertEquals(1, tokenActions(view, "up_").size());
+        assertTrue(tokenActions(view, "up_").isEmpty(), "no implicit selection: upgrade token needs an explicit select");
         assertEquals(1, tokenActions(view, "mt_").size());
         for (String id : tokenActions(view, "sl_")) {
             assertTrue(PanelTokens.isTokenActionId(id), id);
@@ -237,6 +237,62 @@ class MinionHubPanelOverhaulTest {
         assertEquals("買取レート", view.metrics().get(3).label());
         assertTrue(tokenActions(view, "up_").isEmpty());
         HubPanelView after = act(provider, "up_" + "a".repeat(26));
+        assertTrue(after.notice().contains("無効"), after.notice());
+        assertEquals(0, rt.dispatchCalls.get());
+    }
+
+    @Test
+    void clampExactLimitsLoseNothing() throws Exception {
+        StubRuntime rt = new StubRuntime();
+        rt.data = StubRuntime.sampleData(24);
+        MinionHubPanelProvider provider = new MinionHubPanelProvider(rt);
+        HubPanelView view = inspect(provider);
+        assertEquals(HubPanelView.MAX_METRICS, view.metrics().size());
+        var listSection =
+                view.sections().stream()
+                        .filter(s -> s.heading().equals("自分のミニオン"))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(HubPanelView.MAX_ROWS_PER_SECTION, listSection.rows().size());
+        // Type-select mode fills all 8 action slots including the trailing cancel token.
+        HubPanelView typeSelect = act(provider, tokenActions(view, "mt_").get(0));
+        assertEquals(HubPanelView.MAX_ACTIONS, typeSelect.actions().size());
+        assertTrue(typeSelect.actions().get(7).id().startsWith("cl_"));
+        assertEquals(7, tokenActions(typeSelect, "mt_").size());
+    }
+
+    @Test
+    void vanishedSelectionIsDiscardedNotReplaced() throws Exception {
+        StubRuntime rt = new StubRuntime();
+        MinionHubPanelProvider provider = new MinionHubPanelProvider(rt);
+        HubPanelView view = inspect(provider);
+        act(provider, tokenActions(view, "sl_").get(1)); // select second minion
+        rt.data = StubRuntime.sampleData(1); // second minion gone
+        HubPanelView after = inspect(provider);
+        var detail =
+                after.sections().stream()
+                        .filter(s -> s.heading().equals("詳細・強化"))
+                        .findFirst()
+                        .orElseThrow();
+        assertTrue(
+                detail.rows().stream().anyMatch(r -> r.subtext().contains("選択中のミニオンがいません")),
+                detail.rows().toString());
+        assertTrue(tokenActions(after, "up_").isEmpty(), "no implicit re-selection may offer upgrades");
+    }
+
+    @Test
+    void milestoneStageMismatchIsRejected() throws Exception {
+        StubRuntime rt = new StubRuntime();
+        MinionHubPanelProvider provider = new MinionHubPanelProvider(rt);
+        HubPanelView view = inspect(provider);
+        HubPanelView typeSelect = act(provider, tokenActions(view, "mt_").get(0));
+        assertTrue(typeSelect.notice().contains("種類"), typeSelect.notice());
+        // Forge a TYPE_SELECT-stage token while the flow expects EXECUTE (panel gen = 2 after two renders).
+        String forged =
+                provider
+                        .tokens()
+                        .issue(PLAYER, "mt", "TYPE_SELECT", "stage:1;type:miner", null, null, 7L, 2L, 60_000L);
+        HubPanelView after = act(provider, forged);
         assertTrue(after.notice().contains("無効"), after.notice());
         assertEquals(0, rt.dispatchCalls.get());
     }

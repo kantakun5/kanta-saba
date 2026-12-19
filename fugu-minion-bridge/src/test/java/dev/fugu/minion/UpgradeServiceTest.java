@@ -39,6 +39,7 @@ class UpgradeServiceTest {
         boolean online = true;
         boolean permission = true;
         boolean sessionOk = true;
+        long sessionGenerationValue = 5L;
         long generation = 3L;
         boolean deferApply;
         final ArrayList<Runnable> pendingApply = new ArrayList<>();
@@ -106,7 +107,17 @@ class UpgradeServiceTest {
 
         @Override
         public boolean verifySession(UUID playerId, long generation) {
-            return sessionOk && generation == 5L;
+            return sessionOk && generation == sessionGenerationValue;
+        }
+
+        @Override
+        public long currentSessionGeneration(UUID playerId) {
+            return sessionOk ? sessionGenerationValue : -1L;
+        }
+
+        @Override
+        public java.util.concurrent.Executor executor() {
+            return Runnable::run;
         }
 
         @Override
@@ -116,6 +127,11 @@ class UpgradeServiceTest {
 
         @Override
         public boolean submitApply(Runnable body) {
+            return submitApply(body, null);
+        }
+
+        @Override
+        public boolean submitApply(Runnable body, Runnable onDropped) {
             if (deferApply) {
                 pendingApply.add(body);
                 return true;
@@ -221,8 +237,10 @@ class UpgradeServiceTest {
 
     private Fixture newFixture(String name) throws Exception {
         Path dir = tempDir.resolve(name);
-        RestoreCoordinator coordinator = new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"));
+        RestoreCoordinator coordinator =
+                new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"), new FakeExternalProbes());
         coordinator.init();
+        coordinator.refreshExternalGenerations();
         String genId = coordinator.generationId();
         ChainedLedger evidence = new ChainedLedger(dir.resolve("upgrades/apply-evidence.jsonl"), genId);
         evidence.reload();
@@ -231,7 +249,9 @@ class UpgradeServiceTest {
         ports.evidence = evidence;
         ports.gate = coordinator.gate();
         UpgradeIntentStore store = new UpgradeIntentStore(dir.resolve("upgrades"), genId);
-        return new Fixture(new UpgradeService(ports, store, genId, 2), ports, store, genId);
+        UpgradeService service = new UpgradeService(ports, store, genId, 2);
+        service.recoverAll();
+        return new Fixture(service, ports, store, genId);
     }
 
     private UpgradeService.StartRequest request() {
@@ -253,7 +273,9 @@ class UpgradeServiceTest {
         UpgradeIntent intent = onlyIntent(f);
         assertEquals(UpgradeIntent.State.APPLIED_VERIFIED, intent.state);
         assertEquals(2, f.ports().row.level());
-        assertEquals(List.of("charge", "select", "cas", "select", "reflect", "touch", "notify"), f.ports().events);
+        assertEquals(
+                List.of("select", "charge", "select", "cas", "select", "reflect", "touch", "notify"),
+                f.ports().events);
         assertEquals(1, f.ports().chargeRequests.size());
         var charge = f.ports().chargeRequests.get(0);
         assertEquals("minion_upgrade", charge.reason());
@@ -299,12 +321,13 @@ class UpgradeServiceTest {
     }
 
     @Test
-    void dbMismatchQuarantinesWithoutWrite() throws Exception {
+    void dbMismatchAtPreChargeProbeFailsPrecheckWithoutCharge() throws Exception {
         Fixture f = newFixture("mismatch");
         f.ports().row =
                 new AxMinionPlatform.DbRow((int) INDIVIDUAL, 2, 10_000L, PLAYER.toString(), "miner", LOCATION_ID);
         f.service().start(request());
-        assertEquals(UpgradeIntent.State.QUARANTINED_MISMATCH, onlyIntent(f).state);
+        assertEquals(UpgradeIntent.State.FAILED_PRECHECK, onlyIntent(f).state);
+        assertTrue(f.ports().chargeRequests.isEmpty(), "panel snapshot alone must never start a charge");
         assertTrue(f.ports().events.stream().noneMatch(e -> e.equals("cas")));
     }
 
@@ -391,5 +414,47 @@ class UpgradeServiceTest {
         f.ports().enabled = false;
         assertEquals(UpgradeService.StartOutcome.REJECTED_FEATURE_OFF, f.service().start(request()));
         assertTrue(f.ports().chargeRequests.isEmpty());
+    }
+
+    @Test
+    void chargedHeldAuthResumesAfterSessionRebindWithoutRecharge() throws Exception {
+        Fixture f = newFixture("heldresume");
+        f.ports().deferApply = true;
+        assertEquals(UpgradeService.StartOutcome.STARTED, f.service().start(request()));
+        f.ports().sessionOk = false;
+        f.ports().drainApply();
+        assertEquals(UpgradeIntent.State.CHARGED_HELD_AUTH, onlyIntent(f).state);
+        // Player reconnects with a NEW session generation; resume must rebind and apply, never re-charge.
+        f.ports().sessionOk = true;
+        f.ports().sessionGenerationValue = 9L;
+        f.ports().deferApply = false;
+        f.service().recoverActive();
+        assertEquals(UpgradeIntent.State.APPLIED_VERIFIED, onlyIntent(f).state);
+        assertEquals(1, f.ports().chargeRequests.size());
+        assertEquals(2, f.ports().row.level());
+    }
+
+    @Test
+    void corruptIntentFileBlocksAllStarts() throws Exception {
+        Fixture f = newFixture("corrupt");
+        Path upgradesDir = tempDir.resolve("corrupt/upgrades");
+        Files.createDirectories(upgradesDir);
+        Files.writeString(upgradesDir.resolve("broken.json"), "not json");
+        f.service().recoverAll();
+        assertEquals(UpgradeService.StartOutcome.REJECTED_PRECHECK, f.service().start(request()));
+        assertTrue(f.ports().chargeRequests.isEmpty());
+    }
+
+    @Test
+    void doubleApplySubmitIsSuppressedWhileInFlight() throws Exception {
+        Fixture f = newFixture("doubleapply");
+        f.ports().deferApply = true;
+        f.service().start(request());
+        // Recovery cycles must not queue a second apply task for the same intent.
+        f.service().recoverActive();
+        f.service().recoverActive();
+        assertEquals(1, f.ports().pendingApply.size());
+        f.ports().drainApply();
+        assertEquals(UpgradeIntent.State.APPLIED_VERIFIED, onlyIntent(f).state);
     }
 }

@@ -40,6 +40,7 @@ class MilestoneServiceTest {
         final Map<String, EntitlementDeliveryLookupResult> deliveries = new HashMap<>();
         int executeCalls;
         int sequence;
+        FuguErrorCode nextExecuteError;
 
         RewardKeyLookupResult lookup(RewardKeyLookupRequest request) {
             Stored stored = byKey.get(request.idempotencyKey().value());
@@ -56,6 +57,11 @@ class MilestoneServiceTest {
 
         OperationService.OperationResult execute(OperationService.RewardOperationRequest request) {
             executeCalls++;
+            if (nextExecuteError != null) {
+                FuguErrorCode error = nextExecuteError;
+                nextExecuteError = null;
+                return OperationService.OperationResult.error(error);
+            }
             String key = request.idempotencyKey().value();
             Stored existing = byKey.get(key);
             if (existing != null) {
@@ -97,6 +103,16 @@ class MilestoneServiceTest {
         }
 
         void markProven(String entitlementId, String operationId) {
+            String payloadSha = "0".repeat(64);
+            for (Stored stored : byKey.values()) {
+                if (stored.entitlementId().equals(entitlementId)) {
+                    payloadSha = Hashes.sha256Hex(stored.payload());
+                }
+            }
+            markProven(entitlementId, operationId, payloadSha);
+        }
+
+        void markProven(String entitlementId, String operationId, String payloadSha) {
             deliveries.put(
                     entitlementId,
                     new EntitlementDeliveryLookupResult(
@@ -106,7 +122,7 @@ class MilestoneServiceTest {
                             EntitlementStatus.FULFILLED,
                             "claim-1",
                             operationId,
-                            "b".repeat(64),
+                            payloadSha,
                             "c".repeat(64),
                             9L,
                             EntitlementDeliveryLookupResult.ProofStage.CORE_CONFIRMED,
@@ -180,9 +196,14 @@ class MilestoneServiceTest {
         }
 
         @Override
-        public OperationService.OperationResult executeReward(
-                OperationService.RewardOperationRequest request) {
-            return core.execute(request);
+        public OperationService.OperationResult executeRewardGuarded(
+                OperationService.GuardedRewardRequest request) {
+            return core.execute(request.reward());
+        }
+
+        @Override
+        public Optional<MilestoneService.Baseline> restoreLedgerBaseline() {
+            return Optional.of(new MilestoneService.Baseline(true, 7L, 100L, "cp-1"));
         }
 
         @Override
@@ -205,8 +226,10 @@ class MilestoneServiceTest {
 
     private Fixture newFixture(String name) {
         java.nio.file.Path dir = tempDir.resolve(name);
-        RestoreCoordinator coordinator = new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"));
+        RestoreCoordinator coordinator =
+                new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"), new FakeExternalProbes());
         coordinator.init();
+        coordinator.refreshExternalGenerations();
         FakePorts ports = new FakePorts();
         ports.gate = coordinator.gate();
         byte[] bytes = "fake-item-bytes".getBytes(StandardCharsets.UTF_8);
@@ -301,5 +324,101 @@ class MilestoneServiceTest {
         var summary = f.service().summary(OWNER);
         assertEquals(0, summary.deliveredCount());
         assertEquals(1, summary.awaitingCount());
+    }
+
+    @Test
+    void provenWithWrongPayloadShaQuarantines() throws Exception {
+        Fixture f = newFixture("wrongsha");
+        f.service().issue(OWNER, "Miner").get();
+        var stored = f.ports().core.byKey.get(MilestoneSupport.rewardKey(OWNER, 1));
+        f.ports().core.markProven(stored.entitlementId(), stored.operationId(), "b".repeat(64));
+        f.service().confirmDeliveredAsync(OWNER).get();
+        var claim = f.service().claimsByRewardKey().get(MilestoneSupport.rewardKey(OWNER, 1));
+        assertEquals(MilestoneClaim.State.QUARANTINED, claim.state);
+    }
+
+    @Test
+    void provenWithWrongOperationQuarantines() throws Exception {
+        Fixture f = newFixture("wrongop");
+        f.service().issue(OWNER, "Miner").get();
+        var stored = f.ports().core.byKey.get(MilestoneSupport.rewardKey(OWNER, 1));
+        f.ports().core.markProven(stored.entitlementId(), "op-other");
+        f.service().confirmDeliveredAsync(OWNER).get();
+        var claim = f.service().claimsByRewardKey().get(MilestoneSupport.rewardKey(OWNER, 1));
+        assertEquals(MilestoneClaim.State.QUARANTINED, claim.state);
+    }
+
+    @Test
+    void provenWithTamperedItemBytesQuarantines() throws Exception {
+        Fixture f = newFixture("tamperitem");
+        f.service().issue(OWNER, "Miner").get();
+        String key = MilestoneSupport.rewardKey(OWNER, 1);
+        var stored = f.ports().core.byKey.get(key);
+        String tamperedPayload =
+                stored.payload().replace(
+                        java.util.Base64.getEncoder()
+                                .encodeToString("fake-item-bytes".getBytes(StandardCharsets.UTF_8)),
+                        java.util.Base64.getEncoder()
+                                .encodeToString("evil-bytes".getBytes(StandardCharsets.UTF_8)));
+        f.ports().core.byKey.put(
+                key, new FakeCore.Stored(tamperedPayload, stored.entitlementId(), stored.operationId()));
+        f.ports().core.markProven(stored.entitlementId(), stored.operationId(), Hashes.sha256Hex(tamperedPayload));
+        f.service().confirmDeliveredAsync(OWNER).get();
+        var claim = f.service().claimsByRewardKey().get(key);
+        assertEquals(MilestoneClaim.State.QUARANTINED, claim.state);
+    }
+
+    @Test
+    void quarantinedClaimNeverAutoReturnsOnRebuild() throws Exception {
+        Fixture f = newFixture("quarantinehold");
+        f.service().issue(OWNER, "Miner").get();
+        String key = MilestoneSupport.rewardKey(OWNER, 1);
+        var claim = f.service().claimsByRewardKey().get(key);
+        claim.state = MilestoneClaim.State.QUARANTINED;
+        assertTrue(f.service().refreshFromCore(OWNER));
+        assertEquals(MilestoneClaim.State.QUARANTINED, claim.state);
+    }
+
+    @Test
+    void rebuildAdoptsAtMostOneNonTerminalClaim() throws Exception {
+        Fixture f = newFixture("multiissued");
+        for (int stage = 1; stage <= 2; stage++) {
+            var req =
+                    new OperationService.RewardOperationRequest(
+                            new dev.fugu.contracts.ids.IdempotencyKey(MilestoneSupport.rewardKey(OWNER, stage)),
+                            new dev.fugu.contracts.ids.PlayerId(OWNER.toString()),
+                            dev.fugu.contracts.money.Money.ofMinor(new dev.fugu.contracts.ids.CurrencyId("fugu_coin"), 0L),
+                            "minion_reward",
+                            MilestoneSupport.buildPayload(
+                                    "miner",
+                                    java.util.Base64.getEncoder()
+                                            .encodeToString("x".getBytes(StandardCharsets.UTF_8)),
+                                    Hashes.sha256Hex("x")),
+                            new ControlContext(new DeploymentId("dep-test"), 1L));
+            f.ports().core.execute(req);
+        }
+        assertTrue(f.service().refreshFromCore(OWNER));
+        long issued =
+                f.service().claimsByRewardKey().values().stream()
+                        .filter(c -> c.state == MilestoneClaim.State.ISSUED)
+                        .count();
+        assertEquals(1L, issued);
+    }
+
+    @Test
+    void failedDefiniteResolvesViaAbsentProofOnNextIssue() throws Exception {
+        Fixture f = newFixture("failedresolve");
+        f.ports().core.nextExecuteError = FuguErrorCode.VALIDATION_FAILED;
+        String first = f.service().issue(OWNER, "Miner").get();
+        assertTrue(first.contains("発行できませんでした"), first);
+        String key = MilestoneSupport.rewardKey(OWNER, 1);
+        assertEquals(
+                MilestoneClaim.State.FAILED_DEFINITE,
+                f.service().claimsByRewardKey().get(key).state);
+        String second = f.service().issue(OWNER, "Miner").get();
+        assertTrue(second.contains("郵便"), second);
+        assertEquals(
+                MilestoneClaim.State.ISSUED, f.service().claimsByRewardKey().get(key).state);
+        assertEquals(2, f.ports().core.executeCalls);
     }
 }

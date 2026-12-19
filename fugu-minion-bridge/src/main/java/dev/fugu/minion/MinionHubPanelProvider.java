@@ -11,7 +11,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
@@ -281,6 +280,9 @@ public final class MinionHubPanelProvider implements HubPanelProvider, Listener 
         String expectedStage = null;
         if (actionId.startsWith("up_")) {
             expectedStage = state.pendingUpLocKey != null ? "EXECUTE" : "CONFIRM";
+        } else if (actionId.startsWith("mt_")) {
+            // Re-derive the expected confirmation stage from current panel flow state (patrol D P2).
+            expectedStage = state.milestoneStageSelect != null ? "EXECUTE" : "TYPE_SELECT";
         }
         long sessionGeneration = runtime.companionSessionGeneration(playerId);
         Optional<PanelTokens.TokenEntry> consumed =
@@ -604,9 +606,7 @@ public final class MinionHubPanelProvider implements HubPanelProvider, Listener 
                     MinionPriceMath.formatMinor(MinionPriceMath.capMinor(capCoins, scale), scale) + " ふぐコイン";
         }
         String awaitingValue =
-                data.achievementKnown()
-                        ? Integer.toString(data.awaitingCount() + data.quarantinedCount())
-                        : "未確認";
+                data.achievementKnown() ? Integer.toString(data.awaitingCount()) : "未確認";
         List<HubPanelView.Metric> metrics =
                 List.of(
                         new HubPanelView.Metric(
@@ -628,9 +628,12 @@ public final class MinionHubPanelProvider implements HubPanelProvider, Listener 
                     break;
                 }
             }
-        }
-        if (selected == null && !data.minions().isEmpty()) {
-            selected = data.minions().get(0);
+            if (selected == null) {
+                // Selected minion vanished: discard the selection, never silently pick another.
+                state.selectedLocKey = null;
+                state.pendingUpLocKey = null;
+                state.pendingUpPrice = null;
+            }
         }
 
         List<HubPanelView.Section> sections = new ArrayList<>();

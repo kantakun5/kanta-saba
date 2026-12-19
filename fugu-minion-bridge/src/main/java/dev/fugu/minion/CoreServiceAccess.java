@@ -5,6 +5,7 @@ import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.life.LifeActivityAcceptanceQuery;
+import dev.fugu.api.life.LifeStoreGenerationQuery;
 import dev.fugu.api.operation.OperationService;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.contracts.control.ControlContext;
@@ -50,6 +51,11 @@ final class CoreServiceAccess {
     LifeActivityAcceptanceQuery acceptanceQuery() {
         LifeActivityAcceptanceQuery query = load(LifeActivityAcceptanceQuery.class);
         return query != null ? query : LifeActivityAcceptanceQuery.NOOP;
+    }
+
+    LifeStoreGenerationQuery lifeGeneration() {
+        LifeStoreGenerationQuery query = load(LifeStoreGenerationQuery.class);
+        return query != null ? query : LifeStoreGenerationQuery.NOOP;
     }
 
     CompanionSessionService companions() {

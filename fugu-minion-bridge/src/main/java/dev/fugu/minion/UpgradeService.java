@@ -82,6 +82,8 @@ final class UpgradeService {
 
         boolean submitApply(Runnable body);
 
+        boolean submitApply(Runnable body, Runnable onDropped);
+
         boolean gateOpen();
 
         long nextApplyTaskSeq();
@@ -99,6 +101,12 @@ final class UpgradeService {
 
         void touchLiveMinion(int locationId);
 
+        /** Current compatible Companion generation for the player, or -1 when none (thread-safe). */
+        long currentSessionGeneration(UUID playerId);
+
+        /** Executor for off-main DB probes (never the server main thread). */
+        java.util.concurrent.Executor executor();
+
         void runOnMain(Runnable task);
 
         void notifyPlayer(UUID playerId, String message);
@@ -110,12 +118,24 @@ final class UpgradeService {
         Logger logger();
     }
 
+    private static final Set<UpgradeIntent.State> TERMINAL_NO_OVERWRITE =
+            Set.of(
+                    UpgradeIntent.State.APPLIED_VERIFIED,
+                    UpgradeIntent.State.FAILED_PRECHECK,
+                    UpgradeIntent.State.FAILED_DEFINITE,
+                    UpgradeIntent.State.QUARANTINED_MISMATCH,
+                    UpgradeIntent.State.QUARANTINED_CORRUPT);
+
     private final Ports ports;
     private final UpgradeIntentStore store;
     private final String restoreGenerationId;
     private final int scale;
     private final Set<Long> inFlightIndividuals = ConcurrentHashMap.newKeySet();
+    private final Set<String> applyInFlight = ConcurrentHashMap.newKeySet();
     private final Map<String, UpgradeIntent> knownById = new ConcurrentHashMap<>();
+    private final Object stateLock = new Object();
+    private volatile Set<String> corruptIntentFiles = Set.of();
+    private volatile boolean recoveryLoaded;
 
     UpgradeService(Ports ports, UpgradeIntentStore store, String restoreGenerationId, int scale) {
         this.ports = ports;
@@ -142,6 +162,49 @@ final class UpgradeService {
         return count;
     }
 
+    /** Merges a disk-loaded intent without overwriting a newer in-memory state (higher header seq wins). */
+    private void mergeKnown(UpgradeIntent loaded) {
+        knownById.merge(
+                loaded.intentId,
+                loaded,
+                (current, disk) -> disk.header.seq() >= current.header.seq() ? disk : current);
+    }
+
+    /** Anchor digest over immutable intent fields only (identical at PREPARED and CONFIRMED time). */
+    static String immutableDigest(UpgradeIntent intent) {
+        return Hashes.sha256Hex(
+                "minion-upgrade-anchor:v1|"
+                        + intent.intentId
+                        + "|"
+                        + intent.idempotencyKey()
+                        + "|"
+                        + intent.playerUUID
+                        + "|"
+                        + intent.individualId
+                        + "|"
+                        + intent.generation
+                        + "|"
+                        + intent.locKey
+                        + "|"
+                        + intent.locationId
+                        + "|"
+                        + intent.typeId
+                        + "|"
+                        + intent.fromLevel
+                        + "|"
+                        + intent.toLevel
+                        + "|"
+                        + intent.moneyMinor
+                        + "|"
+                        + intent.currencyId
+                        + "|"
+                        + intent.scale
+                        + "|"
+                        + intent.requiredActions
+                        + "|"
+                        + intent.observedActions);
+    }
+
     private boolean onlyActiveIntent(long individualId, String selfIntentId) {
         for (UpgradeIntent other : knownById.values()) {
             if (other.individualId == individualId
@@ -161,6 +224,14 @@ final class UpgradeService {
         if (!ports.featureEnabled()) {
             return StartOutcome.REJECTED_FEATURE_OFF;
         }
+        if (!recoveryLoaded) {
+            ports.logger().warning("minion upgrade start rejected: recovery scan not finished");
+            return StartOutcome.REJECTED_PRECHECK;
+        }
+        if (!corruptIntentFiles.isEmpty()) {
+            ports.logger().warning("minion upgrade start rejected: corrupt intent files present " + corruptIntentFiles);
+            return StartOutcome.REJECTED_PRECHECK;
+        }
         if (request != null && inFlightIndividuals.contains(request.individualId())) {
             return StartOutcome.REJECTED_DUPLICATE_ACTIVE;
         }
@@ -172,9 +243,9 @@ final class UpgradeService {
         if (!inFlightIndividuals.add(request.individualId())) {
             return StartOutcome.REJECTED_DUPLICATE_ACTIVE;
         }
-        // Durable scan covers restarts where the in-memory set is empty.
-        for (UpgradeIntent existing : store.loadAll().intents()) {
-            knownById.put(existing.intentId, existing);
+        // In-memory known set (populated by recoverAll off-main) covers restarts; the per-start
+        // full-disk scan was removed (patrol D P3) in favor of the recoveryLoaded gate above.
+        for (UpgradeIntent existing : knownById.values()) {
             if (existing.individualId == request.individualId() && existing.state.active()) {
                 inFlightIndividuals.remove(request.individualId());
                 return StartOutcome.REJECTED_DUPLICATE_ACTIVE;
@@ -272,8 +343,10 @@ final class UpgradeService {
             return;
         }
         // Re-authorize in the same boundary as the send (R9-A3): online, permission, current session.
+        // Own anchor PENDING (from an earlier crashed attempt) must not self-block.
         boolean reauthorized =
-                ports.playerOnline(intent.playerUUID)
+                corruptIntentFiles.isEmpty()
+                        && ports.playerOnline(intent.playerUUID)
                         && ports.hasSellPermission(intent.playerUUID)
                         && ports.verifySession(intent.playerUUID, intent.companionSessionGeneration)
                         && ports.moneyScheduleOk()
@@ -283,7 +356,9 @@ final class UpgradeService {
                         && ports.axEnabled()
                         && ports.gateOpen()
                         && ports.controlContext() != null
-                        && ports.restoreGate().blockReason(ROUTE).isEmpty();
+                        && ports.restoreGate()
+                                .blockReasonExcluding(ROUTE, "upgrade:" + intent.intentId)
+                                .isEmpty();
         if (!reauthorized) {
             if (!fromRecovery) {
                 transition(intent, UpgradeIntent.State.FAILED_PRECHECK, "reauthorization failed before charge");
@@ -292,8 +367,47 @@ final class UpgradeService {
             }
             return;
         }
-        String digest = ChainedRecordFile.payloadHash(intent.payloadJson());
-        if (!ports.restoreGate().anchorPending("upgrade:" + intent.intentId, ROUTE, digest, "core,ax,fugu")) {
+        // Async DB probe before any charge: the panel snapshot alone never starts money movement.
+        String intentId = intent.intentId;
+        CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                return ports.selectByLocationId(intent.locationId);
+                            } catch (Exception ex) {
+                                throw new RuntimeException(ex);
+                            }
+                        },
+                        ports.executor())
+                .whenComplete(
+                        (rowOpt, error) ->
+                                ports.runOnMain(
+                                        () -> {
+                                            UpgradeIntent current = knownById.get(intentId);
+                                            if (current == null || current.state != UpgradeIntent.State.PREPARED) {
+                                                return;
+                                            }
+                                            if (error != null || rowOpt == null) {
+                                                // Probe unreadable: hold PREPARED for the next recovery cycle.
+                                                ports.logger()
+                                                        .warning(
+                                                                "minion upgrade pre-charge probe failed intent=" + intentId);
+                                                return;
+                                            }
+                                            String mismatch = rowMismatch(current, rowOpt.orElse(null));
+                                            if (mismatch != null) {
+                                                transition(
+                                                        current,
+                                                        UpgradeIntent.State.FAILED_PRECHECK,
+                                                        "pre-charge probe: " + mismatch);
+                                                return;
+                                            }
+                                            sendCharge(current, fromRecovery);
+                                        }));
+    }
+
+    private synchronized void sendCharge(UpgradeIntent intent, boolean fromRecovery) {
+        String digest = immutableDigest(intent);
+        if (!ports.restoreGate().anchorPending("upgrade:" + intent.intentId, ROUTE, digest, "core,ax,fugu,anchor")) {
             ports.logger().warning("minion upgrade anchor PENDING failed intent=" + intent.intentId);
             if (!fromRecovery) {
                 transition(intent, UpgradeIntent.State.FAILED_PRECHECK, "anchor pending failed");
@@ -327,6 +441,13 @@ final class UpgradeService {
                                     }
                                     handleChargeResult(current, result, error);
                                 }));
+    }
+
+    /** Definite (never-charged) failure codes; everything else reconciles by lookup only. */
+    private static boolean isDefiniteChargeFailure(FuguErrorCode code) {
+        return code == FuguErrorCode.VALIDATION_FAILED
+                || code == FuguErrorCode.INVALID_ARGUMENT
+                || code == FuguErrorCode.NOT_FOUND;
     }
 
     private CurrencyService.PostingRequest chargeRequest(UpgradeIntent intent) {
@@ -364,17 +485,9 @@ final class UpgradeService {
             }
             return;
         }
-        if (error == null
-                && result != null
-                && result.errorCode() == FuguErrorCode.VALIDATION_FAILED) {
+        if (error == null && result != null && isDefiniteChargeFailure(result.errorCode())) {
             // Definite failure (e.g. insufficient funds fenced): no charge committed, terminal.
             if (transition(intent, UpgradeIntent.State.FAILED_DEFINITE, "charge definitely failed: " + result.errorCode())) {
-                anchorResolve(intent, "failed-definite");
-            }
-            return;
-        }
-        if (error == null && result != null && result.errorCode() == FuguErrorCode.INVALID_ARGUMENT) {
-            if (transition(intent, UpgradeIntent.State.FAILED_DEFINITE, "charge invalid argument")) {
                 anchorResolve(intent, "failed-definite");
             }
             return;
@@ -442,6 +555,9 @@ final class UpgradeService {
     // ---------------------------------------------------------------------------------------------
 
     private void submitApply(UpgradeIntent intent) {
+        if (!applyInFlight.add(intent.intentId)) {
+            return; // Already submitted and not yet finished/dropped: never double-submit.
+        }
         boolean submitted =
                 ports.submitApply(
                         () -> {
@@ -449,9 +565,13 @@ final class UpgradeService {
                                 applyTask(intent);
                             } catch (Throwable ex) {
                                 ports.logger().log(java.util.logging.Level.WARNING, "minion upgrade apply task failed", ex);
+                            } finally {
+                                applyInFlight.remove(intent.intentId);
                             }
-                        });
+                        },
+                        () -> applyInFlight.remove(intent.intentId));
         if (!submitted) {
+            applyInFlight.remove(intent.intentId);
             if (!ports.pluginEnabled()) {
                 transition(intent, UpgradeIntent.State.STOP_UNRESOLVED, "plugin disabled during apply submit");
             }
@@ -459,9 +579,22 @@ final class UpgradeService {
         }
     }
 
+    /** Stop-barrier failure path: durably park every non-terminal intent as STOP_UNRESOLVED. */
+    synchronized void markAllHeldForStop() {
+        for (UpgradeIntent intent : List.copyOf(knownById.values())) {
+            if (intent.state.active()
+                    && intent.state != UpgradeIntent.State.APPLIED_UNVERIFIED_RECEIPT
+                    && intent.state != UpgradeIntent.State.CHARGED_HELD_AUTH) {
+                transition(intent, UpgradeIntent.State.STOP_UNRESOLVED, "stop barrier failed; held for reconciliation");
+            }
+        }
+    }
+
     private void applyTask(UpgradeIntent intent) {
         long taskSeq = ports.nextApplyTaskSeq();
-        // Same-boundary reauthorization inside the apply lock (R9-A3).
+        // Same-boundary reauthorization inside the apply lock (R9-A3). Session verify is thread-safe;
+        // Bukkit online/permission reads are confined to Paper's synchronized permission checks.
+        // Thread-safety on Ax's own threads remains V-05-unverified: A stays OFF until isolated proof.
         if (!ports.playerOnline(intent.playerUUID)
                 || !ports.hasSellPermission(intent.playerUUID)
                 || !ports.verifySession(intent.playerUUID, intent.companionSessionGeneration)) {
@@ -574,6 +707,9 @@ final class UpgradeService {
     }
 
     private String rowMismatch(UpgradeIntent intent, AxMinionPlatform.DbRow row) {
+        if (row == null) {
+            return "db row absent";
+        }
         if (row.id() != intent.individualId) {
             return "db id mismatch";
         }
@@ -607,33 +743,94 @@ final class UpgradeService {
 
     synchronized void recoverAll() {
         UpgradeIntentStore.LoadAll loaded = store.loadAll();
+        corruptIntentFiles = Set.copyOf(loaded.corruptFiles());
         for (String corrupt : loaded.corruptFiles()) {
             ports.logger().warning("minion upgrade intent corrupt (held, not deleted): " + corrupt);
         }
-        knownById.clear();
-        inFlightIndividuals.clear();
+        // Merge, never blindly overwrite newer in-memory state with disk state.
         for (UpgradeIntent intent : loaded.intents()) {
-            knownById.put(intent.intentId, intent);
+            mergeKnown(intent);
+        }
+        inFlightIndividuals.clear();
+        for (UpgradeIntent intent : knownById.values()) {
             if (intent.state.active()) {
                 inFlightIndividuals.add(intent.individualId);
             }
         }
+        recoveryLoaded = true;
         recoverActive();
     }
 
     /** Periodic resume: reconciles held intents with the same intent/key (never re-charges a charged intent). */
     synchronized void recoverActive() {
+        // Refresh the corrupt-file set off-main (probe cycle thread); start() reads only the cache.
+        UpgradeIntentStore.LoadAll scan = store.loadAll();
+        corruptIntentFiles = Set.copyOf(scan.corruptFiles());
+        for (UpgradeIntent loaded : scan.intents()) {
+            mergeKnown(loaded);
+        }
         for (UpgradeIntent intent : List.copyOf(knownById.values())) {
             switch (intent.state) {
                 case PREPARED -> beginCharge(intent, true);
                 case CHARGING -> reconcileByLookup(intent);
-                case COMMITTED -> submitApply(intent);
+                case COMMITTED -> {
+                    if (!applyInFlight.contains(intent.intentId)) {
+                        submitApply(intent);
+                    }
+                }
+                case CHARGED_HELD_AUTH -> resumeChargedHeldAuth(intent);
                 case APPLIED_PENDING_VERIFY, STOP_UNRESOLVED -> recoverPendingVerify(intent);
                 default -> {
                     // Terminal/held states need manual resolution per ops doc.
                 }
             }
         }
+    }
+
+    /**
+     * Charged-but-held recovery: rebinding to the player's <em>current</em> session generation is
+     * allowed only after re-verifying online + permission + current session + individual/generation/
+     * level/actions against the DB. The charge itself is never repeated and never refunded.
+     */
+    private void resumeChargedHeldAuth(UpgradeIntent intent) {
+        if (applyInFlight.contains(intent.intentId)) {
+            return;
+        }
+        long currentGeneration = ports.currentSessionGeneration(intent.playerUUID);
+        boolean reauthorized =
+                currentGeneration > 0L
+                        && ports.playerOnline(intent.playerUUID)
+                        && ports.hasSellPermission(intent.playerUUID)
+                        && ports.verifySession(intent.playerUUID, currentGeneration)
+                        && ports.moneyScheduleOk()
+                        && ports.economyOk()
+                        && ports.jarOk()
+                        && ports.gateOpen()
+                        && ports.restoreGate()
+                                .blockReasonExcluding(ROUTE, "upgrade:" + intent.intentId)
+                                .isEmpty();
+        if (!reauthorized) {
+            return; // Stay held; a later cycle retries when the player is back with a live session.
+        }
+        AxMinionPlatform.DbRow row;
+        try {
+            Optional<AxMinionPlatform.DbRow> found = ports.selectByLocationId(intent.locationId);
+            if (found.isEmpty()) {
+                return;
+            }
+            row = found.get();
+        } catch (Exception ex) {
+            return;
+        }
+        if (rowMismatch(intent, row) != null) {
+            transition(intent, UpgradeIntent.State.QUARANTINED_MISMATCH, "held-auth resume probe mismatch");
+            return;
+        }
+        intent.companionSessionGeneration = currentGeneration;
+        if (!transition(intent, UpgradeIntent.State.COMMITTED, null)) {
+            return;
+        }
+        submitApply(intent);
     }
 
     private void recoverPendingVerify(UpgradeIntent intent) {
@@ -648,7 +845,7 @@ final class UpgradeService {
         } catch (Exception ex) {
             return; // Hold; next cycle retries the probe.
         }
-        boolean evidenceExists = evidenceExistsFor(intent.intentId);
+        boolean evidenceExists = evidenceExistsFor(intent, row);
         if (row.id() == intent.individualId && row.level() == intent.toLevel) {
             if (evidenceExists) {
                 if (transition(intent, UpgradeIntent.State.APPLIED_VERIFIED, null)) {
@@ -667,14 +864,34 @@ final class UpgradeService {
         transition(intent, UpgradeIntent.State.QUARANTINED_MISMATCH, "recovery probe mismatch");
     }
 
-    private boolean evidenceExistsFor(String intentId) {
+    /** Full-field evidence match: intentId, individualId, dbSha, reflected=true, taskSeq, readback levels. */
+    private boolean evidenceExistsFor(UpgradeIntent intent, AxMinionPlatform.DbRow probedRow) {
         try {
             ChainedLedger.LoadResult loaded = ports.evidenceLedger().verify();
             if (!loaded.ok()) {
                 return false;
             }
             for (ChainedLedger.Entry entry : loaded.entries()) {
-                if (intentId.equals(JsonMini.extractString(entry.payloadJson(), "intentId"))) {
+                String json = entry.payloadJson();
+                if (!intent.intentId.equals(JsonMini.extractString(json, "intentId"))) {
+                    continue;
+                }
+                Long individualId = JsonMini.extractLong(json, "individualId");
+                Long taskSeq = JsonMini.extractLong(json, "taskSeq");
+                Long levelFrom = JsonMini.extractLong(json, "levelFrom");
+                Long levelTo = JsonMini.extractLong(json, "levelTo");
+                Boolean reflected = JsonMini.extractBool(json, "reflected");
+                String dbSha = JsonMini.extractString(json, "dbSha");
+                if (individualId != null
+                        && individualId.longValue() == intent.individualId
+                        && taskSeq != null
+                        && taskSeq.longValue() > 0L
+                        && levelFrom != null
+                        && levelFrom.longValue() == intent.fromLevel
+                        && levelTo != null
+                        && levelTo.longValue() == intent.toLevel
+                        && Boolean.TRUE.equals(reflected)
+                        && probedRow.snapshotSha().equals(dbSha)) {
                     return true;
                 }
             }
@@ -689,25 +906,39 @@ final class UpgradeService {
     // ---------------------------------------------------------------------------------------------
 
     private boolean transition(UpgradeIntent intent, UpgradeIntent.State next, String error) {
-        intent.state = next;
-        if (error != null) {
-            intent.lastErrorOrNull = error;
+        synchronized (stateLock) {
+            // CAS: terminal states are never overwritten by a racing task/recovery pass.
+            if (TERMINAL_NO_OVERWRITE.contains(intent.state) && intent.state != next) {
+                ports.logger()
+                        .warning(
+                                "minion upgrade transition refused (terminal) intent="
+                                        + intent.intentId
+                                        + " current="
+                                        + intent.state
+                                        + " next="
+                                        + next);
+                return false;
+            }
+            if (intent.state == UpgradeIntent.State.APPLIED_UNVERIFIED_RECEIPT
+                    && next != UpgradeIntent.State.APPLIED_UNVERIFIED_RECEIPT) {
+                ports.logger().warning("minion upgrade transition refused (unverified receipt held) intent=" + intent.intentId);
+                return false;
+            }
+            intent.state = next;
+            if (error != null) {
+                intent.lastErrorOrNull = error;
+            }
+            try {
+                store.save(intent);
+            } catch (IOException ex) {
+                ports.logger().warning("minion upgrade intent save failed intent=" + intent.intentId + " state=" + next);
+                return false;
+            }
+            if (!next.active()) {
+                releaseInFlight(intent);
+            }
+            return true;
         }
-        try {
-            store.save(intent);
-        } catch (IOException ex) {
-            ports.logger().warning("minion upgrade intent save failed intent=" + intent.intentId + " state=" + next);
-            return false;
-        }
-        if (!next.active()) {
-            releaseInFlight(intent);
-        }
-        if (next == UpgradeIntent.State.CHARGED_HELD_AUTH
-                || next == UpgradeIntent.State.APPLIED_UNVERIFIED_RECEIPT
-                || next == UpgradeIntent.State.STOP_UNRESOLVED) {
-            // Held intents keep blocking new charges for the same individual (active() covers this).
-        }
-        return true;
     }
 
     private void transitionInMemory(UpgradeIntent intent, UpgradeIntent.State next) {
@@ -728,17 +959,22 @@ final class UpgradeService {
     }
 
     private void anchorResolve(UpgradeIntent intent, String outcome) {
-        String digest = ChainedRecordFile.payloadHash(intent.payloadJson());
+        String digest = immutableDigest(intent);
+        String detail =
+                "outcome=" + outcome + ";coreOp=" + intent.operationIdOrNull + ";restoreGen=" + restoreGenerationId;
         ports.restoreGate()
-                .anchorConfirmed("upgrade:" + intent.intentId, ROUTE, digest, null, 0L, null);
+                .anchorConfirmed("upgrade:" + intent.intentId, ROUTE, digest, null, 0L, null, detail);
     }
 
     private void anchorConfirmed(UpgradeIntent intent, ChainedLedger.Entry evidence) {
-        String digest = ChainedRecordFile.payloadHash(intent.payloadJson());
+        String digest = immutableDigest(intent);
         String store = "upgrade-evidence";
         long seq = evidence == null ? ports.evidenceLedger().headSeq() : evidence.seq();
         String hash = evidence == null ? ports.evidenceLedger().headHash() : evidence.thisHash();
-        ports.restoreGate().anchorConfirmed("upgrade:" + intent.intentId, ROUTE, digest, store, seq, hash);
+        String detail =
+                "coreOp=" + intent.operationIdOrNull + ";evidenceSeq=" + seq + ";restoreGen=" + restoreGenerationId;
+        ports.restoreGate()
+                .anchorConfirmed("upgrade:" + intent.intentId, ROUTE, digest, store, seq, hash, detail);
     }
 
 }

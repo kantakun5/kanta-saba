@@ -37,7 +37,9 @@ class LifeXpServiceTest {
         public AttributedActivityResult recordAttributedActivity(AttributedActivityRequest request) {
             calls++;
             lastRequest = request;
-            if (nextStatus == AttributedActivityResult.Status.CONFIRMED) {
+            if (nextStatus == AttributedActivityResult.Status.CONFIRMED
+                    || nextStatus == AttributedActivityResult.Status.DUPLICATE
+                    || nextStatus == AttributedActivityResult.Status.DUPLICATE_CROSS_SOURCE) {
                 accepted.put(
                         request.operationId(),
                         new LifeActivityAcceptanceQuery.AcceptanceReceipt(
@@ -51,7 +53,12 @@ class LifeXpServiceTest {
                                 request.evidenceDigest(),
                                 request.attributionDayKey(),
                                 "ACTIVE",
-                                Map.of()));
+                                Map.of(
+                                        LifeSkillService.RewardBranch.JOB_XP,
+                                        new LifeSkillService.BranchOutcome(
+                                                LifeSkillService.RewardBranch.JOB_XP,
+                                                LifeSkillService.BranchState.COMPLETED,
+                                                "r1"))));
             }
             return new AttributedActivityResult(
                     nextStatus,
@@ -87,12 +94,21 @@ class LifeXpServiceTest {
         }
     }
 
-    private record Fixture(LifeXpService service, FakeLife life, FakeQuery query, LifeXpJournal journal, String genId) {}
+    private record Fixture(
+            LifeXpService service,
+            FakeLife life,
+            FakeQuery query,
+            LifeXpJournal journal,
+            String genId,
+            RestoreCoordinator coordinator,
+            LifeXpService.Ports ports) {}
 
     private Fixture newFixture(String name) throws Exception {
         Path dir = tempDir.resolve(name);
-        RestoreCoordinator coordinator = new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"));
+        RestoreCoordinator coordinator =
+                new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"), new FakeExternalProbes());
         coordinator.init();
+        coordinator.refreshExternalGenerations();
         String genId = coordinator.generationId();
         ChainedLedger ledger = new ChainedLedger(dir.resolve("life-xp-journal.jsonl"), genId);
         ledger.reload();
@@ -134,7 +150,14 @@ class LifeXpServiceTest {
                 };
         LifeXpService service = new LifeXpService(ports, journal);
         service.recover();
-        return new Fixture(service, life, query, journal, genId);
+        return new Fixture(service, life, query, journal, genId, coordinator, ports);
+    }
+
+    private static LifeXpService.Observation obsFor(
+            String individual, long generation, UUID owner, long action, String dayKey) {
+        return new LifeXpService.Observation(
+                individual, generation, owner, "miner", "minion_action_miner",
+                LifeSkillService.LifeJobKey.MINER, action, dayKey, Instant.now());
     }
 
     private static LifeXpService.Observation obs(long action, String dayKey) {
@@ -249,7 +272,9 @@ class LifeXpServiceTest {
         assertTrue(f.service().playerStopped(OWNER));
         // Restart: query now proves the acceptance recorded by the fake Life.
         f.query().unavailable = false;
-        Fixture restarted = new Fixture(f.service(), f.life(), f.query(), f.journal(), f.genId());
+        Fixture restarted =
+                new Fixture(
+                        f.service(), f.life(), f.query(), f.journal(), f.genId(), f.coordinator(), f.ports());
         restarted.service().recover();
         assertFalse(restarted.service().playerStopped(OWNER));
         assertEquals(10, restarted.service().usedBaseXp(OWNER, DAY1));
@@ -269,6 +294,125 @@ class LifeXpServiceTest {
         f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
         f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
         assertEquals(0, f.life().calls);
+        assertTrue(f.life().accepted.isEmpty(), "NO_GRANT must never write to Life");
         assertEquals(100L, f.journal().replay().cursorsByIndividual().get(IND).lastAction());
+    }
+
+    @Test
+    void duplicateOutcomeConfirmsViaAcceptanceQuery() throws Exception {
+        Fixture f = newFixture("duplicate");
+        f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
+        f.life().nextStatus = AttributedActivityResult.Status.DUPLICATE;
+        f.service().processBatch(List.of(obs(107, DAY1)), "run-1");
+        assertEquals(7, f.service().usedBaseXp(OWNER, DAY1));
+        assertEquals(107L, f.journal().replay().cursorsByIndividual().get(IND).lastAction());
+    }
+
+    @Test
+    void temporarilyBlockedResendsIdenticalOperationAfterNotFoundProof() throws Exception {
+        Fixture f = newFixture("tempblocked");
+        f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
+        f.life().nextStatus = AttributedActivityResult.Status.TEMPORARILY_BLOCKED;
+        f.service().processBatch(List.of(obs(110, DAY1)), "run-1");
+        assertTrue(f.service().playerStopped(OWNER));
+        String firstOp = f.life().lastRequest.operationId();
+        int firstCount = f.life().lastRequest.count();
+        f.service().processBatch(List.of(obs(110, DAY1)), "run-1");
+        assertEquals(2, f.life().calls);
+        assertEquals(firstOp, f.life().lastRequest.operationId(), "resend must reuse the fixed operation");
+        assertEquals(firstCount, f.life().lastRequest.count(), "resend must reuse the fixed count");
+        f.life().nextStatus = AttributedActivityResult.Status.CONFIRMED;
+        f.service().processBatch(List.of(obs(110, DAY1)), "run-1");
+        assertEquals(3, f.life().calls);
+        assertEquals(10, f.service().usedBaseXp(OWNER, DAY1));
+    }
+
+    @Test
+    void unsupportedStaysPendingNotQuarantined() throws Exception {
+        Fixture f = newFixture("unsupported");
+        f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
+        f.life().nextStatus = AttributedActivityResult.Status.UNSUPPORTED;
+        f.service().processBatch(List.of(obs(110, DAY1)), "run-1");
+        var replay = f.journal().replay();
+        assertEquals(
+                LifeXpJournal.ReservationState.PENDING,
+                replay.reservationsByEvent().values().iterator().next().state());
+        assertTrue(f.service().playerStopped(OWNER));
+    }
+
+    @Test
+    void generationChangeIsBaseline() throws Exception {
+        Fixture f = newFixture("genchange");
+        f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
+        f.service().processBatch(List.of(obsFor(IND, 4L, OWNER, 150, DAY1)), "run-1");
+        assertEquals(0, f.life().calls);
+        f.service().processBatch(List.of(obsFor(IND, 4L, OWNER, 160, DAY1)), "run-1");
+        assertEquals(1, f.life().calls);
+        assertTrue(f.life().lastRequest.parentId().components().contains(IND + "_4"));
+    }
+
+    @Test
+    void ownerChangeIsBaseline() throws Exception {
+        Fixture f = newFixture("ownerchange");
+        UUID other = UUID.fromString("77777777-7777-7777-7777-777777777777");
+        f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
+        f.service().processBatch(List.of(obsFor(IND, 3L, other, 150, DAY1)), "run-1");
+        assertEquals(0, f.life().calls);
+    }
+
+    @Test
+    void sameRunUnfreezeBaselinesFirstObservation() throws Exception {
+        Fixture f = newFixture("sameunfreeze");
+        f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
+        f.query().unavailable = true;
+        f.service().processBatch(List.of(obs(110, DAY1)), "run-1");
+        assertTrue(f.service().playerStopped(OWNER));
+        f.query().unavailable = false;
+        // Same runEpoch: reconcile confirms, next observation must baseline (no retroactive grant).
+        f.service().processBatch(List.of(obs(120, DAY1)), "run-1");
+        assertEquals(1, f.life().calls);
+        f.service().processBatch(List.of(obs(125, DAY1)), "run-1");
+        assertEquals(2, f.life().calls);
+        assertEquals(5, f.life().lastRequest.count());
+    }
+
+    @Test
+    void multipleIndividualsShareDailyFrame() throws Exception {
+        Fixture f = newFixture("multi");
+        String indB = "43";
+        f.service().processBatch(List.of(obs(100, DAY1), obsFor(indB, 3L, OWNER, 0, DAY1)), "run-1");
+        f.service().processBatch(List.of(obs(500, DAY1), obsFor(indB, 3L, OWNER, 200, DAY1)), "run-1");
+        // A granted 400; B may only receive the remaining 100 of the shared 500 frame.
+        assertEquals(500, f.service().usedBaseXp(OWNER, DAY1));
+        assertEquals(2, f.life().calls);
+    }
+
+    @Test
+    void oldPrefixJournalIsBlockedByRestoreGate() throws Exception {
+        Fixture f = newFixture("oldprefix");
+        f.service().processBatch(List.of(obs(100, DAY1)), "run-1");
+        f.service().processBatch(List.of(obs(110, DAY1)), "run-1");
+        assertEquals(1, f.life().calls);
+        Path journalFile = tempDir.resolve("oldprefix/life-xp-journal.jsonl");
+        var lines = java.nio.file.Files.readAllLines(journalFile, java.nio.charset.StandardCharsets.UTF_8);
+        java.nio.file.Files.write(
+                journalFile, List.of(lines.get(0)), java.nio.charset.StandardCharsets.UTF_8);
+        ChainedLedger truncated = new ChainedLedger(journalFile, f.genId());
+        LifeXpService rolled = new LifeXpService(f.ports(), new LifeXpJournal(truncated));
+        rolled.recover();
+        assertEquals(0, rolled.usedBaseXp(OWNER, DAY1), "prefix journal undercounts usage (the hazard)");
+        rolled.processBatch(List.of(obs(150, DAY1)), "run-1");
+        assertEquals(1, f.life().calls, "restore gate must block new grants on a rolled-back journal");
+    }
+
+    @Test
+    void capFullNoGrantWritesNothingToLife() throws Exception {
+        Fixture f = newFixture("capfull");
+        f.service().processBatch(List.of(obs(0, DAY1)), "run-1");
+        f.service().processBatch(List.of(obs(500, DAY1)), "run-1");
+        assertEquals(1, f.life().calls);
+        f.service().processBatch(List.of(obs(600, DAY1)), "run-1");
+        assertEquals(1, f.life().calls, "CAP_FULL must be NO_GRANT without a Life call");
+        assertEquals(1, f.journal().replay().reservationsByEvent().size());
     }
 }

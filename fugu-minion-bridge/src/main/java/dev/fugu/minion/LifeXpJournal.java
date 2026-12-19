@@ -32,7 +32,8 @@ final class LifeXpJournal {
         PENDING,
         CONFIRMED,
         HELD, // DAY_MISMATCH_HOLD: quota kept, player stopped.
-        QUARANTINED
+        QUARANTINED,
+        RELEASED // Authority-proven non-acceptance: quota freed, excluded from usage.
     }
 
     record Reservation(

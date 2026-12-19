@@ -1,10 +1,16 @@
 package dev.fugu.minion;
 
 import com.artillexstudios.axminions.api.integrations.types.EconomyIntegration;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Logger;
 import org.bukkit.OfflinePlayer;
@@ -24,11 +30,19 @@ final class FailClosedEconomy implements EconomyIntegration {
     private static final int MAX_AUDIT = 1024;
 
     private final Logger logger;
+    private final Path auditFile;
     private final AtomicLong sequence = new AtomicLong();
     private final Deque<AuditEntry> audit = new ArrayDeque<>();
+    private final AtomicBoolean auditFailureWarned = new AtomicBoolean();
 
     FailClosedEconomy(Logger logger) {
+        this(logger, null);
+    }
+
+    /** Durable audit: every call appends one fsynced line (V-02 decision-point evidence). */
+    FailClosedEconomy(Logger logger, Path auditFile) {
         this.logger = logger;
+        this.auditFile = auditFile;
     }
 
     @Override
@@ -63,6 +77,7 @@ final class FailClosedEconomy implements EconomyIntegration {
             }
             audit.addLast(entry);
         }
+        appendDurable(entry);
         logger.fine(
                 "axminions fail-closed economy "
                         + kind
@@ -74,6 +89,39 @@ final class FailClosedEconomy implements EconomyIntegration {
                         + requested
                         + " returned="
                         + returned);
+    }
+
+    private synchronized void appendDurable(AuditEntry entry) {
+        if (auditFile == null) {
+            return;
+        }
+        String line =
+                new JsonMini.Obj()
+                        .putLong("seq", entry.seq())
+                        .put("kind", entry.kind())
+                        .put("player", entry.player())
+                        .putLong("at", entry.atMillis())
+                        .putRaw(
+                                "requested",
+                                entry.requestedAmount() == null ? "null" : entry.requestedAmount().toString())
+                        .putRaw("returned", Double.toString(entry.returnedValue()))
+                        .build()
+                        + "\n";
+        try {
+            Path parent = auditFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            try (FileOutputStream out = new FileOutputStream(auditFile.toFile(), true)) {
+                out.write(line.getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getChannel().force(true);
+            }
+        } catch (IOException ex) {
+            if (auditFailureWarned.compareAndSet(false, true)) {
+                logger.warning("fail-closed economy durable audit append failed: " + ex.getMessage());
+            }
+        }
     }
 
     private static String name(OfflinePlayer player) {

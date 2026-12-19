@@ -37,14 +37,20 @@ import java.util.logging.Logger;
  * re-issue an already-issued stage. Consumption is confirmed only on {@code FULFILLED_PROVEN} with
  * matching operation/entitlement/payload-sha fields.
  *
- * <p>Issuance uses plain {@code executeReward} (source amount 0): L0's {@code executeRewardGuarded}
- * needs expected restore-ledger values that no core-api read API currently exposes (see L1 report).
- * The anchor pre-check still gates issuance fail-closed.
+ * <p>Issuance uses {@code executeRewardGuarded} with expected restore-ledger values from the L0
+ * baseline read API; when the baseline is unavailable the claim stays INTENT (never plain-issued).
  */
 final class MilestoneService {
 
     private static final String ROUTE_ISSUE = RestoreCoordinator.ROUTE_MILESTONE_ISSUE;
     private static final String ROUTE_DELIVER = RestoreCoordinator.ROUTE_MILESTONE_DELIVER;
+
+    /** Core restore-ledger baseline expected values for guarded issuance (L0 read API). */
+    record Baseline(
+            boolean ok,
+            long restoreLedgerGeneration,
+            long minCoreOperationsCount,
+            String checkpointIdOrNull) {}
 
     record GeneratedItem(byte[] serializedBytes, String pdcType, Integer pdcLevel, Long pdcStatistics, Long pdcCharge) {}
 
@@ -79,7 +85,11 @@ final class MilestoneService {
 
         RewardKeyLookupResult lookupRewardByKey(RewardKeyLookupRequest request);
 
-        OperationService.OperationResult executeReward(OperationService.RewardOperationRequest request);
+        OperationService.OperationResult executeRewardGuarded(
+                OperationService.GuardedRewardRequest request);
+
+        /** Empty/!ok means guarded issuance is unavailable: hold INTENT, never issue. */
+        Optional<Baseline> restoreLedgerBaseline();
 
         EntitlementDeliveryLookupResult lookupDelivery(EntitlementDeliveryLookupRequest request);
 
@@ -232,6 +242,27 @@ final class MilestoneService {
             byRewardKey.put(key, claim);
             return true;
         }
+        // Quarantined claims never auto-return to ISSUED (quarantine is manual-resolution only).
+        if (claim.state == MilestoneClaim.State.QUARANTINED) {
+            claim.entitlementIdOrNull = lookup.entitlementIdOrNull();
+            claim.operationIdOrNull = lookup.operationIdOrNull();
+            byRewardKey.put(key, claim);
+            saveQuietly(claim);
+            return true;
+        }
+        // At most one non-terminal claim per player after rebuild: never adopt a second ISSUED.
+        if (claim.state != MilestoneClaim.State.DELIVERED_CONFIRMED) {
+            for (MilestoneClaim other : claimsOf(owner)) {
+                if (!other.rewardKey.equals(key) && other.state.nonTerminal()) {
+                    ports.logger()
+                            .warning(
+                                    "milestone rebuild: skipping adoption of stage "
+                                            + stage
+                                            + " (another non-terminal claim exists for owner)");
+                    return true;
+                }
+            }
+        }
         claim.payloadJson = storedPayload;
         claim.typeId = storedType;
         claim.itemSha256 = storedSha;
@@ -316,6 +347,22 @@ final class MilestoneService {
                 return resumeIntent(claim);
             }
         }
+        // Operator-initiated resolution: a FAILED_DEFINITE stage is re-proven against Core here
+        // (same permanent key); without ABSENT/FOUND proof the stage stays blocked, never auto-issued.
+        for (MilestoneClaim claim : claimsOf(owner)) {
+            if (claim.state == MilestoneClaim.State.FAILED_DEFINITE) {
+                ControlContext context = ports.controlContext();
+                if (context != null && resolveFailedDefinite(claim)) {
+                    if (claim.state == MilestoneClaim.State.INTENT) {
+                        return resumeIntent(claim);
+                    }
+                    if (claim.state == MilestoneClaim.State.ISSUED) {
+                        return "郵便に届いています。`/menu` の郵便から受け取ってください";
+                    }
+                }
+                return "保留中の記録があるため停止しています（要確認）";
+            }
+        }
         int delivered = 0;
         for (MilestoneClaim claim : claimsOf(owner)) {
             if (claim.state == MilestoneClaim.State.DELIVERED_CONFIRMED) {
@@ -360,13 +407,33 @@ final class MilestoneService {
         return resumeIntent(claim);
     }
 
+    /** Anchor digest over immutable claim fields (identical at PENDING and CONFIRMED time). */
+    static String immutableDigest(MilestoneClaim claim, String restoreGenerationId) {
+        return Hashes.sha256Hex(
+                "milestone-issue:v1|"
+                        + claim.rewardKey
+                        + "|"
+                        + claim.owner
+                        + "|"
+                        + claim.stage
+                        + "|"
+                        + claim.typeId
+                        + "|"
+                        + claim.itemSha256
+                        + "|"
+                        + Hashes.sha256Hex(claim.payloadJson == null ? "" : claim.payloadJson)
+                        + "|"
+                        + restoreGenerationId);
+    }
+
     private String resumeIntent(MilestoneClaim claim) {
         ControlContext context = ports.controlContext();
         if (context == null) {
             return "Coreに接続できないため停止しています";
         }
-        String digest = Hashes.sha256Hex(claim.payloadJson);
-        if (!ports.restoreGate().anchorPending("milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, "core,fugu")) {
+        String digest = immutableDigest(claim, restoreGenerationId);
+        if (!ports.restoreGate()
+                .anchorPending("milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, "core,fugu,anchor,restore-generation")) {
             return "外部アンカーへの記録に失敗したため停止しています";
         }
         RewardKeyLookupResult lookup;
@@ -383,67 +450,110 @@ final class MilestoneService {
         if (lookup == null) {
             return "Core照会が完了しないため保留しています";
         }
+        Optional<Baseline> baseline = ports.restoreLedgerBaseline();
+        String baselineDetail =
+                baseline.map(b -> "restoreGen=" + b.restoreLedgerGeneration()).orElse("restoreGen=unavailable");
         switch (lookup.status()) {
             case FOUND -> {
                 adoptFound(claim.owner, claim.stage, claim.rewardKey, lookup, context);
+                String detail =
+                        "coreOp="
+                                + lookup.operationIdOrNull()
+                                + ";ent="
+                                + lookup.entitlementIdOrNull()
+                                + ";payloadSha="
+                                + Hashes.sha256Hex(
+                                        lookup.payloadJsonOrNull() == null ? "" : lookup.payloadJsonOrNull())
+                                + ";"
+                                + baselineDetail;
                 ports.restoreGate()
-                        .anchorConfirmed("milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null);
+                        .anchorConfirmed("milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null, detail);
                 return "郵便に届いています。`/menu` の郵便から受け取ってください";
             }
             case CONTRADICTORY -> {
                 claim.state = MilestoneClaim.State.QUARANTINED;
                 claim.lastErrorOrNull = "core contradictory";
                 saveQuietly(claim);
+                ports.restoreGate()
+                        .anchorConfirmed(
+                                "milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null,
+                                "outcome=quarantined;" + baselineDetail);
                 return "記録に矛盾があるため停止しています（要確認）";
             }
             case LOOKUP_UNAVAILABLE -> {
                 return "Core照会が完了しないため保留しています";
             }
             case ABSENT -> {
-                // Fall through to executeReward with the fixed permanent key and payload.
+                // Fall through to guarded issuance with the fixed permanent key and payload.
             }
         }
+        if (baseline.isEmpty() || !baseline.get().ok()) {
+            // No trustworthy restore baseline: guarded issuance cannot proceed (TX-side check is the
+            // authoritative TOCTOU defense, so issuance without expected values is refused).
+            return "復元基準が未確認のため保留しています";
+        }
+        Baseline expected = baseline.get();
         OperationService.OperationResult result;
         try {
             result =
-                    ports.executeReward(
-                            new OperationService.RewardOperationRequest(
-                                    new IdempotencyKey(claim.rewardKey),
-                                    new PlayerId(claim.owner.toString()),
-                                    Money.ofMinor(new CurrencyId(ports.currencyId()), 0L),
-                                    MilestoneSupport.ENTITLEMENT_TYPE,
-                                    claim.payloadJson,
-                                    context));
+                    ports.executeRewardGuarded(
+                            new OperationService.GuardedRewardRequest(
+                                    new OperationService.RewardOperationRequest(
+                                            new IdempotencyKey(claim.rewardKey),
+                                            new PlayerId(claim.owner.toString()),
+                                            Money.ofMinor(new CurrencyId(ports.currencyId()), 0L),
+                                            MilestoneSupport.ENTITLEMENT_TYPE,
+                                            claim.payloadJson,
+                                            context),
+                                    expected.restoreLedgerGeneration(),
+                                    expected.minCoreOperationsCount()));
         } catch (RuntimeException | LinkageError ex) {
             return "発行結果が不明なため保留しています";
         }
+        String coreHeadDetail =
+                "coreOp="
+                        + (result == null ? null : result.operationId().map(Object::toString).orElse(null))
+                        + ";ent="
+                        + (result == null ? null : result.entitlementId().orElse(null))
+                        + ";payloadSha="
+                        + Hashes.sha256Hex(claim.payloadJson)
+                        + ";restoreGen="
+                        + expected.restoreLedgerGeneration()
+                        + ";checkpoint="
+                        + expected.checkpointIdOrNull();
         if (result != null && result.errorCode() == FuguErrorCode.OK && result.operationId().isPresent()) {
             claim.operationIdOrNull = result.operationId().get().toString();
             claim.entitlementIdOrNull = result.entitlementId().orElse(null);
             claim.state = MilestoneClaim.State.ISSUED;
             saveQuietly(claim);
             ports.restoreGate()
-                    .anchorConfirmed("milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null);
+                    .anchorConfirmed(
+                            "milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null, coreHeadDetail);
             return "郵便に届いています。`/menu` の郵便から受け取ってください";
         }
         if (result != null && result.errorCode() == FuguErrorCode.IDEMPOTENCY_CONFLICT) {
             claim.state = MilestoneClaim.State.QUARANTINED;
             claim.lastErrorOrNull = "idempotency conflict";
             saveQuietly(claim);
+            ports.restoreGate()
+                    .anchorConfirmed(
+                            "milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null,
+                            "outcome=quarantined;" + coreHeadDetail);
             return "記録に矛盾があるため停止しています（要確認）";
         }
-        // Definite validation failures leave the entitlement unissued; stays INTENT for manual review
-        // when the error is ambiguous, terminal only for validation-class rejections.
         if (result != null
                 && (result.errorCode() == FuguErrorCode.VALIDATION_FAILED
                         || result.errorCode() == FuguErrorCode.INVALID_ARGUMENT)) {
             claim.state = MilestoneClaim.State.FAILED_DEFINITE;
-            claim.lastErrorOrNull = "executeReward rejected: " + result.errorCode();
+            claim.lastErrorOrNull = "executeRewardGuarded rejected: " + result.errorCode();
             saveQuietly(claim);
             ports.restoreGate()
-                    .anchorConfirmed("milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null);
+                    .anchorConfirmed(
+                            "milestone:" + claim.rewardKey, ROUTE_ISSUE, digest, null, 0L, null,
+                            "outcome=failed-definite;" + coreHeadDetail);
             return "発行できませんでした";
         }
+        // STALE_CONTROL_EPOCH / INTERNAL / unknown: hold INTENT (anchor PENDING stays unresolved).
         return "発行結果が不明なため保留しています";
     }
 
@@ -489,17 +599,42 @@ final class MilestoneService {
         OperationInspectionResult.DeliveryProofStatus proof = result.proofStatus();
         switch (proof) {
             case FULFILLED_PROVEN -> {
+                // Strict identity (patrol D P1-1): both operation ids present and equal, Core
+                // payloadSha == sha256(claim payload), claim itemSha == sha256(decoded item bytes).
                 boolean idsMatch =
-                        (claim.operationIdOrNull == null
-                                        || result.operationIdOrNull() == null
-                                        || claim.operationIdOrNull.equals(result.operationIdOrNull()))
+                        claim.operationIdOrNull != null
+                                && claim.operationIdOrNull.equals(result.operationIdOrNull())
                                 && result.payloadSha256OrNull() != null
+                                && result.payloadSha256OrNull()
+                                        .equals(
+                                                Hashes.sha256Hex(
+                                                        claim.payloadJson == null ? "" : claim.payloadJson))
+                                && itemShaMatches(claim)
                                 && result.proofStageOrNull() != null;
                 if (idsMatch) {
+                    String digest = immutableDigest(claim, restoreGenerationId);
+                    if (!ports.restoreGate()
+                            .anchorPending(
+                                    "milestone-deliver:" + claim.rewardKey,
+                                    ROUTE_DELIVER,
+                                    digest,
+                                    "core,fugu,anchor,restore-generation")) {
+                        return; // Hold ISSUED: anchor unavailable, rights preserved.
+                    }
                     claim.state = MilestoneClaim.State.DELIVERED_CONFIRMED;
                     claim.lastErrorOrNull = null;
                     saveQuietly(claim);
-                    String digest = Hashes.sha256Hex(claim.payloadJson == null ? "" : claim.payloadJson);
+                    String detail =
+                            "coreOp="
+                                    + result.operationIdOrNull()
+                                    + ";ent="
+                                    + claim.entitlementIdOrNull
+                                    + ";payloadSha="
+                                    + result.payloadSha256OrNull()
+                                    + ";saveGen="
+                                    + result.saveGenerationOrNull()
+                                    + ";restoreGen="
+                                    + restoreGenerationId;
                     ports.restoreGate()
                             .anchorConfirmed(
                                     "milestone-deliver:" + claim.rewardKey,
@@ -507,7 +642,8 @@ final class MilestoneService {
                                     digest,
                                     null,
                                     0L,
-                                    null);
+                                    null,
+                                    detail);
                 } else {
                     claim.state = MilestoneClaim.State.QUARANTINED;
                     claim.lastErrorOrNull = "delivery proof identity mismatch";
@@ -527,6 +663,60 @@ final class MilestoneService {
         if (fromAdopt) {
             byRewardKey.put(claim.rewardKey, claim);
         }
+    }
+
+    private static boolean itemShaMatches(MilestoneClaim claim) {
+        try {
+            String b64 = MilestoneSupport.payloadField(claim.payloadJson, "item_b64");
+            if (b64 == null || claim.itemSha256 == null) {
+                return false;
+            }
+            byte[] bytes = Base64.getDecoder().decode(b64);
+            return Hashes.sha256Hex(bytes).equals(claim.itemSha256);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    /**
+     * Manual resolution for a FAILED_DEFINITE stage: re-queries Core; ABSENT proof returns the claim
+     * to INTENT for a same-key resume (never auto-reissued in the background), FOUND adopts it.
+     */
+    boolean resolveFailedDefinite(MilestoneClaim claim) {
+        if (claim == null || claim.state != MilestoneClaim.State.FAILED_DEFINITE) {
+            return false;
+        }
+        ControlContext context = ports.controlContext();
+        if (context == null) {
+            return false;
+        }
+        RewardKeyLookupResult lookup;
+        try {
+            lookup =
+                    ports.lookupRewardByKey(
+                            new RewardKeyLookupRequest(
+                                    new PlayerId(claim.owner.toString()),
+                                    new IdempotencyKey(claim.rewardKey),
+                                    context));
+        } catch (RuntimeException | LinkageError ex) {
+            return false;
+        }
+        if (lookup == null) {
+            return false;
+        }
+        return switch (lookup.status()) {
+            case ABSENT -> {
+                claim.state = MilestoneClaim.State.INTENT;
+                claim.lastErrorOrNull = null;
+                saveQuietly(claim);
+                yield true;
+            }
+            case FOUND -> {
+                adoptFound(claim.owner, claim.stage, claim.rewardKey, lookup, context);
+                yield true;
+            }
+            default -> false;
+        };
     }
 
     private void saveQuietly(MilestoneClaim claim) {

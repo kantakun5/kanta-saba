@@ -72,6 +72,7 @@ final class AxMinionPlatform {
     private final Object knownLock = new Object();
 
     private volatile Boolean jarOk;
+    private volatile Object cachedApi;
     private volatile Object cachedDataHandler;
     private volatile DataSource cachedDataSource;
     private volatile Method cachedSubmit;
@@ -105,6 +106,18 @@ final class AxMinionPlatform {
         return axEnabled != null && axEnabled.getAsBoolean();
     }
 
+    private volatile long lastProbeSuccessAtMs;
+
+    /** Marks a successful off-main DB probe round (Ax generation availability for restore checks). */
+    void noteProbeSuccess() {
+        lastProbeSuccessAtMs = System.currentTimeMillis();
+    }
+
+    boolean probeAvailable() {
+        long at = lastProbeSuccessAtMs;
+        return at > 0L && System.currentTimeMillis() - at <= 15L * 60L * 1000L;
+    }
+
     void setGenerations(PlacementGenerations generations) {
         this.generations = generations;
     }
@@ -124,6 +137,11 @@ final class AxMinionPlatform {
         }
         boolean ok = verifyPinnedJar();
         jarOk = ok;
+        try {
+            cachedApi = AxMinionsAPI.getINSTANCE();
+        } catch (Throwable ignored) {
+            cachedApi = null;
+        }
         return ok;
     }
 
@@ -307,18 +325,32 @@ final class AxMinionPlatform {
      * acquiring {@code applyGate}; a closed gate or changed epoch means <em>nothing is written</em>.
      */
     boolean submitApply(Runnable body) {
+        return submitApply(body, null);
+    }
+
+    /** {@code onDropped} runs when the gate/epoch check discards the task without executing the body. */
+    boolean submitApply(Runnable body, Runnable onDropped) {
         if (body == null || !accepting || gateClosed) {
+            if (onDropped != null) {
+                onDropped.run();
+            }
             return false;
         }
         long epochAtSubmit = applyEpoch.get();
         Runnable wrapped =
                 () -> {
                     if (gateClosed || applyEpoch.get() != epochAtSubmit) {
+                        if (onDropped != null) {
+                            onDropped.run();
+                        }
                         return;
                     }
                     applyGate.lock();
                     try {
                         if (gateClosed || applyEpoch.get() != epochAtSubmit) {
+                            if (onDropped != null) {
+                                onDropped.run();
+                            }
                             return;
                         }
                         body.run();
@@ -327,6 +359,21 @@ final class AxMinionPlatform {
                     }
                 };
         return submitToDataQueue(wrapped);
+    }
+
+    /** Drops cached handler/DataSource/JAR verdict when the live AxMinions API instance changed (reload). */
+    void invalidateCachesIfReloaded() {
+        try {
+            Object api = AxMinionsAPI.getINSTANCE();
+            if (api != cachedApi) {
+                cachedApi = api;
+                cachedDataHandler = null;
+                cachedDataSource = null;
+                jarOk = null;
+            }
+        } catch (Throwable ignored) {
+            // Next accessor re-resolves fail-closed.
+        }
     }
 
     /**
@@ -549,6 +596,13 @@ final class AxMinionPlatform {
     // ---------------------------------------------------------------------------------------------
 
     record RemovedRef(String locKey, int previousLocationId) {}
+
+    /** Reverses a removal detection (DB row still present): the next poll re-evaluates instead of bumping now. */
+    void restoreKnown(String locKey, int locationId) {
+        synchronized (knownLock) {
+            knownLocationIds.putIfAbsent(locKey, locationId);
+        }
+    }
 
     List<RemovedRef> detectRemovals(Collection<LiveRef> currentLive) {
         Map<String, Integer> current = new HashMap<>();

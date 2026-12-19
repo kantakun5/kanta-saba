@@ -24,9 +24,10 @@ final class DurableFiles {
         try (OutputStream out = Files.newOutputStream(tmp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
             out.write(content.getBytes(StandardCharsets.UTF_8));
             out.flush();
-            if (out instanceof java.io.FileOutputStream fos) {
-                fos.getChannel().force(true);
-            }
+        }
+        // Files.newOutputStream is a channel-backed stream (not FileOutputStream): fsync via FileChannel.
+        try (FileChannel channel = FileChannel.open(tmp, StandardOpenOption.WRITE)) {
+            channel.force(true);
         }
         try {
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

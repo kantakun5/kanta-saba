@@ -161,6 +161,29 @@ final class OverhaulPorts {
             }
 
             @Override
+            public boolean submitApply(Runnable body, Runnable onDropped) {
+                return platform != null && platform.submitApply(body, onDropped);
+            }
+
+            @Override
+            public long currentSessionGeneration(UUID playerId) {
+                try {
+                    var sessions = core.companions();
+                    if (sessions == null || playerId == null) {
+                        return -1L;
+                    }
+                    return sessions.current(playerId).map(s -> s.generation()).orElse(-1L);
+                } catch (RuntimeException | LinkageError ex) {
+                    return -1L;
+                }
+            }
+
+            @Override
+            public java.util.concurrent.Executor executor() {
+                return plugin.overhaulExecutorOrDirect();
+            }
+
+            @Override
             public boolean gateOpen() {
                 return platform != null && platform.gateOpen();
             }
@@ -334,14 +357,24 @@ final class OverhaulPorts {
             }
 
             @Override
-            public OperationService.OperationResult executeReward(
-                    OperationService.RewardOperationRequest request) {
+            public OperationService.OperationResult executeRewardGuarded(
+                    OperationService.GuardedRewardRequest request) {
                 var operations = core.operations();
                 if (operations == null) {
                     return OperationService.OperationResult.error(
                             dev.fugu.contracts.error.FuguErrorCode.INTERNAL);
                 }
-                return operations.executeReward(request);
+                try {
+                    return operations.executeRewardGuarded(request);
+                } catch (RuntimeException | LinkageError ex) {
+                    return OperationService.OperationResult.error(
+                            dev.fugu.contracts.error.FuguErrorCode.INTERNAL);
+                }
+            }
+
+            @Override
+            public Optional<MilestoneService.Baseline> restoreLedgerBaseline() {
+                return OverhaulPorts.this.restoreLedgerBaselineDirect();
             }
 
             @Override
@@ -437,6 +470,31 @@ final class OverhaulPorts {
                 return 30_000L;
             }
         };
+    }
+
+    /** L0 baseline read API (direct call; unavailable/!ok means guarded issuance held). */
+    Optional<MilestoneService.Baseline> restoreLedgerBaselineDirect() {
+        try {
+            var entitlements = core.entitlements();
+            ControlContext context = core.controlContext();
+            if (entitlements == null || context == null) {
+                return Optional.empty();
+            }
+            var result =
+                    entitlements.restoreLedgerBaseline(
+                            new dev.fugu.api.entitlement.RestoreLedgerBaselineRequest(context));
+            if (result == null) {
+                return Optional.empty();
+            }
+            return Optional.of(
+                    new MilestoneService.Baseline(
+                            result.ok(),
+                            result.restoreLedgerGeneration(),
+                            result.minCoreOperationsCount(),
+                            result.restoreCheckpointId()));
+        } catch (Throwable ex) {
+            return Optional.empty();
+        }
     }
 
     void runOnMain(Runnable task) {

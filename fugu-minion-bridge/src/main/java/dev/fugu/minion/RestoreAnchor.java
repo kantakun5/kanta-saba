@@ -57,7 +57,13 @@ final class RestoreAnchor {
     }
 
     synchronized boolean appendConfirmed(
-            String opId, String route, String digest, String store, long storeSeq, String storeHash) {
+            String opId,
+            String route,
+            String digest,
+            String store,
+            long storeSeq,
+            String storeHash,
+            String detailOrNull) {
         JsonMini.Obj obj =
                 new JsonMini.Obj()
                         .put("type", "CONFIRMED")
@@ -65,6 +71,7 @@ final class RestoreAnchor {
                         .put("route", route)
                         .put("digest", digest)
                         .putLong("at", System.currentTimeMillis());
+        obj.put("detail", detailOrNull);
         if (store != null) {
             obj.put("store", store).putLong("storeSeq", storeSeq).put("storeHash", storeHash);
         }
@@ -98,9 +105,18 @@ final class RestoreAnchor {
             }
             String key = route + "|" + opId;
             if ("PENDING".equals(type)) {
+                Pending prior = pending.get(key);
+                if (prior != null && !prior.digest().equals(digest)) {
+                    return new Snapshot(
+                            Map.of(), Map.of(), "anchor PENDING digest mismatch at seq " + entry.seq());
+                }
                 pending.put(key, new Pending(opId, route, digest));
             } else if ("CONFIRMED".equals(type)) {
-                pending.remove(key);
+                Pending prior = pending.remove(key);
+                if (prior != null && !prior.digest().equals(digest)) {
+                    return new Snapshot(
+                            Map.of(), Map.of(), "anchor CONFIRMED digest mismatch at seq " + entry.seq());
+                }
                 String store = JsonMini.extractString(json, "store");
                 Long storeSeq = JsonMini.extractLong(json, "storeSeq");
                 String storeHash = JsonMini.extractString(json, "storeHash");

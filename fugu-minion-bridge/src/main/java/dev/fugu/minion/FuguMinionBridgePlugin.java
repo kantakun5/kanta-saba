@@ -149,8 +149,21 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         if (axPlatform != null) {
             try {
                 axPlatform.closeGateAndAwait();
-            } catch (RuntimeException | LinkageError ex) {
-                getLogger().warning("minion overhaul stop barrier failed: " + ex.getMessage());
+            } catch (Throwable ex) {
+                // Never swallow a barrier failure as a clean teardown: park every held intent as
+                // STOP_UNRESOLVED durably and keep A OFF until reconciliation on next boot.
+                getLogger()
+                        .log(
+                                java.util.logging.Level.SEVERE,
+                                "minion overhaul stop barrier failed; parking held intents as STOP_UNRESOLVED",
+                                ex);
+                if (upgradeService != null) {
+                    try {
+                        upgradeService.markAllHeldForStop();
+                    } catch (Throwable markEx) {
+                        getLogger().log(java.util.logging.Level.SEVERE, "STOP_UNRESOLVED parking failed", markEx);
+                    }
+                }
             }
         }
         if (claimGuardCleanup != null) {
@@ -281,6 +294,14 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         return overhaulFlags;
     }
 
+    java.util.concurrent.Executor overhaulExecutorOrDirect() {
+        ExecutorService executor = overhaulExecutor;
+        if (executor != null) {
+            return executor;
+        }
+        return Runnable::run;
+    }
+
     FailClosedEconomy failClosedEconomy() {
         return failClosedEconomy;
     }
@@ -320,8 +341,15 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         }
         try {
             Path dataDir = getDataFolder().toPath();
-            Path anchorFile = resolveAnchorFile(dataDir);
-            restoreCoordinator = new RestoreCoordinator(dataDir, anchorFile);
+            Optional<Path> anchorFileOpt = resolveAnchorFile(dataDir);
+            if (anchorFileOpt.isEmpty()) {
+                getLogger()
+                        .severe(
+                                "minion overhaul restore anchor configured inside the plugins folder; overhaul OFF (anchor must stay outside the restore scope)");
+                return;
+            }
+            Path anchorFile = anchorFileOpt.get();
+            restoreCoordinator = new RestoreCoordinator(dataDir, anchorFile, externalProbes());
             restoreCoordinator.init();
             if (!restoreCoordinator.manifestOk()) {
                 getLogger().warning("minion overhaul restore manifest invalid; new operations OFF");
@@ -340,9 +368,15 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                     new PlacementGenerations(dataDir.resolve("placement-generations.jsonl"), generationId);
             generations.load();
             axPlatform.setGenerations(generations);
+            restoreCoordinator.registerStore("placement-generations", generations.ledger());
+            restoreCoordinator.registerRecordDir("upgrade-intents", dataDir.resolve("upgrades"));
+            restoreCoordinator.registerRecordDir("milestone-claims", dataDir.resolve("milestones"));
             getServer()
                     .getPluginManager()
                     .registerEvents(new AxPlacementListener(axPlatform), this);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(new AxDisableListener(axPlatform), this);
             getServer()
                     .getPluginManager()
                     .registerEvents(
@@ -358,20 +392,28 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                                 thread.setDaemon(true);
                                 return thread;
                             });
+            overhaulExecutor.execute(() -> restoreCoordinator.refreshExternalGenerations());
             ChainedLedger evidenceLedger =
                     new ChainedLedger(dataDir.resolve("upgrades/apply-evidence.jsonl"), generationId);
             evidenceLedger.reload();
             restoreCoordinator.registerStore("upgrade-evidence", evidenceLedger);
-            failClosedEconomy = new FailClosedEconomy(getLogger());
+            failClosedEconomy =
+                    new FailClosedEconomy(
+                            getLogger(), dataDir.resolve("fail-closed-economy-audit.jsonl"));
+            // P0-1: the fail-closed provider registers whenever AxMinions is present, regardless of
+            // the upgrades flag, so a hooks.economy=custom config can never fall through to the
+            // null-provider free-upgrade path. Fugu charging itself stays behind upgradesEnabled.
+            if (!axPlatform.registerEconomy(failClosedEconomy)) {
+                getLogger()
+                        .warning(
+                                "fail-closed economy provider not effective at startup; native upgrades are NOT claimed stopped");
+            }
             OverhaulPorts ports =
                     new OverhaulPorts(
                             this, coreAccess, axPlatform, evidenceLedger, restoreCoordinator.gate());
             if (overhaulFlags.upgradesEnabled()) {
                 UpgradeIntentStore intentStore = new UpgradeIntentStore(dataDir.resolve("upgrades"), generationId);
                 upgradeService = new UpgradeService(ports.upgradePorts(), intentStore, generationId, overhaulScale);
-                if (!axPlatform.registerEconomy(failClosedEconomy)) {
-                    getLogger().warning("minion upgrade economy provider not effective at startup; A stays OFF until verified");
-                }
                 Bukkit.getScheduler().runTaskLater(this, () -> upgradeService.recoverAll(), 60L);
             }
             if (overhaulFlags.milestoneRewardsEnabled()) {
@@ -397,22 +439,21 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                 lifeLedger.reload();
                 restoreCoordinator.registerStore("life-xp-journal", lifeLedger);
                 lifeXpService = new LifeXpService(ports.lifeXpPorts(), new LifeXpJournal(lifeLedger));
-                Bukkit.getScheduler()
-                        .runTaskLater(
-                                this,
-                                () -> {
-                                    if (lifeXpService != null) {
-                                        lifeXpService.recover();
-                                    }
-                                },
-                                20L);
+                // Recovery does file IO + blocking Life queries: always off the main thread.
+                overhaulExecutor.execute(
+                        () -> {
+                            if (lifeXpService != null) {
+                                lifeXpService.recover();
+                            }
+                        });
             }
+            // Watchdog runs whenever AxMinions is present (fail-closed economy is flag-independent).
+            watchdogTaskId =
+                    Bukkit.getScheduler().runTaskTimer(this, this::verifyEconomyAndMoney, 20L, 20L).getTaskId();
             if (overhaulFlags.upgradesEnabled()
                     || overhaulFlags.milestoneRewardsEnabled()
                     || overhaulFlags.lifeXpEnabled()
                     || overhaulFlags.panelActionsEnabled()) {
-                watchdogTaskId =
-                        Bukkit.getScheduler().runTaskTimer(this, this::verifyEconomyAndMoney, 20L, 20L).getTaskId();
                 generationPollTaskId =
                         Bukkit.getScheduler().runTaskTimer(this, this::pollGenerations, 200L, 200L).getTaskId();
                 probeTaskId =
@@ -428,35 +469,112 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         }
     }
 
-    private Path resolveAnchorFile(Path dataDir) {
-        String configured = getConfig().getString("minion-overhaul.restore-anchor-file", null);
-        if (configured == null || configured.isBlank()) {
-            return dataDir.resolve("anchor/restore-anchor.jsonl");
-        }
-        Path path = Path.of(configured.trim());
-        if (path.isAbsolute()) {
-            return path;
-        }
-        Path pluginsDir = dataDir.getParent();
-        Path serverRoot = pluginsDir == null ? null : pluginsDir.getParent();
-        return serverRoot == null ? dataDir.resolve(path) : serverRoot.resolve(path);
+    /**
+     * Anchor default lives outside the plugins folder (restore scope): {@code <serverRoot>/fugu-restore-anchor/}.
+     * A configured path inside the plugins folder is rejected (empty) so the anchor can never be rolled
+     * back together with the ledgers it is meant to outlive.
+     */
+    /** External generation probes for the restore coordinator (Core baseline / Life tuple / Ax probe). */
+    private RestoreCoordinator.ExternalProbes externalProbes() {
+        return new RestoreCoordinator.ExternalProbes() {
+            @Override
+            public CoreSnap core() {
+                try {
+                    var entitlements = coreAccess.entitlements();
+                    var context = coreAccess.controlContext();
+                    if (entitlements == null || context == null) {
+                        return new CoreSnap(false, 0L, 0L, null);
+                    }
+                    var result =
+                            entitlements.restoreLedgerBaseline(
+                                    new dev.fugu.api.entitlement.RestoreLedgerBaselineRequest(context));
+                    return result == null
+                            ? new CoreSnap(false, 0L, 0L, null)
+                            : new CoreSnap(
+                                    result.ok(),
+                                    result.restoreLedgerGeneration(),
+                                    result.minCoreOperationsCount(),
+                                    result.restoreCheckpointId());
+                } catch (Throwable ex) {
+                    return new CoreSnap(false, 0L, 0L, null);
+                }
+            }
+
+            @Override
+            public LifeSnap life() {
+                try {
+                    var result = coreAccess.lifeGeneration().query();
+                    return result != null && result.ok()
+                            ? new LifeSnap(
+                                    true,
+                                    result.maxActivitySeq(),
+                                    result.clockWatermarkMaxAcceptedAtMs(),
+                                    result.activityParentCount())
+                            : new LifeSnap(false, 0L, 0L, 0L);
+                } catch (Throwable ex) {
+                    return new LifeSnap(false, 0L, 0L, 0L);
+                }
+            }
+
+            @Override
+            public boolean axProbeAvailable() {
+                return axPlatform != null && axPlatform.probeAvailable();
+            }
+        };
     }
 
+    private Optional<Path> resolveAnchorFile(Path dataDir) {
+        Path pluginsDir = dataDir.toAbsolutePath().getParent();
+        Path serverRoot = pluginsDir == null ? null : pluginsDir.getParent();
+        String configured = getConfig().getString("minion-overhaul.restore-anchor-file", null);
+        Path resolved;
+        if (configured == null || configured.isBlank()) {
+            resolved =
+                    serverRoot == null
+                            ? dataDir.getParent().resolve("fugu-restore-anchor/restore-anchor.jsonl")
+                            : serverRoot.resolve("fugu-restore-anchor/restore-anchor.jsonl");
+        } else {
+            Path path = Path.of(configured.trim());
+            resolved =
+                    path.isAbsolute()
+                            ? path
+                            : (serverRoot == null ? dataDir.resolve(path) : serverRoot.resolve(path));
+        }
+        Path normalized = resolved.toAbsolutePath().normalize();
+        if (pluginsDir != null && normalized.startsWith(pluginsDir.toAbsolutePath().normalize())) {
+            return Optional.empty();
+        }
+        return Optional.of(normalized);
+    }
+
+    private Boolean lastMoneyOk;
+
+    // Auxiliary only (never a gate): re-verify the fail-closed provider shortly after /axminions reload.
     private void verifyEconomyAndMoney() {
-        if (axPlatform == null || failClosedEconomy == null || !overhaulFlags.upgradesEnabled()) {
+        if (axPlatform == null || failClosedEconomy == null) {
             return;
         }
         try {
+            axPlatform.invalidateCachesIfReloaded();
             if (!axPlatform.economyMatches(failClosedEconomy)) {
                 boolean ok = axPlatform.registerEconomy(failClosedEconomy);
                 if (!ok) {
                     getLogger()
                             .warning(
-                                    "minion upgrade economy provider drift; A OFF until re-registered (standard provider not claimed stopped)");
+                                    "fail-closed economy provider drift; native upgrades are NOT claimed stopped");
                 }
             }
+            boolean moneyOk = axPlatform.moneyScheduleOk();
+            if (lastMoneyOk == null || lastMoneyOk.booleanValue() != moneyOk) {
+                if (!moneyOk) {
+                    getLogger().warning("AxMinions money schedule drift detected; upgrade charging OFF until restored");
+                } else {
+                    getLogger().info("AxMinions money schedule verified");
+                }
+                lastMoneyOk = moneyOk;
+            }
         } catch (RuntimeException | LinkageError ex) {
-            getLogger().warning("minion upgrade economy verification failed; A OFF");
+            getLogger().warning("economy/money verification failed; upgrade charging OFF");
         }
     }
 
@@ -491,21 +609,9 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                             generations.bump(ref.locKey());
                             return;
                         }
-                        try {
-                            Bukkit.getScheduler()
-                                    .runTask(
-                                            this,
-                                            () -> {
-                                                boolean stillAbsent =
-                                                        axPlatform.liveRefs().stream()
-                                                                .noneMatch(r -> r.locKey().equals(ref.locKey()));
-                                                if (stillAbsent) {
-                                                    generations.bump(ref.locKey());
-                                                }
-                                            });
-                        } catch (RuntimeException ignored) {
-                            // Shutdown in progress; generations only ever grow safer.
-                        }
+                        // DB row still present: do not bump on a possibly unloaded-chunk snapshot.
+                        // Re-arm detection so a later poll re-evaluates with the row truly absent.
+                        axPlatform.restoreKnown(ref.locKey(), ref.previousLocationId());
                     });
         }
     }
@@ -616,7 +722,9 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             Map<UUID, List<OverhaulPanelData.MinionSnap>> snapshotCopy = new ConcurrentHashMap<>();
             byOwner.forEach((owner, snaps) -> snapshotCopy.put(owner, List.copyOf(snaps)));
             panelSnapshots = snapshotCopy;
+            axPlatform.noteProbeSuccess();
             if (restoreCoordinator != null) {
+                restoreCoordinator.refreshExternalGenerations();
                 restoreHealthReason = restoreCoordinator.healthReason().orElse(null);
             }
             if (milestoneService != null) {

@@ -37,7 +37,8 @@ final class UpgradeIntent {
 
     final String intentId;
     final UUID playerUUID;
-    final long companionSessionGeneration;
+    /** Rebound only by the CHARGED_HELD_AUTH resume path after full reauthorization. */
+    long companionSessionGeneration;
     final long individualId;
     final long generation;
     final String locKey;

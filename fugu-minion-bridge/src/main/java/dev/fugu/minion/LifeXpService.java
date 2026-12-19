@@ -13,10 +13,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
@@ -72,6 +74,20 @@ final class LifeXpService {
     private final Set<UUID> stoppedPlayers = new HashSet<>();
     private final Set<String> baselinePendingIndividuals = new HashSet<>();
     private boolean journalBroken = true;
+    // Bounded shared executor for blocking Life calls (never per-call executors, never the main thread).
+    private final ExecutorService lifeCallExecutor =
+            new ThreadPoolExecutor(
+                    1,
+                    2,
+                    30L,
+                    TimeUnit.SECONDS,
+                    new ArrayBlockingQueue<>(8),
+                    runnable -> {
+                        Thread thread = new Thread(runnable, "b302-life-xp-call");
+                        thread.setDaemon(true);
+                        return thread;
+                    },
+                    new ThreadPoolExecutor.AbortPolicy());
 
     LifeXpService(Ports ports, LifeXpJournal journal) {
         this.ports = ports;
@@ -99,8 +115,85 @@ final class LifeXpService {
                 stoppedPlayers.add(reservation.owner());
             }
         }
+        completeConfirmedCursors();
+        resolveAnchorOrphans();
         // PENDING reservations are reconciled before any new event (also blocks their individual).
         reconcileAllPending();
+    }
+
+    /** Crash-window completion: journal-CONFIRMED reservations whose CURSOR append never landed. */
+    private void completeConfirmedCursors() {
+        ArrayList<LifeXpJournal.Reservation> confirmed = new ArrayList<>();
+        for (LifeXpJournal.Reservation reservation : reservations.values()) {
+            if (reservation.state() == LifeXpJournal.ReservationState.CONFIRMED) {
+                confirmed.add(reservation);
+            }
+        }
+        confirmed.sort(java.util.Comparator.comparingLong(LifeXpJournal.Reservation::toAction));
+        for (LifeXpJournal.Reservation reservation : confirmed) {
+            LifeXpJournal.Cursor cursor = cursors.get(reservation.individualId());
+            if (cursor != null && cursor.lastAction() >= reservation.toAction()) {
+                continue;
+            }
+            LifeXpJournal.Cursor completed =
+                    new LifeXpJournal.Cursor(
+                            reservation.individualId(),
+                            reservation.generation(),
+                            reservation.owner(),
+                            reservation.typeId(),
+                            reservation.actionKey(),
+                            reservation.dayKey(),
+                            cursor == null ? "" : cursor.runEpoch(),
+                            reservation.toAction(),
+                            System.currentTimeMillis());
+            try {
+                journal.appendCursor(completed);
+                cursors.put(completed.individualId(), completed);
+                baselinePendingIndividuals.add(reservation.individualId());
+            } catch (IOException ex) {
+                ports.logger().warning("life-xp recovery cursor completion failed event=" + reservation.eventId());
+            }
+        }
+    }
+
+    /** Resolves anchor PENDING orphans whose journal side is already durable (crash between the two writes). */
+    private void resolveAnchorOrphans() {
+        RestoreAnchor.Snapshot snapshot = ports.restoreGate().snapshot();
+        if (snapshot == null || !snapshot.ok()) {
+            return;
+        }
+        ChainedLedger ledger = journal.ledger();
+        for (RestoreAnchor.Pending pending : snapshot.unresolvedByKey().values()) {
+            if (ROUTE_NOGRANT.equals(pending.route())) {
+                // Journal append precedes anchor PENDING for NO_GRANT, so an orphan implies durable entry.
+                String digest = Hashes.sha256Hex("xp-nogrant|" + pending.opId());
+                if (digest.equals(pending.digest())) {
+                    ports.restoreGate()
+                            .anchorConfirmed(
+                                    pending.opId(),
+                                    ROUTE_NOGRANT,
+                                    digest,
+                                    STORE,
+                                    ledger.headSeq(),
+                                    ledger.headHash(),
+                                    "recovery=orphan-resolved");
+                }
+            } else if (ROUTE_GRANT.equals(pending.route())) {
+                LifeXpJournal.Reservation reservation = reservations.get(pending.opId());
+                if (reservation != null
+                        && reservation.state() == LifeXpJournal.ReservationState.CONFIRMED) {
+                    ports.restoreGate()
+                            .anchorConfirmed(
+                                    pending.opId(),
+                                    ROUTE_GRANT,
+                                    reservation.evidenceDigest(),
+                                    STORE,
+                                    ledger.headSeq(),
+                                    ledger.headHash(),
+                                    "recovery=orphan-resolved");
+                }
+            }
+        }
     }
 
     boolean enabled() {
@@ -110,11 +203,64 @@ final class LifeXpService {
     synchronized int usedBaseXp(UUID owner, String dayKey) {
         int used = 0;
         for (LifeXpJournal.Reservation reservation : reservations.values()) {
-            if (reservation.owner().equals(owner) && reservation.dayKey().equals(dayKey)) {
+            if (reservation.owner().equals(owner)
+                    && reservation.dayKey().equals(dayKey)
+                    && reservation.state() != LifeXpJournal.ReservationState.RELEASED) {
                 used += reservation.count();
             }
         }
         return used;
+    }
+
+    /**
+     * Manual, authority-proof release of a HELD/QUARANTINED reservation: only when Life proves
+     * non-acceptance (query NOT_FOUND) at release time. Frees the day frame, re-baselines the
+     * individual and un-stops the player when no other held reservation remains. No auto-release.
+     */
+    synchronized boolean releaseReservation(String eventId, String reason) {
+        LifeXpJournal.Reservation reservation = reservations.get(eventId);
+        if (reservation == null
+                || (reservation.state() != LifeXpJournal.ReservationState.HELD
+                        && reservation.state() != LifeXpJournal.ReservationState.QUARANTINED)) {
+            return false;
+        }
+        LifeActivityAcceptanceQuery.LookupResult lookup = queryAcceptance(reservation);
+        if (lookup == null || lookup.status() != LifeActivityAcceptanceQuery.LookupStatus.NOT_FOUND) {
+            ports.logger()
+                    .warning("life-xp release refused (authority proof missing) event=" + eventId);
+            return false;
+        }
+        try {
+            journal.appendReservationState(eventId, LifeXpJournal.ReservationState.RELEASED, reason);
+        } catch (IOException ex) {
+            ports.logger().warning("life-xp release append failed event=" + eventId);
+            return false;
+        }
+        reservations.put(eventId, withState(reservation, LifeXpJournal.ReservationState.RELEASED));
+        baselinePendingIndividuals.add(reservation.individualId());
+        ports.restoreGate()
+                .anchorConfirmed(
+                        eventId,
+                        ROUTE_GRANT,
+                        reservation.evidenceDigest(),
+                        STORE,
+                        journal.ledger().headSeq(),
+                        journal.ledger().headHash(),
+                        "released=" + reason);
+        refreshStopped(reservation.owner());
+        return true;
+    }
+
+    private void refreshStopped(UUID owner) {
+        for (LifeXpJournal.Reservation reservation : reservations.values()) {
+            if (reservation.owner().equals(owner)
+                    && (reservation.state() == LifeXpJournal.ReservationState.HELD
+                            || reservation.state() == LifeXpJournal.ReservationState.QUARANTINED)) {
+                stoppedPlayers.add(owner);
+                return;
+            }
+        }
+        stoppedPlayers.remove(owner);
     }
 
     synchronized boolean playerStopped(UUID owner) {
@@ -155,7 +301,7 @@ final class LifeXpService {
         LifeActivityAcceptanceQuery.LookupResult lookup = queryAcceptance(reservation);
         if (lookup != null && lookup.status() == LifeActivityAcceptanceQuery.LookupStatus.FOUND) {
             if (receiptMatches(reservation, lookup.receipt())) {
-                confirmReservation(reservation, reservation.toAction());
+                confirmReservation(reservation, reservation.toAction(), true);
             } else {
                 holdReservation(reservation, LifeXpJournal.ReservationState.QUARANTINED, "acceptance content mismatch");
             }
@@ -163,6 +309,16 @@ final class LifeXpService {
         }
         if (lookup != null && lookup.status() == LifeActivityAcceptanceQuery.LookupStatus.NOT_FOUND) {
             // Authority proves non-acceptance: resend the identical fixed operation once.
+            if (ports.restoreGate().blockReasonExcluding(ROUTE_GRANT, reservation.eventId()).isPresent()) {
+                stoppedPlayers.add(reservation.owner());
+                return;
+            }
+            ports.restoreGate()
+                    .anchorPending(
+                            reservation.eventId(),
+                            ROUTE_GRANT,
+                            reservation.evidenceDigest(),
+                            "life,fugu,anchor,restore-generation");
             AttributedActivityResult result = callLife(reservation);
             handleLifeResult(reservation, result, true, reservation.toAction());
             return;
@@ -185,16 +341,22 @@ final class LifeXpService {
 
     private boolean receiptMatches(
             LifeXpJournal.Reservation reservation, LifeActivityAcceptanceQuery.AcceptanceReceipt receipt) {
-        return receipt != null
-                && SOURCE_ID.equals(receipt.sourceId())
-                && reservation.operationId().equals(receipt.operationId())
-                && reservation.parentCanonical().equals(receipt.canonicalParentId())
-                && reservation.owner().equals(receipt.playerId())
-                && reservation.job() == receipt.job()
-                && reservation.actionKey().equals(receipt.actionKey())
-                && receipt.count() == reservation.count()
-                && reservation.evidenceDigest().equals(receipt.evidenceDigest())
-                && reservation.dayKey().equals(receipt.acceptedDayKey());
+        if (receipt == null
+                || !SOURCE_ID.equals(receipt.sourceId())
+                || !reservation.operationId().equals(receipt.operationId())
+                || !reservation.parentCanonical().equals(receipt.canonicalParentId())
+                || !reservation.owner().equals(receipt.playerId())
+                || reservation.job() != receipt.job()
+                || !reservation.actionKey().equals(receipt.actionKey())
+                || receipt.count() != reservation.count()
+                || !reservation.evidenceDigest().equals(receipt.evidenceDigest())
+                || !reservation.dayKey().equals(receipt.acceptedDayKey())
+                || !"ACTIVE".equals(receipt.parentStatus())) {
+            return false;
+        }
+        LifeSkillService.BranchOutcome jobXp =
+                receipt.branchOutcomes().get(LifeSkillService.RewardBranch.JOB_XP);
+        return jobXp != null && jobXp.state() == LifeSkillService.BranchState.COMPLETED;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -291,13 +453,29 @@ final class LifeXpService {
         return false;
     }
 
-    /** Appends a BASELINE/NO_GRANT journal entry plus its anchor pair; advances the in-memory cursor only on success. */
+    /**
+     * Appends a BASELINE/NO_GRANT entry: restore gate first, then journal (durable truth), then the
+     * anchor pair. The in-memory cursor follows the journal; the return value reports anchor success.
+     */
     private boolean appendNoGrantInternal(
             String type, Observation obs, LifeXpJournal.Cursor cursorAfter, long from, long to, String reason, boolean advanceCursor) {
-        String opId = "xp-nogrant:" + obs.individualId() + ":" + from + ":" + to + ":" + obs.dayKey() + ":" + type;
-        String digest = Hashes.sha256Hex(type + "|" + opId + "|" + obs.owner() + "|" + cursorAfter.runEpoch());
-        if (!ports.restoreGate().anchorPending(opId, ROUTE_NOGRANT, digest, "fugu")) {
-            ports.logger().warning("life-xp anchor PENDING failed for " + type + " individual=" + obs.individualId());
+        String opId =
+                "xp-nogrant:"
+                        + obs.owner()
+                        + ":"
+                        + obs.individualId()
+                        + ":"
+                        + from
+                        + ":"
+                        + to
+                        + ":"
+                        + obs.dayKey()
+                        + ":"
+                        + type;
+        String digest = Hashes.sha256Hex("xp-nogrant|" + opId);
+        var blocked = ports.restoreGate().blockReasonExcluding(ROUTE_NOGRANT, opId);
+        if (blocked.isPresent()) {
+            ports.logger().warning("life-xp " + type + " blocked by restore gate: " + blocked.get());
             return false;
         }
         try {
@@ -315,8 +493,17 @@ final class LifeXpService {
             return false;
         }
         ChainedLedger ledger = journal.ledger();
-        ports.restoreGate()
-                .anchorConfirmed(opId, ROUTE_NOGRANT, digest, STORE, ledger.headSeq(), ledger.headHash());
+        boolean anchored =
+                ports.restoreGate().anchorPending(opId, ROUTE_NOGRANT, digest, "fugu,anchor,restore-generation")
+                        && ports.restoreGate()
+                                .anchorConfirmed(
+                                        opId,
+                                        ROUTE_NOGRANT,
+                                        digest,
+                                        STORE,
+                                        ledger.headSeq(),
+                                        ledger.headHash(),
+                                        "restoreGen=" + ledger.restoreGenerationId());
         if (advanceCursor || "BASELINE_NO_GRANT".equals(type)) {
             cursors.put(cursorAfter.individualId(), cursorAfter);
         } else {
@@ -337,7 +524,7 @@ final class LifeXpService {
                                 cursorAfter.lastObservedAtMs()));
             }
         }
-        return true;
+        return anchored;
     }
 
     private LifeXpJournal.Cursor cursorWithLast(LifeXpJournal.Cursor cursor, long lastAction) {
@@ -393,6 +580,13 @@ final class LifeXpService {
                                 + "|"
                                 + obs.job().name()
                                 + "|1");
+        // Restore gate before any new reservation: a rolled-back journal must never mint a
+        // different count/parent for an already-confirmed range.
+        var blocked = ports.restoreGate().blockReasonExcluding(ROUTE_GRANT, eventId);
+        if (blocked.isPresent()) {
+            ports.logger().warning("life-xp grant blocked by restore gate: " + blocked.get());
+            return;
+        }
         LifeXpJournal.Reservation reservation =
                 new LifeXpJournal.Reservation(
                         eventId,
@@ -423,7 +617,8 @@ final class LifeXpService {
             }
             reservations.put(eventId, reservation);
         }
-        if (!ports.restoreGate().anchorPending(eventId, ROUTE_GRANT, digest, "life,fugu")) {
+        if (!ports.restoreGate()
+                .anchorPending(eventId, ROUTE_GRANT, digest, "life,fugu,anchor,restore-generation")) {
             holdReservation(reservation, LifeXpJournal.ReservationState.QUARANTINED, "anchor pending failed");
             return;
         }
@@ -480,30 +675,30 @@ final class LifeXpService {
                         reservation.eventId().substring(0, 32)));
     }
 
-    /** Blocking Life call on a daemon worker with a hard timeout; timeout/exception maps to unknown. */
+    /** Blocking Life call on the bounded shared executor with a hard timeout; timeout/exception maps to unknown. */
     private AttributedActivityResult callLife(LifeXpJournal.Reservation reservation) {
         LifeSkillService life = ports.lifeService();
         if (life == null) {
             return null;
         }
         AttributedActivityRequest request = attributedRequestOf(reservation);
-        ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
-            Thread t = new Thread(r, "b302-life-xp-call");
-            t.setDaemon(true);
-            return t;
-        });
+        Future<AttributedActivityResult> future;
         try {
-            Future<AttributedActivityResult> future = worker.submit(() -> life.recordAttributedActivity(request));
+            future = lifeCallExecutor.submit(() -> life.recordAttributedActivity(request));
+        } catch (RejectedExecutionException ex) {
+            return null; // Saturated: outcome unknown, reservation stays PENDING.
+        }
+        try {
             return future.get(ports.callTimeoutMillis(), TimeUnit.MILLISECONDS);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            future.cancel(false);
             return null;
         } catch (ExecutionException | TimeoutException ex) {
+            future.cancel(false);
             return null;
         } catch (RuntimeException ex) {
             return null;
-        } finally {
-            worker.shutdownNow();
         }
     }
 
@@ -526,7 +721,7 @@ final class LifeXpService {
                 if (lookup != null
                         && lookup.status() == LifeActivityAcceptanceQuery.LookupStatus.FOUND
                         && receiptMatches(reservation, lookup.receipt())) {
-                    confirmReservation(reservation, cursorToAction);
+                    confirmReservation(reservation, cursorToAction, fromReconcileResend);
                 } else {
                     // Unverified acceptance is not a confirmation: keep the reservation, freeze.
                     stoppedPlayers.add(reservation.owner());
@@ -537,60 +732,74 @@ final class LifeXpService {
                 }
             }
             case DAY_MISMATCH -> holdReservation(reservation, LifeXpJournal.ReservationState.HELD, "DAY_MISMATCH");
-            case REJECTED, QUARANTINED_CONFLICT, UNKNOWN_QUARANTINED, UNSUPPORTED ->
+            case REJECTED, QUARANTINED_CONFLICT, UNKNOWN_QUARANTINED ->
                 holdReservation(reservation, LifeXpJournal.ReservationState.QUARANTINED, result.status().name());
+            case UNSUPPORTED ->
+                // Provider absent/old: unconfirmed, keep the PENDING reservation for later re-query.
+                stoppedPlayers.add(reservation.owner());
             default -> stoppedPlayers.add(reservation.owner()); // TEMPORARILY_BLOCKED / PENDING_OUTCOME_UNKNOWN / LOOKUP_UNAVAILABLE
         }
     }
 
-    private void confirmReservation(LifeXpJournal.Reservation reservation, long cursorToAction) {
+    /**
+     * Crash-safe confirm order: RES_STATE (journal) → anchor CONFIRMED → CURSOR. A crash between
+     * steps is completed by {@link #recover()} (cursor completion + anchor orphan resolution).
+     * {@code unfreezeBaseline} marks the next observation of this individual BASELINE_NO_GRANT.
+     */
+    private void confirmReservation(
+            LifeXpJournal.Reservation reservation, long cursorToAction, boolean unfreezeBaseline) {
+        boolean wasStopped = stoppedPlayers.contains(reservation.owner());
         try {
             journal.appendReservationState(reservation.eventId(), LifeXpJournal.ReservationState.CONFIRMED, null);
-            // cursorToAction may exceed reservation.toAction() when a cap excess was discarded first.
-            long effectiveCursorTo = Math.max(cursorToAction, reservation.toAction());
-            LifeXpJournal.Cursor cursor =
-                    new LifeXpJournal.Cursor(
-                            reservation.individualId(),
-                            reservation.generation(),
-                            reservation.owner(),
-                            reservation.typeId(),
-                            reservation.actionKey(),
-                            reservation.dayKey(),
-                            cursorRunEpoch(reservation.individualId()),
-                            effectiveCursorTo,
-                            System.currentTimeMillis());
-            // Anchor-confirm before advancing the cursor in memory (R9-B: all stores must agree first).
-            ChainedLedger ledger = journal.ledger();
-            boolean anchored =
-                    ports.restoreGate()
-                            .anchorConfirmed(
-                                    reservation.eventId(),
-                                    ROUTE_GRANT,
-                                    reservation.evidenceDigest(),
-                                    STORE,
-                                    ledger.headSeq(),
-                                    ledger.headHash());
-            reservations.put(
-                    reservation.eventId(),
-                    withState(reservation, LifeXpJournal.ReservationState.CONFIRMED));
-            stoppedPlayers.remove(reservation.owner());
-            if (anchored) {
-                try {
-                    journal.appendCursor(cursor);
-                    cursors.put(cursor.individualId(), cursor);
-                } catch (IOException ex) {
-                    ports.logger().warning("life-xp cursor append failed after confirm event=" + reservation.eventId());
-                    baselinePendingIndividuals.add(reservation.individualId());
-                    stoppedPlayers.add(reservation.owner());
-                }
-            } else {
-                baselinePendingIndividuals.add(reservation.individualId());
-                stoppedPlayers.add(reservation.owner());
-            }
         } catch (IOException ex) {
             ports.logger().warning("life-xp confirm append failed event=" + reservation.eventId());
             stoppedPlayers.add(reservation.owner());
+            return;
         }
+        reservations.put(
+                reservation.eventId(), withState(reservation, LifeXpJournal.ReservationState.CONFIRMED));
+        // cursorToAction may exceed reservation.toAction() when a cap excess was discarded first.
+        long effectiveCursorTo = Math.max(cursorToAction, reservation.toAction());
+        LifeXpJournal.Cursor cursor =
+                new LifeXpJournal.Cursor(
+                        reservation.individualId(),
+                        reservation.generation(),
+                        reservation.owner(),
+                        reservation.typeId(),
+                        reservation.actionKey(),
+                        reservation.dayKey(),
+                        cursorRunEpoch(reservation.individualId()),
+                        effectiveCursorTo,
+                        System.currentTimeMillis());
+        ChainedLedger ledger = journal.ledger();
+        boolean anchored =
+                ports.restoreGate()
+                        .anchorConfirmed(
+                                reservation.eventId(),
+                                ROUTE_GRANT,
+                                reservation.evidenceDigest(),
+                                STORE,
+                                ledger.headSeq(),
+                                ledger.headHash(),
+                                "restoreGen=" + ledger.restoreGenerationId());
+        if (wasStopped || unfreezeBaseline) {
+            // Frozen-window increments must never be granted retroactively after unfreeze.
+            baselinePendingIndividuals.add(reservation.individualId());
+        }
+        if (!anchored) {
+            stoppedPlayers.add(reservation.owner());
+            return;
+        }
+        try {
+            journal.appendCursor(cursor);
+            cursors.put(cursor.individualId(), cursor);
+        } catch (IOException ex) {
+            ports.logger().warning("life-xp cursor append failed after confirm event=" + reservation.eventId());
+            baselinePendingIndividuals.add(reservation.individualId());
+            stoppedPlayers.add(reservation.owner());
+            return;
+        }
+        refreshStopped(reservation.owner());
     }
 
     private String cursorRunEpoch(String individualId) {
