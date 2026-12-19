@@ -72,6 +72,7 @@
 | `fugu-core-api/src/main/java/dev/fugu/api/actionbar/ActionBarArbiter.java` | 仲裁実装（メインスレッド専用・単調時計注入・状態遷移） |
 | `fugu-core-api/src/main/java/dev/fugu/api/actionbar/ActionBarOutbox.java` | Bukkit static ヘルパー（正規サービス検証・SessionRef 解決・Player 再検査） |
 | `fugu-core-api/src/main/java/dev/fugu/api/actionbar/ActionBarProviderVerifier.java` | 正規 FuguCore 提供元・登録インスタンス・enable 世代の照合 |
+| `fugu-core-api/src/main/java/dev/fugu/api/actionbar/ActionBarSessionResolver.java` | 追加 SPI（パトロール A P3 記録）: `Player → SessionRef` 解決・受理中・enable 世代の橋渡し。正規提供元が実装必須（`ActionBarProviderVerifier` が検証） |
 
 ### 4.2 変更・新規: `fugu-core-api` / `fugu-core-plugin`
 
@@ -127,6 +128,7 @@ ActionBarStatus status(SessionRef session);
 - メインスレッド専用。メイン外呼び出しは送らず失敗。
 - `ActionBarOutbox`（Bukkit 側）: `show(owner, Player, Component)`（2,000ms）、`show(..., long ttlMs)`、`acquire(owner, Player, firstText, ttlMs)`、`renew(Player, LeaseToken, Component)`、`release(Player, LeaseToken)`、`status(Player)`。正規サービスが確認できない場合は送らない（直接送信フォールバックは持たない）。
 - 管理コマンド出力: 有効 `[ActionBar] 仲裁所有者: <owner> / リース: <leaseId> / 残り <ms>ms（有効）` ／ `[ActionBar] 仲裁上の所有なし` ／ `[ActionBar] 仲裁状態を確認できません`。画面の表示状態は断定しない。
+- 実装補足（パトロール P3 記録）: `SessionRef` は `(UUID playerId, long loginGeneration, long enableGeneration)`。`ActionBarSessionResolver` は正規提供元が実装必須の追加 SPI。`ActionBarArbiter` の 2 引数コンストラクタはテスト用足場（本番は `PaperActionBarService` が 4 引数形を使用）。
 
 ### 4.5 移行ファイル台帳（55 ファイル・323 呼び出し = 321 置換 + 2 削除）
 
