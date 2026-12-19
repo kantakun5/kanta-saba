@@ -174,7 +174,10 @@ public final class HuntListener implements Listener {
         }
         hunt.onDamage(attacker.getUniqueId(), victim.getUniqueId(), event.getFinalDamage());
         // B-275: 非 Ashvald の共通体勢蓄積（Ashvald は仮想 HP 経路のみで二重計上しない）。
-        hunt.onBossStanceHit(attacker, victim, BossHitContext.current());
+        // 0ダメージ（最終ダメージ0）ヒットでは蓄積しない（レイド側 MONITOR と整合）。
+        if (event.getFinalDamage() > 0.0d) {
+            hunt.onBossStanceHit(attacker, victim, BossHitContext.current());
+        }
     }
 
     /**

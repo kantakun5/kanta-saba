@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.combat.BossStanceRegistry;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -15,6 +17,26 @@ class HuntDeepeningFieldsTest {
     @AfterEach
     void clearRegistry() {
         BossStanceRegistry.clearAll();
+    }
+
+    @Test
+    void stanceHitIsGuardedByPositiveFinalDamage() throws Exception {
+        // 再パトロールP2: finalDamage <= 0 のヒットでは体勢蓄積（および蓄積ログ）を出さない。
+        String listener =
+                Files.readString(Path.of("src/main/java/dev/fugu/rpg/hunt/HuntListener.java"));
+        int statsIdx = listener.indexOf("hunt.onDamage(attacker.getUniqueId()");
+        int guardIdx = listener.indexOf("if (event.getFinalDamage() > 0.0d)");
+        int stanceIdx = listener.indexOf("hunt.onBossStanceHit(attacker, victim, BossHitContext.current())");
+        assertTrue(statsIdx >= 0 && guardIdx > statsIdx && stanceIdx > guardIdx, listener);
+    }
+
+    @Test
+    void meteorInnerRingDoesNotConsumeGroundAoEZones() throws Exception {
+        // 再パトロールP3: 内側二段予兆は HuntGroundAoE.Zone を新規消費せずパーティクル表示にする。
+        String kit = Files.readString(Path.of("src/main/java/dev/fugu/rpg/hunt/HuntBossKit.java"));
+        assertTrue(kit.contains("HuntTelegraph.drawStatic(dropAt, 1.8d, Particle.FLAME, 20)"));
+        assertFalse(kit.contains("ZoneSpec.circle(dropAt, 1.8d)"));
+        assertFalse(kit.contains("ZoneSpec.circle(dropAt, 1.8)"));
     }
 
     // ---- チョガス棘床 ----

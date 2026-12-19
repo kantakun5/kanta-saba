@@ -1209,24 +1209,34 @@ public final class HuntBossKit {
                             () -> HuntFx.ignisShockwaveImpact(plugin, drop, 3.6, false),
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 50))));
             // 二段予兆: 着弾 10t 前から内側確定リングを表示する（ダメージは外環のまま）。
+            // HuntGroundAoE の表示予算（160）を消費しないようパーティクルで描画する。
             if (delay > 10) {
                 Location dropAt = drop.clone();
-                plugin.getServer()
-                        .getScheduler()
-                        .runTaskLater(
-                                plugin,
-                                () -> {
-                                    if (!closed && encounterLive.test(encounterId)) {
-                                        telegraph.startZone(
-                                                HuntGroundAoE.ZoneSpec.circle(dropAt, 1.8d),
-                                                10,
-                                                Particle.FLAME,
-                                                HuntTelegraph.Kind.SLAM,
-                                                true,
-                                                () -> {});
-                                    }
-                                },
-                                delay - 10L);
+                int[] remainingTicks = {10};
+                org.bukkit.scheduler.BukkitTask[] ringTask = new org.bukkit.scheduler.BukkitTask[1];
+                ringTask[0] =
+                        plugin.getServer()
+                                .getScheduler()
+                                .runTaskTimer(
+                                        plugin,
+                                        () -> {
+                                            try {
+                                                if (closed || !encounterLive.test(encounterId)) {
+                                                    ringTask[0].cancel();
+                                                    return;
+                                                }
+                                                HuntTelegraph.drawStatic(dropAt, 1.8d, Particle.FLAME, 20);
+                                                if (--remainingTicks[0] <= 0) {
+                                                    ringTask[0].cancel();
+                                                }
+                                            } catch (RuntimeException ignored) {
+                                                if (ringTask[0] != null) {
+                                                    ringTask[0].cancel();
+                                                }
+                                            }
+                                        },
+                                        delay - 10L,
+                                        1L);
             }
             idx++;
         }
