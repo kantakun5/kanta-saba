@@ -64,6 +64,7 @@ if ($Scenario -eq "chat-input-ui" -and -not $PSBoundParameters.ContainsKey("Time
   # B-288: clientBot hard timeout 180s; sent-line wait (25s) and image-upload notice wait (20s) included.
   $TimeoutSec = 300
 }
+if ($Scenario -eq "gacha-held-ticket-reveal" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) { $TimeoutSec = 300 }
 if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # Timeouts (C2 re-audit): host self-timeout 540s, peer self-timeout 720s (peer starts
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).

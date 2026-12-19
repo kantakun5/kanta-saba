@@ -1,0 +1,105 @@
+{
+  "generatedBy": "docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal/tools/process_media.py",
+  "sourceRun": "20261220-002026-slot-3-p17520-gacha-held-ticket-reveal",
+  "consecutivePassRuns": [
+    "20261220-001844-slot-3-p37352-gacha-held-ticket-reveal",
+    "20261220-002026-slot-3-p17520-gacha-held-ticket-reveal"
+  ],
+  "mediaDir": "docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal",
+  "totals": {
+    "registeredMedia": 9,
+    "animations": 2,
+    "images": 7,
+    "totalBytes": 3584030
+  },
+  "media": [
+    {
+      "name": "01-common-reveal.webp",
+      "kind": "animation",
+      "title": "コモン開封（右クリック→①アイテム→②エンチャント→③レベル溜め→Lv→結果）",
+      "frames": 28,
+      "sourceFrames": "135..162",
+      "fps": 10.268,
+      "durationSeconds": 2.727,
+      "width": 960,
+      "height": 638,
+      "bytes": 479540,
+      "quality": 75,
+      "animated": true,
+      "vp8xAnim": true,
+      "sha256": "7a1bc68653aabddb3e568806e06c3936e87d28437939f37ccb716549d8f0324d"
+    },
+    {
+      "name": "02-legendary-result-reroll.webp",
+      "kind": "animation",
+      "title": "レジェンダリー開封（①→②→③溜め→Lv→結果→再抽選メニュー）",
+      "frames": 40,
+      "sourceFrames": "168..207",
+      "fps": 10.493,
+      "durationSeconds": 3.812,
+      "width": 960,
+      "height": 638,
+      "bytes": 902460,
+      "quality": 75,
+      "animated": true,
+      "vp8xAnim": true,
+      "sha256": "74517767c5abf32122cb3d41a8829c2b3ca5c871cef4ba82e9f48830ce47d579"
+    },
+    {
+      "name": "01-common-item.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 313058,
+      "sha256": "4e542c5ce8024f82eae8c27100b54e8141f7f7b5b2868aa9e8debeb1292ad8d5"
+    },
+    {
+      "name": "02-common-enchant.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 328993,
+      "sha256": "c07a4ef1ad6c5791aeedf52b24174bd39ae6f1e629ce584cfd5316949b01ed4d"
+    },
+    {
+      "name": "03-common-level-tease.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 323065,
+      "sha256": "d61b384c97d3a7c7835f4a3202c21e8a2aca9222697e5712f6b84b17da452a9e"
+    },
+    {
+      "name": "04-common-level-reveal.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 323804,
+      "sha256": "bc327ba27be13c9bae42442c33a4553ecf22adf2fb6c5a30e49179e204397467"
+    },
+    {
+      "name": "05-common-result.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 313150,
+      "sha256": "523e2c5a6291e15c71b4e9d9ee1d819459ea92ab86e06c56bd5c76677c269e8b"
+    },
+    {
+      "name": "10-legendary-result.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 256866,
+      "sha256": "ba03b90e0ce68979464f1613dade18f3f4887f8d876f58806b920978ba1def4b"
+    },
+    {
+      "name": "11-reroll-menu.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 343094,
+      "sha256": "b0359441b12b6a167d87706c3c285605f1335e26d3b444a8c75de4c5064de7a3"
+    }
+  ]
+}
