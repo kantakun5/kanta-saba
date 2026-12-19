@@ -2,6 +2,11 @@
 
 現行設計は以下の改訂仕様。後段の受領時原案は根拠と旧案の比較用。
 
+## 監査・パトロール記録（2026-12-20）
+- **Dot 監査 R1**: 受付 `68cb0fb8…`（HEAD `9e70e584`）→ 改訂版返却。**Dot 監査 R3**: 受付 `5197da4d…`（HEAD `82f1d532`）→ 全文修正版 6 本（着工・試験・統合・本番は別承認）。
+- **パトロール**: 1・2 巡目 → 追補 §12、R3 → [統合記録](2026-12-20-B-296-plan-patrol-4-r3.md)（P0×1/P1×24）→ 追補 §13 → 再パトロール 4 班（P0×0/P1×16）→ 追補 **§14**（3.1）→ 差分再パトロール → Dot 再監査。
+- **基準 main**: 起草時 `1aecd8f1` / 追補 3.1 反映時 `13a2f10f`。
+
 ## B-296 改訂仕様・着工ゲート（Wave 1の正本）
 
 02:50 JST の本人決定：音声操作は専用画面に分離する。この節は旧稿の音声パネル追従・同一チャット画面での音声／絵文字排他・旧検証手順の記述に優先する。A/Cだけを扱い、B-297のHUD同士の自動回避とB-298のサーバー側仲裁は実装しない。
@@ -28,8 +33,11 @@
 - 専用音声画面への分離は本人の選択。細部・寸法・2 Runは提出側の設計・受入案。検証スロットは別承認後の隔離候補で、現時点の実行許可ではない。
 - **旧稿の有効/無効は追補 §9 に従う。旧稿の音声パネル追従・同一画面排他・CommandSuggestions Y 追従必須・`hudTop=sh-40` 解釈は無効**。
 - **追補 3（R3 パトロール反映）**: 同ファイル **§13**（§1〜§12 に優先）。ユーザー確定: 本番の送信成功判定＝**B-261 の厳密チャット行照合を権威扱い**／旧 chat-voice-ui は**休眠資産として残置**／**再監査 GO 後に実装＋ローカル検証（slot-2/3）まで承認済み**。状態機械・CloseReason・復帰トークン・2 軸絵文字解決・プローブ・証跡の確定は §13 を正とする。
+- **追補 3.1（R3 再パトロール反映）**: 同ファイル **§14**（§1〜§13 に優先）。送信結果判定の再定義（NOT_SENT＝publish 未投入確定／UNKNOWN＝publish 投入後・成否不定）、`resolve` 信号 set/clear、CloseReason 状態×理由マトリクス、絵文字 no-fit=close／バニラ競合=suppress、承認ゲート（G1 に L1〜L6＋ローカル検証）、run ID（env）、境界寸法（guiScale 1）を正とする。
 
 ## 受領時の原案／分析（参照用、旧方針は非適用）
+
+> 【無効・参照のみ】以下の旧稿（§1〜§8）は参照用。実装には改訂仕様と指揮官追補（§13・§14）のみを使う。旧 §4.3・§4.4・§5 は無効。
 
 - 作成: 2026-12-20
 - バッチ: B-296
@@ -166,7 +174,7 @@ public final class ChatOverlayAnchor {
 - 4 行以上は入力欄上端に追従し、入力欄背景とも非重複。
 - 上端は `max(4, ...)` でクランプ。パネルの高さは利用可能域 `anchorBottom - 4` に収まる範囲で縮小（低解像度対応）。
 
-### 4.3 既存シグネチャとの互換
+### 4.3【無効・参照のみ】既存シグネチャとの互換（旧稿・§12.6/§13）
 
 - 既存 `EmojiPickerLayout.pickerLayout(sw, sh)` / `autocompleteLayout(...)` / `VoiceUiLayout.geometry(...)` / `panelRect(...)` は現行計算・現行テストのまま残す。
 - 新規オーバーロード（例）:
@@ -176,7 +184,7 @@ public final class ChatOverlayAnchor {
   - 内部で `ChatOverlayAnchor` を使用。既存メソッドは新オーバーロードに委譲せず現行式を維持する（既存テスト互換のため）。
 - 配線（1C）は `ChatScreen` の入力欄 `EditBox` から `getY()` を取得して新オーバーロードへ渡す。`ChatEmojiUi` は `searchBox` 等の他 EditBox をアンカーに使わないこと（必ずチャット入力欄）。
 
-### 4.4 排他仕様（声パネル優先）
+### 4.4【無効・参照のみ】排他仕様（声パネル優先・旧稿）
 
 状態:
 - `voicePanelActive = ChatVoiceUi.isPanelActive()`（録音中またはプレビュー表示中、実装 1C で既存状態から判定メソッドを追加/利用）。
@@ -188,7 +196,7 @@ public final class ChatOverlayAnchor {
 3. 録音/プレビューの停止・送信・破棄ボタンの操作は常に維持する。
 4. 既存の「ピッカー開時の声パネル幅キャップ」は新配線では実質不要になるが、既存 `VoiceUiLayout` の旧オーバーロード互換として残す。
 
-## 5. バニラ `CommandSuggestions` 追従（実装 1C の調査項目）
+## 5.【無効・参照のみ】バニラ `CommandSuggestions` Y 追従（旧稿・§12.6/§13 で無効）
 
 - `CommandSuggestions` のフィールド: `input`（EditBox）、`screen`、`suggestions`（`SuggestionsList`）。`SuggestionsList` は `private final Rect2i rect` を持ち、`showSuggestions` 内で `new SuggestionsList(x, y, width, list, ...)` を生成する（`y = screen.height - 12` 基準）。
 - 方針: 新規 `CommandSuggestionsMixin`（`@Mixin(CommandSuggestions.class)`）で `showSuggestions` の `SuggestionsList` 生成時の Y 引数を `ChatOverlayAnchor` 基準（`anchorBottom(input.getY(), screen.height) - listHeight` 等）へ変更する。`@Shadow` で `input`/`screen` を参照。X 座標（複数行時の `getScreenX` ずれ）は本バッチの対象外（既知残置）。

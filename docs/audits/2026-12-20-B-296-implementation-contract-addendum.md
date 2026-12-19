@@ -176,7 +176,7 @@
 | **L5 ClientBot 検証** | `fugu-companion-fabric/src/clientBot/.../UiOverlapWave1BotScenario.java`（新規）、`FuguClientBotMod.java`、`distribution/scripts/real-client-test.ps1` | ローカル模擬・寸法巡回・プローブ・スクショ・report/PASS 条件 | L3/L4 のポート契約（L1/L2 純ロジック） |
 | **L6 証跡・記録** | `docs/audits/2026-12-20-B-296-*` | 検証記録・Visual QA・証跡整理・未実施明記 | L5 |
 
-- L1・L2・L3 を并列（ember-max×3）、L4 を L1/L2 完了後に実施、L5 を並列、L6 を最後。
+- L1・L2・L3 を並列（ember-max×3）、L4 を L1/L2 完了後に実施、L5 を並列、L6 を最後。
 - 他レーン（B-277, B-287）と `fugu-companion-fabric`/`fugu-companion-client` が重複するため、Phase 1 で両 worktree の差分を read-only 確認しファイル単位で調整。`FuguClientBotMod.java`・`real-client-test.ps1`・`mixins.json` は L4/L5 の単独所有を原則とする。
 
 ## 11. 完了条件（追補反映）
@@ -336,3 +336,94 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 - 実装順は L1・L2・L3 並列 → L4 → L5 → L6（L3 は `FuguHudStateTicker` で完結し `FuguCompanionClient.java` を編集しない。`VoiceUiLayout.java` は L4 所有）。
 - L1 完了条件に「`tell()` 振り分け表」、L3 完了条件に「15 HUD ID 別表・対象外 HUD 棚卸し」、L5 完了条件に「ステップ予算表・run ID/候補/実ロード取得・summary/report 所有者分離」を追加。
 - 完了条件は §11 のとおり＋§13 の確定事項を反映。実装着手は Dot 再監査 GO 後（G0 → G1 は取得済み）。
+
+---
+
+## 14. 指揮官追補 3.1（R3 再パトロール反映・2026-12-20）— 本節は §1〜§13 に優先
+
+対象: 追補 3 への再パトロール 4 班（A: RA4-01〜08 / B: RB4-01〜06 / C: RC4-01〜08 / D: RD4-01〜16）。P0 なし・P1 計 16 件を以下で確定する。
+
+### 14.1 送信結果判定・resolve・時間契約（RA4-01/02/03/06・RB4-01/02/05/06）
+
+- **NOT_SENT / UNKNOWN の再定義（RA4-02・RB4-01/02）**:
+  - **NOT_SENT（`SEND_FAILED`）**: **アップロードが完了せず publish コマンドを一度も投入していないと確定できる全事象** — 送信前ローカル拒否（プレビューなし・接続 null・候補なし）、トークン取得失敗、HTTP 4xx/5xx、タイムアウト、IO 例外、`ok:true` だが assetId 空、取消（cancelled）、publish 未投入が確定した失敗。**HTTP ステータス（4xx/5xx）の区別は不要**（`UploadResult` に `httpStatus` は追加しない。§13.1 の「4xx→NOT_SENT／5xx→UNKNOWN」を撤回）。
+  - **UNKNOWN（`SEND_UNKNOWN`）**: **publish コマンドを投入した後、成否が確定しない状態** — 投入成功〜確認窓超過、投入したか不明な例外、publish 後の拒否行（assetId 照合なしで同一操作と確定できない）、矛盾・旧結果。
+  - **SENT**: assetId 完全一致の完了行（`[ボイス]` 行＋`media voice show <assetId>`）。完了行と拒否行が共存する場合は SENT 優先。走査は既存アンカー以降（trim 時の既存 fallback を含む）。
+  - **publish 投入の boolean 化（RB4-05）**: コマンド投入を「接続確認＋例外捕捉つき boolean」にし、**投入成功を返してから確認窓（5 秒）を開始**する。未投入が確実なら NOT_SENT、投入成否が不明な例外なら UNKNOWN。
+  - **発生源 enum（RB4-02）**: 送信スレッド側で `SendOutcome { NO_PREVIEW, NO_CANDIDATE, TOKEN_EMPTY, UPLOAD_REJECTED, UPLOAD_IO_ERROR, UPLOAD_OK_EMPTY_ID, PUBLISH_NOT_INJECTED, PUBLISH_INJECTION_UNKNOWN, CANCELLED, UPLOADED }` を確定してコールバックへ渡し、`onSendFinished` はパラメタからの復元をやめてこの enum で分岐する。文言は位相付き（「ok:true だが assetId 空」「接続 null は送信前チェック」）に統一。
+  - **publish 拒否後の閉じ込め（RB4-06）**: 拒否文は assetId 照合なしのため同一操作と確定できず UNKNOWN 維持。クールダウン等で publish が拒否された場合、切断／world 変更／「保留して閉じる」まで再送・破棄不可（現行 B-261 の「再送可」から変わる）。この帰結を仕様として明記する。
+- **resolve 信号ライフサイクル（RA4-01）**:
+  - **世代の区別**: **接続世代/world 世代の不一致 → `TERMINATED`（閉鎖処理を伴う終端）**。**操作世代の不一致 → 当該コールバック/イベントを無視**（画面状態を変えない）。
+  - **信号 set/clear 表**:
+    - `starting`: 録音開始要求で true、開始完了/取消/終端で false。
+    - `recording`: 開始コールバック成功で true、停止/終端で false。
+    - `encoding`: 停止で true、変換完了（成功→previewOgg セット／失敗→encodingError）・5 秒期限・終端で false。
+    - `encodingError`: 変換失敗で true、録音開始・終端で false。
+    - `previewOgg`: 変換成功で保持、破棄・送信成功・終端で null。
+    - `sending`: publish 投入成功で true、SENT 確定／5 秒超過／NOT_SENT 失敗／終端で false。
+    - `heldUnknown`: 確認窓 5 秒超過で true。**再確認（同期走査）で NOT_SENT を検出したら `heldUnknown=false` にして PREVIEW へ**。SENT 検出で消去、明示破棄（NOT_SENT 確定後のみ）・切断・world 変更で false。
+    - `rechecking`: 同期再走査の実行中のみ true（一瞬の表示状態）。
+    - `lastSendError`: NOT_SENT 確定で true、再送・録音開始・破棄・終端で false。
+    - `playing`: 試聴開始成功で true、停止・自然終了・失敗・終端で false。`SEND_FAILED` 中の試聴は**副状態**（基本状態は SEND_FAILED のまま、画面が `playing` を参照して試聴中表示・停止操作を出す）。
+  - **優先順位（改訂）**: ①接続/world 不一致 → `TERMINATED`、②`sending` → `SENDING`、③`rechecking` → `SEND_RECHECKING`、④`heldUnknown` → `SEND_UNKNOWN`、⑤`encoding` → `ENCODING`、⑥`lastSendError` → `SEND_FAILED`（playing は副状態）、⑦`starting` → `STARTING`、⑧`recording` → `RECORDING`、⑨`playing`（SEND_FAILED 以外）→ `PREVIEW_PLAYING`、⑩`previewOgg` あり → `PREVIEW`、⑪`encodingError` 表示付き → `IDLE`、⑫それ以外 → `IDLE`。
+  - **NOT_SENT の行き先一本化**: **直接送信の失敗（NOT_SENT）→ `SEND_FAILED`**、**再確認で NOT_SENT 検出 → `heldUnknown` クリアで `PREVIEW`**（エラーなし）。
+- **時間契約（RA4-03）**:
+  - `VoiceSendPort.query` は**同期即時**（受信履歴の再走査のみ・外部要求なし）。`SEND_RECHECKING` は同期処理中の一瞬の状態で、**再確認窓 5 秒は設けない**（§13 の記述を撤回）。
+  - SENDING の確認窓は **publish 投入成功から 5 秒**。超過時点で `sending=false`・`heldUnknown=true` → `SEND_UNKNOWN`。
+  - 遅延監視 60 秒: 同一接続・world で `heldUnknown` の間は継続。受動的に受信した完了行で SENT を検出した場合、**画面が開いていて同一世代・同一 operationId なら基本状態へ反映して自動復帰（SENT_RETURN）**、画面クローズ後は保留セッションを消去し次回オープン時は IDLE。60 秒満了後も保留の assetId/operationId を保持し、再確認（同期走査）で SENT を検出可能。watch の終了は保持終了（SENT 確定・破棄・切断・world 変更）。
+- **ENCODING 中 Esc・upload 総期限（RA4-06）**: ENCODING 中は Esc/戻るを拒否し画面内に理由（「変換中です」）を表示。アップロード総期限は候補ごとの既存タイムアウト合計＋確認窓 5 秒を上限とし、超過時はアップロード未完了＝NOT_SENT（SEND_FAILED）。送信中（SENDING/SEND_RECHECKING）の Esc 拒否は維持。
+- **最小寸法（RA4-07）**: 式に「保留中セッションなし」を含める（`IDLE` で保留なしのときのみ録音開始可）。**IDLE 時の初期レイアウト（スクロール 0）で 320×240 の録音開始ボタンが可視・ヒット可能であること**を L1 の完了条件に追加。320×240 はその条件成立時に「可」、未成立なら拒否を report に記録。
+- **EmojiResolution 不変条件（RA4-08）**: 無効時は rows=0（§14.3 の型に統合）。
+
+### 14.2 CloseReason 全終端マトリクス・発火定義（RA4-05・RB4-04）
+
+- **単一入口**: `terminateExternal(ExternalCloseReason)` を冪等な単一入口とし、`FuguCompanionClient` の DISCONNECT/LEVEL から呼ぶ。`terminated` フラグで二重終端を防止。`FORCED` は明示呼出専用（通常経路では使わない）。
+- **発火定義**: `RETURN_TO_CHAT`=待機/PREVIEW からの戻る（トークン作成）／`SENT_RETURN`=SENT 確定（トークン作成）／`HOLD_CLOSE`=SEND_UNKNOWN から二段確認で保留クローズ（トークン作成・クリップ保持）／`DISCARD_CLOSE`=破棄確認で破棄（トークン作成）／`DISCONNECT`=`FuguCompanionClient` DISCONNECT ハンドラ／`WORLD_CHANGE`=LEVEL ハンドラ／`OTHER_SCREEN`=専用画面 `removed()` が未終端時に呼ばれるフォールバック／`FORCED`=明示強制終了呼出。
+- **状態×理由マトリクス**:
+
+| 現在状態 | 復帰4理由 | 外部終端（DISCONNECT/WORLD_CHANGE/OTHER_SCREEN） |
+|---|---|---|
+| IDLE | 戻る→トークン（クリップなし） | マイク不要・試聴停止・トークン破棄・下書き/入口スナップショット破棄・クリップなし |
+| STARTING | 取消→STARTING 取消手順→IDLE→戻る（トークン） | 開始世代無効化＋`queueRecorderDiscardUpTo(startGen)`・下書き破棄 |
+| RECORDING | 停止→ENCODING→PREVIEW（同一画面） | 録音停止・PCM 破棄（マイク解放）・下書き破棄 |
+| ENCODING | **拒否（理由表示）** | 変換結果失効（世代不一致）・PCM 破棄・下書き破棄 |
+| PREVIEW / SEND_FAILED | 戻る→DISCARD_CONFIRM→破棄→トークン／SEND_FAILED は再送可 | 試聴停止・未送信プレビュー破棄・下書き破棄（OTHER_SCREEN も破棄） |
+| PREVIEW_PLAYING | 再生停止→DISCARD_CONFIRM（やめる→PREVIEW） | 試聴停止・未送信プレビュー破棄・下書き破棄 |
+| SENDING / SEND_RECHECKING | **拒否（理由表示）** | 送信コールバック失効・試聴停止・クリップ破棄（保留扱いにしない）・下書き破棄 |
+| SEND_UNKNOWN（heldUnknown） | HOLD_CLOSE のみ（二段確認）／破棄不可 | ローカル保持終了（DISCONNECT/WORLD_CHANGE）／OTHER_SCREEN は保留所有権のみ維持（クリップ保持）・下書き/入口スナップショットは破棄 |
+| DISCARD_CONFIRM / HOLD_CONFIRM overlay | やめる→元状態／破棄・保留→トークン | overlay 破棄→元状態の外部終端規則に従う |
+
+- 下書き（入口スナップショット）はアダプタ側の保持欄（`entrySnapshot`）に置き、復帰 4 理由の直後に復帰トークンへ移す。外部終端・トークン未消費破棄時に必ず消去する。
+- 抑止中（バニラ競合）の例外: `Escape` はピッカーを閉じる、絵文字ボタンはトグル（閉じる）として扱う。
+
+### 14.3 絵文字 resolver 契約の確定（RA4-04・RB4-03・RC4-01〜04/06/08）
+
+- **原因別の扱い（§13.2 の矛盾解消・一本化）**:
+  - **no-fit（実効領域に収まらない）**: **close 補助** ＝ `pickerOpen=false`・検索フォーカス解除・メイン入力へ復帰・検索語/スクロール位置クリア・`searchBox` 非表示。描画・ヒット・キー・スクロール・クリックすべて無効。
+  - **バニラ競合（可視または判定不能）**: **suppress 補助** ＝ `pickerOpen` 維持・パネル描画は継続・入力（キー・スクロール・クリック）は全面抑止して false を返す・検索フォーカス解除・`searchBox` は表示維持し unfocus・editable 解除・メイン入力へフォーカス復帰。バニラ消失後の入口再解決で自動復帰（`pickerOpen=true` のまま）。
+- **型（RC4-02）**: `EmojiResolution(pickerState【VALID / NO_FIT / VANILLA_SUPPRESSED】, pickerVisibleRows, pickerGeometry, autocompleteState【NONE / VALID / VANILLA_PRIORITY】, autocompleteRows, autocompleteGeometry, inputTopY, anchorBottom)`。不変条件: `pickerState != VALID` なら `pickerVisibleRows == 0`、`autocompleteState != VALID` なら `autocompleteRows == 0`、`autocompleteState == VANILLA_PRIORITY` のとき autocomplete の描画・入力なし。`pickerOpen == false` のときは `pickerState` に関わらず描画しない。
+- **純計算と適用（RC4-02/03）**: `resolveEmojiState(...)` は純計算（副作用なし）。副作用（close 補助・suppress 補助・refocus）の適用は**入力入口（init / onAfterSetInitialFocus / edited / key / scroll / click）のみ**。`render` は読取のみで適用を呼ばない。
+- **復帰遷移**: 抑止中は `pickerOpen` 分岐の全キー消費をやめ、キー・スクロール・クリックとも false を返す（Escape・絵文字ボタンの例外を除く）。blocked→VALID 復帰時は入力入口冒頭で refocus してから当該イベントを処理する（キー 1 回分は searchBox 側が消費する）。`onAfterSetInitialFocus` は抑止中の再フォーカスをしない。
+- **inputTopY 純計算（RC4-05）**: `totalLines = lineCount(input.getValue())`、`lineHeight = screen.getFont().lineHeight`（fallback 9）、`visibleRows`/`widgetY` は `ChatMultilineText` と同一式。resolver 冒頭で純計算し、`ChatInputEnhancements.syncLayout` による実体 `EditBox` の Y/高さも同じ入口で同期する（init 時は未登録 no-op のため純計算値を採用）。
+- **rect 取得時の行列（RC4-04）**: キー軸＝バニラ候補が可視または判定不能の boolean で一律 non-consumption（`ChatInputEnhancements.moveVertically` の Up/Down を含む。Escape 例外）。マウス/スクロール/描画軸＝矩形交差時のみピッカーを VANILLA_SUPPRESSED、非交差なら操作可。autocomplete はキー軸と同じ boolean で描画・入力とも無効。ガード具体形は `ChatScreenMixin.onKeyPressed` で Up/Down 時に `ChatInputEnhancements` 呼出をスキップして `ChatEmojiUi.onKeyPressed` へ渡す（抑止・候補無効時は false でバニラへ）。
+- **テストフック（RC4-06）**: `setChatInputForTest` は解決適用後の状態を保存、`autocompleteMatchCountForTest` は解決後の可視行数を返す。L5 の assert は入力入口経由の観測に限定。
+- **Jukebox（RC4-08）**: dt 更新を extract 冒頭（client null ガード直後）へ移し 0.25 秒 clamp を必須化。`renderPreviewAt` は `updateVisualizerSamples` を進めない純描画。Combat プレビューの CD 静止表示は受容事項。
+
+### 14.4 承認境界・検証・証跡（RD4-01〜16）
+
+- **承認ゲート再整理（RD4-01）**: ユーザー回答（2026-12-20）の「再監査 GO 後に実装＋ローカル検証まで」は **B-296 の L1〜L6 全体（実装・単体テスト・検証スロットでのローカル実クライアント検証・Visual QA まで）** と解釈し G1 に含める。
+  - **G0** 文書監査（Dot）→ **G1** 着工＋実装（L1〜L6）＋単体＋ローカル実クライアント検証・Visual QA（ユーザー承認済み）→ **G2** 単体 PASS → **G3** 独立パトロール（実装後）P0/P1=0 → **G4** ローカル実クライアント 2 Run 連続 PASS＋Visual QA → **G5** main 統合（merge リース＋完了報告後）→ **G6** 本番・実マイク・実投稿・Discord/API・実 MediaGateway 送信（別承認）。
+- **run ID チャネル（RD4-02）**: 正規チャネルは**環境変数 `FUGU_BOT_RUN_ID`**（全経路で bot JVM まで継承。ピア経路の `-Dfugu.bot.runId` は互換として同値）。`build.gradle.kts` は編集しない。全シナリオ起動で同一 runId になることを L5 で確認。
+- **候補・実ロード元（RD4-03/05）**: 対象モジュールは bot が依存する全 Fugu モジュール（`fugu-companion`(fabric), `fugu-companion-client`, `fugu-companion-bridge`, `fugu-contracts`, `fugu-map-core`, `fugu-life-core`, `fugu-tv-core` 等）。実ロード元は「対象 classpath エントリの集合ハッシュ」（JAR=SHA-256、ディレクトリ=内容ハッシュ）。照合は actual ⊆ candidate かつ各エントリ一致、不一致は FAIL。候補は実行前スナップショット（全経路で classpath 記録を生成。できない経路は bot 起動直後の記録を候補とし summary に明記）。
+- **境界寸法の実測（RD4-04）**: 319×240・320×239・320×240・321×241 は **guiScale 1** で実測（物理＝論理）。542×360・640×360 は guiScale 2。report に要求論理・実測論理（`getGuiScaledWidth/Height`）・物理・guiScale を併記し、要求≠実測なら FAIL（合成 resize を使わない）。
+- **fuguErrors 3 系統（RD4-06）**: bot カウンタ／クライアントログ走査（stdout/stderr と client log の Exception/ERROR、所有者 PS、既知除外明記）／サーバーログ走査。3 系統の件数を report/summary に記録し、クライアントログ走査も overallPass に含める。
+- **summary/report 所有者（RD4-07）**: **新規 `ui-overlap-wave1` 限定**で report は bot 単一所有・summary は PS 単一所有（既存シナリオの挙動は変更しない）。PS summary は report のパス・SHA-256・pass を参照（report 全体を埋め込まない）。
+- **描画/ヒット/フォーカス矩形（RD4-08）**: テストモードのフックは `lastRenderRectForTest()`・`lastHitRectForTest()`・`lastFocusRectForTest()` を別々に公開し、三者一致・外側クリック不発・フォーカス移動を実測。
+- **プローブ N/A（RD4-09）**: 休止 HUD は「N/A（理由）」として一覧化。PASS は「活性化可能な HUD がすべて allowed→blocked→allowed を満たし、N/A は理由付きで記録、最低活性化本数（10 本以上）を満たす」。N/A は合格でも不合格でもなく記録項目。描画はスクショ・状態読取で補完。
+- **パス表記（RD4-10）**: summary/report のパスは slot 名＋GameDir 相対（絶対ユーザーパスを書かない。既存 summary の `target` は slot 名に置換）。同一性は内容ハッシュで担保。生ログは保存するが検証記録に貼らない。
+- **数値の区分（RD4-11）**: ユーザー確定＝最小構成・送信成功後元チャット復帰・送信不明は再確認→保留して閉じる可・320×240 下限・縦積み・寸法巡回 1 Run×2 連続・検証スロット通常可・厳密チャット行照合権威・休眠資産残置。設計値（指揮官確定）＝120/190/98・5 秒/60 秒・30 秒・25 秒・600 秒・最小高 120・活性化 10 本等。
+- **manifest（RD4-12）**: L6 が作成。run1/run2 比較は安定フィールド（HEAD・候補/実ロード集合ハッシュ・guiScale・設定ハッシュ・対象モジュール）のみ。runId・時刻・パスは別セクションとし比較対象外。
+- **文書反映（RD4-13/14・RA4-08）**: 計画書・設計メモの冒頭に監査記録節（受付 68cb0fb8 R1、受付 5197da4d R3、対象 HEAD、判定）を追加。基準 main は「起草時 1aecd8f1／現行 13a2f10f」と明示。旧稿の無効節（計画書旧 §4・§6、設計メモ旧 §4.3/§4.4 等）の先頭に【無効・参照のみ】を付す。L 表に `VoiceUiLayout.java`（L4）を明記し `build.gradle.kts` は編集しない。旧パネル幾何「削除」表現に「§13/§14 により休眠残置が正」注記。
+- **G4 運用手順（RD4-15）**: `fugu-coord.ps1 reserve` で `slot-2`/`slot-3` と `gui-client` を予約し、EstimateMinutes 目安（2 Run＋起動で 25〜30 分）を reserve に記載。Visual QA は画像入力対応モデル（`gemini-4-neon` 系等）で実施。
+- **ユーザー確認チェックリスト（RD4-16）**: `USER-REAL-CLIENT-TEST-CHECKLIST.md` に B-296 の音声専用画面（状態表示・操作・最小構成・下書き復元）と HUD ゲート（Screen 中の非表示・復帰）の確認項目を L6 で追記。
+- **次アクション**: 本 §14 を計画書・設計メモへ反映（監査記録節・【無効】マーカー含む）→ 差分再パトロール（4 班）→ Dot 監査へ再提出。
