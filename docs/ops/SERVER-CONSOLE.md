@@ -128,11 +128,12 @@ node distribution\server-console\server.mjs --target slot-2 --coord-owner <owner
 cd distribution\server-console
 node --test                      # 単体・結合テスト一式（Node 24 標準 node:test）
 $env:FUGU_COORD_REAL_STATUS_TEST='1'; node --test   # 実 fugu-coord.ps1 status のスキーマ確認を含む
+$env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実 PowerShell サンプル形状・所要確認（opt-in、通常は skip）
 ```
 
-- 231 テスト（パトロール修正後）: ログ解析/追尾/集約、秘密マスク、ターゲット拒否、RCON、サーバー状態、coord/リース、アクション、監査、認証/HTTP ルータ、server CLI、UI 静的ガード、UI 挙動（最小 DOM シム）。
-- 結果ファイル: `docs/audits/2026-12-19-B-282-unit-tests*.txt`。
-- 独立パトロール: `docs/audits/2026-12-19-B-282-patrol-A.md` / `-B.md` / `-C.md` / `-D.md`。
+- **321 テスト（B-293 時点）**: ログ解析/追尾/集約、秘密マスク、ターゲット拒否、RCON、サーバー状態（mspt 含む）、coord/リース、アクション、監査、認証/HTTP ルータ、server CLI、system-metrics（CIM/PowerShell/LHM/キャッシュ/タイマー）、UI 静的ガード、UI 挙動（最小 DOM シム）。B-282 時点は 231 テスト。
+- 結果ファイル: `docs/audits/2026-12-19-B-282-unit-tests*.txt` / `docs/audits/2026-12-19-B-293-unit-tests.txt`。
+- 独立パトロール: `docs/audits/2026-12-19-B-282-patrol-A.md` / `-B.md` / `-C.md` / `-D.md`、B-293 は検証記録参照。
 
 ---
 
@@ -144,3 +145,66 @@ $env:FUGU_COORD_REAL_STATUS_TEST='1'; node --test   # 実 fugu-coord.ps1 status 
 - `server-restart` の実 Paper に対する RCON `stop`→`start-all.ps1` の実機確認は、検証スロットで実施した検証記録を参照（未実施なら未検証と明記）。
 - ログは `latest.log` のみ対象（`.log.gz` 履歴は対象外）。末尾の保留例外レコードは次の通常ログ行・停止・ローテーション時に確定する。
 - フレーキー要因: 一部テストは実時間タイマー・PowerShell 子プロセス（session.lock 排他判定・PID 取得）に依存する。高負荷時はタイムアウトが伸びることがある。
+
+---
+
+## 9. システムメトリクス（B-293）
+
+概要タブ下部の「システムメトリクス」にホストとサーバーの状態を表示します（5 秒ごと更新・最新スナップショットのみ）。
+
+| カード | 内容 | 取得元 |
+|---|---|---|
+| CPU | 合計使用率（`<progress>`・75%以上で警告色/90%以上で赤）、コア別ミニバー（最大 32）、モデル・コア数 | Node `os.cpus()` の差分（PowerShell 起動**前**に取得） |
+| メモリ | 使用量/合計・使用率バー、コミット量/上限/% 、Available MB、キャッシュ、Pages/sec・Page Read/Write | Node `os.totalmem()/freemem()` ＋ CIM `Win32_PerfFormattedData_PerfOS_Memory` |
+| ディスク | 読み/書き速度、サーバードライブ空き/合計・使用率バー | CIM `Win32_PerfFormattedData_PerfDisk_PhysicalDisk`（`_Total`）＋ Node `fs.statfsSync` |
+| ネットワーク | 受信/送信速度 | CIM `Win32_PerfFormattedData_Tcpip_NetworkInterface`（仮想 NIC 除外で合算） |
+| 温度 | CPU パッケージ / CPU / GPU / マザーボード（℃）、取得元表示 | LibreHardwareMonitor v0.9.6 の HTTP `http://127.0.0.1:8085/data.json` |
+| サーバープロセス | PID・ワーキングセット MB・プライベート MB・CPU 使用率 | 対象ポートの所有 PID ＋ `Get-Process`（プロセス不在/停止中は `--`） |
+| ホスト稼働時間 | `Xd Yh Zm`（1 日未満は `Xh Ym`） | `os.uptime()` |
+| TPS・MSPT | 既存「TPS・ログ」カードに TPS と MSPT（`avg/min/max, ms` を期間ごとに改行） | RCON `tps` / `mspt`（Paper 26.2 の実応答形式に整形） |
+
+- **サンプリング**: 5 秒間隔・**需要駆動**（`/api/state`・SSE state へのアクセスで `noteDemand()`。直近 30 秒に需要が無ければ PowerShell を実行しない）。処理中は次の tick をスキップ。PowerShell タイムアウト 3.5 秒＋LHM HTTP 1.0 秒（最大 4.5 秒 < 5 秒）。停止時（`stop()`）は実行中の子プロセス/fetch を中断し、サーバー終了時は `http.close()` より前に停止。
+- **失敗時**: 前回スナップショットを `stale:true` で保持し、UI 先頭に「前回値（更新失敗）」を表示。未取得は「--」。
+- **PowerShell**: `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass` に固定スクリプト・引数配列・`shell:false`・windowsHide、子環境は `SystemRoot/windir/PATH/TEMP/TMP`＋`FUGU_METRICS_PID`（整数検証済み）のみ。**`Get-Counter` は使わない**（CIM 使用）。`Win32_PerfFormattedData` のディスク/ネット値は初回 0 値を破棄（`null` 表示）。
+- **GPU 使用率・VRAM とメモリ帯域は表示しません**（2026-12-19 ユーザー確定: メモリ帯域は不要、GPU 使用率・VRAM は未選択）。
+
+### 9.1 LibreHardwareMonitor の導入・起動（任意のローカルツール）
+
+温度表示には **LibreHardwareMonitor v0.9.6** が必要です（未起動でもコンソールは動作し、温度は「未取得（LibreHardwareMonitor 未起動）」）。
+
+- 取得元: 公式 GitHub `https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/releases/tag/v0.9.6` の `LibreHardwareMonitor.zip`（SHA-256 `086d9f1b5a99e643edc2cfaaac16051685b551e4c5ac0b32a57c58c0e529c001`）
+- 展開先: `%LOCALAPPDATA%\fugu-tools\LibreHardwareMonitor-v0.9.6\`
+- 設定ファイル: 同フォルダの `LibreHardwareMonitor.config`（`PersistentSettings` の XML）。HTTP 取得用に以下を保存する:
+  ```xml
+  <?xml version="1.0" encoding="utf-8"?>
+  <configuration>
+    <appSettings>
+      <add key="runWebServerMenuItem" value="true" />
+      <add key="listenerIp" value="127.0.0.1" />
+      <add key="listenerPort" value="8085" />
+      <add key="authenticationEnabled" value="false" />
+    </appSettings>
+  </configuration>
+  ```
+- 起動: 管理者権限（UAC）で `LibreHardwareMonitor.exe` を起動（例: `Start-Process "$env:LOCALAPPDATA\fugu-tools\LibreHardwareMonitor-v0.9.6\LibreHardwareMonitor.exe" -Verb RunAs`）。初回に PawnIO 等のドライバ導入を求められた場合は内容を確認のうえ許可する。
+- **注意（HTTP.sys の LAN 到達）**: v0.9.6 は WMI 名前空間を公開せず、温度は HTTP `/data.json` のみ。`listenerIp=127.0.0.1` でも Windows の HTTP.sys は LAN 側 IP 宛て＋`Host: 127.0.0.1:8085` で応答し得る（同一 PC から LAN IP 経由の 200 を確認済み）。**必ず受信ブロック規則を併用する**（2026-12-19 ユーザー承認済みで追加済み）:
+  ```powershell
+  # 追加（管理者） ※ 受信規則のため通常は UAC 昇格が必要
+  New-NetFirewallRule -DisplayName 'Fugu Console LHM 8085 Block' -Direction Inbound -Protocol TCP -LocalPort 8085 -Action Block -Profile Any -Enabled True
+  # 確認
+  Get-NetFirewallRule -DisplayName 'Fugu Console LHM 8085 Block' | Get-NetFirewallPortFilter
+  # 不要になったら削除（管理者）
+  Remove-NetFirewallRule -DisplayName 'Fugu Console LHM 8085 Block'
+  ```
+  この規則は 2026-12-19 に追加済み（`Enabled=True / Direction=Inbound / Action=Block / Protocol=TCP / LocalPort=8085 / Profile=Any`）。**この規則を削除した状態で LHM を起動しないこと。**
+- LHM は常駐 GUI が必要。**自動起動（タスクスケジューラ等）は登録していません**。使うときだけ管理者起動し、使わないときは終了してよい（その場合コンソールは未取得表示）。
+- 温度分類: CPU Package 系（`Core (Tctl/Tdie)` / `CPU Package` / `Package` 等）→ CPU パッケージ、`CPU` / `Core Max` / `Core Average` 等 → CPU、`GPU Core` 等（`Hot Spot`/`Memory`/`VRAM`/`Junction` 等は除外）→ GPU、`System` / `Motherboard` / `Mainboard` → マザーボード。値は -40〜150℃ の範囲外を `null`。この PC では GPU 温度センサーが無く `GPU --`（iGPU のみ）になります。
+- 表示の未取得文言: `LHM_NOT_RUNNING` →「未取得（LibreHardwareMonitor 未起動）」、`NO_SENSORS` →「未取得（温度センサーなし）」、`LHM_INVALID` →「未取得（LHM 応答不正）」。
+
+### 9.2 性能目安・既知の制限
+
+- 実測（この PC）: 実 PowerShell サンプル 1,120〜2,146ms（p95 2,146ms < 目標 2.5 秒）。`/api/state` はキャッシュ返却で 2〜18ms（初回コールドのみ約 1.3 秒）。
+- メトリクスは最新スナップショットのみで履歴グラフ・長期保存なし。
+- CPU 使用率の初回サンプルは基準取得のみで 0% になり、2 回目（5 秒後）から実値。`server.mjs` 起動直後に閲覧した場合も同様。
+- 停止中サーバーでは `PID/ワーキングセット/プライベート/CPU使用率` は `--`、`mspt` は `--`。
+- 詳細・証跡: `docs/audits/2026-12-19-B-293-verification.md` / `docs/audits/2026-12-19-B-293-evidence/`。
