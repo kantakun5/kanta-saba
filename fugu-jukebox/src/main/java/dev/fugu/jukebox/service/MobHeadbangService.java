@@ -144,20 +144,24 @@ public final class MobHeadbangService {
      * Idempotent; safe to call before the lazy internal executor was ever created.
      */
     public void close() {
-        releaseAllFrozenVillagers();
-        if (!closed.compareAndSet(false, true)) {
-            return;
-        }
-        ExecutorService toShutdown = injectedExecutor != null ? injectedExecutor : internalExecutor;
-        if (toShutdown != null) {
-            toShutdown.shutdownNow();
+        try {
+            releaseAllFrozenVillagers();
+        } finally {
+            if (closed.compareAndSet(false, true)) {
+                ExecutorService toShutdown = injectedExecutor != null ? injectedExecutor : internalExecutor;
+                if (toShutdown != null) {
+                    toShutdown.shutdownNow();
+                }
+            }
         }
     }
 
     /**
      * Releases the given frozen villagers: a valid {@link Mob} resolved via the entity lookup
-     * (production: {@code Bukkit.getEntity(uuid)}) gets {@code setAI(true)}; the management
-     * record is always removed, also when the entity is null/invalid/unloaded or the lookup fails.
+     * (production: {@code Bukkit.getEntity(uuid)}) gets {@code setAI(true)}. Lookup failures,
+     * null and invalid/non-mob entities remove only the management record. A {@code setAI(true)}
+     * failure keeps that mob's record (so a later release can retry) and does not stop the
+     * remaining mobs from being released.
      */
     void releaseFrozenVillagers(Set<UUID> toRelease) {
         if (toRelease == null || toRelease.isEmpty()) {
@@ -173,8 +177,22 @@ public final class MobHeadbangService {
             } catch (RuntimeException ignored) {
                 entity = null; // no server / entity gone: record-only removal below
             }
-            if (entity instanceof Mob mob && mob.isValid()) {
-                mob.setAI(true);
+            if (entity instanceof Mob mob) {
+                boolean valid;
+                try {
+                    valid = mob.isValid();
+                } catch (RuntimeException ignored) {
+                    continue; // cannot validate this mob: keep its record for a later retry
+                }
+                if (!valid) {
+                    frozenVillagers.remove(id);
+                    continue;
+                }
+                try {
+                    mob.setAI(true);
+                } catch (RuntimeException ignored) {
+                    continue; // keep the record for a later retry; other mobs still release
+                }
             }
             frozenVillagers.remove(id);
         }
@@ -483,48 +501,34 @@ public final class MobHeadbangService {
             cachedSelectedBySession = nextCache;
         }
 
-        for (Map.Entry<String, List<Mob>> entry : cachedSelectedBySession.entrySet()) {
-            String sessionId = entry.getKey();
-            PlaybackSession session = eligibleSessions.get(sessionId);
-            if (session == null) {
-                continue; // (ii) session no longer eligible this tick: filter only, no reassignment
-            }
-            SessionBeat sessionBeat = lastBeatBySession.get(sessionId);
-            if (sessionBeat == null) {
-                continue;
-            }
-            World sessionWorld = Bukkit.getWorld(session.worldUuid());
-            boolean sessionEligibleNow = sessionWorld != null;
-            if (!sessionEligibleNow) {
-                continue;
-            }
-            MobHeadbangBeatAnalysis.BeatView beat = sessionBeat.beat();
-            for (Mob mob : entry.getValue()) {
-                if (mob == null) {
+        try {
+            for (Map.Entry<String, List<Mob>> entry : cachedSelectedBySession.entrySet()) {
+                String sessionId = entry.getKey();
+                PlaybackSession session = eligibleSessions.get(sessionId);
+                if (session == null) {
+                    continue; // (ii) session no longer eligible this tick: filter only, no reassignment
+                }
+                SessionBeat sessionBeat = lastBeatBySession.get(sessionId);
+                if (sessionBeat == null) {
                     continue;
                 }
-                boolean mobValidAndAlive = mob.isValid() && !mob.isDead(); // (i)
-                if (!mobValidAndAlive) {
+                World sessionWorld = Bukkit.getWorld(session.worldUuid());
+                boolean sessionEligibleNow = sessionWorld != null;
+                if (!sessionEligibleNow) {
                     continue;
                 }
-                Location mobLocation = mob.getLocation();
-                boolean sameWorld = mob.getWorld() == sessionWorld; // (iii) same world
-                double dx = mobLocation.getX() - session.x();
-                double dy = mobLocation.getY() - session.y();
-                double dz = mobLocation.getZ() - session.z();
-                double distanceSq = dx * dx + dy * dy + dz * dz;
-                boolean withinRadius = sameWorld && isWithinRadiusSq(distanceSq, radiusSq);
-                MobHeadbangFilter.MobCandidate fresh = toCandidate(mob, distanceSq, frozenVillagers.keySet()); // (iv) fresh snapshot
-                if (!passesRevalidation(fresh, mobValidAndAlive, sessionEligibleNow, withinRadius, options, enabledGroups)) {
-                    continue;
+                MobHeadbangBeatAnalysis.BeatView beat = sessionBeat.beat();
+                for (Mob mob : entry.getValue()) {
+                    applyHeadbangStep(mob, beat, currentConfig.mobHeadbangPhaseSpreadMs(), monoNow,
+                            currentConfig.mobHeadbangAllowNamedVillagers(),
+                            sessionEligibleNow, sessionWorld,
+                            session.x(), session.y(), session.z(), radiusSq,
+                            options, enabledGroups, appliedThisTick);
                 }
-                if (freezeVillager(mob, frozenVillagers, monoNow, currentConfig.mobHeadbangAllowNamedVillagers())) {
-                    appliedThisTick.add(mob.getUniqueId());
-                }
-                applyHeadbang(mob, beat, currentConfig.mobHeadbangPhaseSpreadMs(), monoNow);
             }
+        } finally {
+            releaseUnappliedFrozenVillagers(appliedThisTick);
         }
-        releaseUnappliedFrozenVillagers(appliedThisTick);
     }
 
     /** Pure distance gate for 20Hz revalidation: finite values only, {@code distanceSq <= radiusSq}. */
@@ -653,7 +657,47 @@ public final class MobHeadbangService {
         }
     }
 
-    private void applyHeadbang(Mob mob, MobHeadbangBeatAnalysis.BeatView beat, double phaseSpreadMs, long monoNowMs) {
+    /**
+     * One-mob 20Hz application step, extracted from the Bukkit-static tick loop so it can be
+     * exercised with Proxy fakes: revalidate (valid/alive, session eligible, same world within
+     * radius, filter + group gates on a fresh candidate), freeze if needed, apply the headbang,
+     * and only after a successful application record a freeze-managed mob in {@code appliedThisTick}.
+     * Returns true when the headbang was applied this tick.
+     */
+    boolean applyHeadbangStep(Mob mob, MobHeadbangBeatAnalysis.BeatView beat, double phaseSpreadMs, long monoNowMs,
+                              boolean allowNamedVillagers,
+                              boolean sessionCurrentlyEligible, World sessionWorld,
+                              double sessionX, double sessionY, double sessionZ, double radiusSq,
+                              MobHeadbangFilter.EligibilityOptions options,
+                              Set<MobHeadbangChoreography.MobGroup> enabledGroups,
+                              Set<UUID> appliedThisTick) {
+        if (mob == null) {
+            return false;
+        }
+        boolean mobValidAndAlive = mob.isValid() && !mob.isDead(); // (i)
+        if (!mobValidAndAlive) {
+            return false;
+        }
+        Location mobLocation = mob.getLocation();
+        boolean sameWorld = mob.getWorld() == sessionWorld; // (iii) same world
+        double dx = mobLocation.getX() - sessionX;
+        double dy = mobLocation.getY() - sessionY;
+        double dz = mobLocation.getZ() - sessionZ;
+        double distanceSq = dx * dx + dy * dy + dz * dz;
+        boolean withinRadius = sameWorld && isWithinRadiusSq(distanceSq, radiusSq);
+        MobHeadbangFilter.MobCandidate fresh = toCandidate(mob, distanceSq, frozenVillagers.keySet()); // (iv) fresh snapshot
+        if (!passesRevalidation(fresh, mobValidAndAlive, sessionCurrentlyEligible, withinRadius, options, enabledGroups)) {
+            return false;
+        }
+        boolean frozen = freezeVillager(mob, frozenVillagers, monoNowMs, allowNamedVillagers);
+        applyHeadbang(mob, beat, phaseSpreadMs, monoNowMs);
+        if (frozen && appliedThisTick != null) {
+            appliedThisTick.add(mob.getUniqueId());
+        }
+        return true;
+    }
+
+    void applyHeadbang(Mob mob, MobHeadbangBeatAnalysis.BeatView beat, double phaseSpreadMs, long monoNowMs) {
         MobHeadbangChoreography.MobGroup group =
                 MobHeadbangChoreography.classify(mob.getType().name());
         // beat.posMs() is the authoritative position for this tick (service and beat view generated together).
@@ -662,14 +706,29 @@ public final class MobHeadbangService {
         Location loc = mob.getLocation();
         Location eye = mob.getEyeLocation();
         float clampedPitch = Math.max(-40.0f, Math.min(40.0f, pose.pitchDeg()));
-        float lookYawDeg = computeTargetYaw(loc.getYaw(), pose.yawOffsetDeg());
-        if (!Float.isFinite(lookYawDeg)) {
-            lookYawDeg = eye.getYaw(); // body yaw unusable: pitch only along the current eye direction
+        UUID mobId = mob.getUniqueId();
+        boolean freezeManaged = mobId != null && frozenVillagers != null && frozenVillagers.containsKey(mobId);
+        if (freezeManaged) {
+            // Rev5: while frozen (NoAI) LookControl never ticks, so lookAt would never take
+            // effect. Apply the rotation directly instead: keep the current body yaw unchanged
+            // (pitch only, no yaw offset). Non-finite body yaw falls back to a finite eye yaw,
+            // then to 0, so setRotation never receives a non-finite yaw.
+            float bodyYaw = loc.getYaw();
+            if (!Float.isFinite(bodyYaw)) {
+                float eyeYaw = eye.getYaw();
+                bodyYaw = Float.isFinite(eyeYaw) ? eyeYaw : 0.0f;
+            }
+            mob.setRotation(bodyYaw, clampedPitch);
+        } else {
+            float lookYawDeg = computeTargetYaw(loc.getYaw(), pose.yawOffsetDeg());
+            if (!Float.isFinite(lookYawDeg)) {
+                lookYawDeg = eye.getYaw(); // body yaw unusable: pitch only along the current eye direction
+            }
+            // Use Paper Mob#lookAt so LookControl actively drives the head during level.tick()
+            // instead of resetting rotation back to 0 after the Bukkit scheduler heartbeat.
+            double[] target = lookTarget(eye.getX(), eye.getY(), eye.getZ(), lookYawDeg, clampedPitch);
+            mob.lookAt(target[0], target[1], target[2], 60.0f, 45.0f);
         }
-        // Use Paper Mob#lookAt so LookControl actively drives the head during level.tick()
-        // instead of resetting rotation back to 0 after the Bukkit scheduler heartbeat.
-        double[] target = lookTarget(eye.getX(), eye.getY(), eye.getZ(), lookYawDeg, clampedPitch);
-        mob.lookAt(target[0], target[1], target[2], 60.0f, 45.0f);
 
         long elapsedSinceLastHop = elapsedSinceHopMs(lastHopMsByMob, mob.getUniqueId(), monoNowMs);
         if (MobHeadbangChoreography.shouldHop(group, beat, elapsedSinceLastHop)) {
@@ -700,7 +759,10 @@ public final class MobHeadbangService {
 
     /**
      * Freezes an eligible named villager/trader for this tick's application: unmanaged mobs get
-     * {@code setAI(false)}, already-managed mobs only refresh the last-applied timestamp.
+     * {@code setAI(false)}; already-managed mobs get {@code setAI(false)} re-applied when their
+     * AI was externally turned back on, otherwise only the last-applied timestamp is refreshed.
+     * A {@code setAI(false)} failure returns false without registering or refreshing the timestamp
+     * (a managed mob keeps its existing record for the release path).
      * Returns true when the mob is freeze-managed after the call (caller records it as applied).
      * A mob that already has no AI outside management (player-set NoAI) stays unmanaged so that
      * release never flips a player-set flag back on; such mobs are filtered out before this point anyway.
@@ -717,7 +779,17 @@ public final class MobHeadbangService {
             if (!mob.hasAI()) {
                 return false;
             }
-            mob.setAI(false);
+            try {
+                mob.setAI(false);
+            } catch (RuntimeException ignored) {
+                return false; // not registered; caller treats this tick as unapplied
+            }
+        } else if (mob.hasAI()) {
+            try {
+                mob.setAI(false);
+            } catch (RuntimeException ignored) {
+                return false; // record kept, timestamp not refreshed
+            }
         }
         frozenVillagers.put(id, monoNowMs);
         return true;

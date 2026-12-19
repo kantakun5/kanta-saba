@@ -6,11 +6,16 @@ import dev.fugu.jukebox.core.model.TrackMeta;
 import dev.fugu.jukebox.core.viz.VizFile;
 import dev.fugu.jukebox.store.LibraryStore;
 import net.kyori.adventure.text.Component;
+import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Pig;
 import org.bukkit.entity.Villager;
 import org.bukkit.entity.WanderingTrader;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.util.Vector;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -597,28 +604,84 @@ class MobHeadbangServiceTest {
 
     /** Stateful fake mob state: AI flag is mutated by setAI/hasAI like a real Mob. */
     private static final class FakeMobState {
-        final UUID id = UUID.randomUUID();
+        final UUID id;
         final EntityType type;
         final Component customName;
         boolean ai = true;
         boolean valid = true;
+        boolean throwOnIsValid;
+        boolean invulnerable;
+        boolean silent;
+        boolean leashed;
+        boolean sleeping;
+        Set<String> scoreboardTags = Set.of();
+        Set<NamespacedKey> pdcKeys = Set.of();
+        World world;
+        Location location;
+        Location eyeLocation;
+        Vector velocity = new Vector(0.0, 0.0, 0.0);
+        double height = 1.9;
+        boolean onGround = true;
         int setAiCalls;
+        boolean throwOnSetAiFalse;
+        boolean throwOnSetAiTrue;
+        int setRotationCalls;
+        float lastRotationYaw;
+        float lastRotationPitch;
+        boolean throwOnSetRotation;
+        int lookAtCalls;
+        double[] lastLookAt;
+        boolean throwOnLookAt;
 
         FakeMobState(EntityType type, String name) {
+            this(UUID.randomUUID(), type, name);
+        }
+
+        FakeMobState(UUID id, EntityType type, String name) {
+            this.id = id;
             this.type = type;
             this.customName = name == null ? null : Component.text(name);
         }
     }
 
-    private static PersistentDataContainer emptyPdc() {
-        return (PersistentDataContainer) Proxy.newProxyInstance(
+    private static Object defaultValue(Class<?> rt) {
+        if (rt == boolean.class) return false;
+        if (rt == int.class) return 0;
+        if (rt == long.class) return 0L;
+        if (rt == double.class) return 0.0;
+        if (rt == float.class) return 0.0f;
+        if (rt == short.class) return (short) 0;
+        if (rt == byte.class) return (byte) 0;
+        if (rt == char.class) return (char) 0;
+        return null;
+    }
+
+    private static Block fakeBlock(boolean passable) {
+        return (Block) Proxy.newProxyInstance(
                 MobHeadbangServiceTest.class.getClassLoader(),
-                new Class<?>[]{PersistentDataContainer.class},
-                (p, m, a) -> "getKeys".equals(m.getName()) ? Set.of() : null);
+                new Class<?>[]{Block.class},
+                (p, m, a) -> "isPassable".equals(m.getName()) ? passable : defaultValue(m.getReturnType()));
+    }
+
+    private static World fakeWorld(Block block) {
+        return (World) Proxy.newProxyInstance(
+                MobHeadbangServiceTest.class.getClassLoader(),
+                new Class<?>[]{World.class},
+                (p, m, a) -> "getBlockAt".equals(m.getName()) ? block : defaultValue(m.getReturnType()));
+    }
+
+    private static void placeMob(FakeMobState state, World world,
+                                 double x, double y, double z, float bodyYaw, float eyeYaw) {
+        state.world = world;
+        state.location = new Location(world, x, y, z, bodyYaw, 0.0f);
+        state.eyeLocation = new Location(world, x, y + 1.62, z, eyeYaw, 0.0f);
     }
 
     private static <T> T fakeMob(Class<T> iface, FakeMobState state) {
-        PersistentDataContainer pdc = emptyPdc();
+        PersistentDataContainer pdc = (PersistentDataContainer) Proxy.newProxyInstance(
+                MobHeadbangServiceTest.class.getClassLoader(),
+                new Class<?>[]{PersistentDataContainer.class},
+                (p, m, a) -> "getKeys".equals(m.getName()) ? state.pdcKeys : defaultValue(m.getReturnType()));
         Object mob = Proxy.newProxyInstance(
                 MobHeadbangServiceTest.class.getClassLoader(),
                 new Class<?>[]{iface},
@@ -628,25 +691,79 @@ class MobHeadbangServiceTest {
                         case "getType" -> { return state.type; }
                         case "hasAI" -> { return state.ai; }
                         case "setAI" -> {
-                            state.ai = (Boolean) args[0];
                             state.setAiCalls++;
+                            boolean value = (Boolean) args[0];
+                            if (!value && state.throwOnSetAiFalse) {
+                                throw new RuntimeException("fake setAI(false) failure");
+                            }
+                            if (value && state.throwOnSetAiTrue) {
+                                throw new RuntimeException("fake setAI(true) failure");
+                            }
+                            state.ai = value;
                             return null;
                         }
                         case "customName" -> { return state.customName; }
-                        case "isValid" -> { return state.valid; }
+                        case "isValid" -> {
+                            if (state.throwOnIsValid) {
+                                throw new RuntimeException("fake isValid failure");
+                            }
+                            return state.valid;
+                        }
                         case "isDead" -> { return false; }
+                        case "isInvulnerable" -> { return state.invulnerable; }
+                        case "isSilent" -> { return state.silent; }
+                        case "isLeashed" -> { return state.leashed; }
+                        case "isSleeping" -> { return state.sleeping; }
                         case "getPassengers" -> { return List.of(); }
                         case "getPersistentDataContainer" -> { return pdc; }
-                        case "getScoreboardTags" -> { return Set.of(); }
-                        default -> {
-                            Class<?> rt = method.getReturnType();
-                            if (rt == boolean.class) return false;
-                            if (rt == int.class) return 0;
-                            if (rt == long.class) return 0L;
-                            if (rt == double.class) return 0.0;
-                            if (rt == float.class) return 0.0f;
+                        case "getScoreboardTags" -> { return state.scoreboardTags; }
+                        case "getWorld" -> { return state.world; }
+                        case "getLocation" -> {
+                            if (state.location == null) {
+                                state.location = new Location(state.world, 0.0, 64.0, 0.0);
+                            }
+                            return state.location;
+                        }
+                        case "getEyeLocation" -> {
+                            if (state.eyeLocation == null) {
+                                Location base = state.location == null
+                                        ? new Location(state.world, 0.0, 64.0, 0.0) : state.location;
+                                state.eyeLocation = base.clone().add(0.0, 1.62, 0.0);
+                            }
+                            return state.eyeLocation;
+                        }
+                        case "getVelocity" -> { return state.velocity; }
+                        case "setVelocity" -> {
+                            state.velocity = (Vector) args[0];
                             return null;
                         }
+                        case "isOnGround" -> { return state.onGround; }
+                        case "getHeight" -> { return state.height; }
+                        case "setRotation" -> {
+                            state.setRotationCalls++;
+                            state.lastRotationYaw = ((Number) args[0]).floatValue();
+                            state.lastRotationPitch = ((Number) args[1]).floatValue();
+                            if (state.throwOnSetRotation) {
+                                throw new RuntimeException("fake setRotation failure");
+                            }
+                            return null;
+                        }
+                        case "lookAt" -> {
+                            state.lookAtCalls++;
+                            if (args != null && args.length >= 3 && args[0] instanceof Number x) {
+                                state.lastLookAt = new double[]{
+                                        x.doubleValue(),
+                                        ((Number) args[1]).doubleValue(),
+                                        ((Number) args[2]).doubleValue(),
+                                        args.length > 3 ? ((Number) args[3]).doubleValue() : 0.0,
+                                        args.length > 4 ? ((Number) args[4]).doubleValue() : 0.0};
+                            }
+                            if (state.throwOnLookAt) {
+                                throw new RuntimeException("fake lookAt failure");
+                            }
+                            return null;
+                        }
+                        default -> { return defaultValue(method.getReturnType()); }
                     }
                 });
         return iface.cast(mob);
@@ -872,5 +989,384 @@ class MobHeadbangServiceTest {
         assertTrue(state.ai, "no-eligible-session early return releases frozen villagers");
         assertTrue(service.frozenVillagers.isEmpty());
         service.close();
+    }
+
+    // ---------- B-260 rev5: frozen direct rotation, re-freeze, exception safety ----------
+
+    @Test
+    void frozenVillagerUsesSetRotationWithBodyYawAndClampedPitchWithoutLookAt(@TempDir Path dir) throws Exception {
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        UUID id = UUID.fromString("11111111-2222-3333-4444-555555555555");
+        FakeMobState state = new FakeMobState(id, EntityType.VILLAGER, "Bob");
+        World world = fakeWorld(fakeBlock(true));
+        placeMob(state, world, 0.5, 64.5, 0.5, 35.0f, -10.0f);
+        Villager villager = fakeMob(Villager.class, state);
+        service.frozenVillagers.put(id, MONO_T0);
+        state.ai = false;
+
+        MobHeadbangBeatAnalysis.BeatView beat = MobHeadbangBeatAnalysis.fallback(125L);
+        MobHeadbangChoreography.Pose pose = MobHeadbangChoreography.pose(
+                MobHeadbangChoreography.MobGroup.HUMANOID, beat, beat.posMs(), id, 0.0);
+        float expectedPitch = Math.max(-40.0f, Math.min(40.0f, pose.pitchDeg()));
+        assertTrue(Math.abs(pose.yawOffsetDeg()) > 1.0f,
+                "fixed fixture must produce a non-trivial yaw offset, got " + pose.yawOffsetDeg());
+        assertTrue(Math.abs(expectedPitch) > 1.0f, "fixed fixture must produce a non-trivial pitch");
+
+        service.applyHeadbang(villager, beat, 0.0, MONO_T0 + 50L);
+
+        assertEquals(1, state.setRotationCalls, "frozen mob receives setRotation directly");
+        assertEquals(35.0f, state.lastRotationYaw, 0.0f, "body yaw is passed unchanged (no yaw offset)");
+        assertEquals(expectedPitch, state.lastRotationPitch, 1e-4f);
+        assertEquals(0, state.lookAtCalls, "frozen mob must not be driven via lookAt (LookControl is stopped)");
+        float wouldBeLookYaw = MobHeadbangService.computeTargetYaw(35.0f, pose.yawOffsetDeg());
+        assertTrue(Math.abs(state.lastRotationYaw - wouldBeLookYaw) > 1.0f,
+                "yaw offset must not be applied to frozen mobs");
+        service.close();
+    }
+
+    @Test
+    void frozenVillagerWithNonFiniteBodyYawFallsBackToEyeYawThenZero(@TempDir Path dir) throws Exception {
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        MobHeadbangBeatAnalysis.BeatView beat = MobHeadbangBeatAnalysis.fallback(125L);
+
+        FakeMobState eyeState = new FakeMobState(EntityType.VILLAGER, "Bob");
+        World world = fakeWorld(fakeBlock(true));
+        placeMob(eyeState, world, 0.5, 64.5, 0.5, Float.NaN, 77.0f);
+        service.frozenVillagers.put(eyeState.id, MONO_T0);
+        service.applyHeadbang(fakeMob(Villager.class, eyeState), beat, 0.0, MONO_T0);
+        assertEquals(77.0f, eyeState.lastRotationYaw, 0.0f, "finite eye yaw is the fallback");
+
+        FakeMobState zeroState = new FakeMobState(EntityType.VILLAGER, "Bob");
+        placeMob(zeroState, world, 0.5, 64.5, 0.5, Float.POSITIVE_INFINITY, Float.NaN);
+        service.frozenVillagers.put(zeroState.id, MONO_T0);
+        service.applyHeadbang(fakeMob(Villager.class, zeroState), beat, 0.0, MONO_T0);
+        assertEquals(0.0f, zeroState.lastRotationYaw, 0.0f, "both non-finite falls back to 0 (no IllegalArgumentException)");
+        service.close();
+    }
+
+    @Test
+    void nonFrozenPigUsesLookAtAndNotSetRotationViaStep(@TempDir Path dir) throws Exception {
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        UUID id = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee");
+        FakeMobState state = new FakeMobState(id, EntityType.PIG, null);
+        World world = fakeWorld(fakeBlock(true));
+        placeMob(state, world, 0.5, 64.5, 0.5, 20.0f, 20.0f);
+        Pig pig = fakeMob(Pig.class, state);
+        MobHeadbangBeatAnalysis.BeatView beat = MobHeadbangBeatAnalysis.fallback(125L);
+        Set<UUID> applied = new HashSet<>();
+
+        boolean appliedResult = service.applyHeadbangStep(pig, beat, 0.0, MONO_T0, true,
+                true, world, 0.5, 64.5, 0.5, 24.0 * 24.0,
+                new MobHeadbangFilter.EligibilityOptions(false, true),
+                EnumSet.allOf(MobHeadbangChoreography.MobGroup.class), applied);
+
+        assertTrue(appliedResult);
+        assertEquals(1, state.lookAtCalls);
+        assertEquals(0, state.setRotationCalls, "non-frozen mob keeps the lookAt path");
+        assertTrue(state.ai, "non-villager mob is never frozen");
+        assertEquals(0, state.setAiCalls);
+        assertTrue(service.frozenVillagers.isEmpty());
+        assertTrue(applied.isEmpty(), "only freeze-managed mobs are recorded as applied");
+        MobHeadbangChoreography.Pose pose = MobHeadbangChoreography.pose(
+                MobHeadbangChoreography.MobGroup.QUAD, beat, beat.posMs(), id, 0.0);
+        float clampedPitch = Math.max(-40.0f, Math.min(40.0f, pose.pitchDeg()));
+        float lookYaw = MobHeadbangService.computeTargetYaw(20.0f, pose.yawOffsetDeg());
+        double[] expected = MobHeadbangService.lookTarget(0.5, 66.12, 0.5, lookYaw, clampedPitch);
+        assertNotNull(state.lastLookAt);
+        assertEquals(expected[0], state.lastLookAt[0], 1e-6);
+        assertEquals(expected[1], state.lastLookAt[1], 1e-6);
+        assertEquals(expected[2], state.lastLookAt[2], 1e-6);
+        assertEquals(60.0, state.lastLookAt[3], 0.0);
+        assertEquals(45.0, state.lastLookAt[4], 0.0);
+        service.close();
+    }
+
+    @Test
+    void managedVillagerIsReFrozenWhenHasAiReturnsTrue() {
+        Map<UUID, Long> frozen = new LinkedHashMap<>();
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1000L, true));
+        assertFalse(state.ai);
+        assertEquals(1, state.setAiCalls);
+
+        state.ai = true; // externally re-enabled while managed
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1500L, true));
+        assertFalse(state.ai, "managed mob whose AI came back is frozen again");
+        assertEquals(2, state.setAiCalls);
+        assertEquals(1500L, frozen.get(state.id));
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 2000L, true));
+        assertEquals(2, state.setAiCalls, "still-NoAI managed mob only refreshes the timestamp");
+        assertEquals(2000L, frozen.get(state.id));
+    }
+
+    @Test
+    void freezeVillagerSetAiFailureReturnsFalseWithoutRegisteringOrRefreshing() {
+        FakeMobState fresh = new FakeMobState(EntityType.VILLAGER, "Bob");
+        fresh.throwOnSetAiFalse = true;
+        Map<UUID, Long> frozen = new LinkedHashMap<>();
+        assertFalse(MobHeadbangService.freezeVillager(
+                fakeMob(Villager.class, fresh), frozen, 1000L, true));
+        assertTrue(frozen.isEmpty(), "failed freeze of a new mob does not register it");
+        assertTrue(fresh.ai, "failed setAI(false) leaves the AI flag unchanged");
+        assertEquals(1, fresh.setAiCalls, "the failing setAI(false) was attempted once");
+
+        FakeMobState managed = new FakeMobState(EntityType.VILLAGER, "Bob");
+        managed.ai = true; // externally re-enabled while managed
+        managed.throwOnSetAiFalse = true;
+        Map<UUID, Long> managedFrozen = new LinkedHashMap<>();
+        managedFrozen.put(managed.id, 1000L);
+        assertFalse(MobHeadbangService.freezeVillager(
+                fakeMob(Villager.class, managed), managedFrozen, 1500L, true));
+        assertEquals(1000L, managedFrozen.get(managed.id),
+                "failed re-freeze keeps the record but does not refresh the timestamp");
+        assertTrue(managed.ai);
+    }
+
+    @Test
+    void releaseSetAiFailureKeepsRecordReleasesOthersAndRetrySucceeds(@TempDir Path dir) throws Exception {
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState failing = new FakeMobState(EntityType.VILLAGER, "Bob");
+        FakeMobState healthy = new FakeMobState(EntityType.WANDERING_TRADER, "Trader");
+        Villager failingVillager = fakeMob(Villager.class, failing);
+        WanderingTrader healthyTrader = fakeMob(WanderingTrader.class, healthy);
+        service.frozenEntityLookup = id -> {
+            if (id.equals(failing.id)) return failingVillager;
+            if (id.equals(healthy.id)) return healthyTrader;
+            return null;
+        };
+        assertTrue(MobHeadbangService.freezeVillager(failingVillager, service.frozenVillagers, MONO_T0, true));
+        assertTrue(MobHeadbangService.freezeVillager(healthyTrader, service.frozenVillagers, MONO_T0, true));
+
+        failing.throwOnSetAiTrue = true;
+        service.releaseFrozenVillagers(new LinkedHashSet<>(List.of(failing.id, healthy.id)));
+        assertTrue(service.frozenVillagers.containsKey(failing.id),
+                "failed release keeps its record for a later retry");
+        assertFalse(failing.ai);
+        assertTrue(healthy.ai, "other mobs are still released after one failure");
+        assertFalse(service.frozenVillagers.containsKey(healthy.id));
+
+        failing.throwOnSetAiTrue = false;
+        service.releaseFrozenVillagers(Set.of(failing.id));
+        assertTrue(failing.ai, "retry releases the previously failing mob");
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close();
+    }
+
+    @Test
+    void releaseLookupExceptionNullAndInvalidMobOnlyRemoveRecord(@TempDir Path dir) throws Exception {
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState lookupFails = new FakeMobState(EntityType.VILLAGER, "Bob");
+        FakeMobState invalid = new FakeMobState(EntityType.VILLAGER, "Eve");
+        FakeMobState missing = new FakeMobState(EntityType.WANDERING_TRADER, "Trader");
+        FakeMobState validThrows = new FakeMobState(EntityType.VILLAGER, "Ann");
+        Villager lookupVillager = fakeMob(Villager.class, lookupFails);
+        Villager invalidVillager = fakeMob(Villager.class, invalid);
+        Villager validThrowsVillager = fakeMob(Villager.class, validThrows);
+        service.frozenEntityLookup = id -> {
+            if (id.equals(lookupFails.id)) {
+                throw new RuntimeException("fake lookup failure");
+            }
+            if (id.equals(invalid.id)) return invalidVillager;
+            if (id.equals(validThrows.id)) return validThrowsVillager;
+            return null;
+        };
+        assertTrue(MobHeadbangService.freezeVillager(lookupVillager, service.frozenVillagers, MONO_T0, true));
+        assertTrue(MobHeadbangService.freezeVillager(invalidVillager, service.frozenVillagers, MONO_T0, true));
+        assertTrue(MobHeadbangService.freezeVillager(validThrowsVillager, service.frozenVillagers, MONO_T0, true));
+        service.frozenVillagers.put(missing.id, MONO_T0);
+        int lookupCallsAfterFreeze = lookupFails.setAiCalls;
+        int invalidCallsAfterFreeze = invalid.setAiCalls;
+        int validThrowsCallsAfterFreeze = validThrows.setAiCalls;
+        invalid.valid = false;
+        validThrows.throwOnIsValid = true;
+
+        service.releaseUnappliedFrozenVillagers(Set.of());
+
+        assertFalse(service.frozenVillagers.containsKey(lookupFails.id));
+        assertFalse(service.frozenVillagers.containsKey(invalid.id));
+        assertFalse(service.frozenVillagers.containsKey(missing.id),
+                "lookup exception / null / invalid entity remove only the record");
+        assertEquals(lookupCallsAfterFreeze, lookupFails.setAiCalls,
+                "lookup failure must not call setAI");
+        assertEquals(invalidCallsAfterFreeze, invalid.setAiCalls,
+                "invalid mob must not receive setAI(true)");
+        assertTrue(service.frozenVillagers.containsKey(validThrows.id),
+                "an isValid() failure keeps the record for a later retry");
+        assertEquals(validThrowsCallsAfterFreeze, validThrows.setAiCalls);
+
+        validThrows.throwOnIsValid = false;
+        service.releaseUnappliedFrozenVillagers(Set.of());
+        assertTrue(validThrows.ai, "retry after isValid recovers releases the mob");
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close();
+    }
+
+    @Test
+    void toCandidateFrozenPreservesOtherExclusionsAndInvulnerableAfterFreezeIsExcluded() {
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        state.ai = false; // frozen
+        Villager villager = fakeMob(Villager.class, state);
+        MobHeadbangFilter.EligibilityOptions allowNamed =
+                new MobHeadbangFilter.EligibilityOptions(false, true);
+
+        state.invulnerable = true;
+        MobHeadbangFilter.MobCandidate invulnerable =
+                MobHeadbangService.toCandidate(villager, 4.0, Set.of(state.id));
+        assertTrue(invulnerable.hasAi(), "frozen mob still counts as hasAi=true");
+        assertTrue(invulnerable.invulnerable(), "invulnerable flag is preserved by the frozen overload");
+        assertFalse(MobHeadbangFilter.isEligible(invulnerable, allowNamed),
+                "a mob invulnerable after freezing is excluded");
+
+        state.invulnerable = false;
+        NamespacedKey denied = NamespacedKey.fromString("fugu-raid:npc");
+        assertNotNull(denied);
+        state.pdcKeys = Set.of(denied);
+        MobHeadbangFilter.MobCandidate pdcCandidate =
+                MobHeadbangService.toCandidate(villager, 4.0, Set.of(state.id));
+        assertTrue(pdcCandidate.hasAi());
+        assertTrue(pdcCandidate.pdcKeysAndNamespaces().contains("fugu-raid"),
+                "PDC tokens are preserved by the frozen overload");
+        assertFalse(MobHeadbangFilter.isEligible(pdcCandidate, allowNamed),
+                "denied PDC token still excludes a frozen mob");
+
+        state.pdcKeys = Set.of();
+        state.scoreboardTags = Set.of("trader");
+        MobHeadbangFilter.MobCandidate tagged =
+                MobHeadbangService.toCandidate(villager, 4.0, Set.of(state.id));
+        assertTrue(tagged.scoreboardTags().contains("trader"));
+        assertFalse(MobHeadbangFilter.isEligible(tagged, allowNamed),
+                "denied scoreboard tag still excludes a frozen mob");
+
+        state.scoreboardTags = Set.of();
+        state.leashed = true;
+        MobHeadbangFilter.MobCandidate leashed =
+                MobHeadbangService.toCandidate(villager, 4.0, Set.of(state.id));
+        assertTrue(leashed.leashed());
+        assertFalse(MobHeadbangFilter.isEligible(leashed, allowNamed),
+                "leashed still excludes a frozen mob");
+    }
+
+    @Test
+    void extractedStepFreezesAppliesSetRotationRecordsAndReleasesWhenUnapplied(@TempDir Path dir) throws Exception {
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        World world = fakeWorld(fakeBlock(true));
+        placeMob(state, world, 0.5, 64.5, 0.5, 30.0f, -5.0f);
+        Villager villager = fakeMob(Villager.class, state);
+        service.frozenEntityLookup = id -> id.equals(state.id) ? villager : null;
+        MobHeadbangBeatAnalysis.BeatView beat = MobHeadbangBeatAnalysis.fallback(125L);
+        MobHeadbangFilter.EligibilityOptions options =
+                new MobHeadbangFilter.EligibilityOptions(false, true);
+        Set<MobHeadbangChoreography.MobGroup> allGroups =
+                EnumSet.allOf(MobHeadbangChoreography.MobGroup.class);
+        Set<UUID> applied = new HashSet<>();
+
+        boolean result = service.applyHeadbangStep(villager, beat, 0.0, MONO_T0, true,
+                true, world, 0.5, 64.5, 0.5, 24.0 * 24.0, options, allGroups, applied);
+
+        assertTrue(result, "revalidated named villager is applied");
+        assertFalse(state.ai, "step freezes the villager before applying");
+        assertEquals(1, state.setRotationCalls);
+        assertEquals(30.0f, state.lastRotationYaw, 0.0f);
+        assertEquals(0, state.lookAtCalls);
+        assertTrue(applied.contains(state.id), "successful application is recorded after applyHeadbang");
+        assertTrue(service.frozenVillagers.containsKey(state.id));
+
+        service.releaseUnappliedFrozenVillagers(Set.of());
+        assertTrue(state.ai, "a tick that does not apply the mob releases the freeze");
+        assertTrue(service.frozenVillagers.isEmpty());
+
+        // Re-freeze, then a tick where the step is gated out: no application, release follows.
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0 + 100L, true));
+        Set<UUID> gatedApplied = new HashSet<>();
+        boolean gated = service.applyHeadbangStep(villager, beat, 0.0, MONO_T0 + 100L, true,
+                true, world, 0.5, 64.5, 0.5, 24.0 * 24.0, options, Set.of(), gatedApplied);
+        assertFalse(gated, "empty enabled-group set fails closed in the extracted step");
+        assertEquals(1, state.setRotationCalls, "gated-out mob is not applied again");
+        assertTrue(gatedApplied.isEmpty());
+        service.releaseUnappliedFrozenVillagers(gatedApplied);
+        assertTrue(state.ai);
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close();
+    }
+
+    @Test
+    void applyFailureAfterFreezeIsReleasedThroughFinallyPath(@TempDir Path dir) throws Exception {
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        World world = fakeWorld(fakeBlock(true));
+        placeMob(state, world, 0.5, 64.5, 0.5, 10.0f, 10.0f);
+        Villager villager = fakeMob(Villager.class, state);
+        service.frozenEntityLookup = id -> id.equals(state.id) ? villager : null;
+        state.throwOnSetRotation = true;
+        MobHeadbangBeatAnalysis.BeatView beat = MobHeadbangBeatAnalysis.fallback(125L);
+        Set<UUID> applied = new HashSet<>();
+
+        assertThrows(RuntimeException.class, () -> {
+            try {
+                service.applyHeadbangStep(villager, beat, 0.0, MONO_T0, true,
+                        true, world, 0.5, 64.5, 0.5, 24.0 * 24.0,
+                        new MobHeadbangFilter.EligibilityOptions(false, true),
+                        EnumSet.allOf(MobHeadbangChoreography.MobGroup.class), applied);
+            } finally {
+                service.releaseUnappliedFrozenVillagers(applied);
+            }
+        });
+
+        assertFalse(applied.contains(state.id),
+                "appliedThisTick is recorded only after applyHeadbang succeeds");
+        assertTrue(state.ai, "finally-path release restores AI after an apply failure");
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close();
+    }
+
+    @Test
+    void closeShutsDownExecutorAndReleasesOthersEvenWhenOneReleaseFails(@TempDir Path dir) throws Exception {
+        DirectExecutorService executor = new DirectExecutorService();
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), newStore(dir),
+                executor, new AtomicLong(MONO_T0)::get);
+        FakeMobState failing = new FakeMobState(EntityType.VILLAGER, "Bob");
+        FakeMobState healthy = new FakeMobState(EntityType.WANDERING_TRADER, "Trader");
+        Villager failingVillager = fakeMob(Villager.class, failing);
+        WanderingTrader healthyTrader = fakeMob(WanderingTrader.class, healthy);
+        service.frozenEntityLookup = id -> {
+            if (id.equals(failing.id)) return failingVillager;
+            if (id.equals(healthy.id)) return healthyTrader;
+            return null;
+        };
+        assertTrue(MobHeadbangService.freezeVillager(failingVillager, service.frozenVillagers, MONO_T0, true));
+        assertTrue(MobHeadbangService.freezeVillager(healthyTrader, service.frozenVillagers, MONO_T0, true));
+        failing.throwOnSetAiTrue = true;
+
+        service.close();
+
+        assertTrue(executor.isShutdown(), "close reaches executor shutdown despite the failing release");
+        assertTrue(healthy.ai, "close still releases healthy mobs");
+        assertFalse(service.frozenVillagers.containsKey(healthy.id));
+        assertTrue(service.frozenVillagers.containsKey(failing.id),
+                "failed release record is retained across close for retry");
+
+        failing.throwOnSetAiTrue = false;
+        service.close(); // idempotent; retries the retained release
+        assertTrue(failing.ai);
+        assertTrue(service.frozenVillagers.isEmpty());
     }
 }
