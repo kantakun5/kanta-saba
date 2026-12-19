@@ -908,7 +908,15 @@ test('system:null は取得中表示、mspt:null は --、stale は前回値注�
       cpu: { model: 'X', cores: 40, usagePercent: 10, perCore },
     });
     app.renderOverview(st);
-    assert.ok(leafTexts(el.systemMetrics).includes('前回値（更新失敗）'), 'stale の注記がある');
+    const staleNotes = findNodes(el.systemMetrics, (n) => hasClass(n, 'metric-stale-note'));
+    assert.equal(staleNotes.length, 1, 'stale の全体注記は 1 件だけある');
+    assert.ok(staleNotes[0].textContent.includes('前回値（更新失敗）'), 'stale の注記文言がある');
+    assert.equal(el.systemMetrics.children[0], staleNotes[0], 'stale 注記は #system-metrics の先頭にある');
+    assert.equal(
+      leafTexts(el.systemMetrics).filter((t) => t.includes('前回値（更新失敗）')).length,
+      1,
+      '温度カード側と重複しない',
+    );
     const minis = findNodes(el.systemMetrics, (n) => n.tagName === 'PROGRESS' && hasClass(n, 'metric-mini-bar'));
     assert.equal(minis.length, 32, 'コア別バーは最大 32 件');
   }

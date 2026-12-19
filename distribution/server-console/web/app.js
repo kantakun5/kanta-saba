@@ -484,6 +484,10 @@ function renderSystemMetrics(sys) {
     return;
   }
 
+  if (sys.stale === true) {
+    root.appendChild(createEl("p", "metric-stale-note", "前回値（更新失敗）: 全メトリクスは前回取得した値です"));
+  }
+
   /* CPU */
   var cpu = (sys.cpu && typeof sys.cpu === "object") ? sys.cpu : {};
   var cpuCard = makeMetricCard("CPU");
@@ -566,9 +570,6 @@ function renderSystemMetrics(sys) {
   }
   if (temps.source) {
     tempCard.appendChild(createEl("div", "metric-note", "取得元: " + String(temps.source)));
-  }
-  if (sys.stale === true) {
-    tempCard.appendChild(createEl("div", "metric-note", "前回値（更新失敗）"));
   }
   root.appendChild(tempCard);
 

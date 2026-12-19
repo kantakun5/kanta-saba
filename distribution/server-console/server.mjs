@@ -194,6 +194,24 @@ export async function startConsoleServer(opts = {}) {
   const systemMetrics =
     opts.systemMetrics ?? createSystemMetrics({ env, targetRoot: target.path });
 
+  // system-metrics の start/stop 例外は握り潰すが、初回 1 回だけコードのみ警告する。
+  // 例外メッセージ・スタック・秘密は出さない。LHM 未起動は正常系として出さない。
+  let systemMetricsHookFailureLogged = false;
+  const logSystemMetricsHookFailure = (err) => {
+    if (systemMetricsHookFailureLogged) return;
+    if (err && err.code === 'LHM_NOT_RUNNING') return;
+    systemMetricsHookFailureLogged = true;
+    const code =
+      err && typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code)
+        ? err.code
+        : 'SYSTEM_METRICS_HOOK_FAILED';
+    try {
+      console.error(`[fugu-server-console] system-metrics hook failed code=${code}`);
+    } catch {
+      // ignore
+    }
+  };
+
   const serverProps = readServerProperties(target.path);
 
   const masker = createMasker({
@@ -298,8 +316,8 @@ export async function startConsoleServer(opts = {}) {
   // listen 成功後に system-metrics のタイマーを開始する（注入フェイクも同様）。
   try {
     systemMetrics?.start?.();
-  } catch {
-    // ignore
+  } catch (e) {
+    logSystemMetricsHookFailure(e);
   }
 
   logTail.start();
@@ -333,8 +351,8 @@ export async function startConsoleServer(opts = {}) {
     // http.close() より前に system-metrics を止める（実行中の計測を先に中断する）。
     try {
       systemMetrics?.stop?.();
-    } catch {
-      // ignore
+    } catch (e) {
+      logSystemMetricsHookFailure(e);
     }
     try {
       logTail.stop();

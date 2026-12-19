@@ -227,6 +227,24 @@ export function createConsoleHttp({
     return port;
   }
 
+  // system-metrics フックの例外は握り潰すが、初回 1 回だけコードのみ警告する。
+  // 例外メッセージ・スタック・秘密は出さない。LHM 未起動は正常系として出さない。
+  let systemMetricsHookFailureLogged = false;
+  function logSystemMetricsHookFailure(err) {
+    if (systemMetricsHookFailureLogged) return;
+    if (err && err.code === 'LHM_NOT_RUNNING') return;
+    systemMetricsHookFailureLogged = true;
+    const code =
+      err && typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code)
+        ? err.code
+        : 'SYSTEM_METRICS_HOOK_FAILED';
+    try {
+      console.error(`[fugu-server-console] system-metrics hook failed code=${code}`);
+    } catch {
+      // ignore
+    }
+  }
+
   function maskIfNeeded(value) {
     if (masker && typeof masker.maskDeep === 'function') {
       try {
@@ -330,15 +348,15 @@ export function createConsoleHttp({
         if (typeof systemMetrics.setServerPid === 'function') {
           systemMetrics.setServerPid(serverState?.server?.pid ?? null);
         }
-      } catch {
-        // ignore
+      } catch (e) {
+        logSystemMetricsHookFailure(e);
       }
       try {
         if (typeof systemMetrics.noteDemand === 'function') {
           systemMetrics.noteDemand();
         }
-      } catch {
-        // ignore
+      } catch (e) {
+        logSystemMetricsHookFailure(e);
       }
     }
     let systemSnapshot = null;
@@ -346,7 +364,8 @@ export function createConsoleHttp({
       try {
         systemSnapshot =
           (typeof systemMetrics.get === 'function' ? systemMetrics.get() : null) ?? null;
-      } catch {
+      } catch (e) {
+        logSystemMetricsHookFailure(e);
         systemSnapshot = null;
       }
     }

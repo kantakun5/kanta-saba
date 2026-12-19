@@ -843,6 +843,177 @@ test('B-293 /api/state: systemMetrics=null でも mspt/system が安全に出て
   assert.equal(throwing.json.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
 });
 
+test('B-293 system マスク回帰: cpu.model の秘密が /api/state と SSE state の両方でマスクされる', { timeout: 10000 }, async () => {
+  const secretModel = `Fake ${TOKEN} ${RCON_PASSWORD}`;
+  const maskedMetrics = {
+    setServerPid() {},
+    noteDemand() {},
+    get: () => ({
+      ...fakeSystemSnapshot,
+      cpu: { ...fakeSystemSnapshot.cpu, model: secretModel },
+    }),
+  };
+  const maskHttp = createConsoleHttp({
+    token: TOKEN,
+    port: 8899,
+    target: { slot: 'slot-2', path: 'C:\\fake\\slot-2', serverPort: 1124, rconPort: 25576 },
+    coordOwner: 'test-owner',
+    dataDir: DATA_DIR,
+    version: '0.1.0',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    stateCollector: fakeStateCollector,
+    actionEngine: fakeActionEngine,
+    digest: fakeDigest,
+    logBuffer: [],
+    getLastLogAt: () => null,
+    masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+    systemMetrics: maskedMetrics,
+  });
+  const maskAddr = await maskHttp.listen(0, '127.0.0.1');
+  const maskPort = maskAddr.port;
+  const maskBase = `http://127.0.0.1:${maskPort}`;
+
+  let sseReq = null;
+  let sseBuf = '';
+  try {
+    const stateRes = await fetch(`${maskBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(stateRes.status, 200);
+    const stateText = await stateRes.text();
+    assert.ok(!stateText.includes(TOKEN), '/api/state にトークンが含まれない');
+    assert.ok(!stateText.includes(RCON_PASSWORD), '/api/state に RCON パスワードが含まれない');
+    assert.ok(stateText.includes('[REDACTED_LITERAL]'), '/api/state で system がマスクされる');
+    const stateJson = JSON.parse(stateText);
+    assert.ok(stateJson.system.cpu.model.includes('[REDACTED_LITERAL]'));
+    assert.ok(!stateJson.system.cpu.model.includes(TOKEN));
+    assert.ok(!stateJson.system.cpu.model.includes(RCON_PASSWORD));
+
+    const opened = new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: maskPort,
+          method: 'GET',
+          path: '/api/events',
+          headers: { cookie: COOKIE },
+        },
+        (res) => {
+          res.on('data', (c) => {
+            sseBuf += c.toString('utf8');
+          });
+          resolve(res);
+        },
+      );
+      req.on('error', reject);
+      sseReq = req;
+      req.end();
+    });
+    await opened;
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && !sseBuf.includes('event: state')) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.ok(sseBuf.includes('event: state'), 'SSE state を受信する');
+    assert.ok(!sseBuf.includes(TOKEN), 'SSE state にトークンが含まれない');
+    assert.ok(!sseBuf.includes(RCON_PASSWORD), 'SSE state に RCON パスワードが含まれない');
+    assert.ok(sseBuf.includes('[REDACTED_LITERAL]'), 'SSE state で system がマスクされる');
+    const dataLine = sseBuf
+      .split('\n')
+      .find((line) => line.startsWith('data:') && line.includes('"system"'));
+    assert.ok(dataLine, 'SSE state ペイロードに system が含まれる');
+    const payload = JSON.parse(dataLine.slice('data:'.length).trim());
+    assert.ok(payload.system.cpu.model.includes('[REDACTED_LITERAL]'));
+    assert.ok(!payload.system.cpu.model.includes(secretModel));
+  } finally {
+    if (sseReq) {
+      try {
+        sseReq.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    await maskHttp.close();
+  }
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && maskHttp.sseClientCount() !== 0) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.equal(maskHttp.sseClientCount(), 0);
+});
+
+test('B-293 system-metrics フック例外: 200 を継続し canary 非出力・初回のみログ、LHM_NOT_RUNNING は出さない', async () => {
+  const CANARY = 'CANARY_HOOK_SECRET_9f8e7d6c';
+  let mode = 'lhm';
+  const makeThrowing = () => {
+    const err = new Error(`boom ${CANARY} ${TOKEN}`);
+    err.code = mode === 'lhm' ? 'LHM_NOT_RUNNING' : `BAD ${CANARY}`;
+    throw err;
+  };
+  const throwingMetrics = {
+    setServerPid() { makeThrowing(); },
+    noteDemand() { makeThrowing(); },
+    get() { makeThrowing(); },
+  };
+  const hookHttp = createConsoleHttp({
+    token: TOKEN,
+    port: 8899,
+    target: { slot: 'slot-2', path: 'C:\\fake\\slot-2', serverPort: 1124, rconPort: 25576 },
+    coordOwner: 'test-owner',
+    dataDir: DATA_DIR,
+    version: '0.1.0',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    stateCollector: fakeStateCollector,
+    actionEngine: fakeActionEngine,
+    digest: fakeDigest,
+    logBuffer: [],
+    getLastLogAt: () => null,
+    masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+    systemMetrics: throwingMetrics,
+  });
+  const hookAddr = await hookHttp.listen(0, '127.0.0.1');
+  const hookBase = `http://127.0.0.1:${hookAddr.port}`;
+
+  const originalConsoleError = console.error;
+  const captured = [];
+  console.error = (...args) => {
+    captured.push(args.map((a) => String(a)).join(' '));
+  };
+  const hookLines = () =>
+    captured.filter((line) => line.includes('system-metrics hook failed'));
+  try {
+    // LHM 未起動扱いの例外ではログしない（初回扱いも消費しない）。
+    mode = 'lhm';
+    const lhmRes = await fetch(`${hookBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(lhmRes.status, 200);
+    const lhmJson = await lhmRes.json();
+    assert.equal(lhmJson.system, null);
+    assert.equal(lhmJson.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+    assert.equal(hookLines().length, 0, 'LHM_NOT_RUNNING では警告しない');
+    assert.ok(!captured.join('\n').includes(CANARY));
+    assert.ok(!captured.join('\n').includes(TOKEN));
+
+    // 通常のフック例外でも 200 を継続し、コードのみ初回 1 回だけ警告する。
+    mode = 'bad';
+    const firstRes = await fetch(`${hookBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(firstRes.status, 200);
+    const firstJson = await firstRes.json();
+    assert.equal(firstJson.system, null);
+    assert.equal(firstJson.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+    assert.equal(hookLines().length, 1, 'フック例外は初回 1 回だけ警告する');
+    assert.ok(hookLines()[0].includes('code=SYSTEM_METRICS_HOOK_FAILED'));
+    assert.ok(!captured.join('\n').includes(CANARY), 'canary がログに出ない');
+    assert.ok(!captured.join('\n').includes(TOKEN), 'トークンがログに出ない');
+    assert.ok(!captured.join('\n').includes('boom'), '例外 message がログに出ない');
+
+    const secondRes = await fetch(`${hookBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(secondRes.status, 200);
+    await secondRes.json();
+    assert.equal(hookLines().length, 1, '2 回目以降は警告しない');
+  } finally {
+    console.error = originalConsoleError;
+    await hookHttp.close();
+  }
+});
+
 test('SSE: 初回 state、broadcastLog、5 本上限で 6 本目 429、切断で解放', { timeout: 10000 }, async () => {
   function openSse() {
     return new Promise((resolve, reject) => {

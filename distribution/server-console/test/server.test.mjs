@@ -433,6 +433,65 @@ test('startConsoleServer(B-293): start/stop の無い fake や例外を投げる
   }
 });
 
+test('startConsoleServer(B-293): start/stop の例外は canary を出さずコードのみ初回 1 回警告する', async (t) => {
+  const fake = makeFakeSlot(t);
+  const CANARY = 'CANARY_SERVER_HOOK_SECRET_1a2b3c';
+  const throwingMetrics = {
+    start() {
+      const err = new Error(`boom start ${CANARY} ${TOKEN}`);
+      err.code = `BAD ${CANARY}`;
+      throw err;
+    },
+    stop() {
+      const err = new Error(`boom stop ${CANARY} ${TOKEN}`);
+      err.code = 'STOP_FAILED';
+      throw err;
+    },
+    setServerPid() {},
+    noteDemand() {},
+    get: () => null,
+  };
+
+  const originalConsoleError = console.error;
+  const captured = [];
+  console.error = (...args) => {
+    captured.push(args.map((a) => String(a)).join(' '));
+  };
+  let started = null;
+  try {
+    started = await startConsoleServer({
+      target: 'slot-2',
+      port: 0,
+      token: TOKEN,
+      env: fake.env,
+      coordCache: fake.coordCache,
+      dataDir: path.join(fake.root, 'data'),
+      systemMetrics: throwingMetrics,
+    });
+    assert.ok(started.port > 0);
+    const res = await fetch(`http://127.0.0.1:${started.port}/api/state`, {
+      headers: { 'x-fugu-console-token': TOKEN },
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.system, null);
+    await started.close();
+    started = null;
+
+    const hookLines = captured.filter((line) =>
+      line.includes('system-metrics hook failed'),
+    );
+    assert.equal(hookLines.length, 1, 'start の例外は初回 1 回だけ警告し stop では再警告しない');
+    assert.ok(hookLines[0].includes('code=SYSTEM_METRICS_HOOK_FAILED'));
+    assert.ok(!captured.join('\n').includes(CANARY), 'canary がログに出ない');
+    assert.ok(!captured.join('\n').includes(TOKEN), 'トークンがログに出ない');
+    assert.ok(!captured.join('\n').includes('boom'), '例外 message がログに出ない');
+  } finally {
+    console.error = originalConsoleError;
+    if (started) await started.close().catch(() => {});
+  }
+});
+
 test('startConsoleServer: 不正な maxLogBuffer は INVALID_INPUT', async (t) => {
   const fake = makeFakeSlot(t);
   await assert.rejects(

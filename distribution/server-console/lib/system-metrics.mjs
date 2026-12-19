@@ -7,6 +7,10 @@ const ALLOWED_ENV_KEYS = ['SystemRoot', 'windir', 'PATH', 'TEMP', 'TMP'];
 const MAX_PS_OUTPUT_BYTES = 1024 * 1024;
 const MAX_LHM_RESPONSE_BYTES = 1024 * 1024;
 const MAX_LHM_JSON_DEPTH = 32;
+const NOTE_DEMAND_MIN_INTERVAL_MS = 1000;
+const PS_EXIT_GRACE_MS = 300;
+const LHM_FALLBACK_MARGIN_MS = 200;
+const LHM_FALLBACK_MIN_MS = 200;
 
 // 固定スクリプト。PID は埋め込まず $env:FUGU_METRICS_PID を実行時に検証する。
 const POWERSHELL_SCRIPT = `$ProgressPreference = 'SilentlyContinue'
@@ -191,19 +195,19 @@ export function classifyTemps(sensors) {
     if (value === null) {
       continue;
     }
-    candidates.push({ name, value });
+    candidates.push({ name, value: Math.round(value * 10) / 10 });
   }
 
   const packageRe = /cpu package|package|tctl\/tdie|tctl|tdie/i;
   const cpuRe = /core max|core average|cores average|cpu core|cpu\b/i;
   const gpuRe = /gpu/i;
-  const gpuExcludeRe = /hot ?spot|memory|fan|clock|load|power|vram|junction/i;
+  const gpuExcludeRe = /hot ?spot|hotspot|memory|fan|clock|load|power|vram|junction/i;
   const motherboardRe = /motherboard|mainboard|chipboard|system/i;
 
   const packageSensor = candidates.find((c) => packageRe.test(c.name) && !gpuRe.test(c.name));
   const cpuSensor = candidates.find((c) => cpuRe.test(c.name) && !gpuRe.test(c.name));
-  const gpuPrimary = candidates.find((c) => gpuRe.test(c.name) && !gpuExcludeRe.test(c.name));
-  const gpuSensor = gpuPrimary ?? candidates.find((c) => gpuRe.test(c.name));
+  // 除外語を含む GPU センサー（Hot Spot/Memory 等）は採用しない。フォールバックもしない。
+  const gpuSensor = candidates.find((c) => gpuRe.test(c.name) && !gpuExcludeRe.test(c.name));
   const motherboardSensor = candidates.find(
     (c) => motherboardRe.test(c.name) && !/cpu|gpu/i.test(c.name),
   );
@@ -359,7 +363,12 @@ function categorizeFetchError(err) {
   }
   const message = String((err && err.message) || err || '');
   const name = String((err && err.name) || '');
-  if (/redirect/i.test(message)) {
+  // undici の redirect 拒否は TypeError('fetch failed', { cause: Error('unexpected redirect status code') })
+  const cause = err?.cause;
+  const causeMessage =
+    cause && typeof cause === 'object' ? String(cause.message || '') : cause ? String(cause) : '';
+  const causeCode = cause && typeof cause === 'object' ? String(cause.code || '') : '';
+  if (/redirect/i.test(message) || /redirect/i.test(causeMessage) || /redirect/i.test(causeCode)) {
     return 'invalid';
   }
   if (name === 'AbortError' || name === 'TimeoutError') {
@@ -397,6 +406,7 @@ export function createSystemMetrics({
   lhmHttpUrl = 'http://127.0.0.1:8085/data.json',
   lhmHttpTimeoutMs = 1000,
   demandTtlMs = 30000,
+  noteDemandMinIntervalMs = NOTE_DEMAND_MIN_INTERVAL_MS,
   now = () => Date.now(),
   spawnImpl,
   osModule = os,
@@ -412,20 +422,30 @@ export function createSystemMetrics({
     return Math.round(Math.min(60000, Math.max(500, n)));
   })();
   const psTimeoutMs = (() => {
+    // 100〜min(4000, interval-100) にクランプし、interval 内に収める。
+    const upper = Math.min(4000, Math.max(100, intervalClamped - 100));
     const n = toFiniteNumber(powershellTimeoutMs);
-    return n !== null && n > 0 ? n : 3500;
+    const raw = n !== null && n > 0 ? n : 3500;
+    return Math.round(Math.min(upper, Math.max(100, raw)));
   })();
   const httpTimeoutMs = (() => {
     const n = toFiniteNumber(lhmHttpTimeoutMs);
-    return n !== null && n >= 0 ? n : 1000;
+    const raw = n !== null && n >= 0 ? n : 1000;
+    return Math.round(Math.min(1000, Math.max(100, raw)));
   })();
   const demandTtl = (() => {
     const n = toFiniteNumber(demandTtlMs);
     return n !== null && n >= 0 ? n : 30000;
   })();
+  const noteDemandMinInterval = (() => {
+    const n = toFiniteNumber(noteDemandMinIntervalMs);
+    return n !== null && n >= 0 ? Math.round(n) : NOTE_DEMAND_MIN_INTERVAL_MS;
+  })();
 
   let timer = null;
+  let stopped = false;
   let lastDemandAt = -Infinity;
+  let lastAttemptAt = -Infinity;
   let lastSnapshot = null;
   let lastSuccessfulSampleMs = -Infinity;
   let inFlight = null;
@@ -690,9 +710,10 @@ export function createSystemMetrics({
           return;
         }
         // close が来ないモック向けの猶予。実子プロセスは通常 close で先に解決する。
+        // stdout 取りこぼし対策として close 待ちを優先し、猶予は 300ms とする。
         exitTimer = setTimeout(() => {
           handleExit(code);
-        }, 100);
+        }, PS_EXIT_GRACE_MS);
       });
     });
   }
@@ -770,7 +791,12 @@ export function createSystemMetrics({
     return null;
   }
 
-  async function fetchLhmViaHttp() {
+  async function fetchLhmViaHttp(timeoutOverrideMs = null) {
+    const overrideMs = toFiniteNumber(timeoutOverrideMs);
+    const effectiveHttpTimeoutMs =
+      overrideMs !== null && overrideMs >= 0
+        ? Math.min(httpTimeoutMs, Math.round(overrideMs))
+        : httpTimeoutMs;
     let url;
     try {
       url = new URL(String(lhmHttpUrl));
@@ -789,7 +815,7 @@ export function createSystemMetrics({
     let timeoutSignal = null;
     try {
       if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-        timeoutSignal = AbortSignal.timeout(httpTimeoutMs);
+        timeoutSignal = AbortSignal.timeout(effectiveHttpTimeoutMs);
       }
     } catch {
       timeoutSignal = null;
@@ -810,7 +836,7 @@ export function createSystemMetrics({
       } catch {
         // ignore
       }
-    }, httpTimeoutMs);
+    }, effectiveHttpTimeoutMs);
 
     try {
       const response = await withAbort(
@@ -830,7 +856,102 @@ export function createSystemMetrics({
       }
 
       let parsed;
-      if (typeof response.text === 'function') {
+      const body = response.body;
+      const bodyIsStream =
+        body &&
+        (typeof body.getReader === 'function' ||
+          (typeof body === 'object' && typeof body[Symbol.asyncIterator] === 'function'));
+      if (bodyIsStream) {
+        // 1MB 上限をストリーム読みで強制する（text() の後判定ではメモリを抑えられない）。
+        const chunks = [];
+        let totalBytes = 0;
+        let exceeded = false;
+        const toBuffer = (chunk) => {
+          if (typeof chunk === 'string') {
+            return Buffer.from(chunk, 'utf8');
+          }
+          if (chunk instanceof Uint8Array) {
+            return Buffer.from(chunk);
+          }
+          if (ArrayBuffer.isView(chunk)) {
+            return Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+          }
+          if (chunk instanceof ArrayBuffer) {
+            return Buffer.from(chunk);
+          }
+          return Buffer.from(String(chunk), 'utf8');
+        };
+        if (typeof body.getReader === 'function') {
+          let reader = null;
+          try {
+            reader = body.getReader();
+            for (;;) {
+              // eslint-disable-next-line no-await-in-loop
+              const { done, value } = await withAbort(reader.read(), signal);
+              if (done) {
+                break;
+              }
+              if (value === undefined || value === null) {
+                continue;
+              }
+              const buf = toBuffer(value);
+              totalBytes += buf.byteLength;
+              if (totalBytes > MAX_LHM_RESPONSE_BYTES) {
+                exceeded = true;
+                try {
+                  await reader.cancel();
+                } catch {
+                  // ignore
+                }
+                try {
+                  controller.abort();
+                } catch {
+                  // ignore
+                }
+                break;
+              }
+              chunks.push(buf);
+            }
+          } finally {
+            try {
+              reader?.releaseLock?.();
+            } catch {
+              // ignore
+            }
+          }
+        } else {
+          for await (const chunk of body) {
+            if (chunk === undefined || chunk === null) {
+              continue;
+            }
+            const buf = toBuffer(chunk);
+            totalBytes += buf.byteLength;
+            if (totalBytes > MAX_LHM_RESPONSE_BYTES) {
+              exceeded = true;
+              try {
+                await body.cancel?.();
+              } catch {
+                // ignore
+              }
+              try {
+                controller.abort();
+              } catch {
+                // ignore
+              }
+              break;
+            }
+            chunks.push(buf);
+          }
+        }
+        if (exceeded) {
+          return { kind: 'invalid' };
+        }
+        try {
+          parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        } catch {
+          return { kind: 'invalid' };
+        }
+      } else if (typeof response.text === 'function') {
         const text = await withAbort(response.text(), signal);
         if (typeof text === 'string') {
           const byteLength =
@@ -889,28 +1010,7 @@ export function createSystemMetrics({
     }
   }
 
-  async function resolveTemps(psData) {
-    const wmiRaw = pick(psData, ['lhmSensors', 'sensors', 'LhmSensors']);
-    const wmiSensors = Array.isArray(wmiRaw) ? wmiRaw : [];
-    const classified = classifyTemps(wmiSensors);
-    if (
-      classified.cpuC !== null ||
-      classified.cpuPackageC !== null ||
-      classified.gpuC !== null ||
-      classified.motherboardC !== null
-    ) {
-      return {
-        available: true,
-        source: 'librehardwaremonitor-wmi',
-        cpuC: classified.cpuC,
-        cpuPackageC: classified.cpuPackageC,
-        gpuC: classified.gpuC,
-        motherboardC: classified.motherboardC,
-        errorCode: null,
-      };
-    }
-
-    const httpResult = await fetchLhmViaHttp();
+  function tempsFromHttpResult(httpResult, { wmiResponded = false } = {}) {
     if (httpResult.kind === 'ok') {
       const httpClassified = classifyTemps(httpResult.sensors);
       if (
@@ -934,7 +1034,34 @@ export function createSystemMetrics({
     if (httpResult.kind === 'invalid') {
       return unavailableTemps('LHM_INVALID');
     }
-    return unavailableTemps(wmiSensors.length > 0 ? 'NO_SENSORS' : 'LHM_NOT_RUNNING');
+    // 接続不可: WMI が応答済み（空配列含む）なら NO_SENSORS、未応答（null）なら LHM_NOT_RUNNING。
+    return unavailableTemps(wmiResponded ? 'NO_SENSORS' : 'LHM_NOT_RUNNING');
+  }
+
+  async function resolveTemps(psData) {
+    const wmiRaw = pick(psData, ['lhmSensors', 'sensors', 'LhmSensors']);
+    const wmiResponded = Array.isArray(wmiRaw);
+    const wmiSensors = wmiResponded ? wmiRaw : [];
+    const classified = classifyTemps(wmiSensors);
+    if (
+      classified.cpuC !== null ||
+      classified.cpuPackageC !== null ||
+      classified.gpuC !== null ||
+      classified.motherboardC !== null
+    ) {
+      return {
+        available: true,
+        source: 'librehardwaremonitor-wmi',
+        cpuC: classified.cpuC,
+        cpuPackageC: classified.cpuPackageC,
+        gpuC: classified.gpuC,
+        motherboardC: classified.motherboardC,
+        errorCode: null,
+      };
+    }
+
+    const httpResult = await fetchLhmViaHttp();
+    return tempsFromHttpResult(httpResult, { wmiResponded });
   }
 
   function computeProcess(rawProcess, sampleNowMs, cores) {
@@ -1113,6 +1240,19 @@ export function createSystemMetrics({
         lastSnapshot = staleSnapshot;
         return staleSnapshot;
       }
+      // 前回なし＋PS 失敗でも、残予算に余裕があれば LHM HTTP フォールバックを試す。
+      let fallbackTemps = unavailableTemps('LHM_NOT_RUNNING');
+      const elapsedMs = Math.max(0, safeNowValue() - sampleNowMs);
+      const remainingMs = intervalClamped - elapsedMs - LHM_FALLBACK_MARGIN_MS;
+      if (remainingMs >= LHM_FALLBACK_MIN_MS) {
+        const fallbackTimeoutMs = Math.min(httpTimeoutMs, remainingMs);
+        try {
+          const httpResult = await fetchLhmViaHttp(fallbackTimeoutMs);
+          fallbackTemps = tempsFromHttpResult(httpResult, { wmiResponded: false });
+        } catch {
+          fallbackTemps = unavailableTemps('LHM_NOT_RUNNING');
+        }
+      }
       const snapshot = assembleSnapshot({
         sampleNowMs,
         cpuInfo,
@@ -1121,7 +1261,7 @@ export function createSystemMetrics({
         freeMem,
         diskFreeInfo,
         psData: null,
-        temps: unavailableTemps('LHM_NOT_RUNNING'),
+        temps: fallbackTemps,
         processSnapshot: null,
         stale: true,
         errorCode: 'COUNTERS_UNAVAILABLE',
@@ -1160,6 +1300,7 @@ export function createSystemMetrics({
     if (inFlight) {
       return inFlight;
     }
+    lastAttemptAt = safeNowValue();
     inFlight = (async () => {
       try {
         return await doRefresh();
@@ -1198,6 +1339,9 @@ export function createSystemMetrics({
   function noteDemand() {
     const t = safeNowValue();
     lastDemandAt = t;
+    if (stopped) {
+      return;
+    }
     if (inFlight) {
       return;
     }
@@ -1206,17 +1350,26 @@ export function createSystemMetrics({
       !Number.isFinite(lastSuccessfulSampleMs) ||
       t - lastSuccessfulSampleMs >= demandTtl;
     if (needsSample) {
+      // 失敗が速く返る場合の連打間引き。timer tick の再試行は従来どおり（間引きしない）。
+      if (Number.isFinite(lastAttemptAt) && t - lastAttemptAt < noteDemandMinInterval) {
+        return;
+      }
       const pending = refresh();
       pending.catch(() => {});
     }
   }
 
   function start() {
+    stopped = false;
+    lastAttemptAt = -Infinity;
     if (timer) {
       return;
     }
     timer = setInterval(() => {
       try {
+        if (stopped) {
+          return;
+        }
         if (inFlight) {
           return;
         }
@@ -1235,6 +1388,7 @@ export function createSystemMetrics({
   }
 
   function stop() {
+    stopped = true;
     if (timer) {
       clearInterval(timer);
       timer = null;
@@ -1274,6 +1428,7 @@ export function createSystemMetrics({
   function invalidate() {
     lastSnapshot = null;
     lastSuccessfulSampleMs = -Infinity;
+    lastAttemptAt = -Infinity;
     prevCpuTimes = null;
     prevProcess = null;
     counterPrimed = false;

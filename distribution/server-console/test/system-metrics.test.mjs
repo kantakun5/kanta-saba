@@ -300,6 +300,87 @@ test('PowerShell タイムアウトで kill され stale になる', async () =>
   assert.equal(snap.errorCode, 'COUNTERS_UNAVAILABLE');
 });
 
+test('タイムアウト clamp: 極端なPS指定でもinterval内に収まる', async () => {
+  // interval=500ms、ps=3500ms指定 → min(4000, interval-100)=400msにクランプ。
+  const psClamped = makeMetrics({
+    payloads: ['NEVER'],
+    extra: { intervalMs: 500, powershellTimeoutMs: 3500 },
+  });
+  const psStarted = Date.now();
+  const psSnap = await psClamped.metrics.refresh();
+  const psElapsed = Date.now() - psStarted;
+  assert.equal(psClamped.childs[0].killed, true);
+  assert.equal(psSnap.stale, true);
+  assert.ok(psElapsed < 2000, `psElapsed=${psElapsed}ms`);
+
+  // 下限100ms: ps=1ms指定でも即時にはならず、100ms程度でkillされる。
+  const psMin = makeMetrics({
+    payloads: ['NEVER'],
+    extra: { powershellTimeoutMs: 1 },
+  });
+  const minStarted = Date.now();
+  await psMin.metrics.refresh();
+  const minElapsed = Date.now() - minStarted;
+  assert.equal(psMin.childs[0].killed, true);
+  assert.ok(minElapsed >= 90, `minElapsed=${minElapsed}ms`);
+  assert.ok(minElapsed < 2000, `minElapsed=${minElapsed}ms`);
+});
+
+test('タイムアウト clamp: 極端なHTTP指定でも1000ms程度に収まる', async () => {
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: (url, opts) =>
+      new Promise((resolve, reject) => {
+        opts.signal.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      }),
+    extra: { lhmHttpTimeoutMs: 999999 },
+  });
+  const started = Date.now();
+  const snap = await metrics.refresh();
+  const elapsed = Date.now() - started;
+  assert.equal(snap.temps.available, false);
+  assert.equal(snap.temps.errorCode, 'LHM_NOT_RUNNING');
+  assert.ok(elapsed >= 900, `elapsed=${elapsed}ms`);
+  assert.ok(elapsed < 3000, `elapsed=${elapsed}ms`);
+});
+
+test('PowerShell: closeが来なくてもexit猶予（300ms）で解決しstdoutを取りこぼさない', async () => {
+  const nowRef = { t: T0 };
+  let childRef = null;
+  const spawnImpl = () => {
+    childRef = fakeChild();
+    queueMicrotask(() => {
+      childRef.stdout.emit('data', Buffer.from(psJson()));
+      childRef.emit('exit', 0);
+    });
+    return childRef;
+  };
+  const metrics = createSystemMetrics({
+    now: () => nowRef.t,
+    spawnImpl,
+    osModule: makeOs(2),
+    fsModule: {
+      statfsSync: () => {
+        throw new Error('no statfs');
+      },
+    },
+    fetchImpl: async () => {
+      throw new Error('unused');
+    },
+  });
+  const started = Date.now();
+  const snap = await metrics.refresh();
+  const elapsed = Date.now() - started;
+  assert.equal(snap.stale, false);
+  assert.equal(snap.memory.committedBytes, 1000);
+  assert.ok(elapsed >= 250, `elapsed=${elapsed}ms`);
+  assert.ok(elapsed < 2000, `elapsed=${elapsed}ms`);
+});
+
 test('初回 disk/network の 0 値を捨て、2回目は 0 を採用する', async () => {
   const zero = psJson({
     disk: { DiskReadBytesPerSec: 0, DiskWriteBytesPerSec: 0 },
@@ -415,7 +496,7 @@ test('LHM WMI 分類（Intel の Package/GPU/Motherboard、HotSpot 除外）', a
   assert.equal(snap.temps.motherboardC, 38);
 });
 
-test('classifyTemps: AMD・GPU フォールバック・範囲外・非温度センサー', () => {
+test('classifyTemps: AMD・GPU除外語・範囲外・非温度センサー', () => {
   assert.deepEqual(
     classifyTemps([
       { Name: 'Core (Tctl/Tdie)', SensorType: 'Temperature', Value: 62 },
@@ -424,9 +505,22 @@ test('classifyTemps: AMD・GPU フォールバック・範囲外・非温度セ�
     ]),
     { cpuC: 62, cpuPackageC: 62, gpuC: 48, motherboardC: 40 },
   );
+  // 除外語のみの GPU センサーは採用せず、フォールバックで gpuC にも入れない。
   assert.equal(
     classifyTemps([{ Name: 'GPU Memory Junction', SensorType: 'Temperature', Value: 80 }]).gpuC,
-    80,
+    null,
+  );
+  assert.equal(
+    classifyTemps([{ Name: 'GPU Hot Spot', SensorType: 'Temperature', Value: 90 }]).gpuC,
+    null,
+  );
+  assert.equal(
+    classifyTemps([{ Name: 'GPU Hotspot', SensorType: 'Temperature', Value: 90 }]).gpuC,
+    null,
+  );
+  assert.equal(
+    classifyTemps([{ Name: 'GPU Memory', SensorType: 'Temperature', Value: 70 }]).gpuC,
+    null,
   );
   assert.deepEqual(
     classifyTemps([
@@ -443,6 +537,17 @@ test('classifyTemps: AMD・GPU フォールバック・範囲外・非温度セ�
     gpuC: null,
     motherboardC: null,
   });
+});
+
+test('classifyTemps: 温度値は小数1桁に丸める', () => {
+  assert.deepEqual(
+    classifyTemps([
+      { Name: 'CPU Package', SensorType: 'Temperature', Value: 62.26 },
+      { Name: 'GPU Core', SensorType: 'Temperature', Value: 47.94 },
+      { Name: 'Motherboard', SensorType: 'Temperature', Value: 38.04 },
+    ]),
+    { cpuC: 62.3, cpuPackageC: 62.3, gpuC: 47.9, motherboardC: 38 },
+  );
 });
 
 test('LHM HTTP フォールバック: RawValue 優先・redirect=error・signal 渡し', async () => {
@@ -614,6 +719,196 @@ test('LHM 未起動は LHM_NOT_RUNNING、センサー0件は NO_SENSORS', async 
   assert.equal(noSensorSnap.temps.errorCode, 'NO_SENSORS');
 });
 
+test('WMI 空配列[]＋HTTP接続不可は NO_SENSORS（WMI未応答nullとは区別）', async () => {
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: [] })],
+    fetchImpl: async () => {
+      const err = new Error('fetch failed');
+      err.cause = { code: 'ECONNREFUSED' };
+      throw err;
+    },
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.temps.available, false);
+  assert.equal(snap.temps.errorCode, 'NO_SENSORS');
+});
+
+test('LHM HTTP: 実undici形状のredirect拒否causeは LHM_INVALID', async () => {
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: async () => {
+      throw new TypeError('fetch failed', {
+        cause: new Error('unexpected redirect status code'),
+      });
+    },
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.temps.available, false);
+  assert.equal(snap.temps.errorCode, 'LHM_INVALID');
+
+  const codeVariant = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: async () => {
+      const cause = new Error('unexpected redirect status code');
+      cause.code = 'UND_ERR_REDIRECT';
+      throw new TypeError('fetch failed', { cause });
+    },
+  });
+  const codeSnap = await codeVariant.metrics.refresh();
+  assert.equal(codeSnap.temps.errorCode, 'LHM_INVALID');
+});
+
+test('LHM HTTP: 1MB超ストリームは途中で打ち切り LHM_INVALID（text()は使わない）', async () => {
+  let cancelled = false;
+  let textCalled = false;
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(600 * 1024));
+      controller.enqueue(new Uint8Array(600 * 1024));
+      controller.enqueue(new Uint8Array(600 * 1024));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      body: stream,
+      text: async () => {
+        textCalled = true;
+        return '{}';
+      },
+    }),
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.temps.available, false);
+  assert.equal(snap.temps.errorCode, 'LHM_INVALID');
+  assert.equal(cancelled, true);
+  assert.equal(textCalled, false);
+});
+
+test('LHM HTTP: 1MB未満ストリームは正常にJSONとして読む', async () => {
+  const json = JSON.stringify({
+    Children: [{ Type: 'Temperature', Name: 'GPU Core', RawValue: 47.94, Value: '47.9 °C' }],
+  });
+  const bytes = new TextEncoder().encode(json);
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.slice(0, 10));
+      controller.enqueue(bytes.slice(10));
+      controller.close();
+    },
+  });
+  const { metrics } = makeMetrics({
+    payloads: [psJson({ lhmSensors: null })],
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      body: stream,
+      text: async () => {
+        throw new Error('text should not be called for stream responses');
+      },
+    }),
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.temps.source, 'librehardwaremonitor-http');
+  assert.equal(snap.temps.gpuC, 47.9);
+  assert.equal(snap.temps.errorCode, null);
+});
+
+test('PS失敗＋前回なし: HTTP接続不可はLHM_NOT_RUNNING、HTTP有効なら温度取得、不正はLHM_INVALID', async () => {
+  let refusedCalls = 0;
+  const refused = makeMetrics({
+    payloads: ['nope'],
+    fetchImpl: async () => {
+      refusedCalls += 1;
+      const err = new Error('fetch failed');
+      err.cause = { code: 'ECONNREFUSED' };
+      throw err;
+    },
+  });
+  const refusedSnap = await refused.metrics.refresh();
+  assert.equal(refusedSnap.stale, true);
+  assert.equal(refusedSnap.errorCode, 'COUNTERS_UNAVAILABLE');
+  assert.equal(refusedSnap.temps.available, false);
+  assert.equal(refusedSnap.temps.errorCode, 'LHM_NOT_RUNNING');
+  assert.equal(refusedCalls, 1);
+
+  const tree = {
+    Children: [
+      { Type: 'Temperature', Name: 'CPU Package', RawValue: 55.54, Value: '55.5 °C' },
+      { Type: 'Temperature', Name: 'GPU Core', RawValue: 47, Value: '47 °C' },
+    ],
+  };
+  const valid = makeMetrics({
+    payloads: ['nope'],
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => JSON.stringify(tree),
+    }),
+  });
+  const validSnap = await valid.metrics.refresh();
+  assert.equal(validSnap.stale, true);
+  assert.equal(validSnap.errorCode, 'COUNTERS_UNAVAILABLE');
+  assert.equal(validSnap.temps.available, true);
+  assert.equal(validSnap.temps.source, 'librehardwaremonitor-http');
+  assert.equal(validSnap.temps.cpuPackageC, 55.5);
+  assert.equal(validSnap.temps.gpuC, 47);
+
+  const invalid = makeMetrics({
+    payloads: ['nope'],
+    fetchImpl: async () => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      text: async () => 'not json',
+    }),
+  });
+  const invalidSnap = await invalid.metrics.refresh();
+  assert.equal(invalidSnap.temps.available, false);
+  assert.equal(invalidSnap.temps.errorCode, 'LHM_INVALID');
+});
+
+test('PS失敗＋前回なしで残予算が無い場合はHTTPフォールバックをスキップ', async () => {
+  const nowRef = { t: T0 };
+  let fetchCalled = 0;
+  const spawnImpl = () => {
+    const child = fakeChild();
+    queueMicrotask(() => {
+      nowRef.t += 6000;
+      child.stdout.emit('data', Buffer.from('nope'));
+      child.emit('close', 0);
+    });
+    return child;
+  };
+  const metrics = createSystemMetrics({
+    now: () => nowRef.t,
+    spawnImpl,
+    osModule: makeOs(2),
+    fsModule: {
+      statfsSync: () => {
+        throw new Error('no statfs');
+      },
+    },
+    fetchImpl: async () => {
+      fetchCalled += 1;
+      throw new Error('should not be called');
+    },
+    intervalMs: 5000,
+  });
+  const snap = await metrics.refresh();
+  assert.equal(snap.stale, true);
+  assert.equal(snap.temps.errorCode, 'LHM_NOT_RUNNING');
+  assert.equal(fetchCalled, 0);
+});
+
 test('noteDemand: 未取得時は即時 refresh、TTL 内は送らない、TTL 超過で即時 refresh', async () => {
   const { metrics, calls, nowRef } = makeMetrics({ payloads: [psJson()] });
   metrics.noteDemand();
@@ -629,6 +924,48 @@ test('noteDemand: 未取得時は即時 refresh、TTL 内は送らない、TTL �
   metrics.noteDemand();
   assert.equal(calls.length, 2);
   await new Promise((r) => setImmediate(r));
+});
+
+test('noteDemand 連打の間引き: 直近試行から1000ms未満は即時refreshを抑止する', async () => {
+  const { metrics, calls, nowRef } = makeMetrics({ payloads: ['nope'] });
+  metrics.noteDemand();
+  assert.equal(calls.length, 1);
+  // refresh() は in-flight 中なら同じ Promise を返すので、完了待ちに使える（新規spawnしない）。
+  await metrics.refresh();
+  assert.equal(metrics.get().stale, true);
+
+  nowRef.t += 100;
+  metrics.noteDemand();
+  assert.equal(calls.length, 1);
+
+  nowRef.t += 901;
+  metrics.noteDemand();
+  assert.equal(calls.length, 2);
+  await metrics.refresh();
+});
+
+test('stop後はnoteDemandで再起動しない（stopped解除はstart再呼び出し）', async () => {
+  let fetchCalled = 0;
+  const { metrics, calls } = makeMetrics({
+    payloads: [psJson()],
+    fetchImpl: async () => {
+      fetchCalled += 1;
+      throw new Error('unused');
+    },
+  });
+  metrics.start();
+  metrics.stop();
+  metrics.noteDemand();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.length, 0);
+  assert.equal(fetchCalled, 0);
+  assert.equal(metrics.get(), null);
+
+  metrics.start();
+  metrics.noteDemand();
+  assert.equal(calls.length, 1);
+  await metrics.refresh();
+  metrics.stop();
 });
 
 test('需要なしでは timer tick が refresh しない', async () => {
@@ -761,12 +1098,39 @@ test(
     assert.ok(elapsed < 3500, `elapsed=${elapsed}ms`);
     assert.equal(snap.stale, false);
     assert.equal(snap.errorCode, null);
+    // 形状: memory/disk/network/temps（生のlhmSensorsはtempsへ写像される）等のキーがある。
+    for (const key of ['host', 'cpu', 'memory', 'disk', 'network', 'process', 'temps']) {
+      assert.ok(key in snap, `snapshot key missing: ${key}`);
+    }
     assert.ok(snap.memory && typeof snap.memory === 'object');
-    assert.ok('committedBytes' in snap.memory);
+    assert.ok(Number.isFinite(snap.memory.committedBytes) && snap.memory.committedBytes > 0);
+    assert.ok(
+      Number.isFinite(snap.memory.commitLimitBytes) && snap.memory.commitLimitBytes > 0,
+    );
+    assert.ok(Number.isFinite(snap.memory.totalBytes) && snap.memory.totalBytes > 0);
+    assert.ok(Number.isFinite(snap.memory.usedBytes) && snap.memory.usedBytes > 0);
     assert.ok(snap.disk && typeof snap.disk === 'object');
+    assert.ok('readBytesPerSec' in snap.disk && 'writeBytesPerSec' in snap.disk);
     assert.ok(snap.network && typeof snap.network === 'object');
+    assert.ok('rxBytesPerSec' in snap.network && 'txBytesPerSec' in snap.network);
     assert.ok(snap.temps && typeof snap.temps === 'object');
-    assert.ok('cpuC' in snap.temps);
-    assert.ok(snap.cpu.cores >= 0);
+    assert.deepEqual(Object.keys(snap.temps).sort(), [
+      'available',
+      'cpuC',
+      'cpuPackageC',
+      'errorCode',
+      'gpuC',
+      'motherboardC',
+      'source',
+    ]);
+    assert.ok(['librehardwaremonitor-wmi', 'librehardwaremonitor-http', 'none'].includes(snap.temps.source));
+    assert.ok([null, 'LHM_NOT_RUNNING', 'NO_SENSORS', 'LHM_INVALID'].includes(snap.temps.errorCode));
+    assert.equal(typeof snap.temps.available, 'boolean');
+    if (snap.temps.available) {
+      assert.equal(snap.temps.errorCode, null);
+    } else {
+      assert.notEqual(snap.temps.errorCode, null);
+    }
+    assert.ok(snap.cpu.cores > 0);
   },
 );

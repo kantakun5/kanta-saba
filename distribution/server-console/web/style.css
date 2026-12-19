@@ -552,6 +552,19 @@ select:focus-visible,
   word-break: keep-all;
 }
 
+.metric-stale-note {
+  grid-column: 1 / -1;
+  color: var(--warn);
+  background: var(--warn-tint);
+  border: 1px solid #f0ddae;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 0;
+  padding: 8px 12px;
+  word-break: keep-all;
+}
+
 .metric-unavailable {
   color: var(--muted);
   font-size: 13px;

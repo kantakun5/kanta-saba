@@ -50,6 +50,66 @@ test('app.js が参照する ID が index.html に存在する', () => {
   }
 });
 
+// 期待 ID 集合（固定）: 既存の主要な byId 参照 46 件＋新規 2 件
+// （system-metrics / system-metrics-title）を含む index.html の全 ID 58 件。
+// タブボタン tabbtn-* とタブパネル tab-* も含め、欠落・未知 ID を検出する。
+const EXPECTED_HTML_IDS = [
+  'meta-target', 'server-badge', 'player-count', 'meta-version', 'sse-dot', 'sse-text',
+  'last-updated', 'btn-refresh', 'auth-banner', 'owner-banner', 'summary-banner',
+  'banner-text', 'banner-top', 'tabbtn-overview', 'tabbtn-logs', 'tabbtn-errors',
+  'tabbtn-actions', 'tabbtn-audit', 'tab-overview', 'overview-cards',
+  'system-metrics-title', 'system-metrics', 'overview-errors', 'overview-events',
+  'tab-logs', 'log-source', 'log-search', 'log-errors-only', 'log-follow',
+  'btn-log-refresh', 'log-pending', 'log-count', 'log-list', 'error-panel',
+  'error-panel-body', 'btn-panel-close', 'tab-errors', 'btn-errors-refresh',
+  'errors-count', 'error-list', 'error-detail', 'error-detail-title',
+  'btn-detail-close', 'error-detail-body', 'tab-actions', 'btn-actions-refresh',
+  'action-list', 'tab-audit', 'btn-audit-refresh', 'audit-list', 'live-region',
+  'live-alert', 'dialog-overlay', 'dialog-title', 'dialog-body', 'dialog-result',
+  'dialog-cancel', 'dialog-execute',
+];
+
+// app.js が byId("...") リテラルで参照する ID の固定集合。
+// 既存 46 件＋新規 system-metrics の 47 件（system-metrics-title は
+// aria-labelledby 専用のため byId 参照には含まれない）。
+const EXPECTED_LITERAL_BY_ID_REFS = [
+  'meta-target', 'meta-version', 'server-badge', 'player-count', 'sse-dot', 'sse-text',
+  'last-updated', 'btn-refresh', 'auth-banner', 'owner-banner', 'summary-banner',
+  'banner-text', 'banner-top', 'overview-cards', 'system-metrics', 'overview-errors',
+  'overview-events', 'log-source', 'log-search', 'log-errors-only', 'log-follow',
+  'btn-log-refresh', 'log-pending', 'log-count', 'log-list', 'error-panel',
+  'error-panel-body', 'btn-panel-close', 'btn-errors-refresh', 'errors-count',
+  'error-list', 'error-detail', 'error-detail-body', 'error-detail-title',
+  'btn-detail-close', 'btn-actions-refresh', 'action-list', 'btn-audit-refresh',
+  'audit-list', 'live-region', 'live-alert', 'dialog-overlay', 'dialog-title',
+  'dialog-body', 'dialog-result', 'dialog-cancel', 'dialog-execute',
+];
+
+test('index.html の ID 集合と app.js の byId リテラル参照が期待集合と完全一致する', () => {
+  const html = fs.readFileSync(indexHtmlPath, 'utf8');
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const htmlIds = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(htmlIds).size, htmlIds.length, 'index.html に重複 ID があります');
+  assert.deepEqual(
+    [...htmlIds].sort(),
+    [...EXPECTED_HTML_IDS].sort(),
+    'index.html の ID 集合が期待値と一致しません（欠落・未知 ID があります）',
+  );
+  const refs = [...source.matchAll(/byId\("([^"]+)"\)/g)].map((m) => m[1]);
+  assert.deepEqual(
+    [...new Set(refs)].sort(),
+    [...EXPECTED_LITERAL_BY_ID_REFS].sort(),
+    'app.js の byId リテラル参照集合が期待値と一致しません（欠落・未知 ID があります）',
+  );
+  const htmlIdSet = new Set(htmlIds);
+  for (const id of refs) {
+    assert.ok(htmlIdSet.has(id), `index.html に ID ${id} がありません`);
+  }
+  assert.ok(EXPECTED_HTML_IDS.includes('system-metrics'));
+  assert.ok(EXPECTED_HTML_IDS.includes('system-metrics-title'));
+  assert.equal(EXPECTED_LITERAL_BY_ID_REFS.length, 47);
+});
+
 test('style.css に @import / url( が無い', () => {
   const css = fs.readFileSync(styleCssPath, 'utf8');
   assert.ok(!css.includes('@import'), '@import があります');
@@ -182,9 +242,10 @@ test('システムメトリクスは progress バーと警告クラス・未取�
   assert.ok(source.includes('温度センサーなし'), 'NO_SENSORS 文言がありません');
   assert.ok(source.includes('LHM 応答不正'), 'LHM_INVALID 文言がありません');
   assert.ok(source.includes('前回値（更新失敗）'), 'stale 注記がありません');
+  assert.ok(source.includes('metric-stale-note'), 'stale 全体注記がありません');
   assert.ok(source.includes('st.mspt'), 'MSPT (st.mspt) 表示がありません');
   assert.ok(!source.includes('style='), 'style= 属性が増えています');
-  for (const cls of ['.metrics-grid', '.metric-card', '.metric-row', '.metric-label', '.metric-value', '.metric-note', '.metric-bar', '.metric-unavailable', '.metric-cores']) {
+  for (const cls of ['.metrics-grid', '.metric-card', '.metric-row', '.metric-label', '.metric-value', '.metric-note', '.metric-stale-note', '.metric-bar', '.metric-unavailable', '.metric-cores']) {
     assert.ok(css.includes(cls), `${cls} の定義がありません`);
   }
   const warnBlock = cssBlock(css, '.metric-bar.is-warn');
