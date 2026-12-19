@@ -1,0 +1,28 @@
+{
+  "scenario": "b234b-tv-showcase",
+  "startedAtMs": 1797650794215,
+  "finishedAtMs": 1797650828855,
+  "events": [
+    { "name": "join_ready", "atMs": 1797650803414, "detail": "player=fugubot1" },
+    { "name": "tp_showroom", "atMs": 1797650807465, "detail": "tp 60009.0 150 60012.3 180 -4" },
+    { "name": "shot_01_showroom", "atMs": 1797650809997, "detail": "01-showroom-rickroll.png" },
+    { "name": "tp_theater", "atMs": 1797650811558, "detail": "tp 60008.0 150 60007.8 180 -14.5" },
+    { "name": "shot_02_theater", "atMs": 1797650814097, "detail": "02-theater-rickroll.png" },
+    { "name": "tp_wide", "atMs": 1797650815659, "detail": "tp 60013.5 150 60006.8 180 13" },
+    { "name": "shot_03_wide", "atMs": 1797650818193, "detail": "03-wide-rickroll.png" },
+    { "name": "tp_small", "atMs": 1797650819755, "detail": "tp 60003.5 150 60005.4 180 -1" },
+    { "name": "shot_04_small", "atMs": 1797650822293, "detail": "04-small-rickroll.png" },
+    { "name": "tp_showroom_inventory", "atMs": 1797650823850, "detail": "tp 60009.0 150 60012.3 180 -4" },
+    { "name": "inventory_open", "atMs": 1797650825419, "detail": "screen=InventoryScreen" },
+    { "name": "shot_05_inventory", "atMs": 1797650825849, "detail": "05-inventory-tv-items.png" },
+    { "name": "tv_command_sent", "atMs": 1797650826450, "detail": "cmd=/tv" },
+    { "name": "shot_06_tv_command", "atMs": 1797650827109, "detail": "06-tv-command.png" },
+    { "name": "link_paste_open", "atMs": 1797650827487, "detail": "screen=ChatScreen" },
+    { "name": "link_paste_set", "atMs": 1797650827711, "detail": "cmd=/tv play https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "name": "shot_07_link_paste", "atMs": 1797650828047, "detail": "07-tv-link-paste-input.png" },
+    { "name": "link_play_sent", "atMs": 1797650828396, "detail": "attempt=1 cmd=/tv play https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "name": "link_play_accepted_detected", "atMs": 1797650828446, "detail": "attempt=1 waitedTicks=1" },
+    { "name": "shot_08_link_play", "atMs": 1797650828498, "detail": "file=08-tv-link-play-accepted.png acceptedObserved=true" },
+    { "name": "finish", "atMs": 1797650828855, "detail": "screenshots=8" }
+  ]
+}

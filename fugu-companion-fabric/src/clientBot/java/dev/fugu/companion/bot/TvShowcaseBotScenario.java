@@ -1,6 +1,7 @@
 package dev.fugu.companion.bot;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,10 +18,14 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import org.slf4j.Logger;
@@ -30,14 +35,21 @@ import org.slf4j.LoggerFactory;
  * B-234b supplement real-client visual showcase scenario ({@code b234b-tv-showcase}):
  * teleports through the RCON-built Fugu TV showroom poses and captures OpenGL evidence
  * stills (showroom / 4x3 THEATER / 3x2 WIDE / 1x1 SMALL / inventory TV items /
- * {@code /tv} chat response). Every teleport and capture instant is written to
+ * {@code /tv} chat response / YouTube link pasted into the chat input /
+ * {@code tv: accepted} response). Every teleport and capture instant is written to
  * {@code showcase-timeline.json} so shots can be matched against FrameCaptureRecorder
  * {@code timing.tsv} frames. Verification-only harness; no product code is touched.
  */
 public final class TvShowcaseBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
     private static final long HARD_TIMEOUT_MS = 120_000L;
-    private static final int EXPECTED_SCREENSHOTS = 6;
+    private static final int EXPECTED_SCREENSHOTS = 8;
+    private static final String LINK_COMMAND = "/tv play https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    private static final String LINK_COMMAND_NO_SLASH = "tv play https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+    private static final String LINK_ACCEPTED_NEEDLE = "tv: accepted";
+    private static final String LINK_UNAVAILABLE_NEEDLE = "tv: unavailable";
+    private static final int LINK_ACCEPT_TIMEOUT_TICKS = 100;
+    private static final int LINK_PLAY_MAX_ATTEMPTS = 3;
     private static final int JOIN_SETTLE_TICKS = 80;
     private static final int TP_SETTLE_TICKS = 50;
     private static final int HOLD_TICKS = 30;
@@ -62,6 +74,12 @@ public final class TvShowcaseBotScenario {
         INV_CLOSE,
         TV_CMD,
         SHOT_06,
+        LINK_PASTE_OPEN,
+        LINK_PASTE_SET,
+        LINK_PASTE_SHOT,
+        LINK_PLAY_SEND,
+        LINK_PLAY_WAIT,
+        LINK_PLAY_SHOT,
         FINISH,
         DONE
     }
@@ -89,6 +107,10 @@ public final class TvShowcaseBotScenario {
     private long stepStartMs = startedAtMs;
     private int tickWait;
     private int overlayCooldownTicks;
+    private int linkPlayAttempts;
+    private int linkPlayWaitTicks;
+    private boolean linkAcceptedObserved;
+    private String linkLastTvLine = "";
     private boolean finished;
     private int failFlushTicks = -1;
 
@@ -142,7 +164,7 @@ public final class TvShowcaseBotScenario {
                 throw new IllegalArgumentException("Unsupported fugu.bot.scenario: " + scenario);
             }
             if (tickWait > 0) {
-                if (phase != Phase.SHOT_06) {
+                if (!preservesChatDuringWait(phase)) {
                     clearClientChat(client);
                     clearVanillaToasts(client);
                 }
@@ -184,7 +206,13 @@ public final class TvShowcaseBotScenario {
             case INV_CLOSE -> tickInventoryClose(client);
             case TV_CMD -> tickTvCommand(client);
             case SHOT_06 -> tickShot(client, now, "06-tv-command.png", "tv_command",
-                    "shot_06_tv_command", 6, Phase.FINISH, false);
+                    "shot_06_tv_command", 6, Phase.LINK_PASTE_OPEN, false);
+            case LINK_PASTE_OPEN -> tickLinkPasteOpen(client);
+            case LINK_PASTE_SET -> tickLinkPasteSet(client);
+            case LINK_PASTE_SHOT -> tickLinkPasteShot(client, now);
+            case LINK_PLAY_SEND -> tickLinkPlaySend(client);
+            case LINK_PLAY_WAIT -> tickLinkPlayWait(client);
+            case LINK_PLAY_SHOT -> tickLinkPlayShot(client, now);
             case FINISH -> tickFinish(client, now);
             case DONE -> {}
         }
@@ -271,6 +299,180 @@ public final class TvShowcaseBotScenario {
         timelineEvent("tv_command_sent", "cmd=/tv");
         tickWait = 12;
         phase = Phase.SHOT_06;
+    }
+
+    private void tickLinkPasteOpen(Minecraft client) {
+        // Clear the /tv help output from shot 06 so the paste shot is clean, then open chat.
+        clearClientChat(client);
+        clearVanillaToasts(client);
+        client.gui.setScreen(new ChatScreen("", false));
+        timelineEvent("link_paste_open", "screen=ChatScreen");
+        tickWait = 4;
+        phase = Phase.LINK_PASTE_SET;
+    }
+
+    private void tickLinkPasteSet(Minecraft client) {
+        Screen screen = client.gui.screen();
+        if (!(screen instanceof ChatScreen)) {
+            client.gui.setScreen(new ChatScreen("", false));
+            timelineEvent("link_paste_reopen", "screen=" + (screen == null ? "null" : screen.getClass().getSimpleName()));
+            tickWait = 2;
+            return;
+        }
+        EditBox input = findChatInput(screen);
+        input.setValue(LINK_COMMAND);
+        input.setCursorPosition(LINK_COMMAND.length());
+        String value = input.getValue();
+        if (!LINK_COMMAND.equals(value)) {
+            throw new IllegalStateException("Chat input did not hold pasted link: value=" + value);
+        }
+        timelineEvent("link_paste_set", "cmd=" + LINK_COMMAND);
+        tickWait = 6;
+        phase = Phase.LINK_PASTE_SHOT;
+    }
+
+    private void tickLinkPasteShot(Minecraft client, long now) {
+        if (!(client.gui.screen() instanceof ChatScreen)) {
+            throw new IllegalStateException("ChatScreen closed before link paste screenshot");
+        }
+        clearVanillaToasts(client);
+        captureScreenshot(client, "07-tv-link-paste-input.png");
+        recordPass("link_paste_input", "file=07-tv-link-paste-input.png cmd=" + LINK_COMMAND, now);
+        timelineEvent("shot_07_link_paste", "07-tv-link-paste-input.png");
+        closeCurrentScreen(client);
+        tickWait = 6;
+        phase = Phase.LINK_PLAY_SEND;
+    }
+
+    private void tickLinkPlaySend(Minecraft client) {
+        if (client.gui != null && client.gui.hud != null && client.gui.hud.isHidden()) {
+            client.gui.hud.toggle();
+        }
+        clearClientChat(client);
+        clearVanillaToasts(client);
+        sendCommand(client, LINK_COMMAND_NO_SLASH);
+        linkPlayAttempts = 1;
+        linkPlayWaitTicks = 0;
+        linkAcceptedObserved = false;
+        linkLastTvLine = "";
+        timelineEvent("link_play_sent", "attempt=1 cmd=" + LINK_COMMAND);
+        phase = Phase.LINK_PLAY_WAIT;
+    }
+
+    private void tickLinkPlayWait(Minecraft client) {
+        linkPlayWaitTicks++;
+        String lastTvLine = findLastChatLineContaining(client, "tv:");
+        if (lastTvLine != null) {
+            linkLastTvLine = lastTvLine;
+        }
+        String acceptedLine = findLastChatLineContaining(client, LINK_ACCEPTED_NEEDLE);
+        if (acceptedLine != null) {
+            linkAcceptedObserved = true;
+            linkLastTvLine = acceptedLine;
+            timelineEvent(
+                    "link_play_accepted_detected",
+                    "attempt=" + linkPlayAttempts + " waitedTicks=" + linkPlayWaitTicks);
+            phase = Phase.LINK_PLAY_SHOT;
+            return;
+        }
+        String unavailableLine = findLastChatLineContaining(client, LINK_UNAVAILABLE_NEEDLE);
+        if (unavailableLine != null) {
+            linkLastTvLine = unavailableLine;
+            if (retryLinkPlay(client, "unavailable")) {
+                return;
+            }
+            timelineEvent(
+                    "link_play_unavailable", "attempt=" + linkPlayAttempts + " waitedTicks=" + linkPlayWaitTicks);
+            phase = Phase.LINK_PLAY_SHOT;
+            return;
+        }
+        if (linkPlayWaitTicks >= LINK_ACCEPT_TIMEOUT_TICKS) {
+            if (retryLinkPlay(client, "timeout")) {
+                return;
+            }
+            timelineEvent(
+                    "link_play_wait_timeout",
+                    "attempt=" + linkPlayAttempts + " waitedTicks=" + linkPlayWaitTicks);
+            phase = Phase.LINK_PLAY_SHOT;
+        }
+    }
+
+    private boolean retryLinkPlay(Minecraft client, String reason) {
+        if (linkPlayAttempts >= LINK_PLAY_MAX_ATTEMPTS) {
+            return false;
+        }
+        linkPlayAttempts++;
+        linkPlayWaitTicks = 0;
+        clearClientChat(client);
+        sendCommand(client, LINK_COMMAND_NO_SLASH);
+        timelineEvent(
+                "link_play_retry",
+                "reason=" + reason + " attempt=" + linkPlayAttempts + " cmd=" + LINK_COMMAND);
+        return true;
+    }
+
+    private void tickLinkPlayShot(Minecraft client, long now) {
+        clearVanillaToasts(client);
+        captureScreenshot(client, "08-tv-link-play-accepted.png");
+        recordPass(
+                "link_play_accepted",
+                "file=08-tv-link-play-accepted.png acceptedObserved="
+                        + linkAcceptedObserved
+                        + " attempts="
+                        + linkPlayAttempts
+                        + " waitedTicks="
+                        + linkPlayWaitTicks
+                        + " lastTvLine="
+                        + linkLastTvLine,
+                now);
+        timelineEvent(
+                "shot_08_link_play",
+                "file=08-tv-link-play-accepted.png acceptedObserved=" + linkAcceptedObserved);
+        tickWait = 6;
+        phase = Phase.FINISH;
+    }
+
+    private static boolean preservesChatDuringWait(Phase phase) {
+        return phase == Phase.SHOT_06
+                || phase == Phase.LINK_PASTE_OPEN
+                || phase == Phase.LINK_PASTE_SET
+                || phase == Phase.LINK_PASTE_SHOT
+                || phase == Phase.LINK_PLAY_WAIT
+                || phase == Phase.LINK_PLAY_SHOT;
+    }
+
+    private static EditBox findChatInput(Screen screen) {
+        for (AbstractWidget widget : Screens.getWidgets(screen)) {
+            if (widget instanceof EditBox editBox) {
+                return editBox;
+            }
+        }
+        throw new IllegalStateException(
+                "ChatScreen missing EditBox input: screen=" + screen.getClass().getSimpleName());
+    }
+
+    private static String findLastChatLineContaining(Minecraft client, String needle) {
+        if (client == null || client.gui == null || client.gui.hud == null) {
+            return null;
+        }
+        ChatComponent chat = client.gui.hud.getChat();
+        if (!(chat instanceof ChatMessagesAccessor accessor)) {
+            return null;
+        }
+        List<GuiMessage> messages = accessor.fugu$allMessages();
+        if (messages == null) {
+            return null;
+        }
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            GuiMessage message = messages.get(i);
+            if (message != null && message.content() != null) {
+                String text = message.content().getString();
+                if (text != null && text.contains(needle)) {
+                    return text;
+                }
+            }
+        }
+        return null;
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {

@@ -1,6 +1,6 @@
 # B-275: Fugu TV URL貼付対応（`/tv play`・`/tv queue add`）＋実機リンク貼付画面の追加・KantaLab反映
 
-- **状態**: `実装中`
+- **状態**: 検証完了（独立パトロール 4 体・Visual QA PASS、実機撮影 8 ショット・KantaLab 13 メディア・実 Chromium E2E PASS。`main` は他セッション未コミットで dirty のため統合保留）
 - **作成日**: 2026-12-19
 - **関連**: [B-234b-TV-VISUAL-SHOWCASE.md](./B-234b-TV-VISUAL-SHOWCASE.md) / [B-234b-FUGU-TV-PAPER-PLUGIN.md](./B-234b-FUGU-TV-PAPER-PLUGIN.md) / [B-234b-2-FUGU-TV-WAVE2B-GENERAL-SALE.md](./B-234b-2-FUGU-TV-WAVE2B-GENERAL-SALE.md) / [B-272-KANTALAB-TV-SHOWCASE.md](./B-272-KANTALAB-TV-SHOWCASE.md) / [B-234a-FUGU-TV-CORE-AND-MODELS.md](./B-234a-FUGU-TV-CORE-AND-MODELS.md) / [B-234-FUGU-TV-FIRETV-SYNC-WATCH.md](./B-234-FUGU-TV-FIRETV-SYNC-WATCH.md)
 - **担当モジュール**: `fugu-tv`（コマンド URL 受理）／`fugu-companion-fabric`（検証専用 clientBot シナリオ拡張）／`distribution`（`real-client-test.ps1` の b234b-tv-showcase 分岐）／`docs`（計画・検証・証跡）／外部 `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（KantaLab。git 管理外）
@@ -67,8 +67,21 @@
 ---
 
 ## 3. 完了条件
-- [ ] `/tv play <URL>`・`/tv queue add <URL>` が実 YouTube/NicoNico URL を受理し、既存コマンド・不正 URL 拒否・外部直リンク拒否を維持（`:fugu-tv:test` PASS）
-- [ ] 実クライアントで `07-tv-link-paste-input.png`・`08-tv-link-play-accepted.png` を撮影（`pass=true`・`screenshots=8`・`fuguErrors=0`）し、slot-2 を実行前状態へ SHA-256 復元
-- [ ] KantaLab が 13 メディア・新キャプション・URL 貼付説明へ更新され、`pytest` 全件・`node --check lab.js`・ローカル／公開 API・13 メディア・AI 検索・実 Chromium E2E PASS
-- [ ] 独立パトロール 4 体 PASS（P0=0 / P1=0）・独立 Visual QA PASS
-- [ ] 検証記録・計画書 検証完了化・コミット（`main` 統合は dirty 解消後）
+- [x] `/tv play <URL>`・`/tv queue add <URL>` が実 YouTube/NicoNico URL を受理し、既存コマンド・不正 URL 拒否・外部直リンク拒否を維持（`:fugu-tv:test` PASS）
+- [x] 実クライアントで `07-tv-link-paste-input.png`・`08-tv-link-play-accepted.png` を撮影（`pass=true`・`screenshots=8`・`fuguErrors=0`）し、slot-2 を実行前状態へ SHA-256 復元
+- [x] KantaLab が 13 メディア・新キャプション・URL 貼付説明へ更新され、`pytest` 全件・`node --check lab.js`・ローカル／公開 API・13 メディア・AI 検索・実 Chromium E2E PASS
+- [x] 独立パトロール 4 体 PASS（P0=0 / P1=0）・独立 Visual QA PASS
+- [x] 検証記録・計画書 検証完了化・コミット
+- [ ] `main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・通常 `.env` 最終確認（`main` dirty 解消後）
+
+---
+
+## 4. 最終検証サマリ（2026-12-19）
+
+- **実装**: `fugu-tv` URL 貼付受理（YouTube/NicoNico を純粋パーサーで正規化・UNVERIFIED/UNKNOWN・`liveHint` 保持・生 URL 非残留、http/未知ホスト/不正 ID/非 443/userinfo/外部 MP4・WebM は `INVALID_FRAME`）＋ `TvCommand.handlePlay` の lease 前分類。既存 `youtube:`/`nico:`/bare local ID 互換。
+- **テスト／ビルド**: `:fugu-tv:test --rerun-tasks` BUILD SUCCESSFUL、`:fugu-tv:jar` BUILD SUCCESSFUL、`:fugu-companion-fabric:compileClientBotJava --rerun-tasks` BUILD SUCCESSFUL（39s）、Platform `pytest` **254 passed in 51.09s**、`node --check lab.js` exit 0。
+- **実機撮影**: slot-2（予約 12:25:44–12:35:44 JST）、runId `20261219-122557-slot-2-p44380-b234b-tv-showcase`、`pass=true` / `reportPass=true` / `clientExitCode=0` / `screenshots=8` / `fuguErrors=0` / `companionGateVerified=true`。`link_play_accepted` は `acceptedObserved=true` / `attempts=1` / `waitedTicks=1` / `lastTvLine=tv: accepted`。07/08 PNG 取得、slot-2 は 59 ファイル復元（mismatches=0）・新 region 3 削除・配備 JAR 復元。
+- **KantaLab**: `catalog_version=v-b38e88cb2cffdf6b`（ローカル／公開一致・取得時点）、featureCount 69、TV feature 13 メディア（image×9＋animation×4）、13 メディア全件 HTTP 200/Content-Type/nosniff/バイト一致、AI 検索ローカル 5 クエリ・公開 3 クエリ全件 1 位、実 Chromium E2E `ok=true`（subChecks 全 true・エラー 0・Desktop/Mobile 13 サムネイル・バッジ `全13件`・lightbox `5/13`→`6/13`）。
+- **独立検証**: パトロール 4 体（Muse Ember 1.1 Max×3＋SubQ Savant 1.4 Free Max×1）すべて **PASS（P0=0 / P1=0）**、Visual QA（`gemini-4-neon-high`）**PASS（P0=0 / P1=0 / P2=1 / P3=2）**。非ブロッキング P2/P3 は記録・対応済み。
+- **証跡**: [検証記録](../audits/2026-12-19-B-275-tv-url-paste-verification.md) / [パトロール記録](../audits/2026-12-19-B-275-patrols.md) / [Visual QA 記録](../audits/2026-12-19-B-275-kantalab-visual-qa.md) / 実機 [2026-12-19-B-275-tv-url-paste/](../audits/2026-12-19-B-275-tv-url-paste/) / KantaLab [2026-12-19-B-275-kantalab-shots/](../audits/2026-12-19-B-275-kantalab-shots/)。B-234b 既存証跡は未変更。
+- **`main` 統合**: 他セッションの未コミット変更で dirty のため保留（`STATUS.md` / `NEXT-CONTEXT.md` は作業ブランチ未編集）。

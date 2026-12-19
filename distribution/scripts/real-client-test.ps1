@@ -2283,6 +2283,22 @@ try {
   if ((Get-ServerProp $check "enable-rcon") -ne "true") { throw "enable-rcon was not set to true" }
   Write-Host "TEMP properties bound to 127.0.0.1 offline-mode with rcon on port $($script:RconPort)"
 
+  if ($Scenario -eq "b234b-tv-showcase" -and -not [string]::IsNullOrWhiteSpace($env:FUGU_TV_FIXTURE_DB)) {
+    $tvFixtureDb = $env:FUGU_TV_FIXTURE_DB
+    if (-not (Test-Path -LiteralPath $tvFixtureDb -PathType Leaf)) {
+      throw "b234b-tv-showcase TV fixture DB not found: $tvFixtureDb (set FUGU_TV_FIXTURE_DB)"
+    }
+    Assert-NotProduction $script:TargetFull
+    $tvPluginDir = Join-Path $script:TargetFull "plugins\FuguTv"
+    New-Item -ItemType Directory -Force -Path $tvPluginDir | Out-Null
+    foreach ($tvSidecarName in @("tv.db-wal", "tv.db-shm")) {
+      $tvSidecar = Join-Path $tvPluginDir $tvSidecarName
+      if (Test-Path -LiteralPath $tvSidecar) { Remove-Item -LiteralPath $tvSidecar -Force }
+    }
+    Copy-Item -LiteralPath $tvFixtureDb -Destination (Join-Path $tvPluginDir "tv.db") -Force
+    Write-Host "TV FIXTURE DB applied (b234b-tv-showcase)"
+  }
+
   $latest = Join-Path $script:TargetFull "logs\latest.log"
   $headBeforePaper = Get-FileHead $latest
   $lenBeforePaper = 0L
