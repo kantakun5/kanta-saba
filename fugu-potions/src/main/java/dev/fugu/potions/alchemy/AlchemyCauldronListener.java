@@ -3,6 +3,7 @@ package dev.fugu.potions.alchemy;
 import dev.fugu.potions.PotionKind;
 import dev.fugu.api.pack.UnifiedResourcePackService;
 import dev.fugu.potions.PotionResourcePackService;
+import dev.fugu.potions.actionbar.PotionsActionBarCompat;
 import org.bukkit.Bukkit;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -93,7 +94,7 @@ public final class AlchemyCauldronListener implements Listener {
         }
         if (manager.isProtectedBlock(block)) {
             event.setCancelled(true);
-            event.getPlayer().sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", event.getPlayer(), Component.text(
                     "禁断の錬金炉が設置されたブロックは破壊できません（空炉時に Shift+左クリック 2回で撤去）",
                     NamedTextColor.YELLOW));
         }
@@ -107,7 +108,7 @@ public final class AlchemyCauldronListener implements Listener {
         }
         if (manager.isProtectedBlock(event.getBlockPlaced())) {
             event.setCancelled(true);
-            event.getPlayer().sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", event.getPlayer(), Component.text(
                     "禁断の錬金炉の空間にはブロックを設置できません", NamedTextColor.YELLOW));
         }
     }
@@ -121,7 +122,7 @@ public final class AlchemyCauldronListener implements Listener {
         for (BlockState state : event.getReplacedBlockStates()) {
             if (manager.isProtectedBlock(state.getBlock())) {
                 event.setCancelled(true);
-                event.getPlayer().sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", event.getPlayer(), Component.text(
                         "禁断の錬金炉の空間にはブロックを設置できません", NamedTextColor.YELLOW));
                 return;
             }
@@ -155,7 +156,7 @@ public final class AlchemyCauldronListener implements Listener {
         Block adjacent = event.getBlockClicked().getRelative(event.getBlockFace());
         if (manager.isProtectedBlock(target) || manager.isProtectedBlock(adjacent)) {
             event.setCancelled(true);
-            event.getPlayer().sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", event.getPlayer(), Component.text(
                     "禁断の錬金炉の空間には液体を流せません", NamedTextColor.YELLOW));
         }
     }
