@@ -1,0 +1,299 @@
+{
+  "localCatalog": {
+    "status": 200,
+    "bytes": 290992,
+    "catalogVersion": "v-45dc84d0c3f8bf23",
+    "featureCount": 64,
+    "firstId": "feat-chat-voice-messages",
+    "firstIndex": 0,
+    "date": "2026-12-19",
+    "stage": "テスト公開中",
+    "play": "social",
+    "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+    "commands": [
+      "/media"
+    ],
+    "shots": [
+      {
+        "url": "/api/lab/media/020f42dd75b6cc48",
+        "caption": "画面下部の実画面を切り出した写真です。チャット入力欄右下の「声」ボタンからボイスメッセージの録音を始められます。"
+      },
+      {
+        "url": "/api/lab/media/58015690278fce9b",
+        "caption": "画面下部を切り出した録音中の実画面です（● 0:00 / 0:30）。最大30秒まで録音でき、停止・取消を選べます。"
+      },
+      {
+        "url": "/api/lab/media/9bfe547e719f9bb1",
+        "caption": "画面下部を切り出した録音後プレビューの実画面です（波形・▶再生・送信・破棄・0:03）。送る前に再生して聞き直せます。"
+      },
+      {
+        "url": "/api/lab/media/48bd20250705d4ba",
+        "caption": "画面下部を切り出したプレビュー再生中の実画面です（■停止へ切替）。再生／停止を切り替えながら確認できます。"
+      }
+    ],
+    "rateIds": [
+      "rate-voice-chat-message",
+      "rate-voice-chat-playback"
+    ],
+    "mediaCmd": {
+      "id": "cmd-media",
+      "cmd": "/media",
+      "play": "social",
+      "desc": "画像・音楽・ボイスメッセージの共有とプレビュー機能を呼ぶ",
+      "usage": "/media",
+      "rename_chips": [
+        "/pic",
+        "ボイスメッセージって何？",
+        "このままOK"
+      ],
+      "opinion_count": 0
+    }
+  },
+  "publicCatalog": {
+    "status": 200,
+    "bytes": 290992,
+    "catalogVersion": "v-45dc84d0c3f8bf23",
+    "featureCount": 64,
+    "firstId": "feat-chat-voice-messages",
+    "firstIndex": 0,
+    "date": "2026-12-19",
+    "stage": "テスト公開中",
+    "play": "social",
+    "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+    "commands": [
+      "/media"
+    ],
+    "shots": [
+      {
+        "url": "/api/lab/media/020f42dd75b6cc48",
+        "caption": "画面下部の実画面を切り出した写真です。チャット入力欄右下の「声」ボタンからボイスメッセージの録音を始められます。"
+      },
+      {
+        "url": "/api/lab/media/58015690278fce9b",
+        "caption": "画面下部を切り出した録音中の実画面です（● 0:00 / 0:30）。最大30秒まで録音でき、停止・取消を選べます。"
+      },
+      {
+        "url": "/api/lab/media/9bfe547e719f9bb1",
+        "caption": "画面下部を切り出した録音後プレビューの実画面です（波形・▶再生・送信・破棄・0:03）。送る前に再生して聞き直せます。"
+      },
+      {
+        "url": "/api/lab/media/48bd20250705d4ba",
+        "caption": "画面下部を切り出したプレビュー再生中の実画面です（■停止へ切替）。再生／停止を切り替えながら確認できます。"
+      }
+    ],
+    "rateIds": [
+      "rate-voice-chat-message",
+      "rate-voice-chat-playback"
+    ],
+    "mediaCmd": {
+      "id": "cmd-media",
+      "cmd": "/media",
+      "play": "social",
+      "desc": "画像・音楽・ボイスメッセージの共有とプレビュー機能を呼ぶ",
+      "usage": "/media",
+      "rename_chips": [
+        "/pic",
+        "ボイスメッセージって何？",
+        "このままOK"
+      ],
+      "opinion_count": 0
+    }
+  },
+  "mediaChecks": [
+    {
+      "url": "/api/lab/media/020f42dd75b6cc48",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 267103,
+      "publicBytes": 267103,
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    {
+      "url": "/api/lab/media/58015690278fce9b",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 255498,
+      "publicBytes": 255498,
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    {
+      "url": "/api/lab/media/9bfe547e719f9bb1",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 212001,
+      "publicBytes": 212001,
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    {
+      "url": "/api/lab/media/48bd20250705d4ba",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 209601,
+      "publicBytes": 209601,
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    }
+  ],
+  "aiSearchLocal": {
+    "ボイスメッセージ": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    },
+    "ボイス再生": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    },
+    "クリック再生": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    },
+    "録音": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    },
+    "声で送る": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    },
+    "ろくおん": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    },
+    "声ボタン": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    },
+    "ぼいす": {
+      "status": 200,
+      "keys": [
+        "query",
+        "title",
+        "summary",
+        "answer_points",
+        "no_match",
+        "cached",
+        "source",
+        "catalog_version",
+        "blocks"
+      ],
+      "hasFeature": true
+    }
+  },
+  "aiSearchPublic": {
+    "status": 200,
+    "keys": [
+      "query",
+      "title",
+      "summary",
+      "answer_points",
+      "no_match",
+      "cached",
+      "source",
+      "catalog_version",
+      "blocks"
+    ],
+    "hasFeature": true
+  },
+  "publicProgressPage": {
+    "status": 200,
+    "bytes": 12487,
+    "hasLabJs": true,
+    "nosniff": "nosniff"
+  }
+}
