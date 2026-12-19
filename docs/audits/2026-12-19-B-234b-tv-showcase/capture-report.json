@@ -1,0 +1,31 @@
+{
+  "scenario": "b234b-tv-showcase",
+  "scenarioClass": "dev.fugu.companion.bot.TvShowcaseBotScenario",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "screenshotCount": 6,
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1797642990738,
+  "finishedAtMs": 1797643022985,
+  "elapsedMs": 32247,
+  "steps": [
+    { "name": "join_ready", "status": "PASS", "detail": "pos=(60009.0,150.0,60012.3)", "durationMs": 8064 },
+    { "name": "showroom_rickroll", "status": "PASS", "detail": "file=01-showroom-rickroll.png", "durationMs": 6518 },
+    { "name": "theater_rickroll", "status": "PASS", "detail": "file=02-theater-rickroll.png", "durationMs": 4142 },
+    { "name": "wide_rickroll", "status": "PASS", "detail": "file=03-wide-rickroll.png", "durationMs": 4138 },
+    { "name": "small_rickroll", "status": "PASS", "detail": "file=04-small-rickroll.png", "durationMs": 4141 },
+    { "name": "inventory_tv_items", "status": "PASS", "detail": "file=05-inventory-tv-items.png", "durationMs": 3559 },
+    { "name": "tv_command", "status": "PASS", "detail": "file=06-tv-command.png", "durationMs": 1290 },
+    { "name": "cleanup", "status": "PASS", "detail": "screenshots=6", "durationMs": 395 }
+  ],
+  "screenshots": [
+    { "name": "01-showroom-rickroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-101541-slot-2-p41156-b234b-tv-showcase\\01-showroom-rickroll.png", "bytes": 522073 },
+    { "name": "02-theater-rickroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-101541-slot-2-p41156-b234b-tv-showcase\\02-theater-rickroll.png", "bytes": 299970 },
+    { "name": "03-wide-rickroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-101541-slot-2-p41156-b234b-tv-showcase\\03-wide-rickroll.png", "bytes": 219267 },
+    { "name": "04-small-rickroll.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-101541-slot-2-p41156-b234b-tv-showcase\\04-small-rickroll.png", "bytes": 112118 },
+    { "name": "05-inventory-tv-items.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-101541-slot-2-p41156-b234b-tv-showcase\\05-inventory-tv-items.png", "bytes": 237053 },
+    { "name": "06-tv-command.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-101541-slot-2-p41156-b234b-tv-showcase\\06-tv-command.png", "bytes": 512299 }
+  ]
+}

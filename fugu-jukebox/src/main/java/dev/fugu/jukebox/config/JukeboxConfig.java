@@ -11,9 +11,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -29,6 +31,11 @@ public final class JukeboxConfig {
     private static final Set<String> LEGACY_V1_DEFAULT_ALLOWED_HOSTS = Set.of(
             "youtube.com", "youtu.be", "music.youtube.com",
             "soundcloud.com", "nicovideo.jp", "bandcamp.com"
+    );
+    private static final double DEFAULT_MOB_HEADBANG_HYPE_THRESHOLD = 0.62;
+    private static final int DEFAULT_MOB_HEADBANG_PHASE_SPREAD_MS = 90;
+    private static final List<String> MOB_HEADBANG_GROUP_KEYS = List.of(
+            "quad", "humanoid", "arthropod", "small", "slime", "floating", "heavy", "default"
     );
 
     public enum MediaMode {
@@ -78,6 +85,11 @@ public final class JukeboxConfig {
     private final int mobHeadbangMaxPerSession;
     private final int mobHeadbangGlobalTickCap;
     private final boolean hologramEnabled;
+    private final boolean mobHeadbangAllowTamedPets;
+    private final boolean mobHeadbangAllowNamedVillagers;
+    private final double mobHeadbangHypeThreshold;
+    private final int mobHeadbangPhaseSpreadMs;
+    private final Map<String, Boolean> mobHeadbangGroups;
 
     public JukeboxConfig(
             String ytDlpPath,
@@ -128,7 +140,64 @@ public final class JukeboxConfig {
                 deploymentId, mediaRoot, standaloneBindHost, standaloneHttpPort, standalonePublicUrl,
                 tokenTtlSeconds, tokenRefreshSeconds,
                 maxRangeMeters, mobHeadbangDefault, mobHeadbangRadius, mobHeadbangMaxPerSession,
-                mobHeadbangGlobalTickCap, hologramEnabled
+                mobHeadbangGlobalTickCap, hologramEnabled,
+                true, true, DEFAULT_MOB_HEADBANG_HYPE_THRESHOLD, DEFAULT_MOB_HEADBANG_PHASE_SPREAD_MS, null
+        );
+    }
+
+    /** Legacy long-form constructor kept for source compatibility; delegates to the master with §4.3 defaults. */
+    public JukeboxConfig(
+            String ytDlpPath,
+            String ffmpegPath,
+            String ffprobePath,
+            String audioFormat,
+            int audioBitrateKbps,
+            boolean loudnorm,
+            int maxDurationSeconds,
+            int maxPlaylistItems,
+            int maxConcurrentJobs,
+            int maxQueuedJobs,
+            int rateLimitPerMinute,
+            int singleTimeoutSeconds,
+            int playlistTimeoutSeconds,
+            int queueWaitTimeoutSeconds,
+            long maxJobBytes,
+            long maxUserBytes,
+            long maxTotalBytes,
+            Set<String> allowedHosts,
+            MediaMode mediaMode,
+            String gatewayBaseUrl,
+            String gatewayLocalUrl,
+            String sharedSecret,
+            boolean production,
+            boolean allowDevSecret,
+            boolean allowInsecureRemoteHttp,
+            String deploymentId,
+            Path mediaRoot,
+            String standaloneBindHost,
+            int standaloneHttpPort,
+            String standalonePublicUrl,
+            long tokenTtlSeconds,
+            long tokenRefreshSeconds,
+            double maxRangeMeters,
+            boolean mobHeadbangDefault,
+            double mobHeadbangRadius,
+            int mobHeadbangMaxPerSession,
+            int mobHeadbangGlobalTickCap,
+            boolean hologramEnabled
+    ) {
+        this(
+                ytDlpPath, ffmpegPath, ffprobePath,
+                audioFormat, audioBitrateKbps, loudnorm,
+                maxDurationSeconds, maxPlaylistItems, maxConcurrentJobs, maxQueuedJobs, rateLimitPerMinute,
+                singleTimeoutSeconds, playlistTimeoutSeconds, queueWaitTimeoutSeconds,
+                maxJobBytes, maxUserBytes, maxTotalBytes, allowedHosts,
+                mediaMode, gatewayBaseUrl, gatewayLocalUrl, sharedSecret, production, allowDevSecret, allowInsecureRemoteHttp,
+                deploymentId, mediaRoot, standaloneBindHost, standaloneHttpPort, standalonePublicUrl,
+                tokenTtlSeconds, tokenRefreshSeconds,
+                maxRangeMeters, mobHeadbangDefault, mobHeadbangRadius, mobHeadbangMaxPerSession,
+                mobHeadbangGlobalTickCap, hologramEnabled,
+                true, true, DEFAULT_MOB_HEADBANG_HYPE_THRESHOLD, DEFAULT_MOB_HEADBANG_PHASE_SPREAD_MS, null
         );
     }
 
@@ -170,7 +239,12 @@ public final class JukeboxConfig {
             double mobHeadbangRadius,
             int mobHeadbangMaxPerSession,
             int mobHeadbangGlobalTickCap,
-            boolean hologramEnabled
+            boolean hologramEnabled,
+            boolean allowTamedPets,
+            boolean allowNamedVillagers,
+            double hypeThreshold,
+            int phaseSpreadMs,
+            Map<String, Boolean> groups
     ) {
         this.ytDlpPath = ytDlpPath == null ? "yt-dlp" : ytDlpPath.trim();
         this.ffmpegPath = ffmpegPath == null ? "ffmpeg" : ffmpegPath.trim();
@@ -220,6 +294,11 @@ public final class JukeboxConfig {
         this.mobHeadbangMaxPerSession = clampInt(mobHeadbangMaxPerSession, 1, 64);
         this.mobHeadbangGlobalTickCap = clampInt(mobHeadbangGlobalTickCap, 1, 128);
         this.hologramEnabled = hologramEnabled;
+        this.mobHeadbangAllowTamedPets = allowTamedPets;
+        this.mobHeadbangAllowNamedVillagers = allowNamedVillagers;
+        this.mobHeadbangHypeThreshold = normalizeMobHeadbangHypeThreshold(hypeThreshold);
+        this.mobHeadbangPhaseSpreadMs = clampInt(phaseSpreadMs, 0, 250);
+        this.mobHeadbangGroups = normalizeMobHeadbangGroups(groups);
     }
 
     public static JukeboxConfig fromBukkit(FileConfiguration cfg, Path dataFolder) {
@@ -335,6 +414,16 @@ public final class JukeboxConfig {
         int headbangPerSession = cfg.getInt("playback.mob-headbang-max-per-session", 32);
         int headbangGlobalCap = cfg.getInt("playback.mob-headbang-global-tick-cap", 64);
         boolean hologramEnabled = cfg.getBoolean("playback.hologram-enabled", true);
+        boolean headbangAllowTamedPets = readMobHeadbangBoolean(
+                cfg, "playback.mob-headbang-allow-tamed-pets", true);
+        boolean headbangAllowNamedVillagers = readMobHeadbangBoolean(
+                cfg, "playback.mob-headbang-allow-named-villagers", true);
+        double headbangHypeThreshold = readMobHeadbangHypeThreshold(cfg);
+        String phaseSpreadPath = "playback.mob-headbang-phase-spread-ms";
+        int headbangPhaseSpreadMs = (cfg.contains(phaseSpreadPath) && cfg.isInt(phaseSpreadPath))
+                ? cfg.getInt(phaseSpreadPath)
+                : DEFAULT_MOB_HEADBANG_PHASE_SPREAD_MS;
+        Map<String, Boolean> headbangGroups = readMobHeadbangGroups(cfg);
 
         return new JukeboxConfig(
                 ytDlp, ffmpeg, ffprobe,
@@ -345,7 +434,9 @@ public final class JukeboxConfig {
                 mode, gatewayUrl, gatewayLocalUrl, resolvedSecret, production, allowDevSecret, allowInsecureRemoteHttp,
                 depId, mediaRoot, standaloneBind, standalonePort, standalonePublic,
                 tokenTtl, tokenRefresh,
-                maxRange, headbangDefault, headbangRadius, headbangPerSession, headbangGlobalCap, hologramEnabled
+                maxRange, headbangDefault, headbangRadius, headbangPerSession, headbangGlobalCap, hologramEnabled,
+                headbangAllowTamedPets, headbangAllowNamedVillagers,
+                headbangHypeThreshold, headbangPhaseSpreadMs, headbangGroups
         );
     }
 
@@ -520,6 +611,58 @@ public final class JukeboxConfig {
         return Math.max(min, Math.min(max, v));
     }
 
+    private static double normalizeMobHeadbangHypeThreshold(double v) {
+        // Non-finite must fall back to the default, never to 0.0 (clampDouble would do that).
+        if (!Double.isFinite(v)) return DEFAULT_MOB_HEADBANG_HYPE_THRESHOLD;
+        return Math.max(0.0, Math.min(1.0, v));
+    }
+
+    private static Map<String, Boolean> normalizeMobHeadbangGroups(Map<String, Boolean> groups) {
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        for (String key : MOB_HEADBANG_GROUP_KEYS) {
+            Boolean value = groups == null ? null : groups.get(key);
+            out.put(key, value == null ? Boolean.TRUE : value);
+        }
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<String, Boolean> mobHeadbangGroupsAll(boolean value) {
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        for (String key : MOB_HEADBANG_GROUP_KEYS) {
+            out.put(key, value);
+        }
+        return out;
+    }
+
+    private static boolean readMobHeadbangBoolean(FileConfiguration cfg, String path, boolean missingDefault) {
+        if (!cfg.contains(path)) return missingDefault;
+        return cfg.isBoolean(path) && cfg.getBoolean(path);
+    }
+
+    private static double readMobHeadbangHypeThreshold(FileConfiguration cfg) {
+        String path = "playback.mob-headbang-hype-threshold";
+        if (!cfg.contains(path)) return DEFAULT_MOB_HEADBANG_HYPE_THRESHOLD;
+        Object raw = cfg.get(path);
+        if (raw instanceof Number number) {
+            double value = number.doubleValue();
+            if (Double.isFinite(value)) {
+                return Math.max(0.0, Math.min(1.0, value));
+            }
+        }
+        return DEFAULT_MOB_HEADBANG_HYPE_THRESHOLD;
+    }
+
+    private static Map<String, Boolean> readMobHeadbangGroups(FileConfiguration cfg) {
+        String parent = "playback.mob-headbang-groups";
+        if (!cfg.contains(parent)) return mobHeadbangGroupsAll(true);
+        if (!cfg.isConfigurationSection(parent)) return mobHeadbangGroupsAll(false);
+        Map<String, Boolean> groups = new LinkedHashMap<>();
+        for (String key : MOB_HEADBANG_GROUP_KEYS) {
+            groups.put(key, readMobHeadbangBoolean(cfg, parent + "." + key, true));
+        }
+        return groups;
+    }
+
     public String ytDlpPath() { return ytDlpPath; }
     public String ffmpegPath() { return ffmpegPath; }
     public String ffprobePath() { return ffprobePath; }
@@ -559,4 +702,9 @@ public final class JukeboxConfig {
     public int mobHeadbangMaxPerSession() { return mobHeadbangMaxPerSession; }
     public int mobHeadbangGlobalTickCap() { return mobHeadbangGlobalTickCap; }
     public boolean hologramEnabled() { return hologramEnabled; }
+    public boolean mobHeadbangAllowTamedPets() { return mobHeadbangAllowTamedPets; }
+    public boolean mobHeadbangAllowNamedVillagers() { return mobHeadbangAllowNamedVillagers; }
+    public double mobHeadbangHypeThreshold() { return mobHeadbangHypeThreshold; }
+    public int mobHeadbangPhaseSpreadMs() { return mobHeadbangPhaseSpreadMs; }
+    public Map<String, Boolean> mobHeadbangGroups() { return mobHeadbangGroups; }
 }

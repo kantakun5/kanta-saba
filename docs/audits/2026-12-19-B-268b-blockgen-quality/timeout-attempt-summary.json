@@ -1,0 +1,76 @@
+{
+  "schema": "b268-effects-catalog/v1",
+  "prompt": "2x2x6のクリスマスツリーを作って　足元にはランダムサイズのプレゼントボックス このサーバーでしか見られないアイテムをたちをオーナメント風に飾り付け　てっぺんには光る星とエフェクトを、そしてツリーに巻き付けるようにライティングを色んな色でチカチカするLEDをつけて",
+  "resolution": "R16",
+  "workerJar": {
+    "file": "FuguBlockGenWorker-0.1.0-S9.jar",
+    "bytes": 406535,
+    "sha256": "4ac741b74ca828b8c36806eeda85f16fb2c8b29075559900bd415c7e7be68431"
+  },
+  "itemCatalog": [
+    {
+      "id": "fugu_raid:t1_brass_gyro",
+      "name": "旧式ジャイロ機構",
+      "colorRgb": 7885351
+    },
+    {
+      "id": "fugu_raid:t2_chrono_prism",
+      "name": "時の屈折プリズム",
+      "colorRgb": 6517137
+    },
+    {
+      "id": "fugu_raid:t3_vault_crown",
+      "name": "金庫守護者の宝冠",
+      "colorRgb": 10778917
+    },
+    {
+      "id": "fugu_raid:t3_abyssal_pearl",
+      "name": "深淵の真珠コア",
+      "colorRgb": 4882036
+    },
+    {
+      "id": "fugu_raid:t4_astral_star",
+      "name": "星砕きの残光",
+      "colorRgb": 8620942
+    },
+    {
+      "id": "fugu_raid:t4_forge_igniter",
+      "name": "永遠燃焼の種火",
+      "colorRgb": 6438707
+    },
+    {
+      "id": "fugu_raid:t5_abyssal_lens",
+      "name": "深淵の観測レンズ",
+      "colorRgb": 6050911
+    },
+    {
+      "id": "fugu_raid:t5_singularity_core",
+      "name": "深淵特異点の核",
+      "colorRgb": 3618143
+    }
+  ],
+  "results": [
+    {
+      "tag": "api-medium",
+      "workerCatalogMode": "request itemCatalog",
+      "requestedEffort": "omitted(default medium)",
+      "httpStatus": 504,
+      "elapsedMs": 90025,
+      "status": "FAILED",
+      "errorCode": "TIMEOUT",
+      "errorMessage": "timeout",
+      "bridgeCalls": []
+    },
+    {
+      "tag": "cli-high",
+      "workerCatalogMode": "CLI --item-catalog-file",
+      "requestedEffort": "high",
+      "httpStatus": 504,
+      "elapsedMs": 180028,
+      "status": "FAILED",
+      "errorCode": "TIMEOUT",
+      "errorMessage": "timeout",
+      "bridgeCalls": []
+    }
+  ]
+}

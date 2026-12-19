@@ -98,8 +98,9 @@ class CustomBlockContractTest {
         assertEquals(32, CustomBlockContract.WORKER_MAX_QUEUE_DEPTH);
         assertEquals(1, CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER);
         assertEquals(524_288, CustomBlockContract.WORKER_MAX_REQUEST_BODY_BYTES);
-        assertEquals(60_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
-        assertEquals(75_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(370_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
+        assertEquals(390_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(420_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
         assertEquals(128, CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES);
         assertEquals(300L, CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS);
         assertEquals(16L * 1024 * 1024, CustomBlockContract.GATEWAY_MEMORY_LRU_MAX_BYTES);
@@ -153,10 +154,8 @@ class CustomBlockContractTest {
         assertEquals(6, BlockFace6.stripOrder().length);
 
         assertEquals(16, BlockResolution.R16.edge());
-        assertEquals(96, BlockResolution.R16.stripWidth());
-        assertEquals(16, BlockResolution.R16.stripHeight());
-        assertEquals(384, BlockResolution.R64.stripWidth());
-        assertEquals(64, BlockResolution.R64.stripHeight());
+        assertEquals(32, BlockResolution.R32.edge());
+        assertEquals(64, BlockResolution.R64.edge());
         assertEquals(BlockResolution.R32, BlockResolution.fromEdge(32));
         assertThrows(IllegalArgumentException.class, () -> BlockResolution.fromEdge(24));
 
@@ -181,12 +180,49 @@ class CustomBlockContractTest {
     }
 
     @Test
+    void modelConstants() {
+        assertEquals(16, CustomBlockContract.MODEL_UNITS_PER_CELL);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_FOOTPRINT_CELLS);
+        assertEquals(16, CustomBlockContract.MAX_MODEL_FOOTPRINT_CELLS);
+        assertEquals(8, CustomBlockContract.MAX_MODEL_HEIGHT_CELLS);
+        assertEquals(128, CustomBlockContract.MAX_MODEL_HEIGHT_CELLS * CustomBlockContract.MODEL_UNITS_PER_CELL);
+        assertEquals(3, CustomBlockContract.MIN_MODEL_VERTICES);
+        assertEquals(1024, CustomBlockContract.MAX_MODEL_VERTICES);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_POLYGONS);
+        assertEquals(2048, CustomBlockContract.MAX_MODEL_POLYGONS);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_MATERIALS);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_MATERIALS);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_TEXTURE_OPS_PER_MATERIAL);
+        assertEquals(200_000, CustomBlockContract.MAX_MODEL_JSON_CHARS);
+        // B-268 model effects / catalog bounds.
+        assertEquals(64, CustomBlockContract.MAX_MODEL_EFFECTS);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_CATALOG_ITEMS);
+        assertEquals(255, CustomBlockContract.MAX_MODEL_EMISSIVE);
+        assertEquals(64, CustomBlockContract.MAX_MODEL_EFFECT_RADIUS);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_EFFECT_RADIUS);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_PARTICLE_COUNT);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_PARTICLE_COUNT);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_PARTICLE_SPREAD);
+        assertEquals(2, CustomBlockContract.MIN_MODEL_EFFECT_PERIOD_TICKS);
+        assertEquals(200, CustomBlockContract.MAX_MODEL_EFFECT_PERIOD_TICKS);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_DUTY_PERCENT);
+        assertEquals(99, CustomBlockContract.MAX_MODEL_DUTY_PERCENT);
+        assertEquals(96, CustomBlockContract.MAX_MODEL_ITEM_ID_CHARS);
+    }
+
+    @Test
     void errorCodeTable() {
         assertEquals(413, CustomBlockErrorCode.PNG_SIZE_LIMIT_EXCEEDED.httpStatus());
         assertEquals(429, CustomBlockErrorCode.WORKER_BUSY.httpStatus());
         assertEquals(507, CustomBlockErrorCode.STORAGE_QUOTA_EXCEEDED.httpStatus());
+        assertEquals(422, CustomBlockErrorCode.MODEL_AST_INVALID.httpStatus());
+        assertEquals(422, CustomBlockErrorCode.MODEL_HASH_MISMATCH.httpStatus());
+        assertEquals(422, CustomBlockErrorCode.PNG_DIMENSION_INVALID.httpStatus());
+        assertEquals(422, CustomBlockErrorCode.PNG_CORRUPT.httpStatus());
+        assertEquals(422, CustomBlockErrorCode.PNG_HASH_MISMATCH.httpStatus());
         for (String name : new String[] {
-            "INVALID_ARGUMENT", "UNSUPPORTED_PHYSICS", "COPY_FACE_CYCLE", "SCRIPT_INVALID",
+            "INVALID_ARGUMENT", "UNSUPPORTED_PHYSICS", "MODEL_AST_INVALID", "MODEL_HASH_MISMATCH",
+            "SCRIPT_INVALID",
             "BLOCK_TOMBSTONE", "BLOCK_UNLOADED", "BLOCK_UNKNOWN_STATE", "NOT_PUBLIC",
             "TRANSFER_REVISION_CONFLICT", "WIRE_FRAME_TOO_LARGE", "WIRE_UNKNOWN_KEY",
             "WIRE_RESYNC_REQUIRED", "DRAFT_LIMIT_EXCEEDED", "TIMEOUT", "BODY_TOO_LARGE"

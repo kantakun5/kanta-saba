@@ -1,0 +1,46 @@
+{
+  "scenario": "b295-schedule-check",
+  "startedAt": "2026-12-19T18:36:23.709Z",
+  "finishedAt": "2026-12-19T18:36:54.098Z",
+  "durationMs": 30389,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "schedule PENDING proposal",
+      "pass": true,
+      "durationMs": 30110,
+      "detail": "schedule PENDING proposalId=35f0ead1-ac90-4603-8345-09826069e588 await approval"
+    }
+  ],
+  "notes": [],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[03:36:21] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "b6304f30f80d7a12acf3dfb2b350b9cf0b2504431bb84f6d8811eb657eb6c159",
+    "coordLeaseId": "lease-bbf241758d3e",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b295-schedule-check",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "b6304f30f80d7a12acf3dfb2b350b9cf0b2504431bb84f6d8811eb657eb6c159"
+  }
+}

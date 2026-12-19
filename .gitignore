@@ -9,6 +9,9 @@ node_modules/
 !gradle/wrapper/gradle-wrapper.jar
 *.war
 *.ear
+# Python caches (spike scripts etc.)
+__pycache__/
+*.py[cod]
 
 # IDE
 .idea/

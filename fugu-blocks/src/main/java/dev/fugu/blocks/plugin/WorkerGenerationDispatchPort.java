@@ -9,8 +9,8 @@ import dev.fugu.blocks.model.GatewayDiskProbeState;
 import dev.fugu.blocks.net.DbStudioActionPort;
 import dev.fugu.blocks.order.DraftLifecycleService;
 import dev.fugu.contracts.blocks.BlockArchetypeCatalog;
-import dev.fugu.contracts.blocks.BlockFace6;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockWireProtocol;
@@ -141,7 +141,8 @@ public final class WorkerGenerationDispatchPort implements DbStudioActionPort.Ge
         }
         var request = new BlockGenDtos.GenerateRequest(
                 workerRequestId, draftId, playerKey(playerUuid), draft.displayRev(),
-                prompt, BlockResolution.fromEdge(resolutionEdge), physics, nowEpochMs.getAsLong() + 120_000L);
+                prompt, BlockResolution.fromEdge(resolutionEdge), physics,
+                nowEpochMs.getAsLong() + BlockGenEffort.XHIGH.requestDeadlineMs());
         worker.generate(request).whenComplete((result, error) ->
                 onWorkerResult(playerUuid, workerRequestId, draftId, processingGen, result, error));
     }
@@ -150,19 +151,7 @@ public final class WorkerGenerationDispatchPort implements DbStudioActionPort.Ge
     public void dispatchEditRegion(String playerUuid, String workerRequestId, String draftId,
                                    long processingGen, String baseSha256, String face,
                                    int x0, int y0, int x1, int y1, int resolutionEdge) {
-        String basePng = basePngBase64ByDraft.get(draftId);
-        if (basePng == null) {
-            throw new IllegalStateException("base PNG not cached for draft " + draftId
-                    + " (Gateway client is PUT/HEAD-only); refusing region edit");
-        }
-        DraftLifecycleService.DraftRow draft = requireDraft(draftId);
-        var request = new BlockGenDtos.EditRegionRequest(
-                workerRequestId, draftId, playerKey(playerUuid), draft.displayRev(), baseSha256, basePng,
-                BlockFace6.fromWireName(face), x0, y0, x1, y1,
-                BlockResolution.fromEdge(resolutionEdge), "edit region " + face + " " + x0 + "," + y0 + "," + x1 + "," + y1,
-                nowEpochMs.getAsLong() + 120_000L);
-        worker.editRegion(request).whenComplete((result, error) ->
-                onWorkerResult(playerUuid, workerRequestId, draftId, processingGen, result, error));
+        throw new IllegalStateException("edit-region removed; model edit server migration pending");
     }
 
     @Override
@@ -205,16 +194,16 @@ public final class WorkerGenerationDispatchPort implements DbStudioActionPort.Ge
             return;
         }
         String sha = Sha256.hex(Sha256.digest(png));
-        if (!sha.equals(result.textureSha256())) {
+        if (!sha.equals(result.previewSha256())) {
             log.accept("worker PNG hash mismatch draft=" + draftId);
             failSubmitted(playerUuid, workerRequestId, draftId, processingGen, "worker-png-hash-mismatch");
             return;
         }
-        String textureAstJson = extractTextureAstJson(result.rawBody());
+        String textureAstJson = extractModelAstJson(result.rawBody());
         if (textureAstJson == null) {
-            // Never write a dummy "{}" AST: without the Worker's real texture
+            // Never write a dummy "{}" AST: without the Worker's real model
             // AST the result fails cleanly back to an idle draft state.
-            log.accept("worker result carries no texture AST draft=" + draftId);
+            log.accept("worker result carries no model AST draft=" + draftId);
             failSubmitted(playerUuid, workerRequestId, draftId, processingGen, "worker-ast-absent");
             return;
         }
@@ -395,14 +384,14 @@ public final class WorkerGenerationDispatchPort implements DbStudioActionPort.Ge
         }
     }
 
-    /** Extracts the Worker's real {@code textureAst} object from the raw response body, canonical-encoded. */
-    static String extractTextureAstJson(String rawBody) {
+    /** Extracts the Worker's real {@code modelAst} object from the raw response body, canonical-encoded. */
+    static String extractModelAstJson(String rawBody) {
         if (rawBody == null || rawBody.isBlank()) {
             return null;
         }
         try {
             Object parsed = BlockWireProtocol.parseStrictJson(rawBody);
-            if (parsed instanceof Map<?, ?> map && map.get("textureAst") instanceof Map<?, ?> ast) {
+            if (parsed instanceof Map<?, ?> map && map.get("modelAst") instanceof Map<?, ?> ast) {
                 // An empty AST object is no AST: never persist a dummy "{}" as
                 // current_texture_ast_json; null makes the caller fail cleanly.
                 return ast.isEmpty() ? null : CanonicalJson.encode(ast);

@@ -428,7 +428,8 @@ final class JevAssembly {
         TradeGate limits = signals.gate();
         int minTrades = PriceTradeRules.minTrades(price, limits.minTrades());
         long minQty = PriceTradeRules.minQty(price, limits.minQty());
-        if (trades >= minTrades && buyQty + sellQty >= minQty) {
+        if (trades >= minTrades
+                && SaturatingMath.saturatedAdd(buyQty, sellQty) >= minQty) {
             return new GatedPercent(percent, false);
         }
         if (!PriceTradeRules.rare(price) && percent < 0 && signals.holdingsKnown() && heavyHeld(row, limits)) {

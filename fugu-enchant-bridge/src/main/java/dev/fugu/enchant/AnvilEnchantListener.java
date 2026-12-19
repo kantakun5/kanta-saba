@@ -64,7 +64,7 @@ final class AnvilEnchantListener implements Listener {
             boolean hasSecond = second != null && !second.getType().isAir();
             boolean resultPresent = vanillaResult != null && !vanillaResult.getType().isAir();
             boolean renamed = hasDisplayNameChanged(first, vanillaResult);
-            VanillaCapAction action =
+            VanillaCapAction baseAction =
                     evaluateVanillaCap(
                             false,
                             view.getRepairCost(),
@@ -72,10 +72,26 @@ final class AnvilEnchantListener implements Listener {
                             hasSecond,
                             resultPresent,
                             renamed);
+            VanillaCapAction action =
+                    evaluateVanillaCapWithUnlocker(
+                            false,
+                            view.getRepairCost(),
+                            view.getPlayer().getGameMode(),
+                            hasSecond,
+                            resultPresent,
+                            renamed,
+                            config,
+                            plugin,
+                            first,
+                            second,
+                            vanillaResult);
             if (action == VanillaCapAction.CAP_RENAME_TO_39) {
                 view.setRepairCost(AnvilEnchantMath.MAX_REPAIR_COST);
             } else if (action == VanillaCapAction.REJECT_TOO_EXPENSIVE) {
                 event.setResult(null);
+            } else if (baseAction == VanillaCapAction.REJECT_TOO_EXPENSIVE) {
+                // E-02 unlocker allowed this normal item: lift the vanilla cost ceiling.
+                view.setMaximumRepairCost(Integer.MAX_VALUE);
             }
             return;
         }
@@ -212,6 +228,69 @@ final class AnvilEnchantListener implements Listener {
         ALLOW,
         CAP_RENAME_TO_39,
         REJECT_TOO_EXPENSIVE
+    }
+
+    /**
+     * B-243a E-02 wrapper: the existing 6-arg {@link #evaluateVanillaCap} stays untouched. Pure
+     * renames keep {@code CAP_RENAME_TO_39} priority; otherwise a normal item pair within {@code
+     * anvil-unlocker.max-repair-cost} is allowed only when the unlocker is enabled, additional
+     * features are allowed, and all three slots pass PDC integrity validation.
+     */
+    static VanillaCapAction evaluateVanillaCapWithUnlocker(
+            boolean hasHighEnchant,
+            int repairCost,
+            GameMode gameMode,
+            boolean hasSecondItem,
+            boolean resultPresent,
+            boolean displayNameChanged,
+            EnchantBridgeConfig config,
+            JavaPlugin plugin,
+            ItemStack first,
+            ItemStack second,
+            ItemStack result) {
+        VanillaCapAction base =
+                evaluateVanillaCap(
+                        hasHighEnchant, repairCost, gameMode, hasSecondItem, resultPresent, displayNameChanged);
+        if (base == VanillaCapAction.ALLOW || base == VanillaCapAction.CAP_RENAME_TO_39) {
+            return base;
+        }
+        if (config == null
+                || plugin == null
+                || !config.anvilUnlockerEnabled()
+                || !config.additionalFeaturesAllowed()
+                || config.anvilUnlockerMaxRepairCost() <= 0
+                || repairCost <= 0
+                || repairCost > config.anvilUnlockerMaxRepairCost()
+                || !resultPresent) {
+            return base;
+        }
+        if (!slotIntegrityOk(first, config, plugin)
+                || !slotIntegrityOk(second, config, plugin)
+                || !slotIntegrityOk(result, config, plugin)) {
+            return base;
+        }
+        return VanillaCapAction.ALLOW;
+    }
+
+    private static boolean slotIntegrityOk(ItemStack stack, EnchantBridgeConfig config, JavaPlugin plugin) {
+        if (stack == null || stack.getType().isAir()) {
+            return true; // empty slots have no PDC to violate
+        }
+        int unbreakingSoft =
+                EnchantHands.soft(
+                        EnchantLevels.level(stack, Enchantment.UNBREAKING),
+                        config.softCap(Enchantment.UNBREAKING));
+        int bindingSoft =
+                EnchantHands.soft(
+                        EnchantLevels.level(stack, Enchantment.BINDING_CURSE),
+                        config.softCap(Enchantment.BINDING_CURSE));
+        int infinitySoft =
+                EnchantHands.soft(
+                        EnchantLevels.level(stack, Enchantment.INFINITY),
+                        config.softCap(Enchantment.INFINITY));
+        return EnchantPdcIntegrityValidator.validate(
+                        stack, plugin, unbreakingSoft, bindingSoft, infinitySoft)
+                .ok();
     }
 
     /**

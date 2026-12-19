@@ -1,0 +1,19 @@
+{
+  "checked_at": "2026-12-20T05:48:11.477481+09:00",
+  "fugu_status": 200,
+  "fugu_length": 67758,
+  "fugu_has_20261220": true,
+  "fugu_has_ctrlv": true,
+  "fugu_has_mastery": true,
+  "progress_status": 200,
+  "progress_has_suggestions": true,
+  "catalog_status": 200,
+  "catalog_version": "v-5eca408d0c93b867",
+  "features": 77,
+  "commands": 74,
+  "rates": 79,
+  "top_feature": "feat-gacha-held-ticket-floating-reveal",
+  "gacha_pity": "50連",
+  "hunt_rate_name": "協力ハント5ボス・専用コロシアム＆専用装備 (/hunt)",
+  "fishing_rate_name": "本格釣り・67種図鑑・餌＆売却上限 (/fish)"
+}

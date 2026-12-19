@@ -26,12 +26,13 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
     private final GachaResourcePackService resourcePackService;
     private final GachaMenuGui menuGui;
     private final GachaCompanionBridge gachaBridge;
+    private final GachaReelGui reelGui;
 
     public GachaCommand(
             GachaPullService pullService,
             GachaResourcePackService resourcePackService,
             GachaMenuGui menuGui) {
-        this(pullService, resourcePackService, menuGui, null);
+        this(pullService, resourcePackService, menuGui, null, null);
     }
 
     public GachaCommand(
@@ -39,10 +40,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             GachaResourcePackService resourcePackService,
             GachaMenuGui menuGui,
             GachaCompanionBridge gachaBridge) {
+        this(pullService, resourcePackService, menuGui, gachaBridge, null);
+    }
+
+    public GachaCommand(
+            GachaPullService pullService,
+            GachaResourcePackService resourcePackService,
+            GachaMenuGui menuGui,
+            GachaCompanionBridge gachaBridge,
+            GachaReelGui reelGui) {
         this.pullService = pullService;
         this.resourcePackService = resourcePackService;
         this.menuGui = menuGui;
         this.gachaBridge = gachaBridge;
+        this.reelGui = reelGui;
     }
 
     @Override
@@ -60,7 +71,7 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 }
             } else {
                 sender.sendMessage(
-                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|accept|reroll|ticket|pity|gokujo|resourcepack");
             }
             return true;
         }
@@ -144,6 +155,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 pullService.resume(player);
                 yield true;
             }
+            case "accept" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("§cプレイヤーのみ実行できます");
+                    yield true;
+                }
+                yield handleAccept(player, args);
+            }
+            case "reroll" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("§cプレイヤーのみ実行できます");
+                    yield true;
+                }
+                yield handleReroll(player, args);
+            }
             case "pity" -> {
                 if (args.length >= 2 && "drop".equalsIgnoreCase(args[1])) {
                     yield pityDrop(sender, args);
@@ -156,10 +181,48 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             case "resourcepack", "pack" -> resourcePack(sender, args);
             default -> {
                 sender.sendMessage(
-                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|accept|reroll|ticket|pity|gokujo|resourcepack");
                 yield true;
             }
         };
+    }
+
+    private boolean handleAccept(Player player, String[] args) {
+        if (args == null || args.length != 1) {
+            player.sendMessage("使い方: /gacha accept");
+            return true;
+        }
+        if (reelGui == null) {
+            player.sendMessage("§c利用できません（ガチャ演出が無効です）");
+            return true;
+        }
+        reelGui.accept(player);
+        return true;
+    }
+
+    private boolean handleReroll(Player player, String[] args) {
+        if (args == null || args.length > 2) {
+            player.sendMessage("/gacha reroll [full|item|enchant|level|cancel]");
+            return true;
+        }
+        if (reelGui == null) {
+            player.sendMessage("§c利用できません（ガチャ演出が無効です）");
+            return true;
+        }
+        if (args.length <= 1) {
+            reelGui.showRerollMenu(player);
+            return true;
+        }
+        String sub = args[1].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "full" -> reelGui.selectReroll(player, GachaRerollMode.FULL);
+            case "item" -> reelGui.selectReroll(player, GachaRerollMode.ITEM);
+            case "enchant" -> reelGui.selectReroll(player, GachaRerollMode.ENCHANT);
+            case "level" -> reelGui.selectReroll(player, GachaRerollMode.LEVEL);
+            case "cancel", "やめる" -> reelGui.cancelReroll(player);
+            default -> player.sendMessage("/gacha reroll [full|item|enchant|level|cancel]");
+        }
+        return true;
     }
 
     private boolean open10(CommandSender sender, String[] args) {
@@ -1028,17 +1091,18 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
 
     /**
      * {@code /gacha admin ledger discard-corrupt-session <player|uuid> <evidence>} (B-279 A-5,
-     * design §3.1): deletes one corrupt (unrebuildable) session row with a mandatory evidence
-     * note (the ledger writes the {@code admin_reconcile_audit} row in the same TX), then asks
-     * the session store to refresh its corrupt-player set (S1). Strict one-line RCON response.
+     * design §3.1, Fix-5): never deletes anything. After the same permission/usage/evidence/
+     * target/ledger/corrupt checks, a verified corrupt session is refused with {@code ERR
+     * INVALID_STATE_OR_CAS} and the original row plus related ledger rows are preserved
+     * untouched. Strict one-line RCON response.
      * Package-private and ledger-injected so unit tests can drive it without Bukkit.
      *
      * <p>Check order: permission -&gt; usage -&gt; {@code ERR EMPTY_EVIDENCE} for a missing/blank
      * evidence note -&gt; target resolution -&gt; ledger availability -&gt; corrupt-session gate
      * (B-02: a session that is not actually corrupt is {@code ERR INVALID_STATE_OR_CAS} and is
      * never deleted; {@code corruptChecker} is the session store's {@code isCorruptSession})
-     * -&gt; discard (no row is {@code ERR INVALID_STATE_OR_CAS}) -&gt; session-store refresh
-     * -&gt; {@code ^OK}.
+     * -&gt; Fix-5 refusal ({@code ERR INVALID_STATE_OR_CAS corrupt session deletion disabled}),
+     * with no DB change and no session-store refresh.
      */
     static String executeDiscardCorruptSession(
             boolean admin,
@@ -1086,30 +1150,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             return GachaRconResponse.err(
                     GachaRconResponse.INVALID_STATE_OR_CAS, "not a corrupt session: " + target.get());
         }
-        boolean discarded;
-        try {
-            discarded = db.discardCorruptSession(target.get().toString(), actorName, evidence);
-        } catch (IllegalArgumentException ex) {
-            return GachaRconResponse.err(GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+        // Fix-5 (A-5): even a verified corrupt session is never deleted here. The original row
+        // and all related payment/ticket/prize/delivery ledger rows are preserved untouched
+        // (no DB write, no session-store refresh); recovery is an offline procedure requiring
+        // rights verification and separate approval.
+        if (logger != null) {
+            logger.warning(
+                    "gacha corrupt-session deletion refused (original preserved) player="
+                            + target.get()
+                            + " actor="
+                            + actorName);
         }
-        if (!discarded) {
-            return GachaRconResponse.err(
-                    GachaRconResponse.INVALID_STATE_OR_CAS, "no session row: " + target.get());
-        }
-        if (refreshAction != null) {
-            try {
-                refreshAction.run();
-            } catch (RuntimeException ex) {
-                if (logger != null) {
-                    logger.log(
-                            java.util.logging.Level.WARNING,
-                            "gacha corrupt-session discard: session-store refresh failed player="
-                                    + target.get(),
-                            ex);
-                }
-            }
-        }
-        return GachaRconResponse.ok("ledger discard-corrupt-session " + target.get());
+        return GachaRconResponse.err(
+                GachaRconResponse.INVALID_STATE_OR_CAS,
+                "corrupt session deletion disabled: original row and rights preserved");
     }
 
     private boolean pity(CommandSender sender, String[] args) {
@@ -1247,6 +1301,8 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             "buy",
                             "claim",
                             "resume",
+                            "accept",
+                            "reroll",
                             "ticket",
                             "pity",
                             "admin",
@@ -1262,6 +1318,9 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             .map(r -> r.name().toLowerCase(Locale.ROOT))
                             .toList(),
                     args[1]);
+        }
+        if (args.length == 2 && "reroll".equalsIgnoreCase(args[0])) {
+            return filter(List.of("full", "item", "enchant", "level", "cancel"), args[1]);
         }
         if (args.length == 2 && "gokujo".equalsIgnoreCase(args[0])) {
             return filter(List.of("list", "fulfill", "odds"), args[1]);

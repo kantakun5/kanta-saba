@@ -1,6 +1,10 @@
 package dev.fugu.cooking.station;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.qol.BlockPosKey;
+import dev.fugu.api.qol.HandKind;
+import dev.fugu.api.qol.InteractActionKind;
+import dev.fugu.api.qol.InteractInputClaimService;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
@@ -34,6 +38,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -90,6 +95,74 @@ public final class StationListener implements Listener {
         this(cauldronManager, skilletManager, null);
     }
 
+    // ---- B-243a QoL input-consumption claims (caller-side LinkageError isolation) ----
+    // Every right-click branch below that cancels the event records its consumption through
+    // InteractInputClaimService.shared() so other consumers can defer in the same tick.
+
+    private void claimAirInput(PlayerInteractEvent event) {
+        try {
+            if (event.getPlayer() == null) {
+                return;
+            }
+            InteractActionKind kind =
+                    event.getAction() == Action.LEFT_CLICK_AIR
+                            ? InteractActionKind.LEFT_CLICK_AIR
+                            : InteractActionKind.RIGHT_CLICK_AIR;
+            InteractInputClaimService.shared()
+                    .claimAirInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            kind,
+                            "FuguCooking");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private void claimBlockInput(PlayerInteractEvent event) {
+        try {
+            Block clicked = event.getClickedBlock();
+            if (clicked == null || clicked.getWorld() == null || event.getPlayer() == null) {
+                claimAirInput(event);
+                return;
+            }
+            InteractActionKind kind =
+                    event.getAction() == Action.LEFT_CLICK_BLOCK
+                            ? InteractActionKind.LEFT_CLICK_BLOCK
+                            : InteractActionKind.RIGHT_CLICK_BLOCK;
+            InteractInputClaimService.shared()
+                    .claimBlockInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            kind,
+                            new BlockPosKey(
+                                    clicked.getWorld().getUID(), clicked.getX(), clicked.getY(), clicked.getZ()),
+                            "FuguCooking");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private void claimEntityInput(PlayerInteractEntityEvent event) {
+        try {
+            if (event.getRightClicked() == null || event.getPlayer() == null) {
+                return;
+            }
+            InteractInputClaimService.shared()
+                    .claimEntityInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            event.getRightClicked().getUniqueId(),
+                            "FuguCooking");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private static HandKind handKind(EquipmentSlot hand) {
+        return hand == EquipmentSlot.OFF_HAND ? HandKind.OFF_HAND : HandKind.MAIN_HAND;
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onRightClickAir(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_AIR || event.getHand() != EquipmentSlot.HAND) {
@@ -98,14 +171,17 @@ public final class StationListener implements Listener {
         Player player = event.getPlayer();
         if (cauldronManager.handleMinigameAirClick(player)) {
             event.setCancelled(true);
+            claimAirInput(event);
             return;
         }
         if (skilletManager.handleMinigameAirClick(player)) {
             event.setCancelled(true);
+            claimAirInput(event);
             return;
         }
         if (kitchenStationManager != null && kitchenStationManager.handleMinigameAirClick(player)) {
             event.setCancelled(true);
+            claimAirInput(event);
         }
     }
 
@@ -186,6 +262,7 @@ public final class StationListener implements Listener {
             }
             if (utensilOpt.isPresent() && utensilOpt.get() != UtensilType.IRON_SKILLET) {
                 event.setCancelled(true);
+                claimBlockInput(event);
                 kitchenStationManager.placeStation(player, clicked, utensilOpt.get(), utensilHand);
                 return;
             }
@@ -198,11 +275,13 @@ public final class StationListener implements Listener {
             if (kitchenRow.isPresent()) {
                 if (hand != EquipmentSlot.HAND) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     return;
                 }
                 boolean smoker = kitchenStationManager.hasSmokerJob(kitchenRow.get().id());
                 if (!player.isSneaking() || smoker) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     ItemStack main = player.getInventory().getItemInMainHand();
                     ItemStack off = player.getInventory().getItemInOffHand();
                     if (!main.getType().isAir()) {
@@ -226,6 +305,7 @@ public final class StationListener implements Listener {
                 if (cauldronManager.isCookingCauldron(clicked)
                         && !(cauldronManager.isIdleEmptyPot(clicked) && ItemTokenResolver.isCauldronFluidTool(event.getItem()))) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                 }
                 return;
             }
@@ -246,6 +326,7 @@ public final class StationListener implements Listener {
             }
             if (cauldronManager.handleRightClick(player, clicked, effectiveItem, effectiveHand)) {
                 event.setCancelled(true);
+                claimBlockInput(event);
             }
             return;
         }
@@ -256,6 +337,7 @@ public final class StationListener implements Listener {
             if (hand != EquipmentSlot.HAND) {
                 if (skillet.isPresent() || CookingItems.isIronSkillet(event.getItem())) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                 }
                 return;
             }
@@ -264,11 +346,13 @@ public final class StationListener implements Listener {
             if (skillet.isEmpty()) {
                 if (CookingItems.isIronSkillet(main)) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     skilletManager.placeSkillet(player, clicked, EquipmentSlot.HAND);
                     return;
                 }
                 if (main.getType().isAir() && CookingItems.isIronSkillet(off)) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     skilletManager.placeSkillet(player, clicked, EquipmentSlot.OFF_HAND);
                     return;
                 }
@@ -276,6 +360,7 @@ public final class StationListener implements Listener {
             }
             if (!player.isSneaking()) {
                 event.setCancelled(true);
+                claimBlockInput(event);
                 if (!main.getType().isAir()) {
                     skilletManager.handleInteract(player, skillet.get().id(), main, EquipmentSlot.HAND);
                 } else if (!off.getType().isAir() && ItemTokenResolver.resolve(off).isPresent()) {
@@ -295,6 +380,7 @@ public final class StationListener implements Listener {
                 Optional<String> stationIdOpt = kitchenStationManager.resolveStationId(event.getRightClicked());
                 if (stationIdOpt.isPresent()) {
                     event.setCancelled(true);
+                    claimEntityInput(event);
                     if (event.getHand() != EquipmentSlot.HAND) {
                         return;
                     }
@@ -318,6 +404,7 @@ public final class StationListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        claimEntityInput(event);
         if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }

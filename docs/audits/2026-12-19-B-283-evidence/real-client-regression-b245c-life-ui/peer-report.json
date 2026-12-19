@@ -1,0 +1,25 @@
+{
+  "scenario": "b245c-life-peer",
+  "scenarioClass": "dev.fugu.companion.bot.LifePeerBotScenario",
+  "user": "fugubot2",
+  "pass": true,
+  "approved": true,
+  "consentStateAfter": 1,
+  "consentId": "con-verify-1",
+  "doneFlagWritten": true,
+  "error": null,
+  "elapsedMs": 41364,
+  "steps": [
+    { "name": "peer_join_life_mode", "status": "PASS", "detail": "mode=life user=fugubot2", "durationMs": 6140 },
+    { "name": "peer_ready_flag", "status": "PASS", "detail": "flag=host-ready.flag", "durationMs": 278 },
+    { "name": "consent_prompt_received", "status": "PASS", "detail": "state=1 job=0 slot=1 consentId=con-verify-1", "durationMs": 32980 },
+    { "name": "consent_prompt_screen", "status": "PASS", "detail": "screen=FuguLifeScreen consentId=con-verify-1 job=0 slot=1 approveBar=beneficiary", "durationMs": 563 },
+    { "name": "consent_approved_response", "status": "PASS", "detail": "actionResult=CONFIRMED(1) reasonCode=CONSENT_APPROVED requestId=e6cedba2-a58a-4778-a9d0-5a5052964e4e consentStateAfter=1 consentId=con-verify-1 lastAction='CONSENT_APPROVED' note=beneficiary-entry-remains-PENDING-consentStatusIsCasterOnly", "durationMs": 609 },
+    { "name": "consent_approved_screen", "status": "PASS", "detail": "screen=FuguLifeScreen actionResult=CONFIRMED(1)/CONSENT_APPROVED consentStateAfter=1 consentId=con-verify-1 lastAction='CONSENT_APPROVED' locallyResolvedBarHidden=true", "durationMs": 552 },
+    { "name": "peer_consent_done_flag", "status": "PASS", "detail": "flag=life-peer-consent-done.flag consentId=con-verify-1", "durationMs": 239 }
+  ],
+  "screenshots": [
+    { "name": "peer-01-consent-prompt.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-175551-slot-3-p13056-b245c-life-ui\\peer-01-consent-prompt.png", "bytes": 82060 },
+    { "name": "peer-02-consent-approved.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-175551-slot-3-p13056-b245c-life-ui\\peer-02-consent-approved.png", "bytes": 79809 }
+  ]
+}

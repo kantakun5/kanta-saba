@@ -260,6 +260,9 @@ public final class LifeStatePageAssembler {
         int profileCount = 0;
         int settingsCount = 0;
         int bonusCount = 0;
+        int masteryCount = 0;
+        int trialCount = 0;
+        int codexCount = 0;
         LifeWireCodec.ProfileHeader profile = null;
         Set<Integer> jobIds = new HashSet<>();
         Set<Integer> mainJobIds = new HashSet<>();
@@ -317,12 +320,19 @@ public final class LifeStatePageAssembler {
                     }
                 }
                 case 6 -> settingsCount++;
+                case 7 -> masteryCount++;
+                case 8 -> trialCount++;
+                case 9 -> codexCount++;
                 default -> {
                     return false;
                 }
             }
         }
         if (profileCount != 1 || settingsCount != 1 || bonusCount > 1) {
+            return false;
+        }
+        // B-283 sections 7/8/9: at most one each, omission falls back to legacy display.
+        if (masteryCount > 1 || trialCount > 1 || codexCount > 1) {
             return false;
         }
         if (jobIds.size() != 7) {

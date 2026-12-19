@@ -707,4 +707,69 @@ class TvCommandTest {
             assertFalse(owner.saw("tv queue add: accepted"), owner.messages.toString());
         } finally { close(f); }
     }
+
+    // ---------- B-275 pasted-URL play / queue add ----------
+
+    @Test
+    void queueAddPastedYouTubeUrlNormalizesIdWithoutRawUrl() throws Exception {
+        var f = newFixture("queue-url");
+        try {
+            insertTv(f, "tv-1", OWNER, "QUEUE_ONLY", "IDLE", null, 1, 0, 0);
+            var owner = FakeSender.player(OWNER, "Owner");
+            f.subs().onJoin(new FakeView(OWNER, 2, 2));
+            String url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+            f.command().handle(owner, new String[]{"queue", "add", url});
+            owner.awaitMessage("tv queue add: accepted");
+            var queue = f.playback().loadQueue("tv-1");
+            assertEquals(1, queue.size());
+            var view = queue.get(0).view();
+            assertEquals("dQw4w9WgXcQ", view.normalizedId());
+            assertEquals(dev.fugu.tv.core.media.TvMediaReference.ServiceCandidate.YOUTUBE,
+                    view.serviceCandidate());
+            assertEquals(0L, view.durationSec());
+            assertFalse(view.normalizedId().contains("://"), view.normalizedId());
+            assertFalse(view.title().contains(url), view.title());
+            assertFalse(view.thumbnailUrlOrEmpty().contains(url), view.thumbnailUrlOrEmpty());
+            assertFalse(owner.saw(url), owner.messages.toString());
+        } finally { close(f); }
+    }
+
+    @Test
+    void playPastedShortUrlAcceptedViaPlayExplicit() throws Exception {
+        var f = newFixture("play-url");
+        try {
+            insertTv(f, "tv-1", OWNER, "QUEUE_ONLY", "IDLE", null, 1, 0, 0);
+            var owner = FakeSender.player(OWNER, "Owner");
+            f.subs().onJoin(new FakeView(OWNER, 2, 2));
+            f.command().handle(owner, new String[]{"play", "https://youtu.be/dQw4w9WgXcQ"});
+            owner.awaitMessage("tv: accepted");
+            var snap = f.playback().loadSnapshot("tv-1").orElseThrow();
+            assertEquals(TvStateAnchorFrame.PlayState.PLAYING, snap.playState());
+            assertEquals("dQw4w9WgXcQ", snap.currentMedia().normalizedId());
+            assertEquals(dev.fugu.tv.core.media.TvMediaReference.ServiceCandidate.YOUTUBE,
+                    snap.currentMedia().serviceCandidate());
+            assertEquals(0L, snap.currentMedia().durationSec());
+            assertFalse(snap.currentMedia().liveHint());
+            assertFalse(owner.saw("https://youtu.be/dQw4w9WgXcQ"), owner.messages.toString());
+        } finally { close(f); }
+    }
+
+    @Test
+    void playInvalidPastedUrlRejectedWithoutLease() throws Exception {
+        var f = newFixture("play-url-reject");
+        try {
+            insertTv(f, "tv-1", OWNER, "QUEUE_ONLY", "IDLE", null, 1, 0, 0);
+            var owner = FakeSender.player(OWNER, "Owner");
+            f.subs().onJoin(new FakeView(OWNER, 2, 2));
+            assertTrue(f.registry().activeLease(OWNER).isEmpty(),
+                    "no lease may exist before the rejected play");
+            f.command().handle(owner, new String[]{"play", "https://evil.example/x"});
+            assertTrue(owner.saw("tv play: rejected INVALID_FRAME"), owner.messages.toString());
+            assertTrue(f.registry().activeLease(OWNER).isEmpty(),
+                    "rejected play must not take a lease, messages=" + owner.messages);
+            var snap = f.playback().loadSnapshot("tv-1").orElseThrow();
+            assertEquals(TvStateAnchorFrame.PlayState.IDLE, snap.playState());
+            assertEquals(0, f.playback().loadQueue("tv-1").size());
+        } finally { close(f); }
+    }
 }

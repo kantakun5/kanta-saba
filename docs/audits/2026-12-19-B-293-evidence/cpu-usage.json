@@ -1,0 +1,23 @@
+{
+  "monitor": {
+    "consolePid": 29348,
+    "wallSec": 35,
+    "logicalCores": 16,
+    "nodeCpuSec": 0.297,
+    "powershellCpuSec": 7.469,
+    "totalCpuSec": 7.766,
+    "avgAllCoresPercent": 1.387,
+    "avgOneCorePercent": 22.19,
+    "ticks": 116
+  },
+  "stateCalls": 13,
+  "stateErrors": 0,
+  "stateLatencyMs": {
+    "min": 3.2,
+    "median": 18.2,
+    "max": 2415.7
+  },
+  "psExitCode": 0,
+  "psStderr": "",
+  "err": ""
+}

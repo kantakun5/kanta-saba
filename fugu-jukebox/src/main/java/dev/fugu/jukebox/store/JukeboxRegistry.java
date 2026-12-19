@@ -98,29 +98,54 @@ public final class JukeboxRegistry {
     }
 
     private final Path storageFile;
-    private final Map<UUID, JukeboxInstance> byId = new LinkedHashMap<>();
-    private final Map<BlockKey, UUID> byBlock = new HashMap<>();
+    private volatile Map<UUID, JukeboxInstance> byId = new LinkedHashMap<>();
+    private volatile Map<BlockKey, UUID> byBlock = new HashMap<>();
+    private long loadGeneration;
+    private boolean loadedSuccessfully;
 
     public JukeboxRegistry(Path storageFile) {
         this.storageFile = Objects.requireNonNull(storageFile, "storageFile").toAbsolutePath().normalize();
     }
 
+    /** Monotonically increasing generation, incremented only on a successful {@link #load()}. */
+    public synchronized long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** True only when the most recent {@link #load()} completed successfully. */
+    public synchronized boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
     public synchronized void load() throws IOException {
-        byId.clear();
-        byBlock.clear();
-        if (!Files.isRegularFile(storageFile)) {
-            return;
-        }
-        for (Map<String, Object> m : AtomicFileStore.readNdjson(storageFile)) {
-            try {
-                JukeboxInstance inst = fromMap(m);
-                byId.put(inst.instanceId(), inst);
-                if (inst.state() == State.PLACED && inst.worldUuid() != null) {
-                    byBlock.put(inst.blockKey(), inst.instanceId());
+        Map<UUID, JukeboxInstance> stagedById = new LinkedHashMap<>();
+        Map<BlockKey, UUID> stagedByBlock = new HashMap<>();
+        try {
+            if (Files.isRegularFile(storageFile)) {
+                for (Map<String, Object> m : AtomicFileStore.readNdjson(storageFile)) {
+                    JukeboxInstance inst = fromMap(m);
+                    stagedById.put(inst.instanceId(), inst);
+                    if (inst.state() == State.PLACED && inst.worldUuid() != null) {
+                        stagedByBlock.put(inst.blockKey(), inst.instanceId());
+                    }
                 }
-            } catch (IllegalArgumentException ignored) {
             }
+        } catch (IOException ex) {
+            loadedSuccessfully = false;
+            loadGeneration = 0;
+            throw ex;
+        } catch (RuntimeException ex) {
+            loadedSuccessfully = false;
+            loadGeneration = 0;
+            throw new IOException(
+                    "Corrupt jukebox registry record in " + storageFile.getFileName() + ": " + ex.getMessage(),
+                    ex);
         }
+        // Single atomic swap (under this monitor) only after every row validated.
+        byId = stagedById;
+        byBlock = stagedByBlock;
+        loadedSuccessfully = true;
+        loadGeneration++;
     }
 
     public synchronized boolean canModify(JukeboxInstance inst, UUID actorUuid, boolean isAdmin) {
@@ -132,6 +157,25 @@ public final class JukeboxRegistry {
 
     public synchronized Optional<JukeboxInstance> findById(UUID instanceId) {
         return instanceId == null ? Optional.empty() : Optional.ofNullable(byId.get(instanceId));
+    }
+
+    /**
+     * Pure read (B-243a Wave 1b-2): whether {@code (world,x,y,z)} is a placed jukebox body cell
+     * or the support cell directly below a placed jukebox. Reads the {@code byBlock} index only.
+     */
+    public synchronized boolean isProtectedBlock(UUID worldUuid, int x, int y, int z) {
+        if (worldUuid == null) {
+            return false;
+        }
+        if (byBlock.containsKey(new BlockKey(worldUuid, x, y, z))) {
+            return true;
+        }
+        return byBlock.containsKey(new BlockKey(worldUuid, x, y + 1, z));
+    }
+
+    /** Pure read (B-243a Wave 1b-2): placed jukebox body or its under-support at {@code key}. */
+    public synchronized boolean isProtectedBlock(BlockKey key) {
+        return key != null && isProtectedBlock(key.worldUuid(), key.x(), key.y(), key.z());
     }
 
     public synchronized Optional<JukeboxInstance> findByBlock(BlockKey key) {

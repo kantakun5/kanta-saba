@@ -1,0 +1,324 @@
+{
+    "utc":  "2026-12-19T03:56:30.4476090Z",
+    "idle":  {
+                 "F-ON1":  {
+                               "baseline":  {
+                                                "stage":  "F-ON1-idle",
+                                                "realTimeWindowSec":  60,
+                                                "sparkTpsRaw":  "",
+                                                "tpsCommandRaw":  "§6TPS from last 1m, 5m, 15m: §a20.0§r, §a20.1§r, §a20.1\n",
+                                                "sparkTps1m":  20,
+                                                "sparkTpsSource":  "paper tps",
+                                                "msptRaw":  "§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:\n§6◴ §a1.1§7/§a0.3§7/§a3.9§e, §a1.1§7/§a0.3§7/§a4.4§e, §a1.2§7/§a0.3§7/§a5.7\n",
+                                                "diagPerfBefore":  {
+                                                                       "current_tick":  1262,
+                                                                       "window_ticks":  1200,
+                                                                       "wall_elapsed_ms":  59947,
+                                                                       "avg_mspt":  1.190,
+                                                                       "p95_mspt":  3.274,
+                                                                       "tps_from_window":  20.000
+                                                                   },
+                                                "diagPerfAfter":  {
+                                                                      "current_tick":  2465,
+                                                                      "window_ticks":  1200,
+                                                                      "wall_elapsed_ms":  59950,
+                                                                      "avg_mspt":  0.844,
+                                                                      "p95_mspt":  2.566,
+                                                                      "tps_from_window":  20.000
+                                                                  },
+                                                "deltaTicks":  1203,
+                                                "heapInfoRaw":  "36496:\ngarbage-first heap   total reserved 2097152K, committed 1048576K, used 262802K [0x0000000080000000, 0x0000000100000000)\n region size 1024K, 3 young (3072K), 0 survivors (0K)",
+                                                "heapUsedBytes":  269109248
+                                            },
+                               "soakStartHeap":  {
+                                                     "utc":  "2026-12-19T03:59:05.5890071Z",
+                                                     "heapInfoRaw":  "36496:\ngarbage-first heap   total reserved 2097152K, committed 1048576K, used 263047K [0x0000000080000000, 0x0000000100000000)\n region size 1024K, 3 young (3072K), 0 survivors (0K)",
+                                                     "heapUsedBytes":  269360128
+                                                 },
+                               "soakEndHeap":  {
+                                                   "utc":  "2026-12-19T04:09:06.0472871Z",
+                                                   "heapInfoRaw":  "36496:\ngarbage-first heap   total reserved 2097152K, committed 1048576K, used 265228K [0x0000000080000000, 0x0000000100000000)\n region size 1024K, 3 young (3072K), 0 survivors (0K)",
+                                                   "heapUsedBytes":  271593472
+                                               },
+                               "soakEnd":  {
+                                               "stage":  "F-ON1-soak-end",
+                                               "realTimeWindowSec":  5,
+                                               "sparkTpsRaw":  "",
+                                               "tpsCommandRaw":  "§6TPS from last 1m, 5m, 15m: §a20.0§r, §a20.0§r, §a20.0\n",
+                                               "sparkTps1m":  20,
+                                               "sparkTpsSource":  "paper tps",
+                                               "msptRaw":  "§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:\n§6◴ §a0.7§7/§a0.1§7/§a3.4§e, §a0.7§7/§a0.1§7/§a4.3§e, §a0.8§7/§a0.1§7/§a4.8\n",
+                                               "diagPerfBefore":  {
+                                                                      "current_tick":  14593,
+                                                                      "window_ticks":  1200,
+                                                                      "wall_elapsed_ms":  59951,
+                                                                      "avg_mspt":  0.732,
+                                                                      "p95_mspt":  2.478,
+                                                                      "tps_from_window":  20.000
+                                                                  },
+                                               "diagPerfAfter":  {
+                                                                     "current_tick":  15796,
+                                                                     "window_ticks":  1200,
+                                                                     "wall_elapsed_ms":  59949,
+                                                                     "avg_mspt":  0.730,
+                                                                     "p95_mspt":  2.551,
+                                                                     "tps_from_window":  20.000
+                                                                 },
+                                               "deltaTicks":  1203,
+                                               "heapInfoRaw":  "36496:\ngarbage-first heap   total reserved 2097152K, committed 1048576K, used 265851K [0x0000000080000000, 0x0000000100000000)\n region size 1024K, 3 young (3072K), 0 survivors (0K)",
+                                               "heapUsedBytes":  272231424
+                                           }
+                           },
+                 "F-OFF":  {
+                               "stage":  "F-OFF-idle",
+                               "realTimeWindowSec":  60,
+                               "sparkTpsRaw":  "",
+                               "tpsCommandRaw":  "§6TPS from last 1m, 5m, 15m: §a20.0§r, §a20.0§r, §a20.0\n",
+                               "sparkTps1m":  20,
+                               "sparkTpsSource":  "paper tps",
+                               "msptRaw":  "§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:\n§6◴ §a0.3§7/§a0.1§7/§a1.8§e, §a0.3§7/§a0.1§7/§a1.8§e, §a0.7§7/§a0.1§7/§a13.3\n",
+                               "diagPerfBefore":  {
+                                                      "current_tick":  1260,
+                                                      "window_ticks":  1200,
+                                                      "wall_elapsed_ms":  59949,
+                                                      "avg_mspt":  0.657,
+                                                      "p95_mspt":  1.274,
+                                                      "tps_from_window":  20.000
+                                                  },
+                               "diagPerfAfter":  {
+                                                     "current_tick":  2469,
+                                                     "window_ticks":  1200,
+                                                     "wall_elapsed_ms":  59950,
+                                                     "avg_mspt":  0.283,
+                                                     "p95_mspt":  0.463,
+                                                     "tps_from_window":  20.000
+                                                 },
+                               "deltaTicks":  1209,
+                               "heapInfoRaw":  "45368:\ngarbage-first heap   total reserved 2097152K, committed 1048576K, used 260521K [0x0000000080000000, 0x0000000100000000)\n region size 1024K, 3 young (3072K), 0 survivors (0K)",
+                               "heapUsedBytes":  266773504
+                           }
+             },
+    "loaded":  {
+                   "F-ON":  {
+                                "node":  {
+                                             "scenario":  "b243a-load-baseline",
+                                             "runMjsSha256":  "ade59bf9981ebdfd7a81d9fed302d42a4dbf935860fc1fda308a9b3aa88b6def",
+                                             "evidencePath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\load-baseline-F-ON.json",
+                                             "sidecarPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\load-baseline-F-ON.json.cases.json",
+                                             "exitCode":  0
+                                         },
+                                "perf":  {
+                                             "stage":  "load-F-ON-after",
+                                             "realTimeWindowSec":  5,
+                                             "sparkTpsRaw":  "",
+                                             "tpsCommandRaw":  "§6TPS from last 1m, 5m, 15m: §a20.0§r, §a19.3§r, §a19.3\n",
+                                             "sparkTps1m":  20,
+                                             "sparkTpsSource":  "paper tps",
+                                             "msptRaw":  "§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:\n§6◴ §a2.3§7/§a1.3§7/§a5.4§e, §a3.4§7/§a1.3§7/§c81.8§e, §a3.9§7/§a1.3§7/§c81.8\n",
+                                             "diagPerfBefore":  {
+                                                                    "current_tick":  2730,
+                                                                    "window_ticks":  1200,
+                                                                    "wall_elapsed_ms":  59947,
+                                                                    "avg_mspt":  3.693,
+                                                                    "p95_mspt":  6.101,
+                                                                    "tps_from_window":  20.000
+                                                                },
+                                             "diagPerfAfter":  {
+                                                                   "current_tick":  3930,
+                                                                   "window_ticks":  1200,
+                                                                   "wall_elapsed_ms":  59947,
+                                                                   "avg_mspt":  0.961,
+                                                                   "p95_mspt":  2.827,
+                                                                   "tps_from_window":  20.000
+                                                               },
+                                             "deltaTicks":  1200,
+                                             "heapInfoRaw":  "44404:\ngarbage-first heap   total reserved 2097152K, committed 1064960K, used 334400K [0x0000000080000000, 0x0000000100000000)\n region size 1024K, 2 young (2048K), 0 survivors (0K)",
+                                             "heapUsedBytes":  342425600
+                                         }
+                            },
+                   "F-OFF":  {
+                                 "node":  {
+                                              "scenario":  "b243a-load-baseline",
+                                              "runMjsSha256":  "ade59bf9981ebdfd7a81d9fed302d42a4dbf935860fc1fda308a9b3aa88b6def",
+                                              "evidencePath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\load-baseline-F-OFF.json",
+                                              "sidecarPath":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\load-baseline-F-OFF.json.cases.json",
+                                              "exitCode":  0
+                                          },
+                                 "perf":  {
+                                              "stage":  "load-F-OFF-after",
+                                              "realTimeWindowSec":  5,
+                                              "sparkTpsRaw":  "",
+                                              "tpsCommandRaw":  "§6TPS from last 1m, 5m, 15m: §a20.0§r, §a19.9§r, §a19.9\n",
+                                              "sparkTps1m":  20,
+                                              "sparkTpsSource":  "paper tps",
+                                              "msptRaw":  "§6Server tick times §e(§7avg§e/§7min§e/§7max§e)§6 from last 5s§7,§6 10s§7,§6 1m§e:\n§6◴ §a1.8§7/§a1.2§7/§a3.3§e, §a2.5§7/§a1.2§7/§c73.1§e, §a2.8§7/§a1.2§7/§c73.1\n",
+                                              "diagPerfBefore":  {
+                                                                     "current_tick":  2718,
+                                                                     "window_ticks":  1200,
+                                                                     "wall_elapsed_ms":  59950,
+                                                                     "avg_mspt":  2.715,
+                                                                     "p95_mspt":  3.891,
+                                                                     "tps_from_window":  20.000
+                                                                 },
+                                              "diagPerfAfter":  {
+                                                                    "current_tick":  3919,
+                                                                    "window_ticks":  1200,
+                                                                    "wall_elapsed_ms":  59948,
+                                                                    "avg_mspt":  0.534,
+                                                                    "p95_mspt":  1.948,
+                                                                    "tps_from_window":  20.000
+                                                                },
+                                              "deltaTicks":  1201,
+                                              "heapInfoRaw":  "45084:\ngarbage-first heap   total reserved 2097152K, committed 1053696K, used 330378K [0x0000000080000000, 0x0000000100000000)\n region size 1024K, 1 young (1024K), 0 survivors (0K)",
+                                              "heapUsedBytes":  338307072
+                                          }
+                             }
+               },
+    "qolInternalMetrics":  {
+                               "queue_depth":  0,
+                               "tx_count":  6307,
+                               "tx_p95_ms":  0.380,
+                               "tx_max_ms":  3.014,
+                               "dat_save_write_p95_ms":  6.911,
+                               "dat_save_write_max_ms":  6.911,
+                               "dat_snapshot_read_p95_ms":  10.116,
+                               "dat_snapshot_read_max_ms":  10.116,
+                               "active_loader_tickets":  0,
+                               "activating_ticketed_count":  0,
+                               "activating_pending_async_count":  0,
+                               "actual_plugin_tickets":  0,
+                               "peak_active_loader_tickets":  1,
+                               "peak_actual_plugin_tickets":  1,
+                               "creeper_new_chunk_load_count":  2069,
+                               "creeper_populate_event_count":  2069,
+                               "creeper_non_main_thread_event_count":  0,
+                               "creeper_sealed_chunk_count":  1011,
+                               "db_health":  "healthy",
+                               "mending_total_ops":  1,
+                               "mending_committed_ops":  1,
+                               "mending_review_required_ops":  0,
+                               "mending_rolled_back_ops":  0,
+                               "mending_tx_count":  3,
+                               "mending_queue_depth":  0,
+                               "mending_tx_p95_ms":  2.865,
+                               "mending_tx_max_ms":  2.865,
+                               "mending_dat_save_write_p95_ms":  7.475,
+                               "mending_dat_save_write_max_ms":  7.475,
+                               "mending_dat_snapshot_read_p95_ms":  7.465,
+                               "mending_dat_snapshot_read_max_ms":  7.465,
+                               "mending_db_healthy":  true
+                           },
+    "gate_idle":  {
+                      "label":  "idle",
+                      "pass":  true,
+                      "failures":  [
+
+                                   ],
+                      "checks":  {
+                                     "label":  "idle",
+                                     "sparkTps1m_On":  20,
+                                     "sparkTps1m_Off":  20,
+                                     "avg_mspt_On":  0.844,
+                                     "avg_mspt_Off":  0.283,
+                                     "avg_mspt_delta":  0.56099999999999994,
+                                     "p95_mspt_On":  2.566,
+                                     "p95_mspt_Off":  0.463,
+                                     "p95_mspt_delta":  2.1029999999999998,
+                                     "heapUsedBytes_On":  269109248,
+                                     "heapUsedBytes_Off":  266773504,
+                                     "heapDeltaBytes_OnMinusOff":  2335744,
+                                     "heapUsedBytes_SoakStart":  269360128,
+                                     "heapUsedBytes_SoakEnd":  271593472,
+                                     "soakLeakBytes_10m":  2233344
+                                 }
+                  },
+    "gate_loaded":  {
+                        "label":  "loaded",
+                        "pass":  true,
+                        "failures":  [
+
+                                     ],
+                        "checks":  {
+                                       "label":  "loaded",
+                                       "sparkTps1m_On":  20,
+                                       "sparkTps1m_Off":  20,
+                                       "avg_mspt_On":  0.961,
+                                       "avg_mspt_Off":  0.534,
+                                       "avg_mspt_delta":  0.42699999999999994,
+                                       "p95_mspt_On":  2.827,
+                                       "p95_mspt_Off":  1.948,
+                                       "p95_mspt_delta":  0.879,
+                                       "heapUsedBytes_On":  342425600,
+                                       "heapUsedBytes_Off":  338307072,
+                                       "heapDeltaBytes_OnMinusOff":  4118528
+                                   }
+                    },
+    "qolInternalMetricsRun1":  {
+                                   "queue_depth":  0,
+                                   "tx_count":  7444,
+                                   "tx_p95_ms":  0.418,
+                                   "tx_max_ms":  2.377,
+                                   "dat_save_write_p95_ms":  7.240,
+                                   "dat_save_write_max_ms":  7.240,
+                                   "dat_snapshot_read_p95_ms":  7.980,
+                                   "dat_snapshot_read_max_ms":  7.980,
+                                   "active_loader_tickets":  0,
+                                   "activating_ticketed_count":  0,
+                                   "activating_pending_async_count":  0,
+                                   "actual_plugin_tickets":  0,
+                                   "peak_active_loader_tickets":  1,
+                                   "peak_actual_plugin_tickets":  1,
+                                   "creeper_new_chunk_load_count":  2043,
+                                   "creeper_populate_event_count":  2043,
+                                   "creeper_non_main_thread_event_count":  0,
+                                   "creeper_sealed_chunk_count":  991,
+                                   "db_health":  "healthy",
+                                   "mending_total_ops":  1,
+                                   "mending_committed_ops":  1,
+                                   "mending_review_required_ops":  0,
+                                   "mending_rolled_back_ops":  0,
+                                   "mending_tx_count":  3,
+                                   "mending_queue_depth":  0,
+                                   "mending_tx_p95_ms":  0.498,
+                                   "mending_tx_max_ms":  0.498,
+                                   "mending_dat_save_write_p95_ms":  6.797,
+                                   "mending_dat_save_write_max_ms":  6.797,
+                                   "mending_dat_snapshot_read_p95_ms":  5.594,
+                                   "mending_dat_snapshot_read_max_ms":  5.594,
+                                   "mending_db_healthy":  true
+                               },
+    "qolInternalMetricsRun2":  {
+                                   "queue_depth":  0,
+                                   "tx_count":  6307,
+                                   "tx_p95_ms":  0.380,
+                                   "tx_max_ms":  3.014,
+                                   "dat_save_write_p95_ms":  6.911,
+                                   "dat_save_write_max_ms":  6.911,
+                                   "dat_snapshot_read_p95_ms":  10.116,
+                                   "dat_snapshot_read_max_ms":  10.116,
+                                   "active_loader_tickets":  0,
+                                   "activating_ticketed_count":  0,
+                                   "activating_pending_async_count":  0,
+                                   "actual_plugin_tickets":  0,
+                                   "peak_active_loader_tickets":  1,
+                                   "peak_actual_plugin_tickets":  1,
+                                   "creeper_new_chunk_load_count":  2069,
+                                   "creeper_populate_event_count":  2069,
+                                   "creeper_non_main_thread_event_count":  0,
+                                   "creeper_sealed_chunk_count":  1011,
+                                   "db_health":  "healthy",
+                                   "mending_total_ops":  1,
+                                   "mending_committed_ops":  1,
+                                   "mending_review_required_ops":  0,
+                                   "mending_rolled_back_ops":  0,
+                                   "mending_tx_count":  3,
+                                   "mending_queue_depth":  0,
+                                   "mending_tx_p95_ms":  2.865,
+                                   "mending_tx_max_ms":  2.865,
+                                   "mending_dat_save_write_p95_ms":  7.475,
+                                   "mending_dat_save_write_max_ms":  7.475,
+                                   "mending_dat_snapshot_read_p95_ms":  7.465,
+                                   "mending_dat_snapshot_read_max_ms":  7.465,
+                                   "mending_db_healthy":  true
+                               }
+}

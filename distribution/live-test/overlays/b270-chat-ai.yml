@@ -1,0 +1,14 @@
+# B-270: swapped onto plugins/FuguChatAi/config.yml for the b270-chat-ai scenario only.
+# The harness restores the original file byte-for-byte afterwards.
+# Points the local route at the scenario-local loopback mock LLM (127.0.0.1:28999)
+# and opens only the verified-local + budget gates needed for synthetic verification.
+# External (sarashina) stays at the slot defaults: external-enabled false,
+# personal-data false, max-cost 0 / unit prices 0 (external route stays OFF).
+enabled: true
+provider: local
+local.base-url: "http://127.0.0.1:28999/v1"
+local.model: mock-gemini
+local.allow-verified-local: true
+budget.enabled: true
+request.timeout-seconds: 30
+limits.cooldown-seconds: 10

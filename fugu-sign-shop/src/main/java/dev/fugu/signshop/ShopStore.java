@@ -18,12 +18,16 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.World;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.block.BlockState;
 import org.bukkit.block.Chest;
 import org.bukkit.block.Container;
 import org.bukkit.block.DoubleChest;
+import org.bukkit.block.data.type.WallSign;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.DoubleChestInventory;
@@ -42,6 +46,10 @@ import org.bukkit.util.io.BukkitObjectOutputStream;
  * overwrite the existing shops.
  */
 public final class ShopStore {
+    private static final BlockFace[] HORIZONTAL_FACES = {
+        BlockFace.NORTH, BlockFace.EAST, BlockFace.SOUTH, BlockFace.WEST
+    };
+
     private final File file;
     private final File backupFile;
     private final Logger logger;
@@ -49,6 +57,7 @@ public final class ShopStore {
     private final Map<String, UUID> bySignKey = new LinkedHashMap<>();
     private final Map<String, UUID> byChestKey = new LinkedHashMap<>();
     private boolean readOnly;
+    private long loadGeneration;
 
     public ShopStore(File file, Logger logger) {
         this.file = file;
@@ -62,11 +71,21 @@ public final class ShopStore {
         return readOnly;
     }
 
+    /** Monotonically increasing generation, incremented only on a successful {@link #load()}. */
+    public synchronized long loadGeneration() {
+        return loadGeneration;
+    }
+
+    public synchronized boolean isReady() {
+        return !readOnly && loadGeneration > 0;
+    }
+
     public synchronized void load() {
         if (!file.isFile()) {
             if (backupFile.isFile()) {
                 if (loadFrom(backupFile)) {
                     readOnly = false;
+                    loadGeneration++;
                     logger.warning("shops.yml missing; loaded backup " + backupFile.getName());
                     return;
                 }
@@ -79,10 +98,12 @@ public final class ShopStore {
             }
             clear();
             readOnly = false;
+            loadGeneration++;
             return;
         }
         if (loadFrom(file)) {
             readOnly = false;
+            loadGeneration++;
             logger.info("Loaded " + byId.size() + " sign shops");
             return;
         }
@@ -90,6 +111,7 @@ public final class ShopStore {
         if (backupFile.isFile() && loadFrom(backupFile)) {
             preserveCorrupt(file);
             readOnly = false;
+            loadGeneration++;
             logger.warning("Recovered sign shops from " + backupFile.getName());
             return;
         }
@@ -187,8 +209,10 @@ public final class ShopStore {
                     .ifPresent(id -> yaml.set(path + ".priceLabelEntityId", id.toString()));
         }
         if (byId.isEmpty()) {
-            // An empty store must still write a reloadable file ("shops: {}");
-            // a zero-byte file would be rejected as corrupt on the next load.
+            // An empty YamlConfiguration serializes to a 0-byte file, which loadFrom()
+            // rejects as corrupt ("empty file") on the next boot. An explicit empty
+            // "shops" section ("shops: {}") keeps the file non-empty and reloadable
+            // as a valid empty store.
             yaml.createSection("shops");
         }
         Path target = file.toPath();
@@ -256,6 +280,165 @@ public final class ShopStore {
                                         block.getX(),
                                         block.getY(),
                                         block.getZ()));
+    }
+
+    /** Tri-state result of {@link #queryProtectedCoord}. */
+    public enum CoordProtection {
+        OWNED,
+        UNOWNED,
+        UNKNOWN
+    }
+
+    /**
+     * Chunk-load-free coordinate protection query (B-243a Wave 1a local layer).
+     *
+     * <p>Direct sign/chest cells are answered from the in-memory indexes only. Derived
+     * cells (the support block a {@link WallSign} is attached to, and the partner half
+     * of a double chest) are resolved only when every relevant chunk is already loaded;
+     * {@code isChunkLoaded} is checked before any {@code getBlockAt} call so an
+     * unloaded chunk is never loaded by this query. {@code !isReady()}, an
+     * unresolvable/unloaded world, an unloaded derived chunk, and any derived-read
+     * exception are reported as {@link CoordProtection#UNKNOWN}, never collapsed to
+     * {@link CoordProtection#UNOWNED}.
+     */
+    public synchronized CoordProtection queryProtectedCoord(UUID worldUid, int x, int y, int z) {
+        if (!isReady() || worldUid == null || Bukkit.getServer() == null) {
+            return CoordProtection.UNKNOWN;
+        }
+        World world;
+        try {
+            world = Bukkit.getWorld(worldUid);
+        } catch (RuntimeException ex) {
+            return CoordProtection.UNKNOWN;
+        }
+        if (world == null) {
+            return CoordProtection.UNKNOWN;
+        }
+        return queryProtectedCoord(world, x, y, z);
+    }
+
+    /**
+     * B-243a section 1.4 name for the chunk-load-free coordinate query: direct sign/chest cells
+     * come from the {@code bySign}/{@code byChest} indexes; only the attached face of a loaded
+     * {@code WallSign} and the partner half of a double chest are derived, and only when every
+     * relevant chunk is already loaded. Tri-state result, never collapsed to UNOWNED on doubt.
+     */
+    public synchronized CoordProtection isProtectedCoord(World world, int x, int y, int z) {
+        return queryProtectedCoord(world, x, y, z);
+    }
+
+    /** B-243a section 1.4 name for the chunk-load-free coordinate query by world id. */
+    public synchronized CoordProtection isProtectedCoord(UUID worldUid, int x, int y, int z) {
+        return queryProtectedCoord(worldUid, x, y, z);
+    }
+
+    /** Pure read: whether {@code entityId} is a shop floating display / price-label entity. */
+    public synchronized boolean isShopEntity(UUID entityId) {
+        if (entityId == null) {
+            return false;
+        }
+        for (ShopRecord record : byId.values()) {
+            if (entityId.equals(record.displayEntityId().orElse(null))
+                    || entityId.equals(record.priceLabelEntityId().orElse(null))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    synchronized CoordProtection queryProtectedCoord(World world, int x, int y, int z) {
+        try {
+            if (!isReady() || world == null || world.getName() == null) {
+                return CoordProtection.UNKNOWN;
+            }
+            String worldName = world.getName();
+            String coordKey = key(worldName, x, y, z);
+            if (bySignKey.containsKey(coordKey) || byChestKey.containsKey(coordKey)) {
+                return CoordProtection.OWNED;
+            }
+            boolean unknown = false;
+            // Wall-sign support: a neighbouring indexed sign whose attached face is
+            // this cell. Both the sign chunk and the target (support) chunk must
+            // already be loaded before the sign block is read.
+            for (BlockFace face : HORIZONTAL_FACES) {
+                int nx = x + face.getModX();
+                int ny = y + face.getModY();
+                int nz = z + face.getModZ();
+                if (!bySignKey.containsKey(key(worldName, nx, ny, nz))) {
+                    continue;
+                }
+                if (!isChunkLoaded(world, x, z) || !isChunkLoaded(world, nx, nz)) {
+                    unknown = true;
+                    continue;
+                }
+                try {
+                    Block signBlock = world.getBlockAt(nx, ny, nz);
+                    if (signBlock == null) {
+                        unknown = true;
+                        continue;
+                    }
+                    if (!(signBlock.getBlockData() instanceof WallSign wallSign)) {
+                        continue;
+                    }
+                    BlockFace facing = wallSign.getFacing();
+                    if (facing == null) {
+                        unknown = true;
+                        continue;
+                    }
+                    BlockFace attachedFace = facing.getOppositeFace();
+                    if (attachedFace == null) {
+                        unknown = true;
+                        continue;
+                    }
+                    if (nx + attachedFace.getModX() == x
+                            && ny + attachedFace.getModY() == y
+                            && nz + attachedFace.getModZ() == z) {
+                        return CoordProtection.OWNED;
+                    }
+                } catch (RuntimeException ex) {
+                    unknown = true;
+                }
+            }
+            // Double-chest partner: a neighbouring indexed chest half. Resolved from
+            // the byChest in-memory map only (never via BlockState/getState), and
+            // only when both the target chunk and the partner chunk are loaded.
+            for (BlockFace face : HORIZONTAL_FACES) {
+                int nx = x + face.getModX();
+                int ny = y + face.getModY();
+                int nz = z + face.getModZ();
+                if (!byChestKey.containsKey(key(worldName, nx, ny, nz))) {
+                    continue;
+                }
+                if (!isChunkLoaded(world, x, z) || !isChunkLoaded(world, nx, nz)) {
+                    unknown = true;
+                    continue;
+                }
+                try {
+                    Block target = world.getBlockAt(x, y, z);
+                    Block partner = world.getBlockAt(nx, ny, nz);
+                    if (target == null || partner == null) {
+                        unknown = true;
+                        continue;
+                    }
+                    if (isChest(target.getType()) && isChest(partner.getType())) {
+                        return CoordProtection.OWNED;
+                    }
+                } catch (RuntimeException ex) {
+                    unknown = true;
+                }
+            }
+            return unknown ? CoordProtection.UNKNOWN : CoordProtection.UNOWNED;
+        } catch (RuntimeException ex) {
+            return CoordProtection.UNKNOWN;
+        }
+    }
+
+    private static boolean isChest(Material type) {
+        return type == Material.CHEST || type == Material.TRAPPED_CHEST;
+    }
+
+    private static boolean isChunkLoaded(World world, int blockX, int blockZ) {
+        return world.isChunkLoaded(blockX >> 4, blockZ >> 4);
     }
 
     public synchronized Optional<ShopRecord> byInventory(Inventory inventory) {

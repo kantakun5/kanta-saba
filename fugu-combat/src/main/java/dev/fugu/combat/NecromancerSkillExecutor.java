@@ -151,6 +151,35 @@ final class NecromancerSkillExecutor {
         return state.evolved() ? 0.80 : 0.90;
     }
 
+    /**
+     * Pure read (B-243a QoL bridge): wraith reflection would trigger on damage.
+     * Mirrors {@code onOwnerDamaged}: active wraith armor that is evolved or T3.
+     */
+    public boolean hasActiveWraithReflect(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        WraithState state = wraithArmor.get(playerId);
+        if (state == null || System.currentTimeMillis() >= state.expiryMs()) {
+            return false;
+        }
+        return state.evolved() || (state.item() != null && state.item().uniqueTier() >= 3);
+    }
+
+    /**
+     * Pure read (B-243a QoL bridge): an evolved curse is active on the given entity/player id.
+     * Uses {@code cursedTargets.get(id)} directly so non-player LivingEntity ids are accepted.
+     */
+    public boolean hasActiveEvolvedCurse(UUID entityOrPlayerId) {
+        if (entityOrPlayerId == null) {
+            return false;
+        }
+        CurseState state = cursedTargets.get(entityOrPlayerId);
+        return state != null
+                && state.evolved()
+                && System.currentTimeMillis() < state.expiryMs();
+    }
+
     void onOwnerDamaged(Player player, Entity attacker) {
         if (player == null || player.isDead() || Boolean.TRUE.equals(reflectingWraith.get())) {
             return;

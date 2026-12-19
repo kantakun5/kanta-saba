@@ -1,0 +1,114 @@
+{
+  "generatedBy": "docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal/tools/process_media.py",
+  "sourceRun": "20261220-010300-slot-3-p16500-gacha-held-ticket-reveal",
+  "consecutivePassRuns": [
+    "20261220-010125-slot-3-p48192-gacha-held-ticket-reveal",
+    "20261220-010300-slot-3-p16500-gacha-held-ticket-reveal"
+  ],
+  "mediaDir": "docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal",
+  "totals": {
+    "registeredMedia": 9,
+    "animations": 2,
+    "images": 7,
+    "totalBytes": 4608159
+  },
+  "media": [
+    {
+      "path": "anim/01-common-reveal.webp",
+      "name": "01-common-reveal.webp",
+      "kind": "animation",
+      "title": "コモン開封（右クリック→①アイテム→②エンチャント→③レベル溜め→Lv→結果）",
+      "frames": 26,
+      "sourceFrames": "134..159",
+      "fps": 9.441,
+      "durationSeconds": 2.754,
+      "width": 960,
+      "height": 638,
+      "bytes": 461842,
+      "quality": 75,
+      "animated": true,
+      "vp8xAnim": true,
+      "sha256": "8a6057bdd58f16ed1e5b8cd2d43b0ff25bc7648c275cd708caea536481c6413b"
+    },
+    {
+      "path": "anim/02-legendary-result-reroll.webp",
+      "name": "02-legendary-result-reroll.webp",
+      "kind": "animation",
+      "title": "レジェンダリー開封（①→②→③溜め→Lv→結果→再抽選メニュー）",
+      "frames": 67,
+      "sourceFrames": "165..231",
+      "fps": 10.235,
+      "durationSeconds": 6.546,
+      "width": 960,
+      "height": 638,
+      "bytes": 1816860,
+      "quality": 75,
+      "animated": true,
+      "vp8xAnim": true,
+      "sha256": "c67142dd89c7a30e1c8ef910fbc67d0ffb415d53aa0eb250bf6685419dc31293"
+    },
+    {
+      "path": "01-common-item.png",
+      "name": "01-common-item.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 316820,
+      "sha256": "1eb34274672778580d55f4a6e54a929aa741bb907f4a4764469b38aafaaa324c"
+    },
+    {
+      "path": "02-common-enchant.png",
+      "name": "02-common-enchant.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 341535,
+      "sha256": "f27f6516030acaadbebf1a076233e8bb383d6d1fe5b224dc738b0baa15b3a6ff"
+    },
+    {
+      "path": "03-common-level-tease.png",
+      "name": "03-common-level-tease.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 346422,
+      "sha256": "24e3c237b83fcc3516f1e49e985086a954badba56e6b2c35b040bbd27680dd9d"
+    },
+    {
+      "path": "04-common-level-reveal.png",
+      "name": "04-common-level-reveal.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 347762,
+      "sha256": "38bfe0e564de12546c50d55f353d9cb288d227427dbde2c235406cba9ac2c528"
+    },
+    {
+      "path": "05-common-result.png",
+      "name": "05-common-result.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 324522,
+      "sha256": "82eb645c9db5326d1173f95dd5086db0f213e409a4e9bc7594324d9f9968f15e"
+    },
+    {
+      "path": "10-legendary-result.png",
+      "name": "10-legendary-result.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 322455,
+      "sha256": "26cf8112a6dd6fe2b73e37c88b4e73d0011a1bb117ac7b987a7c69d08bdc2fbc"
+    },
+    {
+      "path": "11-reroll-menu.png",
+      "name": "11-reroll-menu.png",
+      "kind": "image",
+      "width": 1084,
+      "height": 720,
+      "bytes": 329941,
+      "sha256": "d264f83029a27d4fe1d4b80f014d573c5b17c0d8adbfde2c4bc4b843e16014b1"
+    }
+  ]
+}

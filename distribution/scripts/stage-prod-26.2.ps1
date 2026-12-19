@@ -67,6 +67,9 @@ if (-not (Test-Path -LiteralPath $InfraCommonScript)) {
   throw "Missing $InfraCommonScript (B-221 infra-common contract)"
 }
 . $InfraCommonScript
+$ProposalWorkerOpsScript = Join-Path $PSScriptRoot "lib\proposal-worker-ops.ps1"
+if (-not (Test-Path -LiteralPath $ProposalWorkerOpsScript)) { throw "Missing $ProposalWorkerOpsScript (B-295 proposal worker ops)" }
+. $ProposalWorkerOpsScript
 $PaperJvmScript = Join-Path $PSScriptRoot "fugu-paper-jvm.ps1"
 if (-not (Test-Path -LiteralPath $PaperJvmScript)) { throw "Missing $PaperJvmScript (B-256 Paper JVM helper)" }
 . $PaperJvmScript
@@ -948,7 +951,9 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-cooking:jar"
     $buildTasks += ":fugu-map:jar"
     $buildTasks += ":fugu-map-gateway:jar"
+    $buildTasks += ":fugu-qol:jar"
     $buildTasks += ":fugu-tv:jar"
+    $buildTasks += ":fugu-chat-ai:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -1504,7 +1509,9 @@ if ($StageNext) {
     @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" },
     @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" },
     @{ Module = "fugu-map"; Name = "FuguMap.jar"; Pattern = "FuguMap*.jar" },
-    @{ Module = "fugu-tv"; Name = "FuguTv.jar"; Pattern = "FuguTv*.jar"; ExcludePattern = "-verify" }
+    @{ Module = "fugu-qol"; Name = "FuguQoL.jar"; Pattern = "FuguQoL*.jar" },
+    @{ Module = "fugu-tv"; Name = "FuguTv.jar"; Pattern = "FuguTv*.jar"; ExcludePattern = "-verify" },
+    @{ Module = "fugu-chat-ai"; Name = "FuguChatAi.jar"; Pattern = "FuguChatAi*.jar" }
   )
   foreach ($entry in $nextJars) {
     $candidates = @(Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue)
@@ -1779,7 +1786,7 @@ java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --pro
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar", "FuguTv.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar", "FuguQoL.jar", "FuguTv.jar", "FuguChatAi.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
@@ -1872,6 +1879,8 @@ if ($StageS10) {
   if ($WorkerJar) {
     Copy-Item $WorkerJar.FullName (Join-Path $AiDir "FuguEconomyProposalWorker.jar") -Force
     $workerGateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0..\.fugu-infra'
+    $workerDeploymentId = Get-FuguProposalWorkerDeploymentId -TargetPath $Target -Fallback "deploy-s3-paper-26.2-87"
+    $null = Assert-FuguProposalDeploymentIdSafe -Value $workerDeploymentId -Label "worker deployment-id"
     $startW = @"
 @echo off
 setlocal
@@ -1885,7 +1894,7 @@ if not exist "%SECRET_FILE%" (
   exit /b 1
 )
 rem Optional: place typesafe-api-key.txt next to this bat (never commit). Or set TYPESAFE_API_KEY.
-java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%SECRET_FILE%" --deployment-id "deploy-s3-paper-26.2-87" --jev-key-file "%~dp0typesafe-api-key.txt"
+java -jar "%~dp0FuguEconomyProposalWorker.jar" --port 8788 --secret-file "%SECRET_FILE%" --deployment-id "$workerDeploymentId" --jev-key-file "%~dp0typesafe-api-key.txt"
 "@
     Set-Content -Path (Join-Path $AiDir "start-worker.bat") -Value $startW -Encoding ascii
     $gitignoreKey = Join-Path $AiDir "typesafe-api-key.txt.example"

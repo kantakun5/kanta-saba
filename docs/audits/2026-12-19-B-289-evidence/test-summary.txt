@@ -1,0 +1,16 @@
+﻿B-289 local verification
+candidate_sha=8c88d23f6ce8f57cfa2bf55c5dc90f880784ac71
+command=.\gradlew.bat :fugu-gacha:cleanTest :fugu-gacha:test :fugu-gacha:jar --no-daemon --console=plain
+exit_code=0
+test_suites=51
+tests=370
+failures=0
+errors=0
+skipped=0
+slot_announce_test_tests=20
+slot_announce_test_failures=0
+slot_announce_test_errors=0
+slot_announce_test_skipped=0
+jar=FuguGacha-0.1.0-S7.jar
+jar_bytes=1166669
+jar_sha256=40A001EBB2037388D890AABDDEB77079B41877A07AF53167F24CAB26211102EE

@@ -1,0 +1,8 @@
+﻿B-268e effort timeouts (ms: aiBudget / inferenceTimeout / totalDeadline / requestDeadline)
+low 60000 / 70000 / 90000 / 100000 (unchanged)
+medium 90000 / 100000 / 120000 / 130000 (was 120000/130000/150000/160000 in B-268d)
+high 300000 / 310000 / 330000 / 340000 (was 240000/250000/270000/280000)
+xhigh 360000 / 370000 / 390000 / 400000 (was 300000/310000/330000/340000)
+Worker HTTP client timeout 420000 (was 360000)
+CustomBlockContract envelopes: inference 370000 / total 390000 / http 420000
+Renderer unchanged from B-268d

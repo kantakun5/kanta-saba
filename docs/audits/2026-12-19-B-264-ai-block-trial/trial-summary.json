@@ -1,0 +1,48 @@
+﻿{
+    "schema":  "b264-ai-trial/v1",
+    "prompt":  "4x2マスのモダンな黒いステンレス机を生成して",
+    "resolution":  "R16",
+    "elapsedMs":  46927,
+    "status":  "SUCCEEDED",
+    "previewSha256":  "76a5e8bb06193ba4ee8b12d59104b854c673689759c4a7b91cc4f8e0b4af8733",
+    "previewBytes":  32930,
+    "previewWidth":  384,
+    "previewHeight":  384,
+    "footprintCells":  {
+                           "widthCells":  4,
+                           "depthCells":  2
+                       },
+    "vertexCount":  168,
+    "polygonCount":  99,
+    "materials":  [
+                      {
+                          "id":  "slate",
+                          "colorRgb":  4607054,
+                          "metallic":  20,
+                          "roughness":  200,
+                          "textureOps":  3
+                      },
+                      {
+                          "id":  "steel",
+                          "colorRgb":  7502460,
+                          "metallic":  220,
+                          "roughness":  75,
+                          "textureOps":  4
+                      },
+                      {
+                          "id":  "dark_iron",
+                          "colorRgb":  2632494,
+                          "metallic":  190,
+                          "roughness":  110,
+                          "textureOps":  3
+                      },
+                      {
+                          "id":  "brass",
+                          "colorRgb":  12883514,
+                          "metallic":  235,
+                          "roughness":  55,
+                          "textureOps":  2
+                      }
+                  ],
+    "modelJsonSha256":  "4fc24ba36787712a2b934e8f9059dc0c55af58b29212be5f6c88c2f0a94b10a5"
+}

@@ -1,0 +1,36 @@
+﻿EXPOSURE no tunnel config pointed at port 1125
+JUKEBOX_SEED ok port=8368 t1=trk_v2shot01(3613662B) t2=trk_v2shot02(3514336B) t3=trk_v2cut04(3535665B)
+TEMP properties bound to 127.0.0.1 offline-mode with rcon on port 25577
+START paper pid pending
+START paper pid=33628
+RCON ready
+OPTIONS prepared C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-companion-fabric\run-bot\options.txt
+REMOVED stale C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-companion-fabric\run-bot\config\fugu-companion\combat.properties
+ARENA prep via RCON
+RCON op fugubot1 => Made fugubot1 a server operator
+RCON forceload add 9990 9990 10010 10010 => Marked 4 chunks in minecraft:overworld from [624, 624] to [625, 625] to be force loaded
+RCON fill 9990 149 9990 10010 149 10010 minecraft:stone => No blocks were filled
+RCON fill 9990 150 9990 10010 155 10010 minecraft:air => No blocks were filled
+RCON kill @e[tag=fugu_combat_training_dummy] => No entity was found
+RCON time set noon => Set minecraft:overworld to time marker minecraft:noon
+RCON weather clear => Set the weather to clear
+RCON op fugubot2 => Made fugubot2 a server operator
+LOG offset=39122
+BUILD clientBot launch spec via :fugu-companion-fabric:writeClientBotLaunchSpec
+CLIENTBOT spec ready: C:\Users\12100f\AppData\Local\Temp\fugu-build\b260-jukebox-mob-headban-98ef3498\fugu-companion-fabric\clientbot-launch-spec.json (cp=165 entries)
+OPTIONS prepared C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-companion-fabric\run-bot-host\options.txt
+START peer client java.exe @argfile scenario=jukebox-host bot=fugubot2
+PEER client ready (C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\distribution\spikes\evidence\real-client\20261219-194826-slot-3-p21648-jukebox-v2\host-ready.flag)
+START client java.exe @argfile scenario=jukebox-v2 bot=fugubot1
+BOT joined: fugubot1 -> preparing survival kit and position
+RCON gamemode survival fugubot1 => 
+RCON clear fugubot1 => No items were found on player fugubot1
+RCON effect clear fugubot1 => Removed every effect from fugubot1
+RCON effect give fugubot1 resistance 600 4 true => Applied effect Resistance to fugubot1
+RCON effect give fugubot1 regeneration 600 2 true => Applied effect Regeneration to fugubot1
+RCON tp fugubot1 10000.5 150 10000.5 0 0 => Teleported fugubot1 to 10000.500000, 150.000000, 10000.500000
+CLIENT exit=0 timedOut=False reportPass=True screenshots=14 fuguErrors=0
+properties sha256 before=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 after=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 match=True
+ops sha256 before=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a after=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a match=True
+JUKEBOX_CLEANUP ok restored=9 removed=8
+EXIT 0

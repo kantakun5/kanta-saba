@@ -1,0 +1,2 @@
+{"at":"2026-12-19T14:35:58.915Z","actor":"local-console","coordOwner":"ses_d73665bddffeP0LJEzmlILecty","actionId":"refresh-state","phase":"prepare","params":{},"leaseId":null,"leaseAcquired":false,"leaseReleased":false,"ok":true,"durationMs":0,"summaryJa":"状態を再取得 の確認トークンを発行しました"}
+{"at":"2026-12-19T14:35:58.918Z","actor":"local-console","coordOwner":"ses_d73665bddffeP0LJEzmlILecty","actionId":"refresh-state","phase":"execute","params":{},"leaseId":null,"leaseAcquired":false,"leaseReleased":false,"ok":true,"durationMs":0,"summaryJa":"状態を再取得しました（画面側のキャッシュ更新は別途行われます）"}

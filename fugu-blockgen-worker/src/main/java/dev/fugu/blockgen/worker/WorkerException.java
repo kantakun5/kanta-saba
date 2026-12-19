@@ -26,7 +26,8 @@ public final class WorkerException extends RuntimeException {
             case PNG_DIMENSION_INVALID -> "png dimension invalid";
             case PNG_CORRUPT -> "png corrupt";
             case PNG_HASH_MISMATCH -> "png hash mismatch";
-            case TEXTURE_AST_INVALID -> "texture ast invalid";
+            case MODEL_AST_INVALID -> "model ast invalid";
+            case MODEL_HASH_MISMATCH -> "model hash mismatch";
             case SCRIPT_INVALID -> "script invalid";
             case BODY_TOO_LARGE -> "request body too large";
             case TIMEOUT -> "timeout";

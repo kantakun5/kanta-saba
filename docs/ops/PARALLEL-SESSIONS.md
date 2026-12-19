@@ -31,6 +31,7 @@
 | `gui-client` | 実 Minecraft 画面描画・スクショ | — | — | 同時 1 本（`real-client-test.ps1` 用） |
 | `merge` | `main` 統合と `docs/STATUS.md` 更新 | — | — | 同時 1 本 |
 | `media-gw` | MediaGateway 共有テスト（`8787`）および固定ポート（`8791`/`8792`）を使う `ai-price` / `holdings` / `item-flows` シナリオの直列化 | — | — | 同時 1 本 |
+| 共有検証ワーカー `8798` | `%LOCALAPPDATA%\fugu-verify\shared-proposal-worker`（OS タスク `FuguVerifyProposalWorker`・B-295） | — | — | **常駐（排他資源ではない）**。`slot-2`/`slot-3` の FuguProposalBridge が `worker-base-url: http://127.0.0.1:8798` で接続。**実 Jev API を呼ぶ（有料・PENDING 保存のみ・自動適用なし）**。`slot-1` は 8788 のまま。`ai-price` テストは overlay で 8791 に退避するため競合しない。管理手順は `docs/ops/ECONOMY-WORKER.md` |
 
 > [!NOTE]
 > `8165 / 8265 / 8365` は `B-219`（[B-219-UNIFIED-RESOURCEPACK-HOST.md](../batches/B-219-UNIFIED-RESOURCEPACK-HOST.md)）の `FuguCore` 統合リソースパック単一ホスト（`FuguUnifiedPack.zip`、静的 3 パック `fugu-gacha` / `fugu-lounge` / `fugu-potions` を統合配信、`http-port: 0` でスロット別自動解決）が担当します（統合ホスト非稼働時のみ `FuguGacha` 等が単独フォールバック）。動的 2 パック（`FuguRpg` `8166/8266/8366`、`FuguSoundboard` `8167/8267/8367`）は分離維持です。

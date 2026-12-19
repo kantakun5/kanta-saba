@@ -2,7 +2,6 @@ package dev.fugu.gacha;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -205,18 +204,24 @@ final class B279S1FixTest {
             store.bindLedger(db);
             assertTrue(store.isCorruptSession(playerId));
 
-            // A-03: put() upserts a healthy row but must NOT silently release the marker;
-            // only refreshCorruptSessions() re-reading the ledger may do that.
+            // Fix-5 (A-5): put() on a corrupt player is a no-op — the healthy session must not
+            // overwrite the corrupt original, populate memory, or release the marker.
             store.put(healthySession(playerId, now));
             assertTrue(store.isCorruptSession(playerId));
+            assertNull(store.get(playerId));
+            var preserved = db.getSessionByPlayer(playerId.toString()).orElseThrow();
+            assertEquals("sess-" + playerId, preserved.sessionId());
+            assertEquals(0, preserved.prizePoolVersion());
 
-            // take() deletes the row; the marker still waits for an explicit refresh.
-            assertNotNull(store.take(playerId));
+            // Fix-5 (A-5): take() on a corrupt player returns null and deletes nothing.
+            assertNull(store.take(playerId));
             assertTrue(store.isCorruptSession(playerId));
+            assertTrue(db.getSessionByPlayer(playerId.toString()).isPresent());
 
-            // Refresh re-reads the ledger: the row is gone, so the marker is released.
-            assertEquals(0, store.refreshCorruptSessions());
-            assertFalse(store.isCorruptSession(playerId));
+            // Refresh re-reads the ledger: the corrupt original is still there, so exactly one
+            // corrupt session remains and the marker stays.
+            assertEquals(1, store.refreshCorruptSessions());
+            assertTrue(store.isCorruptSession(playerId));
         } finally {
             db.close();
         }

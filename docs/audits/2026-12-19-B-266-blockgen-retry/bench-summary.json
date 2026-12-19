@@ -1,0 +1,135 @@
+{
+  "schema": "b265-bench/v1",
+  "workerJar": "FuguBlockGenWorker-0.1.0-S9.jar (374,469 bytes; isolated build output)",
+  "defaultModelExpected": "gemini-helium-medium",
+  "aiRequestFlagUsed": false,
+  "results": [
+    {
+      "tag": "desk-1",
+      "prompt": "4x2マスのモダンな黒いステンレス机を生成して",
+      "httpStatus": 200,
+      "elapsedMs": 43391,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "resolution": "R16",
+      "previewSha256": "4d4c4c209295a275d2810af3d9c93be34b38ade807dd88e704d12636fd97804c",
+      "previewBytes": 29101,
+      "previewSha256Computed": "4d4c4c209295a275d2810af3d9c93be34b38ade807dd88e704d12636fd97804c",
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 128,
+      "polygons": 100,
+      "materials": 5,
+      "materialIds": [
+        "top",
+        "leg",
+        "panel",
+        "frame",
+        "accent"
+      ],
+      "modelBytes": 7627,
+      "promptChars": 1748,
+      "model": "gemini-helium-medium"
+    },
+    {
+      "tag": "desk-2",
+      "prompt": "4x2マスのモダンな黒いステンレス机を生成して",
+      "httpStatus": 200,
+      "elapsedMs": 24726,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "resolution": "R16",
+      "previewSha256": "36228bd0f2c194aa8f37b920d4816e0b4f4c058ce90c31fc4de162c1312dfe15",
+      "previewBytes": 32981,
+      "previewSha256Computed": "36228bd0f2c194aa8f37b920d4816e0b4f4c058ce90c31fc4de162c1312dfe15",
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 120,
+      "polygons": 90,
+      "materials": 4,
+      "materialIds": [
+        "top",
+        "leg",
+        "panel",
+        "accent"
+      ],
+      "modelBytes": 6788,
+      "promptChars": 1748,
+      "model": "gemini-helium-medium"
+    },
+    {
+      "tag": "desk-3",
+      "prompt": "4x2マスのモダンな黒いステンレス机を生成して",
+      "httpStatus": 200,
+      "elapsedMs": 30833,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "resolution": "R16",
+      "previewSha256": "128a263daf1f33d9a46a2235f8265f552c535d7172f59473c933a5c13bda133c",
+      "previewBytes": 37633,
+      "previewSha256Computed": "128a263daf1f33d9a46a2235f8265f552c535d7172f59473c933a5c13bda133c",
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 128,
+      "polygons": 96,
+      "materials": 4,
+      "materialIds": [
+        "top_steel",
+        "leg_steel",
+        "panel_dark",
+        "accent_chrome"
+      ],
+      "modelBytes": 7938,
+      "promptChars": 1748,
+      "model": "gemini-helium-medium"
+    },
+    {
+      "tag": "chair-1",
+      "prompt": "2x1マスの木製チェアを生成して",
+      "httpStatus": 200,
+      "elapsedMs": 38791,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "resolution": "R16",
+      "previewSha256": "dc3616fb44e6224c8cf75526999889834a8b4774d78ca43d06b078d13913cd8a",
+      "previewBytes": 51202,
+      "previewSha256Computed": "dc3616fb44e6224c8cf75526999889834a8b4774d78ca43d06b078d13913cd8a",
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "footprint": {
+        "widthCells": 2,
+        "depthCells": 1
+      },
+      "vertices": 160,
+      "polygons": 120,
+      "materials": 4,
+      "materialIds": [
+        "wood_seat",
+        "wood_frame",
+        "wood_slat",
+        "fabric_pad"
+      ],
+      "modelBytes": 9385,
+      "promptChars": 1741,
+      "model": "gemini-helium-medium"
+    }
+  ],
+  "model": "gemini-helium-medium (default; no --ai-model flag)",
+  "retryPolicy": "B-266: 1 retry only on MODEL_AST_INVALID within the existing 60s requestTimeout budget"
+}

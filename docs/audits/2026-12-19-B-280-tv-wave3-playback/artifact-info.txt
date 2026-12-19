@@ -1,0 +1,19 @@
+B-280 build artifact verification (verified 2026-12-19)
+
+FuguTv-0.1.0-TV.jar
+  bytes=607063
+  sha256=328688e2cd928a8e121e30638838c12d071d954285e6f32a0df1e988ebdadae4
+  contains=dev/fugu/tv/net/TvInteractionHandler.class, dev/fugu/tv/core/furniture/TvScreenRay.class, dev/fugu/tv/core/protocol/TvInteractionProtocol.class (+Response), dev/fugu/tv/core/furniture/TvFurnitureGeometry.class
+  deployed_to_slot3_during_run=true (removed by restore)
+
+FuguCompanion-0.1.6-S9.jar
+  bytes=17503968
+  sha256=1ec2736085fa87397f7a3389f141473a6b495091b2f5790f5d8169cefc4f8ef5
+  contains=dev/fugu/companion/fabric/client/tv/TvClientRuntime.class, META-INF/jars/fugu-tv-core-0.1.0-TV.jar
+  built_by=gradlew :fugu-companion-fabric:jar --no-daemon (BUILD SUCCESSFUL)
+
+Test counts (from fugu-build b234b-tv-showcase-3821fe72 test-results XML):
+  fugu-tv-core=160 (failures=0 errors=0 skipped=0)
+  fugu-tv=319 (failures=0 errors=0 skipped=0)
+  fugu-companion-fabric=499 (failures=0 errors=0 skipped=0)
+  total=978

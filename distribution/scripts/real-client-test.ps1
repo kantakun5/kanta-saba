@@ -56,9 +56,23 @@ if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("T
 if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
+if ($Scenario -eq "chat-ai-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-270: clientBot hard timeout 300s; slow-mock stages and 11.5s command gaps included.
+  $TimeoutSec = 420
+}
+if ($Scenario -eq "chat-input-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-288: clientBot hard timeout 180s; sent-line wait (25s) and image-upload notice wait (20s) included.
+  $TimeoutSec = 300
+}
+if ($Scenario -eq "gacha-held-ticket-reveal" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) { $TimeoutSec = 300 }
 if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # Timeouts (C2 re-audit): host self-timeout 540s, peer self-timeout 720s (peer starts
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).
+  $TimeoutSec = 600
+}
+if ($Scenario -eq "b243a-qol-showcase" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-243A showcase: bot-side HARD_TIMEOUT_MS is 540s (Q-17 31s cooldown, Q-18 <=85s
+  # announcement wait, Q-12 seal+restore, Q-19 up-to-150s thunder watch included).
   $TimeoutSec = 600
 }
 
@@ -1399,6 +1413,21 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       Write-Host "RESOURCEPACK copied local unified pack $unifiedZip -> $rpDst (isolated aux HTTP hosts stay disabled)"
     }
   }
+  if ($Scenario -eq "b234b-tv-showcase" -or $Scenario -eq "tv-playback") {
+    $showcasePack = $env:FUGU_TV_SHOWCASE_PACK
+    if ([string]::IsNullOrWhiteSpace($showcasePack)) {
+      $showcasePack = Join-Path $env:LOCALAPPDATA "Temp\opencode\tv-showcase\tv-showcase-pack.zip"
+    }
+    if (-not (Test-Path -LiteralPath $showcasePack)) {
+      throw "$Scenario showcase pack not found: $showcasePack (set FUGU_TV_SHOWCASE_PACK)"
+    }
+    $rpDir = Join-Path $RunDir "resourcepacks"
+    New-Item -ItemType Directory -Force -Path $rpDir | Out-Null
+    $rpDst = Join-Path $rpDir "fugu-tv-showcase.zip"
+    Copy-Item -LiteralPath $showcasePack -Destination $rpDst -Force
+    $lines += 'resourcePacks:["vanilla","file/fugu-tv-showcase.zip"]'
+    Write-Host "RESOURCEPACK copied tv showcase pack $showcasePack -> $rpDst"
+  }
   Write-Utf8 $optionsPath (($lines -join "`n") + "`n")
   Write-Host "OPTIONS prepared $optionsPath"
 }
@@ -1671,6 +1700,33 @@ function Invoke-Cleanup {
   # B-238 -NoAutoOp: never granted OP, so cleanup deop is suppressed too (RCON stop still runs).
   if ($NoAutoOp) { $botsToDeop = @() }
   Stop-MapGatewayForRealClient
+  # B-234b supplement: remove the TV showroom stage while Paper is still up (best-effort).
+  if (($Scenario -eq "b234b-tv-showcase" -or $Scenario -eq "tv-playback") -and -not [string]::IsNullOrWhiteSpace([string]$script:RconPassword)) {
+    $tvCleanupCmds = if ($Scenario -eq "tv-playback") {
+      @(
+        "kill @e[tag=fugu_tv_showcase]",
+        "kill @e[tag=fugu_tv_playback]",
+        "fill 59998 150 59998 60020 157 60018 minecraft:air",
+        "fill 59998 149 59998 60020 149 60018 minecraft:air",
+        "forceload remove 59997 59997 60020 60018"
+      )
+    } else {
+      @(
+        "kill @e[tag=fugu_tv_showcase]",
+        "fill 59998 150 59998 60024 158 60014 minecraft:air",
+        "fill 59998 149 59998 60024 149 60014 minecraft:air",
+        "forceload remove 59997 59997 60017 60015"
+      )
+    }
+    foreach ($tvCleanupCmd in $tvCleanupCmds) {
+      try {
+        $tvCleanupResp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $tvCleanupCmd
+        Write-Host "RCON tv cleanup $tvCleanupCmd => $tvCleanupResp"
+      } catch {
+        Write-Host "WARN tv cleanup failed ($tvCleanupCmd): $($_.Exception.Message)"
+      }
+    }
+  }
   try {
     if ($script:PaperProc) {
       Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop $botsToDeop
@@ -2043,6 +2099,25 @@ try {
     }
     $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
   }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: point FuguChatAi at the clientBot-hosted loopback mock LLM (127.0.0.1:28999)
+    # for this run only; the original config is restored byte-for-byte on exit (marker-safe
+    # via ConfigItems). The mock lives/dies with the clientBot JVM, so no extra process.
+    $chatAiCfgFile = Join-Path $script:TargetFull "plugins\FuguChatAi\config.yml"
+    Assert-NotProduction $chatAiCfgFile
+    if (-not (Test-Path -LiteralPath $chatAiCfgFile)) {
+      throw "missing FuguChatAi config for chat-ai-ui: $chatAiCfgFile (stage FuguChatAi.jar into the verify slot first)"
+    }
+    $chatAiCfgSha = Get-Sha256 $chatAiCfgFile
+    $chatAiCfgIndex = @($script:ConfigItems).Count
+    $chatAiCfgBackup = Join-Path $script:BackupDir ("config-" + $chatAiCfgIndex + "-FuguChatAi-config.yml")
+    Copy-Item -LiteralPath $chatAiCfgFile -Destination $chatAiCfgBackup -Force
+    if ((Get-Sha256 $chatAiCfgBackup) -ne $chatAiCfgSha) {
+      throw "backup hash does not match FuguChatAi config.yml"
+    }
+    $script:ConfigItems += [pscustomobject]@{ Target = $chatAiCfgFile; Backup = $chatAiCfgBackup; Sha = $chatAiCfgSha }
+    Write-Host "CHATAI temp FuguChatAi config backup registered (restored byte-for-byte on exit)"
+  }
   if ($NeedsMapGateway) {
     $mapSlotName = $script:CoordSlot
     if ([string]::IsNullOrWhiteSpace($mapSlotName)) {
@@ -2277,6 +2352,69 @@ try {
     Write-Utf8 $coreCfg $cfgText
     Write-Host "TEMP FuguCore companion-required=true (restored byte-for-byte on exit)"
   }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: rewrite only the routing/gate keys; all other lines, comments and the
+    # newline style are preserved. Restored byte-for-byte via ConfigItems on exit.
+    $chatAiItem = @($script:ConfigItems) | Where-Object { $_.Target -like "*FuguChatAi*config.yml" } | Select-Object -First 1
+    if (-not $chatAiItem) { throw "chat-ai-ui: FuguChatAi config item was not registered" }
+    $chatAiCfg = [string]$chatAiItem.Target
+    $chatAiText = Read-Utf8 $chatAiCfg
+    if ($chatAiText.Length -gt 0 -and $chatAiText[0] -eq [char]0xFEFF) { $chatAiText = $chatAiText.Substring(1) }
+    $chatAiNl = if ($chatAiText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $chatAiTrailingNl = $chatAiText.EndsWith("`n")
+    $chatAiLines = @($chatAiText -split "\r?\n")
+    if ($chatAiTrailingNl) { $chatAiLines = @($chatAiLines[0..($chatAiLines.Count - 2)]) }
+    $chatAiWanted = [ordered]@{
+      "enabled" = "true"
+      "provider" = "local"
+      "local.base-url" = '"http://127.0.0.1:28999/v1"'
+      "local.model" = "mock-gemini"
+      "local.allow-verified-local" = "true"
+      "budget.enabled" = "true"
+    }
+    foreach ($chatAiKey in $chatAiWanted.Keys) {
+      $chatAiVal = [string]$chatAiWanted[$chatAiKey]
+      $chatAiParts = @($chatAiKey -split "\.")
+      if ($chatAiParts.Count -eq 1) {
+        $chatAiField = $chatAiParts[0]
+        $chatAiDone = $false
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) { throw "chat-ai-ui: config key $chatAiKey not found in FuguChatAi config.yml" }
+      } else {
+        $chatAiSection = $chatAiParts[0]
+        $chatAiField = $chatAiParts[1]
+        $chatAiSecAt = -1
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^" + [regex]::Escape($chatAiSection) + ":\s*(#.*)?$")) { $chatAiSecAt = $chatAiIdx; break }
+        }
+        if ($chatAiSecAt -lt 0) { throw "chat-ai-ui: config section $chatAiSection not found in FuguChatAi config.yml" }
+        $chatAiSecEnd = $chatAiLines.Count
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match "^[A-Za-z0-9_-]+:\s") { $chatAiSecEnd = $chatAiIdx; break }
+        }
+        $chatAiDone = $false
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiSecEnd; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) {
+          $chatAiLines = @($chatAiLines[0..$chatAiSecAt]) + @("  ${chatAiField}: $chatAiVal") + @($chatAiLines[($chatAiSecAt + 1)..($chatAiLines.Count - 1)])
+        }
+      }
+    }
+    $chatAiOut = [string]::Join($chatAiNl, $chatAiLines) + $(if ($chatAiTrailingNl) { $chatAiNl } else { "" })
+    Write-Host "TEMP FuguChatAi config -> loopback mock 127.0.0.1:28999 (restored byte-for-byte on exit)"
+    Write-Utf8 $chatAiCfg $chatAiOut
+  }
   if ($NeedsMapGateway) {
     foreach ($mapItem in @($script:ConfigItems)) {
       if ($mapItem -and $mapItem.MapGatewayInternalPort) {
@@ -2301,6 +2439,22 @@ try {
   if ((Get-ServerProp $check "enforce-secure-profile") -ne "false") { throw "enforce-secure-profile was not set to false" }
   if ((Get-ServerProp $check "enable-rcon") -ne "true") { throw "enable-rcon was not set to true" }
   Write-Host "TEMP properties bound to 127.0.0.1 offline-mode with rcon on port $($script:RconPort)"
+
+  if (($Scenario -eq "b234b-tv-showcase" -or $Scenario -eq "tv-playback") -and -not [string]::IsNullOrWhiteSpace($env:FUGU_TV_FIXTURE_DB)) {
+    $tvFixtureDb = $env:FUGU_TV_FIXTURE_DB
+    if (-not (Test-Path -LiteralPath $tvFixtureDb -PathType Leaf)) {
+      throw "$Scenario TV fixture DB not found: $tvFixtureDb (set FUGU_TV_FIXTURE_DB)"
+    }
+    Assert-NotProduction $script:TargetFull
+    $tvPluginDir = Join-Path $script:TargetFull "plugins\FuguTv"
+    New-Item -ItemType Directory -Force -Path $tvPluginDir | Out-Null
+    foreach ($tvSidecarName in @("tv.db-wal", "tv.db-shm")) {
+      $tvSidecar = Join-Path $tvPluginDir $tvSidecarName
+      if (Test-Path -LiteralPath $tvSidecar) { Remove-Item -LiteralPath $tvSidecar -Force }
+    }
+    Copy-Item -LiteralPath $tvFixtureDb -Destination (Join-Path $tvPluginDir "tv.db") -Force
+    Write-Host "TV FIXTURE DB applied ($Scenario)"
+  }
 
   $latest = Join-Path $script:TargetFull "logs\latest.log"
   $headBeforePaper = Get-FileHead $latest
@@ -2376,6 +2530,63 @@ try {
       "fill 49985 149 49985 50015 149 50015 minecraft:stone",
       "fill 49985 150 49985 50015 158 50015 minecraft:air",
       "kill @e[tag=fugu_combat_training_dummy]",
+      "time set noon",
+      "weather clear"
+    )
+  } elseif ($Scenario -eq "b234b-tv-showcase") {
+    # B-234b supplement: Fugu TV showroom at ~60000 (see TvShowcaseBotScenario teleports).
+    # Stage-only RCON build; Invoke-Cleanup removes it (kill/air fill/forceload remove).
+    @(
+      "forceload add 59997 59997 60017 60015",
+      "kill @e[tag=fugu_tv_showcase]",
+      "fill 59998 150 59998 60024 158 60014 minecraft:air",
+      "fill 59998 149 59998 60024 149 60014 minecraft:deepslate_tiles",
+      "fill 59998 150 60003 60024 158 60003 minecraft:dark_oak_planks",
+      "fill 59998 150 60003 60024 151 60003 minecraft:polished_blackstone_bricks",
+      "fill 59998 157 60003 60024 158 60003 minecraft:polished_blackstone",
+      "fill 59998 150 59998 59998 158 60003 minecraft:dark_oak_planks",
+      "fill 60016 150 59998 60016 158 60003 minecraft:dark_oak_planks",
+      "fill 60000 150 60003 60001 151 60003 minecraft:bookshelf",
+      "fill 60014 150 60003 60015 151 60003 minecraft:bookshelf",
+      "fill 60005 150 60004 60008 150 60004 minecraft:polished_blackstone_bricks",
+      "setblock 60003 150 60004 minecraft:polished_blackstone_bricks",
+      "fill 60003 149 60006 60012 149 60009 minecraft:red_concrete",
+      'summon minecraft:item_display 60003.5 151.5 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_small_1x1_stand"}}}',
+      'summon minecraft:item_display 60007.0 151.75 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_left"}}}',
+      'summon minecraft:item_display 60009.0 151.75 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_right"}}}',
+      'summon minecraft:item_display 60007.0 153.25 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_left"}}}',
+      'summon minecraft:item_display 60009.0 153.25 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_right"}}}',
+      'summon minecraft:item_display 60012.75 151.0 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_wide_3x2_stand_left"}}}',
+      'summon minecraft:item_display 60014.25 151.0 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_wide_3x2_stand_right"}}}',
+      "time set noon",
+      "weather clear"
+    )
+  } elseif ($Scenario -eq "tv-playback") {
+    # B-280: fixture DB uses world_uuid=00000000-0000-0000-0000-000000000000 to suppress
+    # plugin respawn, so RCON explicitly summons the 4 TV display parts (origin
+    # (60007,150,60010) THEATER_4X3 WALL/SOUTH, TvFurnitureGeometry.parts values; TV
+    # plane z=60010.219 sits in front of the z=60009 wall) plus the dark room around
+    # it. Vision volume x60003..60015/y150..155/z60010..60018 stays block-air;
+    # Invoke-Cleanup removes the room and the fugu_tv_playback displays.
+    @(
+      "forceload add 59997 59997 60020 60018",
+      "kill @e[tag=fugu_tv_showcase]",
+      "kill @e[tag=fugu_tv_playback]",
+      "fill 59998 150 59998 60020 157 60018 minecraft:air",
+      "fill 59998 149 59998 60020 149 60018 minecraft:deepslate_tiles",
+      "fill 60004 149 60011 60016 149 60017 minecraft:red_concrete",
+      "fill 59998 150 60009 60020 157 60009 minecraft:dark_oak_planks",
+      "fill 59998 150 60009 60020 151 60009 minecraft:polished_blackstone_bricks",
+      "fill 59998 157 60009 60020 157 60009 minecraft:polished_blackstone",
+      "fill 59998 150 60009 59998 157 60018 minecraft:dark_oak_planks",
+      "fill 60020 150 60009 60020 157 60018 minecraft:dark_oak_planks",
+      "fill 59998 150 60018 60020 157 60018 minecraft:dark_oak_planks",
+      "fill 60000 150 60009 60001 151 60009 minecraft:bookshelf",
+      "fill 60014 150 60009 60015 151 60009 minecraft:bookshelf",
+      'summon minecraft:item_display 60008.0 150.75 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_left"}}}',
+      'summon minecraft:item_display 60010.0 150.75 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_right"}}}',
+      'summon minecraft:item_display 60008.0 152.25 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_left"}}}',
+      'summon minecraft:item_display 60010.0 152.25 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_right"}}}',
       "time set noon",
       "weather clear"
     )
@@ -2599,6 +2810,27 @@ try {
               "item replace entity $BotUser hotbar.0 with minecraft:diamond_pickaxe 1",
               $joinTpCmd,
               "execute at $BotUser run kill @e[type=!player,distance=..30]"
+            )
+          } elseif ($Scenario -eq "b234b-tv-showcase") {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "tp $BotUser 60009.0 150 60012.3 180 -4",
+              "item replace entity $BotUser hotbar.0 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_small_1x1_item`",minecraft:custom_name={text:`"Fugu TV 1x1`",italic:false}] 1",
+              "item replace entity $BotUser hotbar.1 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_wide_3x2_item`",minecraft:custom_name={text:`"Fugu TV 3x2`",italic:false}] 1",
+              "item replace entity $BotUser hotbar.2 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_theater_4x3_item`",minecraft:custom_name={text:`"Fugu TV 4x3`",italic:false}] 1"
+            )
+          } elseif ($Scenario -eq "tv-playback") {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "tp $BotUser 60009.0 150 60015.0 180 0"
             )
           } else {
             @(

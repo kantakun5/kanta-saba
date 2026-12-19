@@ -1,5 +1,7 @@
 package dev.fugu.lounge;
 
+import dev.fugu.api.qol.HandKind;
+import dev.fugu.api.qol.InteractInputClaimService;
 import dev.fugu.lounge.billiards.BilliardManager;
 import dev.fugu.lounge.billiards.BilliardSession;
 import dev.fugu.lounge.blackjack.BlackjackManager;
@@ -472,6 +474,30 @@ public final class LoungeProtectionListener implements Listener {
         }
     }
 
+    /**
+     * B-243a QoL input claim with caller-side {@link LinkageError} isolation ({@code softdepend}
+     * on FuguCore): records the consumed furniture entity interact and never breaks lounge
+     * handling when the claim service is unavailable.
+     */
+    private void claimFurnitureEntityInteract(PlayerInteractEntityEvent event, Entity target) {
+        try {
+            if (target == null || event.getPlayer() == null) {
+                return;
+            }
+            HandKind hand =
+                    event.getHand() == EquipmentSlot.OFF_HAND ? HandKind.OFF_HAND : HandKind.MAIN_HAND;
+            InteractInputClaimService.shared()
+                    .claimEntityInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            hand,
+                            target.getUniqueId(),
+                            "FuguLounge");
+        } catch (LinkageError | RuntimeException ignored) {
+            // QoL claim service unavailable; lounge behaviour is unchanged.
+        }
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onPlayerInteractEntity(PlayerInteractEntityEvent event) {
         Entity target = event.getRightClicked();
@@ -487,6 +513,8 @@ public final class LoungeProtectionListener implements Listener {
         if (rec == null) {
             return;
         }
+        // B-243a: furniture entity right-click established -> record the consumed input.
+        claimFurnitureEntityInteract(event, target);
         Player player = event.getPlayer();
         if (rec.type() == LoungeType.BILLIARDS) {
             BilliardSession session = billiardManager.sessionForInstall(installId).orElse(null);

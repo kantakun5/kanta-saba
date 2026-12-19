@@ -76,6 +76,26 @@ class ShopStoreTest {
     }
 
     @Test
+    void emptyStoreSaveWritesReloadableNonEmptyYaml() throws Exception {
+        Path main = temp.resolve("shops.yml");
+
+        ShopStore store = new ShopStore(main.toFile(), Logger.getLogger("ShopStoreTest"));
+        store.load();
+
+        assertFalse(store.readOnly());
+        assertTrue(store.all().isEmpty());
+        assertTrue(store.save());
+        assertTrue(Files.size(main) > 0, "empty store must not be saved as a 0-byte file");
+
+        ShopStore reloaded = new ShopStore(main.toFile(), Logger.getLogger("ShopStoreTest"));
+        reloaded.load();
+
+        assertFalse(reloaded.readOnly());
+        assertTrue(reloaded.isReady());
+        assertTrue(reloaded.all().isEmpty());
+    }
+
+    @Test
     void zeroByteFileBecomesReadOnlyAndIsNotOverwritten() throws Exception {
         Path main = temp.resolve("shops.yml");
         Files.write(main, new byte[0]);

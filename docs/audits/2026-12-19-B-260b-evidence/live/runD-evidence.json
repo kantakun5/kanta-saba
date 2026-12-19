@@ -1,0 +1,84 @@
+{
+  "scenario": "b260b-frozen-villager-recovery",
+  "startedAt": "2026-12-19T10:45:44.200Z",
+  "finishedAt": "2026-12-19T10:46:26.679Z",
+  "durationMs": 42479,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "plugin load & join bots",
+      "pass": true,
+      "durationMs": 1965,
+      "detail": "[Jukebox] FuguJukebox 稼働中 | mode=GATEWAY | activeSessions=0 | ingestJobs=0 | diskUsed=0.0MB; bots joined"
+    },
+    {
+      "name": "prepare cells & summon marked/player-NoAI villagers",
+      "pass": true,
+      "durationMs": 7485,
+      "detail": "marked tag=b260b_marked UUID=366036887,-1481159032,-1740563380,-337786127 NoAI=1b marker=present (verified loaded); player-NoAI tag=b260b_player_noai UUID=167931644,821053838,-2050614777,974597808 NoAI=1b marker=absent; doMobSpawning original=(untouched) changed=false"
+    },
+    {
+      "name": "marked villager unload/reload recovery (cycle 1)",
+      "pass": true,
+      "durationMs": 17177,
+      "detail": "same UUID=366036887,-1481159032,-1740563380,-337786127 back after unload/reload with NoAI absent (AI on) and marker fugujukebox:headbang_frozen_noai removed"
+    },
+    {
+      "name": "player-NoAI villager untouched after unload/reload",
+      "pass": true,
+      "durationMs": 767,
+      "detail": "same UUID=167931644,821053838,-2050614777,974597808; NoAI still 1b and no marker after unload/reload (player NoAI untouched)"
+    },
+    {
+      "name": "marked villager cycle 2 re-summon unload/reload recovery",
+      "pass": true,
+      "durationMs": 12372,
+      "detail": "cycle2 same UUID=276349757,1429226245,-1590854072,1119477506; NoAI absent (AI on) and marker removed after unload/reload"
+    },
+    {
+      "name": "no fugu/via errors",
+      "pass": true,
+      "durationMs": 2,
+      "detail": "newErrorCount=1 fuguVia=0"
+    }
+  ],
+  "notes": [
+    "harness constraint: no server-restart control in ctx; plugin-enable scan recovery is not exercised in-scenario (see header)",
+    "load-handler isolation constraint: persisted marker+NoAI cannot reload without passing chunk unload first; unload+load combined path is asserted",
+    "doMobSpawning reply unparseable, leaving gamerule untouched: Incorrect argument for command gamerule doMobSpawning<--[HERE]",
+    "cycle1: marked villager chunk unloaded (entity selector empty)",
+    "cycle2 fresh marked villager UUID=276349757,1429226245,-1590854072,1119477506 (was 366036887,-1481159032,-1740563380,-337786127)"
+  ],
+  "shots": [
+    "01-b260b-recovered-main.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[19:45:42] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b260b-frozen-villager-recovery",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

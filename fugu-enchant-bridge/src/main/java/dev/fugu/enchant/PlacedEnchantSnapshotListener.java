@@ -72,11 +72,15 @@ public final class PlacedEnchantSnapshotListener implements Listener {
     private final JavaPlugin plugin;
     private final EnchantLoreService lore;
     private final EnchantBridgeConfig config;
-    private final Map<String, byte[]> snapshots = new ConcurrentHashMap<>();
+    private volatile Map<String, byte[]> snapshots = new ConcurrentHashMap<>();
     private final File storeFile;
     private final NamespacedKey fallingKey;
     private final AtomicBoolean dirty = new AtomicBoolean(false);
     private final Object saveLock = new Object();
+    private final Object loadLock = new Object();
+    private volatile boolean loadedSuccessfully = false;
+    private volatile long loadGeneration = 0L;
+    private final AtomicBoolean degradedWarned = new AtomicBoolean(false);
     private BukkitTask flushTask;
 
     public PlacedEnchantSnapshotListener(
@@ -104,9 +108,58 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         flushIfDirtySync();
     }
 
+    /** True only after a fully successful strict load (B-243a R3). */
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    /** Monotonic successful-load counter; reset to 0 when a load fails. */
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
+    private boolean canWrite() {
+        if (loadedSuccessfully) {
+            return true;
+        }
+        if (degradedWarned.compareAndSet(false, true)) {
+            plugin.getLogger().warning(
+                    "placed-enchant-snapshots store degraded (strict load failed); "
+                            + "new snapshot writes are denied until a successful reload");
+        }
+        return false;
+    }
+
+    /** Pure read: snapshot exists at this cell or its paired half (door/bed/tall plant). */
+    public boolean isProtected(java.util.UUID worldId, int x, int y, int z) {
+        if (worldId == null) {
+            return false;
+        }
+        if (snapshots.containsKey(worldId + ":" + x + ":" + y + ":" + z)) {
+            return true;
+        }
+        org.bukkit.World world = org.bukkit.Bukkit.getWorld(worldId);
+        if (world == null) {
+            return false;
+        }
+        return isProtected(world.getBlockAt(x, y, z));
+    }
+
+    public boolean isProtected(Location loc) {
+        return loc != null && hasSnapshot(loc);
+    }
+
+    /** Exact or paired-half snapshot presence for a block cell. */
+    public boolean isProtected(Block block) {
+        return block != null && hasSnapshot(block);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
         if (!config.enabled()) {
+            return;
+        }
+        if (!canWrite()) {
             return;
         }
         ItemStack hand = event.getItemInHand();
@@ -140,7 +193,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
 
     /** Drops any snapshot at this block (e.g. after Infinity refunded the place). */
     public void clearSnapshot(Location loc) {
-        if (loc == null) {
+        if (loc == null || !canWrite()) {
             return;
         }
         if (snapshots.remove(key(loc)) != null) {
@@ -279,6 +332,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (!config.enabled() || blocks == null || blocks.isEmpty() || direction == null) {
             return;
         }
+        if (!canWrite()) {
+            return;
+        }
         for (Block block : blocks) {
             if (block != null
                     && hasSnapshot(block)
@@ -340,7 +396,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
             byte[] carried =
                     falling.getPersistentDataContainer()
                             .get(fallingKey, PersistentDataType.BYTE_ARRAY);
-            if (carried != null && carried.length > 0 && !event.getTo().isAir()) {
+            if (carried != null && carried.length > 0 && !event.getTo().isAir() && canWrite()) {
                 snapshots.put(key(event.getBlock().getLocation()), carried);
                 falling.getPersistentDataContainer().remove(fallingKey);
                 markDirty();
@@ -375,6 +431,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onFallingSpawn(EntitySpawnEvent event) {
         if (!config.enabled() || !(event.getEntity() instanceof FallingBlock falling)) {
+            return;
+        }
+        if (!canWrite()) {
             return;
         }
         Location source = fallingSource(falling);
@@ -435,7 +494,7 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                 .runTask(
                         plugin,
                         () -> {
-                            if (!snapshots.containsKey(key(loc))) {
+                            if (!canWrite() || !snapshots.containsKey(key(loc))) {
                                 return;
                             }
                             FallingBlock falling = nearbyFalling(source);
@@ -585,6 +644,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         if (locKey == null) {
             return false;
         }
+        if (!canWrite()) {
+            return false;
+        }
         byte[] bytes = snapshots.get(locKey);
         if (bytes == null || bytes.length == 0) {
             return false;
@@ -648,33 +710,168 @@ public final class PlacedEnchantSnapshotListener implements Listener {
         inv.clear();
     }
 
+    /** Outcome of a strict staging parse: validated entries plus legacy normalization flag. */
+    record ParsedStore(Map<String, byte[]> entries, boolean normalized) {}
+
+    /**
+     * Strict load (B-243a R3): the file must be absent or the canonical empty form {@code {}}, or
+     * a flat map of {@code <worldUuid>:<x>:<y>:<z>} to non-blank Base64 item bytes. Zero-byte and
+     * whitespace-only files, duplicate keys, unknown/non-map roots and any malformed row fail the
+     * whole load. Legacy {@code amount > 1} rows are normalized to 1.
+     */
     private void load() {
-        snapshots.clear();
-        if (!storeFile.exists()) {
-            return;
-        }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(storeFile);
-        boolean normalized = false;
-        for (String k : yaml.getKeys(false)) {
-            String encoded = yaml.getString(k);
-            if (encoded == null || encoded.isBlank()) {
-                continue;
+        synchronized (loadLock) {
+            if (!storeFile.exists()) {
+                snapshots = new ConcurrentHashMap<>();
+                loadedSuccessfully = true;
+                loadGeneration = loadGeneration + 1L;
+                degradedWarned.set(false);
+                return;
             }
             try {
-                byte[] decoded = Base64.getDecoder().decode(encoded);
-                ItemStack stack = ItemStack.deserializeBytes(decoded);
-                if (stack != null && stack.getAmount() > 1) {
-                    stack.setAmount(1);
-                    decoded = stack.serializeAsBytes();
-                    normalized = true;
+                String content = Files.readString(storeFile.toPath(), StandardCharsets.UTF_8);
+                if (content.isEmpty() || content.isBlank()) {
+                    throw new IllegalArgumentException("empty placed-enchant-snapshots.yml");
                 }
-                snapshots.put(k, decoded);
-            } catch (RuntimeException ignored) {
-                // bad row; skip
+                ParsedStore parsed = parseStrictContent(content, PlacedEnchantSnapshotListener::deserializeSnapshotItem);
+                snapshots = new ConcurrentHashMap<>(parsed.entries());
+                loadedSuccessfully = true;
+                loadGeneration = loadGeneration + 1L;
+                degradedWarned.set(false);
+                if (parsed.normalized()) {
+                    markDirty();
+                }
+            } catch (Exception ex) {
+                loadedSuccessfully = false;
+                loadGeneration = 0L;
+                plugin.getLogger().warning(
+                        "placed-enchant-snapshots.yml strict load failed; snapshots degraded "
+                                + "(writes denied): "
+                                + ex.getMessage());
             }
         }
-        if (normalized) {
-            markDirty();
+    }
+
+    /**
+     * Pure staging parse used by {@link #load()} (and unit tests).
+     *
+     * @throws IllegalArgumentException on any schema violation
+     */
+    /** Minimal item surface used by the strict staging parse (testable without a live server). */
+    interface SnapshotItem {
+        boolean isAirItem();
+
+        int amount();
+
+        void setAmountOne();
+
+        byte[] toBytes();
+    }
+
+    private static SnapshotItem deserializeSnapshotItem(byte[] bytes) {
+        ItemStack stack = ItemStack.deserializeBytes(bytes);
+        if (stack == null) {
+            return null;
+        }
+        return new SnapshotItem() {
+            @Override
+            public boolean isAirItem() {
+                return stack.getType().isAir();
+            }
+
+            @Override
+            public int amount() {
+                return stack.getAmount();
+            }
+
+            @Override
+            public void setAmountOne() {
+                stack.setAmount(1);
+            }
+
+            @Override
+            public byte[] toBytes() {
+                return stack.serializeAsBytes();
+            }
+        };
+    }
+
+    static ParsedStore parseStrictContent(
+            String content, java.util.function.Function<byte[], SnapshotItem> deserializer) {
+        if (content == null || content.isBlank()) {
+            throw new IllegalArgumentException("blank content");
+        }
+        // Stage 2 gate: Bukkit must also accept the document.
+        try {
+            new YamlConfiguration().loadFromString(content);
+        } catch (Exception ex) {
+            throw new IllegalArgumentException("YamlConfiguration rejected content: " + ex.getMessage(), ex);
+        }
+        Object raw;
+        try {
+            org.yaml.snakeyaml.LoaderOptions options = new org.yaml.snakeyaml.LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            raw = new org.yaml.snakeyaml.Yaml(options).load(content);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("SnakeYAML rejected content: " + ex.getMessage(), ex);
+        }
+        if (raw == null) {
+            throw new IllegalArgumentException("null YAML root");
+        }
+        if (!(raw instanceof Map<?, ?> rawMap)) {
+            throw new IllegalArgumentException("YAML root is not a map");
+        }
+        Map<String, byte[]> staging = new java.util.LinkedHashMap<>();
+        boolean normalized = false;
+        for (Map.Entry<?, ?> entry : rawMap.entrySet()) {
+            if (!(entry.getKey() instanceof String k)) {
+                throw new IllegalArgumentException("non-string snapshot key");
+            }
+            validateSnapshotKey(k);
+            if (!(entry.getValue() instanceof String encoded) || encoded.isBlank()) {
+                throw new IllegalArgumentException("snapshot value must be non-blank string: " + k);
+            }
+            byte[] decoded;
+            try {
+                decoded = Base64.getDecoder().decode(encoded);
+            } catch (IllegalArgumentException ex) {
+                throw new IllegalArgumentException("snapshot value is not Base64: " + k, ex);
+            }
+            SnapshotItem stack;
+            try {
+                stack = deserializer.apply(decoded);
+            } catch (RuntimeException ex) {
+                throw new IllegalArgumentException("snapshot bytes do not deserialize: " + k, ex);
+            }
+            if (stack == null || stack.isAirItem()) {
+                throw new IllegalArgumentException("snapshot item is AIR: " + k);
+            }
+            if (stack.amount() > 1) {
+                stack.setAmountOne();
+                try {
+                    decoded = stack.toBytes();
+                } catch (RuntimeException ex) {
+                    throw new IllegalArgumentException("snapshot normalization failed: " + k, ex);
+                }
+                normalized = true;
+            }
+            staging.put(k, decoded);
+        }
+        return new ParsedStore(java.util.Collections.unmodifiableMap(staging), normalized);
+    }
+
+    private static void validateSnapshotKey(String key) {
+        String[] parts = key.split(":", -1);
+        if (parts.length != 4) {
+            throw new IllegalArgumentException("snapshot key must be <worldUuid>:<x>:<y>:<z>: " + key);
+        }
+        try {
+            java.util.UUID.fromString(parts[0]);
+            Integer.parseInt(parts[1]);
+            Integer.parseInt(parts[2]);
+            Integer.parseInt(parts[3]);
+        } catch (IllegalArgumentException ex) {
+            throw new IllegalArgumentException("malformed snapshot key: " + key, ex);
         }
     }
 
@@ -690,6 +887,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
     }
 
     private void flushIfDirtySync() {
+        if (!loadedSuccessfully) {
+            return; // degraded: saves are fully suppressed (B-243a R3)
+        }
         synchronized (saveLock) {
             if (!dirty.compareAndSet(true, false)) {
                 return;
@@ -707,9 +907,13 @@ public final class PlacedEnchantSnapshotListener implements Listener {
 
     private static Map<String, String> encodeSnapshot(Map<String, byte[]> source) {
         LinkedHashMap<String, String> encoded = new LinkedHashMap<>();
-        for (Map.Entry<String, byte[]> e : source.entrySet()) {
-            if (e.getKey() != null && e.getValue() != null) {
-                encoded.put(e.getKey(), Base64.getEncoder().encodeToString(e.getValue()));
+        // Deterministic key order: identical stores always serialize byte-identically.
+        List<String> keys = new ArrayList<>(source.keySet());
+        java.util.Collections.sort(keys);
+        for (String key : keys) {
+            byte[] value = source.get(key);
+            if (key != null && value != null) {
+                encoded.put(key, Base64.getEncoder().encodeToString(value));
             }
         }
         return Map.copyOf(encoded);
@@ -726,7 +930,9 @@ public final class PlacedEnchantSnapshotListener implements Listener {
                 yaml.set(e.getKey(), e.getValue());
             }
         }
-        String serialized = yaml.saveToString();
+        // Canonical empty form is "{}" (see strict load).
+        String serialized =
+                (entries == null || entries.isEmpty()) ? "{}\n" : yaml.saveToString();
         Path tmp = target.resolveSibling(target.getFileName().toString() + ".tmp");
         try {
             Files.writeString(tmp, serialized, StandardCharsets.UTF_8);

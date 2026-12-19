@@ -34,7 +34,7 @@ import java.util.logging.Logger;
  * enqueued — the row falls back to {@code UNKNOWN_FREEZE} immediately.
  * The verdict maps to the Wave-0 ledger transitions: FOUND+COMMITTED -&gt;
  * {@code CHARGE_CONFIRMED_PENDING_FULFILL} (charge_op_id recorded), NOT_FOUND -&gt;
- * {@code CHARGE_REJECTED_DEFINITIVE}, PAYLOAD_MISMATCH -&gt; {@code LEDGER_CONTRADICTION_FROZEN},
+ * {@code UNKNOWN_FREEZE} (Fix-5: NOT_FOUND freezing, never auto-rejected), PAYLOAD_MISMATCH -&gt; {@code LEDGER_CONTRADICTION_FROZEN},
  * and UNSUPPORTED/ERROR/timeout/non-COMMITTED FOUND -&gt; {@code UNKNOWN_FREEZE} (left in place so
  * stage3a applies the legacy {@code CHARGE_UNKNOWN_FROZEN} freeze). The same lookup is also
  * exposed as {@link GachaLedgerDb.RecoveryHooks#lookupPendingCharge} and consulted by
@@ -211,6 +211,15 @@ public final class GachaRecoveryService {
                             + " (keeping CHARGE_UNKNOWN_FROZEN)");
             return GachaLedgerDb.PendingChargeDecision.unknownFreeze();
         }
+        // Fix-5 (D-5): a blank currencyId can never form a valid ChargeLookupRequest (the
+        // request contract requires a non-empty currencyId); freeze unknown instead of throwing.
+        if (row.currencyId() == null || row.currencyId().isBlank()) {
+            logger.warning(
+                    "gacha recovery: pending-charge row lacks currencyId attempt="
+                            + row.attemptId()
+                            + " (keeping CHARGE_UNKNOWN_FROZEN)");
+            return GachaLedgerDb.PendingChargeDecision.unknownFreeze();
+        }
         String reason = resolveChargeReason(row);
         if (reason == null) {
             return GachaLedgerDb.PendingChargeDecision.unknownFreeze();
@@ -290,7 +299,9 @@ public final class GachaRecoveryService {
                         result.operationStatus().map(Enum::name).orElse(OperationStatus.COMMITTED.name());
                 yield GachaLedgerDb.PendingChargeDecision.confirmedCommitted(opId, status);
             }
-            case NOT_FOUND -> GachaLedgerDb.PendingChargeDecision.notFound();
+            // Fix-5 (D-5): NOT_FOUND only proves the charge was absent at lookup time; without
+            // proof it was never charged, the row freezes unknown (stage3a CHARGE_UNKNOWN_FROZEN).
+            case NOT_FOUND -> GachaLedgerDb.PendingChargeDecision.unknownFreeze();
             case PAYLOAD_MISMATCH -> GachaLedgerDb.PendingChargeDecision.payloadMismatch();
             case UNSUPPORTED, ERROR -> GachaLedgerDb.PendingChargeDecision.unknownFreeze();
         };
@@ -368,7 +379,9 @@ public final class GachaRecoveryService {
                             case CONFIRMED_COMMITTED ->
                                     ledger.markPendingChargeConfirmed(
                                             row.attemptId(), decision.chargeOpId(), decision.chargeStatus());
-                            case NOT_FOUND -> ledger.markPendingChargeRejectedDefinitive(row.attemptId());
+                            // Fix-5 (D-5): NOT_FOUND never transitions here; the row stays
+                            // PENDING_CHARGE for stage3a's CHARGE_UNKNOWN_FROZEN freeze.
+                            case NOT_FOUND -> false;
                             case PAYLOAD_MISMATCH -> ledger.markPendingChargeContradiction(row.attemptId());
                             case UNKNOWN_FREEZE -> false;
                         };
@@ -438,10 +451,18 @@ public final class GachaRecoveryService {
         int succeeded = 0;
         int returnedFalse = 0;
         int skippedCompleted = 0;
+        int skippedEvidence = 0;
         int failed = 0;
         List<String> targetIds = new ArrayList<>();
         Map<String, String> states = new LinkedHashMap<>();
         for (GachaLedgerDb.PaymentAttemptRow row : candidates) {
+            // Fix-5 (D-5): only rows with full charge evidence are auto-refulfilled —
+            // CHARGE_CONFIRMED_UNFULFILLED_FROZEN with a recorded COMMITTED charge operation
+            // and an allow-listed action kind; everything else keeps its frozen state.
+            if (!GachaLedgerDb.isRefulfillEvidenceSufficient(row)) {
+                skippedEvidence++;
+                continue;
+            }
             boolean completed;
             try {
                 completed = ledger.hasBusinessCompletion(row);
@@ -492,6 +513,8 @@ public final class GachaRecoveryService {
                         + returnedFalse
                         + " skippedCompleted="
                         + skippedCompleted
+                        + " skippedEvidence="
+                        + skippedEvidence
                         + " failed="
                         + failed);
         return succeeded;

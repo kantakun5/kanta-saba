@@ -20,8 +20,8 @@ commands:
     usage: /life2 [<targetPlayerName>]
     permission: fugulife.use
   lifeadmin:
-    description: 生活職の検証専用管理コマンド（管理者専用・ライブテスト用）。status/setlevel/giveboss
-    usage: /lifeadmin <status|setlevel|giveboss> ...
+    description: 生活職の検証専用管理コマンド（管理者専用・ライブテスト用）。status/setlevel/giveboss/mastery/setmasteryxp/grantxp/resetmastery/setmain/giveprep
+    usage: /lifeadmin <status|setlevel|giveboss|mastery|setmasteryxp|grantxp|resetmastery|setmain|giveprep> ...
     permission: fugu.life.admin
 
 permissions:
@@ -32,5 +32,5 @@ permissions:
     description: ハブメニュー（HubCatalog）の生活職ハブ導線表示用（Wave 3 契約）
     default: true
   fugu.life.admin:
-    description: 検証専用管理コマンド /lifeadmin の実行権限（ライブテストでのレベル設定・状態確認・残滓付与のみ）
+    description: 検証専用管理コマンド /lifeadmin の実行権限（ライブテストでのレベル設定・状態確認・残滓/加工品付与・マスタリー検証のみ）
     default: op

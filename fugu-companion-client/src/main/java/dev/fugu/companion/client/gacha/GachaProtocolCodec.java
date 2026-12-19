@@ -204,6 +204,8 @@ public final class GachaProtocolCodec {
             sb.append('}');
         }
         sb.append(']');
+        // Fix-5 v1 tail (byte-identical to server encoder; old clients ignore unknown keys).
+        appendField(sb, "selectionEchoRequestId", s.selectionEchoRequestId(), false);
         sb.append('}');
         return frame(MAGIC_S2C, sb.toString(), MAX_S2C_BYTES, "gacha_s2c");
     }
@@ -261,7 +263,8 @@ public final class GachaProtocolCodec {
                         parseCodex(map.get("codex")),
                         asBoolean(map.get("balanceOk"), true),
                         enchantMaxLevelOrThrow(map.get("enchantMaxLevel")),
-                        parseBandHints(map.get("bandHints")));
+                        parseBandHints(map.get("bandHints")),
+                        asString(map.get("selectionEchoRequestId")));
         validateCoreRanges(snapshot);
         if (!snapshot.hasConsistentActiveSessionSentinel()) {
             throw new IllegalArgumentException("activeSessionId/activeSessionVersion sentinel mismatch");

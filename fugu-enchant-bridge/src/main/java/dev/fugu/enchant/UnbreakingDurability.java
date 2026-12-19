@@ -19,6 +19,57 @@ public final class UnbreakingDurability {
 
     private UnbreakingDurability() {}
 
+    /** No-mutation durability projection (B-243a section 2.1 item 6): mirrors {@link #apply}. */
+    public record DurabilityInspection(
+            boolean damageable,
+            int rawDamage,
+            int rawMaxDamage,
+            int projectedDamage,
+            int projectedMaxDamage,
+            boolean needsNormalization) {}
+
+    /**
+     * Computes the {@link #apply} outcome without touching the stack. {@code soft <= 0} fixes
+     * {@code needsNormalization=false} and projected==raw; otherwise the valid stored base max (if
+     * any) drives {@code targetMax = baseMax * (soft + 1)} and the projected damage is the
+     * resized wear under the new pool.
+     */
+    public static DurabilityInspection inspectReadOnly(ItemStack stack, int soft, JavaPlugin plugin) {
+        DurabilityInspection notDamageable = new DurabilityInspection(false, 0, 0, 0, 0, false);
+        if (stack == null || stack.getType().isAir() || plugin == null) {
+            return notDamageable;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        if (!(meta instanceof Damageable damageable)) {
+            return notDamageable;
+        }
+        int base = materialDefaultMax(stack.getType());
+        if (base <= 0) {
+            return notDamageable;
+        }
+        int rawDamage = damageable.hasDamage() ? damageable.getDamage() : 0;
+        int rawMax = damageable.hasMaxDamage() ? damageable.getMaxDamage() : base;
+        if (soft <= 0) {
+            return new DurabilityInspection(true, rawDamage, rawMax, rawDamage, rawMax, false);
+        }
+        Integer storedBase =
+                meta.getPersistentDataContainer().get(baseKey(plugin), PersistentDataType.INTEGER);
+        boolean hasValidBase = storedBase != null && storedBase > 0;
+        int baseMax = hasValidBase ? storedBase : rawMax;
+        int targetMax = targetMax(baseMax, soft);
+        int projectedDamage =
+                rawMax == targetMax
+                        ? rawDamage
+                        : damageAfterResize(rawMax, rawDamage, baseMax, targetMax);
+        boolean needsNormalization =
+                !damageable.hasMaxDamage()
+                        || rawMax != targetMax
+                        || !hasValidBase
+                        || projectedDamage != rawDamage;
+        return new DurabilityInspection(
+                true, rawDamage, rawMax, projectedDamage, targetMax, needsNormalization);
+    }
+
     /** Multiplier applied to base max durability. */
     public static int multiplier(int soft) {
         if (soft <= 0) {

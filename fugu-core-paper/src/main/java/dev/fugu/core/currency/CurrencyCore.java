@@ -225,6 +225,11 @@ public final class CurrencyCore implements CurrencyService {
     @Override
     public CompletableFuture<ChargeLookupResult> lookupSinkChargeAsync(ChargeLookupRequest request) {
         Objects.requireNonNull(request, "request");
+        // currencyId is required (Fix-5 §4.5): ChargeLookupRequest already rejects null/blank,
+        // so this is a defensive fail-closed guard for any future implementation.
+        if (request.currencyId() == null || request.currencyId().isBlank()) {
+            return CompletableFuture.completedFuture(ChargeLookupResult.error());
+        }
         if (request.amountMinor() <= 0) {
             return CompletableFuture.completedFuture(ChargeLookupResult.error());
         }
@@ -237,18 +242,22 @@ public final class CurrencyCore implements CurrencyService {
     }
 
     /**
-     * Read-only lookup inside the current writer TX (B-279 §3.6). The payload hash is recomputed
-     * with exactly the {@link #postSinkChargeTx} formula {@code
-     * "sink"|key|playerId|currencyId|amountMinor|reason} (SHA-256 via {@code Sha256.hexOfUtf8})
-     * and compared to the stored {@code operations.payload_hash}; {@code FOUND} is returned only
-     * on an exact match. When {@code ChargeLookupRequest.currencyId()} is non-empty it is used
-     * directly as the single currency candidate; when empty, the currency component is recovered
-     * read-only from the stored operation's postings (then the request {@code sinkAccountId} and
-     * {@link #FIXTURE_CURRENCY} as further candidates). A candidate counts only when it reproduces
-     * the stored hash exactly. {@code sinkAccountId} itself is otherwise ignored here, mirroring
-     * {@code postSinkChargeTx} which always charges {@code system:sink}.
+     * Read-only lookup inside the current writer TX (B-279 §3.6 / Fix-5 §4.5). {@code currencyId}
+     * is required: only the explicit {@code request.currencyId()} is used (single candidate, no
+     * derivation from the stored postings, the request {@code sinkAccountId}, or {@link
+     * #FIXTURE_CURRENCY}). The payload hash is recomputed with exactly the {@link
+     * #postSinkChargeTx} formula {@code "sink"|key|playerId|currencyId|amountMinor|reason}
+     * (SHA-256 via {@code Sha256.hexOfUtf8}) and compared to the stored {@code
+     * operations.payload_hash}; {@code FOUND} is returned only on an exact match. A hash mismatch
+     * (including a different currency), a player mismatch, or any other payload mismatch returns
+     * {@code PAYLOAD_MISMATCH}. {@code sinkAccountId} itself is ignored here, mirroring {@code
+     * postSinkChargeTx} which always charges {@code system:sink}. SELECT-only: no write, no balance
+     * change, and no new operation.
      */
     private ChargeLookupResult lookupSinkChargeTx(ChargeLookupRequest request) throws SQLException {
+        if (request.currencyId() == null || request.currencyId().isBlank()) {
+            return ChargeLookupResult.error();
+        }
         String reason = request.reason() == null ? "" : request.reason();
         String operationId;
         String statusText;
@@ -272,64 +281,31 @@ public final class CurrencyCore implements CurrencyService {
         if (storedPlayerId != null && !storedPlayerId.equals(request.playerId().value())) {
             return ChargeLookupResult.payloadMismatch();
         }
-        for (String currencyId : sinkChargeCurrencyCandidates(request, operationId)) {
-            String recomputed =
-                    Sha256.hexOfUtf8(
-                            "sink|"
-                                    + request.idempotencyKey().value()
-                                    + "|"
-                                    + request.playerId().value()
-                                    + "|"
-                                    + currencyId
-                                    + "|"
-                                    + request.amountMinor()
-                                    + "|"
-                                    + reason);
-            if (recomputed.equals(storedHash)) {
-                OperationStatus status;
-                try {
-                    status = OperationStatus.valueOf(statusText);
-                } catch (RuntimeException ex) {
-                    return ChargeLookupResult.error();
-                }
-                return ChargeLookupResult.found(new OperationId(operationId), status);
-            }
+        // currencyId is required and explicit only (Fix-5 §4.5): recompute with this single
+        // value. A different currency therefore yields PAYLOAD_MISMATCH, never a fallback to
+        // the stored postings / sinkAccountId / FIXTURE_CURRENCY.
+        String recomputed =
+                Sha256.hexOfUtf8(
+                        "sink|"
+                                + request.idempotencyKey().value()
+                                + "|"
+                                + request.playerId().value()
+                                + "|"
+                                + request.currencyId()
+                                + "|"
+                                + request.amountMinor()
+                                + "|"
+                                + reason);
+        if (!recomputed.equals(storedHash)) {
+            return ChargeLookupResult.payloadMismatch();
         }
-        return ChargeLookupResult.payloadMismatch();
-    }
-
-    /**
-     * Candidate currency ids for hash recomputation. A non-empty explicit {@code
-     * request.currencyId()} is the single candidate; otherwise fall back to the stored postings
-     * (then the request {@code sinkAccountId} and {@link #FIXTURE_CURRENCY}).
-     */
-    private List<String> sinkChargeCurrencyCandidates(ChargeLookupRequest request, String operationId)
-            throws SQLException {
-        String explicitCurrencyId = request.currencyId();
-        if (explicitCurrencyId != null && !explicitCurrencyId.isBlank()) {
-            return List.of(explicitCurrencyId);
+        OperationStatus status;
+        try {
+            status = OperationStatus.valueOf(statusText);
+        } catch (RuntimeException ex) {
+            return ChargeLookupResult.error();
         }
-        List<String> candidates = new ArrayList<>();
-        if (operationId != null) {
-            try (PreparedStatement ps = engine.connection()
-                    .prepareStatement("SELECT DISTINCT currency_id FROM postings WHERE operation_id = ?")) {
-                ps.setString(1, operationId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        addCurrencyCandidate(candidates, rs.getString(1));
-                    }
-                }
-            }
-        }
-        addCurrencyCandidate(candidates, request.sinkAccountId());
-        addCurrencyCandidate(candidates, FIXTURE_CURRENCY.value());
-        return candidates;
-    }
-
-    private static void addCurrencyCandidate(List<String> candidates, String currencyId) {
-        if (currencyId != null && !currencyId.isBlank() && !candidates.contains(currencyId)) {
-            candidates.add(currencyId);
-        }
+        return ChargeLookupResult.found(new OperationId(operationId), status);
     }
 
     @Override

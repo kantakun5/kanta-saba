@@ -1,0 +1,196 @@
+{
+  "pack": {
+    "file": "tv-showcase-pack.zip (local temporary artifact, not committed)",
+    "bytes": 7375853,
+    "sha256": "1650e225f4b15d20427e69f02f72971d89cc71bbdb2c3038ef277843a9b97207",
+    "packMcmeta": {
+      "pack": {
+        "min_format": 88,
+        "max_format": 88,
+        "description": "Fugu Platform TV 3D Furniture"
+      }
+    },
+    "clientApplication": "real-client-test.ps1 copies to run-bot/resourcepacks/fugu-tv-showcase.zip and options.txt resourcePacks=[\"vanilla\",\"file/fugu-tv-showcase.zip\"]; server unified resource pack prompt is declined"
+  },
+  "sourceVideo": {
+    "file": "rick-src2.mp4 (local temporary artifact, not committed)",
+    "sha256": "df2b9ff709256b33c2182ec6227509cedac1d24ff7701fb566047486f9bec52a",
+    "note": "YouTube Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster), 0:40-1:15 segment, local temporary file."
+  },
+  "frameExtraction": {
+    "offsetSecondsInSource": 7.0,
+    "durationSeconds": 7.2,
+    "fps": 10,
+    "framesPerTexture": 72,
+    "commands": [
+      "ffmpeg -ss 7 -t 7.2 -i rick-src2.mp4 -vf \"crop=640:480:107:0,fps=10,scale=192:144:flags=lanczos\" frames_theater/f_%03d.png",
+      "ffmpeg -ss 7 -t 7.2 -i rick-src2.mp4 -vf \"crop=640:360:107:60,fps=10,scale=192:108:flags=lanczos\" frames_wide/f_%03d.png",
+      "ffmpeg -ss 7 -t 7.2 -i rick-src2.mp4 -vf \"crop=636:414:109:33,fps=10,scale=160:104:flags=lanczos\" frames_small/f_%03d.png"
+    ]
+  },
+  "textures": [
+    {
+      "texture": "fugu_tv:item/tv_screen_theater_tl",
+      "png": "tv_screen_theater_tl.png",
+      "size": [
+        96,
+        5184
+      ],
+      "bytes": 820388,
+      "sha256": "18810cd6b1b402156891d880c80cf446505b7e8c7564d4748ec7469d845d473f",
+      "mcmeta": {
+        "animation": {
+          "frametime": 2,
+          "interpolate": false,
+          "width": 96,
+          "height": 72
+        }
+      }
+    },
+    {
+      "texture": "fugu_tv:item/tv_screen_theater_tr",
+      "png": "tv_screen_theater_tr.png",
+      "size": [
+        96,
+        5184
+      ],
+      "bytes": 744864,
+      "sha256": "930e9034226aecc6bd990c713ca43849f70ad4095e0098d413019b253b3a6217",
+      "mcmeta": {
+        "animation": {
+          "frametime": 2,
+          "interpolate": false,
+          "width": 96,
+          "height": 72
+        }
+      }
+    },
+    {
+      "texture": "fugu_tv:item/tv_screen_theater_bl",
+      "png": "tv_screen_theater_bl.png",
+      "size": [
+        96,
+        5184
+      ],
+      "bytes": 723289,
+      "sha256": "0645c01a90ae26279a875693514abca177b247b349815085d5bc7e185beb5d58",
+      "mcmeta": {
+        "animation": {
+          "frametime": 2,
+          "interpolate": false,
+          "width": 96,
+          "height": 72
+        }
+      }
+    },
+    {
+      "texture": "fugu_tv:item/tv_screen_theater_br",
+      "png": "tv_screen_theater_br.png",
+      "size": [
+        96,
+        5184
+      ],
+      "bytes": 762803,
+      "sha256": "c5c8c2a550bca0ca59e0e2acdf112c23352c67d102781646d886c5dc629ee732",
+      "mcmeta": {
+        "animation": {
+          "frametime": 2,
+          "interpolate": false,
+          "width": 96,
+          "height": 72
+        }
+      }
+    },
+    {
+      "texture": "fugu_tv:item/tv_screen_wide_left",
+      "png": "tv_screen_wide_left.png",
+      "size": [
+        96,
+        7776
+      ],
+      "bytes": 1186903,
+      "sha256": "f1ad6129cf2d85005f8308d652818467297b18d0b0821c92388aeb25e12eace0",
+      "mcmeta": {
+        "animation": {
+          "frametime": 2,
+          "interpolate": false,
+          "width": 96,
+          "height": 108
+        }
+      }
+    },
+    {
+      "texture": "fugu_tv:item/tv_screen_wide_right",
+      "png": "tv_screen_wide_right.png",
+      "size": [
+        96,
+        7776
+      ],
+      "bytes": 1140088,
+      "sha256": "170aaf1e7c68a0ba236e0a74d08e0f1a6d4422cfe1428a806dc0b3749d0c22ab",
+      "mcmeta": {
+        "animation": {
+          "frametime": 2,
+          "interpolate": false,
+          "width": 96,
+          "height": 108
+        }
+      }
+    },
+    {
+      "texture": "fugu_tv:item/tv_screen_small",
+      "png": "tv_screen_small.png",
+      "size": [
+        160,
+        7488
+      ],
+      "bytes": 1972369,
+      "sha256": "c7c542ab628d5933910cc62d4de75d2aace78735ae3bf3d45682d3c8c1a701a5",
+      "mcmeta": {
+        "animation": {
+          "frametime": 2,
+          "interpolate": false,
+          "width": 160,
+          "height": 104
+        }
+      }
+    }
+  ],
+  "modelOverrides": [
+    {
+      "model": "fugu_tv:item/tv_theater_4x3_wall_top_left",
+      "screenTexture": "fugu_tv:item/tv_screen_theater_tl"
+    },
+    {
+      "model": "fugu_tv:item/tv_theater_4x3_wall_top_right",
+      "screenTexture": "fugu_tv:item/tv_screen_theater_tr"
+    },
+    {
+      "model": "fugu_tv:item/tv_theater_4x3_wall_bottom_left",
+      "screenTexture": "fugu_tv:item/tv_screen_theater_bl"
+    },
+    {
+      "model": "fugu_tv:item/tv_theater_4x3_wall_bottom_right",
+      "screenTexture": "fugu_tv:item/tv_screen_theater_br"
+    },
+    {
+      "model": "fugu_tv:item/tv_wide_3x2_stand_left",
+      "screenTexture": "fugu_tv:item/tv_screen_wide_left"
+    },
+    {
+      "model": "fugu_tv:item/tv_wide_3x2_stand_right",
+      "screenTexture": "fugu_tv:item/tv_screen_wide_right"
+    },
+    {
+      "model": "fugu_tv:item/tv_small_1x1_stand",
+      "screenTexture": "fugu_tv:item/tv_screen_small",
+      "note": "screen face UV changed to [0,0,16,16] for full-frame animation"
+    }
+  ],
+  "notes": [
+    "Based on distribution/resourcepack/fugu-tv (pack.mcmeta min_format/max_format 88); original models/textures are unmodified in the repository.",
+    "All animation strips are within 8192 px frame-strip height (max 7776 px).",
+    "mcmeta uses frametime=2 ticks (10 fps), non-interpolated, width/height per frame.",
+    "This pack is a visual showcase artifact only; Wave 3 Companion MP4 decoding/video playback is not implemented."
+  ]
+}

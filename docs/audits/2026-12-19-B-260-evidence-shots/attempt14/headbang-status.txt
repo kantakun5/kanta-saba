@@ -1,0 +1,5 @@
+[Jukebox] 盛り上がり閾値: 0.62 / 位相ずれ幅: 90ms
+[Jukebox] グループ: 四足=ON 人型=ON 節足=ON 小型=ON スライム=ON 浮遊=ON 重量級=ON その他=ON
+[Jukebox] テイム済みペット参加: 許可 / 名前付き村人・行商人参加: 許可（座り・保護PDC/タグ付き商人NPCなどは許可設定でも除外）
+[Jukebox] 対象: 半径24.0m / per-session上限 32 / global上限 64/tick
+[Jukebox] モブヘドバン: OFF

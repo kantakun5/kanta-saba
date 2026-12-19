@@ -339,6 +339,88 @@ class LifeFabricContractSourceTest {
                 "the resolved parent must be passed to the life screen");
     }
 
+    @Test
+    void waveCLifeScreenMasteryWeeklyCodexAndBotWiring() {
+        String screen =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/life/FuguLifeScreen.java");
+        assertTrue(screen.contains("masteryProgressBar"), "mastery bar must use the layout API");
+        assertTrue(screen.contains("weeklyHeadingRect"), "weekly heading must use the heading strip API");
+        assertTrue(screen.contains("月02:00更新"), "weekly heading must show the Monday 02:00 update note");
+        assertTrue(screen.contains("weeklyRowLayouts"), "weekly rows must use the layout API");
+        assertTrue(screen.contains("cell.height() < 9"), "tiny codex cells must skip their symbol");
+        assertTrue(screen.contains("weeklyRowText"), "weekly rows must use the two-line label helper");
+        assertTrue(
+                screen.contains("drawStoneCard(g, rowRect.x(), rowRect.y(), rowRect.width(), rowRect.height(), false, wView == null"),
+                "weekly rows must sit on a stone-card backing for AA contrast");
+        assertTrue(
+                screen.contains("Math.min(row.bottom() - 9, row.y() + Math.max(11, row.height() - 10))"),
+                "milestone line 2 must clear the card bottom border");
+        assertTrue(screen.contains("rowRect.y() + 2"), "weekly line 1 must clear the card top border");
+        assertTrue(screen.contains("rowRect.y() + 11"), "weekly line 2 must sit in the lower half of the row");
+        assertTrue(screen.contains("codexCells"), "codex grid must use the layout API");
+        assertTrue(screen.contains("FovClientSettings.reduceMotion"), "M10 must honour reduceMotion");
+        assertTrue(screen.contains("称号『究極』"), "M10 ultimate title must be shown");
+        assertTrue(screen.contains("達人マスタリー"), "mastery well heading missing");
+        assertTrue(screen.contains("週次 巨匠の試練"), "weekly heading missing");
+        assertTrue(screen.contains("達人図鑑"), "codex heading missing");
+        assertTrue(screen.contains("sendWeeklyTrialAction"), "weekly buttons must send WeeklyTrialAction");
+        assertTrue(screen.contains("slotShortLabel"), "codex column labels must use CodexJobView labels");
+        assertTrue(screen.contains("titleUnlocked"), "codex decorations must be derived from slot masks");
+
+        String networking =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/life/LifeClientNetworking.java");
+        assertTrue(networking.contains("sendWeeklyTrialAction"));
+        assertTrue(networking.contains("buildWeeklyTrialAction"));
+
+        String state =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/life/LifeClientState.java");
+        assertTrue(state.contains("buildWeeklyTrialAction"));
+        assertTrue(state.contains("case 7"), "section 7 mastery conversion missing");
+        assertTrue(state.contains("case 8"), "section 8 weekly conversion missing");
+        assertTrue(state.contains("case 9"), "section 9 codex conversion missing");
+        assertTrue(state.contains("WeeklyTrialView.EMPTY"), "missing sections must fall back to EMPTY");
+
+        String botMod = readClientBotSource("dev/fugu/companion/bot/FuguClientBotMod.java");
+        assertTrue(botMod.contains("\"life-mastery\""), "life-mastery bot scenario must be registered");
+        assertTrue(botMod.contains("LifeMasteryBotScenario"), "bot dispatch must use LifeMasteryBotScenario");
+        String bot = readClientBotSource("dev/fugu/companion/bot/LifeMasteryBotScenario.java");
+        assertTrue(bot.contains("resetmastery"), "bot must reset mastery state at the end");
+        assertTrue(bot.contains("\"clear \" + user"), "bot must clear inventory before giveprep");
+        assertTrue(bot.contains("PREP_VERIFY_WAIT"), "bot must verify seeded state after /life opens");
+        assertTrue(bot.contains("PREP_RECOVERY_SEND"), "bot must resend seeding commands once on timeout");
+        assertTrue(bot.contains("isPrepStateReady"), "bot prep verification must check the screen model");
+        assertTrue(bot.contains("02-codex-before.png"), "bot must capture the codex-before shot");
+        assertTrue(bot.contains("08-codex-after.png"), "bot must capture the codex-after shot");
+        assertTrue(
+                bot.contains("09-skills-m10-reduced-motion.png"),
+                "bot must capture the reduceMotion M10 shot");
+        assertTrue(bot.contains("EXPECTED_SHOTS = 9"), "bot must expect 9 screenshots including 09");
+        assertTrue(bot.contains("toggleReduceMotion"), "bot must toggle reduceMotion for the 09 shot");
+        assertTrue(
+                bot.contains("restoreReduceMotionIfToggled"),
+                "bot must restore the original reduceMotion value");
+        assertTrue(
+                bot.contains("reduceMotionOriginal"), "bot must save the original reduceMotion value");
+        assertTrue(bot.contains("reduceMotionShot"), "bot report must record the reduceMotion shot");
+        assertTrue(bot.contains("\\\"pass\\\""), "bot report must keep the pass field");
+    }
+
+    private static String readClientBotSource(String relative) {
+        Path moduleRelative = Path.of("src/clientBot/java/" + relative);
+        Path path = Files.exists(moduleRelative)
+                ? moduleRelative
+                : Path.of("fugu-companion-fabric/src/clientBot/java/" + relative);
+        assertTrue(Files.exists(path), "clientBot source missing: " + path);
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new AssertionError("Failed to read " + path, e);
+        }
+    }
+
     private static String readGradle() {
         Path moduleRelative = Path.of("build.gradle.kts");
         Path path = Files.exists(moduleRelative) ? moduleRelative : Path.of("fugu-companion-fabric/build.gradle.kts");
