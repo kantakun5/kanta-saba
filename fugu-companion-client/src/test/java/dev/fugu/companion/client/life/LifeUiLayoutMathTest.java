@@ -150,9 +150,17 @@ class LifeUiLayoutMathTest {
 
             var skills = layout.skills();
             assertTrue(content.containsRect(skills.headerWell()));
+            assertTrue(content.containsRect(skills.masteryWell()));
+            assertTrue(content.containsRect(skills.weeklyWell()));
             assertTrue(content.containsRect(skills.passiveWell()));
             assertTrue(content.containsRect(skills.activeWell()));
-            assertDisjoint(List.of(skills.headerWell(), skills.passiveWell(), skills.activeWell()));
+            assertDisjoint(
+                    List.of(
+                            skills.headerWell(),
+                            skills.masteryWell(),
+                            skills.weeklyWell(),
+                            skills.passiveWell(),
+                            skills.activeWell()));
             assertEquals(3, skills.passiveRows().size(), res[0] + "x" + res[1]);
             assertDisjoint(skills.passiveRows());
             List<Rect> slots = skills.skillSlotRects();
@@ -186,13 +194,167 @@ class LifeUiLayoutMathTest {
             assertEquals(3, economy.summaryRows().size(), res[0] + "x" + res[1]);
 
             var milestones = layout.milestones();
+            assertTrue(content.containsRect(milestones.codexWell()));
             assertTrue(content.containsRect(milestones.listWell()));
             assertTrue(content.containsRect(milestones.footerBar()));
-            assertEquals(6, milestones.milestoneRows().size(), res[0] + "x" + res[1]);
+            assertDisjoint(
+                    List.of(milestones.codexWell(), milestones.listWell(), milestones.footerBar()));
+            assertTrue(
+                    milestones.milestoneRows().size() >= 4,
+                    "milestone rows at " + res[0] + "x" + res[1] + ": " + milestones.milestoneRows().size());
             assertDisjoint(milestones.milestoneRows());
             Rect m0 = milestones.milestoneRows().get(0);
             assertEquals(0, layout.milestoneRowAt(m0.x() + m0.width() / 2.0, m0.y() + m0.height() / 2.0));
         }
+    }
+
+    @Test
+    void skillTabWaveCRegionsContainWeeklyButtonsAndMasteryBar() {
+        for (int[] res : RESOLUTIONS) {
+            Layout layout = LifeUiLayoutMath.compute(res[0], res[1]);
+            Rect content = layout.contentRect();
+            var skills = layout.skills();
+            String where = res[0] + "x" + res[1];
+
+            assertTrue(content.containsRect(skills.masteryWell()), where);
+            assertTrue(content.containsRect(skills.weeklyWell()), where);
+            assertTrue(skills.masteryWell().containsRect(skills.masteryProgressBar()), where);
+            assertFalse(skills.masteryProgressBar().isEmpty(), where);
+
+            assertEquals(2, skills.weeklyRowLayouts().size(), where);
+            assertEquals(LifeUiLayoutMath.WEEKLY_ROW_COUNT, skills.weeklyRowLayouts().size(), where);
+            List<Rect> weeklyRows = skills.weeklyRowLayouts().stream().map(w -> w.row()).toList();
+            assertDisjoint(weeklyRows);
+            for (var weekly : skills.weeklyRowLayouts()) {
+                assertTrue(skills.weeklyWell().containsRect(weekly.row()), where + " " + weekly.row());
+                assertTrue(weekly.row().containsRect(weekly.bossBtn()), where + " " + weekly.bossBtn());
+                assertTrue(weekly.row().containsRect(weekly.xpBtn()), where + " " + weekly.xpBtn());
+                assertTrue(weekly.row().containsRect(weekly.claimBtn()), where + " " + weekly.claimBtn());
+                assertDisjoint(List.of(weekly.bossBtn(), weekly.xpBtn(), weekly.claimBtn()));
+                assertTrue(
+                        weekly.bossBtn().x() > weekly.row().x(),
+                        "job label area stays left of the buttons at " + where + ": " + weekly);
+                assertTrue(weekly.bossBtn().x() < weekly.xpBtn().x(), where);
+                assertTrue(weekly.xpBtn().x() < weekly.claimBtn().x(), where);
+            }
+
+            for (Rect slot : skills.skillSlotRects()) {
+                assertTrue(skills.activeWell().containsRect(slot), where + " " + slot);
+            }
+            assertEquals(2, skills.skillSlotRects().size(), where);
+        }
+    }
+
+    @Test
+    void milestoneTabWaveCCodexGridHas35DisjointContainedHitTestableCells() {
+        for (int[] res : RESOLUTIONS) {
+            Layout layout = LifeUiLayoutMath.compute(res[0], res[1]);
+            Rect content = layout.contentRect();
+            var milestones = layout.milestones();
+            String where = res[0] + "x" + res[1];
+
+            assertTrue(content.containsRect(milestones.codexWell()), where);
+            assertTrue(content.containsRect(milestones.listWell()), where);
+            assertTrue(content.containsRect(milestones.footerBar()), where);
+            assertDisjoint(
+                    List.of(milestones.codexWell(), milestones.listWell(), milestones.footerBar()));
+
+            List<Rect> cells = milestones.codexCells();
+            assertEquals(35, cells.size(), where);
+            assertEquals(LifeUiLayoutMath.CODEX_CELL_COUNT, cells.size(), where);
+            assertDisjoint(cells);
+            // Column-header / row-label reserves survive the tightened insets.
+            Rect firstCell = cells.get(0);
+            int leftOffset = firstCell.x() - milestones.codexWell().x();
+            int topOffset = firstCell.y() - milestones.codexWell().y();
+            assertTrue(leftOffset >= 30 && leftOffset <= 44, where + " leftInset=" + leftOffset);
+            assertTrue(topOffset >= 18 && topOffset <= 22, where + " topInset=" + topOffset);
+            for (int i = 0; i < cells.size(); i++) {
+                Rect cell = cells.get(i);
+                assertTrue(milestones.codexWell().containsRect(cell), where + " cell " + i + " " + cell);
+                double cx = cell.x() + cell.width() / 2.0;
+                double cy = cell.y() + cell.height() / 2.0;
+                assertEquals(i, LifeUiLayoutMath.codexCellAt(layout, cx, cy), where + " cell " + i);
+                assertEquals(i, layout.codexCellAt(cx, cy), where + " cell " + i);
+                assertEquals(i % 5, LifeUiLayoutMath.codexSlotIndex(i), where + " slot of " + i);
+                assertEquals(i / 5, LifeUiLayoutMath.codexJobIndex(i), where + " job of " + i);
+                assertEquals(cell, milestones.codexCellRect(i), where + " rect " + i);
+            }
+            assertEquals(-1, LifeUiLayoutMath.codexCellAt(layout, -5, -5), where);
+            assertEquals(-1, LifeUiLayoutMath.codexSlotIndex(-1), where);
+
+            assertTrue(milestones.milestoneRows().size() >= 4, where);
+            assertTrue(milestones.milestoneRows().size() <= 6, where);
+            for (int i = 0; i < milestones.milestoneRows().size(); i++) {
+                Rect row = milestones.milestoneRows().get(i);
+                assertTrue(milestones.listWell().containsRect(row), where + " row " + i);
+                double cx = row.x() + row.width() / 2.0;
+                double cy = row.y() + row.height() / 2.0;
+                assertEquals(i, layout.milestoneRowAt(cx, cy), where + " milestoneRowAt " + i);
+                assertEquals(i, LifeUiLayoutMath.milestoneRowAt(layout, cx, cy), where + " static " + i);
+            }
+        }
+    }
+
+    @Test
+    void codexCellsAtBaseSizeAreAtLeast10pxTall() {
+        Layout layout = LifeUiLayoutMath.compute(1280, 720);
+        assertEquals(442, layout.panel().width());
+        assertEquals(256, layout.panel().height());
+        assertEquals(292, layout.contentRect().width());
+        assertEquals(244, layout.contentRect().height());
+
+        var milestones = layout.milestones();
+        List<Rect> cells = milestones.codexCells();
+        assertEquals(35, cells.size());
+        assertDisjoint(cells);
+        Rect firstCell = cells.get(0);
+        assertTrue(firstCell.x() - milestones.codexWell().x() >= 30, String.valueOf(firstCell));
+        assertTrue(firstCell.y() - milestones.codexWell().y() >= 18, String.valueOf(firstCell));
+        for (int i = 0; i < cells.size(); i++) {
+            Rect cell = cells.get(i);
+            assertTrue(milestones.codexWell().containsRect(cell), "cell " + i + " " + cell);
+            assertTrue(cell.height() >= 10, "cell " + i + " height=" + cell.height());
+            assertTrue(cell.height() <= 11, "cell " + i + " height=" + cell.height());
+            double cx = cell.x() + cell.width() / 2.0;
+            double cy = cell.y() + cell.height() / 2.0;
+            assertEquals(i, LifeUiLayoutMath.codexCellAt(layout, cx, cy), "cell " + i);
+        }
+    }
+
+    @Test
+    void waveCRegionsClampSafelyOnTinyScreens() {
+        Layout layout = LifeUiLayoutMath.compute(10, 10);
+        Rect content = layout.contentRect();
+        var skills = layout.skills();
+        assertTrue(content.containsRect(skills.headerWell()));
+        assertTrue(content.containsRect(skills.masteryWell()));
+        assertTrue(content.containsRect(skills.weeklyWell()));
+        assertTrue(content.containsRect(skills.passiveWell()));
+        assertTrue(content.containsRect(skills.activeWell()));
+        assertDisjoint(
+                List.of(
+                        skills.headerWell(),
+                        skills.masteryWell(),
+                        skills.weeklyWell(),
+                        skills.passiveWell(),
+                        skills.activeWell()));
+        assertEquals(2, skills.weeklyRowLayouts().size());
+        assertTrue(skills.masteryWell().containsRect(skills.masteryProgressBar()));
+
+        var milestones = layout.milestones();
+        assertTrue(content.containsRect(milestones.codexWell()));
+        assertTrue(content.containsRect(milestones.listWell()));
+        assertTrue(content.containsRect(milestones.footerBar()));
+        assertEquals(35, milestones.codexCells().size());
+        assertDisjoint(milestones.codexCells());
+        Rect firstTinyCell = milestones.codexCells().get(0);
+        assertTrue(firstTinyCell.x() - milestones.codexWell().x() >= 30, String.valueOf(firstTinyCell));
+        assertTrue(firstTinyCell.y() - milestones.codexWell().y() >= 18, String.valueOf(firstTinyCell));
+        for (Rect cell : milestones.codexCells()) {
+            assertTrue(milestones.codexWell().containsRect(cell), String.valueOf(cell));
+        }
+        assertTrue(milestones.milestoneRows().size() >= 4);
     }
 
     @Test

@@ -6,7 +6,9 @@ import dev.fugu.companion.client.life.LifeTab;
 import dev.fugu.companion.client.life.LifeUiLayoutMath;
 import dev.fugu.companion.client.life.LifeUiLayoutMath.Layout;
 import dev.fugu.companion.client.life.LifeUiLayoutMath.Rect;
+import dev.fugu.companion.client.life.LifeUiLayoutMath.WeeklyRowLayout;
 import dev.fugu.companion.client.ui.McUiPalette;
+import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.FuguCompanionClient;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.McGuiChrome.McCreativeTabButton;
@@ -442,13 +444,277 @@ public final class FuguLifeScreen extends Screen {
                 header.y() + 4,
                 evolved ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_MUTED,
                 false);
+        if (header.height() >= 23) {
+            g.text(
+                    font,
+                    trim("生活技キー：" + FuguCompanionClient.jobSkillKeyLabel(1) + " / " + FuguCompanionClient.jobSkillKeyLabel(2), Math.max(40, header.width() - 8)),
+                    header.x() + 4,
+                    header.y() + 15,
+                    McUiPalette.TEXT_SECONDARY,
+                    false);
+        }
+
+        // B-283 mastery well: rank/XP/CD, milestone chips, 極意パッシブ and the progress bar.
+        Rect masteryWell = layout.skills().masteryWell();
+        McGuiChrome.drawInsetWell(g, masteryWell.x(), masteryWell.y(), masteryWell.width(), masteryWell.height(), McUiPalette.WELL_BG);
+        LifeScreenModel.MasteryView mastery =
+                model.masteryForJob(jobId).orElseGet(() -> LifeScreenModel.MasteryView.zero(jobId));
+        Rect masteryBar = layout.skills().masteryProgressBar();
+        int masteryContentBottom = masteryBar.isEmpty() ? masteryWell.bottom() - 2 : masteryBar.y() - 2;
+        int masteryY = masteryWell.y() + 3;
+        String masteryXpLabel =
+                mastery.isMaxRank()
+                        ? "MAX 250,000"
+                        : String.format(Locale.ROOT, "%,d/25,000", mastery.xpIntoRank());
+        String masteryTitle =
+                "達人マスタリー "
+                        + mastery.rankLabel()
+                        + "/10 "
+                        + masteryXpLabel
+                        + " CD -"
+                        + mastery.cooldownReductionPercent()
+                        + "%";
+        String ultimateLabel = "称号『究極』";
+        int masteryTitleMaxW = Math.max(40, masteryWell.width() - 8);
+        if (mastery.ultimateUnlocked()) {
+            masteryTitleMaxW = Math.max(40, masteryTitleMaxW - font.width(ultimateLabel) - 6);
+        }
         g.text(
                 font,
-                trim("生活技キー：" + FuguCompanionClient.jobSkillKeyLabel(1) + " / " + FuguCompanionClient.jobSkillKeyLabel(2), Math.max(40, header.width() - 8)),
-                header.x() + 4,
-                header.y() + 15,
-                McUiPalette.TEXT_SECONDARY,
+                trim(masteryTitle, masteryTitleMaxW),
+                masteryWell.x() + 4,
+                masteryY,
+                McUiPalette.INK_PRIMARY,
                 false);
+        if (mastery.ultimateUnlocked() && masteryY + 8 <= masteryContentBottom) {
+            int ultColor = ultimateGoldColor();
+            int ultW = font.width(ultimateLabel);
+            int ultX = masteryWell.right() - 4 - ultW;
+            g.fill(
+                    ultX - 2,
+                    masteryY - 1,
+                    ultX + ultW + 3,
+                    masteryY + 9,
+                    FovClientSettings.reduceMotion()
+                            ? McUiPalette.STALL_LANTERN_GLOW_INNER
+                            : ultimateGlowColor());
+            g.text(font, ultimateLabel, ultX, masteryY, ultColor, false);
+        }
+        int chipY = masteryY + 10;
+        if (chipY + 10 <= masteryContentBottom) {
+            int[] milestoneMs = {1, 2, 5, 8, 10};
+            String[] milestoneLabels = {"M1 バッジ", "M2 極意I", "M5 極意II", "M8 極意レシピ", "M10 究極"};
+            int chipX = masteryWell.x() + 4;
+            int chipRight = masteryWell.right() - 4;
+            for (int i = 0; i < milestoneMs.length; i++) {
+                int remaining = chipRight - chipX;
+                if (remaining < 14) {
+                    break;
+                }
+                int chipW = Math.min(remaining, font.width(milestoneLabels[i]) + 8);
+                boolean unlocked = mastery.milestoneUnlocked(milestoneMs[i]);
+                int textColor =
+                        unlocked
+                                ? (milestoneMs[i] == 10 && mastery.ultimateUnlocked()
+                                        ? ultimateGoldColor()
+                                        : McUiPalette.INK_DARK_AMBER)
+                                : McUiPalette.TEXT_ON_DISABLED;
+                Rect chip = new Rect(chipX, chipY, chipW, 10);
+                drawChip(
+                        g,
+                        chip,
+                        milestoneLabels[i],
+                        false,
+                        !unlocked,
+                        textColor,
+                        unlocked ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.ACCENT_NONE);
+                chipX += chipW + 3;
+            }
+        }
+        int passiveMasteryY = chipY + 11;
+        if (passiveMasteryY + 8 <= masteryContentBottom) {
+            String passiveValue = mastery.passiveValueLabel();
+            if (mastery.passiveTier() > 0
+                    && !passiveValue.isBlank()
+                    && !passiveValue.startsWith("+")
+                    && !"―".equals(passiveValue)) {
+                passiveValue = "+" + passiveValue;
+            }
+            String passiveLine =
+                    mastery.passiveTier() == 0
+                            ? "極意パッシブ：" + mastery.passiveTierLabel()
+                            : mastery.passiveTierLabel()
+                                    + "："
+                                    + mastery.passiveName()
+                                    + " "
+                                    + passiveValue;
+            String proofLabel = "巨匠の証 " + mastery.proofCount();
+            int passiveMaxW = Math.max(40, masteryWell.width() - 8);
+            boolean drawProof = mastery.proofCount() > 0;
+            if (drawProof) {
+                passiveMaxW = Math.max(40, passiveMaxW - font.width(proofLabel) - 8);
+            }
+            g.text(
+                    font,
+                    trim(passiveLine, passiveMaxW),
+                    masteryWell.x() + 4,
+                    passiveMasteryY,
+                    mastery.passiveTier() > 0 ? McUiPalette.INK_PRIMARY : McUiPalette.INK_SECONDARY,
+                    false);
+            if (drawProof) {
+                int pw = font.width(proofLabel);
+                g.text(
+                        font,
+                        proofLabel,
+                        masteryWell.right() - 4 - pw,
+                        passiveMasteryY,
+                        McUiPalette.INK_PRIMARY,
+                        false);
+            }
+        }
+        if (!masteryBar.isEmpty() && masteryBar.width() > 0 && masteryBar.height() > 0) {
+            McGuiChrome.drawVillagerMoodBar(
+                    g, masteryBar.x(), masteryBar.y(), masteryBar.width(), masteryBar.height(),
+                    (float) mastery.xpFraction(), mastery.xpPercent());
+        }
+
+        // B-283 weekly-trial well: heading shares the first row's top-left corner
+        // (weeklyRowLayouts() spans the whole well), row text sits below it.
+        Rect weeklyWell = layout.skills().weeklyWell();
+        McGuiChrome.drawInsetWell(g, weeklyWell.x(), weeklyWell.y(), weeklyWell.width(), weeklyWell.height(), McUiPalette.WELL_BG);
+        List<WeeklyRowLayout> weeklyLayouts = layout.skills().weeklyRowLayouts();
+        List<LifeScreenModel.WeeklyTrialRowView> weeklyRows = model.weeklyTrial().rows();
+        String weekKey = model.weeklyTrial().weekKey().isBlank() ? "―" : model.weeklyTrial().weekKey();
+        String weeklyHeading = "週次 巨匠の試練 " + weekKey + " 月曜02:00更新";
+        int weeklyHeadingMaxW = Math.max(30, weeklyWell.width() - 8);
+        if (!weeklyLayouts.isEmpty()) {
+            weeklyHeadingMaxW =
+                    Math.max(30, weeklyLayouts.get(0).bossBtn().x() - (weeklyWell.x() + 4) - 4);
+        }
+        g.text(
+                font,
+                trim(weeklyHeading, weeklyHeadingMaxW),
+                weeklyWell.x() + 4,
+                weeklyWell.y() + 2,
+                McUiPalette.INK_PRIMARY,
+                false);
+        for (int i = 0; i < weeklyLayouts.size(); i++) {
+            WeeklyRowLayout wLayout = weeklyLayouts.get(i);
+            Rect rowRect = wLayout.row();
+            Rect bossBtn = wLayout.bossBtn();
+            Rect xpBtn = wLayout.xpBtn();
+            Rect claimBtn = wLayout.claimBtn();
+            LifeScreenModel.WeeklyTrialRowView wView = i < weeklyRows.size() ? weeklyRows.get(i) : null;
+            int textX = rowRect.x() + 4;
+            int textMaxW = Math.max(24, bossBtn.x() - textX - 4);
+            int textY = rowRect.y() + Math.max(1, (rowRect.height() - 8) / 2);
+            if (i == 0) {
+                textY = Math.max(textY, weeklyWell.y() + 11);
+            }
+            if (textY + 8 > rowRect.bottom()) {
+                textY = Math.max(rowRect.y() + 1, rowRect.bottom() - 9);
+            }
+            if (wView == null) {
+                g.text(
+                        font,
+                        trim("メイン職 Lv100 で解放", textMaxW),
+                        textX,
+                        textY,
+                        McUiPalette.INK_SECONDARY,
+                        false);
+                drawChip(g, bossBtn, "―", false, true);
+                drawChip(g, xpBtn, "―", false, true);
+                drawChip(g, claimBtn, "―", false, true);
+                continue;
+            }
+            String leftText;
+            if (wView.choice() == LifeScreenModel.WeeklyTrialRowView.CHOICE_NONE) {
+                leftText = wView.jobName() + " 未選択";
+            } else if (wView.isBossItemChoice()) {
+                leftText =
+                        wView.jobName()
+                                + " ①ボス加工品納品 "
+                                + (wView.claimed() ? "受取済み" : "完了・受取可能");
+            } else {
+                leftText =
+                        wView.jobName()
+                                + " ②作業XP "
+                                + String.format(Locale.ROOT, "%,d", wView.progressXp())
+                                + "/2,000 "
+                                + wView.statusLabel();
+            }
+            int leftColor =
+                    wView.claimable()
+                            ? McUiPalette.TEXT_SELL_GREEN
+                            : wView.claimed()
+                                    ? McUiPalette.TEXT_MUTED
+                                    : McUiPalette.INK_PRIMARY;
+            g.text(font, trim(leftText, textMaxW), textX, textY, leftColor, false);
+            final int weeklyJobId = wView.jobId();
+            if (wView.choice() == LifeScreenModel.WeeklyTrialRowView.CHOICE_NONE) {
+                boolean canChoose = wView.canChoose();
+                drawChip(g, bossBtn, "①納品", bossBtn.contains(mouseX, mouseY), !canChoose);
+                drawChip(g, xpBtn, "②XP", xpBtn.contains(mouseX, mouseY), !canChoose);
+                drawChip(g, claimBtn, "―", false, true);
+                if (canChoose) {
+                    clickBoxes.add(
+                            new ClickBox(
+                                    bossBtn,
+                                    LifeScreenHitTest.PRIORITY_INTERACTIVE,
+                                    () -> {
+                                        if (!requireInputOpen() || !allowDebouncedAction()) {
+                                            return;
+                                        }
+                                        if (!LifeClientNetworking.sendWeeklyTrialAction(weeklyJobId, 0)) {
+                                            setFeedback("送信できませんでした");
+                                        } else {
+                                            setFeedback("ボス加工品の納品を送信しました");
+                                        }
+                                    }));
+                    clickBoxes.add(
+                            new ClickBox(
+                                    xpBtn,
+                                    LifeScreenHitTest.PRIORITY_INTERACTIVE,
+                                    () -> {
+                                        if (!requireInputOpen() || !allowDebouncedAction()) {
+                                            return;
+                                        }
+                                        if (!LifeClientNetworking.sendWeeklyTrialAction(weeklyJobId, 1)) {
+                                            setFeedback("送信できませんでした");
+                                        } else {
+                                            setFeedback("週次試練の選択を送信しました");
+                                        }
+                                    }));
+                }
+            } else {
+                drawChip(
+                        g,
+                        bossBtn,
+                        wView.isBossItemChoice() ? "①選択済" : "―",
+                        false,
+                        true);
+                drawChip(g, xpBtn, wView.isJobXpChoice() ? "②選択済" : "―", false, true);
+                String claimLabel =
+                        wView.claimable() ? "受取" : wView.claimed() ? "受取済" : "未完了";
+                drawChip(g, claimBtn, claimLabel, claimBtn.contains(mouseX, mouseY), !wView.claimable());
+                if (wView.claimable()) {
+                    clickBoxes.add(
+                            new ClickBox(
+                                    claimBtn,
+                                    LifeScreenHitTest.PRIORITY_INTERACTIVE,
+                                    () -> {
+                                        if (!requireInputOpen() || !allowDebouncedAction()) {
+                                            return;
+                                        }
+                                        if (!LifeClientNetworking.sendWeeklyTrialAction(weeklyJobId, 2)) {
+                                            setFeedback("送信できませんでした");
+                                        } else {
+                                            setFeedback("週次報酬の受取を送信しました");
+                                        }
+                                    }));
+                }
+            }
+        }
 
         Rect passiveWell = layout.skills().passiveWell();
         McGuiChrome.drawInsetWell(g, passiveWell.x(), passiveWell.y(), passiveWell.width(), passiveWell.height(), McUiPalette.WELL_BG);
@@ -457,10 +723,22 @@ public final class FuguLifeScreen extends Screen {
         for (int i = 0; i < passiveRows.size() && i < passives.size(); i++) {
             Rect r = passiveRows.get(i);
             McGuiChrome.drawStoneCard(g, r.x(), r.y(), r.width(), r.height(), r.contains(mouseX, mouseY), false, McUiPalette.ACCENT_NONE);
-            g.text(font, trim(passives.get(i), Math.max(30, r.width() / 2)), r.x() + 4, r.y() + 4, McUiPalette.TEXT_PRIMARY, false);
+            int passiveTextY = r.y() + Math.max(1, (r.height() - 8) / 2);
             String values = "現在 ―　次段階 ―";
-            int vw = font.width(values);
-            g.text(font, values, r.right() - 4 - vw, r.y() + 4, McUiPalette.TEXT_MUTED, false);
+            int valuesW = font.width(values);
+            String passiveNameShown =
+                    trim(passives.get(i), Math.max(24, r.width() - 8 - valuesW - 8));
+            g.text(font, passiveNameShown, r.x() + 4, passiveTextY, McUiPalette.TEXT_PRIMARY, false);
+            int valuesMaxW =
+                    Math.max(20, r.right() - 4 - (r.x() + 4 + font.width(passiveNameShown)) - 4);
+            String valuesShown = trim(values, valuesMaxW);
+            g.text(
+                    font,
+                    valuesShown,
+                    r.right() - 4 - font.width(valuesShown),
+                    passiveTextY,
+                    McUiPalette.TEXT_MUTED,
+                    false);
         }
 
         Rect activeWell = layout.skills().activeWell();
@@ -477,15 +755,23 @@ public final class FuguLifeScreen extends Screen {
             String skillName = LifeSkillLabels.skillName(LifeSkillLabels.resolvedSkillId(jobId, ord));
             boolean hovered = r.contains(mouseX, mouseY);
             McGuiChrome.drawStoneCard(g, r.x(), r.y(), r.width(), r.height(), hovered && unlocked, !unlocked, traderAccentForJob(jobId));
-            g.text(font, trim("スロット" + slot + " [" + FuguCompanionClient.jobSkillKeyLabel(slot) + "]", Math.max(24, r.width() - 8)), r.x() + 4, r.y() + 3, McUiPalette.TEXT_SECONDARY, false);
-            g.text(font, trim(skillName, Math.max(24, r.width() - 8)), r.x() + 4, r.y() + 13, unlocked ? McUiPalette.TEXT_PRIMARY : McUiPalette.TEXT_ON_DISABLED, false);
+            int slotTitleY = r.y() + Math.max(1, Math.min(3, (r.height() - 8) / 2));
+            int slotNameY = Math.min(slotTitleY + 10, Math.max(slotTitleY + 1, r.bottom() - 9));
+            int slotStatusY =
+                    r.height() >= 34 ? r.bottom() - 11 : Math.min(slotNameY + 10, Math.max(slotNameY + 1, r.bottom() - 9));
+            g.text(font, trim("スロット" + slot + " [" + FuguCompanionClient.jobSkillKeyLabel(slot) + "]", Math.max(24, r.width() - 8)), r.x() + 4, slotTitleY, McUiPalette.TEXT_SECONDARY, false);
+            if (slotNameY + 8 <= r.bottom()) {
+                g.text(font, trim(skillName, Math.max(24, r.width() - 8)), r.x() + 4, slotNameY, unlocked ? McUiPalette.TEXT_PRIMARY : McUiPalette.TEXT_ON_DISABLED, false);
+            }
             String status =
                     !unlocked
                             ? "Lv25で解放"
                             : evolved
                                     ? "進化形"
                                     : "通常形";
-            g.text(font, trim(status, Math.max(24, r.width() - 8)), r.x() + 4, r.y() + 23, McUiPalette.TEXT_MUTED, false);
+            if (slotStatusY > slotNameY && slotStatusY + 8 <= r.bottom()) {
+                g.text(font, trim(status, Math.max(24, r.width() - 8)), r.x() + 4, slotStatusY, McUiPalette.TEXT_MUTED, false);
+            }
             if (unlocked && slotView != null) {
                 final int targetJob = jobId;
                 final int targetSlot = slot;
@@ -671,6 +957,99 @@ public final class FuguLifeScreen extends Screen {
     }
 
     private void renderMilestonesTab(GuiGraphicsExtractor g, int mouseX, int mouseY, LifeScreenModel model) {
+        // B-283 達人図鑑 (35 cells) on top; the milestone list below stays scrollable.
+        Rect codexWell = layout.milestones().codexWell();
+        McGuiChrome.drawInsetWell(g, codexWell.x(), codexWell.y(), codexWell.width(), codexWell.height(), McUiPalette.WELL_BG);
+        List<Rect> codexCells = layout.milestones().codexCells();
+        String codexHeading =
+                "達人図鑑 " + model.totalCodexUnlocked() + "/35　巨匠の証 " + model.totalProofCount();
+        g.text(
+                font,
+                trim(codexHeading, Math.max(30, codexWell.width() - 8)),
+                codexWell.x() + 4,
+                codexWell.y() + 2,
+                McUiPalette.INK_PRIMARY,
+                false);
+        if (!codexCells.isEmpty()) {
+            Rect firstCell = codexCells.get(0);
+            int colY = Math.max(codexWell.y() + 10, firstCell.y() - 9);
+            if (colY + 8 <= firstCell.y()) {
+                for (int slot = 0; slot < LifeScreenModel.CodexJobView.SLOT_COUNT; slot++) {
+                    if (slot >= codexCells.size()) {
+                        break;
+                    }
+                    Rect cell = codexCells.get(slot);
+                    String label = LifeScreenModel.CodexJobView.slotShortLabel(slot);
+                    int lw = font.width(label);
+                    g.text(
+                            font,
+                            label,
+                            cell.x() + Math.max(1, (cell.width() - lw) / 2),
+                            colY,
+                            McUiPalette.INK_SECONDARY,
+                            false);
+                }
+            }
+            int leftMarginW = firstCell.x() - codexWell.x();
+            if (leftMarginW >= 14) {
+                int maxLabelX = codexWell.x() + leftMarginW - 2;
+                for (int job = 0; job < 7; job++) {
+                    int firstIdx = job * LifeScreenModel.CodexJobView.SLOT_COUNT;
+                    if (firstIdx >= codexCells.size()) {
+                        break;
+                    }
+                    Rect cell = codexCells.get(firstIdx);
+                    int labelY = cell.y() + Math.max(1, (cell.height() - 8) / 2);
+                    int labelX = codexWell.x() + 2;
+                    String shortName = trim(codexShortJobName(job), Math.max(10, maxLabelX - labelX));
+                    g.text(font, shortName, labelX, labelY, McUiPalette.INK_PRIMARY, false);
+                    labelX += font.width(shortName);
+                    LifeScreenModel.CodexJobView codexView = model.codexForJob(job).orElse(null);
+                    if (codexView != null) {
+                        String[] decoLabels = {" 称", " バ", " 粒"};
+                        boolean[] decoUnlocked = {
+                            codexView.titleUnlocked(), codexView.badgeUnlocked(), codexView.particleUnlocked()
+                        };
+                        int[] decoColors = {
+                            McUiPalette.TEXT_PRICE_GOLD,
+                            McUiPalette.TEXT_SELL_GREEN,
+                            McUiPalette.TEXT_ACCENT_BLUE
+                        };
+                        for (int d = 0; d < decoLabels.length; d++) {
+                            if (!decoUnlocked[d]) {
+                                continue;
+                            }
+                            int dw = font.width(decoLabels[d]);
+                            if (labelX + dw > maxLabelX) {
+                                continue;
+                            }
+                            g.text(font, decoLabels[d], labelX, labelY, decoColors[d], false);
+                            labelX += dw;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < codexCells.size() && i < 35; i++) {
+                Rect cell = codexCells.get(i);
+                int job = i / LifeScreenModel.CodexJobView.SLOT_COUNT;
+                int slot = i % LifeScreenModel.CodexJobView.SLOT_COUNT;
+                LifeScreenModel.CodexJobView codexView = model.codexForJob(job).orElse(null);
+                boolean unlocked = codexView != null && codexView.slotUnlocked(slot);
+                McGuiChrome.drawStoneCard(
+                        g, cell.x(), cell.y(), cell.width(), cell.height(), false, !unlocked,
+                        unlocked ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.ACCENT_NONE);
+                String symbol = trim(unlocked ? "●" : "○", Math.max(6, cell.width() - 4));
+                int sw = font.width(symbol);
+                g.text(
+                        font,
+                        symbol,
+                        cell.x() + Math.max(1, (cell.width() - sw) / 2),
+                        cell.y() + Math.max(1, (cell.height() - 8) / 2),
+                        unlocked ? McUiPalette.INK_DARK_AMBER : McUiPalette.TEXT_ON_DISABLED,
+                        false);
+            }
+        }
+
         Rect listWell = layout.milestones().listWell();
         McGuiChrome.drawInsetWell(g, listWell.x(), listWell.y(), listWell.width(), listWell.height(), McUiPalette.WELL_BG);
         List<LifeScreenModel.MilestoneRowView> ordered = new ArrayList<>(model.milestones());
@@ -733,7 +1112,9 @@ public final class FuguLifeScreen extends Screen {
         String footerText =
                 "マイルストーン "
                         + LifeMilestoneScrollMath.positionLabel(window)
-                        + "（ホイールで移動）安全委託工房はWave4予定";
+                        + "（ホイールで移動）・図鑑 "
+                        + model.totalCodexUnlocked()
+                        + "/35";
         g.text(
                 font,
                 trim(footerText, Math.max(30, footer.width() - 8)),
@@ -834,16 +1215,72 @@ public final class FuguLifeScreen extends Screen {
     }
 
     private void drawChip(GuiGraphicsExtractor g, Rect r, String label, boolean hovered, boolean disabled) {
-        McGuiChrome.drawStoneCard(g, r.x(), r.y(), r.width(), r.height(), hovered && !disabled, disabled, McUiPalette.ACCENT_NONE);
+        drawChip(
+                g,
+                r,
+                label,
+                hovered,
+                disabled,
+                disabled ? McUiPalette.TEXT_ON_DISABLED : McUiPalette.TEXT_PRIMARY,
+                McUiPalette.ACCENT_NONE);
+    }
+
+    private void drawChip(
+            GuiGraphicsExtractor g,
+            Rect r,
+            String label,
+            boolean hovered,
+            boolean disabled,
+            int textColor,
+            int accentRibbonArgb) {
+        McGuiChrome.drawStoneCard(g, r.x(), r.y(), r.width(), r.height(), hovered && !disabled, disabled, accentRibbonArgb);
         String shown = trim(label, Math.max(10, r.width() - 4));
         int tw = font.width(shown);
         g.text(
                 font,
                 shown,
                 r.x() + Math.max(1, (r.width() - tw) / 2),
-                r.y() + Math.max(2, (r.height() - 8) / 2),
-                disabled ? McUiPalette.TEXT_ON_DISABLED : McUiPalette.TEXT_PRIMARY,
+                r.y() + Math.max(1, (r.height() - 8) / 2),
+                textColor,
                 false);
+    }
+
+    /**
+     * Quiet non-neon gold for the M10 ultimate title. With {@code reduceMotion}
+     * (F9 low-motion) the color is completely static; otherwise the alpha breathes
+     * slowly between muted gold shades (no flashing).
+     */
+    private static int ultimateGoldColor() {
+        if (FovClientSettings.reduceMotion()) {
+            return McUiPalette.TEXT_PRICE_GOLD;
+        }
+        double wave = Math.sin(System.currentTimeMillis() / 450.0);
+        int alpha = (int) Math.round(218.0 + 32.0 * wave);
+        alpha = Math.max(186, Math.min(250, alpha));
+        return (alpha << 24) | (McUiPalette.TEXT_PRICE_GOLD & 0x00FFFFFF);
+    }
+
+    private static int ultimateGlowColor() {
+        if (FovClientSettings.reduceMotion()) {
+            return McUiPalette.STALL_LANTERN_GLOW_INNER;
+        }
+        double wave = Math.sin(System.currentTimeMillis() / 450.0);
+        int alpha = (int) Math.round(0x38 + 0x14 * wave);
+        alpha = Math.max(0x20, Math.min(0x4C, alpha));
+        return (alpha << 24) | (McUiPalette.STALL_LANTERN_GLOW_INNER & 0x00FFFFFF);
+    }
+
+    /** Short job names fitted to the codex left margin (採掘/農林/漁師/鍛冶/錬金/建築/探検). */
+    private static String codexShortJobName(int jobId) {
+        return switch (jobId) {
+            case 0 -> "採掘";
+            case 1 -> "農林";
+            case 2 -> "漁師";
+            case 3 -> "鍛冶";
+            case 4 -> "錬金";
+            case 5 -> "建築";
+            default -> "探検";
+        };
     }
 
     // ------------------------------------------------------------------ input

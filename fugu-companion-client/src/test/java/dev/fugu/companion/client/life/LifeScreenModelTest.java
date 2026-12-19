@@ -5,13 +5,17 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.companion.client.life.LifeScreenModel.CodexJobView;
 import dev.fugu.companion.client.life.LifeScreenModel.EconomyView;
 import dev.fugu.companion.client.life.LifeScreenModel.LifeRosterView;
+import dev.fugu.companion.client.life.LifeScreenModel.MasteryView;
 import dev.fugu.companion.client.life.LifeScreenModel.MilestoneRowView;
 import dev.fugu.companion.client.life.LifeScreenModel.QuestRowView;
 import dev.fugu.companion.client.life.LifeScreenModel.QuestStatus;
 import dev.fugu.companion.client.life.LifeScreenModel.SettingsFlagsView;
 import dev.fugu.companion.client.life.LifeScreenModel.SkillSlotView;
+import dev.fugu.companion.client.life.LifeScreenModel.WeeklyTrialRowView;
+import dev.fugu.companion.client.life.LifeScreenModel.WeeklyTrialView;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -260,5 +264,263 @@ class LifeScreenModelTest {
         assertTrue(nulls.roster().isEmpty());
         assertEquals("", nulls.dayKey());
         assertEquals(0L, nulls.stateVersion());
+    }
+
+    @Test
+    void masteryViewRankXpAndMilestonesDeriveFromClampedServerValues() {
+        assertEquals(25_000L, MasteryView.XP_PER_RANK);
+        assertEquals(250_000L, MasteryView.MAX_XP);
+        assertEquals(5_000L, MasteryView.WEEKLY_REWARD_XP);
+        assertEquals(2_000, MasteryView.WEEKLY_XP_GOAL);
+        assertEquals(10, MasteryView.MAX_RANK);
+
+        MasteryView zero = MasteryView.zero(3);
+        assertEquals(3, zero.jobId());
+        assertEquals("鍛冶職人", zero.jobName());
+        assertEquals("M0", zero.rankLabel());
+        assertEquals(0, zero.xpIntoRank());
+        assertEquals(25_000L, zero.xpToNextRank());
+        assertEquals(0.0, zero.xpFraction(), 1e-9);
+        assertEquals(0, zero.cooldownReductionPercent());
+        assertFalse(zero.isMaxRank());
+        assertFalse(zero.badgeUnlocked());
+        assertFalse(zero.recipeUnlocked());
+        assertFalse(zero.ultimateUnlocked());
+
+        MasteryView m1 = MasteryView.of(0, 27_500L, 1, 0);
+        assertEquals("M1", m1.rankLabel());
+        assertEquals(2_500, m1.xpIntoRank());
+        assertEquals(22_500L, m1.xpToNextRank());
+        assertEquals(0.1, m1.xpFraction(), 1e-9);
+        assertEquals(1, m1.cooldownReductionPercent());
+        assertTrue(m1.badgeUnlocked());
+        assertTrue(m1.milestoneUnlocked(1));
+        assertFalse(m1.milestoneUnlocked(2));
+
+        MasteryView m5 = MasteryView.of(2, 125_000L, 5, 2);
+        assertEquals(0, m5.xpIntoRank());
+        assertEquals(2, m5.passiveTier());
+        assertEquals(5, m5.cooldownReductionPercent());
+        assertFalse(m5.recipeUnlocked());
+        assertTrue(m5.milestoneUnlocked(5));
+        assertFalse(m5.milestoneUnlocked(8));
+        assertFalse(m5.milestoneUnlocked(3), "3 is not a fixed milestone");
+        assertFalse(m5.milestoneUnlocked(0), "0 is not a fixed milestone");
+
+        MasteryView m10 = MasteryView.of(6, 250_000L, 10, 1);
+        assertEquals("M10", m10.rankLabel());
+        assertEquals(250_000, m10.xpIntoRank());
+        assertEquals(0L, m10.xpToNextRank());
+        assertEquals(1.0, m10.xpFraction(), 1e-9);
+        assertEquals(10, m10.cooldownReductionPercent());
+        assertTrue(m10.isMaxRank());
+        assertTrue(m10.recipeUnlocked());
+        assertTrue(m10.ultimateUnlocked());
+        assertTrue(m10.milestoneUnlocked(10));
+
+        // Display-only sanitization; rank is trusted after clamping, never re-derived.
+        MasteryView clamped = MasteryView.of(99, -1L, 99, -3);
+        assertEquals(6, clamped.jobId());
+        assertEquals(0L, clamped.masteryXp());
+        assertEquals(10, clamped.rank());
+        assertEquals(0, clamped.proofCount());
+        assertEquals(0, MasteryView.of(-1, 999_999L, -1, 0).jobId());
+        assertEquals(250_000L, MasteryView.of(-1, 999_999L, -1, 0).masteryXp());
+        assertEquals(0, MasteryView.of(-1, 999_999L, -1, 0).rank());
+    }
+
+    @Test
+    void masteryPassiveDisplayMirrorsServerTable() {
+        // rank gate: NONE below M2, tier I at M2, tier II at M5.
+        assertEquals(0, MasteryView.of(0, 25_000L, 1, 0).passiveTier());
+        assertEquals("未解禁（M2）", MasteryView.of(0, 25_000L, 1, 0).passiveTierLabel());
+        assertEquals("―", MasteryView.of(0, 25_000L, 1, 0).passiveValueLabel());
+        assertEquals(1, MasteryView.of(0, 50_000L, 2, 0).passiveTier());
+        assertEquals("極意 I（M2）", MasteryView.of(0, 50_000L, 2, 0).passiveTierLabel());
+        assertEquals(2, MasteryView.of(0, 125_000L, 5, 0).passiveTier());
+        assertEquals("極意 II（M5）", MasteryView.of(0, 125_000L, 5, 0).passiveTierLabel());
+
+        assertPassiveDisplay(0, "鉱脈ソナー持続", "1.0秒", "2.0秒");
+        assertPassiveDisplay(1, "料理★率", "+0.5%pt", "+1%pt");
+        assertPassiveDisplay(2, "撒き餌・ナブラ持続", "5.0秒", "10.0秒");
+        assertPassiveDisplay(3, "砥石持続", "+2分30秒", "+5分");
+        assertPassiveDisplay(4, "ボス霊薬持続", "15.0秒", "30.0秒");
+        assertPassiveDisplay(5, "空中足場持続", "1.0秒", "2.0秒");
+        assertPassiveDisplay(6, "秘宝コンパス範囲", "+2m", "+4m");
+    }
+
+    private static void assertPassiveDisplay(int jobId, String name, String tier1, String tier2) {
+        assertEquals(name, MasteryView.of(jobId, 50_000L, 2, 0).passiveName(), "job " + jobId);
+        assertEquals(tier1, MasteryView.of(jobId, 50_000L, 2, 0).passiveValueLabel(), "job " + jobId + " I");
+        assertEquals(tier2, MasteryView.of(jobId, 125_000L, 5, 0).passiveValueLabel(), "job " + jobId + " II");
+    }
+
+    @Test
+    void weeklyTrialRowDerivesChoiceAndStatusLabels() {
+        assertEquals(0, WeeklyTrialRowView.CHOICE_NONE);
+        assertEquals(1, WeeklyTrialRowView.CHOICE_BOSS_ITEM);
+        assertEquals(2, WeeklyTrialRowView.CHOICE_JOB_XP);
+        assertEquals(0, WeeklyTrialRowView.STATUS_ACTIVE);
+        assertEquals(1, WeeklyTrialRowView.STATUS_COMPLETED);
+        assertEquals(2, WeeklyTrialRowView.STATUS_CLAIMED);
+
+        WeeklyTrialRowView none = WeeklyTrialRowView.of(3, 0, 0, 0, true);
+        assertEquals("鍛冶職人", none.jobName());
+        assertFalse(none.selected());
+        assertTrue(none.canChoose());
+        assertFalse(none.claimable());
+        assertFalse(none.claimed());
+        assertEquals(0.0, none.progressFraction(), 1e-9);
+        assertEquals("未選択", none.choiceLabel());
+        assertEquals("進行中", none.statusLabel());
+        assertFalse(WeeklyTrialRowView.of(3, 0, 0, 0, false).canChoose(), "not eligible");
+
+        WeeklyTrialRowView boss = WeeklyTrialRowView.of(0, 1, 1, 0, true);
+        assertTrue(boss.selected());
+        assertTrue(boss.isBossItemChoice());
+        assertFalse(boss.canChoose());
+        assertTrue(boss.claimable());
+        assertFalse(boss.claimed());
+        assertEquals("①ボス加工品納品", boss.choiceLabel());
+        assertEquals("受取可能", boss.statusLabel());
+
+        WeeklyTrialRowView xp = WeeklyTrialRowView.of(2, 2, 0, 1_000, true);
+        assertTrue(xp.isJobXpChoice());
+        assertFalse(xp.claimable());
+        assertEquals(0.5, xp.progressFraction(), 1e-9);
+        assertEquals("②作業XP 2,000", xp.choiceLabel());
+        assertEquals("進行中", xp.statusLabel());
+
+        WeeklyTrialRowView claimed = WeeklyTrialRowView.of(6, 2, 2, 2_000, false);
+        assertEquals(1.0, claimed.progressFraction(), 1e-9);
+        assertTrue(claimed.claimed());
+        assertFalse(claimed.claimable());
+        assertEquals("受取済み", claimed.statusLabel());
+
+        WeeklyTrialRowView clamped = WeeklyTrialRowView.of(99, 9, -9, 9_999, true);
+        assertEquals(6, clamped.jobId());
+        assertEquals(2, clamped.choice());
+        assertEquals(0, clamped.status());
+        assertEquals(2_000, clamped.progressXp());
+        assertEquals(0, WeeklyTrialRowView.of(-1, -1, 0, -5, false).progressXp());
+    }
+
+    @Test
+    void codexJobViewCountsSlotsAndDecorations() {
+        assertEquals(5, CodexJobView.SLOT_COUNT);
+        assertEquals("王殺しの霊薬", CodexJobView.slotLabel(0));
+        assertEquals("ボス料理", CodexJobView.slotLabel(1));
+        assertEquals("砥石・補強", CodexJobView.slotLabel(2));
+        assertEquals("極意品", CodexJobView.slotLabel(3));
+        assertEquals("週次納品", CodexJobView.slotLabel(4));
+        assertEquals("霊薬", CodexJobView.slotShortLabel(0));
+        assertEquals("料理", CodexJobView.slotShortLabel(1));
+        assertEquals("砥具", CodexJobView.slotShortLabel(2));
+        assertEquals("極意", CodexJobView.slotShortLabel(3));
+        assertEquals("週次", CodexJobView.slotShortLabel(4));
+
+        CodexJobView empty = CodexJobView.of(4, 0);
+        assertEquals("錬金術師", empty.jobName());
+        assertEquals(0, empty.unlockedCount());
+        assertFalse(empty.titleUnlocked());
+        assertFalse(empty.badgeUnlocked());
+        assertFalse(empty.particleUnlocked());
+        assertEquals(0, empty.decorationMask());
+
+        CodexJobView bits = CodexJobView.of(0, 0b00101);
+        assertTrue(bits.slotUnlocked(0));
+        assertFalse(bits.slotUnlocked(1));
+        assertTrue(bits.slotUnlocked(2));
+        assertFalse(bits.slotUnlocked(3));
+        assertFalse(bits.slotUnlocked(4));
+        assertFalse(bits.slotUnlocked(-1));
+        assertFalse(bits.slotUnlocked(5));
+        assertEquals(2, bits.unlockedCount());
+
+        CodexJobView three = CodexJobView.of(0, 0b00111);
+        assertTrue(three.titleUnlocked());
+        assertFalse(three.badgeUnlocked());
+        assertEquals(1, three.decorationMask());
+
+        CodexJobView four = CodexJobView.of(0, 0b01111);
+        assertTrue(four.badgeUnlocked());
+        assertFalse(four.particleUnlocked());
+        assertEquals(3, four.decorationMask());
+
+        CodexJobView full = CodexJobView.of(0, 31);
+        assertEquals(5, full.unlockedCount());
+        assertTrue(full.titleUnlocked());
+        assertTrue(full.badgeUnlocked());
+        assertTrue(full.particleUnlocked());
+        assertEquals(7, full.decorationMask());
+
+        assertEquals(6, CodexJobView.of(99, 99).jobId());
+        assertEquals(31, CodexJobView.of(99, 99).slotMask());
+        assertEquals(0, CodexJobView.of(-1, -1).jobId());
+        assertEquals(0, CodexJobView.of(-1, -1).slotMask());
+    }
+
+    @Test
+    void waveCSectionsKeepEightArgCompatibilityAndNullNormalization() {
+        // Legacy 8-arg constructor: new sections default to empty.
+        LifeScreenModel legacy = new LifeScreenModel(null, null, null, null, null, null, null, -1L);
+        assertTrue(legacy.mastery().isEmpty());
+        assertEquals(WeeklyTrialView.EMPTY, legacy.weeklyTrial());
+        assertEquals("", legacy.weeklyTrial().weekKey());
+        assertTrue(legacy.weeklyTrial().rows().isEmpty());
+        assertTrue(legacy.codex().isEmpty());
+        assertEquals(0, legacy.totalCodexUnlocked());
+        assertEquals(0L, legacy.totalProofCount());
+        assertTrue(legacy.masteryForJob(0).isEmpty());
+        assertTrue(legacy.codexForJob(0).isEmpty());
+        assertTrue(legacy.weeklyTrialRowForJob(0).isEmpty());
+        assertTrue(LifeScreenModel.empty().mastery().isEmpty());
+        assertEquals(WeeklyTrialView.EMPTY, LifeScreenModel.empty().weeklyTrial());
+
+        // Full constructor normalizes null Wave C sections the same way.
+        LifeScreenModel nullSections =
+                new LifeScreenModel(
+                        null, null, null, null, null, null, null, 0L, null, null, null);
+        assertTrue(nullSections.mastery().isEmpty());
+        assertEquals(WeeklyTrialView.EMPTY, nullSections.weeklyTrial());
+        assertTrue(nullSections.codex().isEmpty());
+
+        WeeklyTrialView weekly =
+                new WeeklyTrialView(
+                        null,
+                        List.of(
+                                WeeklyTrialRowView.of(2, 2, 0, 1_000, true),
+                                WeeklyTrialRowView.of(4, 0, 0, 0, true)));
+        assertEquals("", weekly.weekKey());
+        assertEquals(2, weekly.rows().size());
+        assertTrue(weekly.rowForJob(2).isPresent());
+        assertEquals("漁師", weekly.rowForJob(2).orElseThrow().jobName());
+        assertTrue(weekly.rowForJob(0).isEmpty());
+        assertFalse(weekly.isEmpty());
+        assertTrue(new WeeklyTrialView("2026-12-21", null).rows().isEmpty());
+        assertTrue(new WeeklyTrialView(null, null).rows().isEmpty());
+
+        LifeScreenModel model =
+                new LifeScreenModel(
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "2026-12-21",
+                        9L,
+                        List.of(
+                                MasteryView.of(2, 50_000L, 2, 3),
+                                MasteryView.of(4, 0L, 0, 1)),
+                        weekly,
+                        List.of(CodexJobView.of(2, 0b00111), CodexJobView.of(4, 31)));
+        assertTrue(model.masteryForJob(2).isPresent());
+        assertEquals(3, model.masteryForJob(2).orElseThrow().proofCount());
+        assertTrue(model.codexForJob(4).isPresent());
+        assertEquals(8, model.totalCodexUnlocked());
+        assertEquals(4L, model.totalProofCount());
+        assertTrue(model.weeklyTrialRowForJob(4).isPresent());
+        assertEquals(0, model.weeklyTrial().claimableRows().size(), "no claimable rows yet");
     }
 }

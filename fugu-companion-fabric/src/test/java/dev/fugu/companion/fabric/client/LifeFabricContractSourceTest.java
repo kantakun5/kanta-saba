@@ -339,6 +339,61 @@ class LifeFabricContractSourceTest {
                 "the resolved parent must be passed to the life screen");
     }
 
+    @Test
+    void waveCLifeScreenMasteryWeeklyCodexAndBotWiring() {
+        String screen =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/life/FuguLifeScreen.java");
+        assertTrue(screen.contains("masteryProgressBar"), "mastery bar must use the layout API");
+        assertTrue(screen.contains("weeklyRowLayouts"), "weekly rows must use the layout API");
+        assertTrue(screen.contains("codexCells"), "codex grid must use the layout API");
+        assertTrue(screen.contains("FovClientSettings.reduceMotion"), "M10 must honour reduceMotion");
+        assertTrue(screen.contains("称号『究極』"), "M10 ultimate title must be shown");
+        assertTrue(screen.contains("達人マスタリー"), "mastery well heading missing");
+        assertTrue(screen.contains("週次 巨匠の試練"), "weekly heading missing");
+        assertTrue(screen.contains("達人図鑑"), "codex heading missing");
+        assertTrue(screen.contains("sendWeeklyTrialAction"), "weekly buttons must send WeeklyTrialAction");
+        assertTrue(screen.contains("slotShortLabel"), "codex column labels must use CodexJobView labels");
+        assertTrue(screen.contains("titleUnlocked"), "codex decorations must be derived from slot masks");
+
+        String networking =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/life/LifeClientNetworking.java");
+        assertTrue(networking.contains("sendWeeklyTrialAction"));
+        assertTrue(networking.contains("buildWeeklyTrialAction"));
+
+        String state =
+                readClientSource(
+                        "dev/fugu/companion/fabric/client/life/LifeClientState.java");
+        assertTrue(state.contains("buildWeeklyTrialAction"));
+        assertTrue(state.contains("case 7"), "section 7 mastery conversion missing");
+        assertTrue(state.contains("case 8"), "section 8 weekly conversion missing");
+        assertTrue(state.contains("case 9"), "section 9 codex conversion missing");
+        assertTrue(state.contains("WeeklyTrialView.EMPTY"), "missing sections must fall back to EMPTY");
+
+        String botMod = readClientBotSource("dev/fugu/companion/bot/FuguClientBotMod.java");
+        assertTrue(botMod.contains("\"life-mastery\""), "life-mastery bot scenario must be registered");
+        assertTrue(botMod.contains("LifeMasteryBotScenario"), "bot dispatch must use LifeMasteryBotScenario");
+        String bot = readClientBotSource("dev/fugu/companion/bot/LifeMasteryBotScenario.java");
+        assertTrue(bot.contains("resetmastery"), "bot must reset mastery state at the end");
+        assertTrue(bot.contains("02-codex-before.png"), "bot must capture the codex-before shot");
+        assertTrue(bot.contains("08-codex-after.png"), "bot must capture the codex-after shot");
+        assertTrue(bot.contains("\\\"pass\\\""), "bot report must keep the pass field");
+    }
+
+    private static String readClientBotSource(String relative) {
+        Path moduleRelative = Path.of("src/clientBot/java/" + relative);
+        Path path = Files.exists(moduleRelative)
+                ? moduleRelative
+                : Path.of("fugu-companion-fabric/src/clientBot/java/" + relative);
+        assertTrue(Files.exists(path), "clientBot source missing: " + path);
+        try {
+            return Files.readString(path, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new AssertionError("Failed to read " + path, e);
+        }
+    }
+
     private static String readGradle() {
         Path moduleRelative = Path.of("build.gradle.kts");
         Path path = Files.exists(moduleRelative) ? moduleRelative : Path.of("fugu-companion-fabric/build.gradle.kts");

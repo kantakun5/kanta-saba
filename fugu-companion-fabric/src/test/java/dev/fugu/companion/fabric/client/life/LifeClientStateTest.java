@@ -14,6 +14,7 @@ import dev.fugu.companion.client.life.LifeUiLayoutMath.Rect;
 import dev.fugu.life.core.LifeConsentClientState;
 import dev.fugu.life.core.LifeWireCodec;
 import dev.fugu.life.core.LifeXpCurve;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -84,6 +85,45 @@ class LifeClientStateTest {
                                                 new LifeWireCodec.MilestoneRow(3, 10, 150_000L, 0)))),
                         new LifeWireCodec.SectionEntry(
                                 6, new LifeWireCodec.SettingsAndFlags(hudEnabled, 0, false, -1, 0L))));
+    }
+
+    /** Sample page plus B-283 sections 7 (mastery) / 8 (weekly) / 9 (codex). */
+    private static LifeWireCodec.StatePage sampleWaveCPage(long sessionGen, long worldGen, long version) {
+        LifeWireCodec.StatePage base = samplePage(sessionGen, worldGen, version, true);
+        List<LifeWireCodec.SectionEntry> entries = new ArrayList<>(base.entries());
+        entries.add(
+                new LifeWireCodec.SectionEntry(
+                        7,
+                        new LifeWireCodec.MasteryList(
+                                List.of(
+                                        new LifeWireCodec.MasteryRow(0, 130_000L, 5, 1),
+                                        new LifeWireCodec.MasteryRow(1, 250_000L, 10, 1),
+                                        new LifeWireCodec.MasteryRow(2, 0L, 0, 0),
+                                        new LifeWireCodec.MasteryRow(3, 0L, 0, 0),
+                                        new LifeWireCodec.MasteryRow(4, 0L, 0, 0),
+                                        new LifeWireCodec.MasteryRow(5, 0L, 0, 0),
+                                        new LifeWireCodec.MasteryRow(6, 0L, 0, 0)))));
+        entries.add(
+                new LifeWireCodec.SectionEntry(
+                        8,
+                        new LifeWireCodec.WeeklyTrialList(
+                                "2026-12-14",
+                                List.of(
+                                        new LifeWireCodec.WeeklyTrialRow(0, 2, 1, 2_000, true),
+                                        new LifeWireCodec.WeeklyTrialRow(1, 0, 0, 0, true)))));
+        entries.add(
+                new LifeWireCodec.SectionEntry(
+                        9,
+                        new LifeWireCodec.CodexList(
+                                List.of(
+                                        new LifeWireCodec.CodexRow(0, 16),
+                                        new LifeWireCodec.CodexRow(1, 30),
+                                        new LifeWireCodec.CodexRow(2, 0),
+                                        new LifeWireCodec.CodexRow(3, 0),
+                                        new LifeWireCodec.CodexRow(4, 0),
+                                        new LifeWireCodec.CodexRow(5, 0),
+                                        new LifeWireCodec.CodexRow(6, 0)))));
+        return new LifeWireCodec.StatePage(sessionGen, worldGen, version, 0, 1, entries);
     }
 
     private static LifeWireCodec.ConsentPrompt sampleConsentPrompt() {
@@ -162,6 +202,116 @@ class LifeClientStateTest {
         assertEquals(1, state.questRow(0).orElseThrow().questDefVersion());
         assertEquals(1L, state.questRow(0).orElseThrow().questSlotVersion());
         assertEquals(1, model.claimableMilestones().size());
+    }
+
+    @Test
+    void waveCSectionsConvertToScreenModel() {
+        assertTrue(state.handleBytes(frame(sampleWaveCPage(1L, 1L, 3L)), 1_000L));
+        LifeScreenModel model = state.screenModel();
+
+        assertEquals(7, model.mastery().size());
+        assertEquals(
+                List.of(0, 1, 2, 3, 4, 5, 6),
+                model.mastery().stream().map(LifeScreenModel.MasteryView::jobId).toList());
+        LifeScreenModel.MasteryView miner = model.masteryForJob(0).orElseThrow();
+        assertEquals(130_000L, miner.masteryXp());
+        assertEquals(5, miner.rank());
+        assertEquals("M5", miner.rankLabel());
+        assertEquals(5_000, miner.xpIntoRank());
+        assertEquals(1, miner.proofCount());
+        assertEquals(2, miner.passiveTier());
+        assertTrue(miner.milestoneUnlocked(5));
+        assertFalse(miner.milestoneUnlocked(8));
+        LifeScreenModel.MasteryView chef = model.masteryForJob(1).orElseThrow();
+        assertEquals(250_000L, chef.masteryXp());
+        assertTrue(chef.isMaxRank());
+        assertTrue(chef.ultimateUnlocked());
+        assertEquals(10, chef.cooldownReductionPercent());
+        assertEquals(2L, model.totalProofCount());
+
+        assertEquals("2026-12-14", model.weeklyTrial().weekKey());
+        assertEquals(2, model.weeklyTrial().rows().size());
+        LifeScreenModel.WeeklyTrialRowView minerWeekly = model.weeklyTrialRowForJob(0).orElseThrow();
+        assertEquals(2, minerWeekly.choice());
+        assertTrue(minerWeekly.isJobXpChoice());
+        assertEquals(1, minerWeekly.status());
+        assertTrue(minerWeekly.claimable());
+        assertEquals(2_000, minerWeekly.progressXp());
+        assertTrue(minerWeekly.eligible());
+        assertFalse(minerWeekly.canChoose());
+        LifeScreenModel.WeeklyTrialRowView chefWeekly = model.weeklyTrialRowForJob(1).orElseThrow();
+        assertEquals(0, chefWeekly.choice());
+        assertTrue(chefWeekly.canChoose());
+
+        assertEquals(7, model.codex().size());
+        LifeScreenModel.CodexJobView minerCodex = model.codexForJob(0).orElseThrow();
+        assertEquals(16, minerCodex.slotMask());
+        assertTrue(minerCodex.slotUnlocked(4));
+        assertFalse(minerCodex.slotUnlocked(0));
+        assertEquals(1, minerCodex.unlockedCount());
+        LifeScreenModel.CodexJobView chefCodex = model.codexForJob(1).orElseThrow();
+        assertEquals(30, chefCodex.slotMask());
+        assertTrue(chefCodex.slotUnlocked(1));
+        assertTrue(chefCodex.slotUnlocked(2));
+        assertTrue(chefCodex.slotUnlocked(3));
+        assertTrue(chefCodex.slotUnlocked(4));
+        assertEquals(4, chefCodex.unlockedCount());
+        assertTrue(chefCodex.titleUnlocked());
+        assertTrue(chefCodex.badgeUnlocked());
+        assertFalse(chefCodex.particleUnlocked());
+        assertEquals(5, model.totalCodexUnlocked());
+    }
+
+    @Test
+    void missingWaveCSectionsFallBackToEmptyModelParts() {
+        feedSamplePage();
+        LifeScreenModel model = state.screenModel();
+        assertTrue(model.mastery().isEmpty(), "old-server pages have no mastery section");
+        assertEquals(LifeScreenModel.WeeklyTrialView.EMPTY, model.weeklyTrial());
+        assertEquals("", model.weeklyTrial().weekKey());
+        assertTrue(model.weeklyTrial().rows().isEmpty());
+        assertTrue(model.codex().isEmpty(), "old-server pages have no codex section");
+        assertEquals(0, model.totalCodexUnlocked());
+        assertEquals(0L, model.totalProofCount());
+        assertTrue(model.masteryForJob(0).isEmpty());
+        assertTrue(model.codexForJob(0).isEmpty());
+        // Existing sections still convert normally.
+        assertEquals(7, model.roster().size());
+        assertEquals(10, model.rosterForJob(0).orElseThrow().level());
+    }
+
+    @Test
+    void weeklyTrialActionBuilderFieldsAndDefensiveRanges() {
+        assertEquals(null, state.buildWeeklyTrialAction(0, 1), "no adopted page yet");
+
+        assertTrue(state.handleBytes(frame(sampleWaveCPage(1L, 1L, 3L)), 1_000L));
+        LifeWireCodec.WeeklyTrialAction action = state.buildWeeklyTrialAction(0, 1);
+        assertNotNull(action);
+        assertEquals(1L, action.sessionGen());
+        assertEquals(1L, action.worldTransitionGen());
+        assertEquals(3L, action.expectedVersion());
+        assertEquals(0L, action.clientDeadlineEpochMs());
+        assertEquals(0, action.jobId());
+        assertEquals(1, action.action());
+        assertEquals(0x0B, action.msgType());
+        assertTrue(REQUEST_ID.matcher(action.requestId()).matches());
+        frame(action); // must encode cleanly
+        LifeWireCodec.WireMessage decoded = LifeWireCodec.decode(frame(action));
+        assertTrue(decoded instanceof LifeWireCodec.WeeklyTrialAction);
+        LifeWireCodec.WeeklyTrialAction decodedAction = (LifeWireCodec.WeeklyTrialAction) decoded;
+        assertEquals(action.requestId(), decodedAction.requestId());
+        assertEquals(0, decodedAction.jobId());
+        assertEquals(1, decodedAction.action());
+
+        assertNotNull(state.buildWeeklyTrialAction(1, 0));
+        assertNotNull(state.buildWeeklyTrialAction(0, 2));
+        assertEquals(null, state.buildWeeklyTrialAction(-1, 0));
+        assertEquals(null, state.buildWeeklyTrialAction(7, 0));
+        assertEquals(null, state.buildWeeklyTrialAction(0, -1));
+        assertEquals(null, state.buildWeeklyTrialAction(0, 3));
+
+        state.reset();
+        assertEquals(null, state.buildWeeklyTrialAction(0, 1), "reset must drop the page generation");
     }
 
     @Test
