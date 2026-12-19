@@ -517,7 +517,7 @@ public final class AlchemyCauldronManager {
             footprintBlocks.add(world.getBlockAt(bp.x(), bp.y(), bp.z()));
         }
         if (!placeFurnaceFootprintBarriers(player, footprintBlocks, clickedBlock, held, hand)) {
-            player.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                     "この場所には禁断の錬金炉を設置できません", NamedTextColor.RED));
             return true;
         }
@@ -1325,7 +1325,7 @@ public final class AlchemyCauldronManager {
         if (unlockLock != null) {
             // レベル未満では完成させず素材を返却する（生成も瓶消費も行わない）。
             refundAndClearPot(rec, pot, player, true, false);
-            player.sendActionBar(Component.text(unlockLock + "（素材返却）", NamedTextColor.RED));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(unlockLock + "（素材返却）", NamedTextColor.RED));
             return;
         }
 
@@ -1446,7 +1446,7 @@ public final class AlchemyCauldronManager {
         }
         String refinedId = AlchemyRecipeCatalog.isBossPotionsEnabled() ? BossPotionSpecs.refinedIdOf(held) : null;
         if (refinedId != null && !canInsertRefinedResidue(player.getUniqueId(), refinedId)) {
-            player.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                     BossPotionUnlock.unlockMessage(BossPotionUnlock.requiredLevelForRefinedId(refinedId)),
                     NamedTextColor.RED));
             cleanupPotIfIdle(rec.id(), pot);

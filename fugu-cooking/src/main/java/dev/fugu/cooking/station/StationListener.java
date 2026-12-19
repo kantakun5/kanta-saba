@@ -596,7 +596,7 @@ public final class StationListener implements Listener {
         }
         int required = BossDishUnlock.requiredLevelForToken(token);
         String message = BossDishUnlock.lockedMessage(required);
-        player.sendActionBar(Component.text(
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
                 token.japaneseName() + " は" + (message.isEmpty() ? "現在解禁されていません" : message),
                 NamedTextColor.RED));
     }
@@ -626,7 +626,7 @@ public final class StationListener implements Listener {
             sendBossDishLockedWarning(player, blocked.get(), harvesterLevel);
             return;
         }
-        player.sendActionBar(Component.text(
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
                 "精錬残滓は解禁済みのボス料理に一致するときだけ使えます"
                         + "（必要素材と器具を確認してください。素材は保持されます）",
                 NamedTextColor.RED));
