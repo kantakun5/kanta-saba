@@ -19,6 +19,8 @@ import org.bukkit.entity.Sittable;
 import org.bukkit.entity.Tameable;
 import org.bukkit.entity.Villager;
 import org.bukkit.entity.WanderingTrader;
+import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
@@ -50,6 +52,9 @@ import java.util.function.LongSupplier;
  * onGround &amp; headroom passable &amp; |velY|&lt;0.05). Never modifies fallDistance; the only AI
  * change is the temporary named-villager/trader freeze (B-260 rev4: setAI(false) while applying,
  * restored with setAI(true) when no longer applied, on close, or when the setting is disabled).
+ * B-260b: a {@code fugujukebox:headbang_frozen_noai} BYTE marker is written before freezing and
+ * removed only after AI restoration succeeds, so chunk load/unload and plugin enable can recover
+ * mobs whose freeze outlived an unload or crash. Player-set NoAI without the marker is never touched.
  *
  * <p>.viz files are loaded on a single background thread into an in-service mirror cache;
  * the main thread only reads the mirror and falls back immediately on a miss, so it never
@@ -59,6 +64,14 @@ import java.util.function.LongSupplier;
  */
 public final class MobHeadbangService {
     public static final int DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK = MobHeadbangFilter.DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK;
+
+    /** PDC namespace of the frozen-NoAI marker; equals the namespace derived from plugin name {@code FuguJukebox}. */
+    public static final String PDC_FROZEN_NOAI_NAMESPACE = "fugujukebox";
+    /** PDC key name of the frozen-NoAI marker (BYTE value {@code 1}). */
+    public static final String PDC_FROZEN_NOAI_KEY = "headbang_frozen_noai";
+    /** Marker key {@code fugujukebox:headbang_frozen_noai} (same key as {@code new NamespacedKey(plugin, PDC_FROZEN_NOAI_KEY)}). */
+    public static final NamespacedKey FROZEN_NOAI_KEY =
+            new NamespacedKey(PDC_FROZEN_NOAI_NAMESPACE, PDC_FROZEN_NOAI_KEY);
 
     static final int VIZ_MIRROR_MAX = 32;
     static final long VIZ_RETRY_INTERVAL_MS = 30_000L;
@@ -77,6 +90,7 @@ public final class MobHeadbangService {
     }
 
     private volatile JukeboxConfig config;
+    private final NamespacedKey frozenNoAiKey;
     private final LibraryStore libraryStore;
     private final int maxScannedEntitiesPerTick;
     private final LongSupplier monotonicMs;
@@ -108,22 +122,41 @@ public final class MobHeadbangService {
     }
 
     public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore, int maxScannedEntitiesPerTick) {
-        this(config, libraryStore, maxScannedEntitiesPerTick, null, null);
+        this(config, libraryStore, maxScannedEntitiesPerTick, null, null, FROZEN_NOAI_KEY);
+    }
+
+    /**
+     * Plugin constructor carrying the plugin-derived marker key
+     * ({@code new NamespacedKey(plugin, PDC_FROZEN_NOAI_KEY)}, namespace {@code fugujukebox},
+     * equal to {@link #FROZEN_NOAI_KEY}).
+     */
+    public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore, NamespacedKey frozenNoAiKey) {
+        this(config, libraryStore, DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK, null, null, frozenNoAiKey);
     }
 
     /** Test-injectable constructor: the injected executor is owned by this service and shut down by {@link #close()}. */
     public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore,
                               ExecutorService executor, LongSupplier monotonicMs) {
-        this(config, libraryStore, DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK, executor, monotonicMs);
+        this(config, libraryStore, DEFAULT_MAX_SCANNED_ENTITIES_PER_TICK, executor, monotonicMs, FROZEN_NOAI_KEY);
     }
 
     public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore, int maxScannedEntitiesPerTick,
                               ExecutorService executor, LongSupplier monotonicMs) {
+        this(config, libraryStore, maxScannedEntitiesPerTick, executor, monotonicMs, FROZEN_NOAI_KEY);
+    }
+
+    public MobHeadbangService(JukeboxConfig config, LibraryStore libraryStore, int maxScannedEntitiesPerTick,
+                              ExecutorService executor, LongSupplier monotonicMs, NamespacedKey frozenNoAiKey) {
         this.config = Objects.requireNonNull(config, "config");
         this.libraryStore = Objects.requireNonNull(libraryStore, "libraryStore");
         this.maxScannedEntitiesPerTick = Math.max(1, maxScannedEntitiesPerTick);
         this.injectedExecutor = executor;
         this.monotonicMs = monotonicMs != null ? monotonicMs : () -> System.nanoTime() / 1_000_000L;
+        this.frozenNoAiKey = frozenNoAiKey != null ? frozenNoAiKey : FROZEN_NOAI_KEY;
+    }
+
+    NamespacedKey frozenNoAiKey() {
+        return frozenNoAiKey;
     }
 
     /** Swaps the live config reference; derived values (options/groups/thresholds) are re-derived every tick. */
@@ -156,12 +189,81 @@ public final class MobHeadbangService {
         }
     }
 
+    // ---------- B-260b: frozen-NoAI PDC marker ----------
+    // All PDC read/write/remove operations absorb RuntimeException and fail safe:
+    // an unreadable marker counts as absent (never touch player-set NoAI), a failed write
+    // prevents freezing, and a failed removal keeps the management record for a later retry.
+
+    static boolean hasFrozenNoAiMarker(Entity entity, NamespacedKey key) {
+        if (entity == null || key == null) {
+            return false;
+        }
+        try {
+            PersistentDataContainer pdc = entity.getPersistentDataContainer();
+            if (pdc == null) {
+                return false;
+            }
+            Byte value = pdc.get(key, PersistentDataType.BYTE);
+            return value != null && value.byteValue() == (byte) 1;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Writes the BYTE {@code 1} marker and verifies it persisted; false on any failure. */
+    static boolean writeFrozenNoAiMarker(Entity entity, NamespacedKey key) {
+        if (entity == null || key == null) {
+            return false;
+        }
+        PersistentDataContainer pdc;
+        try {
+            pdc = entity.getPersistentDataContainer();
+            if (pdc == null) {
+                return false;
+            }
+            pdc.set(key, PersistentDataType.BYTE, (byte) 1);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+        try {
+            Byte value = pdc.get(key, PersistentDataType.BYTE);
+            return value != null && value.byteValue() == (byte) 1;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /** Removes the marker and verifies it is gone; false if removal or verification fails. */
+    static boolean removeFrozenNoAiMarker(Entity entity, NamespacedKey key) {
+        if (entity == null || key == null) {
+            return false;
+        }
+        PersistentDataContainer pdc;
+        try {
+            pdc = entity.getPersistentDataContainer();
+            if (pdc == null) {
+                return false;
+            }
+            pdc.remove(key);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+        try {
+            Byte value = pdc.get(key, PersistentDataType.BYTE);
+            return value == null || value.byteValue() != (byte) 1;
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     /**
      * Releases the given frozen villagers: a valid {@link Mob} resolved via the entity lookup
-     * (production: {@code Bukkit.getEntity(uuid)}) gets {@code setAI(true)}. Lookup failures,
-     * null and invalid/non-mob entities remove only the management record. A {@code setAI(true)}
-     * failure keeps that mob's record (so a later release can retry) and does not stop the
-     * remaining mobs from being released.
+     * (production: {@code Bukkit.getEntity(uuid)}) gets {@code setAI(true)} and, only after that
+     * succeeds, its frozen-NoAI marker is removed. Lookup failures, null and invalid/non-mob
+     * entities remove only the management record (any marker stays for load-time recovery).
+     * A {@code setAI(true)} failure keeps that mob's record and marker (so a later release can
+     * retry) and does not stop the remaining mobs from being released; a marker-removal failure
+     * likewise keeps the record (AI already restored, so the next retry is safe).
      */
     void releaseFrozenVillagers(Set<UUID> toRelease) {
         if (toRelease == null || toRelease.isEmpty()) {
@@ -191,7 +293,10 @@ public final class MobHeadbangService {
                 try {
                     mob.setAI(true);
                 } catch (RuntimeException ignored) {
-                    continue; // keep the record for a later retry; other mobs still release
+                    continue; // keep the record and marker for a later retry; other mobs still release
+                }
+                if (!removeFrozenNoAiMarker(mob, frozenNoAiKey)) {
+                    continue; // AI is back but the marker remains: keep the record for the next retry
                 }
             }
             frozenVillagers.remove(id);
@@ -205,6 +310,56 @@ public final class MobHeadbangService {
 
     private void releaseAllFrozenVillagers() {
         releaseUnappliedFrozenVillagers(Set.of());
+    }
+
+    /**
+     * B-260b load-time / enable-time recovery: every {@link Mob} carrying the frozen-NoAI marker
+     * gets {@code setAI(true)} plus marker removal, and any stale {@code frozenVillagers} record
+     * for it is dropped. Mobs without the marker (including player-set NoAI) are never touched.
+     * A per-mob failure keeps its marker (and record) for the next load/enable retry and never
+     * stops the remaining entities from being processed. Main-thread only.
+     */
+    public void recoverLoadedEntities(Collection<? extends Entity> entities) {
+        recoverMarkedEntities(entities);
+    }
+
+    /**
+     * B-260b unload-time recovery: same recovery as {@link #recoverLoadedEntities} applied just
+     * before the entities are saved, so a normal chunk unload does not persist {@code NoAI}
+     * together with the marker. Main-thread only.
+     */
+    public void recoverUnloadingEntities(Collection<? extends Entity> entities) {
+        recoverMarkedEntities(entities);
+    }
+
+    private void recoverMarkedEntities(Collection<? extends Entity> entities) {
+        if (entities == null || entities.isEmpty()) {
+            return;
+        }
+        for (Entity entity : entities) {
+            if (!(entity instanceof Mob mob)) {
+                continue;
+            }
+            if (!hasFrozenNoAiMarker(mob, frozenNoAiKey)) {
+                continue; // no marker (player-set NoAI included): never touch the entity
+            }
+            try {
+                mob.setAI(true);
+            } catch (RuntimeException ignored) {
+                continue; // keep the marker (and record) for the next load/enable retry
+            }
+            if (!removeFrozenNoAiMarker(mob, frozenNoAiKey)) {
+                continue; // AI restored but marker remains: keep marker and record for a retry
+            }
+            try {
+                UUID id = mob.getUniqueId();
+                if (id != null) {
+                    frozenVillagers.remove(id);
+                }
+            } catch (RuntimeException ignored) {
+                // Marker is already gone; a stale record is cleaned up by the release path.
+            }
+        }
     }
 
     private ExecutorService vizExecutor() {
@@ -689,7 +844,7 @@ public final class MobHeadbangService {
         if (!passesRevalidation(fresh, mobValidAndAlive, sessionCurrentlyEligible, withinRadius, options, enabledGroups)) {
             return false;
         }
-        boolean frozen = freezeVillager(mob, frozenVillagers, monoNowMs, allowNamedVillagers);
+        boolean frozen = freezeVillager(mob, frozenVillagers, monoNowMs, allowNamedVillagers, frozenNoAiKey);
         applyHeadbang(mob, beat, phaseSpreadMs, monoNowMs);
         if (frozen && appliedThisTick != null) {
             appliedThisTick.add(mob.getUniqueId());
@@ -764,38 +919,63 @@ public final class MobHeadbangService {
     }
 
     /**
-     * Freezes an eligible named villager/trader for this tick's application: unmanaged mobs get
-     * {@code setAI(false)}; already-managed mobs get {@code setAI(false)} re-applied when their
-     * AI was externally turned back on, otherwise only the last-applied timestamp is refreshed.
-     * A {@code setAI(false)} failure returns false without registering or refreshing the timestamp
-     * (a managed mob keeps its existing record for the release path).
-     * Returns true when the mob is freeze-managed after the call (caller records it as applied).
-     * A mob that already has no AI outside management (player-set NoAI) stays unmanaged so that
-     * release never flips a player-set flag back on; such mobs are filtered out before this point anyway.
+     * Freezes an eligible named villager/trader for this tick's application using the default
+     * {@link #FROZEN_NOAI_KEY} marker; see the key-taking overload.
      */
     static boolean freezeVillager(Mob mob, Map<UUID, Long> frozenVillagers, long monoNowMs, boolean allowNamedVillagers) {
+        return freezeVillager(mob, frozenVillagers, monoNowMs, allowNamedVillagers, FROZEN_NOAI_KEY);
+    }
+
+    /**
+     * Freezes an eligible named villager/trader for this tick's application: unmanaged mobs get
+     * the frozen-NoAI marker written first and then {@code setAI(false)}; already-managed mobs
+     * get {@code setAI(false)} re-applied (with the marker re-confirmed) when their AI was
+     * externally turned back on, otherwise only the marker presence and the last-applied
+     * timestamp are refreshed. A marker-write failure returns false without touching AI or
+     * registering/refreshing. A {@code setAI(false)} failure rolls the marker back and returns
+     * false without registering or refreshing the timestamp (a managed mob keeps its existing
+     * record for the release path).
+     * Returns true when the mob is freeze-managed after the call (caller records it as applied).
+     * A mob that already has no AI outside management (player-set NoAI, no marker) stays
+     * unmanaged and untouched so that release never flips a player-set flag back on; such mobs
+     * are filtered out before this point anyway.
+     */
+    static boolean freezeVillager(Mob mob, Map<UUID, Long> frozenVillagers, long monoNowMs,
+                                  boolean allowNamedVillagers, NamespacedKey frozenNoAiKey) {
         if (mob == null || frozenVillagers == null || !shouldFreezeVillager(mob, allowNamedVillagers)) {
             return false;
         }
+        NamespacedKey markerKey = frozenNoAiKey != null ? frozenNoAiKey : FROZEN_NOAI_KEY;
         UUID id = mob.getUniqueId();
         if (id == null) {
             return false;
         }
         if (!frozenVillagers.containsKey(id)) {
             if (!mob.hasAI()) {
+                return false; // player-set NoAI outside management: leave AI and PDC untouched
+            }
+            if (!writeFrozenNoAiMarker(mob, markerKey)) {
+                return false; // marker could not be written: do not freeze, AI untouched
+            }
+            try {
+                mob.setAI(false);
+            } catch (RuntimeException ignored) {
+                removeFrozenNoAiMarker(mob, markerKey); // roll back; not registered
                 return false;
             }
-            try {
-                mob.setAI(false);
-            } catch (RuntimeException ignored) {
-                return false; // not registered; caller treats this tick as unapplied
-            }
         } else if (mob.hasAI()) {
+            // Externally re-enabled while managed: re-confirm the marker before re-freezing.
+            if (!writeFrozenNoAiMarker(mob, markerKey)) {
+                return false; // record kept, timestamp not refreshed, AI untouched
+            }
             try {
                 mob.setAI(false);
             } catch (RuntimeException ignored) {
-                return false; // record kept, timestamp not refreshed
+                removeFrozenNoAiMarker(mob, markerKey); // roll back; record kept, timestamp not refreshed
+                return false;
             }
+        } else if (!hasFrozenNoAiMarker(mob, markerKey) && !writeFrozenNoAiMarker(mob, markerKey)) {
+            return false; // still frozen but the marker cannot be ensured: keep record, no refresh
         }
         frozenVillagers.put(id, monoNowMs);
         return true;

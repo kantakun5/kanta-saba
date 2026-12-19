@@ -11,6 +11,7 @@ import dev.fugu.jukebox.ingest.YtDlpIngestService;
 import dev.fugu.jukebox.net.JukeboxChannelHandler;
 import dev.fugu.jukebox.service.BackpackProtectionListener;
 import dev.fugu.jukebox.service.BackpackService;
+import dev.fugu.jukebox.service.FrozenVillagerRecoveryListener;
 import dev.fugu.jukebox.service.JukeboxMapSnapshotBridge;
 import dev.fugu.jukebox.service.ListeningRosterService;
 import dev.fugu.jukebox.service.MobHeadbangService;
@@ -22,6 +23,8 @@ import dev.fugu.jukebox.store.JukeboxRegistry;
 import dev.fugu.jukebox.store.LibraryStore;
 import dev.fugu.jukebox.store.QuotaManager;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -110,7 +113,9 @@ public final class FuguJukeboxPlugin extends JavaPlugin implements Listener {
         this.discCoordinator = new VanillaDiscCoordinator();
         this.rosterService = new ListeningRosterService();
         this.hologramService = new WorldHologramService(this, jukeboxConfig.hologramEnabled());
-        this.headbangService = new MobHeadbangService(jukeboxConfig, libraryStore);
+        this.headbangService = new MobHeadbangService(
+                jukeboxConfig, libraryStore,
+                new NamespacedKey(this, MobHeadbangService.PDC_FROZEN_NOAI_KEY));
         this.playbackManager = new PlaybackManager(
                 jukeboxConfig,
                 libraryStore,
@@ -233,6 +238,9 @@ public final class FuguJukeboxPlugin extends JavaPlugin implements Listener {
         Bukkit.getPluginManager().registerEvents(protectionListener, this);
         Bukkit.getPluginManager().registerEvents(fallbackGui, this);
         Bukkit.getPluginManager().registerEvents(this, this);
+        Bukkit.getPluginManager().registerEvents(new FrozenVillagerRecoveryListener(headbangService), this);
+        // B-260b: recover marked frozen villagers already loaded at enable time (crash leftovers).
+        recoverFrozenVillagersOnEnable();
         Bukkit.getPluginManager().registerEvents(new Listener() {
             @EventHandler
             public void onJoin(PlayerJoinEvent e) {
@@ -419,6 +427,31 @@ public final class FuguJukeboxPlugin extends JavaPlugin implements Listener {
             } catch (IOException ex) {
                 getLogger().warning("Failed to reload jukebox library store: " + ex.getMessage());
             }
+        }
+    }
+
+    /**
+     * B-260b enable-time scan: hands every already-loaded entity of every world to the
+     * headbang service's marker recovery. Per-world failures are absorbed so they can
+     * never fail plugin enable; the load listener retries on the next chunk load.
+     */
+    private void recoverFrozenVillagersOnEnable() {
+        if (headbangService == null) {
+            return;
+        }
+        try {
+            for (World world : Bukkit.getWorlds()) {
+                if (world == null) {
+                    continue;
+                }
+                try {
+                    headbangService.recoverLoadedEntities(world.getEntities());
+                } catch (RuntimeException ignored) {
+                    // per-world scan failure: enable continues, load events retry recovery
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // world enumeration failure must not fail enable
         }
     }
 
