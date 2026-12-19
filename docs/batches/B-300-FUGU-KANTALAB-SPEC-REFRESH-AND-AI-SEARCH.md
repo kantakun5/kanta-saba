@@ -54,7 +54,7 @@
 - KantaLab の feature/rate 件数・並び順の変更、新規 API・DB・認証・SSE の変更。
 - ゲーム本体（`じさく` 配下）のコード・数値・確率・価格・設定・DB の変更。
 - 本番サーバー・`pins.json`・秘密・他 Platform サービス・cloudflared の変更。
-- Git の `main` 統合・worktree 片付け（前回同様、本作業では worktree に計画・検証・証跡を保存）。
+- Git の `main` 統合・worktree 片付けは当初非ゴールだったが、完了後の追補で実施（`main` 統合 `66a9df68`・merge lease `lease-5fec30485ce7`・ブランチ/worktree 削除済み）。
 
 ---
 
@@ -100,7 +100,8 @@
 - [x] **独立パトロール 4 体**（`ember-patrol`×3＋Savant×1、Read-Only・観点/ファイル分割）: 全員 **P0=0 / P1=0**（指摘は修正→再確認）。
 - [x] **独立 Visual QA**（画像対応モデル）: Desktop/Mobile スクリーンショットで **P0=0 / P1=0**。
 - [x] **記録**: `docs/audits/2026-12-20-B-300-verification.md`、証跡 `docs/audits/2026-12-20-B-300-evidence-shots/`、パトロール/Visual QA 記録、本計画の CLOSED 更新。
-- [x] **保護確認**: 本番・`pins.json`・秘密・他サービス・ゲーム本体・`STATUS.md`/`NEXT-CONTEXT.md` 未変更、他レーン変更を保持。
+- [x] **保護確認**: 本番・`pins.json`・秘密・他サービス・ゲーム本体は未変更、他レーン変更を保持。`STATUS.md`/`NEXT-CONTEXT.md` は作業ブランチでは未変更とし、main 統合記録で更新。
+- [x] **main 統合・片付け**: docs を `feat/b269-fugu-page-current` にコミット（`22bb18fc` ほか）し `main` 統合 `66a9df68`。merge lease `lease-5fec30485ce7` を release 後に `lane-done`、worktree とブランチを削除し `check-main-clean` 確認。
 
 ---
 
