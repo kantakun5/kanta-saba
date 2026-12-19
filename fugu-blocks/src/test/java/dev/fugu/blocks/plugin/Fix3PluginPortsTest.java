@@ -346,28 +346,28 @@ class Fix3PluginPortsTest {
 
     @Test
     void dispatchGenerateDeadlineIsXhighRequestDeadlineAndSendsNoEffort() throws Exception {
-        // B-268d: dispatchGenerate deadline = now + XHIGH request deadline (340s);
+        // B-268e: dispatchGenerate deadline = now + XHIGH request deadline (400s);
         // the server/UI effort is not wired yet, so no effort key is sent.
         try (BlocksDatabase db = BlocksDbTestSupport.openFresh(tempDir)) {
             Path gatewayRoot = tempDir.resolve("gw-root");
             Files.createDirectories(gatewayRoot);
             DispatchRun run = runGenerationDispatch(
                     db, gatewayRoot, "draft-1", "req-1", true, false, 200);
-            assertEquals(340_000L, BlockGenEffort.XHIGH.requestDeadlineMs());
+            assertEquals(400_000L, BlockGenEffort.XHIGH.requestDeadlineMs());
             String expectedDeadline = "\"deadlineEpochMs\":"
                     + (1_000_000L + BlockGenEffort.XHIGH.requestDeadlineMs());
             assertTrue(run.workerBody() != null && run.workerBody().contains(expectedDeadline),
-                    "worker body must carry now+340s deadline: " + run.workerBody());
+                    "worker body must carry now+400s deadline: " + run.workerBody());
             assertFalse(run.workerBody().contains("\"effort\""),
                     "dispatchGenerate must not send effort yet: " + run.workerBody());
         }
     }
 
     @Test
-    void pluginWorkerWiringUsesContract360sTimeoutAndGatewayStays30s() throws Exception {
+    void pluginWorkerWiringUsesContract420sTimeoutAndGatewayStays30s() throws Exception {
         // The plugin wiring cannot be booted without a Paper server, so guard
         // its declared timeouts at the source: Worker transport + client must
-        // both use the 360s contract cap, and the Gateway 30s wiring is unchanged.
+        // both use the 420s contract cap, and the Gateway 30s wiring is unchanged.
         Path source = null;
         for (Path candidate : List.of(
                 Path.of("src/main/java/dev/fugu/blocks/plugin/FuguBlocksPlugin.java"),

@@ -398,7 +398,7 @@ class BlockGenWorkerServerTest {
         try (RunningWorker extra = BlockGenWorkerMain.start(cfg, cap)) {
             String extraBase = "http://127.0.0.1:" + extra.port();
 
-            // No effort, no deadline: config default (MEDIUM, 160s request deadline).
+            // No effort, no deadline: config default (MEDIUM, 130s request deadline).
             long before = System.currentTimeMillis();
             var r1 = sendTo(extraBase, "/v1/blockgen/generate", generateJsonWithEffort(
                     "srv-cap-default", "playerkey123456", "stone", BlockResolution.R16, null, false, null), SECRET);
@@ -426,7 +426,7 @@ class BlockGenWorkerServerTest {
             assertEquals(BlockGenEffort.HIGH, cap.lastGenerate.effort());
             assertEquals(explicit, cap.lastGenerate.deadlineEpochMs());
 
-            // Edit path: omitted effort+deadline uses the config default; xhigh uses 340s.
+            // Edit path: omitted effort+deadline uses the config default; xhigh uses 400s.
             String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
             String sha = Sha256.hex(baseJson);
             before = System.currentTimeMillis();

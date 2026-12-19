@@ -140,7 +140,7 @@ class WorkerConfigTest {
         AgLocalChatClient heliumClient = new AgLocalChatClient(heliumMismatch);
         assertEquals(BlockGenEffort.HIGH, heliumClient.defaultEffort());
         assertEquals("gemini-helium-high", heliumClient.modelFor(null));
-        assertEquals(Duration.ofMillis(240_000), heliumClient.budgetFor(null));
+        assertEquals(Duration.ofMillis(300_000), heliumClient.budgetFor(null));
         assertEquals("gemini-helium-low", heliumClient.modelFor(BlockGenEffort.LOW));
         assertEquals(Duration.ofMillis(60_000), heliumClient.budgetFor(BlockGenEffort.LOW));
 
@@ -150,7 +150,7 @@ class WorkerConfigTest {
         assertEquals(BlockGenEffort.XHIGH, customClient.defaultEffort());
         assertEquals("custom-model-x", customClient.modelFor(null));
         assertEquals("custom-model-x", customClient.modelFor(BlockGenEffort.LOW));
-        assertEquals(Duration.ofMillis(300_000), customClient.budgetFor(null));
+        assertEquals(Duration.ofMillis(360_000), customClient.budgetFor(null));
         assertEquals(Duration.ofMillis(60_000), customClient.budgetFor(BlockGenEffort.LOW));
     }
 

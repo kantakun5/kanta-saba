@@ -174,6 +174,10 @@ public final class AgLocalChatClient implements BlockAstGenerator {
     }
 
     String buildGeneratePrompt(BlockGenDtos.GenerateRequest request) {
+        BlockGenEffort effective = effectiveEffort(request.effort());
+        if (effective == null) {
+            effective = BlockGenEffort.MEDIUM;
+        }
         return """
                 ONE CustomModelAst JSON only (no prose/markdown).
                 Resolution edge: %d
@@ -193,18 +197,49 @@ public final class AgLocalChatClient implements BlockAstGenerator {
                 %s
                 Furniture:parts not one block,symmetric,base y=0;desk top 1-2u@12-16u,legs 2-3u/panels;3-5 mats,40-160 polys.
                 Dimensions strict:3x3x6/2x2x6,height<=96units,full footprint,centred(2x2:x=16,z=16),cap128units.
-                Quality:complex 300-700(leaf mass most polys). Tree:5-6 tiers+trunk,frustums/pyramids 12-16 segments/tier,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;per tier edge 12-16 hanging triangle branch tips/tufts,2-3 greens alternating,lower wider. LED:1 spiral,18-24 emissive quads evenly spaced,5 colours alternating,3-5/colour,total ~60 max,no tiny boxes;wire opt thin dark-green/gold strip,never thick black cable. Gifts:4-6 at base,size8-12units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads).
-                Texture/light:large FILL/GRADIENT+per leaf mat 12-20 small PIXEL/RECT spots(same-green light/dark);never NOISE/CHECKER large/foliage. LED/ornaments touch leaf edge/surface,≤2units,no floating. Ornaments:10-12,dia 4-6units,16-24 polys rounded sphere/polyhedron,outer silhouette,staggered heights,catalog colour brightened ~20-30%%+saturated keep hue/itemId,emissive 110-170. Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-22(opt inner radius 8-10),no extra GLOW;emissive>200 star only;LED+BLINK. Snow opt:few #F2F6FA snow tufts upper edges. Particles modest near star.
+                %s
                 Physics:renderLayer=%s lightLevel=%d redstoneConductive=%s toolKind=%s hardnessTier=%s blastTier=%s pistonPolicy=%s
                 Player prompt: %s
                 """.formatted(
                 request.resolution().edge(),
                 request.resolution().name(),
                 catalogSection(effectiveItemCatalog(request.itemCatalog())),
+                generateQualitySection(effective),
                 request.physics().renderLayer(), request.physics().lightLevel(),
                 request.physics().redstoneConductive(), request.physics().toolKind(),
                 request.physics().hardnessTier(), request.physics().blastTier(), request.physics().pistonPolicy(),
                 request.prompt());
+    }
+
+    /**
+     * B-268e effort-split quality profile for generate prompts. MEDIUM is speed-tuned,
+     * HIGH/XHIGH quality-tuned (same profile, longer budget), LOW a light fast profile.
+     * Schema, catalog, physics and particle sections stay common in the caller template.
+     */
+    private static String generateQualitySection(BlockGenEffort effective) {
+        return switch (effective) {
+            case LOW -> """
+                    Quality(fast/simple):complex 80-250 polys(leaf mass most). Tree:3-4 tiers+trunk,frustums/pyramids 6-8 segments/tier,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;per tier edge 6-8 hanging triangle branch tips/tufts,2-3 greens alternating,lower wider.
+                    Texture/light:large FILL/GRADIENT+per leaf mat 4-8 small PIXEL/RECT spots(same-green light/dark);never NOISE/CHECKER large/foliage. LED/ornaments touch leaf edge/surface,≤2units,no floating. LED:1 spiral,8-12 emissive quads,5 colours alternating,total ~30 max,no tiny boxes;wire opt thin dark-green/gold strip,never thick black cable. Ornaments:4-6,dia 3-4units,8-16 polys simple polyhedron,outer silhouette,catalog colour brightened ~20% keep hue/itemId,emissive 100-140. Gifts:3-4 at base,size8-10units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads). Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-22+inner radius 8-10 only,no extra GLOW;emissive>200 star only;LED+BLINK. Snow none. Particles modest near star.""";
+            case HIGH, XHIGH -> """
+                    Quality(quality):complex 500-900 polys(leaf mass most). Tree:6-7 tiers+trunk,frustums/pyramids 14-20 segments/tier,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;each tier edge 16-24 hanging triangle branch tips/tufts,overlapping,2-3 greens alternating,lower wider.
+                    Texture/light:large FILL/GRADIENT+per leaf mat 16-24 small PIXEL/RECT spots(same-green light/dark);never NOISE/CHECKER large/foliage. LED/ornaments touch leaf edge/surface,≤2units,no floating. LED:1 spiral,24-32 emissive quads evenly spaced,5-6 colours alternating,continuous thin gold/dark-green wire strip connecting them,never thick black cable,total ~80 polys max,no tiny boxes. Ornaments:12-16,dia 4-7units,16-32 polys each sphere/teardrop/polyhedron/star shapes varied,outer silhouette,staggered heights,size varied,hanging string thin gold/dark-green ~2 polys from branch,catalog colour brightened 25-35%+saturated keep hue/itemId,emissive 120-180. Gifts:5-7 at base,size9-14units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads)+2 hanging ribbon tails. Star:thick 3D five-point star(front/back+sides) with inner bevel faces/radiating ridges,gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-24+inner radius 8-10 only,no extra GLOW;emissive>200 star only;LED+BLINK. Snow:few #F2F6FA snow caps on upper branch tips. Particles modest near star.""";
+            case MEDIUM -> """
+                    Speed:complex 150-350 polys(leaf mass most),aim lower end ~150-200;keep it simple,reuse vertices,no extra details beyond listed,prefer fewer parts.Typical:4 tiers x8,branch tips 8/tier,ornaments 6,LED 12,gifts 4.Tree:4-5 tiers+trunk,frustums/pyramids 8-10 segments/tier;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;branch tips/tufts 8-10/tier.
+                    FILL/GRADIENT+per leaf mat 6-10 small optional PIXEL/RECT spots;never NOISE/CHECKER large/foliage.LED/ornaments touch leaf edge/surface,≤2units,no floating.LED:1 spiral,12-16 emissive quads,5 colours alternating,wire opt thin dark-green/gold,never thick black cable.Ornaments:6-8,dia 3-5units,12-20 polys sphere/polyhedron,outer silhouette,catalog colour brightened ~20-30% keep hue/itemId,emissive 110-160.Gifts:4-5 at base,size8-11units,saturated #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+simple bow.Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-22+inner 8-10 only,no extra GLOW;emissive>200 star only;LED+BLINK.Snow none.""";
+        };
+    }
+
+    /** B-268e concise edit counterpart of {@link #generateQualitySection}. */
+    private static String editQualitySection(BlockGenEffort effective) {
+        return switch (effective) {
+            case LOW -> """
+                    Quality(fast/simple,concise):complex 80-250 polys(max2048,leaf mass most). Tree:3-4 tiers+trunk frustums/pyramids 6-8 segments/tier,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;each tier edge 6-8 hanging triangle branch tips/tufts,2-3 greens alternating,lower wider. Texture:large FILL/GRADIENT+per leaf mat 4-8 small PIXEL/RECT spots(same-green light/dark),no NOISE/CHECKER large/foliage. LED:1 spiral strand,8-12 emissive quads,5 colours alternating,total ~30 max,no tiny boxes;wire opt thin dark-green/gold strip,never thick black cable. Ornaments:4-6,dia 3-4units,8-16 polys simple polyhedron,outer silhouette hanging,catalog colour brightened ~20% keep hue/itemId,emissive 100-140. Gifts:3-4 base,size8-10units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads). LED/ornaments touch leaf edge/surface,≤2units,no floating. Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-22+inner radius 8-10 only,no extra GLOW;emissive>200 star only,LED+BLINK. Snow none. Particles modest near star.""";
+            case HIGH, XHIGH -> """
+                    Quality(quality,concise):complex 500-900 polys(max2048,leaf mass most). Tree:6-7 tiers+trunk frustums/pyramids 14-20 segments/tier,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;each tier edge 16-24 hanging triangle branch tips/tufts,overlapping,2-3 greens alternating,lower wider. Texture:large FILL/GRADIENT+per leaf mat 16-24 small PIXEL/RECT spots(same-green light/dark),no NOISE/CHECKER large/foliage. LED:1 spiral strand,24-32 emissive quads evenly spaced,5-6 colours alternating,continuous thin gold/dark-green wire strip connecting them,never thick black cable,total ~80 polys max,no tiny boxes. Ornaments:12-16,dia 4-7units,16-32 polys each sphere/teardrop/polyhedron/star shapes varied,outer silhouette hanging,staggered heights,size varied,hanging string thin gold/dark-green ~2 polys from branch,catalog colour brightened 25-35%+saturated keep hue/itemId,emissive 120-180. Gifts:5-7 base,size9-14units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads)+2 hanging ribbon tails. LED/ornaments touch leaf edge/surface,≤2units,no floating. Star:thick 3D five-point star(front/back+sides) with inner bevel faces/radiating ridges,gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-24+inner radius 8-10 only,no extra GLOW;emissive>200 star only,LED+BLINK. Snow:few #F2F6FA snow caps on upper branch tips. Particles modest near star.""";
+            case MEDIUM -> """
+                    Speed,concise:complex 150-350 polys(max2048,leaf mass most),aim lower end ~150-200;keep it simple,reuse vertices,no extra details beyond listed,prefer fewer parts.Typical:4 tiers x8,branch tips 8/tier,ornaments 6,LED 12,gifts 4.Tree:4-5 tiers+trunk frustums/pyramids 8-10 segments/tier;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;branch tips/tufts 8-10/tier.Texture:FILL/GRADIENT+per leaf mat 6-10 small optional PIXEL/RECT spots,no NOISE/CHECKER large/foliage.LED:1 spiral strand,12-16 emissive quads,5 colours alternating;wire opt thin dark-green/gold,never thick black cable.Ornaments:6-8,dia 3-5units,12-20 polys sphere/polyhedron,outer silhouette hanging,catalog colour brightened ~20-30% keep hue/itemId,emissive 110-160.Gifts:4-5 base,size8-11units,saturated #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+simple bow.LED/ornaments touch leaf edge/surface,≤2units,no floating.Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-22+inner 8-10 only,no extra GLOW;emissive>200 star only,LED+BLINK.Snow none.""";
+        };
     }
 
     private static String catalogSection(List<ModelItemHint> catalog) {
@@ -242,6 +277,10 @@ public final class AgLocalChatClient implements BlockAstGenerator {
     }
 
     String buildEditPrompt(BlockGenDtos.EditRequest request) {
+        BlockGenEffort effective = effectiveEffort(request.effort());
+        if (effective == null) {
+            effective = BlockGenEffort.MEDIUM;
+        }
         return """
                 Revise model; return COMPLETE revised CustomModelAst JSON only (no prose/markdown), same schema.
                 Resolution edge: %d
@@ -256,13 +295,15 @@ public final class AgLocalChatClient implements BlockAstGenerator {
                 Effects max64: BLINK:kind,materials,periodTicks,dutyPercent,phaseTicks(optional,default 0) materials existing ids 1..32,periodTicks 2..200,dutyPercent 1..99,phaseTicks 0..periodTicks-1;GLOW:kind,x,y,z,colorRgb,radius 1..64;PARTICLE:kind,x,y,z,particleId,count,spread,periodTicks particleId minecraft:flame,minecraft:crit,minecraft:happy_villager,minecraft:heart,minecraft:glow,minecraft:dust,minecraft:smoke,minecraft:note,minecraft:end_rod,count 1..32,spread 0..32,periodTicks 2..200.
                 Unknown keys forbidden everywhere;return complete model.
                 %s
-                Furniture (concise):parts not one block,symmetric,base y=0;desk top 1-2u@12-16u,legs 2-3u/panels,3-5 mats,40-160 polys;complex 300-700(max2048,leaf mass most). Size:3x3x6/2x2x6 height<=96units,full footprint,centred x=16,z=16,never exceed 128units. Tree:5-6 layered tiers+trunk frustums/pyramids 12-16 segments,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;each tier edge 12-16 hanging triangle branch tips/tufts,2-3 greens alternating,lower wider. LED:1 spiral strand,18-24 emissive quads evenly spaced,5 colours alternating,3-5/colour,total ~60,no tiny boxes;wire opt thin dark-green/gold strip,never thick black cable. Ornaments:10-12,dia 4-6units,16-24 polys rounded sphere/polyhedron,outer silhouette hanging,staggered heights,catalog colour brightened ~20-30%%+saturated keep hue/itemId,emissive 110-170. Gifts:4-6 base,size8-12units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads). Large/foliage:FILL/GRADIENT+per leaf mat 12-20 small PIXEL/RECT spots(same-green light/dark),no NOISE/CHECKER. LED/ornaments touch leaf edge/surface,≤2units,no floating. Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,GLOW main radius 14-22(+inner radius 8-10),no extra GLOW;emissive>200 star only,LED+BLINK. Snow opt:few #F2F6FA snow tufts upper edges. Particles modest near star.
+                Furniture (concise):parts not one block,symmetric,base y=0;desk top 1-2u@12-16u,legs 2-3u/panels,3-5 mats,40-160 polys. Size:3x3x6/2x2x6 height<=96units,full footprint,centred x=16,z=16,never exceed 128units.
+                %s
                 Base model JSON: %s
                 Revision instruction: %s
                 """.formatted(
                 request.resolution().edge(),
                 request.resolution().name(),
                 catalogSection(effectiveItemCatalog(request.itemCatalog())),
+                editQualitySection(effective),
                 request.baseModelJson(),
                 request.prompt());
     }

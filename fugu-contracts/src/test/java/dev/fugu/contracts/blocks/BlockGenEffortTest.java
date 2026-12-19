@@ -22,24 +22,24 @@ class BlockGenEffortTest {
         assertEquals("gemini-helium-low", BlockGenEffort.LOW.modelId());
 
         assertEquals("medium", BlockGenEffort.MEDIUM.wireName());
-        assertEquals(120_000L, BlockGenEffort.MEDIUM.aiBudgetMs());
-        assertEquals(130_000L, BlockGenEffort.MEDIUM.inferenceTimeoutMs());
-        assertEquals(150_000L, BlockGenEffort.MEDIUM.totalDeadlineMs());
-        assertEquals(160_000L, BlockGenEffort.MEDIUM.requestDeadlineMs());
+        assertEquals(90_000L, BlockGenEffort.MEDIUM.aiBudgetMs());
+        assertEquals(100_000L, BlockGenEffort.MEDIUM.inferenceTimeoutMs());
+        assertEquals(120_000L, BlockGenEffort.MEDIUM.totalDeadlineMs());
+        assertEquals(130_000L, BlockGenEffort.MEDIUM.requestDeadlineMs());
         assertEquals("gemini-helium-medium", BlockGenEffort.MEDIUM.modelId());
 
         assertEquals("high", BlockGenEffort.HIGH.wireName());
-        assertEquals(240_000L, BlockGenEffort.HIGH.aiBudgetMs());
-        assertEquals(250_000L, BlockGenEffort.HIGH.inferenceTimeoutMs());
-        assertEquals(270_000L, BlockGenEffort.HIGH.totalDeadlineMs());
-        assertEquals(280_000L, BlockGenEffort.HIGH.requestDeadlineMs());
+        assertEquals(300_000L, BlockGenEffort.HIGH.aiBudgetMs());
+        assertEquals(310_000L, BlockGenEffort.HIGH.inferenceTimeoutMs());
+        assertEquals(330_000L, BlockGenEffort.HIGH.totalDeadlineMs());
+        assertEquals(340_000L, BlockGenEffort.HIGH.requestDeadlineMs());
         assertEquals("gemini-helium-high", BlockGenEffort.HIGH.modelId());
 
         assertEquals("xhigh", BlockGenEffort.XHIGH.wireName());
-        assertEquals(300_000L, BlockGenEffort.XHIGH.aiBudgetMs());
-        assertEquals(310_000L, BlockGenEffort.XHIGH.inferenceTimeoutMs());
-        assertEquals(330_000L, BlockGenEffort.XHIGH.totalDeadlineMs());
-        assertEquals(340_000L, BlockGenEffort.XHIGH.requestDeadlineMs());
+        assertEquals(360_000L, BlockGenEffort.XHIGH.aiBudgetMs());
+        assertEquals(370_000L, BlockGenEffort.XHIGH.inferenceTimeoutMs());
+        assertEquals(390_000L, BlockGenEffort.XHIGH.totalDeadlineMs());
+        assertEquals(400_000L, BlockGenEffort.XHIGH.requestDeadlineMs());
         assertEquals("gemini-helium-xhigh", BlockGenEffort.XHIGH.modelId());
 
         for (BlockGenEffort effort : BlockGenEffort.values()) {
@@ -103,9 +103,9 @@ class BlockGenEffortTest {
 
     @Test
     void workerTimeoutEnvelopeConstantsAreXhighUpperBounds() {
-        assertEquals(310_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
-        assertEquals(330_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
-        assertEquals(360_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
+        assertEquals(370_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
+        assertEquals(390_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(420_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
         assertEquals(BlockGenEffort.XHIGH.inferenceTimeoutMs(),
                 CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
         assertEquals(BlockGenEffort.XHIGH.totalDeadlineMs(),
