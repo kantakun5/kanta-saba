@@ -377,6 +377,43 @@ class EquipmentOrderCoordinatorTest {
                                 false)));
     }
 
+    private static FakeProvider tvProvider() {
+        return new FakeProvider(
+                "fugu-tv",
+                "blocks",
+                List.of(
+                        new TraderEquipmentProvider.EquipmentOffer(
+                                "EQ:fugu-tv:tv_small_1x1",
+                                "blocks",
+                                "fugu-tv",
+                                500_000L,
+                                1,
+                                1,
+                                "minecraft:polished_blackstone_slab",
+                                "fugu_tv:tv_small_1x1",
+                                false),
+                        new TraderEquipmentProvider.EquipmentOffer(
+                                "EQ:fugu-tv:tv_wide_3x2",
+                                "blocks",
+                                "fugu-tv",
+                                1_500_000L,
+                                1,
+                                1,
+                                "minecraft:polished_blackstone_slab",
+                                "fugu_tv:tv_wide_3x2",
+                                false),
+                        new TraderEquipmentProvider.EquipmentOffer(
+                                "EQ:fugu-tv:tv_theater_4x3",
+                                "blocks",
+                                "fugu-tv",
+                                3_000_000L,
+                                1,
+                                1,
+                                "minecraft:polished_blackstone_slab",
+                                "fugu_tv:tv_theater_4x3",
+                                false)));
+    }
+
     private TraderEquipmentService.EquipmentQuoteResult quote(
             EquipmentOrderCoordinator coordinator, UUID player, String providerId, String stableKey) {
         return coordinator
@@ -624,6 +661,72 @@ class EquipmentOrderCoordinatorTest {
                             "EQ:fugu-combat:training_dummy");
             assertFalse(quote.ok());
             assertEquals(EquipmentRejectReason.INELIGIBLE_OWNERSHIP_LIMIT, quote.rejectReasonOrNull());
+        }
+    }
+
+    @Test
+    void tvQuoteBakesReservedOrderOriginWithoutDummyUnionCheck() {
+        FakeProvider tv = tvProvider();
+        Harness h = newHarness(List.of(tv));
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            // Poison every dummy-union source: if TV were (wrongly) union-checked, Phase A/C
+            // would fail closed — TV has no purchase-time cap (limit applies at placement).
+            h.ledgerSnapshot()[0] =
+                    new TrainingDummyLedgerService.PlacedDummySnapshot(
+                            true, false, Set.of("order:placed-1", "order:placed-2"));
+            h.scannerOrigins()[0] = Set.of("legacy-item:root:0:fingerprint");
+            h.verifier().dummyMailResult =
+                    MailboxItemPayloadVerifier.AvailableDummyOriginsResult.decodeFailed("bad payload");
+
+            assertEquals(3, EquipmentOrderCoordinator.TV_STABLE_KEYS.size());
+            assertTrue(EquipmentOrderCoordinator.isTvStableKey("EQ:fugu-tv:tv_small_1x1"));
+            assertFalse(EquipmentOrderCoordinator.isTvStableKey("EQ:fugu-tv:tv_55x1"));
+            assertFalse(EquipmentOrderCoordinator.isTvStableKey("EQ:fugu-lounge:billiards"));
+
+            UUID player = UUID.randomUUID();
+            var quote = quote(h.coordinator(), player, "fugu-tv", "EQ:fugu-tv:tv_small_1x1");
+            assertTrue(quote.ok(), () -> "quote rejected: " + quote.rejectReasonOrNull());
+            assertEquals(
+                    "order:"
+                            + h.store().findQuote(quote.quoteIdOrNull()).orElseThrow().reservedOrderId(),
+                    tv.lastOrigin.get());
+            var result = commit(h.coordinator(), player, quote, "op-tv-1");
+            assertTrue(result.ok(), () -> "commit rejected: " + result.rejectReasonOrNull());
+            assertEquals("COMPLETED", result.outcomeCode());
+            assertEquals("order:" + result.orderIdOrNull(), tv.lastOrigin.get());
+            var orderRow = h.store().findOrderById(result.orderIdOrNull()).orElseThrow();
+            assertTrue(orderRow.canonicalPayloadJson().contains("order:" + result.orderIdOrNull()));
+
+            // The other two TV sizes also receive an order-bound origin at quote time.
+            for (String stableKey :
+                    List.of("EQ:fugu-tv:tv_wide_3x2", "EQ:fugu-tv:tv_theater_4x3")) {
+                var tvQuote = quote(h.coordinator(), player, "fugu-tv", stableKey);
+                assertTrue(tvQuote.ok(), () -> stableKey + " rejected: " + tvQuote.rejectReasonOrNull());
+                assertEquals(
+                        "order:"
+                                + h.store()
+                                        .findQuote(tvQuote.quoteIdOrNull())
+                                        .orElseThrow()
+                                        .reservedOrderId(),
+                        tv.lastOrigin.get());
+            }
+        }
+    }
+
+    @Test
+    void nonDummyNonTvQuoteKeepsEmptyOrigin() {
+        FakeProvider lounge = loungeProvider();
+        Harness h = newHarness(List.of(lounge));
+        var coordinator = h.coordinator();
+        try (coordinator) {
+            UUID player = UUID.randomUUID();
+            var quote = quote(h.coordinator(), player, "fugu-lounge", "EQ:fugu-lounge:billiards");
+            assertTrue(quote.ok(), () -> "quote rejected: " + quote.rejectReasonOrNull());
+            assertEquals("", lounge.lastOrigin.get());
+            var result = commit(h.coordinator(), player, quote, "op-lounge-1");
+            assertTrue(result.ok());
+            assertEquals("", lounge.lastOrigin.get());
         }
     }
 

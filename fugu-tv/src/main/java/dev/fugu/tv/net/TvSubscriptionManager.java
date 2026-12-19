@@ -10,6 +10,7 @@ import dev.fugu.tv.core.protocol.TvPageQueryAction;
 import dev.fugu.tv.core.protocol.TvPlaybackAction;
 import dev.fugu.tv.core.protocol.TvProtocolCodec;
 import dev.fugu.tv.core.protocol.TvProtocolConstants;
+import dev.fugu.tv.core.protocol.TvPurchaseAction;
 import dev.fugu.tv.core.protocol.TvQueueAction;
 import dev.fugu.tv.core.protocol.TvQueuePageFrame;
 import dev.fugu.tv.core.protocol.TvRejectionCode;
@@ -25,6 +26,7 @@ import dev.fugu.tv.playback.ActorMutationLease;
 import dev.fugu.tv.playback.TvActorSessionRegistry;
 import dev.fugu.tv.playback.TvPlaybackManager;
 import dev.fugu.tv.playback.TvPlaybackPermissions;
+import dev.fugu.tv.purchase.TvTraderPurchaseBridge;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -33,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -165,6 +168,10 @@ public final class TvSubscriptionManager implements Listener {
     private volatile double controlRadiusSq = CONTROL_RADIUS_SQ;
     /** Fired when a command-watch registration disappears (12m watch-target cleanup). */
     private volatile Consumer<UUID> commandWatchClearedListener = uuid -> {};
+    /** Optional B-238 purchase delegation (Wave 2B S3); null keeps the Wave 2A sealed reply. */
+    private volatile TvTraderPurchaseBridge traderPurchaseBridge;
+    /** Optional quit cleanup hook wired by the plugin (hub pending/cache removal); exception-safe. */
+    private volatile Consumer<UUID> quitCleanup = uuid -> {};
 
     public TvSubscriptionManager(TvPlaybackManager playback, TvActorSessionRegistry registry,
             TvCatalogService catalog, OutgoingSender sender, PlayerViewProvider views, ChatSink chat,
@@ -204,6 +211,16 @@ public final class TvSubscriptionManager implements Listener {
     /** Listener notified when a command-watch registration disappears (furniture watch-target cleanup). */
     public void setCommandWatchClearedListener(Consumer<UUID> listener) {
         this.commandWatchClearedListener = listener == null ? uuid -> {} : listener;
+    }
+
+    /** Wires the optional B-238 purchase bridge for S3 (null keeps the sealed Wave 2A reply). */
+    public void setTraderPurchaseBridge(TvTraderPurchaseBridge bridge) {
+        this.traderPurchaseBridge = bridge;
+    }
+
+    /** Wires the quit cleanup hook (hub pending/cache removal); null resets to a no-op. */
+    public void setQuitCleanup(Consumer<UUID> cleanup) {
+        this.quitCleanup = cleanup == null ? uuid -> {} : cleanup;
     }
 
     /** Every wire send re-proves both S2C registrations plus the v2 verification flag. */
@@ -293,6 +310,20 @@ public final class TvSubscriptionManager implements Listener {
         Session s = sessions.get(player);
         if (s != null) {
             clearCommandWatchState(s);
+        }
+        // Purchase state and plugin-wired quit cleanup must never block session removal.
+        try {
+            TvTraderPurchaseBridge bridge = traderPurchaseBridge;
+            if (bridge != null) {
+                bridge.clearPlayer(player);
+            }
+        } catch (Throwable ignored) {
+            // fail-safe: quit processing continues below
+        }
+        try {
+            quitCleanup.accept(player);
+        } catch (Throwable ignored) {
+            // fail-safe: quit processing continues below
         }
         sessions.remove(player);
         lastViews.remove(player);
@@ -487,10 +518,15 @@ public final class TvSubscriptionManager implements Listener {
                     TvRejectionCode.RATE_LIMITED, "rate-limited");
             return;
         }
-        // S3: purchase wire disabled in Wave 2A.
-        if (action instanceof dev.fugu.tv.core.protocol.TvPurchaseAction purchase) {
-            sendResult(view, session, purchase.requestId(), "", null,
-                    TvRejectionCode.PURCHASE_WIRE_DISABLED_IN_WAVE2A, "purchase-wire-disabled");
+        // S3: purchase actions. Without a wired bridge the Wave 2A sealed reply stands.
+        if (action instanceof TvPurchaseAction purchase) {
+            TvTraderPurchaseBridge bridge = traderPurchaseBridge;
+            if (bridge == null) {
+                sendResult(view, session, purchase.requestId(), "", null,
+                        TvRejectionCode.PURCHASE_WIRE_DISABLED_IN_WAVE2A, "purchase-wire-disabled");
+                return;
+            }
+            handlePurchase(view, session, purchase, bridge);
             return;
         }
         if (action instanceof TvSubscriptionAction.Subscribe sub) {
@@ -891,6 +927,93 @@ public final class TvSubscriptionManager implements Listener {
         future.whenComplete((outcome, err) -> mainExecutor.accept(() -> {
             session.pendingCount = Math.max(0, session.pendingCount - 1);
             completeMutation(view, session, lease, action.requestId(), tvId, outcome, err);
+        }));
+    }
+
+    /**
+     * S3 purchase delegation (Wave 2B): the session-authentic player UUID is the only
+     * buyer identity; the wire {@code buyerUuid} must match it exactly before the
+     * bridge is called. The async reply reuses the sealed {@code TvActionResultFrame}
+     * shape ({@code tvId=""}, zero snapshot generations) on the main executor, with
+     * the pending count decremented on completion or failure alike.
+     */
+    private void handlePurchase(PlayerView view, Session session, TvPurchaseAction purchase,
+            TvTraderPurchaseBridge bridge) {
+        UUID playerId = view.uuid();
+        if (playerId == null || !playerId.toString().equals(purchase.buyerUuid())) {
+            sendResult(view, session, purchase.requestId(), "", null,
+                    TvRejectionCode.PERMISSION_DENIED, "tv:buyer_mismatch");
+            return;
+        }
+        // Entry prechecks (fail-closed, pending count untouched): draining lifecycle,
+        // live online/alive/permission state, and the playback read-only shutdown gate.
+        if (drainingRejected(view, session, purchase.requestId(), "")) {
+            return;
+        }
+        if (!view.online() || view.dead() || !view.hasPermission("fugu.tv.use")) {
+            sendResult(view, session, purchase.requestId(), "", null,
+                    TvRejectionCode.PERMISSION_DENIED, "tv:precheck_failed");
+            return;
+        }
+        boolean readOnly;
+        try {
+            readOnly = playback != null && playback.isReadOnly();
+        } catch (Throwable e) {
+            readOnly = true;
+        }
+        if (readOnly) {
+            sendResult(view, session, purchase.requestId(), "", null,
+                    TvRejectionCode.UNSUPPORTED_COMMAND, "tv:purchase_disabled");
+            return;
+        }
+        session.pendingCount++;
+        CompletableFuture<TvTraderPurchaseBridge.PurchaseReply> future;
+        try {
+            if (purchase instanceof TvPurchaseAction.RequestQuote q) {
+                future = bridge.requestQuote(playerId, q.requestId(), q.skuId(), q.quantity(),
+                        q.expectedCurrencyId(), q.expectedCurrencyScale(), q.expectedUnitPriceMinor(), "tv");
+            } else if (purchase instanceof TvPurchaseAction.SubmitOrder s) {
+                future = bridge.submitOrder(playerId, s.quoteId(), s.stableOrderId(), s.skuId(), s.quantity(),
+                        s.currencyId(), s.currencyScale(), s.unitPriceMinor(), "tv");
+            } else if (purchase instanceof TvPurchaseAction.QueryOrderStatus qs) {
+                future = bridge.queryOrderStatus(playerId, qs.stableOrderId());
+            } else {
+                future = CompletableFuture.completedFuture(new TvTraderPurchaseBridge.PurchaseReply(
+                        false, TvRejectionCode.PERMISSION_DENIED, "tv:internal_error", null));
+            }
+        } catch (Throwable e) {
+            future = CompletableFuture.failedFuture(e);
+        }
+        if (future == null) {
+            future = CompletableFuture.failedFuture(new IllegalStateException("purchase bridge returned null future"));
+        }
+        future.whenComplete((reply, err) -> mainExecutor.accept(() -> {
+            session.pendingCount = Math.max(0, session.pendingCount - 1);
+            if (sessions.get(playerId) != session) {
+                return; // session replaced/quit while in flight: stale reply suppressed
+            }
+            PlayerView current = currentView(playerId, session);
+            if (current == null || !current.online() || current.dead() || !current.hasPermission("fugu.tv.use")) {
+                return; // revocation since entry: no individual reply at all (fail-closed)
+            }
+            if (err != null || reply == null) {
+                sendResult(current, session, purchase.requestId(), "", null,
+                        TvRejectionCode.PERMISSION_DENIED, "tv:internal_error");
+                return;
+            }
+            if (!stillV2Capable(current, session)) {
+                return; // unregistered after entry: no result frame either
+            }
+            TvRejectionCode code = reply.accepted() ? null
+                    : (reply.rejectionCodeOrNull() == null ? TvRejectionCode.PERMISSION_DENIED : reply.rejectionCodeOrNull());
+            String detail = reply.detailOrEmpty() == null ? "" : reply.detailOrEmpty();
+            try {
+                sendFrame(current, new TvActionResultFrame(session.connectionId(), purchase.requestId(), "",
+                        session.activeSubGen, 0L, 0L, 0L, reply.accepted(), code, detail));
+            } catch (RuntimeException e) {
+                sendResult(current, session, purchase.requestId(), "", null,
+                        TvRejectionCode.PERMISSION_DENIED, "tv:internal_error");
+            }
         }));
     }
 

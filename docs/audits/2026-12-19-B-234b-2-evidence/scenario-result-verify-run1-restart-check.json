@@ -1,0 +1,765 @@
+{
+  "schema": "b234b-fugu-tv/scenario-result/v1",
+  "pass": true,
+  "mode": "restart-check",
+  "stage": "verify-run1",
+  "bootLabelOrPhase": "restart-check",
+  "label": "restart-check",
+  "outerRunId": "b234b2-g3-20261219a",
+  "launchNonce": "972b66caa02c40ffc986033703d522df17ea17f7f0e42fbc6694e9b962a6a8cd",
+  "expectedBootInstanceId": "6bafa38e-ec54-4865-acec-3b235a1afb6b",
+  "deploymentId": "tv-b234b2-g3-20261219a-verify-run1",
+  "paperPid": 39356,
+  "isolationMode": "A",
+  "startedAtEpochMs": 1797641190236,
+  "finishedAtEpochMs": 1797641211809,
+  "budgetMs": 90000,
+  "budgetRemainingMs": 68427,
+  "steps": [
+    {
+      "name": "connect-rcon",
+      "ok": true,
+      "startedAtEpochMs": 1797641191188,
+      "finishedAtEpochMs": 1797641196000
+    },
+    {
+      "name": "restart-preconditions",
+      "ok": true,
+      "startedAtEpochMs": 1797641196001,
+      "detail": {
+        "previousBootInstanceId": "ee6c1278-b37a-40fc-9354-cf10c6ff33e4",
+        "cleanPrepare": true,
+        "unresolvedCoreCallsRemaining": 0,
+        "cleanProcessExit": true,
+        "receiptASha256Verified": true,
+        "unexpectedStopReceipts": 0,
+        "disableNoteReceipts": 0,
+        "emergencyStopReceipts": [],
+        "fixedWindowSeededFrom": "scenario-result-main-2d8b069e59f3e58cdfd78a16e511614e3d501198bbcf25d46099080228ea4f62.json",
+        "fixedWindow": {
+          "fromIso": "2026-12-19T00:32:41.778Z",
+          "toIso": "2026-12-20T00:37:41.778Z",
+          "fromMs": 1797640361778,
+          "toMs": 1797727061778
+        }
+      },
+      "finishedAtEpochMs": 1797641196005
+    },
+    {
+      "name": "restart-join-bots",
+      "ok": true,
+      "startedAtEpochMs": 1797641196005,
+      "detail": {
+        "bot1": "fugubot1",
+        "bot2": "fugubot2",
+        "bot1SocketSessionId": 2,
+        "bot2SocketSessionId": 3
+      },
+      "finishedAtEpochMs": 1797641209449
+    },
+    {
+      "name": "restart-observe-columns",
+      "ok": true,
+      "startedAtEpochMs": 1797641209449,
+      "detail": {
+        "dbMode": "ro",
+        "classificationZero": true,
+        "installed": 3,
+        "parentHashes": {
+          "t0": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925",
+          "t1": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925"
+        }
+      },
+      "finishedAtEpochMs": 1797641211529
+    },
+    {
+      "name": "restart-column-b",
+      "ok": true,
+      "startedAtEpochMs": 1797641211529,
+      "detail": {
+        "mismatches": [],
+        "tradeFingerprints": {
+          "third": "4ab35277082d900d8b0b0209518d2da504a9e6ab7c6dbe5ddbc4be3b17af7b27",
+          "during": "4ab35277082d900d8b0b0209518d2da504a9e6ab7c6dbe5ddbc4be3b17af7b27",
+          "equal": true
+        },
+        "mailboxCounts": {
+          "fugubot1": 0,
+          "fugubot2": 0
+        }
+      },
+      "finishedAtEpochMs": 1797641211532
+    },
+    {
+      "name": "restart-finalize-columns",
+      "ok": true,
+      "startedAtEpochMs": 1797641211532,
+      "detail": {
+        "A": "dbMode=ro, U/I=0, installed=3, hashes stable, immutable/query_only, no sidecars",
+        "B": "core public projection + fingerprints match ③",
+        "C": "persistedCasReservations non-empty, equal to ③ and unchanged (increment 0)",
+        "D": "bootApiInvocations non-empty and all 0"
+      },
+      "finishedAtEpochMs": 1797641211748
+    }
+  ],
+  "failures": [],
+  "unexpectedDisconnect": null,
+  "socketSessions": [
+    {
+      "socketSessionId": 1,
+      "role": "rcon",
+      "host": "127.0.0.1",
+      "port": 25578,
+      "localAddress": "127.0.0.1",
+      "localPort": 57538,
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 25578,
+      "connectStartedAtEpochMs": 1797641195997,
+      "monitorAttachedAtEpochMs": 1797641195997,
+      "connectedAtEpochMs": 1797641195999,
+      "closedAtEpochMs": 1797641211750,
+      "plannedClose": true,
+      "regated": false,
+      "unexpectedClose": false
+    },
+    {
+      "socketSessionId": 2,
+      "role": "bot1",
+      "host": "127.0.0.1",
+      "port": 1126,
+      "localAddress": "127.0.0.1",
+      "localPort": 57580,
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 1126,
+      "connectStartedAtEpochMs": 1797641201073,
+      "monitorAttachedAtEpochMs": 1797641201075,
+      "connectedAtEpochMs": 1797641201197,
+      "closedAtEpochMs": 1797641211750,
+      "plannedClose": true,
+      "regated": false,
+      "unexpectedClose": false
+    },
+    {
+      "socketSessionId": 3,
+      "role": "bot2",
+      "host": "127.0.0.1",
+      "port": 1126,
+      "localAddress": "127.0.0.1",
+      "localPort": 51602,
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 1126,
+      "connectStartedAtEpochMs": 1797641209286,
+      "monitorAttachedAtEpochMs": 1797641209286,
+      "connectedAtEpochMs": 1797641209292,
+      "closedAtEpochMs": 1797641211750,
+      "plannedClose": true,
+      "regated": false,
+      "unexpectedClose": false
+    }
+  ],
+  "ownershipGates": [
+    {
+      "port": 25578,
+      "role": "rcon",
+      "atEpochMs": 1797641195997,
+      "ok": true,
+      "reasons": [],
+      "mode": "verify-socket-ownership",
+      "freshnessMs": 48,
+      "freshnessLimitMs": 2000,
+      "owningProcess": 39356,
+      "expectedProcess": 39356,
+      "localAddress": "127.0.0.1",
+      "wildcardCount": 0,
+      "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\verify-run1",
+      "errors": [],
+      "observedAtEpochMs": 1797641195702,
+      "raw": {
+        "ok": true,
+        "mode": "verify-socket-ownership",
+        "port": 25578,
+        "freshnessMs": 48,
+        "freshnessLimitMs": 2000,
+        "owningProcess": 39356,
+        "expectedProcess": 39356,
+        "localAddress": "127.0.0.1",
+        "wildcardCount": 0,
+        "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\verify-run1",
+        "errors": [],
+        "checkedAtEpochMs": 1797641195750,
+        "expectedBootInstanceId": "6bafa38e-ec54-4865-acec-3b235a1afb6b",
+        "launchNonce": "972b66caa02c40ffc986033703d522df17ea17f7f0e42fbc6694e9b962a6a8cd",
+        "deploymentId": "tv-b234b2-g3-20261219a-verify-run1",
+        "expectedJavaExe": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "expectedNodeExe": "C:\\Program Files\\nodejs\\node.exe",
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "creationDate": "12/19/2026 09:45:56",
+        "observedAtEpochMs": 1797641195702,
+        "stageRealPathMatch": true,
+        "expectedPaperPid": 39356
+      }
+    },
+    {
+      "port": 1126,
+      "role": "bot",
+      "atEpochMs": 1797641200791,
+      "ok": true,
+      "reasons": [],
+      "mode": "verify-socket-ownership",
+      "freshnessMs": 23,
+      "freshnessLimitMs": 2000,
+      "owningProcess": 39356,
+      "expectedProcess": 39356,
+      "localAddress": "127.0.0.1",
+      "wildcardCount": 0,
+      "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\verify-run1",
+      "errors": [],
+      "observedAtEpochMs": 1797641200614,
+      "raw": {
+        "ok": true,
+        "mode": "verify-socket-ownership",
+        "port": 1126,
+        "freshnessMs": 23,
+        "freshnessLimitMs": 2000,
+        "owningProcess": 39356,
+        "expectedProcess": 39356,
+        "localAddress": "127.0.0.1",
+        "wildcardCount": 0,
+        "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\verify-run1",
+        "errors": [],
+        "checkedAtEpochMs": 1797641200637,
+        "expectedBootInstanceId": "6bafa38e-ec54-4865-acec-3b235a1afb6b",
+        "launchNonce": "972b66caa02c40ffc986033703d522df17ea17f7f0e42fbc6694e9b962a6a8cd",
+        "deploymentId": "tv-b234b2-g3-20261219a-verify-run1",
+        "expectedJavaExe": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "expectedNodeExe": "C:\\Program Files\\nodejs\\node.exe",
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "creationDate": "12/19/2026 09:45:56",
+        "observedAtEpochMs": 1797641200614,
+        "stageRealPathMatch": true,
+        "expectedPaperPid": 39356
+      }
+    },
+    {
+      "port": 1126,
+      "role": "bot",
+      "atEpochMs": 1797641209285,
+      "ok": true,
+      "reasons": [],
+      "mode": "verify-socket-ownership",
+      "freshnessMs": 28,
+      "freshnessLimitMs": 2000,
+      "owningProcess": 39356,
+      "expectedProcess": 39356,
+      "localAddress": "127.0.0.1",
+      "wildcardCount": 0,
+      "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\verify-run1",
+      "errors": [],
+      "observedAtEpochMs": 1797641209101,
+      "raw": {
+        "ok": true,
+        "mode": "verify-socket-ownership",
+        "port": 1126,
+        "freshnessMs": 28,
+        "freshnessLimitMs": 2000,
+        "owningProcess": 39356,
+        "expectedProcess": 39356,
+        "localAddress": "127.0.0.1",
+        "wildcardCount": 0,
+        "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\verify-run1",
+        "errors": [],
+        "checkedAtEpochMs": 1797641209129,
+        "expectedBootInstanceId": "6bafa38e-ec54-4865-acec-3b235a1afb6b",
+        "launchNonce": "972b66caa02c40ffc986033703d522df17ea17f7f0e42fbc6694e9b962a6a8cd",
+        "deploymentId": "tv-b234b2-g3-20261219a-verify-run1",
+        "expectedJavaExe": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "expectedNodeExe": "C:\\Program Files\\nodejs\\node.exe",
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "creationDate": "12/19/2026 09:45:56",
+        "observedAtEpochMs": 1797641209101,
+        "stageRealPathMatch": true,
+        "expectedPaperPid": 39356
+      }
+    }
+  ],
+  "wireDecodes": [],
+  "expectationTable": {
+    "expected": {
+      "purchases": 4,
+      "returns": 32,
+      "issued": 36,
+      "consumed": 35,
+      "unspent": 1,
+      "installed": 3,
+      "mailboxAvailable": 0,
+      "balanceMinorAtScale2": 0,
+      "fullRefusals": 1,
+      "firstThreeMajor": 50000,
+      "additionalMajor": 5000,
+      "fundMajor": 55000,
+      "fundMinorAtScale2": 5500000,
+      "totalSpendMajor": 55000,
+      "scale2": 2
+    },
+    "observed": {
+      "purchases": 0,
+      "returns": 0,
+      "issued": 0,
+      "consumed": 0,
+      "unspent": 1,
+      "installed": 3,
+      "mailboxAvailable": null,
+      "fullRefusals": 0
+    }
+  },
+  "measurements": {
+    "fixedWindow": {
+      "fromIso": "2026-12-19T00:32:41.778Z",
+      "toIso": "2026-12-20T00:37:41.778Z",
+      "fromMs": 1797640361778,
+      "toMs": 1797727061778
+    },
+    "fixedWindowSource": "previous-main-scenario-result:scenario-result-main-2d8b069e59f3e58cdfd78a16e511614e3d501198bbcf25d46099080228ea4f62.json",
+    "restartPreconditions": {
+      "previousBootInstanceId": "ee6c1278-b37a-40fc-9354-cf10c6ff33e4",
+      "cleanPrepare": true,
+      "unresolvedCoreCallsRemaining": 0,
+      "cleanProcessExit": true,
+      "receiptASha256Verified": true,
+      "unexpectedStopReceipts": 0,
+      "disableNoteReceipts": 0,
+      "emergencyStopReceipts": [],
+      "fixedWindowSeededFrom": "scenario-result-main-2d8b069e59f3e58cdfd78a16e511614e3d501198bbcf25d46099080228ea4f62.json",
+      "fixedWindow": {
+        "fromIso": "2026-12-19T00:32:41.778Z",
+        "toIso": "2026-12-20T00:37:41.778Z",
+        "fromMs": 1797640361778,
+        "toMs": 1797727061778
+      }
+    },
+    "snapshotDuring": {
+      "players": {
+        "fugubot1": {
+          "balance": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "currencyId": "fugu_coin",
+            "scale": 2,
+            "amountMinor": 0
+          },
+          "mailbox": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "count": 0
+          },
+          "trader": {
+            "apiOk": true,
+            "blocksUnlocked": true
+          },
+          "mailboxEntries": []
+        },
+        "fugubot2": {
+          "balance": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "currencyId": "fugu_coin",
+            "scale": 2,
+            "amountMinor": 0
+          },
+          "mailbox": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "count": 0
+          },
+          "trader": {
+            "apiOk": true,
+            "blocksUnlocked": false
+          },
+          "mailboxEntries": []
+        }
+      },
+      "trade": {
+        "apiOk": true,
+        "entries": {},
+        "raw": "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot trade: apiOk=true observedScope=FIXED_WINDOW_AGGREGATE"
+      },
+      "persistedCasReservations": {
+        "charge": "4",
+        "delivery": "4",
+        "pickupDelivery": "32",
+        "fund": "1"
+      },
+      "bootApiInvocations": {
+        "charge": "0",
+        "fund": "0",
+        "rewardMail": "0",
+        "refund": "0"
+      },
+      "rawLines": [
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot: observationLimits mailboxScope=AVAILABLE_ONLY tradeScope=FIXED_WINDOW_AGGREGATE entitlementMeaning=mailbox_right_created_not_claimed",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot player=fugubot1 balance: apiOk=true errorCode=OK currencyId=fugu_coin scale=2 amountMinor=0",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot player=fugubot1 mailbox: apiOk=true errorCode=OK observedStatusScope=AVAILABLE_ONLY count=0",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot player=fugubot1 trader: apiOk=true blocksUnlocked=true unlocked=[blocks] reputation=0",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot player=fugubot2 balance: apiOk=true errorCode=OK currencyId=fugu_coin scale=2 amountMinor=0",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot player=fugubot2 mailbox: apiOk=true errorCode=OK observedStatusScope=AVAILABLE_ONLY count=0",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot player=fugubot2 trader: apiOk=true blocksUnlocked=false unlocked=[] reputation=0",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot trade: apiOk=true observedScope=FIXED_WINDOW_AGGREGATE",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot persistedCasReservations={charge=4, delivery=4, pickupDelivery=32, fund=1}",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot bootApiInvocations=BootApiInvocations[charge=0, fund=0, rewardMail=0, refund=0]",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot control: stateActive=true deploymentIdMatch=true controlEpochMatch=true state=ACTIVE deploymentId=tv-b234b2-g3-20261219a-verify-run1 controlEpoch=1",
+        "[09:46:49] [tv-core-io-1/INFO]: tv verify admin-diag core-business-snapshot boot: bootInstanceId=6bafa38e-ec54-4865-acec-3b235a1afb6b launchNonce=972b66caa02c40ffc986033703d522df17ea17f7f0e42fbc6694e9b962a6a8cd"
+      ]
+    },
+    "parentPhaseHashes": {
+      "T0": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925",
+      "T1": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925"
+    },
+    "restartColumns": {
+      "A": {
+        "dbMode": "ro",
+        "classification": [
+          {
+            "table": "tv_furniture_ops",
+            "uOld": 0,
+            "iClassified": 0,
+            "tClean": 67
+          },
+          {
+            "table": "tv_orders",
+            "uOld": 0,
+            "iClassified": 0,
+            "tClean": 4
+          },
+          {
+            "table": "tv_verify_funding_ops",
+            "uOld": 0,
+            "iClassified": 0,
+            "tClean": 1
+          }
+        ],
+        "installed": 3,
+        "parentHashes": {
+          "t0": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925",
+          "t1": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925"
+        },
+        "launchContextHashes": [
+          {
+            "file": "evidence/restart-check/launch-context.json",
+            "t0Sha256": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925",
+            "t1Sha256": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925"
+          }
+        ],
+        "launchContextMatchesEnv": true,
+        "ownHashDuring": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925",
+        "sidecarAbsent": {
+          "-wal": true,
+          "-shm": true,
+          "-journal": true
+        },
+        "sidecarFilesAbsent": true,
+        "pluginDirManifest": {
+          "root": "plugins/FuguTv",
+          "canonical": "ps-manifest-is-canonical; Node listing below is supplementary evidence only",
+          "fileCount": 3,
+          "files": [
+            {
+              "path": "backups/tv-backup-1797640655746.db",
+              "size": 253952,
+              "sha256": "c1bd0cab38f3b245b6c43705a47b02c76b423777757130c5b4417bf23dd6511a"
+            },
+            {
+              "path": "config.yml",
+              "size": 2566,
+              "sha256": "eb57fd05d48d155ac7ec6357c42a31662dd92c5c905f984797ea939b47e07e82"
+            },
+            {
+              "path": "tv.db",
+              "size": 405504,
+              "sha256": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925"
+            }
+          ],
+          "tmpFiles": [],
+          "manifestSha256": "d74c982852fe4ac56ab9e382a841977ba4d50498fa38fc0a105a268b25231245"
+        },
+        "expectationTable": {
+          "purchases": 4,
+          "returns": 32,
+          "issued": 36,
+          "consumed": 35,
+          "unspent": 1,
+          "installed": 3,
+          "mailboxAvailable": 0,
+          "balanceMinorAtScale2": 0,
+          "fullRefusals": 1,
+          "firstThreeMajor": 50000,
+          "additionalMajor": 5000,
+          "fundMajor": 55000,
+          "fundMinorAtScale2": 5500000,
+          "totalSpendMajor": 55000,
+          "scale2": 2
+        },
+        "writeRefusedInRo": "tv: rejected not-ready",
+        "immutable": true,
+        "query_only": true,
+        "ownHashAfter": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925",
+        "ownHashStable": true,
+        "sidecarAbsentFinal": {
+          "-wal": true,
+          "-shm": true,
+          "-journal": true
+        },
+        "pluginDirManifestFinal": {
+          "root": "plugins/FuguTv",
+          "canonical": "ps-manifest-is-canonical; Node listing below is supplementary evidence only",
+          "fileCount": 3,
+          "files": [
+            {
+              "path": "backups/tv-backup-1797640655746.db",
+              "size": 253952,
+              "sha256": "c1bd0cab38f3b245b6c43705a47b02c76b423777757130c5b4417bf23dd6511a"
+            },
+            {
+              "path": "config.yml",
+              "size": 2566,
+              "sha256": "eb57fd05d48d155ac7ec6357c42a31662dd92c5c905f984797ea939b47e07e82"
+            },
+            {
+              "path": "tv.db",
+              "size": 405504,
+              "sha256": "cd00c9ec11b62b8420cbd93c855898e94abf8553d2b8e47f8d283bda867bc925"
+            }
+          ],
+          "tmpFiles": [],
+          "manifestSha256": "d74c982852fe4ac56ab9e382a841977ba4d50498fa38fc0a105a268b25231245"
+        },
+        "pluginDirComparisonDuringRestart": {
+          "added": [],
+          "removed": [],
+          "changed": [],
+          "unchanged": true
+        }
+      },
+      "C": {
+        "persistedDuring": {
+          "charge": "4",
+          "delivery": "4",
+          "pickupDelivery": "32",
+          "fund": "1"
+        },
+        "persistedDuringNonEmpty": true,
+        "thirdPersisted": {
+          "charge": "4",
+          "delivery": "4",
+          "pickupDelivery": "32",
+          "fund": "1"
+        },
+        "equalToThird": true,
+        "persistedFinal": {
+          "charge": "4",
+          "delivery": "4",
+          "pickupDelivery": "32",
+          "fund": "1"
+        },
+        "incrementDuringRestart": 0,
+        "unchangedDuringRestart": true
+      },
+      "D": {
+        "bootApiDuring": {
+          "charge": "0",
+          "fund": "0",
+          "rewardMail": "0",
+          "refund": "0"
+        },
+        "bootApiDuringNonEmpty": true,
+        "allZeroDuring": true,
+        "bootApiFinal": {
+          "charge": "0",
+          "fund": "0",
+          "rewardMail": "0",
+          "refund": "0"
+        },
+        "bootApiFinalNonEmpty": true,
+        "allZeroFinal": true
+      },
+      "B": {
+        "thirdResultFile": "scenario-result-main-2d8b069e59f3e58cdfd78a16e511614e3d501198bbcf25d46099080228ea4f62.json",
+        "mismatches": [],
+        "bot1": {
+          "balance": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "currencyId": "fugu_coin",
+            "scale": 2,
+            "amountMinor": 0
+          },
+          "mailbox": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "count": 0
+          },
+          "mailboxEntries": [],
+          "trader": {
+            "apiOk": true,
+            "blocksUnlocked": true
+          }
+        },
+        "bot2": {
+          "balance": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "currencyId": "fugu_coin",
+            "scale": 2,
+            "amountMinor": 0
+          },
+          "mailbox": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "count": 0
+          },
+          "mailboxEntries": [],
+          "trader": {
+            "apiOk": true,
+            "blocksUnlocked": false
+          }
+        },
+        "bot1Third": {
+          "balance": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "currencyId": "fugu_coin",
+            "scale": 2,
+            "amountMinor": 0
+          },
+          "mailbox": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "count": 0
+          },
+          "mailboxEntries": [],
+          "trader": {
+            "apiOk": true,
+            "blocksUnlocked": true
+          }
+        },
+        "bot2Third": {
+          "balance": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "currencyId": "fugu_coin",
+            "scale": 2,
+            "amountMinor": 0
+          },
+          "mailbox": {
+            "apiOk": true,
+            "errorCode": "OK",
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "count": 0
+          },
+          "mailboxEntries": [],
+          "trader": {
+            "apiOk": true,
+            "blocksUnlocked": false
+          }
+        },
+        "fingerprints": {
+          "fugubot1": {
+            "third": "359d742ec319f6b9bc6db4bebe64df888b0edd9572c293513555127738467a6e",
+            "during": "359d742ec319f6b9bc6db4bebe64df888b0edd9572c293513555127738467a6e",
+            "equal": true
+          },
+          "fugubot2": {
+            "third": "3282687a94eaa57189e041f815380e118c33585f677e52c87fb862722d78e260",
+            "during": "3282687a94eaa57189e041f815380e118c33585f677e52c87fb862722d78e260",
+            "equal": true
+          }
+        },
+        "mailboxEntryFingerprints": {
+          "fugubot1": {
+            "third": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "during": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "equal": true,
+            "thirdCount": 0,
+            "duringCount": 0
+          },
+          "fugubot2": {
+            "third": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "during": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "equal": true,
+            "thirdCount": 0,
+            "duringCount": 0
+          }
+        },
+        "tradeThird": {
+          "apiOk": true,
+          "entries": {}
+        },
+        "tradeDuring": {
+          "apiOk": true,
+          "entries": {}
+        },
+        "tradeFingerprints": {
+          "third": "4ab35277082d900d8b0b0209518d2da504a9e6ab7c6dbe5ddbc4be3b17af7b27",
+          "during": "4ab35277082d900d8b0b0209518d2da504a9e6ab7c6dbe5ddbc4be3b17af7b27",
+          "equal": true
+        },
+        "fixedWindow": {
+          "third": {
+            "fromIso": "2026-12-19T00:32:41.778Z",
+            "toIso": "2026-12-20T00:37:41.778Z",
+            "fromMs": 1797640361778,
+            "toMs": 1797727061778
+          },
+          "during": {
+            "fromIso": "2026-12-19T00:32:41.778Z",
+            "toIso": "2026-12-20T00:37:41.778Z",
+            "fromMs": 1797640361778,
+            "toMs": 1797727061778
+          },
+          "equal": true,
+          "source": "previous-main-scenario-result:scenario-result-main-2d8b069e59f3e58cdfd78a16e511614e3d501198bbcf25d46099080228ea4f62.json"
+        },
+        "mailboxDetail": {
+          "fugubot1": {
+            "count": 0,
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "entitlementIds": [],
+            "entryCount": 0,
+            "entries": [],
+            "fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "source": "core-business-snapshot mailboxEntries projection (my-mailbox is main-phase-only and rejected in restart-check)"
+          },
+          "fugubot2": {
+            "count": 0,
+            "observedStatusScope": "AVAILABLE_ONLY",
+            "entitlementIds": [],
+            "entryCount": 0,
+            "entries": [],
+            "fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+            "source": "core-business-snapshot mailboxEntries projection (my-mailbox is main-phase-only and rejected in restart-check)"
+          }
+        }
+      }
+    }
+  },
+  "cleanup": {
+    "notes": [
+      "bot quit requested: fugubot1 session=2",
+      "bot quit requested: fugubot2 session=3",
+      "rcon socket destroy requested (planned)",
+      "session 1 (rcon) closedAtEpochMs=1797641211750",
+      "session 2 (bot1) closedAtEpochMs=1797641211750",
+      "session 3 (bot2) closedAtEpochMs=1797641211750"
+    ],
+    "unclosedSocketSessionIds": [],
+    "budgetElapsedMs": 21572,
+    "budgetRemainingMs": 68428,
+    "budgetExceeded": false,
+    "atEpochMs": 1797641211808
+  }
+}

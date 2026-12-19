@@ -9,8 +9,11 @@ import org.bukkit.configuration.file.FileConfiguration;
 
 /**
  * Parsed FuguTv config with fail-closed defaults and physical feature seals.
- * General JAR: all 7 features physically OFF. Verify JAR: 6 OFF, only
- * purchase.verify-harness-enabled may follow config (gate still required).
+ * Wave 2B matrix: the general JAR follows config only for PURCHASE and
+ * PUBLIC_HISTORY (the other five features stay physically OFF); the verify JAR
+ * follows config only for VERIFY_HARNESS (the gate is still required) and keeps
+ * the other six features OFF. EXTERNAL_CATALOG, ADMIN_ISSUE, ADMIN_NO_RETURN
+ * and AUTO_REFUND stay physically OFF in both JARs.
  */
 public final class TvPluginConfig {
 
@@ -67,6 +70,8 @@ public final class TvPluginConfig {
     private final long protectionTotalMaxMicros;
     private final List<ApprovedPlugin> approvedNonRegionPlugins;
     private final Map<String, WorldProtectionPolicy> worldProtectionPolicies;
+    private final int publicHistoryMaxEntries;
+    private final int publicHistoryRetentionDays;
 
     private TvPluginConfig(Builder b) {
         this.currencyId = b.currencyId;
@@ -93,6 +98,8 @@ public final class TvPluginConfig {
         this.protectionTotalMaxMicros = b.protectionTotalMaxMicros;
         this.approvedNonRegionPlugins = List.copyOf(b.approvedNonRegionPlugins);
         this.worldProtectionPolicies = Map.copyOf(b.worldProtectionPolicies);
+        this.publicHistoryMaxEntries = b.publicHistoryMaxEntries;
+        this.publicHistoryRetentionDays = b.publicHistoryRetentionDays;
     }
 
     public static Builder builder() {
@@ -124,6 +131,8 @@ public final class TvPluginConfig {
         private long protectionTotalMaxMicros = 15_000L;
         private List<ApprovedPlugin> approvedNonRegionPlugins = new ArrayList<>();
         private Map<String, WorldProtectionPolicy> worldProtectionPolicies = new LinkedHashMap<>();
+        private int publicHistoryMaxEntries = 50;
+        private int publicHistoryRetentionDays = 30;
 
         public Builder currencyId(String v) { this.currencyId = v; return this; }
         public Builder currencyScale(int v) { this.currencyScale = v; return this; }
@@ -149,6 +158,8 @@ public final class TvPluginConfig {
         public Builder protectionTotalMaxMicros(long v) { this.protectionTotalMaxMicros = v; return this; }
         public Builder approvedNonRegionPlugins(List<ApprovedPlugin> v) { this.approvedNonRegionPlugins = new ArrayList<>(v); return this; }
         public Builder worldProtectionPolicies(Map<String, WorldProtectionPolicy> v) { this.worldProtectionPolicies = new LinkedHashMap<>(v); return this; }
+        public Builder publicHistoryMaxEntries(int v) { this.publicHistoryMaxEntries = v; return this; }
+        public Builder publicHistoryRetentionDays(int v) { this.publicHistoryRetentionDays = v; return this; }
         public TvPluginConfig build() { return new TvPluginConfig(this); }
     }
 
@@ -205,6 +216,8 @@ public final class TvPluginConfig {
             }
         }
         b.worldProtectionPolicies = policies;
+        b.publicHistoryMaxEntries = cfg.getInt("public-history.max-entries", 50);
+        b.publicHistoryRetentionDays = cfg.getInt("public-history.retention-days", 30);
         return b.build();
     }
 
@@ -212,15 +225,21 @@ public final class TvPluginConfig {
         return o == null ? "" : String.valueOf(o);
     }
 
-    /** Effective feature state after physical seals. General JAR seals all 7; verify JAR seals 6 of 7. */
+    /**
+     * Effective feature state after the Wave 2B physical seals. General JAR:
+     * PURCHASE and PUBLIC_HISTORY follow config, the other five features are
+     * always OFF. Verify JAR: only VERIFY_HARNESS follows config (the gate is
+     * still required at use sites), the other six features are always OFF.
+     */
     public boolean effectiveEnabled(Feature feature, boolean verifyCompiled) {
+        if (feature == null) {
+            return false;
+        }
+        boolean raw = rawEnabled.getOrDefault(feature, false);
         if (!verifyCompiled) {
-            return false;
+            return raw && (feature == Feature.PURCHASE || feature == Feature.PUBLIC_HISTORY);
         }
-        if (feature != Feature.VERIFY_HARNESS) {
-            return false;
-        }
-        return rawEnabled.getOrDefault(feature, false);
+        return raw && feature == Feature.VERIFY_HARNESS;
     }
 
     public boolean isPhysicallySealedOff(Feature feature, boolean verifyCompiled) {
@@ -285,4 +304,8 @@ public final class TvPluginConfig {
     public long protectionTotalMaxMicros() { return protectionTotalMaxMicros; }
     public List<ApprovedPlugin> approvedNonRegionPlugins() { return approvedNonRegionPlugins; }
     public Map<String, WorldProtectionPolicy> worldProtectionPolicies() { return worldProtectionPolicies; }
+    /** {@code public-history.max-entries}; non-positive values fall back to the default 50. */
+    public int publicHistoryMaxEntries() { return publicHistoryMaxEntries > 0 ? publicHistoryMaxEntries : 50; }
+    /** {@code public-history.retention-days}; non-positive values fall back to the default 30. */
+    public int publicHistoryRetentionDays() { return publicHistoryRetentionDays > 0 ? publicHistoryRetentionDays : 30; }
 }

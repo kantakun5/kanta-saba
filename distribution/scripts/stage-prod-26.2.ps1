@@ -504,7 +504,7 @@ function Get-StageManagedPatterns {
   return @(
     "paper.jar", "eula.txt", "server.properties", "start.bat", "start.ps1", "README.txt",
     "plugins/*.jar", "plugins/*.jar.disabled",
-    "plugins/FuguCore/config.yml", "plugins/FuguMap/config.yml", "plugins/FuguAuction/config.yml",
+    "plugins/FuguCore/config.yml", "plugins/FuguMap/config.yml", "plugins/FuguAuction/config.yml", "plugins/FuguTv/config.yml",
     "plugins/FuguVillagerBridge/traders.yml", "plugins/TAB/groups.yml",
     "plugins/LevelledMobs/rules.yml", "plugins/LevelledMobs/rules-fugu-day.yml",
     "plugins/AxMinions/config.yml", "plugins/AxMinions/minions/*.yml",
@@ -948,6 +948,7 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-cooking:jar"
     $buildTasks += ":fugu-map:jar"
     $buildTasks += ":fugu-map-gateway:jar"
+    $buildTasks += ":fugu-tv:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -1502,17 +1503,22 @@ if ($StageNext) {
     @{ Module = "fugu-lounge"; Name = "FuguLounge.jar"; Pattern = "FuguLounge*.jar" },
     @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" },
     @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" },
-    @{ Module = "fugu-map"; Name = "FuguMap.jar"; Pattern = "FuguMap*.jar" }
+    @{ Module = "fugu-map"; Name = "FuguMap.jar"; Pattern = "FuguMap*.jar" },
+    @{ Module = "fugu-tv"; Name = "FuguTv.jar"; Pattern = "FuguTv*.jar"; ExcludePattern = "-verify" }
   )
   foreach ($entry in $nextJars) {
-    $jar = Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue |
-      Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    $candidates = @(Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue)
+    if ($entry.ContainsKey("ExcludePattern") -and $entry.ExcludePattern) {
+      $candidates = @($candidates | Where-Object { -not $_.Name.Contains([string]$entry.ExcludePattern) })
+    }
+    $jar = $candidates | Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($jar) {
       Remove-StageDuplicatePluginJars -PluginsPath $Plugins -EntryName $entry.Name -EntryPattern $entry.Pattern
       Copy-Item $jar.FullName (Join-Path $Plugins $entry.Name) -Force
       Write-Host ("Staged " + $entry.Name)
     } else {
-      throw ("Missing " + $entry.Name + " — build :" + $entry.Module + ":jar")
+      $excludeHint = if ($entry.ContainsKey("ExcludePattern") -and $entry.ExcludePattern) { " (no non-excluded candidate; jars containing '" + [string]$entry.ExcludePattern + "' are excluded)" } else { "" }
+      throw ("Missing " + $entry.Name + " — build :" + $entry.Module + ":jar" + $excludeHint)
     }
   }
   # B-242e: FuguMapGateway is a standalone JVM process next to Paper (map-gateway/).
@@ -1646,6 +1652,17 @@ java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --pro
     Copy-Item (Join-Path $Root "fugu-auction\src\main\resources\config.yml") $AuctionCfg
     Write-Host "Seeded FuguAuction/config.yml"
   }
+  $TvCfg = Join-Path $Plugins "FuguTv\config.yml"
+  if (-not (Test-Path -LiteralPath $TvCfg)) {
+    $TvCfgSrc = Join-Path $Root "fugu-tv\src\main\resources\config.yml"
+    if (Test-Path -LiteralPath $TvCfgSrc) {
+      New-Item -ItemType Directory -Force -Path (Split-Path -Parent $TvCfg) | Out-Null
+      Copy-Item $TvCfgSrc $TvCfg
+      Write-Host "Seeded FuguTv/config.yml"
+    } else {
+      Write-Host "WARN: FuguTv config seed missing: $TvCfgSrc"
+    }
+  }
   Invoke-StageIsolatedSimplePackBuild -ScriptName "build-gacha-resourcepack.ps1" -SourcePackDirName "fugu-gacha"
   $RpDir = Join-Path $Target "resourcepacks"
   New-Item -ItemType Directory -Force -Path $RpDir | Out-Null
@@ -1762,7 +1779,7 @@ java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --pro
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar", "FuguTv.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force
