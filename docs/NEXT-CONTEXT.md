@@ -17,6 +17,8 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **B-279 Fix-5 監査対応（受付 `47fd3588…` P1 4 件＋照合保留対応・`main` 統合 `fe6ff328`）**: A-7 極上準備の保存＋読戻し＋TX内検証必須化（失敗時凍結のみ・復旧は保存行再利用）、D-5 `NOT_FOUND` 凍結・Phase2 証拠ゲート（UNFULFILLED+COMMITTED+許可 action_kind）・consumption 二重履行ガード、A-5 破損セッション削除無効化＋原本保持、B-1 `selectionEchoRequestId` 因果照合＋タイムアウト復帰、B-5 pending open triple 識別、B-7 価格不明保留、Core 照会 `currencyId` 必須・明示単一通貨照合、履歴/図鑑参照注記、天井境界・4組互換テスト。単体 Fix-5 2,637 tests / main 取り込み後 2,773 tests PASS、パトロール 4 体 P0/P1=0、`b248`/`b175`/実クライアント 2 回連続 PASS、Visual QA P0〜P3=0、統合版は `b248`/`b175` 2 回連続 PASS（統合版実クライアントは `gui-client` 占有で未再実行）。詳細 [計画](batches/B-279-GACHA-OVERHAUL.md) / [検証 §10](audits/2026-12-19-B-279-verification.md) / [監査対応記録](audits/2026-12-19-B-279-audit-remediation.md) / [証跡](audits/2026-12-19-B-279-evidence/fix5/)。
+
 - **Discord連携ホワイトリスト自動追加＋ボット送出ゲート・設定スクリプト厳格化（`B-285` CLOSED PASS・`main` 統合 `4c4af8f1`・作業ブランチ `5a32f677`）**:
   - `fugu-discord-hub`: `whitelist-auto-add: false` 既定OFF。新規連携のみ、AOF 完全性証明（AppendOnlyFile/1.30.5/ベースライン＋確立マーク）・イベント時スナップショット→永続成立照合・一意リンク・世代・独立した運営除外正本（`whitelist-exclusions.yml`: `excluded-uuids`＋`exclusions-sequence` 必須）の直列再裁定、write-ahead（observed/pending）後のみ付与、未確定 pending 保持（再付与・自動削除なし）。イベントログ種別チャンネル4キー（既定空のみ基底・明示不正は無投稿）＋送出直前ゲート（宛先/権限/設定世代/メンション再確認・変更/失効/不明は破棄・再送なし）＋文言簡潔化（参加/初参加/退出/実績）。
   - `fugu-gacha`: `discord-announce-channel-id` 既定空（空のみ従来 global/chat/main、非文字列は無投稿）、送出ゲート（旧互換・JDA とも引渡し直前再確認・再送なし）。

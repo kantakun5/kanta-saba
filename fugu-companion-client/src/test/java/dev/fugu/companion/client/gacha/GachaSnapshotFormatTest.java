@@ -29,6 +29,23 @@ class GachaSnapshotFormatTest {
     }
 
     @Test
+    void nonDefaultServerPricesFormatFromSnapshotValues() {
+        // Fix-5 B-7 material: display must use the server's effective prices carried in the
+        // snapshot (here pull=12345 / ticket=23456 minor at scale 2), never a fixed 100C.
+        GachaSnapshot snap =
+                new GachaSnapshot(
+                        true, 6L, 1L, 50_000L, 2, 12_345L, 23_456L, 3, 50, 1, 5, 0,
+                        false, false, List.of(), "COMMON", "IDLE", "COMMON",
+                        false, false, false, List.of(), List.of(), false, 0L, 0L, 0L, "");
+        assertEquals(12_345L, snap.pullCostMinor());
+        assertEquals(23_456L, snap.ticketCostMinor());
+        assertEquals("¥123.45", GachaSnapshot.formatYen(snap.pullCostMinor(), snap.scale()));
+        assertEquals("¥234.56", GachaSnapshot.formatYen(snap.ticketCostMinor(), snap.scale()));
+        assertEquals("123.45", GachaSnapshot.formatCoins(snap.pullCostMinor(), snap.scale()));
+        assertEquals("234.56", GachaSnapshot.formatCoins(snap.ticketCostMinor(), snap.scale()));
+    }
+
+    @Test
     void formatCoinsClampsOutOfRangeScaleToZeroToSix() {
         assertEquals("100", GachaSnapshot.formatCoins(100L, -3));
         // Scale 9 clamps to the real maximum of 6 (previously clamped to 4).

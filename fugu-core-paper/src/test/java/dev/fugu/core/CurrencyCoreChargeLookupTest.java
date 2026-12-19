@@ -41,7 +41,9 @@ class CurrencyCoreChargeLookupTest {
 
     private static ChargeLookupRequest lookupRequest(
             String key, PlayerId player, long amountMinor, String reason) {
-        return new ChargeLookupRequest(new IdempotencyKey(key), player, SINK.value(), amountMinor, reason);
+        // currencyId is required (Fix-5 §4.5): default to COIN explicitly.
+        return new ChargeLookupRequest(
+                new IdempotencyKey(key), player, COIN.value(), SINK.value(), amountMinor, reason);
     }
 
     private static ChargeLookupRequest lookupRequestWithCurrency(
@@ -188,11 +190,13 @@ class CurrencyCoreChargeLookupTest {
             assertEquals(FuguErrorCode.OK, charge.errorCode());
             long operationsBefore = countRows(core, "operations");
 
-            // sinkAccountId stays "system:sink": the currency component of the hash must be
-            // recovered from the stored postings, not assumed to be the fixture currency.
+            // currencyId is required and explicit only (Fix-5 §4.5): GEM must be passed
+            // explicitly; it is never derived from the stored postings or assumed to be
+            // the fixture currency.
             ChargeLookupResult result =
                     core.currency()
-                            .lookupSinkChargeAsync(lookupRequest(key.value(), PLAYER, 77L, REASON))
+                            .lookupSinkChargeAsync(
+                                    lookupRequestWithCurrency(key.value(), PLAYER, GEM.value(), 77L, REASON))
                             .get(5, TimeUnit.SECONDS);
 
             assertEquals(ChargeLookupResult.Status.FOUND, result.status());
@@ -200,6 +204,54 @@ class CurrencyCoreChargeLookupTest {
             assertEquals(OperationStatus.COMMITTED, result.operationStatus().orElseThrow());
             assertEquals(423L, balance(core, PLAYER, GEM, ctx));
             assertEquals(operationsBefore, countRows(core, "operations"));
+        }
+    }
+
+    @Test
+    void lookupNonFixtureCurrencyWithWrongCurrencyReturnsPayloadMismatch() throws Exception {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            ControlContext ctx = activate(core, 1L);
+            core.engine()
+                    .submitAndJoin(
+                            () -> {
+                                try (PreparedStatement ps =
+                                        core.engine()
+                                                .connection()
+                                                .prepareStatement(
+                                                        "INSERT INTO currencies(currency_id, scale,"
+                                                                + " amount_contract_version) VALUES (?, 2, 1)")) {
+                                    ps.setString(1, GEM.value());
+                                    ps.executeUpdate();
+                                }
+                                return null;
+                            });
+            fund(core, PLAYER, GEM, 500L, ctx, "lookup-fund-gem-wrong-currency");
+
+            IdempotencyKey key = new IdempotencyKey("lookup-sink-gem-wrong-currency");
+            PostingResult charge =
+                    core.currency()
+                            .postSinkChargeAsync(
+                                    new PostingRequest(
+                                            key, PLAYER, SINK, Money.ofMinor(GEM, 77L), ctx, REASON))
+                            .get(5, TimeUnit.SECONDS);
+            assertEquals(FuguErrorCode.OK, charge.errorCode());
+            long operationsBefore = countRows(core, "operations");
+            long postingsBefore = countRows(core, "postings");
+
+            // Explicit COIN for a GEM charge must be PAYLOAD_MISMATCH (Fix-5 §4.5):
+            // no fallback to the stored postings' currency.
+            ChargeLookupResult result =
+                    core.currency()
+                            .lookupSinkChargeAsync(
+                                    lookupRequestWithCurrency(key.value(), PLAYER, COIN.value(), 77L, REASON))
+                            .get(5, TimeUnit.SECONDS);
+
+            assertEquals(ChargeLookupResult.Status.PAYLOAD_MISMATCH, result.status());
+            assertTrue(result.operationId().isEmpty());
+            assertTrue(result.operationStatus().isEmpty());
+            assertEquals(423L, balance(core, PLAYER, GEM, ctx));
+            assertEquals(operationsBefore, countRows(core, "operations"));
+            assertEquals(postingsBefore, countRows(core, "postings"));
         }
     }
 
