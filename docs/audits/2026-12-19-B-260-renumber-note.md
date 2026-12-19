@@ -46,3 +46,5 @@
 - `docs/audits/2026-12-19-B-260-villager-headbang-investigation.md` : `673F00F35143D7EED53D34F4B07B1B60F68C3209432C3371F5D4185E9CA958AF`
 - `docs/audits/2026-12-18-B-260-jukebox-mob-headbang-design.md` : `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`（変更なし）
 - Dot 監査へ改訂5を再提出した（受付ID `95c605a29e01a32bc32d41f6ed35e83f3e7c44fa41de494b3c695f548c4492a0`・改訂2〜4 の結果は未返却）。
+- 位置づけ: 改訂5 は 2026-12-19 ユーザー承認「村人向け追加対策を調査・実装」の範囲内での実装方式修正（NoAI 中の `lookAt` 無効化に対する `setRotation` 直接適用・例外安全・検証追加）であり、新しい数値・仕様の承認ではない。テイム済みペット緩和維持・数値（hype 0.62・位相 90ms・yaw ±18°・ホップ 0.18 等）は不変。
+- 追記（パトロール F5 指摘対応）: Paper 26.2 は `NoAI` タグを true のときだけ NBT に書くため、AI-on 個体への `data get entity ... NoAI` は `Can't get NoAI; tag doesn't exist` を返す。Step 7 の `readNoAIWithReply` はこの文言を false（AI on）として扱い、計画書 §3.8 の「`0b`」は実装上「タグ不在」を指すものとして読み替える（計画書の文言自体は改訂5 提出時点のまま、SHA 変更なし。シナリオ修正はコミット `9ad982b7`）。

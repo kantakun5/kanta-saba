@@ -13,7 +13,8 @@
   - `fugu-companion-fabric`: **tests=408 / failures=0 / errors=0 / skipped=0**
   - 合計 **592 テスト全 PASS**、`:fugu-companion-fabric:compileClientBotJava` 成功
 - JAR 検査: `:fugu-companion-fabric:jar --rerun-tasks --no-daemon` → `FuguCompanion-0.1.6-S9.jar`（16,963,917 bytes、2026-12-19 10:12:57）、`jar tf` の clientBot エントリ **BOT_HITS=0**
-- `node --check`: `distribution/live-test/scenarios/b165-jukebox-sync.mjs` exit 0、`distribution/scripts/jukebox-v2-seed.mjs` exit 0
+- `node --check`: `distribution/live-test/scenarios/b165-jukebox-sync.mjs` exit 0、`distribution/scripts/jukebox-v2-seed.mjs` exit 0（実行ログ: `docs/audits/2026-12-19-B-260-node-check-rev5.log`）
+- JUnit XML 集計抜粋: `fugu-jukebox tests=184 failures=0 errors=0 skipped=0 xmlFiles=29` / `fugu-companion-fabric tests=408 failures=0 errors=0 skipped=0 xmlFiles=64`（計 592、独立パトロール F6 も再集計一致を確認）
 - 既知の環境依存 2 件（`PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`、`PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence`）は上記集計に影響なし（failures 0）。
 
 ## 未実施（実機検証で実施・別記録）
