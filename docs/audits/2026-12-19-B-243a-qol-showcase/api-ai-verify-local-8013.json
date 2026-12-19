@@ -1,0 +1,679 @@
+{
+  "base": "http://127.0.0.1:8013",
+  "mode": "local",
+  "checked_at": "2026-12-20T00:03:52+0900",
+  "features": {
+    "feat-qol-enchant-anvil-showcase": {
+      "index": 0,
+      "present": true,
+      "media": [
+        {
+          "index": 1,
+          "kind": "animation",
+          "caption": "修繕の付いた道具を手に経験値を使って耐久が回復する実機アニメーション。耐久バーと経験値レベルの変化を確認できます。（960×638・10.04fps・1.992秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 284662,
+          "sha256": "A55A2FED7CBC7EE6888562AE7C0CA6DDD04C01CE4151391677CF12A0E4D30F8F",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-1/c1-01-bettermending.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 2,
+          "kind": "animation",
+          "caption": "通常は「コストが高すぎます！」と表示される40超の組み合わせでも成果物を取り出せる金床の実機アニメーション。投入済みの金床画面から成果物を取り出すと、経験値レベルが60から12へ減ります（48レベル消費）。（960×638・10fps・2.000秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 50664,
+          "sha256": "10211FA67320D70BBDF0E6FF0A7DE18F45B1E6BFDD93072454CF233B81477A84",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-1/c1-03-anvil-over40-take.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 3,
+          "kind": "image",
+          "caption": "修繕コスト45の金床画面で上書き強化の成果物が表示された実機スクリーンショット。60レベル時の金床画面を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 193802,
+          "sha256": "7D2F070512CD6A346C71A8C6A5C9EAA40DB908B402095841750D63BF40DB7F03",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-1/c1-02-anvil-over40.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        }
+      ],
+      "batch_key": "B-243A-1",
+      "title": "エンチャント＆金床の拡張ショーケース！手持ち修繕で耐久回復と金床の上限超え40超の強化を実機アニメーション2本＋実機スクリーンショット1枚（計3点）で公開（/menu）",
+      "date": "2026-12-19",
+      "play": "life",
+      "related": [
+        "/menu"
+      ],
+      "shots": 3,
+      "kinds": [
+        "animation",
+        "animation",
+        "image"
+      ],
+      "specs_count_ok": true,
+      "kind_pattern_ok": true,
+      "captions_exact_ok": true,
+      "forbidden_hits": []
+    },
+    "feat-qol-player-assist-showcase": {
+      "index": 1,
+      "present": true,
+      "media": [
+        {
+          "index": 1,
+          "kind": "animation",
+          "caption": "オフハンドのトーテムで蘇生したあと、予備のトーテムがオフハンドへ自動で補充される実機アニメーション。蘇生後の吸収ハート・体力と所持トーテム数の変化を確認できます。（960×638・10fps・4.400秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 718018,
+          "sha256": "ABD3329A05F8CD662F96175A1F85A321D96C78AFCCEA4E08E62282D1A2BC81DE",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-2/c2-02-totem-replacer.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 2,
+          "kind": "animation",
+          "caption": "非ツールを手に石を掘り始めると適した道具へ自動で切り替わり、石が破壊される実機アニメーション。ホットバーの切り替えを確認できます。（960×638・9.96fps・2.008秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 279952,
+          "sha256": "CE7EAB71B744AD112CCE61D086CA5EB0C8D9FAABE338566B131184F1F0566BF5",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-2/c2-04-autotool-switch.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 3,
+          "kind": "image",
+          "caption": "残耐久10%以下の道具を使ったときに画面下部へ耐久の警告が表示された実機スクリーンショット。警告の文面を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 470450,
+          "sha256": "AB28922A316F0F53DF67C02A228804076EC4E7A83AD491593A36BF374B950699",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-2/c2-01-durability-alert.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 4,
+          "kind": "image",
+          "caption": "損傷した金床と鉄インゴットを手にした実機スクリーンショット。金床を右クリックして修復する場面です。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 414264,
+          "sha256": "E3FE7E1E5EA27BBF9602B1DB8F5490D0461A04FA59C8751053A6A6EC476CF534",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-2/c2-03-anvil-repair.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 5,
+          "kind": "image",
+          "caption": "草むらの向こうにいるモブを攻撃し、ダメージが通る瞬間の実機スクリーンショット。非衝突ブロック越しの攻撃を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 375995,
+          "sha256": "6CA555B6E33F7443E4BB53DA757242E74F1EFDA8E40D9A63E08899791FCCD924",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-2/c2-05-attack-through.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        }
+      ],
+      "batch_key": "B-243A-2",
+      "title": "プレイヤー支援の便利機能ショーケース！耐久警告・予備トーテムの自動補充・金床修復・道具への自動切替・攻撃貫通を実機アニメーション2本＋実機スクリーンショット3枚（計5点）で公開（/qol・/menu）",
+      "date": "2026-12-19",
+      "play": "life",
+      "related": [
+        "/qol",
+        "/menu"
+      ],
+      "shots": 5,
+      "kinds": [
+        "animation",
+        "animation",
+        "image",
+        "image",
+        "image"
+      ],
+      "specs_count_ok": true,
+      "kind_pattern_ok": true,
+      "captions_exact_ok": true,
+      "forbidden_hits": []
+    },
+    "feat-qol-world-build-showcase": {
+      "index": 2,
+      "present": true,
+      "media": [
+        {
+          "index": 1,
+          "kind": "animation",
+          "caption": "片方の木の扉を開けるともう片方も連動して開く実機アニメーション。両開きの開閉を確認できます。（960×638・9.99fps・2.002秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 119708,
+          "sha256": "CB846A98642E7859CA5B6B7BE4D599C33A327E41A8191D6F2AEEA0B7E322BCB5",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-3/c3-02-double-doors.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 2,
+          "kind": "animation",
+          "caption": "日照センサーの上でジャンプすると真上の日照センサーへ上昇する実機アニメーション。高さ4ブロック上のセンサーへの移動を確認できます。（960×638・10fps・6.000秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 637344,
+          "sha256": "D573CF7C490E62E63402F48C06D1943DD4DFB73A14F00EF9E40C252AB6781734",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-3/c3-04-attollo-elevator.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 3,
+          "kind": "animation",
+          "caption": "水の入った大釜へ白色コンクリートパウダーを使い、コンクリートへ硬化して水位が1減る実機アニメーション。硬化の瞬間を確認できます。（960×638・9.97fps・2.006秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 69856,
+          "sha256": "914030724AF8F37EF34CF7DDF3243E400C65A7568270355DB0B359D32669B858",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-3/c3-05-concrete-mixer.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 4,
+          "kind": "animation",
+          "caption": "スニーク＋ハサミで額縁の中のアイテム表示を非表示と再表示で切り替える実機アニメーション。表示の切り替えを確認できます。（960×638・9.97fps・2.006秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 242486,
+          "sha256": "E62AED692F221B978337A8700F2C969B61A8B6449891CABC9FE3D51C30843A62",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-3/c3-06-invisible-frame.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 5,
+          "kind": "image",
+          "caption": "農地の上でジャンプしても耕地が土に変わらず保護される実機スクリーンショット。耕地が残っている様子を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 277932,
+          "sha256": "68F3ECA291A0F3478B3A1E61BCD02A08BAB10A470B1AA9FE931A1A406F70B7AD",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-3/c3-01-farm-protect.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 6,
+          "kind": "image",
+          "caption": "素手・非スニークで扉を左クリックしたときの煙パーティクルとノックの実機スクリーンショット。ノックの合図を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 364548,
+          "sha256": "7750AEE6ADAF5330BA5B08056CE2BF0FB34769DF638BC7069C24E93267403F99",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-3/c3-03-knock-on-door.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        }
+      ],
+      "batch_key": "B-243A-3",
+      "title": "建築・ワールド操作の便利機能ショーケース！耕地保護・両開きドア・ドアノック・日照センサーエレベーター・コンクリート硬化・透明額縁を実機アニメーション4本＋実機スクリーンショット2枚（計6点）で公開（/qol・/menu）",
+      "date": "2026-12-19",
+      "play": "life",
+      "related": [
+        "/qol",
+        "/menu"
+      ],
+      "shots": 6,
+      "kinds": [
+        "animation",
+        "animation",
+        "animation",
+        "animation",
+        "image",
+        "image"
+      ],
+      "specs_count_ok": true,
+      "kind_pattern_ok": true,
+      "captions_exact_ok": true,
+      "forbidden_hits": []
+    },
+    "feat-qol-survival-fun-showcase": {
+      "index": 3,
+      "present": true,
+      "media": [
+        {
+          "index": 1,
+          "kind": "animation",
+          "caption": "クリーパー爆発で破壊されたブロックが約10秒後に復元されるまでの実機アニメーション。爆発直前から復元完了までを確認できます。（960×638・5fps・15.600秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 266094,
+          "sha256": "B029B157DD000919FD9E1869E928EADA173739AFA04808F0818322B277CF7DC4",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-4/c4-01-creeper-recover.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 2,
+          "kind": "animation",
+          "caption": "雪玉が相手に当たり雪の破片パーティクルが舞う実機アニメーション。ダメージにはならない雪合戦を確認できます。（960×638・10.07fps・4.767秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 635130,
+          "sha256": "8D91AEB3788EFE753A31EAFE7B0A7AAC060A6F5A374228037DA3BA2379CDE255",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-4/c4-04-snowball-fight.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 3,
+          "kind": "animation",
+          "caption": "炎上した状態から素早く3回スニークすると煙パーティクルとともに消火される実機アニメーション。消火までの流れを確認できます。（960×638・9.99fps・2.002秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 682762,
+          "sha256": "AABF968E81A744EAC169E4805F779C433529952E892CE55C60997F5B42437D68",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-4/c4-06-stop-drop-n-roll.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 4,
+          "kind": "image",
+          "caption": "プレイヤーの近くにいるテイムされていない野良猫が逃げずに留まる実機スクリーンショット。近くの野良猫の様子を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 438468,
+          "sha256": "45967E02CF10B7E96910B4DCC1A7B6A194EAB90CC5BDE15751B28ED7E6F737F3",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-4/c4-02-catnip.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 5,
+          "kind": "image",
+          "caption": "水辺で永続化されたウーパールーパーの実機スクリーンショット。消えにくいウーパールーパーを確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 456877,
+          "sha256": "E65FE99A8628416119FA5FBC4524FCA15DF73941C985946CB0FB48C7FCAF0B17",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-4/c4-03-axolotl-persistent.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 6,
+          "kind": "image",
+          "caption": "雷雨の中、石床へ落ちる落雷の実機スクリーンショット。雷雨時に落雷が走る様子を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 712428,
+          "sha256": "9109A94E6A2B6560C93620DE8C9B02D2CB15AF3045FA0227B361456F4622842A",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-4/c4-05-lightning-boost.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 7,
+          "kind": "image",
+          "caption": "草ブロックのそばに立つエンダーマンがブロックを持ち去らず、草ブロックが残っている実機スクリーンショット。持ち去られない様子を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 297799,
+          "sha256": "83FF03BA2B59655978508DDA2D42DF9980CCEF2A847A1B9B992D76BFE5770030",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-4/c4-07-no-enderman-grief.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        }
+      ],
+      "batch_key": "B-243A-4",
+      "title": "サバイバル＆エンタメの便利機能ショーケース！クリーパー復元・猫・ウーパールーパー・雪合戦・雷雨時の落雷・転がり消火・エンダーマン対策を実機アニメーション3本＋実機スクリーンショット4枚（計7点）で公開（/qol・/menu）",
+      "date": "2026-12-19",
+      "play": "combat",
+      "related": [
+        "/qol",
+        "/menu"
+      ],
+      "shots": 7,
+      "kinds": [
+        "animation",
+        "animation",
+        "animation",
+        "image",
+        "image",
+        "image",
+        "image"
+      ],
+      "specs_count_ok": true,
+      "kind_pattern_ok": true,
+      "captions_exact_ok": true,
+      "forbidden_hits": []
+    },
+    "feat-qol-server-utility-showcase": {
+      "index": 4,
+      "present": true,
+      "media": [
+        {
+          "index": 1,
+          "kind": "animation",
+          "caption": "設置したチャンクローダーに石炭で給油し、燃料追加後の一覧表示を確認する実機アニメーション。一覧の状態表示も確認できます。（960×638・10fps・2.000秒・ループ）",
+          "status": 200,
+          "content_type": "image/webp",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 154934,
+          "sha256": "B59A4DEC47FC2A8BF64D5BCC3EC0D53B0BCB48293907A050A46C6CD093AA03B3",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-5/c5-04-fuel-chunk-loader.webp",
+          "local_match_ok": true,
+          "webp_anim": true
+        },
+        {
+          "index": 2,
+          "kind": "image",
+          "caption": "暗いエンドの空を飛ぶエンダードラゴンの実機スクリーンショット。エンドの雰囲気とドラゴンの姿を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 1627447,
+          "sha256": "910A69D9444343B9AE119DEA5F83E3B3F6B0EE6C51633F5A4D51097B81AD2E1E",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-5/c5-01-dragon-rewards.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 3,
+          "kind": "image",
+          "caption": "2台のベッドを並べ、ベッド履歴の一覧表示を確認できる実機スクリーンショット。複数ベッドの履歴を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 368931,
+          "sha256": "669A6196DE4CBAB48B9B2904868B369FA2E398DB92C5F4374AE3D5C571BE0870",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-5/c5-02-multibed-respawn.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        },
+        {
+          "index": 4,
+          "kind": "image",
+          "caption": "定期アナウンスがチャットへ届いた実機スクリーンショット。届いたお知らせの文面を確認できます。",
+          "status": 200,
+          "content_type": "image/png",
+          "content_type_ok": true,
+          "nosniff": true,
+          "bytes": 400374,
+          "sha256": "D9BF9626D8F4692AF32F0396B78C815D7F459A6ED3AE58A8832DD305D57F5316",
+          "local_path": "docs/audits/2026-12-19-B-243a-qol-showcase/b-243a-5/c5-03-periodic-announcements.png",
+          "local_match_ok": true,
+          "webp_anim": null
+        }
+      ],
+      "batch_key": "B-243A-5",
+      "title": "サーバー機能の便利ショーケース！ドラゴン討伐報酬・複数ベッド履歴・定期アナウンス・燃料チャンクローダー・調査ログ棒を実機アニメーション1本＋実機スクリーンショット3枚（計4点）で公開（/beds・/chunkloader・/qol・/menu）",
+      "date": "2026-12-19",
+      "play": "life",
+      "related": [
+        "/beds",
+        "/chunkloader",
+        "/qol",
+        "/menu"
+      ],
+      "shots": 4,
+      "kinds": [
+        "animation",
+        "image",
+        "image",
+        "image"
+      ],
+      "specs_count_ok": true,
+      "kind_pattern_ok": true,
+      "captions_exact_ok": true,
+      "forbidden_hits": []
+    }
+  },
+  "ai_search": {
+    "エンチャント 金床 修繕": {
+      "status": 200,
+      "elapsed_s": 12.37,
+      "expected_first": "feat-qol-enchant-anvil-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-enchant-anvil-showcase",
+        "feat-enchant-forge-anvil-tug"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "金床 上限超え": {
+      "status": 200,
+      "elapsed_s": 8.08,
+      "expected_first": "feat-qol-enchant-anvil-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-enchant-anvil-showcase",
+        "feat-enchant-forge-anvil-tug"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "手持ち修繕": {
+      "status": 200,
+      "elapsed_s": 7.75,
+      "expected_first": "feat-qol-enchant-anvil-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-enchant-anvil-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "耐久警告 トーテム": {
+      "status": 200,
+      "elapsed_s": 7.61,
+      "expected_first": "feat-qol-player-assist-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-player-assist-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "自動ツール 攻撃貫通": {
+      "status": 200,
+      "elapsed_s": 7.98,
+      "expected_first": "feat-qol-player-assist-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-player-assist-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "耕地保護 両開きドア": {
+      "status": 200,
+      "elapsed_s": 7.01,
+      "expected_first": "feat-qol-world-build-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-world-build-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "コンクリート 透明額縁": {
+      "status": 200,
+      "elapsed_s": 7.76,
+      "expected_first": "feat-qol-world-build-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-world-build-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "エレベーター ドアノック": {
+      "status": 200,
+      "elapsed_s": 8.9,
+      "expected_first": "feat-qol-world-build-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-world-build-showcase",
+        "feat-modular-raid"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "クリーパー復元 猫": {
+      "status": 200,
+      "elapsed_s": 8.02,
+      "expected_first": "feat-qol-survival-fun-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-survival-fun-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "雪合戦 追加落雷": {
+      "status": 200,
+      "elapsed_s": 7.82,
+      "expected_first": "feat-qol-survival-fun-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-survival-fun-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "エンダーマン 持ち去らない": {
+      "status": 200,
+      "elapsed_s": 7.06,
+      "expected_first": "feat-qol-survival-fun-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-survival-fun-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "ドラゴン討伐報酬 ベッド履歴": {
+      "status": 200,
+      "elapsed_s": 7.01,
+      "expected_first": "feat-qol-server-utility-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-server-utility-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "定期アナウンス チャンクローダー": {
+      "status": 200,
+      "elapsed_s": 7.4,
+      "expected_first": "feat-qol-server-utility-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-server-utility-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    },
+    "調査ログ棒 QoL": {
+      "status": 200,
+      "elapsed_s": 6.99,
+      "expected_first": "feat-qol-server-utility-showcase",
+      "no_match": false,
+      "feature_ids": [
+        "feat-qol-server-utility-showcase"
+      ],
+      "in_top4": true,
+      "is_first": true,
+      "source": "ai"
+    }
+  },
+  "catalog_http": 200,
+  "catalog": {
+    "version": "v-a380c1db0605d00e",
+    "feature_count": 76,
+    "top_ids": [
+      "feat-qol-enchant-anvil-showcase",
+      "feat-qol-player-assist-showcase",
+      "feat-qol-world-build-showcase",
+      "feat-qol-survival-fun-showcase",
+      "feat-qol-server-utility-showcase"
+    ]
+  },
+  "forbidden_hits": [],
+  "media_total": 25,
+  "media_ok_count": 25,
+  "ai_ok_count": 14,
+  "ai_first_count": 14,
+  "ok": true
+}

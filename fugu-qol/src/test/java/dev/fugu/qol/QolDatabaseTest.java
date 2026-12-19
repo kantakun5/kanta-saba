@@ -448,6 +448,95 @@ class QolDatabaseTest {
     }
 
     @Test
+    void existingV1DbWithLegacy2048CheckIsMigratedTo4096AndKeepsRows() throws Exception {
+        Path file = tempDir.resolve("legacy2048.db");
+        QolDatabase first = open(file);
+        first.submit(
+                        conn -> {
+                            try (var ps =
+                                    conn.prepareStatement(
+                                            "INSERT INTO creeper_chunk_provenance(world_uuid,chunk_x,chunk_z,origin_boot_gen,origin_world_epoch,cell_count,compressed_block_map_blob,sealed_ms) VALUES ('world-legacy',3,4,1,7,100,?,12345)")) {
+                                ps.setBytes(1, new byte[] {1, 2, 3});
+                                ps.executeUpdate();
+                            }
+                        })
+                .get(5, TimeUnit.SECONDS);
+        first.onDisable(false);
+
+        // Recreate creeper_chunk_provenance with the legacy cell_count <= 2048 CHECK to
+        // simulate a pre-fix user_version=1 database.
+        try (Connection conn = DriverManager.getConnection("jdbc:sqlite:" + file.toAbsolutePath());
+                Statement st = conn.createStatement()) {
+            st.execute("ALTER TABLE creeper_chunk_provenance RENAME TO creeper_chunk_provenance_old");
+            st.execute(
+                    "CREATE TABLE creeper_chunk_provenance(world_uuid TEXT NOT NULL, chunk_x INTEGER NOT NULL, chunk_z INTEGER NOT NULL, origin_boot_gen INTEGER NOT NULL, origin_world_epoch INTEGER NOT NULL, cell_count INTEGER NOT NULL CHECK(cell_count >= 0 AND cell_count <= 2048), compressed_block_map_blob BLOB NOT NULL CHECK(length(compressed_block_map_blob) <= 131072), sealed_ms INTEGER NOT NULL, PRIMARY KEY(world_uuid, chunk_x, chunk_z))");
+            st.execute(
+                    "INSERT INTO creeper_chunk_provenance(world_uuid,chunk_x,chunk_z,origin_boot_gen,origin_world_epoch,cell_count,compressed_block_map_blob,sealed_ms) SELECT world_uuid,chunk_x,chunk_z,origin_boot_gen,origin_world_epoch,cell_count,compressed_block_map_blob,sealed_ms FROM creeper_chunk_provenance_old");
+            st.execute("DROP TABLE creeper_chunk_provenance_old");
+        }
+
+        QolDatabase second = open(file);
+        try {
+            assertTrue(second.foreignKeysEnabled(), "foreign_keys must be restored after migration");
+            String migratedDdl =
+                    second.call(
+                                    conn -> {
+                                        try (var rs =
+                                                conn.createStatement()
+                                                        .executeQuery(
+                                                                "SELECT sql FROM sqlite_master WHERE type='table' AND name='creeper_chunk_provenance'")) {
+                                            return rs.next() ? rs.getString(1) : null;
+                                        }
+                                    })
+                            .get(5, TimeUnit.SECONDS);
+            assertTrue(migratedDdl != null && migratedDdl.contains("cell_count <= 4096"), migratedDdl);
+            assertFalse(migratedDdl.contains("cell_count <= 2048"), migratedDdl);
+
+            Integer preserved =
+                    second.call(
+                                    conn -> {
+                                        try (var ps =
+                                                conn.prepareStatement(
+                                                        "SELECT cell_count FROM creeper_chunk_provenance WHERE world_uuid='world-legacy' AND chunk_x=3 AND chunk_z=4")) {
+                                            try (var rs = ps.executeQuery()) {
+                                                return rs.next() ? rs.getInt(1) : -1;
+                                            }
+                                        }
+                                    })
+                            .get(5, TimeUnit.SECONDS);
+            assertEquals(100, preserved, "existing provenance row must survive the migration");
+
+            second.submit(
+                            conn -> {
+                                try (var ps =
+                                        conn.prepareStatement(
+                                                "INSERT INTO creeper_chunk_provenance(world_uuid,chunk_x,chunk_z,origin_boot_gen,origin_world_epoch,cell_count,compressed_block_map_blob,sealed_ms) VALUES ('world-legacy',5,6,1,7,3000,?,12346)")) {
+                                    ps.setBytes(1, new byte[] {9});
+                                    ps.executeUpdate();
+                                }
+                            })
+                    .get(5, TimeUnit.SECONDS);
+
+            // The relaxed bound is still enforced above 4096.
+            assertThrows(
+                    ExecutionException.class,
+                    () ->
+                            second.submit(
+                                            conn -> {
+                                                try (var ps =
+                                                        conn.prepareStatement(
+                                                                "INSERT INTO creeper_chunk_provenance(world_uuid,chunk_x,chunk_z,origin_boot_gen,origin_world_epoch,cell_count,compressed_block_map_blob,sealed_ms) VALUES ('world-legacy',7,8,1,7,4097,?,12347)")) {
+                                                    ps.setBytes(1, new byte[] {9});
+                                                    ps.executeUpdate();
+                                                }
+                                            })
+                                    .get(5, TimeUnit.SECONDS));
+        } finally {
+            second.onDisable(false);
+        }
+    }
+
+    @Test
     void failedOpenRetryUsesFreshWriterAfterExternalFix() throws Exception {
         Path file = tempDir.resolve("uv-retry.db");
         createRawDb(file, 99, null);
