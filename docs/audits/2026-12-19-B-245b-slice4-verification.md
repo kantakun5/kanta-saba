@@ -178,4 +178,7 @@
 ## 6. コミット・統合
 
 - 最終パトロール（最終コード・ライブ証跡）4 班 PASS（P0=0 / P1=0）。
-- 作業ブランチ `feat/b245b-life-slice4-fishing` をコミット後、`main` へマージし、`main` 側で `docs/STATUS.md`・`docs/NEXT-CONTEXT.md` と本書 §6 を更新（コミットハッシュは `main` の docs コミットに記録）。
+- 作業ブランチ `feat/b245b-life-slice4-fishing`: `48a07edf feat(B-245b): Fugu Life Wave 2 Slice 4 — FuguFishing SPI 接続（67種報酬・専用優先・鮮魚目利き売却ボーナス・売却監査）`。
+- `main` 統合: `358e096f merge(B-245b): Fugu Life Wave 2 Slice 4 — FuguFishing SPI 接続（67種報酬・専用優先・鮮魚目利き売却ボーナス・売却監査）`（統合時の `main` 先端 `d6558d8a`、競合なし。main に他レーンの未コミット docs 5 件が残っていたが未接触のまま統合）。
+- `main` 側 docs 更新: `docs/STATUS.md`「いまここ」・`docs/NEXT-CONTEXT.md` §1 先頭へ Slice 4 完了・検証結果を追記し、本書 §6 を更新（本 docs コミット）。
+- 検証スロット `slot-2` は復元済み（3,562 ファイル SHA-256 一致）、lease 解放済み、一時バックアップ・マニフェスト・専用外部台帳削除済み。本番・`pins.json` 等の保護対象は未接触。
