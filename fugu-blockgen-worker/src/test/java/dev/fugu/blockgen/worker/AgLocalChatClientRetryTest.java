@@ -344,7 +344,7 @@ class AgLocalChatClientRetryTest {
         AgLocalChatClient helium = new AgLocalChatClient(base, "gemini-helium-medium");
         assertEquals(BlockGenEffort.MEDIUM, helium.defaultEffort());
         assertEquals("gemini-helium-medium", helium.modelFor(null));
-        assertEquals(Duration.ofMillis(90_000), helium.budgetFor(null));
+        assertEquals(Duration.ofMillis(120_000), helium.budgetFor(null));
         for (BlockGenEffort effort : BlockGenEffort.values()) {
             assertEquals(effort.modelId(), helium.modelFor(effort), effort.name());
             assertEquals(Duration.ofMillis(effort.aiBudgetMs()), helium.budgetFor(effort), effort.name());
@@ -353,14 +353,14 @@ class AgLocalChatClientRetryTest {
         AgLocalChatClient heliumHigh = new AgLocalChatClient(base, "gemini-helium-high");
         assertEquals(BlockGenEffort.HIGH, heliumHigh.defaultEffort());
         assertEquals("gemini-helium-high", heliumHigh.modelFor(null));
-        assertEquals(Duration.ofMillis(180_000), heliumHigh.budgetFor(null));
+        assertEquals(Duration.ofMillis(240_000), heliumHigh.budgetFor(null));
 
         AgLocalChatClient custom = new AgLocalChatClient(base, "test-model");
         assertEquals(BlockGenEffort.MEDIUM, custom.defaultEffort());
         assertEquals("test-model", custom.modelFor(null));
         assertEquals("test-model", custom.modelFor(BlockGenEffort.HIGH));
-        assertEquals(Duration.ofMillis(90_000), custom.budgetFor(null));
-        assertEquals(Duration.ofMillis(180_000), custom.budgetFor(BlockGenEffort.HIGH));
+        assertEquals(Duration.ofMillis(120_000), custom.budgetFor(null));
+        assertEquals(Duration.ofMillis(240_000), custom.budgetFor(BlockGenEffort.HIGH));
 
         // Fixed-Duration test hooks: fixed value only when the request effort is unset.
         AgLocalChatClient fixed = new AgLocalChatClient(base, "test-model",
@@ -373,13 +373,13 @@ class AgLocalChatClientRetryTest {
         AgLocalChatClient fixedNull = new AgLocalChatClient(base, "test-model",
                 AgLocalChatClient.defaultClient(), null, () -> 0L);
         assertEquals(Duration.ofSeconds(60), fixedNull.budgetFor(null));
-        assertEquals(Duration.ofMillis(180_000), fixedNull.budgetFor(BlockGenEffort.HIGH));
+        assertEquals(Duration.ofMillis(240_000), fixedNull.budgetFor(BlockGenEffort.HIGH));
 
         AgLocalChatClient fixedHelium = new AgLocalChatClient(base, "gemini-helium-low",
                 AgLocalChatClient.defaultClient(), Duration.ofSeconds(5), () -> 0L);
         assertEquals(BlockGenEffort.LOW, fixedHelium.defaultEffort());
         assertEquals(Duration.ofSeconds(5), fixedHelium.budgetFor(null));
-        assertEquals(Duration.ofMillis(180_000), fixedHelium.budgetFor(BlockGenEffort.HIGH));
+        assertEquals(Duration.ofMillis(240_000), fixedHelium.budgetFor(BlockGenEffort.HIGH));
         assertEquals("gemini-helium-low", fixedHelium.modelFor(null));
         assertEquals("gemini-helium-high", fixedHelium.modelFor(BlockGenEffort.HIGH));
     }
@@ -438,7 +438,7 @@ class AgLocalChatClientRetryTest {
         AtomicLong fakeNanos = new AtomicLong(0);
         try (ScriptedAiServer server = new ScriptedAiServer(List.of(emptyStep(), validStep(BlockResolution.R16)))) {
             // First attempt "consumes" 20s of fake time: beyond the 10s fixed
-            // timeout, but well inside the HIGH profile budget (180s).
+            // timeout, but well inside the HIGH profile budget (240s).
             server.onFirstRequest = () -> fakeNanos.addAndGet(Duration.ofSeconds(20).toNanos());
             AgLocalChatClient client = new AgLocalChatClient(
                     URI.create("http://127.0.0.1:" + server.port() + "/v1"), "gemini-helium-medium",

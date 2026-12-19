@@ -11,11 +11,19 @@ import java.util.Set;
 /**
  * Deterministic software 3D preview renderer for {@link CustomModelAst}:
  * 384x384 RGBA with 2x2 supersampling, perspective 3/4 view, auto-fit framing,
- * a Z-buffer, double-sided triangle rasterization, key/fill/top flat shading
+ * a Z-buffer, double-sided triangle rasterization, key/fill/top shading
  * (asymmetric key/fill weights plus a dedicated overhead light, diffuse clamped
  * to 1.0 so shade never exceeds 0.94) with a capped broad metallic sheen
  * specular term, planar-projected material tiles, and a soft ground shadow
- * ellipse on an opaque neutral studio background. B-268 effects are previewed
+ * ellipse on an opaque neutral studio background. B-268d: a fixed-pattern
+ * screen-space AO pass over the SS-resolution Z-buffer darkens only geometry
+ * pixels near closer neighbours (contacts, steps and concave overlaps),
+ * before bloom/effects are composited. B-268c: diffuse/specular are
+ * evaluated per corner from crease-angle-smoothed corner normals (faces sharing
+ * a vertex index are averaged only within {@link #CREASE_COS}) and interpolated
+ * perspective-correctly inside each triangle, so finely segmented cones read
+ * as smooth volumes while box/star/ribbon edges at or beyond the crease angle
+ * keep their crisp flat facets. B-268 effects are previewed
  * deterministically: material emissive (gated per-tick by BLINK effects) shades
  * self-lit and feeds a fixed box-blur bloom, GLOW anchors add a radial halo and
  * PARTICLE anchors add seeded sparkles. B-268b: highlights are hue-preserving —
@@ -52,6 +60,40 @@ public final class ModelPreviewRenderer {
     // Full emissive (255) blends every face toward this shade factor so emissive
     // faces read self-lit regardless of diffuse orientation.
     private static final double EMISSIVE_FULL_SHADE = 1.10;
+    // Crease angle for corner-normal smoothing (B-268c): faces sharing a vertex
+    // index contribute to a corner normal only when their unit face normals are
+    // within 45 degrees (dot >= cos(45deg)). Adjacent facets of a 10-12 sided
+    // cone/frustum (30-36 degrees apart) therefore blend smoothly, while box,
+    // star and ribbon edges (commonly 90 degrees) stay flat/crisp.
+    static final double CREASE_COS = Math.cos(Math.toRadians(45.0));
+    // B-268d SSAO: 8 fixed directions x 2 rings (6 and 16 SS px at SS=2,
+    // half that output size at SS=1) sampled from the SS Z-buffer after all
+    // polygons are drawn and before bloom/GLOW/PARTICLE compositing. A sample
+    // only occludes when it is closer than the locally extrapolated plane
+    // depth (central-difference gradient, smaller-magnitude one-sided slope
+    // at discontinuities) minus a relative bias, so flat/sloped faces,
+    // convex edges and silhouettes stay unchanged while contacts, steps and
+    // concave overlaps gain a soft contact shadow. ao = 1 - 0.38 * occ with
+    // occ in [0,1] (fixed total weight), so the deepest reachable factor is
+    // 0.62 and a straight contact edge reaches roughly 0.86. Bias/range are
+    // relative to centre depth and deliberately tight (0.4% / 3%): at a
+    // continuous contact edge the occluding face departs from the locally
+    // extrapolated plane by only a few percent of depth within one ring, so
+    // a wide range would leave real step contacts almost unshadowed. The
+    // gradient extrapolation (not the bias) is what protects sloped planes.
+    // Sampling order is fixed and uses no randomness or time, so renders
+    // stay deterministic.
+    static final double SSAO_STRENGTH = 0.38;
+    private static final int SSAO_RING1_SS2_PX = 6;
+    private static final int SSAO_RING2_SS2_PX = 16;
+    private static final double SSAO_RING1_WEIGHT = 0.65;
+    private static final double SSAO_RING2_WEIGHT = 0.35;
+    private static final double SSAO_BIAS_REL = 0.004;
+    private static final double SSAO_RANGE_REL = 0.03;
+    private static final int SSAO_GRADIENT_STEP_SS2_PX = 3;
+    private static final int[][] SSAO_DIRECTIONS = {
+        {1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}
+    };
 
     /** Renders the model to 384x384 packed ARGB pixels (row-major) at tick 0. */
     public static int[] render(CustomModelAst ast) {
@@ -251,15 +293,24 @@ public final class ModelPreviewRenderer {
         boolean hasEmissive = effectiveEmissive.values().stream().anyMatch(v -> v > 0);
         float[] bloom = hasEmissive ? new float[ssW * ssW * 3] : null;
 
+        // B-268c: crease-angle-smoothed corner normals, computed once per
+        // polygon corner (model space, unit length; degenerate faces keep a
+        // zero vector and are skipped by drawPolygon as before).
+        double[][][] cornerNormals = computeCornerNormals(ast);
+
         long drawnPixels = 0;
-        for (CustomModelAst.Polygon polygon : ast.polygons()) {
+        for (int polygonIndex = 0; polygonIndex < ast.polygons().size(); polygonIndex++) {
+            CustomModelAst.Polygon polygon = ast.polygons().get(polygonIndex);
             int emissive = effectiveEmissive.getOrDefault(polygon.material(), 0);
             drawnPixels += drawPolygon(ast, polygon, tiles, materials.get(polygon.material()), edge,
-                    emissive, bloom, projector, buffer, zBuffer, ssW);
+                    emissive, bloom, cornerNormals[polygonIndex], projector, buffer, zBuffer, ssW);
         }
         if (drawnPixels == 0) {
             throw new WorkerException(CustomBlockErrorCode.MODEL_AST_INVALID);
         }
+        // B-268d: SSAO over the completed Z-buffer, geometry pixels only,
+        // before bloom (a separate float buffer) and GLOW/PARTICLE overlays.
+        applySsao(buffer, zBuffer, ssW, ss);
         if (bloom != null) {
             int bloomRadius = Math.max(1, (int) Math.round(BLOOM_RADIUS_SSPX * ss / (double) SS));
             compositeBloom(bloom, buffer, ssW, bloomRadius);
@@ -375,8 +426,12 @@ public final class ModelPreviewRenderer {
                 if (distSq <= 1.0) {
                     // Alpha-blend a soft shadow onto the opaque background:
                     // darken the existing pixel toward neutral grey (alpha stays 255).
+                    // B-268d soft core: the extra f^2(1-f) term (f = falloff)
+                    // fattens the mid-ring slightly without ever exceeding the
+                    // legacy 0.42 centre strength (0.1*f^2 <= 0.42 for f <= 1),
+                    // so the shadow keeps its >= 0.58 background factor.
                     double falloff = 1.0 - Math.sqrt(distSq);
-                    double strength = 0.42 * falloff;
+                    double strength = 0.42 * falloff + 0.10 * falloff * falloff * (1.0 - falloff);
                     int idx = y * size + x;
                     int bg = buffer[idx];
                     int br = (bg >>> 16) & 0xFF;
@@ -391,9 +446,240 @@ public final class ModelPreviewRenderer {
         }
     }
 
+    /**
+     * B-268d SSAO: multiplies only geometry pixels ({@code zBuffer} finite)
+     * by a contact-shadow factor derived from fixed near-neighbour depth
+     * samples. Background and ground-shadow pixels (z = +infinity) and
+     * out-of-frame samples are ignored; alpha stays 255 via
+     * {@link #packOpaqueRgb}. The local depth gradient (see
+     * {@link #ssaoAxisGradient}) extrapolates the surface plane to each
+     * sample offset, so sloped faces do not self-occlude and only samples
+     * significantly closer than that plane (beyond {@link #SSAO_BIAS_REL},
+     * saturating over {@link #SSAO_RANGE_REL} of the centre depth) count.
+     * Package-private for tests; {@code size} is the SS buffer edge.
+     */
+    static void applySsao(int[] buffer, float[] zBuffer, int size, int ss) {
+        if (buffer == null || zBuffer == null || size <= 0
+                || buffer.length < size * size || zBuffer.length < size * size) {
+            return;
+        }
+        int ring1 = Math.max(1, (int) Math.round(SSAO_RING1_SS2_PX * ss / (double) SS));
+        int ring2 = Math.max(1, (int) Math.round(SSAO_RING2_SS2_PX * ss / (double) SS));
+        int step = Math.max(1, (int) Math.round(SSAO_GRADIENT_STEP_SS2_PX * ss / (double) SS));
+        int[][][] rings = {ssaoRingOffsets(ring1), ssaoRingOffsets(ring2)};
+        double[] ringWeights = {SSAO_RING1_WEIGHT, SSAO_RING2_WEIGHT};
+        double totalWeight = SSAO_DIRECTIONS.length * (SSAO_RING1_WEIGHT + SSAO_RING2_WEIGHT);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int idx = y * size + x;
+                float z0f = zBuffer[idx];
+                if (!Float.isFinite(z0f) || !(z0f > 0.0f)) {
+                    continue;
+                }
+                double z0 = z0f;
+                double gx = ssaoAxisGradient(zBuffer, size, x, y, step, true);
+                double gy = ssaoAxisGradient(zBuffer, size, x, y, step, false);
+                double bias = z0 * SSAO_BIAS_REL;
+                double range = z0 * SSAO_RANGE_REL;
+                double occWeighted = 0.0;
+                for (int ring = 0; ring < rings.length; ring++) {
+                    for (int[] offset : rings[ring]) {
+                        int sx = x + offset[0];
+                        int sy = y + offset[1];
+                        if (sx < 0 || sy < 0 || sx >= size || sy >= size) {
+                            continue;
+                        }
+                        float zs = zBuffer[sy * size + sx];
+                        if (!Float.isFinite(zs)) {
+                            continue;
+                        }
+                        double expected = z0 + gx * offset[0] + gy * offset[1];
+                        double excess = expected - zs - bias;
+                        if (excess <= 0.0) {
+                            continue;
+                        }
+                        occWeighted += ringWeights[ring] * Math.min(1.0, excess / range);
+                    }
+                }
+                if (!(occWeighted > 0.0)) {
+                    continue;
+                }
+                double ao = 1.0 - SSAO_STRENGTH * (occWeighted / totalWeight);
+                int px = buffer[idx];
+                buffer[idx] = packOpaqueRgb(
+                        ((px >>> 16) & 0xFF) * ao,
+                        ((px >>> 8) & 0xFF) * ao,
+                        (px & 0xFF) * ao);
+            }
+        }
+    }
+
+    private static int[][] ssaoRingOffsets(int radius) {
+        int diag = (int) Math.round(radius / Math.sqrt(2.0));
+        int[][] out = new int[SSAO_DIRECTIONS.length][2];
+        for (int i = 0; i < SSAO_DIRECTIONS.length; i++) {
+            int dx = SSAO_DIRECTIONS[i][0];
+            int dy = SSAO_DIRECTIONS[i][1];
+            out[i][0] = dx * (dy == 0 ? radius : diag);
+            out[i][1] = dy * (dx == 0 ? radius : diag);
+        }
+        return out;
+    }
+
+    /**
+     * One-sided depth slopes along an axis; when both exist the
+     * smaller-magnitude slope wins. On a smooth face both slopes agree; near
+     * a step/crease the cross-surface slope is the large one, so the
+     * same-surface slope is kept and the plane extrapolation stays honest
+     * right up to contact edges instead of being swamped by the neighbour.
+     */
+    private static double ssaoAxisGradient(float[] zBuffer, int size, int x, int y, int step, boolean xAxis) {
+        double z0 = zBuffer[y * size + x];
+        double plusSlope = Double.NaN;
+        double minusSlope = Double.NaN;
+        if (xAxis) {
+            if (x + step < size) {
+                float zp = zBuffer[y * size + x + step];
+                if (Float.isFinite(zp)) {
+                    plusSlope = (zp - z0) / step;
+                }
+            }
+            if (x - step >= 0) {
+                float zm = zBuffer[y * size + x - step];
+                if (Float.isFinite(zm)) {
+                    minusSlope = (z0 - zm) / step;
+                }
+            }
+        } else {
+            if (y + step < size) {
+                float zp = zBuffer[(y + step) * size + x];
+                if (Float.isFinite(zp)) {
+                    plusSlope = (zp - z0) / step;
+                }
+            }
+            if (y - step >= 0) {
+                float zm = zBuffer[(y - step) * size + x];
+                if (Float.isFinite(zm)) {
+                    minusSlope = (z0 - zm) / step;
+                }
+            }
+        }
+        boolean hasPlus = !Double.isNaN(plusSlope);
+        boolean hasMinus = !Double.isNaN(minusSlope);
+        if (hasPlus && hasMinus) {
+            return Math.abs(plusSlope) <= Math.abs(minusSlope) ? plusSlope : minusSlope;
+        }
+        if (hasPlus) {
+            return plusSlope;
+        }
+        return hasMinus ? minusSlope : 0.0;
+    }
+
+    /**
+     * Per-corner unit normals in model space, indexed {@code [polygon][corner]}.
+     * Each polygon's Newell vector is computed once; its length (twice the
+     * planar area) is the area weight and its direction the unit face normal.
+     * Faces are grouped by shared vertex <em>index</em> (coincident but distinct
+     * vertices never blend). For a corner, the face normals of all faces using
+     * that vertex index whose dot with this face's normal is at least
+     * {@link #CREASE_COS} (self included) are averaged with area weights and
+     * renormalised. When only this face contributes, its unit normal is copied
+     * exactly, so flat faces (boxes, stars, ribbons) shade bit-for-bit as they
+     * did with pure face shading. Degenerate faces (zero-length Newell vector)
+     * have weight 0, contribute nowhere, and fall back to their own zero
+     * vector. Summation follows polygon order via the per-vertex lists (the
+     * map is only looked up by key), so the result is deterministic.
+     * Package-private for tests; assumes vertex indices are in range (the
+     * render path validates first) and does not itself validate the AST.
+     */
+    static double[][][] computeCornerNormals(CustomModelAst ast) {
+        java.util.List<CustomModelAst.Polygon> polygons = ast.polygons();
+        int polygonCount = polygons.size();
+        double[][] faceUnit = new double[polygonCount][3];
+        double[] faceWeight = new double[polygonCount];
+        Map<Integer, java.util.List<Integer>> polygonsByVertex = new HashMap<>();
+        for (int pi = 0; pi < polygonCount; pi++) {
+            java.util.List<Integer> indices = polygons.get(pi).vertices();
+            int n = indices == null ? 0 : indices.size();
+            double nx = 0, ny = 0, nz = 0;
+            for (int i = 0; i < n; i++) {
+                CustomModelAst.Vertex a = ast.vertices().get(indices.get(i));
+                CustomModelAst.Vertex b = ast.vertices().get(indices.get((i + 1) % n));
+                nx += (double) (a.y() - b.y()) * (a.z() + b.z());
+                ny += (double) (a.z() - b.z()) * (a.x() + b.x());
+                nz += (double) (a.x() - b.x()) * (a.y() + b.y());
+            }
+            double len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+            if (len > 0.0) {
+                faceUnit[pi][0] = nx / len;
+                faceUnit[pi][1] = ny / len;
+                faceUnit[pi][2] = nz / len;
+                faceWeight[pi] = len;
+            }
+            if (indices != null) {
+                for (Integer vertexIndex : indices) {
+                    polygonsByVertex.computeIfAbsent(vertexIndex, k -> new java.util.ArrayList<>()).add(pi);
+                }
+            }
+        }
+        double[][][] corners = new double[polygonCount][][];
+        for (int pi = 0; pi < polygonCount; pi++) {
+            java.util.List<Integer> indices = polygons.get(pi).vertices();
+            int n = indices == null ? 0 : indices.size();
+            corners[pi] = new double[n][3];
+            for (int c = 0; c < n; c++) {
+                int vertexIndex = indices.get(c);
+                double sx = 0, sy = 0, sz = 0;
+                int contributors = 0;
+                int soleContributor = -1;
+                for (int pj : polygonsByVertex.getOrDefault(vertexIndex, java.util.List.of(pi))) {
+                    if (!(faceWeight[pj] > 0.0)) {
+                        continue;
+                    }
+                    double dot = faceUnit[pi][0] * faceUnit[pj][0]
+                            + faceUnit[pi][1] * faceUnit[pj][1]
+                            + faceUnit[pi][2] * faceUnit[pj][2];
+                    if (dot < CREASE_COS) {
+                        continue;
+                    }
+                    sx += faceUnit[pj][0] * faceWeight[pj];
+                    sy += faceUnit[pj][1] * faceWeight[pj];
+                    sz += faceUnit[pj][2] * faceWeight[pj];
+                    contributors++;
+                    soleContributor = pj;
+                }
+                double[] out = corners[pi][c];
+                if (contributors == 1) {
+                    // Only one face qualifies (in practice this face): copy its
+                    // unit normal exactly so flat facets keep legacy shading.
+                    out[0] = faceUnit[soleContributor][0];
+                    out[1] = faceUnit[soleContributor][1];
+                    out[2] = faceUnit[soleContributor][2];
+                } else if (contributors > 1) {
+                    double len = Math.sqrt(sx * sx + sy * sy + sz * sz);
+                    if (len > 0.0) {
+                        out[0] = sx / len;
+                        out[1] = sy / len;
+                        out[2] = sz / len;
+                    } else {
+                        out[0] = faceUnit[pi][0];
+                        out[1] = faceUnit[pi][1];
+                        out[2] = faceUnit[pi][2];
+                    }
+                } else {
+                    // Degenerate self face: fall back to its own (zero) normal.
+                    out[0] = faceUnit[pi][0];
+                    out[1] = faceUnit[pi][1];
+                    out[2] = faceUnit[pi][2];
+                }
+            }
+        }
+        return corners;
+    }
+
     private static long drawPolygon(CustomModelAst ast, CustomModelAst.Polygon polygon,
             Map<String, int[]> tiles, CustomModelAst.Material material, int edge,
-            int emissive, float[] bloom,
+            int emissive, float[] bloom, double[][] cornerNormals,
             Projector projector, int[] buffer, float[] zBuffer, int size) {
         int[] tile = tiles.get(polygon.material());
         if (tile == null || material == null) {
@@ -462,49 +748,82 @@ public final class ModelPreviewRenderer {
         // Specular strength grows as roughness falls and with metallic, but stays
         // small for dielectrics so white/bright materials do not blow out.
         double specFactor = (0.04 + 0.50 * (1.0 - rough)) * (0.18 + 0.82 * metal) * 1.35;
-        double diffuse = 0.0;
-        double specSum = 0.0;
+        // Normalise the light directions once (same arithmetic as the legacy
+        // per-face loop) and precompute their Blinn half-vectors against the
+        // fixed view direction (0,0,-1).
+        double[][] halfDirs = new double[lights.length][3];
         for (int li = 0; li < lights.length; li++) {
             double lx = lights[li][0], ly = lights[li][1], lz = lights[li][2];
             double llen = Math.sqrt(lx * lx + ly * ly + lz * lz);
-            lx /= llen;
-            ly /= llen;
-            lz /= llen;
-            diffuse += weights[li] * Math.max(0.0, camNx * lx + camNy * ly + camNz * lz);
-            // Half-vector Blinn specular against a fixed view direction (0,0,-1).
-            double hx = lx, hy = ly, hz = lz - 1.0;
+            lights[li][0] = lx / llen;
+            lights[li][1] = ly / llen;
+            lights[li][2] = lz / llen;
+            double hx = lights[li][0], hy = lights[li][1], hz = lights[li][2] - 1.0;
             double hlen = Math.sqrt(hx * hx + hy * hy + hz * hz);
-            hx /= hlen;
-            hy /= hlen;
-            hz /= hlen;
-            double ndh = Math.max(0.0, camNx * hx + camNy * hy + camNz * hz);
-            specSum += weights[li] * Math.pow(ndh, shininess);
+            halfDirs[li][0] = hx / hlen;
+            halfDirs[li][1] = hy / hlen;
+            halfDirs[li][2] = hz / hlen;
         }
-        diffuse = Math.min(diffuse, 1.0);
-        // Cap total specular so a face aligned with a half-vector gets a readable
-        // sheen highlight, never a full white wash.
-        double spec = Math.min(specSum * specFactor, 0.16);
-        // Metals reflect diffusely less than dielectrics, but keep an ambient
-        // floor so dark-metal faces still separate from the light background.
-        // Shade is bounded by construction: diffuse <= 1.0 (clamped above) and
-        // the metal factor <= 1.0, so shade <= 0.40 + 0.54 = 0.94 — white faces
-        // stay below saturation and only the capped specular term can add a
-        // small highlight on bright materials. (Emissive can still push the
-        // final RGB past 255; packing handles that hue-preservingly.)
-        double diffuseTerm = diffuse * (1.0 - 0.35 * metal);
-        double shade = 0.40 + 0.54 * diffuseTerm;
+        // B-268c: three-point diffuse/specular per corner normal. The formulas
+        // and bounds are unchanged (diffuse clamped to 1.0, specular capped at
+        // 0.16, shade = 0.40 + 0.54*diffuse*(1-0.35*metal) <= 0.94); only the
+        // normal fed to them varies per corner, and drawTriangle interpolates
+        // the resulting shade/spec perspective-correctly. When every corner
+        // normal equals this face normal the values coincide with legacy flat
+        // shading. Each corner normal is flipped to face the camera exactly
+        // like the face normal above; a zero/degenerate corner falls back to
+        // the (already flipped) face normal.
+        double[] cornerShade = new double[n];
+        double[] cornerSpec = new double[n];
+        for (int c = 0; c < n; c++) {
+            double[] corner = cornerNormals != null && c < cornerNormals.length
+                    ? cornerNormals[c] : null;
+            double cNx = camNx, cNy = camNy, cNz = camNz;
+            if (corner != null && corner.length >= 3) {
+                double[] cnr = projector.rotate(corner[0], corner[1], corner[2]);
+                double len = Math.sqrt(cnr[0] * cnr[0] + cnr[1] * cnr[1] + cnr[2] * cnr[2]);
+                if (len > 0.0) {
+                    cNx = cnr[0] / len;
+                    cNy = cnr[1] / len;
+                    cNz = cnr[2] / len;
+                    if (cNz > 0) {
+                        cNx = -cNx;
+                        cNy = -cNy;
+                        cNz = -cNz;
+                    }
+                }
+            }
+            double diffuse = 0.0;
+            double specSum = 0.0;
+            for (int li = 0; li < lights.length; li++) {
+                diffuse += weights[li] * Math.max(0.0,
+                        cNx * lights[li][0] + cNy * lights[li][1] + cNz * lights[li][2]);
+                double ndh = Math.max(0.0,
+                        cNx * halfDirs[li][0] + cNy * halfDirs[li][1] + cNz * halfDirs[li][2]);
+                specSum += weights[li] * Math.pow(ndh, shininess);
+            }
+            diffuse = Math.min(diffuse, 1.0);
+            // Cap total specular so a corner aligned with a half-vector gets a
+            // readable sheen highlight, never a full white wash.
+            cornerSpec[c] = Math.min(specSum * specFactor, 0.16);
+            // Metals reflect diffusely less than dielectrics, but keep an
+            // ambient floor so dark-metal faces still separate from the light
+            // background. Shade is bounded by construction: diffuse <= 1.0
+            // (clamped above) and the metal factor <= 1.0, so shade <= 0.94.
+            cornerShade[c] = 0.40 + 0.54 * (diffuse * (1.0 - 0.35 * metal));
+        }
 
         long drawn = 0;
         int[][] tris = n == 3 ? new int[][] {{0, 1, 2}} : new int[][] {{0, 1, 2}, {0, 2, 3}};
         for (int[] tri : tris) {
             drawn += drawTriangle(tri, screen, model, invDepth, axis, tile, edge,
-                    shade, spec, metal, emissive, bloom, buffer, zBuffer, size);
+                    cornerShade, cornerSpec, metal, emissive, bloom, buffer, zBuffer, size);
         }
         return drawn;
     }
 
     private static long drawTriangle(int[] tri, double[][] screen, double[][] model, double[][] invDepth,
-            int axis, int[] tile, int edge, double shade, double spec, float metal,
+            int axis, int[] tile, int edge, double[] cornerShade, double[] cornerSpec, float metal,
             int emissive, float[] bloom,
             int[] buffer, float[] zBuffer, int size) {
         double x0 = screen[tri[0]][0], y0 = screen[tri[0]][1];
@@ -519,6 +838,15 @@ public final class ModelPreviewRenderer {
         int minY = clampInt((int) Math.floor(Math.min(y0, Math.min(y1, y2))), 0, size - 1);
         int maxY = clampInt((int) Math.ceil(Math.max(y0, Math.max(y1, y2))), 0, size - 1);
         double q0 = invDepth[tri[0]][0], q1 = invDepth[tri[1]][0], q2 = invDepth[tri[2]][0];
+        // Flat triangle (all corner shades/specs identical, e.g. a crisp box
+        // facet): skip interpolation entirely so those pixels keep the legacy
+        // face-shading values bit-for-bit.
+        boolean flatShading = cornerShade[tri[0]] == cornerShade[tri[1]]
+                && cornerShade[tri[0]] == cornerShade[tri[2]]
+                && cornerSpec[tri[0]] == cornerSpec[tri[1]]
+                && cornerSpec[tri[0]] == cornerSpec[tri[2]];
+        double flatShade = cornerShade[tri[0]];
+        double flatSpec = cornerSpec[tri[0]];
         long drawn = 0;
         for (int y = minY; y <= maxY; y++) {
             for (int x = minX; x <= maxX; x++) {
@@ -538,6 +866,22 @@ public final class ModelPreviewRenderer {
                 int idx = y * size + x;
                 if (eyeZ >= zBuffer[idx]) {
                     continue;
+                }
+                // Perspective-correct interpolation of the per-corner shade/spec
+                // (barycentric weights w_i re-weighted by inverse depth q_i).
+                double shade;
+                double spec;
+                if (flatShading) {
+                    shade = flatShade;
+                    spec = flatSpec;
+                } else {
+                    double b0 = w0 * q0 / denom;
+                    double b1 = w1 * q1 / denom;
+                    double b2 = w2 * q2 / denom;
+                    shade = b0 * cornerShade[tri[0]] + b1 * cornerShade[tri[1]]
+                            + b2 * cornerShade[tri[2]];
+                    spec = b0 * cornerSpec[tri[0]] + b1 * cornerSpec[tri[1]]
+                            + b2 * cornerSpec[tri[2]];
                 }
                 // Perspective-correct model-space position.
                 double mx = (w0 * model[tri[0]][0] * q0 + w1 * model[tri[1]][0] * q1

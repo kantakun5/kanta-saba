@@ -175,27 +175,27 @@ public final class AgLocalChatClient implements BlockAstGenerator {
 
     String buildGeneratePrompt(BlockGenDtos.GenerateRequest request) {
         return """
-                ONE CustomModelAst JSON only (no prose/markdown),arbitrary mesh.
+                ONE CustomModelAst JSON only (no prose/markdown).
                 Resolution edge: %d
                 Keys: astVersion,footprint{widthCells,depthCells},resolution,materials,vertices,polygons,effects. astVersion=1; resolution="%s".
                 Footprint (4x2->widthCells=4,depthCells=2),each 1..16.
                 Ints;1cell=16units;origin=min corner;+X width,+Z depth,+Y up;x 0..widthCells*16,y 0..128,z 0..depthCells*16.
-                Limits: vertices 3..1024,polygons 1..2048,materials 1..32,tex ops/mat 0..32,metallic/roughness 0..255,effects 0..64.vertices=[[x,y,z]...],reuse indices.
+                Limits:vertices 3..1024,polygons 1..2048,materials 1..32,tex ops/mat 0..32,metallic/roughness 0..255,effects 0..64.vertices=[[x,y,z]...],reuse indices.
                 polygons=[{"vertices":[i,j,k]or[i,j,k,l],"material":"<mat id>"}];3/4 distinct in-range,non-degenerate.
-                materials: id,colorRgb required;metallic(default 0),roughness(default 128),texture(default []),emissive(default 0);emissive 0..255;itemId optional,catalog only;id [a-z][a-z0-9_]{0,15} unique;colorRgb 0..16777215.
-                Texture ops listed only (unknown keys rejected),ints,0..edge-1,0..16777215:
+                materials:id,colorRgb required;metallic(default 0),roughness(default 128),texture(default []),emissive(default 0),0..255;itemId opt,catalog-only;id [a-z][a-z0-9_]{0,15} unique;colorRgb 0..16777215.
+                Texture ops(unknown keys rejected),0..edge-1,0..16777215:
                 FILL:kind,colorRgb RECT:kind,x0,y0,x1,y1,colorRgb LINE:kind,x0,y0,x1,y1,colorRgb,thickness(optional,default 1) CHECKER:kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb NOISE:kind,x0,y0,x1,y1,seed,colorRgb BORDER:kind,x0,y0,x1,y1,thickness,colorRgb GRADIENT:kind,x0,y0,x1,y1,colorRgb,color2Rgb PIXEL:kind,x0,y0,colorRgb
-                Effects max64,listed keys only,ints,same coords:
-                BLINK:kind,materials,periodTicks,dutyPercent,phaseTicks(optional,default 0) materials=[ids] 1..32 unique,periodTicks 2..200,dutyPercent 1..99,phaseTicks 0..periodTicks-1;LED blink(emissive>0).
-                GLOW:kind,x,y,z,colorRgb,radius colorRgb 0..16777215,radius 1..64.
+                Effects max64,same coords:
+                BLINK:kind,materials,periodTicks,dutyPercent,phaseTicks(optional,default 0) materials 1..32,periodTicks 2..200,dutyPercent 1..99,phaseTicks 0..periodTicks-1.
+                GLOW:kind,x,y,z,colorRgb,radius 1..64.
                 PARTICLE:kind,x,y,z,particleId,count,spread,periodTicks particleId minecraft:flame,minecraft:crit,minecraft:happy_villager,minecraft:heart,minecraft:glow,minecraft:dust,minecraft:smoke,minecraft:note,minecraft:end_rod;count 1..32,spread 0..32,periodTicks 2..200.
-                Unknown keys forbidden everywhere; JSON only.
+                Unknown keys forbidden everywhere.
                 %s
-                Furniture: parts,not one block;symmetric/stable,base y=0. Desk top 1-2 units thick at 12-16 units high,legs 2-3 units square or side panels,opt drawers/crossbeam/trim. 3-5 materials(top/leg/panel/accent),40-160 polygons,reuse vertices.
-                Dimensions strict:e.g.2x2x6=footprint2x2,height<=96units(=6cells);never exceed(cap128units);fill x/z(e.g.0..32),centred(e.g.x=16,z=16).
-                Quality: simple shapes 40-160 polygons;complex shapes target 150-400 polygons:layered tiers,branches,trunk,spiral LED strands,ornaments,star,gifts at base,varied materials/effects. Tree:4-5 overlapping tiers (conical frustums/pyramids,8-12 segments/tier,wider below);avoid thin spike. LED:small quads on thin spiral strand,few per colour,total ~60 max,no tiny-box mass. Gifts:4-6 at base,varied,ribbon.
-                Texture/light: large areas FILL or gentle GRADIENT+few PIXEL/RECT;never NOISE/CHECKER on large areas/foliage. Star:emissive 255,one main GLOW radius 14-22 (optional inner radius 8-10);no extra GLOW mid/whole-tree. Avoid emissive>200 except star;LED emissive+BLINK. Ornaments dia 2-4units outer foliage,catalog colour,emissive 60-140,never buried. Particles modest near star.
-                Physical hints: renderLayer=%s lightLevel=%d redstoneConductive=%s toolKind=%s hardnessTier=%s blastTier=%s pistonPolicy=%s
+                Furniture:parts not one block,symmetric,base y=0;desk top 1-2u@12-16u,legs 2-3u/panels;3-5 mats,40-160 polys.
+                Dimensions strict:3x3x6/2x2x6,height<=96units,full footprint,centred(2x2:x=16,z=16),cap128units.
+                Quality:complex 300-700(leaf mass most polys). Tree:5-6 tiers+trunk,frustums/pyramids 12-16 segments/tier,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;per tier edge 12-16 hanging triangle branch tips/tufts,2-3 greens alternating,lower wider. LED:1 spiral,18-24 emissive quads evenly spaced,5 colours alternating,3-5/colour,total ~60 max,no tiny boxes;wire opt thin dark-green/gold strip,never thick black cable. Gifts:4-6 at base,size8-12units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads).
+                Texture/light:large FILL/GRADIENT+per leaf mat 12-20 small PIXEL/RECT spots(same-green light/dark);never NOISE/CHECKER large/foliage. LED/ornaments touch leaf edge/surface,≤2units,no floating. Ornaments:10-12,dia 4-6units,16-24 polys rounded sphere/polyhedron,outer silhouette,staggered heights,catalog colour brightened ~20-30%%+saturated keep hue/itemId,emissive 110-170. Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,main GLOW radius 14-22(opt inner radius 8-10),no extra GLOW;emissive>200 star only;LED+BLINK. Snow opt:few #F2F6FA snow tufts upper edges. Particles modest near star.
+                Physics:renderLayer=%s lightLevel=%d redstoneConductive=%s toolKind=%s hardnessTier=%s blastTier=%s pistonPolicy=%s
                 Player prompt: %s
                 """.formatted(
                 request.resolution().edge(),
@@ -246,17 +246,17 @@ public final class AgLocalChatClient implements BlockAstGenerator {
                 Revise model; return COMPLETE revised CustomModelAst JSON only (no prose/markdown), same schema.
                 Resolution edge: %d
                 Keys: astVersion,footprint{widthCells,depthCells},resolution,materials,vertices,polygons,effects. astVersion=1; resolution="%s" exactly (fixed).
-                Keep base footprint unless instruction changes size;each 1..16.
+                Keep footprint unless instruction changes size;each 1..16.
                 Ints;1cell=16units;origin=min corner;+X width,+Z depth,+Y up;x 0..widthCells*16,y 0..128,z 0..depthCells*16.
-                Limits: vertices 3..1024,polygons 1..2048,materials 1..32,tex ops/mat 0..32,metallic/roughness 0..255,effects 0..64.vertices=[[x,y,z]...],reuse indices.
+                Limits:vertices 3..1024,polygons 1..2048,materials 1..32,tex ops/mat 0..32,metallic/roughness 0..255,effects 0..64.vertices=[[x,y,z]...],reuse indices.
                 polygons=[{"vertices":[i,j,k]or[i,j,k,l],"material":"<mat id>"}];3/4 distinct in-range,non-degenerate.
-                materials: id,colorRgb required;metallic(default 0),roughness(default 128),texture(default []),emissive(default 0;0..255),itemId(optional,catalog only) optional;id [a-z][a-z0-9_]{0,15} unique;colorRgb 0..16777215.
-                Texture ops listed only (unknown keys rejected),ints,0..edge-1,0..16777215:
+                materials:id,colorRgb required;metallic(default 0),roughness(default 128),texture(default []),emissive(default 0;0..255),itemId(optional,catalog only);id [a-z][a-z0-9_]{0,15} unique;colorRgb 0..16777215.
+                Texture ops(unknown keys rejected),0..edge-1,0..16777215:
                 FILL:kind,colorRgb RECT:kind,x0,y0,x1,y1,colorRgb LINE:kind,x0,y0,x1,y1,colorRgb,thickness(optional,default 1) CHECKER:kind,x0,y0,x1,y1,cellSize,colorRgb,color2Rgb NOISE:kind,x0,y0,x1,y1,seed,colorRgb BORDER:kind,x0,y0,x1,y1,thickness,colorRgb GRADIENT:kind,x0,y0,x1,y1,colorRgb,color2Rgb PIXEL:kind,x0,y0,colorRgb
-                Effects max64: BLINK:kind,materials,periodTicks,dutyPercent,phaseTicks(optional,default 0) materials existing ids 1..32 unique,periodTicks 2..200,dutyPercent 1..99,phaseTicks 0..periodTicks-1;GLOW:kind,x,y,z,colorRgb,radius colorRgb 0..16777215,radius 1..64;PARTICLE:kind,x,y,z,particleId,count,spread,periodTicks particleId minecraft:flame,minecraft:crit,minecraft:happy_villager,minecraft:heart,minecraft:glow,minecraft:dust,minecraft:smoke,minecraft:note,minecraft:end_rod,count 1..32,spread 0..32,periodTicks 2..200.
-                Unknown keys forbidden everywhere; JSON only; return complete model.
+                Effects max64: BLINK:kind,materials,periodTicks,dutyPercent,phaseTicks(optional,default 0) materials existing ids 1..32,periodTicks 2..200,dutyPercent 1..99,phaseTicks 0..periodTicks-1;GLOW:kind,x,y,z,colorRgb,radius 1..64;PARTICLE:kind,x,y,z,particleId,count,spread,periodTicks particleId minecraft:flame,minecraft:crit,minecraft:happy_villager,minecraft:heart,minecraft:glow,minecraft:dust,minecraft:smoke,minecraft:note,minecraft:end_rod,count 1..32,spread 0..32,periodTicks 2..200.
+                Unknown keys forbidden everywhere;return complete model.
                 %s
-                Furniture (concise): parts not one block,symmetric/stable,base y=0; desk top 1-2 units at 12-16 units,legs 2-3 units or panels,3-5 materials,40-160 polygons; complex target 150-400 polygons,max 2048. Keep size: obey prompt dimensions (e.g. 2x2x6=max height 96units,full footprint,centred x=16,z=16),never exceed 128units. Tree:4-5 layered tiers frustums/pyramids 8-12 segments,wider below,avoid spike. LED small quads on spiral strand,few per colour,total ~60,no tiny-box mass;ornaments dia 2-4units outer foliage,emissive 60-140,not buried;gifts 4-6 base,varied,ribbon. Large areas/foliage: FILL/gentle GRADIENT+few PIXEL/RECT,no NOISE/CHECKER. Star emissive 255,GLOW radius 14-22 main(+inner 8-10 max),no extra large GLOW;avoid emissive>200 except star,LED emissive+BLINK,particles modest near star.
+                Furniture (concise):parts not one block,symmetric,base y=0;desk top 1-2u@12-16u,legs 2-3u/panels,3-5 mats,40-160 polys;complex 300-700(max2048,leaf mass most). Size:3x3x6/2x2x6 height<=96units,full footprint,centred x=16,z=16,never exceed 128units. Tree:5-6 layered tiers+trunk frustums/pyramids 12-16 segments,avoid single long spike;leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864;each tier edge 12-16 hanging triangle branch tips/tufts,2-3 greens alternating,lower wider. LED:1 spiral strand,18-24 emissive quads evenly spaced,5 colours alternating,3-5/colour,total ~60,no tiny boxes;wire opt thin dark-green/gold strip,never thick black cable. Ornaments:10-12,dia 4-6units,16-24 polys rounded sphere/polyhedron,outer silhouette hanging,staggered heights,catalog colour brightened ~20-30%%+saturated keep hue/itemId,emissive 110-170. Gifts:4-6 base,size8-12units,front/sides visible(not behind tree),saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678,ribbon cross gold/white/red+gold/white bow(2-4 diagonal quads). Large/foliage:FILL/GRADIENT+per leaf mat 12-20 small PIXEL/RECT spots(same-green light/dark),no NOISE/CHECKER. LED/ornaments touch leaf edge/surface,≤2units,no floating. Star:thick 3D five-point star(front/back+sides),gold #FFD43B-#FFE066,emissive 255,GLOW main radius 14-22(+inner radius 8-10),no extra GLOW;emissive>200 star only,LED+BLINK. Snow opt:few #F2F6FA snow tufts upper edges. Particles modest near star.
                 Base model JSON: %s
                 Revision instruction: %s
                 """.formatted(

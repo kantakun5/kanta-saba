@@ -81,14 +81,16 @@ class AgLocalChatClientPromptTest {
     }
 
     @Test
-    void generatePromptKeepsAllRequiredElementsWithin3300Chars() {
+    void generatePromptKeepsAllRequiredElementsWithin3500Chars() {
         String playerPrompt = "make a 4x2 black stainless desk";
         String prompt = client().buildGeneratePrompt(
                 generateRequest(playerPrompt, BlockResolution.R16));
 
-        // B-268b lightened budget: catalog-free generate prompt <= 3300 chars (was <=3600 in B-268b round 1).
-        assertTrue(prompt.length() <= 3300,
-                "generate prompt must be <= 3300 chars, was " + prompt.length());
+        // B-268d hi-def: catalog-free generate prompt measured 3463 chars for this R16 input (B-268c was 3426;
+        // hi-def numbers/clauses add only ~37); <=3500 stays well under the B-268d 3900 ceiling (the 32-entry
+        // catalog version measures 5621 <= 6000, see promptsWithMaxCatalogStayWithin6000Chars).
+        assertTrue(prompt.length() <= 3500,
+                "generate prompt must be <= 3500 chars, was " + prompt.length());
         assertTrue(prompt.length() >= 1000,
                 "generate prompt should retain the full schema, was " + prompt.length());
 
@@ -110,7 +112,7 @@ class AgLocalChatClientPromptTest {
                 "[i,j,k]", "[i,j,k,l]", "\"material\"", "distinct in-range", "non-degenerate",
                 // materials (incl. emissive / itemId, B-268)
                 "id,colorRgb required", "metallic(default 0)", "roughness(default 128)", "texture(default [])",
-                "emissive(default 0)", "emissive 0..255", "itemId optional",
+                "emissive(default 0),0..255", "itemId opt,catalog-only",
                 "[a-z][a-z0-9_]{0,15}", "unique", "colorRgb 0..16777215",
                 // texture ops: complete per-kind key lists
                 "FILL:kind,colorRgb",
@@ -132,24 +134,34 @@ class AgLocalChatClientPromptTest {
                 "minecraft:glow", "minecraft:dust", "minecraft:smoke", "minecraft:note", "minecraft:end_rod",
                 // catalog-free instruction
                 "Item catalog: none", "Omit material itemId everywhere",
-                // furniture shape guide
-                "parts,not one block", "symmetric/stable", "base y=0",
-                "Desk top 1-2 units thick at 12-16 units high", "legs 2-3 units square or side panels",
-                "drawers/crossbeam/trim", "3-5 materials(top/leg/panel/accent)",
-                "40-160 polygons", "reuse vertices",
-                // quality guide (B-268)
-                "simple shapes 40-160 polygons", "complex shapes target 150-400 polygons",
-                "spiral LED", "ornaments", "star", "gifts", "layered",
-                // B-268b quality directives (lightened): dimensions, moderate tiers, texture, light restraint;
+                // furniture shape guide (B-268c compressed wording)
+                "parts not one block", "symmetric,base y=0",
+                "desk top 1-2u@12-16u", "legs 2-3u/panels",
+                "3-5 mats", "40-160 polys",
+                // quality guide (B-268d hi-def: 300-700 total, leaf mass priority, single LED spiral, sized gifts/ornaments)
+                "complex 300-700(leaf mass most polys)", "5-6 tiers+trunk",
+                // B-268b/c quality directives (lightened): dimensions, moderate tiers, texture, light restraint;
                 // no minimum main-structure polygon demand (round-1 ">=150" caused generation timeouts).
-                "Dimensions strict", "2x2x6", "96units", "never exceed", "0..32", "x=16,z=16",
-                "4-5 overlapping tiers", "conical frustums", "8-12 segments", "avoid thin spike",
-                "thin spiral strand", "few per colour", "total ~60 max", "no tiny-box mass",
-                "4-6 at base", "ribbon",
-                "FILL or gentle GRADIENT", "few PIXEL/RECT", "never NOISE/CHECKER on large areas",
-                "emissive 255", "one main GLOW radius 14-22", "inner radius 8-10", "no extra GLOW",
-                "emissive>200 except star", "LED emissive+BLINK",
-                "dia 2-4units", "emissive 60-140", "never buried", "Particles modest near star",
+                "Dimensions strict", "3x3x6", "2x2x6", "96units", "cap128units", "x=16,z=16",
+                "frustums/pyramids", "12-16 segments", "avoid single long spike",
+                "leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864", "#1E6B3A", "#2F8F4E", "#49A864",
+                // B-268d leaf detail: hanging branch tips/tufts + per-material leaf spots (large NOISE/CHECKER still banned below)
+                "per tier edge 12-16 hanging triangle branch tips/tufts", "2-3 greens alternating", "lower wider",
+                "per leaf mat 12-20 small PIXEL/RECT spots", "same-green light/dark",
+                "1 spiral", "18-24 emissive quads evenly spaced", "5 colours alternating", "3-5/colour", "total ~60 max", "no tiny boxes",
+                "wire opt thin dark-green/gold strip", "never thick black cable",
+                "touch leaf edge/surface", "≤2units", "no floating",
+                "4-6 at base", "size8-12units", "front/sides visible", "not behind tree",
+                "saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678",
+                "#C92A2A", "#F2B705", "#1C7ED6", "#2F9E44", "#7048E8", "#0CA678",
+                "ribbon cross gold/white/red", "gold/white bow(2-4 diagonal quads)",
+                "FILL/GRADIENT", "never NOISE/CHECKER large/foliage",
+                "thick 3D five-point star", "front/back+sides", "gold #FFD43B-#FFE066", "#FFD43B", "#FFE066",
+                "emissive 255", "main GLOW radius 14-22", "inner radius 8-10", "no extra GLOW",
+                "emissive>200 star only", "LED+BLINK",
+                "Ornaments:10-12,dia 4-6units", "dia 4-6units", "16-24 polys", "rounded sphere/polyhedron", "outer silhouette",
+                "staggered heights", "catalog colour brightened ~20-30%", "saturated keep hue/itemId", "emissive 110-170",
+                "Snow opt", "#F2F6FA snow tufts", "upper edges", "Particles modest near star",
                 // physical hints (all 7, fixture values)
                 "renderLayer=SOLID", "lightLevel=0", "redstoneConductive=false",
                 "toolKind=PICKAXE", "hardnessTier=NORMAL", "blastTier=NORMAL", "pistonPolicy=MOVABLE",
@@ -159,7 +171,8 @@ class AgLocalChatClientPromptTest {
         assertFalse(prompt.toLowerCase().contains("faces"), "legacy faces wording must be gone");
         assertFalse(prompt.contains("6\u9762"), "legacy 6-side wording must be gone");
         assertFalse(prompt.contains(">=150 polygons"),
-                "B-268b lightened: no minimum main-structure polygon demand");
+                "legacy >=150 wording must stay gone; the hi-def target is the 300-700 range above");
+        assertFalse(prompt.contains("150-400"), "B-268c poly range must be gone (now 300-700)");
     }
 
     @Test
@@ -168,12 +181,12 @@ class AgLocalChatClientPromptTest {
                 generateRequest("desk", BlockResolution.R32));
         assertTrue(prompt.contains("Resolution edge: 32"), prompt);
         assertTrue(prompt.contains("\"R32\""), prompt);
-        assertTrue(prompt.length() <= 3300,
-                "generate prompt must be <= 3300 chars, was " + prompt.length());
+        assertTrue(prompt.length() <= 3500,
+                "generate prompt must be <= 3500 chars, was " + prompt.length());
     }
 
     @Test
-    void editPromptKeepsSchemaBaseJsonAndRevisionWithin3600CharsCatalogFree() {
+    void editPromptKeepsSchemaBaseJsonAndRevisionWithin3500CharsCatalogFree() {
         String baseJson = "{\"astVersion\":1,\"marker\":\"BASEJSONMARKER\"}";
         String revision = "make the legs blue REV1";
         BlockGenDtos.EditRequest request = new BlockGenDtos.EditRequest(
@@ -182,8 +195,10 @@ class AgLocalChatClientPromptTest {
                 System.currentTimeMillis() + 60_000);
         String prompt = client().buildEditPrompt(request);
 
-        assertTrue(prompt.length() <= 3600,
-                "edit prompt (stub base, no catalog) must be <= 3600 chars, was " + prompt.length());
+        // B-268d hi-def: catalog-free edit prompt (stub base below) measured 3458 chars (B-268c was 3428;
+        // hi-def numbers/clauses add only ~30); <=3500 matches generate and stays under the B-268d 3900 ceiling.
+        assertTrue(prompt.length() <= 3500,
+                "edit prompt (stub base, no catalog) must be <= 3500 chars, was " + prompt.length());
         assertContainsAll(prompt,
                 baseJson,
                 "Base model JSON: ",
@@ -203,25 +218,37 @@ class AgLocalChatClientPromptTest {
                 "PARTICLE:kind,x,y,z,particleId,count,spread,periodTicks",
                 "minecraft:flame", "minecraft:end_rod", "radius 1..64", "count 1..32", "spread 0..32",
                 "Item catalog: none", "Omit material itemId everywhere",
-                "150-400 polygons",
-                // B-268b quality directives (concise/lightened edit version)
-                "2x2x6", "96units", "x=16,z=16", "never exceed 128units",
-                "4-5 layered tiers", "8-12 segments", "avoid spike",
-                "spiral strand", "total ~60", "no tiny-box mass",
-                "dia 2-4units", "emissive 60-140", "not buried", "4-6 base",
-                "FILL/gentle GRADIENT", "no NOISE/CHECKER",
-                "emissive 255", "radius 14-22", "inner 8-10", "no extra large GLOW",
-                "emissive>200 except star", "LED emissive+BLINK", "particles modest near star",
+                "complex 300-700(max2048,leaf mass most)",
+                // B-268d hi-def quality directives (concise edit version of the generate guide)
+                "3x3x6", "2x2x6", "96units", "x=16,z=16", "never exceed 128units",
+                "5-6 layered tiers+trunk", "12-16 segments", "avoid single long spike",
+                "leaves dark/mid/light #1E6B3A/#2F8F4E/#49A864", "#1E6B3A", "#2F8F4E", "#49A864",
+                "each tier edge 12-16 hanging triangle branch tips/tufts", "2-3 greens alternating", "lower wider",
+                "per leaf mat 12-20 small PIXEL/RECT spots", "same-green light/dark",
+                "1 spiral strand", "18-24 emissive quads evenly spaced", "5 colours alternating", "3-5/colour", "total ~60", "no tiny boxes",
+                "wire opt thin dark-green/gold strip", "never thick black cable",
+                "touch leaf edge/surface", "≤2units", "no floating",
+                "Ornaments:10-12,dia 4-6units", "dia 4-6units", "16-24 polys", "rounded sphere/polyhedron", "outer silhouette hanging",
+                "staggered heights", "catalog colour brightened ~20-30%", "saturated keep hue/itemId", "emissive 110-170", "4-6 base",
+                "size8-12units", "front/sides visible", "not behind tree",
+                "saturated red/gold/blue/green/purple/teal #C92A2A/#F2B705/#1C7ED6/#2F9E44/#7048E8/#0CA678",
+                "#C92A2A", "#F2B705", "#1C7ED6", "#2F9E44", "#7048E8", "#0CA678",
+                "ribbon cross gold/white/red", "gold/white bow(2-4 diagonal quads)",
+                "thick 3D five-point star", "front/back+sides", "gold #FFD43B-#FFE066", "#FFD43B", "#FFE066",
+                "FILL/GRADIENT", "no NOISE/CHECKER",
+                "emissive 255", "radius 14-22", "inner radius 8-10", "no extra GLOW",
+                "emissive>200 star only", "LED+BLINK", "Snow opt", "#F2F6FA snow tufts", "upper edges", "Particles modest near star",
                 "unknown keys rejected", "Unknown keys forbidden everywhere",
                 "return complete model",
                 // concise furniture guide
-                "parts not one block", "base y=0", "1-2 units", "12-16 units", "legs 2-3 units",
-                "3-5 materials", "40-160 polygons");
+                "parts not one block", "symmetric,base y=0", "desk top 1-2u@12-16u", "legs 2-3u/panels",
+                "3-5 mats", "40-160 polys");
 
         assertFalse(prompt.toLowerCase().contains("faces"), "legacy faces wording must be gone");
         assertFalse(prompt.contains("6\u9762"), "legacy 6-side wording must be gone");
         assertFalse(prompt.contains(">=150 polygons"),
-                "B-268b lightened: no minimum main-structure polygon demand");
+                "legacy >=150 wording must stay gone; the hi-def target is the 300-700 range above");
+        assertFalse(prompt.contains("150-400"), "B-268c poly range must be gone (now 300-700)");
     }
 
     // ----- B-268: item catalog in prompts -----

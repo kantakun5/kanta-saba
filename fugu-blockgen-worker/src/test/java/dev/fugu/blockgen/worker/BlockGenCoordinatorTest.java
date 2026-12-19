@@ -92,9 +92,9 @@ class BlockGenCoordinatorTest {
         assertEquals(32, CustomBlockContract.WORKER_MAX_QUEUE_DEPTH);
         assertEquals(1, CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER);
         assertEquals(524_288, CustomBlockContract.WORKER_MAX_REQUEST_BODY_BYTES);
-        assertEquals(250_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
-        assertEquals(270_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
-        assertEquals(300_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
+        assertEquals(310_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
+        assertEquals(330_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(360_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
         assertEquals(128, CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES);
         assertEquals(300L, CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS);
         assertEquals(65_536, CustomBlockContract.MAX_PNG_BYTES);
@@ -129,10 +129,10 @@ class BlockGenCoordinatorTest {
     void noArgCoordinatorDefaultsToMediumProfile() {
         try (BlockGenCoordinator c = new BlockGenCoordinator()) {
             assertEquals(BlockGenEffort.MEDIUM, c.defaultEffort());
-            assertEquals(100_000L, c.resolveInferenceTimeoutMs(null));
-            assertEquals(120_000L, c.resolveTotalDeadlineMs(null));
-            assertEquals(190_000L, c.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
-            assertEquals(210_000L, c.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
+            assertEquals(130_000L, c.resolveInferenceTimeoutMs(null));
+            assertEquals(150_000L, c.resolveTotalDeadlineMs(null));
+            assertEquals(250_000L, c.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
+            assertEquals(270_000L, c.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
         }
         try (BlockGenCoordinator c = new BlockGenCoordinator(BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0))) {
             assertEquals(BlockGenEffort.LOW, c.defaultEffort());
@@ -163,8 +163,8 @@ class BlockGenCoordinatorTest {
         BlockGenCoordinator high = new BlockGenCoordinator(
                 BlockGenEffort.HIGH, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
         try {
-            assertEquals(190_000L, high.resolveInferenceTimeoutMs(null));
-            assertEquals(210_000L, high.resolveTotalDeadlineMs(null));
+            assertEquals(250_000L, high.resolveInferenceTimeoutMs(null));
+            assertEquals(270_000L, high.resolveTotalDeadlineMs(null));
             BlockGenDtos.BlockGenResult r = high.generate(AstTestFixtures.generateRequestWithEffort(
                     "prof-high-1", "player-prof2", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
             assertTrue(r.isSuccess(), String.valueOf(r.errorCode()));
@@ -208,8 +208,8 @@ class BlockGenCoordinatorTest {
             assertEquals(BlockGenEffort.MEDIUM, fixedNull.defaultEffort());
             assertEquals(5_000L, fixedNull.resolveInferenceTimeoutMs(null));
             assertEquals(6_000L, fixedNull.resolveTotalDeadlineMs(null));
-            assertEquals(190_000L, fixedNull.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
-            assertEquals(210_000L, fixedNull.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
+            assertEquals(250_000L, fixedNull.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
+            assertEquals(270_000L, fixedNull.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
             BlockGenDtos.BlockGenResult r = fixedNull.generate(AstTestFixtures.generateRequestWithEffort(
                     "prof-fixed-null", "player-prof5", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
             assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, r.status(),

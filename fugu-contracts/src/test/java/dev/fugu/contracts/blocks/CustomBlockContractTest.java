@@ -98,9 +98,9 @@ class CustomBlockContractTest {
         assertEquals(32, CustomBlockContract.WORKER_MAX_QUEUE_DEPTH);
         assertEquals(1, CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER);
         assertEquals(524_288, CustomBlockContract.WORKER_MAX_REQUEST_BODY_BYTES);
-        assertEquals(250_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
-        assertEquals(270_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
-        assertEquals(300_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
+        assertEquals(310_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
+        assertEquals(330_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(360_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
         assertEquals(128, CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES);
         assertEquals(300L, CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS);
         assertEquals(16L * 1024 * 1024, CustomBlockContract.GATEWAY_MEMORY_LRU_MAX_BYTES);

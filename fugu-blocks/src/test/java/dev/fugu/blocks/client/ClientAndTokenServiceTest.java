@@ -159,28 +159,28 @@ class ClientAndTokenServiceTest {
     }
 
     @Test
-    void workerClientTimeoutsAreThreeHundredSeconds() throws Exception {
-        // B-267: Worker HTTP client cap is xhigh request deadline (280s) + 20s.
-        assertEquals(300_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
-        assertEquals(Duration.ofMillis(300_000L), WorkerLoopbackClient.DEFAULT_TIMEOUT);
+    void workerClientTimeoutsAreThreeHundredSixtySeconds() throws Exception {
+        // B-268d: Worker HTTP client cap is xhigh request deadline (340s) + 20s.
+        assertEquals(360_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
+        assertEquals(Duration.ofMillis(360_000L), WorkerLoopbackClient.DEFAULT_TIMEOUT);
         assertEquals(Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS),
                 WorkerLoopbackClient.DEFAULT_TIMEOUT);
 
-        // JdkHttpTransportPort no-arg default carries the same 300s cap.
-        assertEquals(Duration.ofMillis(300_000L),
+        // JdkHttpTransportPort no-arg default carries the same 360s cap.
+        assertEquals(Duration.ofMillis(360_000L),
                 durationField(new JdkHttpTransportPort(), "requestTimeout"));
 
         // The 2-arg WorkerLoopbackClient wires that default transport + timeout.
         WorkerLoopbackClient client = new WorkerLoopbackClient(
                 URI.create("http://127.0.0.1:8791"), "worker-secret");
-        assertEquals(Duration.ofMillis(300_000L), durationField(client, "timeout"));
+        assertEquals(Duration.ofMillis(360_000L), durationField(client, "timeout"));
         java.lang.reflect.Field transportField = WorkerLoopbackClient.class.getDeclaredField("transport");
         transportField.setAccessible(true);
         Object transport = transportField.get(client);
         assertTrue(transport instanceof JdkHttpTransportPort);
-        assertEquals(Duration.ofMillis(300_000L), durationField(transport, "requestTimeout"));
+        assertEquals(Duration.ofMillis(360_000L), durationField(transport, "requestTimeout"));
 
-        // Gateway timeout is unchanged (30s, not the Worker 300s envelope).
+        // Gateway timeout is unchanged (30s, not the Worker 360s envelope).
         assertEquals(Duration.ofSeconds(30), GatewayTextureClient.DEFAULT_TIMEOUT);
     }
 

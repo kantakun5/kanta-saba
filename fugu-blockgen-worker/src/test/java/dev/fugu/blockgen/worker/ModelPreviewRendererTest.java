@@ -1123,4 +1123,473 @@ class ModelPreviewRendererTest {
         assertTrue(ss1Glow > ss2Glow / 2 && ss1Glow < ss2Glow * 3 / 2,
                 "SS=1 halo footprint must match SS=2 output size, ss2=" + ss2Glow + " ss1=" + ss1Glow);
     }
+
+    // ---- B-268c: crease-angle smooth shading ----
+
+    /** Ring points (x,z) around centre (8,8) at model height {@code y}. */
+    private static List<int[]> ringPoints(double radius, int y, int sides) {
+        List<int[]> points = new ArrayList<>();
+        for (int i = 0; i < sides; i++) {
+            double angle = 2.0 * Math.PI * i / sides;
+            points.add(new int[] {
+                (int) Math.round(8.0 + radius * Math.cos(angle)),
+                y,
+                (int) Math.round(8.0 + radius * Math.sin(angle))
+            });
+        }
+        return points;
+    }
+
+    /**
+     * Open frustum (bottom radius 7 at y=2, top radius 3 at y=14) in a 1x1
+     * footprint. With {@code sharedVertices} the ring vertices are shared by
+     * neighbouring side quads; otherwise every quad owns duplicated vertices
+     * at identical positions, which reproduces legacy flat shading as a
+     * control (same geometry/camera, only vertex sharing differs).
+     */
+    private static CustomModelAst frustumAst(int sides, boolean sharedVertices) {
+        List<int[]> bottom = ringPoints(7.0, 2, sides);
+        List<int[]> top = ringPoints(3.0, 14, sides);
+        List<CustomModelAst.Vertex> vertices = new ArrayList<>();
+        List<CustomModelAst.Polygon> polygons = new ArrayList<>();
+        if (sharedVertices) {
+            for (int[] p : bottom) {
+                vertices.add(new CustomModelAst.Vertex(p[0], p[1], p[2]));
+            }
+            for (int[] p : top) {
+                vertices.add(new CustomModelAst.Vertex(p[0], p[1], p[2]));
+            }
+            for (int i = 0; i < sides; i++) {
+                int next = (i + 1) % sides;
+                polygons.add(new CustomModelAst.Polygon(
+                        List.of(i, next, sides + next, sides + i), "mat"));
+            }
+        } else {
+            for (int i = 0; i < sides; i++) {
+                int next = (i + 1) % sides;
+                int base = vertices.size();
+                for (int[] p : List.of(bottom.get(i), bottom.get(next), top.get(next), top.get(i))) {
+                    vertices.add(new CustomModelAst.Vertex(p[0], p[1], p[2]));
+                }
+                polygons.add(new CustomModelAst.Polygon(
+                        List.of(base, base + 1, base + 2, base + 3), "mat"));
+            }
+        }
+        return CustomModelAst.of(
+                new CustomModelAst.Footprint(1, 1), BlockResolution.R16,
+                List.of(new CustomModelAst.Material("mat", 0x606060, 0, 255,
+                        List.of(CustomModelAst.TextureOp.fill(0x606060)))),
+                vertices, polygons);
+    }
+
+    /**
+     * Distinct exact colours among geometry interiors whose four direct
+     * neighbours share the identical RGB ("plateau" pixels). This excludes
+     * the 1px AA/blend lines on facet boundaries (their neighbours differ),
+     * so a flat fixture counts only its solid facet colours while a smoothly
+     * graded fixture still counts every shade band wide enough to have a
+     * same-colour neighbourhood.
+     */
+    private static int distinctInteriorColours(int[] argb) {
+        Set<Integer> colours = new HashSet<>();
+        for (int y = 1; y < 383; y++) {
+            for (int x = 1; x < 383; x++) {
+                int px = argb[y * 384 + x];
+                if (isGeometryInterior(argb, x, y)
+                        && argb[y * 384 + x - 1] == px
+                        && argb[y * 384 + x + 1] == px
+                        && argb[(y - 1) * 384 + x] == px
+                        && argb[(y + 1) * 384 + x] == px) {
+                    colours.add(px & 0xFFFFFF);
+                }
+            }
+        }
+        return colours.size();
+    }
+
+    /**
+     * {@code {pairs, largeJumps}} over horizontal neighbour pairs where both
+     * pixels are geometry interiors; a large jump is a luminance step >= 8
+     * (a facet boundary under flat shading, absent under smooth shading).
+     */
+    private static int[] horizontalJumpStats(int[] argb) {
+        int pairs = 0;
+        int large = 0;
+        for (int y = 1; y < 383; y++) {
+            for (int x = 1; x < 382; x++) {
+                if (isGeometryInterior(argb, x, y) && isGeometryInterior(argb, x + 1, y)) {
+                    pairs++;
+                    if (Math.abs(luminance(argb[y * 384 + x + 1]) - luminance(argb[y * 384 + x])) >= 8.0) {
+                        large++;
+                    }
+                }
+            }
+        }
+        return new int[] {pairs, large};
+    }
+
+    @Test
+    void sharedDecagonalFrustumShadesSmoothlyComparedToUnsharedFlatControl() {
+        // 10 shared ring vertices: adjacent facet normals are ~30-36 degrees
+        // apart (< 45 degree crease), so corner normals blend and shade must
+        // vary continuously inside/between facets. The unshared control has
+        // identical geometry but duplicated vertices, hence pure flat facets.
+        CustomModelAst smoothAst = frustumAst(10, true);
+        int[] smooth = ModelPreviewRenderer.render(smoothAst);
+        int[] flat = ModelPreviewRenderer.render(frustumAst(10, false));
+        assertArrayEquals(smooth, ModelPreviewRenderer.render(smoothAst),
+                "smooth shading must be deterministic");
+        assertEquals(384 * 384, opaque(smooth), "smooth render must stay fully opaque");
+        byte[] png = ModelPreviewRenderer.renderToPng(smoothAst);
+        assertTrue(png.length <= CustomBlockContract.MAX_PNG_BYTES,
+                "smooth PNG must fit the budget: " + png.length);
+        assertArrayEquals(smooth, DeterministicPngCodec.decode(png).argb(),
+                "smooth PNG round trip must be lossless");
+
+        int smoothDistinct = distinctInteriorColours(smooth);
+        int flatDistinct = distinctInteriorColours(flat);
+        assertTrue(flatDistinct >= 2 && flatDistinct <= 20,
+                "flat control must have only a few solid facet colours: " + flatDistinct);
+        assertTrue(smoothDistinct >= 20 && smoothDistinct > flatDistinct * 2,
+                "smooth shading must grade inside facets, smooth=" + smoothDistinct
+                        + " flat=" + flatDistinct);
+
+        int[] smoothJumps = horizontalJumpStats(smooth);
+        int[] flatJumps = horizontalJumpStats(flat);
+        assertTrue(smoothJumps[0] > 1_000 && flatJumps[0] > 1_000,
+                "both controls need many interior horizontal pairs: smooth=" + smoothJumps[0]
+                        + " flat=" + flatJumps[0]);
+        assertTrue(flatJumps[1] > 50,
+                "flat control must actually show facet-boundary steps: " + flatJumps[1]);
+        assertTrue(smoothJumps[1] * 4 < flatJumps[1],
+                "smooth shading must remove most boundary steps, smooth=" + smoothJumps[1]
+                        + " flat=" + flatJumps[1]);
+    }
+
+    @Test
+    void boxAndSquareFrustumKeepCrispFacetsWhenAnglesExceedCrease() {
+        // Box corners are shared by faces 90 degrees apart (dot 0 < cos45):
+        // no averaging, so each visible face stays one solid colour.
+        int[] box = ModelPreviewRenderer.render(boxWithPbrColour(0x505050, 0, 128));
+        List<DominantColour> colours = dominantInteriorGeometryColours(box, 10);
+        assertTrue(colours.size() >= 3, "box must show three face colours: " + colours);
+        List<DominantColour> faces = colours.subList(0, 3);
+        // The 1px AA blends on the three edges are the only other interior
+        // colours: the fourth colour must be a sliver next to the smallest
+        // real face, and the top three must cover nearly all interior pixels
+        // (a smoothed/gradient box would spread counts over many colours).
+        int topThree = faces.stream().mapToInt(DominantColour::count).sum();
+        int totalInterior = geometryInteriorCount(box);
+        assertTrue(topThree > totalInterior * 9 / 10,
+                "top three box colours must cover >90% of interior pixels, topThree=" + topThree
+                        + " total=" + totalInterior + " colours=" + colours);
+        if (colours.size() > 3) {
+            assertTrue(colours.get(3).count() * 20 < faces.get(2).count(),
+                    "fourth box colour must be only AA edge blend, fourth=" + colours.get(3)
+                            + " smallestFace=" + faces.get(2));
+        }
+        for (DominantColour face : faces) {
+            assertTrue(face.count() > 1_000, "box face interior must be large: " + face);
+        }
+        double[] lums = faces.stream().mapToDouble(c -> luminance(c.rgb())).toArray();
+        for (int i = 0; i < lums.length; i++) {
+            for (int j = i + 1; j < lums.length; j++) {
+                assertTrue(Math.abs(lums[i] - lums[j]) >= 6.0,
+                        "box faces must keep crisp luminance separation: "
+                                + java.util.Arrays.toString(lums));
+            }
+        }
+
+        // 4-sided frustum: adjacent facet normals are ~85 degrees apart, so
+        // sharing vertices must not change a single pixel vs the flat control.
+        int[] sharedSquare = ModelPreviewRenderer.render(frustumAst(4, true));
+        int[] flatSquare = ModelPreviewRenderer.render(frustumAst(4, false));
+        assertArrayEquals(flatSquare, sharedSquare,
+                "square frustum corners beyond the crease angle must not be averaged");
+        assertEquals(384 * 384, opaque(sharedSquare));
+    }
+
+    private static double dot3(double[] a, double[] b) {
+        return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    }
+
+    private static CustomModelAst smallAst(
+            List<CustomModelAst.Vertex> vertices, List<CustomModelAst.Polygon> polygons) {
+        return CustomModelAst.of(
+                new CustomModelAst.Footprint(1, 1), BlockResolution.R16,
+                List.of(new CustomModelAst.Material("mat", 0x808080, 0, 128,
+                        List.of(CustomModelAst.TextureOp.fill(0x808080)))),
+                vertices, polygons);
+    }
+
+    @Test
+    void cornerNormalsRespectCreaseAreaWeightAndDegenerateFallback() {
+        // 90-degree fold sharing vertices 0 and 1: normals are perpendicular,
+        // so each corner keeps its own face normal (no averaging).
+        CustomModelAst folded = smallAst(
+                List.of(
+                        new CustomModelAst.Vertex(0, 0, 0),
+                        new CustomModelAst.Vertex(16, 0, 0),
+                        new CustomModelAst.Vertex(0, 16, 0),
+                        new CustomModelAst.Vertex(0, 0, 16)),
+                List.of(
+                        new CustomModelAst.Polygon(List.of(0, 1, 2), "mat"),
+                        new CustomModelAst.Polygon(List.of(0, 1, 3), "mat")));
+        double[][][] foldedCorners = ModelPreviewRenderer.computeCornerNormals(folded);
+        assertEquals(0.0, dot3(foldedCorners[0][0], foldedCorners[1][0]), 1e-9,
+                "90-degree faces must not average their corner normals");
+        assertEquals(1.0, dot3(foldedCorners[0][0], foldedCorners[0][1]), 1e-12,
+                "both corners of a flat face must keep that face normal");
+
+        // Smooth fold with very unequal areas sharing vertices 0 and 1, plus a
+        // degenerate (collinear) triangle also using vertex 0:
+        //  - big face (0,1,2): Newell (0,0,256), unit (0,0,1)
+        //  - small face (0,1,3): Newell (0,16,32), unit (0,16,32)/sqrt(1280),
+        //    dot with big face = 32/sqrt(1280) ~ 0.894 >= cos45, so they blend
+        //  - degenerate face (0,4,1): zero Newell, weight 0, contributes nowhere
+        // Area-weighted sum = 256*(0,0,1) + (0,16,32) = (0,16,288).
+        CustomModelAst smooth = smallAst(
+                List.of(
+                        new CustomModelAst.Vertex(0, 0, 8),
+                        new CustomModelAst.Vertex(16, 0, 8),
+                        new CustomModelAst.Vertex(8, 16, 8),
+                        new CustomModelAst.Vertex(8, 2, 7),
+                        new CustomModelAst.Vertex(8, 0, 8)),
+                List.of(
+                        new CustomModelAst.Polygon(List.of(0, 1, 2), "mat"),
+                        new CustomModelAst.Polygon(List.of(0, 1, 3), "mat"),
+                        new CustomModelAst.Polygon(List.of(0, 4, 1), "mat")));
+        double[][][] corners = ModelPreviewRenderer.computeCornerNormals(smooth);
+        double expectedLen = Math.sqrt(16.0 * 16.0 + 288.0 * 288.0);
+        assertEquals(16.0 / expectedLen, corners[0][0][1], 1e-12,
+                "corner normal must be area-weighted toward the large face");
+        assertEquals(288.0 / expectedLen, corners[0][0][2], 1e-12);
+        assertEquals(0.0, corners[0][0][0], 1e-12);
+        // Both faces meeting at shared vertex 0 must get the identical corner
+        // normal (same qualifying set), which is what makes shading continuous
+        // across their shared edge.
+        assertTrue(corners[0][0][0] == corners[1][0][0]
+                        && corners[0][0][1] == corners[1][0][1]
+                        && corners[0][0][2] == corners[1][0][2],
+                "shared-vertex corners of blending faces must be identical");
+        // A vertex used by only the big face keeps the exact face normal.
+        assertEquals(1.0, corners[0][2][2], 0.0);
+        assertEquals(0.0, corners[0][2][0], 0.0);
+        assertEquals(0.0, corners[0][2][1], 0.0);
+        // Degenerate fallback: zero-length corners, and no contamination of
+        // the big face corner above (already asserted by the exact values).
+        for (double[] corner : corners[2]) {
+            assertEquals(0.0, Math.sqrt(dot3(corner, corner)), 0.0,
+                    "degenerate face corners must fall back to the zero face normal");
+        }
+    }
+
+    // ---- B-268d: SSAO contact darkening ----
+
+    /**
+     * Synthetic SS buffer/Z pair: background strip at x&lt;12 (z=+inf), a back
+     * plane (z=100) at x&gt;=12, and a closer occluder rectangle (z=80) at
+     * x=30..45, y=20..43. Every surface uses the same grey, so post-SSAO
+     * luminance drops are attributable to occlusion alone (no shading).
+     */
+    private static Object[] ssaoSyntheticFixture(float occluderZ) {
+        int size = 64;
+        int[] buffer = new int[size * size];
+        float[] zBuffer = new float[size * size];
+        java.util.Arrays.fill(buffer, 0xFFAEB6BC);
+        java.util.Arrays.fill(zBuffer, Float.POSITIVE_INFINITY);
+        for (int y = 0; y < size; y++) {
+            for (int x = 12; x < size; x++) {
+                buffer[y * size + x] = 0xFF808080;
+                zBuffer[y * size + x] = 100.0f;
+            }
+        }
+        for (int y = 20; y <= 43; y++) {
+            for (int x = 30; x <= 45; x++) {
+                buffer[y * size + x] = 0xFF808080;
+                zBuffer[y * size + x] = occluderZ;
+            }
+        }
+        return new Object[] {buffer, zBuffer, size};
+    }
+
+    private static int ssaoPx(int[] buffer, int size, int x, int y) {
+        return buffer[y * size + x];
+    }
+
+    @Test
+    void ssaoDarkensContactBandButLeavesBackgroundAndFarPixelsUnchanged() {
+        Object[] fixture = ssaoSyntheticFixture(80.0f);
+        int[] buffer = (int[]) fixture[0];
+        float[] zBuffer = (float[]) fixture[1];
+        int size = (Integer) fixture[2];
+        int[] before = buffer.clone();
+
+        ModelPreviewRenderer.applySsao(buffer, zBuffer, size, 2);
+        int[] buffer2 = before.clone();
+        float[] z2 = zBuffer.clone();
+        ModelPreviewRenderer.applySsao(buffer2, z2, size, 2);
+        assertArrayEquals(buffer, buffer2, "SSAO must be deterministic (fixed samples, fixed order)");
+
+        // Contact band on the back plane, west and north of the occluder
+        // (4 SS px from its edge, inside both sample rings): clearly darker.
+        double westDrop = luminance(before[size * 32 + 26]) - luminance(ssaoPx(buffer, size, 26, 32));
+        double northDrop = luminance(before[size * 16 + 37]) - luminance(ssaoPx(buffer, size, 37, 16));
+        assertTrue(westDrop >= 8.0, "west contact band must darken by >=8 levels, drop=" + westDrop);
+        assertTrue(northDrop >= 8.0, "north contact band must darken by >=8 levels, drop=" + northDrop);
+        // Alpha is never touched (geometry pixels stay formula-alpha 255).
+        assertEquals(0xFF, ssaoPx(buffer, size, 26, 32) >>> 24);
+        assertEquals(0xFF, ssaoPx(buffer, size, 37, 32) >>> 24);
+
+        // Far back-plane pixel (dx=17, dy=10 from the occluder corner, outside
+        // both rings: 6/16 SS px) and the occluder centre keep exact colour.
+        assertEquals(before[size * 10 + 13], ssaoPx(buffer, size, 13, 10),
+                "far plane pixel outside the sample rings must be unchanged");
+        assertEquals(before[size * 32 + 37], ssaoPx(buffer, size, 37, 32),
+                "isolated occluder centre must be unchanged");
+        // Occluder edge pixel (1 px inside its west edge): convexity must not
+        // self-darken, and the back-plane silhouette edge must not either.
+        assertEquals(before[size * 32 + 31], ssaoPx(buffer, size, 31, 32),
+                "convex occluder edge must not be darkened by the farther plane");
+        assertEquals(before[size * 32 + 13], ssaoPx(buffer, size, 13, 32),
+                "silhouette edge next to background must be unchanged");
+        // Background pixels (z=+inf) are never modified, even beside geometry.
+        assertEquals(before[size * 32 + 5], ssaoPx(buffer, size, 5, 32),
+                "background pixel must be unchanged by SSAO");
+        assertEquals(before[2 * size + 2], ssaoPx(buffer, size, 2, 2),
+                "far background pixel must be unchanged by SSAO");
+        assertTrue(ModelPreviewRenderer.SSAO_STRENGTH >= 0.25 && ModelPreviewRenderer.SSAO_STRENGTH <= 0.40,
+                "SSAO strength must stay in the modest 0.25..0.40 band: " + ModelPreviewRenderer.SSAO_STRENGTH);
+    }
+
+    @Test
+    void ssaoLeavesSlopedPlaneAndShallowDepthStepUnchanged() {
+        // Steeply sloped isolated plane (depth grows 0.4/px in x): local plane
+        // extrapolation must stop downhill samples from self-occluding.
+        int size = 64;
+        int[] buffer = new int[size * size];
+        float[] zBuffer = new float[size * size];
+        java.util.Arrays.fill(buffer, 0xFF808080);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                zBuffer[y * size + x] = 80.0f + 0.4f * x;
+            }
+        }
+        int[] before = buffer.clone();
+        ModelPreviewRenderer.applySsao(buffer, zBuffer, size, 2);
+        double maxDrop = 0.0;
+        for (int i = 0; i < buffer.length; i++) {
+            maxDrop = Math.max(maxDrop, luminance(before[i]) - luminance(buffer[i]));
+        }
+        assertTrue(maxDrop <= 1.0,
+                "isolated sloped plane must not be darkened anywhere, maxDrop=" + maxDrop);
+        assertEquals(before[size * 32 + 32], ssaoPx(buffer, size, 32, 32),
+                "sloped plane centre must be pixel-exact");
+
+        // Occluder only 0.3% closer than the back plane is within the depth
+        // bias (0.4% of centre depth): contact pixel must stay unchanged.
+        Object[] shallow = ssaoSyntheticFixture(99.7f);
+        int[] shallowBuffer = (int[]) shallow[0];
+        int[] shallowBefore = shallowBuffer.clone();
+        ModelPreviewRenderer.applySsao(shallowBuffer, (float[]) shallow[1], size, 2);
+        double shallowDrop = luminance(shallowBefore[size * 32 + 26])
+                - luminance(ssaoPx(shallowBuffer, size, 26, 32));
+        assertTrue(shallowDrop <= 1.0,
+                "0.3%-closer occluder is inside the bias and must not darken, drop=" + shallowDrop);
+    }
+
+    /** Two-step pyramid: wide base (0..32 x/z, y0..12) plus centred upper box (y12..28). */
+    private static CustomModelAst steppedAst() {
+        List<CustomModelAst.Vertex> vertices = new ArrayList<>();
+        List<CustomModelAst.Polygon> polygons = new ArrayList<>();
+        AstTestFixtures.addBox(vertices, polygons, 0, 0, 0, 32, 12, 32, "mat");
+        AstTestFixtures.addBox(vertices, polygons, 8, 12, 8, 24, 28, 24, "mat");
+        return CustomModelAst.of(
+                new CustomModelAst.Footprint(2, 2), BlockResolution.R16,
+                List.of(new CustomModelAst.Material("mat", 0x666666, 0, 255,
+                        List.of(CustomModelAst.TextureOp.fill(0x666666)))),
+                vertices, polygons);
+    }
+
+    @Test
+    void ssaoDarkensSteppedContactBandWhileIsolatedFaceInteriorsStayFlat() {
+        CustomModelAst stepped = steppedAst();
+        int[] img = ModelPreviewRenderer.render(stepped);
+        assertArrayEquals(img, ModelPreviewRenderer.render(stepped), "stepped render must be deterministic");
+        assertEquals(384 * 384, opaque(img), "stepped render must stay fully opaque");
+        assertEquals(0xFFD6DBDF, img[0], "top-left corner must stay literal background");
+        assertEquals(0xFFAEB6BC, img[(384 - 1) * 384 + 383], "bottom-right corner must stay literal background");
+
+        // The three visible face orientations keep large exact-colour plateau
+        // interiors (SSAO must not wash out isolated faces).
+        List<DominantColour> faces = dominantInteriorGeometryColours(img, 3);
+        assertEquals(3, faces.size(), "three visible face colours expected: " + faces);
+        Set<Integer> faceRgb = new HashSet<>();
+        int plateau = 0;
+        for (DominantColour face : faces) {
+            faceRgb.add(face.rgb());
+            plateau += face.count();
+            assertTrue(face.count() > 800, "each face plateau must stay large: " + face);
+        }
+        int totalInterior = geometryInteriorCount(img);
+
+        // SSAO contact variants: geometry-interior pixels that are a
+        // proportional darkening (scale 0.60..0.93) of a dominant face colour
+        // — the band where the upper box meets the base top / its own lower
+        // side walls. Counting only variants whose 4 direct neighbours are
+        // variants too erodes the 1px face-boundary AA blends (which are also
+        // proportional grey mixes on this single-material fixture), so the
+        // eroded count is attributable to the multi-pixel SSAO band alone.
+        boolean[] aoVariant = new boolean[384 * 384];
+        int aoVariants = 0;
+        for (int y = 1; y < 383; y++) {
+            for (int x = 1; x < 383; x++) {
+                if (!isGeometryInterior(img, x, y)) {
+                    continue;
+                }
+                int px = img[y * 384 + x];
+                if (faceRgb.contains(px & 0xFFFFFF)) {
+                    continue;
+                }
+                double lum = luminance(px);
+                for (DominantColour face : faces) {
+                    double faceLum = luminance(face.rgb());
+                    if (!(faceLum > lum)) {
+                        continue;
+                    }
+                    double scale = lum / faceLum;
+                    if (scale >= 0.60 && scale <= 0.93) {
+                        aoVariant[y * 384 + x] = true;
+                        aoVariants++;
+                        break;
+                    }
+                }
+            }
+        }
+        int aoEroded = 0;
+        for (int y = 1; y < 383; y++) {
+            for (int x = 1; x < 383; x++) {
+                int idx = y * 384 + x;
+                if (aoVariant[idx] && aoVariant[idx - 1] && aoVariant[idx + 1]
+                        && aoVariant[idx - 384] && aoVariant[idx + 384]) {
+                    aoEroded++;
+                }
+            }
+        }
+        assertTrue(aoEroded > 200,
+                "SSAO contact band (AA-eroded) must darken a clear stepped area, eroded=" + aoEroded
+                        + " rawVariants=" + aoVariants + " faces=" + faces);
+        assertTrue(aoVariants < totalInterior / 3,
+                "SSAO must stay a contact band, not global darkening, variants=" + aoVariants
+                        + " totalInterior=" + totalInterior);
+        assertTrue(plateau > totalInterior * 4 / 5,
+                "isolated face plateaus must still cover most interiors, plateau=" + plateau
+                        + " totalInterior=" + totalInterior + " faces=" + faces);
+
+        byte[] png = ModelPreviewRenderer.renderToPng(stepped);
+        assertTrue(png.length <= CustomBlockContract.MAX_PNG_BYTES,
+                "stepped PNG (with SSAO) must fit the 65536B budget: " + png.length);
+        assertArrayEquals(img, DeterministicPngCodec.decode(png).argb(),
+                "stepped PNG round trip must be lossless");
+    }
 }
