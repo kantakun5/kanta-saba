@@ -1,0 +1,10 @@
+B-291 slot-3 Paper log check (FuguGacha enabled / gacha reel tick failed / missing required data / Particle.FLASH)
+2026-12-19-108.log.gz modified=2026-12-19 22:15:15 FuguGachaEnabled=1 warnings=0
+2026-12-19-109.log.gz modified=2026-12-19 22:16:12 FuguGachaEnabled=1 warnings=0
+2026-12-19-110.log.gz modified=2026-12-19 22:17:36 FuguGachaEnabled=1 warnings=0
+2026-12-19-111.log.gz modified=2026-12-19 22:18:24 FuguGachaEnabled=1 warnings=0
+2026-12-19-112.log.gz modified=2026-12-19 22:19:25 FuguGachaEnabled=1 warnings=0
+2026-12-19-113.log.gz modified=2026-12-19 22:20:04 FuguGachaEnabled=1 warnings=0
+2026-12-19-114.log.gz modified=2026-12-19 22:20:46 FuguGachaEnabled=1 warnings=0
+
+Note: 110 = run1 (20261219-221735 PASS), 111 = run2 (20261219-221823 PASS). 108/109 are environment claim-proof failure startups.

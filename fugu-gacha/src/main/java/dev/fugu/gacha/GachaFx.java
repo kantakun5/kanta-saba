@@ -237,9 +237,9 @@ public final class GachaFx {
     }
 
     /**
-     * Held-ticket reveal celebration (B-290): rarity title/subtitle, rising fanfare,
-     * particles, real fireworks on Epic+, and an action-bar summary. No-op when the
-     * player/session/plugin is missing or the player is offline.
+     * Held-ticket reveal celebration (B-291): rarity title/subtitle, rising fanfare,
+     * particles, real fireworks on Epic+, an action-bar summary, and one durable result
+     * chat line. No-op when the player/session/plugin is missing or the player is offline.
      */
     public static void revealHeldTicket(
             Player player, GachaSessionStore.Session session, JavaPlugin plugin) {
@@ -260,13 +260,29 @@ public final class GachaFx {
                         itemName, enchantName, session.level(), session.freeSpin());
         NamedTextColor color =
                 GachaReelCeremony.resultTitleColor(rarity, upside, pityForced);
-        player.showTitle(
-                Title.title(
-                        Component.text(
-                                GachaReelCeremony.resultTitle(rarity, upside, pityForced), color),
-                        Component.text(subtitle, NamedTextColor.WHITE),
-                        Title.Times.times(
-                                Duration.ofMillis(250), Duration.ofMillis(1900), Duration.ofMillis(500))));
+        // Chat record first: it must survive even if title display fails.
+        player.sendMessage(
+                Component.text(
+                        GachaReelCeremony.resultChatLine(
+                                rarity,
+                                upside,
+                                pityForced,
+                                itemName,
+                                enchantName,
+                                session.level(),
+                                session.freeSpin()),
+                        color));
+        try {
+            player.showTitle(
+                    Title.title(
+                            Component.text(
+                                    GachaReelCeremony.resultTitle(rarity, upside, pityForced), color),
+                            Component.text(subtitle, NamedTextColor.WHITE),
+                            Title.Times.times(
+                                    Duration.ofMillis(250), Duration.ofMillis(1900), Duration.ofMillis(500))));
+        } catch (RuntimeException ignored) {
+            // Title is decorative; the chat line above is the durable record.
+        }
 
         if (epic) {
             playSound(player, "minecraft:entity.player.levelup", 0.9f, 1.1f);
@@ -294,26 +310,6 @@ public final class GachaFx {
             player.getWorld()
                     .spawnParticle(Particle.TOTEM_OF_UNDYING, at, 24, 0.6, 0.7, 0.6, 0.08);
         }
-        // B-290 patrol: restrained screen flash on notable reveals (never on plain low tiers).
-        // FLASH requires Color data on Paper 26.2; isolate failures so later FX still run.
-        boolean supreme = isLegendaryOrAbove(rarity) || (epic && upside);
-        try {
-            if (supreme || epic || upside || pityForced) {
-                player.getWorld()
-                        .spawnParticle(
-                                Particle.FLASH,
-                                player.getEyeLocation(),
-                                1,
-                                0,
-                                0,
-                                0,
-                                0,
-                                Color.fromRGB(0xFFF8E0));
-            }
-        } catch (RuntimeException ignored) {
-            // Flash is decorative; never abort fireworks, fanfare, or the action bar.
-        }
-
         int fireworks = GachaReelCeremony.fireworkCount(rarity);
         for (int i = 0; i < fireworks; i++) {
             int index = i;
@@ -388,56 +384,6 @@ public final class GachaFx {
                             });
         } catch (RuntimeException ignored) {
             // Safe fallback in headless/mock worlds.
-        }
-    }
-
-    /** Fakeout beat during the held-ticket spin (B-290 §4.2): glow tease, or the upgrade hit. */
-    public static void heldFakeout(
-            Player player, boolean upgraded, GachaTicketItems.Rarity rarity, JavaPlugin plugin) {
-        if (player == null || !player.isOnline()) {
-            return;
-        }
-        Location at = player.getLocation().add(0, 1.0, 0);
-        if (upgraded) {
-            player.showTitle(
-                    Title.title(
-                            Component.text(
-                                    GachaReelCeremony.FAKEOUT_UPGRADE_TITLE, NamedTextColor.GOLD),
-                            Component.text(
-                                    GachaReelCeremony.FAKEOUT_UPGRADE_SUBTITLE, NamedTextColor.YELLOW),
-                            Title.Times.times(
-                                    Duration.ofMillis(300), Duration.ofMillis(900), Duration.ofMillis(300))));
-            playSound(player, "minecraft:entity.lightning_bolt.thunder", 0.25f, 0.8f);
-            playSound(player, "minecraft:ui.toast.challenge_complete", 0.9f, 1.1f);
-            playSound(player, "minecraft:entity.ender_dragon.growl", 0.25f, 1.6f);
-            try {
-                player.getWorld()
-                        .spawnParticle(
-                                Particle.FLASH,
-                                player.getEyeLocation(),
-                                1,
-                                0,
-                                0,
-                                0,
-                                0,
-                                Color.fromRGB(0xFFF8E0));
-            } catch (RuntimeException ignored) {
-                // Flash is decorative; never abort the remaining fakeout particles.
-            }
-            player.getWorld().spawnParticle(Particle.END_ROD, at, 24, 0.6, 0.7, 0.6, 0.04);
-            player.getWorld().spawnParticle(Particle.FIREWORK, at, 12, 0.5, 0.6, 0.5, 0.06);
-        } else {
-            player.showTitle(
-                    Title.title(
-                            Component.text(
-                                    GachaReelCeremony.FAKEOUT_START_TITLE, NamedTextColor.DARK_PURPLE),
-                            Component.text(
-                                    GachaReelCeremony.FAKEOUT_START_SUBTITLE, NamedTextColor.GRAY),
-                            Title.Times.times(
-                                    Duration.ofMillis(300), Duration.ofMillis(700), Duration.ofMillis(200))));
-            playSound(player, "minecraft:block.note_block.bass", 0.8f, 0.6f);
-            playSound(player, "minecraft:block.amethyst_block.chime", 0.8f, 1.2f);
-            player.getWorld().spawnParticle(Particle.END_ROD, at, 12, 0.45, 0.55, 0.45, 0.03);
         }
     }
 

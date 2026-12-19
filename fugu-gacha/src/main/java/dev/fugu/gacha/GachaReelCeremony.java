@@ -4,7 +4,8 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 /**
- * Pure presentation math for the held-ticket 3-reel ceremony (B-290).
+ * Pure presentation math for the held-ticket ceremony (B-291): big on-screen text reveals
+ * the item, enchant and level in three steps, then the result.
  *
  * <p>Every value here is deterministic and Bukkit-state free so unit tests can pin the
  * timeline, colours and wording without a server. The draw itself never depends on this
@@ -13,20 +14,30 @@ import net.kyori.adventure.text.format.NamedTextColor;
 public final class GachaReelCeremony {
     private GachaReelCeremony() {}
 
+    /** Disclosure step revealed by the big on-screen title, in order. */
+    public enum Step {
+        ITEM,
+        ENCHANT,
+        LEVEL
+    }
+
     public static final String OPENING_TITLE = "✦ ガチャ開封 ✦";
     public static final String SPINNING_BAR_TEXT = "✦ ガチャ抽選中…";
-    public static final String FAKEOUT_START_TITLE = "…何かが光っている…！";
-    public static final String FAKEOUT_START_SUBTITLE = "まだ終わらない…";
-    public static final String FAKEOUT_UPGRADE_TITLE = "✦ 昇格!! ✦";
-    public static final String FAKEOUT_UPGRADE_SUBTITLE = "大当たりの予感…！";
+    public static final String STEP_ITEM_LABEL = "① アイテム";
+    public static final String STEP_ENCHANT_LABEL = "② エンチャント";
+    public static final String STEP_LEVEL_LABEL = "③ レベル";
+    public static final String STEP_ITEM_BAR = "① アイテム確定";
+    public static final String STEP_ENCHANT_BAR = "② エンチャント確定";
+    public static final String STEP_LEVEL_BAR = "③ レベル確定";
 
     public static final int MAX_TICKS = 60;
     private static final int MAX_SUBTITLE_LENGTH = 48;
+    private static final int MAX_STEP_LENGTH = 24;
+    private static final int MAX_CHAT_LENGTH = 96;
 
     /**
-     * One ceremony timeline. {@code fakeoutStart}/{@code fakeoutUpgrade} are {@code -1}
-     * when the tier does not use them. Invariant:
-     * {@code 0 <= itemStop < enchantStop < fakeoutStart? < fakeoutUpgrade? < levelStop < totalTicks <= 60}.
+     * One ceremony timeline. Invariant:
+     * {@code 0 <= itemStop < enchantStop < levelStop < finishTick < totalTicks <= 60}.
      */
     public record Timeline(
             GachaTicketItems.Rarity rarity,
@@ -36,10 +47,8 @@ public final class GachaReelCeremony {
             int totalTicks,
             int itemStop,
             int enchantStop,
-            int fakeoutStart,
-            int fakeoutUpgrade,
             int levelStop,
-            boolean fakeout,
+            int finishTick,
             boolean dramatic,
             int fanfareBeats,
             int particleBurst) {
@@ -52,16 +61,8 @@ public final class GachaReelCeremony {
                 throw new IllegalArgumentException("totalTicks out of range: " + totalTicks);
             }
             if (!(0 <= itemStop && itemStop < enchantStop && enchantStop < levelStop
-                    && levelStop < totalTicks)) {
+                    && levelStop < finishTick && finishTick < totalTicks)) {
                 throw new IllegalArgumentException("stop ticks out of order");
-            }
-            if (fakeoutStart >= 0 && !(enchantStop < fakeoutStart && fakeoutStart < levelStop)) {
-                throw new IllegalArgumentException("fakeoutStart out of order");
-            }
-            if (fakeoutUpgrade >= 0
-                    && !(fakeoutStart >= 0 && fakeoutStart < fakeoutUpgrade
-                            && fakeoutUpgrade < levelStop)) {
-                throw new IllegalArgumentException("fakeoutUpgrade out of order");
             }
             if (fanfareBeats < 0 || particleBurst < 0) {
                 throw new IllegalArgumentException("counts must not be negative");
@@ -82,23 +83,75 @@ public final class GachaReelCeremony {
                         || (epic && upside);
         boolean high = epic || upside || pityForced || freeSpin;
         int total = supreme ? 60 : high ? 54 : 44;
-        int fakeStart = total >= 54 ? 36 : -1;
-        int fakeUpgrade = total >= 60 ? 44 : -1;
         return new Timeline(
                 r,
                 upside,
                 pityForced,
                 freeSpin,
                 total,
-                16,
-                28,
-                fakeStart,
-                fakeUpgrade,
+                10,
+                21,
+                32,
                 total - 1,
                 total >= 54,
-                total >= 60,
                 fanfareBeats(r, upside),
                 particleBurst(r, upside, pityForced));
+    }
+
+    /**
+     * Big-title value for one disclosure step: the item/enchant name (trimmed to 24 chars,
+     * null/blank reads as {@code ？}) or {@code Lv.<level>} for the level step.
+     */
+    public static String stepTitle(Step step, String itemName, String enchantName, int level) {
+        Step s = step == null ? Step.ITEM : step;
+        return switch (s) {
+            case ITEM -> trimStepValue(itemName);
+            case ENCHANT -> trimStepValue(enchantName);
+            case LEVEL -> "Lv." + Math.max(0, level);
+        };
+    }
+
+    /** Subtitle label for one step ({@code ① アイテム} / {@code ② エンチャント} / {@code ③ レベル}). */
+    public static String stepLabel(Step step) {
+        Step s = step == null ? Step.ITEM : step;
+        return switch (s) {
+            case ITEM -> STEP_ITEM_LABEL;
+            case ENCHANT -> STEP_ENCHANT_LABEL;
+            case LEVEL -> STEP_LEVEL_LABEL;
+        };
+    }
+
+    /** Boss-bar text once a step is revealed ({@code ① アイテム確定} etc.). */
+    public static String stepBarText(Step step) {
+        Step s = step == null ? Step.ITEM : step;
+        return switch (s) {
+            case ITEM -> STEP_ITEM_BAR;
+            case ENCHANT -> STEP_ENCHANT_BAR;
+            case LEVEL -> STEP_LEVEL_BAR;
+        };
+    }
+
+    /** Big-title value colour per step: item WHITE, enchant AQUA, level GOLD. */
+    public static NamedTextColor stepValueColor(Step step) {
+        Step s = step == null ? Step.ITEM : step;
+        return switch (s) {
+            case ITEM -> NamedTextColor.WHITE;
+            case ENCHANT -> NamedTextColor.AQUA;
+            case LEVEL -> NamedTextColor.GOLD;
+        };
+    }
+
+    /** Step subtitle label colour (always GOLD). */
+    public static NamedTextColor stepLabelColor(Step step) {
+        return NamedTextColor.GOLD;
+    }
+
+    private static String trimStepValue(String value) {
+        String text = value == null || value.isBlank() ? "？" : value.trim();
+        if (text.length() > MAX_STEP_LENGTH) {
+            text = text.substring(0, MAX_STEP_LENGTH - 1) + "…";
+        }
+        return text;
     }
 
     public static boolean isEpicOrAbove(GachaTicketItems.Rarity rarity) {
@@ -201,20 +254,25 @@ public final class GachaReelCeremony {
         return titleColor(rarity);
     }
 
-    /** Priority: GOKUJO &gt; pity &gt; upside &gt; plain rarity opening. */
+    /**
+     * Result title naming the rarity plainly (no decoration): both flags read
+     * {@code 天井発動・上振れ！}, pity alone {@code 天井発動！}, upside alone
+     * {@code 上振れ！}, otherwise {@code 開封！}. GOKUJO follows the same rule.
+     */
     public static String resultTitle(
             GachaTicketItems.Rarity rarity, boolean upside, boolean pityForced) {
         GachaTicketItems.Rarity r = rarity == null ? GachaTicketItems.Rarity.DIRT : rarity;
-        if (r == GachaTicketItems.Rarity.GOKUJO) {
-            return "✦ 極上開封 ✦";
+        String label = rarityLabelPlain(r);
+        if (pityForced && upside) {
+            return label + " 天井発動・上振れ！";
         }
         if (pityForced) {
-            return "✦ 天井発動！ ✦";
+            return label + " 天井発動！";
         }
         if (upside) {
-            return "✦ 上振れ！ ✦";
+            return label + " 上振れ！";
         }
-        return "✦ " + rarityLabelPlain(r) + " 開封！ ✦";
+        return label + " 開封！";
     }
 
     /** {@code 景品和名 ／ エンチャント和名 Lv.<level>} plus the free-spin suffix, trimmed when long. */
@@ -226,6 +284,30 @@ public final class GachaReelCeremony {
                 item + " ／ " + enchant + " Lv." + Math.max(0, level) + (freeSpin ? " ／ 無料スピン" : "");
         if (text.length() > MAX_SUBTITLE_LENGTH) {
             text = text.substring(0, MAX_SUBTITLE_LENGTH - 1) + "…";
+        }
+        return text;
+    }
+
+    /**
+     * One-line chat record of the result ({@code ✦ <resultTitle> ／ <resultSubtitle>}),
+     * capped at 96 chars. 上振れ時は『上振れ！』、天井時は『天井発動！』、両立時は
+     * 『天井発動・上振れ！』を含む。
+     */
+    public static String resultChatLine(
+            GachaTicketItems.Rarity rarity,
+            boolean upside,
+            boolean pityForced,
+            String itemName,
+            String enchantName,
+            int level,
+            boolean freeSpin) {
+        String text =
+                "✦ "
+                        + resultTitle(rarity, upside, pityForced)
+                        + " ／ "
+                        + resultSubtitle(itemName, enchantName, level, freeSpin);
+        if (text.length() > MAX_CHAT_LENGTH) {
+            text = text.substring(0, MAX_CHAT_LENGTH - 1) + "…";
         }
         return text;
     }
