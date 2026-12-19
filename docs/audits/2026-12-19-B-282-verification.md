@@ -151,8 +151,8 @@ $env:FUGU_COORD_REAL_STATUS_TEST='1'; node --test
 - [x] 本番・`slot-1`・`pins.json`・秘密・人 OP 名・他レーンのファイル非接触
 - [x] 検証記録・Visual QA・運用ドキュメント作成、計画書 CLOSED 化
 
-## 9. main 統合（統合時に追記）
+## 9. main 統合
 
-- 2026-12-19 17:26 JST 時点: `fugu-coord.ps1 check-main-clean` が **false**（`dirtyCount=3`: `distribution/spikes/cooking-models/__pycache__/`、`docs/audits/2026-12-19-commander-session-analysis.md`、`docs/audits/2026-12-19-jinarashi-recheck/` — いずれも他レーン生成物のため未接触）。
-- 並列ルール「main 汚れや競合時は無理せず merge リースを解放して報告する」に従い、**`main` 統合は保留**。`feat/b282-server-admin-console`（HEAD `167c196b` ＋本追記）を作業ブランチとして残す。main がクリーンになった後、`fugu-coord.ps1 acquire -Owner ses_d73665bddffeP0LJEzmlILecty -Resources merge -Wait` → `check-main-clean` → `main` へマージ → `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新 → `release` → `lane-done` の順で統合する。
+- 2026-12-19 17:26 JST 時点では `check-main-clean` false（他レーン未コミット 3 件）のため統合を保留した。
+- **2026-12-19 22:44 JST に統合完了**: `main` クリーン（`409ba3a6`）を確認 → `fugu-coord.ps1 acquire -Resources merge`（`lease-4083b2b997d6`）→ `git merge --no-ff feat/b282-server-admin-console` = **`d32da477`**。統合後 `distribution/server-console` で `FUGU_COORD_REAL_STATUS_TEST=1 node --test` を実行し **250 tests PASS / 0 FAIL / 0 SKIP** を確認。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を main 側で更新（本記録更新コミット）。`merge` リース解放・`lane-done` 実施。
 - 統合対象の変更は新規ファイル中心（`distribution/server-console/**`、`distribution/scripts/start-server-console.ps1`、`docs/batches/B-282-*`、`docs/audits/2026-12-19-B-282-*`、`docs/ops/SERVER-CONSOLE.md`）＋設計メモ 1 件。既存コードへの変更なし。
