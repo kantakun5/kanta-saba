@@ -135,6 +135,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("minion-overhaul-ui".equals(scenario)) {
+            MinionOverhaulUiBotScenario runner =
+                    new MinionOverhaulUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("pet-backpacks".equals(scenario)) {
             PetBackpacksBotScenario runner =
                     new PetBackpacksBotScenario(scenario, outDir, host, port, user);
