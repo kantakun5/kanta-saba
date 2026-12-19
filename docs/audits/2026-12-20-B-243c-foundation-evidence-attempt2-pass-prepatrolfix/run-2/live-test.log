@@ -1,0 +1,18 @@
+EXPOSURE no tunnel config pointed at port 1124
+VIA ViaVersion-5.12.1.jar sha256=b8033807e7182c35003a45962352dd642c1e91880ca281da3a43cb6f481a95a2
+VIA ViaBackwards-5.12.1.jar sha256=29d94d3a26c85c8a327574b2322db4078992ae457f0173325431a12aac384911
+TEMP Mineflayer compat: FuguCore companion-required=false (restored byte-for-byte on exit)
+TEMP properties bound to 127.0.0.1 offline-mode with rcon on port 25576
+TEMP config C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\config.yml
+START paper pid pending
+START paper pid=53840
+RCON ready
+LOG offset=0
+RUN scenario b243c-external-plugins
+evidence=C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins\distribution\spikes\evidence\live-test\20261220-071826-custom-p54800-b243c-external-plugins.json pass=true steps=9 errors=1 fuguVia=0
+NODE exit=0
+properties sha256 before=4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf after=4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf match=True
+ops sha256 before=7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d after=7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d match=True
+via jars removed=True
+config C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\config.yml sha256 before=401d783336542de6dfe77310cdca9d16058ca654117199715d0accbb706e223d after=401d783336542de6dfe77310cdca9d16058ca654117199715d0accbb706e223d match=True
+EXIT 0

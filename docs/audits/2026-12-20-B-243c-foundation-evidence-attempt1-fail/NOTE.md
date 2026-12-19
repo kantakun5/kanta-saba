@@ -1,0 +1,1 @@
+﻿初回基盤スモーク失敗証跡。シナリオの `lp info` プローブがLuckPermsのRCON空応答でFAIL（実行8ステップ中7ステップ成功＋probe失敗、ログ検査ステップは未実行。復元421ファイル・リース解放は成功）。このディレクトリは実行後に元の `2026-12-20-B-243c-foundation-evidence` から退避名へ変更されたため、内部の `verification-summary.json` やログに残るパス表記は旧名のまま。後の修正で `lp info` を外し `papi version` のみ常時プローブ化した。

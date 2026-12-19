@@ -1,0 +1,1 @@
+﻿パトロールB最終修正前のラッパーで2回連続PASSした証跡（attempt4、lease-f0ebd49cdb85、419ファイル復元、外部台帳 existed=false 復元）。その後パトロールBのEvidenceDir初期値fail-open指摘等を修正した最終版は `2026-12-20-B-243c-foundation-evidence`（attempt5、lease-a30a2dd11371）。本ディレクトリは修正前の履歴として保存。

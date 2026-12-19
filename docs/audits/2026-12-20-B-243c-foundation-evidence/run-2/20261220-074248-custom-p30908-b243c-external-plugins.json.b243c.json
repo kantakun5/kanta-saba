@@ -1,0 +1,94 @@
+{
+  "scenario": "b243c-external-plugins",
+  "split": "B-243c-base",
+  "manifestPath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b243c-external-plugins\\distribution\\manifests\\b243c-external-plugins.json",
+  "startedAt": "2026-12-19T22:43:07.193Z",
+  "externalPluginNames": [],
+  "fuguBaseline": [
+    "FuguCore",
+    "FuguQoL",
+    "FuguCommandHub",
+    "FuguJobsBridge",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguAuction"
+  ],
+  "pluginsReplies": {
+    "plugins": "ℹ Server Plugins (43):\nPaper Plugins (1):\n - FuguSoundboard\nBukkit Plugins (42):\n - AxMinions, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking, FuguCore\n FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge, FuguMap\n FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, FuguPlayerUx, FuguPotions, FuguProposalBridge, FuguQoL, FuguRaid, FuguRpg\n FuguSignShop, FuguTrade, FuguTv, FuguVillagerBridge, Jobs, LevelledMobs, LuckPerms, PlaceholderAPI, TAB, Vault\n ViaBackwards, ViaVersion\n"
+  },
+  "missingExternal": [],
+  "missingFugu": [],
+  "probes": {
+    "papi version": {
+      "ok": true,
+      "unknown": false,
+      "reply": "PlaceholderAPI (2.12.3) Author: [HelpChat] PAPI Commands: /papi help eCloud Commands: /papi ecloud"
+    }
+  },
+  "bedsLines": [
+    "登録済みのベッドはありません。ベッドで寝ると履歴に記録されます。"
+  ],
+  "logScan": {
+    "total": 1,
+    "fuguOrViaCount": 0,
+    "loadFailSamples": [],
+    "externalMentionSamples": []
+  },
+  "artifactCount": 31,
+  "selectedArtifactCount": 0,
+  "pluginTokensSample": [
+    "ℹ Server Plugins",
+    "43",
+    ":",
+    "Paper Plugins",
+    "1",
+    "- FuguSoundboard",
+    "Bukkit Plugins",
+    "42",
+    "- AxMinions",
+    "CMILib",
+    "DiscordSRV",
+    "FuguAuction",
+    "FuguBags",
+    "FuguChatAi",
+    "FuguCombat",
+    "FuguCommandHub",
+    "FuguCooking",
+    "FuguCore",
+    "FuguCrafting",
+    "FuguDiscordHub",
+    "FuguEnchantBridge",
+    "FuguFishing",
+    "FuguGacha",
+    "FuguHoldings",
+    "FuguJobsBridge",
+    "FuguJukebox",
+    "FuguLounge",
+    "FuguMap",
+    "FuguMarket",
+    "FuguMediaBridge",
+    "FuguMinionBridge",
+    "FuguMobBridge",
+    "FuguPlayerUx",
+    "FuguPotions",
+    "FuguProposalBridge",
+    "FuguQoL",
+    "FuguRaid",
+    "FuguRpg",
+    "FuguSignShop",
+    "FuguTrade",
+    "FuguTv",
+    "FuguVillagerBridge",
+    "Jobs",
+    "LevelledMobs",
+    "LuckPerms",
+    "PlaceholderAPI",
+    "TAB",
+    "Vault",
+    "ViaBackwards",
+    "ViaVersion"
+  ],
+  "probeCommands": [
+    "papi version"
+  ]
+}

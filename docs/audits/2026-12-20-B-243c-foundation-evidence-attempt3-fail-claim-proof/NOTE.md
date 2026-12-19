@@ -1,0 +1,1 @@
+﻿外部台帳バックアップ対応前の失敗証跡。FuguCore claim-proof外部台帳（plugins外）がプラグインDB復元と不整合になり `core operations regressed below ledger minimum` でFAIL（復元・リース解放は成功）。ステージ/復元へ外部台帳の退避復元を追加し、不整合なclaim-proof台帳3点を `%LOCALAPPDATA%\Temp\opencode\b243c-slot2-claim-proof-inconsistent-backup-20261220-0738` へ退避後に最終PASS。内部パス表記は旧ディレクトリ名のまま。
