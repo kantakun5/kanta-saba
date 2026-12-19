@@ -62,9 +62,12 @@ public final class BossWaveBBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
     private static final long HARD_TIMEOUT_MS = 180_000L;
     private static final long MIN_SCREENSHOT_BYTES = 10_240L;
-    private static final int EXPECTED_SHOTS = 6;
+    private static final int EXPECTED_SHOTS = 10;
     private static final int DAMAGE_INTERVAL_TICKS = 16;
     private static final int LOCK_SETTLE_TICKS = 70;
+    private static final int TARGET_BAR_HOLD_TICKS = 4;
+    private static final List<String> EXTRA_LOBBY_BOSSES =
+            List.of("chogath", "ignis_rex", "glacies_mech", "ashvald");
 
     // Tier id -> expected (bossWeakness, bossWeaknessDisplay) per B-275 §2.1/§2.6.
     private static final Map<String, String[]> EXPECTED_TIER_WEAKNESS =
@@ -79,6 +82,8 @@ public final class BossWaveBBotScenario {
         COLOSSEUM_ARRIVE_WAIT,
         HUNT_LOBBY_WAIT,
         HUNT_LOBBY_SHOT,
+        HUNT_LOBBY_EXTRA_WAIT,
+        HUNT_LOBBY_RETURN_WAIT,
         BOSS_SPAWN_WAIT,
         TARGET_NORMAL_WAIT,
         TARGET_BROKEN_WAIT,
@@ -123,6 +128,8 @@ public final class BossWaveBBotScenario {
     private int modeWaitTicks;
     private int arenaRetries;
     private boolean nikillumSelectedSent;
+    private int lobbyExtraIndex = -1;
+    private int normalHoldTicks;
     private int hitsSent;
     private boolean lockedHitSent;
     private int lockedHitTick;
@@ -195,6 +202,8 @@ public final class BossWaveBBotScenario {
             case COLOSSEUM_ARRIVE_WAIT -> tickColosseumArriveWait(client);
             case HUNT_LOBBY_WAIT -> tickHuntLobbyWait(client);
             case HUNT_LOBBY_SHOT -> tickHuntLobbyShot(client, now);
+            case HUNT_LOBBY_EXTRA_WAIT -> tickHuntLobbyExtraWait(client, now);
+            case HUNT_LOBBY_RETURN_WAIT -> tickHuntLobbyReturnWait(client);
             case BOSS_SPAWN_WAIT -> tickBossSpawnWait(client);
             case TARGET_NORMAL_WAIT -> tickTargetNormalWait(client, now);
             case TARGET_BROKEN_WAIT -> tickTargetBrokenWait(client, now);
@@ -376,6 +385,72 @@ public final class BossWaveBBotScenario {
                 "HuntLobbyScreen weakness lore verified for 5 bosses, nikillum selected: "
                         + summarizeLore(snap),
                 now);
+        // Capture the remaining 4 bosses too so every boss weakness line is visually
+        // evidenced (cards only show name/difficulty/HP; weakness lives in the selected
+        // boss's detail lore panel).
+        lobbyExtraIndex = 0;
+        HuntLobbyNetworking.sendAction("select:" + EXTRA_LOBBY_BOSSES.get(lobbyExtraIndex));
+        advance(Phase.HUNT_LOBBY_EXTRA_WAIT, 2);
+    }
+
+    private void tickHuntLobbyExtraWait(Minecraft client, long now) {
+        if (!(client.gui.screen() instanceof HuntLobbyScreen lobby)) {
+            throw new IllegalStateException("HuntLobbyScreen closed during extra boss shots");
+        }
+        if (lobbyExtraIndex < 0 || lobbyExtraIndex >= EXTRA_LOBBY_BOSSES.size()) {
+            throw new IllegalStateException("Invalid lobby extra index: " + lobbyExtraIndex);
+        }
+        String id = EXTRA_LOBBY_BOSSES.get(lobbyExtraIndex);
+        HuntLobbySnapshot snap = lobby.currentSnapshot();
+        String loreError = verifyWeaknessLore(snap);
+        if (!id.equalsIgnoreCase(snap.selectedBossId())) {
+            if (++subTicks > 100) {
+                throw new IllegalStateException(
+                        "Timed out selecting boss " + id + " (selected=" + snap.selectedBossId() + ")");
+            }
+            return;
+        }
+        if (loreError != null) {
+            throw new IllegalStateException(loreError);
+        }
+        if (subTicks < 5) {
+            clearHudForShot(client, true, false);
+            subTicks++;
+            return;
+        }
+        char suffix = (char) ('b' + lobbyExtraIndex);
+        String fileName = "01" + suffix + "-hunt-lobby-" + id + ".png";
+        captureScreenshot(client, fileName);
+        recordPass(
+                "01" + suffix + "_hunt_lobby_" + id,
+                "HuntLobbyScreen selected=" + id + " firstLore=" + selectedWeaknessLine(snap),
+                now);
+        lobbyExtraIndex++;
+        if (lobbyExtraIndex < EXTRA_LOBBY_BOSSES.size()) {
+            HuntLobbyNetworking.sendAction("select:" + EXTRA_LOBBY_BOSSES.get(lobbyExtraIndex));
+            advance(Phase.HUNT_LOBBY_EXTRA_WAIT, 2);
+        } else {
+            HuntLobbyNetworking.sendAction("select:nikillum");
+            advance(Phase.HUNT_LOBBY_RETURN_WAIT, 2);
+        }
+    }
+
+    private void tickHuntLobbyReturnWait(Minecraft client) {
+        if (!(client.gui.screen() instanceof HuntLobbyScreen lobby)) {
+            throw new IllegalStateException("HuntLobbyScreen closed before starting hunt");
+        }
+        HuntLobbySnapshot snap = lobby.currentSnapshot();
+        if (!"nikillum".equalsIgnoreCase(snap.selectedBossId())) {
+            if (++subTicks > 100) {
+                throw new IllegalStateException(
+                        "Timed out re-selecting nikillum (selected=" + snap.selectedBossId() + ")");
+            }
+            return;
+        }
+        if (subTicks < 3) {
+            subTicks++;
+            return;
+        }
         sendCommand(client, "tp " + user + " 0.5 64.0 12.5 facing 0.5 66.2 0.5");
         HuntLobbyNetworking.sendAction("start");
         closeCurrentScreen(client);
@@ -418,6 +493,7 @@ public final class BossWaveBBotScenario {
         }
         subTicks++;
         Optional<CombatStateSnapshot.TargetSnapshot> opt = currentTarget();
+        boolean normalMatch = false;
         if (opt.isPresent()) {
             CombatStateSnapshot.TargetSnapshot t = opt.get();
             lastTargetText = describeTarget(t);
@@ -427,16 +503,25 @@ public final class BossWaveBBotScenario {
                     && near(t.stanceMax(), 100.0)
                     && t.stance() > 0.0
                     && !t.stanceBroken()) {
-                suppressFire(player);
-                clearHudForShot(client, true, true);
-                captureScreenshot(client, "02-target-bar-weakness-stance.png");
-                recordPass(
-                        "02_target_bar_weakness_stance",
-                        "target=" + describeTarget(t) + " hitsSent=" + hitsSent,
-                        now);
-                advance(Phase.TARGET_BROKEN_WAIT, 6);
-                return;
+                normalMatch = true;
+                // Hold a few ticks so at least one rendered frame shows TARGET_BAR
+                // before the framebuffer screenshot is taken.
+                normalHoldTicks++;
+                if (normalHoldTicks >= TARGET_BAR_HOLD_TICKS) {
+                    suppressFire(player);
+                    clearHudForShot(client, true, true);
+                    captureScreenshot(client, "02-target-bar-weakness-stance.png");
+                    recordPass(
+                            "02_target_bar_weakness_stance",
+                            "target=" + describeTarget(t) + " hitsSent=" + hitsSent,
+                            now);
+                    advance(Phase.TARGET_BROKEN_WAIT, 6);
+                    return;
+                }
             }
+        }
+        if (!normalMatch) {
+            normalHoldTicks = 0;
         }
         if (subTicks > 400) {
             throw new IllegalStateException(
@@ -631,10 +716,12 @@ public final class BossWaveBBotScenario {
             }
             return;
         }
-        moveCursorTo(client, chest, 4.0, 4.0);
+        // Hover the Tier 1 (IRON_SWORD) slot so its item lore tooltip
+        // (weakness + stance explanation) is rendered in the screenshot.
+        hoverContainerSlot(client, chest, 10);
         clearClientChat(client);
         clearVanillaToasts(client);
-        advance(Phase.RAID_CHEST_SHOT, 4);
+        advance(Phase.RAID_CHEST_SHOT, 6);
     }
 
     private void tickRaidChestShot(Minecraft client, long now) {
@@ -669,7 +756,7 @@ public final class BossWaveBBotScenario {
                         "Invalid screenshot " + shot.name() + " (bytes=" + shot.bytes() + ")");
             }
         }
-        recordPass("cleanup_and_verify", "All 6 screenshots verified (>=10KB) and cleanup sent", now);
+        recordPass("cleanup_and_verify", "All " + EXPECTED_SHOTS + " screenshots verified (>=10KB) and cleanup sent", now);
         finished = true;
         phase = Phase.DONE;
         writeReport("PASS", null, now);
@@ -717,6 +804,15 @@ public final class BossWaveBBotScenario {
             return "HuntLobbyScreen missing ashvald boss entry";
         }
         return null;
+    }
+
+    private static String selectedWeaknessLine(HuntLobbySnapshot snap) {
+        for (HuntLobbySnapshot.BossEntry boss : snap.bosses()) {
+            if (boss.id().equalsIgnoreCase(snap.selectedBossId())) {
+                return boss.moveLoreLines().isEmpty() ? "" : boss.moveLoreLines().get(0);
+            }
+        }
+        return "";
     }
 
     private static String summarizeLore(HuntLobbySnapshot snap) {
@@ -1205,6 +1301,44 @@ public final class BossWaveBBotScenario {
             player.clearFire();
             player.setSharedFlagOnFire(false);
         }
+    }
+
+    /** Hovers a container slot using the generic 9-column chest layout (3px border). */
+    private static void hoverContainerSlot(
+            Minecraft client, AbstractContainerScreen<?> screen, int slotIndex) {
+        if (client == null || screen == null || slotIndex < 0) {
+            return;
+        }
+        int left = readIntField(screen, "leftPos");
+        int top = readIntField(screen, "topPos");
+        if (left == Integer.MIN_VALUE || top == Integer.MIN_VALUE) {
+            Window window = client.getWindow();
+            int sw = window != null ? window.getGuiScaledWidth() : 427;
+            int sh = window != null ? window.getGuiScaledHeight() : 240;
+            left = (sw - 176) / 2;
+            top = (sh - 222) / 2;
+        }
+        int col = slotIndex % 9;
+        int row = slotIndex / 9;
+        double cx = left + 8 + col * 18 + 8;
+        double cy = top + 18 + row * 18 + 8;
+        moveCursorTo(client, screen, cx, cy);
+    }
+
+    private static int readIntField(Object target, String name) {
+        Class<?> type = target.getClass();
+        while (type != null) {
+            try {
+                Field field = type.getDeclaredField(name);
+                field.setAccessible(true);
+                return field.getInt(target);
+            } catch (NoSuchFieldException ignored) {
+                type = type.getSuperclass();
+            } catch (Throwable ignored) {
+                return Integer.MIN_VALUE;
+            }
+        }
+        return Integer.MIN_VALUE;
     }
 
     private static void moveCursorTo(Minecraft client, Screen screen, double guiX, double guiY) {
