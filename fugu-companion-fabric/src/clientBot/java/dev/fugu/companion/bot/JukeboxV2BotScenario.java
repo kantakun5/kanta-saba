@@ -1351,10 +1351,9 @@ public final class JukeboxV2BotScenario {
     }
 
     private static void clearCut04Cells(Minecraft client) {
-        // Remove the B-260 floor strips added in tickCut04BuildCells beyond the original
-        // PREPARE_ARENA floor rectangle (x9996..10002, z9994..10002 at y149).
-        sendCommand(client, "fill 10003 149 9992 10008 149 10003 minecraft:air");
-        sendCommand(client, "fill 9996 149 9992 10002 149 9993 minecraft:air");
+        // 床（y149 stone）は real-client-test 準備および tickCut04BuildCells の stone を維持し、
+        // CUT04 終了後もホスト/CUT13 の足場を壊さない（旧実装はここで y149 を air にして
+        // ホストが落下死・respawn し CUT12 が失敗した）。
         for (Cut04MobSpec spec : CUT04_SPECS) {
             int bx = spec.cellX();
             int bz = spec.cellZ();
