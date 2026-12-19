@@ -5,6 +5,7 @@ Re-runnable generator for:
   - docs/audits/assets/b253/new-crops-growth-preview.png
   - docs/audits/assets/b253/new-crops-growth-animation.webp
   - docs/audits/assets/b253/cooking-rice-bowl-animation.webp
+  - docs/audits/assets/b253/cooking-process-animation.webp
 
 3D models are rendered (read-only) through generate_cooking_models.py's
 render_model_from_disk() imported with importlib.util.
@@ -29,6 +30,7 @@ OUT_DIR = REPO_ROOT / "docs" / "audits" / "assets" / "b253"
 STATIC_OUT = OUT_DIR / "new-crops-growth-preview.png"
 GROWTH_OUT = OUT_DIR / "new-crops-growth-animation.webp"
 COOKING_OUT = OUT_DIR / "cooking-rice-bowl-animation.webp"
+PROCESS_OUT = OUT_DIR / "cooking-process-animation.webp"
 FFMPEG_CANDIDATES = [
     Path(r"C:\fugu-work\tools\ffmpeg\bin\ffmpeg.exe"),
 ]
@@ -923,6 +925,303 @@ def generate_cooking_animation(renderer: ModelCache, frames_dir: Path) -> Path:
 
 
 # ---------------------------------------------------------------------------
+# 4. Cooking process animation: chop -> stir-fry -> plate (96 frames, 12 fps)
+# ---------------------------------------------------------------------------
+
+def generate_cooking_process_animation(renderer: ModelCache, frames_dir: Path) -> Path:
+    """96-frame loop: cutting board, skillet toss, then plated katsudon.
+
+    Timeline: step 1 chop 0-31 / step 2 stir-fry 32-64 / step 3 plating
+    65-89 / loop crossfade 90-95 back to the step-1 opening pose.  Only the
+    models fade or slide during transitions; the background, header and
+    step pills keep constant brightness in every frame.  All randomness is
+    local with fixed seeds so the existing animations above are unaffected.
+    """
+    frames_dir.mkdir(parents=True, exist_ok=True)
+    W, H, fps, total = 960, 540, 12, 96
+
+    def cook_model(mid: str, center_y: float) -> Image.Image:
+        return renderer.get(mid, yaw=-35.0, pitch=26.0, size=(720, 520), scale=20.0, center_y=center_y)
+
+    board = cook_model("cutting_board", 4.2)
+    board_active = cook_model("cutting_board_active", 4.4)
+    skillet = cook_model("iron_skillet", 3.0)
+    skillet_toss = cook_model("iron_skillet_toss", 4.5)
+    katsudon = cook_model("dish_katsudon", 3.2)
+    pork = cook_model("ing_pork_belly", 3.2)
+    negi = cook_model("ing_negi", 3.2)
+    cabbage = cook_model("ing_cabbage", 3.2)
+    panko = cook_model("ing_panko", 3.2)
+    soy = cook_model("ing_soy_sauce", 3.2)
+
+    def rotated(model: Image.Image, target_w: int, angle_deg: float) -> Image.Image:
+        sprite = resize_model(model, target_w)
+        if angle_deg:
+            sprite = sprite.rotate(angle_deg, resample=Image.BICUBIC, expand=True)
+        return sprite
+
+    def paste_sprite(canvas: Image.Image, sprite: Image.Image, cx: float, baseline_y: float,
+                     alpha: float = 1.0, x_offset: float = 0.0, y_offset: float = 0.0) -> None:
+        shown = apply_alpha(sprite, alpha)
+        x = int(round(cx + x_offset - shown.width / 2))
+        y = int(round(baseline_y + y_offset - shown.height))
+        canvas.alpha_composite(shown, (x, y))
+
+    # Small chopped pieces hopping on the board (sprite, cx, baseline, delay, hop, drift).
+    chop_pieces = [
+        (rotated(negi, 46, -52), 392, 392, 0, 16, 7),
+        (rotated(cabbage, 52, 14), 568, 398, 1, 13, 6),
+        (rotated(negi, 36, 58), 602, 416, 2, 18, 8),
+        (rotated(cabbage, 40, -18), 424, 420, 3, 12, 5),
+        (rotated(pork, 44, 10), 542, 426, 4, 10, 5),
+        (rotated(negi, 30, -68), 378, 410, 5, 14, 6),
+    ]
+    # Contents resting in the pan; each arcs up and falls back on its own delay.
+    toss_ingredients = [
+        (rotated(pork, 78, -6), 382, 350, 0, 34),
+        (rotated(negi, 48, -58), 448, 348, 2, 48),
+        (rotated(cabbage, 76, 8), 525, 352, 4, 30),
+        (rotated(panko, 54, -4), 420, 364, 1, 26),
+        (rotated(negi, 36, 62), 488, 362, 3, 40),
+    ]
+    soy_sprite = rotated(soy, 100, 18)
+    # Herb pieces raining onto the plated dish (sprite, land_x, land_baseline, start_x, start_frame).
+    topping_pieces = [
+        (rotated(negi, 40, -62), 392, 338, 368, 68),
+        (rotated(negi, 32, 55), 452, 326, 470, 70),
+        (rotated(negi, 36, -48), 512, 334, 492, 72),
+        (rotated(negi, 30, 68), 562, 348, 586, 74),
+        (rotated(negi, 34, -70), 422, 356, 402, 76),
+        (rotated(negi, 28, 42), 492, 360, 512, 78),
+    ]
+    sparkle_rng = random.Random(27342)
+    final_spots = [
+        (sparkle_rng.uniform(300, 660), sparkle_rng.uniform(200, 380), sparkle_rng.uniform(9, 15),
+         sparkle_rng.uniform(0, 60),
+         (245, 208, 107, 240) if sparkle_rng.random() > 0.3 else (255, 255, 255, 240))
+        for _ in range(10)
+    ]
+
+    # Static warm kitchen background, counter band and header (constant pixels).
+    base = vertical_gradient(W, H, (24, 19, 34), (43, 28, 22))
+    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gdraw = ImageDraw.Draw(glow, "RGBA")
+    gdraw.ellipse([480 - 370, 130, 480 + 370, 505], fill=(255, 225, 170, 20))
+    gdraw.ellipse([480 - 250, 195, 480 + 250, 475], fill=(255, 235, 190, 18))
+    base.alpha_composite(glow.filter(ImageFilter.GaussianBlur(26)), (0, 0))
+    bdraw = ImageDraw.Draw(base, "RGBA")
+    bdraw.rectangle([0, 500, W, H], fill=(74, 50, 32, 255))
+    bdraw.rectangle([0, 500, W, 510], fill=(122, 86, 54, 255))
+    bdraw.rectangle([0, 510, W, 514], fill=(58, 38, 24, 255))
+    for x in range(90, W, 150):
+        bdraw.line([(x, 514), (x, H)], fill=(52, 34, 20, 180), width=3)
+    for x in range(150, W, 300):
+        bdraw.line([(x, 522), (x + 70, 522)], fill=(96, 66, 40, 160), width=4)
+    heat = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    hdraw = ImageDraw.Draw(heat, "RGBA")
+    hdraw.ellipse([440 - 240, 430, 440 + 240, 505], fill=(255, 140, 40, 42))
+    base.alpha_composite(heat.filter(ImageFilter.GaussianBlur(14)), (0, 0))
+    bdraw = ImageDraw.Draw(base, "RGBA")
+    f_title = load_font(31, bold=True)
+    f_sub = load_font(17, bold=False)
+    draw_centered(bdraw, W / 2, 13, "実際に調理する — かつ丼づくりの3工程", f_title, GOLD)
+    draw_centered(bdraw, W / 2, 51, "3Dモデルによる調理工程アニメーション", f_sub, (232, 217, 200, 255))
+    f_note = load_font(13, bold=False)
+    note = "※3Dモデル調理アニメーション"
+    bdraw.text((W - 18 - text_w(bdraw, note, f_note), 516), note, font=f_note, fill=(232, 217, 200, 255))
+
+    steps = ["① まな板で切る", "② フライパンで炒める", "③ 盛り付けて完成！"]
+    f_step = load_font(19, bold=True)
+    f_badge = load_font(27, bold=True)
+
+    skillet_ax, skillet_ay = 440.0, 348.0
+    skillet_base_w = 330.0
+    skillet_frac = {"iron_skillet": (0.39, 0.49), "iron_skillet_toss": (0.40, 0.50)}
+
+    for frame in range(total):
+        img = base.copy()
+        draw = ImageDraw.Draw(img, "RGBA")
+
+        # Step pills (③ lights once the plated dish is clearly on screen).
+        if frame < 32:
+            active = 0
+        elif frame < 65:
+            active = 1
+        elif frame < 93:
+            active = 2
+        else:
+            active = 0
+        pill_y0, pill_h = 80, 38
+        pill_w = 296
+        pill_x0 = (W - (3 * pill_w + 2 * 12)) // 2
+        for si, label in enumerate(steps):
+            x0 = pill_x0 + si * (pill_w + 12)
+            is_active = si == active
+            fill = (245, 208, 107, 255) if is_active else (42, 35, 56, 255)
+            outline = (245, 208, 107, 255) if is_active else (92, 80, 118, 255)
+            txt_col = (36, 26, 12, 255) if is_active else (216, 210, 232, 255)
+            draw.rounded_rectangle([x0, pill_y0, x0 + pill_w, pill_y0 + pill_h], radius=12, fill=fill, outline=outline, width=2)
+            draw_centered(draw, x0 + pill_w / 2, pill_y0 + 9, label, f_step, txt_col)
+
+        # Crossfade alphas between the three stations (model-only, no dimming).
+        if frame < 30:
+            board_alpha = 1.0
+        elif frame < 34:
+            board_alpha = 1.0 - clamp01((frame - 30) / 3.0)
+        elif frame < 92:
+            board_alpha = 0.0
+        else:
+            board_alpha = clamp01((frame - 92) / 3.0)
+
+        if frame < 30:
+            skillet_alpha = 0.0
+        elif frame < 34:
+            skillet_alpha = clamp01((frame - 30) / 3.0)
+        elif frame < 62:
+            skillet_alpha = 1.0
+        elif frame < 66:
+            skillet_alpha = 1.0 - clamp01((frame - 62) / 3.0)
+        else:
+            skillet_alpha = 0.0
+
+        if frame < 63:
+            dish_alpha = 0.0
+        elif frame < 90:
+            dish_alpha = clamp01(((frame - 63) / 6.0) * 2.0)
+        else:
+            dish_alpha = 1.0 - smoothstep((frame - 90) / 5.0)
+
+        # Step-1 station: knife pose alternates every 4 frames (ton-ton), the
+        # pork rests on the board and chopped pieces hop to the same rhythm.
+        if board_alpha > 0.02:
+            chop_active = (frame % 8) < 4
+            board_model = board_active if chop_active else board
+            paste_bottom_center(
+                img, board_model, 480, 502, 372.0, alpha_scale=board_alpha,
+                y_offset=-3.0 if chop_active else 0.0,
+            )
+            paste_bottom_center(img, pork, 452, 392, 176.0, alpha_scale=board_alpha)
+            for sprite, cx, base_y, delay, amp, drift in chop_pieces:
+                hop_phase = ((frame - delay) % 8) / 8.0
+                jump = -amp * math.sin(hop_phase * math.pi)
+                drift_x = drift * math.sin(hop_phase * 2.0 * math.pi)
+                paste_sprite(img, sprite, cx, base_y, alpha=board_alpha, x_offset=drift_x, y_offset=jump)
+            draw = ImageDraw.Draw(img, "RGBA")
+
+        # Step-2 station: flames stay on the back layer, the pan alternates
+        # between its normal and tossed poses, contents arc and land back in
+        # the pan, and the tilted soy-sauce bottle drips at the right side.
+        toss_w = 0.0
+        skillet_y = 0.0
+        if 34 <= frame < 62:
+            k = (frame - 34) % 8
+            toss_w = [0.0, 0.3, 0.7, 1.0, 0.7, 0.3, 0.0, 0.0][k]
+            skillet_y = -20.0 * toss_w
+        elif skillet_alpha > 0.02:
+            skillet_y = math.sin(frame * 0.45) * 2.0
+
+        if skillet_alpha > 0.02:
+            if skillet_alpha > 0.05:
+                draw_flames(img, skillet_ax, 465, frame, skillet_alpha)
+            if toss_w < 0.98:
+                fx, fy = skillet_frac["iron_skillet"]
+                a_norm = skillet_alpha * (1.0 - toss_w if 34 <= frame < 62 else 1.0)
+                if a_norm > 0.02:
+                    paste_anchor_frac(img, skillet, skillet_ax, skillet_ay, fx, fy, skillet_base_w,
+                                      alpha_scale=a_norm, y_offset=skillet_y)
+            if toss_w > 0.02:
+                fx, fy = skillet_frac["iron_skillet_toss"]
+                paste_anchor_frac(img, skillet_toss, skillet_ax, skillet_ay, fx, fy, skillet_base_w,
+                                  alpha_scale=skillet_alpha * toss_w, y_offset=skillet_y)
+            draw = ImageDraw.Draw(img, "RGBA")
+
+            soy_alpha = skillet_alpha * clamp01((frame - 35) / 4.0)
+            if soy_alpha > 0.02:
+                paste_sprite(img, soy_sprite, 785, 512, alpha=soy_alpha)
+                if 38 <= frame < 60:
+                    drops = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                    ddraw = ImageDraw.Draw(drops, "RGBA")
+                    for di in range(4):
+                        u = (((frame - 38) % 12) / 12.0 + di / 4.0) % 1.0
+                        dx = 738 + (585 - 738) * u
+                        dy = 372 - 24 * math.sin(u * math.pi) + 14 * u * u
+                        r = 7.0 - 2.5 * u
+                        a = int(235 * soy_alpha * (1.0 - 0.3 * u))
+                        ddraw.ellipse([dx - r, dy - r * 1.5, dx + r, dy + r * 1.5], fill=(92, 48, 18, a))
+                        ddraw.ellipse([dx - r * 0.4, dy - r * 0.9, dx + r * 0.2, dy - r * 0.2],
+                                      fill=(210, 150, 90, a))
+                    img.alpha_composite(drops, (0, 0))
+                    draw = ImageDraw.Draw(img, "RGBA")
+
+            for sprite, rest_x, rest_y, delay, amp in toss_ingredients:
+                hop = 0.0
+                drift_x = 0.0
+                if 34 <= frame < 62:
+                    hop_phase = ((frame - delay) % 8) / 8.0
+                    hop = -amp * math.sin(hop_phase * math.pi)
+                    drift_x = 10.0 * math.sin(hop_phase * 2.0 * math.pi)
+                paste_sprite(img, sprite, rest_x, rest_y, alpha=skillet_alpha,
+                             x_offset=drift_x, y_offset=skillet_y * 0.7 + hop)
+
+            draw_steam(img, skillet_ax, skillet_ay - 48 + skillet_y, frame, skillet_alpha, count=5, spread=26)
+
+        # Step-3 station: the finished dish bounces in, herbs rain onto it as
+        # topping, with steam, sparkles and the completion badge.
+        if frame >= 63 and (dish_alpha > 0.02 or frame < 90):
+            if frame < 90:
+                t_in = clamp01((frame - 63) / 6.0)
+                dish_sink = 0.0
+            else:
+                t_in = 1.0
+                dish_sink = (frame - 90) * 6.0
+            scale_in = ease_out_back(t_in)
+            dish_w = 410.0 * max(0.12, scale_in)
+            bounce = 0.0
+            if frame >= 70:
+                bounce = -abs(math.sin((frame - 70) * 0.5)) * 6.0 * max(0.3, 1.0 - (frame - 70) / 22.0)
+            if dish_alpha > 0.02:
+                paste_bottom_center(img, katsudon, 480, 500, dish_w, alpha_scale=dish_alpha,
+                                    y_offset=bounce + dish_sink)
+                draw = ImageDraw.Draw(img, "RGBA")
+            if dish_alpha > 0.02:
+                draw_steam(img, 480, 265 + bounce + dish_sink, frame, 0.9 * dish_alpha, count=5, spread=34)
+            for sprite, land_x, land_y, start_x, start_frame in topping_pieces:
+                if frame < start_frame:
+                    continue
+                u = clamp01((frame - start_frame) / 9.0)
+                settle = 0.0
+                if u >= 1.0 and frame < start_frame + 16:
+                    settle = -abs(math.sin((frame - start_frame - 9) * 1.2)) * 3.0
+                fx_pos = start_x + (land_x - start_x) * u
+                fy_base = 178 + (land_y - 178) * (u * u) + settle + bounce * u + dish_sink * u
+                paste_sprite(img, sprite, fx_pos, fy_base, alpha=dish_alpha)
+            if 71 <= frame < 96 and dish_alpha > 0.02:
+                spots = []
+                for (sx, sy, sr, srot, scol) in final_spots:
+                    pulse = 0.6 + 0.4 * math.sin(frame * 0.75 + sx * 0.04)
+                    scol_faded = (scol[0], scol[1], scol[2], int(scol[3] * dish_alpha))
+                    spots.append((sx, sy + bounce * 0.4 + dish_sink * 0.5, sr * pulse, srot + frame * 4, scol_faded))
+                img.alpha_composite(sparkle_overlay((W, H), spots), (0, 0))
+                badge_overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+                bdraw2 = ImageDraw.Draw(badge_overlay, "RGBA")
+                badge_text = "完成！"
+                bw = text_w(bdraw2, badge_text, f_badge) + 34
+                bh = 46
+                bx = 662 + math.sin(frame * 0.6) * 4
+                by = 188 + bounce + math.sin(frame * 0.6) * 3 + dish_sink
+                ba = int(255 * dish_alpha)
+                bdraw2.rounded_rectangle([bx - bw / 2, by, bx + bw / 2, by + bh], radius=14,
+                                         fill=(245, 208, 107, ba), outline=(255, 240, 190, ba), width=2)
+                draw_centered(bdraw2, bx, by + 7, badge_text, f_badge, (58, 36, 10, ba))
+                img.alpha_composite(badge_overlay, (0, 0))
+                draw = ImageDraw.Draw(img, "RGBA")
+
+        img.convert("RGB").save(frames_dir / f"{frame:04d}.png", optimize=False)
+
+    return encode_webp(frames_dir, PROCESS_OUT, fps)
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -949,6 +1248,10 @@ def main() -> int:
         cooking_dir = temp_root / "cooking"
         cooking_size = generate_cooking_animation(renderer, cooking_dir)
         print(f"cooking: {COOKING_OUT} ({cooking_size} bytes)")
+
+        process_dir = temp_root / "cooking_process"
+        process_size = generate_cooking_process_animation(renderer, process_dir)
+        print(f"cooking_process: {PROCESS_OUT} ({process_size} bytes)")
     finally:
         shutil.rmtree(temp_root, ignore_errors=True)
     return 0
