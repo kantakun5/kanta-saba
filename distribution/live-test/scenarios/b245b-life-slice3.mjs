@@ -1435,8 +1435,8 @@ export async function run(ctx) {
       ]) {
         if (pattern.test(logText)) throw new Error(`startup failure found: ${pattern}`);
       }
-      if (!/Wave 2 Slice 3/.test(logText)) {
-        throw new Error("FuguLife startup log does not contain 'Wave 2 Slice 3' (Slice 3 wiring not enabled?)");
+      if (!/FuguLife Wave 2 Slice \d+/.test(logText)) {
+        throw new Error("FuguLife startup log does not contain 'FuguLife Wave 2 Slice <n>' (Slice 3/4 wiring not enabled?)");
       }
       if (!fs.existsSync(lifeConfig)) {
         throw new Error(
@@ -1870,24 +1870,79 @@ export async function run(ctx) {
       }
       await ctx.sleep(400);
       const baseline = captureBaseline("fish_vanilla_catch", 2);
+      // Slice 4: with FuguFishing enabled + fugu.fishing.use, a real catch is
+      // recorded as fish_species_<rarity> instead of fish_vanilla_catch, so
+      // seed those existing parent ids into the baseline before casting too.
+      for (const r of lQuery(
+        "SELECT canonical_parent_id FROM life_activity_parents WHERE player_uuid=? AND action_key IN (?, ?, ?, ?, ?)",
+        [uuid1, "fish_species_common", "fish_species_uncommon", "fish_species_rare", "fish_species_epic", "fish_species_legendary"]
+      )) {
+        baseline.parentIds.add(r.canonical_parent_id);
+      }
       await tpBot(50008.5, 153, 50007.5, -90, 30);
       await ctx.rcon.command(`effect give ${BOT1} resistance 300 4 true`);
       const fishResult = await fishOneCatch();
       ctx.note(`fishing real catch path completed: cast=${fishResult.cast} bite=${fishResult.biteTrigger} caught=${fishResult.caught} inv=[${invDump()}]`);
-      const verified = await verifyActionReward({
-        label: "vanilla fishing",
-        actionKey: "fish_vanilla_catch",
-        jobId: 2,
-        canonicalGross: 1200,
-        canonicalXp: 18,
-        canonicalRune: 0,
-        withRune: false,
-        baseline,
-        timeoutMs: 30_000,
-      });
+      const dedicatedFishingTable = {
+        fish_species_common: { minor: 1200, xp: 18 },
+        fish_species_uncommon: { minor: 2500, xp: 38 },
+        fish_species_rare: { minor: 5500, xp: 82 },
+        fish_species_epic: { minor: 10000, xp: 150 },
+        fish_species_legendary: { minor: 18000, xp: 220 },
+      };
+      const newFishingParents = await waitUntil(
+        "new fishing parent (fish_vanilla_catch or fish_species_*)",
+        () => {
+          const rows = lQuery(
+            "SELECT canonical_parent_id, action_key FROM life_activity_parents WHERE player_uuid=? AND job_id=? AND (action_key='fish_vanilla_catch' OR action_key LIKE 'fish_species_%')",
+            [uuid1, 2]
+          ).filter((r) => !baseline.parentIds.has(r.canonical_parent_id));
+          return rows.length >= 1 ? rows : null;
+        },
+        30_000,
+        250
+      );
+      if (newFishingParents.length !== 1) {
+        throw new Error(
+          `new fishing parents=${newFishingParents.length} expected=1 (${newFishingParents.map((r) => r.action_key).join(",")})`
+        );
+      }
+      const detectedActionKey = newFishingParents[0].action_key;
+      let verified;
+      let route;
+      if (detectedActionKey === "fish_vanilla_catch") {
+        route = "vanilla fallback";
+        verified = await verifyActionReward({
+          label: "vanilla fishing",
+          actionKey: "fish_vanilla_catch",
+          jobId: 2,
+          canonicalGross: 1200,
+          canonicalXp: 18,
+          canonicalRune: 0,
+          withRune: false,
+          baseline,
+          timeoutMs: 30_000,
+        });
+      } else if (dedicatedFishingTable[detectedActionKey]) {
+        route = "FuguFishing dedicated priority";
+        const expected = dedicatedFishingTable[detectedActionKey];
+        verified = await verifyActionReward({
+          label: "dedicated fishing",
+          actionKey: detectedActionKey,
+          jobId: 2,
+          canonicalGross: expected.minor,
+          canonicalXp: expected.xp,
+          canonicalRune: 0,
+          withRune: false,
+          baseline,
+          timeoutMs: 30_000,
+        });
+      } else {
+        throw new Error(`unexpected new fishing parent action_key=${detectedActionKey}`);
+      }
       await noteListenerLifeXpDelta("vanilla fishing", baseline.lifeXpValues);
       assertNoFuguLogErrors("fishing");
-      return formatVerified(`vanilla catch via real casts (cast=${fishResult.cast}, bite=${fishResult.biteTrigger}, caughtItem=${fishResult.caught})`, verified);
+      return formatVerified(`${route} catch via real casts (route=${route}, cast=${fishResult.cast}, bite=${fishResult.biteTrigger}, caughtItem=${fishResult.caught})`, verified);
     }, 360_000);
 
     await ctx.step("4. 鍛冶職人 装備クラフト (craft_equipment_basic 15C/20XP・count=1)", async () => {

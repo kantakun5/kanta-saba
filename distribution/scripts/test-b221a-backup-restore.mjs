@@ -162,7 +162,7 @@ function seedDb(dbPath, kind, opts = {}) {
       db.exec('CREATE TABLE lounge_claims(id TEXT PRIMARY KEY, player TEXT, amount INTEGER)');
       db.prepare('INSERT INTO lounge_wager_legs VALUES (?,?,?)').run('wager-1', 'fugubot1', 500);
     } else if (kind === 'fishing') {
-      db.exec('PRAGMA user_version=1'); db.exec('CREATE TABLE schema_meta(k TEXT PRIMARY KEY, v TEXT)'); db.exec("INSERT INTO schema_meta VALUES ('version','1')");
+      db.exec('PRAGMA user_version=2'); db.exec('CREATE TABLE schema_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)'); db.exec("INSERT INTO schema_meta(key, value) VALUES ('schema_version','2')");
       db.exec('CREATE TABLE catches(id TEXT PRIMARY KEY, player TEXT)');
     } else if (kind === 'gacha') {
       db.exec('CREATE TABLE spins(id TEXT PRIMARY KEY, player TEXT)');
@@ -589,7 +589,7 @@ async function main() {
       assert.equal(byId['fugu-lounge'].userVersion, 3);
       assert.equal(byId['fugu-market'].userVersion, 4);
       assert.equal(byId['fugu-auction'].userVersion, 2);
-      assert.equal(byId['fugu-fishing'].userVersion, 1);
+      assert.equal(byId['fugu-fishing'].userVersion, 2);
       assert.ok(byId['fugu-core'].schemaHistoryMax >= 14);
       assert.ok(byId['fugu-map'].schemaMetaVersion >= 1);
       assert.equal(manifestMain.cookingValidation.valid, true);

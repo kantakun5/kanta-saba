@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import dev.fugu.api.skill.LifeSkillService.RewardBranch;
@@ -13,7 +14,8 @@ import dev.fugu.api.skill.LifeSkillService.RewardBranch;
 /**
  * B-245b Slice 3: frozen pricing for the other five jobs' vanilla
  * activities (section 3.2.2), including which actions carry RUNE_XP and
- * the single first-discovery flag.
+ * the single first-discovery flag; plus the Slice 4 FuguFishing custom
+ * catch rarity pricing (five keys, no RUNE_XP branch).
  */
 class LifeOtherJobsPricingTest {
 
@@ -53,11 +55,41 @@ class LifeOtherJobsPricingTest {
         ActionPricingTable table = LifeMiningPricing.productionTable();
         LifeContainerPricing.registerInto(table);
         LifeOtherJobsPricing.registerInto(table);
+        LifeFishingPricing.registerInto(table);
         assertPricing(table, "miner_stone", 300L, 4L, 1, NO_RUNE, false);
         assertPricing(table, "miner_smelt", 600L, 8L, 64, WITH_RUNE, false);
         assertPricing(table, "alch_brew", 1800L, 24L, 3, WITH_RUNE, false);
         assertPricing(table, "farm_crop_harvest", 700L, 10L, 1, NO_RUNE, false);
         assertPricing(table, "explore_chunk", 1_500L, 20L, 1, WITH_RUNE, true);
+        // Slice 4: the production table also carries the five fishing keys.
+        assertPricing(table, "fish_species_common", 1_200L, 18L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_uncommon", 2_500L, 38L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_rare", 5_500L, 82L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_epic", 10_000L, 150L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_legendary", 18_000L, 220L, 1, NO_RUNE, false);
+    }
+
+    @Test
+    void fishingPricingRegistersExactlyTheFiveFrozenRarityKeysWithoutRune() {
+        ActionPricingTable table = new ActionPricingTable();
+        LifeFishingPricing.registerInto(table);
+        assertPricing(table, "fish_species_common", 1_200L, 18L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_uncommon", 2_500L, 38L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_rare", 5_500L, 82L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_epic", 10_000L, 150L, 1, NO_RUNE, false);
+        assertPricing(table, "fish_species_legendary", 18_000L, 220L, 1, NO_RUNE, false);
+        for (String actionKey : List.of(
+                "fish_species_common", "fish_species_uncommon", "fish_species_rare",
+                "fish_species_epic", "fish_species_legendary")) {
+            ActionPricingTable.Pricing pricing = table.find(actionKey).orElseThrow();
+            assertFalse(pricing.eligibleBranches().contains(RewardBranch.RUNE_XP), actionKey);
+            assertFalse(pricing.firstDiscovery(), actionKey);
+        }
+        // The fishing registrar alone adds neither vanilla nor other-job keys.
+        assertTrue(table.find("fish_vanilla_catch").isEmpty());
+        assertTrue(table.find("fish_species").isEmpty());
+        assertTrue(table.find("miner_stone").isEmpty());
+        assertThrows(NullPointerException.class, () -> LifeFishingPricing.registerInto(null));
     }
 
     @Test
