@@ -1,6 +1,10 @@
 package dev.fugu.rpg.hunt;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossStanceRegistry;
+import dev.fugu.api.combat.BossStanceTracker;
+import dev.fugu.api.combat.BossStanceTuning;
 import dev.fugu.rpg.jobskill.JobSkillType;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -72,6 +76,19 @@ public final class HuntBossKit {
     private final Map<UUID, Integer> clutch = new ConcurrentHashMap<>();
     private final List<HealZone> healZones = new ArrayList<>();
     private String casting = "";
+
+    // B-275 Lane B1: 共通体勢（非 Ashvald）＋固有深化フィールド
+    private final HuntBossStanceBridge stanceBridge;
+    private final HuntChogathSpikeField spikeField = new HuntChogathSpikeField();
+    private final HuntIgnisLavaField lavaField = new HuntIgnisLavaField();
+    private final HuntGlaciesPrisonField prisonField = new HuntGlaciesPrisonField();
+    private final Map<Long, HuntGroundAoE.Zone> spikeZones = new ConcurrentHashMap<>();
+    private final Map<Long, HuntGroundAoE.Zone> lavaZones = new ConcurrentHashMap<>();
+    private final Map<Long, Location> spikeLocations = new ConcurrentHashMap<>();
+    private final Map<Long, Location> lavaLocations = new ConcurrentHashMap<>();
+    private org.bukkit.scheduler.BukkitTask spikeFieldTask;
+    private org.bukkit.scheduler.BukkitTask lavaFieldTask;
+    private long ashvaldStaggerStartedWallMs;
 
     // Ashvald two-phase & Companion 144fps state
     private static final String DEFAULT_ASHVALD_SUBTITLE_P1 = "第一形態・黒鉄の覇王";
@@ -175,6 +192,9 @@ public final class HuntBossKit {
         this.virtualHealth = virtualHealth;
         this.companionBridge = companionBridge;
         this.participantsSupplier = participantsSupplier == null ? List::of : participantsSupplier;
+        this.stanceBridge =
+                new HuntBossStanceBridge(
+                        this.kind.id(), this.kind.weaknessElement(), BossStanceTuning.defaults());
         this.telegraph = new HuntTelegraph(plugin, encounterId, encounterLive,
                 this.kind == HuntKitKind.ASHVALD && companionBridge != null
                         ? rings -> companionBridge.broadcastZones(bossId, rings) : null);
@@ -195,12 +215,43 @@ public final class HuntBossKit {
     public void shutdown() {
         closed = true;
         moveGen++;
+        BossStanceRegistry.remove(bossId);
+        stopSpikeFieldTask();
+        stopLavaFieldTask();
+        closeAllZones(spikeZones);
+        closeAllZones(lavaZones);
+        spikeZones.clear();
+        lavaZones.clear();
+        spikeLocations.clear();
+        lavaLocations.clear();
+        spikeField.clear();
+        lavaField.clear();
+        prisonField.clear();
+        stanceBridge.endBeam();
+        stanceBridge.endCharged();
         telegraph.cancelAll();
         busy = false;
         LivingEntity boss = bossOrNull();
         if (boss != null) {
             boss.removeScoreboardTag(HARDEN_TAG);
         }
+    }
+
+    private static void closeAllZones(Map<Long, HuntGroundAoE.Zone> zones) {
+        for (HuntGroundAoE.Zone zone : zones.values()) {
+            if (zone != null) {
+                zone.close();
+            }
+        }
+    }
+
+    /** HuntService が config から作成したチューニングを適用する（蓄積開始前の想定）。 */
+    public void applyStanceTuning(BossStanceTuning tuning) {
+        stanceBridge.applyTuning(tuning);
+    }
+
+    HuntBossStanceBridge stanceBridge() {
+        return stanceBridge;
     }
 
     public double incomingMultiplier() {
@@ -210,7 +261,47 @@ public final class HuntBossKit {
         if (kind == HuntKitKind.ASHVALD && isAshvaldStaggered()) {
             return AshvaldStanceTracker.STAGGER_DAMAGE_MULTIPLIER;
         }
+        if (kind != HuntKitKind.ASHVALD) {
+            return stanceBridge.incomingMultiplier(stanceBridge.monoMsNow());
+        }
         return 1.0d;
+    }
+
+    /** 体勢ビューを公開する（状態変化時・tick 時）。Ashvald は可視化専用写像。 */
+    public void publishStanceView() {
+        if (closed) {
+            return;
+        }
+        try {
+            if (kind == HuntKitKind.ASHVALD) {
+                publishAshvaldStanceView(System.currentTimeMillis());
+            } else {
+                BossStanceRegistry.publish(bossId, stanceBridge.snapshotNow());
+            }
+        } catch (RuntimeException ignored) {
+            // レジストリ公開の失敗で戦闘を止めない。
+        }
+    }
+
+    private void publishAshvaldStanceView(long nowWallMs) {
+        boolean broken = ashvaldStanceTracker.isStaggered(nowWallMs);
+        long remainingMs = 0L;
+        if (broken) {
+            long started = ashvaldStaggerStartedWallMs > 0L ? ashvaldStaggerStartedWallMs : nowWallMs;
+            remainingMs =
+                    Math.max(
+                            0L,
+                            started + AshvaldStanceTracker.STAGGER_DURATION_MS - nowWallMs);
+        }
+        BossStanceRegistry.publish(
+                bossId,
+                HuntStanceMath.ashvaldView(
+                        kind.id(),
+                        ashvaldStanceTracker.currentStance(),
+                        ashvaldStanceTracker.maxStance(),
+                        broken,
+                        remainingMs,
+                        stanceBridge.nanoNow()));
     }
 
     /** Alias of {@link #incomingMultiplier()} (stagger window returns 1.5x). */
@@ -231,6 +322,332 @@ public final class HuntBossKit {
         return ashvaldStanceTracker;
     }
 
+    // ---- B-275 共通体勢（非 Ashvald）＋固有深化の入口 ----
+
+    private void logStanceGain(
+            BossStanceTracker.GainKind gainKind, boolean weak, BossStanceTracker.GainResult result) {
+        for (String line : stanceBridge.drainTransitionDebugLines()) {
+            HuntDebug.line(plugin, line);
+        }
+        HuntDebug.line(plugin, HuntStanceMath.gainDebugLine(kind.id(), gainKind, weak, result));
+    }
+
+    private void afterStanceGain(BossStanceTracker.GainResult result, Player player) {
+        publishStanceView();
+        if (result != null && result.breakStarted()) {
+            LivingEntity boss = null;
+            try {
+                boss = bossOrNull();
+            } catch (RuntimeException ignored) {
+                boss = null;
+            }
+            warnNear(boss, "体勢崩し！", "3秒間 ダメージ1.5倍の好機！");
+            if (player != null) {
+                flashLegacyHud(player, "体勢崩し！ 3秒間 与ダメ1.5倍！");
+            }
+        }
+    }
+
+    /**
+     * 非 Ashvald ボスへのヒット蓄積（§3.3-3）。弱点判定は元素一致。ニッキルム背面×2・帯電追加、
+     * イグニス氷冷却、グラキエス炎氷牢減少もここで処理する。
+     */
+    public void onBossStanceHit(Player attacker, LivingEntity boss, BossElement element) {
+        if (closed || kind == HuntKitKind.ASHVALD || attacker == null || boss == null) {
+            return;
+        }
+        boolean weak = stanceBridge.isWeakness(element);
+        double multiplier = 1.0d;
+        if (kind == HuntKitKind.NIKILLUM && stanceBridge.isBeamActive()) {
+            try {
+                Vector facing = flatDir(boss.getLocation());
+                Vector toAttacker =
+                        attacker.getLocation().toVector().subtract(boss.getLocation().toVector());
+                toAttacker.setY(0);
+                boolean behind =
+                        HuntStanceMath.isBehind(facing.getX(), facing.getZ(), toAttacker.getX(), toAttacker.getZ());
+                multiplier = stanceBridge.hitMultiplier(behind);
+            } catch (RuntimeException ignored) {
+                multiplier = 1.0d;
+            }
+        }
+        long monoMs = stanceBridge.monoMsNow();
+        BossStanceTracker.GainResult result = stanceBridge.applyHit(weak, multiplier, monoMs);
+        logStanceGain(
+                weak ? BossStanceTracker.GainKind.WEAK : BossStanceTracker.GainKind.NORMAL, weak, result);
+        afterStanceGain(result, attacker);
+        if (kind == HuntKitKind.NIKILLUM
+                && element == BossElement.LIGHTNING
+                && stanceBridge.tryConsumeChargedBonus(element, stanceBridge.monoMsNow())) {
+            BossStanceTracker.GainResult extra =
+                    stanceBridge.applyCustom(
+                            HuntBossStanceBridge.NIKILLUM_CHARGED_BONUS, stanceBridge.monoMsNow());
+            logStanceGain(BossStanceTracker.GainKind.CUSTOM, true, extra);
+            afterStanceGain(extra, attacker);
+            if (extra.gained() > 0.0d) {
+                HuntDebug.line(
+                        plugin,
+                        HuntStanceMath.deepeningDebugLine(
+                                kind.id(), "nikillum_charged_bonus", "amount=4.0"));
+            }
+        }
+        if (kind == HuntKitKind.IGNIS_REX && element == BossElement.ICE) {
+            coolLavaNear(attacker);
+        }
+        if (kind == HuntKitKind.GLACIES_MECH && element == BossElement.FIRE) {
+            damagePrisonByFire();
+        }
+    }
+
+    /** 非 Ashvald のジャスト回避蓄積（既存パリィ経路から）。Ashvald は既存経路のみ。 */
+    public void onPlayerJustDodged(Player player) {
+        if (closed || kind == HuntKitKind.ASHVALD || player == null) {
+            return;
+        }
+        BossStanceTracker.GainResult result =
+                stanceBridge.applyJustDodge(stanceBridge.monoMsNow());
+        logStanceGain(BossStanceTracker.GainKind.JUST_DODGE, false, result);
+        afterStanceGain(result, player);
+    }
+
+    /** カウンター蓄積（BossStanceSignals から、アクティブボス一致時のみ）。 */
+    public void onStanceCounter() {
+        if (closed || kind == HuntKitKind.ASHVALD) {
+            return;
+        }
+        BossStanceTracker.GainResult result = stanceBridge.applyCounter(stanceBridge.monoMsNow());
+        logStanceGain(BossStanceTracker.GainKind.COUNTER, false, result);
+        afterStanceGain(result, null);
+    }
+
+    // ---- 深化フィールド（Bukkit 表示付きラッパー） ----
+
+    private void startSpikeFieldTask() {
+        if (spikeFieldTask == null && plugin != null) {
+            spikeFieldTask =
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskTimer(plugin, this::tickSpikeField, 10L, 10L);
+        }
+    }
+
+    private void stopSpikeFieldTask() {
+        if (spikeFieldTask != null) {
+            spikeFieldTask.cancel();
+            spikeFieldTask = null;
+        }
+    }
+
+    private void spawnSpikeFloors(Location origin, Vector dir) {
+        long now = System.currentTimeMillis();
+        for (double dist : new double[] {3.5d, 6.5d, 9.5d}) {
+            Location at =
+                    origin.clone().add(dir.getX() * dist, 0, dir.getZ() * dist);
+            HuntChogathSpikeField.Floor floor = spikeField.spawn(at.getX(), at.getY(), at.getZ(), now);
+            spikeLocations.put(floor.id(), at.clone());
+            spikeZones.put(
+                    floor.id(),
+                    HuntGroundAoE.spawn(HuntGroundAoE.ZoneSpec.circle(at, HuntChogathSpikeField.RADIUS)));
+        }
+        startSpikeFieldTask();
+    }
+
+    private void tickSpikeField() {
+        if (closed) {
+            stopSpikeFieldTask();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        // 先に失効分を prune して Zone を必ず close する（pollDue は削除しない）。
+        for (HuntChogathSpikeField.Floor expired : spikeField.pruneExpired(now)) {
+            HuntGroundAoE.Zone zone = spikeZones.remove(expired.id());
+            if (zone != null) {
+                zone.close();
+            }
+            spikeLocations.remove(expired.id());
+        }
+        for (HuntChogathSpikeField.DamageDue due : spikeField.pollDue(now)) {
+            Location at = spikeLocations.get(due.floor().id());
+            if (at == null) {
+                continue;
+            }
+            for (Player p : nearby(at, HuntChogathSpikeField.RADIUS)) {
+                Location pl = p.getLocation();
+                if (Math.abs(pl.getY() - at.getY()) <= 3.0d
+                        && spikeField.contains(pl.getX(), pl.getZ(), due.floor())) {
+                    applyMitigatedDamage(p, at, HuntChogathSpikeField.DAMAGE, false);
+                }
+            }
+        }
+        if (spikeField.isEmpty(now)) {
+            stopSpikeFieldTask();
+        }
+    }
+
+    private void startLavaFieldTask() {
+        if (lavaFieldTask == null && plugin != null) {
+            lavaFieldTask =
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskTimer(plugin, this::tickLavaField, 10L, 10L);
+        }
+    }
+
+    private void stopLavaFieldTask() {
+        if (lavaFieldTask != null) {
+            lavaFieldTask.cancel();
+            lavaFieldTask = null;
+        }
+    }
+
+    private void spawnLavaFloors(Location origin, Vector dir) {
+        long now = System.currentTimeMillis();
+        for (double dist : new double[] {4.0d, 7.0d, 10.0d}) {
+            Location at = origin.clone().add(dir.getX() * dist, 0, dir.getZ() * dist);
+            HuntIgnisLavaField.Floor floor = lavaField.spawn(at.getX(), at.getY(), at.getZ(), now);
+            lavaLocations.put(floor.id(), at.clone());
+            lavaZones.put(
+                    floor.id(),
+                    HuntGroundAoE.spawn(HuntGroundAoE.ZoneSpec.circle(at, HuntIgnisLavaField.RADIUS)));
+        }
+        startLavaFieldTask();
+    }
+
+    private void tickLavaField() {
+        if (closed) {
+            stopLavaFieldTask();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        // 先に失効分を prune して Zone を必ず close する（pollDue は削除しない）。
+        for (HuntIgnisLavaField.Floor expired : lavaField.pruneExpired(now)) {
+            HuntGroundAoE.Zone zone = lavaZones.remove(expired.id());
+            if (zone != null) {
+                zone.close();
+            }
+            lavaLocations.remove(expired.id());
+        }
+        for (HuntIgnisLavaField.DamageDue due : lavaField.pollDue(now)) {
+            Location at = lavaLocations.get(due.floor().id());
+            if (at == null) {
+                continue;
+            }
+            for (Player p : nearby(at, HuntIgnisLavaField.RADIUS)) {
+                Location pl = p.getLocation();
+                if (Math.abs(pl.getY() - at.getY()) <= 3.0d
+                        && lavaField.contains(pl.getX(), pl.getZ(), due.floor())) {
+                    applyMitigatedDamage(p, at, HuntIgnisLavaField.DAMAGE, false);
+                    p.setFireTicks(Math.max(p.getFireTicks(), 20));
+                }
+            }
+        }
+        if (lavaField.isEmpty(now)) {
+            stopLavaFieldTask();
+        }
+    }
+
+    private void coolLavaNear(Player attacker) {
+        try {
+            Location at = attacker.getLocation();
+            lavaField
+                    .coolNearest(at.getX(), at.getZ(), System.currentTimeMillis())
+                    .ifPresent(
+                            floor -> {
+                                Location loc = lavaLocations.get(floor.id());
+                                if (loc != null) {
+                                    HuntGroundAoE.Zone old = lavaZones.remove(floor.id());
+                                    if (old != null) {
+                                        old.close();
+                                    }
+                                    lavaZones.put(
+                                            floor.id(),
+                                            HuntGroundAoE.spawn(
+                                                    HuntGroundAoE.ZoneSpec.donut(
+                                                            loc,
+                                                            HuntIgnisLavaField.RADIUS,
+                                                            HuntIgnisLavaField.RADIUS + 0.75d)));
+                                }
+                                flashLegacyHud(attacker, "溶岩床を冷却した！");
+                                HuntDebug.line(
+                                        plugin,
+                                        HuntStanceMath.deepeningDebugLine(
+                                                kind.id(), "lava_cooled", "floor=" + floor.id()));
+                            });
+        } catch (RuntimeException ignored) {
+            // ロケーション取得失敗時は冷却しない。
+        }
+    }
+
+    private void damagePrisonByFire() {
+        List<UUID> freed = prisonField.damageByFireHit(System.currentTimeMillis());
+        for (UUID id : freed) {
+            releasePrisonEffects(id, "炎で氷牢が砕けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_released", "reason=fire player=" + id));
+        }
+    }
+
+    /** 他プレイヤーの攻撃を氷殻が肩代わりした。適用したら true（イベントは呼び出し側でキャンセル）。 */
+    public boolean onPrisonShellHit(UUID targetId, UUID attackerId) {
+        if (closed || kind != HuntKitKind.GLACIES_MECH || targetId == null || attackerId == null) {
+            return false;
+        }
+        if (targetId.equals(attackerId)) {
+            return false;
+        }
+        HuntGlaciesPrisonField.HitResult result =
+                prisonField.damageByShellHit(targetId, System.currentTimeMillis());
+        if (!result.applied()) {
+            return false;
+        }
+        if (result.freed()) {
+            releasePrisonEffects(targetId, "氷牢が砕けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_released", "reason=shell player=" + targetId));
+        }
+        return true;
+    }
+
+    /** 右クリックによる氷殻への攻撃。適用したら true。 */
+    public boolean onPrisonInteractHit(UUID targetId, UUID attackerId) {
+        if (closed || kind != HuntKitKind.GLACIES_MECH || targetId == null || attackerId == null) {
+            return false;
+        }
+        HuntGlaciesPrisonField.HitResult result =
+                prisonField.damageByInteract(targetId, attackerId, System.currentTimeMillis());
+        if (!result.applied()) {
+            return false;
+        }
+        if (result.freed()) {
+            releasePrisonEffects(targetId, "氷牢が砕けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_released", "reason=interact player=" + targetId));
+        }
+        return true;
+    }
+
+    private void releasePrisonEffects(UUID playerId, String message) {
+        Player p = Bukkit.getPlayer(playerId);
+        if (p == null || !p.isOnline()) {
+            return;
+        }
+        p.setFreezeTicks(0);
+        p.removePotionEffect(PotionEffectType.SLOWNESS);
+        p.removePotionEffect(PotionEffectType.MINING_FATIGUE);
+        flashLegacyHud(p, message);
+        try {
+            HuntFx.cryoPrisonBurst(plugin, p.getLocation(), 3.6d);
+        } catch (RuntimeException ignored) {
+            // 演出の失敗で解除自体を止めない。
+        }
+    }
+
     public String ashvaldPhaseLabel() {
         return ashvaldPhase >= 2 ? "第2形態・溶鉄覚醒" : "第1形態・黒鉄の覇王";
     }
@@ -240,6 +657,9 @@ public final class HuntBossKit {
     }
 
     public String hudHint() {
+        if (kind == HuntKitKind.NIKILLUM && stanceBridge.isChargedActive()) {
+            return "帯電中！雷で追加蓄積";
+        }
         if (telegraph.has(HuntTelegraph.Kind.LANDING)) {
             return "着地の外へ";
         }
@@ -297,7 +717,28 @@ public final class HuntBossKit {
         }
         if (kind == HuntKitKind.ASHVALD) {
             tickAshvald(boss, nowMs);
+            publishStanceView();
             return;
+        }
+        long monoMs = stanceBridge.monoMsNow();
+        stanceBridge.tick(monoMs);
+        boolean stanceBroken = stanceBridge.isBroken(monoMs);
+        for (String line : stanceBridge.drainTransitionDebugLines()) {
+            HuntDebug.line(plugin, line);
+        }
+        publishStanceView();
+        long prisonNow = System.currentTimeMillis();
+        for (UUID expiredId : prisonField.expire(prisonNow)) {
+            releasePrisonEffects(expiredId, "氷牢が自然に解けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_expired", "player=" + expiredId));
+        }
+        for (UUID imprisonedId : prisonField.imprisonedIds(prisonNow)) {
+            if (Bukkit.getPlayer(imprisonedId) == null) {
+                prisonField.release(imprisonedId);
+            }
         }
         double max = Math.max(1.0d, boss.getMaxHealth());
         HuntPhase next = HuntPhase.of(boss.getHealth() / max);
@@ -315,7 +756,7 @@ public final class HuntBossKit {
             summonWave(boss);
             nextSummonMs = nowMs + phase.summonCdSeconds() * 1000L;
         }
-        if (!busy && nowMs >= recoverUntilMs) {
+        if (!busy && !stanceBroken && nowMs >= recoverUntilMs) {
             switch (kind) {
                 case CHOGATH -> startChogath(boss, HuntChogathMove.pick(phase));
                 case IGNIS_REX -> startIgnis(boss, HuntIgnisMove.pick(phase));
@@ -542,12 +983,15 @@ public final class HuntBossKit {
                 Particle.FLAME,
                 HuntTelegraph.Kind.SWEEP,
                 true,
-                () -> zoneImpact(
-                        spec,
-                        5.5,
-                        false,
-                        () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 11.0, 42.0),
-                        null));
+                () -> {
+                    zoneImpact(
+                            spec,
+                            5.5,
+                            false,
+                            () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 11.0, 42.0),
+                            null);
+                    spawnSpikeFloors(origin, dir);
+                });
         unlockAfter(HuntChogathMove.SPIKES.clipTicks());
     }
 
@@ -701,12 +1145,15 @@ public final class HuntBossKit {
                 Particle.FLAME,
                 HuntTelegraph.Kind.SWEEP,
                 true,
-                () -> zoneImpact(
-                        spec,
-                        7.5,
-                        false,
-                        () -> HuntFx.flameSweepImpact(plugin, origin, dir, 12.5, 42.0),
-                        p -> p.setFireTicks(Math.max(p.getFireTicks(), 60))));
+                () -> {
+                    zoneImpact(
+                            spec,
+                            7.5,
+                            false,
+                            () -> HuntFx.flameSweepImpact(plugin, origin, dir, 12.5, 42.0),
+                            p -> p.setFireTicks(Math.max(p.getFireTicks(), 60)));
+                    spawnLavaFloors(origin, dir);
+                });
         unlockAfter(HuntIgnisMove.FLAME_SWEEP.clipTicks());
     }
 
@@ -762,6 +1209,36 @@ public final class HuntBossKit {
                             false,
                             () -> HuntFx.ignisShockwaveImpact(plugin, drop, 3.6, false),
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 50))));
+            // 二段予兆: 着弾 10t 前から内側確定リングを表示する（ダメージは外環のまま）。
+            // HuntGroundAoE の表示予算（160）を消費しないようパーティクルで描画する。
+            if (delay > 10) {
+                Location dropAt = drop.clone();
+                int[] remainingTicks = {10};
+                org.bukkit.scheduler.BukkitTask[] ringTask = new org.bukkit.scheduler.BukkitTask[1];
+                ringTask[0] =
+                        plugin.getServer()
+                                .getScheduler()
+                                .runTaskTimer(
+                                        plugin,
+                                        () -> {
+                                            try {
+                                                if (closed || !encounterLive.test(encounterId)) {
+                                                    ringTask[0].cancel();
+                                                    return;
+                                                }
+                                                HuntTelegraph.drawStatic(dropAt, 1.8d, Particle.FLAME, 20);
+                                                if (--remainingTicks[0] <= 0) {
+                                                    ringTask[0].cancel();
+                                                }
+                                            } catch (RuntimeException ignored) {
+                                                if (ringTask[0] != null) {
+                                                    ringTask[0].cancel();
+                                                }
+                                            }
+                                        },
+                                        delay - 10L,
+                                        1L);
+            }
             idx++;
         }
         unlockAfter(HuntIgnisMove.METEOR_STOMP.clipTicks());
@@ -923,7 +1400,8 @@ public final class HuntBossKit {
                             p.setFreezeTicks(Math.max(p.getFreezeTicks(), 140));
                             p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
                             p.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 80, 0, false, true, true));
-                            flashLegacyHud(p, "氷牢に拘束された！");
+                            prisonField.imprison(p.getUniqueId(), System.currentTimeMillis());
+                            flashLegacyHud(p, "氷牢に拘束された！ 炎スキルか仲間の攻撃で砕けます");
                         }));
         unlockAfter(HuntGlaciesMove.CRYO_PRISON.clipTicks());
     }
@@ -1071,9 +1549,17 @@ public final class HuntBossKit {
     /** のこぶんぶん 1.667s — two-pass CONE saw sweep. Combo clip is shorter. */
     private void slash(LivingEntity boss, boolean fromCombo) {
         int gen = moveGen;
+        long chargedToken = stanceBridge.beginCharged();
+        // フェイルセーフ: 第2段がキャンセル等で着弾しなくても帯電状態を残さない。
+        // トークン不一致（新しい帯電に切り替わった後）は何もしない。
+        long secondDelay = fromCombo ? 12L : 15L;
+        long secondTelegraph = fromCombo ? 8L : 10L;
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(plugin, () -> stanceBridge.endChargedIf(chargedToken), secondDelay + secondTelegraph + 20L);
         Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
-        warnNear(boss, "のこぎり", "横に一歩");
+        warnNear(boss, "のこぎり（帯電）", "横に一歩・雷で追加蓄積");
         HuntFx.slashWindup(plugin, origin, dir);
         HuntGroundAoE.ZoneSpec firstSpec = HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 10.5, 48.0);
         telegraph.startZone(
@@ -1093,29 +1579,43 @@ public final class HuntBossKit {
                 .runTaskLater(
                         plugin,
                         () -> {
-                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
-                                return;
+                            boolean secondScheduled = false;
+                            try {
+                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                LivingEntity living = bossOrNull();
+                                if (living == null) {
+                                    return;
+                                }
+                                Location second = living.getLocation().clone();
+                                Vector d2 = flatDir(second);
+                                HuntGroundAoE.ZoneSpec secondSpec =
+                                        HuntGroundAoE.ZoneSpec.cone(second, d2.getX(), d2.getZ(), 10.0, 50.0);
+                                telegraph.startZone(
+                                        secondSpec,
+                                        fromCombo ? 8 : 10,
+                                        Particle.FLAME,
+                                        HuntTelegraph.Kind.SWEEP,
+                                        true,
+                                        () -> {
+                                            try {
+                                                zoneImpact(
+                                                        secondSpec,
+                                                        5.5,
+                                                        false,
+                                                        () -> HuntFx.abyssalSlashImpact(plugin, second, d2, 10.0, 50.0),
+                                                        null);
+                                            } finally {
+                                                stanceBridge.endChargedIf(chargedToken);
+                                            }
+                                        });
+                                secondScheduled = true;
+                            } finally {
+                                if (!secondScheduled) {
+                                    stanceBridge.endChargedIf(chargedToken);
+                                }
                             }
-                            LivingEntity living = bossOrNull();
-                            if (living == null) {
-                                return;
-                            }
-                            Location second = living.getLocation().clone();
-                            Vector d2 = flatDir(second);
-                            HuntGroundAoE.ZoneSpec secondSpec =
-                                    HuntGroundAoE.ZoneSpec.cone(second, d2.getX(), d2.getZ(), 10.0, 50.0);
-                            telegraph.startZone(
-                                    secondSpec,
-                                    fromCombo ? 8 : 10,
-                                    Particle.FLAME,
-                                    HuntTelegraph.Kind.SWEEP,
-                                    true,
-                                    () -> zoneImpact(
-                                            secondSpec,
-                                            5.5,
-                                            false,
-                                            () -> HuntFx.abyssalSlashImpact(plugin, second, d2, 10.0, 50.0),
-                                            null));
                         },
                         fromCombo ? 12L : 15L);
         if (!fromCombo) {
@@ -1181,6 +1681,7 @@ public final class HuntBossKit {
 
     /** すごいビーム 2.625s — straight LINE laser (interruptible by Miner THRUST). */
     private void beam(LivingEntity boss, boolean fromCombo) {
+        stanceBridge.beginBeam();
         Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "ビーム", "横歩き");
@@ -1195,12 +1696,15 @@ public final class HuntBossKit {
                 Particle.END_ROD,
                 HuntTelegraph.Kind.THRUST,
                 true,
-                () -> zoneImpact(
-                        spec,
-                        8.0,
-                        false,
-                        () -> HuntFx.abyssalBeamImpact(plugin, origin, dir, 18.0),
-                        null));
+                () -> {
+                    stanceBridge.endBeam();
+                    zoneImpact(
+                            spec,
+                            8.0,
+                            false,
+                            () -> HuntFx.abyssalBeamImpact(plugin, origin, dir, 18.0),
+                            null);
+                });
         if (!fromCombo) {
             unlockAfter(HuntMove.BEAM.clipTicks());
         }
@@ -1388,6 +1892,7 @@ public final class HuntBossKit {
         if (n <= 0) {
             return false;
         }
+        stanceBridge.endBeam();
         flashLegacyHud(caster, "支援+  急所で直線を崩した");
         HuntDebug.line(plugin, "cancel skill=miner kind=thrust count=" + n);
         warnNear(bossOrNull(), "ビーム崩れ", "突っ込み窓");
@@ -1500,6 +2005,8 @@ public final class HuntBossKit {
             p.removePotionEffect(PotionEffectType.SLOWNESS);
             p.removePotionEffect(PotionEffectType.WEAKNESS);
             p.removePotionEffect(PotionEffectType.MINING_FATIGUE);
+            // グラキエス氷牢の氷殻も解除し、肩代わり/右クリック対象に残さない。
+            prisonField.release(p.getUniqueId());
             p.setFreezeTicks(0);
             p.setFireTicks(0);
             if (had) {
@@ -1780,6 +2287,7 @@ public final class HuntBossKit {
             return;
         }
         ashvaldInvulnerable = true;
+        BossStanceRegistry.remove(bossId);
         ashvaldSubtitle = "灰燼に帰す……";
         int baseFlags = ashvaldPhase >= 2 ? AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED : 0;
         setAshvaldMotion(
@@ -1935,6 +2443,10 @@ public final class HuntBossKit {
             return;
         }
         boolean broken = ashvaldStanceTracker.applyJustDodgeParry(now);
+        if (broken) {
+            // publishStanceView の残り時間計算より前に崩し開始時刻を記録する。
+            ashvaldStaggerStartedWallMs = now;
+        }
         ashvaldFlags |= AshvaldCompanionBridge.FLAG_PARRY_FLASH;
         ashvaldCameraShake = 0.55f;
         World w = boss.getWorld();
@@ -1945,6 +2457,7 @@ public final class HuntBossKit {
             w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.2f, 1.0f);
         }
         pushAshvaldStateNow(boss);
+        publishStanceView();
         if (broken) {
             triggerAshvaldStaggerBreak(boss, player);
         }
@@ -1969,8 +2482,12 @@ public final class HuntBossKit {
             return false;
         }
         boolean broken = ashvaldStanceTracker.applyHitDamage(rawDamage, now);
+        if (broken) {
+            ashvaldStaggerStartedWallMs = now;
+        }
         ashvaldFlags |= AshvaldCompanionBridge.FLAG_HIT_FLINCH;
         pushAshvaldStateNow(boss);
+        publishStanceView();
         if (broken) {
             triggerAshvaldStaggerBreak(boss, attacker);
         }
@@ -1986,6 +2503,7 @@ public final class HuntBossKit {
             return;
         }
         telegraph.cancelAll();
+        ashvaldStaggerStartedWallMs = System.currentTimeMillis();
         int gen = ++moveGen;
         busy = true;
         casting = "ashvald_stagger_break";
@@ -2018,6 +2536,7 @@ public final class HuntBossKit {
             w.playSound(at, Sound.ENTITY_WITHER_BREAK_BLOCK, 1.2f, 0.8f);
         }
         pushAshvaldStateNow(boss);
+        publishStanceView();
         unlockAfter(60L, gen);
     }
 

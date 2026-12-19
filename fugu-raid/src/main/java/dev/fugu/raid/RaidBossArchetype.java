@@ -1,5 +1,7 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossWeaknessCatalog;
 import java.util.List;
 import java.util.Objects;
 import org.bukkit.Material;
@@ -133,6 +135,26 @@ public enum RaidBossArchetype {
 
     public String id() {
         return name();
+    }
+
+    /**
+     * B-275 のボス ID（{@link BossWeaknessCatalog}／{@code BossResidueCatalog} と同一）。
+     */
+    public String bossId() {
+        return switch (this) {
+            case IRON_WARDEN -> "iron_warden";
+            case ARCH_LICH -> "arch_lich";
+            case FORGE_TITAN -> "forge_titan";
+            case VOID_SOVEREIGN -> "void_sovereign";
+        };
+    }
+
+    /**
+     * B-275 の弱点属性（{@link BossWeaknessCatalog} から引く）。
+     * レイド 4 ボスはすべてカタログに登録済みのため通常は非 null。
+     */
+    public BossElement weakness() {
+        return BossWeaknessCatalog.elementForBossId(bossId()).orElse(null);
     }
 
     public RaidTier tier() {

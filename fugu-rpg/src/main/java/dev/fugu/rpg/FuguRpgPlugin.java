@@ -1,5 +1,6 @@
 package dev.fugu.rpg;
 
+import dev.fugu.api.combat.BossStanceSignals;
 import dev.fugu.api.tab.TabDataSource;
 import dev.fugu.rpg.catchup.CatchUpActivity;
 import dev.fugu.rpg.catchup.CatchUpBonus;
@@ -38,6 +39,7 @@ import dev.fugu.rpg.tab.JobsTabCache;
 import dev.fugu.rpg.tab.RpgTabSource;
 import dev.fugu.rpg.tab.TabRpgControl;
 import dev.fugu.rpg.tab.TabRpgPreferences;
+import java.util.UUID;
 import java.util.function.Predicate;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.ServicePriority;
@@ -54,6 +56,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private JobSkillCooldownStore jobSkillCd;
     private JobSkillModes jobSkillModes;
     private HuntService hunt;
+    private BossStanceSignals.Listener huntStanceSignalListener;
     private HuntModelPack huntPack;
     private HuntLobbyCompanionBridge huntLobbyBridge;
     private CatchUpBonus catchUp;
@@ -145,6 +148,18 @@ public final class FuguRpgPlugin extends JavaPlugin {
         jobSkills.setCombatModeChecker(combatModeChecker);
         jobSkills.setCombatDelegated(this::isAttackDelegatedToCombat);
         hunt = new HuntService(this, encounter, jobSkillModes);
+        // B-275: カウンター成功シグナルを受けてハント体勢へ +12（ソース一致時のみ）。
+        // ジャスト回避は既存パリィ経路を使うため onJustDodge では何もしない（二重計上防止）。
+        huntStanceSignalListener =
+                new BossStanceSignals.Listener() {
+                    @Override
+                    public void onCounter(UUID playerId, UUID sourceEntityId) {
+                        if (hunt != null) {
+                            hunt.onBossCounter(playerId, sourceEntityId);
+                        }
+                    }
+                };
+        BossStanceSignals.register(huntStanceSignalListener);
         getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
         getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.ZONE_CHANNEL);
         huntPack = new HuntModelPack(this);
@@ -237,6 +252,10 @@ public final class FuguRpgPlugin extends JavaPlugin {
             hubPanelCleanup = null;
         }
         unregisterMapEventProvider();
+        if (huntStanceSignalListener != null) {
+            BossStanceSignals.unregister(huntStanceSignalListener);
+            huntStanceSignalListener = null;
+        }
         if (huntPack != null) {
             huntPack.stop();
         }

@@ -1,6 +1,7 @@
 package dev.fugu.combat;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.combat.BossStanceSignals;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.CooldownMath;
@@ -283,6 +284,9 @@ final class WarriorSkillExecutor {
         if (!counters.remove(player.getUniqueId(), state)) {
             return false;
         }
+        // B-275 §3.3-5: カウンター成立を体勢蓄積側へ通知する（1 カウンターにつき 1 回）。
+        BossStanceSignals.emitCounter(
+                player.getUniqueId(), CombatBossElement.resolveDamageSource(event));
         if (skills.souls() != null) {
             skills.souls().add(player, 6);
         }

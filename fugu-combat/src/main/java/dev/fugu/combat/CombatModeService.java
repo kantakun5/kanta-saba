@@ -1,6 +1,7 @@
 package dev.fugu.combat;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.combat.BossStanceSignals;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -291,6 +292,8 @@ public final class CombatModeService {
                         || cause == EntityDamageEvent.DamageCause.SONIC_BOOM;
         if (enemyAttack && !Boolean.TRUE.equals(dodgeJustTriggered.get(id))) {
             dodgeJustTriggered.put(id, true);
+            // B-275 §3.3-8: ジャスト回避成立を体勢蓄積側（レイド）へ通知する（ハントは既存経路のみ利用）。
+            BossStanceSignals.emitJustDodge(id, CombatBossElement.resolveDamageSource(event));
             if (skillService != null && skillService.plugin() != null) {
                 player.setMetadata("fugu_just_dodge_at_ms", new org.bukkit.metadata.FixedMetadataValue(skillService.plugin(), now));
             }
