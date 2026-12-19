@@ -196,7 +196,7 @@ $env:FUGU_METRICS_REAL_TEST='1'; node --test test/system-metrics.test.mjs  # 実
   # 不要になったら削除（管理者）
   Remove-NetFirewallRule -DisplayName 'Fugu Console LHM 8085 Block'
   ```
-  この規則は 2026-12-19 に追加済み（`Enabled=True / Direction=Inbound / Action=Block / Protocol=TCP / LocalPort=8085 / Profile=Any`）。**この規則を削除した状態で LHM を起動しないこと。**
+  この規則は 2026-12-19 に追加済み（`Enabled=True / Direction=Inbound / Action=Block / Protocol=TCP / LocalPort=8085 / Profile=Any`）。**この規則を削除した状態で LHM を起動しないこと。** なお同一 PC 内から LAN IP 宛てに接続した場合は Windows のループバック免除によりこの規則を経由せず応答するため、遮断確認は別ホストから行うこと（2026-12-19 は規則の内容確認まで・外部ホストからの確認は未実施）。
 - LHM は常駐 GUI が必要。**自動起動（タスクスケジューラ等）は登録していません**。使うときだけ管理者起動し、使わないときは終了してよい（その場合コンソールは未取得表示）。
 - 温度分類: CPU Package 系（`Core (Tctl/Tdie)` / `CPU Package` / `Package` 等）→ CPU パッケージ、`CPU` / `Core Max` / `Core Average` 等 → CPU、`GPU Core` 等（`Hot Spot`/`Memory`/`VRAM`/`Junction` 等は除外）→ GPU、`System` / `Motherboard` / `Mainboard` → マザーボード。値は -40〜150℃ の範囲外を `null`。この PC では GPU 温度センサーが無く `GPU --`（iGPU のみ）になります。
 - 表示の未取得文言: `LHM_NOT_RUNNING` →「未取得（LibreHardwareMonitor 未起動）」、`NO_SENSORS` →「未取得（温度センサーなし）」、`LHM_INVALID` →「未取得（LHM 応答不正）」。

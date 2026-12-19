@@ -1,6 +1,6 @@
 # B-293: サーバー運営コンソール システムメトリクス拡張（Phase 1.1）
 
-- **状態**: `実装中`（最終監査官 GO・P0=0/P1=0。監査記録: [2026-12-19-B-293-plan-audit.md](../audits/2026-12-19-B-293-plan-audit.md)）
+- **状態**: `CLOSED PASS`（実装・単体/結合テスト・独立パトロール 4 体・実機検証・Visual QA PASS。検証記録: [2026-12-19-B-293-verification.md](../audits/2026-12-19-B-293-verification.md)、Visual QA: [2026-12-19-B-293-visual-qa.md](../audits/2026-12-19-B-293-visual-qa.md)、計画監査: [2026-12-19-B-293-plan-audit.md](../audits/2026-12-19-B-293-plan-audit.md)）
 - **作成日**: 2026-12-19
 - **作業ブランチ / worktree**: `feat/b293-server-console-metrics` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b293-server-console-metrics`
 - **レーン ID**: `ses_d73665bddffeP0LJEzmlILecty`
@@ -105,18 +105,18 @@
 
 ## 5. 完了条件
 
-- [ ] `lib/system-metrics.mjs` 実装（基本セット＋温度、5 秒間隔、需要駆動 30 秒、in-flight スキップ、CIM 使用・初回 0 値破棄、PID 環境変数、stop で子プロセス/fetch 中断、LHM WMI 正式＋HTTP 制限付きフォールバック、errorCode 列挙、未取得対応）。
-- [ ] `server-state.mjs` に `mspt`、`http-router.mjs` の `buildState()` に `mspt` と `system` を明示追加、`server.mjs` に `system` 配線（`stop()` を `http.close()` より前、後方互換）。
-- [ ] UI 概要タブにシステムメトリクスカード＋TPS/MSPT＋errorCode 別の未取得表示＋progress バー（CSP 安全、既存レイアウト維持）。
-- [ ] 全テスト PASS（3 回連続・skip 0、結果保存）・`node --check` 全 PASS・`FUGU_METRICS_REAL_TEST=1` 実 PowerShell テスト PASS。
-- [ ] 性能基準を実測で満たす（p95 < 2.5 秒、平均 CPU < 2%、TPS/MSPT 悪化なし）。
-- [ ] 独立パトロール 4 体（ember×3＋Savant×1）最終 **P0=0 / P1=0**。
-- [ ] LibreHardwareMonitor v0.9.6 導入（PawnIO プロンプト時は事前確認）・実温度取得確認、LHM 未起動時の未取得表示確認。
-- [ ] 実機 `slot-3`/`slot-2` で実測・MSPT 確認・スクリーンショット証跡（直接表示、トークン非写り確認）。
-- [ ] Visual QA 再判定 PASS（P0/P1 なし）。
-- [ ] 未検証事項を検証記録に明記、`docs/ops/SERVER-CONSOLE.md` 追記、計画書 CLOSED 化。
-- [ ] 本番・`slot-1`・`pins.json`・秘密・他レーンのファイル非接触。
-- [ ] `main` 統合と `lane-done`・worktree 片付け。
+- [x] `lib/system-metrics.mjs` 実装（基本セット＋温度、5 秒間隔、需要駆動 30 秒、in-flight スキップ、CIM 使用・初回 0 値破棄、PID 環境変数、stop で子プロセス/fetch 中断、LHM WMI 試行＋HTTP 制限付きフォールバック、errorCode 列挙、未取得対応）。
+- [x] `server-state.mjs` に `mspt`、`http-router.mjs` の `buildState()` に `mspt` と `system` を明示追加、`server.mjs` に `system` 配線（`stop()` を `http.close()` より前、後方互換）。
+- [x] UI 概要タブにシステムメトリクスカード＋TPS/MSPT（`avg/min/max, ms` 凡例・3 行表示）＋errorCode 別の未取得表示＋progress バー（CSP 安全、既存レイアウト維持）。
+- [x] 全テスト PASS（3 回連続 321 tests / 320 PASS / 0 FAIL / 1 skip。opt-in `FUGU_METRICS_REAL_TEST=1` で 321/321 PASS・0 skip、結果保存）・`node --check` 全 PASS・実 PowerShell テスト（1,164.7〜1,595.2ms < 3,500ms）PASS。
+- [x] 性能基準を実測で満たす（p95 2,145.8ms / 再計測 1,513ms < 2.5 秒、平均 CPU 1.387% < 2%、TPS/MSPT 悪化なし）。
+- [x] 独立パトロール 4 体（ember×3＋Savant×1）最終 **P0=0 / P1=0**（Savant 最終 GO、P2=0）。
+- [x] LibreHardwareMonitor v0.9.6 導入（公式 zip・SHA-256 一致）・実温度取得確認、LHM 未起動時の未取得表示確認。※WMI は v0.9.6 に存在せず HTTP 実経路のみ（FW 受信ブロック規則をユーザー承認済みで追加）。
+- [x] 実機 `slot-3`/`slot-2` で実測・MSPT 実応答確認・スクリーンショット証跡（直接表示、トークン非写り確認）。`slot-2` 最終撮影 `b293-running-r7-*`。
+- [x] Visual QA 再判定 **PASS**（R2・R3 とも P0/P1 なし、P2=0）。
+- [x] 未検証事項を検証記録に明記、`docs/ops/SERVER-CONSOLE.md` 追記、計画書 CLOSED 化。
+- [x] 本番・`slot-1`・`pins.json`・秘密・他レーンへのファイル非接触。
+- [ ] （`main` 統合時に実施）`main` 統合と `STATUS.md`/`NEXT-CONTEXT.md` 更新・`lane-done`・worktree 片付け。
 
 ---
 
