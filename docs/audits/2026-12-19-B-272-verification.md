@@ -1,7 +1,7 @@
 # B-272 検証記録（アクションバー仲裁基盤）
 
 - 作成: 2026-12-19（指揮官: DeepSeek V4.1 Flash 1214）
-- 状態: **実装・単体テスト・JAR 検査・独立パトロール（初回／再）・2-Bot ライブ検証 PASS・実クライアント検証＋Visual QA PASS まで完了。Core 非配置構成スモークは実施（FuguRaid のみ実証・他 3 モジュールは既存 Core API 依存で不可）。統合・`main` マージ・CLOSED 化・B-270 再監査／着工は別承認待ち（未実施）**
+- 状態: **実装・単体テスト・JAR 検査・独立パトロール（初回／再）・2-Bot ライブ検証 PASS・実クライアント検証＋Visual QA PASS まで完了。Core 非配置構成スモークは実施（FuguRaid のみ実証・他 3 モジュールは既存 Core API 依存で不可）。main 取り込み（`17052594`、main `17073a3f`）と統合修正（`a58da75e`・`8a18ae39`）・16 モジュール統合再テスト 4,158 件 PASS・統合再パトロール 4 体 PASS まで完了。`main` へのマージ・`docs/STATUS.md`/`NEXT-CONTEXT.md` 更新・計画書 CLOSED 化・B-270 再監査／着工は別承認待ち（統合 docs コミットで `main` マージ記録を追記）**
 - ブランチ / worktree: `feat/b272-actionbar-arbiter` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter`
 - レーン: `ses_d743adcafffej0wUBxywdtZ6Ff`（B-272 登録、B-270 レーンは `lane-done` 済み）
 - 着工時正本（Dot 改訂版・独立再読済み）:
@@ -129,13 +129,22 @@
 
 ### 4.4 未実施・別承認待ち（「検証済み」に含めない）
 
-1. **統合・`main` マージ・CLOSED 化**: 未実施（別承認）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで未編集。マージ時は最新 main 取り込み・コンフリクト解消・再テスト・再パトロールが必要。
+1. **統合・`main` マージ・CLOSED 化**: main 取り込み・統合修正・16 モジュール再テスト・統合再パトロール 4 体までは §4.6 で実施済み。`main` へのマージ、`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新、計画書 CLOSED 化は統合・別承認の最終段（本書は作業ブランチで編集し、`STATUS`/`NEXT-CONTEXT` は `main` 側で更新）。
 2. **B-270 の再監査・着工**: 本バッチは B-270 を解除しない。実対象と同じ承認済み構成での全経路排他性・実画面・正規サービス世代の確認と、B-270 正本の改訂・別監査・別承認が別途必要。
+3. **統合で追加移行した 6 経路（cooking 2・potions 3・crafting 1）の実機確認**: 既存の 2-Bot・実クライアント検証は統合前コード（`a621a924` 時点）に対するもので、main 追加分 6 経路は対象外（コード・単体テスト・静的検査・独立再パトロール済み）。実画面確認は統合後の別承認事項。
 
 ### 4.5 独立検証パトロール（新規検証ツール・記録整合性）
 
 - **検証パトロール A**（`ember-patrol`・実クライアント検証ツール・証跡整合性・Read-Only）: **PASS** `P0=0/P1=0/P2=1/P3=6` — [patrol-verify-A](2026-12-19-B-272-patrol-verify-A.md)。P2 はシナリオの `trigger_b` ステップ詳細固定文言と実測（`aToQuickMs` 2,584/2,556ms）の不整合（既知・判定影響なし・本文に明記）。P3 は証跡メタ同梱・文言修正・実装レポート注記済み／残置あり。
 - **検証パトロール B**（Savant 1.4 Free Max・Core 非配置スモーク・記録整合性・Read-Only）: **PASS** `P0=0/P1=0/P2=0/P3=7` — [patrol-verify-B](2026-12-19-B-272-patrol-verify-B.md)。記録面の P3（Via 2 JAR 一時追加の明記、§7.1 未達の併記、Compat 単体テスト名、lease 情報）は反映済み。スクリプトの `$BuildDirName` 固定は `fugu-env.ps1` からの動的解決へ修正（構文解析 PASS）。シナリオ regex の広さは残置明記。
+
+### 4.6 main 取り込み・統合修正・統合再検証（2026-12-19 実施・PASS）
+
+- **取り込み**: `main` `17073a3f`（21 コミット先行：B-268-BOSS-LIFE・B-281・B-276・B-274・B-251 補完 等）を自動マージ（衝突なし、マージコミット `17052594`、merge-base `b58228c0`）。`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は main の内容を保持（main と同一）。
+- **統合で必要になった追加移行**: main 追加コードに直接 `sendActionBar` が 6 箇所あったため既存移行先へ置換（`a58da75e`）— cooking `StationListener` 2 件（`ActionBarOutbox.show("FuguCooking", ...)`）、potions `AlchemyCauldronManager` 3 件（`PotionsActionBarCompat.show("FuguPotions", ...)`）、crafting `BossToolCraftListener` 1 件（`ActionBarOutbox.show("FuguCrafting", ...)`、`FuguCrafting` は 14 番目 owner）。再パトロール B の P2（`BossToolCraftListener` の `LinkageError` 捕捉漏れ）を `catch (RuntimeException | LinkageError)` へ修正（`8a18ae39`、crafting 169 件再 PASS）。詳細: [merge-integration-report](2026-12-19-B-272-merge-integration-report.md)。
+- **統合後不変条件**: 非テストソースの直接 `.sendActionBar(` は `PaperActionBarService`＋Compat 4 の計 5 箇所のみ。show 総数 327（Outbox 221＝呼出し元 217＋Link 内部 4、Compat 系 106・60 ファイル）。main 新機能の損失 0、ブランチ専用 193 ファイルの差分 0、削除 0。
+- **統合再テスト**: 16 モジュール（core-api / core-plugin / combat / cooking / crafting / raid / potions / lounge / fishing / gacha / rpg / life / player-ux / market / auction / mob-bridge）を `--rerun-tasks --no-daemon` → **BUILD SUCCESSFUL（2m42s）、4,158 tests / failures=0 / errors=0 / skipped=1**（既知 `PlayerdataPathsTest` のみ）。ログ: `docs/audits/2026-12-19-B-272-post-merge-unit-test.log`。修正後 crafting 単体 169 件も再 PASS。
+- **統合再パトロール 4 体**（A cooking・B potions/crafting・C マージ全体・D 包括監査）: **4/4 PASS** `P0=0/P1=0/P2=0`（B の P2 1 件は修正済み、残置 P3 9 件は記録・対応済み）。記録: [サマリ](2026-12-19-B-272-post-merge-patrol-summary.md)・`post-merge-patrol-A〜D.md`。
 
 ---
 
@@ -144,3 +153,4 @@
 - 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway/playit/DB、`secrets/`・`*.secret`・`ai-worker/`、人 OP 名 5 名、他レーン計画書は未接触。
 - 検証ボットは `fugubot1`/`fugubot2`（2-Bot ライブ）、`fugubot1`（実クライアント）、オフライン照会の名前 `fugubot3`（RCON 照会のみ・未参加）。実人 OP 名・本番・`pins.json`・秘密は未接触。検証は `slot-3`（lease 確保・復元確認・解放済み）と隔離 ephemeral（`%TEMP%` 配下、実行後削除）のみで、他レーンの Java/Paper プロセスは停止していない。レーン登録は B-272（`ses_d743adcafffej0wUBxywdtZ6Ff`）。
 - 重複レーン（b257 / b251 / b271）は稼働中で、本バッチはユーザー承認の案 B として各モジュールの置換・import・空送信削除・L0 配線の最小差分で先行した。統合時に順次調整する。
+- **統合時追補（2026-12-19 main 取り込み `17073a3f`）**: main 取り込みで追加された直接送信 6 件（cooking 2・potions 3・crafting 1）を追加移行し、`FuguCrafting` を 14 番目の owner として追加（詳細は `docs/audits/2026-12-19-B-272-merge-integration-report.md`）。実測 show 総数は 327（Outbox 221＝呼出し元 217＋ArbiterLink 内部 4、Compat 系 106）。台帳 §4.5 の「互換境界 107 置換」は lounge の helper 2 削除・集約（23→19）等により直接呼び出しは 103（Raid 42・Potions 41・Lounge 19・MobBridge 1）で、Link 内部等を含む show 総数と台帳件数の差はこの集約による（要注記 P3）。統合後の直接送信は `PaperActionBarService`＋Compat 4 の計 5 箇所のみ。

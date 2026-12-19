@@ -2,9 +2,9 @@
 
 - 作成: 2026-12-19（担当: main 統合時の追加移行・整合修正担当）。追記: 2026-12-19（再パトロール B 指摘対応、§8）
 - 作業ツリー: `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter`
-- ブランチ / HEAD: `feat/b272-actionbar-arbiter` / `a58da75e`（指揮官がコミット済みの最終 HEAD。マージコミット `17052594` の上に、本タスクの追加移行 6 箇所＋本レポートをコミット。マージ時の親: HEAD^1=`a621a924`、HEAD^2=`17073a3f`（`main`）、merge-base=`b58228c0`）
+- ブランチ / HEAD: `feat/b272-actionbar-arbiter` / `8a18ae39`（最終 HEAD。マージコミット `17052594` の上に、追加移行 6 箇所＋本レポートを `a58da75e`、再パトロール B の P2 修正（§8 の catch 拡張）＋レポート更新＋統合テストログ/パトロール記録を `8a18ae39` でコミット済み。マージ時の親: HEAD^1=`a621a924`、HEAD^2=`17073a3f`（`main`）、merge-base=`b58228c0`）
 - 根拠: [設計メモ §4.3](2026-12-19-B-272-actionbar-arbiter-design.md)（仲裁構成の直接送信は Core の Paper publisher のみ、互換境界以外は直接送信なし）／[台帳 §4.5](2026-12-19-B-272-pre-implementation-ledger.md)
-- 結論: main 側新機能で追加されていた直接送信 **6 箇所をすべて既存移行先へ置換**。置換後の直接送信は正規 5 箇所のみ。対象 3 モジュールの単体テスト **589 件全 PASS（failures=0 / errors=0 / skipped=0）**。テストファイルの編集はなし（追従不要と判定、§3）。当初の変更（ソース 3 ファイル＋本レポート）は指揮官が `a58da75e` でコミット済み。§8 の追記分（crafting の catch 拡張＋本レポート更新）は未コミットで作業ツリーに残置。
+- 結論: main 側新機能で追加されていた直接送信 **6 箇所をすべて既存移行先へ置換**。置換後の直接送信は正規 5 箇所のみ。対象 3 モジュールの単体テスト **589 件全 PASS（failures=0 / errors=0 / skipped=0）**。テストファイルの編集はなし（追従不要と判定、§3）。当初の変更（ソース 3 ファイル＋本レポート）は指揮官が `a58da75e` でコミット済み。§8 の追記分（crafting の catch 拡張＋本レポート更新）と統合テストログ・パトロール記録は `8a18ae39` でコミット済み。
 
 ---
 
@@ -90,7 +90,7 @@ $env:JAVA_HOME='C:\fugu-work\tools\jdk-25'; $env:GRADLE_USER_HOME='C:\gradle-hom
 - `fugu-crafting/src/main/java/dev/fugu/crafting/BossToolCraftListener.java`（import 1 行追加＋1 箇所置換）
 - `docs/audits/2026-12-19-B-272-merge-integration-report.md`（本レポート、新規）
 
-上記の当初の変更（ソース 3 ファイル＋本レポート）は指揮官が `a58da75e`（4 ファイル・106 insertions / 7 deletions）でコミット済みである。上記以外は編集していない。§8 の追記分（`BossToolCraftListener` の catch 拡張＋本レポート更新）は未コミットで作業ツリーに残置。
+上記の当初の変更（ソース 3 ファイル＋本レポート）は指揮官が `a58da75e`（4 ファイル・106 insertions / 7 deletions）でコミット済みである。上記以外は編集していない。§8 の追記分（`BossToolCraftListener` の catch 拡張＋本レポート更新）は `8a18ae39` でコミット済み（台帳 §4.5 追補・統合テストログ・再パトロール記録も同コミット）。
 
 ## 7. 残課題
 
