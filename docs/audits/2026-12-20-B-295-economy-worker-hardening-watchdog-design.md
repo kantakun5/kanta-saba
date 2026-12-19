@@ -1,9 +1,9 @@
 # B-295 設計メモ — 経済価格提案ワーカー堅牢化＋検証専用共有ワーカー常駐・自動再起動
 
-- 作成: 2026-12-20（改訂: 2026-12-20 初回 NO-GO・2回目 CONDITIONAL 対応）
+- 作成: 2026-12-20（改訂: 2026-12-20 初回 NO-GO・2回目/3回目 CONDITIONAL 対応）
 - バッチ: B-295
 - 状態: 計画（最終監査官の差分再確認待ち）
-- 基準: `main` `62719ca7`（改訂時点）
+- 基準: `main` `e0929e6f`（改訂時点）
 - 関連計画書: [B-295 計画書](../batches/B-295-ECONOMY-PROPOSAL-WORKER-HARDENING-AND-WATCHDOG.md)
 - 計画監査記録: [2026-12-20-B-295-plan-audit.md](2026-12-20-B-295-plan-audit.md)
 - 事前調査: [2026-12-20-economy-proposal-worker-investigation.md](2026-12-20-economy-proposal-worker-investigation.md)
@@ -41,7 +41,7 @@
 | ID | 重要度 | 箇所 | 現行コードの事実 |
 |---|---|---|---|
 | `[G3-M26-01]` `B222-D136` | P1 | `JsonMini.java` / `EconomyProposalWorkerMain.java:131` | `JsonMini` に深さ管理なし（`readValue`→`readObject`/`readArray` 再帰）。`/v1/propose` ハンドラは `catch (Exception err)` のみで `StackOverflowError` を捕捉しない → 応答未返却・接続ハング |
-| `[G3-M26-02]` `B222-D137` | P1 | `JevClient.java:379`（保有量 `held` 合算）・`JevClient.java`（`buyQty + sellQty` 判定）、`JevAssembly.java:431`（`buyQty + sellQty`）、`EconomyProposalWorkerMain.java:274, 287, 618-626, 684-700` | 生の `long` 加算。`metrics(json)` は `indexOf("\"totalSupplyMinor\"")` 等の文字列検索＋キャスト。文字列フィールド内の同名キーで誤抽出、`Long.MAX_VALUE` 飽和値で負数反転 |
+| `[G3-M26-02]` `B222-D137` | P1 | `JevClient.java:379`（保有量 `held` 合算）、`JevAssembly.java:431`（`buyQty + sellQty`）、`EconomyProposalWorkerMain.java:274, 287, 618-626, 684-700` | 生の `long` 加算。`metrics(json)` は `indexOf("\"totalSupplyMinor\"")` 等の文字列検索＋キャスト。文字列フィールド内の同名キーで誤抽出、`Long.MAX_VALUE` 飽和値で負数反転 |
 | `[G3-M26-03]` `B222-D251` | P2 | `EconomyProposalWorkerMain.java:59-70, 88, 155-162, 656-670` | `validateSecret` は空白と `dev-only-change-me` のみ検査（production で 16 文字未満・プレースホルダ・非 ASCII を弾かない）。`args[++i]` 境界チェックなし。shutdown hook / executor / HttpClient のクローズなし |
 
 - `docs/batches/` に B-226 計画書なし。`fugu-economy-proposal-worker` の最新変更は B-221-W1（`b86a1b9d`）、`JsonMini.java` は B-058 以降未変更。
@@ -77,7 +77,7 @@
 2. **deployment-id は `plugins/FuguProposalBridge/config.yml` のトップレベル `deployment-id` を単一正本**とする。`start-worker.bat`・共有ワーカー設定はそこから読む。
 3. **常駐はスロット外の共有ワーカー（port 8798）＋専用スーパーバイザ**で行う。既存 `watchdog-prod.ps1` / `register-user-tasks.ps1` は変更しない。
 4. **共有ワーカーは実 Jev キーで動作**（ユーザー承認）。検証スロットの価格自動変更は既存設定のまま（PENDING のみ）。`slot-1` は 8788 のまま未接触。
-5. **Bridge の URL 変更は `slot-2`/`slot-3` の `worker-base-url` 行のみ**。両スロット予約＋停止＋CLEAR＋op.lock 取得可を前提に原子的書換。反映は Paper 再起動。
+5. **Bridge の URL 変更は `slot-2`/`slot-3` の `worker-base-url` 行のみ**。両スロットの有効リース（`acquire`）＋停止＋CLEAR＋op.lock 取得可を前提に原子的書換（完了後 `release`）。反映は Paper 再起動。
 6. **OS タスク登録は main 統合後に main チェックアウトから**行う。git による worktree 判定で拒否し、XML 登録で 72 時間制限を排除する。
 
 ---
@@ -138,7 +138,7 @@
   - `static int clampToNonNegativeInt(double v)`: 有限でなければ 0、`0..Integer.MAX_VALUE` にクランプ。
   - 必要なら `static long clampToNonNegativeLong(double v)`。
 - 置換対象:
-  - `JevClient.java:379` 付近（保有量 `held = players + bags + containers`）および `buyQty + sellQty` 判定。
+  - `JevClient.java:379` 付近（保有量 `held = players + bags + containers`）。`JevClient.java` に `buyQty + sellQty` の加算は無い（`JevClient.java:264-265, 382, 402-403` は他フィールド）。
   - `JevAssembly.java:431` 付近（`buyQty + sellQty`）と保有量関連の加算箇所。
   - `EconomyProposalWorkerMain.java:287` 付近（`row.buyQty() + row.sellQty()`）および `JevAssembly.Metrics` へ渡す `playerCount` のキャスト。
 - 1B は `SaturatingMath.saturatedAdd` / `clampToNonNegativeInt` を利用する（**1C が先に `SaturatingMath.java` を作成してから 1B 着手**）。
@@ -183,14 +183,15 @@
 
 - 新規 `distribution/scripts/provision-verify-proposal-worker.ps1`:
   - パラメータ: `[string]$Root`（省略時は `FUGU_VERIFY_SHARED_ROOT` 環境変数、それも無ければ `%LOCALAPPDATA%\fugu-verify\shared-proposal-worker`）、`[string]$BridgeSlot = "slot-2"`、`[string]$JarPath`、`[string]$CoordOwner`、`[switch]$Apply`、`[switch]$Force`。
-  - ルート検証: 正規化後に既定の共有ルートと一致（`FUGU_VERIFY_SHARED_ROOT` 指定時はその値）し、`slot-1`/`slot-2`/`slot-3`/本番パス配下・重複を拒否。シンボリックリンク/リパースポイント拒否。`Root` が既存ならディレクトリであること。
+  - ルート検証: 正規化後に既定の共有ルートと一致（`FUGU_VERIFY_SHARED_ROOT` 指定時はその値）し、`slot-1`/`slot-2`/`slot-3`/本番パス配下・**リポジトリ配下**・重複を拒否。シンボリックリンク/リパースポイント拒否。`Root` が既存ならディレクトリであること。
   - 対象スロット検証: `BridgeSlot` は `slot-2` / `slot-3` のみ（`slot-1`・本番・不明は `TARGET_REFUSED` exit 2）。`Resolve-FuguTargetIdentity` で `VERIFY_SLOT_2`/`VERIFY_SLOT_3` を確認。
-  - 入力検証: `slot-2` の `plugins\FuguProposalBridge\config.yml` が存在し、`Get-FuguProposalBridgeDeploymentId` が非空（`BRIDGE_DEPLOYMENT_ID_MISSING`）。`slot-2`/`slot-3` 両方の Bridge 設定の deployment-id を比較し不一致なら `DEPLOYMENT_ID_DRIFT`。
+  - **`BridgeSlot` の役割**: `-BridgeSlot`（既定 `slot-2`）を基準スロットとし、deployment-id の取得元・`proposal-secret.txt` と `typesafe-api-key.txt` のコピー元・`worker-config.json` の `bridgeSlot` に一貫して使う（以下の `<BridgeSlot>` 表記）。
+  - 入力検証: `<BridgeSlot>` の `plugins\FuguProposalBridge\config.yml` が存在し、`Get-FuguProposalBridgeDeploymentId` が非空（`BRIDGE_DEPLOYMENT_ID_MISSING`）。`slot-2`/`slot-3` 両方の Bridge 設定の deployment-id を比較し不一致なら `DEPLOYMENT_ID_DRIFT`。
   - **実効秘密の検証（PB-05）**: 新規 lib 関数 `Get-FuguSlotEffectiveBridgeSecret -TargetPath <slot>`（`proposal-worker-ops.ps1`）:
     - Bridge の `ProposalSecretPolicy.resolve` と同じ順: トップレベル `shared-secret-file` が非空ならスロットルート内に限定して解決（外・symlink は拒否）し先頭行（BOM 除去・CR/LF 切断・Trim）。無ければトップレベル inline `shared-secret` を Trim。inline が空なら `allow-dev-secret: true` かつ `production: false` のときのみ `dev-only-change-me`。それ以外はエラー。
-    - slot-2 / slot-3 の実効秘密を比較し不一致なら `SECRET_DRIFT`。slot-2 の `ai-worker\proposal-secret.txt` 先頭行（BOM/CRLF 正規化）と一致しなければ `SECRET_MISMATCH`。値・ハッシュは出力しない（真偽のみ）。
+    - slot-2 / slot-3 の実効秘密を比較し不一致なら `SECRET_DRIFT`。`<BridgeSlot>` の `ai-worker\proposal-secret.txt` 先頭行（BOM/CRLF 正規化）と一致しなければ `SECRET_MISMATCH`。値・ハッシュは出力しない（真偽のみ）。
   - `-JarPath` 指定時は存在・`.jar`・読取可を確認。未指定時は既存 `<Root>\FuguEconomyProposalWorker.jar` を再利用（無ければ `JAR_SOURCE_REQUIRED`）。ハッシュ記録。
-  - 配置（`-Apply` 時のみ）: `<Root>\FuguEconomyProposalWorker.jar`、`proposal-secret.txt`（slot-2 のコピー・内容非出力）、`typesafe-api-key.txt`（slot-2 のコピー・内容非出力）、`worker-config.json`（UTF-8 BOM なし・原子的置換、既存と異なり `-Force` なしなら `EXISTING_DIFFERS`）:
+  - 配置（`-Apply` 時のみ）: `<Root>\FuguEconomyProposalWorker.jar`、`proposal-secret.txt`（`<BridgeSlot>` のコピー・内容非出力）、`typesafe-api-key.txt`（`<BridgeSlot>` のコピー・内容非出力）、`worker-config.json`（UTF-8 BOM なし・原子的置換、既存と異なり `-Force` なしなら `EXISTING_DIFFERS`）:
     ```json
     {
       "schemaVersion": 1,
@@ -205,13 +206,18 @@
       "bridgeConfigs": ["<slot-2 bridge config>", "<slot-3 bridge config>"]
     }
     ```
-  - **`-Apply` のスロット前提（PB-03）**:
-    - `-CoordOwner` 必須。`fugu-coord.ps1 status -Json` を呼び、`slot-2` と `slot-3` の両方に owner == `-CoordOwner` の有効リースがあること（無ければ `SLOT_NOT_RESERVED`）。
+  - **`-Apply` のスロット前提（PB-03 / PC-01）**:
+    - `-CoordOwner` 必須。有効リース（`status -Json` の `activeLease`）は **`fugu-coord.ps1 acquire -Owner <owner> -Slot slot-2 -Resources verify-server`** と **`-Slot slot-3 -Resources verify-server`** で取得する（`reserve` は予約のみで `activeLease` を作らない。事前予約がある場合は `reserve`→`acquire -ReservationId <id>` で消費）。`fugu-coord.ps1 status -Json` で `slot-2`/`slot-3` 両方に owner == `-CoordOwner` の有効リースがあることを確認（無ければ `SLOT_NOT_RESERVED`）。`-Apply` 完了後に両リースを `release` する。
     - 両スロットの `maintenance.lock.json` が `CLEAR`（`INFRA_NOT_CLEAR`）。
     - 両スロットの server port（`server.properties` の server-port）が LISTEN していない（`SLOT_NOT_STOPPED`）。加えて `ai-worker/start-worker.bat` のポート等、`Get-FuguStartupPorts` の各ポートが LISTEN していないこと（読み取りのみ）。
     - 両スロットの `op.lock` を `FileShare.None` で開いて即解放できること（`OP_LOCK_BUSY`）。取得中は他操作をしない。
   - Bridge 設定の書換（`-Apply` 時のみ）: `slot-2`/`slot-3` の `plugins\FuguProposalBridge\config.yml` のトップレベル `worker-base-url` 行を `worker-base-url: "http://127.0.0.1:8798"` に原子的置換。元ファイルは初回変更時に `<Root>\backups\<slot>-FuguProposalBridge-config.yml.bak`（既存なら上書きしない）へ保管。他行は不変。`slot-1` は対象外。変更前後の SHA-256 を出力に含める（秘密ではない）。
-  - **基盤状態の記録（PB-08）**: `-Apply` の前後で両スロットの `Inspect-FuguInfraState` 分類と `Get-FuguGenerationId`（読み取り再計算）を呼び、結果を出力 JSON（`infraBefore` / `infraAfter`）に含める。分類が `MANAGED` から変わった場合は警告を出し、`-Force` なしなら書き込みをロールバックする（`INFRA_CLASS_CHANGED`）。
+  - **基盤状態・世代の記録（PB-08 / PC-02）**:
+    - 各スロットの `.fugu-infra\instance-bootstrap.json` を読み `backupRoot` を取得し、`Inspect-FuguInfraState -Target <slot> -BackupRoot <backupRoot>` を `-Apply` 前後で実行して分類・predicates・corruptFiles を記録（`-BackupRoot` なしでは常に `DIRTY_ABORTED` になるため必須。実スロットで `backupRoot` 不在/不正は `INFRA_BOOTSTRAP_INVALID` で拒否）。
+    - 各スロットの `controller\desired-state.json`（無ければ `.fugu-infra\generation-state.json`）から 64 hex の `deploymentId`（BOM）を取得し、`Get-FuguGenerationId -Target <slot> -DeploymentId <64hex>` の再計算成功を前後で記録する。Bridge 設定の deployment-id（`19c1e5a2…` 等、BOM とは別値）は **渡さない**。64 hex が取得できない実スロットは fail-closed（`BOM_DEPLOYMENT_ID_MISSING`）。
+    - Node 合成 Fixture（`FUGU_B295_TEST_MODE=1`・infra ファイル不在）では `infraBefore`/`infraAfter` を `notApplicable`、世代再計算を `skipped` とし分類変化判定もスキップする。
+    - 分類が `MANAGED` から変わった場合は警告を出し、`-Force` なしなら書き込みをロールバックする（`INFRA_CLASS_CHANGED`）。
+    - 出力 JSON に `infraBefore` / `infraAfter`（各スロットの `classification`, `backupRoot`, `bomDeploymentId` 有無, `generationRecomputeOk`）を含める。
   - DryRun 出力: 1 行 JSON（`schemaVersion`, `dryRun`, `action`, `root`, `bridgeSlot`, `deploymentId`, `jarSha256`, `bridgeConfigs`, `changes`, `infraBefore`, `infraAfter`, `secretChecks`）。`-Apply` 時は `action: "APPLIED"|"NOOP"`、`changedFiles` 等。秘密値は一切出力しない。
   - 冪等性: 既存 `worker-config.json` と同一かつ jar/secret/key に変更なしなら `NOOP`（プロビジョン自体は `-Force` 不要、ただし `-Apply` のスロット前提チェックは行う）。
 
@@ -243,12 +249,12 @@
 - 新規 `distribution/scripts/install-verify-worker-task.ps1`:
   - パラメータ: `[string]$Root`、`[switch]$Register`、`[switch]$Unregister`、`[switch]$Start`、`[switch]$Status`、`[string]$TaskName = "FuguVerifyProposalWorker"`、`[string]$SchtasksExe = "schtasks.exe"`（`-SchtasksExe` は `FUGU_B295_TEST_MODE=1` のときのみ許可）。
   - 排他: `-Register` / `-Unregister` / `-Start` / `-Status` のいずれか必須。
-  - **worktree 拒否（PB-07）**: lib 関数 `Test-FuguScriptPathIsWorktree -Path <dir>` を実装:
-    - `git -C <dir> rev-parse --git-dir` と `--git-common-dir` を実行し、正規化パスが異なる場合は worktree → 拒否。
-    - さらに `git -C <dir> worktree list --porcelain` の先頭エントリ（main チェックアウト）配下でなければ拒否。
+  - **worktree 拒否（PB-07 / PC-03）**: lib 関数 `Test-FuguScriptPathIsWorktree -Path <dir>` を実装:
+    - `git -c core.quotepath=false -C <dir> rev-parse --path-format=absolute --git-dir --git-common-dir` を UTF-8 出力（`[Console]::OutputEncoding` / `$OutputEncoding` を UTF-8 にして取得。非 ASCII パス「じさく」対応）で実行し、`--git-dir` と `--git-common-dir` をそれぞれ正規化（`[System.IO.Path]::GetFullPath` 等）して比較。異なる場合は worktree → 拒否。`--path-format=absolute` 非対応の古い git では `<dir>` 基準で相対パスを結合して正規化する。
+    - さらに `git -c core.quotepath=false -C <dir> worktree list --porcelain` の先頭エントリ（main チェックアウト）のパスを正規化し、スクリプトパスがその配下でなければ拒否。
     - git が利用できない/エラー時は fail-closed で拒否。
-    - 対象は `$PSScriptRoot`（installer）と supervisor スクリプト絶対パスの両方。拒否コード `WORKTREE_SCRIPT_PATH_REFUSED` exit 2。
-  - **タスク XML 生成（PB-04）**: `New-FuguVerifyWorkerTaskXml -CommandLine <string> -WorkingDirectory <Root> -UserId <current user>` を lib で純関数化:
+    - 対象は `$PSScriptRoot`（installer）と supervisor スクリプト絶対パスの両方。**適用は `-Register` のみ**（`-Status` は `worktreePathDetected` を表示、`-Start`/`-Unregister` は許可）。拒否コード `WORKTREE_SCRIPT_PATH_REFUSED` exit 2。
+  - **タスク XML 生成（PB-04）**: lib 関数 `New-FuguVerifyWorkerTaskXml -SupervisorPath <string> -Root <string> -PollSeconds <int> -UserId <string>` を純関数化（`<Command>powershell.exe</Command>`、`<Arguments>-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "&lt;SupervisorPath&gt;" -Root "&lt;Root&gt;" -PollSeconds &lt;n&gt;</Arguments>`、`<WorkingDirectory>&lt;Root&gt;</WorkingDirectory>`）:
     - Task Scheduler 1.2 XML（`<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">`）。
     - `<Triggers><LogonTrigger><Enabled>true</Enabled><UserId><current user></UserId></LogonTrigger></Triggers>`
     - `<Principals><Principal id="Author"><UserId><current user></UserId><LogonType>InteractiveToken</LogonType><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>`
@@ -260,12 +266,12 @@
   - `-Start`: `<SchtasksExe> /Run /TN <TaskName>` → `Get-ScheduledTask` で状態確認。
   - `-Unregister`: `<SchtasksExe> /Delete /TN <TaskName> /F` → `Get-ScheduledTask` で不在確認。スーパーバイザ/worker プロセスは停止しない（ops docs の手順で所有 PID のみ停止）。
   - `-Status`: `Get-ScheduledTask -TaskName <TaskName>`（無ければ `registered:false`）＋`Export-ScheduledTask` / `Get-ScheduledTaskInfo` から `State`, `TaskPath`, `Execute`, `Arguments`, `ExecutionTimeLimit`, `MultipleInstances`, `DisallowStartIfOnBatteries`, `StopIfGoingOnBatteries`, `LastRunTime`, `LastTaskResult`, `worktreePathDetected` を JSON 出力。ローカライズ文字列に依存しない。
-  - テスト（Node）: `FUGU_B295_TEST_MODE=1` ＋ スタブ `schtasks`（引数記録・任意で日本語メッセージを stderr に出し exit 1）で、
-    - XML 生成関数の設定値（`PT0S`, `IgnoreNew`, バッテリー false, `-WindowStyle Hidden`, エスケープ）。
+  - テスト（Node）: Phase 2 のテストは worktree 内で実行されるため、worktree 拒否に掛からないよう **一時ディレクトリに独立した `git init` リポジトリを作り、installer/supervisor/lib をコピーしてそこから実行**する。`FUGU_B295_TEST_MODE=1` ＋ スタブ `schtasks`（引数記録・任意で日本語メッセージを stderr に出し exit 1）で、
+    - XML 生成関数の設定値（`PT0S`, `IgnoreNew`, バッテリー false, `-WindowStyle Hidden`, エスケープ、`<Command>`/`<Arguments>`/`<WorkingDirectory>`）。
     - `-Register` 成功経路（stub が `Get-ScheduledTask` 代替の登録台帳を返す仕組みは、テスト用に `FUGU_B295_TASK_STUB_STATE` を指定した場合だけ参照する等の限定フックで検証）。
     - アクセス拒否（日本語メッセージ＋不在）→ `TASK_REGISTER_ACCESS_DENIED`。
-    - `-Unregister` / `-Start` / フラグなし拒否。
-    - worktree 判定: 一時 git リポジトリ＋`git worktree add` の Fixture で拒否、main パスで許可（Windows の git が利用可能な環境で実行。不可なら fail-closed テストのみ）。
+    - `-Unregister` / `-Start` / `-Status` / フラグなし拒否。
+    - worktree 判定: 独立 `git init` リポジトリに `git worktree add` した Fixture から installer を呼んで `-Register` が `WORKTREE_SCRIPT_PATH_REFUSED`、main 側コピーでは成功。`Test-FuguScriptPathIsWorktree` 単体でも main/worktree を検証（Windows の git が利用可能な環境で実行。不可なら fail-closed テストのみ）。
 
 ### 3.7 運用手順・注意（`docs/ops/ECONOMY-WORKER.md`）
 
@@ -274,9 +280,10 @@
 - deployment-id 正本は Bridge 設定トップレベル `deployment-id`。共有ワーカー設定・`start-worker.bat` はこれに追随。
 - 手順:
   1. ビルド: `:fugu-economy-proposal-worker:jar`。
-  2. 予約: `fugu-coord.ps1 reserve` で `slot-2`・`slot-3` 両方を同じ owner で取得（Paper 停止・maintenance CLEAR を確認）。
-  3. プロビジョン: `provision-verify-proposal-worker.ps1 -Apply -CoordOwner <owner> -JarPath <jar>`（DryRun 既定）。前後の `Inspect-FuguInfraState`/`Get-FuguGenerationId` を確認。
+  2. 有効リース取得: `fugu-coord.ps1 acquire -Owner <owner> -Slot slot-2 -Resources verify-server` と `-Slot slot-3 -Resources verify-server`（予約がある場合は `reserve`→`acquire -ReservationId`）。Paper 停止・maintenance CLEAR・op.lock 取得可を確認。
+  3. プロビジョン: `provision-verify-proposal-worker.ps1 -Apply -CoordOwner <owner> -JarPath <jar>`（DryRun 既定）。各スロットの bootstrap `backupRoot` を渡した `Inspect-FuguInfraState -BackupRoot` と、desired-state の 64 hex BOM deploymentId を渡した `Get-FuguGenerationId` を前後で確認し、完了後に両リースを `release`。
   4. タスク登録（main チェックアウトから）: `install-verify-worker-task.ps1 -Register -Start`。`Export-ScheduledTask` で `ExecutionTimeLimit=PT0S`・worktree 外パスを確認。
+  4b. **stage / ライブテストの資源取得**: `live-test.ps1` と `stage-prod-26.2.ps1` は `fugu-coord.ps1 reserve` で予約を取って `-Owner`/`-ReservationId` で渡す（`stage-prod` が内部で `acquire` する）。手動の有効リースを保持したままだと同一 owner でも `slot_busy` になるため、先に `release` する。
   5. **Paper 再起動**: `slot-2`/`slot-3` は `worker-base-url` を `onEnable` で読むため、設定反映には Paper 再起動が必要。
   6. 確認: `GET http://127.0.0.1:8798/health`、supervisor ログ、Bridge ログ（`worker DOWN` なし・`PENDING` 保存）、worker kill → 15 秒以内再起動。
   7. 解除: `install-verify-worker-task.ps1 -Unregister` → スーパーバイザ停止（所有 PID のみ）。
@@ -298,9 +305,9 @@
 | Node | `node distribution/scripts/test-b295-proposal-worker-ops.mjs` | PASS（deployment-id regex 全ケース、stage-prod bat 内容、実効秘密解決・ドリフト、provision の DryRun/Apply 前提/冪等/Force/拒否、supervisor の健康/非所有 `UNHEALTHY_HOLD`/所有時不健康再起動/ログ世代、install-task の XML 生成設定値・stub 登録/解除/開始・日本語アクセス拒否・worktree 拒否） |
 | Node 回帰 | `node distribution/scripts/test-b221d-watchdog.mjs` | **無変更で**既存全 PASS（116 passed 以上） |
 | ライブ | `live-test.ps1 -Scenario ai-price`（slot-2） | 2 回連続 PASS（overlay/設定復元込み） |
-| 共有ワーカー実機 | slot-2/3 予約下・supervisor 直接起動 | `/health` 200・`mode=jev`・`model=jev-1.13.0`・deployment-id 一致提案・kill→15 秒以内再起動（新 PID/health 200） |
+| 共有ワーカー実機 | slot-2/3 有効リース取得下・supervisor 直接起動 | `/health` 200・`mode=jev`・`model=jev-1.13.0`・deployment-id 一致提案・kill→15 秒以内再起動（新 PID/health 200） |
 | 非干渉 | 読み取り専用チェック＋予約停止 slot-2/一時 Fixture | (1) 全ターゲットの `Get-FuguStartupPorts` に 8798 なし (2) worker/supervisor のコマンドラインに全ターゲット正規化パスなし (3) 稼働有無で `Assert-FuguTargetServerStopped` 結果が同一（stopped=true）。本番・slot-1 では排他チェック未実行 |
-| 基盤整合 | `-Apply` 前後の `Inspect-FuguInfraState` / `Get-FuguGenerationId` | 両スロット `MANAGED`・再計算成功。stage 後も確認 |
+| 基盤整合 | `-Apply` 前後の `Inspect-FuguInfraState -BackupRoot <bootstrap backupRoot>` / `Get-FuguGenerationId -DeploymentId <desired-state 64hex>` | 両スロット `MANAGED`・再計算成功。stage 後も確認 |
 | Bridge 経路 E2E | slot-2 Paper 起動（main 統合後） | `schedule skip: worker DOWN` なし・`schedule PENDING proposalId=... await approval` 記録 |
 | 常駐有効化 | main 統合後 main からタスク登録 | `FuguVerifyProposalWorker`・XML 設定（`PT0S`, `IgnoreNew`, バッテリー条件なし）・実行パスが worktree 外・`ONLOGON`/`LIMITED`・タスク経由の自動再起動 |
 | stage 整合 | slot-3 予約で標準 `stage-prod-26.2.ps1` | 成功・stage 後 Bridge URL が 8798（必要なら再 provision）・分類 `MANAGED` |
@@ -321,10 +328,10 @@
 | 実 Jev コスト・PENDING 提案増 | ユーザー承認済み。検証スロットは自動適用なし。運用手順・docs・並列 docs に明記。`slot-1` は 8788 のままで共有ワーカーに届かない |
 | スーパーバイザの多重起動・所有権誤認 | 単一インスタンスロック、所有 PID の 3 点一致（PID・起動時刻・コマンドライン指紋）、非所有プロセス非停止、サーキットブレーカ |
 | 所有 worker が LISTEN のまま不健康（固まり） | 所有 PID の 3 点一致を確認し、連続 `unhealthyCycles` サイクル（既定 3）で停止→再起動。再起動はサーキットに計上。モックテストで検証 |
-| 設定変更で世代/基盤状態がずれる | `-Apply` 前後で `Inspect-FuguInfraState`/`Get-FuguGenerationId` を記録し、分類変化時はロールバック。運用手順に「手動編集と同じ・次回 stage で再計算」を明記。main 統合後に実 stage で確認 |
-| slot-3 使用中に Bridge 設定を壊す | `-Apply` 前提に両スロット予約・Paper 停止・maintenance CLEAR・op.lock 取得可を必須化。満たさなければ拒否 |
+| 設定変更で世代/基盤状態がずれる | `-Apply` 前後で、bootstrap `backupRoot` 付きの `Inspect-FuguInfraState` と desired-state の 64 hex deploymentId 付き `Get-FuguGenerationId` を記録し、分類変化時はロールバック。運用手順に「手動編集と同じ・次回 stage で再計算」を明記。main 統合後に実 stage で確認 |
+| slot-3 使用中に Bridge 設定を壊す | `-Apply` 前提に両スロットの有効リース（`acquire`）・Paper 停止・maintenance CLEAR・op.lock 取得可を必須化。満たさなければ拒否。stage 実行時は手動リースを `release` し `reserve`→`-ReservationId` で予約キューに渡す |
 | 再ステージで Bridge の URL が戻る・deployment-id が変わる | stage 後に URL を確認し戻っていれば `provision -Apply` 再実行を手順化。deployment-id 変更時も `-Apply` |
 | タスクの 72 時間停止・日本語ロケール判定・worktree 参照 | XML 登録で `ExecutionTimeLimit=PT0S`・`IgnoreNew`・バッテリー条件なしを明示し XML/`Get-ScheduledTask` で検証。アクセス拒否は終了コード＋不在確認＋`拒否|denied|アクセス`。worktree は git の `--git-dir`/`--git-common-dir` 比較と main worktree 配下必須で判定。登録は main 統合後 |
 | ログの無限肥大 | worker ログは再起動ごとに世代切替＋最新 5 世代保持。supervisor ログは 1 MiB × 3 世代 |
 | stage-prod の他レーン変更と競合 | 着手前に worktree 最新化とファイル重複確認。変更は開始バッチ生成節と lib 読込のみに限定 |
-| 他レーンが `slot-2`/`slot-3` を使用中 | `fugu-coord.ps1 reserve` で両スロットを予約取得してからプロビジョン・ライブ・stage 検証を実施 |
+| 他レーンが `slot-2`/`slot-3` を使用中 | プロビジョンは `fugu-coord.ps1 acquire` で両スロットの有効リースを取得して実行し終了後 `release`。ライブ・stage は `reserve`→スクリプトの予約キュー経由（`-Owner`/`-ReservationId`）で実行 |
