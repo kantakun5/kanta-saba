@@ -1,0 +1,729 @@
+﻿diff --git "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\src__mc_live_hub__catalog__collector.py" "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\src\\mc_live_hub\\catalog\\collector.py"
+index a6998c70..d83447a6 100644
+--- "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\src__mc_live_hub__catalog__collector.py"
++++ "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\src\\mc_live_hub\\catalog\\collector.py"
+@@ -44,6 +44,36 @@ _MAX_LEGACY_REPORT_FILL = 32
+ # Strictly curated player-facing feature summaries for active gameplay batches that do not yet have
+ # a friends-approved JSON report. Raw developer markdown bullets are NEVER emitted directly.
+ _CURATED_BATCH_FEATURES: dict[str, dict[str, Any]] = {
++    "B-257": {
++        "id": "feat-raid-boundary-protection",
++        "play": "combat",
++        "stage": "テスト公開中",
++        "stage_class": "is-blue",
++        "title": "レイド横断保護：境界保護＆持ち込み防止・抽出品保護と入場料返金、公平配分を強化（/raid・/menu）",
++        "summary": "レイド強化として、レイドの境界をまたぐ横断保護でレイド保護を強化しました！抽出品保護・換金・入場料返金、ボス公平性やダンジョン生成の公平配分に加え、ペット呼出・自動回収、釣り・水槽・売買、取引・オークションの禁制品、バッグ操作・足元ドロップ、戦闘境界まで、レイド内と通常世界を分けて守ります。通常世界の従来操作はそのまま維持されます。",
++        "detail": "レイドへ入ると通常世界とは異なる境界で戦うため、持ち込んではいけないものや外へ出してはいけないものの取り扱いを横断して整えました。抽出品保護と換金、入場料と返金の扱い、ボス公平性とダンジョン生成・公平配分を守りながら、ペットの呼出と自動回収、釣り・水槽・売買の操作、取引・オークションでの禁制品の持ち込み防止、バッグ操作と足元ドロップ、戦闘に関わる境界の扱いまでをレイド内専用に切り替えます。通常世界ではペット・釣り・お店・取引・バッグなどの従来操作をそのまま維持し、レイドへの入場は /raid や /menu から、稼ぎ方の確認は /kasegi から、釣りは /fish、バッグは /bag、取引は /trade、オークションは /auction、ペットは /pet、作業台レベルは /craftlevel からいつも通り使えます。",
++        "specs": [
++            "横断保護と境界保護：抽出品保護・換金・入場料返金に対応し、レイド内での持ち込み防止と通常世界の従来操作維持を両立（/raid・/menu からレイドへ入場）",
++            "ボス公平性と公平配分：ダンジョン生成・公平配分とボス公平性で、参加者全員が不利にならないレイド体験を守ります",
++            "ペット・釣り・売買の保護：ペット呼出・自動回収、釣り・水槽・売買はレイド内では境界に合わせた扱いになり、通常世界では従来操作をそのまま維持します（/pet・/fish・/bag）",
++            "取引・バッグ・戦闘境界の保護：取引・オークションの禁制品、バッグ操作・足元ドロップ、戦闘境界をレイド内専用に整え、/trade・/auction・/craftlevel など通常世界の導線はそのまま使えます",
++        ],
++    },
++    "B-230": {
++        "id": "feat-raid-foundation-repair",
++        "play": "combat",
++        "stage": "テスト公開中",
++        "stage_class": "is-blue",
++        "title": "レイド土台修復：抽出品保護・EXIT保護解除と防衛ウェーブ、ボス公平性・仮想HPを整備（/raid・/menu）",
++        "summary": "レイドバグ修正とレイド強化による土台修復で、レイド不具合やレイド保護への対応を進めました！抽出品保護や出口（EXIT）の保護解除、防衛ウェーブ、ボス公平性と仮想HP、Tier別生成と公平配分、過熱・Phase2・Blinkへの対応、施錠金庫と鍵、通貨・換金・入場料返金と50%保持、再起動・停止時の保全回復まで、安心して挑めるレイドの土台を整えました。",
++        "detail": "抽出品保護と出口（EXIT）の保護解除で持ち帰り直前を守り、防衛ウェーブでは守り切るまでの戦いを安定させました。ボス公平性と仮想HPにより参加条件に左右されすぎないボス戦になり、Tier別生成と公平配分で難易度に合わせたダンジョンと報酬の配分を整えました。過熱・Phase2・Blinkなどの仕組みも安定し、施錠金庫と鍵の取り扱い、通貨・換金・入場料返金と50%保持の保全、再起動・停止時からの保全回復までを土台として整備しました。入場は /raid や /menu から、通貨とお店の確認は /fugu・/shop から行えます。",
++        "specs": [
++            "レイドバグ修正と土台修復：レイド不具合・レイド保護への対応をまとめ、抽出品保護とEXIT保護解除、防衛ウェーブを安定させました",
++            "ボス公平性・仮想HPとTier別生成：ボス公平性と仮想HPで戦闘を整え、Tier別生成・公平配分で難易度に合わせたダンジョン生成と報酬配分に対応",
++            "過熱・Phase2・Blinkと施錠金庫：過熱やPhase2、Blinkの仕組みを安定させ、施錠金庫と鍵の取り扱いを整えました",
++            "通貨・入場料返金と保全回復：通貨・換金・入場料返金と50%保持を守り、再起動・停止時も保全回復します（/raid・/menu・/fugu・/shop）",
++        ],
++    },
+     "B-269": {
+         "id": "feat-fugumap-web3d-realtime-motion",
+         "play": "life",
+@@ -140,13 +170,13 @@ _CURATED_BATCH_FEATURES: dict[str, dict[str, Any]] = {
+         "stage": "テスト公開中",
+         "stage_class": "is-blue",
+         "title": "新作物6種＆新食材36種が追加！全12作物・48食材で広がる畑ライフと料理（/cook）",
+-        "summary": "新作物6種（ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにく）と新食材36種が追加され、全12作物・48食材になりました！追加作物は畑で芽から収穫まで育てられ、追加食材は料理や大釜調合で使えます。育てる3Dモデル成長アニメーションと、ご飯（かつ丼）ができるまでの3Dモデル調理アニメーションも公開中です。",
+-        "detail": "畑ライフと料理の食材が大きく広がりました。新作物6種はねぎ・だいこん・キャベツ・さつまいも・大豆・にんにくで、既存6種と合わせて全12作物になりました。新食材36種のうち6種は新作物由来で、残り30種は肉・魚介・野菜・きのこ・果物・乳製品・穀物・調味料などの非作物食材です。既存12食材と合わせて全48食材になり、追加食材は料理や大釜調合で利用できます。新作物は既存の畑栽培で育ち、S0の芽からS1・S2を経てS3で収穫可能で、骨粉や収穫の仕組みは既存作物の流れを踏襲し、専用3Dモデルで育ちます。種は既存のドロップ抽選に追加され、草8%／成熟バニラ作物15%の抽選で入手できます。既存作物の種ドロップ率と育成時間、既存食材の確率は不変で、既存の楽しみ方はそのままです。非作物食材は討伐・採取ドロップと大釜クラフト9種で入手でき、既存レシピの定番40種は不変で料理の追加はありません。専用3Dモデルは全190点（旧124点＋新66点）で、新66点には作物6種×4段階の成長モデル、種、食材などが含まれます。公開プレビューとして、育てる3Dモデル成長アニメーション（育成アニメーション）、ご飯（かつ丼）ができるまでを描いた3Dモデル調理アニメーション（調理アニメーション）、成長段階S0〜S3の画像を用意しました。まな板で切る→フライパンで炒める→盛り付ける工程を描いた実調理アニメーションも公開中です。既存の種ショップでも、マロン解放後100Cで新作物の種を購入できます。",
++        "summary": "新作物6種（ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにく）と新食材36種が追加され、全12作物・48食材になりました！追加作物は畑で芽から収穫まで育てられ、追加食材は料理や大釜調合で使えます。育てる3Dモデル成長アニメーション、ご飯（かつ丼）ができるまでの3Dモデル調理アニメーション、まな板で切る→フライパンで炒める→盛り付ける工程を3Dモデルで描いた実調理アニメーションも公開中です。",
++        "detail": "畑ライフと料理の食材が大きく広がりました。新作物6種はねぎ・だいこん・キャベツ・さつまいも・大豆・にんにくで、既存6種と合わせて全12作物になりました。新食材36種のうち6種は新作物由来で、残り30種は肉・魚介・野菜・きのこ・果物・乳製品・穀物・調味料などの非作物食材です。既存12食材と合わせて全48食材になり、追加食材は料理や大釜調合で利用できます。新作物は既存の畑栽培で育ち、S0の芽からS1・S2を経てS3で収穫可能で、骨粉や収穫の仕組みは既存作物の流れを踏襲し、専用3Dモデルで育ちます。種は既存のドロップ抽選に追加され、草8%／成熟バニラ作物15%の抽選で入手できます。既存作物の種ドロップ率と育成時間、既存食材の確率は不変で、既存の楽しみ方はそのままです。非作物食材は討伐・採取ドロップと大釜クラフト9種で入手でき、既存レシピの定番40種は不変で料理の追加はありません。専用3Dモデルは全190点（旧124点＋新66点）で、新66点には作物6種×4段階の成長モデル、種、食材などが含まれます。公開プレビューとして、育てる3Dモデル成長アニメーション（育成アニメーション）、ご飯（かつ丼）ができるまでを描いた3Dモデル調理アニメーション（調理アニメーション）、成長段階S0〜S3の画像を用意しました。まな板で切る→フライパンで炒める→盛り付ける工程を3Dモデルで描いた実調理アニメーションも公開中です。既存の種ショップでも、マロン解放後100Cで新作物の種を購入できます。",
+         "specs": [
+             "新作物6種と全12作物：ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにくを追加し、既存6種と合わせて全12作物に。種は草8%／成熟バニラ作物15%の既存ドロップ抽選に追加され、既存作物の種ドロップ率と育成時間は不変",
+             "畑栽培と新食材36種・全48食材：新作物はS0→S1→S2→S3で収穫可能（骨粉・収穫の仕組みは既存作物を踏襲、専用3Dモデル）。新食材36種（うち6種は新作物由来、残り30種は肉・魚介・野菜・きのこ・果物・乳製品・穀物・調味料などの非作物）は既存12食材と合わせて全48食材で、料理や大釜調合で利用可能",
+             "非作物食材の入手と既存レシピ不変：討伐・採取ドロップと大釜クラフト9種で入手可能。既存レシピの定番40種は不変で料理の追加はなく、既存食材の確率と挙動も不変。種ショップではマロン解放後100Cで新作物の種も購入可能",
+-            "専用3Dモデル全190点と公開プレビュー：旧124点＋新66点（作物6種×4段階、種、食材など）。育てる3Dモデル成長アニメーション（育成アニメーション）とご飯（かつ丼）ができるまでを描いた3Dモデル調理アニメーション（調理アニメーション）、成長段階S0〜S3の画像を公開。まな板で切る→フライパンで炒める→盛り付ける工程を描いた実調理アニメーションも公開中です",
++            "専用3Dモデル全190点と公開プレビュー：旧124点＋新66点（作物6種×4段階、種、食材など）。育てる3Dモデル成長アニメーション（育成アニメーション）とご飯（かつ丼）ができるまでを描いた3Dモデル調理アニメーション（調理アニメーション）、成長段階S0〜S3の画像を公開。まな板で切る→フライパンで炒める→盛り付ける工程を3Dモデルで描いた実調理アニメーションも公開中です",
+         ],
+     },
+     "B-249h": {
+@@ -1178,6 +1208,8 @@ _COMMAND_JA_GLOSSARY: dict[str, tuple[PlayCategory, str, str, list[str]]] = {
+ }
+ 
+ _CURATED_BATCH_DATES: dict[str, str] = {
++    "B-257": "2026-12-19",
++    "B-230": "2026-12-19",
+     "B-269": "2026-12-19",
+     "B-234b": "2026-12-19",
+     "B-261": "2026-12-19",
+@@ -1249,6 +1281,8 @@ _CURATED_BATCH_DATES: dict[str, str] = {
+ }
+ 
+ _CURATED_BATCH_COMMANDS: dict[str, tuple[str, ...]] = {
++    "B-257": ("/raid", "/menu", "/kasegi", "/fish", "/bag", "/trade", "/auction", "/pet", "/craftlevel"),
++    "B-230": ("/raid", "/menu", "/fugu", "/shop"),
+     "B-269": ("/map", "/party", "/coords", "/menu"),
+     "B-234b": ("/tv", "/menu", "/shop"),
+     "B-261": ("/media",),
+@@ -1334,6 +1368,12 @@ _FORBIDDEN_MEDIA_KEYWORDS: tuple[str, ...] = (
+ )
+ 
+ _CURATED_BATCH_SHOT_SPECS: dict[str, tuple[tuple[str, str], ...]] = {
++    "B-230": (
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-reborn-run1/01-menu-with-raid.png", "レイド回帰確認時の実画面です。ふぐメニューに「レイド開始」の入口が表示され、仲間を集めてレイドを始められます。"),
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-reborn-run1/02-raid-lobby-gui.png", "レイド回帰確認時の実画面です。レイドロビーで難易度Tier 1 偵察を選べ、クリックでダンジョン生成・全員同時突入できます。"),
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-reborn-run1/05-raid-boss-arena-hud.png", "レイド回帰確認時の実画面です。ボス「アイアン・ウォーデン」との戦闘で、ボス体力バー・ミニマップ・赤い範囲からの退避警告を確認できます。"),
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-menu-ui-run1/01-menu-raid-status.png", "レイド回帰確認時の実画面です。メニューのレイド管理・状況で、稼働状態・パーティ・所持鑑定お宝を確認できます。"),
++    ),
+     "B-269": (
+         ("docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-3p-walk.webp", "Web 3Dマップの3P視点アニメーション。プレイヤーの歩行・旋回・手足の動きが3Dモデルに反映され、カメラも後ろから追従します。"),
+         ("docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-1p-walk.webp", "Web 3Dマップの1P視点アニメーション。自分の目線で地形や建造物の中を進み、向きや上下の視点も同期します。"),
+@@ -1387,7 +1427,7 @@ _CURATED_BATCH_SHOT_SPECS: dict[str, tuple[tuple[str, str], ...]] = {
+         ("docs/audits/assets/b253/new-crops-growth-preview.png", "追加作物6種（ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにく）の成長ステージS0〜S3と収穫食材。畑で育てて収穫できます。"),
+         ("docs/audits/assets/b253/new-crops-growth-animation.webp", "追加作物6種が芽から収穫まで育つ3Dモデル成長アニメーション（S0→S3）。"),
+         ("docs/audits/assets/b253/cooking-rice-bowl-animation.webp", "食材を炒めてご飯（かつ丼）が完成するまでを3Dモデルで描いた調理アニメーション。"),
+-        ("docs/audits/assets/b253/cooking-process-animation.webp", "まな板で切る→フライパンで炒める→盛り付けるまで、かつ丼づくりの調理工程を3Dモデルで描いた実調理アニメーション。"),
++        ("docs/audits/assets/b253/cooking-process-animation.webp", "まな板で切る→フライパンで炒める→盛り付けるまでを3Dモデルで描いた実調理アニメーション。"),
+     ),
+     "B-249h": (
+         ("docs/audits/2026-12-15-B-249h-evidence-shots/01-b249h-assassin-combo.webp", "アサシンの短剣3連撃＆紫オーラの実機アニメーション：素早い連撃から残心まで滑らかに繋がる3連コンボ"),
+warning: in the working copy of 'C:\Users\12100f\AppData\Local\Temp\opencode\b257-kantalab-backup\src__mc_live_hub__services__ai_search.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'C:\Users\12100f\Desktop\Platform\services\mc-live-hub\src\mc_live_hub\services\ai_search.py', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\src__mc_live_hub__services__ai_search.py" "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\src\\mc_live_hub\\services\\ai_search.py"
+index d154b2c9..c50de0d4 100644
+--- "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\src__mc_live_hub__services__ai_search.py"
++++ "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\src\\mc_live_hub\\services\\ai_search.py"
+@@ -451,20 +451,56 @@ _SOUNDBOARD_SYNONYMS: tuple[str, ...] = (
+         "音量",
+ )
+ 
++_RAID_SYNONYMS: tuple[str, ...] = (
++    "レイド",
++    "raid",
++    "/raid",
++    "ダンジョン",
++    "エレベーター",
++    "脱出",
++    "戦利品",
++    "お宝",
++    "階層",
++)
++
++# レイド保護・土台修復専用。裸の「レイド」「保護」「修正」単独では発火せず、
++# 固有複合語（空白あり／なし両形）でのみ展開する。
++_RAID_HARDENING_SYNONYMS: tuple[str, ...] = (
++    "レイド バグ修正",
++    "レイドバグ修正",
++    "レイド 不具合",
++    "レイド不具合",
++    "レイド 保護",
++    "レイド保護",
++    "レイド 強化",
++    "レイド強化",
++    "境界保護",
++    "横断保護",
++    "レイド横断保護",
++    "横断 保護",
++    "持ち込み 防止",
++    "持ち込み防止",
++    "抽出品 保護",
++    "抽出品保護",
++    "入場料 返金",
++    "入場料返金",
++    "公平 配分",
++    "公平配分",
++    "土台修復",
++    "レイド土台修復",
++    "ボス公平性",
++    "exit保護",
++    "exit保護解除",
++    "仮想hp",
++    "防衛ウェーブ",
++    "保全回復",
++)
++
+ _SYNONYM_GROUPS: tuple[tuple[str, ...], ...] = (
+     _JUKEBOX_SYNONYMS,
+     _SOUNDBOARD_SYNONYMS,
+-    (
+-        "レイド",
+-        "raid",
+-        "/raid",
+-        "ダンジョン",
+-        "エレベーター",
+-        "脱出",
+-        "戦利品",
+-        "お宝",
+-        "階層",
+-    ),
++    _RAID_SYNONYMS,
++    _RAID_HARDENING_SYNONYMS,
+     _DEATHKEEP_SYNONYMS,
+     ("ペット", "pet", "/pet", "拾得", "抱っこ", "狼"),
+     ("エンチャント", "enchant", "鍛造", "エンチャント鍛造", "forge", "/forge", "/kaji", "/enchantforge", "金床", "anvil", "移植", "合成", "綱引き", "ハンマー", "鍛冶", "防護", "無敵", "呪い", "束縛", "牛乳"),
+@@ -978,6 +1014,12 @@ def _expand_terms_detailed(query: str) -> tuple[list[str], list[str]]:
+         _matches_synonym_term(term.lower(), norm, primary_set)
+         for term in _VOICE_CHAT_SPECIFIC_SYNONYMS
+     )
++    # レイド保護・土台修復の固有複合語の検索では汎用レイド／経済ショップグループを
++    # 展開せず、新 feature を上位にする。裸のレイド／保護／修正は発火させない。
++    raid_hardening_specific_matched = any(
++        _matches_synonym_term(term.lower(), norm, primary_set)
++        for term in _RAID_HARDENING_SYNONYMS
++    )
+     for group in _SYNONYM_GROUPS:
+         if (b262_specific_matched or b253_specific_matched) and (
+             group is _GOURMET_COOKING_SYNONYMS or group is _SHOP_ECONOMY_SYNONYMS
+@@ -999,6 +1041,10 @@ def _expand_terms_detailed(query: str) -> tuple[list[str], list[str]]:
+             group is _JUKEBOX_SYNONYMS or group is _SOUNDBOARD_SYNONYMS
+         ):
+             continue
++        if raid_hardening_specific_matched and (
++            group is _RAID_SYNONYMS or group is _SHOP_ECONOMY_SYNONYMS
++        ):
++            continue
+         lowered = [g.lower() for g in group]
+         if any(_matches_synonym_term(g, norm, primary_set) for g in lowered):
+             for g in lowered:
+diff --git "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\tests__test_collector.py" "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\tests\\test_collector.py"
+index 9ab6ef89..739776cd 100644
+--- "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\tests__test_collector.py"
++++ "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\tests\\test_collector.py"
+@@ -2251,7 +2251,7 @@ async def test_collector_curated_batches_do_not_pull_legacy_friends_reports_past
+ ) -> None:
+     from mc_live_hub.catalog.collector import _CURATED_BATCH_FEATURES
+ 
+-    assert len(_CURATED_BATCH_FEATURES) == 68
++    assert len(_CURATED_BATCH_FEATURES) == 70
+     repo = tmp_path / "repo"
+     batches_dir = repo / "docs" / "batches"
+     batches_dir.mkdir(parents=True)
+@@ -2295,7 +2295,7 @@ async def test_collector_curated_batches_do_not_pull_legacy_friends_reports_past
+     client = client_factory(mc_repo_path=repo)
+     cat = client.get("/api/lab/catalog").json()
+     feature_ids = {f["id"] for f in cat["features"]}
+-    assert len(cat["features"]) == 68
++    assert len(cat["features"]) == 70
+     assert len(cat["features"]) == len(_CURATED_BATCH_FEATURES)
+     assert "feat-fixed-traders" in feature_ids
+     assert "feat-soundboard" in feature_ids
+@@ -3571,9 +3571,11 @@ async def test_collector_b200_b196_b176_curated_shots_and_no_stale_vanilla_join(
+     client = client_factory(mc_repo_path=base_repo)
+     cat = client.get("/api/lab/catalog").json()
+ 
+-    assert len(cat["features"]) == 68
+-    top_seven = [f["id"] for f in cat["features"][:7]]
+-    assert top_seven == [
++    assert len(cat["features"]) == 70
++    top_nine = [f["id"] for f in cat["features"][:9]]
++    assert top_nine == [
++        "feat-raid-boundary-protection",
++        "feat-raid-foundation-repair",
+         "feat-fugumap-web3d-realtime-motion",
+         "feat-fugutv-three-size-showcase",
+         "feat-chat-voice-messages",
+@@ -4547,7 +4549,7 @@ permissions:
+         ("docs/audits/assets/b253/new-crops-growth-preview.png", "追加作物6種（ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにく）の成長ステージS0〜S3と収穫食材。畑で育てて収穫できます。"),
+         ("docs/audits/assets/b253/new-crops-growth-animation.webp", "追加作物6種が芽から収穫まで育つ3Dモデル成長アニメーション（S0→S3）。"),
+         ("docs/audits/assets/b253/cooking-rice-bowl-animation.webp", "食材を炒めてご飯（かつ丼）が完成するまでを3Dモデルで描いた調理アニメーション。"),
+-        ("docs/audits/assets/b253/cooking-process-animation.webp", "まな板で切る→フライパンで炒める→盛り付けるまで、かつ丼づくりの調理工程を3Dモデルで描いた実調理アニメーション。"),
++        ("docs/audits/assets/b253/cooking-process-animation.webp", "まな板で切る→フライパンで炒める→盛り付けるまでを3Dモデルで描いた実調理アニメーション。"),
+     )
+     assert _CURATED_BATCH_SHOT_SPECS["B-253"] == expected_shot_specs
+     for rel_path, _caption in expected_shot_specs:
+@@ -4592,7 +4594,7 @@ permissions:
+         "ご飯（かつ丼）ができるまでを描いた3Dモデル調理アニメーション",
+         "成長段階S0〜S3の画像",
+         "マロン解放後100Cで新作物の種も購入可能",
+-        "まな板で切る→フライパンで炒める→盛り付ける工程を描いた実調理アニメーション",
++        "まな板で切る→フライパンで炒める→盛り付ける工程を3Dモデルで描いた実調理アニメーション",
+         "実調理アニメーション",
+         "ねぎ",
+         "だいこん",
+@@ -4603,6 +4605,20 @@ permissions:
+         "かつ丼",
+     ):
+         assert phrase in combined, phrase
++    assert "実調理アニメーション" in feat["summary"]
++    assert (
++        "まな板で切る→フライパンで炒める→盛り付ける工程を3Dモデルで描いた実調理アニメーションも公開中です"
++        in feat["summary"]
++    )
++    assert (
++        "まな板で切る→フライパンで炒める→盛り付ける工程を3Dモデルで描いた実調理アニメーションも公開中です"
++        in feat["detail"]
++    )
++    assert any(
++        "まな板で切る→フライパンで炒める→盛り付ける工程を3Dモデルで描いた実調理アニメーションも公開中です"
++        in spec
++        for spec in feat["specs"]
++    )
+     assert set(feat["related_commands"]) >= {"/cook", "/menu", "/kasegi"}
+     assert len(feat["screenshots"]) == 4
+     assert [s["caption"] for s in feat["screenshots"]] == [
+@@ -4610,7 +4626,7 @@ permissions:
+     ]
+     assert [s["kind"] for s in feat["screenshots"]] == ["image", "animation", "animation", "animation"]
+     new_caption = feat["screenshots"][3]["caption"]
+-    for phrase in ("まな板で切る", "フライパンで炒める", "盛り付ける", "実調理アニメーション"):
++    for phrase in ("まな板で切る", "フライパンで炒める", "盛り付ける", "3Dモデルで描いた実調理アニメーション"):
+         assert phrase in new_caption, phrase
+ 
+     for index, shot in enumerate(feat["screenshots"]):
+@@ -5287,3 +5303,242 @@ permissions:
+     assert re.search(r"(?<![A-Za-z])MOD(?![A-Za-z])", serialized) is None
+     for port in ("1123", "25565", "8165", "8787", "28895"):
+         assert re.search(rf"(?<![0-9A-Za-z]){port}(?![0-9A-Za-z])", serialized) is None
++
++
++def test_collector_b257_b230_raid_hardening_curated_and_shots(tmp_path: Path, client_factory) -> None:
++    import base64
++    import re
++
++    from mc_live_hub.catalog.collector import _CURATED_BATCH_SHOT_SPECS
++
++    base_repo = tmp_path / "repo"
++    batches_dir = base_repo / "docs" / "batches"
++    batches_dir.mkdir(parents=True)
++    for batch_key, fname in (
++        ("B-257", "B-257-RAID-BOUNDARY-PROTECTION.md"),
++        ("B-230", "B-230-RAID-HARDENING.md"),
++        ("B-269", "B-269-WEB3D-MOTION.md"),
++    ):
++        (batches_dir / fname).write_text(
++            f"# {batch_key}\n- fugu-raid Mixin Companion ItemDisplay TextDisplay PDC SQLite fugubot admin token secret\n",
++            encoding="utf-8",
++        )
++    (base_repo / "fugu-raid" / "src" / "main" / "resources").mkdir(parents=True)
++    (base_repo / "fugu-raid" / "src" / "main" / "resources" / "plugin.yml").write_text(
++        """name: FuguRaid
++commands:
++  raid:
++    description: Raid lobby
++    usage: /raid
++    permission: fugu.player.use
++  menu:
++    description: Command hub
++    usage: /menu
++    permission: fugu.player.use
++  kasegi:
++    description: Earning guide
++    usage: /kasegi
++    permission: fugu.player.use
++  fish:
++    description: Fishing
++    usage: /fish
++    permission: fugu.player.use
++  bag:
++    description: Bag
++    usage: /bag
++    permission: fugu.player.use
++  trade:
++    description: Trade
++    usage: /trade
++    permission: fugu.player.use
++  auction:
++    description: Auction
++    usage: /auction
++    permission: fugu.player.use
++  pet:
++    description: Pet
++    usage: /pet
++    permission: fugu.player.use
++  craftlevel:
++    description: Workbench level
++    usage: /craftlevel
++    permission: fugu.player.use
++  fugu:
++    description: Player menu
++    usage: /fugu
++    permission: fugu.player.use
++  shop:
++    description: Shop
++    usage: /shop
++    permission: fugu.player.use
++  map:
++    description: Map
++    usage: /map
++    permission: fugu.player.use
++  party:
++    description: Party
++    usage: /party
++    permission: fugu.player.use
++  coords:
++    description: Coordinates
++    usage: /coords
++    permission: fugu.player.use
++permissions:
++  fugu.player.use:
++    default: true
++""",
++        encoding="utf-8",
++    )
++
++    png_bytes = base64.b64decode(
++        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII="
++    )
++    expected_b230_shot_specs = (
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-reborn-run1/01-menu-with-raid.png", "レイド回帰確認時の実画面です。ふぐメニューに「レイド開始」の入口が表示され、仲間を集めてレイドを始められます。"),
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-reborn-run1/02-raid-lobby-gui.png", "レイド回帰確認時の実画面です。レイドロビーで難易度Tier 1 偵察を選べ、クリックでダンジョン生成・全員同時突入できます。"),
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-reborn-run1/05-raid-boss-arena-hud.png", "レイド回帰確認時の実画面です。ボス「アイアン・ウォーデン」との戦闘で、ボス体力バー・ミニマップ・赤い範囲からの退避警告を確認できます。"),
++        ("docs/audits/2026-12-19-B-230-evidence/real-client-raid-menu-ui-run1/01-menu-raid-status.png", "レイド回帰確認時の実画面です。メニューのレイド管理・状況で、稼働状態・パーティ・所持鑑定お宝を確認できます。"),
++    )
++    assert _CURATED_BATCH_SHOT_SPECS["B-230"] == expected_b230_shot_specs
++    assert "B-257" not in _CURATED_BATCH_SHOT_SPECS
++    for rel_path, _caption in expected_b230_shot_specs:
++        shot_file = base_repo / rel_path
++        shot_file.parent.mkdir(parents=True, exist_ok=True)
++        shot_file.write_bytes(png_bytes)
++
++    client = client_factory(mc_repo_path=base_repo)
++    cat = client.get("/api/lab/catalog").json()
++
++    # 最新順: B-257 -> B-230 -> 既存（B-269）
++    assert [f["id"] for f in cat["features"][:3]] == [
++        "feat-raid-boundary-protection",
++        "feat-raid-foundation-repair",
++        "feat-fugumap-web3d-realtime-motion",
++    ]
++
++    b257 = cat["features"][0]
++    assert b257["play"] == "combat"
++    assert b257["stage"] == "テスト公開中"
++    assert b257["stage_class"] == "is-blue"
++    assert b257["implemented_date"] == "2026-12-19"
++    assert "横断保護" in b257["title"]
++    assert "境界保護" in b257["title"]
++    assert len(b257["specs"]) == 4
++    assert b257["screenshots"] == []
++    combined257 = " ".join([b257["title"], b257["summary"], b257["detail"], *b257["specs"]])
++    for phrase in (
++        "抽出品保護",
++        "換金",
++        "入場料返金",
++        "ボス公平性",
++        "ダンジョン生成",
++        "公平配分",
++        "ペット呼出",
++        "自動回収",
++        "釣り",
++        "水槽",
++        "売買",
++        "取引",
++        "オークション",
++        "禁制品",
++        "持ち込み防止",
++        "バッグ操作",
++        "足元ドロップ",
++        "戦闘境界",
++        "通常世界の従来操作はそのまま維持",
++        "/raid",
++        "/menu",
++        "/kasegi",
++        "/fish",
++        "/bag",
++        "/trade",
++        "/auction",
++        "/pet",
++        "/craftlevel",
++    ):
++        assert phrase in combined257, phrase
++    assert set(b257["related_commands"]) >= {
++        "/raid",
++        "/menu",
++        "/kasegi",
++        "/fish",
++        "/bag",
++        "/trade",
++        "/auction",
++        "/pet",
++        "/craftlevel",
++    }
++
++    b230 = cat["features"][1]
++    assert b230["play"] == "combat"
++    assert b230["stage"] == "テスト公開中"
++    assert b230["stage_class"] == "is-blue"
++    assert b230["implemented_date"] == "2026-12-19"
++    assert "土台修復" in b230["title"]
++    assert len(b230["specs"]) == 4
++    combined230 = " ".join([b230["title"], b230["summary"], b230["detail"], *b230["specs"]])
++    for phrase in (
++        "抽出品保護",
++        "EXIT保護解除",
++        "防衛ウェーブ",
++        "ボス公平性",
++        "仮想HP",
++        "Tier別生成",
++        "公平配分",
++        "過熱",
++        "Phase2",
++        "Blink",
++        "施錠金庫",
++        "鍵",
++        "通貨",
++        "換金",
++        "入場料返金",
++        "50%保持",
++        "再起動",
++        "停止時",
++        "保全回復",
++        "レイドバグ修正",
++        "土台修復",
++        "/raid",
++        "/menu",
++        "/fugu",
++        "/shop",
++    ):
++        assert phrase in combined230, phrase
++    assert set(b230["related_commands"]) >= {"/raid", "/menu", "/fugu", "/shop"}
++    assert len(b230["screenshots"]) == 4
++    assert [s["caption"] for s in b230["screenshots"]] == [
++        cap for _rel, cap in expected_b230_shot_specs
++    ]
++    assert [s["kind"] for s in b230["screenshots"]] == ["image", "image", "image", "image"]
++    for shot in b230["screenshots"]:
++        assert "レイド回帰確認時の実画面" in shot["caption"]
++        resp = client.get(shot["url"])
++        assert resp.status_code == 200, shot["caption"]
++        assert resp.headers.get("content-type") == "image/png"
++        assert resp.headers.get("x-content-type-options") == "nosniff"
++        assert resp.content == png_bytes
++
++    serialized = json.dumps(cat, ensure_ascii=False)
++    assert find_violations_in_text(serialized) == []
++    for forbidden in (
++        "B-257",
++        "B-230",
++        "B-269",
++        "fugu-",
++        "fugu_",
++        "Companion",
++        "Mixin",
++        "ItemDisplay",
++        "TextDisplay",
++        "PDC",
++        "SQLite",
++        "fugubot",
++        "admin",
++        "token",
++        "secret",
++        "http",
++    ):
++        assert forbidden.lower() not in serialized.lower(), forbidden
++    for port in ("1123", "25565", "8165", "8787", "28895"):
++        assert re.search(rf"(?<![0-9A-Za-z]){port}(?![0-9A-Za-z])", serialized) is None
+warning: in the working copy of 'C:\Users\12100f\AppData\Local\Temp\opencode\b257-kantalab-backup\tests__test_ai_search.py', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'C:\Users\12100f\Desktop\Platform\services\mc-live-hub\tests\test_ai_search.py', LF will be replaced by CRLF the next time Git touches it
+diff --git "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\tests__test_ai_search.py" "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\tests\\test_ai_search.py"
+index 0de24fe2..aac09478 100644
+--- "a/C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b257-kantalab-backup\\tests__test_ai_search.py"
++++ "b/C:\\Users\\12100f\\Desktop\\Platform\\services\\mc-live-hub\\tests\\test_ai_search.py"
+@@ -3157,3 +3157,198 @@ permissions:
+             )
+             serialized = json.dumps(res.model_dump(), ensure_ascii=False)
+             assert find_violations_in_text(serialized) == []
++
++
++async def test_ai_search_raid_hardening_synonyms_match_and_generic_terms_do_not_hijack(
++    tmp_path: Path,
++) -> None:
++    def _timeout(_req: httpx.Request) -> httpx.Response:
++        raise httpx.ReadTimeout("offline")
++
++    from mc_live_hub.catalog.collector import CatalogCollector
++    from mc_live_hub.services.ai_search import _expand_terms_detailed
++
++    batches_dir = tmp_path / "docs" / "batches"
++    batches_dir.mkdir(parents=True)
++    for batch_key in (
++        "B-257",
++        "B-230",
++        "B-269",
++        "B-242",
++        "B-262",
++        "B-239",
++        "B-261",
++        "B-253",
++        "B-241",
++        "B-249h",
++        "B-149",
++        "B-173",
++        "B-197",
++    ):
++        (batches_dir / f"{batch_key}-CURATED.md").write_text(f"# {batch_key}\n", encoding="utf-8")
++    (tmp_path / "fugu-raid" / "src" / "main" / "resources").mkdir(parents=True)
++    (tmp_path / "fugu-raid" / "src" / "main" / "resources" / "plugin.yml").write_text(
++        """name: FuguRaid
++commands:
++  raid:
++    description: raid command for search probe
++    usage: /raid
++    permission: fugu.player.use
++  menu:
++    description: menu command for search probe
++    usage: /menu
++    permission: fugu.player.use
++  kasegi:
++    description: kasegi command for search probe
++    usage: /kasegi
++    permission: fugu.player.use
++  fish:
++    description: fish command for search probe
++    usage: /fish
++    permission: fugu.player.use
++  bag:
++    description: bag command for search probe
++    usage: /bag
++    permission: fugu.player.use
++  trade:
++    description: trade command for search probe
++    usage: /trade
++    permission: fugu.player.use
++  auction:
++    description: auction command for search probe
++    usage: /auction
++    permission: fugu.player.use
++  pet:
++    description: pet command for search probe
++    usage: /pet
++    permission: fugu.player.use
++  craftlevel:
++    description: craftlevel command for search probe
++    usage: /craftlevel
++    permission: fugu.player.use
++  fugu:
++    description: fugu command for search probe
++    usage: /fugu
++    permission: fugu.player.use
++  shop:
++    description: shop command for search probe
++    usage: /shop
++    permission: fugu.player.use
++  cook:
++    description: cook command for search probe
++    usage: /cook
++    permission: fugu.player.use
++  map:
++    description: map command for search probe
++    usage: /map
++    permission: fugu.player.use
++  media:
++    description: media command for search probe
++    usage: /media
++    permission: fugu.player.use
++  gacha:
++    description: gacha command for search probe
++    usage: /gacha
++    permission: fugu.player.use
++permissions:
++  fugu.player.use:
++    default: true
++""",
++        encoding="utf-8",
++    )
++    catalog, _media = await CatalogCollector(mc_repo_path=tmp_path).collect()
++    cache = QueryTTLCache(ttl_seconds=300.0, catalog_version=catalog.catalog_version)
++
++    async with _llm_client(_timeout) as llm:
++        svc = AISearchService(llm, cache)
++
++        # 横断保護側の固有クエリでは B-257 が1位、土台修復側では B-230 が1位になること。
++        for q, expected_first in (
++            ("境界保護", "feat-raid-boundary-protection"),
++            ("横断保護", "feat-raid-boundary-protection"),
++            ("持ち込み 防止", "feat-raid-boundary-protection"),
++            ("持ち込み防止", "feat-raid-boundary-protection"),
++            ("レイド バグ修正", "feat-raid-foundation-repair"),
++            ("レイド 不具合", "feat-raid-foundation-repair"),
++            ("土台修復", "feat-raid-foundation-repair"),
++        ):
++            res = await svc.search(q, catalog, [])
++            assert res.no_match is False, f"query should match: {q}"
++            feat_ids = [f.id for b in res.blocks if b.type == "feature_cards" for f in b.features]
++            assert feat_ids and feat_ids[0] == expected_first, (
++                f"raid hardening query {q!r} should rank {expected_first} first: {feat_ids}"
++            )
++            serialized = json.dumps(res.model_dump(), ensure_ascii=False)
++            assert find_violations_in_text(serialized) == []
++
++        # 共通の固有複合語では B-257 / B-230 の両方が上位2件に入ること。
++        for q in (
++            "抽出品 保護",
++            "レイド 保護",
++            "レイド 強化",
++            "入場料 返金",
++            "公平 配分",
++        ):
++            res = await svc.search(q, catalog, [])
++            assert res.no_match is False, f"query should match: {q}"
++            feat_ids = [f.id for b in res.blocks if b.type == "feature_cards" for f in b.features]
++            assert set(feat_ids[:2]) == {
++                "feat-raid-boundary-protection",
++                "feat-raid-foundation-repair",
++            }, f"raid hardening query {q!r} should rank B-257/B-230 top2: {feat_ids}"
++            serialized = json.dumps(res.model_dump(), ensure_ascii=False)
++            assert find_violations_in_text(serialized) == []
++
++        # 固有クエリでは専用シノニム群が展開されること。
++        for q in ("境界保護", "レイド バグ修正", "抽出品 保護", "入場料 返金", "公平 配分"):
++            _primary, expanded = _expand_terms_detailed(q)
++            for term in ("境界保護", "横断保護", "抽出品保護", "入場料返金", "公平配分"):
++                assert term in expanded, (
++                    f"specific query {q!r} should expand raid hardening term {term!r}: {expanded}"
++                )
++
++        # 裸の汎用語では専用群が展開されず、既存検索を壊さないこと。
++        for q in ("レイド", "保護", "修正", "ガチャ", "料理"):
++            _primary, expanded = _expand_terms_detailed(q)
++            for term in (
++                "境界保護",
++                "横断保護",
++                "レイドバグ修正",
++                "レイド バグ修正",
++                "抽出品保護",
++                "入場料返金",
++                "公平配分",
++                "持ち込み防止",
++                "土台修復",
++            ):
++                assert term not in expanded, (
++                    f"generic query {q!r} unexpectedly expanded raid hardening term {term!r}: {expanded}"
++                )
++
++        res_raid_generic = await svc.search("レイド", catalog, [])
++        assert res_raid_generic.no_match is False
++        generic_feat_ids = [
++            f.id for b in res_raid_generic.blocks if b.type == "feature_cards" for f in b.features
++        ]
++        assert generic_feat_ids and generic_feat_ids[0] not in (
++            "feat-raid-boundary-protection",
++            "feat-raid-foundation-repair",
++        ), f"generic raid query should not hijack to new features first: {generic_feat_ids}"
++
++        # 既存検索（料理・追加料理・マップ・ボイス・オンボーディング・戦闘モーション）が壊れていないこと。
++        for q, expected_id in (
++            ("ミニマップ", "feat-fugumap-minimap-and-realtime-web"),
++            ("料理", "feat-cooking-expanded-ingredients-and-crops"),
++            ("新作物", "feat-cooking-expanded-ingredients-and-crops"),
++            ("ボイスメッセージ", "feat-chat-voice-messages"),
++            ("オンボーディング", "feat-onboarding-and-quick-action"),
++            ("戦闘モーション", "feat-six-job-mocap-motion-reel"),
++        ):
++            res = await svc.search(q, catalog, [])
++            assert res.no_match is False, f"query should match: {q}"
++            feat_ids = [f.id for b in res.blocks if b.type == "feature_cards" for f in b.features]
++            assert feat_ids and feat_ids[0] == expected_id, (
++                f"{expected_id} should rank first for query: {q} -> {feat_ids}"
++            )
++            serialized = json.dumps(res.model_dump(), ensure_ascii=False)
++            assert find_violations_in_text(serialized) == []
