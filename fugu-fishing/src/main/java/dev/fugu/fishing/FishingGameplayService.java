@@ -1,5 +1,7 @@
 package dev.fugu.fishing;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.contracts.error.FuguErrorCode;
 import java.io.IOException;
 import java.time.Instant;
@@ -276,6 +278,11 @@ public final class FishingGameplayService {
                             0.08);
         }
         notifyUpdate();
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH3_FISH);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
         if (castId != null && lifeBridge != null) {
             try {
                 lifeBridge.recordCustomCatch(

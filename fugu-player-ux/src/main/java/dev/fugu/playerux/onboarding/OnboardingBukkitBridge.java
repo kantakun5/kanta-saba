@@ -1,5 +1,7 @@
 package dev.fugu.playerux.onboarding;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.playerux.PluginTasks;
 import java.util.List;
 import java.util.UUID;
@@ -204,7 +206,14 @@ public final class OnboardingBukkitBridge
         }
         UUID playerId = player.getUniqueId();
         switch (decoded.type()) {
-            case OnboardingWireCodec.TYPE_HUB_SHOWN -> service.onHubShown(playerId);
+            case OnboardingWireCodec.TYPE_HUB_SHOWN -> {
+                // B-287: オンボーディングの完了状態・有効無効に依存せず、ガイドの ch1/menu は
+                // HUB_SHOWN 受信そのもので判定する（既存オンボーディング処理は不変）。
+                // ガイド記録を先に行う（try/catch 済み）ことで、オンボーディング側で例外が
+                // 発生してもガイドの記録が残るようにする。
+                markGuideMenuStep(player);
+                service.onHubShown(playerId);
+            }
             case OnboardingWireCodec.TYPE_WELCOME_SHOWN -> service.onWelcomeShown(playerId);
             case OnboardingWireCodec.TYPE_TOAST_SHOWN -> service.onToastShown(playerId, decoded.toastId());
             case OnboardingWireCodec.TYPE_TOAST_SUPPRESSED ->
@@ -251,6 +260,14 @@ public final class OnboardingBukkitBridge
                                                         playerId, links));
                             });
                 });
+    }
+
+    private void markGuideMenuStep(Player player) {
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH1_MENU);
+        } catch (Throwable ignored) {
+            // ガイド不在・無効時も HUB_SHOWN の既存処理には影響させない。
+        }
     }
 
     static boolean commandExists(String name) {

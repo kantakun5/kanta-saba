@@ -1,5 +1,7 @@
 package dev.fugu.hub;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.hub.EarningGuideCatalog.Card;
 import dev.fugu.hub.EarningGuideCatalog.Tab;
 import java.util.ArrayList;
@@ -44,6 +46,11 @@ public final class EarningGuideGui {
         holder.inventory = inv;
         fill(inv, tab);
         player.openInventory(inv);
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH1_KASEGI);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
     }
 
     public void switchTab(Player player, Holder holder, Tab tab) {

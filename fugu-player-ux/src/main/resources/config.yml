@@ -53,3 +53,5 @@ onboarding:
   enabled: true
   return-digest-offline-hours: 6
   return-digest-delay-ticks: 40
+guide:
+  enabled: true

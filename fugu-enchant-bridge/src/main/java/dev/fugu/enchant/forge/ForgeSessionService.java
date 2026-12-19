@@ -1,5 +1,7 @@
 package dev.fugu.enchant.forge;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
 import dev.fugu.enchant.EnchantBridgeConfig;
 import dev.fugu.enchant.EnchantHands;
@@ -894,6 +896,14 @@ public final class ForgeSessionService {
         // Apply result atomically to base item
         int resultingMaxLv = applyOutcomeToBase(liveBase, run);
         inv.setItem(run.baseSlot, liveBase);
+
+        if (run.outcome.isWin()) {
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH7_FORGE);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
+        }
 
         // Notify future Smithing life-skill SPI (both win & fail grant Smithing XP)
         ForgeSmithingBridge.recordAttempt(

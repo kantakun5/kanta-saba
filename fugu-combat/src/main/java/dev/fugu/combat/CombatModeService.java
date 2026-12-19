@@ -2,6 +2,8 @@ package dev.fugu.combat;
 
 import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.combat.BossStanceSignals;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -190,6 +192,11 @@ public final class CombatModeService {
         if (bridge != null) {
             bridge.pushImmediate(player, msg);
             bridge.pushNearbyPeersImmediate(player);
+        }
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH1_COMBAT_MODE);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
         }
         return true;
     }

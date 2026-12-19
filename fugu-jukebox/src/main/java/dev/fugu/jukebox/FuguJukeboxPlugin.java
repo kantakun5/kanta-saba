@@ -1,5 +1,7 @@
 package dev.fugu.jukebox;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.jukebox.cmd.JukeboxCommand;
 import dev.fugu.jukebox.cmd.JukeboxFallbackGui;
 import dev.fugu.jukebox.config.JukeboxConfig;
@@ -397,10 +399,20 @@ public final class FuguJukeboxPlugin extends JavaPlugin {
                 playbackManager.sendSyncTargets(player);
                 playbackManager.sendCurrentSyncState(player);
             }
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH6_JUKEBOX);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
             return true;
         }
         if (fallbackGui != null) {
             fallbackGui.openMain(player, instId);
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH6_JUKEBOX);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
             return true;
         }
         return false;

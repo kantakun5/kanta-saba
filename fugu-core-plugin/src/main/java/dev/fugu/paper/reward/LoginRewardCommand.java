@@ -1,5 +1,7 @@
 package dev.fugu.paper.reward;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
@@ -41,6 +43,11 @@ public final class LoginRewardCommand implements CommandExecutor, TabCompleter {
         return switch (sub) {
             case "gui", "open" -> {
                 gui.open(player);
+                try {
+                    AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH2_LOGIN);
+                } catch (Throwable ignored) {
+                    // guide is optional; never affect the primary action
+                }
                 yield true;
             }
             case "status", "list" -> {

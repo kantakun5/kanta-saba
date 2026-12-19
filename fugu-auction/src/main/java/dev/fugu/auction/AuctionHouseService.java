@@ -1,5 +1,7 @@
 package dev.fugu.auction;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import java.io.IOException;
@@ -402,6 +404,11 @@ public final class AuctionHouseService {
                         + "時間（手数料 "
                         + config.taxPercent()
                         + "%）");
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_AUCTION);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
         logger.info(
                 "ah post id="
                         + listingId

@@ -3,6 +3,8 @@ package dev.fugu.gacha;
 import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.api.operation.OperationService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
@@ -832,11 +834,17 @@ public final class GachaPullService implements GachaTicketShopService {
     }
 
     private void recordPullHistory(GachaLedgerDb.PullHistoryRow row) {
+        recordPullHistory(row, true);
+    }
+
+    private boolean recordPullHistory(GachaLedgerDb.PullHistoryRow row, boolean markGuideStep) {
         if (row == null || !ledgerBacked()) {
-            return;
+            return false;
         }
+        boolean recorded = false;
         try {
             ledgerDb.insertPullHistory(row);
+            recorded = true;
         } catch (RuntimeException ex) {
             plugin.getLogger()
                     .log(
@@ -845,6 +853,15 @@ public final class GachaPullService implements GachaTicketShopService {
                                     + " source=" + row.source(),
                             ex);
         }
+        if (recorded && markGuideStep) {
+            try {
+                AdventureGuideSignals.markStep(
+                        UUID.fromString(row.playerUuid()), AdventureGuideSteps.CH6_GACHA);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
+        }
+        return recorded;
     }
 
     /** Records every paid roll of a batch under {@code paidSource} plus the free child as FREE. */
@@ -853,11 +870,21 @@ public final class GachaPullService implements GachaTicketShopService {
         if (roll == null) {
             return;
         }
+        boolean recorded = false;
         for (RolledPrize rolled : roll.rolls()) {
-            recordPullHistory(pullHistoryRow(playerId, paidSource, rolled, rarity));
+            recorded |=
+                    recordPullHistory(pullHistoryRow(playerId, paidSource, rolled, rarity), false);
         }
         if (roll.freeChild() != null) {
-            recordPullHistory(pullHistoryRow(playerId, "FREE", roll.freeChild(), rarity));
+            recorded |=
+                    recordPullHistory(pullHistoryRow(playerId, "FREE", roll.freeChild(), rarity), false);
+        }
+        if (recorded) {
+            try {
+                AdventureGuideSignals.markStep(playerId, AdventureGuideSteps.CH6_GACHA);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
         }
     }
 

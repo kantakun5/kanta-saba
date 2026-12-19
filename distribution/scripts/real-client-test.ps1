@@ -61,6 +61,13 @@ if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).
   $TimeoutSec = 600
 }
+if ($Scenario -eq "adventure-guide-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-287: single real client (default BotUser fugubot1) via the generic launcher
+  # (-PfuguBotScenario=$Scenario); AdventureGuideUiBotScenario captures several
+  # cuts (/guide chest GUI + chapter detail + Companion screen + /menu + /kasegi),
+  # so 300s mirrors b238-trader-ui headroom. An explicit -TimeoutSec still wins.
+  $TimeoutSec = 300
+}
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $EnvScript) {

@@ -1,5 +1,13 @@
 package dev.fugu.playerux;
 
+import dev.fugu.api.guide.AdventureGuideSink;
+import dev.fugu.playerux.guide.GuideAdvancementRegistrar;
+import dev.fugu.playerux.guide.GuideChestGui;
+import dev.fugu.playerux.guide.GuideCommand;
+import dev.fugu.playerux.guide.GuideCompanionBridge;
+import dev.fugu.playerux.guide.GuideHubShownBridge;
+import dev.fugu.playerux.guide.GuideService;
+import dev.fugu.playerux.guide.GuideStore;
 import dev.fugu.playerux.onboarding.BukkitOnboardingTasks;
 import dev.fugu.playerux.onboarding.FirstActionToastListener;
 import dev.fugu.playerux.onboarding.OnboardingBukkitBridge;
@@ -17,6 +25,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import org.bukkit.Bukkit;
+import org.bukkit.NamespacedKey;
+import org.bukkit.entity.Player;
 import org.bukkit.event.HandlerList;
 import org.bukkit.event.Listener;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -46,6 +56,12 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
     private QuickActionBridge quickActionBridge;
     private FirstActionToastListener onboardingToastListener;
     private OnboardingSpiBindings onboardingBindings;
+    private GuideStore guideStore;
+    private GuideService guideService;
+    private GuideCompanionBridge guideBridge;
+    private GuideChestGui guideGui;
+    private GuideChestGui.Listener guideGuiListener;
+    private GuideHubShownBridge guideHubShownBridge;
 
     @Override
     public void onEnable() {
@@ -164,6 +180,7 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
         }
         hubPanelCleanup = registerHubPanels(moneyTopCache, moneyTopExcludes.ids());
         startOnboarding();
+        startGuide();
 
         long sweepTicks = Math.max(200L, getConfig().getLong("deathkeep-expiry-sweep-ticks", 6000L));
         expiryTaskId =
@@ -208,6 +225,9 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
             onboardingBridge.stop();
             onboardingBridge = null;
         }
+        // B-287 guide: bridge/command/store を安全に停止し、ガイドストアは flushSync 付きで閉じる
+        // （GuideStore.close() が flushSync を行う）。実績ノード自体は削除しない（進捗保護）。
+        quietStopGuidePartial();
         if (onboardingService != null) {
             long now = System.currentTimeMillis();
             for (org.bukkit.entity.Player online : Bukkit.getOnlinePlayers()) {
@@ -346,6 +366,146 @@ public final class FuguPlayerUxPlugin extends JavaPlugin {
             getCommand("onboarding").setTabCompleter(onboardingCommand);
         }
         getLogger().info("B-239 onboarding/quick-action enabled (digest >= " + digestHours + "h)");
+    }
+
+    private void startGuide() {
+        boolean enabled = getConfig().getBoolean("guide.enabled", true);
+        if (!enabled) {
+            getLogger().info("B-287 adventure guide disabled by config (guide.enabled=false)");
+            return;
+        }
+        try {
+            startGuideInternal();
+        } catch (RuntimeException | LinkageError ex) {
+            // Isolated like onboarding: a broken guide init must never abort onEnable or
+            // affect pet/deathkeep/onboarding. Partial registrations are rolled back below.
+            getLogger().log(java.util.logging.Level.WARNING,
+                    "B-287 adventure guide failed to start; continuing without it", ex);
+            quietStopGuidePartial();
+        }
+    }
+
+    private void quietStopGuidePartial() {
+        try {
+            if (guideService != null) {
+                Bukkit.getServicesManager().unregister(AdventureGuideSink.class, guideService);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        try {
+            if (guideBridge != null) {
+                guideBridge.stop();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        try {
+            if (guideHubShownBridge != null) {
+                guideHubShownBridge.stop();
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        unregisterQuietly(guideService);
+        unregisterQuietly(guideGuiListener);
+        try {
+            var guideCommand = getCommand("guide");
+            if (guideCommand != null) {
+                guideCommand.setExecutor(null);
+                guideCommand.setTabCompleter(null);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        try {
+            if (guideStore != null) {
+                guideStore.close(); // flushSync + writer shutdown
+            }
+        } catch (RuntimeException ignored) {
+        }
+        guideBridge = null;
+        guideHubShownBridge = null;
+        guideGui = null;
+        guideGuiListener = null;
+        guideService = null;
+        guideStore = null;
+    }
+
+    private void startGuideInternal() {
+        guideStore = new GuideStore(this);
+        // 実績ノード登録を先に行う（失敗時はガイドだけ隔離停止し、ストアは quietStop で閉じる）。
+        GuideAdvancementRegistrar registrar = new GuideAdvancementRegistrar(this);
+        if (!registrar.registerAll()) {
+            throw new IllegalStateException("guide advancement registration failed");
+        }
+        GuideService.TaskPort tasks = task -> PluginTasks.runSync(this, task);
+        GuideService.CriteriaAwarder awarder =
+                (playerId, advancementKey) -> {
+                    try {
+                        if (playerId == null) {
+                            return;
+                        }
+                        Player player = Bukkit.getPlayer(playerId);
+                        if (player == null) {
+                            return;
+                        }
+                        NamespacedKey key = NamespacedKey.fromString(advancementKey);
+                        org.bukkit.advancement.Advancement advancement =
+                                key == null ? null : Bukkit.getAdvancement(key);
+                        if (advancement == null) {
+                            getLogger().warning(
+                                    "B-287 guide advancement not registered: " + advancementKey);
+                            return;
+                        }
+                        player.getAdvancementProgress(advancement).awardCriteria("done");
+                    } catch (Throwable ex) {
+                        getLogger().log(
+                                java.util.logging.Level.WARNING,
+                                "B-287 guide awardCriteria failed: " + advancementKey,
+                                ex);
+                    }
+                };
+        GuideService.ChatPort chat =
+                (playerId, message) -> {
+                    try {
+                        if (playerId == null) {
+                            return;
+                        }
+                        Player player = Bukkit.getPlayer(playerId);
+                        if (player != null && player.isOnline()) {
+                            player.sendMessage(message);
+                        }
+                    } catch (RuntimeException ignored) {
+                    }
+                };
+        guideService = new GuideService(guideStore, true, tasks, awarder, chat, getLogger());
+        // B-287 P1: onboarding.enabled=false／初期化失敗で onboardingBridge が無い場合、そのままでは
+        // HUB_SHOWN を受けるリスナーが無く ch1/menu に到達できない。ガイド専用の軽量ブリッジで
+        // fugu:onboarding_c2s の TYPE_HUB_SHOWN を受ける。onboarding 有効時は既存ブリッジ側フックが
+        // 担当するため登録しない（二重登録しない）。
+        if (onboardingBridge == null) {
+            guideHubShownBridge = new GuideHubShownBridge(this, guideService);
+            guideHubShownBridge.start();
+        }
+        guideBridge = new GuideCompanionBridge(this, guideService);
+        guideBridge.start();
+        guideGui = new GuideChestGui(guideService);
+        guideGuiListener = new GuideChestGui.Listener(guideGui);
+        getServer().getPluginManager().registerEvents(guideService, this);
+        getServer().getPluginManager().registerEvents(guideGuiListener, this);
+        Bukkit.getServicesManager()
+                .register(
+                        AdventureGuideSink.class,
+                        guideService,
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+        if (getCommand("guide") != null) {
+            GuideCommand guideCommand = new GuideCommand(guideService, guideGui, guideBridge);
+            getCommand("guide").setExecutor(guideCommand);
+            getCommand("guide").setTabCompleter(guideCommand);
+        }
+        // 起動時点でオンラインのプレイヤー（/reload 等）には保存済み criteria の再付与だけ行う（遡及なし）。
+        for (Player online : Bukkit.getOnlinePlayers()) {
+            guideService.syncOnJoin(online.getUniqueId());
+        }
+        getLogger().info("B-287 adventure guide enabled");
     }
 
     private Runnable registerHubPanels(MoneyTopCache moneyTopCache, Set<String> excludeIds) {
