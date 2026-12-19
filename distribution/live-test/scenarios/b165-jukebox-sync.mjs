@@ -2224,6 +2224,7 @@ export async function run(ctx) {
           // Wolf/named-villager pitch gates deliberately use the pitch axis only: AI walking
           // mainly varies yaw, while pitch is the headbang signal. The relative ON/OFF
           // pitch contrast for walking mobs is provided by real-client CUT04.
+          // Sitting cat is gated differently below: its natural look-up is negative pitch.
           ctx.note("wolf/named-villager gates use pitch axis (walking mainly varies yaw); relative contrast covered by CUT04");
           let wolfNote = "deferred to CUT04/unit tests (wolf not observable in harness)";
           if (pitches.wolf.length >= 4) {
@@ -2243,12 +2244,24 @@ export async function run(ctx) {
           } else {
             ctx.note(`named villager samples=${pitches.namedVil.length}; ${namedVilNote}`);
           }
+          // Sitting tamed cat: it does not move and is excluded from headbang, but
+          // Paper 26.2 Cat.registerGoals() includes LookAtPlayerGoal(Player, 10.0),
+          // so a sitting cat naturally looks up at a nearby player, with pitch
+          // down to -40 deg (default max head pitch: getMaxHeadXRot() = 40).
+          // Natural look-up is always pitch <= 0, whereas the headbang SMALL-group
+          // onBeat nod for cats is a downward (positive) pitch (26 + 14*energy,
+          // amp 1.10, clamped to +40; >= +25 even when calm). Only a positive
+          // pitch > 1 therefore counts as a headbang trace; negative pitch
+          // (incl. -40 look-up) and near-zero jitter are allowed.
           let catNote = "deferred to CUT04/unit tests (sitting cat not observable in harness)";
           if (pitches.cat.length >= 4) {
-            if (pitches.cat.some((p) => Math.abs(p) > 1)) {
-              throw new Error(`sitting tamed cat was touched by headbang (pitches=${fmtPitches(pitches.cat)})`);
+            const catDown = pitches.cat.filter((p) => p > 1);
+            if (catDown.length > 0) {
+              throw new Error(
+                `sitting tamed cat was touched by headbang (downward pitches=${catDown.map((p) => p.toFixed(1)).join(",")}; all=${fmtPitches(pitches.cat)})`
+              );
             }
-            catNote = "sitting tamed cat untouched";
+            catNote = "sitting tamed cat untouched (no downward headbang; natural look-up allowed)";
           } else {
             ctx.note(`sitting cat samples=${pitches.cat.length}; ${catNote}`);
           }
