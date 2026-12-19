@@ -151,7 +151,7 @@
   - HUDは対象の活性化を確かめ、通常live対象ごとに可視→抑止→復帰を描画観測と別にプローブで確認。常時抑止・例外（CombatStudio主体）などの分類と不適用理由を記録。F1は実キーを検証できた場合のみPASS、内部toggleは代替範囲を示し実キー未検証とする。
   - 長時間開閉: 25 秒以上（ジャックポット 20 秒包含）開画面を保持し、`StateS2C.encode()` 注入の残高増減・`MapClientState.applyStateFrame` の到着ナビ・CD 遷移を各 1 回発生→復帰後に再表示・再音・到着二重処理がないこと。
   - 音声はfakeで、閉じ方ごとの下書き復帰、録音・変換・アップロード遅延、保留中の遅いNOT_SENTと再オープン、重複・別操作結果、境界寸法と実入力を確認。外部通信・実投稿なし。
-  - 絵文字候補: 1 行/複数行/最大行で追従、no-fit 全体無効＋フォーカス復元、行切捨て、バニラ候補有効時の Fugu 非描画・非消費、不可視候補の Enter/Tab 非消費、スクロール/クリック所有権。
+  - 絵文字候補: 1 行/複数行/最大行で追従、no-fit 全体無効＋フォーカス復元、行切捨て、バニラ候補有効時の Fugu 非描画・非消費、不可視候補の Enter/Tab 非消費、スクロール/クリック所有権、**ボタン toggle 4 ケース**（閉時: `vanillaKeyPriority=false`→開く true／true→開かず false／NO_FIT→開かず false・検索語保持／開時: 通常閉じ true・検索語保持）。
 - **未実施・別承認**: 検証スロットの起動、実クライアント、実マイク、実投稿、実MediaGateway/Discord/API、本番。予定や候補という記載は実行許可ではない。【§15.4/§16.4/§18.2 で上書き: 検証スロット起動・ローカル実クライアント検証は G1 承認範囲。実マイク・実投稿・Discord/API・実 MediaGateway 送信・本番は別承認】
 
 ---
@@ -514,11 +514,11 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 | vanillaKeyPriority | pickerState | pickerOpen | 描画 | キー | スクロール/クリック | 補助 |
 |---|---|---|---|---|---|---|
 | false | VALID | true | パネル描画（収まる行） | 有効（候補操作） | 有効（パネル外クリックは通常閉じ） | なし |
-| false | NO_FIT | true | なし | 当該入口イベントのみ全 false（close 後は次回から行 8） | 当該入口イベントのみ全 false | **close 補助**（閉じる＋query/scroll クリア＋searchBox 非表示＋フォーカス復帰） |
+| false | NO_FIT | true | なし | 当該入口イベントのみ全 false（close 後は次回から行 6＝`pickerOpen=false` の行） | 当該入口イベントのみ全 false | **close 補助**（閉じる＋query/scroll クリア＋searchBox 非表示＋フォーカス復帰。開時ボタンは例外＝通常閉じ・true・検索語保持）【§18.1】 |
 | true | VALID | true | パネル描画継続 | 全 false（**Escape 例外**＝通常閉じ・検索語保持） | **有効**（パネル操作可。パネル外クリックは通常閉じ、絵文字ボタンは通常閉じ・true） | **suppress 補助**（pickerOpen 維持・検索フォーカス解除・editable 解除・メイン復帰） |
 | true | NO_FIT | true | なし | 当該入口イベントのみ全 false | 当該入口イベントのみ全 false | **close 補助**（NO_FIT 優先） |
 | true/false | VANILLA_SUPPRESSED | true | パネル描画継続（grid は 0 行） | 全 false（Escape 例外＝通常閉じ） | 全 false（**絵文字ボタン矩形のみ例外**＝通常閉じ・true。パネル外クリックは false でバニラへ） | **suppress 補助** |
-| true/false | NG | false | なし | autocomplete 軸のみ（`vanillaKeyPriority=true` なら全 false・Escape も false） | autocomplete 軸のみ | autocomplete の `NONE`/`VALID`/`VANILLA_PRIORITY` で判定 |
+| true/false | —（不問） | false | なし | autocomplete 軸のみ（`vanillaKeyPriority=true` なら全 false・Escape も false） | autocomplete 軸のみ | autocomplete の `NONE`/`VALID`/`VANILLA_PRIORITY` で判定 |
 
 - **絵文字ボタンの扱い（RC6-03）**: `pickerOpen=false` のときはバニラ候補の有無に関わらず開かない（false でバニラへ）。開いているときのボタンは click 列の例外（通常閉じ・検索語保持・true）。パネル外クリックは非抑止時は通常閉じ、`VANILLA_SUPPRESSED` 時は false（バニラへ）。
 - **rect 軸の意味論（RA6-02 の (a) を採用）**: §14.3 の軸分離を維持。キー軸＝バニラ可視/判定不能 boolean（全キー非消費、Escape 例外は picker suppress 中のみ）。マウス/描画軸＝rect 交差時のみ `VANILLA_SUPPRESSED`、非交差なら VALID でパネル操作可。
@@ -646,7 +646,7 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
   - `clearPendingConfirm`: 自動 watch 用 pending のみ。`clearHeld`: held 欄のみ（SENT 確定・NOT_SENT 確定（fake）・明示破棄・DISCONNECT・WORLD_CHANGE・FORCED）。
   - `discardAll`（チャット側 `removed()`）: one-shot 遷移時はスキップ、通常閉じでは試聴停止＋未消費トークン破棄のみ（held/preview 保持）。
 - **専用画面インスタンス参照（RA8-09）**: アダプタ static の画面参照はコンストラクタで登録し `removed()` で解除（`closeHandled` と併用）。`HOLD_CLOSE` 後の stale 参照は `requestClose` 完了時にクリア。
-- **真理表の補足（RA8-05/06・RA8-08・RC8-01/02/03）**: NO_FIT 開時の絵文字ボタンは例外（通常閉じ・true・検索語保持。ボタン判定は入口 apply より先行）。可視性取得不能時は閉時ボタンも開かず false（安全側）。行3 の searchBox クリックは `focusSearchBox` も `searchBox.mouseClicked` も呼ばず true のみ返す。パネル外クリックは入力欄上でも通常閉じで false（現行踏襲）。「解決前 toggle」は「補助 apply 前（純 resolve 後）」の意。
+- **真理表の補足（RA8-05/06・RA8-08・RC8-01/02/03）**: NO_FIT 開時の絵文字ボタンは例外（通常閉じ・true・検索語保持。ボタン判定は入口 apply より先行）。可視性取得不能時は閉時ボタンも開かず false（安全側）。行3 の searchBox クリックは `focusSearchBox` も `searchBox.mouseClicked` も呼ばず true のみ返す。パネル外クリックは `VALID` 時は入力欄上でも通常閉じで false（現行踏襲）、`VANILLA_SUPPRESSED` 時は閉じずに false（バニラへ）。「解決前 toggle」は「補助 apply 前（純 resolve 後）」の意。
 
 ### 18.2 文書修正（RD8-01〜10）
 
@@ -660,3 +660,33 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 - **名称整理（RD8-07）**: `opGen` は「操作 ID（§13.1 の `operationId` と同一物。`SEND_SEQ` は送信シーケンス）」と注記。
 - **レーン表（RB8-06）**: §10 L4 表に `MediaUploadClient` 生成カウンタを追記。
 - **次アクション**: 本 §18 を正本へ反映 → 差分再パトロール（7 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。
+
+---
+
+## 19. 指揮官追補 3.6（7 巡目パトロール反映・2026-12-20）— 本節は §1〜§18 に優先
+
+対象: 追補 3.5 への再パトロール 4 班（A: CONDITIONAL・RA9-01〜05 / B: GO・RB9-01〜03 / C: GO・RC9-01 / D: GO・RD9-01〜05）。B/C/D は GO。A 班 P1 1 件と P2/P3 を以下で確定する。
+
+### 19.1 同期 settle の heldUnknown 設定（RA9-01）
+
+- **publish 試行後の SENDING で `OTHER_SCREEN` 等の外部終端が来た場合**: `terminateExternal` の同期 settle は `heldWritten=true` のとき、`sending=false` に加えて **`heldUnknown=true` を必ず立てる**。これにより再オープン時の resolve は優先順位④ `heldUnknown` で `SEND_UNKNOWN` になり、`PREVIEW` として再送（重複 publish）・破棄される窓を塞ぐ。
+- §15.1 の `heldUnknown` set 点に「**終端時（heldWritten=true の場合）**」を追加する（既存 3 点＝確認窓 5 秒超過／`INJECTION_UNKNOWN`／拒否検出）。
+- 代替として resolve 信号に「held 存在」を追加する場合は優先順位④相当に配置する（採用しない・上記 set 点方式を正とする）。
+- それ以外の `sending=false` 化（upload 中・held 未書込みの終端、NOT_SENT 確定等）では `heldUnknown` を立てない。
+
+### 19.2 フェーズ表の位置づけ・settle と解除の区別・(h) 停止フラグ（RA9-02/03/04・RB9-01/02/03）
+
+- **フェーズ表の位置づけ（RA9-02・RB9-02）**: §18.1 の状態×heldWritten フェーズ表は **§17.3 の理由別作用（基底集合 a〜j）への状態依存差分**である。`(d)` 復帰トークン破棄・`(e)` 入口スナップショット破棄は全外部終端で基底どおり適用し、表の作用列は省略表記。`DISCONNECT`/`WORLD_CHANGE`/`FORCED` 列は「`OTHER_SCREEN` 列＋`(f)`（＋必要なら `(h)` の retention 停止）」と読む。
+- **settle と owner 限定解除の区別（RA9-03・RB9-01）**: 二層目コールバックの settle（token 一致・`opGen`/`SEND_SEQ` 不一致でも `uploadInFlight`・watchdog を解除し無音 return）は**無効化経路**。通常完了経路の `onSendFinished` の owner 限定解除（token・`opGen`・`SEND_SEQ` 一致時のみ）とは適用場面が異なる。二層目の clear 述語は「token 一致＋thread/flag の identity 一致」。**新操作の受理時に `SENDING_GEN` を進めてから捕捉**し、旧コールバックが新操作の状態を壊さない。
+- **`(h)` 停止フラグの永続範囲（RA9-04）**: `(h)` による自動 scan 停止フラグは `terminated`（画面終端・入口/コンストラクタでリセット）と分離し、**held 消去または次回の新規受理まで保持**する。再オープン・resize・`terminated` リセットで自動 scan は復活しない（manual query のみ）。
+- **anchor 捕捉順序と例外（RA9-05・RB9-03）**: publish 試行は「接続確認（同一 client スレッド、conn null なら `NOT_INJECTED_CERTAIN` で終了）→ アンカー捕捉（例外は `anchor=null` 扱い）→ held/pending 書込み → `sendCommand`（例外は `INJECTION_UNKNOWN`）」の順に統一。アンカー捕捉例外時は `sendCommand` せず `anchor=null` で held/pending 書込み＋`INJECTION_UNKNOWN` settle（§18.1 と同じ）。
+- **画面参照の解除（RA9-05）**: アダプタ static の画面参照は `removed()` で冪等に解除する（`closeHandled` ガードより前）。`HOLD_CLOSE` 後は `requestClose` 完了時にクリア。
+- **opGen 巻き戻しの優先（§17.2 補足）**: ロールバックで opGen カウンタは戻さない（§18.1 が §17.2 に優先）。`expiredOpGen`/`uploadDeadline` は 0/未設定へ巻き戻す。
+
+### 19.3 文書修正（RD9-01〜05・RC9-01）
+
+- **§8 の絵文字検証項目（RD9-01）**: §8 の検証項目にボタン toggle の観測 4 ケースを実際に追記する（閉時: `vanillaKeyPriority=false`→開く true／true→開かず false／NO_FIT→開かず false・検索語保持／開時: 通常閉じ true・検索語保持）。分かりやすさのため §8 本文へ記入。
+- **監査記録の基準 main（RD9-03）**: 監査・パトロール記録に `6ff46e7c`（追補 3.5 反映時）を追記。
+- **§16 旧表記の個別注記（RD9-04・RC9-01）**: §16.1 真理表の該当行・§16.3 作用列に【§17/§18 で訂正・追加】の短い個別注記を付す。§18.1 末尾のパネル外クリック文に「`VALID` 時は」の限定を補う。
+- **監査記録ファイル（RD9-05）**: `docs/audits/2026-12-20-B-296-plan-audit.md` を新規作成し、Dot 監査の受付（R1 `68cb0fb8…`・R3 `5197da4d…`）、対象 HEAD、判定（静的文書監査・改訂版／全文修正版返却。着工・試験・統合・本番は別承認）、再パトロール記録一覧を記録する（計画書・追補の参照先を実在化）。
+- **次アクション**: 本 §19 を正本へ反映 → 差分再パトロール（8 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。

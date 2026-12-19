@@ -11,9 +11,10 @@
 - **再パトロール（追補 3.1 対・3 巡目）**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3-r3.md) 4 班 CONDITIONAL・P0×0 / P1×13 → 追補 **§15**（3.2）。
 - **再パトロール（追補 3.2 対・4 巡目）**: 4 班 CONDITIONAL・P0×0 / P1×11 → 追補 **§16**（3.3）。
 - **再パトロール（追補 3.3 対・5 巡目）**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3-r5.md) A/B/C CONDITIONAL・D **GO**（P0×0 / P1×6）→ 追補 **§17**（3.4）。
-- **再パトロール（追補 3.4 対・6 巡目）**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3-r6.md) B/C/D **GO**・A CONDITIONAL（P0×0 / P1×4）→ 追補 **§18**（3.5）。7 巡目 → P0/P1=0 なら Dot 再監査へ再提出。
-- **基準 main**: 起草時 `1aecd8f1` / 追補 3.1 反映時 `13a2f10f` / 追補 3.2 反映時 `cd297c13` / 追補 3.3 反映時 `88c54324` / 追補 3.4 反映時 `b2413f36`（実行時は最新 main）。
-- **状態**: `計画`（追補 3.5 の再パトロール・Dot 再監査待ち。GO まで実装に入らない）。
+- **再パトロール（追補 3.4 対・6 巡目）**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3-r6.md) B/C/D **GO**・A CONDITIONAL（P0×0 / P1×4）→ 追補 **§18**（3.5）。
+- **再パトロール（追補 3.5 対・7 巡目）**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3-r7.md) B/C/D **GO**・A CONDITIONAL（P0×0 / P1×1）→ 追補 **§19**（3.6）。8 巡目 → P0/P1=0 なら Dot 再監査へ再提出。
+- **基準 main**: 起草時 `1aecd8f1` / 追補 3.1 反映時 `13a2f10f` / 追補 3.2 反映時 `cd297c13` / 追補 3.3 反映時 `88c54324` / 追補 3.4 反映時 `b2413f36` / 追補 3.5 反映時 `6ff46e7c`（実行時は最新 main）。
+- **状態**: `計画`（追補 3.6 の再パトロール・Dot 再監査待ち。GO まで実装に入らない）。
 
 ## B-296 改訂仕様・着工ゲート（Wave 1の正本）
 
@@ -47,6 +48,7 @@
 - **追補 3.3（4 巡目パトロール反映・2026-12-20）**: 追補 **§16**（§1〜§15 に優先）。絵文字真理表の確定（NO_FIT ＞ VANILLA_SUPPRESSED、rect 非交差なら VALID でパネル操作可、絵文字ボタンは例外）、render は毎回純 resolve、watch 60 秒で自動 scan 停止・held 欄保持・手動 query 可、upload watchdog（期限＝候補数×46 秒・expiredOpGen・世代は進めない）、worker 蓄積規則表、CloseReason は作用集合の和集合差分・FORCED は明示呼出専用、実ロード元は candidate 対応モジュール一致必須・明示ロード、G4 予約は `-Owner`/`-Resource verify-server`/`-DurationMinutes`、10 本は目標で理由付き N/A なら PASS 可。
 - **追補 3.4（5 巡目パトロール反映・2026-12-20）**: 追補 **§17**（§1〜§16 に優先）。絵文字ボタンは解決前 toggle（`vanillaKeyPriority=false` なら開く、true なら開かず false、NO_FIT は開かない）、refocus 述語確定、opGen は受理時新規採番＋`(gateway, grant)` 受理時固定、コールバック世代二層化、held 書込み順序、retention 定義、CloseReason 作用集合に (j) 操作世代無効化追加・(g) は SEND_UNKNOWN に適用せず・(i) は現在画面が当該専用画面のときのみ。
 - **追補 3.5（6 巡目パトロール反映・2026-12-20）**: 追補 **§18**（§1〜§17 に優先）。状態×heldWritten フェーズ表（upload 中 SENDING は `(g)` 破棄、publish 試行後は OTHER で held 保持）、`(j)` の対象世代（`SEND_SEQ`・`opGen`・encode 世代、`SENDING_GEN` は settle 用に維持）と二層目 settle、retention と manual query の分離（OTHER 後は自動 scan 復活なし）、anchor 捕捉例外は `anchor=null` で held 書込み＋UNKNOWN settle、publish 順序、owner 限定解除、clearHeld 対応表、基準 main `b2413f36`。
+- **追補 3.6（7 巡目パトロール反映・2026-12-20）**: 追補 **§19**（§1〜§18 に優先）。publish 試行後の SENDING で外部終端が来たときは同期 settle が `heldWritten=true` なら `heldUnknown=true` も立てる（再オープンで SEND_UNKNOWN、再送・破棄の窓を塞ぐ）。フェーズ表は §17.3 基底への差分、settle と owner 限定解除の区別、`(h)` 停止フラグは held 消去/次回受理まで保持、anchor 捕捉順序統一、§8 にボタン toggle 検証追加、監査記録 `docs/audits/2026-12-20-B-296-plan-audit.md` 新設。
 
 ## 受領時の原案／分析（参照用、旧方針は非適用）
 
