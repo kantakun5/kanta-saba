@@ -84,3 +84,9 @@
   - パトロール D 指摘 P3: 再オープン同 index（偶然範囲・コード/テストで担保）、`clampFaceIndex` 未使用（設計書記載の仕様内）、`ChatInputIconsTest` のフック初期値テストは既定値 0 のみ確認、`ChatButtonsUiBotScenario` のフェーズ別タイムアウト非統一、CRLF 恒久策は B-276 範囲外。
   - バッチ ID 重複回避のため、作成時の仮 ID `B-272` を **B-276** へ改名（作業ディレクトリ実パス `b272-chat-button-icons` は harness 命名のため残るが、コード・計画・監査・証跡フォルダは B-276 に統一）。
   - KantaLab の B-261 ショーケース画像（`docs/audits/2026-12-19-B-268-kantalab-voice-shots/`）は旧「声」「絵」ボタンで撮影済みのため、新アイコンを反映する場合は別途ショット差し替えが必要（本バッチ対象外）。
+
+## 6. main 統合
+
+- ブランチ `feat/b276-chat-button-icons`（作業コミット `3353e615`）を `main` へ `--no-ff` merge（merge コミット **`0d39ff80`**、merge 前 main `5e6fc95a`）。B-276 のコード・テスト・計画・監査・証跡のみを統合。
+- merge 時点で main に他レーンの未コミット 5 件（B-260 batch/audit、`__pycache__`、commander design memo、jinarashi-recheck）があり `check-main-clean=false` だったが、B-276 変更ファイルとのパス重複 0 を確認し、未接触のまま merge（merge 前後で同じ 5 件が残存）。merge リース `lease-29daefe4a5af` を取得・merge 後に release。
+- 統合後、`main` 上で計画書を `CLOSED PASS`・最終チェック済みへ更新し、`STATUS.md` / `NEXT-CONTEXT.md`「いまここ」へ B-276 を追記（本記録 §6 も追記）。

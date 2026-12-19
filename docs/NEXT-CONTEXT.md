@@ -17,6 +17,8 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **チャット入力ボタンのモノクロアイコン化（`B-276` CLOSED PASS・`main` 統合 `0d39ff80`・コミット `3353e615`）**: チャット入力欄右の「声」「絵」ボタンを、ボイス＝モノクロ 8×8 マイク（ヘッド＋アーム＋支柱＋台座）、絵文字＝モノクロ 8×8 ランダム顔 5 種（SMILE/GRIN/WINK/SURPRISED/TONGUE）へ変更。`ChatInputIcons.java`（新規・`g.fill` 単色 `McUiPalette.TEXT_PRIMARY`）＋`ChatVoiceUi.drawVoiceButton`／`ChatEmojiUi.renderChatButton` の最小置換、`onChatInit` で開くたび再抽選。寸法 22×12・配置・クリック判定・ツールチップ・レイアウト・録音/ピッカー機能は不変。検証: `fugu-companion-fabric` **481 tests PASS**（`ChatInputIconsTest` 12・ゴールデン行＋引数契約）、実クライアント `chat-buttons-ui`（新規軽量シナリオ）**2 回連続 PASS**（`slot-2`・WINK→SMILE・fuguErrors=0・復元 SHA 一致）、独立パトロール 4 体＋再確認 PASS、Visual QA **PASS（P0/P1=0、P3=2）**。他レーンと仮 ID B-272 が重複したため B-276 へ改名。未検証: 実マイク・Discord→MC 実受信・実聴感（B-261 継続）。残置 P3・保護対象非接触は検証記録 §5。詳細 [計画](batches/B-276-CHAT-BUTTON-ICONS.md) / [検証](audits/2026-12-19-B-276-verification.md) / [Visual QA](audits/2026-12-19-B-276-visual-qa.md) / [証跡](audits/2026-12-19-B-276-evidence/)。
+
 - **ボス×生活職 相互循環 追補① — 精錬・生活職 Lv10/30 解禁・D021 是正・ボス加工 XP 接続（`B-268-BOSS-LIFE` CLOSED PASS・`main` 統合 `163b5855`）**:
   - 精錬: 作業台 shapeless「生残滓1＋石炭1→精錬残滓1」（MINER Lv1・9 ボス `fugu_bosslife:refined_id` 厳密検証・通常素材/別ボス/不正 PDC/精錬入力/余分素材拒否・シフト最大 64・Crafter 検証、XP 8/個・コイン 0）。
   - 解禁: ゲート 3 種（既定 OFF 維持）ON 時、ボス料理 基本 2=Lv10/上位 2=Lv30、王殺し霊薬 基本 3=Lv10/深淵 Lv30、砥石/補強=Lv10。未解禁は一覧/図鑑/提案から除外し、ステーション/錬金炉/作業台で素材未消費拒否。料理 40 XP/品・霊薬 55 XP/本・砥石/補強 20 XP/個（`JOB_XP` のみ・コイン 0、`BossProcessingRewards`＋`LifeBossProcessingPricing`、既存 B-245b の単一 `LifeSkillService` プロバイダ経由）。

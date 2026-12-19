@@ -1,6 +1,6 @@
 # B-276: チャット入力ボタンのモノクロアイコン化（マイク＋ランダム顔）
 
-- **状態**: `実装中`
+- **状態**: `CLOSED PASS`（2026-12-19。`main` 統合 `0d39ff80`・統合コミット `3353e615`。詳細は [検証記録](../audits/2026-12-19-B-276-verification.md) / [Visual QA](../audits/2026-12-19-B-276-visual-qa.md)）
 - **作成日**: 2026-12-19
 - **関連**: [B-261-CHAT-VOICE-MESSAGES.md](./B-261-CHAT-VOICE-MESSAGES.md) / [MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md)
 - **対象モジュール**: `fugu-companion-fabric`（`client` 描画・テスト）／`docs`
@@ -87,7 +87,7 @@
 - [x] `ChatInputIconsTest` 含む `fugu-companion-fabric` 単体テスト全 PASS（481 tests / 0 failures）
 - [x] 実クライアント OpenGL `chat-buttons-ui` 2 回連続 PASS＋スクリーンショット証跡（`docs/audits/2026-12-19-B-276-evidence/`）
 - [x] 独立パトロール 4 体 PASS、Visual QA PASS（P0/P1=0）
-- [ ] 検証記録・計画書 CLOSED・`main` 統合・`STATUS`/`NEXT-CONTEXT` 更新・保護対象非接触
+- [x] 検証記録・計画書 CLOSED・`main` 統合（`0d39ff80`）・`STATUS`/`NEXT-CONTEXT` 更新・保護対象非接触
 
 ## 4. 実装チャットへの依頼文
 > B-276 の設計に従い、`fugu-companion-fabric` のチャット入力ボタン（ボイス＝マイク、絵文字＝ランダム顔）をモノクロ 8×8 ピクセルアイコン化してください。新規 `ChatInputIcons.java`、`ChatVoiceUi.java`・`ChatEmojiUi.java` の最小変更、`ChatInputIconsTest.java` を追加し、`fugu-companion-fabric` の単体テスト全件とコンパイルを確認して報告してください。他レーン変更を上書きしないよう編集前に対象ファイルを再読込してください（自己検証を完了扱いにしない）。
