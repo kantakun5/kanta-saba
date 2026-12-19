@@ -269,4 +269,39 @@ class FuelChunkLoaderListenerTest {
                     ownSpi.queryBlock(WORLD, 48, 64, 0).kind());
         }
     }
+
+    @Test
+    void ownLoaderIdentityRecheckAcceptsIndexOrPdcMatchAndRejectsOthers() {
+        String id = "loader-1";
+        String pos = FuelChunkLoaderService.formatPos(10, 64, -5);
+        String otherPos = FuelChunkLoaderService.formatPos(11, 64, -5);
+
+        // Indexed identity: matching id with a protected (non-REMOVED) status.
+        assertTrue(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, id, "OUT_OF_FUEL", null, null, 10, 64, -5));
+        assertTrue(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, id, "ACTIVE", null, null, 10, 64, -5));
+        // Chunk-PDC identity (index not primed): matching id stamped at exactly this block.
+        assertTrue(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, null, null, id, pos, 10, 64, -5));
+
+        // A different loader's row/PDC never matches this reservation.
+        assertFalse(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, "other-loader", "ACTIVE", "other-loader", pos, 10, 64, -5));
+        // A REMOVED indexed row is not a live loader body.
+        assertFalse(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, id, "REMOVED", null, null, 10, 64, -5));
+        // PDC id matches but the stamp points at a different block in the chunk.
+        assertFalse(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, null, null, id, otherPos, 10, 64, -5));
+        // Missing identity and null/blank expected ids fail closed.
+        assertFalse(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, null, null, null, null, 10, 64, -5));
+        assertFalse(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                null, id, "ACTIVE", id, pos, 10, 64, -5));
+        assertFalse(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                "", id, "ACTIVE", id, pos, 10, 64, -5));
+        assertFalse(FuelChunkLoaderListener.isOwnLoaderIdentityForRecheck(
+                id, id, null, null, null, 10, 64, -5));
+    }
 }

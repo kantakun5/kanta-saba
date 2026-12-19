@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
+import org.bukkit.event.entity.CreatureSpawnEvent;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -98,5 +99,31 @@ class DragonRewardsListenerTest {
         assertFalse(settlement.retroactivelyAttributeCrystal(crystal, PLAYER, 6L), "different tick");
         assertFalse(settlement.retroactivelyAttributeCrystal(crystal, PLAYER, 5L),
                 "already player-attributed hit is never rewritten");
+    }
+
+    @Test
+    void spawnGateProvisionallyTracksOnlyFreshDefaultSpawns() {
+        // Paper 26.2 fires CreatureSpawnEvent before EnderDragonFight records dragonUUID, so
+        // provisional tracking must not synchronously require main-battle identity; the
+        // next-tick confirmOrigin decides origin_verified. Only DEFAULT + gates + full HP pass.
+        assertTrue(DragonRewardsListener.shouldProvisionallyTrackSpawn(
+                CreatureSpawnEvent.SpawnReason.DEFAULT, true, true));
+        assertFalse(
+                DragonRewardsListener.shouldProvisionallyTrackSpawn(
+                        CreatureSpawnEvent.SpawnReason.DEFAULT, false, true),
+                "gates closed");
+        assertFalse(
+                DragonRewardsListener.shouldProvisionallyTrackSpawn(
+                        CreatureSpawnEvent.SpawnReason.DEFAULT, true, false),
+                "not fresh full HP");
+        assertFalse(
+                DragonRewardsListener.shouldProvisionallyTrackSpawn(
+                        CreatureSpawnEvent.SpawnReason.CUSTOM, true, true),
+                "summoned dragons are never provisionally tracked");
+        assertFalse(DragonRewardsListener.shouldProvisionallyTrackSpawn(
+                CreatureSpawnEvent.SpawnReason.COMMAND, true, true));
+        assertFalse(DragonRewardsListener.shouldProvisionallyTrackSpawn(
+                CreatureSpawnEvent.SpawnReason.SPAWNER, true, true));
+        assertFalse(DragonRewardsListener.shouldProvisionallyTrackSpawn(null, true, true));
     }
 }

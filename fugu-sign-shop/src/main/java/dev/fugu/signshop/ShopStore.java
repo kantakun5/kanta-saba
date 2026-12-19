@@ -208,6 +208,13 @@ public final class ShopStore {
             record.priceLabelEntityId()
                     .ifPresent(id -> yaml.set(path + ".priceLabelEntityId", id.toString()));
         }
+        if (byId.isEmpty()) {
+            // An empty YamlConfiguration serializes to a 0-byte file, which loadFrom()
+            // rejects as corrupt ("empty file") on the next boot. An explicit empty
+            // "shops" section ("shops: {}") keeps the file non-empty and reloadable
+            // as a valid empty store.
+            yaml.createSection("shops");
+        }
         Path target = file.toPath();
         try {
             ShopYamlFile.write(file, backupFile, yaml);

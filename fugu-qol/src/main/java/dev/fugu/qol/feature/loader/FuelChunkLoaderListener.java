@@ -363,6 +363,28 @@ public final class FuelChunkLoaderListener implements Listener {
     }
 
     /**
+     * Pure refuel identity recheck: the clicked cell must still be <em>this</em> reservation's
+     * loader body, proven by the loader index (same id, protected status) or by the chunk PDC
+     * (same id at exactly this block). Own-protection {@code OWNED} verdicts must never be
+     * required here — the clicked cell is supposed to be protected by our own SPI. Any
+     * mismatch, missing identity or null input fails closed.
+     */
+    static boolean isOwnLoaderIdentityForRecheck(
+            String expectedLoaderId, String indexedLoaderId, String indexedStatus,
+            String pdcLoaderId, String pdcLoaderPos, int blockX, int blockY, int blockZ) {
+        if (expectedLoaderId == null || expectedLoaderId.isBlank()) {
+            return false;
+        }
+        boolean indexed = expectedLoaderId.equals(indexedLoaderId)
+                && FuelChunkLoaderService.isProtectedStatus(indexedStatus);
+        if (indexed) {
+            return true;
+        }
+        return expectedLoaderId.equals(pdcLoaderId)
+                && chunkPdcMatches(pdcLoaderId, pdcLoaderPos, blockX, blockY, blockZ);
+    }
+
+    /**
      * Synchronous chunk-PDC direct read (main thread, loaded chunk only): protects a loader
      * coordinate even before the async DB-backed index has primed. Coordinate must match the
      * stored {@code fuguqol:loader_pos} exactly.
@@ -383,6 +405,50 @@ public final class FuelChunkLoaderListener implements Listener {
                     id instanceof String s ? s : null,
                     pos instanceof String s ? s : null,
                     block.getX(), block.getY(), block.getZ());
+        } catch (Throwable ex) {
+            return false;
+        }
+    }
+
+    /** Reads one string value from the loaded chunk's PDC (null when absent/unloaded/error). */
+    private String chunkPdcValue(Block block, NamespacedKey key) {
+        if (block == null) {
+            return null;
+        }
+        Chunk chunk = loadedChunk(block);
+        if (chunk == null) {
+            return null;
+        }
+        try {
+            Object value = chunk.getPersistentDataContainer().get(key, PersistentDataType.STRING);
+            return value instanceof String s ? s : null;
+        } catch (Throwable ex) {
+            return null;
+        }
+    }
+
+    /**
+     * Fail-closed proof that {@code clicked} is still the body of loader {@code loaderId}:
+     * lodestone type plus index identity (same id, protected status) or chunk-PDC identity
+     * (same id stamped at exactly this block). Any missing/mismatched/unloaded/error state
+     * is {@code false} (no fuel consumed, reservation rolled back by the caller).
+     */
+    private boolean isOwnLoaderBody(Block clicked, String loaderId) {
+        if (clicked == null || loaderId == null || clicked.getType() != Material.LODESTONE) {
+            return false;
+        }
+        try {
+            FuelChunkLoaderService.LoaderRow row = indexedLoaderAt(
+                    clicked.getWorld().getUID(), clicked.getX(), clicked.getY(), clicked.getZ());
+            return isOwnLoaderIdentityForRecheck(
+                    loaderId,
+                    row == null ? null : row.loaderId(),
+                    row == null ? null : row.status(),
+                    chunkPdcValue(clicked, LOADER_ID_KEY),
+                    chunkPdcValue(clicked, LOADER_POS_KEY),
+                    clicked.getX(),
+                    clicked.getY(),
+                    clicked.getZ());
         } catch (Throwable ex) {
             return false;
         }
@@ -715,7 +781,9 @@ public final class FuelChunkLoaderListener implements Listener {
         event.setCancelled(true);
         String fuelMaterial = held.getType().name();
         long nowMs = System.currentTimeMillis();
-        service.reserveRefuel(row.loaderId(), player.getUniqueId(), fuelMs.longValue(), nowMs)
+        service.reserveRefuel(
+                row.loaderId(), player.getUniqueId(), fuelMs.longValue(), nowMs,
+                safeMinY(worldRef), safeMaxY(worldRef))
                 .whenComplete(
                         (reservation, ex) -> {
                             if (ex != null || reservation == null || !reservation.reserved()) {
@@ -739,11 +807,15 @@ public final class FuelChunkLoaderListener implements Listener {
         ItemStack mainHand = player.getInventory().getItemInMainHand();
         String mainHandMaterial = mainHand == null ? null : mainHand.getType().name();
         Long mainHandFuelMs = mainHandMaterial == null ? null : cfg().fuelMsFor(mainHandMaterial);
+        // NOTE: never require protection.isProvenUnowned for the clicked cell here — it is this
+        // loader's own body, so our own protection SPI correctly reports it OWNED and the
+        // recheck would always roll back. Identity is re-proven instead (index row or chunk
+        // PDC for this exact loaderId at this exact block), fail-closed on any mismatch.
         boolean recheck = !shuttingDown.getAsBoolean()
                 && intakeOpen.getAsBoolean()
                 && player.isOnline()
                 && clicked.getType() == Material.LODESTONE
-                && protection.isProvenUnowned(clicked.getWorld().getUID(), clicked.getX(), clicked.getY(), clicked.getZ())
+                && isOwnLoaderBody(clicked, loaderId)
                 && fuelMaterial != null && fuelMaterial.equals(mainHandMaterial)
                 && mainHandFuelMs != null && mainHandFuelMs.longValue() == fuelMs;
         if (!recheck) {
@@ -888,7 +960,9 @@ public final class FuelChunkLoaderListener implements Listener {
         }
         String claimId = UUID.randomUUID().toString();
         long nowMs = System.currentTimeMillis();
-        service.reserveBreak(row.loaderId(), player.getUniqueId(), player.isOp(), claimId, nowMs)
+        service.reserveBreak(
+                row.loaderId(), player.getUniqueId(), player.isOp(), claimId, nowMs,
+                safeMinY(worldRef), safeMaxY(worldRef))
                 .whenComplete(
                         (reservation, ex) -> {
                             if (ex != null || reservation == null || !reservation.reserved()) {

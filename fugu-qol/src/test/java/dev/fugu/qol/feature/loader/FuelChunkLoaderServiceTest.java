@@ -167,6 +167,26 @@ class FuelChunkLoaderServiceTest {
                     }));
         }
 
+        Integer[] opYRange(String opId) throws Exception {
+            return await(db.call(
+                    conn -> {
+                        try (PreparedStatement ps = conn.prepareStatement(
+                                "SELECT world_min_y, world_max_y FROM qol_ops WHERE op_id = ?")) {
+                            ps.setString(1, opId);
+                            try (ResultSet rs = ps.executeQuery()) {
+                                if (!rs.next()) {
+                                    return null;
+                                }
+                                int min = rs.getInt(1);
+                                boolean minNull = rs.wasNull();
+                                int max = rs.getInt(2);
+                                boolean maxNull = rs.wasNull();
+                                return new Integer[] {minNull ? null : min, maxNull ? null : max};
+                            }
+                        }
+                    }));
+        }
+
         FuelChunkLoaderService.PlaceReservation placeOutOfFuel(String loaderId, UUID ownerUuid, int x, int y, int z)
                 throws Exception {
             FuelChunkLoaderService.PlaceReservation reservation = await(service.reservePlace(
@@ -851,6 +871,33 @@ class FuelChunkLoaderServiceTest {
             assertTrue(ok.cancelEvent());
             assertTrue(ok.allowed());
             assertNotNull(ok.reason());
+        }
+    }
+
+    @Test
+    void reserveBreakAndRefuelPersistWorldYRangeOnOpRow() throws Exception {
+        // Stage A save point 2 reads the loader region through qol_ops.world_min_y/world_max_y;
+        // a NULL range made the break observation unreadable and forced REVIEW_REQUIRED.
+        try (Fixture fixture = new Fixture()) {
+            UUID ownerUuid = owner(1);
+            fixture.placeOutOfFuel("break-yrange", ownerUuid, 0, 64, 0);
+            FuelChunkLoaderService.BreakReservation breakReservation = fixture.await(fixture.service.reserveBreak(
+                    "break-yrange", ownerUuid, false, "claim-yrange", fixture.now, -64, 320));
+            assertTrue(breakReservation.reserved(), breakReservation.reason());
+            Integer[] breakY = fixture.opYRange(breakReservation.opId());
+            assertNotNull(breakY);
+            assertEquals(Integer.valueOf(-64), breakY[0]);
+            assertEquals(Integer.valueOf(320), breakY[1]);
+
+            // LOADER_REFUEL op rows carry the same Y range (recorded for Stage A consistency).
+            fixture.placeOutOfFuel("refuel-yrange", ownerUuid, 16, 64, 0);
+            FuelChunkLoaderService.RefuelReservation refuelReservation = fixture.await(fixture.service.reserveRefuel(
+                    "refuel-yrange", ownerUuid, QolConfig.FUEL_COAL_MS, fixture.now, -64, 320));
+            assertTrue(refuelReservation.reserved(), refuelReservation.reason());
+            Integer[] refuelY = fixture.opYRange(refuelReservation.opId());
+            assertNotNull(refuelY);
+            assertEquals(Integer.valueOf(-64), refuelY[0]);
+            assertEquals(Integer.valueOf(320), refuelY[1]);
         }
     }
 }

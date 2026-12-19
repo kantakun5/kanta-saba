@@ -618,6 +618,40 @@ class FuguQolPluginWiringTest {
         return file;
     }
 
+    private Path writeMinimalLevelDat(Path worldRoot) throws Exception {
+        Files.createDirectories(worldRoot);
+        PureJavaNbt.Tag root = PureJavaNbt.Tag.ofCompound(
+                "", Map.of("Data", PureJavaNbt.Tag.ofCompound("Data", Map.of())));
+        Path levelDat = worldRoot.resolve("level.dat");
+        Files.write(levelDat, PureJavaNbt.gzip(root));
+        return levelDat;
+    }
+
+    private Path savedData262Path(Path worldRoot) {
+        return worldRoot.resolve("dimensions").resolve("minecraft").resolve("overworld")
+                .resolve("data").resolve("minecraft").resolve("world_gen_settings.dat");
+    }
+
+    private Path writeWorldGenSettingsDat(Path file, String dimensionName, String type, String settings)
+            throws Exception {
+        PureJavaNbt.Tag generator =
+                PureJavaNbt.Tag.ofCompound(
+                        "generator",
+                        Map.of(
+                                "type", PureJavaNbt.Tag.ofString("type", type),
+                                "settings", PureJavaNbt.Tag.ofString("settings", settings)));
+        PureJavaNbt.Tag dimension =
+                PureJavaNbt.Tag.ofCompound(dimensionName, Map.of("generator", generator));
+        PureJavaNbt.Tag dimensions =
+                PureJavaNbt.Tag.ofCompound("dimensions", Map.of(dimensionName, dimension));
+        PureJavaNbt.Tag root =
+                PureJavaNbt.Tag.ofCompound(
+                        "", Map.of("data", PureJavaNbt.Tag.ofCompound("data", Map.of("dimensions", dimensions))));
+        Files.createDirectories(file.getParent());
+        Files.write(file, PureJavaNbt.gzip(root));
+        return file;
+    }
+
     @Test
     void vanillaLevelDatCheckerAcceptsStandardPresetsOnly() throws Exception {
         Path standard = writeLevelDat("level-standard.dat", "minecraft:overworld");
@@ -655,5 +689,61 @@ class FuguQolPluginWiringTest {
                 writeLevelDat("level-end-custom.dat", "minecraft:the_end", "minecraft:noise", "minecraft:custom_end")));
         assertFalse(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(
                 writeLevelDat("level-flat.dat", "minecraft:overworld", "minecraft:flat", "minecraft:overworld")));
+    }
+
+    @Test
+    void vanillaLevelDatCheckerAccepts262SavedDataStandardPresetsOnly() throws Exception {
+        // 26.2 layout: level.dat has no WorldGenSettings; presets live in SavedData
+        // dimensions/minecraft/overworld/data/minecraft/world_gen_settings.dat
+        // (root {data:{dimensions:{...}}}, same generator structure as legacy).
+        Path standardRoot = tempDir.resolve("world-standard262");
+        Path standardLevelDat = writeMinimalLevelDat(standardRoot);
+        writeWorldGenSettingsDat(
+                savedData262Path(standardRoot), "minecraft:overworld", "minecraft:noise", "minecraft:overworld");
+        assertTrue(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(standardLevelDat));
+
+        Path customRoot = tempDir.resolve("world-custom262");
+        Path customLevelDat = writeMinimalLevelDat(customRoot);
+        writeWorldGenSettingsDat(
+                savedData262Path(customRoot), "minecraft:overworld", "minecraft:noise", "minecraft:custom_preset");
+        assertFalse(
+                VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(customLevelDat),
+                "non-standard SavedData generator preset must fail closed");
+
+        Path flatRoot = tempDir.resolve("world-flat262");
+        Path flatLevelDat = writeMinimalLevelDat(flatRoot);
+        writeWorldGenSettingsDat(
+                savedData262Path(flatRoot), "minecraft:overworld", "minecraft:flat", "minecraft:overworld");
+        assertFalse(
+                VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(flatLevelDat),
+                "non-noise SavedData generator type must fail closed");
+
+        // Fallback location <worldRoot>/data/minecraft/world_gen_settings.dat, no primary file.
+        Path fallbackRoot = tempDir.resolve("world-fallback262");
+        Path fallbackLevelDat = writeMinimalLevelDat(fallbackRoot);
+        writeWorldGenSettingsDat(
+                fallbackRoot.resolve("data").resolve("minecraft").resolve("world_gen_settings.dat"),
+                "minecraft:overworld",
+                "minecraft:noise",
+                "minecraft:overworld");
+        assertTrue(VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(fallbackLevelDat));
+    }
+
+    @Test
+    void vanillaLevelDatCheckerFailsClosedWhen262SavedDataMissingOrCorrupt() throws Exception {
+        Path missingRoot = tempDir.resolve("world-missing262");
+        Path missingLevelDat = writeMinimalLevelDat(missingRoot);
+        assertFalse(
+                VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(missingLevelDat),
+                "missing world_gen_settings.dat must fail closed");
+
+        Path corruptRoot = tempDir.resolve("world-corrupt262");
+        Path corruptLevelDat = writeMinimalLevelDat(corruptRoot);
+        Path corruptFile = savedData262Path(corruptRoot);
+        Files.createDirectories(corruptFile.getParent());
+        Files.write(corruptFile, new byte[] {1, 2, 3});
+        assertFalse(
+                VanillaLevelDatChecker.hasOnlyStandardGeneratorPresets(corruptLevelDat),
+                "corrupt world_gen_settings.dat must fail closed");
     }
 }

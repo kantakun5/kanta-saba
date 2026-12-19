@@ -402,7 +402,15 @@ export async function run(ctx) {
         throw new Error(`OP chunkloader base block invalid: ${targetBase ? targetBase.name : "null"}`);
       }
       const Vec3Ctor = targetBase.position.constructor;
-      await opBot.placeBlock(targetBase, new Vec3Ctor(0, 1, 0));
+      await opBot.lookAt(targetBase.position.offset(0.5, 1.0, 0.5), true);
+      // The feature cancels vanilla placement (HIGHEST) and re-places the loader asynchronously
+      // after its DB reservation; tolerate mineflayer's immediate "Server refused" on the
+      // cancellation air update and poll for the actual lodestone block below.
+      try {
+        await opBot.placeBlock(targetBase, new Vec3Ctor(0, 1, 0));
+      } catch (placeErr) {
+        if (!/Server refused to place/.test(String(placeErr?.message || placeErr))) throw placeErr;
+      }
       const placedPos = targetBase.position.offset(0, 1, 0);
       await until(
         "OP chunkloader block placed",

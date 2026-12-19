@@ -27,17 +27,21 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.entity.Player;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.plugin.Plugin;
 
 /**
  * Q-07 DoubleDoors (B-243a §3.1): opening/closing one leaf of a symmetric non-iron double door
  * syncs the other leaf. Flow: HIGHEST captures the before-image of all 4 cells (both halves of
- * both doors) and requires {@code PROVEN_UNOWNED} for them; MONITOR confirms the interacted
- * door's resulting open state; on the next tick the 4 cells are re-read — any intervening
- * operation/redstone/break/piston change discards the sync — and only then is the twin leaf
- * synced. If the twin's post-apply re-read disagrees, only the twin is rolled back to its
- * before-image (the confirmed source door is never touched).
+ * both doors) and requires {@code PROVEN_UNOWNED} for them; a next-tick confirmation task (not
+ * MONITOR — Paper applies the vanilla door toggle only after every {@code PlayerInteractEvent}
+ * listener has run, so a MONITOR-phase re-read would still see the pre-toggle state and always
+ * discard the sync) re-reads the source door, requires that {@code open} actually flipped and
+ * that the twin still equals its before-image — any intervening operation/redstone/break/piston
+ * change discards the sync — and only then syncs the twin leaf in the same task. If the twin's
+ * post-apply re-read disagrees, only the twin is rolled back to its before-image (the confirmed
+ * source door is never touched).
  */
 public final class DoubleDoorsFeature implements Listener {
 
@@ -195,72 +199,135 @@ public final class DoubleDoorsFeature implements Listener {
         if (isIronDoor(clicked.getType().name())) {
             return;
         }
+        UUID playerId = event.getPlayer().getUniqueId();
         World world = clicked.getWorld();
         if (!LightFeatureSupport.isActive(
-                configSupplier, prefs, QolConfig.Feature.Q07_DOUBLE_DOORS, event.getPlayer().getUniqueId(), world.getName(), intakeOpenSupplier)) {
+                configSupplier, prefs, QolConfig.Feature.Q07_DOUBLE_DOORS, playerId, world.getName(), intakeOpenSupplier)) {
             return;
         }
         PendingSync pending = capture(clicked);
         if (pending == null) {
-            pendingByPlayer.remove(event.getPlayer().getUniqueId());
+            pendingByPlayer.remove(playerId);
             return;
         }
-        pendingByPlayer.put(event.getPlayer().getUniqueId(), pending);
+        pendingByPlayer.put(playerId, pending);
+        // Do NOT judge the toggle in a MONITOR handler of this same event: Paper runs the
+        // vanilla block use (the door toggle) only after all PlayerInteractEvent listeners
+        // finish, so at MONITOR time the source door still shows its before state. Schedule
+        // the confirmation for the next tick, when the post-toggle state is readable.
+        LightFeatureSupport.runNextTick(plugin, () -> confirmToggleNextTick(playerId, pending));
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
-    public void onInteractMonitor(PlayerInteractEvent event) {
-        UUID playerId = event.getPlayer().getUniqueId();
-        PendingSync pending = pendingByPlayer.get(playerId);
-        if (pending == null) {
+    /**
+     * Next-tick confirmation task (replaces the former MONITOR handler; intentionally NOT an
+     * {@code @EventHandler}): by the time this runs, every {@code PlayerInteractEvent} listener
+     * has finished and Paper has applied the vanilla door toggle, so the source door's
+     * post-toggle state is finally readable. Fail-closed throughout: a replaced pending entry,
+     * an offline player, a closed intake, a missing world, an unloaded chunk in the closure, an
+     * SPI-generation change, a non-{@code PROVEN_UNOWNED} protection verdict, an iron door, a
+     * source door that did not actually toggle (or whose shape changed), or a drifted twin all
+     * abort the sync untouched. Only a confirmed toggle proceeds to {@link #applySync} (in this
+     * same tick, so no intervening tick can slip between confirmation and application; applySync
+     * still re-verifies intake/world/chunks/SPI/source-after/twin-before before writing).
+     */
+    private void confirmToggleNextTick(UUID playerId, PendingSync pending) {
+        if (playerId == null || pending == null) {
             return;
         }
-        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || !event.hasBlock()) {
+        // Identity match, not just equality: a newer interact may have replaced this entry;
+        // abort without touching (in particular without removing) the newer pending sync.
+        if (pendingByPlayer.get(playerId) != pending) {
             return;
         }
-        World world = event.getClickedBlock().getWorld();
-        if (!pending.worldId().equals(world.getUID())) {
-            pendingByPlayer.remove(playerId);
-            return;
+        try {
+            Player player = Bukkit.getPlayer(playerId);
+            if (player == null || !player.isOnline()) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            if (!LightFeatureSupport.isIntakeOpen(intakeOpenSupplier)) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            World world = Bukkit.getWorld(pending.worldId());
+            if (world == null) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            // Chunk pre-check (4 cells + 6-face neighbours) before any block reference: a sync
+            // chunk load must never be triggered by confirmation re-reads either.
+            int[][] allCells = cellsOf(pending);
+            if (!allChunksLoaded(allCells, (cx, cz) -> world.isChunkLoaded(cx, cz))) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            if (!spiGenMatches(pending.capturedSpiGen(), ports.spiGenerationValue())) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            if (!spiProvenUnowned(pending.worldId(), allCells)) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            Block sourceBottom = world.getBlockAt(pending.sourceX(), pending.sourceY(), pending.sourceZ());
+            Block sourceTop = sourceBottom.getRelative(BlockFace.UP);
+            Block twinBottom = world.getBlockAt(pending.twinX(), pending.twinY(), pending.twinZ());
+            Block twinTop = twinBottom.getRelative(BlockFace.UP);
+            DoorCell sourceBottomAfter = cellOf(sourceBottom);
+            DoorCell sourceTopAfter = cellOf(sourceTop);
+            if (sourceBottomAfter == null
+                    || sourceTopAfter == null
+                    || isIronDoor(sourceBottomAfter.material())
+                    || isIronDoor(sourceTopAfter.material())
+                    // The vanilla toggle flips only `open`; any other change to the source
+                    // door shape (material/facing/hinge/half) is intervening drift: discard.
+                    || !sameDoorShapeExceptOpen(pending.sourceBottomBefore(), sourceBottomAfter)
+                    || !sameDoorShapeExceptOpen(pending.sourceTopBefore(), sourceTopAfter)
+                    // The twin must still equal its captured before-image.
+                    || !pending.twinBottomBefore().equals(cellOf(twinBottom))
+                    || !pending.twinTopBefore().equals(cellOf(twinTop))) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            // The source door must actually have toggled; otherwise there is nothing to sync.
+            if (sourceBottomAfter.open() == pending.sourceBottomBefore().open()) {
+                pendingByPlayer.remove(playerId, pending);
+                return;
+            }
+            PendingSync confirmed =
+                    new PendingSync(
+                            pending.worldId(),
+                            pending.sourceX(),
+                            pending.sourceY(),
+                            pending.sourceZ(),
+                            pending.twinX(),
+                            pending.twinY(),
+                            pending.twinZ(),
+                            pending.sourceBottomBefore(),
+                            pending.sourceTopBefore(),
+                            pending.twinBottomBefore(),
+                            pending.twinTopBefore(),
+                            sourceBottomAfter,
+                            sourceTopAfter,
+                            pending.capturedSpiGen());
+            pendingByPlayer.put(playerId, confirmed);
+            applySync(playerId, confirmed);
+        } catch (RuntimeException | LinkageError ex) {
+            // Fail-closed. remove(key, value) only removes while the entry is still ours;
+            // applySync may already have removed `confirmed`, and a newer interact's entry
+            // must never be evicted here.
+            pendingByPlayer.remove(playerId, pending);
         }
-        // Chunk pre-check (4 cells + 6-face neighbours) before any block reference: a sync
-        // chunk load must never be triggered by confirmation re-reads either.
-        int[][] allCells = cellsOf(pending);
-        if (!allChunksLoaded(allCells, (cx, cz) -> world.isChunkLoaded(cx, cz))) {
-            pendingByPlayer.remove(playerId);
-            return;
-        }
-        Block sourceBottom = world.getBlockAt(pending.sourceX(), pending.sourceY(), pending.sourceZ());
-        Block sourceTop = sourceBottom.getRelative(BlockFace.UP);
-        DoorCell sourceBottomAfter = cellOf(sourceBottom);
-        DoorCell sourceTopAfter = cellOf(sourceTop);
-        if (sourceBottomAfter == null || sourceTopAfter == null) {
-            pendingByPlayer.remove(playerId);
-            return;
-        }
-        PendingSync confirmed =
-                new PendingSync(
-                        pending.worldId(),
-                        pending.sourceX(),
-                        pending.sourceY(),
-                        pending.sourceZ(),
-                        pending.twinX(),
-                        pending.twinY(),
-                        pending.twinZ(),
-                        pending.sourceBottomBefore(),
-                        pending.sourceTopBefore(),
-                        pending.twinBottomBefore(),
-                        pending.twinTopBefore(),
-                        sourceBottomAfter,
-                        sourceTopAfter,
-                        pending.capturedSpiGen());
-        // The source door must actually have toggled; otherwise there is nothing to sync.
-        if (confirmed.sourceBottomAfter().open() == confirmed.sourceBottomBefore().open()) {
-            pendingByPlayer.remove(playerId);
-            return;
-        }
-        pendingByPlayer.put(playerId, confirmed);
-        LightFeatureSupport.runNextTick(plugin, () -> applySync(playerId, confirmed));
+    }
+
+    /** Door identity ignoring the toggle itself: material/facing/hinge/half must be unchanged. */
+    private static boolean sameDoorShapeExceptOpen(DoorCell before, DoorCell after) {
+        return before != null
+                && after != null
+                && Objects.equals(before.material(), after.material())
+                && Objects.equals(before.facing(), after.facing())
+                && Objects.equals(before.hinge(), after.hinge())
+                && Objects.equals(before.half(), after.half());
     }
 
     private PendingSync capture(Block clicked) {
@@ -405,7 +472,7 @@ public final class DoubleDoorsFeature implements Listener {
         Block sourceTop = sourceBottom.getRelative(BlockFace.UP);
         Block twinBottom = world.getBlockAt(pending.twinX(), pending.twinY(), pending.twinZ());
         Block twinTop = twinBottom.getRelative(BlockFace.UP);
-        // Next-tick re-verification: source must still equal the MONITOR-confirmed image and the
+        // Re-verification: source must still equal the next-tick-confirmed image and the
         // twin must still equal its before-image; any drift (use/redstone/break/piston) discards.
         if (!pending.sourceBottomAfter().equals(cellOf(sourceBottom))
                 || !pending.sourceTopAfter().equals(cellOf(sourceTop))

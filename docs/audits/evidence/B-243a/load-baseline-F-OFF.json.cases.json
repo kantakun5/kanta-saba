@@ -1,0 +1,108 @@
+{
+  "schemaVersion": 1,
+  "scenario": "b243a-load-baseline",
+  "startedAt": "2026-12-19T04:16:39.380Z",
+  "updatedAt": "2026-12-19T04:18:47.964Z",
+  "evidencePath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\load-baseline-F-OFF.json",
+  "order": [
+    "ATTEST-OWNERSHIP",
+    "LOAD-SETUP-2BOT",
+    "LOAD-WORKLOAD-AND-60S-WINDOW",
+    "LOAD-1200T-PERF-WINDOW"
+  ],
+  "cases": {
+    "ATTEST-OWNERSHIP": {
+      "id": "ATTEST-OWNERSHIP",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:16:39.488Z",
+      "mode": "F-OFF",
+      "expectedCommon": {
+        "pid": 45084,
+        "process_start_ms": 1797653787123,
+        "os_process_start_ms": 1797653787083,
+        "profile": "F-OFF",
+        "server_dir_hash": "6aff7595a24043b04ef978f3df59b72490890ba96b533ad6104c2ed5138d82da"
+      },
+      "enchant": {
+        "boot_id": "199b4ec1-39b5-4d94-94d3-64428d8387f6",
+        "boot_gen": 1,
+        "pid": 45084,
+        "process_start_ms": 1797653787123,
+        "server_dir_hash": "6aff7595a24043b04ef978f3df59b72490890ba96b533ad6104c2ed5138d82da",
+        "sqlite_code_source": "file:/C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-load-F-OFF/libraries/org/xerial/sqlite-jdbc/3.49.1.0/sqlite-jdbc-3.49.1.0.jar#sha256=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291",
+        "current_tick": 49,
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 21,
+            "NOT_INSTALLED": 1
+          }
+        }
+      },
+      "qol": null
+    },
+    "LOAD-SETUP-2BOT": {
+      "id": "LOAD-SETUP-2BOT",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:16:43.651Z",
+      "bots": [
+        "fugubot1",
+        "fugubot2"
+      ],
+      "arena": {
+        "x": 1200,
+        "y": 120,
+        "z": 1200
+      },
+      "mode": "F-OFF"
+    },
+    "LOAD-WORKLOAD-AND-60S-WINDOW": {
+      "id": "LOAD-WORKLOAD-AND-60S-WINDOW",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:17:46.281Z",
+      "mode": "F-OFF",
+      "wallElapsedMs": 61454,
+      "cycles": 22,
+      "blocksCycled": 22,
+      "combatTargets": 5,
+      "combatVerified": 5,
+      "mendingPulses": 4,
+      "mendingDamageBefore": 400,
+      "mendingDamageAfter": 240,
+      "perfBefore": {
+        "current_tick": 120,
+        "window_ticks": 120,
+        "wall_elapsed_ms": 6504,
+        "avg_mspt": 9.649,
+        "p95_mspt": 34.767,
+        "tps_from_window": 18.45
+      },
+      "perfAfter60s": {
+        "current_tick": 1369,
+        "window_ticks": 1200,
+        "wall_elapsed_ms": 59945,
+        "avg_mspt": 3.819,
+        "p95_mspt": 7.627,
+        "tps_from_window": 20
+      },
+      "msptReply": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 2.8/1.6/5.9, 2.9/1.6/19.1, 4.1/1.4/32.3\n"
+    },
+    "LOAD-1200T-PERF-WINDOW": {
+      "id": "LOAD-1200T-PERF-WINDOW",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:18:47.751Z",
+      "mode": "F-OFF",
+      "startTick": 1373,
+      "endTick": 2600,
+      "deltaTicks": 1227,
+      "perf1200t": {
+        "current_tick": 2600,
+        "window_ticks": 1200,
+        "wall_elapsed_ms": 59950,
+        "avg_mspt": 2.727,
+        "p95_mspt": 3.944,
+        "tps_from_window": 20
+      }
+    }
+  }
+}

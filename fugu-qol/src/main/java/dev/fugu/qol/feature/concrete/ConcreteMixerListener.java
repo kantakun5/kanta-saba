@@ -405,15 +405,37 @@ public final class ConcreteMixerListener implements Listener {
 
     // ---- throw-in registration + 1 tick landing poll ----
 
+    /**
+     * Pure event-time gate for throw-in tracking: online thrower + concrete-powder material only.
+     *
+     * <p>Intentionally excludes {@code Item.isValid()}: Paper fires {@code PlayerDropItemEvent}
+     * BEFORE {@code Level.addFreshEntity(itemEntity)}, so {@code Entity.valid} is still
+     * {@code false} when this MONITOR listener runs — gating on {@code isValid()} here would
+     * always reject and throw-in conversion would never register (B-243a Gate 3 regression).
+     * Validity is re-checked from the next tick by {@link #tickTrackedLanding()} via
+     * {@code Bukkit.getEntity(uuid)}, {@code instanceof Item}, {@code isValid()} /
+     * {@code isDead()} (invalid entries are removed there).
+     */
+    static boolean shouldTrackDropOnEvent(String materialName, boolean playerOnline) {
+        return playerOnline && ConcretePowder.isConcretePowder(materialName);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlayerDrop(PlayerDropItemEvent event) {
         Player player = event.getPlayer();
         Item dropped = event.getItemDrop();
-        if (player == null || dropped == null || !player.isOnline() || !dropped.isValid()) {
+        // Do NOT gate on dropped.isValid() here: Paper fires PlayerDropItemEvent BEFORE
+        // Level.addFreshEntity(itemEntity), so Entity.valid is still false at MONITOR time
+        // and isValid() would always reject (B-243a Gate 3 throw-in regression). Register now
+        // at event time; tickTrackedLanding() re-validates from the next tick via
+        // Bukkit.getEntity(uuid), instanceof Item, isValid()/isDead() and removes the entry
+        // if it never became valid. See shouldTrackDropOnEvent(...).
+        if (player == null || dropped == null || !player.isOnline()) {
             return;
         }
         ItemStack stack = dropped.getItemStack();
-        if (stack == null || stack.isEmpty() || !ConcretePowder.isConcretePowder(stack.getType().name())) {
+        if (stack == null || stack.isEmpty()
+                || !shouldTrackDropOnEvent(stack.getType().name(), player.isOnline())) {
             return;
         }
         long gen = sourceGenSequence.incrementAndGet();

@@ -167,19 +167,22 @@ public final class DragonRewardsListener implements Listener {
         if (event == null || !(event.getEntity() instanceof EnderDragon dragon)) {
             return;
         }
-        if (event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.DEFAULT) {
-            return;
-        }
-        if (!gatesOpen(dragon) || !isMainBattleDragon(dragon, true)) {
-            return;
-        }
         double maxHealth = maxHealthOf(dragon);
-        if (dragon.getHealth() < maxHealth - DragonSettlement.EPS) {
-            return; // not a fresh full-HP dragon: spawn tracking requires full HP
+        boolean freshFullHp = dragon.getHealth() >= maxHealth - DragonSettlement.EPS;
+        // No synchronous isMainBattleDragon gate: Paper 26.2 sets battle.dragonUUID only
+        // after this spawn event fires, so that check always fails here and the real battle
+        // dragon would never be tracked. Provisional tracking is limited to DEFAULT spawns
+        // at full HP with gates open; confirmOrigin (next tick) re-checks valid / alive /
+        // main-battle identity before the durable origin flag is decided.
+        if (!shouldProvisionallyTrackSpawn(event.getSpawnReason(), gatesOpen(dragon), freshFullHp)) {
+            return;
         }
         Tracked tracked = provisionalTracked(dragon, maxHealth);
         // Next-tick origin confirmation (step 2): valid, alive, still the battle dragon.
-        runOnMain(() -> confirmOrigin(tracked));
+        // Must be deferred past this event's tick (runNextTick, not runOnMain): Paper sets
+        // battle.dragonUUID only after spawn-event delivery returns, so a same-tick confirm
+        // would permanently record origin_verified=0.
+        runNextTick(() -> confirmOrigin(tracked));
     }
 
     private Tracked provisionalTracked(EnderDragon dragon, double maxHealth) {
@@ -378,6 +381,18 @@ public final class DragonRewardsListener implements Listener {
     /** Crystal lethal check at {@code MONITOR}: the hit kills iff {@code finalDamage >= currentTotal - ε}. */
     static boolean isLethalCrystalHit(double currentHp, double absorptionBefore, double finalDamage) {
         return Math.max(0.0, finalDamage) >= damageBeforeTotal(currentHp, absorptionBefore) - DragonSettlement.EPS;
+    }
+
+    /**
+     * Synchronous spawn gate for provisional tracking (pure). Only {@code DEFAULT} spawns
+     * (fight creation) with gates open at fresh full HP are provisionally tracked; summoned
+     * or placed dragons never are. Main-battle identity is deliberately not required here —
+     * Paper sets {@code battle.dragonUUID} only after the spawn event — and is decided by
+     * the next-tick {@link #confirmOrigin} instead.
+     */
+    static boolean shouldProvisionallyTrackSpawn(
+            CreatureSpawnEvent.SpawnReason reason, boolean gatesOpen, boolean freshFullHp) {
+        return reason == CreatureSpawnEvent.SpawnReason.DEFAULT && gatesOpen && freshFullHp;
     }
 
     private void handleDragonDamage(EntityDamageEvent event, EnderDragon dragon) {
@@ -827,6 +842,25 @@ public final class DragonRewardsListener implements Listener {
             task.run();
         } else {
             Bukkit.getScheduler().runTask(plugin, task);
+        }
+    }
+
+    /**
+     * Schedules {@code task} for the NEXT tick unconditionally (unlike {@link #runOnMain},
+     * which runs inline on the primary thread). Used for spawn origin confirmation: Paper
+     * records {@code battle.dragonUUID} only after the spawn event returns, so confirming
+     * in the same tick would permanently {@code origin_verified=0}. The plugin-less
+     * fallback (unit tests) runs inline; scheduling failures fail closed (logged, dropped).
+     */
+    private void runNextTick(Runnable task) {
+        if (plugin == null) {
+            task.run();
+            return;
+        }
+        try {
+            Bukkit.getScheduler().runTask(plugin, task);
+        } catch (Throwable ex) {
+            logger.log(Level.WARNING, "次tick実行の予約に失敗しました", ex);
         }
     }
 

@@ -23,8 +23,10 @@ import org.bukkit.event.player.PlayerToggleSneakEvent;
 /**
  * Q-20 StopDropNRoll (B-243a §3.1): while burning, either 3 sneak-starts within 3 seconds or
  * at least 270 degrees of accumulated view rotation while sneaking extinguishes the player
- * ({@code setFireTicks(0)} + smoke + sound). Yaw deltas wrap at ±180 degrees. Sneak release,
- * fire end, 3s without input, teleport/death/logout all reset the tracker. No fire immunity:
+ * ({@code setFireTicks(0)} + smoke + sound). Yaw deltas wrap at ±180 degrees. Sneak release
+ * resets only the rotation accumulation — the sneak-start history survives releases (and is
+ * pruned by the 3s window) so 3 starts with releases in between still count. Fire end, 3s
+ * without input (rotation), teleport/death/logout fully reset the tracker. No fire immunity:
  * lava or fire blocks re-ignite naturally.
  */
 public final class StopDropNRollFeature implements Listener {
@@ -64,16 +66,21 @@ public final class StopDropNRollFeature implements Listener {
         }
 
         /**
-         * Feeds one view sample. Rotation accumulates only while sneaking and burning; any
-         * condition release (not sneaking / not burning / stale) resets the accumulation.
+         * Feeds one view sample. Rotation accumulates only while sneaking and burning.
+         * Not burning (fire ended) resets everything; sneak release or a stale sample resets
+         * only the rotation — the sneak-start history survives (pruned by the 3s window).
          */
         public synchronized boolean onViewSample(long nowMs, float yawDegrees, boolean sneaking, boolean burning) {
-            if (!sneaking || !burning) {
+            if (!burning) {
                 reset();
                 return false;
             }
+            if (!sneaking) {
+                resetRotation();
+                return false;
+            }
             if (lastActivityMs >= 0L && nowMs - lastActivityMs > WINDOW_MS) {
-                reset();
+                resetRotation();
             }
             prune(nowMs);
             lastActivityMs = nowMs;
@@ -87,11 +94,18 @@ public final class StopDropNRollFeature implements Listener {
             return accumulatedDegrees >= REQUIRED_ROTATION_DEGREES;
         }
 
+        /** Full reset (fire end / teleport / death / logout / inactive): history + rotation. */
         public synchronized void reset() {
             sneakStarts.clear();
             accumulatedDegrees = 0.0;
             lastYaw = null;
             lastActivityMs = -1L;
+        }
+
+        /** Rotation-only reset (sneak release / stale sample): sneak-start history is kept. */
+        public synchronized void resetRotation() {
+            accumulatedDegrees = 0.0;
+            lastYaw = null;
         }
 
         private void prune(long nowMs) {
@@ -131,7 +145,13 @@ public final class StopDropNRollFeature implements Listener {
         Player player = event.getPlayer();
         Tracker tracker = trackers.computeIfAbsent(player.getUniqueId(), ignored -> new Tracker());
         if (!event.isSneaking()) {
-            tracker.reset();
+            // Sneak release while still burning keeps the sneak-start history (only the
+            // rotation accumulation resets); a non-burning release fully resets as before.
+            if (player.getFireTicks() > 0) {
+                tracker.resetRotation();
+            } else {
+                tracker.reset();
+            }
             return;
         }
         if (!isActive(player)) {

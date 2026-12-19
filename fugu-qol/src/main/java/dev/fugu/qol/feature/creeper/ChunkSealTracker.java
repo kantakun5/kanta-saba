@@ -26,6 +26,7 @@ public final class ChunkSealTracker {
     public static final int MAX_CHUNKS_PER_WORLD = 4096;
     public static final int MAX_CELLS_PER_CHUNK = 2048;
     public static final int MAX_COMPRESSED_BLOB_BYTES = 131072;
+    private static final int MAX_GENERATED_THIS_BOOT = 65536;
 
     public record CellKey(UUID worldUuid, int x, int y, int z) {
         public CellKey {
@@ -70,6 +71,7 @@ public final class ChunkSealTracker {
     private static final class ChunkState {
         long sessionSeq;
         boolean passedNewChunkThisBoot;
+        long passedNewChunkTick = -1L;
         Map<CellKey, String> firstShot; // coord -> BlockData string (candidates + 6-face neighbors)
         long firstShotTick;
         boolean pendingSeal;
@@ -87,6 +89,11 @@ public final class ChunkSealTracker {
     private final long bootGen;
     private final Map<ChunkKey, ChunkState> chunks = new LinkedHashMap<>(16, 0.75f, true);
 
+    // Chunks generated (isNewChunk) at least once this boot -> first generation tick.
+    // Survives unload so a disk reload of a just-generated chunk is not misread as a
+    // pre-existing neighbor. Bounded access-order LRU; eviction fails closed (old rules).
+    private final Map<ChunkKey, Long> generatedThisBootTick = new LinkedHashMap<>(16, 0.75f, true);
+
     public ChunkSealTracker(long bootGen) {
         this.bootGen = bootGen;
     }
@@ -96,21 +103,54 @@ public final class ChunkSealTracker {
     }
 
     public synchronized long onChunkLoad(UUID worldUuid, int cx, int cz, boolean isNewChunk) {
+        return onChunkLoad(worldUuid, cx, cz, isNewChunk, -1L);
+    }
+
+    /**
+     * Tick-aware load record: the first new-chunk load anchors {@code passedNewChunkTick}
+     * (the deferred first-shot window is measured from generation, never refreshed by later
+     * loads). A negative {@code tick} leaves the anchor unknown ({@code -1}).
+     *
+     * <p>Paper can briefly unload a just-generated chunk and reload it from disk as
+     * {@code isNewChunk=false} within the same boot. Such a reload is recognised via
+     * {@code generatedThisBootTick} (which survives unload): it restores the generation
+     * facts on the recreated state instead of being misread as a pre-existing neighbor.
+     */
+    public synchronized long onChunkLoad(UUID worldUuid, int cx, int cz, boolean isNewChunk, long tick) {
         ChunkKey key = new ChunkKey(worldUuid, cx, cz);
         ChunkState state = chunks.computeIfAbsent(key, k -> new ChunkState());
         state.sessionSeq++;
         if (isNewChunk) {
             state.passedNewChunkThisBoot = true;
+            if (state.passedNewChunkTick < 0L && tick >= 0L) {
+                state.passedNewChunkTick = tick;
+            }
+            generatedThisBootTick.putIfAbsent(key, state.passedNewChunkTick);
+            while (generatedThisBootTick.size() > MAX_GENERATED_THIS_BOOT) {
+                var eldestIt = generatedThisBootTick.keySet().iterator();
+                eldestIt.next();
+                eldestIt.remove();
+            }
         }
         if (!isNewChunk) {
-            // A neighbor arriving already-generated kills any pending first shot in the 3x3 area:
-            // the frontier premise (all 9 chunks newly generated this boot) is broken.
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    ChunkState n = chunks.get(new ChunkKey(worldUuid, cx + dx, cz + dz));
-                    if (n != null) {
-                        n.invalidatedByNonNewNeighbor = true;
-                        n.firstShot = null;
+            Long generatedTick = generatedThisBootTick.get(key);
+            if (generatedTick != null) {
+                // Reload of a chunk generated earlier this boot: keep/restore its generation
+                // facts and never invalidate the surrounding 3x3 first shots.
+                state.passedNewChunkThisBoot = true;
+                if (state.passedNewChunkTick < 0L) {
+                    state.passedNewChunkTick = generatedTick;
+                }
+            } else {
+                // A neighbor arriving already-generated kills any pending first shot in the 3x3 area:
+                // the frontier premise (all 9 chunks newly generated this boot) is broken.
+                for (int dx = -1; dx <= 1; dx++) {
+                    for (int dz = -1; dz <= 1; dz++) {
+                        ChunkState n = chunks.get(new ChunkKey(worldUuid, cx + dx, cz + dz));
+                        if (n != null) {
+                            n.invalidatedByNonNewNeighbor = true;
+                            n.firstShot = null;
+                        }
                     }
                 }
             }
@@ -120,6 +160,8 @@ public final class ChunkSealTracker {
     }
 
     public synchronized void onChunkUnload(UUID worldUuid, int cx, int cz) {
+        // Drop the live state only; the generatedThisBootTick record survives unload so a
+        // same-boot disk reload of a generated chunk restores instead of invalidating.
         chunks.remove(new ChunkKey(worldUuid, cx, cz));
     }
 
@@ -132,6 +174,21 @@ public final class ChunkSealTracker {
     public synchronized boolean hasPassedNewChunk(UUID worldUuid, int cx, int cz) {
         ChunkState s = chunks.get(new ChunkKey(worldUuid, cx, cz));
         return s != null && s.passedNewChunkThisBoot;
+    }
+
+    /**
+     * Tick of this chunk's first new-chunk load this boot, or {@code -1} when it never passed
+     * one (or the tick was not supplied). Anchors the deferred first-shot 200t window.
+     */
+    public synchronized long passedNewChunkTick(UUID worldUuid, int cx, int cz) {
+        ChunkState s = chunks.get(new ChunkKey(worldUuid, cx, cz));
+        return s != null && s.passedNewChunkThisBoot ? s.passedNewChunkTick : -1L;
+    }
+
+    /** True while an unconsumed first shot is held for this chunk (deferred-capture dedupe). */
+    public synchronized boolean hasFirstShot(UUID worldUuid, int cx, int cz) {
+        ChunkState s = chunks.get(new ChunkKey(worldUuid, cx, cz));
+        return s != null && s.firstShot != null;
     }
 
     /** Records the first shot (candidates + neighbors). Returns false when the chunk is over cap. */

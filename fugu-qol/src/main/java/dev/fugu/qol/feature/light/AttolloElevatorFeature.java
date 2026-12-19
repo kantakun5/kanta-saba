@@ -59,6 +59,26 @@ public final class AttolloElevatorFeature implements Listener {
     }
 
     /**
+     * Resolves the sensor Y under the player's feet. A daylight detector is only 0.375 blocks
+     * tall, so a player standing on one has feet at {@code sensorY + 0.375} and
+     * {@code loc.getBlockY()} equals the sensor Y itself, whereas on a full block it is
+     * {@code sensorY + 1}. Prefer the block at the feet Y (partial-block case), then the one
+     * below it, or {@code -1} when neither is a daylight detector.
+     */
+    public static int resolveSensorY(int blockY, IntPredicate isDaylightDetectorAtY) {
+        if (isDaylightDetectorAtY == null) {
+            return -1;
+        }
+        if (isDaylightDetectorAtY.test(blockY)) {
+            return blockY;
+        }
+        if (isDaylightDetectorAtY.test(blockY - 1)) {
+            return blockY - 1;
+        }
+        return -1;
+    }
+
+    /**
      * Highest sensor Y the scan may consider: the sensor needs its two cells above (feet/head)
      * inside the world, so the scan is capped at {@code maxY - 2}.
      */
@@ -140,9 +160,11 @@ public final class AttolloElevatorFeature implements Listener {
         Location loc = player.getLocation();
         int x = loc.getBlockX();
         int z = loc.getBlockZ();
-        int sensorY = loc.getBlockY() - 1;
-        Block below = world.getBlockAt(x, sensorY, z);
-        if (below.getType() != Material.DAYLIGHT_DETECTOR) {
+        int sensorY =
+                resolveSensorY(
+                        loc.getBlockY(),
+                        y -> world.getBlockAt(x, y, z).getType() == Material.DAYLIGHT_DETECTOR);
+        if (sensorY < 0) {
             return;
         }
         int minY = world.getMinHeight();

@@ -1190,18 +1190,48 @@ public final class BetterMendingListener implements Listener {
                 maxDamageCustom = asInt(comp.get("minecraft:max_damage"));
                 readEnchantLevels(comp.get("minecraft:enchantments"), enchants);
                 readEnchantLevels(comp.get("minecraft:stored_enchantments"), stored);
-                String nameJson = asString(comp.get("minecraft:custom_name"));
-                if (nameJson != null) {
-                    customName = extractPlainText(nameJson);
+                NbtValue customNameValue = comp.get("minecraft:custom_name");
+                if (customNameValue != null && customNameValue.type() == 8) {
+                    String nameText = asString(customNameValue);
+                    if (nameText != null) {
+                        // Legacy JSON string only when it starts with '{' or '['; Paper 26.2
+                        // TAG_String elements are literal text otherwise (kept as-is).
+                        customName =
+                                isJsonComponentString(nameText)
+                                        ? extractPlainText(nameText)
+                                        : nameText;
+                    }
+                } else if (customNameValue != null
+                        && (customNameValue.type() == 10 || customNameValue.type() == 9)) {
+                    // Paper 26.2 .dat: custom_name is a TextComponent NBT compound tree.
+                    customName = plainTextFromNbtValue(customNameValue);
                 }
                 if (comp.get("minecraft:lore") instanceof NbtValue loreValue && loreValue.type() == 9) {
                     NbtList loreList = (NbtList) loreValue.value();
                     for (NbtValue line : loreList.values()) {
-                        String json = asString(line);
-                        if (json != null) {
+                        if (line == null) {
+                            continue;
+                        }
+                        if (line.type() == 8) {
+                            String text = asString(line);
+                            if (text != null) {
+                                if (isJsonComponentString(text)) {
+                                    // Legacy form: JSON string element.
+                                    lore.add(
+                                            EnchantPdcIntegrityValidator.encodeLoreLine(
+                                                    extractPlainText(text), extractInsertion(text)));
+                                } else {
+                                    // Paper 26.2: TAG_String lore elements are literal text
+                                    // (quotes etc. retained verbatim), with no insertion.
+                                    lore.add(
+                                            EnchantPdcIntegrityValidator.encodeLoreLine(text, ""));
+                                }
+                            }
+                        } else if (line.type() == 10 || line.type() == 9) {
+                            // Paper 26.2 .dat: TAG_Compound (or nested list) TextComponent element.
                             lore.add(
                                     EnchantPdcIntegrityValidator.encodeLoreLine(
-                                            extractPlainText(json), extractInsertion(json)));
+                                            plainTextFromNbtValue(line), insertionFromNbtValue(line)));
                         }
                     }
                 }
@@ -1226,7 +1256,8 @@ public final class BetterMendingListener implements Listener {
                     }
                 }
             }
-            return EnchantPdcIntegrityValidator.recordFromDatComponents(
+            EnchantPdcIntegrityValidator.NormalizedItemRecord nbtRec =
+                    EnchantPdcIntegrityValidator.recordFromDatComponents(
                             id,
                             count == null ? 1 : count,
                             damage,
@@ -1236,8 +1267,8 @@ public final class BetterMendingListener implements Listener {
                             customName,
                             lore,
                             pdc,
-                            unbreakable)
-                    .fingerprintCore();
+                            unbreakable);
+            return nbtRec.fingerprintCore();
         }
 
         private static void readEnchantLevels(NbtValue enchantments, Map<String, Integer> out) {
@@ -1246,15 +1277,25 @@ public final class BetterMendingListener implements Listener {
             }
             @SuppressWarnings("unchecked")
             Map<String, NbtValue> ench = (Map<String, NbtValue>) enchantments.value();
-            if (!(ench.get("levels") instanceof NbtValue levels) || levels.type() != 10) {
-                return;
-            }
-            @SuppressWarnings("unchecked")
-            Map<String, NbtValue> levelMap = (Map<String, NbtValue>) levels.value();
-            for (Map.Entry<String, NbtValue> e : levelMap.entrySet()) {
-                Integer level = asInt(e.getValue());
-                if (level != null) {
-                    out.put(e.getKey(), level);
+            for (Map.Entry<String, NbtValue> e : ench.entrySet()) {
+                if ("levels".equals(e.getKey())
+                        && e.getValue() != null
+                        && e.getValue().type() == 10) {
+                    // Legacy form: {"levels": {"minecraft:mending": 1}, ...}
+                    @SuppressWarnings("unchecked")
+                    Map<String, NbtValue> levelMap = (Map<String, NbtValue>) e.getValue().value();
+                    for (Map.Entry<String, NbtValue> levelEntry : levelMap.entrySet()) {
+                        Integer level = asInt(levelEntry.getValue());
+                        if (level != null) {
+                            out.put(levelEntry.getKey(), level);
+                        }
+                    }
+                } else {
+                    // Paper 26.2 .dat form: {"minecraft:mending": 1} (direct map, no levels).
+                    Integer level = asInt(e.getValue());
+                    if (level != null) {
+                        out.put(e.getKey(), level);
+                    }
                 }
             }
         }
@@ -1393,6 +1434,78 @@ public final class BetterMendingListener implements Listener {
                 }
                 default -> throw new IOException("unknown NBT tag type " + type);
             };
+        }
+
+        // ---- NBT text-component extraction (Paper 26.2 .dat compound form) ----
+        // Mirrors collectText/extractInsertion below on the NBT compound tree: a "text" string
+        // wins, otherwise the "translate" key string, with "extra" (and nested lists) recursed
+        // in order; the root "insertion" string matches live Component.insertion().
+
+        /**
+         * True only for legacy JSON component strings (trimmed text starting with '{' or '[').
+         * Paper 26.2 TAG_String lore/custom_name elements are literal text otherwise, so they
+         * must not be JSON-parsed (a quoted literal keeps its quotes, matching live plain text).
+         */
+        private static boolean isJsonComponentString(String text) {
+            if (text == null) {
+                return false;
+            }
+            String trimmed = text.trim();
+            return trimmed.startsWith("{") || trimmed.startsWith("[");
+        }
+
+        private static String plainTextFromNbtValue(NbtValue value) {
+            StringBuilder sb = new StringBuilder();
+            collectTextFromNbt(value, sb);
+            return sb.toString();
+        }
+
+        private static String insertionFromNbtValue(NbtValue value) {
+            if (value != null && value.type() == 10) {
+                @SuppressWarnings("unchecked")
+                Map<String, NbtValue> map = (Map<String, NbtValue>) value.value();
+                String insertion = asString(map.get("insertion"));
+                return insertion != null ? insertion : "";
+            }
+            return "";
+        }
+
+        private static void collectTextFromNbt(NbtValue node, StringBuilder sb) {
+            if (node == null) {
+                return;
+            }
+            if (node.type() == 8) {
+                String text = asString(node);
+                if (text != null) {
+                    sb.append(text);
+                }
+            } else if (node.type() == 9) {
+                NbtList list = (NbtList) node.value();
+                for (NbtValue child : list.values()) {
+                    collectTextFromNbt(child, sb);
+                }
+            } else if (node.type() == 10) {
+                @SuppressWarnings("unchecked")
+                Map<String, NbtValue> map = (Map<String, NbtValue>) node.value();
+                NbtValue text = map.get("text");
+                if (text != null && text.type() == 8) {
+                    String s = asString(text);
+                    if (s != null) {
+                        sb.append(s);
+                    }
+                } else if (text != null && (text.type() == 10 || text.type() == 9)) {
+                    collectTextFromNbt(text, sb);
+                } else {
+                    String translate = asString(map.get("translate"));
+                    if (translate != null) {
+                        sb.append(translate);
+                    }
+                }
+                NbtValue extra = map.get("extra");
+                if (extra != null) {
+                    collectTextFromNbt(extra, sb);
+                }
+            }
         }
 
         // ---- minimal JSON text-component extraction (plain text + insertion) ----

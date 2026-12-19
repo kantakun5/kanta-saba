@@ -276,7 +276,7 @@ export async function run(ctx) {
       await rcon(`gamemode survival ${BOT1}`);
       await rcon(`clear ${BOT1}`);
       await rcon(
-        `give ${BOT1} minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":10}] 1`
+        `give ${BOT1} minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":100}] 1`
       );
       await rcon(`item replace entity ${BOT1} weapon.offhand with minecraft:totem_of_undying 1`);
       await rcon(`effect give ${BOT1} minecraft:resistance 9999 4 true`);
@@ -321,7 +321,6 @@ export async function run(ctx) {
 
       const loopStart = Date.now();
       const loopDeadline = loopStart + 72_000;
-      let lastRepositionMs = loopStart;
       while (Date.now() < loopDeadline) {
         const aliveRaw = await dragonAliveCheckRaw();
         if (!/passed/i.test(aliveRaw)) {
@@ -335,36 +334,61 @@ export async function run(ctx) {
         if (bot1.health > 0 && bot1.health < 12) {
           await rconBestEffort(`execute in minecraft:the_end run effect give ${BOT1} minecraft:instant_health 1 5 true`);
         }
-        const inEnd = /passed/i.test(await botInEndRaw());
+        // Server-side `execute in the_end if entity fugubot1` matches a named player in any
+        // dimension, so use the client's dimension state to detect respawns back to overworld.
+        const dimNow = String(bot1.game?.dimension ?? "");
+        const inEnd = dimNow === "minecraft:the_end" || dimNow === "the_end";
         if (!inEnd && bot1.health > 0) {
-          await rcon(`execute in minecraft:the_end run tp ${BOT1} 0 79 0`);
-        }
-
-        const dragon = Object.values(bot1.entities).find((e) => e && e.name === "ender_dragon");
-        if (dragon && bot1.health > 0) {
-          const dist = dragon.position.distanceTo(bot1.entity.position);
-          if (dist < 7) {
-            if (!bot1.heldItem || bot1.heldItem.name !== "diamond_sword") {
-              const swordNow = bot1.inventory.items().find((i) => i && i.name === "diamond_sword");
-              if (!swordNow) throw new Error("diamond sword missing during dragon kill loop");
-              await bot1.equip(swordNow, "hand");
-            }
-            await bot1.lookAt(dragon.position.offset(0, 1, 0), true);
-            bot1.attack(dragon);
-            attacksLanded += 1;
-            await ctx.sleep(650);
-            continue;
+          if (!bot1.inventory.items().some((i) => i && i.name === "diamond_sword")) {
+            await rconBestEffort(
+              `give ${BOT1} minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":100}] 1`
+            );
           }
-          await ctx.sleep(400);
-        } else {
-          await ctx.sleep(500);
+          await rconBestEffort(`item replace entity ${BOT1} weapon.offhand with minecraft:totem_of_undying 1`);
+          await rcon(`execute in minecraft:the_end run tp ${BOT1} 0 79 0`);
+          await ctx.sleep(300);
+        }
+        if (!inEnd || !(bot1.health > 0)) {
+          await ctx.sleep(300);
+          continue;
         }
 
-        // Reposition to the central fountain periodically so the perched dragon stays in reach.
-        if (Date.now() - lastRepositionMs > 20_000 && bot1.health > 0) {
-          lastRepositionMs = Date.now();
-          await rconBestEffort(`execute in minecraft:the_end run tp ${BOT1} 0 75 0`);
+        // The dragon flies far above the island; the non-OP bot cannot fly, so for this melee
+        // damage test RCON positions the bot next to the live dragon before each real attack.
+        const posRaw = await rcon(`data get entity @e[type=minecraft:ender_dragon,limit=1] Pos`);
+        const posMatch = posRaw.match(/\[([^\]]+)\]/);
+        const parts = posMatch ? posMatch[1].split(",").map((s) => parseFloat(s)) : [];
+        if (parts.length < 3 || !parts.slice(0, 3).every((n) => Number.isFinite(n))) {
+          throw new Error(`could not parse dragon Pos: ${String(posRaw).slice(0, 200)}`);
         }
+        await rcon(
+          `execute in minecraft:the_end run tp ${BOT1} ${(parts[0] + 2).toFixed(2)} ${(parts[1] + 1).toFixed(2)} ${parts[2].toFixed(2)}`
+        );
+        await ctx.sleep(150);
+        const dragon = await until(
+          "ender dragon entity tracked after reposition",
+          () => Object.values(bot1.entities).find((e) => e && e.name === "ender_dragon") || 0,
+          1_500
+        ).catch(() => null);
+        if (!dragon) {
+          await ctx.sleep(250);
+          continue;
+        }
+        const swordNow = bot1.inventory.items().find((i) => i && i.name === "diamond_sword");
+        if (!swordNow) {
+          await rconBestEffort(
+            `give ${BOT1} minecraft:diamond_sword[minecraft:enchantments={"minecraft:sharpness":100}] 1`
+          );
+          await ctx.sleep(200);
+        }
+        const heldSword = bot1.inventory.items().find((i) => i && i.name === "diamond_sword");
+        if (heldSword && (!bot1.heldItem || bot1.heldItem.name !== "diamond_sword")) {
+          await bot1.equip(heldSword, "hand");
+        }
+        await bot1.lookAt(dragon.position.offset(0, 1, 0), true);
+        bot1.attack(dragon);
+        attacksLanded += 1;
+        await ctx.sleep(300);
       }
 
       if (!dragonKilled) {

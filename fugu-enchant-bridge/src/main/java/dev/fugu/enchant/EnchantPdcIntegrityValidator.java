@@ -17,7 +17,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.TranslatableComponent;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ItemStack;
@@ -40,7 +41,6 @@ import org.bukkit.plugin.java.JavaPlugin;
  * restored from a player {@code .dat} produce the identical fingerprint.
  */
 public final class EnchantPdcIntegrityValidator {
-    private static final PlainTextComponentSerializer PLAIN = PlainTextComponentSerializer.plainText();
     private static final Set<String> BRIDGE_MANAGED_PDC_KEYS =
         Set.of(
                 "unbreaking_base_max",
@@ -372,6 +372,42 @@ public final class EnchantPdcIntegrityValidator {
 
     // ------------------------------------------------------------------ record extraction
 
+    /**
+     * Locale-independent plain text for fingerprints: mirrors the .dat NBT text rules
+     * (PlayerDatReader collectText/collectTextFromNbt) instead of resolving translations.
+     * TextComponent contributes its content(), TranslatableComponent its key() verbatim (never
+     * translated, so the result does not depend on GlobalTranslator registration or server
+     * locale), other component types contribute nothing themselves; children() are then
+     * recursed in order (the .dat "extra" array).
+     */
+    public static String plainTextForFingerprint(Component component) {
+        if (component == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        appendPlainTextForFingerprint(component, sb);
+        return sb.toString();
+    }
+
+    private static void appendPlainTextForFingerprint(Component component, StringBuilder sb) {
+        if (component instanceof TextComponent text) {
+            String content = text.content();
+            if (content != null) {
+                sb.append(content);
+            }
+        } else if (component instanceof TranslatableComponent translatable) {
+            String key = translatable.key();
+            if (key != null) {
+                sb.append(key);
+            }
+        }
+        for (Component child : component.children()) {
+            if (child != null) {
+                appendPlainTextForFingerprint(child, sb);
+            }
+        }
+    }
+
     /** Builds the normalized record of a live item (pure read; never mutates the stack). */
     public static NormalizedItemRecord recordOf(ItemStack stack) {
         if (stack == null || stack.getType().isAir()) {
@@ -398,18 +434,20 @@ public final class EnchantPdcIntegrityValidator {
             for (var e : meta.getEnchants().entrySet()) {
                 if (e.getKey() != null && e.getKey().getKey() != null && e.getValue() != null) {
                     // Full namespaced key (minecraft:mending) to match the .dat component model.
-                    enchants.put(e.getKey().toString(), e.getValue());
+                    // Paper 26.2 Enchantment.toString() is a CraftEnchantment repr, so the key
+                    // must come from getKey() (the NamespacedKey), never from the Enchantment.
+                    enchants.put(e.getKey().getKey().toString(), e.getValue());
                 }
             }
             if (meta instanceof EnchantmentStorageMeta storage) {
                 for (var e : storage.getStoredEnchants().entrySet()) {
                     if (e.getKey() != null && e.getKey().getKey() != null && e.getValue() != null) {
-                        stored.put(e.getKey().toString(), e.getValue());
+                        stored.put(e.getKey().getKey().toString(), e.getValue());
                     }
                 }
             }
             if (meta.hasDisplayName() && meta.displayName() != null) {
-                customName = PLAIN.serialize(meta.displayName());
+                customName = plainTextForFingerprint(meta.displayName());
             } else if (meta.hasCustomModelData()) {
                 // Custom model data is not part of the E-01 fingerprint axes; keep name empty.
                 customName = "";
@@ -418,7 +456,7 @@ public final class EnchantPdcIntegrityValidator {
             if (loreComponents != null) {
                 for (Component line : loreComponents) {
                     if (line != null) {
-                        lore.add(encodeLoreLine(PLAIN.serialize(line), line.insertion()));
+                        lore.add(encodeLoreLine(plainTextForFingerprint(line), line.insertion()));
                     }
                 }
             }

@@ -192,6 +192,18 @@ class SimpleFeaturesLogicTest {
     }
 
     @Test
+    void elevatorStandingSensorResolvesPartialBlock() {
+        // Partial block (daylight detector, 0.375 high): feet Y block is the sensor itself.
+        assertEquals(120, AttolloElevatorFeature.resolveSensorY(120, Set.of(120)::contains));
+        // Full-block style: sensor sits one block below the feet Y block.
+        assertEquals(119, AttolloElevatorFeature.resolveSensorY(120, Set.of(119)::contains));
+        // Feet block wins when both Y levels hold a detector.
+        assertEquals(120, AttolloElevatorFeature.resolveSensorY(120, Set.of(119, 120)::contains));
+        assertEquals(-1, AttolloElevatorFeature.resolveSensorY(120, y -> false));
+        assertEquals(-1, AttolloElevatorFeature.resolveSensorY(120, null));
+    }
+
+    @Test
     void attolloTargetCellsRequireSpiProvenUnowned() {
         UUID world = UUID.randomUUID();
         var allUnowned =
@@ -293,6 +305,45 @@ class SimpleFeaturesLogicTest {
         assertEquals(0.0, tracker.accumulatedDegrees());
         assertFalse(tracker.onSneakStart(300L, false), "not burning never counts");
         assertEquals(0, tracker.sneakStartCount());
+    }
+
+    @Test
+    void sneakReleaseKeepsSneakStartHistoryButResetsRotation() {
+        var tracker = new StopDropNRollFeature.Tracker();
+        assertFalse(tracker.onSneakStart(0L, true));
+        assertFalse(tracker.onSneakStart(1_000L, true));
+        // Some rotation accumulated while sneaking.
+        tracker.onViewSample(1_100L, 0f, true, true);
+        tracker.onViewSample(1_200L, 90f, true, true);
+        assertEquals(90.0, tracker.accumulatedDegrees());
+        // Sneak release while still burning (the onMove path): rotation resets, history kept.
+        assertFalse(tracker.onViewSample(1_300L, 90f, false, true));
+        assertEquals(0.0, tracker.accumulatedDegrees());
+        assertEquals(2, tracker.sneakStartCount());
+        // The third sneak-start within the window completes the rule despite the release.
+        assertTrue(tracker.onSneakStart(2_000L, true));
+    }
+
+    @Test
+    void resetRotationKeepsSneakStartsWhileResetClearsThem() {
+        var tracker = new StopDropNRollFeature.Tracker();
+        assertFalse(tracker.onSneakStart(0L, true));
+        assertFalse(tracker.onSneakStart(500L, true));
+        tracker.onViewSample(600L, 10f, true, true);
+        tracker.onViewSample(700L, 100f, true, true);
+        assertEquals(90.0, tracker.accumulatedDegrees());
+        tracker.resetRotation();
+        assertEquals(0.0, tracker.accumulatedDegrees());
+        assertEquals(2, tracker.sneakStartCount());
+        assertTrue(tracker.onSneakStart(1_000L, true));
+
+        var cleared = new StopDropNRollFeature.Tracker();
+        assertFalse(cleared.onSneakStart(0L, true));
+        assertFalse(cleared.onSneakStart(500L, true));
+        cleared.reset();
+        assertEquals(0, cleared.sneakStartCount());
+        assertFalse(cleared.onSneakStart(1_000L, true));
+        assertEquals(1, cleared.sneakStartCount());
     }
 
     // ---- Q-23 inspect stick ----

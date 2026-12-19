@@ -748,6 +748,12 @@ public final class FuelChunkLoaderService {
      * never consumed. Any player may refuel (actor is recorded, ownership is not required).
      */
     public CompletableFuture<RefuelReservation> reserveRefuel(String loaderId, UUID actorUuid, long fuelMs, long nowMs) {
+        return reserveRefuel(loaderId, actorUuid, fuelMs, nowMs, null, null);
+    }
+
+    /** Y-range carrying overload: persists the world Y range on the {@code LOADER_REFUEL} op row. */
+    public CompletableFuture<RefuelReservation> reserveRefuel(
+            String loaderId, UUID actorUuid, long fuelMs, long nowMs, Integer worldMinY, Integer worldMaxY) {
         Objects.requireNonNull(actorUuid, "actorUuid");
         if (fuelMs <= 0L) {
             return CompletableFuture.completedFuture(
@@ -781,7 +787,7 @@ public final class FuelChunkLoaderService {
                                 row.runtimeGen(), row.checkpointSeq(), row.remainingMs());
                     }
                     insertOp(conn, opId, "LOADER_REFUEL", actorUuid.toString(), row.ownerUuid().toString(), null,
-                            "chunk_loader:" + loaderId, row.worldFolderRelpath(), null, null,
+                            "chunk_loader:" + loaderId, row.worldFolderRelpath(), worldMinY, worldMaxY,
                             "PENDING", "NOT_APPLICABLE", "APPLYING", null, nowMs);
                     updateLoaderLastOp(conn, row, opId, nowMs);
                     return new RefuelReservation(true, "OK", loaderId, opId, row.status(),
@@ -1417,6 +1423,18 @@ public final class FuelChunkLoaderService {
      */
     public CompletableFuture<BreakReservation> reserveBreak(
             String loaderId, UUID actorUuid, boolean actorIsOp, String claimIdOrNull, long nowMs) {
+        return reserveBreak(loaderId, actorUuid, actorIsOp, claimIdOrNull, nowMs, null, null);
+    }
+
+    /**
+     * Y-range carrying overload: Stage A save point 2 reads the loader region through
+     * {@code qol_ops.world_min_y/world_max_y}, so the break op must persist the world Y range
+     * captured at break time (a null range makes the observation unreadable and forces
+     * REVIEW_REQUIRED). The 5-arg overload delegates with a null range for compatibility.
+     */
+    public CompletableFuture<BreakReservation> reserveBreak(
+            String loaderId, UUID actorUuid, boolean actorIsOp, String claimIdOrNull, long nowMs,
+            Integer worldMinY, Integer worldMaxY) {
         Objects.requireNonNull(actorUuid, "actorUuid");
         if (!tryAcquireDbOp(loaderId)) {
             return CompletableFuture.completedFuture(
@@ -1451,7 +1469,7 @@ public final class FuelChunkLoaderService {
                                 row.runtimeGen(), row.checkpointSeq(), row.remainingMs(), row.ownerUuid());
                     }
                     insertOp(conn, opId, "LOADER_BREAK", actorUuid.toString(), row.ownerUuid().toString(), null,
-                            "chunk_loader:" + loaderId, row.worldFolderRelpath(), null, null,
+                            "chunk_loader:" + loaderId, row.worldFolderRelpath(), worldMinY, worldMaxY,
                             "NOT_APPLICABLE", "PENDING", "APPLYING", null, nowMs);
                     try (PreparedStatement ps = conn.prepareStatement(
                             "INSERT INTO pending_loader_returns(claim_id, loader_id, owner_uuid, status, claim_gen,"

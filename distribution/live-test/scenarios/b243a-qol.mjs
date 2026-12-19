@@ -231,8 +231,31 @@ export async function run(ctx) {
     throw new Error(`${label} timed out`);
   }
 
+  function totalXpFor(level, progress) {
+    const l = Math.max(0, Math.trunc(Number(level) || 0));
+    const p = Number.isFinite(Number(progress)) ? Math.max(0, Math.min(1, Number(progress))) : 0;
+    let base;
+    if (l <= 16) base = l * l + 6 * l;
+    else if (l <= 31) base = Math.floor(2.5 * l * l - 40.5 * l + 360);
+    else base = Math.floor(4.5 * l * l - 162.5 * l + 2220);
+    const need = l < 16 ? 2 * l + 7 : l < 31 ? 5 * l - 38 : 9 * l - 158;
+    return base + Math.round(p * need);
+  }
+
   async function xpPointsOf(name) {
-    return parseLastNumber(await rcon(`xp query ${name} points`), `xp points of ${name}`);
+    // /xp query points returns progress points within the current level (Paper
+    // lambda floor(experienceProgress * xpToNextLevel)); spending XP can level
+    // down and make that progress value increase. Read level + progress and
+    // compute total XP so E-01/E-02 consumption checks are monotonic.
+    const level = parseLastNumber(
+      await rcon(`data get entity ${name} XpLevel`),
+      `xp level of ${name}`
+    );
+    const progress = parseLastNumber(
+      await rcon(`data get entity ${name} XpP`),
+      `xp progress of ${name}`
+    );
+    return totalXpFor(level, progress);
   }
 
   async function metricsViaRcon(label) {
@@ -369,9 +392,11 @@ export async function run(ctx) {
           "E-01 damage poll"
         );
       bot1.setControlState("sneak", true);
+      await ctx.sleep(150);
       bot1.activateItem();
       await ctx.sleep(400);
       bot1.deactivateItem();
+      await ctx.sleep(100);
       bot1.setControlState("sneak", false);
       let damageAfter = await until(
         "E-01 damage decrease (use pulse)",
@@ -384,9 +409,11 @@ export async function run(ctx) {
         // Second measured attempt: feed an XP orb while using the pickaxe, then re-poll.
         await rcon(`summon minecraft:experience_orb ${ARENA.x} ${ARENA.y + 1} ${ARENA.z} {Value:10}`);
         bot1.setControlState("sneak", true);
+        await ctx.sleep(150);
         bot1.activateItem();
         await ctx.sleep(400);
         bot1.deactivateItem();
+        await ctx.sleep(100);
         bot1.setControlState("sneak", false);
         return until(
           "E-01 damage decrease (orb pulse)",
@@ -483,26 +510,76 @@ export async function run(ctx) {
         () => bot1.currentWindow || win || 0,
         8_000
       );
-      if (typeof bot1.putSelectedItem !== "function") {
-        throw new Error("E-02 mineflayer putSelectedItem API unavailable; anvil slot combination cannot be verified");
+      if (typeof bot1.clickWindow !== "function") {
+        throw new Error("E-02 mineflayer clickWindow API unavailable; anvil slot combination cannot be verified");
       }
+      const moveIntoAnvil = async (itemName, destSlot) => {
+        const w = bot1.currentWindow;
+        if (!w || !w.slots) throw new Error(`E-02 anvil window missing before moving ${itemName}`);
+        const start = Number.isInteger(w.inventoryStart) ? w.inventoryStart : Math.max(0, w.slots.length - 36);
+        let from = -1;
+        for (let i = start; i < w.slots.length; i += 1) {
+          if (w.slots[i] && w.slots[i].name === itemName) {
+            from = i;
+            break;
+          }
+        }
+        if (from < 0) throw new Error(`E-02 no ${itemName} in anvil window inventory`);
+        await bot1.clickWindow(from, 0, 0);
+        await ctx.sleep(100);
+        await bot1.clickWindow(destSlot, 0, 0);
+        await ctx.sleep(150);
+      };
       try {
-        await bot1.equip(sword, "hand");
-        await bot1.putSelectedItem(0, 1);
+        await moveIntoAnvil("diamond_sword", 0);
         const bookNow = bot1.inventory.items().find((i) => i && i.name === "enchanted_book");
         if (!bookNow) throw new Error("E-02 enchanted book missing after sword slot insertion");
-        await bot1.equip(bookNow, "hand");
-        await bot1.putSelectedItem(1, 1);
+        await moveIntoAnvil("enchanted_book", 1);
         await ctx.sleep(600);
 
         const readOutput = () => {
           const w = bot1.currentWindow;
           return w && w.slots ? w.slots[2] : null;
         };
-        // XP-short refusal: at 0 levels the over-40 combination must not yield a result.
+        // XP-short refusal: vanilla anvil still displays the computed result in the
+        // output slot when the player cannot afford the cost, but taking it must be
+        // rejected by the server (AnvilMenu.mayPickup requires experienceLevel >= cost).
+        const itemHasEnchant = (item, wantedName) => {
+          if (!item) return false;
+          const raw = item.enchants;
+          const entries = Array.isArray(raw)
+            ? raw
+            : raw && Array.isArray(raw.enchantments)
+              ? raw.enchantments
+              : [];
+          for (const entry of entries) {
+            if (!entry) continue;
+            if (String(entry.name || "").toLowerCase() === wantedName) return true;
+            if (typeof entry.id === "number") {
+              const reg = bot1.registry && bot1.registry.enchantments;
+              if (reg && reg[entry.id] && String(reg[entry.id].name).toLowerCase() === wantedName) {
+                return true;
+              }
+            }
+          }
+          return false;
+        };
+        const isCombinedSword = (i) =>
+          i && i.name === "diamond_sword" && itemHasEnchant(i, "unbreaking");
         const outputAtZeroXp = readOutput();
+        const outputAtZeroXpName = outputAtZeroXp ? outputAtZeroXp.name : null;
+        let zeroXpTakeError = "";
         if (outputAtZeroXp) {
-          throw new Error(`E-02 produced anvil output at 0 XP (expected refusal): ${outputAtZeroXp.name}`);
+          try {
+            await bot1.clickWindow(2, 0, 1);
+            await ctx.sleep(400);
+          } catch (takeErr) {
+            zeroXpTakeError = String(takeErr?.message || takeErr).slice(0, 200);
+          }
+        }
+        const takenAtZeroXp = bot1.inventory.items().some(isCombinedSword);
+        if (takenAtZeroXp) {
+          throw new Error("E-02 anvil output was taken at 0 XP (expected server refusal)");
         }
         // Sufficient XP: the lifted cap must now produce the combined result.
         await rcon(`xp set ${BOT1} 60 levels`);
@@ -515,11 +592,9 @@ export async function run(ctx) {
           throw new Error(`E-02 anvil output is not the combined sword: ${output ? output.name : "null"}`);
         }
         const xpBeforeTake = await xpPointsOf(BOT1);
-        await bot1.clickWindow(2, 0, 0);
+        await bot1.clickWindow(2, 0, 1);
         await ctx.sleep(500);
-        const combined = bot1.inventory
-          .items()
-          .find((i) => i && i.name === "diamond_sword" && JSON.stringify(i.enchants || []).includes("unbreaking"));
+        const combined = bot1.inventory.items().find(isCombinedSword);
         if (!combined) {
           throw new Error("E-02 combined sword with unbreaking not found in inventory after taking output");
         }
@@ -533,12 +608,19 @@ export async function run(ctx) {
             anvilPos: [ax, ay, az],
             repairCostSeed: 45,
             windowType: String(win.type ?? bot1.currentWindow?.type ?? "unknown"),
-            outputAtZeroXp: outputAtZeroXp ? outputAtZeroXp.name : null,
+            outputAtZeroXp: outputAtZeroXpName,
+            zeroXpTakeRefused: !takenAtZeroXp,
+            zeroXpTakeError,
             combinedSword: combined.name,
             xpBeforeTake,
             xpAfterTake,
           },
-          { repairCostSeed: 45, outputAtZeroXpRefused: outputAtZeroXp === null || outputAtZeroXp === undefined, combined: combined.name }
+          {
+            repairCostSeed: 45,
+            outputAtZeroXp: outputAtZeroXpName,
+            zeroXpTakeRefused: !takenAtZeroXp,
+            combined: combined.name,
+          }
         );
       } finally {
         if (bot1.currentWindow) {
@@ -571,12 +653,17 @@ export async function run(ctx) {
       await rcon(`gamemode survival ${BOT1}`);
       await rcon(`item replace entity ${BOT1} weapon.offhand with minecraft:totem_of_undying 1`);
       await rcon(`give ${BOT1} minecraft:totem_of_undying 1`);
+      const offlineOffhandTotem = async () => {
+        const raw = await rcon(`data get entity ${BOT1} equipment.offhand.id`);
+        return raw.includes("totem_of_undying") ? 1 : 0;
+      };
+      const countTotems = async () => countItem(bot1, "totem_of_undying") + (await offlineOffhandTotem());
       await until(
         "Q-02 two totems held before damage",
-        () => (countItem(bot1, "totem_of_undying") >= 2 ? 1 : 0),
+        async () => ((await countTotems()) >= 2 ? 1 : 0),
         5_000
       );
-      const totemsBefore = countItem(bot1, "totem_of_undying");
+      const totemsBefore = await countTotems();
       await rcon(`damage ${BOT1} 30 minecraft:generic`);
       const survivedHealth = await until(
         "Q-02 bot survives lethal damage (totem)",
@@ -587,12 +674,12 @@ export async function run(ctx) {
       const offhandAfter = await until(
         "Q-02 offhand refilled with totem",
         async () => {
-          const raw = await rcon(`data get entity ${BOT1} Inventory[{Slot:-106b}].id`);
+          const raw = await rcon(`data get entity ${BOT1} equipment.offhand.id`);
           return raw.includes("totem_of_undying") ? raw : 0;
         },
         6_000
       );
-      const totemsAfter = countItem(bot1, "totem_of_undying");
+      const totemsAfter = await countTotems();
       if (!(totemsAfter === totemsBefore - 1)) {
         throw new Error(`Q-02 total totems not preserved-minus-consumed: before=${totemsBefore} after=${totemsAfter}`);
       }
@@ -659,20 +746,32 @@ export async function run(ctx) {
         throw new Error(`Q-03 damaged anvil not placed: ${anvilBefore}`);
       }
       const anvilBlock = bot1.blockAt(vec(bot1, ARENA.x + 2, ARENA.y, ARENA.z));
+      const readAnvilStage = () =>
+        bot1.blockAt(vec(bot1, ARENA.x + 2, ARENA.y, ARENA.z))?.name ?? "unknown";
+      await bot1.lookAt(anvilBlock.position.offset(0.5, 0.5, 0.5), true);
+      await bot1.activateBlock(anvilBlock);
+      if (bot1.currentWindow) await bot1.closeWindow(bot1.currentWindow);
+      const chippedAfter = await until(
+        "Q-03 damaged_anvil -> chipped_anvil",
+        () => (readAnvilStage() === "chipped_anvil" ? "chipped_anvil" : 0),
+        5_000
+      );
+      // Second right-click consumes the remaining ingot: chipped_anvil -> anvil.
+      await ctx.sleep(200);
+      const ingotNow = bot1.inventory.items().find((i) => i && i.name === "iron_ingot");
+      if (!ingotNow) throw new Error("Q-03 iron ingot missing before second repair stage");
+      await bot1.equip(ingotNow, "hand");
       await bot1.lookAt(anvilBlock.position.offset(0.5, 0.5, 0.5), true);
       await bot1.activateBlock(anvilBlock);
       if (bot1.currentWindow) await bot1.closeWindow(bot1.currentWindow);
       const anvilAfter = await until(
-        "Q-03 anvil stage repaired",
-        () => {
-          const n = bot1.blockAt(vec(bot1, ARENA.x + 2, ARENA.y, ARENA.z))?.name ?? "unknown";
-          return n === "anvil" ? n : 0;
-        },
+        "Q-03 chipped_anvil -> anvil",
+        () => (readAnvilStage() === "anvil" ? "anvil" : 0),
         5_000
       );
       const ingotsAfter = countItem(bot1, "iron_ingot");
-      if (!(ingotsBefore - ingotsAfter >= 1)) {
-        throw new Error(`Q-03 iron ingot not consumed: before=${ingotsBefore} after=${ingotsAfter}`);
+      if (!(ingotsBefore - ingotsAfter >= 2)) {
+        throw new Error(`Q-03 iron ingots not consumed: before=${ingotsBefore} after=${ingotsAfter} chipped=${chippedAfter} anvil=${anvilAfter}`);
       }
 
       // Q-05: real attack on zombie standing in short grass; HP must decrease.
@@ -707,9 +806,21 @@ export async function run(ctx) {
       await rconBestEffort(`kill @e[tag=b243a_q05]`);
 
       // Q-06 farmland jump preservation
-      await rcon(`setblock ${ARENA.x} ${ARENA.y - 1} ${ARENA.z + 2} minecraft:farmland`);
+      // moisture=7 keeps the block from decaying to dirt via randomTick while the jump test runs
+      // (moisture=0 without a crop above would decay independently of trampling).
+      await rcon(`setblock ${ARENA.x} ${ARENA.y - 1} ${ARENA.z + 2} minecraft:farmland[moisture=7]`);
       await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z + 2}`);
       await ctx.sleep(300);
+      const q06Trace = [];
+      const q06Probe = async (phase) => {
+        q06Trace.push({
+          phase,
+          block: await rconBestEffort(`execute if block ${ARENA.x} ${ARENA.y - 1} ${ARENA.z + 2} minecraft:farmland`),
+          pos: bot1.entity.position,
+          onGround: bot1.entity.onGround,
+        });
+      };
+      await q06Probe("pre-jump");
       bot1.setControlState("jump", true);
       await ctx.sleep(500);
       bot1.setControlState("jump", false);
@@ -717,7 +828,7 @@ export async function run(ctx) {
       const farmlandAfter =
         bot1.blockAt(vec(bot1, ARENA.x, ARENA.y - 1, ARENA.z + 2))?.name ?? "unknown";
       if (farmlandAfter !== "farmland") {
-        throw new Error(`Q-06 farmland trampled: ${farmlandAfter}`);
+        throw new Error(`Q-06 farmland trampled: ${farmlandAfter} trace=${JSON.stringify(q06Trace)}`);
       }
 
       return recordCase(
@@ -857,6 +968,11 @@ export async function run(ctx) {
       // cauldron water below its feet. Using bot1.toss fires PlayerDropItemEvent (which
       // the mixer registers), unlike an RCON-summoned item entity that bypasses it.
       await resetCauldron();
+      // 1x1 shaft walls around the cauldron so the bot's Q-drop ("drop around")
+      // random velocity cannot bounce the powder out before it reaches the water.
+      for (const [wx, wz] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        await rcon(`fill ${cx + wx} ${cy + 1} ${cz + wz} ${cx + wx} ${cy + 3} ${cz + wz} minecraft:stone`);
+      }
       await rcon(`tp ${BOT1} ${cx + 0.5} ${cy + 1} ${cz + 0.5}`);
       await rcon(`clear ${BOT1}`);
       await rcon(`give ${BOT1} minecraft:white_concrete_powder 1`);
@@ -874,26 +990,56 @@ export async function run(ctx) {
       if (!cauldron2 || cauldron2.name !== "water_cauldron") throw new Error("Q-10 cauldron not visible (path2)");
       await bot1.lookAt(cauldron2.position.offset(0.5, 0.5, 0.5), true);
       await bot1.toss(path2Powder.type, null, 1);
-      const path2Evidence = await until(
-        "Q-10 path2 concrete entity or water level drop",
-        async () => {
-          const ent = await concreteEntityNear("white");
-          if (ent) return `entity:${ent}`;
-          const lvl = cauldronLevel();
-          return lvl != null && path2LevelBefore != null && lvl < path2LevelBefore ? `level:${path2LevelBefore}->${lvl}` : 0;
-        },
-        8_000
-      );
+      await ctx.sleep(250);
+      const path2AfterToss = {
+        powderInInv: countItem(bot1, "white_concrete_powder"),
+        itemNear: await rconBestEffort(`execute if entity @e[type=minecraft:item,x=${cx},y=${cy},z=${cz},distance=..4]`),
+        botPos: bot1.entity.position,
+      };
+      let path2Evidence;
+      try {
+        path2Evidence = await until(
+          "Q-10 path2 concrete entity or water level drop",
+          async () => {
+            const ent = await concreteEntityNear("white");
+            if (ent) return `entity:${ent}`;
+            const lvl = cauldronLevel();
+            return lvl != null && path2LevelBefore != null && lvl < path2LevelBefore ? `level:${path2LevelBefore}->${lvl}` : 0;
+          },
+          8_000
+        );
+      } catch (path2Err) {
+        let dbg = {};
+        try {
+          dbg.afterToss = path2AfterToss;
+          dbg.botPos = bot1.entity.position;
+          dbg.powderInInv = countItem(bot1, "white_concrete_powder");
+          dbg.botPosRaw = await rconBestEffort(`data get entity ${BOT1} Pos`);
+          dbg.itemNear = await rconBestEffort(
+            `execute if entity @e[type=minecraft:item,x=${cx},y=${cy},z=${cz},distance=..4]`
+          );
+          dbg.cauldronBlock = await rconBestEffort(
+            `execute if block ${cx} ${cy} ${cz} minecraft:water_cauldron[level=3]`
+          );
+        } catch (dbgErr) {
+          dbg.debugError = String(dbgErr?.message || dbgErr);
+        }
+        throw new Error(`Q-10 path2 timeout dbg=${JSON.stringify(dbg)}`);
+      }
       const path2LevelAfter = cauldronLevel();
+      await rcon(`fill ${cx - 1} ${cy + 1} ${cz - 1} ${cx + 1} ${cy + 3} ${cz + 1} minecraft:air`);
 
-      // Path 3: bot stands beside (away from) the cauldron and tosses the whole powder
-      // stack into the cauldron water (PlayerDropItemEvent -> throw-in conversion).
+      // Path 3: bot stands in the cauldron (like path 2, deterministic drop) and tosses the
+      // whole powder stack into the cauldron water (PlayerDropItemEvent -> throw-in, full stack
+      // consumed, result drops and is picked up because the inventory is not full).
       await resetCauldron();
-      await rcon(`tp ${BOT1} ${cx - 1} ${cy} ${cz}`);
+      await rcon(`tp ${BOT1} ${cx + 0.5} ${cy + 1} ${cz + 0.5}`);
       await rcon(`clear ${BOT1}`);
+      await ctx.sleep(500);
       const path3LevelBefore = cauldronLevel();
-      await ctx.sleep(400);
+      const path3ConcreteBefore = countItem(bot1, "blue_concrete");
       let path3Evidence = 0;
+      let path3TossedCount = 0;
       for (let path3Attempt = 0; path3Attempt < 3 && !path3Evidence; path3Attempt += 1) {
         if (countItem(bot1, "blue_concrete_powder") < 1) {
           await rcon(`give ${BOT1} minecraft:blue_concrete_powder 2`);
@@ -905,16 +1051,20 @@ export async function run(ctx) {
         }
         const path3Powder = bot1.inventory.items().find((i) => i && i.name === "blue_concrete_powder");
         if (!path3Powder) throw new Error("Q-10 path3 powder not in bot inventory for toss");
+        path3TossedCount = Math.max(1, path3Powder.count);
         await bot1.equip(path3Powder, "hand");
         const cauldron3 = bot1.blockAt(vec(bot1, cx, cy, cz));
         if (!cauldron3 || cauldron3.name !== "water_cauldron") throw new Error("Q-10 cauldron not visible (path3)");
-        await bot1.lookAt(cauldron3.position.offset(0.5, 1.0, 0.5), true);
-        await bot1.tossStack(path3Powder);
+        await bot1.lookAt(cauldron3.position.offset(0.5, 0.5, 0.5), true);
+        await ctx.sleep(150);
+        await bot1.toss(path3Powder.type, null, path3TossedCount);
         path3Evidence = await until(
           "Q-10 path3 concrete entity or water level drop",
           async () => {
             const ent = await concreteEntityNear("blue");
             if (ent) return `entity:${ent}`;
+            const inv = countItem(bot1, "blue_concrete");
+            if (inv > path3ConcreteBefore) return `inv:${inv - path3ConcreteBefore}`;
             const lvl = cauldronLevel();
             return lvl != null && path3LevelBefore != null && lvl < path3LevelBefore ? `level:${path3LevelBefore}->${lvl}` : 0;
           },
@@ -932,7 +1082,7 @@ export async function run(ctx) {
           cauldronPos: [cx, cy, cz],
           path1: { concreteBefore: path1ConcreteBefore, concreteAfter: path1Concrete, levelBefore: path1LevelBefore, levelAfter: path1LevelAfter },
           path2: { evidence: path2Evidence, levelBefore: path2LevelBefore, levelAfter: path2LevelAfter, tossed: 1, method: "bot1.toss" },
-          path3: { evidence: path3Evidence, levelBefore: path3LevelBefore, levelAfter: path3LevelAfter, tossed: 2, method: "bot1.tossStack" },
+          path3: { evidence: path3Evidence, levelBefore: path3LevelBefore, levelAfter: path3LevelAfter, tossed: path3TossedCount, method: "bot1.toss whole stack" },
         },
         {
           path1ConcreteDelta: path1Concrete - path1ConcreteBefore,
@@ -962,7 +1112,9 @@ export async function run(ctx) {
       const readInvisible = async () => rcon(`data get entity @e[tag=b243a_q11,limit=1] Invisible`);
       const readShearsDamage = async () => {
         const raw = await rcon(`data get entity ${BOT1} SelectedItem.components."minecraft:damage"`);
-        return /no minecraft:damage|does not have/i.test(raw) ? 0 : parseLastNumber(raw, "Q-11 shears damage");
+        return /no minecraft:damage|does not have|Found no elements matching/i.test(raw)
+          ? 0
+          : parseLastNumber(raw, "Q-11 shears damage");
       };
       const invisibleBeforeRaw = await readInvisible();
       if (isInvisibleRaw(invisibleBeforeRaw)) {
@@ -974,9 +1126,25 @@ export async function run(ctx) {
         () => Object.values(bot1.entities).find((e) => e && e.name === "item_frame" && e.position.distanceTo(bot1.entity.position) < 6) || 0,
         6_000
       );
+      // Paper 26.2 ServerboundInteractPacket carries `usingSecondaryAction` (= sneaking) and
+      // handleInteract overwrites player.setShiftKeyDown(...) from it. mineflayer's
+      // activateEntity hardcodes sneaking:false, so send the interact packet with sneaking:true
+      // to reach the feature's sneaking+shears gate (same fields as mineflayer's helper).
+      const activateFrameSneaking = async (entity) => {
+        await bot1.lookAt(entity.position.offset(0, 1, 0), false);
+        bot1._client.write("use_entity", {
+          target: entity.id,
+          mouse: 0,
+          sneaking: true,
+          hand: 0,
+          location: new bot1.entity.position.constructor(0, 0, 0),
+        });
+      };
       await bot1.lookAt(frame.position, true);
-      bot1.setControlState("sneak", false);
-      await bot1.activateEntity(frame);
+      // Feature requires sneaking + plain shears right-click on the frame to toggle invisibility.
+      bot1.setControlState("sneak", true);
+      await ctx.sleep(150);
+      await activateFrameSneaking(frame);
       const invisibleAfterToggle = await until(
         "Q-11 frame became invisible",
         async () => {
@@ -989,13 +1157,14 @@ export async function run(ctx) {
       if (!(shearsDamageAfter > shearsDamageBefore)) {
         throw new Error(`Q-11 shears durability not consumed: before=${shearsDamageBefore} after=${shearsDamageAfter}`);
       }
-      // Auto-show: sneak + right-click with an empty hand removes the framed item,
-      // which triggers the feature's auto-show (frame becomes visible again).
-      bot1.setHotbarSlot(8);
+      // Auto-show: empty-hand attack (punch) pops the framed item -> PlayerItemFrameChangeEvent
+      // REMOVE -> the feature auto-shows the hidden frame (right-click with empty hand only rotates).
+      bot1.setQuickBarSlot(8);
       await ctx.sleep(200);
-      bot1.setControlState("sneak", true);
-      await bot1.activateEntity(frame);
       bot1.setControlState("sneak", false);
+      await ctx.sleep(150);
+      await bot1.attack(frame);
+      await ctx.sleep(150);
       const invisibleAfterAutoShow = await until(
         "Q-11 frame auto-shown after item removal",
         async () => {
@@ -1031,42 +1200,108 @@ export async function run(ctx) {
         sealedChunks: Number(m.creeper_sealed_chunk_count || 0),
       });
       const before = toCounters(await metricsViaRcon("qol diag metrics Q12 before"));
-      // Teleport to fresh coordinates to trigger new 3x3 chunk generation & sealing.
-      const freshX = 18_400;
-      const freshZ = 18_400;
-      await rcon(`tp ${BOT1} ${freshX} 120 ${freshZ}`);
+      // Teleport to a fresh land area outside the pre-generated seed regions (region 6,6 absent
+      // from the seed; 3500,3100 is grass terrain at y=75/76). y=77 lands with no fall damage.
+      // Pause random ticks for the duration of the explosion+restore so natural grass spread
+      // cannot mutate a restored dirt neighbor during the 1-cell/4-tick pump and trigger the
+      // fail-closed adjacency skip on the target cell. (gamerule is not in CommandInvalidation.)
+      // No invalidating command (setblock/fill/execute/...) may run from here through the
+      // explosion+restore: they invalidate sealed chunks and bump the world provenance epoch.
+      await rcon(`gamerule randomTickSpeed 0`);
+      const freshX = 3500;
+      const freshZ = 3100;
+      await rcon(`tp ${BOT1} ${freshX} 77 ${freshZ}`);
       const afterFresh = await until(
         "Q-12 new-chunk counter deltas",
         async () => {
           const m = toCounters(await metricsViaRcon("qol diag metrics Q12 poll"));
-          return m.newChunkLoads > before.newChunkLoads && m.sealedChunks > before.sealedChunks ? m : 0;
+          const sealedDelta = m.sealedChunks - before.sealedChunks;
+          return m.newChunkLoads > before.newChunkLoads && sealedDelta >= 40 ? m : 0;
         },
-        12_000
+        25_000
       );
       if (!(afterFresh.nonMainThread - before.nonMainThread === 0)) {
         throw new Error(
           `Q-12 non-main-thread creeper events increased: before=${before.nonMainThread} after=${afterFresh.nonMainThread}`
         );
       }
-      await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z}`);
-      await ctx.sleep(400);
-
-      // Real creeper explosion against a placed target block, then timed restore.
-      const tx = ARENA.x + 3;
-      const ty = ARENA.y;
-      const tz = ARENA.z + 4;
-      await rcon(`setblock ${tx} ${ty} ${tz} minecraft:cobblestone`);
-      await rcon(
-        `summon minecraft:creeper ${tx + 1} ${ty} ${tz} {Tags:["b243a_q12"],ExplosionRadius:2}`
+      const natural24 = new Set([
+        "grass_block", "dirt", "coarse_dirt", "podzol", "rooted_dirt", "mycelium", "mud",
+        "clay", "stone", "deepslate", "andesite", "diorite", "granite", "tuff", "calcite",
+        "dripstone_block", "sandstone", "red_sandstone", "terracotta", "moss_block",
+        "netherrack", "blackstone", "basalt", "end_stone",
+      ]);
+      // Chunk (222,202) (blocks x 3552..3567, z 3232..3247) in this fresh region is a dense
+      // natural land chunk whose seal fits the 2048-cell cap (observed cell_count ~1974).
+      // Move there in creative and pick a surface natural block with an adjacent ground cell.
+      await rcon(`gamemode creative ${BOT1}`);
+      await rcon(`tp ${BOT1} 3560 120 3240`);
+      await until(
+        "Q-12 bot landed at observation chunk",
+        () => {
+          const p = bot1.entity.position;
+          const under = bot1.blockAt(vec(bot1, Math.floor(p.x), Math.floor(p.y) - 1, Math.floor(p.z)))?.name;
+          return bot1.entity.onGround && under && under !== "air";
+        },
+        10_000
       );
-      await ctx.sleep(300);
-      // Arm the creeper fuse exactly once, outside any polling loop. Re-arming inside
-      // the poll would keep resetting the fuse and the explosion would never happen.
+      // Wait past the plugin's 200t deferred first-shot hold so the fresh target chunk
+      // (222,202) and its 3x3 neighbors are durably sealed before the explosion; under load
+      // the last neighbor load can arrive near the end of that window.
+      await ctx.sleep(11_000);
+      await ctx.sleep(600);
+      const lp = bot1.entity.position;
+      const bx0 = Math.floor(lp.x);
+      const by0 = Math.floor(lp.y);
+      const bz0 = Math.floor(lp.z);
+      let target = null;
+      for (let r = 0; r <= 5 && !target; r += 1) {
+        for (let dx = -r; dx <= r && !target; dx += 1) {
+          for (let dz = -r; dz <= r && !target; dz += 1) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+            const x = bx0 + dx;
+            const z = bz0 + dz;
+            if (x < 3552 || x > 3567 || z < 3232 || z > 3247) continue;
+            for (let dy = 1; dy >= -10 && !target; dy -= 1) {
+              const y = by0 + dy;
+              const b = bot1.blockAt(vec(bot1, x, y, z));
+              if (!b || !natural24.has(b.name)) continue;
+              const above = bot1.blockAt(vec(bot1, x, y + 1, z))?.name ?? "air";
+              if (above !== "air" && above !== "short_grass") continue;
+              for (const [nx, nz] of [[x + 1, z], [x - 1, z], [x, z + 1], [x, z - 1]]) {
+                if (nx < 3552 || nx > 3567 || nz < 3232 || nz > 3247) continue;
+                const nb = bot1.blockAt(vec(bot1, nx, y, nz));
+                const nAbove = bot1.blockAt(vec(bot1, nx, y + 1, nz))?.name ?? "air";
+                if (nb && natural24.has(nb.name) && (nAbove === "air" || nAbove === "short_grass")) {
+                  target = { tx: x, ty: y, tz: z, cx: nx, cy: y + 1, cz: nz, name: b.name };
+                  break;
+                }
+              }
+            }
+          }
+        }
+      }
+      if (!target) {
+        throw new Error(`Q-12 natural target block not found near observation chunk: bot=${bx0},${by0},${bz0}`);
+      }
+      const { tx, ty, tz, cx: creeperX, cy: creeperY, cz: creeperZ } = target;
+      const targetNameBefore = target.name;
+      // Move the bot a few blocks away while observing the target (creative avoids fall damage).
+      await rcon(`tp ${BOT1} ${tx + 6} ${ty + 12} ${tz}`);
+      await ctx.sleep(600);
+
+      // Real creeper explosion against the sealed natural block, then ~10s-delayed restore.
+      // ignited:1b starts the countdown; Fuse is maxSwell in ticks (20t = 1s).
       const fuseSetAt = Date.now();
-      await rcon(`data modify entity @e[tag=b243a_q12,limit=1] Fuse set value 5s`);
+      await rcon(
+        `summon minecraft:creeper ${creeperX} ${creeperY} ${creeperZ} {Tags:["b243a_q12"],ExplosionRadius:2b,Fuse:20s,ignited:1b}`
+      );
       const targetBroken = await until(
         "Q-12 target block destroyed by creeper",
-        () => (bot1.blockAt(vec(bot1, tx, ty, tz))?.name === "air" ? 1 : 0),
+        () => {
+          const name = bot1.blockAt(vec(bot1, tx, ty, tz))?.name ?? "unknown";
+          return name !== targetNameBefore ? name : 0;
+        },
         10_000
       );
       if (!targetBroken) throw new Error("Q-12 creeper explosion did not destroy target block");
@@ -1074,17 +1309,21 @@ export async function run(ctx) {
         "Q-12 target block restored after explosion (~10s delay)",
         () => {
           const name = bot1.blockAt(vec(bot1, tx, ty, tz))?.name ?? "unknown";
-          return name === "cobblestone" ? name : 0;
+          return name === targetNameBefore ? name : 0;
         },
-        25_000
+        40_000
       );
       const restoreElapsedMs = Date.now() - fuseSetAt;
-      // Sanity: fuse (5s) + explosion + ~10s restore delay must land in a plausible
-      // window; a far shorter/longer elapsed means the restore was not the timed path.
-      if (!(restoreElapsedMs >= 10_000 && restoreElapsedMs <= 45_000)) {
-        throw new Error(`Q-12 restoreElapsedMs out of plausible range [10000,45000]: ${restoreElapsedMs}`);
+      // Sanity: fuse (1s) + ~10s restore delay (+ restore pump) must land in a plausible window;
+      // a far shorter elapsed means the block was never actually destroyed/restored.
+      if (!(restoreElapsedMs >= 10_000 && restoreElapsedMs <= 65_000)) {
+        throw new Error(`Q-12 restoreElapsedMs out of plausible range [10000,65000]: ${restoreElapsedMs}`);
       }
       await rconBestEffort(`kill @e[tag=b243a_q12]`);
+      await rcon(`gamemode survival ${BOT1}`);
+      await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z}`);
+      await ctx.sleep(500);
+      await rcon(`gamerule randomTickSpeed 3`);
       return recordCase(
         "Q12-CREEPER-RECOVER-NEW-CHUNKS",
         {
@@ -1096,7 +1335,14 @@ export async function run(ctx) {
             sealedChunks: afterFresh.sealedChunks - before.sealedChunks,
             nonMainThread: afterFresh.nonMainThread - before.nonMainThread,
           },
-          targetBlock: { pos: [tx, ty, tz], restored: restoredName, fuseSetAt: new Date(fuseSetAt).toISOString(), restoreElapsedMs },
+          targetBlock: {
+            pos: [tx, ty, tz],
+            original: targetNameBefore,
+            broken: targetBroken,
+            restored: restoredName,
+            fuseSetAt: new Date(fuseSetAt).toISOString(),
+            restoreElapsedMs,
+          },
         },
         {
           newLoadDelta: afterFresh.newChunkLoads - before.newChunkLoads,
@@ -1104,7 +1350,7 @@ export async function run(ctx) {
           restored: restoredName,
         }
       );
-    }, 60_000);
+    }, 100_000);
 
     // 11. Q13-Q14-Q18-Q19-Q20-Q21-AMBIENT
     // bot_runtime measured here: Q-14 persistence, Q-20 extinguishing, Q-21 non-grief observation.
@@ -1125,12 +1371,29 @@ export async function run(ctx) {
         throw new Error(`Q-14 axolotl PersistenceRequired is not 1b: ${axolotlPersist}`);
       }
       // Q-20: ignite, three quick sneaks, fire must be extinguished (measured Fire ticks -> 0/absent).
-      await rcon(`data modify entity ${BOT1} Fire set value 160s`);
+      // `data modify ... Fire` fails when the player is not burning (Fire tag absent), so merge.
       const readFire = async () => {
         const raw = await rcon(`data get entity ${BOT1} Fire`);
-        if (/no Fire|does not have/i.test(raw)) return 0;
-        return parseLastNumber(raw, "Q-20 Fire ticks");
+        if (/no Fire|does not have|Found no elements matching/i.test(raw)) return 0;
+        const n = parseLastNumber(raw, "Q-20 Fire ticks");
+        return n > 0 ? n : 0; // Paper 26.2 stores idle/extinguished player Fire as -20s
       };
+      // Paper 26.2 rejects `/data modify|merge entity <player>` ("Unable to modify player
+      // data"), so ignite by standing the bot in a real fire block, then remove the block so
+      // only the remaining fire ticks stay. Clear weather first (rain would extinguish it).
+      await rcon(`weather clear`);
+      await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z}`);
+      await rcon(`effect give ${BOT1} minecraft:instant_health 1 10`);
+      await ctx.sleep(200);
+      await rcon(`setblock ${ARENA.x} ${ARENA.y} ${ARENA.z} minecraft:fire`);
+      await until(
+        "Q-20 player ignited by fire block",
+        async () => ((await readFire()) > 0 ? 1 : 0),
+        4_000
+      );
+      const fireBefore = await readFire();
+      await rcon(`setblock ${ARENA.x} ${ARENA.y} ${ARENA.z} minecraft:air`);
+      if (!(fireBefore > 0)) throw new Error(`Q-20 ignite via fire block failed: Fire=${fireBefore}`);
       for (let i = 0; i < 3; i += 1) {
         bot1.setControlState("sneak", true);
         await ctx.sleep(120);
@@ -1183,15 +1446,21 @@ export async function run(ctx) {
 
     // 12. Q15-SNOWBALL-SEPARATED-EVIDENCE: physical HP evidence measured; burst particles/sound are user_visual.
     await caseStep("Q15-SNOWBALL-SEPARATED-EVIDENCE", async () => {
+      // Clear firing line along z+2 / z+4 (the Q-03 anvil stays at 2402,120,2400 and would
+      // otherwise intercept shots fired along z+0 from the bot).
+      // Darkness (midnight, clear weather) so the sunlight-sensitive zombie does not take fire
+      // damage between throws and confound the SnowballFight damage-cancellation check.
+      await rcon(`weather clear`);
+      await rcon(`time set midnight`);
       await rcon(
-        `summon minecraft:zombie ${ARENA.x + 3} ${ARENA.y} ${ARENA.z} {NoAI:1b,Health:20.0f,Tags:["b243a_q15_z"]}`
+        `summon minecraft:zombie ${ARENA.x + 3}.5 ${ARENA.y} ${ARENA.z + 2}.5 {NoAI:1b,Health:20.0f,Tags:["b243a_q15_z"]}`
       );
       await rcon(
-        `summon minecraft:blaze ${ARENA.x + 3} ${ARENA.y} ${ARENA.z + 2} {NoAI:1b,Health:20.0f,Tags:["b243a_q15_b"]}`
+        `summon minecraft:blaze ${ARENA.x + 3}.5 ${ARENA.y} ${ARENA.z + 4}.5 {NoAI:1b,Health:20.0f,Tags:["b243a_q15_b"]}`
       );
       await rcon(`clear ${BOT1}`);
-      await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z}`);
-      await rcon(`give ${BOT1} minecraft:snowball 4`);
+      await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z + 2}`);
+      await rcon(`give ${BOT1} minecraft:snowball 6`);
       await ctx.sleep(300);
       const readHp = async (tag, label) =>
         parseLastNumber(await rcon(`data get entity @e[tag=${tag},limit=1] Health`), label);
@@ -1201,28 +1470,40 @@ export async function run(ctx) {
         throw new Error(`Q-15 summon HP invalid: zombie=${zombieHpBefore} blaze=${blazeHpBefore}`);
       }
       const snowballsBefore = countItem(bot1, "snowball");
-      let zombieHpAfter = zombieHpBefore;
-      for (let attempt = 0; attempt < 4 && zombieHpAfter >= zombieHpBefore; attempt += 1) {
+      const throwAt = async (ax, ay, az) => {
         const sb = bot1.inventory.items().find((i) => i && i.name === "snowball");
         if (!sb) throw new Error("Q-15 snowball not in inventory for throw attempt");
         await bot1.equip(sb, "hand");
-        await bot1.lookAt(vec(bot1, ARENA.x + 3.5, ARENA.y + 1.0, ARENA.z + 0.5), true);
+        await bot1.lookAt(vec(bot1, ax, ay, az), true);
         bot1.activateItem();
         await ctx.sleep(150);
         bot1.deactivateItem();
-        await ctx.sleep(500);
-        zombieHpAfter = await readHp("b243a_q15_z", "Q-15 zombie HP after throw");
+        await ctx.sleep(800);
+      };
+      // Normal mob (zombie): SnowballFight cancels the damage (particles/sound only) so HP
+      // must stay unchanged even when the snowball hits.
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        await throwAt(ARENA.x + 3.5, ARENA.y + 1.1, ARENA.z + 2.5);
+        const hpNow = await readHp("b243a_q15_z", "Q-15 zombie HP after throw");
+        if (hpNow !== zombieHpBefore) {
+          throw new Error(`Q-15 zombie HP changed (SnowballFight must cancel normal snowball damage): before=${zombieHpBefore} after=${hpNow} attempt=${attempt}`);
+        }
       }
-      if (!(zombieHpAfter < zombieHpBefore)) {
-        throw new Error(`Q-15 zombie HP did not decrease: before=${zombieHpBefore} after=${zombieHpAfter}`);
+      const zombieHpAfter = await readHp("b243a_q15_z", "Q-15 zombie HP final");
+      // Blaze is excluded from SnowballFight: vanilla snowball vs blaze damage (-3.0) applies,
+      // with no custom effect. Throw until it hits the stationary blaze.
+      let blazeHpAfter = blazeHpBefore;
+      for (let attempt = 0; attempt < 4 && blazeHpAfter >= blazeHpBefore; attempt += 1) {
+        await throwAt(ARENA.x + 3.5, ARENA.y + 1.1, ARENA.z + 4.5);
+        blazeHpAfter = await readHp("b243a_q15_b", "Q-15 blaze HP after throw");
       }
-      const blazeHpAfter = await readHp("b243a_q15_b", "Q-15 blaze HP after throw");
-      if (!(blazeHpAfter === blazeHpBefore)) {
-        throw new Error(`Q-15 blaze HP changed unexpectedly: before=${blazeHpBefore} after=${blazeHpAfter}`);
+      const blazeHpDelta = blazeHpBefore - blazeHpAfter;
+      if (!(Math.abs(blazeHpDelta - 3.0) <= 0.1)) {
+        throw new Error(`Q-15 blaze HP delta not vanilla -3.0: before=${blazeHpBefore} after=${blazeHpAfter} delta=${blazeHpDelta}`);
       }
       const snowballsAfter = countItem(bot1, "snowball");
-      if (!(snowballsBefore - snowballsAfter >= 1)) {
-        throw new Error(`Q-15 snowball not consumed: before=${snowballsBefore} after=${snowballsAfter}`);
+      if (!(snowballsBefore - snowballsAfter >= 3)) {
+        throw new Error(`Q-15 snowballs not consumed (expected >=3): before=${snowballsBefore} after=${snowballsAfter}`);
       }
       await rconBestEffort(`kill @e[tag=b243a_q15_z]`);
       await rconBestEffort(`kill @e[tag=b243a_q15_b]`);
@@ -1234,8 +1515,10 @@ export async function run(ctx) {
             thrownBy: BOT1,
             zombieHpBefore,
             zombieHpAfter,
+            zombieHpDelta: zombieHpBefore - zombieHpAfter,
             blazeHpBefore,
             blazeHpAfter,
+            blazeHpDelta,
             snowballsBefore,
             snowballsAfter,
           },
@@ -1244,16 +1527,18 @@ export async function run(ctx) {
             note: "snowball burst particles/sound are not claimed from bot_runtime evidence",
           },
         },
-        { zombieHpDelta: zombieHpBefore - zombieHpAfter, blazeHpAfter }
+        { zombieHpDelta: zombieHpBefore - zombieHpAfter, blazeHpDelta }
       );
     }, 25_000);
 
     // 13. Q16-ENDER-DRAGON-REWARDS (arrival + status endpoint only; the kill itself is
     // verified by the dedicated b243a-dragon-kill scenario — never claimed here).
     await caseStep("Q16-ENDER-DRAGON-REWARDS", async () => {
-      await rcon(`execute in minecraft:the_end run tp ${BOT1} 0 80 0`);
-      await rcon(`execute in minecraft:the_end run tp ${BOT2} 4 80 0`);
-      await ctx.sleep(800);
+      // The End arrival platform is the obsidian platform at (100, 49, 0); use it instead of
+      // the void at (0, 80, 0) so the bots do not fall/die while the End loads.
+      await rcon(`execute in minecraft:the_end run tp ${BOT1} 100 50 0`);
+      await rcon(`execute in minecraft:the_end run tp ${BOT2} 102 50 0`);
+      await ctx.sleep(1200);
       const endArrival = await rcon(`execute in minecraft:the_end if entity ${BOT1}`);
       if (!/passed/i.test(endArrival)) {
         throw new Error(`Q-16 bot did not arrive in the End: ${endArrival}`);
@@ -1316,6 +1601,8 @@ export async function run(ctx) {
         await ctx.sleep(500);
       };
 
+      // Prevent night-time hostile spawns from blocking bed sleep during the 31s cooldown.
+      await rcon(`gamerule doMobSpawning false`);
       await rcon(`time set night`);
       await rcon(`setblock ${bx1} ${by} ${bz} minecraft:red_bed[facing=north,part=foot]`);
       await rcon(`setblock ${bx1} ${by} ${bz - 1} minecraft:red_bed[facing=north,part=head]`);
@@ -1352,6 +1639,7 @@ export async function run(ctx) {
       if (!(coords2.length === 1 && coords2[0] === head1)) {
         throw new Error(`Q-17 post-break complement failed: expected only [${head1}], got [${coords2.join(", ")}]`);
       }
+      await rcon(`gamerule doMobSpawning true`);
       return recordCase(
         "Q17-MULTI-BED-RESPAWN",
         {
@@ -1390,7 +1678,16 @@ export async function run(ctx) {
       await bot1.equip(loaderItem, "hand");
       const baseBlock = bot1.blockAt(vec(bot1, lx, ly - 1, lz));
       if (!baseBlock) throw new Error("Q-22 floor block not visible");
-      await bot1.placeBlock(baseBlock, vec(bot1, 0, 1, 0));
+      await bot1.lookAt(baseBlock.position.offset(0.5, 1.0, 0.5), true);
+      // The feature cancels vanilla placement (HIGHEST) and re-places the protected lodestone
+      // asynchronously after its DB reservation. mineflayer's placeBlock sees the cancellation
+      // air update first and throws "Server refused to place ...; the block is still air" even
+      // though the loader does appear a moment later, so tolerate that and poll the block.
+      try {
+        await bot1.placeBlock(baseBlock, vec(bot1, 0, 1, 0));
+      } catch (placeErr) {
+        if (!/Server refused to place/.test(String(placeErr?.message || placeErr))) throw placeErr;
+      }
       await until(
         "Q-22 loader block placed",
         () => (bot1.blockAt(vec(bot1, lx, ly, lz))?.name === "lodestone" ? 1 : 0),

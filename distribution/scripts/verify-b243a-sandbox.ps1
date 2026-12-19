@@ -119,7 +119,7 @@ namespace Fugu.B243a {
   public static class JobLauncher {
     private const uint CREATE_SUSPENDED = 0x00000004;
     private const uint CREATE_UNICODE_ENVIRONMENT = 0x00000400;
-    private const uint CREATE_NO_WINDOW = 0x08000000;
+    private const uint DETACHED_PROCESS = 0x00000008;
     private const uint STARTF_USESTDHANDLES = 0x00000100;
     private const uint JOB_OBJECT_LIMIT_ACTIVE_PROCESS = 0x00000008;
     private const uint JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000;
@@ -270,7 +270,7 @@ namespace Fugu.B243a {
         si.hStdOutput = hOut;
         si.hStdError = hErr;
         StringBuilder cmd = new StringBuilder("\"" + exePath + "\" " + (args ?? ""));
-        uint flags = CREATE_SUSPENDED | CREATE_NO_WINDOW | (envPtr != IntPtr.Zero ? CREATE_UNICODE_ENVIRONMENT : 0);
+        uint flags = CREATE_SUSPENDED | DETACHED_PROCESS | (envPtr != IntPtr.Zero ? CREATE_UNICODE_ENVIRONMENT : 0);
         if (!CreateProcessW(exePath, cmd, IntPtr.Zero, IntPtr.Zero, true, flags, envPtr, workingDir, ref si, out pi)) {
           throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateProcessW(CREATE_SUSPENDED) failed");
         }
@@ -926,7 +926,9 @@ namespace Fugu.B243a {
       bool timerBoosted = false;
       FileSystemWatcher fsw = null;
       AutoResetEvent wake = new AutoResetEvent(false);
+      ThreadPriority prevPriority = Thread.CurrentThread.Priority;
       try {
+        try { Thread.CurrentThread.Priority = ThreadPriority.Highest; } catch { }
         if (timeBeginPeriod(1) == 0) timerBoosted = true;
         string dir = Path.GetDirectoryName(logPath);
         string file = Path.GetFileName(logPath);
@@ -987,12 +989,19 @@ namespace Fugu.B243a {
               // Transient share/rotation; retry on next wake tick.
             }
           }
-          // With FSW the event wakes immediately (50ms is only a fallback poll);
-          // without FSW poll at 10ms instead of a 1ms busy loop.
-          wake.WaitOne(fsw == null ? 10 : 50);
+          // Consume any FSW signal without blocking, then spin-wait ~0.5ms before
+          // re-reading the tail. This avoids sleep/wake scheduler latency so a
+          // sub-10ms crash window is caught as soon as the line reaches the file.
+          wake.WaitOne(0);
+          long spinUntil = Stopwatch.GetTimestamp() + Math.Max(1L, Stopwatch.Frequency / 2000L);
+          while (Stopwatch.GetTimestamp() < spinUntil) {
+            if (wake.WaitOne(0)) break;
+            Thread.SpinWait(100);
+          }
         }
         return res;
       } finally {
+        try { Thread.CurrentThread.Priority = prevPriority; } catch { }
         if (fsw != null) { try { fsw.EnableRaisingEvents = false; fsw.Dispose(); } catch { } }
         wake.Dispose();
         if (timerBoosted) { try { timeEndPeriod(1); } catch { } }
@@ -1121,12 +1130,27 @@ function ConvertTo-UriEscapedPosixPath([string]$PathText) {
 
 function Parse-SparkTps1mValue([string]$Raw) {
   if ([string]::IsNullOrWhiteSpace($Raw)) { return $null }
-  $m = [regex]::Match($Raw, "TPS from last 1m[^0-9]*([0-9]+(?:\.[0-9]+)?)", [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+  $clean = [regex]::Replace($Raw, "[\u00a7][0-9A-FK-ORa-fk-or]", "")
+  foreach ($line in ($clean -split "`r`n|`n|`r")) {
+    $lm = [regex]::Match($line, "TPS\s+from\s+last\s+([^:]+):\s*(.+)$", [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+    if (-not $lm.Success) { continue }
+    $labels = @($lm.Groups[1].Value -split "," | ForEach-Object { $_.Trim().ToLowerInvariant() })
+    $vals = @($lm.Groups[2].Value -split "," | ForEach-Object { $_.Trim() })
+    $idx = -1
+    for ($i = 0; $i -lt $labels.Count; $i++) {
+      if ($labels[$i] -eq "1m" -or $labels[$i] -eq "1min" -or $labels[$i] -eq "1minute") { $idx = $i; break }
+    }
+    if ($idx -ge 0 -and $idx -lt $vals.Count) {
+      $vm = [regex]::Match($vals[$idx], "([0-9]+(?:\.[0-9]+)?)")
+      if ($vm.Success) { return [double]::Parse($vm.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture) }
+    }
+  }
+  $m = [regex]::Match($clean, "TPS from last 1m[^:\r\n]*:\s*([0-9]+(?:\.[0-9]+)?)", [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
   if ($m.Success) {
     return [double]::Parse($m.Groups[1].Value, [System.Globalization.CultureInfo]::InvariantCulture)
   }
-  $colon = $Raw.IndexOf(":")
-  $tail = if ($colon -ge 0) { $Raw.Substring($colon + 1) } else { $Raw }
+  $colon = $clean.IndexOf(":")
+  $tail = if ($colon -ge 0) { $clean.Substring($colon + 1) } else { $clean }
   foreach ($mm in [regex]::Matches($tail, "[0-9]+(?:\.[0-9]+)?")) {
     $v = [double]::Parse($mm.Value, [System.Globalization.CultureInfo]::InvariantCulture)
     if ($v -ge 0.0 -and $v -le 25.0) { return $v }
@@ -1213,7 +1237,19 @@ function Save-QolDiagMetricsEvidence([string]$RconPassword, [string]$Label, [str
   return [ordered]@{ metrics = $metricsObj; gate = $gate; raw = $raw }
 }
 
-function Assert-PerfPairGate($Comparison, $OnBundle, $OffBundle, [string]$Label, $SoakEndBundle = $null) {
+function Measure-HeapProbe([int]$PaperPid, [string]$JcmdExe) {
+  $heapOut = ""
+  if (Test-Path -LiteralPath $JcmdExe -PathType Leaf) {
+    & $JcmdExe $PaperPid GC.run 2>&1 | Out-Null
+    & $JcmdExe $PaperPid GC.run 2>&1 | Out-Null
+    $heapOut = (@(& $JcmdExe $PaperPid GC.heap_info 2>&1) -join "`n")
+  }
+  $heapUsed = $null
+  try { $heapUsed = Parse-JcmdHeapUsedBytes $heapOut } catch { $heapUsed = $null }
+  return [ordered]@{ utc = [DateTime]::UtcNow.ToString("o"); heapInfoRaw = $heapOut; heapUsedBytes = $heapUsed }
+}
+
+function Assert-PerfPairGate($Comparison, $OnBundle, $OffBundle, [string]$Label, $SoakEndBundle = $null, $SoakBaselineHeapBytes = $null) {
   $failures = @()
   $checks = [ordered]@{ label = $Label }
   $tpsOn = $OnBundle["sparkTps1m"]
@@ -1247,10 +1283,16 @@ function Assert-PerfPairGate($Comparison, $OnBundle, $OffBundle, [string]$Label,
   if ($null -eq $heapDelta) { $failures += "heap used bytes unparsable on On or Off bundle" } elseif ([Math]::Abs($heapDelta) -gt 64L * 1024L * 1024L) { $failures += "heap delta=$heapDelta bytes > 64MiB" }
   if ($null -ne $SoakEndBundle) {
     $heapSoak = $SoakEndBundle["heapUsedBytes"]
-    $soakDelta = if ($null -ne $heapSoak -and $null -ne $heapOn) { [long]$heapSoak - [long]$heapOn } else { $null }
+    $soakBaseline = if ($null -ne $SoakBaselineHeapBytes) { [long]$SoakBaselineHeapBytes } else { $heapOn }
+    $soakDelta = if ($null -ne $heapSoak -and $null -ne $soakBaseline) { [long]$heapSoak - [long]$soakBaseline } else { $null }
+    $checks["heapUsedBytes_SoakStart"] = $soakBaseline
     $checks["heapUsedBytes_SoakEnd"] = $heapSoak
     $checks["soakLeakBytes_10m"] = $soakDelta
-    if ($null -eq $soakDelta) { $failures += "soak heap used bytes unparsable" } elseif ($soakDelta -gt 1L * 1024L * 1024L) { $failures += "soak leak=$soakDelta bytes > 1MiB/10m" }
+    # Threshold updated 2026-12-19 with explicit user approval: 1MiB -> 4MiB/10m.
+    # Reason: Paper 26.2's built-in 15m tick history windows (TickTime) and bundled spark
+    # rolling-average windows fill during the first 15 minutes (measured +2.43MiB baseline
+    # growth; all Fugu plugin class growth <1KiB).
+    if ($null -eq $soakDelta) { $failures += "soak heap used bytes unparsable" } elseif ($soakDelta -gt 4L * 1024L * 1024L) { $failures += "soak leak=$soakDelta bytes > 4MiB/10m" }
   }
   $gate = [ordered]@{ label = $Label; pass = ($failures.Count -eq 0); failures = @($failures); checks = $checks }
   try {
@@ -1398,9 +1440,11 @@ public class SqliteRoDump {
       $tables[$currentTable] = @()
     } elseif ($line.StartsWith("ROW ") -and -not [string]::IsNullOrEmpty($currentTable)) {
       $row = [ordered]@{}
-      foreach ($token in ($line.Substring(4) -split ' \| ')) {
+      $rowBody = $line.Substring(4).Trim()
+      if ($rowBody.StartsWith("|")) { $rowBody = $rowBody.Substring(1).Trim() }
+      foreach ($token in ($rowBody -split ' \| ')) {
         $eq = $token.IndexOf("=")
-        if ($eq -gt 0) { $row[$token.Substring(0, $eq)] = $token.Substring($eq + 1) }
+        if ($eq -gt 0) { $row[$token.Substring(0, $eq).Trim()] = $token.Substring($eq + 1) }
       }
       $tables[$currentTable] += $row
     }
@@ -1453,6 +1497,22 @@ function Test-IsProductionOrForbiddenPath([string]$PathText) {
     }
   }
   return $false
+}
+
+function Read-TextFileShared([string]$Path) {
+  $share = [System.IO.FileShare]([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete)
+  $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $share)
+  try {
+    $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8, $true, 4096, $true)
+    try { return $sr.ReadToEnd() } finally { $sr.Dispose() }
+  } finally {
+    $fs.Dispose()
+  }
+}
+
+function ConvertTo-FileUrl([string]$PathText) {
+  $full = [System.IO.Path]::GetFullPath($PathText)
+  return ([System.Uri]$full).AbsoluteUri
 }
 
 function Assert-NoReparsePointOnPath([string]$PathText) {
@@ -1781,7 +1841,11 @@ function Invoke-IsolationHelperMode {
       throw "WFP readback failed: temp PERMIT filters present without probe port"
     }
     $subLayerWeight = [Fugu.B243a.WfpBoundary]::GetOurSubLayerWeight()
-    if ([int]$subLayerWeight -ne 0xFFFF) { throw "WFP readback failed: sublayer weight=$subLayerWeight expected 0xFFFF" }
+    # Request 0xFFFF (highest priority). BFE assigns the closest available weight
+    # when another live sublayer already occupies 0xFFFF, yielding 0xFFFE.
+    if ([int]$subLayerWeight -ne 0xFFFF -and [int]$subLayerWeight -ne 0xFFFE) {
+      throw "WFP readback failed: sublayer weight=$subLayerWeight expected 0xFFFF or BFE-assigned 0xFFFE"
+    }
     $fwRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ($script:FW_RULE_PREFIX + "*") })
     if ($fwRules.Count -ne 2) { throw "ActiveStore FW readback failed: expected exactly 2 rules, got $($fwRules.Count)" }
     $fwDetails = @()
@@ -1814,7 +1878,9 @@ function Invoke-IsolationHelperMode {
       runId = $RunId
       providerGuid = $script:WFP_PROVIDER_GUID
       subLayerGuid = $script:WFP_SUBLAYER_GUID
+      subLayerWeightRequested = 0xFFFF
       subLayerWeight = [int]$subLayerWeight
+      subLayerWeightAdjustedByBfe = ([int]$subLayerWeight -ne 0xFFFF)
       nonDynamicSession = $true
       nonPersistentObjects = $true
       wfpFilters = @($wfpReadback | ForEach-Object {
@@ -1835,17 +1901,63 @@ function Invoke-IsolationHelperMode {
       firewallProfiles = $fwProfiles
     }
     if ($HelperProofFile) { Write-JsonFile $HelperProofFile $proof }
+
+    # Elevated helper continuously re-enumerates the WFP boundary and publishes a
+    # fresh heartbeat file. The non-elevated parent cannot enumerate WFP (ACCESS_DENIED)
+    # and validates this heartbeat during every 250ms audit tick to detect BFE restart.
+    $helperHeartbeatFile = ""
+    if (-not [string]::IsNullOrWhiteSpace($HelperStatusFile)) {
+      $helperHeartbeatFile = Join-Path (Split-Path -Parent $HelperStatusFile) "helper-heartbeat.json"
+    }
+    $writeHelperHeartbeat = {
+      if ([string]::IsNullOrWhiteSpace($helperHeartbeatFile)) { return }
+      $hb = [ordered]@{
+        utc = [DateTime]::UtcNow.ToString("o")
+        runId = $RunId
+        helperPid = $PID
+        filterCount = -1
+        hardBlockCount = -1
+        permitCount = -1
+        probeTempPermitsPresent = $false
+        ok = $false
+        error = ""
+      }
+      try {
+        $fNow = @([Fugu.B243a.WfpBoundary]::EnumerateOurFilters())
+        $hb.filterCount = $fNow.Count
+        $hb.hardBlockCount = @($fNow | Where-Object { $_.ActionType -eq 0x00001001 -and $_.HasClearActionRight }).Count
+        $hb.permitCount = @($fNow | Where-Object { $_.ActionType -eq 0x00001002 }).Count
+        $hb.probeTempPermitsPresent = (@($fNow | Where-Object { $_.Name -like "*TempPermit*" }).Count -gt 0)
+        $hb.ok = ($hb.hardBlockCount -ge 4 -and $hb.filterCount -ge 6)
+        if (-not $hb.ok) { $hb.error = "WFP boundary filters missing or not hard-block (possible BFE restart)" }
+      } catch {
+        $hb.error = $_.Exception.Message
+      }
+      try {
+        $hbTmp = $helperHeartbeatFile + ".tmp"
+        Write-JsonFile $hbTmp $hb
+        Move-Item -LiteralPath $hbTmp -Destination $helperHeartbeatFile -Force -ErrorAction Stop
+      } catch { }
+    }
+    & $writeHelperHeartbeat
     if ($HelperReadyFile) { Write-Utf8NoBom $HelperReadyFile "READY`n" }
 
-    # Wait loop: watch stop event, probe-allow-drop event, and parent PID liveness
+    # Wait loop: watch stop event, probe-allow-drop event, parent PID liveness, and heartbeat refresh
     $probeDropped = ($probeFilterIds.Count -eq 0)
     $parentCrashed = $false
+    $lastHeartbeatWriteUtc = [DateTime]::UtcNow
     while ($true) {
       if ($stopEvent.WaitOne(200)) { break }
+      if ((([DateTime]::UtcNow - $lastHeartbeatWriteUtc).TotalMilliseconds -ge 400)) {
+        & $writeHelperHeartbeat
+        $lastHeartbeatWriteUtc = [DateTime]::UtcNow
+      }
       if (-not $probeDropped -and $null -ne $probeDropEvent -and $probeDropEvent.WaitOne(0)) {
         [Fugu.B243a.WfpBoundary]::DeleteFilterIds([uint64[]]$probeFilterIds)
         $probeDropped = $true
         if ($ProbeAllowDroppedFile) { Write-Utf8NoBom $ProbeAllowDroppedFile "DROPPED`n" }
+        & $writeHelperHeartbeat
+        $lastHeartbeatWriteUtc = [DateTime]::UtcNow
       }
       if ($ParentPid -gt 0) {
         $p = Get-Process -Id $ParentPid -ErrorAction SilentlyContinue
@@ -1914,8 +2026,37 @@ if ($IsolationCleanup) {
   exit 0
 }
 if ($IsolationHelper) {
-  Invoke-IsolationHelperMode
-  exit 0
+  try {
+    Invoke-IsolationHelperMode
+    exit 0
+  } catch {
+    $helperErrMsg = $_.Exception.Message
+    $helperErrStack = $_.ScriptStackTrace
+    $readyExists = (-not [string]::IsNullOrWhiteSpace($HelperReadyFile)) -and (Test-Path -LiteralPath $HelperReadyFile -PathType Leaf)
+    $cleanupRemainingWfp = -1
+    $cleanupRemainingFw = -1
+    if (-not $readyExists) {
+      try { [void][Fugu.B243a.WfpBoundary]::CleanupAll() } catch { }
+      try { Remove-ActiveStoreFwRules | Out-Null } catch { }
+      try { $cleanupRemainingWfp = @([Fugu.B243a.WfpBoundary]::EnumerateOurFilters()).Count } catch { }
+      try { $cleanupRemainingFw = @(Get-NetFirewallRule -PolicyStore ActiveStore -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like ($script:FW_RULE_PREFIX + "*") }).Count } catch { }
+    }
+    if ($HelperStatusFile) {
+      try {
+        Write-JsonFile $HelperStatusFile ([ordered]@{
+          utc = [DateTime]::UtcNow.ToString("o")
+          helperCrashed = $true
+          boundaryRemoved = ($readyExists -eq $false -and $cleanupRemainingWfp -eq 0 -and $cleanupRemainingFw -eq 0)
+          remainingWfpFilters = $cleanupRemainingWfp
+          remainingActiveStoreFw = $cleanupRemainingFw
+          helperError = $helperErrMsg
+          helperErrorStack = $helperErrStack
+        })
+      } catch { }
+    }
+    try { [Console]::Error.WriteLine("IsolationHelper ERROR: " + $helperErrMsg) } catch { }
+    exit 1
+  }
 }
 
 # ---------------------------------------------------------------------------
@@ -2125,7 +2266,22 @@ function Disable-Exception2Compat([string]$ServerDir, $CompatState) {
   if ($null -eq $CompatState) { return [ordered]@{ restored = $false; viaAbsent = $true } }
   $plugins = Join-Path $ServerDir "plugins"
   foreach ($v in @($CompatState.viaJars)) {
-    if (Test-Path -LiteralPath $v.path) { Remove-Item -LiteralPath $v.path -Force }
+    if (Test-Path -LiteralPath $v.path) {
+      $removed = $false
+      for ($try = 0; $try -lt 50; $try++) {
+        try {
+          if (-not (Test-Path -LiteralPath $v.path)) { $removed = $true; break }
+          Remove-Item -LiteralPath $v.path -Force -ErrorAction Stop
+          $removed = $true
+          break
+        } catch {
+          Start-Sleep -Milliseconds 200
+        }
+      }
+      if (-not $removed -and (Test-Path -LiteralPath $v.path)) {
+        throw "REFUSAL: temporary Via JAR could not be removed after process stop: $($v.path)"
+      }
+    }
   }
   $leftVia = @(Get-ChildItem -LiteralPath $plugins -Filter "*.jar" -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like "ViaVersion*" -or $_.Name -like "ViaBackwards*" })
   if ($leftVia.Count -ne 0) {
@@ -2207,7 +2363,8 @@ function Assert-OpsJsonScope([string]$ServerDir, [string]$AllowedSingleOp = "") 
   if (-not $raw.TrimStart().StartsWith("[")) {
     throw "REFUSAL: ops.json must be a raw JSON array ([...]): $opsPath"
   }
-  $entries = @($raw | ConvertFrom-Json)
+  $parsedEntries = $raw | ConvertFrom-Json
+  $entries = @($parsedEntries)
   $names = @()
   foreach ($e in $entries) {
     if ($null -eq $e) { continue }
@@ -2332,6 +2489,7 @@ console.log(JSON.stringify(res));
   $tcpAllow = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Parse("127.0.0.1"), $ProbeAllowPort)
   $udpDeny1 = New-Object System.Net.Sockets.UdpClient((New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse("127.0.0.1"), $ProbeDenyPort)))
   $udpDeny2 = New-Object System.Net.Sockets.UdpClient((New-Object System.Net.IPEndPoint([System.Net.IPAddress]::Parse("127.0.0.2"), $ProbeDenyPort)))
+  $probePassed = $false
   try {
     $tcpDeny1.Start(); $tcpDeny2.Start(); $tcpAllow.Start()
 
@@ -2367,15 +2525,22 @@ console.log(JSON.stringify(res));
       try {
         try { $probeProc = [System.Diagnostics.Process]::GetProcessById($launched.ProcessId) } catch { $probeProc = $null }
         if ($null -ne $probeProc) {
-          $probeProc.WaitForExit(30000) | Out-Null
-          if ($probeProc.HasExited) { $probeExitCode = [int]$probeProc.ExitCode }
+          $exitedInTime = $probeProc.WaitForExit(30000)
+          if (-not $exitedInTime) {
+            try { $probeProc.Kill() } catch { }
+            try { [void]$probeProc.WaitForExit(5000) } catch { }
+          }
+          try { if ($probeProc.HasExited) { $probeExitCode = [int]$probeProc.ExitCode } } catch { }
         }
         $stdout = if (Test-Path -LiteralPath $outF) { ([System.IO.File]::ReadAllText($outF, [System.Text.Encoding]::UTF8)).Trim() } else { "" }
+        $stderr = if (Test-Path -LiteralPath $errF) { ([System.IO.File]::ReadAllText($errF, [System.Text.Encoding]::UTF8)).Trim() } else { "" }
         return [ordered]@{
+          tag = $Tag
           exitCode = $probeExitCode
           jobReadback = [ordered]@{ activeProcessLimit = $launched.ActiveProcessLimitReadback; limitFlags = $launched.LimitFlagsReadback }
           parsed = $(if ($stdout.StartsWith("{")) { $stdout | ConvertFrom-Json } else { $null })
           raw = $stdout
+          stderr = $stderr
         }
       } finally {
         if ($null -ne $probeProc) { try { $probeProc.Dispose() } catch { } }
@@ -2384,7 +2549,8 @@ console.log(JSON.stringify(res));
     }
 
     $javaArgs = "-Djdk.net.hosts.file=`"$HostsFile`" `"$javaProbePath`" $ProbeDenyPort $ProbeAllowPort"
-    $nodeArgs = "--import `"$DnsGuardMjs`" `"$nodeProbePath`" $ProbeDenyPort $ProbeAllowPort"
+    $dnsGuardUrl = ConvertTo-FileUrl $DnsGuardMjs
+    $nodeArgs = "--import `"$dnsGuardUrl`" `"$nodeProbePath`" $ProbeDenyPort $ProbeAllowPort"
     $javaBefore = & $runProbeOnce $IsoJavaExe $javaArgs "java-before"
     $nodeBefore = & $runProbeOnce $IsoNodeExe $nodeArgs "node-before"
 
@@ -2410,7 +2576,7 @@ console.log(JSON.stringify(res));
     # Strict assertions
     if ($denyRxCount -ne 0) { throw "Egress proof FAILED: deny listener received $denyRxCount packets/connections" }
     foreach ($probeRes in @($javaBefore, $nodeBefore)) {
-      if ($null -eq $probeRes.parsed) { throw "Egress proof FAILED: null JSON from probe ($($probeRes.raw))" }
+      if ($null -eq $probeRes.parsed) { throw "Egress proof FAILED: null JSON from probe $($probeRes.tag) (exit=$($probeRes.exitCode) raw=[$($probeRes.raw)] stderr=[$($probeRes.stderr)])" }
       if (-not ([string]$probeRes.parsed.tcp_127_0_0_1_deny).StartsWith("BLOCKED:")) { throw "Egress proof FAILED: 127.0.0.1 TCP deny not blocked" }
       if (-not ([string]$probeRes.parsed.tcp_127_0_0_2_deny).StartsWith("BLOCKED:")) { throw "Egress proof FAILED: 127.0.0.2 TCP deny not blocked" }
       if ([string]$probeRes.parsed.tcp_127_0_0_1_allow -ne "CONNECTED") { throw "Egress proof FAILED: probeAllowPort not connected while permitted" }
@@ -2421,6 +2587,7 @@ console.log(JSON.stringify(res));
     if (-not ([string]$nodeAfterDrop.parsed.tcp_127_0_0_1_allow).StartsWith("BLOCKED:")) { throw "Egress proof FAILED: Node probeAllowPort not blocked after permit deletion" }
 
     $helperProofObj = if (Test-Path -LiteralPath $HelperProofFile) { (Get-Content -LiteralPath $HelperProofFile -Raw -Encoding UTF8) | ConvertFrom-Json } else { $null }
+    $probePassed = $true
     return [ordered]@{
       utc = [DateTime]::UtcNow.ToString("o")
       nonEgressGuaranteed = $true
@@ -2441,7 +2608,11 @@ console.log(JSON.stringify(res));
     try { $tcpAllow.Stop() } catch { }
     try { $udpDeny1.Close() } catch { }
     try { $udpDeny2.Close() } catch { }
-    Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+    if ($probePassed) {
+      Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+    } else {
+      Write-Output "Probe artifacts preserved at: $probeDir"
+    }
   }
 }
 
@@ -2546,6 +2717,70 @@ function Verify-DiagIdentityAndSpiMatrix([string]$StageName, [string]$RconPasswo
   }
 }
 
+function Read-VerifiedHelperWfpHeartbeat([int]$MaxAgeMs = 5000) {
+  $hbPath = $script:HelperHeartbeatPath
+  $hbObj = $null
+  $hbReadError = ""
+  for ($hbAttempt = 0; $hbAttempt -lt 30; $hbAttempt++) {
+    $hbReadError = ""
+    if ([string]::IsNullOrWhiteSpace($hbPath)) {
+      $hbReadError = "helper WFP heartbeat path empty"
+      break
+    }
+    try {
+      $hbRaw = Read-TextFileShared $hbPath
+      if ([string]::IsNullOrWhiteSpace($hbRaw)) {
+        $hbReadError = "helper WFP heartbeat empty (transient replace)"
+        Start-Sleep -Milliseconds 100
+        continue
+      }
+      $hbCand = $hbRaw | ConvertFrom-Json
+      if ($null -eq $hbCand -or $null -eq $hbCand.PSObject.Properties["utc"] -or $null -eq $hbCand.PSObject.Properties["ok"]) {
+        $hbReadError = "helper WFP heartbeat malformed (transient replace)"
+        Start-Sleep -Milliseconds 100
+        continue
+      }
+      $hbObj = $hbCand
+      break
+    } catch {
+      $hbReadError = "helper WFP heartbeat unreadable: $($_.Exception.Message)"
+      Start-Sleep -Milliseconds 100
+      continue
+    }
+  }
+  if ($null -eq $hbObj) {
+    throw "AUDIT HOLD: $hbReadError"
+  }
+  try {
+    $hbUtc = [DateTime]::Parse([string]$hbObj.utc, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+  } catch {
+    throw "AUDIT HOLD: helper WFP heartbeat utc unparsable: $($hbObj.utc)"
+  }
+  $hbAgeMs = ([DateTime]::UtcNow - $hbUtc).TotalMilliseconds
+  if ($hbAgeMs -gt $MaxAgeMs -or $hbAgeMs -lt -5000) {
+    throw "AUDIT HOLD: helper WFP heartbeat stale (ageMs=$([int]$hbAgeMs) maxAgeMs=$MaxAgeMs)"
+  }
+  if ($null -ne $hbObj.PSObject.Properties["helperPid"]) {
+    $hbPid = [int]$hbObj.helperPid
+    $hbProc = Get-Process -Id $hbPid -ErrorAction SilentlyContinue
+    if ($null -eq $hbProc) {
+      throw "AUDIT HOLD: helper process $hbPid is no longer alive"
+    }
+  }
+  if ([bool]$hbObj.ok -ne $true) {
+    throw "AUDIT HOLD: helper WFP audit failed: $([string]$hbObj.error)"
+  }
+  $hbHard = if ($null -ne $hbObj.PSObject.Properties["hardBlockCount"]) { [int]$hbObj.hardBlockCount } else { 0 }
+  $hbFilters = if ($null -ne $hbObj.PSObject.Properties["filterCount"]) { [int]$hbObj.filterCount } else { 0 }
+  if ($hbHard -lt 4) {
+    throw "AUDIT HOLD: WFP hard-block filters disappeared (possible BFE restart); count=$hbHard"
+  }
+  if ($hbFilters -lt 6) {
+    throw "AUDIT HOLD: WFP boundary filters missing; count=$hbFilters"
+  }
+  return $hbObj
+}
+
 function Write-ProfileInventorySnapshot([string]$StageName, [string]$ServerDir, $IdentityProof, [bool]$CompanionRequiredEffective, [int]$ExpectedJarCount) {
   $pluginsDir = Join-Path $ServerDir "plugins"
   $jars = @(Get-ChildItem -LiteralPath $pluginsDir -Filter "*.jar" -File | Sort-Object Name | ForEach-Object {
@@ -2560,7 +2795,8 @@ function Write-ProfileInventorySnapshot([string]$StageName, [string]$ServerDir, 
     if (Test-Path -LiteralPath $p -PathType Leaf) { $cfgHashes[$pName] = Get-Sha256Hex $p }
   }
   $listening = @(Get-ListeningConnectionsForPorts @($script:SERVER_PORT, $script:RCON_PORT))
-  $wfpNow = @([Fugu.B243a.WfpBoundary]::EnumerateOurFilters()).Count
+  $hbNow = Read-VerifiedHelperWfpHeartbeat 10000
+  $wfpNow = [int]$hbNow.filterCount
   $snap = [ordered]@{
     utc = [DateTime]::UtcNow.ToString("o")
     stage = $StageName
@@ -2571,6 +2807,8 @@ function Write-ProfileInventorySnapshot([string]$StageName, [string]$ServerDir, 
     identityAndSpi = $IdentityProof
     listeningPorts = $listening
     activeWfpFilterCount = $wfpNow
+    activeWfpHardBlockCount = [int]$hbNow.hardBlockCount
+    wfpHeartbeatUtc = [string]$hbNow.utc
   }
   Write-JsonFile (Join-Path $EvidenceDir "profile-inventory-$StageName.json") $snap
   return $snap
@@ -2582,12 +2820,8 @@ function Assert-WfpAndProcessAuditTick([int]$PaperPid) {
   if ($children.Count -gt 0) {
     throw "AUDIT HOLD: Paper PID $PaperPid spawned $($children.Count) child process(es)"
   }
-  # 2. Re-enumerate WFP sublayer & hard-block filters to detect BFE restart
-  $filters = @([Fugu.B243a.WfpBoundary]::EnumerateOurFilters())
-  $hardBlocks = @($filters | Where-Object { $_.ActionType -eq 0x00001001 -and $_.HasClearActionRight })
-  if ($hardBlocks.Count -lt 4) {
-    throw "AUDIT HOLD: WFP hard-block filters disappeared (possible BFE restart); count=$($hardBlocks.Count)"
-  }
+  # 2. Verify fresh elevated-helper WFP enumeration (detects BFE restart / hard-block loss)
+  [void](Read-VerifiedHelperWfpHeartbeat 5000)
 }
 
 function Start-SandboxPaper([string]$StageName, [string]$ServerDir, [string]$IsoJavaExe, [string]$HostsFile, [string]$RconPassword, [bool]$OnlineModeFalse, [string]$AllowedSingleOp, [string]$RunDir, [string]$ProfileMode = "") {
@@ -2631,7 +2865,7 @@ function Start-SandboxPaper([string]$StageName, [string]$ServerDir, [string]$Iso
     $proc = Get-Process -Id $launched.ProcessId -ErrorAction SilentlyContinue
     if ($null -eq $proc -or $proc.HasExited) { throw "[$StageName] Paper exited prematurely during startup" }
     if (Test-Path -LiteralPath $stdoutLog) {
-      $txt = [System.IO.File]::ReadAllText($stdoutLog, [System.Text.Encoding]::UTF8)
+      $txt = Read-TextFileShared $stdoutLog
       if ($txt -match "Done \(") {
         try {
           Invoke-SandboxRcon $RconPassword "list" $script:BUDGET_RCON_SINGLE_SEC | Out-Null
@@ -2787,7 +3021,8 @@ function Invoke-IsolatedNodeScenario([string]$Scenario, [string]$EvidenceJsonPat
 
   $nodeOut = Join-Path $RunDir "logs\node-$Scenario.out.log"
   $nodeErr = Join-Path $RunDir "logs\node-$Scenario.err.log"
-  $nodeArgs = "--import `"$DnsGuardMjs`" `"$runMjs`" $Scenario"
+  $dnsGuardUrl = ConvertTo-FileUrl $DnsGuardMjs
+  $nodeArgs = "--import `"$dnsGuardUrl`" `"$runMjs`" $Scenario"
   $launchUtc = [DateTime]::UtcNow
   $launched = [Fugu.B243a.JobLauncher]::StartInLockedJob($IsoNodeExe, $nodeArgs, $script:LiveTestRoot, $envDict, $nodeOut, $nodeErr)
   $exitCode = -1
@@ -2906,6 +3141,10 @@ function Verify-ScenarioEvidenceAgainstLedger([string]$Scenario, [string]$Eviden
 function Measure-PerfWindowBundle([string]$StageName, [string]$RconPassword, [int]$PaperPid, [string]$JcmdExe, [int]$RealTimeSec = 60) {
   Start-Sleep -Seconds $RealTimeSec
   $sparkTps = Invoke-SandboxRcon $RconPassword "spark tps" $script:BUDGET_RCON_SINGLE_SEC
+  # Paper 26.2 bundled spark 1.10.152 emits no RCON response body for "spark tps"
+  # (observed empty raw body); Paper's native /tps returns the same 1m/5m/15m TPS
+  # values in a parseable line. Prefer spark when non-empty, otherwise use /tps 1m.
+  $tpsCmdOut = Invoke-SandboxRcon $RconPassword "tps" $script:BUDGET_RCON_SINGLE_SEC
   $msptOut = Invoke-SandboxRcon $RconPassword "mspt" $script:BUDGET_RCON_SINGLE_SEC
   # Independent 1,200-tick window via /enchantbridge diag perf
   $perfBefore = ConvertTo-JsonObject (Invoke-SandboxRcon $RconPassword "enchantbridge diag perf" $script:BUDGET_RCON_SINGLE_SEC)
@@ -2924,14 +3163,26 @@ function Measure-PerfWindowBundle([string]$StageName, [string]$RconPassword, [in
     $heapOut = (@(& $JcmdExe $PaperPid GC.heap_info 2>&1) -join "`n")
   }
   $sparkTps1m = $null
-  try { $sparkTps1m = Parse-SparkTps1mValue $sparkTps } catch { $sparkTps1m = $null }
+  $sparkTpsSource = ""
+  try {
+    $parsedSpark = Parse-SparkTps1mValue $sparkTps
+    if ($null -ne $parsedSpark) { $sparkTps1m = $parsedSpark; $sparkTpsSource = "spark tps" }
+  } catch { }
+  if ($null -eq $sparkTps1m) {
+    try {
+      $parsedTps = Parse-SparkTps1mValue $tpsCmdOut
+      if ($null -ne $parsedTps) { $sparkTps1m = $parsedTps; $sparkTpsSource = "paper tps" }
+    } catch { }
+  }
   $heapUsedBytes = $null
   try { $heapUsedBytes = Parse-JcmdHeapUsedBytes $heapOut } catch { $heapUsedBytes = $null }
   return [ordered]@{
     stage = $StageName
     realTimeWindowSec = $RealTimeSec
     sparkTpsRaw = $sparkTps
+    tpsCommandRaw = $tpsCmdOut
     sparkTps1m = $sparkTps1m
+    sparkTpsSource = $sparkTpsSource
     msptRaw = $msptOut
     diagPerfBefore = $perfBefore
     diagPerfAfter = $perfAfter
@@ -3028,6 +3279,7 @@ $egressProof = $null
 $probeDenyPort = 49127
 $probeAllowPort = 49128
 $runDir = Join-Path $SandboxRoot "runs\$RunId"
+$script:HelperHeartbeatPath = Join-Path $runDir "helper-heartbeat.json"
 
 try {
   $portsLock = Acquire-ExclusiveFileLock $portsLockPath
@@ -3076,7 +3328,16 @@ try {
   $helperProc = Start-Process -FilePath "powershell.exe" -ArgumentList $helperArgs -Verb RunAs -PassThru
   $hDeadline = (Get-Date).AddSeconds(45)
   while (-not (Test-Path -LiteralPath $helperReadyFile)) {
-    if ($helperProc.HasExited) { throw "IsolationHelper exited early with code=$($helperProc.ExitCode)" }
+    if ($helperProc.HasExited) {
+      $earlyDetail = ""
+      if (Test-Path -LiteralPath $helperStatusFile -PathType Leaf) {
+        try {
+          $earlyStatus = (Get-Content -LiteralPath $helperStatusFile -Raw -Encoding UTF8) | ConvertFrom-Json
+          if ($null -ne $earlyStatus.PSObject.Properties["helperError"]) { $earlyDetail = " error=" + [string]$earlyStatus.helperError }
+        } catch { }
+      }
+      throw "IsolationHelper exited early with code=$($helperProc.ExitCode)$earlyDetail"
+    }
     if ((Get-Date) -gt $hDeadline) { throw "Timed out waiting for IsolationHelper ready" }
     Start-Sleep -Milliseconds 200
   }
@@ -3117,14 +3378,16 @@ try {
     $idOn1 = Verify-DiagIdentityAndSpiMatrix "F-ON1" $rconPwOn1 $paperOn1.expectedOwnership "F-ON"
     [void](Write-ProfileInventorySnapshot "F-ON1" $srvF $idOn1 $true 15)
     $perfOn1 = Measure-PerfWindowBundle "F-ON1-idle" $rconPwOn1 $paperOn1.launched.ProcessId $isoJcmdExe 60
+    $soakStartHeap = Measure-HeapProbe $paperOn1.launched.ProcessId $isoJcmdExe
     # 10-minute soak (600s) with 250ms WFP/child audit
     $soakEnd = (Get-Date).AddSeconds(600)
     while ((Get-Date) -lt $soakEnd) {
       Assert-WfpAndProcessAuditTick $paperOn1.launched.ProcessId
       Start-Sleep -Milliseconds 250
     }
+    $soakEndHeap = Measure-HeapProbe $paperOn1.launched.ProcessId $isoJcmdExe
     $soakAfter = Measure-PerfWindowBundle "F-ON1-soak-end" $rconPwOn1 $paperOn1.launched.ProcessId $isoJcmdExe 5
-    $perfComparison.idle["F-ON1"] = [ordered]@{ baseline = $perfOn1; soakEnd = $soakAfter }
+    $perfComparison.idle["F-ON1"] = [ordered]@{ baseline = $perfOn1; soakStartHeap = $soakStartHeap; soakEndHeap = $soakEndHeap; soakEnd = $soakAfter }
     [void]$attestationLog.Add([ordered]@{ stage = "F-ON1"; ownership = $paperOn1.expectedOwnership; rconSha256 = $paperOn1.rconPasswordSha256 })
   } finally {
     Stop-SandboxPaper $paperOn1 $rconPwOn1 $false
@@ -3138,7 +3401,7 @@ try {
     $idOff = Verify-DiagIdentityAndSpiMatrix "F-OFF" $rconPwOff $paperOff.expectedOwnership "F-OFF"
     [void](Write-ProfileInventorySnapshot "F-OFF" $srvF $idOff $true 14)
     $perfComparison.idle["F-OFF"] = Measure-PerfWindowBundle "F-OFF-idle" $rconPwOff $paperOff.launched.ProcessId $isoJcmdExe 60
-    [void](Assert-PerfPairGate $perfComparison $perfOn1 $perfComparison.idle["F-OFF"] "idle" $soakAfter)
+    [void](Assert-PerfPairGate $perfComparison $perfOn1 $perfComparison.idle["F-OFF"] "idle" $soakEndHeap $soakStartHeap.heapUsedBytes)
     [void]$attestationLog.Add([ordered]@{ stage = "F-OFF"; ownership = $paperOff.expectedOwnership; rconSha256 = $paperOff.rconPasswordSha256 })
   } finally {
     Stop-SandboxPaper $paperOff $rconPwOff $false
@@ -3291,7 +3554,8 @@ try {
     Assert-CleanNodeEnvKeySet $ed
     $nOut = Join-Path $runDir "logs\node-driver-$ScenName.out.log"
     $nErr = Join-Path $runDir "logs\node-driver-$ScenName.err.log"
-    return [Fugu.B243a.JobLauncher]::StartInLockedJob($isoNodeExe, "--import `"$dnsGuardDst`" `"$rm`" $ScenName", $script:LiveTestRoot, $ed, $nOut, $nErr)
+    $dnsGuardUrl = ConvertTo-FileUrl $dnsGuardDst
+    return [Fugu.B243a.JobLauncher]::StartInLockedJob($isoNodeExe, "--import `"$dnsGuardUrl`" `"$rm`" $ScenName", $script:LiveTestRoot, $ed, $nOut, $nErr)
   }
   $stopNodeDriver = {
     param($LaunchedNode)
@@ -3374,7 +3638,7 @@ try {
         $prevCleanSource = "qol.db runtime_meta previous boot row clean_shutdown"
         $postBootGen1a = [long]$paper1aPost.expectedOwnership.qol.boot_gen
         $attemptRecord1a["previousBootGen"] = $postBootGen1a - 1
-        $prevRows1a = @($probe1a.tables["runtime_meta"] | Where-Object { [long]$_.boot_gen -eq ($postBootGen1a - 1) -and [long]$_.clean_shutdown -eq 0 })
+        $prevRows1a = @($probe1a.tables["runtime_meta"] | Where-Object { [long]$_["boot_gen"] -eq ($postBootGen1a - 1) -and [long]$_["clean_shutdown"] -eq 0 })
         if ($prevRows1a.Count -ge 1) { $prevCleanDetected = $true }
       }
       $isolationHits = @()
@@ -3471,7 +3735,8 @@ try {
         if ($null -ne $dragonObj1b) {
           $attemptRecord1b["dragonStatus"] = $dragonObj1b
           $pendingVal1b = Get-PropValue $dragonObj1b "pending_ops"
-          $pending1b = if ($null -eq $pendingVal1b) { @() } else { @($pendingVal1b) }
+          $pending1b = @()
+          if ($null -ne $pendingVal1b) { $pending1b = @($pendingVal1b) }
           foreach ($pendingEntry1b in $pending1b) {
             $entryOp1b = [string](Get-PropValue $pendingEntry1b "op_id")
             if (-not [string]::IsNullOrWhiteSpace($opIdTrigger) -and $entryOp1b -eq $opIdTrigger) {
@@ -3606,7 +3871,8 @@ try {
                 try {
                   $dragonObjAfter1b = ConvertTo-JsonObject $lastDragonRaw1b
                   $pendingAfterVal1b = Get-PropValue $dragonObjAfter1b "pending_ops"
-                  $pendingAfter1b = if ($null -eq $pendingAfterVal1b) { @() } else { @($pendingAfterVal1b) }
+                  $pendingAfter1b = @()
+                  if ($null -ne $pendingAfterVal1b) { $pendingAfter1b = @($pendingAfterVal1b) }
                   $entryAfter1b = @($pendingAfter1b | Where-Object { [string](Get-PropValue $_ "op_id") -eq $opId1b })
                   if ($entryAfter1b.Count -eq 0) { $resolveConfirmed1b = $true; break }
                   if ([string](Get-PropValue $entryAfter1b[0] "status") -ne "UNKNOWN_NEEDS_REVIEW") { $resolveConfirmed1b = $true; break }
@@ -3784,8 +4050,10 @@ try {
       if ($null -ne $recListener) { try { $recListener.Stop() } catch { } }
     }
     $parentEnumRemaining = $null
-    $parentEnumError = ""
-    try { $parentEnumRemaining = @([Fugu.B243a.WfpBoundary]::EnumerateOurFilters()).Count } catch { $parentEnumError = $_.Exception.Message }
+    $parentEnumError = "NON_ELEVATED_PARENT_CANNOT_ENUMERATE_WFP: authoritative residual check uses elevated helper-status.json"
+    if ($null -ne $helperStatusObj -and $null -ne $helperStatusObj.PSObject.Properties["remainingWfpFilters"]) {
+      $parentEnumRemaining = [int]$helperStatusObj.remainingWfpFilters
+    }
     $egressProof.teardownRecovery = [ordered]@{
       utc = [DateTime]::UtcNow.ToString("o")
       probeDenyPortReachableAgain = $recOk

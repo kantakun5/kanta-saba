@@ -8,6 +8,7 @@ import dev.fugu.enchant.EnchantPdcIntegrityValidator.DiffContext;
 import dev.fugu.enchant.EnchantPdcIntegrityValidator.NormalizedItemRecord;
 import java.util.List;
 import java.util.Map;
+import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -179,6 +180,24 @@ final class EnchantPdcIntegrityValidatorTest {
                                 foreignChanged,
                                 new DiffContext(false, 100, 40L, true, 0, false))
                         .isEmpty());
+    }
+
+    @Test
+    void plainTextForFingerprintDoesNotResolveTranslations() {
+        // Live lore lines may carry translatable enchantment names; the fingerprint must use
+        // the translation key verbatim (matching the .dat NBT "translate" value), never a
+        // locale-resolved rendering, regardless of GlobalTranslator registration.
+        assertEquals(
+                "enchantment.minecraft.mending Lv1  修練+6/XP",
+                EnchantPdcIntegrityValidator.plainTextForFingerprint(
+                        Component.translatable("enchantment.minecraft.mending")
+                                .append(Component.text(" Lv1"))
+                                .append(Component.text("  "))
+                                .append(Component.text("修練+6/XP"))));
+        assertEquals(
+                "✦ 実効 ×1",
+                EnchantPdcIntegrityValidator.plainTextForFingerprint(
+                        Component.text("✦ 実効").append(Component.text(" ×1"))));
     }
 
     @Test

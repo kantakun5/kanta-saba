@@ -102,6 +102,23 @@ class ConcreteWave2FinalFixTest {
     }
 
     @Test
+    void dropTrackingGateAcceptsOnlineConcretePowderOnly() {
+        // B-243a Gate 3 regression: isValid() must not be an event-time gate (Paper fires
+        // PlayerDropItemEvent before addFreshEntity, so Entity.valid=false at MONITOR time);
+        // the pure gate decides on online + concrete-powder material only, and validity is
+        // re-checked by tickTrackedLanding from the next tick.
+        assertTrue(ConcreteMixerListener.shouldTrackDropOnEvent("WHITE_CONCRETE_POWDER", true));
+        assertTrue(ConcreteMixerListener.shouldTrackDropOnEvent("minecraft:white_concrete_powder", true));
+        assertFalse(ConcreteMixerListener.shouldTrackDropOnEvent("WHITE_CONCRETE_POWDER", false),
+                "offline thrower must not be tracked");
+        assertFalse(ConcreteMixerListener.shouldTrackDropOnEvent("STONE", true),
+                "non-powder material must not be tracked");
+        assertFalse(ConcreteMixerListener.shouldTrackDropOnEvent(null, true));
+        assertFalse(ConcreteMixerListener.shouldTrackDropOnEvent("", true));
+        assertFalse(ConcreteMixerListener.shouldTrackDropOnEvent("   ", true));
+    }
+
+    @Test
     void listenerMarksApplyStartedAndClearsOnlyAfterDurableSuccess() throws Exception {
         QolDatabase db = new QolDatabase(tempDir.resolve("wave2.db"));
         db.open();

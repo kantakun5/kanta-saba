@@ -338,7 +338,7 @@ export async function run(ctx) {
       await rcon(`clear ${BOT1}`);
       await rcon(`clear ${BOT2}`);
       await rcon(`tp ${BOT1} ${ARENA.x - 3} ${ARENA.y} ${ARENA.z}`);
-      await rcon(`tp ${BOT2} ${ARENA.x + 3} ${ARENA.y} ${ARENA.z}`);
+      await rcon(`tp ${BOT2} ${ARENA.x} ${ARENA.y} ${ARENA.z}`);
       await rcon(
         `give ${BOT1} minecraft:diamond_pickaxe[minecraft:enchantments={"minecraft:mending":1},minecraft:damage=400] 1`
       );
@@ -365,7 +365,7 @@ export async function run(ctx) {
     // RCON is used only to spawn targets/orbs and to read perf counters.
     await caseStep("LOAD-WORKLOAD-AND-60S-WINDOW", async () => {
       const perfBefore = extractJson(await rcon("enchantbridge diag perf"), "enchantbridge diag perf before60s");
-      await rcon(`tp ${BOT1} ${ARENA.x} ${ARENA.y} ${ARENA.z}`);
+      await rcon(`tp ${BOT1} ${ARENA.x - 3} ${ARENA.y} ${ARENA.z}`);
       await rcon(`tp ${BOT2} ${ARENA.x} ${ARENA.y} ${ARENA.z}`);
       await ctx.sleep(400);
       const readMendingDamage = async () =>
@@ -389,11 +389,14 @@ export async function run(ctx) {
 
       while (Date.now() < targetEnd) {
         cycles += 1;
-        // Fixed waypoint movement for both bots
+        // Bounded fixed-path movement for both bots: walk ~2 blocks along +Z on odd
+        // cycles and back along -Z on even cycles, keeping bot2 within reach of the
+        // fixed place/dig spots around ARENA center (true bot physics movement).
+        const moveYaw = cycles % 2 === 1 ? 0 : Math.PI;
+        await bot1.look(moveYaw, 0, true);
+        await bot2.look(moveYaw, 0, true);
         bot1.setControlState("forward", true);
         bot2.setControlState("forward", true);
-        await bot1.look((cycles % 4) * (Math.PI / 2), 0, true);
-        await bot2.look(((cycles + 2) % 4) * (Math.PI / 2), 0, true);
         await ctx.sleep(450);
         bot1.setControlState("forward", false);
         bot2.setControlState("forward", false);
@@ -466,9 +469,11 @@ export async function run(ctx) {
           if (!pickNow) throw new Error("LOAD mending pickaxe missing in bot1 inventory");
           await bot1.equip(pickNow, "hand");
           bot1.setControlState("sneak", true);
+          await ctx.sleep(150);
           bot1.activateItem();
           await ctx.sleep(250);
           bot1.deactivateItem();
+          await ctx.sleep(100);
           bot1.setControlState("sneak", false);
           mendingPulses += 1;
         }

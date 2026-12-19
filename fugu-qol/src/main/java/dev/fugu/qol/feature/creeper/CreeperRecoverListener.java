@@ -72,6 +72,57 @@ public final class CreeperRecoverListener implements Listener {
     private final Map<String, CreeperRecoverService.CaptureReservation> pendingByOp = new ConcurrentHashMap<>();
     private final Map<UUID, CreeperRecoverService.CaptureReservation> pendingByCreeperUuid = new ConcurrentHashMap<>();
     private final Map<String, Integer> conflictRetries = new ConcurrentHashMap<>();
+    // Pending-seal durable writes currently in flight. retryPendingSeals runs on every chunk
+    // load and sealChunkTx is fire-and-forget, so without this dedupe one pending seal would
+    // be re-submitted on every load until its DB write completes (O(N^2) duplicate writes).
+    private final Set<ChunkSealTracker.ChunkKey> pendingSealWritesInFlight = ConcurrentHashMap.newKeySet();
+
+    // Deferred first shots: radial view-distance generation loads a new chunk before its
+    // 3x3 neighbors exist, so the first shot waits (bounded, 200t TTL from the chunk's own
+    // new-chunk load) until a later neighbor load — or the 20t maintenance pass — completes
+    // the 3x3. Guarded by synchronized(firstShotWaits); scans never run under the lock.
+    private static final int MAX_FIRST_SHOT_WAITS = 1024;
+    private static final long FIRST_SHOT_RETRY_COOLDOWN_TICKS = 20L;
+    // Per-pass scan cap for the 20t maintenance pass only (load events try every candidate).
+    // Recorded candidates leave the wait map immediately, so the pass always reaches the
+    // remaining waiters instead of starving behind already-shot chunks.
+    private static final int MAX_FIRST_SHOT_SCANS_PER_PRUNE = 64;
+
+    private static final class FirstShotWait {
+        final long firstSeenTick;
+        volatile long lastAttemptTick = -1L;
+
+        FirstShotWait(long firstSeenTick) {
+            this.firstSeenTick = firstSeenTick;
+        }
+    }
+
+    private final Map<ChunkSealTracker.ChunkKey, FirstShotWait> firstShotWaits = new LinkedHashMap<>();
+
+    private FirstShotWait registerFirstShotWait(ChunkSealTracker.ChunkKey key, long tick) {
+        synchronized (firstShotWaits) {
+            FirstShotWait wait = firstShotWaits.get(key);
+            if (wait != null) {
+                return wait;
+            }
+            wait = new FirstShotWait(tick);
+            firstShotWaits.put(key, wait);
+            while (firstShotWaits.size() > MAX_FIRST_SHOT_WAITS) {
+                var eldestIt = firstShotWaits.keySet().iterator();
+                eldestIt.next();
+                eldestIt.remove();
+            }
+            return wait;
+        }
+    }
+
+    private void removeFirstShotWait(ChunkSealTracker.ChunkKey key) {
+        synchronized (firstShotWaits) {
+            firstShotWaits.remove(key);
+        }
+    }
+
+
 
     public CreeperRecoverListener(
             org.bukkit.plugin.Plugin plugin,
@@ -130,23 +181,93 @@ public final class CreeperRecoverListener implements Listener {
         }
         var chunk = event.getChunk();
         UUID worldUuid = chunk.getWorld().getUID();
-        service.tracker().onChunkLoad(worldUuid, chunk.getX(), chunk.getZ(), isNew);
+        long tick = currentTick();
+        service.tracker().onChunkLoad(worldUuid, chunk.getX(), chunk.getZ(), isNew, tick);
         // A neighbor load may complete the 3x3 for a pending seal: retry its durable write.
         retryPendingSeals();
-        if (!isNew || !service.featureEnabled() || !worldEligible(chunk.getWorld())) {
+        if (!service.featureEnabled() || !worldEligible(chunk.getWorld())) {
             return;
         }
-        Map<ChunkSealTracker.CellKey, String> first = scanChunk(chunk.getWorld(), chunk.getX(), chunk.getZ());
-        if (first == null) {
+        // A same-boot disk reload of a generated chunk arrives as isNew=false but stays a
+        // first-shot candidate (tracker restores its passedNew facts); ordinary pre-existing
+        // chunks never enter the candidate loop.
+        if (!isNew && !service.tracker().hasPassedNewChunk(worldUuid, chunk.getX(), chunk.getZ())) {
             return;
         }
-        long tick = currentTick();
-        if (!service.tracker().recordFirstShot(worldUuid, chunk.getX(), chunk.getZ(), first, tick)) {
-            return;
-        }
+        // Deferred first shots: this load may complete the 3x3 for itself or for a neighbor
+        // that passed its new-chunk load earlier (radial generation loads neighbors after
+        // the center). Attempt each candidate in the loaded chunk's 3x3; a scan runs only
+        // for a candidate whose own 3x3 is fully loaded, all-new, and within the hold window.
+        World world = chunk.getWorld();
         int cx = chunk.getX();
         int cz = chunk.getZ();
-        World world = chunk.getWorld();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                // No per-event budget: every candidate is tried (a scan runs only for a
+                // candidate that actually needs its first shot, at most 9 per event).
+                attemptFirstShot(world, worldUuid, cx + dx, cz + dz, tick);
+            }
+        }
+    }
+
+    /**
+     * Captures the first shot for one candidate when its generation window and 3x3 allow it.
+     * Returns true only when a scan actually ran (the 20t pass budgets scans per pass).
+     */
+    private boolean attemptFirstShot(World world, UUID worldUuid, int cx, int cz, long tick) {
+        if (world == null || !service.featureEnabled() || !worldEligible(world)) {
+            return false;
+        }
+        var tracker = service.tracker();
+        var key = new ChunkSealTracker.ChunkKey(worldUuid, cx, cz);
+        if (!tracker.hasPassedNewChunk(worldUuid, cx, cz)) {
+            removeFirstShotWait(key);
+            return false;
+        }
+        if (tracker.isSealed(worldUuid, cx, cz) || tracker.isPendingSeal(worldUuid, cx, cz)) {
+            removeFirstShotWait(key);
+            return false;
+        }
+        FirstShotWait wait = registerFirstShotWait(key, tick);
+        long passedTick = tracker.passedNewChunkTick(worldUuid, cx, cz);
+        long anchorTick = passedTick >= 0L ? passedTick : wait.firstSeenTick;
+        if (tick - anchorTick > ChunkSealTracker.HOLD_TICKS) {
+            // Too late: the pristine-generation premise is gone; fail closed for this chunk.
+            removeFirstShotWait(key);
+            return false;
+        }
+        if (tracker.hasFirstShot(worldUuid, cx, cz)) {
+            return false;
+        }
+        if (wait.lastAttemptTick >= 0L && tick - wait.lastAttemptTick < FIRST_SHOT_RETRY_COOLDOWN_TICKS) {
+            return false;
+        }
+        if (!allNineLoaded(world, cx, cz)) {
+            return false;
+        }
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!tracker.hasPassedNewChunk(worldUuid, cx + dx, cz + dz)) {
+                    return false;
+                }
+            }
+        }
+        synchronized (firstShotWaits) {
+            wait.lastAttemptTick = tick;
+        }
+        Map<ChunkSealTracker.CellKey, String> first = scanChunk(world, cx, cz);
+        if (first == null) {
+            return true;
+        }
+        boolean recorded = tracker.recordFirstShot(worldUuid, cx, cz, first, tick);
+        // Shot (or terminally rejected): leave the wait map so it only ever holds candidates
+        // still awaiting their first shot and cannot crowd out / starve later candidates.
+        // Rescans stay blocked by tracker.hasFirstShot while the shot is held, and by the
+        // sealed/pending and 200t-anchor gates above.
+        removeFirstShotWait(key);
+        if (!recorded) {
+            return true;
+        }
         runOnMain(
                 () -> {
                     // Next tick: 3x3 must still be loaded; never force-load.
@@ -157,10 +278,39 @@ public final class CreeperRecoverListener implements Listener {
                     if (second == null) {
                         return;
                     }
-                    if (service.tracker().trySeal(worldUuid, cx, cz, second, currentTick())) {
+                    if (tracker.trySeal(worldUuid, cx, cz, second, currentTick())) {
                         persistPendingSeal(worldUuid, cx, cz, second);
                     }
                 });
+        return true;
+    }
+
+    /** 20t pass over deferred first-shot candidates (bounded scans per pass). */
+    private void processFirstShotWaits(long tick) {
+        if (!Bukkit.isPrimaryThread()) {
+            // Scans read live blocks; the deferred pass must never run off the main thread.
+            return;
+        }
+        List<ChunkSealTracker.ChunkKey> keys;
+        synchronized (firstShotWaits) {
+            keys = new ArrayList<>(firstShotWaits.keySet());
+        }
+        int scans = 0;
+        for (var key : keys) {
+            World world = Bukkit.getWorld(key.worldUuid());
+            if (world == null) {
+                removeFirstShotWait(key);
+                continue;
+            }
+            if (scans >= MAX_FIRST_SHOT_SCANS_PER_PRUNE) {
+                // Large per-pass budget only as a safety valve against deadline-failing
+                // rescans; recorded candidates leave the map, so later passes reach the rest.
+                break;
+            }
+            if (attemptFirstShot(world, key.worldUuid(), key.chunkX(), key.chunkZ(), tick)) {
+                scans++;
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -177,12 +327,16 @@ public final class CreeperRecoverListener implements Listener {
     public void onChunkUnload(ChunkUnloadEvent event) {
         var chunk = event.getChunk();
         service.tracker().onChunkUnload(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ());
+        removeFirstShotWait(
+                new ChunkSealTracker.ChunkKey(chunk.getWorld().getUID(), chunk.getX(), chunk.getZ()));
     }
 
     /** 20t periodic maintenance: expire first shots past the 200t hold + retry pending seals. */
     public void pruneExpiredSeals() {
-        service.tracker().pruneExpiredFirstShots(currentTick());
+        long tick = currentTick();
+        service.tracker().pruneExpiredFirstShots(tick);
         retryPendingSeals();
+        processFirstShotWaits(tick);
     }
 
     /**
@@ -190,10 +344,35 @@ public final class CreeperRecoverListener implements Listener {
      * ({@code sealed=true}) only after this completes successfully; failure discards the pending
      * seal (capture stays forbidden).
      */
+    /** Atomically claims the in-flight slot for one chunk's seal write; false if already running. */
+    boolean tryAcquirePendingSealWrite(ChunkSealTracker.ChunkKey key) {
+        return pendingSealWritesInFlight.add(key);
+    }
+
+    /** Releases the in-flight slot (always called on seal-write completion, success or failure). */
+    void releasePendingSealWrite(ChunkSealTracker.ChunkKey key) {
+        pendingSealWritesInFlight.remove(key);
+    }
+
     private void persistPendingSeal(UUID worldUuid, int cx, int cz, Map<ChunkSealTracker.CellKey, String> map) {
-        store.sealChunkTx(worldUuid, cx, cz, service.tracker().bootGen(), currentEpochCached(worldUuid), map, System.currentTimeMillis())
-                .whenComplete(
+        var key = new ChunkSealTracker.ChunkKey(worldUuid, cx, cz);
+        if (!tryAcquirePendingSealWrite(key)) {
+            return;
+        }
+        CompletableFuture<Void> write;
+        try {
+            write = store.sealChunkTx(worldUuid, cx, cz, service.tracker().bootGen(), currentEpochCached(worldUuid), map, System.currentTimeMillis());
+        } catch (Throwable ex) {
+            releasePendingSealWrite(key);
+            service.tracker().discardPendingSeal(worldUuid, cx, cz);
+            return;
+        }
+        write.whenComplete(
                         (v, ex) -> {
+                            // Release first: a still-pending seal becomes resubmittable by the
+                            // next retry, and a seal pruned mid-flight just makes
+                            // confirmSealDurable return false (no exception, no double count).
+                            releasePendingSealWrite(key);
                             if (ex == null) {
                                 if (service.tracker().confirmSealDurable(worldUuid, cx, cz)) {
                                     service.metrics().incSealedChunk();
@@ -716,6 +895,10 @@ public final class CreeperRecoverListener implements Listener {
         for (World w : Bukkit.getWorlds()) {
             service.tracker().taintAllWorld(w.getUID());
             worlds.add(w.getUID());
+        }
+        // Deferred first-shot waits for tainted worlds are stale; drop them (fail-closed).
+        synchronized (firstShotWaits) {
+            firstShotWaits.keySet().removeIf(k -> worlds.contains(k.worldUuid()));
         }
         // DB first, cache second: the epoch caches are updated only from the DB-confirmed
         // read-back, so a failed increment can never leave memory ahead of the ledger.

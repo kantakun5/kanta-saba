@@ -1,0 +1,18 @@
+{
+    "profile":  "F-ON",
+    "common":  {
+                   "pid":  46536,
+                   "process_start_ms":  1797654379432,
+                   "os_process_start_ms":  1797654379377,
+                   "profile":  "F-ON",
+                   "server_dir_hash":  "a2674d171ecc867c5537720691bad9eef732175f5a088353f9f41940e69c3c6c"
+               },
+    "enchant":  {
+                    "boot_id":  "ac7a7586-fb9a-4179-b18f-d5d9cc1a4239",
+                    "boot_gen":  1
+                },
+    "qol":  {
+                "boot_id":  "982773d7-ca32-4b43-b31a-587019543aeb",
+                "boot_gen":  1
+            }
+}
