@@ -1,0 +1,98 @@
+{
+  "schema": "b265-bench/v1",
+  "workerJar": "FuguBlockGenWorker-0.1.0-S9.jar (373,653 bytes; isolated build output)",
+  "defaultModelExpected": "gemini-helium-medium",
+  "aiRequestFlagUsed": false,
+  "results": [
+    {
+      "tag": "desk-1",
+      "prompt": "4x2マスのモダンな黒いステンレス机を生成して",
+      "httpStatus": 200,
+      "elapsedMs": 37287,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "resolution": "R16",
+      "previewSha256": "9342082f49523c5b4a9df53af9b518e96769025076baacfc8e488a858d231049",
+      "previewBytes": 29104,
+      "previewSha256Computed": "9342082f49523c5b4a9df53af9b518e96769025076baacfc8e488a858d231049",
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 184,
+      "polygons": 138,
+      "materials": 5,
+      "materialIds": [
+        "ss_top",
+        "ss_frame",
+        "ss_leg",
+        "ss_panel",
+        "ss_accent"
+      ],
+      "modelBytes": 10510,
+      "promptChars": 1748,
+      "model": "gemini-helium-medium"
+    },
+    {
+      "tag": "desk-2",
+      "prompt": "4x2マスのモダンな黒いステンレス机を生成して",
+      "httpStatus": 422,
+      "elapsedMs": 21166,
+      "status": "FAILED",
+      "errorCode": "MODEL_AST_INVALID",
+      "errorMessage": "model ast invalid",
+      "resolution": null,
+      "previewSha256": null,
+      "promptChars": 1748,
+      "model": "gemini-helium-medium"
+    },
+    {
+      "tag": "desk-3",
+      "prompt": "4x2マスのモダンな黒いステンレス机を生成して",
+      "httpStatus": 200,
+      "elapsedMs": 19360,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "resolution": "R16",
+      "previewSha256": "2abde1d2f0a4ee92c119db8dd23b26eca9e1d38bd867ae970b57973777a02f3b",
+      "previewBytes": 34122,
+      "previewSha256Computed": "2abde1d2f0a4ee92c119db8dd23b26eca9e1d38bd867ae970b57973777a02f3b",
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "footprint": {
+        "widthCells": 4,
+        "depthCells": 2
+      },
+      "vertices": 112,
+      "polygons": 84,
+      "materials": 4,
+      "materialIds": [
+        "top",
+        "leg",
+        "panel",
+        "accent"
+      ],
+      "modelBytes": 6219,
+      "promptChars": 1748,
+      "model": "gemini-helium-medium"
+    },
+    {
+      "tag": "chair-1",
+      "prompt": "2x1マスの木製チェアを生成して",
+      "httpStatus": 422,
+      "elapsedMs": 24305,
+      "status": "FAILED",
+      "errorCode": "MODEL_AST_INVALID",
+      "errorMessage": "model ast invalid",
+      "resolution": null,
+      "previewSha256": null,
+      "promptChars": 1741,
+      "model": "gemini-helium-medium"
+    }
+  ],
+  "model": "gemini-helium-medium (default; no --ai-model flag)"
+}

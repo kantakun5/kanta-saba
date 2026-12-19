@@ -1,5 +1,7 @@
 package dev.fugu.lounge.cointoss;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.lounge.LoungeParticipationRegistry;
 import dev.fugu.lounge.LoungeParticipationRegistry.GameKind;
 import dev.fugu.lounge.LoungeParticipationRegistry.State;
@@ -795,6 +797,11 @@ public final class CoinTossManager implements Listener {
                             solo.playerId,
                             "コイントス結果: " + solo.landedSide.labelJa() + (hit ? " — ★ 的中！" : " — ハズレ…"),
                             hit ? NamedTextColor.GREEN : NamedTextColor.YELLOW);
+                    try {
+                        AdventureGuideSignals.markStep(solo.playerId, AdventureGuideSteps.CH6_LOUNGE);
+                    } catch (Throwable ignored) {
+                        // guide is optional; never affect the primary action
+                    }
                 }
             } else {
                 solo.phaseTick++;
@@ -887,6 +894,16 @@ public final class CoinTossManager implements Listener {
         notifyParticipant(winnerId, winMsg, NamedTextColor.GREEN);
         notifyParticipant(loserId, "決着！出目: " + out.landedSide().labelJa() + " → " + winnerName + " の勝利"
                 + (stakeMinor > 0L ? " (-" + LoungeTexts.formatCoins(stakeMinor) + ")" : ""), NamedTextColor.YELLOW);
+        try {
+            AdventureGuideSignals.markStep(winnerId, AdventureGuideSteps.CH6_LOUNGE);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
+        try {
+            AdventureGuideSignals.markStep(loserId, AdventureGuideSteps.CH6_LOUNGE);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
     }
 
     private Component buildMatchHeader(ActiveDuel duel, boolean showLanded) {

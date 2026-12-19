@@ -1,0 +1,7 @@
+﻿B-268e prompt lengths (AgLocalChatClientPromptTest, 2026-12-19)
+- Template measurements (direct check): generate / edit, catalog=none and catalog=32:
+LOW: 3350 / 3357; 32-cat 5525 / 5532
+MEDIUM: 3224 / 3243; 32-cat 5399 / 5418
+HIGH=XHIGH: 3648 / 3654; 32-cat 5823 / 5829
+- JUnit fixture measurements (R16 test prompts; different fixture text): MEDIUM generate 3241 / edit 3289; MEDIUM 32-cat generate 5399 / edit 5428; HIGH generate 3648 / edit 3654; HIGH 32-cat generate 5823 / edit 5836
+- Test limits: MEDIUM <=3300 (32-cat <=6000), HIGH <=4300 (32-cat <=6500)

@@ -2,6 +2,8 @@ package dev.fugu.villager;
 
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
@@ -284,6 +286,11 @@ public final class VillagerPurchaseService {
                                 + " ふぐコイン");
             }
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.2f);
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_SHOP);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
             plugin.tradeGui().refresh(player, holder);
         } finally {
             inFlight.remove(player.getUniqueId());
@@ -475,6 +482,11 @@ public final class VillagerPurchaseService {
                             + pricing.formatMajor(priceMinor)
                             + " ふぐコイン");
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.2f);
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_SHOP);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
             plugin.tradeGui().refresh(player, holder);
         } finally {
             inFlight.remove(player.getUniqueId());
@@ -669,6 +681,11 @@ public final class VillagerPurchaseService {
                             + pricing.formatMajor(priceMinor)
                             + " ふぐコイン");
             player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f, 1.2f);
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_SHOP);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
             plugin.tradeGui().refresh(player, holder);
         } finally {
             inFlight.remove(player.getUniqueId());
@@ -848,6 +865,11 @@ public final class VillagerPurchaseService {
                             + r.getUses()
                             + "/"
                             + r.getMaxUses());
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_SHOP);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
             plugin.tradeGui().refresh(player, holder);
         } finally {
             inFlight.remove(player.getUniqueId());
@@ -1002,6 +1024,11 @@ public final class VillagerPurchaseService {
                         + r.getUses()
                         + "/"
                         + r.getMaxUses());
+        try {
+            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_SHOP);
+        } catch (Throwable ignored) {
+            // guide is optional; never affect the primary action
+        }
         plugin.tradeGui().refresh(player, holder);
     }
 
@@ -1067,6 +1094,11 @@ public final class VillagerPurchaseService {
                             + r.getUses()
                             + "/"
                             + r.getMaxUses());
+            try {
+                AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH5_SHOP);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
             plugin.tradeGui().refresh(player, holder);
         } finally {
             inFlight.remove(player.getUniqueId());
@@ -1502,6 +1534,12 @@ public final class VillagerPurchaseService {
                                                                             + " -"
                                                                             + pricing.formatMajor(totalPrice)
                                                                             + " ふぐコイン";
+                                                            try {
+                                                                AdventureGuideSignals.markStep(
+                                                                        player, AdventureGuideSteps.CH5_SHOP);
+                                                            } catch (Throwable ignored) {
+                                                                // guide is optional; never affect the primary action
+                                                            }
                                                             finishBuy(onDone, true, okMsg, itemName, totalPrice);
                                                         } finally {
                                                             inFlight.remove(player.getUniqueId());
@@ -1698,26 +1736,31 @@ public final class VillagerPurchaseService {
                                                 plugin,
                                                 () -> {
                                                     try {
-                                                        if (!player.isOnline()) {
-                                                            return;
-                                                        }
                                                         if (error == null
                                                                 && result != null
                                                                 && result.ok()) {
-                                                            plugin.traders()
-                                                                    .addReputation(player, def.id(), 1);
-                                                            recordDailyProgress(
-                                                                    player, quotedPrice.get());
-                                                            player.sendMessage(
-                                                                    "購入完了 "
-                                                                            + displayName
-                                                                            + " は郵便で届きます（/fugu claim）");
-                                                            player.playSound(
-                                                                    player.getLocation(),
-                                                                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
-                                                                    0.6f,
-                                                                    1.2f);
-                                                        } else {
+                                                            if (player.isOnline()) {
+                                                                plugin.traders()
+                                                                        .addReputation(player, def.id(), 1);
+                                                                recordDailyProgress(
+                                                                        player, quotedPrice.get());
+                                                                player.sendMessage(
+                                                                        "購入完了 "
+                                                                                + displayName
+                                                                                + " は郵便で届きます（/fugu claim）");
+                                                                player.playSound(
+                                                                        player.getLocation(),
+                                                                        Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                                                                        0.6f,
+                                                                        1.2f);
+                                                            }
+                                                            try {
+                                                                AdventureGuideSignals.markStep(
+                                                                        playerUuid, AdventureGuideSteps.CH5_SHOP);
+                                                            } catch (Throwable ignored) {
+                                                                // guide is optional; never affect the primary action
+                                                            }
+                                                        } else if (player.isOnline()) {
                                                             String code =
                                                                     error != null || result == null
                                                                             ? "RECONCILING"
@@ -1727,7 +1770,7 @@ public final class VillagerPurchaseService {
                                                             player.sendMessage(
                                                                     "購入できませんでした (" + code + ")");
                                                         }
-                                                        if (holder != null) {
+                                                        if (player.isOnline() && holder != null) {
                                                             plugin.tradeGui().refresh(player, holder);
                                                         }
                                                     } finally {
@@ -1800,6 +1843,12 @@ public final class VillagerPurchaseService {
                                                                         .addReputation(player, def.id(), 1);
                                                                 recordDailyProgress(
                                                                         player, quotedPrice.get());
+                                                            }
+                                                            try {
+                                                                AdventureGuideSignals.markStep(
+                                                                        player, AdventureGuideSteps.CH5_SHOP);
+                                                            } catch (Throwable ignored) {
+                                                                // guide is optional; never affect the primary action
                                                             }
                                                             finishBuy(
                                                                     onDone,

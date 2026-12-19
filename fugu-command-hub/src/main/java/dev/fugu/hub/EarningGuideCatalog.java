@@ -185,7 +185,18 @@ public final class EarningGuideCatalog {
                                     "未受取の郵便は /fugu claim で一括受取できます",
                                     "看板店の売上は /fugushop sales で履歴確認できます"),
                             "matome",
-                            "FuguDiscordHub"));
+                            "FuguDiscordHub"),
+                    new Card(
+                            37,
+                            "COMPASS",
+                            "冒険ガイド：次の一歩",
+                            "チュートリアル",
+                            List.of(
+                                    "7章で基本操作〜やり込みを案内",
+                                    "各ステップ達成で実績報酬（コイン＋チケット）",
+                                    "次の一歩は /guide で確認"),
+                            "guide",
+                            "FuguPlayerUx"));
 
     private static final List<Card> BEGINNER_CARDS =
             List.of(

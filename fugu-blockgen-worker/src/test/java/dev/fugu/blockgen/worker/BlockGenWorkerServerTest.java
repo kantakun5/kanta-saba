@@ -7,12 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.net.httpserver.HttpServer;
-import dev.fugu.contracts.blocks.BlockFace6;
-import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockScriptAst;
-import dev.fugu.contracts.blocks.BlockTextureAst;
-import dev.fugu.contracts.blocks.FaceRect;
+import dev.fugu.contracts.blocks.CustomModelAst;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -75,13 +74,8 @@ class BlockGenWorkerServerTest {
 
         int port() { return server.getAddress().getPort(); }
 
-        static BlockTextureAst mockAst(BlockResolution res) {
-            List<BlockTextureAst.FaceOps> faces = new ArrayList<>();
-            for (BlockFace6 face : BlockFace6.stripOrder()) {
-                int c = 0x202020 + face.index() * 0x101010;
-                faces.add(new BlockTextureAst.FaceOps(face, List.of(BlockTextureAst.TextureOp.fill(c))));
-            }
-            return BlockTextureAst.of(res, faces);
+        static CustomModelAst mockAst(BlockResolution res) {
+            return AstTestFixtures.simpleAst(res, 0x202020);
         }
 
         private void handle(com.sun.net.httpserver.HttpExchange ex) {
@@ -103,7 +97,7 @@ class BlockGenWorkerServerTest {
                         Thread.currentThread().interrupt();
                     }
                 }
-                String content = StrictJson.stringify(BlockGenWorkerServer.astJson(mockAst(resolution)));
+                String content = ModelAstParser.toJson(mockAst(resolution));
                 Map<String, Object> message = new LinkedHashMap<>(Map.of("role", "assistant", "content", content));
                 Map<String, Object> choice = new LinkedHashMap<>(Map.of("message", message));
                 Map<String, Object> outer = new LinkedHashMap<>(Map.of("choices", List.of(choice)));
@@ -146,7 +140,11 @@ class BlockGenWorkerServerTest {
     private String base() { return "http://127.0.0.1:" + worker.port(); }
 
     private HttpResponse<String> send(String path, String json, String secret) throws Exception {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path))
+        return sendTo(base(), path, json, secret);
+    }
+
+    private HttpResponse<String> sendTo(String baseUrl, String path, String json, String secret) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
         if (secret != null) b.header("X-Fugu-Blockgen-Secret", secret);
@@ -180,6 +178,115 @@ class BlockGenWorkerServerTest {
         return StrictJson.stringify(m);
     }
 
+    /** Generate JSON with optional effort (any JSON value) and optional deadline. */
+    private static String generateJsonWithEffort(String id, String playerKey, String prompt,
+                                                 BlockResolution res, Object effort, boolean includeEffort,
+                                                 Long deadlineEpochMs) {
+        Map<String, Object> physics = new LinkedHashMap<>();
+        physics.put("renderLayer", "SOLID");
+        physics.put("lightLevel", 0L);
+        physics.put("redstoneConductive", false);
+        physics.put("toolKind", "PICKAXE");
+        physics.put("hardnessTier", "NORMAL");
+        physics.put("blastTier", "NORMAL");
+        physics.put("pistonPolicy", "MOVABLE");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", playerKey);
+        m.put("draftRev", 0L);
+        m.put("prompt", prompt);
+        m.put("resolution", res.name());
+        m.put("physics", physics);
+        if (deadlineEpochMs != null) m.put("deadlineEpochMs", deadlineEpochMs);
+        if (includeEffort) m.put("effort", effort);
+        return StrictJson.stringify(m);
+    }
+
+    /** Edit JSON with optional effort (any JSON value) and optional deadline. */
+    private static String editJsonWithEffort(String id, String sha, String baseModelJson,
+                                             BlockResolution res, Object effort, boolean includeEffort,
+                                             Long deadlineEpochMs) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", "playerkey123456");
+        m.put("draftRev", 0L);
+        m.put("baseModelSha256", sha);
+        m.put("baseModelJson", baseModelJson);
+        m.put("resolution", res.name());
+        m.put("prompt", "make it blueish");
+        if (deadlineEpochMs != null) m.put("deadlineEpochMs", deadlineEpochMs);
+        if (includeEffort) m.put("effort", effort);
+        return StrictJson.stringify(m);
+    }
+
+    private static Map<String, Object> catalogEntry(String id, String name, long colorRgb) {
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("id", id);
+        e.put("name", name);
+        e.put("colorRgb", colorRgb);
+        return e;
+    }
+
+    /** Generate JSON with an optional raw {@code itemCatalog} value (any JSON value). */
+    private static String generateJsonWithCatalog(String id, Object catalog, boolean includeCatalog) {
+        Map<String, Object> physics = new LinkedHashMap<>();
+        physics.put("renderLayer", "SOLID");
+        physics.put("lightLevel", 0L);
+        physics.put("redstoneConductive", false);
+        physics.put("toolKind", "PICKAXE");
+        physics.put("hardnessTier", "NORMAL");
+        physics.put("blastTier", "NORMAL");
+        physics.put("pistonPolicy", "MOVABLE");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", "playerkey123456");
+        m.put("draftRev", 0L);
+        m.put("prompt", "stone");
+        m.put("resolution", "R16");
+        m.put("physics", physics);
+        m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
+        if (includeCatalog) m.put("itemCatalog", catalog);
+        return StrictJson.stringify(m);
+    }
+
+    /** Edit JSON with an optional raw {@code itemCatalog} value (any JSON value). */
+    private static String editJsonWithCatalog(String id, String sha, String baseModelJson,
+                                              Object catalog, boolean includeCatalog) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", "playerkey123456");
+        m.put("draftRev", 0L);
+        m.put("baseModelSha256", sha);
+        m.put("baseModelJson", baseModelJson);
+        m.put("resolution", "R16");
+        m.put("prompt", "make it blueish");
+        m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
+        if (includeCatalog) m.put("itemCatalog", catalog);
+        return StrictJson.stringify(m);
+    }
+
+    /** Captures the parsed request so deadline/effort defaults can be asserted exactly. */
+    static final class CapturingGenerator implements BlockAstGenerator {
+        volatile dev.fugu.contracts.blocks.BlockGenDtos.GenerateRequest lastGenerate;
+        volatile dev.fugu.contracts.blocks.BlockGenDtos.EditRequest lastEdit;
+
+        @Override
+        public CustomModelAst generate(dev.fugu.contracts.blocks.BlockGenDtos.GenerateRequest req) {
+            lastGenerate = req;
+            return AstTestFixtures.simpleAst(req.resolution(), 0x334455);
+        }
+
+        @Override
+        public CustomModelAst generateForEdit(dev.fugu.contracts.blocks.BlockGenDtos.EditRequest req) {
+            lastEdit = req;
+            return AstTestFixtures.simpleAst(req.resolution(), 0x556677);
+        }
+    }
+
     private static String hex(byte[] b) throws Exception {
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(b));
     }
@@ -211,10 +318,13 @@ class BlockGenWorkerServerTest {
         Map<String, Object> parsed = StrictJson.parseObject(resp.body());
         String pngB64 = StrictJson.asString(parsed.get("pngBase64"), "pngBase64");
         byte[] png = Base64.getDecoder().decode(pngB64);
-        assertEquals(parsed.get("textureSha256"), hex(png));
+        assertEquals(parsed.get("previewSha256"), hex(png));
+        assertFalse(resp.body().contains("\"textureSha256\""), "old key must be gone");
+        assertFalse(resp.body().contains("\"textureAst\""), "old key must be gone");
+        assertTrue(resp.body().contains("\"modelAst\""), resp.body());
         var decoded = DeterministicPngCodec.decode(png);
-        assertEquals(96, decoded.width());
-        assertEquals(16, decoded.height());
+        assertEquals(384, decoded.width());
+        assertEquals(384, decoded.height());
 
         String aiBody = mockAi.bodies.peek();
         assertTrue(aiBody != null && aiBody.contains(promptMarker), "prompt is the only forwarded user content");
@@ -231,7 +341,112 @@ class BlockGenWorkerServerTest {
         var resp = send("/v1/blockgen/generate",
                 generateJson("srv-res-mismatch", "playerkey123456", "stone", BlockResolution.R16), SECRET);
         assertEquals(422, resp.statusCode(), resp.body());
-        assertTrue(resp.body().contains("TEXTURE_AST_INVALID"), resp.body());
+        assertTrue(resp.body().contains("MODEL_AST_INVALID"), resp.body());
+    }
+
+    @Test
+    void effortFieldAcceptedOmittedNullAndRejectedInvalid() throws Exception {
+        long deadline = System.currentTimeMillis() + 600_000;
+
+        var high = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-high", "playerkey123456", "stone", BlockResolution.R16, "high", true, deadline), SECRET);
+        assertEquals(200, high.statusCode(), high.body());
+        assertTrue(high.body().contains("\"status\":\"SUCCEEDED\""), high.body());
+
+        var explicitNull = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-null", "playerkey123456", "stone", BlockResolution.R16, null, true, deadline), SECRET);
+        assertEquals(200, explicitNull.statusCode(), explicitNull.body());
+
+        var omitted = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-omitted", "playerkey123456", "stone", BlockResolution.R16, null, false, deadline), SECRET);
+        assertEquals(200, omitted.statusCode(), omitted.body());
+
+        for (Object bad : new Object[] {"ultra-marker", "HIGH", 123L}) {
+            var resp = send("/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-effort-bad-" + bad, "playerkey123456", "stone", BlockResolution.R16, bad, true, deadline), SECRET);
+            assertEquals(400, resp.statusCode(), "effort=" + bad + " body=" + resp.body());
+            assertTrue(resp.body().contains("INVALID_ARGUMENT"), resp.body());
+        }
+        var badBody = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-bad-leak", "playerkey123456", "stone", BlockResolution.R16,
+                "ultra-marker", true, deadline), SECRET);
+        assertEquals(400, badBody.statusCode(), badBody.body());
+        assertFalse(badBody.body().contains("ultra-marker"), "invalid effort input must not be echoed");
+
+        // Edit path: valid effort accepted, uppercase rejected.
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+        String sha = Sha256.hex(baseJson);
+        var editHigh = send("/v1/blockgen/edit", editJsonWithEffort(
+                "srv-edit-effort-high", sha, baseJson, BlockResolution.R16, "xhigh", true, deadline), SECRET);
+        assertEquals(200, editHigh.statusCode(), editHigh.body());
+        var editBad = send("/v1/blockgen/edit", editJsonWithEffort(
+                "srv-edit-effort-bad", sha, baseJson, BlockResolution.R16, "XHIGH", true, deadline), SECRET);
+        assertEquals(400, editBad.statusCode(), editBad.body());
+        assertTrue(editBad.body().contains("INVALID_ARGUMENT"), editBad.body());
+    }
+
+    private static void assertDeadlineWindow(long actual, long before, long after, long expectedMs) {
+        assertTrue(actual >= before + expectedMs && actual <= after + expectedMs,
+                "deadline " + actual + " not in [" + (before + expectedMs) + "," + (after + expectedMs) + "]");
+    }
+
+    @Test
+    void omittedDeadlineUsesEffectiveEffortRequestDeadline() throws Exception {
+        CapturingGenerator cap = new CapturingGenerator();
+        WorkerConfig cfg = new WorkerConfig("127.0.0.1", 0, SECRET,
+                URI.create("http://127.0.0.1:28895/v1"), "test-model", tempDir.resolve("work-cap"), false);
+        try (RunningWorker extra = BlockGenWorkerMain.start(cfg, cap)) {
+            String extraBase = "http://127.0.0.1:" + extra.port();
+
+            // No effort, no deadline: config default (MEDIUM, 130s request deadline).
+            long before = System.currentTimeMillis();
+            var r1 = sendTo(extraBase, "/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-cap-default", "playerkey123456", "stone", BlockResolution.R16, null, false, null), SECRET);
+            long after = System.currentTimeMillis();
+            assertEquals(200, r1.statusCode(), r1.body());
+            assertEquals(null, cap.lastGenerate.effort());
+            assertDeadlineWindow(cap.lastGenerate.deadlineEpochMs(), before, after,
+                    BlockGenEffort.MEDIUM.requestDeadlineMs());
+
+            // Effort low, no deadline: LOW request deadline (100s).
+            before = System.currentTimeMillis();
+            var r2 = sendTo(extraBase, "/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-cap-low", "playerkey123456", "stone", BlockResolution.R16, "low", true, null), SECRET);
+            after = System.currentTimeMillis();
+            assertEquals(200, r2.statusCode(), r2.body());
+            assertEquals(BlockGenEffort.LOW, cap.lastGenerate.effort());
+            assertDeadlineWindow(cap.lastGenerate.deadlineEpochMs(), before, after,
+                    BlockGenEffort.LOW.requestDeadlineMs());
+
+            // Explicit deadline is preserved verbatim alongside an explicit effort.
+            long explicit = System.currentTimeMillis() + 123_456;
+            var r3 = sendTo(extraBase, "/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-cap-explicit", "playerkey123456", "stone", BlockResolution.R16, "high", true, explicit), SECRET);
+            assertEquals(200, r3.statusCode(), r3.body());
+            assertEquals(BlockGenEffort.HIGH, cap.lastGenerate.effort());
+            assertEquals(explicit, cap.lastGenerate.deadlineEpochMs());
+
+            // Edit path: omitted effort+deadline uses the config default; xhigh uses 400s.
+            String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+            String sha = Sha256.hex(baseJson);
+            before = System.currentTimeMillis();
+            var e1 = sendTo(extraBase, "/v1/blockgen/edit", editJsonWithEffort(
+                    "srv-cap-edit-default", sha, baseJson, BlockResolution.R16, null, false, null), SECRET);
+            after = System.currentTimeMillis();
+            assertEquals(200, e1.statusCode(), e1.body());
+            assertEquals(null, cap.lastEdit.effort());
+            assertDeadlineWindow(cap.lastEdit.deadlineEpochMs(), before, after,
+                    BlockGenEffort.MEDIUM.requestDeadlineMs());
+
+            before = System.currentTimeMillis();
+            var e2 = sendTo(extraBase, "/v1/blockgen/edit", editJsonWithEffort(
+                    "srv-cap-edit-xhigh", sha, baseJson, BlockResolution.R16, "xhigh", true, null), SECRET);
+            after = System.currentTimeMillis();
+            assertEquals(200, e2.statusCode(), e2.body());
+            assertEquals(BlockGenEffort.XHIGH, cap.lastEdit.effort());
+            assertDeadlineWindow(cap.lastEdit.deadlineEpochMs(), before, after,
+                    BlockGenEffort.XHIGH.requestDeadlineMs());
+        }
     }
 
     private String rawHttp(String request) throws Exception {
@@ -300,64 +515,58 @@ class BlockGenWorkerServerTest {
         assertFalse(wrong.body().contains(SECRET));
     }
 
-    @Test
-    void editRegionSuccessZeroBitOutsideMask() throws Exception {
-        BlockResolution res = BlockResolution.R16;
-        int[] basePixels = AstTestFixtures.patternedStrip(res);
-        byte[] basePng = DeterministicPngCodec.encode(basePixels, res.stripWidth(), res.stripHeight());
-        String sha = hex(basePng);
+    private static String editJson(String id, String sha, String baseModelJson, BlockResolution res) {
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("requestId", "srv-edit-1");
+        m.put("requestId", id);
         m.put("draftId", "draft-1");
         m.put("playerKey", "playerkey123456");
         m.put("draftRev", 0L);
-        m.put("baseSha256", sha);
-        m.put("basePngBase64", Base64.getEncoder().encodeToString(basePng));
-        m.put("face", "NORTH");
-        m.put("x0", 2L); m.put("y0", 3L); m.put("x1", 4L); m.put("y1", 5L);
-        m.put("resolution", "R16");
-        m.put("prompt", "make region blue");
+        m.put("baseModelSha256", sha);
+        m.put("baseModelJson", baseModelJson);
+        m.put("resolution", res.name());
+        m.put("prompt", "make it blueish");
         m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
-        var resp = send("/v1/blockgen/edit-region", StrictJson.stringify(m), SECRET);
-        assertEquals(200, resp.statusCode(), resp.body());
-        Map<String, Object> parsed = StrictJson.parseObject(resp.body());
-        byte[] png = Base64.getDecoder().decode(StrictJson.asString(parsed.get("pngBase64"), "pngBase64"));
-        int[] out = DeterministicPngCodec.decode(png).argb();
-        int[] mockFace = BlockTextureRasterizer.extractFace(
-                BlockTextureRasterizer.rasterize(MockAiServer.mockAst(res)), res, BlockFace6.NORTH);
-        int w = res.stripWidth();
-        for (int y = 0; y < 16; y++) {
-            for (int x = 0; x < w; x++) {
-                int local = x - BlockFace6.NORTH.index() * 16;
-                boolean inside = local >= 2 && local <= 4 && y >= 3 && y <= 5;
-                assertEquals(inside ? mockFace[y * 16 + local] : basePixels[y * w + x], out[y * w + x],
-                        "at " + x + "," + y);
-            }
-        }
-        // Transparent-RGB pixel of the base pattern (index 0, UP face) survives bit-exactly.
-        assertEquals(0x00123456, out[0]);
+        return StrictJson.stringify(m);
     }
 
     @Test
-    void editRegionShaMismatchRejected() throws Exception {
+    void editSuccessReturnsModelAstAndPreview() throws Exception {
         BlockResolution res = BlockResolution.R16;
-        byte[] basePng = DeterministicPngCodec.encode(
-                AstTestFixtures.patternedStrip(res), res.stripWidth(), res.stripHeight());
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("requestId", "srv-edit-bad");
-        m.put("draftId", "draft-1");
-        m.put("playerKey", "playerkey123456");
-        m.put("draftRev", 0L);
-        m.put("baseSha256", "0".repeat(64));
-        m.put("basePngBase64", Base64.getEncoder().encodeToString(basePng));
-        m.put("face", "UP");
-        m.put("x0", 0L); m.put("y0", 0L); m.put("x1", 1L); m.put("y1", 1L);
-        m.put("resolution", "R16");
-        m.put("prompt", "edit");
-        m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
-        var resp = send("/v1/blockgen/edit-region", StrictJson.stringify(m), SECRET);
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(res));
+        String sha = Sha256.hex(baseJson);
+        var resp = send("/v1/blockgen/edit", editJson("srv-edit-1", sha, baseJson, res), SECRET);
+        assertEquals(200, resp.statusCode(), resp.body());
+        assertTrue(resp.body().contains("\"status\":\"SUCCEEDED\""));
+        assertTrue(resp.body().contains("\"modelAst\""), resp.body());
+        Map<String, Object> parsed = StrictJson.parseObject(resp.body());
+        byte[] png = Base64.getDecoder().decode(StrictJson.asString(parsed.get("pngBase64"), "pngBase64"));
+        assertEquals(parsed.get("previewSha256"), hex(png));
+        var decoded = DeterministicPngCodec.decode(png);
+        assertEquals(384, decoded.width());
+        assertEquals(384, decoded.height());
+        // The edit prompt was forwarded with the base model; no secret/playerKey leaks.
+        String aiBody = mockAi.bodies.peek();
+        assertTrue(aiBody != null && aiBody.contains("make it blueish"), "edit prompt forwarded");
+        assertFalse(aiBody.contains(SECRET), "secret must never reach AI downstream");
+        assertFalse(aiBody.contains("playerkey123456"), "playerKey must never reach AI downstream");
+    }
+
+    @Test
+    void legacyEditPathReturns404() throws Exception {
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+        var resp = send("/v1/blockgen/edit-region",
+                editJson("srv-edit-region-1", Sha256.hex(baseJson), baseJson, BlockResolution.R16), SECRET);
+        assertEquals(404, resp.statusCode(), resp.body());
+    }
+
+    @Test
+    void editShaMismatchRejected422BeforeAiCall() throws Exception {
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+        var resp = send("/v1/blockgen/edit",
+                editJson("srv-edit-bad", "0".repeat(64), baseJson, BlockResolution.R16), SECRET);
         assertEquals(422, resp.statusCode(), resp.body());
-        assertTrue(resp.body().contains("PNG_HASH_MISMATCH"), resp.body());
+        assertTrue(resp.body().contains("MODEL_HASH_MISMATCH"), resp.body());
+        assertTrue(mockAi.bodies.isEmpty(), "AI must not be called when the base hash mismatches");
     }
 
     @Test
@@ -628,5 +837,131 @@ class BlockGenWorkerServerTest {
                 BlockScriptAst.Trigger.ON_PLACE, BlockScriptAst.Condition.ALWAYS, BlockScriptAst.ActionKind.MESSAGE,
                 null, null, null, "see https://example.invalid/x", null, null, null, null, null, null, null, null, 0)));
         assertThrows(IllegalArgumentException.class, ast::validate);
+    }
+
+    // ----- B-268: itemCatalog wire field -----
+
+    @Test
+    void itemCatalogOmittedNullAndValidArrayAccepted() throws Exception {
+        CapturingGenerator cap = new CapturingGenerator();
+        WorkerConfig cfg = new WorkerConfig("127.0.0.1", 0, SECRET,
+                URI.create("http://127.0.0.1:28895/v1"), "test-model", tempDir.resolve("work-cap-cat-ok"), false);
+        try (RunningWorker extra = BlockGenWorkerMain.start(cfg, cap)) {
+            String extraBase = "http://127.0.0.1:" + extra.port();
+
+            // Omitted -> empty catalog (legacy compatibility).
+            var omitted = sendTo(extraBase, "/v1/blockgen/generate",
+                    generateJsonWithCatalog("srv-cat-omitted", null, false), SECRET);
+            assertEquals(200, omitted.statusCode(), omitted.body());
+            assertEquals(List.of(), cap.lastGenerate.itemCatalog());
+
+            // Explicit null -> empty catalog.
+            var explicitNull = sendTo(extraBase, "/v1/blockgen/generate",
+                    generateJsonWithCatalog("srv-cat-null", null, true), SECRET);
+            assertEquals(200, explicitNull.statusCode(), explicitNull.body());
+            assertEquals(List.of(), cap.lastGenerate.itemCatalog());
+
+            // Valid array -> DTO carries the exact hints.
+            List<Object> catalog = List.of(
+                    catalogEntry("fugu_raid:ruby_orb", "Ruby Orb", 16711680L),
+                    catalogEntry("fugu_raid:lens", "Abyssal Lens", 10597059L));
+            var valid = sendTo(extraBase, "/v1/blockgen/generate",
+                    generateJsonWithCatalog("srv-cat-valid", catalog, true), SECRET);
+            assertEquals(200, valid.statusCode(), valid.body());
+            assertEquals(List.of(
+                    new ModelItemHint("fugu_raid:ruby_orb", "Ruby Orb", 16711680),
+                    new ModelItemHint("fugu_raid:lens", "Abyssal Lens", 10597059)),
+                    cap.lastGenerate.itemCatalog());
+            assertEquals(null, cap.lastGenerate.effort(), "effort stays unset when not sent");
+
+            // Edit path: omitted -> empty, valid -> carried through.
+            String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+            String sha = Sha256.hex(baseJson);
+            var editOmitted = sendTo(extraBase, "/v1/blockgen/edit",
+                    editJsonWithCatalog("srv-cat-edit-omitted", sha, baseJson, null, false), SECRET);
+            assertEquals(200, editOmitted.statusCode(), editOmitted.body());
+            assertEquals(List.of(), cap.lastEdit.itemCatalog());
+
+            var editValid = sendTo(extraBase, "/v1/blockgen/edit",
+                    editJsonWithCatalog("srv-cat-edit-valid", sha, baseJson, catalog, true), SECRET);
+            assertEquals(200, editValid.statusCode(), editValid.body());
+            assertEquals(2, cap.lastEdit.itemCatalog().size());
+            assertEquals("fugu_raid:ruby_orb", cap.lastEdit.itemCatalog().get(0).id());
+        }
+    }
+
+    @Test
+    void itemCatalogInvalidValuesRejected400WithoutEcho() throws Exception {
+        CapturingGenerator cap = new CapturingGenerator();
+        WorkerConfig cfg = new WorkerConfig("127.0.0.1", 0, SECRET,
+                URI.create("http://127.0.0.1:28895/v1"), "test-model", tempDir.resolve("work-cap-cat-bad"), false);
+        try (RunningWorker extra = BlockGenWorkerMain.start(cfg, cap)) {
+            String extraBase = "http://127.0.0.1:" + extra.port();
+            String marker = "CATALOG-MARKER-XYZ";
+
+            Map<String, Object> unknownKey = catalogEntry("fugu_raid:x", "X", 1L);
+            unknownKey.put("extra", marker);
+            Map<String, Object> missingName = new LinkedHashMap<>();
+            missingName.put("id", "fugu_raid:x");
+            missingName.put("colorRgb", 1L);
+            Map<String, Object> badIdType = catalogEntry("fugu_raid:x", "X", 1L);
+            badIdType.put("id", 7L);
+            Map<String, Object> badNameType = catalogEntry("fugu_raid:x", "X", 1L);
+            badNameType.put("name", 7L);
+            Map<String, Object> badColorType = catalogEntry("fugu_raid:x", "X", 1L);
+            badColorType.put("colorRgb", "1");
+            Map<String, Object> floatColor = catalogEntry("fugu_raid:x", "X", 1L);
+            floatColor.put("colorRgb", 1.5d);
+            List<Object> many = new ArrayList<>();
+            for (int i = 0; i < 33; i++) {
+                many.add(catalogEntry("fugu_raid:item" + i, "Item " + i, 1L));
+            }
+            List<Object> withNull = new ArrayList<>();
+            withNull.add(null);
+
+            List<Object> badCatalogs = new ArrayList<>();
+            badCatalogs.add(List.of(unknownKey)); // unknown key
+            badCatalogs.add(List.of(missingName)); // missing key
+            badCatalogs.add(List.of(badIdType)); // id type
+            badCatalogs.add(List.of(badNameType)); // name type
+            badCatalogs.add(List.of(badColorType)); // colorRgb type
+            badCatalogs.add(List.of(floatColor)); // colorRgb non-integer
+            badCatalogs.add(List.of( // duplicate id
+                    catalogEntry("fugu_raid:dup", "One", 1L),
+                    catalogEntry("fugu_raid:dup", "Two", 2L)));
+            badCatalogs.add(many); // 33 entries
+            badCatalogs.add(List.of(catalogEntry("BADID", "X", 1L))); // invalid id (no colon)
+            badCatalogs.add(List.of(catalogEntry("Fugu_Raid:X", "X", 1L))); // invalid id (uppercase)
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "Bad" + (char) 1 + "Name", 1L))); // control char in name
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "", 1L))); // empty name
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "X", -1L))); // color below range
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "X", 16777216L))); // color above range
+            badCatalogs.add(withNull); // null element
+            badCatalogs.add(marker); // not an array (string)
+            badCatalogs.add(catalogEntry("fugu_raid:x", "X", 1L)); // not an array (object)
+
+            int index = 0;
+            for (Object bad : badCatalogs) {
+                cap.lastGenerate = null;
+                var resp = sendTo(extraBase, "/v1/blockgen/generate",
+                        generateJsonWithCatalog("srv-cat-bad-" + index, bad, true), SECRET);
+                assertEquals(400, resp.statusCode(), "case " + index + " body=" + resp.body());
+                assertTrue(resp.body().contains("INVALID_ARGUMENT"), resp.body());
+                assertFalse(resp.body().contains(marker), "invalid catalog input must not be echoed");
+                assertEquals(null, cap.lastGenerate, "generator must not be called for case " + index);
+                index++;
+            }
+
+            // Edit path rejects the same way.
+            String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+            String sha = Sha256.hex(baseJson);
+            cap.lastEdit = null;
+            var editBad = sendTo(extraBase, "/v1/blockgen/edit",
+                    editJsonWithCatalog("srv-cat-edit-bad", sha, baseJson, List.of(unknownKey), true), SECRET);
+            assertEquals(400, editBad.statusCode(), editBad.body());
+            assertTrue(editBad.body().contains("INVALID_ARGUMENT"), editBad.body());
+            assertFalse(editBad.body().contains(marker));
+            assertEquals(null, cap.lastEdit);
+        }
     }
 }

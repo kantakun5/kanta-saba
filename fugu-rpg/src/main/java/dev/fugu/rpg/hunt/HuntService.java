@@ -3,6 +3,8 @@ package dev.fugu.rpg.hunt;
 import dev.fugu.api.combat.BossElement;
 import dev.fugu.api.combat.BossStanceRegistry;
 import dev.fugu.api.combat.BossStanceTuning;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.rpg.jobskill.EncounterGate;
 import dev.fugu.rpg.jobskill.JobSkillModes;
@@ -826,6 +828,11 @@ public final class HuntService {
         Stats s = touch(playerId, System.currentTimeMillis());
         if (enc.bossId.equals(victimId)) {
             s.damage += amount;
+            try {
+                AdventureGuideSignals.markStep(p, AdventureGuideSteps.CH4_HUNT_HIT);
+            } catch (Throwable ignored) {
+                // guide is optional; never affect the primary action
+            }
         }
         refreshHud(p);
     }
@@ -1443,6 +1450,20 @@ public final class HuntService {
                                     enc.kit.kind(),
                                     enc.dying,
                                     result.eligible()));
+            for (UUID eligibleId : result.eligible()) {
+                Player eligiblePlayer = Bukkit.getPlayer(eligibleId);
+                try {
+                    if (eligiblePlayer != null && eligiblePlayer.isOnline()) {
+                        AdventureGuideSignals.markStep(
+                                eligiblePlayer, AdventureGuideSteps.CH7_HUNT_DEFEAT);
+                    } else {
+                        AdventureGuideSignals.markStep(
+                                eligibleId, AdventureGuideSteps.CH7_HUNT_DEFEAT);
+                    }
+                } catch (Throwable ignored) {
+                    // guide is optional; never affect the primary action
+                }
+            }
             // B-251 Slice 1: 討伐成功時のみハント残滓を付与する（時間切れ・消失中断・leave では呼ばれない）。
             // P1-2: 付与の例外で後始末（activeクリア/BossBar/HUD/ゲート解除/モブ掃除）が止まらないよう隔離する。
             runResidueHookSafely(

@@ -1,0 +1,5 @@
+﻿fugu-contracts tests=176 failures=0 errors=0 skipped=0
+fugu-blockgen-worker tests=116 failures=0 errors=0 skipped=0
+fugu-blocks tests=505 failures=0 errors=0 skipped=2 (known)
+fugu-core-api tests=181 failures=0 errors=0 skipped=0
+TOTAL tests=978 failures=0 errors=0 skipped=2

@@ -41,6 +41,10 @@ commands:
     description: 最初の一歩（オンボーディング）の進捗・再表示・ミニHUD切替
     usage: /onboarding [status|guide|hide|show]
     permission: fugu.onboarding.use
+  guide:
+    description: 冒険ガイド（必須プラグイン相互連携チュートリアル7章）
+    usage: /guide [status|ui|next|help]
+    permission: fugu.guide.use
 permissions:
   fugu.rtp.use:
     default: true
@@ -60,4 +64,7 @@ permissions:
     default: true
   fugu.onboarding.use:
     description: オンボーディング進捗・再表示・ミニHUD切替
+    default: true
+  fugu.guide.use:
+    description: 冒険ガイドを見る
     default: true

@@ -2,6 +2,8 @@ package dev.fugu.playerux;
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
 import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -243,6 +245,19 @@ public final class PetRpgService implements Listener {
 
     UUID lastRevivedPetId(UUID ownerId) {
         return ownerId == null ? null : lastRevivedPetByOwner.get(ownerId);
+    }
+
+    /**
+     * B-287 ガイドフック（ch7/pet）。ガイド不在・無効・例外時はペット処理に影響させない。
+     * 呼び出しは「実際に成功した」分岐からのみ行う: {@link #performPetting} ではクールダウン外で
+     * 絆XPを付与したときのみ（クールダウン中の ActionResult(true)＝ご機嫌更新のみでは記録しない）、
+     * {@link #feedTreat} ではおやつクールダウン／所持チェックを通過し効果を適用したときのみ。
+     */
+    private void markGuidePetStep(Player owner) {
+        try {
+            AdventureGuideSignals.markStep(owner, AdventureGuideSteps.CH7_PET);
+        } catch (Throwable ignored) {
+        }
     }
 
     private void notifyOwnerUpdated(UUID ownerId) {
@@ -562,7 +577,11 @@ public final class PetRpgService implements Listener {
             gainedXp = grantBondXp(owner.getUniqueId(), living, record, baseXp);
             lastPettingFxAt.put(petId, now);
             spawnPettingCelebration(living, washiwashi);
+            // B-287: なで成功確定（クールダウン外で実際に絆XPを付与したときのみ）で ch7/pet を記録する。
+            // 下のクールダウン中分岐は絆XP無しで ActionResult(true)（ご機嫌更新のみ）を返すため記録しない。
+            markGuidePetStep(owner);
         } else if (fxAllowed) {
+            // クールダウン中: ご機嫌・FXのみ更新し、B-287 ch7/pet は記録しない（現仕様）。
             lastPettingFxAt.put(petId, now);
             registryStore.saveAsync();
             notifyOwnerUpdated(owner.getUniqueId());
@@ -1384,6 +1403,8 @@ public final class PetRpgService implements Listener {
             return new ActionResult(false, "好物のおやつ（" + PetSpecies.treatHint(record.species()) + "）が所持品にありません");
         }
         int gainedXp = applyTreatEffect(owner, living, record);
+        // B-287: おやつ成功確定（クールダウン・所持不足で弾かれた場合はここに届かない）で ch7/pet を記録する。
+        markGuidePetStep(owner);
         return new ActionResult(
                 true,
                 record.name() + " におやつを与えた！（絆XP +" + gainedXp + " / 現在 Lv." + record.bondLevel() + "）");

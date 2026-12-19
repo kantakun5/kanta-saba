@@ -20,7 +20,7 @@ import org.jetbrains.annotations.Nullable;
 /** /achievements — vanilla advancement rewards and completion status. */
 public final class AchievementRewardCommand implements CommandExecutor, TabCompleter {
     private static final List<String> CATEGORIES =
-            List.of("story", "adventure", "nether", "end", "husbandry");
+            List.of("story", "adventure", "nether", "end", "husbandry", "guide");
 
     private final AchievementRewardService service;
     private final int currencyScale;
@@ -56,7 +56,7 @@ public final class AchievementRewardCommand implements CommandExecutor, TabCompl
         if (sub.equals("help")) {
             player.sendMessage("§6実績報酬§7 — Minecraftの実績を達成するとふぐコインとガチャ券がもらえます。");
             player.sendMessage("§7/achievements §f— カテゴリ別の達成状況");
-            player.sendMessage("§7/achievements list [story|adventure|nether|end|husbandry]");
+            player.sendMessage("§7/achievements list [story|adventure|nether|end|husbandry|guide]");
             player.sendMessage("§7ガチャ券は §f/fugu mailbox §7→ §f/fugu claim §7で受取");
             return true;
         }

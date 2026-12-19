@@ -5,12 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockScriptAst;
-import dev.fugu.contracts.blocks.BlockTextureAst;
+import dev.fugu.contracts.blocks.CustomModelAst;
 import dev.fugu.contracts.blocks.CustomBlockContract;
-import dev.fugu.contracts.blocks.FaceRect;
-import dev.fugu.contracts.blocks.BlockFace6;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -30,16 +30,16 @@ class BlockGenCoordinatorTest {
     // ----- fake generator -----
 
     static final class FakeGenerator implements BlockAstGenerator {
-        volatile Function<BlockGenDtos.GenerateRequest, BlockTextureAst> onGenerate =
+        volatile Function<BlockGenDtos.GenerateRequest, CustomModelAst> onGenerate =
                 req -> AstTestFixtures.simpleAst(req.resolution(), 0x334455);
-        volatile Function<BlockGenDtos.EditRegionRequest, BlockTextureAst> onEdit =
+        volatile Function<BlockGenDtos.EditRequest, CustomModelAst> onEdit =
                 req -> AstTestFixtures.simpleAst(req.resolution(), 0x556677);
         final AtomicInteger calls = new AtomicInteger();
         final ConcurrentHashMap<String, AtomicInteger> callsById = new ConcurrentHashMap<>();
         final AtomicInteger active = new AtomicInteger();
         final AtomicInteger maxActive = new AtomicInteger();
 
-        @Override public BlockTextureAst generate(BlockGenDtos.GenerateRequest req) {
+        @Override public CustomModelAst generate(BlockGenDtos.GenerateRequest req) {
             calls.incrementAndGet();
             callsById.computeIfAbsent(req.requestId(), k -> new AtomicInteger()).incrementAndGet();
             int now = active.incrementAndGet();
@@ -51,7 +51,7 @@ class BlockGenCoordinatorTest {
             }
         }
 
-        @Override public BlockTextureAst generateForEdit(BlockGenDtos.EditRegionRequest req) {
+        @Override public CustomModelAst generateForEdit(BlockGenDtos.EditRequest req) {
             calls.incrementAndGet();
             callsById.computeIfAbsent(req.requestId(), k -> new AtomicInteger()).incrementAndGet();
             return onEdit.apply(req);
@@ -92,11 +92,170 @@ class BlockGenCoordinatorTest {
         assertEquals(32, CustomBlockContract.WORKER_MAX_QUEUE_DEPTH);
         assertEquals(1, CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER);
         assertEquals(524_288, CustomBlockContract.WORKER_MAX_REQUEST_BODY_BYTES);
-        assertEquals(60_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
-        assertEquals(75_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(370_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
+        assertEquals(390_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(420_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
         assertEquals(128, CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES);
         assertEquals(300L, CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS);
         assertEquals(65_536, CustomBlockContract.MAX_PNG_BYTES);
+    }
+
+    /**
+     * Deterministic step clock: the first read is {@code first}, every later read is
+     * {@code later}. executeTask reads the clock once at admission and again for the
+     * inference budget, so advancing the fake clock past a profile's total deadline
+     * makes that profile time out immediately (no real waiting for profile durations),
+     * while a larger profile still has budget at {@code later} and succeeds instantly.
+     */
+    private static final class StepClock implements LongSupplier {
+        private final long first;
+        private final long later;
+        private final AtomicInteger calls = new AtomicInteger();
+
+        StepClock(long first, long later) {
+            this.first = first;
+            this.later = later;
+        }
+
+        @Override
+        public long getAsLong() {
+            return calls.getAndIncrement() == 0 ? first : later;
+        }
+    }
+
+    private static final long PROFILE_T0 = 1_700_000_000_000L;
+
+    @Test
+    void noArgCoordinatorDefaultsToMediumProfile() {
+        try (BlockGenCoordinator c = new BlockGenCoordinator()) {
+            assertEquals(BlockGenEffort.MEDIUM, c.defaultEffort());
+            assertEquals(100_000L, c.resolveInferenceTimeoutMs(null));
+            assertEquals(120_000L, c.resolveTotalDeadlineMs(null));
+            assertEquals(310_000L, c.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
+            assertEquals(330_000L, c.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
+        }
+        try (BlockGenCoordinator c = new BlockGenCoordinator(BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0))) {
+            assertEquals(BlockGenEffort.LOW, c.defaultEffort());
+            assertEquals(70_000L, c.resolveInferenceTimeoutMs(null));
+            assertEquals(90_000L, c.resolveTotalDeadlineMs(null));
+        }
+    }
+
+    @Test
+    void defaultEffortProfileAppliesWhenRequestEffortUnset() throws Exception {
+        FakeGenerator gen = new FakeGenerator();
+        // Advance 95s after admission: past LOW total (90s) but inside MEDIUM/HIGH totals.
+        BlockGenCoordinator low = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            assertEquals(70_000L, low.resolveInferenceTimeoutMs(null));
+            assertEquals(90_000L, low.resolveTotalDeadlineMs(null));
+            BlockGenDtos.BlockGenResult r = low.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-low-1", "player-prof1", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, r.status());
+            awaitTrue(() -> low.runningInference() == 0, "low-profile inference slot drained");
+            assertEquals(0, low.activeCount());
+            assertFalse(low.isPlayerInFlight("player-prof1"));
+        } finally {
+            low.close();
+        }
+
+        BlockGenCoordinator high = new BlockGenCoordinator(
+                BlockGenEffort.HIGH, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            assertEquals(310_000L, high.resolveInferenceTimeoutMs(null));
+            assertEquals(330_000L, high.resolveTotalDeadlineMs(null));
+            BlockGenDtos.BlockGenResult r = high.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-high-1", "player-prof2", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
+            assertTrue(r.isSuccess(), String.valueOf(r.errorCode()));
+        } finally {
+            high.close();
+        }
+    }
+
+    @Test
+    void requestEffortOverridesDefaultEffortProfileBothWays() throws Exception {
+        FakeGenerator gen = new FakeGenerator();
+        BlockGenCoordinator lowDefault = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            BlockGenDtos.BlockGenResult r = lowDefault.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-req-high", "player-prof3", BlockResolution.R16, BlockGenEffort.HIGH, PROFILE_T0 + 600_000), gen);
+            assertTrue(r.isSuccess(), "explicit HIGH must override LOW default: " + r.errorCode());
+        } finally {
+            lowDefault.close();
+        }
+
+        BlockGenCoordinator highDefault = new BlockGenCoordinator(
+                BlockGenEffort.HIGH, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            BlockGenDtos.BlockGenResult r = highDefault.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-req-low", "player-prof4", BlockResolution.R16, BlockGenEffort.LOW, PROFILE_T0 + 600_000), gen);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, r.status(),
+                    "explicit LOW must override HIGH default");
+        } finally {
+            highDefault.close();
+        }
+    }
+
+    @Test
+    void customFixedTimeoutsApplyOnlyWhenRequestEffortUnset() throws Exception {
+        // 9-arg custom coordinator with tiny fixed timeouts (5s/6s).
+        FakeGenerator gen = new FakeGenerator();
+        BlockGenCoordinator fixedNull = new BlockGenCoordinator(1, 1, 4, 1, 5_000, 6_000, 128, 300_000,
+                new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            assertEquals(BlockGenEffort.MEDIUM, fixedNull.defaultEffort());
+            assertEquals(5_000L, fixedNull.resolveInferenceTimeoutMs(null));
+            assertEquals(6_000L, fixedNull.resolveTotalDeadlineMs(null));
+            assertEquals(310_000L, fixedNull.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
+            assertEquals(330_000L, fixedNull.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
+            BlockGenDtos.BlockGenResult r = fixedNull.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-fixed-null", "player-prof5", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, r.status(),
+                    "null request effort must use the custom fixed timeouts");
+        } finally {
+            fixedNull.close();
+        }
+
+        BlockGenCoordinator fixedHigh = new BlockGenCoordinator(1, 1, 4, 1, 5_000, 6_000, 128, 300_000,
+                new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            BlockGenDtos.BlockGenResult r = fixedHigh.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-fixed-high", "player-prof6", BlockResolution.R16, BlockGenEffort.HIGH, PROFILE_T0 + 600_000), gen);
+            assertTrue(r.isSuccess(), "explicit HIGH must override custom fixed timeouts: " + r.errorCode());
+        } finally {
+            fixedHigh.close();
+        }
+    }
+
+    @Test
+    void editUsesEffectiveEffortProfile() throws Exception {
+        FakeGenerator gen = new FakeGenerator();
+        var base = AstTestFixtures.deskAst(BlockResolution.R16);
+
+        BlockGenCoordinator lowNull = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            var req = AstTestFixtures.editRequestWithEffort(
+                    "prof-edit-low", "player-prof7", BlockResolution.R16, base,
+                    "make it blueish", PROFILE_T0 + 600_000, null);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, lowNull.edit(req, gen).status());
+        } finally {
+            lowNull.close();
+        }
+
+        BlockGenCoordinator lowDefault = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            var req = AstTestFixtures.editRequestWithEffort(
+                    "prof-edit-high", "player-prof8", BlockResolution.R16, base,
+                    "make it blueish", PROFILE_T0 + 600_000, BlockGenEffort.HIGH);
+            BlockGenDtos.BlockGenResult r = lowDefault.edit(req, gen);
+            assertTrue(r.isSuccess(), "explicit HIGH edit must override LOW default: " + r.errorCode());
+        } finally {
+            lowDefault.close();
+        }
     }
 
     @Test
@@ -331,7 +490,7 @@ class BlockGenCoordinatorTest {
             assertFalse(c.cancel("done-1"));
             var doneAgain = c.generate(doneReq, gen);
             assertTrue(doneAgain.isSuccess());
-            assertEquals(done.textureSha256(), doneAgain.textureSha256());
+            assertEquals(done.previewSha256(), doneAgain.previewSha256());
 
             // Concurrent duplicate cancels on a blocked task: exactly one claims it.
             CountDownLatch entered = new CountDownLatch(1);
@@ -423,12 +582,12 @@ class BlockGenCoordinatorTest {
             var r1 = first.get(10, TimeUnit.SECONDS);
             var r2 = dup.get(10, TimeUnit.SECONDS);
             assertTrue(r1.isSuccess() && r2.isSuccess());
-            assertEquals(r1.textureSha256(), r2.textureSha256());
+            assertEquals(r1.previewSha256(), r2.previewSha256());
             assertEquals(1, gen.callsFor("idem-1"));
 
             // Sequential cache hit: no new inference.
             var r3 = c.generate(req, gen);
-            assertEquals(r1.textureSha256(), r3.textureSha256());
+            assertEquals(r1.previewSha256(), r3.previewSha256());
             assertEquals(1, gen.callsFor("idem-1"));
 
             // Player mismatch against cache.
@@ -524,33 +683,27 @@ class BlockGenCoordinatorTest {
     }
 
     @Test
-    void editRegionThroughCoordinatorPreservesOutsideMask() throws Exception {
+    void editThroughCoordinatorSuccess() throws Exception {
         AtomicLong clock = new AtomicLong(System.currentTimeMillis());
         BlockGenCoordinator c = coordinator(clock, 1, 1, 4, 10_000, 30_000, 128, 300_000);
         FakeGenerator gen = new FakeGenerator();
-        int[] basePixels = AstTestFixtures.patternedStrip(BlockResolution.R16);
-        byte[] basePng = DeterministicPngCodec.encode(basePixels, 96, 16);
-        String sha = BlockTextureRasterizerTest.hex(basePng);
-        var req = new BlockGenDtos.EditRegionRequest(
-                "edit-1", "draft-1", "player-ed1", 0, sha,
-                Base64.getEncoder().encodeToString(basePng),
-                BlockFace6.NORTH, 2, 3, 5, 6, BlockResolution.R16, "blueish north",
+        CustomModelAst revised = AstTestFixtures.simpleAst(BlockResolution.R16, 0x556677);
+        gen.onEdit = req -> revised;
+        var req = AstTestFixtures.editRequest(
+                "edit-1", "player-ed1", BlockResolution.R16,
+                AstTestFixtures.deskAst(BlockResolution.R16), "make it blueish",
                 clock.get() + 60_000);
         try {
-            BlockGenDtos.BlockGenResult r = c.editRegion(req, gen);
+            BlockGenDtos.BlockGenResult r = c.edit(req, gen);
             assertTrue(r.isSuccess(), String.valueOf(r.errorCode()));
-            int[] out = DeterministicPngCodec.decode(Base64.getDecoder().decode(r.pngBase64())).argb();
-            int[] mockStrip = BlockTextureRasterizer.rasterize(AstTestFixtures.simpleAst(BlockResolution.R16, 0x556677));
-            int[] mockFace = BlockTextureRasterizer.extractFace(mockStrip, BlockResolution.R16, BlockFace6.NORTH);
-            int w = 96;
-            for (int y = 0; y < 16; y++) {
-                for (int x = 0; x < w; x++) {
-                    int local = x - BlockFace6.NORTH.index() * 16;
-                    boolean inside = local >= 2 && local <= 5 && y >= 3 && y <= 6
-                            && x >= BlockFace6.NORTH.index() * 16 && x < (BlockFace6.NORTH.index() + 1) * 16;
-                    assertEquals(inside ? mockFace[y * 16 + local] : basePixels[y * w + x], out[y * w + x]);
-                }
-            }
+            assertEquals(revised, r.modelAst());
+            assertEquals(1, gen.calls.get());
+            byte[] png = Base64.getDecoder().decode(r.pngBase64());
+            assertEquals(r.previewSha256(), Sha256.hex(png));
+            var decoded = DeterministicPngCodec.decode(png);
+            assertEquals(384, decoded.width());
+            assertEquals(384, decoded.height());
+            assertSlotsFree(c, "player-ed1");
         } finally {
             c.close();
         }
@@ -567,7 +720,7 @@ class BlockGenCoordinatorTest {
             BlockGenDtos.BlockGenResult r = c.generate(
                     AstTestFixtures.generateRequest("res-mismatch-1", "player-rm1", BlockResolution.R16), gen);
             assertEquals(BlockGenDtos.BlockGenStatus.FAILED, r.status());
-            assertEquals("TEXTURE_AST_INVALID", r.errorCode().name());
+            assertEquals("MODEL_AST_INVALID", r.errorCode().name());
             assertSlotsFree(c, "player-rm1");
         } finally {
             c.close();
@@ -575,51 +728,50 @@ class BlockGenCoordinatorTest {
     }
 
     @Test
-    void editRegionInvalidBaseRejectedBeforeAnyAiCall() throws Exception {
+    void editInvalidBaseRejectedBeforeAnyAiCall() {
         AtomicLong clock = new AtomicLong(System.currentTimeMillis());
         BlockGenCoordinator c = coordinator(clock, 1, 1, 4, 10_000, 30_000, 128, 300_000);
         FakeGenerator gen = new FakeGenerator();
         try {
-            byte[] basePng = DeterministicPngCodec.encode(
-                    AstTestFixtures.patternedStrip(BlockResolution.R16), 96, 16);
-            // (a) SHA mismatch
-            var badSha = new BlockGenDtos.EditRegionRequest(
-                    "edit-pre-1", "draft-1", "player-ep1", 0, "0".repeat(64),
-                    Base64.getEncoder().encodeToString(basePng),
-                    BlockFace6.UP, 0, 0, 1, 1, BlockResolution.R16, "x", clock.get() + 60_000);
-            var r1 = c.editRegion(badSha, gen);
-            assertEquals("PNG_HASH_MISMATCH", r1.errorCode().name());
-            assertEquals(0, gen.calls.get(), "AI must not be called for a bad base");
+            long deadline = clock.get() + 60_000;
+            String deskJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
 
-            // (b) Oversized base (>64 KiB decoded, still within the Base64 DTO cap)
-            byte[] big = new byte[67_000];
-            var oversized = new BlockGenDtos.EditRegionRequest(
-                    "edit-pre-2", "draft-1", "player-ep2", 0, BlockTextureRasterizerTest.hex(big),
-                    Base64.getEncoder().encodeToString(big),
-                    BlockFace6.UP, 0, 0, 1, 1, BlockResolution.R16, "x", clock.get() + 60_000);
-            var r2 = c.editRegion(oversized, gen);
-            assertEquals("PNG_SIZE_LIMIT_EXCEEDED", r2.errorCode().name());
-            assertEquals(0, gen.calls.get(), "AI must not be called for an oversized base");
+            // (a) Hash mismatch (well-formed but wrong SHA)
+            var badHash = new BlockGenDtos.EditRequest(
+                    "edit-pre-1", "draft-1", "player-ep1", 0, "0".repeat(64), deskJson,
+                    "x", BlockResolution.R16, deadline);
+            var r1 = c.edit(badHash, gen);
+            assertEquals("MODEL_HASH_MISMATCH", r1.errorCode().name());
+            assertEquals(0, gen.calls.get(), "AI must not be called for a bad base hash");
 
-            // (c) Dimension mismatch (96x16 base, R32 request)
-            var wrongDims = new BlockGenDtos.EditRegionRequest(
-                    "edit-pre-3", "draft-1", "player-ep3", 0, BlockTextureRasterizerTest.hex(basePng),
-                    Base64.getEncoder().encodeToString(basePng),
-                    BlockFace6.UP, 0, 0, 1, 1, BlockResolution.R32, "x", clock.get() + 60_000);
-            var r3 = c.editRegion(wrongDims, gen);
-            assertEquals("PNG_DIMENSION_INVALID", r3.errorCode().name());
-            assertEquals(0, gen.calls.get(), "AI must not be called for a wrong-dimension base");
+            // (b) Malformed base JSON (correct SHA)
+            String garbage = "{not json";
+            var malformed = new BlockGenDtos.EditRequest(
+                    "edit-pre-2", "draft-1", "player-ep2", 0, Sha256.hex(garbage), garbage,
+                    "x", BlockResolution.R16, deadline);
+            var r2 = c.edit(malformed, gen);
+            assertEquals("MODEL_AST_INVALID", r2.errorCode().name());
+            assertEquals(0, gen.calls.get(), "AI must not be called for malformed base JSON");
 
-            // (d) Valid 96x16 IHDR but missing IEND (corrupt after IHDR):
-            // full-decode pre-validation must reject before any AI call.
-            byte[] truncated = java.util.Arrays.copyOf(basePng, basePng.length - 12);
-            var missingIend = new BlockGenDtos.EditRegionRequest(
-                    "edit-pre-4", "draft-1", "player-ep4", 0, BlockTextureRasterizerTest.hex(truncated),
-                    Base64.getEncoder().encodeToString(truncated),
-                    BlockFace6.UP, 0, 0, 1, 1, BlockResolution.R16, "x", clock.get() + 60_000);
-            var r4 = c.editRegion(missingIend, gen);
-            assertEquals("PNG_CORRUPT", r4.errorCode().name());
-            assertEquals(0, gen.calls.get(), "AI must not be called for a corrupt-after-IHDR base");
+            // (c) Semantically invalid base model (vertex out of bounds), correct SHA
+            String outOfBounds = deskJson.replace("[64,48,32]", "[999,48,32]");
+            var invalidModel = new BlockGenDtos.EditRequest(
+                    "edit-pre-3", "draft-1", "player-ep3", 0, Sha256.hex(outOfBounds), outOfBounds,
+                    "x", BlockResolution.R16, deadline);
+            var r3 = c.edit(invalidModel, gen);
+            assertEquals("MODEL_AST_INVALID", r3.errorCode().name());
+            assertEquals(0, gen.calls.get(), "AI must not be called for an invalid base model");
+
+            // (d) Base resolution (R32) differs from request resolution (R16), correct SHA
+            String r32Json = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R32));
+            var wrongRes = new BlockGenDtos.EditRequest(
+                    "edit-pre-4", "draft-1", "player-ep4", 0, Sha256.hex(r32Json), r32Json,
+                    "x", BlockResolution.R16, deadline);
+            var r4 = c.edit(wrongRes, gen);
+            assertEquals("MODEL_AST_INVALID", r4.errorCode().name());
+            assertEquals(0, gen.calls.get(), "AI must not be called for a resolution-mismatched base");
+
+            assertSlotsFree(c, "player-ep1");
         } finally {
             c.close();
         }
@@ -749,7 +901,7 @@ class BlockGenCoordinatorTest {
                 var r2 = c.generate(req, gen);
                 assertEquals(r1.status(), r2.status(), "iteration " + i);
                 if (r1.isSuccess()) {
-                    assertEquals(r1.textureSha256(), r2.textureSha256(), "iteration " + i);
+                    assertEquals(r1.previewSha256(), r2.previewSha256(), "iteration " + i);
                 }
                 assertTrue(r1.status() == BlockGenDtos.BlockGenStatus.SUCCEEDED
                         || r1.status() == BlockGenDtos.BlockGenStatus.CANCELLED,

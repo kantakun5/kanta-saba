@@ -233,6 +233,17 @@ class AchievementRewardServiceTest {
         }
     }
 
+    @Test
+    void categoryLabelIncludesAdventureGuideAndKeepsExistingLabels() {
+        assertEquals("ストーリー", AchievementRewardService.categoryLabel("story"));
+        assertEquals("冒険", AchievementRewardService.categoryLabel("adventure"));
+        assertEquals("ネザー", AchievementRewardService.categoryLabel("nether"));
+        assertEquals("エンド", AchievementRewardService.categoryLabel("end"));
+        assertEquals("農業", AchievementRewardService.categoryLabel("husbandry"));
+        assertEquals("冒険ガイド", AchievementRewardService.categoryLabel("guide"));
+        assertEquals("unknown", AchievementRewardService.categoryLabel("unknown"));
+    }
+
     private static long balanceOf(FuguCore core, ControlContext ctx) {
         return core.currency()
                 .getBalance(new CurrencyService.BalanceRequest(PLAYER_ID, COIN, ctx))
