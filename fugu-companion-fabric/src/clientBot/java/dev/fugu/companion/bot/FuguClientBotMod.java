@@ -98,6 +98,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("chat-input-ui".equals(scenario)) {
+            ChatInputUiBotScenario runner =
+                    new ChatInputUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("discord-emoji".equals(scenario)) {
             DiscordEmojiBotScenario runner =
                     new DiscordEmojiBotScenario(scenario, outDir, host, port, user);

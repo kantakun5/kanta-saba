@@ -1,0 +1,718 @@
+{
+    "scenario":  "jukebox-v2",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  420,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T10:49:21.4744937Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "jukebox-v2",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797677356386,
+                   "finishedAtMs":  1797677403048,
+                   "elapsedMs":  46662,
+                   "metrics":  {
+                                   "hostDetected":  true,
+                                   "sync3dObserved":  true,
+                                   "sync2dObserved":  true,
+                                   "tabRosterCountObserved":  2,
+                                   "vanillaDiscObserved":  true,
+                                   "fallbackGuiObserved":  true,
+                                   "screenshotCount":  14,
+                                   "cut04":  {
+                                                 "trackId":  "trk_v2cut04",
+                                                 "yawOffsetApplied":  false,
+                                                 "calmCenterMs":  10000,
+                                                 "hypeCenterMs":  33750,
+                                                 "calmSeekMs":  5500,
+                                                 "hypeSeekMs":  32250,
+                                                 "observeTicks":  60,
+                                                 "phaseSpreadAssumedMs":  90,
+                                                 "phaseSpreadSource":  "status",
+                                                 "hash01SelfTest":  "PASS pigA=2.778366755777917E-4(expected=2.778366755777917E-4) pigB=0.9991968036544369(expected=0.9991968036544369) waveA=0.013768217967337515(expected=0.013768217967337515) waveB=0.9934100335766433(expected=0.9934100335766433) rfc4122=0.6349204129498641(expected=0.6349204129498641) zero=0.0(expected=0.0) null=0.0(expected=0.0) pigPairDiff=0.998919 pigCandMinCrossDiff=0.940918",
+                                                 "pigSeedA":  0.0003,
+                                                 "pigSeedB":  0.9992,
+                                                 "pigSeedAbsDiff":  0.9989,
+                                                 "pigUuidNbtApplied":  true,
+                                                 "waveUuidNbtApplied":  true,
+                                                 "pigAttemptA":  0,
+                                                 "pigAttemptB":  0,
+                                                 "pigExpectedDelayCalmMs":  -89.9027,
+                                                 "pigExpectedDelayHypeMs":  -31.4659,
+                                                 "pigBestLagCalmTicks":  -3,
+                                                 "pigBestLagCalmCorr":  0.3340,
+                                                 "pigBestLagHypeTicks":  -1,
+                                                 "pigBestLagHypeCorr":  0.3351,
+                                                 "wavePair":  "villager/villager_b",
+                                                 "waveSeedA":  0.0138,
+                                                 "waveSeedB":  0.9934,
+                                                 "waveSeedAbsDiff":  0.9796,
+                                                 "waveExpectedDelayCalmMs":  -88.1678,
+                                                 "waveExpectedDelayHypeMs":  -30.8587,
+                                                 "waveBestLagCalmTicks":  -2,
+                                                 "waveBestLagCalmCorr":  0.5612,
+                                                 "waveBestLagHypeTicks":  0,
+                                                 "waveBestLagHypeCorr":  0.9860,
+                                                 "waveGateSkipped":  false,
+                                                 "settleCalmWithin40Ticks":  true,
+                                                 "settleHypeWithin40Ticks":  true,
+                                                 "originalDaytime":  -1,
+                                                 "originalDaylightCycle":  true,
+                                                 "originalMobSpawning":  true,
+                                                 "mobSpawningDisabledDuringCut04":  true,
+                                                 "headbangStatusLines":  [
+                                                                             "[Jukebox] 盛り上がり閾値: 0.62 / 位相ずれ幅: 90ms",
+                                                                             "[Jukebox] グループ: 四足=ON 人型=ON 節足=ON 小型=ON スライム=ON 浮遊=ON 重量級=ON その他=ON",
+                                                                             "[Jukebox] テイム済みペット参加: 許可 / 名前付き村人・行商人参加: 許可（座り・保護PDC/タグ付き商人NPCなどは許可設定でも除外）",
+                                                                             "[Jukebox] 対象: 半径24.0m / per-session上限 32 / global上限 64/tick",
+                                                                             "[Jukebox] モブヘドバン: OFF"
+                                                                         ],
+                                                 "segments":  [
+                                                                  {
+                                                                      "segment":  "BASELINE_OFF",
+                                                                      "startEpochMs":  1797677372195,
+                                                                      "endEpochMs":  1797677373149,
+                                                                      "seekTargetMs":  -1,
+                                                                      "sampleCounts":  {
+                                                                                           "pig_a":  20,
+                                                                                           "pig_b":  20,
+                                                                                           "zombie":  20,
+                                                                                           "spider":  20,
+                                                                                           "wolf":  20,
+                                                                                           "villager":  20,
+                                                                                           "villager_b":  20,
+                                                                                           "cat_excluded":  20,
+                                                                                           "tagged_excluded":  20
+                                                                                       }
+                                                                  },
+                                                                  {
+                                                                      "segment":  "ON_CALM",
+                                                                      "startEpochMs":  1797677373802,
+                                                                      "endEpochMs":  1797677376758,
+                                                                      "seekTargetMs":  5500,
+                                                                      "sampleCounts":  {
+                                                                                           "pig_a":  60,
+                                                                                           "pig_b":  60,
+                                                                                           "zombie":  60,
+                                                                                           "spider":  60,
+                                                                                           "wolf":  60,
+                                                                                           "villager":  60,
+                                                                                           "villager_b":  60,
+                                                                                           "cat_excluded":  60,
+                                                                                           "tagged_excluded":  60
+                                                                                       }
+                                                                  },
+                                                                  {
+                                                                      "segment":  "OFF_CALM",
+                                                                      "startEpochMs":  1797677377408,
+                                                                      "endEpochMs":  1797677380350,
+                                                                      "seekTargetMs":  -1,
+                                                                      "sampleCounts":  {
+                                                                                           "pig_a":  60,
+                                                                                           "pig_b":  60,
+                                                                                           "zombie":  60,
+                                                                                           "spider":  60,
+                                                                                           "wolf":  60,
+                                                                                           "villager":  60,
+                                                                                           "villager_b":  60,
+                                                                                           "cat_excluded":  60,
+                                                                                           "tagged_excluded":  60
+                                                                                       }
+                                                                  },
+                                                                  {
+                                                                      "segment":  "ON_CALM2",
+                                                                      "startEpochMs":  1797677381000,
+                                                                      "endEpochMs":  1797677383959,
+                                                                      "seekTargetMs":  -1,
+                                                                      "sampleCounts":  {
+                                                                                           "pig_a":  60,
+                                                                                           "pig_b":  60,
+                                                                                           "zombie":  60,
+                                                                                           "spider":  60,
+                                                                                           "wolf":  60,
+                                                                                           "villager":  60,
+                                                                                           "villager_b":  60,
+                                                                                           "cat_excluded":  60,
+                                                                                           "tagged_excluded":  60
+                                                                                       }
+                                                                  },
+                                                                  {
+                                                                      "segment":  "ON_HYPE",
+                                                                      "startEpochMs":  1797677384594,
+                                                                      "endEpochMs":  1797677387550,
+                                                                      "seekTargetMs":  32250,
+                                                                      "sampleCounts":  {
+                                                                                           "pig_a":  60,
+                                                                                           "pig_b":  60,
+                                                                                           "zombie":  60,
+                                                                                           "spider":  60,
+                                                                                           "wolf":  60,
+                                                                                           "villager":  60,
+                                                                                           "villager_b":  60,
+                                                                                           "cat_excluded":  60,
+                                                                                           "tagged_excluded":  60
+                                                                                       }
+                                                                  },
+                                                                  {
+                                                                      "segment":  "OFF_HYPE",
+                                                                      "startEpochMs":  1797677389009,
+                                                                      "endEpochMs":  1797677391949,
+                                                                      "seekTargetMs":  -1,
+                                                                      "sampleCounts":  {
+                                                                                           "pig_a":  60,
+                                                                                           "pig_b":  60,
+                                                                                           "zombie":  60,
+                                                                                           "spider":  60,
+                                                                                           "wolf":  60,
+                                                                                           "villager":  60,
+                                                                                           "villager_b":  60,
+                                                                                           "cat_excluded":  60,
+                                                                                           "tagged_excluded":  60
+                                                                                       }
+                                                                  }
+                                                              ],
+                                                 "mobs":  {
+                                                              "pig_a":  {
+                                                                            "eligible":  true,
+                                                                            "stationary":  true,
+                                                                            "confined":  true,
+                                                                            "onCalmPitchAmp":  32.3438,
+                                                                            "offCalmPitchAmp":  0.0000,
+                                                                            "onCalm2PitchAmp":  26.7188,
+                                                                            "onHypePitchAmp":  53.4375,
+                                                                            "offHypePitchAmp":  0.0000,
+                                                                            "onCalmYawAmp":  0.0000,
+                                                                            "offCalmYawAmp":  0.0000,
+                                                                            "onCalmYawVar":  38.4582,
+                                                                            "offCalmYawVar":  1564.1345,
+                                                                            "bodyDriftOnCalm":  12.6563,
+                                                                            "bodyDriftOffCalm":  84.3750,
+                                                                            "bodyDriftOnHype":  0.0000,
+                                                                            "maxDispOnCalm":  0.0000,
+                                                                            "maxDispOffCalm":  0.0000,
+                                                                            "maxDispOnHype":  0.0000,
+                                                                            "maxCellOffsetOnCalm":  0.0000,
+                                                                            "maxCellOffsetOnHype":  0.0000,
+                                                                            "baselinePitchMedian":  0.0000,
+                                                                            "baselineYawMedian":  -180.0000,
+                                                                            "healthDeltaMax":  0.0000
+                                                                        },
+                                                              "pig_b":  {
+                                                                            "eligible":  true,
+                                                                            "stationary":  true,
+                                                                            "confined":  true,
+                                                                            "onCalmPitchAmp":  35.1563,
+                                                                            "offCalmPitchAmp":  0.0000,
+                                                                            "onCalm2PitchAmp":  30.9375,
+                                                                            "onHypePitchAmp":  39.3750,
+                                                                            "offHypePitchAmp":  0.0000,
+                                                                            "onCalmYawAmp":  0.0000,
+                                                                            "offCalmYawAmp":  1.8750,
+                                                                            "onCalmYawVar":  0.7058,
+                                                                            "offCalmYawVar":  4766.1408,
+                                                                            "bodyDriftOnCalm":  6.5625,
+                                                                            "bodyDriftOffCalm":  69.3750,
+                                                                            "bodyDriftOnHype":  104.0625,
+                                                                            "maxDispOnCalm":  0.0000,
+                                                                            "maxDispOffCalm":  0.0000,
+                                                                            "maxDispOnHype":  0.0000,
+                                                                            "maxCellOffsetOnCalm":  0.0000,
+                                                                            "maxCellOffsetOnHype":  0.0000,
+                                                                            "baselinePitchMedian":  0.0000,
+                                                                            "baselineYawMedian":  -180.0000,
+                                                                            "healthDeltaMax":  0.0000
+                                                                        },
+                                                              "zombie":  {
+                                                                             "eligible":  true,
+                                                                             "stationary":  true,
+                                                                             "confined":  true,
+                                                                             "onCalmPitchAmp":  32.3438,
+                                                                             "offCalmPitchAmp":  0.0000,
+                                                                             "onCalm2PitchAmp":  39.3750,
+                                                                             "onHypePitchAmp":  55.5469,
+                                                                             "offHypePitchAmp":  0.0000,
+                                                                             "onCalmYawAmp":  0.0000,
+                                                                             "offCalmYawAmp":  0.0000,
+                                                                             "onCalmYawVar":  0.0000,
+                                                                             "offCalmYawVar":  0.0900,
+                                                                             "bodyDriftOnCalm":  80.6250,
+                                                                             "bodyDriftOffCalm":  20.1563,
+                                                                             "bodyDriftOnHype":  0.0000,
+                                                                             "maxDispOnCalm":  0.0000,
+                                                                             "maxDispOffCalm":  0.0000,
+                                                                             "maxDispOnHype":  0.0000,
+                                                                             "maxCellOffsetOnCalm":  0.0000,
+                                                                             "maxCellOffsetOnHype":  0.0000,
+                                                                             "baselinePitchMedian":  0.0000,
+                                                                             "baselineYawMedian":  176.4844,
+                                                                             "healthDeltaMax":  0.0000
+                                                                         },
+                                                              "spider":  {
+                                                                             "eligible":  true,
+                                                                             "stationary":  true,
+                                                                             "confined":  false,
+                                                                             "onCalmPitchAmp":  32.3438,
+                                                                             "offCalmPitchAmp":  0.0000,
+                                                                             "onCalm2PitchAmp":  28.1250,
+                                                                             "onHypePitchAmp":  45.0000,
+                                                                             "offHypePitchAmp":  0.0000,
+                                                                             "onCalmYawAmp":  0.0000,
+                                                                             "offCalmYawAmp":  97.0313,
+                                                                             "onCalmYawVar":  0.0000,
+                                                                             "offCalmYawVar":  1891.6827,
+                                                                             "bodyDriftOnCalm":  0.0000,
+                                                                             "bodyDriftOffCalm":  92.8125,
+                                                                             "bodyDriftOnHype":  0.0000,
+                                                                             "maxDispOnCalm":  0.0000,
+                                                                             "maxDispOffCalm":  0.8748,
+                                                                             "maxDispOnHype":  0.0000,
+                                                                             "maxCellOffsetOnCalm":  0.0000,
+                                                                             "maxCellOffsetOnHype":  0.8888,
+                                                                             "baselinePitchMedian":  0.0000,
+                                                                             "baselineYawMedian":  -180.0000,
+                                                                             "healthDeltaMax":  0.0000
+                                                                         },
+                                                              "wolf":  {
+                                                                           "eligible":  true,
+                                                                           "stationary":  false,
+                                                                           "confined":  false,
+                                                                           "onCalmPitchAmp":  36.5625,
+                                                                           "offCalmPitchAmp":  0.0000,
+                                                                           "onCalm2PitchAmp":  26.7188,
+                                                                           "onHypePitchAmp":  41.4844,
+                                                                           "offHypePitchAmp":  0.0000,
+                                                                           "onCalmYawAmp":  0.0000,
+                                                                           "offCalmYawAmp":  0.0000,
+                                                                           "onCalmYawVar":  0.0000,
+                                                                           "offCalmYawVar":  24.0762,
+                                                                           "bodyDriftOnCalm":  0.0000,
+                                                                           "bodyDriftOffCalm":  3.2813,
+                                                                           "bodyDriftOnHype":  177.1875,
+                                                                           "maxDispOnCalm":  0.0000,
+                                                                           "maxDispOffCalm":  0.0000,
+                                                                           "maxDispOnHype":  0.0000,
+                                                                           "maxCellOffsetOnCalm":  0.0000,
+                                                                           "maxCellOffsetOnHype":  0.0000,
+                                                                           "baselinePitchMedian":  0.0000,
+                                                                           "baselineYawMedian":  -180.0000,
+                                                                           "healthDeltaMax":  0.0000
+                                                                       },
+                                                              "villager":  {
+                                                                               "eligible":  true,
+                                                                               "stationary":  false,
+                                                                               "confined":  false,
+                                                                               "onCalmPitchAmp":  39.3750,
+                                                                               "offCalmPitchAmp":  0.0000,
+                                                                               "onCalm2PitchAmp":  32.3438,
+                                                                               "onHypePitchAmp":  55.5469,
+                                                                               "offHypePitchAmp":  0.0000,
+                                                                               "onCalmYawAmp":  0.0000,
+                                                                               "offCalmYawAmp":  0.0000,
+                                                                               "onCalmYawVar":  0.0000,
+                                                                               "offCalmYawVar":  0.0000,
+                                                                               "bodyDriftOnCalm":  0.0000,
+                                                                               "bodyDriftOffCalm":  0.0000,
+                                                                               "bodyDriftOnHype":  0.0000,
+                                                                               "maxDispOnCalm":  0.0000,
+                                                                               "maxDispOffCalm":  0.0000,
+                                                                               "maxDispOnHype":  0.0000,
+                                                                               "maxCellOffsetOnCalm":  0.0000,
+                                                                               "maxCellOffsetOnHype":  0.0000,
+                                                                               "baselinePitchMedian":  0.0000,
+                                                                               "baselineYawMedian":  -180.0000,
+                                                                               "healthDeltaMax":  0.0000
+                                                                           },
+                                                              "villager_b":  {
+                                                                                 "eligible":  true,
+                                                                                 "stationary":  false,
+                                                                                 "confined":  false,
+                                                                                 "onCalmPitchAmp":  40.7813,
+                                                                                 "offCalmPitchAmp":  0.0000,
+                                                                                 "onCalm2PitchAmp":  40.7813,
+                                                                                 "onHypePitchAmp":  45.7031,
+                                                                                 "offHypePitchAmp":  0.0000,
+                                                                                 "onCalmYawAmp":  0.0000,
+                                                                                 "offCalmYawAmp":  0.0000,
+                                                                                 "onCalmYawVar":  0.0000,
+                                                                                 "offCalmYawVar":  0.0000,
+                                                                                 "bodyDriftOnCalm":  0.0000,
+                                                                                 "bodyDriftOffCalm":  0.0000,
+                                                                                 "bodyDriftOnHype":  0.0000,
+                                                                                 "maxDispOnCalm":  0.0000,
+                                                                                 "maxDispOffCalm":  0.0000,
+                                                                                 "maxDispOnHype":  0.0000,
+                                                                                 "maxCellOffsetOnCalm":  0.0000,
+                                                                                 "maxCellOffsetOnHype":  0.0000,
+                                                                                 "baselinePitchMedian":  0.0000,
+                                                                                 "baselineYawMedian":  -180.0000,
+                                                                                 "healthDeltaMax":  0.0000
+                                                                             },
+                                                              "cat_excluded":  {
+                                                                                   "eligible":  false,
+                                                                                   "stationary":  true,
+                                                                                   "confined":  true,
+                                                                                   "onCalmPitchAmp":  0.0000,
+                                                                                   "offCalmPitchAmp":  0.0000,
+                                                                                   "onCalm2PitchAmp":  0.0000,
+                                                                                   "onHypePitchAmp":  0.0000,
+                                                                                   "offHypePitchAmp":  0.0000,
+                                                                                   "onCalmYawAmp":  0.0000,
+                                                                                   "offCalmYawAmp":  0.0000,
+                                                                                   "onCalmYawVar":  0.0000,
+                                                                                   "offCalmYawVar":  0.0000,
+                                                                                   "bodyDriftOnCalm":  0.0000,
+                                                                                   "bodyDriftOffCalm":  0.0000,
+                                                                                   "bodyDriftOnHype":  0.0000,
+                                                                                   "maxDispOnCalm":  0.0000,
+                                                                                   "maxDispOffCalm":  0.0000,
+                                                                                   "maxDispOnHype":  0.0000,
+                                                                                   "maxCellOffsetOnCalm":  0.0000,
+                                                                                   "maxCellOffsetOnHype":  0.0000,
+                                                                                   "baselinePitchMedian":  0.0000,
+                                                                                   "baselineYawMedian":  -180.0000,
+                                                                                   "healthDeltaMax":  0.0000
+                                                                               },
+                                                              "tagged_excluded":  {
+                                                                                      "eligible":  false,
+                                                                                      "stationary":  true,
+                                                                                      "confined":  true,
+                                                                                      "onCalmPitchAmp":  0.0000,
+                                                                                      "offCalmPitchAmp":  0.0000,
+                                                                                      "onCalm2PitchAmp":  0.0000,
+                                                                                      "onHypePitchAmp":  0.0000,
+                                                                                      "offHypePitchAmp":  0.0000,
+                                                                                      "onCalmYawAmp":  0.0000,
+                                                                                      "offCalmYawAmp":  0.0000,
+                                                                                      "onCalmYawVar":  0.0000,
+                                                                                      "offCalmYawVar":  0.0000,
+                                                                                      "bodyDriftOnCalm":  0.0000,
+                                                                                      "bodyDriftOffCalm":  0.0000,
+                                                                                      "bodyDriftOnHype":  52.9688,
+                                                                                      "maxDispOnCalm":  0.0000,
+                                                                                      "maxDispOffCalm":  0.0000,
+                                                                                      "maxDispOnHype":  0.0000,
+                                                                                      "maxCellOffsetOnCalm":  0.0000,
+                                                                                      "maxCellOffsetOnHype":  0.0000,
+                                                                                      "baselinePitchMedian":  0.0000,
+                                                                                      "baselineYawMedian":  -180.0000,
+                                                                                      "healthDeltaMax":  0.0000
+                                                                                  }
+                                                          },
+                                                 "gatesPassed":  true,
+                                                 "gateFailures":  [
+
+                                                                  ],
+                                                 "cellGateNote":  "1x1-confined mobs use absolute Pos gates; non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell up to ~1.1m) use OFF-relative Pos. Settle is pitch-only for all mobs. Yaw amplitude/variance and body drift are recorded raw only (yawOffsetApplied=false: applied yaw amplitude is 0, pitch only); they are not pass/fail gates. Stationary pitch-amplitude gates remain absolute. Wave phase gate uses the frozen named-villager pair (villager/villager_b, fixed UUID seeds) because vanilla RandomLookAroundGoal suppresses AI mob pitch in 20-40 tick bursts; pig wave correlation is recorded as diagnostic only.",
+                                                 "framesNote":  "FrameCaptureRecorder (only when FUGU_BOT_FRAMES_DIR is set) saves PNG frames + timing.tsv unchanged; slice frames by segment start/end epoch ms."
+                                             }
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_world_placed_and_hud",
+                                     "status":  "PASS",
+                                     "detail":  "placed jukebox + 3D cover + HUD + 16-bar viz",
+                                     "durationMs":  8061
+                                 },
+                                 {
+                                     "name":  "02_backpack_third_person",
+                                     "status":  "PASS",
+                                     "detail":  "third-person back display + overhead cover + backpack badge",
+                                     "durationMs":  1761
+                                 },
+                                 {
+                                     "name":  "03_backpack_hotbar_full_toast",
+                                     "status":  "PASS",
+                                     "detail":  "parchment toast for hotbar-full guard",
+                                     "durationMs":  1544
+                                 },
+                                 {
+                                     "name":  "04_mob_headbang_world",
+                                     "status":  "PASS",
+                                     "detail":  "multi-mob headbang ON/OFF contrast in hype/calm probe intervals (eligible: pigs/zombie/spider/wolf/villager; excluded: sitting cat, trader-tagged pig)",
+                                     "durationMs":  26603
+                                 },
+                                 {
+                                     "name":  "05_sync_listen_3d_near",
+                                     "status":  "PASS",
+                                     "detail":  "3D sync listen near fugubot2",
+                                     "durationMs":  1240
+                                 },
+                                 {
+                                     "name":  "06_sync_listen_2d_far",
+                                     "status":  "PASS",
+                                     "detail":  "2D sync listen \u003e70m from fugubot2",
+                                     "durationMs":  1011
+                                 },
+                                 {
+                                     "name":  "07_ui_tab1_library",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 1 Library rendered",
+                                     "durationMs":  503
+                                 },
+                                 {
+                                     "name":  "08_ui_tab2_album",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 2 Album rendered",
+                                     "durationMs":  441
+                                 },
+                                 {
+                                     "name":  "09_ui_tab3_eq",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 3 Equalizer with Club / EDM selected",
+                                     "durationMs":  653
+                                 },
+                                 {
+                                     "name":  "10_ui_tab4_sync_settings",
+                                     "status":  "PASS",
+                                     "detail":  "Tab 4 Sync \u0026 Settings with fugubot2 visible",
+                                     "durationMs":  449
+                                 },
+                                 {
+                                     "name":  "11_sound_options_sliders",
+                                     "status":  "PASS",
+                                     "detail":  "Vanilla SoundOptionsScreen Jukebox sliders",
+                                     "durationMs":  556
+                                 },
+                                 {
+                                     "name":  "12_tab_overlay_multiplayer",
+                                     "status":  "PASS",
+                                     "detail":  "TAB overlay with fugubot1 and fugubot2 chips (roster=2)",
+                                     "durationMs":  497
+                                 },
+                                 {
+                                     "name":  "13_vanilla_disc_interrupt_hud",
+                                     "status":  "PASS",
+                                     "detail":  "VANILLA_DISC interrupt HUD (Minecraft Disc (EQ有効))",
+                                     "durationMs":  2444
+                                 },
+                                 {
+                                     "name":  "14_fallback_chest_gui",
+                                     "status":  "PASS",
+                                     "detail":  "Paper 54-slot non-MOD fallback Chest GUI",
+                                     "durationMs":  501
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "14 screenshots verified (\u003e10KB) and arena cleaned",
+                                     "durationMs":  398
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-world-placed-and-hud.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\01-world-placed-and-hud.png",
+                                           "bytes":  417294
+                                       },
+                                       {
+                                           "name":  "02-backpack-third-person.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\02-backpack-third-person.png",
+                                           "bytes":  461922
+                                       },
+                                       {
+                                           "name":  "03-backpack-hotbar-full-toast.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\03-backpack-hotbar-full-toast.png",
+                                           "bytes":  337648
+                                       },
+                                       {
+                                           "name":  "04-mob-headbang-world.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\04-mob-headbang-world.png",
+                                           "bytes":  391552
+                                       },
+                                       {
+                                           "name":  "05-sync-listen-3d-near.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\05-sync-listen-3d-near.png",
+                                           "bytes":  518167
+                                       },
+                                       {
+                                           "name":  "06-sync-listen-2d-far.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\06-sync-listen-2d-far.png",
+                                           "bytes":  385689
+                                       },
+                                       {
+                                           "name":  "07-ui-tab1-library.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\07-ui-tab1-library.png",
+                                           "bytes":  178886
+                                       },
+                                       {
+                                           "name":  "08-ui-tab2-album.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\08-ui-tab2-album.png",
+                                           "bytes":  168202
+                                       },
+                                       {
+                                           "name":  "09-ui-tab3-eq.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\09-ui-tab3-eq.png",
+                                           "bytes":  167375
+                                       },
+                                       {
+                                           "name":  "10-ui-tab4-sync-settings.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\10-ui-tab4-sync-settings.png",
+                                           "bytes":  162080
+                                       },
+                                       {
+                                           "name":  "11-sound-options-sliders.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\11-sound-options-sliders.png",
+                                           "bytes":  378826
+                                       },
+                                       {
+                                           "name":  "12-tab-overlay-multiplayer.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\12-tab-overlay-multiplayer.png",
+                                           "bytes":  302097
+                                       },
+                                       {
+                                           "name":  "13-vanilla-disc-interrupt-hud.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\13-vanilla-disc-interrupt-hud.png",
+                                           "bytes":  296914
+                                       },
+                                       {
+                                           "name":  "14-fallback-chest-gui.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\14-fallback-chest-gui.png",
+                                           "bytes":  157456
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  14,
+    "screenshots":  [
+                        {
+                            "name":  "01-world-placed-and-hud.png",
+                            "bytes":  417294,
+                            "relativePath":  "01-world-placed-and-hud.png"
+                        },
+                        {
+                            "name":  "02-backpack-third-person.png",
+                            "bytes":  461922,
+                            "relativePath":  "02-backpack-third-person.png"
+                        },
+                        {
+                            "name":  "03-backpack-hotbar-full-toast.png",
+                            "bytes":  337648,
+                            "relativePath":  "03-backpack-hotbar-full-toast.png"
+                        },
+                        {
+                            "name":  "04-mob-headbang-world.png",
+                            "bytes":  391552,
+                            "relativePath":  "04-mob-headbang-world.png"
+                        },
+                        {
+                            "name":  "05-sync-listen-3d-near.png",
+                            "bytes":  518167,
+                            "relativePath":  "05-sync-listen-3d-near.png"
+                        },
+                        {
+                            "name":  "06-sync-listen-2d-far.png",
+                            "bytes":  385689,
+                            "relativePath":  "06-sync-listen-2d-far.png"
+                        },
+                        {
+                            "name":  "07-ui-tab1-library.png",
+                            "bytes":  178886,
+                            "relativePath":  "07-ui-tab1-library.png"
+                        },
+                        {
+                            "name":  "08-ui-tab2-album.png",
+                            "bytes":  168202,
+                            "relativePath":  "08-ui-tab2-album.png"
+                        },
+                        {
+                            "name":  "09-ui-tab3-eq.png",
+                            "bytes":  167375,
+                            "relativePath":  "09-ui-tab3-eq.png"
+                        },
+                        {
+                            "name":  "10-ui-tab4-sync-settings.png",
+                            "bytes":  162080,
+                            "relativePath":  "10-ui-tab4-sync-settings.png"
+                        },
+                        {
+                            "name":  "11-sound-options-sliders.png",
+                            "bytes":  378826,
+                            "relativePath":  "11-sound-options-sliders.png"
+                        },
+                        {
+                            "name":  "12-tab-overlay-multiplayer.png",
+                            "bytes":  302097,
+                            "relativePath":  "12-tab-overlay-multiplayer.png"
+                        },
+                        {
+                            "name":  "13-vanilla-disc-interrupt-hud.png",
+                            "bytes":  296914,
+                            "relativePath":  "13-vanilla-disc-interrupt-hud.png"
+                        },
+                        {
+                            "name":  "14-fallback-chest-gui.png",
+                            "bytes":  157456,
+                            "relativePath":  "14-fallback-chest-gui.png"
+                        }
+                    ],
+    "logOffset":  39122,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b279AuctionGachaEvidence":  {
+                                     "screenshots":  "",
+                                     "ok":  false,
+                                     "reportStepHits":  "",
+                                     "note":  "",
+                                     "attempted":  false,
+                                     "missingCuts":  ""
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T10:50:08.3849377Z"
+}

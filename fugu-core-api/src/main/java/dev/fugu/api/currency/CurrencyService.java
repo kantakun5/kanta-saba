@@ -274,12 +274,16 @@ public interface CurrencyService {
             String reason) {}
 
     /**
-     * B-279 read-only sink-charge lookup request (design §3.6). {@code currencyId},
-     * {@code sinkAccountId} and {@code amountMinor} are the payload components an implementation
-     * re-hashes to verify the stored operation belongs to this charge; {@code reason} is the
-     * charge reason. {@code currencyId} is the ledger currency of the original charge (e.g.
-     * {@code fugu_coin}); {@code null} normalizes to {@code ""} (unspecified), in which case an
-     * implementation may fall back to deriving the currency from the stored postings.
+     * B-279 read-only sink-charge lookup request (design §3.6 / Fix-5 §4.5). {@code currencyId}
+     * is required (non-null, non-blank after trimming; stored trimmed) and is the ledger currency
+     * of the original charge (e.g. {@code fugu_coin}); there is no unspecified-currency mode.
+     * {@code sinkAccountId} and
+     * {@code amountMinor} are payload components an implementation re-hashes, together with the
+     * explicit {@code currencyId} only, to verify the stored operation belongs to this charge;
+     * {@code reason} is the charge reason. An implementation must confirm the explicit {@code
+     * currencyId} matches the lookup target: a different currency (or any other payload mismatch)
+     * is fail-closed {@link ChargeLookupResult.Status#PAYLOAD_MISMATCH}, never a currency derived
+     * from the stored postings, the sink account, or any fixture currency.
      */
     record ChargeLookupRequest(
             IdempotencyKey idempotencyKey,
@@ -291,19 +295,15 @@ public interface CurrencyService {
         public ChargeLookupRequest {
             Objects.requireNonNull(idempotencyKey, "idempotencyKey");
             Objects.requireNonNull(playerId, "playerId");
-            currencyId = currencyId == null ? "" : currencyId;
+            if (currencyId == null) {
+                throw new IllegalArgumentException("currencyId is required");
+            }
+            currencyId = currencyId.trim();
+            if (currencyId.isEmpty()) {
+                throw new IllegalArgumentException("currencyId is required");
+            }
             sinkAccountId = sinkAccountId == null ? "" : sinkAccountId;
             reason = reason == null ? "" : reason;
-        }
-
-        /** Backwards-compatible constructor without an explicit currency (currencyId {@code ""}). */
-        public ChargeLookupRequest(
-                IdempotencyKey idempotencyKey,
-                PlayerId playerId,
-                String sinkAccountId,
-                long amountMinor,
-                String reason) {
-            this(idempotencyKey, playerId, "", sinkAccountId, amountMinor, reason);
         }
     }
 

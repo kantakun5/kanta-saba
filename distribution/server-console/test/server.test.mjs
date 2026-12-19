@@ -1,0 +1,422 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createConsoleHttp } from '../lib/http-router.mjs';
+import {
+  CLOSE_ACTION_TIMEOUT_MS,
+  createShutdownHandler,
+  isDirectRun,
+  parseArgs,
+  startConsoleServer,
+} from '../server.mjs';
+
+const SERVER_PATH = fileURLToPath(new URL('../server.mjs', import.meta.url));
+const TOKEN = 'server-test-token-0123456789';
+
+function expectUsageError(fn) {
+  assert.throws(fn, (err) => err && err.code === 'INVALID_INPUT');
+}
+
+function makeFakeSlot(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fugu-console-server-test-'));
+  const slotDir = path.join(root, 'slot-2');
+  fs.mkdirSync(path.join(slotDir, 'logs'), { recursive: true });
+  fs.writeFileSync(
+    path.join(slotDir, 'server.properties'),
+    'server-port=1124\nrcon.port=25576\nenable-rcon=false\n',
+  );
+  fs.writeFileSync(path.join(slotDir, 'logs', 'latest.log'), '');
+  const realSlot = fs.realpathSync(slotDir);
+  const coordStatus = {
+    ok: true,
+    slots: {
+      'slot-2': { targetPath: realSlot, serverPort: 1124, rconPort: 25576 },
+    },
+  };
+  const env = { ...process.env, FUGU_VERIFY_SLOTS_ROOT: root, LOCALAPPDATA: root };
+  const coordCache = {
+    get: async () => coordStatus,
+    invalidate: () => {},
+  };
+  t.after(() => {
+    try {
+      fs.rmSync(root, { recursive: true, force: true });
+    } catch {
+      // ignore
+    }
+  });
+  return { root, realSlot, env, coordCache, coordStatus };
+}
+
+test('parseArgs: 正常解析（--target/--port/--coord-owner）と既定値', () => {
+  const parsed = parseArgs(['--target', 'slot-2', '--port', '9000', '--coord-owner', 'abc']);
+  assert.equal(parsed.target, 'slot-2');
+  assert.equal(parsed.port, 9000);
+  assert.equal(parsed.coordOwner, 'abc');
+  assert.equal(parsed.maxLogBuffer, 2000);
+  assert.equal(parsed.open, false);
+  assert.equal(parsed.help, false);
+
+  const minimal = parseArgs(['--target', 'slot-3']);
+  assert.equal(minimal.target, 'slot-3');
+  assert.equal(minimal.port, 8899);
+  assert.equal(minimal.coordOwner, undefined);
+
+  const eqForm = parseArgs([
+    '--target=slot-2',
+    '--port=9001',
+    '--coord-owner=owner-1',
+    '--max-log-buffer=500',
+  ]);
+  assert.equal(eqForm.target, 'slot-2');
+  assert.equal(eqForm.port, 9001);
+  assert.equal(eqForm.coordOwner, 'owner-1');
+  assert.equal(eqForm.maxLogBuffer, 500);
+});
+
+test("parseArgs: --coord-owner '' は null 扱い、--max-log-buffer の範囲検証", () => {
+  assert.equal(parseArgs(['--target', 'slot-2', '--coord-owner', '']).coordOwner, null);
+  assert.equal(parseArgs(['--target', 'slot-2', '--coord-owner=']).coordOwner, null);
+  assert.equal(parseArgs(['--target', 'slot-2', '--max-log-buffer', '1']).maxLogBuffer, 1);
+  assert.equal(
+    parseArgs(['--target', 'slot-2', '--max-log-buffer', '10000']).maxLogBuffer,
+    10000,
+  );
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--max-log-buffer', '0']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--max-log-buffer', '10001']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--max-log-buffer', 'abc']));
+});
+
+test('parseArgs: --target 無し・未知引数・不正ポート・値欠落は INVALID_INPUT', () => {
+  expectUsageError(() => parseArgs([]));
+  expectUsageError(() => parseArgs(['--port', '9000']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--bogus']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', 'positional']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--port', 'abc']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--port', '0']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--port', '65536']));
+  expectUsageError(() => parseArgs(['--target']));
+  expectUsageError(() => parseArgs(['--target', 'slot-2', '--port']));
+});
+
+test('isDirectRun: モジュール import 時は false', () => {
+  assert.equal(isDirectRun(), false);
+});
+
+test('CLI: --help は exit 0、--target 未指定と未知引数は exit 2', () => {
+  const help = spawnSync(process.execPath, [SERVER_PATH, '--help'], {
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.equal(help.status, 0, help.stderr);
+  assert.ok(help.stdout.includes('--max-log-buffer'));
+
+  const noTarget = spawnSync(process.execPath, [SERVER_PATH], {
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.equal(noTarget.status, 2);
+
+  const unknown = spawnSync(process.execPath, [SERVER_PATH, '--target', 'slot-2', '--bogus'], {
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.equal(unknown.status, 2);
+});
+
+test('CLI: --target slot-1 は exit 1 かつ TARGET_REFUSED（coord を呼ばず実環境に依存しない）', () => {
+  // FUGU_VERIFY_SLOTS_ROOT を存在しないパスへ向ける。早期拒否なら実 coord・実スロットに
+  // 触れずに TARGET_REFUSED で終わる（旧順序では coord 障害時に COORD_UNAVAILABLE になり得た）。
+  const bogusRoot = path.join(os.tmpdir(), 'fugu-console-no-such-slots-root');
+  for (const target of ['slot-1', 'slot-99']) {
+    const res = spawnSync(process.execPath, [SERVER_PATH, '--target', target], {
+      encoding: 'utf8',
+      timeout: 30000,
+      env: { ...process.env, FUGU_VERIFY_SLOTS_ROOT: bogusRoot },
+    });
+    assert.equal(res.status, 1, `${target}: ${res.stdout}\n${res.stderr}`);
+    assert.ok(
+      `${res.stdout}\n${res.stderr}`.includes('TARGET_REFUSED'),
+      `${target}: ${res.stdout}\n${res.stderr}`,
+    );
+  }
+});
+
+test('startConsoleServer: 許可外トークンは coord を呼ばず TARGET_REFUSED、許可トークンの coord 障害は COORD_UNAVAILABLE', async () => {
+  const bogusRoot = path.join(os.tmpdir(), 'fugu-console-no-such-slots-root');
+
+  for (const target of ['slot-1', 'slot-99', 'prod', undefined]) {
+    let getCalls = 0;
+    const coordCache = {
+      // 呼ばれたら失敗する偽 coord: 早期拒否なら一度も呼ばれないはず。
+      get: async () => {
+        getCalls += 1;
+        const err = new Error('COORD_UNAVAILABLE');
+        err.code = 'COORD_UNAVAILABLE';
+        throw err;
+      },
+      invalidate: () => {},
+    };
+    await assert.rejects(
+      startConsoleServer({
+        target,
+        port: 0,
+        env: { ...process.env, FUGU_VERIFY_SLOTS_ROOT: bogusRoot },
+        coordCache,
+        dataDir: path.join(bogusRoot, 'data'),
+      }),
+      (err) => err && err.code === 'TARGET_REFUSED',
+    );
+    assert.equal(getCalls, 0, `target=${String(target)} で coord.get が呼ばれた`);
+  }
+
+  // 許可トークンでは従来どおり coord を取得し、障害時は COORD_UNAVAILABLE で落ちる。
+  let getCalls = 0;
+  const failingCoordCache = {
+    get: async () => {
+      getCalls += 1;
+      const err = new Error('COORD_UNAVAILABLE');
+      err.code = 'COORD_UNAVAILABLE';
+      throw err;
+    },
+    invalidate: () => {},
+  };
+  await assert.rejects(
+    startConsoleServer({
+      target: 'slot-2',
+      port: 0,
+      env: { ...process.env, FUGU_VERIFY_SLOTS_ROOT: bogusRoot },
+      coordCache: failingCoordCache,
+      dataDir: path.join(bogusRoot, 'data'),
+    }),
+    (err) => err && err.code === 'COORD_UNAVAILABLE',
+  );
+  assert.equal(getCalls, 1);
+});
+
+test('close 待ち上限は server-restart 最悪ケース（≒220 秒）以上', () => {
+  assert.ok(CLOSE_ACTION_TIMEOUT_MS >= 250000, String(CLOSE_ACTION_TIMEOUT_MS));
+});
+
+test('shutdown: 1回目は graceful に exit 0、2回目は完了待ちを中断して exit 130', async () => {
+  // 1 回目のみ: close 完了後に exit 0。
+  {
+    const exits = [];
+    const logs = [];
+    let closed = false;
+    const handler = createShutdownHandler({
+      close: async () => {
+        closed = true;
+      },
+      exit: (code) => exits.push(code),
+      log: (msg) => logs.push(String(msg)),
+    });
+    await handler('SIGINT');
+    assert.equal(closed, true);
+    assert.deepEqual(exits, [0]);
+    assert.ok(logs.every((m) => !m.includes(TOKEN)));
+  }
+
+  // 2 回目: close が未完了でも即 exit 130 し、close は 1 回だけ。SIGINT→SIGTERM でも数える。
+  {
+    const exits = [];
+    const logs = [];
+    let closeCalls = 0;
+    let releaseClose;
+    const closeGate = new Promise((resolve) => {
+      releaseClose = resolve;
+    });
+    const handler = createShutdownHandler({
+      close: async () => {
+        closeCalls += 1;
+        await closeGate;
+      },
+      exit: (code) => exits.push(code),
+      log: (msg) => logs.push(String(msg)),
+    });
+    const first = handler('SIGINT');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(closeCalls, 1);
+    assert.deepEqual(exits, []);
+
+    await handler('SIGTERM');
+    assert.deepEqual(exits, [130]);
+    assert.equal(closeCalls, 1);
+    assert.ok(logs.every((m) => !m.includes(TOKEN)));
+
+    releaseClose();
+    await first;
+    assert.deepEqual(exits, [130]);
+  }
+});
+
+test('startConsoleServer: opts.env 注入で一時スロット配下の slot-2 を解決し起動できる', async (t) => {
+  const fake = makeFakeSlot(t);
+  const started = await startConsoleServer({
+    target: 'slot-2',
+    coordOwner: 'test-owner',
+    port: 0,
+    token: TOKEN,
+    env: fake.env,
+    coordCache: fake.coordCache,
+    dataDir: path.join(fake.root, 'data'),
+    maxLogBuffer: 1234,
+  });
+  try {
+    assert.equal(started.target.slot, 'slot-2');
+    assert.equal(started.target.path, fake.realSlot);
+    assert.equal(started.maxLogBuffer, 1234);
+    assert.ok(started.port > 0);
+    const res = await fetch(`http://127.0.0.1:${started.port}/healthz`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { ok: true });
+  } finally {
+    await started.close();
+  }
+});
+
+test('startConsoleServer: 不正な maxLogBuffer は INVALID_INPUT', async (t) => {
+  const fake = makeFakeSlot(t);
+  await assert.rejects(
+    startConsoleServer({
+      target: 'slot-2',
+      env: fake.env,
+      coordCache: fake.coordCache,
+      dataDir: path.join(fake.root, 'data'),
+      maxLogBuffer: 0,
+    }),
+    (err) => err && err.code === 'INVALID_INPUT',
+  );
+});
+
+test('startConsoleServer: ポート使用中（EADDRINUSE）はエラーで起動しない', async (t) => {
+  const fake = makeFakeSlot(t);
+  const blocker = net.createServer();
+  await new Promise((resolve, reject) => {
+    blocker.once('error', reject);
+    blocker.listen(0, '127.0.0.1', resolve);
+  });
+  try {
+    const occupiedPort = blocker.address().port;
+    await assert.rejects(
+      startConsoleServer({
+        target: 'slot-2',
+        port: occupiedPort,
+        env: fake.env,
+        coordCache: fake.coordCache,
+        dataDir: path.join(fake.root, 'data'),
+      }),
+      (err) => err && err.code === 'EADDRINUSE',
+    );
+  } finally {
+    await new Promise((resolve) => blocker.close(() => resolve()));
+  }
+});
+
+async function waitUntil(predicate, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return true;
+    await new Promise((r) => setTimeout(r, 10));
+  }
+  return predicate();
+}
+
+function makeDelayedHttp(executeDelayMs) {
+  return createConsoleHttp({
+    token: TOKEN,
+    port: 0,
+    target: { slot: 'slot-2', path: 'C:\\fake\\slot-2' },
+    coordOwner: 'test-owner',
+    dataDir: os.tmpdir(),
+    version: '0.1.0',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    stateCollector: null,
+    actionEngine: {
+      listActions: () => [],
+      prepare: async () => ({ confirmToken: 'ct-1' }),
+      execute: async (id) => {
+        await new Promise((r) => setTimeout(r, executeDelayMs));
+        return { ok: true, actionId: id, summaryJa: '完了', output: '' };
+      },
+      getAudit: () => [],
+    },
+    digest: null,
+    logBuffer: [],
+    getLastLogAt: () => null,
+    masker: null,
+    onAfterAction: null,
+  });
+}
+
+function postExecute(port) {
+  return fetch(`http://127.0.0.1:${port}/api/actions/delayed-action/execute`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-fugu-console-token': TOKEN },
+    body: JSON.stringify({ confirmToken: 'ct-1' }),
+  });
+}
+
+test('http-router: activeActionCount / waitForIdle が実行中アクションを追跡する', async () => {
+  const http = makeDelayedHttp(400);
+  const addr = await http.listen(0, '127.0.0.1');
+  try {
+    assert.equal(http.activeActionCount(), 0);
+    assert.equal(await http.waitForIdle(100), true);
+
+    const responsePromise = postExecute(addr.port);
+    assert.ok(await waitUntil(() => http.activeActionCount() === 1));
+    assert.equal(await http.waitForIdle(50), false);
+    assert.equal(await http.waitForIdle(5000), true);
+    assert.equal(http.activeActionCount(), 0);
+
+    const res = await responsePromise;
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.ok, true);
+    assert.equal(json.result.ok, true);
+  } finally {
+    await http.close(1000);
+  }
+});
+
+test('http-router: close() は実行中アクションの完了を待ってから終了する', async () => {
+  const http = makeDelayedHttp(500);
+  const addr = await http.listen(0, '127.0.0.1');
+  const order = [];
+  try {
+    const responsePromise = postExecute(addr.port).then(async (res) => {
+      const json = await res.json();
+      order.push('response');
+      return { status: res.status, json };
+    });
+    assert.ok(await waitUntil(() => http.activeActionCount() === 1));
+
+    let closeResolved = false;
+    const closePromise = http.close(5000).then(() => {
+      closeResolved = true;
+      // close が解決する時点では実行中アクションが 0 件になっていること
+      order.push(`closed:${http.activeActionCount()}`);
+    });
+    // アクション完了前に close が解決しないこと
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(closeResolved, false);
+    assert.equal(http.activeActionCount(), 1);
+
+    const { status, json } = await responsePromise;
+    assert.equal(status, 200);
+    assert.equal(json.ok, true);
+    await closePromise;
+    assert.equal(closeResolved, true);
+    assert.ok(order.includes('closed:0'));
+    assert.ok(order.includes('response'));
+    assert.equal(http.activeActionCount(), 0);
+  } finally {
+    await http.close(1000).catch(() => {});
+  }
+});

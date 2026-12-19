@@ -34,9 +34,11 @@ import org.slf4j.LoggerFactory;
  *       a screen (re)open, or disconnect (design contract 4.4). There is no client timeout
  *       release: freeing the lock on elapsed time and pressing again would mint a new UUID and
  *       could double-execute a durable op still in flight server-side.
- *   <li>B-279 B-5 (GUX07): a server-originated open arriving while another custom screen is
- *       showing is deferred ({@code pendingGachaOpen}) and drained on the client tick after that
- *       screen closes; container screens keep the legacy close-then-open behavior.
+ *   <li>B-279 B-5 (GUX07) / Fix-5: a server-originated open arriving while another custom screen
+ *       is showing is deferred ({@code pendingGachaOpen}) identified by its
+ *       {@code (connectionEpoch, screenGen, seq)} triple — only the latest open snapshot is kept
+ *       and the tick drain runs only when the current snapshot still matches it exactly;
+ *       container screens keep the legacy close-then-open behavior.
  *   <li>B-279 B-6 (GUX09): sends report a {@link SendResult} (OK / NOT_ACTIONABLE / LOCKED /
  *       INVALID / ERROR) so the screen can sound only on success and show the failure reason
  *       otherwise.
@@ -50,10 +52,50 @@ public final class GachaNetworking {
             Identifier.fromNamespaceAndPath("fugu", "gacha_c2s");
 
     /**
-     * B-279 B-5 (GUX07): a server-open request that arrived while another custom screen was
-     * showing. Drained on the client tick once that screen closes.
+     * B-279 B-5 (GUX07) / Fix-5: a server-open request that arrived while another custom screen
+     * was showing, identified by the exact {@code (connectionEpoch, screenGen, seq)} of the
+     * accepted open snapshot that requested it. Only the latest such snapshot is retained
+     * (a newer accepted open snapshot overwrites it); {@code open=false}, disconnect and
+     * generation changes discard it. Drained on the client tick once that screen closes and
+     * the current snapshot still matches the retained triple.
      */
     private static volatile boolean pendingGachaOpen;
+    private static volatile long pendingOpenConnectionEpoch;
+    private static volatile long pendingOpenScreenGen;
+    private static volatile long pendingOpenSeq;
+
+    private static void clearPendingGachaOpen() {
+        pendingGachaOpen = false;
+        pendingOpenConnectionEpoch = 0L;
+        pendingOpenScreenGen = 0L;
+        pendingOpenSeq = 0L;
+    }
+
+    /**
+     * Fix-5 B-5: true only when a deferred open is pending, the client is actionable, the
+     * current snapshot still requests an open, and its {@code (connectionEpoch, screenGen,
+     * seq)} triple is exactly the retained pending triple. Pure so the drain decision can be
+     * unit-tested without a live screen. Note the tick drain checks {@code isActionable()}
+     * before calling this: a non-actionable tick retains the pending open for the next tick
+     * rather than discarding it on this helper returning false.
+     */
+    public static boolean pendingOpenSnapshotMatches(
+            boolean pending,
+            long pendingEpoch,
+            long pendingGen,
+            long pendingSeq,
+            long currentEpoch,
+            long currentGen,
+            long currentSeq,
+            boolean currentOpen,
+            boolean actionable) {
+        return pending
+                && actionable
+                && currentOpen
+                && pendingEpoch == currentEpoch
+                && pendingGen == currentGen
+                && pendingSeq == currentSeq;
+    }
 
     private GachaNetworking() {}
 
@@ -90,14 +132,14 @@ public final class GachaNetworking {
                                                     }
                                                     Screen active = client.gui.screen();
                                                     if (active instanceof FuguGachaScreen screen) {
-                                                        pendingGachaOpen = false;
+                                                        clearPendingGachaOpen();
                                                         screen.onSnapshotUpdated(snap);
                                                     } else if (active == null
                                                             || active instanceof
                                                                     AbstractContainerScreen<?>) {
                                                         // Container screens keep the legacy
                                                         // close-then-open behavior (B-5).
-                                                        pendingGachaOpen = false;
+                                                        clearPendingGachaOpen();
                                                         if (active instanceof
                                                                 AbstractContainerScreen<?>) {
                                                             active.onClose();
@@ -105,14 +147,20 @@ public final class GachaNetworking {
                                                         client.gui.setScreen(
                                                                 new FuguGachaScreen(null));
                                                     } else {
-                                                        // B-279 B-5 (GUX07): another custom screen
-                                                        // is showing; remember the open request
+                                                        // B-279 B-5 (GUX07) / Fix-5: another custom
+                                                        // screen is showing; remember only this
+                                                        // latest open snapshot (by its epoch/gen/seq
+                                                        // triple, overwriting any older pending one)
                                                         // and surface it once that screen closes
                                                         // (drained on the client tick below).
                                                         pendingGachaOpen = true;
+                                                        pendingOpenConnectionEpoch =
+                                                                snap.connectionEpoch();
+                                                        pendingOpenScreenGen = snap.screenGen();
+                                                        pendingOpenSeq = snap.seq();
                                                     }
                                                 } else {
-                                                    pendingGachaOpen = false;
+                                                    clearPendingGachaOpen();
                                                     if (client.gui.screen()
                                                             instanceof FuguGachaScreen screen) {
                                                         screen.markServerClosed();
@@ -124,8 +172,10 @@ public final class GachaNetworking {
                                             }
                                         }));
 
-        // B-279 B-5 (GUX07): drain a deferred server-originated gacha open once the custom
-        // screen that was showing at receipt time has closed (or was replaced by a container).
+        // B-279 B-5 (GUX07) / Fix-5: drain a deferred server-originated gacha open once the
+        // custom screen that was showing at receipt time has closed (or was replaced by a
+        // container), but only when the current snapshot is still exactly the retained
+        // pending snapshot; a stale/mismatched pending is discarded without opening.
         ClientTickEvents.END_CLIENT_TICK.register(
                 client -> {
                     if (!pendingGachaOpen || client == null) {
@@ -133,15 +183,40 @@ public final class GachaNetworking {
                     }
                     Screen active = client.gui.screen();
                     if (active instanceof FuguGachaScreen) {
-                        pendingGachaOpen = false;
+                        clearPendingGachaOpen();
                     } else if (active == null
                             || active instanceof AbstractContainerScreen<?>) {
+                        // Fix-5 B-5 (patrol): while not actionable (e.g. transiently
+                        // ESTABLISHING), retain a valid pending open and re-judge it on the
+                        // next tick instead of discarding it here. Discard happens only on
+                        // epoch/gen/seq mismatch, open=false, or disconnect (which clears
+                        // pending in the DISCONNECT handler above).
+                        if (!state().isActionable()) {
+                            return;
+                        }
+                        GachaSnapshot current = state().snapshot();
+                        boolean matches =
+                                pendingOpenSnapshotMatches(
+                                        pendingGachaOpen,
+                                        pendingOpenConnectionEpoch,
+                                        pendingOpenScreenGen,
+                                        pendingOpenSeq,
+                                        current.connectionEpoch(),
+                                        current.screenGen(),
+                                        current.seq(),
+                                        current.open(),
+                                        state().isActionable());
+                        if (!matches) {
+                            clearPendingGachaOpen();
+                            return;
+                        }
                         if (active instanceof AbstractContainerScreen<?>) {
                             active.onClose();
                         }
-                        pendingGachaOpen = false;
+                        clearPendingGachaOpen();
                         client.gui.setScreen(new FuguGachaScreen(null));
                     }
+                    // Otherwise another custom screen is still showing: keep waiting.
                 });
 
         ClientPlayConnectionEvents.DISCONNECT.register(
@@ -149,7 +224,7 @@ public final class GachaNetworking {
                         client.execute(
                                 () -> {
                                     state().reset();
-                                    pendingGachaOpen = false;
+                                    clearPendingGachaOpen();
                                 }));
 
         LOG.info("Gacha channels: {}, {}", GACHA_S2C_CHANNEL, GACHA_C2S_CHANNEL);
@@ -186,6 +261,19 @@ public final class GachaNetworking {
                 case INVALID -> "操作できません";
                 case ERROR -> "送信に失敗しました";
             };
+        }
+    }
+
+    /**
+     * Fix-5 B-1: outcome of a {@code SELECT_RARITY} send together with the per-press UUID
+     * carried in the existing C2S {@code requestId} tail field. The id is only meaningful on
+     * {@link SendResult#OK} (empty otherwise): the screen keys its pending selection to it
+     * and releases the lock only when the server echoes that exact id back.
+     */
+    public record SelectSendResult(SendResult result, String requestId) {
+        public SelectSendResult {
+            result = result == null ? SendResult.ERROR : result;
+            requestId = requestId == null ? "" : requestId;
         }
     }
 
@@ -316,12 +404,53 @@ public final class GachaNetworking {
                                 GachaProtocolCodec.CLIENT_CAP_REROLL_V1, gen, "", "", -1L, -1L));
     }
 
+    /**
+     * Fix-5 B-1: sends {@code SELECT_RARITY} with a fresh UUID in the existing tail {@code
+     * requestId} field so the server can echo it in {@code selectionEchoRequestId} for causal
+     * confirmation. Non-actionable state yields {@code NOT_ACTIONABLE} and an invalid rarity
+     * {@code INVALID}, both with an empty request id; only a successfully queued send returns
+     * {@code OK} with the generated id.
+     */
+    public static SelectSendResult selectRarityWithRequestId(String rarity) {
+        if (!state().isActionable()) {
+            return new SelectSendResult(SendResult.NOT_ACTIONABLE, "");
+        }
+        GachaAction base = GachaAction.selectRarity(rarity);
+        if (!base.isValid()) {
+            return new SelectSendResult(SendResult.INVALID, "");
+        }
+        String requestId = UUID.randomUUID().toString();
+        GachaAction action =
+                base.withTail(
+                        GachaProtocolCodec.CLIENT_CAP_REROLL_V1,
+                        state().actionScreenGen(),
+                        requestId,
+                        "",
+                        -1L,
+                        -1L);
+        if (!action.isValid()) {
+            return new SelectSendResult(SendResult.INVALID, "");
+        }
+        SendResult result = sendAction(action);
+        if (!result.isOk()) {
+            return new SelectSendResult(result, "");
+        }
+        return new SelectSendResult(SendResult.OK, requestId);
+    }
+
+    /** Compatibility wrapper: same send as {@link #selectRarityWithRequestId}, result only. */
     public static SendResult selectRarity(String rarity) {
-        return sendPlain(GachaAction.selectRarity(rarity));
+        return selectRarityWithRequestId(rarity).result();
     }
 
     public static SendResult pullCoin() {
         GachaSnapshot snap = state().snapshot();
+        // Fix-5 B-7: never charge against a snapshot that carries no confirmed server price
+        // (EMPTY has seq 0); an unknown price must hold the paid operation, not fall back.
+        // The scale check mirrors the screen-side PureRules.coinPriceKnown condition exactly.
+        if (snap == null || snap.seq() <= 0L || snap.pullCostMinor() < 0L || snap.scale() < 0) {
+            return SendResult.INVALID;
+        }
         return sendDurable(GachaAction.pullCoin(), "", -1L, snap.pullCostMinor());
     }
 

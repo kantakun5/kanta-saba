@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fugu サーバー運営コンソール</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<noscript>
+  <div class="auth-banner">このコンソールは JavaScript が必要です。ブラウザで JavaScript を有効にしてください。</div>
+</noscript>
+
+<header class="app-header">
+  <div class="header-inner">
+    <div>
+      <h1>Fugu サーバー運営コンソール</h1>
+      <div class="header-sub">
+        <span id="meta-target" class="meta-chip">対象: --</span>
+        <span id="server-badge" class="badge badge-unknown">状態不明</span>
+        <span id="player-count" class="meta-chip">プレイヤー: --</span>
+        <span id="meta-version" class="meta-chip">取得中…</span>
+        <span class="meta-chip"><span id="sse-dot" class="dot dot-wait"></span><span id="sse-text">SSE: 未接続</span></span>
+      </div>
+    </div>
+    <div class="header-side">
+      <span id="last-updated" class="updated-text">最終更新: --</span>
+      <button type="button" id="btn-refresh" class="btn btn-primary">手動更新</button>
+    </div>
+  </div>
+</header>
+
+<div id="auth-banner" class="auth-banner" role="alert" hidden>認証切れ。起動コンソールに表示された URL を開き直してください</div>
+<div id="owner-banner" class="owner-banner" hidden>--coord-owner 未指定のため変更系は実行不可（閲覧のみ）</div>
+
+<section id="summary-banner" class="summary-banner banner-unknown" aria-label="エラーサマリー">
+  <span id="banner-text" class="banner-text">エラー情報を取得中…</span>
+  <span id="banner-top" class="banner-top"></span>
+</section>
+
+<nav class="tabs" role="tablist" aria-label="コンソールタブ">
+  <button type="button" class="tab-btn is-active" id="tabbtn-overview" role="tab" data-tab="overview" aria-selected="true" aria-controls="tab-overview">概要</button>
+  <button type="button" class="tab-btn" id="tabbtn-logs" role="tab" data-tab="logs" aria-selected="false" aria-controls="tab-logs">ログ</button>
+  <button type="button" class="tab-btn" id="tabbtn-errors" role="tab" data-tab="errors" aria-selected="false" aria-controls="tab-errors">エラー</button>
+  <button type="button" class="tab-btn" id="tabbtn-actions" role="tab" data-tab="actions" aria-selected="false" aria-controls="tab-actions">操作</button>
+  <button type="button" class="tab-btn" id="tabbtn-audit" role="tab" data-tab="audit" aria-selected="false" aria-controls="tab-audit">監査</button>
+</nav>
+
+<main class="main">
+  <section id="tab-overview" role="tabpanel" aria-labelledby="tabbtn-overview">
+    <div id="overview-cards" class="card-grid"></div>
+    <div class="two-col">
+      <div class="card">
+        <h2>直近エラー上位</h2>
+        <div id="overview-errors">
+          <p class="muted-text">取得中…</p>
+        </div>
+      </div>
+      <div class="card">
+        <h2>重要イベント</h2>
+        <div id="overview-events">
+          <p class="muted-text">取得中…</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-logs" role="tabpanel" aria-labelledby="tabbtn-logs" hidden>
+    <div class="toolbar card" role="group" aria-label="ログの絞り込み">
+      <span role="group" aria-label="レベル">
+        <button type="button" class="btn seg-btn level-btn is-active" data-level="">ALL</button>
+        <button type="button" class="btn seg-btn level-btn" data-level="ERROR">ERROR</button>
+        <button type="button" class="btn seg-btn level-btn" data-level="WARN">WARN</button>
+        <button type="button" class="btn seg-btn level-btn" data-level="INFO">INFO</button>
+      </span>
+      <label for="log-source">ソース
+        <select id="log-source">
+          <option value="">すべてのソース</option>
+        </select>
+      </label>
+      <label for="log-search">検索
+        <input id="log-search" type="search" placeholder="本文を検索" autocomplete="off">
+      </label>
+      <label for="log-errors-only">
+        <input id="log-errors-only" type="checkbox"> ERROR のみ
+      </label>
+      <label for="log-follow">
+        <input id="log-follow" type="checkbox" checked> 自動追尾
+      </label>
+      <button type="button" id="btn-log-refresh" class="btn btn-ghost">再読込</button>
+      <span id="log-pending" class="pending-text"></span>
+      <span id="log-count" class="muted-text"></span>
+    </div>
+    <div class="log-layout">
+      <div class="card log-card">
+        <div class="log-head" aria-hidden="true">
+          <span>時刻</span><span>レベル</span><span>ソース</span><span>本文</span>
+        </div>
+        <div id="log-list" class="log-list" aria-label="ログ一覧">
+          <div class="log-empty">ログを読み込み中…</div>
+        </div>
+      </div>
+      <aside id="error-panel" class="card error-panel" aria-label="エラー詳細" hidden>
+        <div class="panel-head">
+          <h2>エラー詳細</h2>
+          <button type="button" id="btn-panel-close" class="btn btn-small">閉じる</button>
+        </div>
+        <div id="error-panel-body"></div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="tab-errors" role="tabpanel" aria-labelledby="tabbtn-errors" hidden>
+    <div class="section-head">
+      <h2>エラー集約</h2>
+      <button type="button" id="btn-errors-refresh" class="btn btn-ghost">再読込</button>
+      <span id="errors-count" class="muted-text"></span>
+    </div>
+    <div id="error-list" class="error-grid">
+      <p class="muted-text">取得中…</p>
+    </div>
+    <div id="error-detail" class="card detail-card" hidden>
+      <div class="panel-head">
+        <h2 id="error-detail-title">エラー詳細</h2>
+        <button type="button" id="btn-detail-close" class="btn btn-small">閉じる</button>
+      </div>
+      <div id="error-detail-body"></div>
+    </div>
+  </section>
+
+  <section id="tab-actions" role="tabpanel" aria-labelledby="tabbtn-actions" hidden>
+    <div class="section-head">
+      <h2>実行できる操作</h2>
+      <button type="button" id="btn-actions-refresh" class="btn btn-ghost">再読込</button>
+    </div>
+    <div id="action-list" class="action-list">
+      <p class="muted-text">取得中…</p>
+    </div>
+    <p class="muted-text">実行結果は各アクションの下に表示されます。危険度の高い操作は確認ダイアログで内容を確認してから実行します。</p>
+  </section>
+
+  <section id="tab-audit" role="tabpanel" aria-labelledby="tabbtn-audit" hidden>
+    <div class="section-head">
+      <h2>操作履歴</h2>
+      <button type="button" id="btn-audit-refresh" class="btn btn-ghost">再読込</button>
+    </div>
+    <div id="audit-list" class="card audit-list">
+      <p class="muted-text">取得中…</p>
+    </div>
+  </section>
+</main>
+
+<div id="live-region" class="sr-only" aria-live="polite"></div>
+<div id="live-alert" class="sr-only" aria-live="assertive"></div>
+
+<div id="dialog-overlay" class="dialog-overlay" hidden>
+  <div class="dialog card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <h2 id="dialog-title">確認</h2>
+    <div id="dialog-body"></div>
+    <div id="dialog-result" hidden></div>
+    <div class="dialog-actions">
+      <button type="button" id="dialog-cancel" class="btn">キャンセル</button>
+      <button type="button" id="dialog-execute" class="btn btn-primary">実行する</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

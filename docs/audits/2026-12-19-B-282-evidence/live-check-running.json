@@ -1,0 +1,310 @@
+{
+  "stateBefore": {
+    "running": true,
+    "portListening": true,
+    "sessionLock": true,
+    "pid": 31092,
+    "rcon": {
+      "enabled": true,
+      "ok": true,
+      "error": null
+    },
+    "players": {
+      "online": 0,
+      "max": 20,
+      "names": []
+    },
+    "tps": "§6TPS from last 1m, 5m, 15m: §a20.0§r, §a20.0§r, §a20.0\n",
+    "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+    "coordActiveLease": null,
+    "coordNextReservation": {
+      "owner": "ses_d73665bddffeP0LJEzmlILecty",
+      "slot": "slot-2"
+    },
+    "errorsBanner": {
+      "windowMinutes": 15,
+      "totalErrors": 1,
+      "newErrors": 0,
+      "knownErrors": 1,
+      "topError": {
+        "fingerprint": "3ecec3f51c93cb46",
+        "titleJa": "連携先（ProposalBridge）に接続できません",
+        "count": 1
+      },
+      "lastErrorAt": "2026-12-19T08:14:08.397Z"
+    }
+  },
+  "actionsBefore": [
+    {
+      "id": "refresh-state",
+      "available": true,
+      "reason": null
+    },
+    {
+      "id": "rcon-list",
+      "available": true,
+      "reason": null
+    },
+    {
+      "id": "rcon-tps",
+      "available": true,
+      "reason": null
+    },
+    {
+      "id": "plugins-list",
+      "available": true,
+      "reason": null
+    },
+    {
+      "id": "fugu-status",
+      "available": true,
+      "reason": null
+    },
+    {
+      "id": "fugu-reload",
+      "available": true,
+      "reason": null
+    },
+    {
+      "id": "pack-reload",
+      "available": true,
+      "reason": null
+    },
+    {
+      "id": "server-restart",
+      "available": true,
+      "reason": null
+    }
+  ],
+  "logs": {
+    "total": 340,
+    "lastTime": "17:13:37",
+    "lastSource": "FuguVillagerBridge"
+  },
+  "rconList": {
+    "prepareStatus": 200,
+    "executeStatus": 200,
+    "ok": true,
+    "output": "There are 0 of a max of 20 players online: "
+  },
+  "fuguStatus": {
+    "prepareStatus": 200,
+    "executeStatus": 200,
+    "ok": true,
+    "output": "state=ACTIVE deployment=3b7c3f59b3ebc93816222e2e11837d3240e805874233c2d872cadbf7d8a4a950 epoch=21 economyActive=true currencyService=FuguCore\n"
+  },
+  "restartPrepare": {
+    "status": 200,
+    "ok": true,
+    "hasToken": true,
+    "descriptionJa": "RCON stop でサーバーを停止し、start-all.ps1 で再起動します。",
+    "riskJa": "プレイヤーは切断されます。再起動には数分かかる場合があります。失敗してもプロセスは強制終了しません。",
+    "errorCode": null,
+    "messageJa": null
+  },
+  "restartExecute": {
+    "status": 200,
+    "ok": true,
+    "resultOk": true,
+    "summaryJa": "サーバーを再起動しました",
+    "errorCode": null,
+    "messageJa": null,
+    "elapsedMs": 9762
+  },
+  "stateAfterRestart": {
+    "running": true,
+    "portListening": true,
+    "sessionLock": true,
+    "pid": 45564,
+    "rcon": {
+      "enabled": true,
+      "ok": true,
+      "error": null
+    },
+    "players": {
+      "online": 0,
+      "max": 20,
+      "names": []
+    }
+  },
+  "auditAfterRestart": [
+    {
+      "actionId": "server-restart",
+      "phase": "execute",
+      "ok": true,
+      "leaseId": "lease-30c23f99cc0c",
+      "leaseAcquired": true,
+      "leaseReleased": true,
+      "errorCode": null,
+      "summaryJa": "サーバーを再起動しました"
+    },
+    {
+      "actionId": "server-restart",
+      "phase": "prepare",
+      "ok": true,
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "サーバーを再起動 の確認トークンを発行しました"
+    },
+    {
+      "actionId": "fugu-status",
+      "phase": "execute",
+      "ok": true,
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "FuguCore 状態を取得 を実行しました"
+    },
+    {
+      "actionId": "fugu-status",
+      "phase": "prepare",
+      "ok": true,
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "FuguCore 状態を取得 の確認トークンを発行しました"
+    },
+    {
+      "actionId": "rcon-list",
+      "phase": "execute",
+      "ok": true,
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "プレイヤー一覧を取得 を実行しました"
+    },
+    {
+      "actionId": "rcon-list",
+      "phase": "prepare",
+      "ok": true,
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "プレイヤー一覧を取得 の確認トークンを発行しました"
+    }
+  ],
+  "reloadPrepare": {
+    "status": 200,
+    "ok": true,
+    "hasToken": true,
+    "descriptionJa": "RCON の fugu reload コマンドで FuguCore の設定をリロードします。",
+    "riskJa": "設定の再読み込みにより一時的に処理が止まる場合があります。coord-owner のリースが必要です。",
+    "errorCode": null,
+    "messageJa": null
+  },
+  "reloadExecute": {
+    "status": 200,
+    "ok": true,
+    "resultOk": true,
+    "summaryJa": "FuguCore 設定をリロード を実行しました",
+    "output": "config reloaded equipment-purchases.enabled=true coreControlEpoch=1\n",
+    "errorCode": null,
+    "messageJa": null
+  },
+  "auditRecent": [
+    {
+      "actionId": "fugu-reload",
+      "phase": "execute",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": "lease-4b529728733b",
+      "leaseAcquired": true,
+      "leaseReleased": true,
+      "errorCode": null,
+      "summaryJa": "FuguCore 設定をリロード を実行しました"
+    },
+    {
+      "actionId": "fugu-reload",
+      "phase": "prepare",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "FuguCore 設定をリロード の確認トークンを発行しました"
+    },
+    {
+      "actionId": "server-restart",
+      "phase": "execute",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": "lease-30c23f99cc0c",
+      "leaseAcquired": true,
+      "leaseReleased": true,
+      "errorCode": null,
+      "summaryJa": "サーバーを再起動しました"
+    },
+    {
+      "actionId": "server-restart",
+      "phase": "prepare",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "サーバーを再起動 の確認トークンを発行しました"
+    },
+    {
+      "actionId": "fugu-status",
+      "phase": "execute",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "FuguCore 状態を取得 を実行しました"
+    },
+    {
+      "actionId": "fugu-status",
+      "phase": "prepare",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "FuguCore 状態を取得 の確認トークンを発行しました"
+    },
+    {
+      "actionId": "rcon-list",
+      "phase": "execute",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "プレイヤー一覧を取得 を実行しました"
+    },
+    {
+      "actionId": "rcon-list",
+      "phase": "prepare",
+      "ok": true,
+      "coordOwner": "ses_d73665bddffeP0LJEzmlILecty",
+      "leaseId": null,
+      "leaseAcquired": false,
+      "leaseReleased": false,
+      "errorCode": null,
+      "summaryJa": "プレイヤー一覧を取得 の確認トークンを発行しました"
+    }
+  ],
+  "stateFinal": {
+    "running": true,
+    "rcon": {
+      "enabled": true,
+      "ok": true,
+      "error": null
+    },
+    "coordActiveLease": null,
+    "coordReservations": 0
+  }
+}

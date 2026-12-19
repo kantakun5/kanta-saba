@@ -1,0 +1,131 @@
+{
+  "scenario": "b248-gacha-ticket-pity",
+  "startedAt": "2026-12-19T14:48:02.184Z",
+  "finishedAt": "2026-12-19T14:48:37.012Z",
+  "durationMs": 34828,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "B248-0 プラグイン・台帳DB・非OP 2-Bot 参加と UUID 確定",
+      "pass": false,
+      "durationMs": 33151,
+      "detail": "Error: missing gacha-ledger.db (new jar not deployed?): C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\plugins\\FuguGacha\\gacha-ledger.db\n    at file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b292-floating-reveal/distribution/live-test/scenarios/b248-gacha-ticket-pity.mjs:565:43"
+    }
+  ],
+  "notes": [
+    "gacha-enabled-log: ",
+    "plugins mentions enchant/mob/rpg: ℹ Server Plugins (46):\nPaper Plugins (2):\n - BetterModel, FuguSoundboard\nBukkit Plugins (44):\n - AxMinions, BottledExp, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking\n FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge\n FuguMap, FuguMarket, FuguMediaBridge, FuguMini",
+    "cleanup pity reset cb6b4337-d129-3943-88eb-75710f561fa2: pity reset ALL failed: cmd=[gacha pity drop reset cb6b4337-d129-3943-88eb-75710f561fa2 ALL] resp=[An unexpected error occurred while trying to execute that comm",
+    "cleanup pity reset 027d603b-0e5e-397e-8a16-c3ecc151901b: pity reset ALL failed: cmd=[gacha pity drop reset 027d603b-0e5e-397e-8a16-c3ecc151901b ALL] resp=[An unexpected error occurred while trying to execute that comm"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 17,
+  "fuguOrViaErrorCount": 6,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[23:47:55] [Server thread/ERROR]: [FuguGacha] gacha ledger startup fail-closed: gacha-ledger.db is missing but first-init evidence is absent (wal/shm=true, migratedBakAbsent=false, manifestAbsent=false, configSchemaV2=true)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[23:47:55] [Server thread/ERROR]: [FuguGacha] FuguGacha fail-closed: gacha-ledger.db startup rejected (see ledger log)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "dev.fugu.gacha.GachaLedgerDb$StartupFailClosedException: gacha-ledger.db is missing but first-init evidence is absent (wal/shm=true, migratedBakAbsent=false, manifestAbsent=false, configSchemaV2=true)\n\tat FuguGacha.jar//dev.fugu.gacha.GachaLedgerDb.step3FirstInitLocked(GachaLedgerDb.java:1523) ~[?:?]\n\tat FuguGacha.jar//dev.fugu.gacha.GachaLedgerDb.startupInitialize(GachaLedgerDb.java:1378) ~[?:?]\n\tat FuguGacha.jar//dev.fugu.gacha.FuguGachaPlugin.onEnable(FuguGachaPlugin.java:101) ~[?:?]\n\tat org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:279) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:633) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:590) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:648) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.server.Minecraf"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[23:47:56] [Server thread/ERROR]: [FuguMobBridge] Failed to register events for class dev.fugu.mob.CrazyMobDropListener because dev/fugu/gacha/CrazyMobAttemptResult does not exist."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:47:59] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_upgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_downgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_upgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_downgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_upgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_downgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_upgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:33] [Server thread/ERROR]: Tried to load unrecognized recipe: ResourceKey[minecraft:recipe / fugugacha:gacha_ticket_downgrade] removed now."
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:35] [Server thread/ERROR]: Command exception: /gacha pity drop reset cb6b4337-d129-3943-88eb-75710f561fa2 ALL"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "org.bukkit.command.CommandException: Cannot execute command 'gacha' in plugin FuguGacha v0.1.0-S7 - plugin is disabled.\n\tat org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performPrefixedCommand(Comm"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:48:35] [Server thread/ERROR]: Command exception: /gacha pity drop reset 027d603b-0e5e-397e-8a16-c3ecc151901b ALL"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "org.bukkit.command.CommandException: Cannot execute command 'gacha' in plugin FuguGacha v0.1.0-S7 - plugin is disabled.\n\tat org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performPrefixedCommand(Comm"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-43f9f34e5423",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b248-gacha-ticket-pity",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

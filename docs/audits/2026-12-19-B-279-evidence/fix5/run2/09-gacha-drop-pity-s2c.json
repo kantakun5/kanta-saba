@@ -1,0 +1,18 @@
+{
+  "playerUuid": "cb6b4337-d129-3943-88eb-75710f561fa2",
+  "runId": "auction-gacha-ui-1797676352156",
+  "open": true,
+  "seq": 3,
+  "connectionEpoch": 1,
+  "screenGen": 1,
+  "dropPitiesPresent": true,
+  "dropPityEnabled": true,
+  "upsidePityInclusive": true,
+  "pityCount": 9,
+  "pityThreshold": 50,
+  "activeSessionId": "",
+  "activeSessionVersion": -1,
+  "rerollFullCostMinor": -1,
+  "dropPities": [{"source": "CHEST", "missStreak": 7, "threshold": 0}, {"source": "SILK", "missStreak": 6, "threshold": 10}, {"source": "FISHING", "missStreak": 11, "threshold": 50}, {"source": "CRAZY_MOB", "missStreak": 4, "threshold": 10}, {"source": "SLOT", "missStreak": 20, "threshold": 35}],
+  "dropPityBySource": {"CHEST": {"missStreak": 7, "threshold": 0}, "SILK": {"missStreak": 6, "threshold": 10}, "FISHING": {"missStreak": 11, "threshold": 50}, "CRAZY_MOB": {"missStreak": 4, "threshold": 10}, "SLOT": {"missStreak": 20, "threshold": 35}}
+}

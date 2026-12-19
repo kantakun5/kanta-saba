@@ -49,6 +49,23 @@ class GachaProtocolCompat4WayTest {
                 .withRerollFullCostMinor(125_000L);
     }
 
+    /** Established-shape snapshot with {@code open=false} (server cancel / close push). */
+    private static GachaSnapshot closedSnap(long seq, long epoch, long gen) {
+        return new GachaSnapshot(
+                false, seq, 1L, 50_000L, 2, 10_000L, 10_000L, 3, 50, 1, 5, 0,
+                false, false, List.of(), "COMMON", "IDLE", "COMMON",
+                false, false, false, List.of(), List.of(), false, 0L, 0L, 0L, "",
+                true, false, false, List.of(), epoch, gen, "", "", "", -1L, -1L);
+    }
+
+    /** Legacy-shaped snapshot carrying non-default server prices (scale 2). */
+    private static GachaSnapshot pricedSnap(long seq) {
+        return new GachaSnapshot(
+                true, seq, 1L, 50_000L, 2, 12_345L, 23_456L, 3, 50, 1, 5, 0,
+                false, false, List.of(), "COMMON", "IDLE", "COMMON",
+                false, false, false, List.of(), List.of(), false, 0L, 0L, 0L, "");
+    }
+
     private static byte[] frameRaw(int magic, String json) {
         byte[] utf8 = json.getBytes(StandardCharsets.UTF_8);
         ByteBuffer buf = ByteBuffer.allocate(5 + utf8.length);
@@ -134,7 +151,8 @@ class GachaProtocolCompat4WayTest {
                 + "\"won\":true}]"
                 + ",\"balanceOk\":false,\"enchantMaxLevel\":2048"
                 + ",\"bandHints\":[{\"rarity\":\"RARE\",\"mainMin\":28,\"mainMax\":58,"
-                + "\"upsideMin\":59,\"upsideMax\":95}]";
+                + "\"upsideMin\":59,\"upsideMax\":95}]"
+                + ",\"selectionEchoRequestId\":\"sel-req-4242\"";
     }
 
     private static String b248DefaultsJson() {
@@ -155,8 +173,21 @@ class GachaProtocolCompat4WayTest {
         assertTrue(decoded.balanceOk()); // old server: balance assumed fetched
         assertEquals(0, decoded.enchantMaxLevel()); // old server: unknown
         assertTrue(decoded.bandHints().isEmpty());
+        assertEquals("", decoded.selectionEchoRequestId()); // old server: never echoes
         assertTrue(decoded.hasLegacyB279TailDefaults());
         assertTrue(decoded.hasLegacyTailDefaults());
+    }
+
+    @Test
+    void b279LegacyTailDefaultsRequiresEmptySelectionEcho() {
+        // Fix-5 P3: an echo-only non-empty selectionEchoRequestId is not a legacy default
+        // tail, even when every other B-279 tail field is at its old-server default.
+        GachaSnapshot legacy = legacySnap(26, 50);
+        assertTrue(legacy.hasLegacyB279TailDefaults());
+        assertEquals("", legacy.selectionEchoRequestId());
+        GachaSnapshot echoOnly = legacy.withSelectionEcho("sel-req-echo-only");
+        assertEquals("sel-req-echo-only", echoOnly.selectionEchoRequestId());
+        assertFalse(echoOnly.hasLegacyB279TailDefaults());
     }
 
     @Test
@@ -180,6 +211,7 @@ class GachaProtocolCompat4WayTest {
         assertEquals(2048, decoded.enchantMaxLevel());
         assertEquals(1, decoded.bandHints().size());
         assertEquals(95, decoded.bandHints().get(0).upsideMax());
+        assertEquals("sel-req-4242", decoded.selectionEchoRequestId());
         assertFalse(decoded.hasLegacyB279TailDefaults());
 
         // Re-encoding reproduces the server-shaped byte order exactly (WC/PC mirror).
@@ -335,6 +367,118 @@ class GachaProtocolCompat4WayTest {
         assertTrue(GachaAction.reroll("FULL").isValid());
         assertEquals("REROLL_FULL", GachaAction.reroll("FULL").type());
         assertFalse(GachaAction.reroll("NOPE").isValid());
+    }
+
+    // ---------- Fix-5: selectionEchoRequestId + 4-way compat viewpoints ----------
+
+    @Test
+    void selectionEchoNonEmptyRoundTripsAndFlowsThroughClientState() {
+        String echoId = "12345678-1234-1234-1234-1234567890ab";
+        GachaSnapshot orig = newSnap(9, 7, 1).withSelectionEcho(echoId);
+        byte[] wire = GachaProtocolCodec.encodeSnapshotS2C(orig);
+        String json = new String(wire, 5, wire.length - 5, StandardCharsets.UTF_8);
+        // Fix-5 key is the final S2C key, immediately after bandHints (server mirror order).
+        assertTrue(json.contains("\"selectionEchoRequestId\":\"" + echoId + "\""), json);
+        assertTrue(json.indexOf("\"bandHints\":[") < json.indexOf("\"selectionEchoRequestId\":"), json);
+        assertTrue(json.endsWith(",\"selectionEchoRequestId\":\"" + echoId + "\"}"), json);
+
+        GachaSnapshot decoded = GachaProtocolCodec.decodeSnapshotS2C(wire);
+        assertEquals(orig, decoded);
+        assertEquals(echoId, decoded.selectionEchoRequestId());
+
+        // Normalization mirrors the request-id cap: null -> "", overlong truncated to 64.
+        assertEquals("", orig.withSelectionEcho(null).selectionEchoRequestId());
+        assertEquals(64, orig.withSelectionEcho("x".repeat(100)).selectionEchoRequestId().length());
+
+        // The echo reaches the established client snapshot untouched (pending-match premise).
+        GachaClientState st = GachaClientState.get();
+        assertTrue(st.acceptSnapshot(newSnap(1, 7, 0)));
+        assertTrue(st.acceptSnapshot(newSnap(2, 7, 1)));
+        assertTrue(st.acceptSnapshot(decoded));
+        assertEquals(echoId, st.snapshot().selectionEchoRequestId());
+    }
+
+    @Test
+    void preFix5WireWithoutSelectionEchoDecodesToEmptyDefault() {
+        // Immediate predecessor server: full B-248/B-279 tail present, Fix-5 key absent.
+        String core = coreJson(24);
+        String preFix5Json =
+                core.substring(0, core.length() - 1) + b248DefaultsJson()
+                        + ",\"historyPresent\":false,\"history\":[],\"codex\":[],"
+                        + "\"balanceOk\":true,\"enchantMaxLevel\":0,\"bandHints\":[]}";
+        GachaSnapshot decoded =
+                GachaProtocolCodec.decodeSnapshotS2C(frameRaw(GachaProtocolCodec.MAGIC_S2C, preFix5Json));
+        assertEquals(24L, decoded.seq());
+        assertEquals("", decoded.selectionEchoRequestId());
+        // An empty echo can never equal a pending non-empty requestId: old servers never
+        // confirm a rarity selection (the screen side must stay pending / revert on timeout).
+        assertFalse("sel-req-pending-1".equals(decoded.selectionEchoRequestId()));
+
+        // Earliest old-server wire (core fields only) takes the same default.
+        GachaSnapshot coreOnly =
+                GachaProtocolCodec.decodeSnapshotS2C(frameRaw(GachaProtocolCodec.MAGIC_S2C, coreJson(25)));
+        assertEquals("", coreOnly.selectionEchoRequestId());
+    }
+
+    @Test
+    void openFalseCancelSnapshotAcceptedForPendingOpenDiscard() {
+        GachaClientState st = GachaClientState.get();
+        assertTrue(st.acceptSnapshot(newSnap(1, 7, 0)));
+        assertTrue(st.acceptSnapshot(newSnap(2, 7, 1)));
+        assertEquals(BootstrapPhase.ESTABLISHED, st.phase());
+
+        // The cancel push survives the wire with its identity tuple (epoch/screenGen/seq) intact.
+        GachaSnapshot closed = closedSnap(3, 7, 1);
+        GachaSnapshot decodedClosed =
+                GachaProtocolCodec.decodeSnapshotS2C(GachaProtocolCodec.encodeSnapshotS2C(closed));
+        assertEquals(closed, decodedClosed);
+        assertFalse(decodedClosed.open());
+
+        // ClientState accepts it, so the pending-open side can observe open=false + the newer
+        // seq and discard its pending entry (screen-side discard itself is the fabric lane).
+        assertTrue(st.acceptSnapshot(decodedClosed));
+        assertFalse(st.snapshot().open());
+        assertEquals(3L, st.snapshot().seq());
+        assertEquals(7L, st.snapshot().connectionEpoch());
+        assertEquals(1L, st.snapshot().screenGen());
+    }
+
+    @Test
+    void outOfOrderSeqAtOrBelowLastAppliedIsDiscarded() {
+        GachaClientState st = GachaClientState.get();
+        assertTrue(st.acceptSnapshot(newSnap(1, 7, 0)));
+        assertTrue(st.acceptSnapshot(newSnap(2, 7, 1)));
+        assertEquals(BootstrapPhase.ESTABLISHED, st.phase());
+
+        // Equal and lower seq are out-of-order deliveries: discarded, state retained.
+        assertFalse(st.acceptSnapshot(newSnap(2, 7, 1)));
+        assertFalse(st.acceptSnapshot(newSnap(1, 7, 1)));
+        assertEquals(2L, st.lastAppliedSeq());
+
+        assertTrue(st.acceptSnapshot(newSnap(3, 7, 1)));
+        // A late echo carrying an already-applied seq must not overwrite the current snapshot.
+        assertFalse(st.acceptSnapshot(newSnap(3, 7, 1).withSelectionEcho("late-req-0001")));
+        assertEquals(3L, st.lastAppliedSeq());
+        assertEquals("", st.snapshot().selectionEchoRequestId());
+    }
+
+    @Test
+    void nonDefaultPricesRoundTripThroughWireStateAndFormat() {
+        GachaSnapshot orig = pricedSnap(6);
+        GachaSnapshot decoded =
+                GachaProtocolCodec.decodeSnapshotS2C(GachaProtocolCodec.encodeSnapshotS2C(orig));
+        assertEquals(orig, decoded);
+        assertEquals(12_345L, decoded.pullCostMinor());
+        assertEquals(23_456L, decoded.ticketCostMinor());
+        // Display material: the server's effective prices format from the snapshot values.
+        assertEquals("¥123.45", GachaSnapshot.formatYen(decoded.pullCostMinor(), decoded.scale()));
+        assertEquals("¥234.56", GachaSnapshot.formatYen(decoded.ticketCostMinor(), decoded.scale()));
+
+        GachaClientState st = GachaClientState.get();
+        assertTrue(st.acceptSnapshot(decoded));
+        assertEquals(BootstrapPhase.LEGACY_SERVER, st.phase());
+        assertEquals(12_345L, st.snapshot().pullCostMinor());
+        assertEquals(23_456L, st.snapshot().ticketCostMinor());
     }
 
     // ---------- bootstrap state machine ----------

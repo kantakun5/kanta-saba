@@ -1,0 +1,58 @@
+{
+  "scenario": "b248-gacha-ticket-pity",
+  "startedAt": "2026-12-19T13:21:06.974Z",
+  "finishedAt": "2026-12-19T13:21:22.784Z",
+  "durationMs": 15810,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "B248-0 プラグイン・台帳DB・非OP 2-Bot 参加と UUID 確定",
+      "pass": true,
+      "durationMs": 13633,
+      "detail": "uuid1=cb6b4337-d129-3943-88eb-75710f561fa2 uuid2=027d603b-0e5e-397e-8a16-c3ecc151901b ledger-tables ok"
+    },
+    {
+      "name": "B248-1 RCON pity drop get/set/reset ^OK 厳格検証と不正入力負対照",
+      "pass": false,
+      "durationMs": 326,
+      "detail": "Error: pity set failed: cmd=[gacha pity drop set cb6b4337-d129-3943-88eb-75710f561fa2 CHEST 9] resp=[ERR LEDGER_FROZEN target has unresolved/frozen ledger state]\n    at rconOk (file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b291-held-ticket-clarity/distribution/live-test/scenarios/b248-gacha-ticket-pity.mjs:146:13)\n    at async file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b291-held-ticket-clarity/distribution/live-test/scenarios/b248-gacha-ticket-pity.mjs:652:7"
+    }
+  ],
+  "notes": [
+    "gacha-enabled-log: FuguGacha enabled",
+    "plugins mentions enchant/mob/rpg: ℹ Server Plugins (46):\nPaper Plugins (2):\n - BetterModel, FuguSoundboard\nBukkit Plugins (44):\n - AxMinions, BottledExp, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking\n FuguCore, FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge\n FuguMap, FuguMarket, FuguMediaBridge, FuguMini",
+    "non-op denial probe: ERR PERMISSION_DENIED fugu.gacha.admin required",
+    "config drop-pity.chest.enabled=null threshold=null expected CHEST=0",
+    "cleanup pity reset cb6b4337-d129-3943-88eb-75710f561fa2: pity reset ALL failed: cmd=[gacha pity drop reset cb6b4337-d129-3943-88eb-75710f561fa2 ALL] resp=[ERR LEDGER_FROZEN target has unresolved/frozen ledger state: c"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[22:21:03] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-19aea0cf545b",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b248-gacha-ticket-pity",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}
