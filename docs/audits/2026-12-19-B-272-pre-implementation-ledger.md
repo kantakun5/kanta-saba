@@ -213,6 +213,8 @@ fugu-rpg/src/main/java/dev/fugu/rpg/hunt/HuntHud.java (3: 2置換+1削除 at L46
 
 </details>
 
+**統合追補（2026-12-19 main 取り込み `17073a3f`）**: main 側で追加されたアクションバー送信 6 件を追加移行した。`fugu-cooking` 2 件（`StationListener` の B-268 ボス料理ロック/精製残渣警告 → `ActionBarOutbox.show("FuguCooking", ...)`）、`fugu-potions` 3 件（`AlchemyCauldronManager` のボス錬金解放/設置不可 → `PotionsActionBarCompat.show("FuguPotions", ...)`）、`fugu-crafting` 1 件（`BossToolCraftListener.notifyLocked` → `ActionBarOutbox.show("FuguCrafting", ...)`）。`FuguCrafting` は main 追加の新規送信元で 14 番目の owner（Core 任意依存 softdepend・直接 `ActionBarOutbox` 方式、`catch (RuntimeException | LinkageError)` で Core API 不在時も fail-closed 維持）。マージ後の直接送信は `PaperActionBarService`＋任意依存 4 モジュールの `*ActionBarCompat` の計 5 箇所のみ。
+
 ### 4.6 既存テスト・検証ファイル
 
 | パス | 内容 |

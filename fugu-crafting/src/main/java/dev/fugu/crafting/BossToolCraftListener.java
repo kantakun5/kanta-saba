@@ -269,8 +269,8 @@ final class BossToolCraftListener implements Listener {
         lastLockedNotifyMs.put(player.getUniqueId(), now);
         try {
             ActionBarOutbox.show("FuguCrafting", player, Component.text(BossToolCatalog.LOCKED_MESSAGE, NamedTextColor.YELLOW));
-        } catch (RuntimeException ignored) {
-            // 通知の失敗でクラフト判定を妨げない。
+        } catch (RuntimeException | LinkageError ignored) {
+            // Core API不在(LinkageError含む)・通知の失敗でクラフト判定を妨げない。
         }
     }
 
