@@ -39,6 +39,7 @@ class CurrencyServiceChargeLookupDefaultTest {
         return new ChargeLookupRequest(
                 new IdempotencyKey("gacha-charge-1234"),
                 new PlayerId("00000000-0000-0000-0000-000000000001"),
+                "fugu_coin",
                 "system:sink",
                 10_000L,
                 "GACHA_PULL_COIN");
@@ -62,21 +63,37 @@ class CurrencyServiceChargeLookupDefaultTest {
 
     @Test
     void requestNormalizesNullStringsAndRequiresKeys() {
+        // currencyId is required (Fix-5 §4.5): non-null/non-blank, stored trimmed.
         ChargeLookupRequest req =
                 new ChargeLookupRequest(
                         new IdempotencyKey("k1"),
                         new PlayerId("p1"),
+                        " fugu_coin ",
                         null,
                         100L,
                         null);
+        assertEquals("fugu_coin", req.currencyId());
         assertEquals("", req.sinkAccountId());
         assertEquals("", req.reason());
         assertThrows(
-                NullPointerException.class,
-                () -> new ChargeLookupRequest(null, new PlayerId("p1"), "", 0L, ""));
+                IllegalArgumentException.class,
+                () -> new ChargeLookupRequest(
+                        new IdempotencyKey("k1"), new PlayerId("p1"), null, "", 0L, ""));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ChargeLookupRequest(
+                        new IdempotencyKey("k1"), new PlayerId("p1"), "", "", 0L, ""));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ChargeLookupRequest(
+                        new IdempotencyKey("k1"), new PlayerId("p1"), "   ", "", 0L, ""));
         assertThrows(
                 NullPointerException.class,
-                () -> new ChargeLookupRequest(new IdempotencyKey("k1"), null, "", 0L, ""));
+                () -> new ChargeLookupRequest(null, new PlayerId("p1"), "fugu_coin", "", 0L, ""));
+        assertThrows(
+                NullPointerException.class,
+                () -> new ChargeLookupRequest(
+                        new IdempotencyKey("k1"), null, "fugu_coin", "", 0L, ""));
     }
 
     @Test

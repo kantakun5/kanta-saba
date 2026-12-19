@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.companion.client.gacha.GachaLayoutMath;
+import dev.fugu.companion.client.gacha.GachaSnapshot;
 import dev.fugu.companion.client.gacha.GachaSnapshot.CodexEntry;
 import dev.fugu.companion.client.gacha.GachaSnapshot.HistoryEntry;
 import dev.fugu.companion.client.gacha.GachaSnapshot.TicketStock;
@@ -63,6 +64,123 @@ class FuguGachaScreenPureLogicTest {
     void failedSendClearsPendingSuccessfulSendKeepsIt() {
         assertTrue(PureRules.shouldClearPendingAfterSend(false));
         assertFalse(PureRules.shouldClearPendingAfterSend(true));
+    }
+
+    // ---- Fix-5 B-1: causal selection echo (requestId + rarity + epoch + screenGen) ----
+
+    @Test
+    void selectionEchoConfirmedOnlyOnFullCausalMatch() {
+        // requestId + rarity (case-insensitive) + epoch + gen all match.
+        assertTrue(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "EPIC", 7L, 3L, "epic", "req-1", 7L, 3L));
+        assertTrue(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "epic", 7L, 3L, "EPIC", "req-1", 7L, 3L));
+        // Request id mismatch / missing on either side never confirms (old servers echo "").
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "EPIC", 7L, 3L, "EPIC", "req-2", 7L, 3L));
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "EPIC", 7L, 3L, "EPIC", "", 7L, 3L));
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "", "EPIC", 7L, 3L, "EPIC", "", 7L, 3L));
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        null, "EPIC", 7L, 3L, "EPIC", "req-1", 7L, 3L));
+        // Rarity mismatch never confirms, even with the echoed id.
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "EPIC", 7L, 3L, "RARE", "req-1", 7L, 3L));
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "", 7L, 3L, "", "req-1", 7L, 3L));
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", null, 7L, 3L, "EPIC", "req-1", 7L, 3L));
+        // Epoch / generation mismatch never confirms.
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "EPIC", 7L, 3L, "EPIC", "req-1", 8L, 3L));
+        assertFalse(
+                PureRules.selectionEchoConfirmed(
+                        "req-1", "EPIC", 7L, 3L, "EPIC", "req-1", 7L, 4L));
+    }
+
+    /** Snapshot built through the legacy 28-arg constructor (tail defaults: epoch/gen 0, echo ""). */
+    private static GachaSnapshot snapshotWith(
+            long seq, long pullCostMinor, int scale, String selectedRarity) {
+        return new GachaSnapshot(
+                false,
+                seq,
+                0L,
+                0L,
+                scale,
+                pullCostMinor,
+                0L,
+                0,
+                90,
+                0,
+                5,
+                0,
+                false,
+                false,
+                List.of(),
+                selectedRarity,
+                "IDLE",
+                "COMMON",
+                false,
+                false,
+                false,
+                List.of(),
+                List.of(),
+                false,
+                0L,
+                0L,
+                0L,
+                "");
+    }
+
+    @Test
+    void selectionEchoConfirmedSnapshotOverloadReadsSnapshotFields() {
+        GachaSnapshot snap =
+                snapshotWith(12L, 10_000L, 2, "epic")
+                        .withConnectionEpochScreenGen(7L, 3L)
+                        .withSelectionEcho("req-1");
+        assertTrue(PureRules.selectionEchoConfirmed("req-1", "EPIC", 7L, 3L, snap));
+        // Wrong echoed id, epoch, or generation do not confirm against the same snapshot.
+        assertFalse(PureRules.selectionEchoConfirmed("req-2", "EPIC", 7L, 3L, snap));
+        assertFalse(PureRules.selectionEchoConfirmed("req-1", "EPIC", 8L, 3L, snap));
+        assertFalse(PureRules.selectionEchoConfirmed("req-1", "EPIC", 7L, 4L, snap));
+        assertFalse(PureRules.selectionEchoConfirmed("req-1", "EPIC", 7L, 3L, null));
+    }
+
+    @Test
+    void pendingGenerationMismatchDetectsEpochAndGenChanges() {
+        assertFalse(PureRules.pendingGenerationMismatch(7L, 3L, 7L, 3L));
+        assertTrue(PureRules.pendingGenerationMismatch(7L, 3L, 8L, 3L));
+        assertTrue(PureRules.pendingGenerationMismatch(7L, 3L, 7L, 4L));
+        // Legacy servers carry epoch/gen 0 on both sides: no mismatch.
+        assertFalse(PureRules.pendingGenerationMismatch(0L, 0L, 0L, 0L));
+    }
+
+    // ---- Fix-5 B-7: server-confirmed coin price known/unknown boundaries ----
+
+    @Test
+    void coinPriceKnownRequiresRealSnapshotWithKnownPrice() {
+        assertFalse(PureRules.coinPriceKnown(null));
+        // EMPTY sentinel: seq 0 means no server snapshot was ever received.
+        assertFalse(PureRules.coinPriceKnown(GachaSnapshot.EMPTY));
+        assertFalse(PureRules.coinPriceKnown(snapshotWith(0L, 10_000L, 2, "COMMON")));
+        assertFalse(PureRules.coinPriceKnown(snapshotWith(-1L, 10_000L, 2, "COMMON")));
+        // Negative price or scale is unknown even on a real snapshot.
+        assertFalse(PureRules.coinPriceKnown(snapshotWith(1L, -1L, 2, "COMMON")));
+        assertFalse(PureRules.coinPriceKnown(snapshotWith(1L, 10_000L, -1, "COMMON")));
+        // Confirmed price: any seq > 0 with pullCostMinor >= 0 and scale >= 0 (0 is known).
+        assertTrue(PureRules.coinPriceKnown(snapshotWith(1L, 10_000L, 2, "COMMON")));
+        assertTrue(PureRules.coinPriceKnown(snapshotWith(1L, 0L, 0, "COMMON")));
     }
 
     // ---- C-06: pending-aware ticket count ----
@@ -164,6 +282,13 @@ class FuguGachaScreenPureLogicTest {
         assertEquals(0, PureRules.codexCollectedTotal(List.of()));
         assertEquals(
                 4, PureRules.codexCollectedTotal(Arrays.asList(null, rarityRow("RARE", 4), null)));
+    }
+
+    // ---- Fix-5: history/codex reference-display note (tooltip only) ----
+
+    @Test
+    void referenceDisplayNoteIsThePinnedTooltipWording() {
+        assertEquals("※参照表示（受領権の判断は権威台帳）", PureRules.REFERENCE_DISPLAY_NOTE_JA);
     }
 
     // ---- B-279 Visual QA Fix-4: history/codex row fitting ----

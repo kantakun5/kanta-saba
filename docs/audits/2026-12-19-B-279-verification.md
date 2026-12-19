@@ -68,6 +68,14 @@
 - 4 組互換テスト（`GachaProtocolCompat4WayTest`）、スキーマ v1→v2 移行テスト（`B279S2LedgerBridgeRecoveryTest`）、サーバー側末尾キー往復テスト（`B279WireCodecTailTest`）、PureRules テスト（`FuguGachaScreenPureLogicTest`）を含む。
 - `compileClientBotJava` PASS。本番 JAR `FuguCompanion-0.1.6-S9.jar` は 709 entries・`BOT_HITS=0`（clientBot/FuguClientBot クラス混入なし）。
 
+### Fix-5 監査対応後（2026-12-19 19:05 JST 頃）
+
+- 実行コマンドは上記と同じ（`:fugu-core-api:test :fugu-core-paper:test :fugu-gacha:test :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-core-plugin:test --no-daemon --continue`）。
+- 結果: **BUILD SUCCESSFUL / 394 suites / 2,637 tests / failures 0 / errors 0 / skipped 1（既知: `PlayerdataPathsTest#liveWorldFolderUsesModernLayoutWhenPresent`）**。
+- 証跡: [fix5-unit-tests.txt](./2026-12-19-B-279-fix5-unit-tests.txt) / [fix5-unit-tests-summary.txt](./2026-12-19-B-279-fix5-unit-tests-summary.txt)
+- 内訳: `fugu-core-api` 38/282、`fugu-core-paper` 29/181、`fugu-gacha` 49/313、`fugu-companion-client` 137/925、`fugu-companion-fabric` 80/559、`fugu-core-plugin` 61/377（skip 1 既知）。
+- 追加・更新テスト: `B279AuditRemediationTest`（極上準備行必須・TX内検証・consumption業務完了ガード・破損セッション take/put 保護・天井 48/49/50 境界・NOT_FOUND→UNKNOWN_FREEZE）、`B279S2LedgerBridgeRecoveryTest`（NOT_FOUND 凍結・Phase2 証拠ゲート・破損削除拒否）、`B279S1FixTest`（破損原本保護）、`B279WireCodecTailTest`／`GachaProtocolCompat4WayTest`（`selectionEchoRequestId` 往復・欠落既定・取消・順序逆転・非既定価格）、`FuguGachaScreenPureLogicTest`／`GachaSendResultTest`（因果エコー・タイムアウト復帰・pending open triple・価格不明）、`CurrencyCoreChargeLookupTest`（currencyId 必須・別通貨 PAYLOAD_MISMATCH）。
+
 ---
 
 ## 3. 独立パトロール
@@ -97,6 +105,18 @@
 - 残置 P2（非ブロッキング）: A-01/A-02 の S1 統合テスト不足（AR-01）、`LEDGER_CONTRADICTION_FROZEN` の管理コマンド解消経路なし（D-01）、ログイン時消費復旧の判定分岐の単体テスト不足（D-02）。
 - Fix-4 は Visual QA 起点の画面修正（C1 のみ）で、再パトロールは Fix-4 前の状態に対する確認。Fix-4 差分は単体テスト 2,472 件・実クライアント 2 回連続・Visual QA 再判定で確認した。
 
+### Fix-5 監査対応パトロール（受付 47fd3588・4 体並列・2026-12-19）
+
+| 担当 | 判定 | 件数 | 主な確認範囲 |
+|---|---|---|---|
+| Patrol-A（サーバー台帳・復旧） | **PASS** | P0=0 / P1=0 / P2=2 / P3=4 | A-7 準備必須化、D-5 証拠条件、A-5 原本保全、回帰 |
+| Patrol-B（Protocol・Core 照会） | **PASS** | P0=0 / P1=0 / P2=1 / P3=2 | `selectionEchoRequestId` 互換、Bridge 配線、currencyId 必須・read-only |
+| Patrol-C（クライアント画面・通信） | **PASS** | P0=0 / P1=0 / P2=0 / P3=1 | B-1 因果エコー、B-5 triple 保留、B-7 価格不明、Codec 互換 |
+| Patrol-D（Savant 横断） | **PASS** | P0=0 / P1=0 / P2=3 / P3=7 | 監査 P1 4 件・全ゲートの横断照合 |
+
+- パトロール後の P2/P3 小修正: 極上ミス演出を永続化・TX成功後へ移動、`prepareGokujo` 例外時の凍結/終了保証、`GachaSessionStore.take/put` の破損原本保護と `fromRow` の Registry 非依存 air 判定、準備行の hit=0/1 厳密検証、B-5 非 actionable 時の保留維持、`pullCoin` の scale 検証、`hasLegacyB279TailDefaults` に echo 追加、履歴・図鑑ツールチップへの参照表示注記、天井 streak=50 境界テスト追加。追加修正後も単体 **2,637 tests PASS**。
+- 残置 P2（非ブロッキング）: Bridge の echo 設定/クリア配線に直接単体テストなし（codec・UI 側で検証）／サービス層の persist 読戻し失敗・ログイン復旧の直接単体テスト不足（台帳 TX 検証とコード監査で確認）。残置 P3 は各パトロール結果参照。
+
 ---
 
 ## 4. 2-Bot ライブ回帰（実機検証）
@@ -112,6 +132,15 @@
   - slot-3 初回の b248 は B248-7 のスロット勝ち分送金 `win_transfer_minor=110,000` minor が国庫残高 `78,748` minor を超過し `slot leg3 failed` で FAIL（証跡 [live/b248-run1-slot3-fail-treasury.json](./2026-12-19-B-279-evidence/live/b248-run1-slot3-fail-treasury.json)）。国庫残高に余裕のある slot-2（330,935 minor）へ切替。
   - slot-2 は別レーンの古い未確定 CLASSIC セッション（`gacha_sessions` 1 行）と旧 deployment の台帳が残っており、`/gacha open10` が拒否されてタイムアウト。`plugins/FuguGacha/` 全体を Temp へ退避して完全初回状態（DB・WAL/SHM・migrated.bak・manifest なし、config v2 未満）から起動し、クリーン DB で 2 回連続 PASS。
 
+### Fix-5 監査対応後（slot-2・2026-12-19 19:06〜19:30 JST）
+
+- 配備: `stage-prod-26.2.ps1 -Target auto -StageS5 -StageS6F -StageNext -StageS9 -StageS10`（ビルド込み）を成功。Fix-5 の **FuguCore.jar sha256 `2e5805fe49763bbe417853d4c658c75a9a3faf1c5f897b2b4ac67bd3cd18939b` / deploymentId `9c4a0b984d040b7717461eb581df03c1ab71e6b81b096e6b94b1f357cdb4459b`** へ `platform-s0-s3.json` を更新（[fix5-stage-prod-slot2-log.txt](./2026-12-19-B-279-evidence/fix5-stage-prod-slot2-log.txt)）。
+- 新 deploymentId に伴い slot-2 の旧 claim-proof 台帳（anchor/db/外部 ledger）を `b279-fix5-claim-proof-backup-slot-2` へ退避して再初期化。初回 b248（19:00 頃）は deployment id mismatch の claim-proof 検証エラーで `fuguVia=1`／FAIL となったため環境要因として切り分け、退避・再初期化後に再実行（失敗証跡 [fix5/live/b248-run1-initial-deploy-mismatch.json](./2026-12-19-B-279-evidence/fix5/live/b248-run1-initial-deploy-mismatch.json)）。
+- **b248-gacha-ticket-pity（slot-2）: 2 回連続 PASS**
+  - Run1 `20261219-190649-slot-2-p49324-b248-gacha-ticket-pity.json` / Run2 `20261219-191221-slot-2-p51768-b248-gacha-ticket-pity.json`。各 15/15 ステップ・`fuguVia=0`・errors=1（既知の ProposalBridge verify 警告のみ）・properties/ops/config SHA 一致。証跡: [fix5/live/...run1](./2026-12-19-B-279-evidence/fix5/live/20261219-190649-slot-2-p49324-b248-gacha-ticket-pity.json) / [run2](./2026-12-19-B-279-evidence/fix5/live/20261219-191221-slot-2-p51768-b248-gacha-ticket-pity.json)。
+- **b175-gacha-reborn-core（slot-2）: 2 回連続 PASS**
+  - Run1 `20261219-191855-slot-2-p50540-b175-gacha-reborn-core.json` / Run2 `20261219-193011-slot-2-p22368-b175-gacha-reborn-core.json`。各 7/7 ステップ・`fuguVia=0`・errors=1（既知の ProposalBridge 警告のみ）・properties/ops/config SHA 一致。証跡: [fix5/live/...run1](./2026-12-19-B-279-evidence/fix5/live/20261219-191855-slot-2-p50540-b175-gacha-reborn-core.json) / [run2](./2026-12-19-B-279-evidence/fix5/live/20261219-193011-slot-2-p22368-b175-gacha-reborn-core.json)。
+
 ---
 
 ## 5. 実クライアント OpenGL（`auction-gacha-ui -RequireCompanion`）
@@ -122,6 +151,13 @@
   - 証跡: [run1/](./2026-12-19-B-279-evidence/run1/) / [run2/](./2026-12-19-B-279-evidence/run2/)（各 15 PNG＋report.json＋summary.json＋ログ）。
 - Visual QA 初回 FAIL を受け Fix-4 を実施し、上記 2 回連続を再取得した（初回の実行は最終証跡から置き換え）。
 
+### Fix-5 監査対応後（slot-2・2026-12-19 19:30/19:32 JST）
+
+- **2 回連続 PASS**
+  - Run1 `20261219-193051-slot-2-p48424-auction-gacha-ui` / Run2 `20261219-193202-slot-2-p26740-auction-gacha-ui`。
+  - 各 15 スクリーンショット（01〜13＋`12b`/`12c`）、`reportPass=true`・`clientExitCode=0`・`timedOut=false`・`fuguErrors=0`・`COMPANION_GATE verified=True`・`B279 evidence ok=True`・config/properties/ops SHA 一致復元（[fix5-real-client-run1.log](./2026-12-19-B-279-evidence/fix5-real-client-run1.log) / [run2.log](./2026-12-19-B-279-evidence/fix5-real-client-run2.log)）。
+  - 証跡: [fix5/run1/](./2026-12-19-B-279-evidence/fix5/run1/) / [fix5/run2/](./2026-12-19-B-279-evidence/fix5/run2/)（各 15 PNG＋report/summary/ログ）。
+
 ---
 
 ## 6. Visual QA
@@ -129,6 +165,7 @@
 - 記録: [2026-12-19-B-279-visual-qa.md](./2026-12-19-B-279-visual-qa.md)
 - 初回（8 枚・`gemini-4-neon-high`）: **FAIL（P0=0 / P1=3 / P2=2 / P3=1）** — 履歴行の `...` 切れによる必須情報欠落、図鑑の帯切れ、図鑑 2〜3 ページ目未撮影、ページ表示上の暗色帯、狭幅見出し `✦...`。
 - Fix-4 後再判定（11 枚・`gemini-4-neon-high`）: **PASS（P0=0 / P1=0 / P2=0 / P3=2）**。前回 Fail 5 点はすべて解消。残 P3 は狭幅タイトルバー末尾の省略（左棚で確認可）と履歴（結果ティア色）／図鑑（チケット色）のリボン色基準の差（非ブロッキング）。
+- Fix-5 後再確認（9 枚・`gemini-4-neon-high`、call_id `bcall_01a28ddd-40fe-788b-835d-87df761b2520`）: **PASS（P0=0 / P1=0 / P2=0 / P3=0）**。対象は [fix5/run1](./2026-12-19-B-279-evidence/fix5/run1/) の 05/10/11/12/12b/12c/13 と [fix5/run2](./2026-12-19-B-279-evidence/fix5/run2/) の 11/12。表示回帰・文字化け・切れ・重なりなし。参照表示注記はツールチップ追記のため静止画のレイアウトは不変。
 
 ---
 
@@ -140,17 +177,17 @@
 | A-2 旧 GUI クリック限定 | 単体（コード）＋ライブ b175 既存操作回帰 | 検証済み（間接） | b175 Run1/Run2 PASS。ClickType 限定の実機負対照は単体なし |
 | A-3 open10 lore 明示 | 単体＋ライブ b175 追加ステップ | **検証済み** | b175 Run1/Run2 の `slot19 lore dynamic target ok` |
 | A-4 模擬設置の印なし | コード監査＋ライブ b248 の設置箱負対照 | ライブ負対照 PASS・単体なし | b248 Run1/Run2 の B248-2。模擬イベント単体テストは未実施 |
-| A-5 破損セッション凍結＋管理コマンド | 単体＋ライブ b248 B279-2 | **検証済み** | `B279S2LedgerBridgeRecoveryTest`（破損ゲート・evidence 空 ERR）＋b248 `^ERR` 負対照 PASS |
+| A-5 破損セッション凍結＋管理コマンド | 単体＋ライブ b248 B279-2 | **検証済み** | Fix-5: 削除経路を無効化し原本・関連台帳を非破壊保持（`GachaCommand`/`GachaLedgerDb`/`GachaSessionStore.take/put` ガード、`B279S2LedgerBridgeRecoveryTest`・`B279AuditRemediationTest`・`B279S1FixTest`）。b248 B279-2 は `ERR` 負対照 PASS |
 | A-6 極上 Fail-Closed | 単体 | **検証済み（単体）** | `GokujoPrizePoolTest`（空/重み0/確率範囲外の例外） |
-| A-7 極上失敗返却＋準備永続化 | 単体（コード）＋コード監査 | 単体のみ検証済み | 実機の TX 失敗挙動は未検証 |
+| A-7 極上失敗返却＋準備永続化 | 単体（台帳 TX・準備行検証・復旧）+コード監査 | 単体のみ検証済み（実機TX失敗は未検証） | Fix-5: 準備保存＋読戻し一致必須、失敗時凍結のみ、TX内準備行一致、復旧は保存行のみ再利用。`B279AuditRemediationTest` |
 | A-8 券面誤記 | 単体（gacha/core 両方） | **検証済み（単体）** | `GachaTicketItemsLoreTest`・`B279S1ContractTest` |
-| B-1 券種切替ロック | 単体（PureRules）＋コード監査 | 単体のみ検証済み | `FuguGachaScreenPureLogicTest`。実機操作カットなし |
+| B-1 券種切替ロック | 単体（PureRules）＋コード監査 | 単体のみ検証済み | Fix-5: `selectionEchoRequestId` 因果一致（requestId+rarity+epoch+gen）、タイムアウトは確定選択へ復帰。実機の選択操作カットなし |
 | B-2 失敗通知優先 | 単体（PureRules）＋コード監査 | 単体のみ検証済み | 実機の失敗通知カットなし |
 | B-3 未受取件数の台帳化・案内 | 単体＋実クライアント 05/11 表示 | **検証済み（単体＋補助）** | `B279S2LedgerBridgeRecoveryTest` |
 | B-4 残高取得成否 | 単体 | 単体のみ検証済み | 失敗表示の実機カットなし |
-| B-5 画面遷移保留統一 | コード監査のみ | 未検証（ロジック監査） | tick ドレインは走査のみ |
+| B-5 画面遷移保留統一 | 単体（triple 一致）+コード監査 | 単体のみ検証済み | Fix-5: `(connectionEpoch, screenGen, seq)` 最新のみ保持、open=false/切断/世代変更で破棄、非 actionable は保持。`GachaSendResultTest` |
 | B-6 送信失敗の可視化 | 単体（`GachaSendResultTest`） | 単体のみ検証済み | 実機の失敗通知は未検証 |
-| B-7 コイン価格行 | 実クライアント 05 目視＋単体 | **検証済み** | Visual QA 初回・再判定とも OK（`コイン1回: ¥100 (コモン)`） |
+| B-7 コイン価格行 | 実クライアント 05 目視＋単体 | **検証済み** | Fix-5: サーバー `pullCostMinor` 表示、seq<=0/負値/scale負は「価格不明」＋有料操作保留。VQA 再確認 OK（`コイン1回: ¥100 (コモン)`） |
 | B-8 桁・排出目安の設定追従 | 単体＋実クライアント 05/12 | **検証済み** | `GachaSnapshotFormatTest`＋VQA OK（主帯 Lv.1〜9 / 上振れ Lv.10） |
 | B-9 最小 360×226 維持 | 実クライアント 10 目視＋レイアウトテスト | **検証済み** | VQA 再判定 OK（重なりなし） |
 | B-10 上振れ通知の実値判定 | 単体（サーバー側ロジック）＋コード監査 | 単体のみ検証済み | クライアント `PullOutcome` に upside なし（設計注記） |
@@ -160,16 +197,17 @@
 | D-2 極上説明の一本化・券面 | 単体 | **検証済み（単体）** | `GachaLevelBandsTest`（GOKUJO 除外）・`GachaTicketItemsLoreTest` |
 | D-3 再抽選修正 | 単体＋ライブ b248 B248-11 リロール導線 | **検証済み** | `GachaRerollCostsTest`・b248 Run1/Run2 PASS |
 | D-4 正規キー化・プール版 | 単体 | **検証済み（単体）** | `B279S1ContractTest`・`GachaSessionStoreTest`・`B279S1FixTest` |
-| D-5 台帳自動再開 | 単体（照会 5 分岐・単一デッドライン・再履行・demote・二重履行防止） | **単体のみ検証済み（実機再開は未検証）** | `B279S2LedgerBridgeRecoveryTest`・`CurrencyCoreChargeLookupTest`。実機再起動を挟む自動再開はライブに含めず（起動スモークのみ） |
+| D-5 台帳自動再開 | 単体（照会分岐・単一デッドライン・証拠ゲート再履行・demote・二重履行防止） | **単体のみ検証済み（実機再開は未検証）** | Fix-5: `NOT_FOUND` は UNKNOWN_FREEZE、Phase2 は UNFULFILLED_FROZEN＋COMMITTED＋許可 action_kind のみ、`hasConsumptionBusinessCompletion` ガード。`B279S2LedgerBridgeRecoveryTest`・`B279AuditRemediationTest`・`CurrencyCoreChargeLookupTest`。実機再起動を挟む自動再開はライブに含めず |
 | D-7 履歴通知 | 単体 | 単体のみ検証済み | `LifeNotesTest`（UNCOMMON 上振れ）。店購入イベントの実機確認は未実施 |
 | D-8 設定検証 | 単体＋onEnable 検証テスト | **検証済み（単体）** | `B279S1FixTest` freeSpin 境界・`B279S2` 設定検証（enchant-max-level 0、reroll 巨大値、非整数重み、NaN） |
 | スキーマ v1→v2 移行 | 単体＋ライブ b248 B248-0＋実クライアント起動 | **検証済み** | `B279S2LedgerBridgeRecoveryTest`（v1 行保持・21 テーブル） |
-| Core 照会 API | 単体（read-only・payload hash・currencyId） | **検証済み（単体）** | `CurrencyCoreChargeLookupTest`・`CurrencyServiceChargeLookupDefaultTest` |
+| Core 照会 API | 単体（read-only・payload hash・currencyId 必須） | **検証済み（単体）** | Fix-5: `currencyId` 非空必須・推測フォールバック撤去・別通貨は `PAYLOAD_MISMATCH`。`CurrencyCoreChargeLookupTest`・`CurrencyServiceChargeLookupDefaultTest` |
 
 ### 未検証事項（明記）
 - **D-5 の実機再起動を挟む自動再開**: 単体テストが正本。Paper 再起動＋凍結行作成を挟むライブ手順は実施していない。
-- **A-1** の実イベントでの入力競合排他、**A-4** の模擬イベント単体テスト、**A-7** の極上 TX 失敗実機、**A-2** の ClickType 実機負対照。
-- **B-1/B-2/B-4/B-5/B-6** の実クライアント操作カット（単体・コード監査のみ）、**B-3** の CLAIM 案内分岐実機、**D-7** の店購入イベント実機。
+- **A-1** の実イベントでの入力競合排他、**A-4** の模擬イベント単体テスト、**A-7** の極上 TX 失敗・書込読戻し失敗の実機、**A-2** の ClickType 実機負対照。
+- **B-1/B-2/B-4/B-5/B-6** の実クライアント操作カット（単体・コード監査のみ）、**B-3** の CLAIM 案内分岐実機、**D-7** の店購入イベント実機。Fix-5 の実クライアント 2 回連続は正常系の画面回帰・スクリーンショット検証であり、選択競合・送信失敗・残高取得失敗・保留 open の実操作カットを合格扱いしない。
+- **Fix-5 の履歴・図鑑参照表示注記**: ツールチップ文字列の単体テストで確認。ホバー表示の実機スクリーンショットは未取得（静止画レイアウトは VQA 済み）。
 - ユーザーによる実クライアント手触り・最終目視（B-279 全体の操作感）。
 
 ---
@@ -177,12 +215,12 @@
 ## 8. 保護対象・検証スロットの残置
 
 - 保護対象（本番 `26.2 - コピー`・`pins.json`・本番 DB・`secrets/`・人 OP 名）は未接触／非出力。
-- `distribution/manifests/platform-s0-s3.json`: `fugu-core-plugin` sha256 `fa6db178…` / deploymentId `3b7c3f59…` へ更新（FuguCore.jar 変更に伴う正規手順）。
-- 検証スロットの退避物（`%LOCALAPPDATA%\Temp\opencode\`）: `b279-claim-proof-backup-slot-3`、`b279-claim-proof-backup-slot-2`、`b279-ledger-backup-slot-2`、`b279-fugugacha-dir-backup-slot-2`、`b279-preflight-temp`。
+- `distribution/manifests/platform-s0-s3.json`: 初回は `fa6db178…`/`3b7c3f59…`、main 統合後は `f3a31fb7…`/`b7c5bced…`、**Fix-5 ブランチ版は `2e5805fe49763bbe417853d4c658c75a9a3faf1c5f897b2b4ac67bd3cd18939b` / deploymentId `9c4a0b984d040b7717461eb581df03c1ab71e6b81b096e6b94b1f357cdb4459b`**、**Fix-5 main 取り込み後は `b0d4b29335a4f38305d26e10caa3bd1c20fa54b1b5f375ecaec2e763eb5185ac` / deploymentId `dc7dd2253631d758d92ecdfbb8dec21502a9409e1ee0d6b2bcdef7d4ebfef523`** へ更新（FuguCore.jar 変更に伴う正規手順。保護対象への操作許可ではない）。
+- 検証スロットの退避物（`%LOCALAPPDATA%\Temp\opencode\`）: `b279-claim-proof-backup-slot-3`、`b279-claim-proof-backup-slot-2`、`b279-ledger-backup-slot-2`、`b279-fugugacha-dir-backup-slot-2`、`b279-preflight-temp`、`b279-fix5-claim-proof-backup-slot-2`、`b279-fix5-merged-claim-proof-backup-slot-2`、`b279-fix5-preflight`、`b279-main-untracked-backup`。
 - `slot-3` の残置: `gacha-ledger.db` に `WIN_TRANSFER_FAILED_FROZEN` スピン 1 行（`371da496-b373-4de0-89ff-0dc351483980`、国庫残高不足による検証データ）。管理コマンド `/gacha admin casino mark-spin-resolved 371da496-b373-4de0-89ff-0dc351483980 <evidence>` で解決可能。slot-3 の国庫残高は 78,748 minor と少ないため、スロット検証には slot-2（検証後 1,173,966 minor 以上）または slot-1 を使うのが安全。
-- `slot-2` は初回クリーン化済み・b248/実クライアント検証後も未確定セッションなし。claim-proof 台帳は新 deploymentId で再初期化済み。
-- パトロール残置 P2: AR-01（S1 統合テスト不足）、D-01（`LEDGER_CONTRADICTION_FROZEN` の管理コマンド解消経路なし）、D-02（ログイン時消費復旧判定の単体テスト不足）。P3 は各パトロールレポート参照。
-- Visual QA 残置 P3: 狭幅タイトルバー末尾の省略、履歴/図鑑リボン色基準の差。
+- `slot-2` は Fix-5 配備後、claim-proof 台帳を deploymentId `9c4a0b98…` で再初期化済み。b248/b175/実クライアント 2 回連続後も未確定セッションなし。今回の Fix-5 検証用 manifest は main 統合時に他レーンとの競合を再確認する。
+- パトロール残置 P2: 初回（AR-01 S1 統合テスト不足、D-01 `LEDGER_CONTRADICTION_FROZEN` 管理コマンド経路なし、D-02 ログイン時消費復旧判定の単体テスト不足）、Fix-5（Bridge echo 設定/クリア配線の直接単体テストなし、サービス層の persist 読戻し失敗・ログイン復旧直接テスト不足）。P3 は各パトロール結果参照。
+- Visual QA 残置 P3: 初回・Fix-4 の 2 件（狭幅タイトルバー末尾の省略、履歴/図鑑リボン色基準の差）。Fix-5 再確認は P0〜P3=0。
 
 ---
 
@@ -194,3 +232,32 @@
 - 注: 実機検証（b175/b248/実クライアント）は B-279 単独ビルド（FuguCore.jar sha256 `fa6db178…`）に対して実施済み。main 統合後の FuguCore.jar は B-272 ActionBar 仲裁を含む再ビルド版のため sha256 が変わるが、統合後単体テストと ActionBar 仲裁の既存検証（B-272）で担保。
 - main の未追跡分析メモ 2 件（本バッチの設計メモ・改善候補メモ）はコミットに同一内容が含まれるため、マージ前に Temp へ退避して整合を確認。他の未追跡物（`distribution/spikes/cooking-models/__pycache__/`、`docs/audits/2026-12-19-jinarashi-recheck/`）は未接触。
 - `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を本バッチ完了内容で更新し、`docs/batches/B-279-GACHA-OVERHAUL.md` を `CLOSED PASS` に確定。
+
+---
+
+## 10. Fix-5 監査対応（受付 47fd3588・2026-12-19）
+
+### 10.1 監査結果と対応
+- 静的監査（受付 `47fd358857763e7402e88d839b0c8b4040da6050d7b1be8830637975aee221ed`、比較用 worktree `wt-b279-audit`）で「保留（P1 4 件＋照合保留）」を受け、[監査対応記録](./2026-12-19-B-279-audit-remediation.md)・計画書 §9・設計メモ §7 のとおり Fix-5 を実施。
+- **P1-1 A-7**: `persistGokujoPrepare` を保存＋読戻し検証必須化、失敗時は凍結のみ（履行 TX・通知・履歴なし）。`fulfillConsumptionTx` で準備行（player/hit/claim/prize/label）を再検証、ログイン復旧は保存済み準備行のみ再利用し欠落時は再抽選せず凍結。ミス演出は永続化・TX 成功後へ移動。
+- **P1-2 D-5**: Core `NOT_FOUND` は `UNKNOWN_FREEZE`（`CHARGE_REJECTED_DEFINITIVE` 自動遷移停止）。Phase2 再履行は `CHARGE_CONFIRMED_UNFULFILLED_FROZEN`＋`chargeOpId` 非空＋`COMMITTED`＋許可 action_kind のみ、業務完了行ありはスキップ。ログイン消費復旧は `.dat` 証明＋既存業務行なし＋単一 TX 原子履行経路に限定し、`hasConsumptionBusinessCompletion` を TX 内でもガード。
+- **P1-3 A-5**: `gacha_sessions` の破損セッション削除 DELETE 経路を撤去し、管理コマンドは破損判定後も `ERR INVALID_STATE_OR_CAS` で拒否（DB 変更・refresh なし）。`GachaSessionStore.take/put` も破損原本を削除・上書きしない。将来は原本保全・権利照合・別承認のオフライン手順（本バッチ対象外）。
+- **P1-4 B-1/B-5**: S2C 末尾任意キー `selectionEchoRequestId` を追加（C2S 契約不変、旧サーバー欠落 `""`）。クライアントは requestId・rarity・connectionEpoch・screenGen が一致する echo のみで pending 解除、旧サーバーは 2 秒で直前の確定選択へ復帰。`pendingGachaOpen` は `(connectionEpoch, screenGen, seq)` 最新のみ保持し、open=false・切断・世代変更で破棄、非 actionable は保持して次 tick 再判定。
+- **その他**: `ChargeLookupRequest.currencyId` 必須化・`CurrencyCore` の明示通貨単一照合（別通貨は `PAYLOAD_MISMATCH`）、B-7 価格不明時「価格不明」＋送信拒否（固定 100C フォールバックなし）、履歴・図鑑ツールチップに参照表示注記、天井境界 48/49/50 テスト、4 組互換テスト拡充。
+
+### 10.2 検証結果（Fix-5 版）
+- **単体（Fix-5 ブランチ版）**: **394 suites / 2,637 tests / failures 0 / errors 0 / skipped 1（既知）**。証跡 [fix5-unit-tests.txt](./2026-12-19-B-279-fix5-unit-tests.txt) / [fix5-unit-tests-summary.txt](./2026-12-19-B-279-fix5-unit-tests-summary.txt)。
+- **独立パトロール**: 4 体（Ember×3＋Savant×1）すべて **PASS（P0=0 / P1=0）**。P2/P3 の実害防止項目を追加修正後、上記単体テスト再実行 PASS。
+- **実機・実クライアント（Fix-5 ブランチ版 FuguCore.jar `2e5805fe…` / deploymentId `9c4a0b98…`、slot-2）**:
+  - `b248-gacha-ticket-pity`: **2 回連続 PASS**（各 15/15、`fuguVia=0`、errors=1 ProposalBridge のみ）
+  - `b175-gacha-reborn-core`: **2 回連続 PASS**（各 7/7、`fuguVia=0`、errors=1 ProposalBridge のみ）
+  - `auction-gacha-ui -RequireCompanion`: **2 回連続 PASS**（各 15 枚、`fuguErrors=0`、Companion ゲート検証、SHA 一致復元）
+  - Visual QA（9 枚、`gemini-4-neon-high`）: **PASS（P0=0 / P1=0 / P2=0 / P3=0）**
+  - 証跡: [fix5/](./2026-12-19-B-279-evidence/fix5/) / [fix5-stage-prod-slot2-log.txt](./2026-12-19-B-279-evidence/fix5-stage-prod-slot2-log.txt) / [fix5-real-client-run1.log](./2026-12-19-B-279-evidence/fix5-real-client-run1.log) / [fix5-real-client-run2.log](./2026-12-19-B-279-evidence/fix5-real-client-run2.log)
+
+### 10.3 main 取り込み後（統合版）
+- 作業ブランチへ `main`（`a6d7721d`、B-243a/B-285/B-283/B-260/B-270 等を含む）をマージし、統合後コードで単体テストを再実行: **405 suites / 2,773 tests / failures 0 / errors 0 / skipped 1（既知）**（[fix5-unit-tests-merged.txt](./2026-12-19-B-279-fix5-unit-tests-merged.txt) / [summary](./2026-12-19-B-279-fix5-unit-tests-merged-summary.txt)）。内訳: core-api 41/324、core-paper 29/181、gacha 52/362、companion-client 137/935、companion-fabric 85/594、core-plugin 61/377（skip 1）。
+- 統合版 FuguCore.jar: sha256 `b0d4b29335a4f38305d26e10caa3bd1c20fa54b1b5f375ecaec2e763eb5185ac` / deploymentId `dc7dd2253631d758d92ecdfbb8dec21502a9409e1ee0d6b2bcdef7d4ebfef523` を `platform-s0-s3.json` へ反映し、slot-2 へ `stage-prod` 成功（[fix5-merged-stage-prod-slot2-log.txt](./2026-12-19-B-279-evidence/fix5-merged-stage-prod-slot2-log.txt)）。旧 claim-proof 台帳は `b279-fix5-merged-claim-proof-backup-slot-2` へ退避して再初期化。
+- 統合版実機: `b248-gacha-ticket-pity` **2 回連続 PASS**（19:41/19:47、各 15/15、`fuguVia=0`）／`b175-gacha-reborn-core` **2 回連続 PASS**（19:52/19:53、各 7/7、`fuguVia=0`）／properties/ops/config SHA 一致。証跡: [fix5-merged/live](./2026-12-19-B-279-evidence/fix5-merged/live/) と [fix5-merged-live-*.log](./2026-12-19-B-279-evidence/)。
+- 統合版の実クライアント再実行は、他レーン（`b243a-showcase`）が `gui-client` を 20:51 JST まで保持していたため実施できず。Fix-5 ブランチ版の実クライアント 2 回連続（同一 B-279 変更、main 取り込みは非 Gacha モジュール）を証跡とし、統合版実クライアントは未実施と明記する。
+- **版の区別**: 初回実機は単独版 `fa6db178…`、初回 main 統合後単体は統合版 `f3a31fb7…`、Fix-5 ブランチ版実機は `2e5805fe…`、Fix-5 main 取り込み後実機は `b0d4b293…`。各証跡・ログの対象版を混同しない。未撮影の B-1/B-2/B-4/B-5/B-6 の実操作カット、D-5 実機再起動再開、A-7 実機 TX 失敗等は引き続き未検証。

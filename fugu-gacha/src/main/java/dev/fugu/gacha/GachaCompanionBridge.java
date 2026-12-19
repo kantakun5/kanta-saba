@@ -76,6 +76,7 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
         long screenGen;
         String lastAckRequestId = "";
         String lastAckStatus = "";
+        String lastSelectionRequestId = "";
         String confirmedSessionKey = "";
         String companionSessionKey = "";
         String pendingAckRequestId = "";
@@ -458,10 +459,12 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                     st.open = true;
                     st.animPhase = "IDLE";
                     st.notice = "";
+                    st.lastSelectionRequestId = "";
                 } else {
                     st.open = true;
                     st.animPhase = "IDLE";
                     st.notice = "";
+                    st.lastSelectionRequestId = "";
                     st.screenGen++;
                 }
                 Optional<GachaTicketItems.Rarity> req = GachaPullService.parseRarity(action.rarity());
@@ -479,6 +482,11 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                     st.notice = "";
                 } else {
                     st.notice = "不明なチケットレアです";
+                }
+                if (GachaWireCodec.isValidRequestId(action.requestId())) {
+                    st.lastSelectionRequestId = action.requestId();
+                } else {
+                    st.lastSelectionRequestId = "";
                 }
                 pushSnapshot(player, st);
             }
@@ -960,7 +968,8 @@ public final class GachaCompanionBridge implements Listener, PluginMessageListen
                         codexEntries,
                         balance.ok(),
                         enchantMaxLevel,
-                        bandHints);
+                        bandHints)
+                .withSelectionEcho(st.lastSelectionRequestId);
     }
 
     private void pushSnapshot(Player player, SessionState st) {

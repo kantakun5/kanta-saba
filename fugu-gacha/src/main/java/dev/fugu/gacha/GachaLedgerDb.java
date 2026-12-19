@@ -582,7 +582,10 @@ public final class GachaLedgerDb implements AutoCloseable {
     public enum PendingChargeLookup {
         /** Core found a COMMITTED charge whose payload hash matches this row. */
         CONFIRMED_COMMITTED,
-        /** Core provably has no such charge (definitive rejection). */
+        /**
+         * Core had no such charge at lookup time. Fix-5: this observation alone never proves the
+         * charge was never made, so automatic recovery treats it as {@code UNKNOWN_FREEZE}.
+         */
         NOT_FOUND,
         /** Core has the key but the payload hash contradicts this row (freeze, never auto-resume). */
         PAYLOAD_MISMATCH,
@@ -1711,12 +1714,18 @@ public final class GachaLedgerDb implements AutoCloseable {
                                                             e.getKey(),
                                                             decision.chargeOpId(),
                                                             decision.chargeStatus());
-                                            case NOT_FOUND -> markPendingChargeRejectedLocked(conn, e.getKey());
+                                            // Fix-5 (D-5): NOT_FOUND is only an observation that the
+                                            // charge was absent at lookup time; it never proves the
+                                            // charge was never made, so no state transition is applied
+                                            // here and stage3a freezes the row as CHARGE_UNKNOWN_FROZEN.
+                                            case NOT_FOUND -> false;
                                             case PAYLOAD_MISMATCH ->
                                                     markPendingChargeContradictionLocked(conn, e.getKey());
                                             case UNKNOWN_FREEZE -> false;
                                         };
-                                if (applied || decision.outcome() != PendingChargeLookup.UNKNOWN_FREEZE) {
+                                if (applied
+                                        || (decision.outcome() != PendingChargeLookup.UNKNOWN_FREEZE
+                                                && decision.outcome() != PendingChargeLookup.NOT_FOUND)) {
                                     logger.info(
                                             "gacha-ledger pending-charge lookup attempt="
                                                     + e.getKey()
@@ -4205,6 +4214,72 @@ public final class GachaLedgerDb implements AutoCloseable {
         };
     }
 
+    /**
+     * Fix-5 (D-5): business-completion existence for one ticket consumption attempt (session /
+     * delivery / gokujo-win rows already linked to it). Used as the double-fulfill guard in
+     * {@link #fulfillConsumptionTx} and by login-time consumption recovery.
+     */
+    static boolean hasConsumptionBusinessCompletionLocked(Connection c, String attemptId)
+            throws SQLException {
+        if (attemptId == null || attemptId.isBlank()) {
+            return false;
+        }
+        return existsLocked(c, "SELECT 1 FROM gacha_sessions WHERE consumption_attempt_id=?", attemptId)
+                || existsLocked(
+                        c,
+                        "SELECT 1 FROM delivery_entitlements WHERE attempt_id=? "
+                                + "OR parent_attempt_or_session_id=?",
+                        attemptId, attemptId)
+                || existsLocked(
+                        c, "SELECT 1 FROM gokujo_wins WHERE consumption_attempt_id=?", attemptId);
+    }
+
+    /** Non-locked consumption business-completion probe; see {@link #hasConsumptionBusinessCompletionLocked}. */
+    public boolean hasConsumptionBusinessCompletion(String attemptId) {
+        if (attemptId == null || attemptId.isBlank()) {
+            return false;
+        }
+        synchronized (dbLock) {
+            try {
+                return hasConsumptionBusinessCompletionLocked(connectionLocked(), attemptId);
+            } catch (SQLException ex) {
+                throw new IllegalStateException("consumption business completion check failed", ex);
+            }
+        }
+    }
+
+    /**
+     * Fix-5 (D-5): Phase-2 refulfill action-kind allowlist. Only kinds whose fulfillment runs as
+     * a single SQLite TX with a state CAS plus business rows ({@code fulfillPaymentAttemptTx})
+     * may be auto-refulfilled.
+     */
+    static boolean isRefulfillAllowedActionKind(String actionKind) {
+        if (actionKind == null) {
+            return false;
+        }
+        String kind = actionKind.trim().toUpperCase(Locale.ROOT);
+        return kind.equals("TICKET_BUY")
+                || kind.equals("COIN_CLASSIC")
+                || kind.equals("COIN_COMPANION_NEW")
+                || kind.equals("COIN_COMPANION_LEGACY")
+                || kind.startsWith("REROLL_");
+    }
+
+    /**
+     * Fix-5 (D-5): evidence gate for Phase-2 auto-refulfill candidates — frozen-unfulfilled
+     * state, a recorded COMMITTED charge operation, and an allow-listed action kind.
+     */
+    static boolean isRefulfillEvidenceSufficient(PaymentAttemptRow row) {
+        if (row == null) {
+            return false;
+        }
+        return "CHARGE_CONFIRMED_UNFULFILLED_FROZEN".equals(row.state())
+                && row.chargeOpId() != null
+                && !row.chargeOpId().isBlank()
+                && "COMMITTED".equals(row.chargeStatus())
+                && isRefulfillAllowedActionKind(row.actionKind());
+    }
+
     static int updateCompanionAckByTargetLocked(
             Connection c, String target1, String target2, String newStatus) throws SQLException {
         if ((target1 == null || target1.isBlank()) && (target2 == null || target2.isBlank())) {
@@ -4495,6 +4570,17 @@ public final class GachaLedgerDb implements AutoCloseable {
                             TicketConsumptionRow tc =
                                     getTicketConsumptionLocked(conn, f.attemptId()).orElse(null);
                             if (tc == null || !"RESERVED".equals(tc.state())) {
+                                return false;
+                            }
+                            // Fix-5 (D-5): double-fulfill guard — a business row already linked
+                            // to this consumption means it was already fulfilled (or partially
+                            // committed); refuse before any update so the TX rolls back.
+                            if (hasConsumptionBusinessCompletionLocked(conn, f.attemptId())) {
+                                return false;
+                            }
+                            // Fix-5 (A-7): GOKUJO fulfillments (and any fulfillment carrying a
+                            // gokujo win) require a matching persisted prepare row.
+                            if (!validateGokujoPrepareForFulfillLocked(conn, tc, f)) {
                                 return false;
                             }
                             boolean moved =
@@ -5569,9 +5655,10 @@ public final class GachaLedgerDb implements AutoCloseable {
     }
 
     /**
-     * D-5 startup refulfill candidates, oldest first: charge-confirmed attempts whose business
-     * fulfillment is still outstanding ({@code CHARGE_CONFIRMED_PENDING_FULFILL} residue that
-     * stage3a did not convert, plus {@code CHARGE_CONFIRMED_UNFULFILLED_FROZEN}).
+     * Fix-5 (D-5): startup refulfill candidates, oldest first. Only {@code
+     * CHARGE_CONFIRMED_UNFULFILLED_FROZEN} rows qualify here; Phase-2 callers additionally
+     * require charge evidence and an allow-listed action kind (see {@link
+     * #isRefulfillEvidenceSufficient}).
      */
     public List<PaymentAttemptRow> listChargeConfirmedAttempts(int limit) {
         synchronized (dbLock) {
@@ -5579,9 +5666,8 @@ public final class GachaLedgerDb implements AutoCloseable {
             try (PreparedStatement ps =
                     connectionLocked()
                             .prepareStatement(
-                                    "SELECT * FROM payment_attempts WHERE state IN "
-                                            + "('CHARGE_CONFIRMED_PENDING_FULFILL',"
-                                            + "'CHARGE_CONFIRMED_UNFULFILLED_FROZEN') "
+                                    "SELECT * FROM payment_attempts WHERE state="
+                                            + "'CHARGE_CONFIRMED_UNFULFILLED_FROZEN' "
                                             + "ORDER BY created_ms ASC LIMIT ?")) {
                 ps.setInt(1, Math.max(1, limit));
                 try (ResultSet rs = ps.executeQuery()) {
@@ -5613,6 +5699,66 @@ public final class GachaLedgerDb implements AutoCloseable {
     }
 
     // ---- B-279 A-7 gokujo prepare attempts ----
+
+    static Optional<GokujoPrepareRow> getGokujoPrepareAttemptLocked(Connection c, String attemptId)
+            throws SQLException {
+        try (PreparedStatement ps =
+                c.prepareStatement("SELECT * FROM gokujo_prepare_attempts WHERE attempt_id=?")) {
+            ps.setString(1, attemptId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(gokujoPrepareFromRs(rs)) : Optional.empty();
+            }
+        }
+    }
+
+    /**
+     * Fix-5 (A-7): validates the persisted prepare row for a GOKUJO consumption fulfillment.
+     * A {@code GOKUJO} pull mode always requires the same-attempt prepare row with a matching
+     * player; {@code hit=0} requires no win row and empty claim/prize fields, {@code hit=1}
+     * requires non-empty claim/prize fields and a win row matching
+     * claim/prize/player/attempt exactly. Any fulfillment carrying a win row (even outside
+     * GOKUJO mode) must match its prepare row the same way. Non-GOKUJO consumptions without a
+     * win row are unaffected.
+     */
+    static boolean validateGokujoPrepareForFulfillLocked(
+            Connection c, TicketConsumptionRow tc, ConsumptionFulfillment f) throws SQLException {
+        boolean gokujoMode =
+                tc.pullMode() != null
+                        && "GOKUJO".equals(tc.pullMode().trim().toUpperCase(Locale.ROOT));
+        if (!gokujoMode && f.gokujoWin() == null) {
+            return true;
+        }
+        Optional<GokujoPrepareRow> preparedOpt = getGokujoPrepareAttemptLocked(c, f.attemptId());
+        if (preparedOpt.isEmpty()) {
+            return false;
+        }
+        GokujoPrepareRow prepared = preparedOpt.get();
+        if (!Objects.equals(prepared.playerUuid(), tc.playerUuid())) {
+            return false;
+        }
+        if (!prepared.hit()) {
+            return f.gokujoWin() == null
+                    && isEmptyPrepareField(prepared.claimId())
+                    && isEmptyPrepareField(prepared.prizeId())
+                    && isEmptyPrepareField(prepared.prizeLabel());
+        }
+        GokujoWinRow win = f.gokujoWin();
+        if (win == null) {
+            return false;
+        }
+        return !isEmptyPrepareField(prepared.claimId())
+                && !isEmptyPrepareField(prepared.prizeId())
+                && !isEmptyPrepareField(prepared.prizeLabel())
+                && Objects.equals(prepared.claimId(), win.claimId())
+                && Objects.equals(prepared.prizeId(), win.prizeId())
+                && Objects.equals(prepared.prizeLabel(), win.prizeLabel())
+                && Objects.equals(prepared.playerUuid(), win.playerUuid())
+                && Objects.equals(f.attemptId(), win.consumptionAttemptId());
+    }
+
+    private static boolean isEmptyPrepareField(String value) {
+        return value == null || value.isBlank();
+    }
 
     /** Upserts the prepare outcome; on conflict {@code created_ms} is preserved, rest refreshed. */
     static void upsertGokujoPrepareAttemptLocked(Connection c, GokujoPrepareRow row)
@@ -5651,14 +5797,8 @@ public final class GachaLedgerDb implements AutoCloseable {
 
     public Optional<GokujoPrepareRow> getGokujoPrepareAttempt(String attemptId) {
         synchronized (dbLock) {
-            try (PreparedStatement ps =
-                    connectionLocked()
-                            .prepareStatement(
-                                    "SELECT * FROM gokujo_prepare_attempts WHERE attempt_id=?")) {
-                ps.setString(1, attemptId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    return rs.next() ? Optional.of(gokujoPrepareFromRs(rs)) : Optional.empty();
-                }
+            try {
+                return getGokujoPrepareAttemptLocked(connectionLocked(), attemptId);
             } catch (SQLException ex) {
                 throw new IllegalStateException("gokujo prepare read failed", ex);
             }
@@ -5769,9 +5909,10 @@ public final class GachaLedgerDb implements AutoCloseable {
     }
 
     /**
-     * A-5: deletes one corrupt (unrebuildable) session row and writes the admin audit in the same
-     * TX. Returns {@code false} when no such session row exists. Blank evidence is rejected here
-     * (fail-closed); S2 maps it to its {@code ERR EMPTY_EVIDENCE} command surface.
+     * Fix-5 (A-5): corrupt-session deletion is disabled. This method never deletes the session
+     * row (or any related payment/ticket/prize/delivery ledger row) and always returns {@code
+     * false}; the original row is preserved for an offline recovery procedure with rights
+     * verification and separate approval. Blank evidence is still rejected here (fail-closed).
      */
     public boolean discardCorruptSession(String playerUuid, String actor, String evidence) {
         Objects.requireNonNull(playerUuid, "playerUuid");
@@ -5781,44 +5922,12 @@ public final class GachaLedgerDb implements AutoCloseable {
         if (evidence == null || evidence.isBlank()) {
             throw new IllegalArgumentException("evidence is required to discard a corrupt session");
         }
-        synchronized (dbLock) {
-            try {
-                Connection c = connectionLocked();
-                Boolean discarded =
-                        txLocked(
-                                c,
-                                conn -> {
-                                    Optional<SessionRow> current =
-                                            getSessionByPlayerLocked(conn, playerUuid);
-                                    if (current.isEmpty()) {
-                                        return false;
-                                    }
-                                    String prev =
-                                            current.get().origin() == null ? "" : current.get().origin();
-                                    try (PreparedStatement ps =
-                                            conn.prepareStatement(
-                                                    "DELETE FROM gacha_sessions WHERE player_uuid=?")) {
-                                        ps.setString(1, playerUuid);
-                                        if (ps.executeUpdate() != 1) {
-                                            return false;
-                                        }
-                                    }
-                                    insertAdminAuditLocked(
-                                            conn,
-                                            actor,
-                                            "ledger discard-corrupt-session",
-                                            "gacha_sessions",
-                                            playerUuid,
-                                            prev,
-                                            "DISCARDED_CORRUPT",
-                                            evidence);
-                                    return true;
-                                });
-                return Boolean.TRUE.equals(discarded);
-            } catch (SQLException ex) {
-                throw new IllegalStateException("corrupt session discard failed", ex);
-            }
-        }
+        logger.warning(
+                "gacha-ledger corrupt-session deletion disabled (original row preserved) player="
+                        + playerUuid
+                        + " actor="
+                        + actor);
+        return false;
     }
 
     /** All {@code PENDING_CHARGE} attempts, oldest first (D-5 startup lookup order). */
@@ -5859,6 +5968,10 @@ public final class GachaLedgerDb implements AutoCloseable {
         }
     }
 
+    /**
+     * Fix-5: retained for manual/offline transitions only. Automatic startup recovery never
+     * calls this — a Core {@code NOT_FOUND} verdict freezes unknown instead of rejecting.
+     */
     static boolean markPendingChargeRejectedLocked(Connection c, String attemptId) throws SQLException {
         try (PreparedStatement ps =
                 c.prepareStatement(
@@ -5900,7 +6013,12 @@ public final class GachaLedgerDb implements AutoCloseable {
         }
     }
 
-    /** D-5 NOT_FOUND transition (provably never charged: definitive rejection). */
+    /**
+     * D-5 NOT_FOUND transition (definitive rejection). Fix-5: retained for manual/offline use
+     * only — the automatic startup-recovery paths ({@code runStartupRecovery} and the Phase-1
+     * lookup phase) never call this method, because a Core {@code NOT_FOUND} verdict only proves
+     * the charge was absent at lookup time and therefore freezes as {@code CHARGE_UNKNOWN_FROZEN}.
+     */
     public boolean markPendingChargeRejectedDefinitive(String attemptId) {
         synchronized (dbLock) {
             try {

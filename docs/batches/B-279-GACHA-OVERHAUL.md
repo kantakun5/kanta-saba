@@ -1,10 +1,10 @@
 # B-279: ガチャ周り改修 — 堅牢化（A）・Companion 画面修正（B）・履歴/図鑑・本体整合・再抽選・再現性・台帳自動再開・履歴通知・設定検証（D）
 
-- **状態**: `CLOSED PASS`（2026-12-19。`main` 統合 `3430cf62`。単体 2,472 tests PASS・統合後 2,609 tests PASS・再パトロール 4 体 PASS（P0=0/P1=0）・b175/b248 各 2 回連続 PASS・実クライアント OpenGL 2 回連続 PASS・Visual QA PASS。Dot 監査提出済み（受付 ID `1f13d6423f8d9d95bdbb44ebed6c2673c5541f4d1bcb53fa9db9139d1edee485`・結果未返却）。詳細 [検証記録](../audits/2026-12-19-B-279-verification.md)）
+- **状態**: **Fix-5 監査対応 実装・単体・パトロール・実機・実クライアント・Visual QA 完了／main 統合待ち**（基準 main `6509c10b`・作業ブランチ `fix/b279-audit-remediation`・worktree `wt-b279-audit-fix`）。静的監査（受付 `47fd3588…`）の P1 4 件＋照合保留に対応。初回実装の `CLOSED PASS` は実装担当の申告記録であり Dot の承認ではない。詳細は §8・§9・検証記録と [監査対応記録](../audits/2026-12-19-B-279-audit-remediation.md)。
 - **検証記録**: [2026-12-19-B-279-verification.md](../audits/2026-12-19-B-279-verification.md)
 - **作成日**: 2026-12-19
 - **基準 main**: `1d8c1192`
-- **ブランチ / worktree**: `feat/b279-gacha-overhaul` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b279-gacha-overhaul`
+- **ブランチ / worktree**: `fix/b279-audit-remediation` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b279-audit-fix`（初回実装は `feat/b279-gacha-overhaul`）
 - **設計メモ（契約正本）**: [2026-12-19-B-279-gacha-design.md](../audits/2026-12-19-B-279-gacha-design.md)
 - **候補一覧**: [2026-12-19-gacha-improvement-candidates.md](../audits/2026-12-19-gacha-improvement-candidates.md)
 - **関連バッチ**: [B-175](./B-175-GACHA-REBORN-CORE-AND-CASINO-LINK.md) / [B-177](./B-177-AUCTION-GACHA-COMPANION-UI.md) / [B-248](./B-248-GACHA-TICKET-PITY-AND-HARDENING.md)
@@ -29,7 +29,7 @@
 |---|---|---|
 | Q1 | D-1 履歴の保持件数・表示、図鑑の内容 | **保持 300 件/人**・画面 **直近 30 件を 10 件/ページ**。図鑑は レアリティ 11 種のレベル帯＋極上 4 種の当選済みマーク＋自分の当選済みユニーク景品（景品名×エンチャント名で集計） |
 | Q2 | B-12（EC388 コモン店の日次境界） | **今回対象外**（東京 02:00 切替を現行仕様として維持） |
-| Q3 | D-5 自動再開の範囲 | **さらに広く自動化**: `CurrencyService` に fail-closed の読み取り専用照会 API `lookupSinkChargeAsync` を新設し、起動 recovery の `PENDING_CHARGE` 凍結前に照会（`FOUND`(COMMITTED)→`CHARGE_CONFIRMED_PENDING_FULFILL`、`NOT_FOUND`→`CHARGE_REJECTED_DEFINITIVE`、`PAYLOAD_MISMATCH`→`LEDGER_CONTRADICTION_FROZEN`、`UNSUPPORTED`/`ERROR`/タイムアウト→凍結維持）。詳細は設計メモ §3.6 |
+| Q3 | D-5 自動再開の範囲 | 起動時に読み取り専用で照会するという提出側の回答記録。対象一致かつ COMMITTED の場合だけ課金確定。`NOT_FOUND` は §3.6 の未課金確定証拠が揃う場合のみ拒否確定、不十分なら凍結。その他の不明状態は安全側へ。 |
 | Q4 | GUX10（幅 320 の閉じるボタン） | サポート最小 360×226 を維持し、360 未満は非対応と明記（320 対応は非ゴール） |
 
 ---
@@ -74,8 +74,8 @@
 | 既存成功挙動 | 成功時の既存フロー・既存コマンド `/gacha open10`（引数なし）等の挙動は維持。エラー文言の改善は可 |
 | 設定検証 | 範囲外・空・重み 0 は起動時 fail-closed（`delivery.core-mail-transfer-enabled=true` と同様に disable＋ログ）。既存同梱 `config.yml` の値はすべて範囲内 |
 | A-6 | 極上景品表の代替 4 品フォールバックは撤去（設定不備で続行しない） |
-| A-7 | 極上当選の準備情報は消費履行 TX 前に永続化し、TX 失敗時も内容を追跡可能にする。Companion には TX 成功時のみ当選成功を返す |
-| A-5/D-5 | 破損セッション・不明状態は自動で消さない。破損セッションの削除は証跡必須の管理コマンドのみ。自動再開は設計メモ §3.3 の限定リストのみで、二重履行防止の同一 TX 完了行チェックを必ず通す。Core 照会は読み取り専用（書込・残高変更・新規課金をしない）。タイムアウト・`UNSUPPORTED`・`ERROR` は `CHARGE_UNKNOWN_FROZEN` にフォールバックし起動を止めない |
+| A-7 | 同一消費attemptの極上準備結果を永続化し、同じ内容と読戻しを確認するまで消費履行・成功通知・再抽選を止める。結果不明は隔離し推測補償をしない |
+| A-5/D-5 | 破損・不明は自動で消さない。管理復旧は原本と関係台帳を保全したうえで、権利・未確定効果を照合して別承認を得た同じ世代／版の隔離に限定。自動再開は設計 §3.3・§3.6 の立証済み経路のみ。完了行なし・課金行不在・券消費の指紋だけでは再履行や取消を確定しない |
 | D-4 | `enchant_key` は `namespace:path` 正規キー保存。再構成は完全一致のみ（末尾一致フォールバック撤去）。旧 bare key は `minecraft:` 完全一致のみ互換 |
 | 旧 GUI | A-2 で許可するのは通常クリック（LEFT/RIGHT）のみ。Shift・数字キー・DROP・SWAP・ドラッグ等は cancel のみで処理しない |
 | 実装委譲 | 実装は `ember-max`（`opencode-go/muse-ember-1.1#max`）へファイル非重複で並列委譲。指揮官は実装しない。**自己検証禁止** |
@@ -91,9 +91,9 @@
 - **A-2**: `GachaMenusListener` / `GachaReelGuiListener` に `ignoreCancelled=true`・トップ Inventory 確認・`ClickType.LEFT/RIGHT` 限定。
 - **A-3**: `GachaMenuGui` の open10 ボタン lore を動的生成（対象券種・所持数・最大枚数）。`pickBestAutoOpenRarity` と同一ロジックを共有。
 - **A-4**: `GachaChestListener.onPlace` 冒頭で `RegionProbeContext.isProbing()` なら return。
-- **A-5**: `GachaSessionStore` に破損セッション player 集合を追加し、全抽選入口で拒否。`/gacha admin ledger discard-corrupt-session <player|uuid> <evidence>` を追加（`admin_reconcile_audit` 記録）。
+- **A-5**: 全抽選入口で破損セッションを隔離。管理復旧コマンドは §3 の保全・権利照合・別承認を満たす場合のみ、同一状態を条件に履歴を残して隔離を変更する。原本を直接削除しない。
 - **A-6**: `GokujoPrizePool.fromConfig` の代替 4 品補完・重み `max(1)` を撤去。空/重み 0/確率範囲外は例外→onEnable fail-closed。
-- **A-7**: GOKUJO 分岐で `fulfillConsumption` の成否を判定し失敗時は成功結果を返さない。新テーブル `gokujo_prepare_attempts` に準備情報を TX 前に記録。
+- **A-7**: 準備結果を消費履行より先に記録して同一attemptの読戻しを確認し、失敗・不明なら履行しない。成功表示は確定結果からのみ。
 - **A-8**: gacha/core 両方の `GachaTicketItems` 非極上 lore を「1枚→1ランク下×9枚」へ。極上 lore は実装確認のうえ正確な文言へ。
 - **B-1**: `FuguGachaScreen` に `pendingRaritySelection`（2 秒タイムアウト）。pending 中は有料系アクション無効、`activeSelectedRarity()` は pending を返す。
 - **B-2**: SC 1039-1044 の結果差替を撤去し、失敗 notice を優先表示。
@@ -101,16 +101,16 @@
 - **B-4**: S2C 末尾 `balanceOk` 追加。取得失敗時は ok=false、SC は「残高取得失敗」表示。
 - **B-5**: GN の画面分岐に `pendingGachaOpen` を追加し、他カスタム画面を閉じた後に開く。
 - **B-6**: `GachaNetworking` の送信戻り値を結果種別にし、SC は成功時のみ音・失敗時は notice 表示。
-- **B-7**: SC のコイン 1 回行は「コイン1回: 100C（コモン）」に変更し、選択中チケットの天井併記を撤去。
+- **B-7**: コイン抽選は COMMON 固定。100C は既定値として、価格表示はサーバーの有効価格を用いる。取得不能なら不明を表示し有料操作を保留する。券の天井は券棚へ。
 - **B-8**: SN `formatCoins` の scale クランプ撤去（0..6）。S2C 末尾に `enchantMaxLevel`・`bandHints` を追加し、SC の「排出目安」を実設定から生成（旧サーバーは固定文言フォールバック）。
 - **B-9**: サポート最小 360×226 を維持し、360 未満は非対応と計画書・コードに明記（320 は非ゴール）。
 - **B-10**: 再抽選後の上振れ通知を `upside` 実値で判定。
 - **B-11**: 「天井」ラベルは `pityTriggered` 等の実発動時のみ。
-- **D-1**: スキーマ v2 `gacha_pull_history`＋全抽選経路の同一 TX 記録＋**保持 300 件/人**超過時の削除＋S2C `historyPresent/history`（直近 30 件）/`codex`＋Companion 3 タブ目（履歴・図鑑、**10 件/ページ**、旧サーバー非表示）＋レイアウトテスト・撮影フック。
+- **D-1**: スキーマ v2 履歴保持300件/人、S2C直近30件・図鑑、Companion 10件/ページ。設計 §3.3 の独立取引の履歴は欠落し得るため全経路同一取引と称さない。保持・到着範囲を表示し、履歴や図鑑は権利判定の正本にしない。
 - **D-2**: `oddsLines` から GOKUJO を除外し極上説明を `GokujoPrizePool.oddsLines` に一本化。極上券面の確率固定値を撤去。
 - **D-3**: `rerollSession` のフォールバック引き直しを撤去（解決不能は失敗・安全な返金）。0 円再抽選は「無料」表示へ統一。`GachaRerollCosts` にオーバーフロー・上限検査。
 - **D-4**: `Prize.enchantKey` を `namespace:path` 正規化、`resolveEnchant`/`resolveEnchantByKey`/`enchantComponent` の末尾一致撤去、`gacha_sessions.prize_pool_version` 記録、`defaultRebuildPrize` は版一致時のみ。
-- **D-5**: 起動時 recovery の `PENDING_CHARGE` 凍結より前に Core 照会（`lookupSinkChargeAsync`・同期待機上限 3 秒）を実行し、結果で `CHARGE_CONFIRMED_PENDING_FULFILL` / `CHARGE_REJECTED_DEFINITIVE` / `LEDGER_CONTRADICTION_FROZEN` / `CHARGE_UNKNOWN_FROZEN` へ分岐。課金確定済み（`CHARGE_CONFIRMED_PENDING_FULFILL` / `CHARGE_CONFIRMED_UNFULFILLED_FROZEN`）の自動再履行、ログイン時に `RESERVED` 消費の再検証と `CONSUMPTION_UNKNOWN_FROZEN` の再履行を追加（Q3 回答「さらに広く自動化」）。配送不明・矛盾凍結・`CHARGE_UNKNOWN_FROZEN` は凍結維持。executor 未開始タスクの回収・ログ。
+- **D-5**: 起動時の読み取り照会は全体3秒まで。同一attemptの決済・未提供が確定するか効果と完了記録を不可分に確定できる経路のみ回復可。既確定結果は復元し、未課金・提供の不明、配送不明、矛盾は保留。詳細は設計 §3.3・§3.6。
 - **Core 照会 API（設計メモ §3.6）**: `fugu-core-api` の `CurrencyService` に default fail-closed の `lookupSinkChargeAsync(ChargeLookupRequest)` を追加（`FOUND`/`NOT_FOUND`/`PAYLOAD_MISMATCH`/`UNSUPPORTED`/`ERROR`）。`fugu-core-paper` の `CurrencyCore` で `operations` を読み取り専用検索し payload hash を検証（書込・残高変更・新規 operation 作成をしない）。
 - **D-7**: `LifeNotes.rareTicket` の判定を `upside` 実効分類へ。`fulfillTicketPurchase` 成功後に `LifeNotes.ticket` 1 回発行。
 - **D-8**: `GachaLevelBands` 片側 0 重み拒否、`free-spin-chance-percent` 0..100 有限値検証＋検証済みフィールド参照。
@@ -206,7 +206,7 @@ S1/C1/CORE のファイルは編集しない。二重履行防止・Fail-Closed�
 
 ## 8. 完了記録（2026-12-19）
 
-- **状態**: `CLOSED PASS`。
+- **状態**: 以下は単独版の実機・統合版の単体を区別した実装担当の `CLOSED PASS` 申告。Dotの承認ではない。HEAD・配布物のSHA・各ログと独立QAの対象版が一致するまで実装合格・統合後検証を確定しない。
 - **実装**: Wave 0（契約・スキーマ）→ Wave 1（S1/S2/CORE/C1/D1 並列）→ Fix-1/2/3（パトロール対応）→ Fix-4（Visual QA 対応）。
 - **単体テスト**: `:fugu-core-api:test` `:fugu-core-paper:test` `:fugu-gacha:test` `:fugu-companion-client:test` `:fugu-companion-fabric:test` `:fugu-companion-fabric:compileClientBotJava` `:fugu-core-plugin:test` → **375 suites / 2,472 tests / failures 0 / errors 0 / skipped 1（既知 `PlayerdataPathsTest`）**。`BOT_HITS=0`。
 - **独立パトロール**: 初回（A PASS / B FAIL P1 B-01 / C FAIL P1 C-01 / D 初回タイムアウト→再実行）→ 修正 → **再パトロール 4 体すべて PASS（P0=0 / P1=0）**（[A 再](../audits/2026-12-19-B-279-patrol-A-recheck.md) / [B 再](../audits/2026-12-19-B-279-patrol-B-recheck.md) / [C 再](../audits/2026-12-19-B-279-patrol-C-recheck.md) / [D](../audits/2026-12-19-B-279-patrol-D-savant.md)）。
@@ -217,3 +217,37 @@ S1/C1/CORE のファイルは編集しない。二重履行防止・Fail-Closed�
 - **保護**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は未接触。`distribution/manifests/platform-s0-s3.json` は FuguCore.jar 変更に伴い sha256/deploymentId を更新。
 - **残置・未検証**: 検証記録 §7〜§8（D-5 実機再起動自動再開、A-1/A-4/A-7 実機、B-1/B-2/B-4/B-5/B-6 実機カット等は未検証／単体のみ。パトロール P2 3 件、Visual QA P3 2 件）。
 - **main 統合**: `3430cf62`（2026-12-19、`4146c12e` へ `--no-ff` マージ。manifest コンフリクトは統合後 FuguCore.jar 再ビルドの sha256 `f3a31fb7…` / deploymentId `b7c5bced…` で解消。統合後単体 393 suites / 2,609 tests PASS、詳細は検証記録 §9）
+
+### 受付47fd3588：静的監査の未解消ゲート
+- 既存ゲーム数値・権利・C2S契約は変更しない。天井の「50連」は閾値と確定回を区別し、B-248適用経路の連続未達50回／次の1回の境界を同じ候補で照合する。
+- 履歴の独立取引は結果との原子性を保証しない。履歴・図鑑は保持範囲内の参照表示であり、受領権の判断は権威台帳による。
+- 既設移行・復旧、4組互換（旧接続からの応答、順序逆転、取消、非既定価格）、永続化失敗、課金不在と未提供の証拠を必須受入に追加。今回試験・本番・配布物照合は行っていない。ゲームルール等の提出側の承認記録は今回追認しない。
+
+提出側の検証記録194行で実機対象は単独成果物 fa6db178…、192行で統合後成果物は f3a31fb7… と区別。単独版の実機申告、統合版の単体申告、Dot静的判定を別々に記録し、未撮影のB-1/B-2/B-4/B-5/B-6を実機合格としない。 配布manifest更新は統合時の申告差分として別記し、保護pinsや本番操作を許可しない。
+
+---
+
+## 9. 受付 47fd3588 監査対応計画（Fix-5・2026-12-19）
+
+静的監査の保留記録（P1 4 件・照合保留）を受け、以下のとおり実装・文書・検証を修正する。既存のゲーム数値・確率・価格・C2S 契約・保護対象は変更しない。
+
+### 9.1 P1 対応（必須）
+1. **A-7 極上準備の必須永続化**: `gokujo_prepare_attempts` への同一 attempt の準備結果（hit/miss・claimId・prize）を保存し、書込後の読戻し内容一致を確認するまで消費履行 TX・成功通知・再抽選を開始しない。書込・読戻し失敗時は `CONSUMPTION_UNKNOWN_FROZEN` 側で保留し、履行 TX に進まず、当選通知・結果演出も出さない。`fulfillConsumptionTx` 内でも準備行の存在・内容一致（hit/claim/prize/player）を検証し、不一致ならTXをロールバックする。ログイン復旧の極上は保存済み準備行のみを再利用し、行が無い場合は再抽選せず凍結維持する。
+2. **D-5 未課金確定・再履行の証拠条件**: Core 照会の `NOT_FOUND` は照会時点の不在観測であり、未課金確定の証明が揃わないため `CHARGE_UNKNOWN_FROZEN` へフォールバックする（`CHARGE_REJECTED_DEFINITIVE` への自動遷移を停止）。Phase 2 の自動再履行は `CHARGE_CONFIRMED_UNFULFILLED_FROZEN` のうち、記録済み `charge_op_id` が非空・`charge_status=COMMITTED`・許可した単一 TX 原子履行 action_kind（`TICKET_BUY`/`COIN_CLASSIC`/`COIN_COMPANION_NEW`/`COIN_COMPANION_LEGACY`/`REROLL_*`）に限定し、業務完了行が既にある場合は矛盾として再履行しない。ログイン時消費復旧は単一 TX で `ticket_consumptions` の状態CASと業務行を不可分に確定できる経路のみとし、開始前に既存業務行を照合して存在時は凍結、極上は上記準備行必須とする。
+3. **A-5 破損セッション原本・権利保全**: `gacha_sessions` からの削除経路を無効化（DELETE を実行しない）。管理コマンド `discard-corrupt-session` は破損判定後も失敗応答を返し、原本行および関連する支払い・券・景品・配送台帳を変更しない。将来の復旧は原本保全・権利照合・別承認を満たすオフライン手順とし、本バッチでは自動削除しない。
+4. **B-1/B-5 古い応答・タイムアウト・画面保留の防護**: S2C 末尾に任意キー `selectionEchoRequestId` を追加し、C2S の既存 `requestId` フィールドを用いた `SELECT_RARITY` の確定応答だけを一致判定（requestId・rarity・connectionEpoch・screenGen の一致）に使う。2 秒タイムアウトは直前の確定選択へ明示復帰し、未確認の選択で有料操作を有効化しない。画面保留 `pendingGachaOpen` は接続世代・screenGen・seq で同一スナップショットを識別し、最新要求のみ保持、`open=false`・切断・世代変更で破棄、ドレイン時に現行スナップショット一致を確認する。
+
+### 9.2 その他の監査ゲート対応
+- **B-7 価格表示**: サーバーの有効価格 `pullCostMinor` を表示し、スナップショット未受信（seq<=0）や価格不明時は「価格不明」表示・コイン有料操作を保留する（固定 100C フォールバックを置かない）。
+- **Core 照会 API 契約**: `ChargeLookupRequest.currencyId` を必須化（空・null 拒否）し、`CurrencyCore` は明示 currencyId のみで payload hash を再計算する（保存 posting からの推測フォールバックを撤去）。不正・不一致は fail-closed。
+- **天井境界**: 本体天井の閾値（50 連）と確定回の区別（streak 48/49/50 の境界）を単体テストで明示する。既存の B-248 経路の値を変更しない。
+- **履歴・図鑑**: 履歴は独立取引で結果と原子性を保証せず、保持範囲内の参照表示であり受領権の判断は権威台帳による旨を文書化する（コードの権利判定に使わない）。
+- **移行・互換・移行後復旧**: v1→v2 は追加のみの起動時取引・失敗時起動停止・v2 後の旧版起動禁止を維持し、4 組互換テストへ新末尾キー（旧サーバー欠落時既定・取消・順序逆転・非既定価格）を追加する。
+- **検証記録の版分離**: 実機申告（単独版 FuguCore.jar `fa6db178…`）と統合後単体申告（統合版 `f3a31fb7…`）、Fix-5 後の検証を別々に記録し、未撮影の B-1/B-2/B-4/B-5/B-6 を実機合格としない。manifest 更新は申告差分として扱い、保護対象への操作許可ではない。
+
+### 9.3 完了条件（Fix-5）— 結果（2026-12-19）
+- [x] 単体テスト全実行（触った 6 モジュール＋`compileClientBotJava`）PASS — Fix-5 ブランチ版 **394 suites / 2,637 tests**、main `a6d7721d` 取り込み後 **405 suites / 2,773 tests / failures 0 / errors 0 / skipped 1（既知）**（[fix5-unit-tests-summary.txt](../audits/2026-12-19-B-279-fix5-unit-tests-summary.txt) / [merged-summary](../audits/2026-12-19-B-279-fix5-unit-tests-merged-summary.txt)）。
+- [x] 独立パトロール 4 体（Ember×3＋Savant×1）**全員 PASS（P0=0 / P1=0）**。P2/P3 の実害防止小修正後、単体テスト再実行 PASS。
+- [x] 実機再検証 2 回連続 PASS と証跡保存 — Fix-5 ブランチ版 FuguCore.jar `2e5805fe…` / deploymentId `9c4a0b98…`、slot-2: `b248` 15/15×2、`b175` 7/7×2、実クライアント `auction-gacha-ui -RequireCompanion` 15 枚×2（`fuguErrors=0`・ゲート検証・SHA 復元一致）、Visual QA **PASS（P0=0/P1=0/P2=0/P3=0）**。main 取り込み後は FuguCore.jar `b0d4b293…` / deploymentId `dc7dd225…` で `b248` 15/15×2・`b175` 7/7×2 PASS。統合版実クライアントは他レーンの `gui-client` 占有のため未再実行（Fix-5 ブランチ版の 2 回連続を証跡、検証記録 §10.3 に明記）。証跡 [fix5/](../audits/2026-12-19-B-279-evidence/fix5/) / [fix5-merged/](../audits/2026-12-19-B-279-evidence/fix5-merged/)。未実施項目は検証記録 §7 に未検証と明記。
+- [x] 監査再提出用に計画書・設計メモ SHA と検証記録を更新（旧受付結果と混同しない）。
+- [ ] main 統合・監査再提出（統合後に記録）。

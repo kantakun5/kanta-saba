@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
+import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
@@ -197,10 +198,22 @@ final class GachaSessionStoreTest {
                             "unbreaking",
                             "unbreaking",
                             now,
-                            now);
+                            now,
+                            GachaPrizePool.POOL_VERSION);
             db.upsertSession(existing);
 
-            GachaSessionStore store = new GachaSessionStore(tempDir, logger, session -> null);
+            GachaSessionStore store =
+                    new GachaSessionStore(
+                            tempDir,
+                            logger,
+                            session -> {
+                                return new ItemStack() {
+                                    @Override
+                                    public Material getType() {
+                                        return Material.COAL;
+                                    }
+                                };
+                            });
             store.bindLedger(db);
 
             GachaSessionStore.Session session =
