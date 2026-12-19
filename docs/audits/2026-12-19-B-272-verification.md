@@ -1,7 +1,7 @@
 # B-272 検証記録（アクションバー仲裁基盤）
 
 - 作成: 2026-12-19（指揮官: DeepSeek V4.1 Flash 1214）
-- 状態: **実装・単体テスト・JAR 検査・独立パトロール（初回／再）・2-Bot ライブ検証 PASS・実クライアント検証＋Visual QA PASS まで完了。Core 非配置構成スモークは実施（FuguRaid のみ実証・他 3 モジュールは既存 Core API 依存で不可）。main 取り込み（`17052594`、main `17073a3f`）と統合修正（`a58da75e`・`8a18ae39`）・16 モジュール統合再テスト 4,158 件 PASS・統合再パトロール 4 体 PASS まで完了。`main` へのマージ・`docs/STATUS.md`/`NEXT-CONTEXT.md` 更新・計画書 CLOSED 化・B-270 再監査／着工は別承認待ち（統合 docs コミットで `main` マージ記録を追記）**
+- 状態: **実装・単体テスト・JAR 検査・独立パトロール（初回／再）・2-Bot ライブ検証 PASS・実クライアント検証＋Visual QA PASS まで完了。Core 非配置構成スモークは実施（FuguRaid のみ実証・他 3 モジュールは既存 Core API 依存で不可）。main 取り込み（`17052594`、main `17073a3f`）と統合修正（`a58da75e`・`8a18ae39`）・16 モジュール統合再テスト 4,158 件 PASS・統合再パトロール 4 体 PASS まで完了。`main` へのマージ・`docs/STATUS.md`/`NEXT-CONTEXT.md` 更新・計画書 CLOSED 化・B-270 再監査／着工は別承認待ち（統合 docs コミットで `main` マージ記録を追記）** → **2026-12-19 最終: `main` マージ済み（`c5158397`）・STATUS/NEXT-CONTEXT 更新・計画書 CLOSED 化済み。B-270 再監査／着工のみ別承認待ち**
 - ブランチ / worktree: `feat/b272-actionbar-arbiter` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter`
 - レーン: `ses_d743adcafffej0wUBxywdtZ6Ff`（B-272 登録、B-270 レーンは `lane-done` 済み）
 - 着工時正本（Dot 改訂版・独立再読済み）:
@@ -145,6 +145,9 @@
 - **統合後不変条件**: 非テストソースの直接 `.sendActionBar(` は `PaperActionBarService`＋Compat 4 の計 5 箇所のみ。show 総数 327（Outbox 221＝呼出し元 217＋Link 内部 4、Compat 系 106・60 ファイル）。main 新機能の損失 0、ブランチ専用 193 ファイルの差分 0、削除 0。
 - **統合再テスト**: 16 モジュール（core-api / core-plugin / combat / cooking / crafting / raid / potions / lounge / fishing / gacha / rpg / life / player-ux / market / auction / mob-bridge）を `--rerun-tasks --no-daemon` → **BUILD SUCCESSFUL（2m42s）、4,158 tests / failures=0 / errors=0 / skipped=1**（既知 `PlayerdataPathsTest` のみ）。ログ: `docs/audits/2026-12-19-B-272-post-merge-unit-test.log`。修正後 crafting 単体 169 件も再 PASS。
 - **統合再パトロール 4 体**（A cooking・B potions/crafting・C マージ全体・D 包括監査）: **4/4 PASS** `P0=0/P1=0/P2=0`（B の P2 1 件は修正済み、残置 P3 9 件は記録・対応済み）。記録: [サマリ](2026-12-19-B-272-post-merge-patrol-summary.md)・`post-merge-patrol-A〜D.md`。
+- **main 再進行（B-275 統合 `275d32de`）の再取り込み**: `main` が B-275 統合で進んだため再度取り込み（マージ `1a60f573`、main 親 `275d32de`、merge-base `92725b34` の前回 main 取り込み状態から main 側 17 コミット）。競合は 4 ファイルの import 行のみ（`CombatModeService`・`SkillService`・`WarriorSkillExecutor`・`HuntBossKit`）で、両側 import を併記して解消（main 新機能の損失なし）。main 側 B-275 追加分に新規 `sendActionBar` は 0 件で、マージ後の直接送信は 5 箇所のみを維持。
+- **B-275 取り込み後 統合再テスト**: 16 モジュール `--rerun-tasks --no-daemon` → **BUILD SUCCESSFUL（2m45s）、4,279 tests / failures=0 / errors=0 / skipped=1**（既知 `PlayerdataPathsTest` のみ。B-275 の追加テスト含む: core-api 278・core-plugin 375・combat 311・cooking 317・crafting 169・raid 629・potions 103・lounge 457・fishing 85・gacha 264・rpg 375・life 461・player-ux 179・market 134・auction 51・mob-bridge 91）。ログ: `docs/audits/2026-12-19-B-272-post-b275-merge-unit-test.log`。
+- **main 統合**: merge リース `lease-80a332735432`（`ses_d743adcafffej0wUBxywdtZ6Ff`）を取得し、`main` へ `--no-ff` マージ → **main 統合コミット `c5158397`**（`merge(B-272): アクションバー仲裁基盤（全13モジュール移行・統合修正・検証完了）`）。main の他レーン未コミット 6 件（B-260 計画書・未追跡監査メモ等）は未接触・非重複で残置。docs コミットで `STATUS.md`/`NEXT-CONTEXT.md` 更新・計画書 CLOSED 化・本検証記録更新を実施。リース解放済み。
 
 ---
 

@@ -1,6 +1,7 @@
 # B-272: アクションバー仲裁基盤（共有所有確認・全 13 モジュール移行）
 
-- **状態**: `計画・着工／統合保留`（Dot静的監査改訂版。原本と別ファイル。実装・実機未確認）
+- **状態**: **`CLOSED PASS`**（2026-12-19・`main` 統合 `c5158397`。Dot 静的監査改訂版に基づき実装・検証・統合完了。実装・検証・統合の詳細は [検証記録](../audits/2026-12-19-B-272-verification.md) / [統合レポート](../audits/2026-12-19-B-272-merge-integration-report.md) / [Visual QA](../audits/2026-12-19-B-272-visual-qa.md) を参照）
+  - 結果要約: 仲裁基盤（`fugu-core-api` 10 型＋`fugu-core-plugin` 配線＋`/fugu actionbar status [player]`）、移行 13 モジュール 55 ファイル＋統合追加の `fugu-crafting` 1 ファイル（main 追加分 6 呼び出し追加移行・`FuguCrafting` は 14 番目 owner）、空送信 2 削除、直接送信は `PaperActionBarService`＋Compat 4 の 5 箇所のみ。統合後 16 モジュール **4,279 tests PASS**（skip 1 既知）、独立パトロール 初回→再 4 体 PASS＋統合再 4 体 PASS（P2 は修正済み）、`slot-3` 2-Bot ライブ `b272-actionbar-arbiter` 2 回連続 PASS＋既存回帰 `b173-raid-abyss-events` 2 回連続 PASS、実クライアント `b272-actionbar` 2 回連続 PASS（連続フレーム WebP）＋既存代表 `raid-reborn` 2 回連続 PASS、Visual QA PASS。Core 非配置スモークは `FuguRaid` のみ実証（1/4・他 3 は B-272 以前からの Core API 依存で不可を記録、4 モジュール動作とは記録しない）。B-270 は本バッチ対象外（再監査・別承認までチャットのみ）。
 - **作成日**: 2026-12-19
 - **設計メモ**: [2026-12-19-B-272-actionbar-arbiter-design.md](../audits/2026-12-19-B-272-actionbar-arbiter-design.md)
 - **関連**: [B-270-CHAT-AI-ASSISTANT.md](B-270-CHAT-AI-ASSISTANT.md)（現行はチャットのみ。B-272の実環境相当の証跡だけで着工せず、B-270固有の再監査と承認まで保留）
