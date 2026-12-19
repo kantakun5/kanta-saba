@@ -7,7 +7,7 @@
 - 設計: [2026-12-19-B-287-tutorial-guide-design.md](2026-12-19-B-287-tutorial-guide-design.md)
 - パトロール: [第1回](2026-12-19-B-287-patrol-1.md) / [第2回](2026-12-19-B-287-patrol-2.md) / 追補（本文 §3）
 - Visual QA: [2026-12-19-B-287-visual-qa.md](2026-12-19-B-287-visual-qa.md)
-- 状態: **完了（コード・検証・記録）**。`main` 統合は本文 §8 の通り保留（main dirty / 他レーン稼働中）
+- 状態: **完了（コード・検証・記録・main統合済み `f37d492d`）**。詳細は本文 §8
 
 ---
 
@@ -18,12 +18,12 @@
 - 進行は `plugins/FuguPlayerUx/guide.yml`（schema 1・単一ライターatomic・`flushSync`）で独立管理。**遡及なし**（保存済み状態のcriteria再同期のみ）。全21ステップは再実行可能な成功行動。
 - 表示: 実績新タブ＋`/guide`チェストGUI（トップ＋章詳細）＋`/guide ui` Companion専用 `AdventureGuideScreen`（`fugu:guide_s2c` FGS1 v1）＋`/menu` settings `adventure_guide`＋`/kasegi` WALKカード。既存 B-239 オンボーディングは不変。
 - フック: 21ステップを各プラグインの成功確定点へ `AdventureGuideSignals.markStep`（try/catch Throwable、ガイド不在/無効時 no-op）。旧ライブオークション `/auction sell` 経路も追加対応。
-- ステージ/マニフェスト: `distribution/manifests/platform-s0-s3.json` FuguCore sha256 `98c16be2b1cee5abca783f99323f3fa222fcbe7cbe3487649a9b2811253c81a1` / deploymentId `72b566cad28180f0835dd5ff41036f5049796a889822c439787cb4b9d4871b87`（`compute-deployment-id.ps1` 出力と一致、preflight PASS）。
+- ステージ/マニフェスト: `distribution/manifests/platform-s0-s3.json` FuguCore sha256（main統合後）`f76d54097622dce4b470f2814fb6f8dccac0e6fc5118f62e409bb3596084bd51` / deploymentId `46b047bdd1ec14bdbd9fa0500d97bd2b859fc9ff78f316d43d2b7f72c85a568f`（`compute-deployment-id.ps1` 出力と一致）。統合前検証時は `98c16be2…` / `72b566ca…`（どちらも preflight PASS 確認済み）。
 
 ## 2. 単体テスト・ビルド（最終コード）
 
 - 実行: 全19モジュール `cleanTest`→`test`、`:fugu-companion-fabric:compileClientJava`、`:fugu-companion-fabric:compileClientBotJava`、`:fugu-life:verifyLifeArtifacts`（`--no-daemon --continue`）。
-- 結果: **BUILD SUCCESSFUL / 6,082 tests / failures 0 / errors 0 / skipped 1（既知）**。
+- 結果: **BUILD SUCCESSFUL / 6,082 tests / failures 0 / errors 0 / skipped 1（既知）**（統合前コード。main 取り込み後は §8 のとおり **6,602 tests / failures 0 / errors 0 / skipped 2**）。
   - 内訳: `fugu-core-api` 286、`fugu-core-plugin` 388（skip 1）、`fugu-player-ux` 214、`fugu-command-hub` 80、`fugu-companion-client` 935、`fugu-companion-fabric` 557、`fugu-combat` 313、`fugu-life` 463、`fugu-cooking` 318、`fugu-fishing` 86、`fugu-rpg` 377、`fugu-raid` 631、`fugu-villager-bridge` 193、`fugu-auction` 53、`fugu-market` 136、`fugu-gacha` 309、`fugu-lounge` 459、`fugu-jukebox` 82、`fugu-enchant-bridge` 202。
   - `verifyLifeArtifacts`: `verdict: PASS failures=0`。
 - ログ: [2026-12-19-B-287-unit-tests.txt](2026-12-19-B-287-unit-tests.txt)
@@ -81,9 +81,9 @@
 - ライブ未到達5件（§4）。
 - **未検証（明示）**: 実績画面の新タブ外観、実スクロール操作、最小画面 360×226 の実写、ライブ未到達5ステップの実到達、実クライアントでのユーザー手触り・最終目視（ユーザー確認事項）。
 - Dot監査（最終監査官）: 受付ID `387a6b64032e574944cf9c19bb1deb9ab770a0985ddead85dbc66c9d191a6f00` を計画書提出時にqueued済み。提出後の `bridge.ps1 -Mode result -Id ...` 継続確認では本記録作成時点まで未返却（`not_returned`）。実装・検証は提出後実施。
-- 保護対象（本番・`pins.json`・本番DB・secrets・人OP名・`docs/STATUS.md`/`docs/NEXT-CONTEXT.md`）は非接触。
+- 保護対象（本番・`pins.json`・本番DB・secrets・人OP名・`docs/STATUS.md`/`docs/NEXT-CONTEXT.md`）は作業ブランチでは非接触（`STATUS.md`/`NEXT-CONTEXT.md` は main 統合後に B-287 項目のみ追記）。
 
 ## 8. 統合・片付け状況
 
-- 本記録作成時点で作業ブランチ `feat/b287-tutorial-guide` にコミット済み（`bdcdd5ab`、117ファイル）。`main` は作業中に他レーン統合で 84 コミット進行（`feeaa9bd` 時点）しており、`git merge --no-commit main` の事前確認では `distribution/manifests/platform-s0-s3.json` に競合が発生したため、ルールに従い無理に統合せず `git merge --abort` で作業ツリーをクリーンに戻した（merge リース未取得・main 未変更）。統合時は manifest の FuguCore sha/deploymentId をマージ後ビルドで再計算し、`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` を merge 側で更新する必要がある。`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は作業ブランチでは未編集。
+- **main統合済み（2026-12-20）**: 作業ブランチ `feat/b287-tutorial-guide`（`bdcdd5ab`＋記録 `a4bf1c18`）。`main`（`60319cb5` 時点）を取り込み、競合2件（`distribution/manifests/platform-s0-s3.json`・`distribution/scripts/real-client-test.ps1`）を解消して feature 側にマージコミット `d1cf5169` を作成。統合後ビルドの FuguCore sha256 `f76d54097622dce4b470f2814fb6f8dccac0e6fc5118f62e409bb3596084bd51` / deploymentId `46b047bdd1ec14bdbd9fa0500d97bd2b859fc9ff78f316d43d2b7f72c85a568f` を manifest へ反映。統合後19モジュール **6,602 tests / failures 0 / errors 0 / skipped 2**・`compileClientJava/Bot`・`verifyLifeArtifacts` PASS。`main` へ `--no-ff` で統合（`f37d492d merge(B-287): 冒険ガイド（必須プラグイン相互連携チュートリアル＋カスタム実績7章）を統合`）、`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` を更新し、merge リース `lease-bd0f06021e21` を解放。
 - 検証スロット `slot-3` は実行ごとに lease 解放済み。テスト用に変更した slot-3 データ（freshリセット）は検証スロット内のもの。バックアップは `%LOCALAPPDATA%\Temp\opencode\b287-slot3-*` に保持。

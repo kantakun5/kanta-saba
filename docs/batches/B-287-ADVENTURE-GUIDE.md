@@ -1,7 +1,7 @@
 # B-287: 冒険ガイド — 必須プラグイン相互連携チュートリアル導線＋カスタム実績7章
 
 - **作成日**: 2026-12-19
-- **状態**: `CLOSED`（2026-12-19 実装・検証完了。コミット `bdcdd5ab`。`main` は作業中に他レーン統合で 84 コミット進行し manifest 競合が発生したため、`git merge --abort` で保留し統合は別途調整）
+- **状態**: `CLOSED`（2026-12-19 実装・検証完了、コミット `bdcdd5ab`。2026-12-20 `main` を取り込み manifest・real-client-test 競合解消のうえ **`main` 統合済み `f37d492d`**）
 - **ブランチ / Worktree / レーン**: `feat/b287-tutorial-guide` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b287-tutorial-guide` / `ses_d72a229faffeDu4Ih2uxhl6SBa`
 - **技術設計正本**: [docs/audits/2026-12-19-B-287-tutorial-guide-design.md](../audits/2026-12-19-B-287-tutorial-guide-design.md)
 - **参照**: [docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md](../design/MINECRAFT-UI-DESIGN-SYSTEM.md) / [docs/ops/LIVE-TEST.md](../ops/LIVE-TEST.md) / [docs/ops/VISUAL-CHECKS.md](../ops/VISUAL-CHECKS.md) / [docs/batches/README.md](README.md)
@@ -131,8 +131,8 @@ B-287「冒険ガイド（必須プラグイン相互連携チュートリアル
 
 ## 7. 完了記録（2026-12-19）
 
-- **状態**: `CLOSED`（実装・検証完了。`main` 統合は他レーン稼働中＋`main` dirty のため保留）
-- **単体テスト**: 全19モジュール `cleanTest`→`test` → **6,082 tests / failures 0 / errors 0 / skipped 1（既知）**、`compileClientJava`・`compileClientBotJava`・`:fugu-life:verifyLifeArtifacts` PASS。ログ: [2026-12-19-B-287-unit-tests.txt](../audits/2026-12-19-B-287-unit-tests.txt)
+- **状態**: `CLOSED`（実装・検証完了。2026-12-20 `main` 取り込み・競合解消のうえ **`main` 統合済み `f37d492d`**）
+- **単体テスト**: 全19モジュール `cleanTest`→`test` → **6,082 tests / failures 0 / errors 0 / skipped 1（既知）**、`compileClientJava`・`compileClientBotJava`・`:fugu-life:verifyLifeArtifacts` PASS（統合前）。`main` 取り込み後の統合ツリーでも **6,602 tests / failures 0 / errors 0 / skipped 2**・同タスク PASS。ログ: [2026-12-19-B-287-unit-tests.txt](../audits/2026-12-19-B-287-unit-tests.txt)
 - **独立パトロール**: 第1回4体（P1=2/P2=11）→ Fix-1〜4 → 再パトロール4体 **全PASS（P0=0/P1=0）** → 追補パトロール **PASS**。記録: [第1回](../audits/2026-12-19-B-287-patrol-1.md) / [第2回](../audits/2026-12-19-B-287-patrol-2.md)
 - **2-Botライブ**: `b287-adventure-guide` on `slot-3` **fresh→persisted 2回連続 PASS**（最終コード、`fuguVia=0`）。証跡: [2026-12-19-B-287-evidence/](../audits/2026-12-19-B-287-evidence/)
 - **実クライアント**: `adventure-guide-ui -RequireCompanion` **2回連続 PASS**（`reportPass=true` / `fuguErrors=0` / 7枚×2、Companionゲート検証、スロット復元一致）。証跡: [real-client-run1](../audits/2026-12-19-B-287-evidence/real-client-run1/report.json) / [real-client-run2](../audits/2026-12-19-B-287-evidence/real-client-run2/report.json)
@@ -141,4 +141,5 @@ B-287「冒険ガイド（必須プラグイン相互連携チュートリアル
 - **詳細・未検証/残置**: [2026-12-19-B-287-verification.md](../audits/2026-12-19-B-287-verification.md)
 - **最終監査官（Dot監査）**: 計画書提出受付ID `387a6b64032e574944cf9c19bb1deb9ab770a0985ddead85dbc66c9d191a6f00`（queued）。実装・検証期間中の結果確認では未返却（`not_returned`）。
 - **未検証（明示）**: 実績画面の新タブ外観（撮影SKIP）、実スクロール操作（コンテンツ収まりSKIP）、最小360×226実写、ライブ任意5ステップ（`ch3/cook`, `ch3/life`, `ch4/raid_enter`, `ch5/shop`, `ch7/pet`）の実到達、ユーザー実機手触り・最終目視。
-- **保護対象**: 本番・`pins.json`・本番DB・`secrets/`・人OP名・`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は非接触。
+- **保護対象**: 本番・`pins.json`・本番DB・`secrets/`・人OP名は非接触。`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は作業ブランチでは未編集、2026-12-20 の `main` 統合後に B-287 項目のみ追記。
+- **main統合（2026-12-20）**: `main` `60319cb5` を取り込み、競合2件（`distribution/manifests/platform-s0-s3.json`・`distribution/scripts/real-client-test.ps1`）を解消（feature 側マージ `d1cf5169`）。統合後ビルドの FuguCore sha256 `f76d5409…` / deploymentId `46b047bd…` へ manifest 更新。`main` へ `--no-ff` 統合 **`f37d492d`**、merge リース `lease-bd0f06021e21` 解放。
