@@ -1,0 +1,21 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-blockgen-worker:compileJava
+> Task :fugu-blockgen-worker:processResources NO-SOURCE
+> Task :fugu-blockgen-worker:classes
+> Task :fugu-blockgen-worker:compileTestJava
+> Task :fugu-blockgen-worker:processTestResources NO-SOURCE
+> Task :fugu-blockgen-worker:testClasses
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-blockgen-worker:test
+
+BUILD SUCCESSFUL in 12s
+5 actionable tasks: 5 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

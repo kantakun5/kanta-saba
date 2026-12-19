@@ -1,0 +1,7 @@
+﻿fugu-blockgen-worker tests=179 failures=0 errors=0 skipped=0
+fugu-blocks tests=506 failures=0 errors=0 skipped=2
+fugu-contracts tests=192 failures=0 errors=0 skipped=0
+fugu-core-api tests=181 failures=0 errors=0 skipped=0
+total tests=1058 failures=0 errors=0 skipped=2
+fugu-blocks skipped: InitialEmptyEligibilityTest#manifestMissingOrSymlinkFails, InitialEmptyEligibilityTest#gatewaySymlinkEntryFails (symlink creation unavailable in this environment)
+worker jar FuguBlockGenWorker-0.1.0-S9.jar bytes=406315 sha256=452ce64b6969dc58ec73e52e1f5059cda2dd72e50c2da947f96f6ed6fab3e22a

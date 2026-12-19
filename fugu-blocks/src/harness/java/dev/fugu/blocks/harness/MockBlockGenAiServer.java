@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
  * <p>Loopback-only ({@code 127.0.0.1}) deterministic stand-in for the real AI
  * endpoint. The shared real AI port {@code 28895} and the shared gateway port
  * {@code 8787} are refused at construction. Responses are fixed fixtures: the
- * same request class always yields the same {@code BlockTextureAst} JSON inside
+ * same request class always yields the same {@code CustomModelAst} JSON inside
  * an OpenAI-style {@code choices[0].message.content} envelope, which is exactly
  * the shape {@code AgLocalChatClient.parseAiResponse} consumes.
  *
@@ -290,7 +290,7 @@ public final class MockBlockGenAiServer {
         return chatCompletionJson(requestBody, colorRgb);
     }
 
-    /** Fixed 6-face FILL fixture in strip order UP,DOWN,NORTH,SOUTH,EAST,WEST. */
+    /** Fixed 1x1x1 cube {@code CustomModelAst} fixture with a single material {@code "m"}. */
     static String deterministicAstJson(int edge) {
         return deterministicAstJson(edge, FIXED_COLOR_RGB);
     }
@@ -301,19 +301,22 @@ public final class MockBlockGenAiServer {
             case 64 -> "R64";
             default -> "R16";
         };
-        String[] faces = {"UP", "DOWN", "NORTH", "SOUTH", "EAST", "WEST"};
-        StringBuilder sb = new StringBuilder();
-        sb.append("{\"astVersion\":1,\"resolution\":\"").append(res).append("\",\"faces\":[");
-        for (int i = 0; i < faces.length; i++) {
-            if (i > 0) {
-                sb.append(',');
-            }
-            // FILL requires only colorRgb (BlockTextureAst.validateOp).
-            sb.append("{\"face\":\"").append(faces[i])
-                    .append("\",\"ops\":[{\"kind\":\"FILL\",\"colorRgb\":").append(colorRgb).append("}]}");
-        }
-        sb.append("]}");
-        return sb.toString();
+        // FILL requires only colorRgb (CustomModelAst texture-op validation).
+        return "{\"astVersion\":1,\"footprint\":{\"widthCells\":1,\"depthCells\":1},"
+                + "\"resolution\":\"" + res + "\","
+                + "\"materials\":[{\"id\":\"m\",\"colorRgb\":" + colorRgb
+                + ",\"metallic\":0,\"roughness\":128,"
+                + "\"texture\":[{\"kind\":\"FILL\",\"colorRgb\":" + colorRgb + "}]}],"
+                + "\"vertices\":["
+                + "[0,0,0],[16,0,0],[16,0,16],[0,0,16],"
+                + "[0,16,0],[16,16,0],[16,16,16],[0,16,16]],"
+                + "\"polygons\":["
+                + "{\"vertices\":[0,3,2,1],\"material\":\"m\"},"
+                + "{\"vertices\":[4,5,6,7],\"material\":\"m\"},"
+                + "{\"vertices\":[0,1,5,4],\"material\":\"m\"},"
+                + "{\"vertices\":[2,3,7,6],\"material\":\"m\"},"
+                + "{\"vertices\":[0,4,7,3],\"material\":\"m\"},"
+                + "{\"vertices\":[1,2,6,5],\"material\":\"m\"}]}";
     }
 
     private static String jsonString(String s) {

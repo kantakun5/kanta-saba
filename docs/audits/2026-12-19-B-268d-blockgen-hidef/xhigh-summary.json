@@ -1,0 +1,293 @@
+{
+  "schema": "b268-effects-catalog/v1",
+  "prompt": "3x3x6のクリスマスツリーを作って　足元にはランダムサイズのプレゼントボックス このサーバーでしか見られないアイテムをたちをオーナメント風に飾り付け　てっぺんには光る星とエフェクトを、そしてツリーに巻き付けるようにライティングを色んな色でチカチカするLEDをつけて",
+  "resolution": "R16",
+  "workerJar": {
+    "file": "FuguBlockGenWorker-0.1.0-S9.jar",
+    "bytes": 410537,
+    "sha256": "a69b2e698a38b6091bbf159483ab6ce25b03a7ac43b9480e0828455b6ad9e8c5"
+  },
+  "itemCatalog": [
+    {
+      "id": "fugu_raid:t1_brass_gyro",
+      "name": "旧式ジャイロ機構",
+      "colorRgb": 7885351
+    },
+    {
+      "id": "fugu_raid:t2_chrono_prism",
+      "name": "時の屈折プリズム",
+      "colorRgb": 6517137
+    },
+    {
+      "id": "fugu_raid:t3_vault_crown",
+      "name": "金庫守護者の宝冠",
+      "colorRgb": 10778917
+    },
+    {
+      "id": "fugu_raid:t3_abyssal_pearl",
+      "name": "深淵の真珠コア",
+      "colorRgb": 4882036
+    },
+    {
+      "id": "fugu_raid:t4_astral_star",
+      "name": "星砕きの残光",
+      "colorRgb": 8620942
+    },
+    {
+      "id": "fugu_raid:t4_forge_igniter",
+      "name": "永遠燃焼の種火",
+      "colorRgb": 6438707
+    },
+    {
+      "id": "fugu_raid:t5_abyssal_lens",
+      "name": "深淵の観測レンズ",
+      "colorRgb": 6050911
+    },
+    {
+      "id": "fugu_raid:t5_singularity_core",
+      "name": "深淵特異点の核",
+      "colorRgb": 3618143
+    }
+  ],
+  "results": [
+    {
+      "tag": "cli-high",
+      "workerCatalogMode": "CLI --item-catalog-file",
+      "requestedEffort": "xhigh",
+      "httpStatus": 200,
+      "elapsedMs": 273968,
+      "status": "SUCCEEDED",
+      "errorCode": null,
+      "errorMessage": null,
+      "bridgeCalls": [
+        {
+          "created_at_ms": 1797681698415,
+          "model": "gemini-helium-xhigh",
+          "actual_model": "gemini-helium-xhigh",
+          "status": "ok",
+          "elapsed_ms": 273296,
+          "output_tokens": 82990,
+          "error_code": null
+        }
+      ],
+      "footprint": {
+        "widthCells": 3,
+        "depthCells": 3
+      },
+      "resolution": "R16",
+      "vertices": 729,
+      "polygons": 687,
+      "materials": 28,
+      "materialIds": [
+        "trunk",
+        "leaf_dark",
+        "leaf_mid",
+        "leaf_light",
+        "star_gold",
+        "snow",
+        "led_wire",
+        "led_red",
+        "led_amber",
+        "led_green",
+        "led_blue",
+        "led_mag",
+        "gift_red",
+        "gift_gold",
+        "gift_blue",
+        "gift_purple",
+        "gift_teal",
+        "rib_gold",
+        "rib_white",
+        "rib_red",
+        "orn_gyro",
+        "orn_prism",
+        "orn_crown",
+        "orn_pearl",
+        "orn_astral",
+        "orn_igniter",
+        "orn_lens",
+        "orn_core"
+      ],
+      "emissiveMaterials": [
+        {
+          "id": "star_gold",
+          "emissive": 255,
+          "itemId": null
+        },
+        {
+          "id": "led_red",
+          "emissive": 195,
+          "itemId": null
+        },
+        {
+          "id": "led_amber",
+          "emissive": 195,
+          "itemId": null
+        },
+        {
+          "id": "led_green",
+          "emissive": 195,
+          "itemId": null
+        },
+        {
+          "id": "led_blue",
+          "emissive": 195,
+          "itemId": null
+        },
+        {
+          "id": "led_mag",
+          "emissive": 195,
+          "itemId": null
+        },
+        {
+          "id": "orn_gyro",
+          "emissive": 135,
+          "itemId": "fugu_raid:t1_brass_gyro"
+        },
+        {
+          "id": "orn_prism",
+          "emissive": 155,
+          "itemId": "fugu_raid:t2_chrono_prism"
+        },
+        {
+          "id": "orn_crown",
+          "emissive": 150,
+          "itemId": "fugu_raid:t3_vault_crown"
+        },
+        {
+          "id": "orn_pearl",
+          "emissive": 155,
+          "itemId": "fugu_raid:t3_abyssal_pearl"
+        },
+        {
+          "id": "orn_astral",
+          "emissive": 165,
+          "itemId": "fugu_raid:t4_astral_star"
+        },
+        {
+          "id": "orn_igniter",
+          "emissive": 150,
+          "itemId": "fugu_raid:t4_forge_igniter"
+        },
+        {
+          "id": "orn_lens",
+          "emissive": 145,
+          "itemId": "fugu_raid:t5_abyssal_lens"
+        },
+        {
+          "id": "orn_core",
+          "emissive": 165,
+          "itemId": "fugu_raid:t5_singularity_core"
+        }
+      ],
+      "itemIdsUsed": [
+        "fugu_raid:t1_brass_gyro",
+        "fugu_raid:t2_chrono_prism",
+        "fugu_raid:t3_abyssal_pearl",
+        "fugu_raid:t3_vault_crown",
+        "fugu_raid:t4_astral_star",
+        "fugu_raid:t4_forge_igniter",
+        "fugu_raid:t5_abyssal_lens",
+        "fugu_raid:t5_singularity_core"
+      ],
+      "itemIdsAllInCatalog": true,
+      "effectsCount": 9,
+      "effects": [
+        {
+          "kind": "BLINK",
+          "materials": [
+            "led_red"
+          ],
+          "periodTicks": 24,
+          "dutyPercent": 60,
+          "phaseTicks": 0
+        },
+        {
+          "kind": "BLINK",
+          "materials": [
+            "led_amber"
+          ],
+          "periodTicks": 28,
+          "dutyPercent": 55,
+          "phaseTicks": 6
+        },
+        {
+          "kind": "BLINK",
+          "materials": [
+            "led_green"
+          ],
+          "periodTicks": 32,
+          "dutyPercent": 60,
+          "phaseTicks": 12
+        },
+        {
+          "kind": "BLINK",
+          "materials": [
+            "led_blue"
+          ],
+          "periodTicks": 26,
+          "dutyPercent": 55,
+          "phaseTicks": 18
+        },
+        {
+          "kind": "BLINK",
+          "materials": [
+            "led_mag"
+          ],
+          "periodTicks": 30,
+          "dutyPercent": 50,
+          "phaseTicks": 4
+        },
+        {
+          "kind": "GLOW",
+          "x": 24,
+          "y": 87,
+          "z": 24,
+          "colorRgb": 16766011,
+          "radius": 18
+        },
+        {
+          "kind": "GLOW",
+          "x": 24,
+          "y": 87,
+          "z": 24,
+          "colorRgb": 16769126,
+          "radius": 9
+        },
+        {
+          "kind": "PARTICLE",
+          "x": 24,
+          "y": 90,
+          "z": 24,
+          "particleId": "minecraft:end_rod",
+          "count": 2,
+          "spread": 6,
+          "periodTicks": 20
+        },
+        {
+          "kind": "PARTICLE",
+          "x": 24,
+          "y": 88,
+          "z": 24,
+          "particleId": "minecraft:glow",
+          "count": 2,
+          "spread": 8,
+          "periodTicks": 28
+        }
+      ],
+      "bounds": {
+        "minX": 1,
+        "maxX": 48,
+        "minY": 0,
+        "maxY": 95,
+        "minZ": 1,
+        "maxZ": 48
+      },
+      "previewBytes": 51986,
+      "previewWidth": 384,
+      "previewHeight": 384,
+      "previewSha256": "5c46d2a00aa317367cf43358a87bd2b1fa6bd57f8597fbe70c423fb3544a227b",
+      "responseSha": "5c46d2a00aa317367cf43358a87bd2b1fa6bd57f8597fbe70c423fb3544a227b"
+    }
+  ]
+}

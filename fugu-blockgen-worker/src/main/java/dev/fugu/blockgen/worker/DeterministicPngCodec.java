@@ -29,39 +29,63 @@ public final class DeterministicPngCodec {
         @Override public int[] argb() { return Arrays.copyOf(argb, argb.length); }
     }
 
-    /** Encodes ARGB pixels ({@code argb[y*width+x]}) as a deterministic RGBA PNG. */
+    /**
+     * Encodes ARGB pixels ({@code argb[y*width+x]}) as a deterministic PNG.
+     * Fully opaque images use colour type 2 (RGB); any non-opaque pixel keeps
+     * colour type 6 (RGBA) so transparent RGB bits are preserved exactly.
+     * Six filter candidates (None/Sub/Up/Average/Paeth fixed per image, plus
+     * per-row adaptive minimum-sum-of-absolute-values) are each deflated at
+     * BEST_COMPRESSION and the smallest result wins (earliest candidate on ties).
+     */
     public static byte[] encode(int[] argb, int width, int height) {
         if (argb == null || width <= 0 || height <= 0) {
             throw new WorkerException(CustomBlockErrorCode.PNG_DIMENSION_INVALID);
         }
         long pixelCount = (long) width * (long) height;
-        long rawLength = (long) height * (1L + 4L * (long) width);
         if (pixelCount > MAX_PIXELS || pixelCount > Integer.MAX_VALUE - 8L
-                || rawLength > Integer.MAX_VALUE - 8L
                 || (long) argb.length != pixelCount) {
             throw new WorkerException(CustomBlockErrorCode.PNG_DIMENSION_INVALID);
         }
-        // Raw scanlines: filter byte 0 + RGBA per pixel.
-        byte[] raw = new byte[(int) rawLength];
-        int p = 0;
-        for (int y = 0; y < height; y++) {
-            raw[p++] = 0;
-            for (int x = 0; x < width; x++) {
-                int px = argb[y * width + x];
-                raw[p++] = (byte) (px >>> 16);
-                raw[p++] = (byte) (px >>> 8);
-                raw[p++] = (byte) px;
-                raw[p++] = (byte) (px >>> 24);
+        boolean opaque = true;
+        for (int px : argb) {
+            if ((px >>> 24) != 0xFF) {
+                opaque = false;
+                break;
             }
         }
-        byte[] compressed = deflate(raw);
+        int bpp = opaque ? 3 : 4;
+        long strideLong = (long) width * bpp;
+        long rawLength = (long) height * (1L + strideLong);
+        if (strideLong > Integer.MAX_VALUE - 8L || rawLength > Integer.MAX_VALUE - 8L) {
+            throw new WorkerException(CustomBlockErrorCode.PNG_DIMENSION_INVALID);
+        }
+        int stride = (int) strideLong;
+        // Unfiltered channel rows (no filter bytes yet).
+        byte[] rows = new byte[(int) (strideLong * height)];
+        if (opaque) {
+            for (int i = 0, o = 0; i < argb.length; i++, o += 3) {
+                int px = argb[i];
+                rows[o] = (byte) (px >>> 16);
+                rows[o + 1] = (byte) (px >>> 8);
+                rows[o + 2] = (byte) px;
+            }
+        } else {
+            for (int i = 0, o = 0; i < argb.length; i++, o += 4) {
+                int px = argb[i];
+                rows[o] = (byte) (px >>> 16);
+                rows[o + 1] = (byte) (px >>> 8);
+                rows[o + 2] = (byte) px;
+                rows[o + 3] = (byte) (px >>> 24);
+            }
+        }
+        byte[] compressed = bestCompressed(rows, width, height, stride, bpp);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.writeBytes(SIGNATURE);
         byte[] ihdr = new byte[13];
         putInt(ihdr, 0, width);
         putInt(ihdr, 4, height);
         ihdr[8] = 8;  // bit depth
-        ihdr[9] = 6;  // colour type RGBA
+        ihdr[9] = (byte) (opaque ? 2 : 6);  // colour type RGB / RGBA
         ihdr[10] = 0; // compression
         ihdr[11] = 0; // filter
         ihdr[12] = 0; // interlace
@@ -69,6 +93,106 @@ public final class DeterministicPngCodec {
         writeChunk(out, "IDAT", compressed);
         writeChunk(out, "IEND", new byte[0]);
         return out.toByteArray();
+    }
+
+    /** Deflates every filter candidate and returns the smallest (first candidate wins ties). */
+    private static byte[] bestCompressed(byte[] rows, int width, int height, int stride, int bpp) {
+        byte[] best = null;
+        for (int fixed = 0; fixed <= 4; fixed++) {
+            byte[] raw = buildFiltered(rows, height, stride, bpp, fixed);
+            byte[] compressed = deflate(raw);
+            if (best == null || compressed.length < best.length) {
+                best = compressed;
+            }
+        }
+        byte[] adaptive = buildAdaptiveFiltered(rows, height, stride, bpp);
+        byte[] compressed = deflate(adaptive);
+        if (best == null || compressed.length < best.length) {
+            best = compressed;
+        }
+        return best;
+    }
+
+    /** Raw scanlines with one fixed filter type (0..4) applied to every row. */
+    private static byte[] buildFiltered(byte[] rows, int height, int stride, int bpp, int filterType) {
+        byte[] raw = new byte[height * (stride + 1)];
+        byte[] prev = new byte[stride];
+        byte[] filtered = new byte[stride];
+        int p = 0;
+        for (int y = 0; y < height; y++) {
+            int off = y * stride;
+            filterRow(filterType, rows, off, prev, filtered, stride, bpp);
+            raw[p++] = (byte) filterType;
+            System.arraycopy(filtered, 0, raw, p, stride);
+            p += stride;
+            System.arraycopy(rows, off, prev, 0, stride);
+        }
+        return raw;
+    }
+
+    /** Raw scanlines choosing, per row, the filter with the smallest sum of absolute signed bytes. */
+    private static byte[] buildAdaptiveFiltered(byte[] rows, int height, int stride, int bpp) {
+        byte[] raw = new byte[height * (stride + 1)];
+        byte[] prev = new byte[stride];
+        byte[] bestRow = new byte[stride];
+        byte[] candidate = new byte[stride];
+        int p = 0;
+        for (int y = 0; y < height; y++) {
+            int off = y * stride;
+            long bestScore = Long.MAX_VALUE;
+            int bestType = 0;
+            for (int type = 0; type <= 4; type++) {
+                filterRow(type, rows, off, prev, candidate, stride, bpp);
+                long score = 0;
+                for (int i = 0; i < stride; i++) {
+                    score += Math.abs(candidate[i]);
+                }
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestType = type;
+                    System.arraycopy(candidate, 0, bestRow, 0, stride);
+                }
+            }
+            raw[p++] = (byte) bestType;
+            System.arraycopy(bestRow, 0, raw, p, stride);
+            p += stride;
+            System.arraycopy(rows, off, prev, 0, stride);
+        }
+        return raw;
+    }
+
+    /** Applies one PNG filter to a single source row (previous row all-zero for y=0). */
+    private static void filterRow(int type, byte[] rows, int off, byte[] prev, byte[] out, int stride, int bpp) {
+        switch (type) {
+            case 0 -> System.arraycopy(rows, off, out, 0, stride);
+            case 1 -> {
+                for (int i = 0; i < stride; i++) {
+                    int left = i >= bpp ? rows[off + i - bpp] & 0xFF : 0;
+                    out[i] = (byte) ((rows[off + i] & 0xFF) - left);
+                }
+            }
+            case 2 -> {
+                for (int i = 0; i < stride; i++) {
+                    out[i] = (byte) ((rows[off + i] & 0xFF) - (prev[i] & 0xFF));
+                }
+            }
+            case 3 -> {
+                for (int i = 0; i < stride; i++) {
+                    int left = i >= bpp ? rows[off + i - bpp] & 0xFF : 0;
+                    int up = prev[i] & 0xFF;
+                    out[i] = (byte) ((rows[off + i] & 0xFF) - ((left + up) >>> 1));
+                }
+            }
+            case 4 -> {
+                for (int i = 0; i < stride; i++) {
+                    int a = i >= bpp ? rows[off + i - bpp] & 0xFF : 0;
+                    int b = prev[i] & 0xFF;
+                    int c = i >= bpp ? prev[i - bpp] & 0xFF : 0;
+                    out[i] = (byte) ((rows[off + i] & 0xFF) - paeth(a, b, c));
+                }
+            }
+            default -> throw new IllegalStateException("filter type");
+        }
     }
 
     /** Decodes a PNG, validating signature/IHDR/CRC/dimensions before pixel allocation. */
