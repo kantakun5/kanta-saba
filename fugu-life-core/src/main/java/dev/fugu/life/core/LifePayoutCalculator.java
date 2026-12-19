@@ -17,6 +17,8 @@ public final class LifePayoutCalculator {
     public static final int BPS_DENOMINATOR = 10_000;
     public static final int NON_MAIN_BPS = 10_000;
     public static final int MAIN_BPS = 12_000;
+    /** Non-main work-XP multiplier (B-284): coin stays 10,000 bps, work XP is 50%. */
+    public static final int NON_MAIN_XP_BPS = 5_000;
     /** 600 C in 10^-8 minor units. */
     public static final long DECAY_T1_SCALED = 6_000_000_000_000L;
     /** 1,000 C in 10^-8 minor units. */
@@ -55,8 +57,14 @@ public final class LifePayoutCalculator {
         return 10_000 + (level - 1) * 120;
     }
 
+    /** Coin multiplier: main +20%, non-main 100% (unchanged by B-284). */
     public static int mainBps(boolean isMain) {
         return isMain ? MAIN_BPS : NON_MAIN_BPS;
+    }
+
+    /** Work-XP multiplier (B-284): main +20%, non-main 50%. Quest fixed XP is not multiplied. */
+    public static int xpBps(boolean isMain) {
+        return isMain ? MAIN_BPS : NON_MAIN_XP_BPS;
     }
 
     /** Tokyo 02:00 business day of the instant (01:59:59.999 is the previous day). */
@@ -142,6 +150,26 @@ public final class LifePayoutCalculator {
         return level == 10 || level == 25 || level == 40 || level == 60 || level == 80 || level == 100;
     }
 
+    /** Lv60/80/100 milestone rewards are main-job only (B-284); never throws. */
+    public static boolean isMainOnlyMilestoneLevel(int level) {
+        return level == 60 || level == 80 || level == 100;
+    }
+
+    /**
+     * Whether {@code level} is a milestone reward allowed for a job with the
+     * given main status: non-milestone levels are never allowed, main-only
+     * levels (60/80/100) require a main job, Lv10/25/40 allow every job.
+     */
+    public static boolean isMilestoneAllowedForJob(int level, boolean isMain) {
+        if (!isMilestoneLevel(level)) {
+            return false;
+        }
+        if (isMainOnlyMilestoneLevel(level)) {
+            return isMain;
+        }
+        return true;
+    }
+
     public record PayoutResult(long payoutMinor, long payoutCarryRem) {
     }
 
@@ -194,7 +222,7 @@ public final class LifePayoutCalculator {
         return to.subtract(from);
     }
 
-    /** Work XP carry: {@code (totalBaseXp * mainBps + xpCarryRem) divmod 10000}. */
+    /** Work XP carry: {@code (totalBaseXp * xpBps + xpCarryRem) divmod 10000}. */
     public static WorkXpResult calculateWorkXp(long totalBaseXp, boolean isMain, long xpCarryRem) {
         if (totalBaseXp < 0L) {
             throw new IllegalArgumentException("totalBaseXp");
@@ -202,7 +230,7 @@ public final class LifePayoutCalculator {
         if (xpCarryRem < 0L || xpCarryRem > 9_999L) {
             throw new IllegalArgumentException("xpCarryRem");
         }
-        long raw = Math.addExact(Math.multiplyExact(totalBaseXp, (long) mainBps(isMain)), xpCarryRem);
+        long raw = Math.addExact(Math.multiplyExact(totalBaseXp, (long) xpBps(isMain)), xpCarryRem);
         return new WorkXpResult(raw / 10_000L, raw % 10_000L);
     }
 

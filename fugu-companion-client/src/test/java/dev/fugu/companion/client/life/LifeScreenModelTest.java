@@ -81,14 +81,21 @@ class LifeScreenModelTest {
         assertTrue(main2.main());
         assertEquals(0, main2.mainSlot());
         assertEquals("fish", main2.directCommand());
+        // B-284 tags: mains show +20%, non-mains show sub XP 50%.
+        assertEquals("（メイン +20%）", main2.mainTagLabel());
+        assertEquals("（メイン1 +20%）", main2.mainSlotTagLabel());
 
         LifeRosterView mainSecond = LifeRosterView.of(4, 25, 3, 0, 800, List.of(2, 4));
         assertEquals(1, mainSecond.mainSlot());
         assertEquals("一人前", mainSecond.rankTitle());
+        assertEquals("（メイン +20%）", mainSecond.mainTagLabel());
+        assertEquals("（メイン2 +20%）", mainSecond.mainSlotTagLabel());
 
         LifeRosterView notMain = LifeRosterView.of(0, 1, 1, 0, 120, List.of(2, 4));
         assertFalse(notMain.main());
         assertEquals(-1, notMain.mainSlot());
+        assertEquals("（サブ XP 50%）", notMain.mainTagLabel());
+        assertEquals("（サブ XP 50%）", notMain.mainSlotTagLabel());
         assertEquals("shop", notMain.directCommand());
 
         assertEquals(100.0 / 475.0, main2.xpFraction(), 1e-9);
@@ -221,6 +228,76 @@ class LifeScreenModelTest {
         assertFalse(sandbox.isRealPayoutEnabled());
         assertEquals("なし", sandbox.pinnedSlotLabel());
         assertEquals("オフ", sandbox.wandModeLabel());
+    }
+
+    @Test
+    void milestoneMainOnlyLabelAppliesOnlyToReachedNonMainLv60Plus() {
+        // B-284: non-main job that already reached Lv60/80/100 (server LOCKED)
+        // is shown as メイン限定 and stays non-claimable.
+        LifeRosterView subLv65 = LifeRosterView.of(0, 65, 7, 0, 1000, List.of(2, 4));
+        MilestoneRowView sub60 = MilestoneRowView.of(0, 60, 1_200_000L, 0);
+        assertTrue(sub60.mainOnly(subLv65));
+        assertTrue(sub60.mainOnly(false, 65));
+        assertEquals("メイン限定", sub60.statusLabel(subLv65));
+        assertEquals("メイン限定", sub60.statusLabel(false, 65));
+        assertFalse(sub60.claimable(), "main-only rows must stay non-claimable");
+        assertEquals("ロック中", sub60.statusLabel(), "plain label stays available");
+
+        MilestoneRowView sub100 = MilestoneRowView.of(0, 100, 3_500_000L, 0);
+        LifeRosterView subLv100 = LifeRosterView.of(0, 100, 10, 0, 0, List.of(2, 4));
+        assertTrue(sub100.mainOnly(subLv100));
+        assertEquals("メイン限定", sub100.statusLabel(subLv100));
+
+        // Not reached yet: plain locked even for a non-main Lv60+ milestone.
+        LifeRosterView subLv59 = LifeRosterView.of(0, 59, 6, 0, 1000, List.of(2, 4));
+        assertFalse(sub60.mainOnly(subLv59));
+        assertEquals("ロック中", sub60.statusLabel(subLv59));
+        LifeRosterView subLv80 = LifeRosterView.of(0, 80, 9, 0, 1000, List.of(2, 4));
+        assertFalse(sub100.mainOnly(subLv80), "Lv80 has not reached the Lv100 milestone");
+        assertEquals("ロック中", sub100.statusLabel(subLv80));
+
+        // Main job rows are never main-only.
+        LifeRosterView mainLv65 = LifeRosterView.of(2, 65, 7, 0, 1000, List.of(2, 4));
+        MilestoneRowView main60Locked = MilestoneRowView.of(2, 60, 1_200_000L, 0);
+        assertFalse(main60Locked.mainOnly(mainLv65));
+        assertEquals("ロック中", main60Locked.statusLabel(mainLv65));
+        MilestoneRowView main60Claimable = MilestoneRowView.of(2, 60, 1_200_000L, 1);
+        assertFalse(main60Claimable.mainOnly(mainLv65));
+        assertEquals("受取可能", main60Claimable.statusLabel(mainLv65));
+
+        // Lv10/25/40 keep the plain locked label for non-mains.
+        MilestoneRowView sub40 = MilestoneRowView.of(0, 40, 700_000L, 0);
+        assertFalse(sub40.mainOnly(subLv65));
+        assertEquals("ロック中", sub40.statusLabel(subLv65));
+
+        // Non-locked statuses are never main-only, and a missing roster falls back.
+        MilestoneRowView sub60Claimable = MilestoneRowView.of(0, 60, 1_200_000L, 1);
+        assertFalse(sub60Claimable.mainOnly(subLv65));
+        assertEquals("受取可能", sub60Claimable.statusLabel(subLv65));
+        assertFalse(sub60.mainOnly(null));
+        assertEquals("ロック中", sub60.statusLabel((LifeRosterView) null));
+
+        // Strict match with the core rule: only 60/80/100 are main-only.
+        assertTrue(MilestoneRowView.isMainOnlyMilestoneLevel(60));
+        assertTrue(MilestoneRowView.isMainOnlyMilestoneLevel(80));
+        assertTrue(MilestoneRowView.isMainOnlyMilestoneLevel(100));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(40));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(25));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(10));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(59));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(61));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(70));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(79));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(81));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(99));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(101));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(0));
+        assertFalse(MilestoneRowView.isMainOnlyMilestoneLevel(-1));
+
+        // A hypothetical non-milestone level between 60 and 100 is never main-only.
+        MilestoneRowView sub70 = MilestoneRowView.of(0, 70, 0L, 0);
+        assertFalse(sub70.mainOnly(subLv100));
+        assertEquals("ロック中", sub70.statusLabel(subLv100));
     }
 
     @Test

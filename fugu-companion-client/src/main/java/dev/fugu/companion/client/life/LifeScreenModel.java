@@ -325,6 +325,19 @@ public record LifeScreenModel(
             return "Lv" + level;
         }
 
+        /**
+         * Main/sub tag for the skills header (B-284): main jobs show the +20%
+         * work reward/XP bonus, non-mains show the 50% work-XP rate.
+         */
+        public String mainTagLabel() {
+            return main ? "（メイン +20%）" : "（サブ XP 50%）";
+        }
+
+        /** Main/sub tag for the left dock, including the 1-based main slot for mains. */
+        public String mainSlotTagLabel() {
+            return main ? "（メイン" + (mainSlot + 1) + " +20%）" : "（サブ XP 50%）";
+        }
+
         /** Rank title for a tier {@code 1..10} (mirrors {@code LifeXpCurve.rankTitle}). */
         public static String rankTitleForTier(int rankTier) {
             return switch (clamp(rankTier, 1, 10)) {
@@ -567,8 +580,39 @@ public record LifeScreenModel(
             return s == null ? "状態" + status : s.label();
         }
 
+        /**
+         * B-284 main-only rule: a Lv60/80/100 milestone the job has already reached
+         * while occupying no main slot stays {@code LOCKED} on the server, so
+         * the row is shown as main-only instead of plain locked. {@code Lv10/25/40}
+         * rows and unreached rows keep the plain locked label.
+         */
+        public boolean mainOnly(boolean isMain, int jobLevel) {
+            return status == MilestoneStatus.LOCKED.wire()
+                    && isMainOnlyMilestoneLevel(milestoneLevel)
+                    && !isMain
+                    && jobLevel >= milestoneLevel;
+        }
+
+        public boolean mainOnly(LifeRosterView roster) {
+            return roster != null && mainOnly(roster.main(), roster.level());
+        }
+
+        /** Status label honoring the B-284 main-only rule for Lv60/80/100 milestones. */
+        public String statusLabel(boolean isMain, int jobLevel) {
+            return mainOnly(isMain, jobLevel) ? "メイン限定" : statusLabel();
+        }
+
+        public String statusLabel(LifeRosterView roster) {
+            return roster == null ? statusLabel() : statusLabel(roster.main(), roster.level());
+        }
+
         public boolean reachedAt(int level) {
             return level >= milestoneLevel;
+        }
+
+        /** B-284: Lv60/80/100 milestone rewards are main-only (mirrors the core rule). */
+        public static boolean isMainOnlyMilestoneLevel(int level) {
+            return level == 60 || level == 80 || level == 100;
         }
 
         /** Confirmed milestone levels {@code {10, 25, 40, 60, 80, 100}}. */

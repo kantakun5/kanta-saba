@@ -31,8 +31,9 @@ import dev.fugu.api.skill.LifeSkillService.RewardBranch;
 import dev.fugu.life.ledger.LifeClock;
 
 /**
- * B-268 end-to-end (temp DB): all four boss-processing actions grant exactly
- * the frozen job XP (8/40/55/20 per unit, no main job set) through
+ * B-268 end-to-end (temp DB): all four boss-processing actions grant the
+ * frozen job XP (8/40/55/20 base XP per unit), halved for non-main jobs
+ * under B-284 (no main job set), through
  * {@code LifeCompanionUiService.lifeSkillService()}, freeze only the
  * {@code JOB_XP} branch, create no coin payout rows, and reject unknown
  * actions / unregistered parents / ineligible branches without DB writes.
@@ -106,15 +107,15 @@ class LifeBossProcessingActivityTest {
                     result.branchOutcomes().get(RewardBranch.JOB_XP).state());
         }
 
-        // No main jobs are set (openUi never ran): no +20%, exact frozen XP.
-        assertEquals(16L, totalXp(0)); // MINER 8 x 2
-        assertEquals(40L, totalXp(1)); // HARVESTER_CHEF 40 x 1
-        assertEquals(55L, totalXp(4)); // ALCHEMIST 55 x 1
-        assertEquals(60L, totalXp(3)); // BLACKSMITH 20 x 3
-        assertEquals(16L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.MINER));
-        assertEquals(40L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
-        assertEquals(55L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.ALCHEMIST));
-        assertEquals(60L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.BLACKSMITH));
+        // No main jobs are set (openUi never ran): B-284 non-main halves work XP.
+        assertEquals(8L, totalXp(0)); // MINER base 8 x 2 = 16, halved to 8
+        assertEquals(20L, totalXp(1)); // HARVESTER_CHEF base 40 x 1, halved to 20
+        assertEquals(27L, totalXp(4)); // ALCHEMIST base 55 x 1, halved/floored to 27 (carry 5,000)
+        assertEquals(30L, totalXp(3)); // BLACKSMITH base 20 x 3 = 60, halved to 30
+        assertEquals(8L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.MINER));
+        assertEquals(20L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.HARVESTER_CHEF));
+        assertEquals(27L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.ALCHEMIST));
+        assertEquals(30L, life.getProfile(PLAYER).totalXp().get(LifeJobKey.BLACKSMITH));
 
         assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
         assertEquals(4L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));

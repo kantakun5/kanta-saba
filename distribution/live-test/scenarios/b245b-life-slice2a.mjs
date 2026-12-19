@@ -11,7 +11,8 @@
 // Slice 2A additions:
 // 6. Anti-farm: a stone the player places (BlockPlaceEvent route) and then breaks records
 //    NO activity parent, NO LIFE_PAY outbox row and NO job XP; a natural stone mined right
-//    after is still recorded (parent +1, XP +4, LIFE_PAY CONFIRMED).
+//    after is still recorded (parent +1, XP +2 = base 4 halved for non-main under B-284,
+//    LIFE_PAY CONFIRMED).
 // 7. Treasury leg non-fire on the normal run: every outbox row for the player has
 //    treasury_minor = 0 and is CONFIRMED (net leg only). The Core-side
 //    fugu_life_tax_treasury ledger is not probed here (no known path/schema in this harness);
@@ -520,9 +521,11 @@ export async function run(ctx) {
         return { q, job };
       }, 20_000, 250);
 
-      const expectedXp = 4 * goal;
+      // Non-main MINER (B-284): base stone 4 XP halved to 2 XP gained per block;
+      // coin payout (300*goal) is unchanged.
+      const expectedXp = 2 * goal;
       if (Number(state.job.total_xp) !== expectedXp) {
-        throw new Error(`job total_xp=${state.job.total_xp} expected=${expectedXp} (stone 4XP x ${goal})`);
+        throw new Error(`job total_xp=${state.job.total_xp} expected=${expectedXp} (stone base 4XP halved to 2XP x ${goal})`);
       }
 
       const outbox = await waitUntil("payout outbox all CONFIRMED", () => {
@@ -638,6 +641,7 @@ export async function run(ctx) {
         throw new Error("quest payout leg mismatch");
       }
 
+      // Quest fixed XP (250/600/1,200) is not multiplied by main/non-main bps (B-284 unchanged).
       const expectedRuneXp = Math.floor((Number(questRow.reward_xp) * 30) / 100);
       const readLifeXpValues = () => {
         if (!fs.existsSync(combatPlayersYml)) return [];
@@ -851,7 +855,8 @@ export async function run(ctx) {
       );
 
       // Guard against over-blocking: a natural (server-setblock) stone must STILL be
-      // recorded right after the anti-farm proof (parent +1, XP +4, LIFE_PAY CONFIRMED).
+      // recorded right after the anti-farm proof (parent +1, XP +2 non-main halved,
+      // LIFE_PAY CONFIRMED).
       await equipPickaxe();
       await ctx.rcon.command(
         `execute in minecraft:overworld run setblock ${TARGET.x} ${TARGET.y} ${TARGET.z} minecraft:stone`
@@ -910,9 +915,9 @@ export async function run(ctx) {
           `natural dig after anti-farm: parents=${natParents} expected=${baseParents + 1} (over-blocking?)`
         );
       }
-      if (natXp !== baseXp + 4) {
+      if (natXp !== baseXp + 2) {
         throw new Error(
-          `natural dig after anti-farm: jobXp=${natXp} expected=${baseXp + 4} (over-blocking?)`
+          `natural dig after anti-farm: jobXp=${natXp} expected=${baseXp + 2} (over-blocking? non-main stone base 4XP halved to 2XP)`
         );
       }
       await waitUntil("LIFE_PAY after natural dig CONFIRMED", () => {

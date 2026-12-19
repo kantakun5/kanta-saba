@@ -689,7 +689,15 @@ public final class LifeCompanionUiService implements AutoCloseable {
         List<LifeWireCodec.MilestoneRow> milestoneRows = new ArrayList<>(42);
         for (JobData job : s.jobs()) {
             for (int level : MILESTONE_LEVELS) {
-                int status = job.level() >= level ? 1 : 0;
+                int status;
+                if (job.level() < level) {
+                    status = 0;
+                } else if (LifePayoutCalculator.isMainOnlyMilestoneLevel(level)
+                        && !mainSet.contains(job.jobId())) {
+                    status = 0;
+                } else {
+                    status = 1;
+                }
                 milestoneRows.add(new LifeWireCodec.MilestoneRow(job.jobId(), level,
                         LifePayoutCalculator.milestoneRewardMinor(level), status));
             }
