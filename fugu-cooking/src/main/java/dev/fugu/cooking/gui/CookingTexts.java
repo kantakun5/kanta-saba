@@ -1,5 +1,6 @@
 package dev.fugu.cooking.gui; 
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.catalog.BuffSpec;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.items.CookingItems;
@@ -80,7 +81,7 @@ public final class CookingTexts {
 
     public static void actionBar(Player player, String message, NamedTextColor color) {
         if (player != null && player.isOnline()) {
-            player.sendActionBar(Component.text(safe(message), color == null ? NamedTextColor.GOLD : color));
+            ActionBarOutbox.show("FuguCooking", player, Component.text(safe(message), color == null ? NamedTextColor.GOLD : color));
         }
     }
 
