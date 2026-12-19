@@ -1,6 +1,6 @@
 # B-302 — ミニオン周り総合改修（入手導線・アップグレード徴収・管理UI・自動売却5分・生活職XP・日本語化）
 
-- **状態**: 計画・着工保留。現行B-302の静的差分監査案（HEAD c578e62bf6479a41b6d6e9a95cee0a8663d51a0c）。OpenCodeの正式受付は未着。文書だけを修正する。着工、実行、テストスロット起動、配備、外部接続、本番、統合、CLOSEDは承認しない。
+- **状態**: 計画・着工保留。監査 R3 返却（受付 `3b329fbf…`・対象 HEAD `169d7acb…`）への追補 R4〜R6 を反映済み。再監査 GO と個別承認まで実装・実行・テストスロット起動・配備・外部接続・本番・統合・CLOSED はしない。
 - **作成日**: 2026-12-20
 - **基準 main**: `13a2f10f`
 - **監査対象**: 現行wt-b302-minion-overhaul。旧B-300ミニオン改修からの改番。計画・設計の安全条件は今回の差分では解消していない。
@@ -17,7 +17,7 @@
 | 項目 | 確定仕様（勝手に変更しない） |
 |---|---|
 | スコープ | **A〜G すべて**: A アップグレード徴収バグ修正 / B 入手導線 / C ガイド・日本語化・配置権限 / D ミニオン管理UI / E 自動売却調整 / F 生活職XP連携 / G 実機検証 |
-| A 支払い | **Core台帳で確実に徴収**。提出側のLv2〜10の既存金額とアクション要件を維持する案。実効値の確認と表示額・徴収額の一致が承認後の検証条件 |
+| A 支払い | **上流既定の金額を明示設定して Core 台帳で徴収**（追補 §0 の本人確認記録）。seller を除く 7 種 × Lv2〜10 の 63 キーを 1,000 / 3,000 / 10,000 / 20,000 / 50,000 / 150,000 / 500,000 / 1,000,000 / 5,000,000（各ミニオン計 6,734,000）へ変更＋アクション数要件を維持。実効値の確認と表示額・徴収額の一致が承認後の検証条件 |
 | B 入手ルール | **全職コンプリート型**: 生活職 7 職すべてが Lv10 に到達で 1 体、全職 Lv20 で 1 体、…全職 Lv100 で 1 体（最大 10 体/人）。達成数 = `floor(min(7職のレベル) / 10)`（0..10） |
 | B 種類 | **受取時に 7 種から選ぶ**: Miner / Lumberjack / Farmer / Fisher / Crafter / Collector / Slayer。**seller は対象外** |
 | B 受取 | **/menuから手動で7種を選択**。確実に未付与なら未消費、結果不明は引渡し権を保留し、消費確定・再付与を禁止 |
@@ -58,7 +58,7 @@
 - `/minionsell [on|off|status|run]` と既存パネル actionId（`toggle_on` / `toggle_off` / `run_now` / `confirm_run` / `cancel_run`）の互換維持。
 - `OwnerBook` / `SellJournal` v2 / `MinionTradeLog` / `MinionPriceMath` / `MinionSellPlanner` / `MinionDay` の既存会計契約は変更しない。
 - `MinionStackRules` の保護（バッグ・ガチャ・極端ポーション・中身入り容器・ミニオンヘッド・呪い・レイド/料理/ボスライフ PDC・装備保護・取引購入印）は一切弱めない。
-- `LifeSkillService` SPI の型・既存 `activityService` の原子性・重複検出・`main_bps`/`xpBps` ルールは変更しない。
+- `LifeSkillService` SPI の型・既存メソッド・既存 `activityService` の原子性・重複検出・`main_bps`/`xpBps` ルールは変更しない。追補 R4-F/R5-F で別承認とする追加 default メソッド（`recordAttributedActivity`、default は `UNSUPPORTED`）のみ追加可（既存呼出し・既存契約は不変）。
 - `HubPanelView` の上限（metrics 4 / sections 6 / rows/section 24 / actions 8 / input 1）と actionId 制約 `[a-z0-9_]{1,32}` を守る。`HubWireCodec` の既存仕様は変更しない。
 - UI は `docs/design/MINECRAFT-UI-DESIGN-SYSTEM.md`（`/menu` 準拠・非ネオン・既存パネル表現）に従い、生カラーコード・絵文字依存を避ける。
 
@@ -66,7 +66,7 @@
 - AxMinions `MinionInventoryListener.onInventoryClickEvent` は `event.isCancelled()` を確認せず処理するため、**クリック cancel による横取りは不成立**。
 - 採用方式:
    1. Ax標準GUIの有償更新項目を無効化する案。構成の再展開、提供側連携不在、起動順、再起動・reload等で上位化が別経路から成立しないことを別承認後に確認。除去だけを証明としない。
-   2. 独自EconomyIntegrationは登録の候補に留める。登録・選択・実効プロバイダを正に確認できなければFuguの課金/更新を無効とし、ネイティブも停止できないなら配置・使用の開放や本番導入を停止。ゼロ残高やno-opの副作用なしを断定しない。
+   2. 起動時に fail-closed 独自 `EconomyIntegration` を登録（`AxMinionsAPI.getIntegrations().register`）し、実効プロバイダ同一性を起動時・各操作前・20 tick 常駐監視で確認。不一致・reload・null・登録不能は A 機能を OFF にし再登録/徴収停止（追補 R4-A/R5-A）。`hooks.economy: custom` を設定シードに含める。実効性は隔離検証 V-02 で証明するまで A 開放しない。ゼロ残高や no-op の副作用なしを断定しない。
   3. Fugu 側アップグレードを `/menu` パネルに実装:
      - 要件は AxMinions と同一: `minion.getType().getDouble("requirements.money", nextLevel)` / `"requirements.actions"`、`getActionAmount()` 比較、`minion.getType().hasReachedMaxLevel(minion)` / `nextLevel <= 10`。
      - 金額変換は `currency-scale`（既定 2、0..9 のみ）で major→minor 厳密整数化。不正 scale・端数・負値は fail-closed 拒否。
@@ -105,7 +105,7 @@
 - 表示上限内で構成。自動売却ONにする前に、自分で収納に入れた保護対象外の物も売却され得ることを示す。生涯受取最大10と同時配置の既定5は違う上限と表示。
   - メトリクス: 自動売却 ON/OFF、受取待ち数、本日の売却額、日次上限。
   - セクション：状況・一覧・固定選択・詳細/強化・マイルストーン・種類選択と案内。所有者の行だけを表示し、確定に使用する対象・元先レベル・表示金額は後述の一度限りの操作に固定。
-  - アクション: 既存互換の `toggle_on` / `toggle_off` / `run_now` / `confirm_run` / `cancel_run` に加え、`upgrade_selected`・`clear_selection`（受取 7 種は行 actionId で対応）。actionId は `[a-z0-9_]{1,32}`。
+  - アクション: 既存互換の `toggle_on` / `toggle_off` / `run_now` / `confirm_run` / `cancel_run` に加え、新規操作は追補 R4-D/R5-B の形式（`up_<26>` / `sl_<26>` / `mt_<26>` / `cl_<26>`、lowercase base32 26 文字・計 29 文字、`^(up|sl|mt|cl)_[a-z2-7]{26}$`）のみ。種類・対象・価格はサーバー側の一度限り対応表に保持（追補が優先）。actionId は `[a-z0-9_]{1,32}`。
 - 選択は表示行の番号ではなく、表示時に固定した所有者・接続/パネル世代・不変の個体ID・設置世代に結び付ける。一覧変動・再接続・別画面・権限失効なら選択や確認を破棄し、副作用なし。受取/アップグレードの最終実行は現在の操作権・対象・要件・再実行抑止を確認。既存アクション/配線は維持し、新規アクションが既存パネルの操作可能領域に収まることを隔離検証まで未確認とする。 一度限りの確認を、所有者・接続・画面世代・固定個体・元/先Lv・表示価格または受取対象段階/種類へ結び付ける。古いクリックを次の段階や別個体に読み替えない。照合できなければ操作OFF。
 - 自動売却・OP 実行・既存テスト API（`MinionHubPanelProviderTest` の既存契約）を壊さない。既存の 「今すぐ実行 (OP)」確認フロー維持。
 - 本人決定（05:50 JST）：受取・育成は対応Companionを使い、かつ既存の売却権限 fugu.minion.sell が有効なプレイヤーに限定。既存の所有者・資格・接続検証も維持。バニラ /menu は既存の状態表示のみ。非対応や権限なしは理由と必要条件を案内し、取得済み・未取得の権利を消さない。売却運用・管理者権限・既存コマンドを広げない。

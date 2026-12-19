@@ -2,9 +2,9 @@
 
 - 状態: **計画・着工保留（再監査 GO 待ち）**。本文書は監査返却 `blocked` と独立パトロール D の指摘、および追加ユーザー確認への実装契約上の回答。監査 GO（P0/P1=0）まで実装・起動・検証スロット操作・配備を開始しない。
 - 日付: 2026-12-20
-- 基準: `docs/batches/B-302-MINION-OVERHAUL.md`（監査修正版 `EBB7709B…`）＋ `docs/audits/2026-12-20-minion-overhaul-analysis-and-design.md`（監査修正版 `A851950E…`）＋本追補。監査修正版と本追補が食い違う場合は、より厳しい側（安全側）を採る。
-- 監査受付: `689d3c5b70c62926224a1b32a15c5797feb643c83265f9c62aa530d17bbe44d0`（返却判定は `docs/audits/2026-12-20-B-302-plan-audit.md`）
-- 独立パトロール: `docs/audits/2026-12-20-B-302-plan-patrol-4-D.md`（A/B/C は到着後追記）
+- 基準: `docs/batches/B-302-MINION-OVERHAUL.md`（R3 版 `20EEC36F…`＋R5/R6 整合編集）＋ `docs/audits/2026-12-20-minion-overhaul-analysis-and-design.md`（R3 版 `BFDCF97A…`）＋本追補（R4/R5/R6 回答が優先）。食い違う場合はより厳しい側（安全側）を採る。旧 SHA `EBB7709B…`/`A851950E…` は履歴。
+- 監査受付: `3b329fbf1194f3457d2a27f8ec4e3dfe0931452c65e881bc2f0758cd03dd7242`（R2/R3 返却・`docs/audits/2026-12-20-B-302-plan-audit.md` 参照）。旧 `689d3c5b…` は履歴。再提出 `380de30b…`（R4 版）は判定待ち時点の履歴。
+- 独立パトロール: `docs/audits/2026-12-20-B-302-plan-patrol-4-{A,B,C}-r4.md` および `docs/audits/2026-12-20-B-302-plan-patrol-4-D.md`（旧版 D）。R4 版 D の指摘は本追補 R6 で解消。
 
 ---
 
@@ -375,3 +375,37 @@ UI補記（追補160を訂正）：操作IDの32文字上限に種類名と128bi
 
 ### R5 未確認（実装・隔離確認まで OFF）
 - V-01〜V-15 のうち、特に V-02（`reload`/disable 競合・economy null）、V-03（Core 新 API・guard）、V-05（disable 競合）、V-07（同一 TX 日拒否）、V-10（復元世代基盤）、V-11（実ロード）は別承認後の隔離確認まで未確認。Core API/フック・Ax 連携・設定適用はそれぞれ別承認。
+
+---
+
+## R6 回答 — 独立パトロール D（R4 版）の P1-1・P2/P3 の解消（2026-12-20）
+
+本節は R4-A/R5-A の適用書込み手順を**置換**し、優先する。全機能は再監査 GO・個別承認まで既定 OFF。
+
+### R6-A（パトロール D P1-1: 裁定前の未裁定保存の排除）
+- `Minion.setLevel(int)` は内部で `DataQueue.submit(saveMinion)` を無条件投入し、`markDirty()` も auto-save を誘発し得るため、**Fugu は `setLevel`・`markDirty`・`DataHandler.saveMinion` を一切呼ばない**（裁定前の保存を存在させない）。
+- レベルの確定は **AxMinions `DataQueue` 内の単一タスク**で完結させる:
+  1. 再照合: `SELECT id, level, actions, owner_id, type_id, location_id FROM axminions_minions WHERE location_id=?` を同一キュー上で実行し、`id == intent.individualId`、location/owner/type 一致、`level == fromLevel`、`actions >= requiredActions`、耐久世代表の現在世代 == intent.generation、対象 intent が当該個体の唯一 active、ロード済み実効 `requirements.money` が階段一致、plugin が有効（disable 処理中でない）を確認。不一致は**書込み・メモリ変更とも行わず** `QUARANTINED_MISMATCH`（行不在・読取不能も同様）。
+  2. 一致時のみ同一接続で `UPDATE axminions_minions SET level=? WHERE id=? AND location_id=? AND level=?`（fromLevel 条件付き CAS）を実行し、更新行数 == 1 を確認（0 なら他書込みありとして隔離・無変更扱い）。
+  3. 同じキュー内で直ちに `SELECT id, level, owner_id, type_id, location_id WHERE location_id=?` を読戻し、同一 `id`・`level == toLevel`・owner/type/location 一致を確認。不一致なら隔離（成功扱いしない・自動再適用/再課金/返金なし）。
+  4. 読戻し一致後にのみ、同じキュー内で `Minion` 実体の非公開 `level` フィールド（`com.artillexstudios.axminions.minions.Minion`、ピン 1.0.20 で存在を確認）へ `toLevel` を反射設定し（以後の auto-save が toLevel を読むようにする）、メインスレッドへホップして同一オブジェクトが生存・世代一致の場合のみ公開 `updateArmour()`・`updateInventories()` を呼び表示を同期し、成功通知を出す。メインスレッドの同一性再確認が外れた場合は通知せず隔離ログ（DB は当該旧行のみ更新済み、新個体には触れない）。
+  - 反射設定・SQL 接続・DataQueue のいずれかが利用不能/型不一致なら **A 機能 OFF（徴収前）**。反射・UPDATE・読戻しの往復は V-01/V-02/V-05 で隔離実測し、それまで A OFF。
+  - 既存の in-flight ロックは active 状態（PREPARED/CHARGING/COMMITTED/APPLIED_PENDING_VERIFY）のみを対象とし、終端（FAILED_DEFINITE/APPLIED_VERIFIED/QUARANTINED_*）の intent が後続操作を永久ブロックしない（隔離はファイル保持・要確認表示のみ）。
+- 優先関係: 本節が R4-A #4/R5-A1 の「メインスレッドで setLevel を呼ぶ」手順に優先する。
+
+### R6-B（P2/P3 の確定）
+1. **actionId**: 計画 §3-D は R4-D/R5-B（`up_/sl_/mt_/cl_` + 26 字 base32、計 29 文字）に統一済み。受信時は正規表現 `^(up|sl|mt|cl)_[a-z2-7]{26}$` に加え、26 文字目（最終字）の未使用 2bit が 0 であること（非正規符号化拒否）を検証する。
+2. **LifeSkillService SPI**: 既存メソッド・型・既存テストは不変。追加 default メソッド `recordAttributedActivity`（default `UNSUPPORTED`）と read-only 照会（`LifeActivityAcceptanceQuery`）は別承認の追加契約であり、旧プロバイダは「未確認＝付与停止」。
+3. **受取権の権威**: 追補 §3.2.3 の「ローカル claimId/受取済み件数から復元」記述は R4-B/R5-B により置換（権威は Core の `(owner, stage)` 恒久キー＋`lookupRewardByKey`＋`lookupDelivery` の `FULFILLED_PROVEN`。ローカルファイルはキャッシュ・保留・未終端 1 件管理のみ）。
+4. **A 金額表記**: 計画 §1 A を上流既定額の明示設定（63 キー、各ミニオン計 6,734,000、追補 §0 の本人確認記録）へ統一済み。
+5. **EconomyIntegration**: 計画 §3-A を R4-A/R5-A（起動時登録・実効一致確認・常駐監視・drift 時 OFF/再登録、V-02 まで A OFF）へ統一済み。
+6. **復元世代の台帳刻印（P2-6）**: 共有マニフェストだけに依存せず、Fugu の各台帳ファイル（intent/claim/XP event）のヘッダに `{restoreGenerationId, seq, prevHash, thisHash}` を刻み、追記・置換のたびにハッシュ連鎖を更新する。起動時に (a) 外部保全アンカー（マニフェスト）と (b) 全台帳ファイルの連鎖・世代 ID を突合し、1 ファイルでも世代・連鎖・SHA が不整合/欠落/古い場合は A/B/F の新規処理を OFF とし旧権利を保持する（ファイル単位の部分巻戻しを検知）。復元・ロールバックは世代単位のみ承認。
+7. **entitlementType**: `minion_reward`（固定文字列）。`lookupRewardByKey`・`lookupDelivery`・`EntitlementClaimGuard` はすべてこの固定値で判定する。
+8. **DAY_MISMATCH**: 新規 `recordAttributedActivity` の戻り列挙 `AttributedActivityResult.Status`（例: CONFIRMED / DUPLICATE / DAY_MISMATCH / REJECTED / TEMPORARILY_BLOCKED / LOOKUP_UNAVAILABLE）で表現し、既存 `ActivityRecordResult.REASON_CODES` 20 種の closed set は変更しない。
+9. **F の職マッピング根拠**: ユーザー確認記録（2026-12-20 質問ツール回答「アクション比例＋日次上限（推奨）」の選択肢説明: Miner→採掘師、Lumber/Farmer→農林料理師、Fisher→漁師、Crafter→鍛冶職人、Slayer→探検家、Collector なし）に基づく確定仕様。変更時は再確認。
+10. **参照更新**: 追補 §0 のパトロール一覧・監査受付・基準 SHA は冒頭を最新（R3 返却 `3b329fbf…`、R3 版 SHA、A/B/C r4 ファイル）へ更新済み。旧値は履歴。
+
+### R6 検証追加（V-05/V-02 の必須ケース）
+- **裁定前保存が存在しないことの証明**: `setLevel`/`markDirty`/`saveMinion` 未呼出しのスパイ／バイトコード静的チェック＋隔離で (a) 裁定不一致時に DB 行・メモリ・装甲が不変 (b) 一致時のみ UPDATE 1 行→読戻し一致→表示更新の順に進むことを単体・隔離で確認。
+- **UPDATE CAS 失敗（0 行）・読戻し不一致・反射不能・DataQueue 停止・disable 競合**: すべて書込みなしまたは隔離（成功通知なし・再課金なし・新規個体へ無影響）。
+- 上記が V-01/V-02/V-05 で未確認の間は A 機能を開放しない。
