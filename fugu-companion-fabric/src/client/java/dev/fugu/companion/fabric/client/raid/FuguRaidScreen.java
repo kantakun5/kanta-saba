@@ -807,13 +807,10 @@ public final class FuguRaidScreen extends Screen {
                     g.text(font, trimText(cdText, w), x, card.y() + 44, cdCol, false);
                 }
                 if (card.height() >= 66) {
-                    g.text(
-                            font,
-                            trimText(RaidUiViewHelpers.compactBossName(tier.bossName()), w),
-                            x,
-                            card.y() + 56,
-                            McUiPalette.INK_SECONDARY,
-                            false);
+                    // B-275 §2.6: 弱点表示を既存ボス行へ追記（弱点なしの旧サーバー時は従来表示）。
+                    String bossLine =
+                            RaidUiViewHelpers.compactBossName(tier.bossName()) + bossWeaknessSuffix(tier);
+                    g.text(font, trimText(bossLine, w), x, card.y() + 56, McUiPalette.INK_SECONDARY, false);
                 }
             });
 
@@ -821,23 +818,28 @@ public final class FuguRaidScreen extends Screen {
                 playClickSound(1.25f);
                 RaidUiNetworking.selectTier(tier.id());
             }));
-            hoverTips.add(
-                    new HoverTip(
-                            card,
-                            List.of(
-                                    Component.literal(tier.displayName()).withStyle(ChatFormatting.GOLD),
-                                    Component.literal("ボス: " + tier.bossName()).withStyle(ChatFormatting.GRAY),
-                                    Component.literal(
-                                                    "期待お宝: ¥"
-                                                            + formatCoins(tier.expectedMinCoins())
-                                                            + "〜¥"
-                                                            + formatCoins(tier.expectedMaxCoins()))
-                                            .withStyle(ChatFormatting.GREEN),
-                                    Component.literal(
-                                                    tier.fastestClearSec() > 0
-                                                            ? "最速クリア: " + formatMmSs(tier.fastestClearSec())
-                                                            : "最速クリア: 未記録")
-                                            .withStyle(ChatFormatting.AQUA))));
+            List<Component> tipLines = new ArrayList<>();
+            tipLines.add(Component.literal(tier.displayName()).withStyle(ChatFormatting.GOLD));
+            tipLines.add(Component.literal("ボス: " + tier.bossName()).withStyle(ChatFormatting.GRAY));
+            String weaknessLabel = bossWeaknessLabel(tier);
+            if (!weaknessLabel.isEmpty()) {
+                tipLines.add(
+                        Component.literal("ボス弱点: " + weaknessLabel).withStyle(ChatFormatting.YELLOW));
+            }
+            tipLines.add(
+                    Component.literal(
+                                    "期待お宝: ¥"
+                                            + formatCoins(tier.expectedMinCoins())
+                                            + "〜¥"
+                                            + formatCoins(tier.expectedMaxCoins()))
+                            .withStyle(ChatFormatting.GREEN));
+            tipLines.add(
+                    Component.literal(
+                                    tier.fastestClearSec() > 0
+                                            ? "最速クリア: " + formatMmSs(tier.fastestClearSec())
+                                            : "最速クリア: 未記録")
+                            .withStyle(ChatFormatting.AQUA));
+            hoverTips.add(new HoverTip(card, tipLines));
         }
 
         // Detail well
@@ -852,6 +854,7 @@ public final class FuguRaidScreen extends Screen {
                 return;
             }
             String line1 = sel.displayName() + "  |  ボス: " + sel.bossName()
+                    + bossWeaknessSuffix(sel)
                     + (sel.hasMutator() ? "  [変異有効]" : "");
             g.text(font, trimText(line1, w), x, dw.y() + 5, McUiPalette.DARK_GOLD, true);
 
@@ -1517,6 +1520,23 @@ public final class FuguRaidScreen extends Screen {
 
     private List<String> wrapText(String text, int maxWidth) {
         return RaidUiViewHelpers.wrapText(text, maxWidth, font::width);
+    }
+
+    /**
+     * ボス弱点ラベル（表示名優先、なければコード）。弱点なし（旧サーバー）は空文字（B-275 §2.6）。
+     */
+    static String bossWeaknessLabel(TierInfo tier) {
+        if (tier == null) {
+            return "";
+        }
+        String label = tier.bossWeaknessLabel();
+        return label == null ? "" : label.trim();
+    }
+
+    /** 既存行へ追記する弱点接尾辞（弱点なしは空文字で従来表示）。 */
+    static String bossWeaknessSuffix(TierInfo tier) {
+        String label = bossWeaknessLabel(tier);
+        return label.isEmpty() ? "" : "  |  弱点: " + label;
     }
 
     private String trimText(String text, int maxPx) {

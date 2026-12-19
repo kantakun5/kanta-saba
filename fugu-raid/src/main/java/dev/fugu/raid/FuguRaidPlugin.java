@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossStanceSignals;
 import java.util.UUID;
 import org.bukkit.World;
 import org.bukkit.command.PluginCommand;
@@ -34,6 +35,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private RaidTacticalListener tacticalListener;
     private RaidCompanionBridge companionBridge;
     private RaidHubPanelProvider hubPanelProvider;
+    private BossStanceSignals.Listener bossStanceListener;
     private boolean hubPanelRegistered;
     private RaidMapEventProvider mapEventProvider;
     private boolean mapEventRegistered;
@@ -50,6 +52,26 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         liftService = new RaidLiftService(config.worldName(), config.elevatorCooldownMillis());
         mobService = new RaidMobService(this, config);
         bossService = new RaidBossService(this, config);
+        // B-275 §3.3-8: ジャスト回避／カウンターをレイド体勢ゲージへ橋渡しする。
+        bossStanceListener =
+                new BossStanceSignals.Listener() {
+                    @Override
+                    public void onJustDodge(UUID playerId, UUID sourceEntityId) {
+                        RaidBossService service = bossService;
+                        if (service != null) {
+                            service.onBossStanceJustDodge(playerId, sourceEntityId);
+                        }
+                    }
+
+                    @Override
+                    public void onCounter(UUID playerId, UUID sourceEntityId) {
+                        RaidBossService service = bossService;
+                        if (service != null) {
+                            service.onBossStanceCounter(playerId, sourceEntityId);
+                        }
+                    }
+                };
+        BossStanceSignals.register(bossStanceListener);
         world = new RaidWorldService(this, config, liftService, mobService);
         world.bindBossService(bossService);
         // B-230 §3.3: write-ahead mail WAL (intent persisted before any gateway send).
@@ -410,6 +432,10 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
         if (decorService != null) {
             decorService.shutdown(raidWorld);
+        }
+        if (bossStanceListener != null) {
+            BossStanceSignals.unregister(bossStanceListener);
+            bossStanceListener = null;
         }
         if (bossService != null) {
             bossService.shutdown(raidWorld);

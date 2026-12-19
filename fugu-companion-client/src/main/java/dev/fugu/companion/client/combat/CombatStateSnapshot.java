@@ -325,6 +325,12 @@ public record CombatStateSnapshot(
         }
     }
 
+    /**
+     * ターゲット情報（B-275 §2.6 で弱点・体勢の任意フィールドを末尾追加）。
+     *
+     * <p>既存 7 引数構築は overload として残し、新フィールドは既定値（弱点なし・体勢非表示）に
+     * 正規化する。{@link #EMPTY} も既定値で従来表示と同一になる。</p>
+     */
     public record TargetSnapshot(
             boolean active,
             String name,
@@ -332,8 +338,20 @@ public record CombatStateSnapshot(
             double maxHp,
             double dist,
             boolean boss,
-            List<String> debuffs) {
+            List<String> debuffs,
+            String weakness,
+            double stance,
+            double stanceMax,
+            boolean stanceBroken,
+            long staggerRemainMs,
+            long stanceLockedMs) {
         public static final int MAX_DEBUFFS = 6;
+        /** 体勢上限の正規化上限（0..1000）。 */
+        public static final double MAX_STANCE_MAX = 1000.0;
+        /** 体勢残り時間（ミリ秒）の正規化上限。 */
+        public static final long MAX_STANCE_REMAIN_MS = 600_000L;
+        /** 弱点コードの上限長。 */
+        public static final int MAX_WEAKNESS_CODE_CHARS = 16;
         public static final TargetSnapshot EMPTY =
                 new TargetSnapshot(false, "", 0.0, 0.0, 0.0, false, List.of());
 
@@ -343,6 +361,61 @@ public record CombatStateSnapshot(
             maxHp = sanitizeNonNegative(maxHp);
             dist = sanitizeNonNegative(dist);
             debuffs = sanitizeDebuffs(debuffs);
+            weakness = sanitizeWeaknessCode(weakness);
+            stanceMax = sanitizeStanceMax(stanceMax);
+            stance = sanitizeStance(stance, stanceMax);
+            staggerRemainMs = sanitizeRemainMs(staggerRemainMs);
+            stanceLockedMs = sanitizeRemainMs(stanceLockedMs);
+        }
+
+        /** 既存 7 引数構築（弱点・体勢は既定値）。 */
+        public TargetSnapshot(
+                boolean active,
+                String name,
+                double hp,
+                double maxHp,
+                double dist,
+                boolean boss,
+                List<String> debuffs) {
+            this(active, name, hp, maxHp, dist, boss, debuffs, "", 0.0, 0.0, false, 0L, 0L);
+        }
+
+        private static String sanitizeWeaknessCode(String weakness) {
+            if (weakness == null) {
+                return "";
+            }
+            String code = weakness.trim().toUpperCase(java.util.Locale.ROOT);
+            if (code.isEmpty() || code.length() > MAX_WEAKNESS_CODE_CHARS) {
+                return "";
+            }
+            for (int i = 0; i < code.length(); i++) {
+                char c = code.charAt(i);
+                if (c < 'A' || c > 'Z') {
+                    return "";
+                }
+            }
+            return code;
+        }
+
+        private static double sanitizeStanceMax(double stanceMax) {
+            if (!Double.isFinite(stanceMax) || stanceMax <= 0.0) {
+                return 0.0;
+            }
+            return Math.min(stanceMax, MAX_STANCE_MAX);
+        }
+
+        private static double sanitizeStance(double stance, double stanceMax) {
+            if (!Double.isFinite(stance) || stance <= 0.0 || stanceMax <= 0.0) {
+                return 0.0;
+            }
+            return Math.min(stance, stanceMax);
+        }
+
+        private static long sanitizeRemainMs(long remainMs) {
+            if (remainMs <= 0L) {
+                return 0L;
+            }
+            return Math.min(remainMs, MAX_STANCE_REMAIN_MS);
         }
 
         private static List<String> sanitizeDebuffs(List<String> raw) {

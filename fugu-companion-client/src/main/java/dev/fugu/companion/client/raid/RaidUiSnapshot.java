@@ -58,6 +58,12 @@ public record RaidUiSnapshot(
     public static final int MAX_TEXT_CHARS = 256;
     public static final int MAX_LINE_CHARS = 512;
 
+    /**
+     * レイド難易度情報（B-275 §2.6 でボス弱点の任意フィールドを末尾追加）。
+     *
+     * <p>既存 12 引数構築は overload として残し、{@code bossWeakness} /
+     * {@code bossWeaknessDisplay} は旧サーバー（キー欠落）時に空文字へフォールバックする。</p>
+     */
     public record TierInfo(
             String id,
             String displayName,
@@ -70,7 +76,9 @@ public record RaidUiSnapshot(
             String bossName,
             long expectedMinCoins,
             long expectedMaxCoins,
-            int fastestClearSec) {
+            int fastestClearSec,
+            String bossWeakness,
+            String bossWeaknessDisplay) {
         public TierInfo {
             id = safeStr(id, 32);
             displayName = safeStr(displayName, MAX_NAME_CHARS);
@@ -83,6 +91,47 @@ public record RaidUiSnapshot(
             expectedMinCoins = Math.max(0L, expectedMinCoins);
             expectedMaxCoins = Math.max(expectedMinCoins, expectedMaxCoins);
             fastestClearSec = Math.max(0, fastestClearSec);
+            bossWeakness = safeStr(bossWeakness, 32);
+            bossWeaknessDisplay = safeStr(bossWeaknessDisplay, 32);
+        }
+
+        /** 既存 12 引数構築（弱点なし）。 */
+        public TierInfo(
+                String id,
+                String displayName,
+                int floors,
+                int durationSec,
+                long entryCostCoins,
+                int cooldownSec,
+                long cooldownRemainingSec,
+                boolean hasMutator,
+                String bossName,
+                long expectedMinCoins,
+                long expectedMaxCoins,
+                int fastestClearSec) {
+            this(
+                    id,
+                    displayName,
+                    floors,
+                    durationSec,
+                    entryCostCoins,
+                    cooldownSec,
+                    cooldownRemainingSec,
+                    hasMutator,
+                    bossName,
+                    expectedMinCoins,
+                    expectedMaxCoins,
+                    fastestClearSec,
+                    "",
+                    "");
+        }
+
+        /** 弱点表示ラベル（表示名優先、なければコード。弱点なしは空文字）。 */
+        public String bossWeaknessLabel() {
+            if (!bossWeaknessDisplay.isBlank()) {
+                return bossWeaknessDisplay;
+            }
+            return bossWeakness;
         }
     }
 

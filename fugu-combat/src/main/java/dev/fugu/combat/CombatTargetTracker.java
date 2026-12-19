@@ -1,5 +1,7 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.combat.BossStanceRegistry;
+import dev.fugu.api.combat.BossStanceView;
 import dev.fugu.combat.core.CombatProtocolCodec;
 import dev.fugu.combat.core.CombatProtocolCodec.TargetSnapshot;
 import dev.fugu.combat.core.ElementType;
@@ -9,6 +11,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -142,6 +145,31 @@ public final class CombatTargetTracker implements Listener {
         double maxHp = resolveMaxHealth(target, hp);
         boolean boss = isBossTarget(target);
         List<String> debuffs = collectDebuffs(target, elementalReactions, skillService);
+        // B-275 §3.3-9: ボスの体勢ビューがあれば任意フィールドを付与する（非ボス・未登録は従来どおり省略）。
+        // 残り時間は単調ナノ秒で算出する（上の clock はミリ秒壁時計のため混同しない）。
+        if (boss) {
+            Optional<BossStanceView> view = BossStanceRegistry.find(target.getUniqueId());
+            if (view.isPresent()) {
+                CombatTargetStance.Fields stance =
+                        CombatTargetStance.from(view.get(), System.nanoTime());
+                if (stance != null) {
+                    return new TargetSnapshot(
+                            true,
+                            name,
+                            hp,
+                            maxHp,
+                            dist,
+                            boss,
+                            debuffs,
+                            stance.weakness(),
+                            stance.stance(),
+                            stance.stanceMax(),
+                            stance.stanceBroken(),
+                            stance.staggerRemainMs(),
+                            stance.stanceLockedMs());
+                }
+            }
+        }
         return new TargetSnapshot(true, name, hp, maxHp, dist, boss, debuffs);
     }
 
