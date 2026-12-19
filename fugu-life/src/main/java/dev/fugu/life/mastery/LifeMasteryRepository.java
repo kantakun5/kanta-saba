@@ -279,7 +279,7 @@ public final class LifeMasteryRepository {
      */
     public static boolean applyWeeklyClaim(Connection conn, String playerUuid, int jobId,
                                            String weekKey, long nowMs) throws SQLException {
-        String sourceKey = "weekly_claim:" + weekKey + ":" + jobId;
+        String sourceKey = "weekly_claim:" + playerUuid + ":" + weekKey + ":" + jobId;
         if (ledgerExists(conn, sourceKey)) {
             return false;
         }

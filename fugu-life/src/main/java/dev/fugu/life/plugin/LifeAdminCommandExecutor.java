@@ -40,7 +40,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Verification-only admin conduit for {@code /lifeadmin} (B-268 2-Bot live
  * tests; permission {@code fugu.life.admin}, default OP). There is no
  * pre-existing life-level admin command, so this minimal executor exposes
- * exactly three subcommands:
+ * the original three subcommands plus the B-283 Wave C verification
+ * additions ({@code mastery} / {@code setmasteryxp} / {@code grantxp} /
+ * {@code resetmastery} / {@code setmain} / {@code giveprep}):
  *
  * <ul>
  *   <li>{@code status <player>} — one parseable line with every job's level
@@ -58,6 +60,14 @@ import org.bukkit.plugin.java.JavaPlugin;
  *       exact {@code fugu_bosslife} PDC the production creators stamp, so
  *       live tests can exercise the real crafting-table/ station paths
  *       without hunting. Online players only, count clamped to 1..64.</li>
+ *   <li>B-283 additions — {@code mastery <player>} (one parseable mastery /
+ *       weekly-trial line), {@code setmasteryxp <player> <JOB> <0..250000>}
+ *       and {@code grantxp <player> <JOB> <1..25000>} (Lv100 only, ledgered
+ *       verification grants), {@code resetmastery <player>} (deletes the
+ *       player's four Wave C table rows; cached offline players allowed),
+ *       {@code setmain <player> <JOB> [JOB2]} and
+ *       {@code giveprep <player> <tool|potion|dish> [count]} (production-PDC
+ *       boss-processed items, count clamped to 1..64).</li>
  * </ul>
  *
  * No user-name bypass exists: every path is gated by the
@@ -343,16 +353,12 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
                     + "（使えるのは MINER/HARVESTER_CHEF/ANGLER/BLACKSMITH/ALCHEMIST/ARCHITECT/EXPLORER）");
             return;
         }
-        long xp;
-        try {
-            xp = Long.parseLong(args[3].trim());
-            if (xp < 0L || xp > LifeMasteryCatalog.MAX_XP) {
-                throw new IllegalArgumentException("xp out of range");
-            }
-        } catch (RuntimeException ex) {
+        Long xpParsed = parseBoundedLong(args[3], 0L, LifeMasteryCatalog.MAX_XP);
+        if (xpParsed == null) {
             sender.sendMessage("マスタリーXPは 0..250000 の整数で指定してください: " + args[3]);
             return;
         }
+        long xp = xpParsed.longValue();
         int rank = LifeMasteryCatalog.rankForXp(xp);
         UUID targetId = target.getUniqueId();
         String targetName = target.getName();
@@ -385,16 +391,12 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
                     + "（使えるのは MINER/HARVESTER_CHEF/ANGLER/BLACKSMITH/ALCHEMIST/ARCHITECT/EXPLORER）");
             return;
         }
-        long amount;
-        try {
-            amount = Long.parseLong(args[3].trim());
-            if (amount < 1L || amount > 25_000L) {
-                throw new IllegalArgumentException("amount out of range");
-            }
-        } catch (RuntimeException ex) {
+        Long amountParsed = parseBoundedLong(args[3], 1L, 25_000L);
+        if (amountParsed == null) {
             sender.sendMessage("XPは 1..25000 の整数で指定してください: " + args[3]);
             return;
         }
+        long amount = amountParsed.longValue();
         UUID targetId = target.getUniqueId();
         String targetName = target.getName();
         if (service.lifeSkillService().getJobLevel(targetId, job) < 100) {
@@ -453,21 +455,21 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
             sender.sendMessage("対象プレイヤーがオンラインではありません: " + args[1]);
             return;
         }
-        List<LifeJobKey> jobs = new ArrayList<>(args.length - 2);
-        for (int i = 2; i < args.length; i++) {
-            LifeJobKey job = parseJobKey(args[i]);
-            if (job == null) {
-                sender.sendMessage("不明な職です: " + args[i]
-                        + "（使えるのは MINER/HARVESTER_CHEF/ANGLER/BLACKSMITH/ALCHEMIST/ARCHITECT/EXPLORER）");
-                return;
-            }
-            if (jobs.contains(job)) {
-                sender.sendMessage("メイン職が重複しています: " + job.name());
-                return;
-            }
-            jobs.add(job);
+        MainJobsParse parsed = parseMainJobs(List.of(args).subList(2, args.length));
+        if (parsed.unknownRaw() != null) {
+            sender.sendMessage("不明な職です: " + parsed.unknownRaw()
+                    + "（使えるのは MINER/HARVESTER_CHEF/ANGLER/BLACKSMITH/ALCHEMIST/ARCHITECT/EXPLORER）");
+            return;
         }
-        jobs.sort(Comparator.comparingInt(LifeJobKey::stableId));
+        if (parsed.duplicateJob() != null) {
+            sender.sendMessage("メイン職が重複しています: " + parsed.duplicateJob().name());
+            return;
+        }
+        if (!parsed.ok()) {
+            sender.sendMessage("使い方: /lifeadmin setmain <player> <JOB> [JOB2]");
+            return;
+        }
+        List<LifeJobKey> jobs = parsed.jobs();
         StringJoiner mains = new StringJoiner(",");
         for (LifeJobKey job : jobs) {
             mains.add(job.name());
@@ -496,20 +498,19 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
             sender.sendMessage("対象プレイヤーがオンラインではありません: " + args[1]);
             return;
         }
-        String kind = args[2].trim().toLowerCase(Locale.ROOT);
-        if (!"tool".equals(kind) && !"potion".equals(kind) && !"dish".equals(kind)) {
+        String kind = normalizePrepKind(args[2]);
+        if (kind == null) {
             sender.sendMessage("種別は tool または potion または dish で指定してください: " + args[2]);
             return;
         }
         int count = 1;
         if (args.length >= 4) {
-            try {
-                count = Integer.parseInt(args[3].trim());
-            } catch (RuntimeException ex) {
+            Integer parsedCount = parseClampedCount(args[3]);
+            if (parsedCount == null) {
                 sender.sendMessage("個数は整数で指定してください: " + args[3]);
                 return;
             }
-            count = Math.max(1, Math.min(64, count));
+            count = parsedCount.intValue();
         }
         ItemStack stack = LifeBossProcessedItems.createVerificationItem(kind, count);
         var leftover = target.getInventory().addItem(stack);
@@ -522,7 +523,7 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
                 + " kind=" + kind + " count=" + count + " 付与しました");
     }
 
-    private static LifeJobKey parseJobKey(String raw) {
+    static LifeJobKey parseJobKey(String raw) {
         if (raw == null) {
             return null;
         }
@@ -531,6 +532,65 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
         } catch (RuntimeException ex) {
             return null;
         }
+    }
+
+    /** Pure bounded-long parse for admin numeric arguments; null when invalid or out of range. */
+    static Long parseBoundedLong(String raw, long minInclusive, long maxInclusive) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            long value = Long.parseLong(raw.trim());
+            return value < minInclusive || value > maxInclusive ? null : value;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Pure prep-kind normalisation; null when not tool/potion/dish. */
+    static String normalizePrepKind(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String kind = raw.trim().toLowerCase(Locale.ROOT);
+        return "tool".equals(kind) || "potion".equals(kind) || "dish".equals(kind) ? kind : null;
+    }
+
+    /** Pure give-count parse: null when non-numeric, otherwise clamped to 1..64. */
+    static Integer parseClampedCount(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return Math.max(1, Math.min(64, value));
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Pure {@code setmain} job-arg parse outcome (1..2 distinct jobs, sorted ascending). */
+    record MainJobsParse(boolean ok, List<LifeJobKey> jobs, String unknownRaw,
+                         LifeJobKey duplicateJob) {
+    }
+
+    static MainJobsParse parseMainJobs(List<String> raws) {
+        if (raws == null || raws.isEmpty() || raws.size() > 2) {
+            return new MainJobsParse(false, List.of(), null, null);
+        }
+        List<LifeJobKey> jobs = new ArrayList<>(raws.size());
+        for (String raw : raws) {
+            LifeJobKey job = parseJobKey(raw);
+            if (job == null) {
+                return new MainJobsParse(false, List.of(), raw, null);
+            }
+            if (jobs.contains(job)) {
+                return new MainJobsParse(false, List.of(), null, job);
+            }
+            jobs.add(job);
+        }
+        jobs.sort(Comparator.comparingInt(LifeJobKey::stableId));
+        return new MainJobsParse(true, List.copyOf(jobs), null, null);
     }
 
     private boolean submitDbTask(Runnable task) {

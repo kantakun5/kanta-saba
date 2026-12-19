@@ -221,12 +221,20 @@ class LifeUiLayoutMathTest {
             assertTrue(skills.masteryWell().containsRect(skills.masteryProgressBar()), where);
             assertFalse(skills.masteryProgressBar().isEmpty(), where);
 
+            Rect weeklyHeading = skills.weeklyHeadingRect();
+            assertFalse(weeklyHeading.isEmpty(), where);
+            assertTrue(skills.weeklyWell().containsRect(weeklyHeading), where + " " + weeklyHeading);
             assertEquals(2, skills.weeklyRowLayouts().size(), where);
             assertEquals(LifeUiLayoutMath.WEEKLY_ROW_COUNT, skills.weeklyRowLayouts().size(), where);
             List<Rect> weeklyRows = skills.weeklyRowLayouts().stream().map(w -> w.row()).toList();
             assertDisjoint(weeklyRows);
             for (var weekly : skills.weeklyRowLayouts()) {
                 assertTrue(skills.weeklyWell().containsRect(weekly.row()), where + " " + weekly.row());
+                assertFalse(weeklyHeading.intersects(weekly.row()), where + " heading vs row " + weekly.row());
+                assertFalse(weeklyHeading.intersects(weekly.bossBtn()), where + " heading vs bossBtn");
+                assertFalse(weeklyHeading.intersects(weekly.xpBtn()), where + " heading vs xpBtn");
+                assertFalse(weeklyHeading.intersects(weekly.claimBtn()), where + " heading vs claimBtn");
+                assertTrue(weekly.row().y() >= weeklyHeading.bottom() + 1, where + " row below heading");
                 assertTrue(weekly.row().containsRect(weekly.bossBtn()), where + " " + weekly.bossBtn());
                 assertTrue(weekly.row().containsRect(weekly.xpBtn()), where + " " + weekly.xpBtn());
                 assertTrue(weekly.row().containsRect(weekly.claimBtn()), where + " " + weekly.claimBtn());
@@ -243,6 +251,45 @@ class LifeUiLayoutMathTest {
             }
             assertEquals(2, skills.skillSlotRects().size(), where);
         }
+    }
+
+    @Test
+    void weeklyHeadingAndRowsFitFullWidthAtBaseSize() {
+        Layout layout = LifeUiLayoutMath.compute(1280, 720);
+        assertEquals(442, layout.panel().width());
+        assertEquals(256, layout.panel().height());
+        assertEquals(292, layout.contentRect().width());
+        assertEquals(244, layout.contentRect().height());
+
+        var skills = layout.skills();
+        Rect heading = skills.weeklyHeadingRect();
+        assertTrue(skills.weeklyWell().containsRect(heading), String.valueOf(heading));
+        assertTrue(heading.width() >= 240, "heading width=" + heading.width());
+        assertTrue(heading.width() >= 280, "heading width=" + heading.width());
+        assertTrue(heading.height() >= 10 && heading.height() <= 11, "heading height=" + heading.height());
+
+        assertEquals(2, skills.weeklyRowLayouts().size());
+        for (var weekly : skills.weeklyRowLayouts()) {
+            assertTrue(skills.weeklyWell().containsRect(weekly.row()), String.valueOf(weekly.row()));
+            assertFalse(heading.intersects(weekly.row()), "heading vs row " + weekly.row());
+            assertTrue(weekly.row().height() >= 15, "row height=" + weekly.row().height());
+            assertTrue(weekly.row().containsRect(weekly.bossBtn()), String.valueOf(weekly.bossBtn()));
+            assertTrue(weekly.row().containsRect(weekly.xpBtn()), String.valueOf(weekly.xpBtn()));
+            assertTrue(weekly.row().containsRect(weekly.claimBtn()), String.valueOf(weekly.claimBtn()));
+            assertFalse(heading.intersects(weekly.bossBtn()), "heading vs bossBtn");
+            assertFalse(heading.intersects(weekly.xpBtn()), "heading vs xpBtn");
+            assertFalse(heading.intersects(weekly.claimBtn()), "heading vs claimBtn");
+            assertDisjoint(List.of(weekly.bossBtn(), weekly.xpBtn(), weekly.claimBtn()));
+            assertTrue(weekly.bossBtn().width() >= 40, "bossBtn width=" + weekly.bossBtn().width());
+            assertTrue(weekly.xpBtn().width() >= 40, "xpBtn width=" + weekly.xpBtn().width());
+            assertTrue(weekly.claimBtn().width() >= 40, "claimBtn width=" + weekly.claimBtn().width());
+            int leftTextArea = weekly.bossBtn().x() - weekly.row().x();
+            assertTrue(leftTextArea >= 120, "leftTextArea=" + leftTextArea);
+            assertTrue(leftTextArea >= 135, "leftTextArea=" + leftTextArea);
+        }
+        assertTrue(
+                skills.weeklyRowLayouts().get(0).row().y() >= heading.bottom() + 1,
+                "first row starts below the heading");
     }
 
     @Test
@@ -340,6 +387,11 @@ class LifeUiLayoutMathTest {
                         skills.passiveWell(),
                         skills.activeWell()));
         assertEquals(2, skills.weeklyRowLayouts().size());
+        assertTrue(skills.weeklyWell().containsRect(skills.weeklyHeadingRect()));
+        for (var weekly : skills.weeklyRowLayouts()) {
+            assertFalse(skills.weeklyHeadingRect().intersects(weekly.row()));
+            assertTrue(skills.weeklyWell().containsRect(weekly.row()));
+        }
         assertTrue(skills.masteryWell().containsRect(skills.masteryProgressBar()));
 
         var milestones = layout.milestones();

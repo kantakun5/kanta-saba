@@ -345,7 +345,10 @@ class LifeFabricContractSourceTest {
                 readClientSource(
                         "dev/fugu/companion/fabric/client/life/FuguLifeScreen.java");
         assertTrue(screen.contains("masteryProgressBar"), "mastery bar must use the layout API");
+        assertTrue(screen.contains("weeklyHeadingRect"), "weekly heading must use the heading strip API");
+        assertTrue(screen.contains("月02:00更新"), "weekly heading must show the Monday 02:00 update note");
         assertTrue(screen.contains("weeklyRowLayouts"), "weekly rows must use the layout API");
+        assertTrue(screen.contains("cell.height() < 8"), "tiny codex cells must skip their symbol");
         assertTrue(screen.contains("codexCells"), "codex grid must use the layout API");
         assertTrue(screen.contains("FovClientSettings.reduceMotion"), "M10 must honour reduceMotion");
         assertTrue(screen.contains("称号『究極』"), "M10 ultimate title must be shown");
@@ -376,6 +379,10 @@ class LifeFabricContractSourceTest {
         assertTrue(botMod.contains("LifeMasteryBotScenario"), "bot dispatch must use LifeMasteryBotScenario");
         String bot = readClientBotSource("dev/fugu/companion/bot/LifeMasteryBotScenario.java");
         assertTrue(bot.contains("resetmastery"), "bot must reset mastery state at the end");
+        assertTrue(bot.contains("\"clear \" + user"), "bot must clear inventory before giveprep");
+        assertTrue(bot.contains("PREP_VERIFY_WAIT"), "bot must verify seeded state after /life opens");
+        assertTrue(bot.contains("PREP_RECOVERY_SEND"), "bot must resend seeding commands once on timeout");
+        assertTrue(bot.contains("isPrepStateReady"), "bot prep verification must check the screen model");
         assertTrue(bot.contains("02-codex-before.png"), "bot must capture the codex-before shot");
         assertTrue(bot.contains("08-codex-after.png"), "bot must capture the codex-after shot");
         assertTrue(bot.contains("\\\"pass\\\""), "bot report must keep the pass field");

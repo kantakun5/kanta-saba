@@ -44,7 +44,7 @@
 | ランク | `rank = min(10, mastery_xp / 25000)`。25,000 XP で M1、50,000 で M2 … 250,000 で M10 |
 | CD 特典 | 生活アクティブ技 CD −1%/ランク（−100 bps/ランク、最大 −1,000 bps/−10%）。`effectiveCooldownMs = baseMs - baseMs * (rank * 100) / 10000`。コイン・XP 倍率なし |
 | マイルストーン | M1 達人バッジ／M2 極意パッシブ I／M5 極意パッシブ II／M8 極意レシピ（極意品枠解禁）／M10「究極」称号＋UI 演出（非ネオン・`reduceMotion` 時は静止）。自動解禁（受取操作なし・報酬は装飾と判定のみ） |
-| 冪等性 | `life_mastery_ledger.source_key` UNIQUE。`job_xp:<canonicalParentId>`、週次報酬は `weekly_claim:<weekKey>:<jobId>` で二重付与なし |
+| 冪等性 | `life_mastery_ledger.source_key` UNIQUE。`job_xp:<canonicalParentId>`、週次報酬は `weekly_claim:<playerUuid>:<weekKey>:<jobId>` でプレイヤー別・週別・職別に二重付与なし |
 
 **極意パッシブ判定表**（M2=ティア I は例示値の半分、M5=ティア II で例示値全量。ティア II は置換・加算しない。単体テストで固定）:
 
@@ -162,7 +162,7 @@ CREATE TABLE life_mastery_collection(
 既存 `status` / `setlevel` / `giveboss` の出力・挙動は不変。追加サブコマンドのみ:
 - `mastery <player>`: 7 職の `m=<rank> xp=<xp> proof=<n>` ＋ `week=<weekKey>` ＋ 今週試練（`job:choice:status:progress`）を 1 行出力。
 - `setmasteryxp <player> <JOB> <0..250000>`: 検証用シード（`life_mastery_progress` を整合更新、rank>=8 なら図鑑 slot3 解禁、台帳は書かない）。
-- `grantxp <player> <JOB> <1..25000>`: 検証用に Lv100 限定で JOB_XP 台帳相当（`source_key=admin_grant:<uuid>:<seq>`、現週キー、進捗・M8 図鑑反映）を 1 件記録。
+- `grantxp <player> <JOB> <1..25000>`: 検証用に Lv100 限定で JOB_XP 台帳相当（`source_key=admin_grant:<uuid>:<一意>`、現週キー、mastery XP 加算・上限クランプ・週次進捗・M8 図鑑反映）を 1 件記録。
 - `resetmastery <player>`: 検証後片付け用に 4 新テーブルの当該プレイヤー行のみ削除。
 - `setmain <player> <JOB> [JOB2]`: 検証用にメイン職を最大 2 職へ設定（`life_profiles.main_job_0/1`、`state_version`/`main_jobs_version` 整合、Lv25 以上のスキルスロット ord 整合）。
 - `giveprep <player> <tool|potion|dish> [count]`: 検証用に本番 PDC 目印付きボス加工品を付与（`tool`=`IRON_INGOT` + `fugu_bosslife:tool_id=boss_whetstone`、`potion`=`POTION` + `boss_prep_item` + `fugupotions:kind=boss_slayer_guard`、`dish`=`COOKED_BEEF` + `boss_prep_item` + `fugu_cooking:dish_id=boss_ignis_grill`。本番生成物の分類テストは既存 B-268 シナリオ/実物 PDC 契約で担保）。
@@ -171,7 +171,7 @@ CREATE TABLE life_mastery_collection(
 
 - **タブ 2「スキル＆熟練」** レイアウト再構成（`LifeUiLayoutMath.SkillTabLayout` 拡張、既存の `headerWell` / `passiveWell` / `activeWell` は保持しつつ新領域を追加。全リージョンが `contentRect` 内・相互非重複・ヒットテスト可能。既存レイアウトテストは新仕様へ更新）:
   - `masteryWell`: 選択中職のマスタリー（`M{rank}/10`・XP バー `xp/25,000`（M10 は MAX）・`CD -{rank}%`・M1/M2/M5/M8/M10 の解禁チップ・極意パッシブ I/II の名称と値）。M10 は `称号『究極』` を表示し、非ネオン金色の静かな明滅演出（`FovClientSettings.reduceMotion()` 時は完全静止）。
-  - `weeklyWell`: 「週次 巨匠の試練」現週キーと月曜 02:00 更新表示、最大 2 行（メイン Lv100 の未選択行＋既存行）。未選択行は `①納品` / `②XP 2,000` チップ、JOB_XP 進行中は `進捗 x/2,000` バー、完了行は `受取` チップ。クリックで `LifeClientNetworking.sendWeeklyTrialAction(jobId, 0|1|2)`、既存 `setFeedback` 流儀。
+  - `weeklyWell`: 全幅見出し帯（`weeklyHeadingRect()`）に「週次 巨匠の試練」現週キーと「月02:00更新」を省略せず表示し、その下へ最大 2 行（メイン Lv100 の未選択行＋既存行）。未選択行は `①納品` / `②XP 2,000` チップ、JOB_XP 進行中は `進捗 x/2,000` バー、完了行は `受取` チップ。クリックで `LifeClientNetworking.sendWeeklyTrialAction(jobId, 0|1|2)`、既存 `setFeedback` 流儀。
   - `passiveWell`（既存 3 行の職パッシブ名）と `activeWell`（既存 2 スキルスロット・割当クリック）は既存機能を維持。密に収まる行高へ調整可。
   - 週次行の `eligible` はサーバー値を使用（クライアント推測なし）。ボタン活性はサーバー提供の choice/status/eligible と `TRIAL_*` 結果で決まる。
 - **タブ 5「実績＆マルチ特典」**（`LifeUiLayoutMath.MilestoneTabLayout` 拡張）:

@@ -15,7 +15,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import dev.fugu.api.skill.LifeSkillService.ActivityRecordResult;
 import dev.fugu.api.skill.LifeSkillService.ActivityRecordStatus;
+import dev.fugu.api.skill.LifeSkillService.BackfillRequest;
+import dev.fugu.api.skill.LifeSkillService.BranchState;
 import dev.fugu.api.skill.LifeSkillService.CanonicalParentId;
 import dev.fugu.api.skill.LifeSkillService.LifeActivityEvent;
 import dev.fugu.api.skill.LifeSkillService.LifeJobKey;
@@ -40,6 +43,7 @@ class LifeMasteryActivityXpTest {
     private static final Instant T0 = Instant.parse("2026-12-13T10:00:00+09:00");
 
     private LifeSingleWriterSqliteEngine engine;
+    private LifeClock clock;
     private LifeActivityService service;
 
     @BeforeEach
@@ -48,9 +52,12 @@ class LifeMasteryActivityXpTest {
         ActionPricingTable table = new ActionPricingTable();
         table.register("bigxp", Pricing.of(0L, 10_000L, 64, 1, Set.of(RewardBranch.JOB_XP)));
         table.register("smallxp", Pricing.of(0L, 1_000L, 64, 1, Set.of(RewardBranch.JOB_XP)));
+        table.register("coinxp", Pricing.of(500L, 3_000L, 64, 1,
+                Set.of(RewardBranch.COIN_PAYOUT, RewardBranch.JOB_XP)));
         AtomicBoolean maintenance = new AtomicBoolean(false);
+        clock = new LifeClock(T0);
         service = new LifeActivityService(engine, RegisteredSourceRegistry.createDefault(), table,
-                new LifeClock(T0), version -> Optional.empty(), maintenance::get);
+                clock, version -> Optional.empty(), maintenance::get);
     }
 
     @AfterEach
@@ -86,9 +93,14 @@ class LifeMasteryActivityXpTest {
     }
 
     private LifeActivityEvent event(String operation, LifeJobKey job, String action) {
+        return event(operation, job, action, Set.of(RewardBranch.JOB_XP));
+    }
+
+    private LifeActivityEvent event(String operation, LifeJobKey job, String action,
+                                    Set<RewardBranch> requested) {
         return new LifeActivityEvent("fugu_life", operation,
                 new CanonicalParentId("life", "solo", List.of("fugu_life", operation)),
-                Set.of(RewardBranch.JOB_XP), PLAYER, job, action, 1, T0, 1,
+                requested, PLAYER, job, action, 1, T0, 1,
                 LedgerSqlSupport.sha256Hex("digest-" + operation));
     }
 
@@ -146,5 +158,79 @@ class LifeMasteryActivityXpTest {
         assertEquals(-1L, masteryXp(2));
         assertEquals(0L, masteryLedgerCount(2));
         assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
+    }
+
+    @Test
+    void coinAndJobXpParentAtLv100PaysCoinOnceAndCreditsMasteryOnce() throws Exception {
+        seedJob(LifeJobKey.MINER, 100, LifeXpCurve.TOTAL_XP_LV1_TO_LV100);
+        LifeActivityEvent coinXp = event("coinxp-1", LifeJobKey.MINER, "coinxp",
+                Set.of(RewardBranch.COIN_PAYOUT, RewardBranch.JOB_XP));
+        ActivityRecordResult result = service.recordActivity(coinXp);
+        assertEquals(ActivityRecordStatus.ACCEPTED, result.status());
+        assertEquals(BranchState.COMPLETED,
+                result.branchOutcomes().get(RewardBranch.COIN_PAYOUT).state());
+        assertEquals(BranchState.COMPLETED,
+                result.branchOutcomes().get(RewardBranch.JOB_XP).state());
+        // Coin paid exactly once through the existing outbox path...
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
+                + "WHERE player_uuid='" + PLAYER + "' AND gross_minor>0"));
+        // ...and mastery/ledger exactly once for the JOB_XP branch (3,000 at Lv100).
+        assertEquals(3_000L, masteryXp(0));
+        assertEquals(1L, masteryLedgerCount(0));
+        assertEquals(3_000L, queryLong("SELECT earned_job_xp FROM life_mastery_ledger "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+        assertEquals(2L, queryLong("SELECT COUNT(*) FROM life_activity_branch_claims "
+                + "WHERE canonical_parent_id='" + coinXp.parentId().canonicalString() + "'"));
+
+        // Exact resend and a redundant backfill both report DUPLICATE without
+        // paying coin or crediting mastery a second time.
+        assertEquals(ActivityRecordStatus.DUPLICATE, service.recordActivity(coinXp).status());
+        ActivityRecordResult backfilled = service.backfillReservedBranches(new BackfillRequest(
+                "fugu_life", coinXp.parentId(), Set.of(RewardBranch.COIN_PAYOUT,
+                        RewardBranch.JOB_XP), PLAYER, coinXp.evidenceDigest()));
+        assertEquals(ActivityRecordStatus.DUPLICATE, backfilled.status());
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(3_000L, masteryXp(0));
+        assertEquals(1L, masteryLedgerCount(0));
+    }
+
+    @Test
+    void backfilledJobXpUsesParentAcceptedWeekNotBackfillWeek() throws Exception {
+        seedJob(LifeJobKey.MINER, 100, LifeXpCurve.TOTAL_XP_LV1_TO_LV100);
+        // Parent accepted in week 2026-12-07 (T0), requesting only the coin branch:
+        // JOB_XP stays reserved, so no mastery credit yet.
+        LifeActivityEvent coinOnly = event("coinxp-bf-1", LifeJobKey.MINER, "coinxp",
+                Set.of(RewardBranch.COIN_PAYOUT));
+        ActivityRecordResult created = service.recordActivity(coinOnly);
+        assertEquals(ActivityRecordStatus.ACCEPTED, created.status());
+        assertEquals(BranchState.RESERVED_UNFINISHED,
+                created.branchOutcomes().get(RewardBranch.JOB_XP).state());
+        assertEquals(-1L, masteryXp(0));
+        assertEquals(0L, masteryLedgerCount(0));
+
+        // Backfill happens in the next business week (2026-12-21), but the frozen
+        // parent's accepted_at_ms governs the ledger week/recorded time.
+        clock.set(Instant.parse("2026-12-21T10:00:00+09:00"));
+        ActivityRecordResult filled = service.backfillReservedBranches(new BackfillRequest(
+                "fugu_life", coinOnly.parentId(), Set.of(RewardBranch.JOB_XP), PLAYER,
+                coinOnly.evidenceDigest()));
+        assertEquals(ActivityRecordStatus.ACCEPTED, filled.status());
+        assertEquals(3_000L, masteryXp(0));
+        assertEquals(1L, masteryLedgerCount(0));
+        String weekKey = engine.read(conn -> {
+            try (Statement st = conn.createStatement();
+                 ResultSet rs = st.executeQuery("SELECT week_key || '/' || recorded_at_ms "
+                         + "FROM life_mastery_ledger WHERE player_uuid='" + PLAYER
+                         + "' AND job_id=0")) {
+                return rs.next() ? rs.getString(1) : null;
+            }
+        }).get();
+        assertEquals("2026-12-07/" + T0.toEpochMilli(), weekKey);
+        // Coin was paid once at creation and is not re-applied by the backfill.
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
+                + "WHERE player_uuid='" + PLAYER + "'"));
     }
 }

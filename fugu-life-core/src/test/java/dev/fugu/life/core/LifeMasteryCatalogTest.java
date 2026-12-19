@@ -51,17 +51,13 @@ class LifeMasteryCatalogTest {
     }
 
     @Test
-    void xpForRankStartAndToNext() {
+    void xpForRankStart() {
         assertEquals(0L, LifeMasteryCatalog.xpForRankStart(0));
         assertEquals(25_000L, LifeMasteryCatalog.xpForRankStart(1));
         assertEquals(125_000L, LifeMasteryCatalog.xpForRankStart(5));
         assertEquals(250_000L, LifeMasteryCatalog.xpForRankStart(10));
         assertThrows(IllegalArgumentException.class, () -> LifeMasteryCatalog.xpForRankStart(-1));
         assertThrows(IllegalArgumentException.class, () -> LifeMasteryCatalog.xpForRankStart(11));
-        assertEquals(25_000L, LifeMasteryCatalog.xpToNextRankTotal(0L));
-        assertEquals(25_000L, LifeMasteryCatalog.xpToNextRankTotal(249_999L));
-        assertEquals(0L, LifeMasteryCatalog.xpToNextRankTotal(250_000L));
-        assertEquals(0L, LifeMasteryCatalog.xpToNextRankTotal(999_999L));
     }
 
     @Test

@@ -662,6 +662,51 @@ class LifeCompanionUiC2sTest {
     }
 
     @Test
+    void twoPlayersCanEachClaimSameWeekAndJob() throws Exception {
+        // Regression (patrol P0): weekly-claim ledger keys are per-player, so the
+        // second player claiming the same week/job is not rejected as already claimed.
+        setMainAndLevel(LifeJobKey.MINER, false);
+        SessionGens gens2 = service.onPlayerSession(BENEFICIARY, WORLD);
+        assertTrue(service.openUi(BENEFICIARY).success());
+        assertTrue(service.adminSetMainJobs(BENEFICIARY, List.of(LifeJobKey.MINER)));
+        assertTrue(service.activityService().adminSetJobLevel(
+                BENEFICIARY, LifeJobKey.MINER, 100));
+
+        byte[] frame1 = weeklyFrame("wt-two-1", service.latestStateVersion(PLAYER), 0, 0);
+        byte[] frame2 = LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(
+                gens2.sessionGen(), gens2.worldTransitionGen(), "wt-two-2",
+                service.latestStateVersion(BENEFICIARY), 0L, 0, 0));
+        LifeCompanionUiService.C2SReply first = service.handleC2SDetailed(
+                PLAYER, WORLD, frame1, 0);
+        LifeCompanionUiService.C2SReply second = service.handleC2SDetailed(
+                BENEFICIARY, WORLD, frame2, 0);
+        assertTrue(first.deliveryAccepted());
+        assertTrue(second.deliveryAccepted());
+        assertEquals("OK", actionOf(first.frames()).reasonCode());
+        assertEquals("OK", actionOf(second.frames()).reasonCode());
+
+        LifeCompanionUiService.C2SReply claim1 = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-two-1-claim", service.latestStateVersion(PLAYER), 0, 2), -1);
+        LifeCompanionUiService.C2SReply claim2 = service.handleC2SDetailed(BENEFICIARY, WORLD,
+                LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(
+                        gens2.sessionGen(), gens2.worldTransitionGen(), "wt-two-2-claim",
+                        service.latestStateVersion(BENEFICIARY), 0L, 0, 2)), -1);
+        assertEquals("OK", actionOf(claim1.frames()).reasonCode());
+        assertEquals("OK", actionOf(claim2.frames()).reasonCode());
+        for (UUID player : List.of(PLAYER, BENEFICIARY)) {
+            assertEquals(5_000L, queryLong("SELECT mastery_xp FROM life_mastery_progress "
+                    + "WHERE player_uuid='" + player + "' AND job_id=0"));
+            assertEquals(1L, queryLong("SELECT proof_count FROM life_mastery_progress "
+                    + "WHERE player_uuid='" + player + "' AND job_id=0"));
+            assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_collection "
+                    + "WHERE player_uuid='" + player + "' AND job_id=0 AND slot=4"));
+        }
+        assertEquals(2L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE entry_kind='WEEKLY_TRIAL'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
+    }
+
+    @Test
     void weeklyRejectionsKeepStateVersionAndJournalUnchanged() throws Exception {
         assertEquals("TRIAL_JOB_NOT_MAIN", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
                 weeklyFrame("wt-rej-1", 1L, 0, 1), -1).frames()).reasonCode());

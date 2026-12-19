@@ -24,6 +24,7 @@ class LifeMasteryRepositoryTest {
     Path tempDir;
 
     private static final String PLAYER = "00000000-0000-4000-8000-000000000001";
+    private static final String PLAYER2 = "00000000-0000-4000-8000-000000000002";
     private static final String WEEK = "2026-12-07";
     private static final long NOW = 1_769_000_000_000L;
 
@@ -64,11 +65,17 @@ class LifeMasteryRepositoryTest {
 
     private void insertTrial(int jobId, String choice, String status, Integer deliveredKind,
                              int progress, Long completedAtMs) throws SQLException {
+        insertTrialFor(PLAYER, jobId, choice, status, deliveredKind, progress, completedAtMs);
+    }
+
+    private void insertTrialFor(String playerUuid, int jobId, String choice, String status,
+                                Integer deliveredKind, int progress, Long completedAtMs)
+            throws SQLException {
         try (PreparedStatement ps = conn.prepareStatement(
                 "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
                         + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms, claimed_at_ms) "
                         + "VALUES(?,?,?,?,?,?,?,?,?,NULL)")) {
-            ps.setString(1, PLAYER);
+            ps.setString(1, playerUuid);
             ps.setString(2, WEEK);
             ps.setInt(3, jobId);
             ps.setString(4, choice);
@@ -172,11 +179,11 @@ class LifeMasteryRepositoryTest {
         assertEquals(1, claimed.proofCount());
         // Ledger: WEEKLY_TRIAL, earned 0, clamped delta 2000, proof_delta 1.
         assertEquals(2_000L, queryLong("SELECT mastery_xp_delta FROM life_mastery_ledger "
-                + "WHERE source_key='weekly_claim:" + WEEK + ":0'"));
+                + "WHERE source_key='weekly_claim:" + PLAYER + ":" + WEEK + ":0'"));
         assertEquals(0L, queryLong("SELECT earned_job_xp FROM life_mastery_ledger "
-                + "WHERE source_key='weekly_claim:" + WEEK + ":0'"));
+                + "WHERE source_key='weekly_claim:" + PLAYER + ":" + WEEK + ":0'"));
         assertEquals(1L, queryLong("SELECT proof_delta FROM life_mastery_ledger "
-                + "WHERE source_key='weekly_claim:" + WEEK + ":0'"));
+                + "WHERE source_key='weekly_claim:" + PLAYER + ":" + WEEK + ":0'"));
         LifeMasteryRepository.TrialRow trial = LifeMasteryRepository.loadTrial(conn, PLAYER, WEEK, 0);
         assertEquals("CLAIMED", trial.status());
         assertEquals(Long.valueOf(NOW), trial.claimedAtMs());
@@ -190,6 +197,44 @@ class LifeMasteryRepositoryTest {
         assertEquals(1, LifeMasteryRepository.masteryRowOrZero(conn, PLAYER, 0).proofCount());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
                 + "WHERE entry_kind='WEEKLY_TRIAL'"));
+    }
+
+    @Test
+    void twoPlayersCanEachClaimSameWeekAndJob() throws Exception {
+        // Regression (patrol P0): the weekly-claim ledger source_key includes the
+        // player, so the second player in the same week/job is not locked out.
+        exec("INSERT INTO life_profiles(player_uuid, updated_at_ms) VALUES('" + PLAYER2 + "',1)");
+        LifeMasteryRepository.adminSetMasteryXp(conn, PLAYER, 0, 248_000L, NOW);
+        LifeMasteryRepository.adminSetMasteryXp(conn, PLAYER2, 0, 1_000L, NOW);
+        insertTrialFor(PLAYER, 0, "BOSS_ITEM", "COMPLETED", 0, 0, NOW);
+        insertTrialFor(PLAYER2, 0, "BOSS_ITEM", "COMPLETED", 0, 0, NOW);
+
+        assertTrue(LifeMasteryRepository.applyWeeklyClaim(conn, PLAYER, 0, WEEK, NOW));
+        assertTrue(LifeMasteryRepository.applyWeeklyClaim(conn, PLAYER2, 0, WEEK, NOW));
+
+        LifeMasteryRepository.MasteryState first = LifeMasteryRepository.masteryRowOrZero(
+                conn, PLAYER, 0);
+        LifeMasteryRepository.MasteryState second = LifeMasteryRepository.masteryRowOrZero(
+                conn, PLAYER2, 0);
+        assertEquals(250_000L, first.masteryXp());
+        assertEquals(1, first.proofCount());
+        assertEquals(6_000L, second.masteryXp());
+        assertEquals(1, second.proofCount());
+
+        assertEquals(2L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE entry_kind='WEEKLY_TRIAL'"));
+        assertEquals(2_000L, queryLong("SELECT mastery_xp_delta FROM life_mastery_ledger "
+                + "WHERE source_key='weekly_claim:" + PLAYER + ":" + WEEK + ":0'"));
+        assertEquals(5_000L, queryLong("SELECT mastery_xp_delta FROM life_mastery_ledger "
+                + "WHERE source_key='weekly_claim:" + PLAYER2 + ":" + WEEK + ":0'"));
+        assertEquals(1 << 4, LifeMasteryRepository.loadCollectionMasks(conn, PLAYER2)[0]
+                & (1 << 4));
+        assertTrue(LifeMasteryRepository.loadCollectionMasks(conn, PLAYER)[0] >> 4 == 1);
+        assertEquals("CLAIMED", LifeMasteryRepository.loadTrial(conn, PLAYER, WEEK, 0).status());
+        assertEquals("CLAIMED", LifeMasteryRepository.loadTrial(conn, PLAYER2, WEEK, 0).status());
+
+        assertFalse(LifeMasteryRepository.applyWeeklyClaim(conn, PLAYER, 0, WEEK, NOW));
+        assertFalse(LifeMasteryRepository.applyWeeklyClaim(conn, PLAYER2, 0, WEEK, NOW));
     }
 
     @Test

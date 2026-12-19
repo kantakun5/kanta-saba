@@ -914,9 +914,36 @@ export async function run(ctx) {
 
       if (!fs.existsSync(lifeDb)) throw new Error(`missing life.db at ${lifeDb}`);
 
-      // Initialise mastery state for both bots, then require a clean zero parse.
+      // 2回連続実行・前回失敗/中断にも耐える初期化（両Bot join済みが前提）:
+      // resetmastery は新規4テーブルしか消さないため、前回残ったLv100/total_xp・メイン職を
+      // 明示的に初期化してから初期状態検証へ進む。順序: resetmastery両Bot → 全7職 setlevel 1
+      // （setLevel ヘルパーが status でレベル確認）→ 全職 Lv1/total_xp=0 を status で確認。
+      // setlevel はオンライン対象のみだが両Botはjoin済み。現メイン職が残っていても
+      // adminSetJobLevel がスキルスロット整合を内部で是正する。
       await resetMastery(BOT1);
       await resetMastery(BOT2);
+      for (const name of [BOT1, BOT2]) {
+        for (const key of JOB_KEYS) {
+          await setLevel(name, key, 1);
+        }
+        await until(
+          `step1 init ${name} all jobs Lv1-clean`,
+          async () => {
+            const st = await lifeStatus(name);
+            return JOB_KEYS.every((key) => {
+              const cur = st.jobs[key];
+              return cur && cur.level === 1 && cur.xp === 0;
+            })
+              ? st
+              : null;
+          },
+          15_000,
+          300
+        );
+        ctx.note(`step1 init ${name}: resetmastery + all 7 jobs setlevel=1 (lv=1 xp=0)`);
+      }
+
+      // Require a clean zero mastery parse after the re-run-safe initialisation above.
       for (const name of [BOT1, BOT2]) {
         const mo = await lifeMastery(name);
         assertWeekIsMonday(mo.week);
@@ -946,12 +973,11 @@ export async function run(ctx) {
       if (!jobDdl.includes("level BETWEEN 1 AND 100")) {
         throw new Error(`life_job_progress DDL lost level range CHECK: ${jobDdl.slice(0, 400)}`);
       }
-      // ...and any ensured job row starts at Lv1 / 0 XP.
+      // ...and the MINER row reset to Lv1 by the step1 initialisation above is Lv1 / 0 XP
+      // (the row must exist after setlevel, so absence is a failure).
       const jp1 = jobRow(uuid1, JOB.MINER);
-      if (jp1 && (Number(jp1.level) !== 1 || Number(jp1.xp_in_level) !== 0 || Number(jp1.total_xp) !== 0)) {
-        throw new Error(
-          `initial MINER job row not Lv1-clean: level=${jp1.level} xpInLevel=${jp1.xp_in_level} totalXp=${jp1.total_xp}`
-        );
+      if (!jp1 || Number(jp1.level) !== 1 || Number(jp1.xp_in_level) !== 0 || Number(jp1.total_xp) !== 0) {
+        throw new Error(`initial MINER job row not Lv1-clean: ${JSON.stringify(jp1)}`);
       }
 
       // New-table columns (PRAGMA) pin the B-283 §2.4 contracts.
@@ -1206,7 +1232,21 @@ export async function run(ctx) {
         300
       );
       void rejCombined;
-      await ctx.sleep(600);
+      // 拒否が非同期DBタスク経由の場合でも取りこぼさないよう、最大3秒間台帳件数と
+      // 成功文言の不在をポーリング観測してから再確認する。
+      const rejObserveUntil = Date.now() + 3_000;
+      while (Date.now() < rejObserveUntil) {
+        const c = ledgerRows(uuid1, JOB.BLACKSMITH).length;
+        if (c !== bsLedgerBefore) {
+          throw new Error(`rejected grantxp wrote ledger during observation: BLACKSMITH rows ${bsLedgerBefore}->${c}`);
+        }
+        if (/lifeadmin grantxp player=fugubot1 job=BLACKSMITH xp=2000\s*完了/.test(rejCap.combined())) {
+          throw new Error(
+            `grantxp BLACKSMITH Lv1 unexpectedly succeeded during observation: ${rejCap.combined().slice(0, 400)}`
+          );
+        }
+        await ctx.sleep(300);
+      }
       const bsLedgerAfter = ledgerRows(uuid1, JOB.BLACKSMITH).length;
       if (bsLedgerAfter !== bsLedgerBefore) {
         throw new Error(`rejected grantxp wrote ledger: BLACKSMITH rows ${bsLedgerBefore}->${bsLedgerAfter}`);

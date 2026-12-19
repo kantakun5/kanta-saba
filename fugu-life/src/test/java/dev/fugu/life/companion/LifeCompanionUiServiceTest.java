@@ -465,4 +465,25 @@ class LifeCompanionUiServiceTest {
         assertEquals(1 << 1, codex.rows().get(0).slotMask());
         assertEquals(0, codex.rows().get(3).slotMask());
     }
+
+    @Test
+    void adminGrantMasteryXpRequiresLv100AndWritesOneLedgerRow() throws Exception {
+        service.onPlayerSession(PLAYER, WORLD);
+        assertTrue(service.openUi(PLAYER).success());
+        // Lv1: rejected without any mastery/ledger writes (grantxp Lv100 gate).
+        assertFalse(service.adminGrantMasteryXp(PLAYER, LifeJobKey.MINER, 500L));
+        assertFalse(service.adminGrantMasteryXp(PLAYER, LifeJobKey.MINER, 0L));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.MINER, 100));
+        assertTrue(service.adminGrantMasteryXp(PLAYER, LifeJobKey.MINER, 500L));
+        assertEquals(500L, queryLong("SELECT mastery_xp FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE player_uuid='" + PLAYER + "' AND entry_kind='JOB_XP' "
+                + "AND earned_job_xp=500 AND mastery_xp_delta=500"));
+    }
 }

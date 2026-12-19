@@ -487,9 +487,11 @@ public final class FuguLifeScreen extends Screen {
                 McUiPalette.INK_PRIMARY,
                 false);
         if (mastery.ultimateUnlocked() && masteryY + 8 <= masteryContentBottom) {
-            int ultColor = ultimateGoldColor();
             int ultW = font.width(ultimateLabel);
             int ultX = masteryWell.right() - 4 - ultW;
+            // Gold identity comes from the soft glow fill behind the label; the label
+            // itself stays INK_PRIMARY (static) for AA contrast on WELL_BG. The glow
+            // breathes slowly unless reduceMotion freezes it (fixed palette glow).
             g.fill(
                     ultX - 2,
                     masteryY - 1,
@@ -498,7 +500,7 @@ public final class FuguLifeScreen extends Screen {
                     FovClientSettings.reduceMotion()
                             ? McUiPalette.STALL_LANTERN_GLOW_INNER
                             : ultimateGlowColor());
-            g.text(font, ultimateLabel, ultX, masteryY, ultColor, false);
+            g.text(font, ultimateLabel, ultX, masteryY, McUiPalette.INK_PRIMARY, false);
         }
         int chipY = masteryY + 10;
         if (chipY + 10 <= masteryContentBottom) {
@@ -514,11 +516,7 @@ public final class FuguLifeScreen extends Screen {
                 int chipW = Math.min(remaining, font.width(milestoneLabels[i]) + 8);
                 boolean unlocked = mastery.milestoneUnlocked(milestoneMs[i]);
                 int textColor =
-                        unlocked
-                                ? (milestoneMs[i] == 10 && mastery.ultimateUnlocked()
-                                        ? ultimateGoldColor()
-                                        : McUiPalette.INK_DARK_AMBER)
-                                : McUiPalette.TEXT_ON_DISABLED;
+                        unlocked ? McUiPalette.INK_DEEP_AMBER : McUiPalette.TEXT_ON_DISABLED;
                 Rect chip = new Rect(chipX, chipY, chipW, 10);
                 drawChip(
                         g,
@@ -578,26 +576,24 @@ public final class FuguLifeScreen extends Screen {
                     (float) mastery.xpFraction(), mastery.xpPercent());
         }
 
-        // B-283 weekly-trial well: heading shares the first row's top-left corner
-        // (weeklyRowLayouts() spans the whole well), row text sits below it.
+        // B-283 weekly-trial well: full-width heading strip on top of the well,
+        // with the 2 trial rows laid out below it (weeklyRowLayouts).
         Rect weeklyWell = layout.skills().weeklyWell();
         McGuiChrome.drawInsetWell(g, weeklyWell.x(), weeklyWell.y(), weeklyWell.width(), weeklyWell.height(), McUiPalette.WELL_BG);
         List<WeeklyRowLayout> weeklyLayouts = layout.skills().weeklyRowLayouts();
         List<LifeScreenModel.WeeklyTrialRowView> weeklyRows = model.weeklyTrial().rows();
         String weekKey = model.weeklyTrial().weekKey().isBlank() ? "―" : model.weeklyTrial().weekKey();
-        String weeklyHeading = "週次 巨匠の試練 " + weekKey + " 月曜02:00更新";
-        int weeklyHeadingMaxW = Math.max(30, weeklyWell.width() - 8);
-        if (!weeklyLayouts.isEmpty()) {
-            weeklyHeadingMaxW =
-                    Math.max(30, weeklyLayouts.get(0).bossBtn().x() - (weeklyWell.x() + 4) - 4);
+        String weeklyHeading = "週次 巨匠の試練 " + weekKey + " 月02:00更新";
+        Rect weeklyHeadingRect = layout.skills().weeklyHeadingRect();
+        if (!weeklyHeadingRect.isEmpty()) {
+            g.text(
+                    font,
+                    trim(weeklyHeading, Math.max(20, weeklyHeadingRect.width() - 4)),
+                    weeklyHeadingRect.x() + 2,
+                    weeklyHeadingRect.y() + Math.max(1, (weeklyHeadingRect.height() - 8) / 2),
+                    McUiPalette.INK_PRIMARY,
+                    false);
         }
-        g.text(
-                font,
-                trim(weeklyHeading, weeklyHeadingMaxW),
-                weeklyWell.x() + 4,
-                weeklyWell.y() + 2,
-                McUiPalette.INK_PRIMARY,
-                false);
         for (int i = 0; i < weeklyLayouts.size(); i++) {
             WeeklyRowLayout wLayout = weeklyLayouts.get(i);
             Rect rowRect = wLayout.row();
@@ -608,9 +604,6 @@ public final class FuguLifeScreen extends Screen {
             int textX = rowRect.x() + 4;
             int textMaxW = Math.max(24, bossBtn.x() - textX - 4);
             int textY = rowRect.y() + Math.max(1, (rowRect.height() - 8) / 2);
-            if (i == 0) {
-                textY = Math.max(textY, weeklyWell.y() + 11);
-            }
             if (textY + 8 > rowRect.bottom()) {
                 textY = Math.max(rowRect.y() + 1, rowRect.bottom() - 9);
             }
@@ -627,27 +620,29 @@ public final class FuguLifeScreen extends Screen {
                 drawChip(g, claimBtn, "―", false, true);
                 continue;
             }
+            // Short single-line labels fitted to the narrow left text area
+            // (about 139px at base size; trim() guards smaller widths).
             String leftText;
             if (wView.choice() == LifeScreenModel.WeeklyTrialRowView.CHOICE_NONE) {
                 leftText = wView.jobName() + " 未選択";
             } else if (wView.isBossItemChoice()) {
                 leftText =
                         wView.jobName()
-                                + " ①ボス加工品納品 "
-                                + (wView.claimed() ? "受取済み" : "完了・受取可能");
+                                + " ①納品済"
+                                + (wView.claimed() ? "・受取済" : wView.claimable() ? "・受取可" : "");
             } else {
                 leftText =
                         wView.jobName()
-                                + " ②作業XP "
+                                + " ②XP "
                                 + String.format(Locale.ROOT, "%,d", wView.progressXp())
-                                + "/2,000 "
-                                + wView.statusLabel();
+                                + "/2,000"
+                                + (wView.claimed() ? "・受取済" : wView.claimable() ? "・受取可" : "");
             }
             int leftColor =
                     wView.claimable()
-                            ? McUiPalette.TEXT_SELL_GREEN
+                            ? McUiPalette.INK_GREEN
                             : wView.claimed()
-                                    ? McUiPalette.TEXT_MUTED
+                                    ? McUiPalette.INK_SECONDARY
                                     : McUiPalette.INK_PRIMARY;
             g.text(font, trim(leftText, textMaxW), textX, textY, leftColor, false);
             final int weeklyJobId = wView.jobId();
@@ -687,13 +682,8 @@ public final class FuguLifeScreen extends Screen {
                                     }));
                 }
             } else {
-                drawChip(
-                        g,
-                        bossBtn,
-                        wView.isBossItemChoice() ? "①選択済" : "―",
-                        false,
-                        true);
-                drawChip(g, xpBtn, wView.isJobXpChoice() ? "②選択済" : "―", false, true);
+                drawChip(g, bossBtn, wView.isBossItemChoice() ? "①済" : "―", false, true);
+                drawChip(g, xpBtn, wView.isJobXpChoice() ? "②済" : "―", false, true);
                 String claimLabel =
                         wView.claimable() ? "受取" : wView.claimed() ? "受取済" : "未完了";
                 drawChip(g, claimBtn, claimLabel, claimBtn.contains(mouseX, mouseY), !wView.claimable());
@@ -1011,9 +1001,9 @@ public final class FuguLifeScreen extends Screen {
                             codexView.titleUnlocked(), codexView.badgeUnlocked(), codexView.particleUnlocked()
                         };
                         int[] decoColors = {
-                            McUiPalette.TEXT_PRICE_GOLD,
-                            McUiPalette.TEXT_SELL_GREEN,
-                            McUiPalette.TEXT_ACCENT_BLUE
+                            McUiPalette.INK_DEEP_AMBER,
+                            McUiPalette.INK_GREEN,
+                            McUiPalette.INK_BLUE
                         };
                         for (int d = 0; d < decoLabels.length; d++) {
                             if (!decoUnlocked[d]) {
@@ -1038,15 +1028,21 @@ public final class FuguLifeScreen extends Screen {
                 McGuiChrome.drawStoneCard(
                         g, cell.x(), cell.y(), cell.width(), cell.height(), false, !unlocked,
                         unlocked ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.ACCENT_NONE);
-                String symbol = trim(unlocked ? "●" : "○", Math.max(6, cell.width() - 4));
-                int sw = font.width(symbol);
-                g.text(
-                        font,
-                        symbol,
-                        cell.x() + Math.max(1, (cell.width() - sw) / 2),
-                        cell.y() + Math.max(1, (cell.height() - 8) / 2),
-                        unlocked ? McUiPalette.INK_DARK_AMBER : McUiPalette.TEXT_ON_DISABLED,
-                        false);
+                // Small screens can squeeze cells below one text line: keep the
+                // card/border but skip the symbol so it cannot bleed into neighbours.
+                if (cell.height() < 8) {
+                    // Symbol omitted on sub-text-line cells (see above).
+                } else {
+                    String symbol = trim(unlocked ? "●" : "○", Math.max(6, cell.width() - 4));
+                    int sw = font.width(symbol);
+                    g.text(
+                            font,
+                            symbol,
+                            cell.x() + Math.max(1, (cell.width() - sw) / 2),
+                            cell.y() + Math.max(1, (cell.height() - 8) / 2),
+                            unlocked ? McUiPalette.INK_DEEP_AMBER : McUiPalette.TEXT_ON_DISABLED,
+                            false);
+                }
             }
         }
 
@@ -1246,20 +1242,11 @@ public final class FuguLifeScreen extends Screen {
     }
 
     /**
-     * Quiet non-neon gold for the M10 ultimate title. With {@code reduceMotion}
-     * (F9 low-motion) the color is completely static; otherwise the alpha breathes
-     * slowly between muted gold shades (no flashing).
+     * Soft non-neon gold glow behind the M10 ultimate title (the title text itself is
+     * static INK_PRIMARY on WELL_BG for AA contrast). With {@code reduceMotion}
+     * (F9 low-motion) the glow is the fixed palette tint; otherwise its alpha
+     * breathes slowly between muted shades (no flashing).
      */
-    private static int ultimateGoldColor() {
-        if (FovClientSettings.reduceMotion()) {
-            return McUiPalette.TEXT_PRICE_GOLD;
-        }
-        double wave = Math.sin(System.currentTimeMillis() / 450.0);
-        int alpha = (int) Math.round(218.0 + 32.0 * wave);
-        alpha = Math.max(186, Math.min(250, alpha));
-        return (alpha << 24) | (McUiPalette.TEXT_PRICE_GOLD & 0x00FFFFFF);
-    }
-
     private static int ultimateGlowColor() {
         if (FovClientSettings.reduceMotion()) {
             return McUiPalette.STALL_LANTERN_GLOW_INNER;

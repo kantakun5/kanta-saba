@@ -58,11 +58,6 @@ public final class LifeMasteryCatalog {
         return (long) rank * XP_PER_RANK;
     }
 
-    /** XP needed to reach the next rank from the total {@code masteryXp}; 0 at M10. */
-    public static long xpToNextRankTotal(long masteryXp) {
-        return masteryXp >= MAX_XP ? 0L : XP_PER_RANK;
-    }
-
     /** Cooldown reduction in basis points: {@code rank * 100} (max -10%). */
     public static int cooldownReductionBps(int rank) {
         requireRank(rank);

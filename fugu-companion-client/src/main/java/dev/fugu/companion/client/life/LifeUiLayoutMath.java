@@ -201,15 +201,53 @@ public final class LifeUiLayoutMath {
                     barH);
         }
 
-        /** Fixed 2 weekly-trial rows inside {@link #weeklyWell} (empty when the well is empty). */
+        /**
+         * Heading strip across the top of {@link #weeklyWell} (週次見出し用, about
+         * 10px tall with 2px side insets; empty rect for an empty well).
+         */
+        public Rect weeklyHeadingRect() {
+            if (weeklyWell == null || weeklyWell.isEmpty()) {
+                return new Rect(0, 0, 0, 0);
+            }
+            int insetX = Math.min(2, Math.max(0, (weeklyWell.width() - 1) / 2));
+            int insetTop = Math.min(2, Math.max(0, (weeklyWell.height() - 1) / 2));
+            int headingH = clamp(weeklyWell.height() / 5, 8, 11);
+            headingH = Math.min(headingH, Math.max(1, weeklyWell.height() - insetTop - 2));
+            if (insetTop + headingH > weeklyWell.height()) {
+                headingH = Math.max(1, weeklyWell.height() - insetTop);
+            }
+            return new Rect(
+                    weeklyWell.x() + insetX,
+                    weeklyWell.y() + insetTop,
+                    Math.max(1, weeklyWell.width() - insetX * 2),
+                    headingH);
+        }
+
+        /**
+         * Fixed 2 weekly-trial rows below {@link #weeklyHeadingRect()} inside
+         * {@link #weeklyWell} (empty when the well is empty).
+         */
         public List<WeeklyRowLayout> weeklyRowLayouts() {
             if (weeklyWell == null || weeklyWell.isEmpty()) {
                 return List.of();
             }
-            List<Rect> rows = splitVerticalEven(insetRect(weeklyWell, 2, 2), WEEKLY_ROW_COUNT, 2);
+            Rect heading = weeklyHeadingRect();
+            int rowsTop = heading.bottom() + 1;
+            int rowsBottom = weeklyWell.bottom() - 2;
+            if (rowsBottom <= rowsTop) {
+                return List.of();
+            }
+            int insetX = Math.min(2, Math.max(0, (weeklyWell.width() - 1) / 2));
+            Rect rowsArea =
+                    new Rect(
+                            weeklyWell.x() + insetX,
+                            rowsTop,
+                            Math.max(1, weeklyWell.width() - insetX * 2),
+                            rowsBottom - rowsTop);
+            List<Rect> rows = splitVerticalEven(rowsArea, WEEKLY_ROW_COUNT, 2);
             List<WeeklyRowLayout> out = new ArrayList<>(rows.size());
             for (Rect row : rows) {
-                int btnTotalW = Math.max(3, Math.min(row.width(), row.width() * 60 / 100));
+                int btnTotalW = Math.max(3, Math.min(row.width(), row.width() * 52 / 100));
                 int padY = Math.min(2, Math.max(0, (row.height() - 1) / 2));
                 Rect btnArea =
                         new Rect(

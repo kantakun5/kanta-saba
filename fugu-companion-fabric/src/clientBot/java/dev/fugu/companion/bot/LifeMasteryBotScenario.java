@@ -54,6 +54,13 @@ import org.slf4j.LoggerFactory;
  * ledger path, which also adds mastery XP 1:1 (125,000 + 2,000 = 127,000 before the
  * claim), so the weekly claim (+5,000) lands at 132,000 rather than 130,000. The wait
  * therefore requires CLAIMED + proof 1 + xp &gt;= 130,000 and records the exact value.
+ *
+ * <p>After {@code /life} opens, the seeded state (miner M5 / chef M10 / 2 eligible
+ * weekly rows) is verified against the screen model. If it is not ready within the
+ * wait budget, the seeding commands are resent exactly once (recovery starts with
+ * {@code setmasteryxp}, which overwrites XP back to the seed values before
+ * {@code grantxp}, so a double grant cannot accumulate beyond the same totals) and
+ * verification resumes; the normal path sends nothing extra.
  */
 public final class LifeMasteryBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
@@ -66,6 +73,8 @@ public final class LifeMasteryBotScenario {
         PREP_COMMANDS,
         OPEN_LIFE_SEND,
         OPEN_LIFE_WAIT,
+        PREP_VERIFY_WAIT,
+        PREP_RECOVERY_SEND,
         ROSTER_SHOT,
         GOTO_CODEX_BEFORE_WAIT,
         CODEX_BEFORE_SHOT,
@@ -113,6 +122,7 @@ public final class LifeMasteryBotScenario {
     private final String port;
     private final String user;
     private final List<String> prepCommands;
+    private final List<String> recoveryCommands;
     private final long startedAtMs = System.currentTimeMillis();
 
     private final List<StepResult> stepResults = new ArrayList<>();
@@ -129,6 +139,9 @@ public final class LifeMasteryBotScenario {
 
     private boolean lifeModeSent;
     private int prepIndex;
+    private int recoveryIndex;
+    private boolean prepRecoverySent;
+    private boolean prepVerifyLifeResent;
     private boolean lastClickHit;
     private String lastClickDesc = "";
 
@@ -144,6 +157,8 @@ public final class LifeMasteryBotScenario {
         this.port = port;
         this.user = user;
         // B-283 §2.6 verification seeding (fugubot1 by default via fugu.bot.user).
+        // Inventory is cleared right before giveprep so the delivered boss tool is
+        // the only matching item regardless of any join-time kit.
         this.prepCommands =
                 List.of(
                         "lifeadmin resetmastery " + user,
@@ -154,6 +169,20 @@ public final class LifeMasteryBotScenario {
                         "lifeadmin setmasteryxp " + user + " MINER 125000",
                         "lifeadmin setmasteryxp " + user + " HARVESTER_CHEF 250000",
                         "lifeadmin grantxp " + user + " MINER 2000",
+                        "clear " + user,
+                        "lifeadmin giveprep " + user + " tool 1");
+        // One-shot recovery resend if the first seeding did not land (see class
+        // javadoc): setmasteryxp overwrites XP to the seeds, then grantxp re-adds
+        // the same 2,000, so totals match the normal path exactly.
+        this.recoveryCommands =
+                List.of(
+                        "lifeadmin setlevel " + user + " MINER 100",
+                        "lifeadmin setlevel " + user + " HARVESTER_CHEF 100",
+                        "lifeadmin setmain " + user + " MINER HARVESTER_CHEF",
+                        "lifeadmin setmasteryxp " + user + " MINER 125000",
+                        "lifeadmin setmasteryxp " + user + " HARVESTER_CHEF 250000",
+                        "lifeadmin grantxp " + user + " MINER 2000",
+                        "clear " + user,
                         "lifeadmin giveprep " + user + " tool 1");
     }
 
@@ -218,6 +247,8 @@ public final class LifeMasteryBotScenario {
                 advance(Phase.OPEN_LIFE_WAIT, 8);
             }
             case OPEN_LIFE_WAIT -> tickOpenLifeWait(client, now);
+            case PREP_VERIFY_WAIT -> tickPrepVerifyWait(client, now);
+            case PREP_RECOVERY_SEND -> tickPrepRecoverySend(client, now);
             case ROSTER_SHOT -> tickShot(
                     client, now, "01-life-roster.png", "life_roster",
                     "screen=FuguLifeScreen " + describeState(LifeClientState.get().screenModel()),
@@ -338,7 +369,7 @@ public final class LifeMasteryBotScenario {
                             + " stateVersion=" + LifeClientState.get().screenModel().stateVersion(),
                     now);
             parkCursorTopLeft(client);
-            advance(Phase.ROSTER_SHOT, 6);
+            advance(Phase.PREP_VERIFY_WAIT, 6);
             return;
         }
         subTicks++;
@@ -353,6 +384,65 @@ public final class LifeMasteryBotScenario {
                             + LifeClientState.get().screenModel().roster().size()
                             + ")");
         }
+    }
+
+    // ------------------------------------------------------------------ prep verification / recovery
+
+    /**
+     * Seeded-state check against the live screen model: miner M5, chef M10, and
+     * exactly 2 weekly rows that are still unchosen (NONE) and eligible.
+     */
+    private static boolean isPrepStateReady(LifeScreenModel model) {
+        boolean minerM5 = model.masteryForJob(0).map(m -> m.rank() == 5).orElse(false);
+        boolean chefM10 = model.masteryForJob(1).map(m -> m.rank() == 10).orElse(false);
+        boolean weeklyReady =
+                model.weeklyTrial().rows().size() == 2
+                        && model.weeklyTrial().rows().stream()
+                                .allMatch(r -> r.choice() == LifeScreenModel.WeeklyTrialRowView.CHOICE_NONE
+                                        && r.eligible());
+        return minerM5 && chefM10 && weeklyReady;
+    }
+
+    private void tickPrepVerifyWait(Minecraft client, long now) {
+        LifeScreenModel model = LifeClientState.get().screenModel();
+        if (isPrepStateReady(model)) {
+            recordPass("prepare_state_verified", describeState(model), now);
+            parkCursorTopLeft(client);
+            advance(Phase.ROSTER_SHOT, 6);
+            return;
+        }
+        subTicks++;
+        // One read-only refresh in case the first page predates the seeding writes.
+        if (subTicks == 120 && !prepVerifyLifeResent) {
+            prepVerifyLifeResent = true;
+            sendCommand(client, "life");
+        }
+        if (subTicks > 300) {
+            if (!prepRecoverySent) {
+                prepRecoverySent = true;
+                recoveryIndex = 0;
+                advance(Phase.PREP_RECOVERY_SEND, 4);
+                return;
+            }
+            throw new IllegalStateException(
+                    "Seeded mastery state not ready after one recovery resend "
+                            + "(expected miner M5, chef M10, 2 NONE+eligible weekly rows): "
+                            + describeState(model));
+        }
+    }
+
+    private void tickPrepRecoverySend(Minecraft client, long now) {
+        if (recoveryIndex >= recoveryCommands.size()) {
+            recordPass("prepare_recovery_resent", "commands=" + recoveryCommands, now);
+            sendCommand(client, "life");
+            prepVerifyLifeResent = true;
+            advance(Phase.PREP_VERIFY_WAIT, 20);
+            return;
+        }
+        String cmd = recoveryCommands.get(recoveryIndex++);
+        sendCommand(client, cmd);
+        LOG.info("life-mastery recovery ({}/{}): /{}", recoveryIndex, recoveryCommands.size(), cmd);
+        tickWait = PREP_COMMAND_WAIT_TICKS;
     }
 
     // ------------------------------------------------------------------ tabs / selection
