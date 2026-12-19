@@ -22,6 +22,7 @@ import dev.fugu.api.combat.LifeRuneXpSpi;
 import dev.fugu.api.life.AttributedActivityRequest;
 import dev.fugu.api.life.AttributedActivityResult;
 import dev.fugu.api.life.LifeActivityAcceptanceQuery;
+import dev.fugu.api.life.LifeStoreGenerationQuery;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.ActionPricingTable;
 import dev.fugu.life.activity.LifeActivityService;
@@ -32,6 +33,7 @@ import dev.fugu.life.activity.LifeContainerPricing;
 import dev.fugu.life.activity.LifeFishingPricing;
 import dev.fugu.life.activity.LifeHarvestRules;
 import dev.fugu.life.activity.LifeActivityAcceptanceQueryImpl;
+import dev.fugu.life.activity.LifeStoreGenerationQueryImpl;
 import dev.fugu.life.activity.LifeMinionPricing;
 import dev.fugu.life.activity.LifeMiningPricing;
 import dev.fugu.life.activity.LifeMiningRules;
@@ -327,6 +329,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
     private final ActionPricingTable productionPricing;
     private final LifeActivityService activityService;
     private final LifeActivityAcceptanceQueryImpl acceptanceQuery;
+    private final LifeStoreGenerationQueryImpl generationQuery;
     private volatile LifeSkillService externalSkillServiceProvider;
     private final QuestClaimService questClaimService;
     private final ConsentService consentService;
@@ -403,6 +406,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
         this.activityService = new LifeActivityService(this.engine, registry, this.productionPricing,
                 this.clock, catalogResolver, () -> false);
         this.acceptanceQuery = new LifeActivityAcceptanceQueryImpl(this.engine);
+        this.generationQuery = new LifeStoreGenerationQueryImpl(this.engine);
         this.questClaimService = new QuestClaimService(this.engine, this.clock, catalogResolver,
                 () -> false);
         final LifeSingleWriterSqliteEngine engineRef = this.engine;
@@ -469,6 +473,16 @@ public final class LifeCompanionUiService implements AutoCloseable {
      */
     public LifeActivityAcceptanceQuery acceptanceQuery() {
         return acceptanceQuery;
+    }
+
+    /**
+     * Read-only store-generation inquiry over the same engine (B-302 patrol D P1-2), registered
+     * with the Bukkit {@code ServicesManager} by {@code FuguLifePlugin} for the provider's
+     * lifetime so restore/generation reconciliation can verify the Life side instead of treating
+     * an unknown generation as matching.
+     */
+    public LifeStoreGenerationQuery storeGenerationQuery() {
+        return generationQuery;
     }
 
     public boolean verificationFixture() {

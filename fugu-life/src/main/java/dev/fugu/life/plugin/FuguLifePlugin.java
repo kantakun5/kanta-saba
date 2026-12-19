@@ -14,6 +14,7 @@ import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import dev.fugu.api.life.LifeActivityAcceptanceQuery;
+import dev.fugu.api.life.LifeStoreGenerationQuery;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.LifeAnglerGuard;
 import dev.fugu.life.activity.LifeArchitectGuard;
@@ -64,6 +65,7 @@ public final class FuguLifePlugin extends JavaPlugin {
     private LifeCompanionUiService service;
     private LifeSkillService lifeSkillServiceProvider;
     private LifeActivityAcceptanceQuery lifeActivityAcceptanceQueryProvider;
+    private LifeStoreGenerationQuery lifeStoreGenerationQueryProvider;
     private LifeCompanionBridge bridge;
     private LifeCommandExecutor commandExecutor;
     private LifeAdminCommandExecutor adminCommandExecutor;
@@ -77,7 +79,8 @@ public final class FuguLifePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         if (service != null || lifeSkillServiceProvider != null
-                || lifeActivityAcceptanceQueryProvider != null || bridge != null || runtime != null
+                || lifeActivityAcceptanceQueryProvider != null
+                || lifeStoreGenerationQueryProvider != null || bridge != null || runtime != null
                 || payoutDispatcher != null
                 || placedBlockStore != null || explorerListener != null) {
             getLogger().warning("FuguLife は既に有効化されています（二重 onEnable を無視します）");
@@ -154,6 +157,17 @@ public final class FuguLifePlugin extends JavaPlugin {
         } catch (RuntimeException ex) {
             lifeActivityAcceptanceQueryProvider = null;
             getLogger().log(Level.WARNING, "FuguLife LifeActivityAcceptanceQuery の登録に失敗しました（受理照会は無効）", ex);
+        }
+        // B-302 patrol D P1-2: publish the read-only store-generation inquiry with the same
+        // lifetime so restore/generation reconciliation can verify the Life side (unknown
+        // generation fails closed instead of being treated as a match).
+        try {
+            lifeStoreGenerationQueryProvider = service.storeGenerationQuery();
+            getServer().getServicesManager().register(LifeStoreGenerationQuery.class,
+                    lifeStoreGenerationQueryProvider, this, ServicePriority.Normal);
+        } catch (RuntimeException ex) {
+            lifeStoreGenerationQueryProvider = null;
+            getLogger().log(Level.WARNING, "FuguLife LifeStoreGenerationQuery の登録に失敗しました（世代照会は無効）", ex);
         }
         bridge = new LifeCompanionBridge(this, service, runtime);
         commandExecutor = new LifeCommandExecutor(this, service, bridge, runtime);
@@ -275,6 +289,15 @@ public final class FuguLifePlugin extends JavaPlugin {
                 getLogger().log(Level.FINE, "life activity acceptance query unregister skipped", ex);
             }
             lifeActivityAcceptanceQueryProvider = null;
+        }
+        if (lifeStoreGenerationQueryProvider != null) {
+            try {
+                getServer().getServicesManager().unregister(LifeStoreGenerationQuery.class,
+                        lifeStoreGenerationQueryProvider);
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.FINE, "life store generation query unregister skipped", ex);
+            }
+            lifeStoreGenerationQueryProvider = null;
         }
         if (explorerListener != null) {
             try {
