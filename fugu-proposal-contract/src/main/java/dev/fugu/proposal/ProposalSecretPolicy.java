@@ -28,6 +28,14 @@ public final class ProposalSecretPolicy {
     public static final int MAX_SECRET_FILE_BYTES = 4096;
 
     public record Decision(boolean ok, String code, String secret, boolean devWarning) {
+        @Override
+        public String toString() {
+            return "Decision[ok=" + ok
+                    + ", code=" + code
+                    + ", secret=" + (secret == null ? "null" : "[redacted]")
+                    + ", devWarning=" + devWarning + "]";
+        }
+
         static Decision fail(String code) {
             return new Decision(false, code, null, false);
         }

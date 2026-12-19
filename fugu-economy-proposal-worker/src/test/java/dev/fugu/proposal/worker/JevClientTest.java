@@ -569,6 +569,42 @@ class JevClientTest {
     }
 
     @Test
+    void mergedTokenCountsSaturateInsteadOfWrapping() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext(
+                "/v1/systemone",
+                ex -> {
+                    String req = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                    byte[] body =
+                            scoreResponse(req, null, Long.MAX_VALUE, Long.MAX_VALUE)
+                                    .getBytes(StandardCharsets.UTF_8);
+                    ex.sendResponseHeaders(200, body.length);
+                    ex.getResponseBody().write(body);
+                    ex.close();
+                });
+        server.start();
+        try {
+            // maxQuestions=1 forces two chunks whose token counts are merged.
+            JevClient client =
+                    new JevClient(
+                            "test-key",
+                            "http://127.0.0.1:" + server.getAddress().getPort(),
+                            "jev-1.13.0",
+                            1);
+            Map<String, JevAssembly.ScoreAnswer> answers =
+                    client.evaluate(
+                            AGG,
+                            Map.of("minecraft:a", 10.0, "minecraft:b", 10.0));
+            assertEquals(2, answers.size());
+            // Raw MAX + MAX would wrap to -2; the merge must saturate instead.
+            assertEquals(Long.MAX_VALUE, client.lastInputTokens());
+            assertEquals(Long.MAX_VALUE, client.lastOutputTokens());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
     void retriesOverloadedOnce() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         AtomicInteger calls = new AtomicInteger();

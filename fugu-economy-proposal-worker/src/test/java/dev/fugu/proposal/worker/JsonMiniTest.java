@@ -31,6 +31,32 @@ class JsonMiniTest {
     }
 
     @Test
+    void parsesMixedObjectArrayNestingAtMaxDepthAndRejectsBeyond() {
+        // Alternate object/array containers so the total depth is what counts.
+        assertEquals(
+                JsonMini.JsonValue.Kind.OBJECT, JsonMini.parse(mixedNesting(JsonMini.MAX_DEPTH)).kind());
+
+        IllegalArgumentException ex =
+                assertThrows(
+                        IllegalArgumentException.class,
+                        () -> JsonMini.parse(mixedNesting(JsonMini.MAX_DEPTH + 1)));
+        assertEquals("json nesting too deep", ex.getMessage());
+    }
+
+    /** {@code depth} alternating containers (object at even levels), innermost value {@code 1}. */
+    private static String mixedNesting(int depth) {
+        StringBuilder sb = new StringBuilder();
+        for (int level = 0; level < depth; level++) {
+            sb.append(level % 2 == 0 ? "{\"a\":" : "[");
+        }
+        sb.append("1");
+        for (int level = depth - 1; level >= 0; level--) {
+            sb.append(level % 2 == 0 ? "}" : "]");
+        }
+        return sb.toString();
+    }
+
+    @Test
     void rejectsThousandDeepNestingWithoutStackOverflow() {
         String array = "[".repeat(1_000) + "1" + "]".repeat(1_000);
         assertThrows(IllegalArgumentException.class, () -> JsonMini.parse(array));

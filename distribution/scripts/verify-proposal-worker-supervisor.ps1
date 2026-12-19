@@ -304,6 +304,9 @@ function Start-FuguSupWorker {
   if ($null -eq $identity -or -not $identity.exists) {
     return [pscustomobject][ordered]@{ ok = $false; pid = $newPid; generation = $nextGeneration; detailCode = "START_EXITED_IMMEDIATELY"; processStartTimeUtc = ""; commandLineSha256 = "" }
   }
+  if (-not $identity.identityKnown) {
+    return [pscustomobject][ordered]@{ ok = $false; pid = $newPid; generation = $nextGeneration; detailCode = "START_IDENTITY_UNKNOWN"; processStartTimeUtc = ""; commandLineSha256 = "" }
+  }
   return [pscustomobject][ordered]@{
     ok = $true; pid = $newPid; generation = $nextGeneration; detailCode = "STARTED"
     processStartTimeUtc = [string]$identity.startTimeUtc; commandLineSha256 = [string]$identity.commandLineSha256
@@ -363,27 +366,30 @@ function Invoke-FuguSupCycle {
         $classification = "UNHEALTHY_OWNED_WAIT"
         $action = "NONE"
         $detailCode = "OWNED_UNHEALTHY_BELOW_THRESHOLD"
-      } elseif ($circuitOpen) {
-        $classification = "CIRCUIT_OPEN"
-        $action = "NONE"
-        $detailCode = "CIRCUIT_OPEN"
       } else {
         $stopped = Stop-FuguSupOwnedProcess -State $State
         if ($stopped) {
           $State.unhealthyConsecutiveCycles = 0
-          $attempt = Start-FuguSupWorker -Config $Config -RootCanonical $RootCanonical -State $State -NowUtc $nowUtc
-          $State.generation = [int]$attempt.generation
-          $classification = "RESTARTED_AFTER_UNHEALTHY"
-          if ($attempt.ok) {
-            $State.pid = [int]$attempt.pid
-            $State.processStartTimeUtc = [string]$attempt.processStartTimeUtc
-            $State.commandLineSha256 = [string]$attempt.commandLineSha256
-            $action = "RESTARTED"
-            $detailCode = "OWNED_UNHEALTHY_RESTARTED"
-          } else {
+          if ($circuitOpen) {
             Clear-FuguSupOwnedRecord -State $State
-            $action = "START_FAILED"
-            $detailCode = [string]$attempt.detailCode
+            $classification = "CIRCUIT_OPEN"
+            $action = "STOPPED"
+            $detailCode = "OWNED_UNHEALTHY_STOPPED_CIRCUIT_OPEN"
+          } else {
+            $attempt = Start-FuguSupWorker -Config $Config -RootCanonical $RootCanonical -State $State -NowUtc $nowUtc
+            $State.generation = [int]$attempt.generation
+            $classification = "RESTARTED_AFTER_UNHEALTHY"
+            if ($attempt.ok) {
+              $State.pid = [int]$attempt.pid
+              $State.processStartTimeUtc = [string]$attempt.processStartTimeUtc
+              $State.commandLineSha256 = [string]$attempt.commandLineSha256
+              $action = "RESTARTED"
+              $detailCode = "OWNED_UNHEALTHY_RESTARTED"
+            } else {
+              Clear-FuguSupOwnedRecord -State $State
+              $action = "START_FAILED"
+              $detailCode = [string]$attempt.detailCode
+            }
           }
         } else {
           $classification = "UNHEALTHY_OWNED_WAIT"
@@ -412,27 +418,30 @@ function Invoke-FuguSupCycle {
         $classification = "ALIVE_UNHEALTHY_WAIT"
         $action = "NONE"
         $detailCode = "OWNED_ALIVE_BELOW_THRESHOLD"
-      } elseif ($circuitOpen) {
-        $classification = "CIRCUIT_OPEN"
-        $action = "NONE"
-        $detailCode = "CIRCUIT_OPEN"
       } else {
         $stoppedAlive = Stop-FuguSupOwnedProcess -State $State
         if ($stoppedAlive) {
           $State.unhealthyConsecutiveCycles = 0
-          $attemptAlive = Start-FuguSupWorker -Config $Config -RootCanonical $RootCanonical -State $State -NowUtc $nowUtc
-          $State.generation = [int]$attemptAlive.generation
-          $classification = "RESTARTED_AFTER_UNHEALTHY"
-          if ($attemptAlive.ok) {
-            $State.pid = [int]$attemptAlive.pid
-            $State.processStartTimeUtc = [string]$attemptAlive.processStartTimeUtc
-            $State.commandLineSha256 = [string]$attemptAlive.commandLineSha256
-            $action = "RESTARTED"
-            $detailCode = "OWNED_UNHEALTHY_RESTARTED"
-          } else {
+          if ($circuitOpen) {
             Clear-FuguSupOwnedRecord -State $State
-            $action = "START_FAILED"
-            $detailCode = [string]$attemptAlive.detailCode
+            $classification = "CIRCUIT_OPEN"
+            $action = "STOPPED"
+            $detailCode = "OWNED_UNHEALTHY_STOPPED_CIRCUIT_OPEN"
+          } else {
+            $attemptAlive = Start-FuguSupWorker -Config $Config -RootCanonical $RootCanonical -State $State -NowUtc $nowUtc
+            $State.generation = [int]$attemptAlive.generation
+            $classification = "RESTARTED_AFTER_UNHEALTHY"
+            if ($attemptAlive.ok) {
+              $State.pid = [int]$attemptAlive.pid
+              $State.processStartTimeUtc = [string]$attemptAlive.processStartTimeUtc
+              $State.commandLineSha256 = [string]$attemptAlive.commandLineSha256
+              $action = "RESTARTED"
+              $detailCode = "OWNED_UNHEALTHY_RESTARTED"
+            } else {
+              Clear-FuguSupOwnedRecord -State $State
+              $action = "START_FAILED"
+              $detailCode = [string]$attemptAlive.detailCode
+            }
           }
         } else {
           $classification = "ALIVE_UNHEALTHY_WAIT"
@@ -492,13 +501,8 @@ function Invoke-FuguSupCycle {
 
 $exitCode = 0
 try {
-  $rootText = $Root
-  if ([string]::IsNullOrWhiteSpace($rootText)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:FUGU_VERIFY_SHARED_ROOT)) { $rootText = [string]$env:FUGU_VERIFY_SHARED_ROOT }
-    else { $rootText = Join-Path $env:LOCALAPPDATA "fugu-verify\shared-proposal-worker" }
-  }
-  $rootCanonical = [System.IO.Path]::GetFullPath($rootText.Trim())
-  if ($rootCanonical.Length -gt 3) { $rootCanonical = $rootCanonical.TrimEnd('\', '/') }
+  $supTestMode = ($env:FUGU_B295_TEST_MODE -eq "1")
+  $rootCanonical = Resolve-FuguProposalSharedRoot -RequestedRoot $Root -TestMode $supTestMode
   $configPath = Join-Path $rootCanonical "worker-config.json"
   if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) { throw "CONFIG_MISSING: worker-config.json not found in shared root" }
   $configRead = Read-FuguJsonSafe -Path $configPath
@@ -522,6 +526,7 @@ try {
     circuitWindowSeconds = $(if ($null -ne $rawConfig.PSObject.Properties['circuitWindowSeconds']) { [long]$rawConfig.circuitWindowSeconds } else { [long]600 })
     circuitMaxRestarts = $(if ($null -ne $rawConfig.PSObject.Properties['circuitMaxRestarts']) { [int]$rawConfig.circuitMaxRestarts } else { 3 })
   }
+  $null = Assert-FuguProposalSharedRootNoReparsePoint -Path $rootCanonical
   $logsDir = Join-Path $rootCanonical "logs"
   New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
   $lockPath = Join-Path $rootCanonical "supervisor.lock"
@@ -543,7 +548,7 @@ try {
   $msg = [string]$_.Exception.Message
   $errCode = "SUPERVISOR_ERROR"
   if ($msg -match '^([A-Z][A-Z0-9_]{2,})') { $errCode = $Matches[1] }
-  if ($errCode -in @("CONFIG_MISSING", "CONFIG_CORRUPT")) { $exitCode = 2 } else { $exitCode = 1 }
+  if ($errCode -in @("CONFIG_MISSING", "CONFIG_CORRUPT", "ROOT_OVERRIDE_TEST_ONLY", "ROOT_MISMATCH", "ROOT_REFUSED")) { $exitCode = 2 } else { $exitCode = 1 }
   $errObj = [pscustomobject][ordered]@{ error = $errCode; detail = $msg; errorType = [string]$_.Exception.GetType().Name }
   Write-Host ($errObj | ConvertTo-Json -Depth 5 -Compress)
 } finally {

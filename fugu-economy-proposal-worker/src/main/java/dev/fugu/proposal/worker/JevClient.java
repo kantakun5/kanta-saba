@@ -770,7 +770,10 @@ final class JevClient {
             }
             answers.put(e.getKey(), e.getValue());
         }
-        return new Eval(answers, left.inputTokens + right.inputTokens, left.outputTokens + right.outputTokens);
+        return new Eval(
+                answers,
+                SaturatingMath.saturatedAdd(left.inputTokens, right.inputTokens),
+                SaturatingMath.saturatedAdd(left.outputTokens, right.outputTokens));
     }
 
     private String redact(String message) {

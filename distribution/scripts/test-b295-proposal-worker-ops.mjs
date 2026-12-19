@@ -256,6 +256,7 @@ depFixture('dep-empty-quotes', 'deployment-id: ""\n');
 depFixture('dep-comment-only', 'deployment-id: # just a comment\n');
 depFixture('dep-token', 'deployment-id: "{{DEPLOYMENT_ID}}"\n');
 depFixture('dep-missing', null);
+depFixture('dep-unsafe', 'deployment-id: "bad%dep&id"\n');
 
 const SECFIX = path.join(ROOT, 'secfix');
 function secFixture(name, configText, files = {}) {
@@ -328,6 +329,27 @@ secFixture('sec-nested-ignored', 'nested:\n  shared-secret-file: ai-worker\\prop
     "CaseSecret 'secFileOutside' 'secfix/sec-file-outside'",
     "CaseSecret 'secFileSymlink' 'secfix/sec-file-symlink'",
     "CaseSecret 'secNestedIgnored' 'secfix/sec-nested-ignored'",
+    "try { $results.unsafeFallback = [pscustomobject]@{ value = (Get-FuguProposalWorkerDeploymentId -TargetPath (Join-Path $root 'libfix/dep-unsafe') -Fallback 'deploy-s3-paper-26.2-87'); error = $null } } catch { $results.unsafeFallback = [pscustomobject]@{ value = $null; error = (Get-Code $_.Exception.Message) } }",
+    "try { $results.unsafeBat = [pscustomobject]@{ value = (Get-FuguStartWorkerBatContent -JavaHome 'C:\\jdk-test' -DeploymentId 'bad%dep'); error = $null } } catch { $results.unsafeBat = [pscustomobject]@{ value = $null; error = (Get-Code $_.Exception.Message) } }",
+    "try { $results.unsafeConfig = [pscustomobject]@{ value = (Get-FuguVerifyProposalWorkerConfigObject -Root 'C:\\shared-root-test' -BridgeSlot 'slot-2' -DeploymentId 'bad\"dep' -BridgeConfigs @()); error = $null } } catch { $results.unsafeConfig = [pscustomobject]@{ value = $null; error = (Get-Code $_.Exception.Message) } }",
+    "$results.safeIdGood = Test-FuguProposalDeploymentIdSafe -Value 'abc-DEF_123.:x9'",
+    "$results.safeIdPercent = Test-FuguProposalDeploymentIdSafe -Value 'bad%dep'",
+    "$results.safeIdEmpty = Test-FuguProposalDeploymentIdSafe -Value ''",
+    "$results.safeIdDots = Test-FuguProposalDeploymentIdSafe -Value '..'",
+    "$xmlOk = $false; try { $null = [xml][string]$results.taskXml; $xmlOk = $true } catch { $xmlOk = $false }; $results.xmlWellFormed = $xmlOk",
+    "function CaseResolve($name, $requested, $testMode) { try { $v = Resolve-FuguProposalSharedRoot -RequestedRoot $requested -TestMode ([bool]$testMode); $results[$name] = [pscustomobject]@{ value = $v; error = $null } } catch { $results[$name] = [pscustomobject]@{ value = $null; error = (Get-Code $_.Exception.Message) } } }",
+    "$oldSharedRoot = $env:FUGU_VERIFY_SHARED_ROOT; $oldTestModeEnv = $env:FUGU_B295_TEST_MODE",
+    "Remove-Item Env:FUGU_VERIFY_SHARED_ROOT -ErrorAction SilentlyContinue; Remove-Item Env:FUGU_B295_TEST_MODE -ErrorAction SilentlyContinue",
+    "CaseResolve 'resolveNonTestDefault' '' $false",
+    "CaseResolve 'resolveNonTestArg' 'C:\\b295-outside-default' $false",
+    "$env:FUGU_VERIFY_SHARED_ROOT = Join-Path $env:TEMP 'b295-resolve-env-root'",
+    "CaseResolve 'resolveNonTestEnv' '' $false",
+    "CaseResolve 'resolveTestEnvTemp' '' $true",
+    "Remove-Item Env:FUGU_VERIFY_SHARED_ROOT -ErrorAction SilentlyContinue",
+    "CaseResolve 'resolveTestArgTemp' (Join-Path $env:TEMP 'b295-resolve-arg-root') $true",
+    "CaseResolve 'resolveTestArgOutside' 'C:\\b295-outside-temp-root' $true",
+    "if ($null -eq $oldSharedRoot) { Remove-Item Env:FUGU_VERIFY_SHARED_ROOT -ErrorAction SilentlyContinue } else { $env:FUGU_VERIFY_SHARED_ROOT = $oldSharedRoot }",
+    "if ($null -eq $oldTestModeEnv) { Remove-Item Env:FUGU_B295_TEST_MODE -ErrorAction SilentlyContinue } else { $env:FUGU_B295_TEST_MODE = $oldTestModeEnv }",
     '$results.debugRoot = [string]$root',
     "$results.debugDirect = Get-FuguProposalBridgeDeploymentId -TargetPath (Join-Path $root 'libfix/dep-double')",
     "$results.debugExists = Test-Path -LiteralPath (Join-Path (Join-Path $root 'libfix/dep-double') 'plugins\\FuguProposalBridge\\config.yml')",
@@ -387,6 +409,20 @@ secFixture('sec-nested-ignored', 'nested:\n  shared-secret-file: ai-worker\\prop
     check('effective secret symlink component refused (junction unavailable, skipped)', true);
   }
   check('effective secret nested file key ignored', secVal('secNestedIgnored') === SECRET_DUMMY);
+  check('deployment-id unsafe rejected not fallback', r.unsafeFallback && r.unsafeFallback.error === 'DEPLOYMENT_ID_UNSAFE' && r.unsafeFallback.value === null);
+  check('bat content unsafe deployment rejected', r.unsafeBat && r.unsafeBat.error === 'DEPLOYMENT_ID_UNSAFE');
+  check('worker config unsafe deployment rejected', r.unsafeConfig && r.unsafeConfig.error === 'DEPLOYMENT_ID_UNSAFE');
+  check('deployment-id safe predicate', r.safeIdGood === true && r.safeIdPercent === false && r.safeIdEmpty === false && r.safeIdDots === false);
+  check('task xml well-formed parse', r.xmlWellFormed === true);
+  const normP = (p) => String(p || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  const expectedDefaultRoot = normP(path.join(LOCALAPPDATA, 'fugu-verify', 'shared-proposal-worker'));
+  const tempNorm = normP(process.env.TEMP || path.join(LOCALAPPDATA, 'Temp'));
+  check('shared root non-test default fixed', r.resolveNonTestDefault && normP(r.resolveNonTestDefault.value) === expectedDefaultRoot, `value=${r.resolveNonTestDefault && r.resolveNonTestDefault.value}`);
+  check('shared root non-test arg mismatch refused', r.resolveNonTestArg && r.resolveNonTestArg.error === 'ROOT_MISMATCH');
+  check('shared root non-test env override refused', r.resolveNonTestEnv && r.resolveNonTestEnv.error === 'ROOT_OVERRIDE_TEST_ONLY');
+  check('shared root test env temp allowed', r.resolveTestEnvTemp && normP(r.resolveTestEnvTemp.value).startsWith(tempNorm + '/') && normP(r.resolveTestEnvTemp.value).endsWith('b295-resolve-env-root'));
+  check('shared root test arg temp allowed', r.resolveTestArgTemp && normP(r.resolveTestArgTemp.value).endsWith('b295-resolve-arg-root'));
+  check('shared root test arg outside temp refused', r.resolveTestArgOutside && r.resolveTestArgOutside.error === 'ROOT_REFUSED');
 }
 
 // ---------- stage-prod static checks ----------
@@ -531,6 +567,50 @@ function runProvision(fx, args, envExtra = {}) {
 
   const slot1 = runProvision(fx, ['-Root', fx.shared, '-BridgeSlot', 'slot-1', '-JarPath', fx.jarSrc]);
   check('provision BridgeSlot slot-1 refused', slot1.status === 2 && slot1.json && slot1.json.error === 'TARGET_REFUSED');
+
+  check('provision Apply bridge LF preserved byte-wise', !after2.includes('\r') && after2.replace('worker-base-url: "http://127.0.0.1:8798"', 'worker-base-url: "http://127.0.0.1:8788"') === fx.config2Before);
+  check('provision Apply result carries infra warning field', forced.json && Object.prototype.hasOwnProperty.call(forced.json, 'infraClassChangeWarning'));
+
+  const schemaMutated = readJson(cfgPath);
+  schemaMutated.schemaVersion = 999;
+  writeJson(cfgPath, schemaMutated);
+  const schemaDiffers = runProvision(fx, ['-Root', fx.shared, '-Apply', '-CoordOwner', OWNER, '-JarPath', fx.jarSrc]);
+  check('provision worker-config schemaVersion differs refused', schemaDiffers.status !== 0 && schemaDiffers.json && schemaDiffers.json.error === 'EXISTING_DIFFERS');
+  const schemaForced = runProvision(fx, ['-Root', fx.shared, '-Apply', '-Force', '-CoordOwner', OWNER, '-JarPath', fx.jarSrc]);
+  check('provision worker-config schemaVersion Force restores', schemaForced.status === 0 && readJson(cfgPath).schemaVersion === 1);
+
+  const fxEnvRoot = makeProvisionPair('envroot');
+  const envRootDry = runProvision(fxEnvRoot, ['-BridgeSlot', 'slot-2', '-JarPath', fxEnvRoot.jarSrc], { FUGU_VERIFY_SHARED_ROOT: fxEnvRoot.shared });
+  check('provision test-mode env shared root allowed', envRootDry.status === 0 && envRootDry.json && envRootDry.json.dryRun === true && String(envRootDry.json.root).replace(/\\/g, '/').toLowerCase().endsWith('envroot/shared'), `status=${envRootDry.status}`);
+
+  const nonTestRoot = runScript(PROVISION, ['-Root', fx.shared, '-JarPath', fx.jarSrc], { FUGU_B295_TEST_MODE: '', FUGU_VERIFY_SHARED_ROOT: '' });
+  check('provision non-test root override refused ROOT_MISMATCH', nonTestRoot.status === 2 && nonTestRoot.json && nonTestRoot.json.error === 'ROOT_MISMATCH', `status=${nonTestRoot.status} err=${nonTestRoot.json && nonTestRoot.json.error}`);
+  const nonTestEnv = runScript(PROVISION, ['-JarPath', fx.jarSrc], { FUGU_B295_TEST_MODE: '', FUGU_VERIFY_SHARED_ROOT: fx.shared });
+  check('provision non-test env root refused ROOT_OVERRIDE_TEST_ONLY', nonTestEnv.status === 2 && nonTestEnv.json && nonTestEnv.json.error === 'ROOT_OVERRIDE_TEST_ONLY', `status=${nonTestEnv.status} err=${nonTestEnv.json && nonTestEnv.json.error}`);
+
+  const fxUnsafe = makeProvisionPair('unsafe', { dep2: 'bad%dep', dep3: 'bad%dep' });
+  const unsafeRun = runProvision(fxUnsafe, ['-Root', fxUnsafe.shared, '-JarPath', fxUnsafe.jarSrc]);
+  check('provision unsafe deployment-id refused', unsafeRun.status === 2 && unsafeRun.json && unsafeRun.json.error === 'DEPLOYMENT_ID_UNSAFE', `status=${unsafeRun.status} err=${unsafeRun.json && unsafeRun.json.error}`);
+
+  const fxCrlf = makeProvisionPair('crlf');
+  for (const crlfBridge of [path.join(fxCrlf.slot2, 'plugins', 'FuguProposalBridge', 'config.yml'), path.join(fxCrlf.slot3, 'plugins', 'FuguProposalBridge', 'config.yml')]) {
+    fs.writeFileSync(crlfBridge, fs.readFileSync(crlfBridge, 'utf8').replace(/\n/g, '\r\n'), 'utf8');
+  }
+  const crlfRun = runProvision(fxCrlf, ['-Root', fxCrlf.shared, '-Apply', '-CoordOwner', OWNER, '-JarPath', fxCrlf.jarSrc]);
+  const crlfAfter2 = fs.readFileSync(path.join(fxCrlf.slot2, 'plugins', 'FuguProposalBridge', 'config.yml'), 'utf8');
+  check('provision Apply bridge CRLF preserved', crlfRun.status === 0 && crlfAfter2.includes('worker-base-url: "http://127.0.0.1:8798"\r\n') && crlfAfter2.includes('other-key: keep-slot2\r\n') && !/(?<!\r)\n/.test(crlfAfter2), `status=${crlfRun.status}`);
+
+  const fxJmid = makeProvisionPair('jmid');
+  const jmidTarget = path.join(fxJmid.base, 'real-target');
+  fs.mkdirSync(jmidTarget, { recursive: true });
+  const jmidLink = path.join(fxJmid.base, 'link-mid');
+  if (makeJunction(jmidLink, jmidTarget)) {
+    const jmidRoot = path.join(jmidLink, 'sharedprop');
+    const jmidRun = runProvision(fxJmid, ['-Root', jmidRoot, '-JarPath', fxJmid.jarSrc]);
+    check('provision intermediate junction refused before create', jmidRun.status === 2 && jmidRun.json && jmidRun.json.error === 'ROOT_REFUSED' && !fs.existsSync(path.join(jmidTarget, 'sharedprop')));
+  } else {
+    check('provision intermediate junction refused before create (junction unavailable, skipped)', true);
+  }
 }
 
 {
@@ -630,6 +710,11 @@ function runSupervisor(dir, args = ['-Once']) {
   const missing = runSupervisor(emptyDir);
   check('supervisor CONFIG_MISSING', missing.status !== 0 && missing.json && missing.json.error === 'CONFIG_MISSING', `status=${missing.status}`);
 
+  const supNonTestRoot = runScript(SUPERVISOR, ['-Root', emptyDir], { FUGU_B295_TEST_MODE: '', FUGU_VERIFY_SHARED_ROOT: '' });
+  check('supervisor non-test root override refused ROOT_MISMATCH', supNonTestRoot.status === 2 && supNonTestRoot.json && supNonTestRoot.json.error === 'ROOT_MISMATCH', `status=${supNonTestRoot.status} err=${supNonTestRoot.json && supNonTestRoot.json.error}`);
+  const supNonTestEnv = runScript(SUPERVISOR, [], { FUGU_B295_TEST_MODE: '', FUGU_VERIFY_SHARED_ROOT: emptyDir });
+  check('supervisor non-test env root refused ROOT_OVERRIDE_TEST_ONLY', supNonTestEnv.status === 2 && supNonTestEnv.json && supNonTestEnv.json.error === 'ROOT_OVERRIDE_TEST_ONLY', `status=${supNonTestEnv.status} err=${supNonTestEnv.json && supNonTestEnv.json.error}`);
+
   const healthyPort = await freePort();
   const supHealthy = makeSupRoot('healthy', { port: healthyPort });
   const mockHealthy = startMockServer(healthyPort, 'ok');
@@ -726,6 +811,128 @@ function runSupervisor(dir, args = ['-Once']) {
     await waitPidDead(sleeper.pid, 'sleeper cleanup').catch(() => {});
   }
 
+  const circuitOwnedPort = await freePort();
+  const supCircuitOwned = makeSupRoot('circuit-owned', { port: circuitOwnedPort, unhealthyCycles: 1 });
+  const mockCircuitOwned = startMockServer(circuitOwnedPort, 'badhealth');
+  try {
+    await waitFor(() => tcpConnectable(circuitOwnedPort), 6000, 'circuit-owned mock listen');
+    const ident3 = psCimIdentity(mockCircuitOwned.pid);
+    const nowCircuit = Date.now();
+    writeSupState(supCircuitOwned, {
+      pid: Number(mockCircuitOwned.pid),
+      processStartTimeUtc: ident3.startTimeUtc,
+      commandLineSha256: ident3.sha256,
+      generation: 5,
+      startHistoryUtc: [new Date(nowCircuit - 20000).toISOString(), new Date(nowCircuit - 10000).toISOString(), new Date(nowCircuit).toISOString()],
+    });
+    const circuitOwnedRun = runSupervisor(supCircuitOwned);
+    check('supervisor circuit-open owned unhealthy stopped not restarted', circuitOwnedRun.status === 0 && circuitOwnedRun.json && circuitOwnedRun.json.classification === 'CIRCUIT_OPEN' && circuitOwnedRun.json.action === 'STOPPED', `status=${circuitOwnedRun.status} cls=${circuitOwnedRun.json && circuitOwnedRun.json.classification} action=${circuitOwnedRun.json && circuitOwnedRun.json.action}`);
+    await waitPidDead(mockCircuitOwned.pid, 'circuit-owned mock stopped by supervisor');
+    check('supervisor circuit-open owned mock stopped', !pidAlive(mockCircuitOwned.pid));
+    const circuitOwnedState = readJson(path.join(supCircuitOwned, 'state.json'));
+    check('supervisor circuit-open owned record cleared', Number(circuitOwnedState.pid || 0) === 0);
+  } finally {
+    killPid(mockCircuitOwned.pid);
+  }
+
+  const rotPort = await freePort();
+  const supRotate = makeSupRoot('rotate', { port: rotPort });
+  const rotLogs = path.join(supRotate, 'logs');
+  fs.mkdirSync(rotLogs, { recursive: true });
+  fs.writeFileSync(path.join(rotLogs, 'supervisor.jsonl'), 'x'.repeat(1048576) + '\n', 'utf8');
+  const rotRun = runSupervisor(supRotate);
+  const rot1 = path.join(rotLogs, 'supervisor.jsonl.1');
+  const rotNow = path.join(rotLogs, 'supervisor.jsonl');
+  check('supervisor log rotation at 1MiB', rotRun.status === 0 && fs.existsSync(rot1) && fs.statSync(rot1).size >= 1048576 && fs.statSync(rotNow).size < 1048576 && fs.readFileSync(rotNow, 'utf8').includes('START_FAILED'), `status=${rotRun.status}`);
+
+  const fakeJdkDir = path.join(ROOT, 'fakejdk', 'bin');
+  fs.mkdirSync(fakeJdkDir, { recursive: true });
+  const pingSrc = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'ping.exe');
+  let fakeJavaReady = false;
+  try { fs.copyFileSync(pingSrc, path.join(fakeJdkDir, 'java.exe')); fakeJavaReady = true; } catch {}
+  if (fakeJavaReady) {
+    const supFakeJava = makeSupRoot('fakejava', { port: await freePort(), javaHome: path.join(ROOT, 'fakejdk') });
+    const fakeJavaRun = runSupervisor(supFakeJava);
+    const fakeState = fs.existsSync(path.join(supFakeJava, 'state.json')) ? readJson(path.join(supFakeJava, 'state.json')) : {};
+    check('supervisor start failure leaves no owned record', fakeJavaRun.json && fakeJavaRun.json.classification === 'START_FAILED' && Number(fakeState.pid || 0) === 0, `cls=${fakeJavaRun.json && fakeJavaRun.json.classification} detail=${fakeJavaRun.json && fakeJavaRun.json.detailCode}`);
+  } else {
+    check('supervisor start failure leaves no owned record (ping unavailable, skipped)', true);
+  }
+
+  const testJdkCandidates = [process.env.JAVA_HOME || '', 'C:\\fugu-work\\tools\\jdk-25'];
+  const testJdk = testJdkCandidates.find((cand) => cand && fs.existsSync(path.join(cand, 'bin', 'javac.exe')) && fs.existsSync(path.join(cand, 'bin', 'jar.exe')) && fs.existsSync(path.join(cand, 'bin', 'java.exe')));
+  if (testJdk) {
+    const javaSrcDir = path.join(ROOT, 'javastart-src');
+    const javaClassesDir = path.join(javaSrcDir, 'classes');
+    fs.mkdirSync(javaClassesDir, { recursive: true });
+    const serverJavaLines = [
+      'import java.io.*;',
+      'import java.net.*;',
+      'import java.nio.charset.*;',
+      'public class Server {',
+      '  public static void main(String[] args) throws Exception {',
+      '    int port = 8798;',
+      '    for (int i = 0; i < args.length; i++) { if ("--port".equals(args[i]) && i + 1 < args.length) { port = Integer.parseInt(args[++i]); } }',
+      '    ServerSocket ss = new ServerSocket(port, 50, InetAddress.getByName("127.0.0.1"));',
+      '    while (true) {',
+      '      Socket s = ss.accept();',
+      '      Thread t = new Thread(() -> {',
+      '        try {',
+      '          BufferedReader r = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8));',
+      '          String line = r.readLine();',
+      '          while (line != null && !line.isEmpty()) { line = r.readLine(); }',
+      '          byte[] b = "{\\"ok\\":true}".getBytes(StandardCharsets.UTF_8);',
+      '          String resp = "HTTP/1.1 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: " + b.length + "\\r\\nConnection: close\\r\\n\\r\\n";',
+      '          s.getOutputStream().write(resp.getBytes(StandardCharsets.UTF_8));',
+      '          s.getOutputStream().write(b);',
+      '          s.getOutputStream().flush();',
+      '        } catch (Exception ignored) {',
+      '        } finally { try { s.close(); } catch (Exception ignored) {} }',
+      '      });',
+      '      t.setDaemon(true);',
+      '      t.start();',
+      '    }',
+      '  }',
+      '}',
+      '',
+    ];
+    const javaSrc = path.join(javaSrcDir, 'Server.java');
+    fs.writeFileSync(javaSrc, serverJavaLines.join('\n'), 'utf8');
+    const javacRes = spawnSync(path.join(testJdk, 'bin', 'javac.exe'), ['-d', javaClassesDir, javaSrc], { encoding: 'utf8', timeout: 120000 });
+    check('javastart fixture javac', javacRes.status === 0, `status=${javacRes.status}`);
+    const builtJar = path.join(javaSrcDir, 'worker.jar');
+    const jarRes = javacRes.status === 0 ? spawnSync(path.join(testJdk, 'bin', 'jar.exe'), ['--create', '--file', builtJar, '--main-class', 'Server', '-C', javaClassesDir, '.'], { encoding: 'utf8', timeout: 120000 }) : { status: -1 };
+    check('javastart fixture jar', jarRes.status === 0 && fs.existsSync(builtJar), `status=${jarRes.status}`);
+    if (jarRes.status === 0) {
+      const javaPort = await freePort();
+      const supJava = makeSupRoot('javastart', { port: javaPort, javaHome: testJdk });
+      fs.copyFileSync(builtJar, path.join(supJava, 'FuguEconomyProposalWorker.jar'));
+      let startedPid = 0;
+      try {
+        const javaRun = runSupervisor(supJava);
+        const javaState = readJson(path.join(supJava, 'state.json'));
+        startedPid = Number(javaState.pid || 0);
+        check('supervisor start success STARTED', javaRun.status === 0 && javaRun.json && javaRun.json.classification === 'STARTED' && javaRun.json.action === 'STARTED' && startedPid > 0, `status=${javaRun.status} cls=${javaRun.json && javaRun.json.classification}`);
+        check('supervisor start success owned identity recorded', startedPid > 0 && typeof javaState.commandLineSha256 === 'string' && javaState.commandLineSha256.length === 64 && typeof javaState.processStartTimeUtc === 'string' && javaState.processStartTimeUtc.length > 0);
+        check('supervisor start success generation log files', fs.existsSync(path.join(supJava, 'logs', 'worker-1-out.log')) && fs.existsSync(path.join(supJava, 'logs', 'worker-1-err.log')));
+        const javaHealth = await httpGetJson(javaPort, '/health');
+        check('supervisor started worker health ok', javaHealth.json && javaHealth.json.ok === true);
+        const javaNormalRun = runSupervisor(supJava);
+        check('supervisor started worker next cycle NORMAL', javaNormalRun.json && javaNormalRun.json.classification === 'NORMAL');
+        if (startedPid > 0) { killPid(startedPid); await waitPidDead(startedPid, 'javastart worker cleanup').catch(() => {}); }
+        startedPid = 0;
+        const javaRestartRun = runSupervisor(supJava);
+        const javaState2 = readJson(path.join(supJava, 'state.json'));
+        startedPid = Number(javaState2.pid || 0);
+        check('supervisor restart switches generation log', javaRestartRun.json && javaRestartRun.json.classification === 'STARTED' && Number(javaState2.generation) === 2 && fs.existsSync(path.join(supJava, 'logs', 'worker-2-out.log')), `cls=${javaRestartRun.json && javaRestartRun.json.classification} gen=${javaState2.generation}`);
+      } finally {
+        if (startedPid > 0) killPid(startedPid);
+      }
+    }
+  } else {
+    check('supervisor start success STARTED (JDK unavailable, skipped)', true);
+  }
+
   const lockPort = await freePort();
   const supLock = makeSupRoot('lock', { port: lockPort });
   const loop = track(spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SUPERVISOR, '-Root', supLock, '-PollSeconds', '1'], { stdio: 'pipe', windowsHide: true, env: { ...process.env, FUGU_B295_TEST_MODE: '1' } }));
@@ -783,6 +990,8 @@ const STUB_PS1 = path.join(STUB_DIR, 'stub-schtasks.ps1');
 {
   const deniedWordExpr = "(([char]0x62D2).ToString() + ([char]0x5426).ToString())";
   const accessWordExpr = "(([char]0x30A2).ToString() + ([char]0x30AF).ToString() + ([char]0x30BB).ToString() + ([char]0x30B9).ToString())";
+  const cp932SentenceCodes = ['30A2', '30AF', '30BB', '30B9', '304C', '62D2', '5426', '3055', '308C', '307E', '3057', '305F'];
+  const cp932SentenceExpr = '(' + cp932SentenceCodes.map((c) => `([char]0x${c}).ToString()`).join(' + ') + ')';
   const stubLines = [
     '$ErrorActionPreference = "Stop"',
     'try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}',
@@ -805,6 +1014,7 @@ const STUB_PS1 = path.join(STUB_DIR, 'stub-schtasks.ps1');
     '$state = Read-StubState',
     'function Get-TaskProp($n) { if ($null -eq $state.tasks) { return $null }; return $state.tasks.PSObject.Properties[$n] }',
     "if ($cmd -eq '/Create') {",
+    "  if ($env:FUGU_B295_STUB_FORCE_DENIED_CP932 -eq '1') { $t = " + cp932SentenceExpr + "; $b = [System.Text.Encoding]::GetEncoding(932).GetBytes($t); $s = [Console]::OpenStandardError(); $s.Write($b, 0, $b.Length); $s.Flush(); exit 1 }",
     "  if ($env:FUGU_B295_STUB_FORCE_DENIED -eq '1') { [Console]::Error.WriteLine(" + accessWordExpr + " + ' ' + " + deniedWordExpr + "); exit 1 }",
     '  $xmlPath = Get-ArgValue "/XML"',
     '  $xml = [System.IO.File]::ReadAllText($xmlPath)',
@@ -835,6 +1045,7 @@ function runInstall(scriptPath, args, envExtra = {}) {
     FUGU_B295_TASK_STUB_STATE: STUB_STATE,
     FUGU_B295_STUB_LOG: STUB_LOG,
     FUGU_B295_STUB_FORCE_DENIED: '',
+    FUGU_B295_STUB_FORCE_DENIED_CP932: '',
     ...envExtra,
   });
 }
@@ -854,6 +1065,7 @@ function readStubTasks() {
   check('install stub XML settings', storedXml.includes('<Task version="1.2"') && storedXml.includes('<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>') && storedXml.includes('<MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>') && storedXml.includes('<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>') && storedXml.includes('<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>') && storedXml.includes('<StartWhenAvailable>true</StartWhenAvailable>') && storedXml.includes('<Interval>PT1M</Interval>') && storedXml.includes('<Count>3</Count>'));
   check('install stub XML trigger/principal/action', storedXml.includes('<LogonTrigger>') && storedXml.includes('<InteractiveToken>') === false && storedXml.includes('InteractiveToken') && storedXml.includes('LeastPrivilege') && storedXml.includes('<Command>powershell.exe</Command>') && storedXml.includes('-WindowStyle Hidden') && storedXml.includes('verify-proposal-worker-supervisor.ps1') && storedXml.includes('-PollSeconds 15'));
   check('install stub XML escaping for ampersand root', storedXml.includes('install-shared-&amp;-root') && !storedXml.includes('install-shared-&-root'));
+  check('install stub XML no unresolved placeholders', !storedXml.includes('__FUGU_'));
   const stubLogText = fs.existsSync(STUB_LOG) ? fs.readFileSync(STUB_LOG, 'utf8') : '';
   check('install schtasks array args recorded', stubLogText.includes('/Create') && stubLogText.includes('/XML') && stubLogText.includes('/F') && stubLogText.includes(taskName));
 
@@ -876,6 +1088,16 @@ function readStubTasks() {
   const denied = runInstall(mainInstaller, ['-Root', installRoot, '-TaskName', deniedTask, '-Register', '-SchtasksExe', STUB_PS1], { FUGU_B295_STUB_FORCE_DENIED: '1' });
   check('install access denied (Japanese stub) refused', denied.status === 2 && denied.json && denied.json.error === 'TASK_REGISTER_ACCESS_DENIED', `status=${denied.status} err=${denied.json && denied.json.error}`);
   check('install access denied task absent in stub', !readStubTasks()[deniedTask]);
+
+  const deniedCp932Task = 'FuguVerifyWorkerTestDeniedCp932';
+  const deniedCp932 = runInstall(mainInstaller, ['-Root', installRoot, '-TaskName', deniedCp932Task, '-Register', '-SchtasksExe', STUB_PS1], { FUGU_B295_STUB_FORCE_DENIED_CP932: '1' });
+  check('install access denied (CP932 stub) refused', deniedCp932.status === 2 && deniedCp932.json && deniedCp932.json.error === 'TASK_REGISTER_ACCESS_DENIED', `status=${deniedCp932.status} err=${deniedCp932.json && deniedCp932.json.error}`);
+  check('install access denied CP932 task absent in stub', !readStubTasks()[deniedCp932Task]);
+
+  const installNonTestRoot = runScript(mainInstaller, ['-Root', installRoot, '-TaskName', taskName, '-Status'], { FUGU_B295_TEST_MODE: '', FUGU_VERIFY_SHARED_ROOT: '', FUGU_B295_TASK_STUB_STATE: '' });
+  check('install non-test root override refused ROOT_MISMATCH', installNonTestRoot.status === 2 && installNonTestRoot.json && installNonTestRoot.json.error === 'ROOT_MISMATCH', `status=${installNonTestRoot.status} err=${installNonTestRoot.json && installNonTestRoot.json.error}`);
+  const installNonTestEnv = runScript(mainInstaller, ['-TaskName', taskName, '-Status'], { FUGU_B295_TEST_MODE: '', FUGU_VERIFY_SHARED_ROOT: installRoot, FUGU_B295_TASK_STUB_STATE: '' });
+  check('install non-test env root refused ROOT_OVERRIDE_TEST_ONLY', installNonTestEnv.status === 2 && installNonTestEnv.json && installNonTestEnv.json.error === 'ROOT_OVERRIDE_TEST_ONLY', `status=${installNonTestEnv.status} err=${installNonTestEnv.json && installNonTestEnv.json.error}`);
 
   const unreg = runInstall(mainInstaller, ['-Root', installRoot, '-TaskName', task2, '-Unregister', '-SchtasksExe', STUB_PS1]);
   check('install Unregister via stub ok', unreg.status === 0 && unreg.json && unreg.json.unregistered === true && !readStubTasks()[task2]);

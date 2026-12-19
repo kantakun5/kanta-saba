@@ -1880,6 +1880,7 @@ if ($StageS10) {
     Copy-Item $WorkerJar.FullName (Join-Path $AiDir "FuguEconomyProposalWorker.jar") -Force
     $workerGateLines = Get-StageInfraGateBatLines -InfraDirExpr '%~dp0..\.fugu-infra'
     $workerDeploymentId = Get-FuguProposalWorkerDeploymentId -TargetPath $Target -Fallback "deploy-s3-paper-26.2-87"
+    $null = Assert-FuguProposalDeploymentIdSafe -Value $workerDeploymentId -Label "worker deployment-id"
     $startW = @"
 @echo off
 setlocal

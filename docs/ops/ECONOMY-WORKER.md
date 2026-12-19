@@ -12,7 +12,7 @@ AI 価格提案ワーカー（`FuguEconomyProposalWorker`）の常駐・監視�
   -> PENDING 保存（検証スロットは自動適用なし）/ Oracle へ価格適用
 ```
 
-- 常駐場所: `%LOCALAPPDATA%\fugu-verify\shared-proposal-worker\`（テスト時のみ `FUGU_VERIFY_SHARED_ROOT` で差し替え可）
+- 常駐場所: `%LOCALAPPDATA%\fugu-verify\shared-proposal-worker\`。実モードでは既定共有ルートに固定され、`-Root` が既定と異なる場合は `ROOT_MISMATCH`、`FUGU_VERIFY_SHARED_ROOT` 設定時は `ROOT_OVERRIDE_TEST_ONLY` で拒否される。`FUGU_VERIFY_SHARED_ROOT` と一時 Fixture 用の `-Root` はテストモード（`FUGU_B295_TEST_MODE=1`）でのみ有効で、その場合もルートは TEMP 配下に限定される（`ROOT_REFUSED`）
 - 配置物: `FuguEconomyProposalWorker.jar`、`proposal-secret.txt`、`typesafe-api-key.txt`、`worker-config.json`、`state.json`、`logs/`、`backups/`
 - 専用ポート: **8798**。スロット内のポート（8788 等）やスロット配下パスは使わないため、スロットの停止確認・再ステージの世代拘束に掛からない
 - `slot-1` は従来どおり 8788 のままで、この共有ワーカーには接続しない（不変）
@@ -41,6 +41,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\ins
 - `stage-prod-26.2.ps1` が生成する `ai-worker/start-worker.bat` の `--deployment-id` はこの値を読む（取れない場合のみ既定値 `deploy-s3-paper-26.2-87`）
 - 共有ワーカー設定 `worker-config.json` の `deploymentId` も `-BridgeSlot`（既定 `slot-2`）の Bridge 設定から取得する。slot-2 と slot-3 の値が不一致ならプロビジョンは拒否される（`DEPLOYMENT_ID_DRIFT`）
 - Bridge 設定の `deployment-id` 値自体はプロビジョンでは変更しない。desired-state の 64 hex BOM deploymentId とは別値であり、混同しないこと
+- deployment-id は `^[A-Za-z0-9._:-]+$` の安全な文字種でなければならない。危険文字を含む値は黙って既定値へ fallback せず `DEPLOYMENT_ID_UNSAFE` で拒否され、`start-worker.bat` と `worker-config.json` の双方で検証される
 
 ## 手順
 
@@ -129,7 +130,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\ins
 ## スーパーバイザの挙動メモ
 
 - 単一インスタンスロック（`supervisor.lock`）で多重起動を防ぐ
-- ポート LISTEN 中に不健康な場合、所有記録と 3 点（PID・起動時刻・コマンドライン指紋）が一致する**所有プロセスのみ**、連続 `unhealthyCycles` 回（既定 3）の不健康で停止して再起動する（サーキット 600 秒 / 3 回に計上）。非所有プロセスは `UNHEALTHY_HOLD` として絶対に停止しない
+- ポート LISTEN 中に不健康な場合、所有記録と 3 点（PID・起動時刻・コマンドライン指紋）が一致する**所有プロセスのみ**、連続 `unhealthyCycles` 回（既定 3）の不健康で停止して再起動する（サーキット 600 秒 / 3 回に計上）。サーキットが開いている場合も、所有する不健康プロセスは 3 点確認の上で停止してから再起動せず `CIRCUIT_OPEN` とする。非所有プロセスは `UNHEALTHY_HOLD` として絶対に停止しない
+- 起動直後に identity（起動時刻・コマンドライン指紋）がリトライ後も確定しないプロセスは所有記録を残さず起動失敗として扱う（プロセスは無理に停止しない）
 - worker の stdout/stderr は再起動ごとに新しい世代ファイルへ切り替え、最新 5 世代を保持する（実行中ファイルはリネームしない）。スーパーバイザログは 1 MiB × 3 世代
 - 終了時は自所有 PID を 3 点確認の上で停止する。非所有 PID には触らない
 

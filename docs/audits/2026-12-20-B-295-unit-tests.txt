@@ -10,26 +10,28 @@
 - 成果物 JAR: `%LOCALAPPDATA%\Temp\fugu-build\b295-economy-worker-watc-324e7d43\fugu-economy-proposal-worker\libs\FuguEconomyProposalWorker-0.1.0-S11.jar`（87,884 B）
   - 同梱確認クラス: `dev/fugu/proposal/ProposalSecretPolicy.class`, `dev/fugu/proposal/worker/SaturatingMath.class`, `dev/fugu/proposal/worker/EconomyProposalWorkerMain.class`（`$Running` 含む）, `dev/fugu/proposal/worker/JsonMini.class`
 
-## 1. Gradle 単体テスト集計（JUnit XML）
+## 1. Gradle 単体テスト集計（JUnit XML・パトロール指摘修正後）
 
 | モジュール | スイート | テスト | 失敗 | エラー | スキップ |
 |---|---:|---:|---:|---:|---:|
-| fugu-proposal-contract | 5 | 46 | 0 | 0 | 3 |
+| fugu-proposal-contract | 5 | 47 | 0 | 0 | 3 |
 | fugu-proposal-bridge | 6 | 22 | 0 | 0 | 0 |
-| fugu-economy-proposal-worker | 4 | 52 | 0 | 0 | 2 |
-| **合計** | **15** | **120** | **0** | **0** | **5** |
+| fugu-economy-proposal-worker | 4 | 57 | 0 | 0 | 2 |
+| **合計** | **15** | **126** | **0** | **0** | **5** |
 
+- 初回統合実行（パトロール前）は 120 件（contract 46 / bridge 22 / worker 52）。パトロール A/B/C の P3 推奨修正で +6 件（contract +1、worker +5）追加。
 - スキップ 5 件の内訳（すべて既存の前提条件付きテスト）:
   - contract: `bootstrapAllowsLargeDelta`（1 件）、symlink 作成不可時の既存 assume（2 件）
   - worker: `realJevOnce`（Jev キー環境変数なし）、`diagnose3ReplayHoldsCoalAndCobblestone`（証跡ファイル不在）
 
-## 2. Node スクリプトテスト
+## 2. Node スクリプトテスト（パトロール D 指摘修正後）
 
-- `node distribution/scripts/test-b295-proposal-worker-ops.mjs` → exit 0: **B295 RESULT passed=122 failed=0**
-  - 範囲: deployment-id トップレベル限定 regex、stage-prod の start-worker テンプレート、実効秘密解決・ドリフト/不一致、provision の DryRun/Apply 前提/冪等/Force/拒否、supervisor の健康/非所有 UNHEALTHY_HOLD/所有時不健康再起動/ログ世代、install-task の XML 生成設定値/stub 登録・解除・開始・日本語アクセス拒否/worktree 拒否
+- `node distribution/scripts/test-b295-proposal-worker-ops.mjs` → exit 0: **B295 RESULT passed=163 failed=0**
+  - 範囲: deployment-id トップレベル限定 regex・安全文字種検証、stage-prod の start-worker テンプレート、実効秘密解決・ドリフト/不一致、provision の DryRun/Apply 前提/冪等/Force/拒否/ルート固定・reparse 事前検査、supervisor の健康/非所有 UNHEALTHY_HOLD/所有時不健康再起動/サーキット時停止/ログ世代/起動 identity、install-task の XML 生成設定値・well-formedness・stub 登録/解除/開始・日本語 CP932 アクセス拒否/worktree 拒否
+  - 初回は 122 件。D の P2/P3 修正で +41 件。
 - `node distribution/scripts/test-b221d-watchdog.mjs`（回帰・未変更ファイル）→ exit 0: **B-221d watchdog: 116 passed, 0 failed**
 
 ## 3. 備考
 
-- 1A/1B/1C の実装担当が個別に実行した結果も同等（contract 46 / bridge 22 / worker 52、失敗 0）。
-- ライブテスト（ai-price 2 回連続）・共有ワーカー実機検証・COLD_STOP 非干渉・OS タスク登録・実 stage は Phase 3/4 で実施し、`docs/audits/2026-12-20-B-295-verification.md` に記録予定。
+- パトロール A/B/C は PASS（P0/P1=0）、D（Savant）は CONDITIONAL（P0/P1=0・P2 3 件）。P2 3 件＋高価値 P3 を修正し、統合テスト（126 件＋Node 163 件＋既存 116 件）全 PASS を確認。
+- ライブテスト（ai-price 2 回連続）・共有ワーカー実機検証・非干渉・OS タスク登録・実 stage は Phase 3/4 で実施し、`docs/audits/2026-12-20-B-295-verification.md` に記録予定。

@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import dev.fugu.proposal.ProposalSecretPolicy;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
@@ -20,6 +22,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class EconomyProposalWorkerMainTest {
@@ -205,6 +208,44 @@ class EconomyProposalWorkerMainTest {
     }
 
     @Test
+    void brokenJsonBodyReturns500ProposeFail() throws Exception {
+        HttpServer server =
+                EconomyProposalWorkerMain.start(
+                        new String[] {"--port", "0", "--secret", "unit-test-secret-012345"});
+        HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+        try {
+            int port = server.getAddress().getPort();
+            // General malformed JSON (not just over-deep) is rejected at the front parse.
+            HttpRequest brokenReq =
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/propose"))
+                            .timeout(Duration.ofSeconds(10))
+                            .header("Content-Type", "application/json")
+                            .header("X-Fugu-Proposal-Secret", "unit-test-secret-012345")
+                            .POST(HttpRequest.BodyPublishers.ofString("not-json", StandardCharsets.UTF_8))
+                            .build();
+            HttpResponse<String> brokenRes =
+                    http.send(brokenReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertEquals(500, brokenRes.statusCode(), brokenRes.body());
+            assertTrue(brokenRes.body().contains("PROPOSE_FAIL"), brokenRes.body());
+
+            // The "{}" fixture path stays a 200, so the 500 above is the malformed body.
+            HttpRequest fixtureReq =
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/v1/propose"))
+                            .timeout(Duration.ofSeconds(10))
+                            .header("Content-Type", "application/json")
+                            .header("X-Fugu-Proposal-Secret", "unit-test-secret-012345")
+                            .POST(HttpRequest.BodyPublishers.ofString("{}", StandardCharsets.UTF_8))
+                            .build();
+            HttpResponse<String> fixtureRes =
+                    http.send(fixtureReq, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertEquals(200, fixtureRes.statusCode(), fixtureRes.body());
+        } finally {
+            http.close();
+            server.stop(0);
+        }
+    }
+
+    @Test
     void startRunningCloseShutsDownExecutor() throws Exception {
         EconomyProposalWorkerMain.Running running =
                 EconomyProposalWorkerMain.startRunning(
@@ -214,6 +255,25 @@ class EconomyProposalWorkerMainTest {
         assertTrue(running.pool().isShutdown());
         assertTrue(
                 ((java.util.concurrent.ExecutorService) running.server().getExecutor()).isShutdown());
+    }
+
+    @Test
+    void runningCloseIsIdempotent() throws Exception {
+        EconomyProposalWorkerMain.Running running =
+                EconomyProposalWorkerMain.startRunning(
+                        new String[] {"--port", "0", "--secret", "unit-test-secret-012345"});
+        running.close();
+        assertDoesNotThrow(running::close);
+        assertDoesNotThrow(running::close);
+        assertTrue(running.pool().isShutdown());
+        assertTrue(
+                ((java.util.concurrent.ExecutorService) running.server().getExecutor()).isShutdown());
+
+        // The jev != null path closes the client on every call without throwing.
+        JevClient jev = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        EconomyProposalWorkerMain.Running withJev = new EconomyProposalWorkerMain.Running(null, null, jev);
+        assertDoesNotThrow(withJev::close);
+        assertDoesNotThrow(withJev::close);
     }
 
     @Test
@@ -355,6 +415,132 @@ class EconomyProposalWorkerMainTest {
                 () ->
                         EconomyProposalWorkerMain.runDiagnose(
                                 new String[] {"--jev-diagnose", "out.json", "--jev-key-file"}));
+        assertMissingValue(
+                "--jev-base-url",
+                () ->
+                        EconomyProposalWorkerMain.runDiagnose(
+                                new String[] {"--jev-diagnose", "out.json", "--jev-base-url"}));
+        assertMissingValue(
+                "--jev-model",
+                () ->
+                        EconomyProposalWorkerMain.runDiagnose(
+                                new String[] {"--jev-diagnose", "out.json", "--jev-model"}));
+        // Trade-gate flags alone (through start and through runDiagnose).
+        assertMissingValue(
+                "--min-trades",
+                () -> EconomyProposalWorkerMain.start(new String[] {"--min-trades"}));
+        assertMissingValue(
+                "--min-qty", () -> EconomyProposalWorkerMain.start(new String[] {"--min-qty"}));
+        assertMissingValue(
+                "--heavy-held",
+                () -> EconomyProposalWorkerMain.start(new String[] {"--heavy-held"}));
+        assertMissingValue(
+                "--heavy-holders",
+                () -> EconomyProposalWorkerMain.start(new String[] {"--heavy-holders"}));
+        assertMissingValue(
+                "--heavy-cut-max",
+                () -> EconomyProposalWorkerMain.start(new String[] {"--heavy-cut-max"}));
+        assertMissingValue(
+                "--min-trades",
+                () ->
+                        EconomyProposalWorkerMain.runDiagnose(
+                                new String[] {"--jev-diagnose", "out.json", "--min-trades"}));
+        assertMissingValue(
+                "--min-qty",
+                () ->
+                        EconomyProposalWorkerMain.runDiagnose(
+                                new String[] {"--jev-diagnose", "out.json", "--min-qty"}));
+        assertMissingValue(
+                "--heavy-held",
+                () ->
+                        EconomyProposalWorkerMain.runDiagnose(
+                                new String[] {"--jev-diagnose", "out.json", "--heavy-held"}));
+        assertMissingValue(
+                "--heavy-holders",
+                () ->
+                        EconomyProposalWorkerMain.runDiagnose(
+                                new String[] {"--jev-diagnose", "out.json", "--heavy-holders"}));
+        assertMissingValue(
+                "--heavy-cut-max",
+                () ->
+                        EconomyProposalWorkerMain.runDiagnose(
+                                new String[] {"--jev-diagnose", "out.json", "--heavy-cut-max"}));
+    }
+
+    /**
+     * Production via environment variable (no {@code --production} flag) must reject a short
+     * secret. The environment cannot be changed in this JVM, so the worker is launched as a
+     * child process with the variable set; it must exit before serving instead of hanging.
+     */
+    @Test
+    void productionEnvVarRejectsShortSecretInChildProcess() throws Exception {
+        for (String envName : new String[] {"FUGU_PROPOSAL_PRODUCTION", "FUGU_PRODUCTION"}) {
+            String output = runChildWorker(envName);
+            assertTrue(output.contains("refusing proposal secret"), envName + ": " + output);
+            assertTrue(output.contains("SECRET_TOO_SHORT"), envName + ": " + output);
+        }
+    }
+
+    private static String runChildWorker(String productionEnvName) throws Exception {
+        Path missing = Files.createTempFile("fugu-child-missing", ".txt");
+        Files.deleteIfExists(missing);
+        String javaBin =
+                Path.of(System.getProperty("java.home"), "bin", javaExecutable()).toString();
+        ProcessBuilder pb =
+                new ProcessBuilder(
+                        javaBin,
+                        "-cp",
+                        childClassPath(),
+                        EconomyProposalWorkerMain.class.getName(),
+                        "--port",
+                        "0",
+                        "--secret",
+                        "short",
+                        "--secret-file",
+                        missing.toString(),
+                        "--jev-key-file",
+                        missing.toString());
+        pb.environment().remove("FUGU_PROPOSAL_PRODUCTION");
+        pb.environment().remove("FUGU_PRODUCTION");
+        pb.environment().put(productionEnvName, "1");
+        pb.redirectErrorStream(true);
+        Process child = pb.start();
+        boolean finished = child.waitFor(30, TimeUnit.SECONDS);
+        if (!finished) {
+            child.destroyForcibly();
+            child.waitFor(10, TimeUnit.SECONDS);
+        }
+        String output = new String(child.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertTrue(finished, productionEnvName + " child did not exit promptly: " + output);
+        assertNotEquals(0, child.exitValue(), productionEnvName + ": " + output);
+        return output;
+    }
+
+    private static String javaExecutable() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")
+                ? "java.exe"
+                : "java";
+    }
+
+    private static String childClassPath() throws Exception {
+        StringBuilder cp = new StringBuilder();
+        appendCodeSource(cp, EconomyProposalWorkerMain.class);
+        appendCodeSource(cp, ProposalSecretPolicy.class);
+        if (cp.length() == 0) {
+            cp.append(System.getProperty("java.class.path", ""));
+        }
+        return cp.toString();
+    }
+
+    private static void appendCodeSource(StringBuilder cp, Class<?> type) throws Exception {
+        var source = type.getProtectionDomain().getCodeSource();
+        if (source == null || source.getLocation() == null) {
+            return;
+        }
+        if (cp.length() > 0) {
+            cp.append(java.io.File.pathSeparator);
+        }
+        cp.append(Path.of(source.getLocation().toURI()).toString());
     }
 
     @Test

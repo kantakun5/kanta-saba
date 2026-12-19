@@ -75,7 +75,7 @@
 | Bridge の秘密検証 | `ProposalSecretPolicy` の判定結果（コード・許可/拒否・dev 警告）を**意味変更なし**で `fugu-proposal-contract` へ移設。既存 `ProposalSecretPolicyTest` の全ケースを維持 |
 | Worker の秘密検証 | **production モード（`--production` または環境変数 `FUGU_PROPOSAL_PRODUCTION` / `FUGU_PRODUCTION` が真）の時のみ** `ProposalSecretPolicy.accept(secret, false, true)` を適用（dev/プレースホルダ/16 文字未満/非 ASCII を拒否）。**それ以外は現行 `validateSecret` 挙動を維持**（空白・DEV 値のみ拒否、DEV 値は警告付き許可）。既存 `EconomyProposalWorkerMainTest` は完全維持 |
 | Worker の入出力契約 | `POST /v1/propose` の成功レスポンス形式、認証ヘッダ `X-Fugu-Proposal-Secret`、`/health` JSON、提案スキーマ・署名方式・deployment-id の使い方は不変 |
-| JSON 深さ制限 | `JsonMini` の最大ネスト深さは **32**。超過は `IllegalArgumentException`、HTTP では既存の失敗応答 **500 `PROPOSE_FAIL`** で返す。ハング・無応答は禁止 |
+| JSON 深さ制限 | `JsonMini` の最大ネスト深さは **32**。超過は `IllegalArgumentException`、HTTP では既存の失敗応答 **500 `PROPOSE_FAIL`** で返す。`buildProposal` 冒頭で aggregate を `JsonMini.parse` 検証し、一般の不正 JSON も 500（部分抽出で署名しない fail-closed。空/`{}` の既存 fixture 分岐は維持）。ハング・無応答は禁止 |
 | 飽和加算 | `long` 加算は `Long.MAX_VALUE` クランプ（負数反転禁止）。共通ヘルパは新規 `SaturatingMath.java`（実装 1C 担当）に置き、1B もこれを使う。`playerCount` は int 範囲へ安全にクランプ。既存の正常値計算結果は不変 |
 | metrics 抽出 | `JsonMini.parse` のルートオブジェクトから数値フィールドのみ取得。欠落・型不一致・パース不能時は既存既定値（`gini=0.41`, `playerCount=0`, `totalSupplyMinor=0`, `sourceVolumeMinor=0`, `sinkVolumeMinor=0`, `basketIndex=1.0`） |
 | CLI 境界 | 値が必要な全オプション（`--port` 等）で末尾欠落時は `IllegalArgumentException("missing value for <flag>")`（`ArrayIndexOutOfBoundsException` 禁止） |

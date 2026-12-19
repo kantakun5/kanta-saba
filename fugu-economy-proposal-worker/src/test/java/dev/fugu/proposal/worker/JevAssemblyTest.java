@@ -654,7 +654,7 @@ class JevAssemblyTest {
         assertEquals(10L, SaturatingMath.saturatedAdd(-5, 10));
         assertEquals(10L, SaturatingMath.saturatedAdd(10, -5));
         assertEquals(0L, SaturatingMath.saturatedAdd(-5, -7));
-        assertTrue(SaturatingMath.saturatedAdd(Long.MAX_VALUE, Long.MAX_VALUE) >= 0);
+        assertEquals(Long.MAX_VALUE, SaturatingMath.saturatedAdd(Long.MAX_VALUE, 0));
 
         assertEquals(3, SaturatingMath.clampToNonNegativeInt(3.9));
         assertEquals(0, SaturatingMath.clampToNonNegativeInt(0));
@@ -673,7 +673,7 @@ class JevAssemblyTest {
         assertEquals(0L, SaturatingMath.clampToNonNegativeLong(Double.NEGATIVE_INFINITY));
         assertEquals(Long.MAX_VALUE, SaturatingMath.clampToNonNegativeLong((double) Long.MAX_VALUE));
         assertEquals(Long.MAX_VALUE, SaturatingMath.clampToNonNegativeLong(1.0e30));
-        assertTrue(SaturatingMath.clampToNonNegativeLong(9.0e18) > 0);
+        assertEquals(9_000_000_000_000_000_000L, SaturatingMath.clampToNonNegativeLong(9.0e18));
     }
 
     @Test

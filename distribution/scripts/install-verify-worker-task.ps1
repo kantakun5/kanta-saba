@@ -34,8 +34,32 @@ function Get-FuguInstallDeniedPattern {
   return ($deniedWord + "|denied|" + $accessWord)
 }
 
+function ConvertTo-FuguInstallTextFromBytes {
+  param([byte[]]$Bytes)
+  if ($null -eq $Bytes -or $Bytes.Length -eq 0) { return "" }
+  try {
+    $strictUtf8 = [System.Text.UTF8Encoding]::new($false, $true)
+    $utf8Text = $strictUtf8.GetString($Bytes)
+    if ($utf8Text.IndexOf([char]0xFFFD) -lt 0) { return [string]$utf8Text }
+  } catch {}
+  $candidates = @()
+  try {
+    $oemCodePage = [int][System.Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage
+    if ($oemCodePage -gt 0) { $candidates += [System.Text.Encoding]::GetEncoding($oemCodePage) }
+  } catch {}
+  try { $candidates += [System.Text.Encoding]::GetEncoding(932) } catch {}
+  try { $candidates += [System.Text.Encoding]::Default } catch {}
+  foreach ($candidateEncoding in $candidates) {
+    try { return [string]$candidateEncoding.GetString($Bytes) } catch { continue }
+  }
+  try { return [string](New-Object System.Text.UTF8Encoding $false).GetString($Bytes) } catch { return "" }
+}
+
 function Invoke-FuguInstallCaptureProcess {
   param([Parameter(Mandatory = $true)][string]$FileName, [Parameter(Mandatory = $true)][string[]]$ArgumentList)
+  $proc = $null
+  $outStream = $null
+  $errStream = $null
   try {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $FileName
@@ -43,8 +67,6 @@ function Invoke-FuguInstallCaptureProcess {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.CreateNoWindow = $true
-    try { $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
-    try { $psi.StandardErrorEncoding = New-Object System.Text.UTF8Encoding $false } catch {}
     $quoted = @()
     foreach ($a in @($ArgumentList)) {
       $argText = [string]$a
@@ -56,12 +78,21 @@ function Invoke-FuguInstallCaptureProcess {
     $proc = New-Object System.Diagnostics.Process
     $proc.StartInfo = $psi
     [void]$proc.Start()
-    $stdout = $proc.StandardOutput.ReadToEnd()
-    $stderr = $proc.StandardError.ReadToEnd()
+    $outStream = New-Object System.IO.MemoryStream
+    $errStream = New-Object System.IO.MemoryStream
+    $outTask = $proc.StandardOutput.BaseStream.CopyToAsync($outStream)
+    $errTask = $proc.StandardError.BaseStream.CopyToAsync($errStream)
     $proc.WaitForExit()
-    return [pscustomobject][ordered]@{ ok = ([int]$proc.ExitCode -eq 0); exitCode = [int]$proc.ExitCode; stdout = [string]$stdout; stderr = [string]$stderr }
+    try { [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($outTask, $errTask)) } catch {}
+    $stdoutText = ConvertTo-FuguInstallTextFromBytes -Bytes $outStream.ToArray()
+    $stderrText = ConvertTo-FuguInstallTextFromBytes -Bytes $errStream.ToArray()
+    return [pscustomobject][ordered]@{ ok = ([int]$proc.ExitCode -eq 0); exitCode = [int]$proc.ExitCode; stdout = [string]$stdoutText; stderr = [string]$stderrText }
   } catch {
     return [pscustomobject][ordered]@{ ok = $false; exitCode = -1; stdout = ""; stderr = "" }
+  } finally {
+    if ($null -ne $outStream) { try { $outStream.Dispose() } catch {} }
+    if ($null -ne $errStream) { try { $errStream.Dispose() } catch {} }
+    if ($null -ne $proc) { try { $proc.Dispose() } catch {} }
   }
 }
 
@@ -146,13 +177,16 @@ try {
   $pollEffective = $PollSeconds
   if ($pollEffective -lt 1) { $pollEffective = 15 }
 
-  $rootText = $Root
-  if ([string]::IsNullOrWhiteSpace($rootText)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:FUGU_VERIFY_SHARED_ROOT)) { $rootText = [string]$env:FUGU_VERIFY_SHARED_ROOT }
-    else { $rootText = Join-Path $env:LOCALAPPDATA "fugu-verify\shared-proposal-worker" }
+  $rootCanonical = Resolve-FuguProposalSharedRoot -RequestedRoot $Root -TestMode $script:FuguInstallTestMode
+  if (-not [string]::IsNullOrWhiteSpace([string]$script:FuguInstallStubStatePath)) {
+    $stubStateCanonical = ""
+    try { $stubStateCanonical = ConvertTo-FuguProposalCanonicalPathText -PathText ([string]$script:FuguInstallStubStatePath) } catch {
+      throw "ROOT_REFUSED: test stub state path is invalid"
+    }
+    if (-not (Test-FuguProposalPathUnderTemp -PathText $stubStateCanonical)) {
+      throw "ROOT_REFUSED: test stub state path must be under TEMP"
+    }
   }
-  $rootCanonical = [System.IO.Path]::GetFullPath($rootText.Trim())
-  if ($rootCanonical.Length -gt 3) { $rootCanonical = $rootCanonical.TrimEnd('\', '/') }
   $supervisorPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "verify-proposal-worker-supervisor.ps1"))
   $worktreeDetected = $false
   try { $worktreeDetected = [bool](Test-FuguScriptPathIsWorktree -Path $PSScriptRoot) } catch { $worktreeDetected = $true }
@@ -181,6 +215,7 @@ try {
       try { $userId = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name } catch { $userId = "CurrentUser" }
     }
     $taskXml = New-FuguVerifyWorkerTaskXml -SupervisorPath $supervisorPath -Root $rootCanonical -PollSeconds $pollEffective -UserId $userId
+    $null = Assert-FuguProposalSharedRootNoReparsePoint -Path $rootCanonical
     $logsDir = Join-Path $rootCanonical "logs"
     New-Item -ItemType Directory -Force -Path $logsDir | Out-Null
     $stamp = [System.DateTime]::UtcNow.ToString("yyyyMMddHHmmss", [System.Globalization.CultureInfo]::InvariantCulture)
@@ -284,7 +319,7 @@ try {
   $msg = [string]$_.Exception.Message
   $errCode = "TASK_INSTALL_ERROR"
   if ($msg -match '^([A-Z][A-Z0-9_]{2,})') { $errCode = $Matches[1] }
-  if ($errCode -in @("WORKTREE_SCRIPT_PATH_REFUSED", "TASK_REGISTER_ACCESS_DENIED", "SCHTASKS_EXE_TEST_MODE_ONLY", "TASK_ACTION_REQUIRED", "TASK_ACTION_CONFLICT", "TASK_UNREGISTER_ACCESS_DENIED", "TASK_START_ACCESS_DENIED")) {
+  if ($errCode -in @("WORKTREE_SCRIPT_PATH_REFUSED", "TASK_REGISTER_ACCESS_DENIED", "SCHTASKS_EXE_TEST_MODE_ONLY", "TASK_ACTION_REQUIRED", "TASK_ACTION_CONFLICT", "TASK_UNREGISTER_ACCESS_DENIED", "TASK_START_ACCESS_DENIED", "ROOT_OVERRIDE_TEST_ONLY", "ROOT_MISMATCH", "ROOT_REFUSED", "TASK_XML_INVALID")) {
     $exitCode = 2
   } else { $exitCode = 1 }
   $errObj = [pscustomobject][ordered]@{ error = $errCode; detail = $msg; errorType = [string]$_.Exception.GetType().Name }

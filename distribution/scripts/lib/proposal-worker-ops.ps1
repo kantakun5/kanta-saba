@@ -73,10 +73,33 @@ function Get-FuguProposalBridgeDeploymentId {
   return (Get-FuguProposalTopLevelConfigValue -TargetPath $TargetPath -Key "deployment-id")
 }
 
+function Test-FuguProposalDeploymentIdSafe {
+  param([AllowEmptyString()][string]$Value)
+  if ([string]::IsNullOrWhiteSpace([string]$Value)) { return $false }
+  $v = ([string]$Value).Trim()
+  if ($v -ne $Value) { return $false }
+  if ($v -eq "." -or $v -eq "..") { return $false }
+  return ($v -match '^[A-Za-z0-9._:-]+$')
+}
+
+function Assert-FuguProposalDeploymentIdSafe {
+  param([AllowEmptyString()][string]$Value, [string]$Label = "deployment-id")
+  if (-not (Test-FuguProposalDeploymentIdSafe -Value $Value)) {
+    throw "DEPLOYMENT_ID_UNSAFE: $Label contains characters that are unsafe for worker batch/config use"
+  }
+  return $true
+}
+
 function Get-FuguProposalWorkerDeploymentId {
   param([Parameter(Mandatory = $true)][string]$TargetPath, [string]$Fallback = "")
   $value = Get-FuguProposalBridgeDeploymentId -TargetPath $TargetPath
-  if (-not [string]::IsNullOrWhiteSpace([string]$value)) { return [string]$value }
+  if (-not [string]::IsNullOrWhiteSpace([string]$value)) {
+    $null = Assert-FuguProposalDeploymentIdSafe -Value ([string]$value) -Label "bridge deployment-id"
+    return [string]$value
+  }
+  if (-not [string]::IsNullOrWhiteSpace([string]$Fallback)) {
+    $null = Assert-FuguProposalDeploymentIdSafe -Value ([string]$Fallback) -Label "fallback deployment-id"
+  }
   return $Fallback
 }
 
@@ -86,6 +109,7 @@ function Get-FuguStartWorkerBatContent {
     [Parameter(Mandatory = $true)][string]$DeploymentId,
     [string]$GateLines = ""
   )
+  $null = Assert-FuguProposalDeploymentIdSafe -Value $DeploymentId -Label "deployment-id"
   $lines = @(
     '@echo off',
     'setlocal',
@@ -125,6 +149,118 @@ function Test-FuguProposalPathIsReparsePoint {
     }
     return (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
   } catch { return $true }
+}
+
+function ConvertTo-FuguProposalCanonicalPathText {
+  param([Parameter(Mandatory = $true)][AllowEmptyString()][string]$PathText)
+  $full = [System.IO.Path]::GetFullPath(([string]$PathText).Trim())
+  if ($full.Length -gt 3) { $full = $full.TrimEnd('\', '/') }
+  return $full
+}
+
+function ConvertTo-FuguProposalPathKey {
+  param([string]$PathText)
+  if ([string]::IsNullOrWhiteSpace([string]$PathText)) { return "" }
+  return ([string]$PathText).Replace('\', '/').TrimEnd('/').ToLowerInvariant()
+}
+
+function Test-FuguProposalPathEqual {
+  param([string]$Left, [string]$Right)
+  return ((ConvertTo-FuguProposalPathKey -PathText $Left) -ceq (ConvertTo-FuguProposalPathKey -PathText $Right))
+}
+
+function Test-FuguProposalPathUnderDir {
+  param([Parameter(Mandatory = $true)][string]$PathText, [Parameter(Mandatory = $true)][string]$ParentPath)
+  $p = ConvertTo-FuguProposalPathKey -PathText $PathText
+  $parent = ConvertTo-FuguProposalPathKey -PathText $ParentPath
+  if ($p -ceq $parent) { return $true }
+  return $p.StartsWith($parent + "/")
+}
+
+function Test-FuguProposalPathUnderTemp {
+  param([Parameter(Mandatory = $true)][string]$PathText)
+  $temp = ""
+  try { $temp = ConvertTo-FuguProposalCanonicalPathText -PathText ([System.IO.Path]::GetTempPath()) } catch { return $false }
+  if ([string]::IsNullOrWhiteSpace($temp)) { return $false }
+  return (Test-FuguProposalPathUnderDir -PathText $PathText -ParentPath $temp)
+}
+
+function Get-FuguProposalDefaultSharedRoot {
+  $base = [string]$env:LOCALAPPDATA
+  if ([string]::IsNullOrWhiteSpace($base)) {
+    try { $base = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::LocalApplicationData) } catch { $base = "" }
+  }
+  if ([string]::IsNullOrWhiteSpace($base)) { throw "ROOT_MISMATCH: LOCALAPPDATA is unavailable; the default shared root cannot be resolved" }
+  return (ConvertTo-FuguProposalCanonicalPathText -PathText (Join-Path $base "fugu-verify\shared-proposal-worker"))
+}
+
+function Resolve-FuguProposalSharedRoot {
+  param(
+    [AllowEmptyString()][string]$RequestedRoot = "",
+    [bool]$TestMode = $false
+  )
+  $effectiveTest = [bool]$TestMode -or ($env:FUGU_B295_TEST_MODE -eq "1")
+  $defaultRoot = Get-FuguProposalDefaultSharedRoot
+  $envRoot = [string]$env:FUGU_VERIFY_SHARED_ROOT
+  $candidate = ""
+  $candidateSource = "default"
+  if (-not [string]::IsNullOrWhiteSpace($envRoot)) {
+    if (-not $effectiveTest) {
+      throw "ROOT_OVERRIDE_TEST_ONLY: FUGU_VERIFY_SHARED_ROOT is honored only when FUGU_B295_TEST_MODE=1"
+    }
+    $candidate = $envRoot
+    $candidateSource = "env"
+  } elseif (-not [string]::IsNullOrWhiteSpace([string]$RequestedRoot)) {
+    $candidate = [string]$RequestedRoot
+    $candidateSource = "arg"
+  } else {
+    $candidate = $defaultRoot
+  }
+  $canonical = ConvertTo-FuguProposalCanonicalPathText -PathText $candidate
+  if (-not $effectiveTest) {
+    if (-not (Test-FuguProposalPathEqual -Left $canonical -Right $defaultRoot)) {
+      throw "ROOT_MISMATCH: shared root must be the default shared root in non-test mode"
+    }
+    return $canonical
+  }
+  if (-not (Test-FuguProposalPathUnderTemp -PathText $canonical)) {
+    throw "ROOT_REFUSED: test-mode shared root must be under TEMP (source: $candidateSource)"
+  }
+  return $canonical
+}
+
+function Assert-FuguProposalSharedRootNoReparsePoint {
+  param([Parameter(Mandatory = $true)][string]$Path)
+  if (Get-Command Assert-FuguNoReparsePoint -ErrorAction SilentlyContinue) {
+    try { Assert-FuguNoReparsePoint -Path $Path } catch { throw "ROOT_REFUSED: shared root path traverses a reparse point" }
+    return $true
+  }
+  $full = ConvertTo-FuguProposalCanonicalPathText -PathText $Path
+  $parts = New-Object System.Collections.Generic.List[string]
+  $cur = $full
+  while ($true) {
+    $parts.Insert(0, $cur)
+    $parent = Split-Path -Parent $cur
+    if ([string]::IsNullOrEmpty($parent) -or $parent -eq $cur) { break }
+    $cur = $parent
+  }
+  foreach ($component in @($parts)) {
+    if (-not (Test-Path -LiteralPath $component)) { continue }
+    if (Test-FuguProposalPathIsReparsePoint -Path $component) {
+      throw "ROOT_REFUSED: shared root path traverses a reparse point"
+    }
+  }
+  return $true
+}
+
+function Test-FuguVerifyWorkerTaskXmlWellFormed {
+  param([AllowEmptyString()][string]$Xml)
+  if ([string]::IsNullOrWhiteSpace([string]$Xml)) { return $false }
+  try {
+    $doc = New-Object System.Xml.XmlDocument
+    $doc.LoadXml([string]$Xml)
+    return $true
+  } catch { return $false }
 }
 
 function Get-FuguSlotEffectiveBridgeSecret {
@@ -186,6 +322,7 @@ function Get-FuguVerifyProposalWorkerConfigObject {
     [int]$UnhealthyCycles = 3,
     [string]$HostName = "127.0.0.1"
   )
+  $null = Assert-FuguProposalDeploymentIdSafe -Value $DeploymentId -Label "deployment-id"
   $rootFull = [System.IO.Path]::GetFullPath($Root.Trim())
   if ($rootFull.Length -gt 3) { $rootFull = $rootFull.TrimEnd('\', '/') }
   return [pscustomobject][ordered]@{
@@ -276,6 +413,8 @@ function New-FuguVerifyWorkerTaskXml {
   $xml = $template.Replace('__FUGU_USER_ID__', (ConvertTo-FuguProposalXmlEscapedText -Text $UserId))
   $xml = $xml.Replace('__FUGU_ARGUMENTS__', (ConvertTo-FuguProposalXmlEscapedText -Text $arguments))
   $xml = $xml.Replace('__FUGU_ROOT__', (ConvertTo-FuguProposalXmlEscapedText -Text $Root))
+  if ($xml.Contains('__FUGU_')) { throw "TASK_XML_INVALID: generated task XML still contains an unresolved placeholder" }
+  if (-not (Test-FuguVerifyWorkerTaskXmlWellFormed -Xml $xml)) { throw "TASK_XML_INVALID: generated task XML is not well-formed" }
   return $xml
 }
 

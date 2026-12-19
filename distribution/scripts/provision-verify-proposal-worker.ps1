@@ -21,7 +21,8 @@ $script:FuguB295RefusalCodes = @(
   "SECRET_MISMATCH", "BRIDGE_DEPLOYMENT_ID_MISSING", "INFRA_BOOTSTRAP_INVALID",
   "BOM_DEPLOYMENT_ID_MISSING", "INFRA_CLASS_CHANGED", "EXISTING_DIFFERS",
   "JAR_SOURCE_REQUIRED", "JEV_KEY_FILE_MISSING", "SECRET_RESOLUTION_FAILED",
-  "SECRET_PATH_OUTSIDE_ROOT", "SECRET_PATH_INVALID", "COORD_OWNER_REQUIRED"
+  "SECRET_PATH_OUTSIDE_ROOT", "SECRET_PATH_INVALID", "COORD_OWNER_REQUIRED",
+  "ROOT_OVERRIDE_TEST_ONLY", "ROOT_MISMATCH", "DEPLOYMENT_ID_UNSAFE"
 )
 
 . (Join-Path $PSScriptRoot "lib\infra-common.ps1")
@@ -58,7 +59,11 @@ function Get-FuguB295SlotPath {
   $envName = $(if ($SlotName -eq "slot-2") { "FUGU_B295_TEST_SLOT2" } else { "FUGU_B295_TEST_SLOT3" })
   $envValue = [System.Environment]::GetEnvironmentVariable($envName)
   if ($script:FuguB295TestMode -and -not [string]::IsNullOrWhiteSpace([string]$envValue)) {
-    return (ConvertTo-FuguB295Canonical -PathText ([string]$envValue))
+    $candidate = ConvertTo-FuguB295Canonical -PathText ([string]$envValue)
+    if (-not (Test-FuguProposalPathUnderTemp -PathText $candidate)) {
+      throw "ROOT_REFUSED: test slot path must be under TEMP"
+    }
+    return $candidate
   }
   return (ConvertTo-FuguB295Canonical -PathText (Join-Path $env:LOCALAPPDATA ("fugu-verify\" + $SlotName)))
 }
@@ -91,6 +96,18 @@ function Invoke-FuguB295CaptureProcess {
     return [pscustomobject][ordered]@{ ok = ([int]$proc.ExitCode -eq 0); exitCode = [int]$proc.ExitCode; stdout = [string]$stdout; stderr = [string]$stderr }
   } catch {
     return [pscustomobject][ordered]@{ ok = $false; exitCode = -1; stdout = ""; stderr = "" }
+  }
+}
+
+function Invoke-FuguB295Rollback {
+  param([Parameter(Mandatory = $true)]$RollbackFiles, [Parameter(Mandatory = $true)]$CreatedBackups)
+  for ($rbIdx = $RollbackFiles.Count - 1; $rbIdx -ge 0; $rbIdx--) {
+    $rb = $RollbackFiles[$rbIdx]
+    if ($rb.existed) { Write-FuguBytesAtomicReplace -Path ([string]$rb.path) -Bytes ([byte[]]$rb.bytes) }
+    elseif (Test-Path -LiteralPath ([string]$rb.path) -PathType Leaf) { [System.IO.File]::Delete([string]$rb.path) }
+  }
+  foreach ($createdBackup in @($CreatedBackups)) {
+    if (Test-Path -LiteralPath ([string]$createdBackup) -PathType Leaf) { [System.IO.File]::Delete([string]$createdBackup) }
   }
 }
 
@@ -152,6 +169,7 @@ function Test-FuguB295ConfigMatchesDesired {
   if (-not $read.parseOk -or $null -eq $read.object) { return $false }
   $obj = $read.object
   try {
+    if ($null -eq $obj.PSObject.Properties['schemaVersion'] -or [int]$obj.schemaVersion -ne [int]$Desired.schemaVersion) { return $false }
     if ([int]$obj.port -ne [int]$Desired.port) { return $false }
     if ([string]$obj.host -cne [string]$Desired.host) { return $false }
     if ([string]$obj.deploymentId -cne [string]$Desired.deploymentId) { return $false }
@@ -179,6 +197,8 @@ function Get-FuguB295FileShaOrEmpty {
 function Get-FuguB295CoordStatus {
   if ($script:FuguB295TestMode -and -not [string]::IsNullOrWhiteSpace($env:FUGU_B295_COORD_STATUS_JSON_FILE)) {
     $statusFile = [string]$env:FUGU_B295_COORD_STATUS_JSON_FILE
+    try { $statusCanonical = ConvertTo-FuguProposalCanonicalPathText -PathText $statusFile } catch { throw "COORD_STATUS_FAILED: test coord status file path is invalid" }
+    if (-not (Test-FuguProposalPathUnderTemp -PathText $statusCanonical)) { throw "ROOT_REFUSED: test coord status file must be under TEMP" }
     if (-not (Test-Path -LiteralPath $statusFile -PathType Leaf)) { throw "COORD_STATUS_FAILED: test coord status file is missing" }
     $raw = [System.IO.File]::ReadAllText($statusFile, [System.Text.Encoding]::UTF8)
     try { return ($raw | ConvertFrom-Json) } catch { throw "COORD_STATUS_FAILED: test coord status file is not valid JSON" }
@@ -219,12 +239,7 @@ function Test-FuguB295SlotLease {
 
 $exitCode = 0
 try {
-  $rootText = $Root
-  if ([string]::IsNullOrWhiteSpace($rootText)) {
-    if (-not [string]::IsNullOrWhiteSpace($env:FUGU_VERIFY_SHARED_ROOT)) { $rootText = [string]$env:FUGU_VERIFY_SHARED_ROOT }
-    else { $rootText = Join-Path $env:LOCALAPPDATA "fugu-verify\shared-proposal-worker" }
-  }
-  $rootCanonical = ConvertTo-FuguB295Canonical -PathText $rootText
+  $rootCanonical = Resolve-FuguProposalSharedRoot -RequestedRoot $Root -TestMode $script:FuguB295TestMode
   $slot2Path = Get-FuguB295SlotPath -SlotName "slot-2"
   $slot3Path = Get-FuguB295SlotPath -SlotName "slot-3"
   $slot1Path = "C:\Users\12100f\Desktop\26.2"
@@ -243,10 +258,10 @@ try {
     if ($isProd) { $rootRefused = $true; $rootRefusalDetail = "root is inside a production path" }
   }
   if ($rootRefused) { throw ("ROOT_REFUSED: " + $rootRefusalDetail) }
+  $null = Assert-FuguProposalSharedRootNoReparsePoint -Path $rootCanonical
   if (Test-Path -LiteralPath $rootCanonical) {
     if (-not (Test-Path -LiteralPath $rootCanonical -PathType Container)) { throw "ROOT_REFUSED: root exists but is not a directory" }
     if (Test-FuguProposalPathIsReparsePoint -Path $rootCanonical) { throw "ROOT_REFUSED: root is a reparse point" }
-    try { Assert-FuguNoReparsePoint -Path $rootCanonical } catch { throw "ROOT_REFUSED: root path traverses a reparse point" }
   }
 
   $bridgeSlotName = ([string]$BridgeSlot).Trim().ToLowerInvariant()
@@ -276,6 +291,7 @@ try {
   if ([string]::IsNullOrWhiteSpace([string]$deploymentBridge)) {
     throw "BRIDGE_DEPLOYMENT_ID_MISSING: bridge deployment-id is missing in -BridgeSlot config"
   }
+  $null = Assert-FuguProposalDeploymentIdSafe -Value ([string]$deploymentBridge) -Label "bridge deployment-id"
   $deployment2 = Get-FuguProposalBridgeDeploymentId -TargetPath $slot2Path
   $deployment3 = Get-FuguProposalBridgeDeploymentId -TargetPath $slot3Path
   if ([string]::IsNullOrWhiteSpace([string]$deployment2) -or [string]::IsNullOrWhiteSpace([string]$deployment3) -or ([string]$deployment2 -cne [string]$deployment3)) {
@@ -435,6 +451,7 @@ try {
   $bridgeChanges = New-Object System.Collections.Generic.List[object]
   $applyFailed = $false
   try {
+    $null = Assert-FuguProposalSharedRootNoReparsePoint -Path $rootCanonical
     New-Item -ItemType Directory -Force -Path $rootCanonical | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $rootCanonical "logs") | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $rootCanonical "backups") | Out-Null
@@ -478,8 +495,12 @@ try {
         }
       }
       if (-not $replaced) { $lineList.Add($newLineText) }
-      $newText = ($lineList -join "`r`n")
-      if ($trailingNewline) { $newText += "`r`n" }
+      $newlineText = "`r`n"
+      $idxLf = $oldText.IndexOf("`n")
+      $idxCrLf = $oldText.IndexOf("`r`n")
+      if ($idxLf -ge 0 -and ($idxCrLf -lt 0 -or $idxLf -lt $idxCrLf)) { $newlineText = "`n" }
+      $newText = ($lineList -join $newlineText)
+      if ($trailingNewline) { $newText += $newlineText }
       $bridgeChanged = ($newText -cne $oldText)
       if ($bridgeChanged) {
         $backupPath = Join-Path $rootCanonical ("backups\" + [string]$bridgeEntry.slot + "-FuguProposalBridge-config.yml.bak")
@@ -511,41 +532,38 @@ try {
   } catch {
     $applyFailed = $true
     $applyErrorMessage = [string]$_.Exception.Message
-    try {
-      for ($rbIdx = $rollbackFiles.Count - 1; $rbIdx -ge 0; $rbIdx--) {
-        $rb = $rollbackFiles[$rbIdx]
-        if ($rb.existed) { Write-FuguBytesAtomicReplace -Path ([string]$rb.path) -Bytes ([byte[]]$rb.bytes) }
-        elseif (Test-Path -LiteralPath ([string]$rb.path) -PathType Leaf) { [System.IO.File]::Delete([string]$rb.path) }
-      }
-      foreach ($createdBackup in @($createdBackups)) {
-        if (Test-Path -LiteralPath ([string]$createdBackup) -PathType Leaf) { [System.IO.File]::Delete([string]$createdBackup) }
-      }
-    } catch {}
+    try { Invoke-FuguB295Rollback -RollbackFiles $rollbackFiles -CreatedBackups $createdBackups } catch {}
     throw $applyErrorMessage
   }
 
-  $infraAfter = [pscustomobject][ordered]@{
-    "slot-2" = (Get-FuguB295InfraSnapshot -SlotPath $slot2Path)
-    "slot-3" = (Get-FuguB295InfraSnapshot -SlotPath $slot3Path)
-  }
+  $infraAfter = $infraBefore
   $infraClassChanged = $false
-  foreach ($snapName2 in @("slot-2", "slot-3")) {
-    $beforeClass = [string]$infraBefore.$snapName2.classification
-    $afterClass = [string]$infraAfter.$snapName2.classification
-    if ($beforeClass -ne "notApplicable" -and $afterClass -ne "notApplicable" -and $beforeClass -cne $afterClass) { $infraClassChanged = $true }
+  $infraRollbackDone = $false
+  try {
+    $infraAfter = [pscustomobject][ordered]@{
+      "slot-2" = (Get-FuguB295InfraSnapshot -SlotPath $slot2Path)
+      "slot-3" = (Get-FuguB295InfraSnapshot -SlotPath $slot3Path)
+    }
+    foreach ($snapName2 in @("slot-2", "slot-3")) {
+      $beforeClass = [string]$infraBefore.$snapName2.classification
+      $afterClass = [string]$infraAfter.$snapName2.classification
+      if ($beforeClass -ne "notApplicable" -and $afterClass -ne "notApplicable" -and $beforeClass -cne $afterClass) { $infraClassChanged = $true }
+    }
+    if ($infraClassChanged -and -not $Force) {
+      try { Invoke-FuguB295Rollback -RollbackFiles $rollbackFiles -CreatedBackups $createdBackups } catch {}
+      $infraRollbackDone = $true
+      throw "INFRA_CLASS_CHANGED: infra classification changed during apply; changes were rolled back"
+    }
+  } catch {
+    $afterSnapshotMessage = [string]$_.Exception.Message
+    if (-not $infraRollbackDone) {
+      try { Invoke-FuguB295Rollback -RollbackFiles $rollbackFiles -CreatedBackups $createdBackups } catch {}
+    }
+    throw $afterSnapshotMessage
   }
-  if ($infraClassChanged -and -not $Force) {
-    try {
-      for ($rbIdx2 = $rollbackFiles.Count - 1; $rbIdx2 -ge 0; $rbIdx2--) {
-        $rb2 = $rollbackFiles[$rbIdx2]
-        if ($rb2.existed) { Write-FuguBytesAtomicReplace -Path ([string]$rb2.path) -Bytes ([byte[]]$rb2.bytes) }
-        elseif (Test-Path -LiteralPath ([string]$rb2.path) -PathType Leaf) { [System.IO.File]::Delete([string]$rb2.path) }
-      }
-      foreach ($createdBackup2 in @($createdBackups)) {
-        if (Test-Path -LiteralPath ([string]$createdBackup2) -PathType Leaf) { [System.IO.File]::Delete([string]$createdBackup2) }
-      }
-    } catch {}
-    throw "INFRA_CLASS_CHANGED: infra classification changed during apply; changes were rolled back"
+  $infraClassChangeWarning = ""
+  if ($infraClassChanged -and $Force) {
+    $infraClassChangeWarning = "INFRA_CLASS_CHANGED_FORCED: infra classification changed during apply and was kept because -Force was specified"
   }
 
   $actionName = $(if ($changedFiles.Count -eq 0) { "NOOP" } else { "APPLIED" })
@@ -565,6 +583,8 @@ try {
     infraBefore = $infraBefore
     infraAfter = $infraAfter
     infraClassChanged = [bool]$infraClassChanged
+    infraClassChangeWarning = [string]$infraClassChangeWarning
+    warnings = @($(if (-not [string]::IsNullOrWhiteSpace([string]$infraClassChangeWarning)) { [string]$infraClassChangeWarning }))
     secretChecks = $secretChecks
   }
   Write-Host ($result | ConvertTo-Json -Depth 10 -Compress)
