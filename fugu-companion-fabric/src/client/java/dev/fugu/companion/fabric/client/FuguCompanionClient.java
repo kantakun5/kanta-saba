@@ -57,6 +57,7 @@ import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
 import dev.fugu.companion.fabric.client.map.MapClientMod;
 import dev.fugu.companion.fabric.client.map.MapTileAtlas;
 import dev.fugu.companion.fabric.client.voice.ChatVoiceUi;
+import dev.fugu.companion.fabric.client.voice.VoiceInputSettings;
 import dev.fugu.companion.fabric.client.voice.VoiceNetworking;
 import dev.fugu.companion.fabric.client.voice.VoicePlaybackService;
 import dev.fugu.companion.fabric.client.boss.AshvaldAtmosphereClient;
@@ -416,6 +417,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
                 client -> {
                     Path gameDir = client.gameDirectory == null ? null : client.gameDirectory.toPath();
                     FovClientSettings.ensureLoaded(gameDir);
+                    VoiceInputSettings.ensureLoaded(gameDir);
                     CombatClientSettings.get().ensureLoaded(gameDir);
                     DiscordEmojiClientState.get().ensureLoaded(gameDir);
                     PetClientState.get().ensureLoaded(gameDir);

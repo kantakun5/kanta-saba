@@ -44,14 +44,21 @@ if (($Scenario -eq "jukebox-v2" -or $Scenario -eq "jukebox-menu" -or $Scenario -
 if (($Scenario -eq "jukebox-sub-import" -or $Scenario -eq "jukebox-discover" -or $Scenario -eq "lounge-lifegame-ui" -or $Scenario -eq "b245c-life-ui" -or $Scenario -eq "b245b-slice1-ui" -or $Scenario -eq "chat-voice-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 420
 }
-if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+if (($Scenario -eq "boss-models" -or $Scenario -eq "fishing-ui" -or $Scenario -eq "raid-menu-ui" -or $Scenario -eq "cooking-ui" -or $Scenario -eq "fugu-map-ui" -or $Scenario -eq "boss-wave-b") -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 240
 }
 if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
-  $TimeoutSec = 300
+  # B-279 D1: base 300s covered cuts 01-10; C1 extension cuts (11+ history/codex tabs)
+  # need headroom. An explicit -TimeoutSec still wins. Bot-side HARD_TIMEOUT_MS in
+  # AuctionGachaUiBotScenario is C1-owned (see verification plan dependency note).
+  $TimeoutSec = 420
 }
 if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
+}
+if ($Scenario -eq "chat-ai-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-270: clientBot hard timeout 300s; slow-mock stages and 11.5s command gaps included.
+  $TimeoutSec = 420
 }
 if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # Timeouts (C2 re-audit): host self-timeout 540s, peer self-timeout 720s (peer starts
@@ -159,6 +166,16 @@ $script:B248AuctionGacha = @{
   ok = $false
   responses = @()
   seedError = ""
+}
+# B-279 D1: evidence gate for C1 extension cuts in auction-gacha-ui (see
+# Test-B279AuctionGachaEvidence). Only this scenario is gated; all others pass $true.
+$script:B279AuctionGacha = @{
+  attempted = $false
+  ok = $false
+  screenshots = ""
+  missingCuts = ""
+  reportStepHits = ""
+  note = ""
 }
 # B-239 navigation-wave-d: fresh-player state items (backed up before Paper start to an
 # EXTERNAL folder under %LOCALAPPDATA%\fugu-verify\b239-real-backups\ — deliberately outside
@@ -817,6 +834,43 @@ function Invoke-B248AuctionGachaPitySeed {
   }
   $script:B248AuctionGacha.ok = $true
   Write-Host "B248 pity seed complete uuid=$uuid get=[$getLine]"
+}
+
+function Test-B279AuctionGachaEvidence {
+  # B-279 D1 gate (auction-gacha-ui only): C1 extension cuts must actually be captured.
+  # Assumed contract: screenshots numbered 11-* (history tab) and 12-* (codex tab);
+  # suffixes are free so C1 naming inside the number is not pinned here. An optional
+  # 13-* page-switch cut is recorded in summary screenshots but not gated (its existence
+  # depends on C1's cut split). Report step hits (history/codex) are informational only.
+  if ($Scenario -ne "auction-gacha-ui") { return }
+  $script:B279AuctionGacha.attempted = $true
+  $names = @()
+  foreach ($shot in @($script:Screenshots)) {
+    if ($shot -and $shot.name) { $names += [string]$shot.name }
+  }
+  if ($script:ReportObj -and $script:ReportObj.screenshots) {
+    foreach ($shot in @($script:ReportObj.screenshots)) {
+      if ($shot -and $shot.name -and ($names -notcontains [string]$shot.name)) { $names += [string]$shot.name }
+    }
+  }
+  $found = @()
+  $missing = @()
+  foreach ($prefix in @("11-", "12-")) {
+    $hit = @($names | Where-Object { $_ -like "$prefix*" })
+    if ($hit.Count -gt 0) { $found += $hit } else { $missing += $prefix }
+  }
+  $stepHits = @()
+  if ($script:ReportObj -and $script:ReportObj.steps) {
+    foreach ($step in @($script:ReportObj.steps)) {
+      if ($step -and $step.name -and ([string]$step.name -match "history|codex")) { $stepHits += [string]$step.name }
+    }
+  }
+  $script:B279AuctionGacha.screenshots = ($found -join ",")
+  $script:B279AuctionGacha.missingCuts = ($missing -join ",")
+  $script:B279AuctionGacha.reportStepHits = ($stepHits -join ",")
+  $script:B279AuctionGacha.ok = ($missing.Count -eq 0)
+  $script:B279AuctionGacha.note = "gates on screenshot prefixes 11-/12- (assumed C1 history/codex cuts, B-279 D1); suffixes free; 13- page-switch cut optional"
+  Write-Host "B279 evidence ok=$($script:B279AuctionGacha.ok) found=[$($script:B279AuctionGacha.screenshots)] missing=[$($script:B279AuctionGacha.missingCuts)] steps=[$($script:B279AuctionGacha.reportStepHits)]"
 }
 
 function Get-FileHead([string]$Path) {
@@ -1822,6 +1876,7 @@ function Write-SummaryJson([bool]$OverallPass) {
     companionGateVerified = [bool]$script:CompanionGateVerified
     companionGateNote = $script:CompanionGateNote
     b248AuctionGachaPitySeed = $script:B248AuctionGacha
+    b279AuctionGachaEvidence = $script:B279AuctionGacha
     b239FreshState = $script:B239FreshInfo
     b239FreshRestoreOk = [bool]$script:B239FreshOk
     noAutoOp = [bool]$NoAutoOp
@@ -2033,6 +2088,25 @@ try {
       throw "backup hash does not match FuguCore config.yml"
     }
     $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
+  }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: point FuguChatAi at the clientBot-hosted loopback mock LLM (127.0.0.1:28999)
+    # for this run only; the original config is restored byte-for-byte on exit (marker-safe
+    # via ConfigItems). The mock lives/dies with the clientBot JVM, so no extra process.
+    $chatAiCfgFile = Join-Path $script:TargetFull "plugins\FuguChatAi\config.yml"
+    Assert-NotProduction $chatAiCfgFile
+    if (-not (Test-Path -LiteralPath $chatAiCfgFile)) {
+      throw "missing FuguChatAi config for chat-ai-ui: $chatAiCfgFile (stage FuguChatAi.jar into the verify slot first)"
+    }
+    $chatAiCfgSha = Get-Sha256 $chatAiCfgFile
+    $chatAiCfgIndex = @($script:ConfigItems).Count
+    $chatAiCfgBackup = Join-Path $script:BackupDir ("config-" + $chatAiCfgIndex + "-FuguChatAi-config.yml")
+    Copy-Item -LiteralPath $chatAiCfgFile -Destination $chatAiCfgBackup -Force
+    if ((Get-Sha256 $chatAiCfgBackup) -ne $chatAiCfgSha) {
+      throw "backup hash does not match FuguChatAi config.yml"
+    }
+    $script:ConfigItems += [pscustomobject]@{ Target = $chatAiCfgFile; Backup = $chatAiCfgBackup; Sha = $chatAiCfgSha }
+    Write-Host "CHATAI temp FuguChatAi config backup registered (restored byte-for-byte on exit)"
   }
   if ($NeedsMapGateway) {
     $mapSlotName = $script:CoordSlot
@@ -2267,6 +2341,69 @@ try {
     }
     Write-Utf8 $coreCfg $cfgText
     Write-Host "TEMP FuguCore companion-required=true (restored byte-for-byte on exit)"
+  }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: rewrite only the routing/gate keys; all other lines, comments and the
+    # newline style are preserved. Restored byte-for-byte via ConfigItems on exit.
+    $chatAiItem = @($script:ConfigItems) | Where-Object { $_.Target -like "*FuguChatAi*config.yml" } | Select-Object -First 1
+    if (-not $chatAiItem) { throw "chat-ai-ui: FuguChatAi config item was not registered" }
+    $chatAiCfg = [string]$chatAiItem.Target
+    $chatAiText = Read-Utf8 $chatAiCfg
+    if ($chatAiText.Length -gt 0 -and $chatAiText[0] -eq [char]0xFEFF) { $chatAiText = $chatAiText.Substring(1) }
+    $chatAiNl = if ($chatAiText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $chatAiTrailingNl = $chatAiText.EndsWith("`n")
+    $chatAiLines = @($chatAiText -split "\r?\n")
+    if ($chatAiTrailingNl) { $chatAiLines = @($chatAiLines[0..($chatAiLines.Count - 2)]) }
+    $chatAiWanted = [ordered]@{
+      "enabled" = "true"
+      "provider" = "local"
+      "local.base-url" = '"http://127.0.0.1:28999/v1"'
+      "local.model" = "mock-gemini"
+      "local.allow-verified-local" = "true"
+      "budget.enabled" = "true"
+    }
+    foreach ($chatAiKey in $chatAiWanted.Keys) {
+      $chatAiVal = [string]$chatAiWanted[$chatAiKey]
+      $chatAiParts = @($chatAiKey -split "\.")
+      if ($chatAiParts.Count -eq 1) {
+        $chatAiField = $chatAiParts[0]
+        $chatAiDone = $false
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) { throw "chat-ai-ui: config key $chatAiKey not found in FuguChatAi config.yml" }
+      } else {
+        $chatAiSection = $chatAiParts[0]
+        $chatAiField = $chatAiParts[1]
+        $chatAiSecAt = -1
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^" + [regex]::Escape($chatAiSection) + ":\s*(#.*)?$")) { $chatAiSecAt = $chatAiIdx; break }
+        }
+        if ($chatAiSecAt -lt 0) { throw "chat-ai-ui: config section $chatAiSection not found in FuguChatAi config.yml" }
+        $chatAiSecEnd = $chatAiLines.Count
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match "^[A-Za-z0-9_-]+:\s") { $chatAiSecEnd = $chatAiIdx; break }
+        }
+        $chatAiDone = $false
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiSecEnd; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) {
+          $chatAiLines = @($chatAiLines[0..$chatAiSecAt]) + @("  ${chatAiField}: $chatAiVal") + @($chatAiLines[($chatAiSecAt + 1)..($chatAiLines.Count - 1)])
+        }
+      }
+    }
+    $chatAiOut = [string]::Join($chatAiNl, $chatAiLines) + $(if ($chatAiTrailingNl) { $chatAiNl } else { "" })
+    Write-Host "TEMP FuguChatAi config -> loopback mock 127.0.0.1:28999 (restored byte-for-byte on exit)"
+    Write-Utf8 $chatAiCfg $chatAiOut
   }
   if ($NeedsMapGateway) {
     foreach ($mapItem in @($script:ConfigItems)) {
@@ -2744,6 +2881,7 @@ try {
 
   Read-PeerReport
   $script:Screenshots = @(Collect-Screenshots $script:EvidenceDir)
+  Test-B279AuctionGachaEvidence
   $script:LogScan = Scan-ServerLogErrors -LogPath $latest -Offset $script:LogOffset -ExpectedHead $logHeadBeforeClient
   if ($RequireCompanion) {
     $paperLogText = ""
@@ -2839,6 +2977,7 @@ try {
       $true
     }
     $b248SeedGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B248AuctionGacha.ok } else { $true }
+    $b279EvidenceGateOk = if ($Scenario -eq "auction-gacha-ui") { [bool]$script:B279AuctionGacha.ok } else { $true }
     $b239FieldGateOk = $true
     if ($Scenario -eq "navigation-wave-d") {
       # Strict evidence gate (mirrors NavigationWaveDBotScenario.requiredFieldsOk):
@@ -2858,7 +2997,7 @@ try {
       Write-Host "B239 field gate ok=$b239FieldGateOk welcome=$($rep239.welcomeShown) hub=$($rep239.hubShown) toast=$($rep239.toastShown) celebrate=$($rep239.celebrateChatSeen) kasegi=$($rep239.kasegiShown) quickShown=$($rep239.quickActionShown) quickExec=$($rep239.quickActionExecuted) screenshots=$($rep239.screenshotCount)"
     }
     $noAutoOpGateOk = if ($NoAutoOp) { ($script:IsOpBefore -eq $false) -and ($script:IsOpAfter -eq $false) -and (-not $script:BotOpsEntryBefore) -and (-not $script:BotOpsEntryAfter) } else { $true }
-    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b239FieldGateOk -and $noAutoOpGateOk
+    $overallPass = (-not $script:FatalError) -and (-not $script:TimedOut) -and ($script:ClientExitCode -eq 0) -and $script:ReportPass -and $peerGateOk -and ([int]$script:LogScan.fuguErrorCount -eq 0) -and $script:RestoreResult.restoreOk -and $script:CompanionGateVerified -and $b248SeedGateOk -and $b279EvidenceGateOk -and $b239FieldGateOk -and $noAutoOpGateOk
     if ($overallPass) {
       $script:ExitCode = 0
     } else {

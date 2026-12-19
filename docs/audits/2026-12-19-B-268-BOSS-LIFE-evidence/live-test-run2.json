@@ -1,0 +1,120 @@
+{
+  "scenario": "b268-boss-life-unlock",
+  "startedAt": "2026-12-19T02:07:09.194Z",
+  "finishedAt": "2026-12-19T02:08:17.146Z",
+  "durationMs": 67952,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. ゲートON確認・2ボット参加・隔離プラットフォーム準備",
+      "pass": true,
+      "durationMs": 4477,
+      "detail": "dishes=44 db=ok platform=(25400,200,25400) lifeadmin=ok"
+    },
+    {
+      "name": "2. ゲートON時の管理付与（ボス料理/王殺し霊薬）",
+      "pass": true,
+      "durationMs": 1331,
+      "detail": "dishes=44 gate ON: boss dish + boss potion admin give both succeeded with PDC"
+    },
+    {
+      "name": "3. 精錬（生残滓+石炭→精錬残滓・通常素材拒否・MINER XP+8）",
+      "pass": true,
+      "durationMs": 7842,
+      "detail": "plain rejected; raw chogath + coal -> chogath_refined ok; MINER +8xp"
+    },
+    {
+      "name": "4. ボス料理（氷結の冷製スープ: Lv9拒否/Lv10調理成功・CHEF XP+40）",
+      "pass": true,
+      "durationMs": 6686,
+      "detail": "Lv9 reject=[精錬・氷結の残滓 は農林料理師 Lv10 で解禁]; Lv10 cook ok; CHEF +40xp"
+    },
+    {
+      "name": "5. 上位ボス料理ゲート（灰燼の精錬残滓: Lv29拒否/Lv30投入許可）",
+      "pass": true,
+      "durationMs": 4901,
+      "detail": "Lv29 reject=[精錬・灰燼の残滓 は農林料理師 Lv30 で解禁]; Lv30 insert accepted; station recovered"
+    },
+    {
+      "name": "6. 王殺し霊薬（錬金炉: Lv9/10/29/30・醸造成功・ALCHEMIST XP+55）",
+      "pass": true,
+      "durationMs": 27085,
+      "detail": "Lv9 reject + Lv10 brew (guard) + Lv29 reject + Lv30 accept; ALCHEMIST +55xp; furnace removed"
+    },
+    {
+      "name": "7. D021: fugu_hunt_arena での錬金炉設置拒否",
+      "pass": true,
+      "durationMs": 4302,
+      "detail": "arena reject=[ハントコロシアムでは禁断の錬金炉を設置できません]; item unconsumed; no BARRIER; spot restored"
+    },
+    {
+      "name": "8. 砥石クラフト（BLACKSMITH Lv9拒否/Lv10成功・XP+20）",
+      "pass": true,
+      "durationMs": 6645,
+      "detail": "Lv9 reject=[鍛冶職人 Lv10 で解禁] (materials kept); Lv10 whetstone crafted; BLACKSMITH +20xp"
+    },
+    {
+      "name": "9. 最終確認（ルーンXP不変・ボス親レコード総数）",
+      "pass": true,
+      "durationMs": 3078,
+      "detail": "life-xp unchanged (5 entries); boss parents=4 (boss_brew,boss_cook,boss_refine,boss_tool)"
+    }
+  ],
+  "notes": [
+    "cook admin status: crops=0 skillets=0 pots=0 feasts=0 kitchens=0 total=0 pack=true:8365 ai=true:sarashina3-nano db=ok unified=true stations=0 smokers=0 dishes=44 daily_request=rock_salt required=3 rewardCoins=250\n[料理] 定番料理=40 AIレシピ登録数=2 packUrl=http://10.69.161.88:8365/FuguUnifiedPack.zip\n",
+    "lifeadmin probe: lifeadmin status player=fugubot1 uuid=cb6b4337-d129-3943-88eb-75710f561fa2 main=none MINER lv=1 xp=8 HARVESTER_CHEF lv=30 xp=21540 ANGLER lv=1 xp=0 BLACKSMITH lv=1 xp=0 ALCHEMIST lv=30 xp=21540 ARCHITECT lv=1 xp=0 EXPLOR",
+    "baseline players.yml life-xp entries=5",
+    "cook admin give boss_ignis_grill: [料理] fugubot1 へ 紅蓮の炭火焼き ★ (servings=6) を付与しました。\n",
+    "fugupotion give boss_slayer_guard: fugubot1 に王殺しの守り ×1 を渡しました\n",
+    "setlevel fugubot1 MINER 1: ",
+    "boss_refine: parent ok count=1 main_bps=10000 lv_start=1 gainedXp=8",
+    "setlevel fugubot1 HARVESTER_CHEF 9: ",
+    "setlevel fugubot1 HARVESTER_CHEF 10: ",
+    "boss_cook: parent ok count=1 main_bps=10000 lv_start=10 gainedXp=40",
+    "setlevel fugubot1 HARVESTER_CHEF 29: ",
+    "setlevel fugubot1 HARVESTER_CHEF 30: ",
+    "auto-stir normalized (changed=true): かき混ぜミニゲーム: ON | 詳細: /alchemy dex | /alchemy cauldron | /alchemy active | /alchemy toggle",
+    "furnace placed: items=3 inters=1",
+    "setlevel fugubot1 ALCHEMIST 9: ",
+    "setlevel fugubot1 ALCHEMIST 10: ",
+    "brew completion line: 錬成完了: 王殺しの守り ×1",
+    "boss_brew: parent ok count=1 main_bps=10000 lv_start=10 gainedXp=55",
+    "setlevel fugubot1 ALCHEMIST 29: ",
+    "setlevel fugubot1 ALCHEMIST 30: ",
+    "arena world prep: [Hunt] 専用コロシアム（fugu_hunt_arena）をアリーナに設定した\n",
+    "arena forceload=Marked 4 chunks in minecraft:fugu_hunt_arena from [1, 1] to [2, 2] to be force l fill=Successfully filled 16 block(s) set= tp=Teleported fugubot1 to 31.500000, 81.000000, 33.500000 block=Test passed",
+    "setlevel fugubot2 BLACKSMITH 9: ",
+    "setlevel fugubot2 BLACKSMITH 10: ",
+    "boss_tool: parent ok count=1 main_bps=10000 lv_start=10 gainedXp=20"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[11:07:07] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b268-boss-life-unlock",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

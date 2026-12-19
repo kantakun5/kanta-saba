@@ -1,0 +1,40 @@
+{
+  "scenario": "b272-actionbar",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797654867234,
+  "finishedAtMs": 1797654893877,
+  "elapsedMs": 26643,
+  "metrics": {
+    "cowUuid": "b9465fbc-ba1f-4b1d-8203-3b41dabd5160",
+    "cowDistance": 3.0000,
+    "quickPetSent": true,
+    "holdTicks": 16,
+    "aSentElapsedMs": 19540,
+    "bQuickElapsedMs": 22096,
+    "setupToTriggerGapMs": 11500
+  },
+  "steps": [
+    { "name": "setup", "status": "PASS", "detail": "cow=b9465fbc-ba1f-4b1d-8203-3b41dabd5160 dist=3.00m invEmpty=true stand=10000.5,150,10000.5 cowPos=10003,150,10000.5 setupToTriggerGapMs>=11500", "durationMs": 19139 },
+    { "name": "before_shot", "status": "PASS", "detail": "01_before.png captured before trigger A (no actionbar expected)", "durationMs": 201 },
+    { "name": "trigger_a", "status": "PASS", "detail": "sent /combat mode life -> ActionBarOutbox.show(FuguCombat, 生活モード) (same-mode AQUA / switch GREEN), default lease 2000ms", "durationMs": 200 },
+    { "name": "a_shots", "status": "PASS", "detail": "02_a_100ms.png + 03_a_600ms.png (trigger A 生活モード visible)", "durationMs": 699 },
+    { "name": "trigger_b", "status": "PASS", "detail": "double-tap interact x2 (5t apart) + bare-hand hold-pet 16t release + PetNetworking QUICK_PET sent=true cow=b9465fbc-ba1f-4b1d-8203-3b41dabd5160 aToQuickMs=2556 -> ActionBarOutbox.show(FuguPlayerUx, ウシを優しくなでた！ ♥) overwrites A within 2s lease", "durationMs": 1857 },
+    { "name": "b_shots", "status": "PASS", "detail": "04_b_150ms.png + 05_b_500ms.png + 06_b_900ms.png (trigger B ウシを優しくなでた！ visible)", "durationMs": 1046 },
+    { "name": "fade_shots", "status": "PASS", "detail": "07_after_fade.png (B+~2.8s, lease expired) + 08_stable_after_fade.png (B+~3.8s) (vanilla natural fade, no empty actionbar expected)", "durationMs": 3002 },
+    { "name": "cleanup", "status": "PASS", "detail": "kill @e[tag=b272petcow] + clear + effect clear sent; screenshots=8", "durationMs": 499 }
+  ],
+  "screenshots": [
+    { "name": "01_before.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\01_before.png", "bytes": 429122 },
+    { "name": "02_a_100ms.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\02_a_100ms.png", "bytes": 428145 },
+    { "name": "03_a_600ms.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\03_a_600ms.png", "bytes": 429485 },
+    { "name": "04_b_150ms.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\04_b_150ms.png", "bytes": 397088 },
+    { "name": "05_b_500ms.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\05_b_500ms.png", "bytes": 412344 },
+    { "name": "06_b_900ms.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\06_b_900ms.png", "bytes": 407333 },
+    { "name": "07_after_fade.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\07_after_fade.png", "bytes": 412935 },
+    { "name": "08_stable_after_fade.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133350-slot-3-p45352-b272-actionbar\\08_stable_after_fade.png", "bytes": 409443 }
+  ]
+}

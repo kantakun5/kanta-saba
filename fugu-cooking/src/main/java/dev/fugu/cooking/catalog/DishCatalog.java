@@ -24,7 +24,9 @@ import java.util.Set;
 public final class DishCatalog {
     private static final List<DishDefinition> ALL;
     private static final List<DishDefinition> BOSS;
+    private static final List<DishDefinition> BOSS_BASIC_2;
     private static final List<DishDefinition> ALL_WITH_BOSS;
+    private static final List<DishDefinition> ALL_WITH_BOSS_BASIC;
     private static final Map<String, DishDefinition> BY_ID;
 
     static {
@@ -268,9 +270,16 @@ public final class DishCatalog {
                         BuffSpec.withSatiety("STRENGTH", 0, 600),
                         BuffSpec.potion("ABSORPTION", 0, 600)));
 
+        // B-268: Lv10 で解禁される基本2種だけを含む一覧（Lv10=42種表示用）。
+        BOSS_BASIC_2 = List.of(BOSS.get(0), BOSS.get(1));
+
         List<DishDefinition> withBoss = new ArrayList<>(ALL);
         withBoss.addAll(BOSS);
         ALL_WITH_BOSS = List.copyOf(withBoss);
+
+        List<DishDefinition> withBossBasic = new ArrayList<>(ALL);
+        withBossBasic.addAll(BOSS_BASIC_2);
+        ALL_WITH_BOSS_BASIC = List.copyOf(withBossBasic);
 
         Map<String, DishDefinition> byId = new LinkedHashMap<>();
         for (DishDefinition def : ALL_WITH_BOSS) {
@@ -306,11 +315,38 @@ public final class DishCatalog {
     }
 
     /**
+     * B-268: ゲート+生活職レベル適用後の表示・調理対象一覧。
+     * ゲートOFFなら常に定番40種、ゲートONなら Lv&lt;10 は40種、
+     * Lv10 以上は基本2種を含む42種、Lv30 以上は44種。
+     * 既存の {@link #visibleDishes(boolean)}（レベル無視・後方互換）は維持する。
+     */
+    public static List<DishDefinition> visibleDishes(boolean bossDishesEnabled, int harvesterLevel) {
+        if (!bossDishesEnabled) {
+            return ALL;
+        }
+        if (harvesterLevel >= BossDishUnlock.ADVANCED_LEVEL) {
+            return ALL_WITH_BOSS;
+        }
+        if (harvesterLevel >= BossDishUnlock.BASIC_LEVEL) {
+            return ALL_WITH_BOSS_BASIC;
+        }
+        return ALL;
+    }
+
+    /**
      * 解禁ゲート適用後の表示可否。ボス料理は {@code bossDishesEnabled=false} のとき表示しない。
      * 定番料理は常時可視。
      */
     public static boolean isVisibleOnGate(DishDefinition dish, boolean bossDishesEnabled) {
         return dish != null && (!dish.isBossDish() || bossDishesEnabled);
+    }
+
+    /**
+     * B-268: ゲート+レベル適用後の表示可否（{@link BossDishUnlock#isUnlocked} と同義）。
+     * 定番料理は常時可視、ボス料理はゲートONかつレベル要件を満たす場合のみ可視。
+     */
+    public static boolean isVisibleOnGate(DishDefinition dish, boolean bossDishesEnabled, int harvesterLevel) {
+        return dish != null && BossDishUnlock.isUnlocked(dish, bossDishesEnabled, harvesterLevel);
     }
 
     public static boolean isBossDish(String id) {
@@ -337,6 +373,21 @@ public final class DishCatalog {
             return List.of();
         }
         return ALL_WITH_BOSS.stream().filter(d -> d.category() == category).toList();
+    }
+
+    /**
+     * B-268: ゲート+レベルで絞ったカテゴリ別一覧。
+     * 特に {@link DishCategory#BOSS_FEAST} は解禁済みボス料理のみを返す
+     * （Lv&lt;10 / ゲートOFF では空）。既存 {@link #byCategory(DishCategory)} は不変。
+     */
+    public static List<DishDefinition> byCategory(
+            DishCategory category, boolean bossDishesEnabled, int harvesterLevel) {
+        if (category == null) {
+            return List.of();
+        }
+        return visibleDishes(bossDishesEnabled, harvesterLevel).stream()
+                .filter(d -> d.category() == category)
+                .toList();
     }
 
     private static List<IngredientToken> tokens(String... raw) {

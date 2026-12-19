@@ -74,4 +74,5 @@ include(
     "fugu-life-core",
     "fugu-life",
     "fugu-blocks",
+    "fugu-chat-ai",
 )

@@ -1,5 +1,6 @@
 package dev.fugu.potions;
 
+import dev.fugu.potions.actionbar.PotionsActionBarCompat;
 import io.papermc.paper.datacomponent.DataComponentTypes;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -406,7 +407,7 @@ public final class PotionSpecialEffects {
         long cdEnd = dashCooldownEnds.getOrDefault(player.getUniqueId(), 0L);
         if (now < cdEnd) {
             double remain = Math.ceil((cdEnd - now) / 100.0d) / 10.0d;
-            player.sendActionBar(PotionFeedback.actionBar(
+            PotionsActionBarCompat.show("FuguPotions", player, PotionFeedback.actionBar(
                     PotionKind.DASH_WIND, "疾風ダッシュ：クールダウン残り " + remain + "秒"));
             return;
         }
@@ -433,7 +434,7 @@ public final class PotionSpecialEffects {
                     return world.getBlockAt(bx, by, bz).isCollidable();
                 });
         if (blocked) {
-            player.sendActionBar(PotionFeedback.actionBar(PotionKind.DASH_WIND, "前方に壁があるため疾風ダッシュ中止"));
+            PotionsActionBarCompat.show("FuguPotions", player, PotionFeedback.actionBar(PotionKind.DASH_WIND, "前方に壁があるため疾風ダッシュ中止"));
             return;
         }
         Vector dash = look.multiply(DASH_HORIZONTAL_SPEED).setY(Math.max(player.getVelocity().getY(), DASH_VERTICAL_SPEED));
@@ -679,7 +680,7 @@ public final class PotionSpecialEffects {
             }
         }
         if (nearest == null) {
-            player.sendActionBar(PotionFeedback.actionBar(PotionKind.ORE_SONAR, "鉱脈ソナー：周囲12mに希少鉱石なし"));
+            PotionsActionBarCompat.show("FuguPotions", player, PotionFeedback.actionBar(PotionKind.ORE_SONAR, "鉱脈ソナー：周囲12mに希少鉱石なし"));
             return;
         }
         Location oreCenter = nearest.getLocation().add(0.5d, 0.5d, 0.5d);
@@ -690,7 +691,7 @@ public final class PotionSpecialEffects {
         String vertical = dy > 1.5d ? "・上" : (dy < -1.5d ? "・下" : "");
         long meters = Math.max(1L, Math.round(Math.sqrt(bestDistSq)));
         String msg = "鉱脈ソナー：" + oreNameJa(nearest.getType()) + " " + dir + vertical + " 約" + meters + "m";
-        player.sendActionBar(PotionFeedback.actionBar(PotionKind.ORE_SONAR, msg));
+        PotionsActionBarCompat.show("FuguPotions", player, PotionFeedback.actionBar(PotionKind.ORE_SONAR, msg));
         Vector step = oreCenter.toVector().subtract(origin.toVector());
         double length = step.length();
         if (length > 0.25d) {

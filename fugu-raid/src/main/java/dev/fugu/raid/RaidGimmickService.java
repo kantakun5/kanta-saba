@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -620,7 +621,7 @@ public final class RaidGimmickService implements Listener {
         }
         if (player != null) {
             player.sendMessage("§cこの金庫は施錠されています（レイド鍵が必要です）。");
-            player.sendActionBar(Component.text("施錠金庫: レイド鍵が必要", NamedTextColor.RED));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("施錠金庫: レイド鍵が必要", NamedTextColor.RED));
         }
         return false;
     }
@@ -655,7 +656,7 @@ public final class RaidGimmickService implements Listener {
             breakerActivatedFloors.add(targetFloor);
         }
         if (!newlyActivated) {
-            player.sendActionBar(Component.text("このブレーカーは既に起動済みです", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("このブレーカーは既に起動済みです", NamedTextColor.YELLOW));
             return;
         }
         secondaryUnlockedFloors.add(floor);
@@ -735,7 +736,7 @@ public final class RaidGimmickService implements Listener {
 
     void activateGreedAltar(Player player, Block block) {
         if (greedCurseActive) {
-            player.sendActionBar(Component.text("呪いの祭壇は既に起動済みです", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("呪いの祭壇は既に起動済みです", NamedTextColor.YELLOW));
             return;
         }
         greedCurseActive = true;
@@ -1100,7 +1101,7 @@ public final class RaidGimmickService implements Listener {
         }
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline()) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }

@@ -25,6 +25,7 @@ import dev.fugu.lounge.roulette.RouletteWireCodec.SpotBetView;
 import dev.fugu.lounge.roulette.RouletteWireCodec.WireSnapshot;
 import dev.fugu.lounge.roulette.RouletteWorldGeometry.AimResult;
 import dev.fugu.lounge.roulette.RouletteWorldGeometry.HitZone;
+import dev.fugu.lounge.actionbar.LoungeActionBarCompat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -777,7 +778,7 @@ public final class RouletteManager {
     }
 
     private void sendWorldInteractActionBar(Player player, Component component) {
-        sendActionBar(player, component);
+        LoungeActionBarCompat.show("FuguLounge", player, component);
         if (player != null) {
             aimActionBarSuppressUntilMs.put(
                     player.getUniqueId(), System.currentTimeMillis() + AIM_ACTION_BAR_SUPPRESS_MS);
@@ -1358,7 +1359,7 @@ public final class RouletteManager {
 
             if (spinning) {
                 if (!suppressActionBar) {
-                    sendActionBar(player, Component.text(
+                    LoungeActionBarCompat.show("FuguLounge", player, Component.text(
                             "ルーレット回転中... [" + modeLabel + "] | Shift+右: テーブル設定", NamedTextColor.YELLOW));
                 }
                 continue;
@@ -1371,7 +1372,7 @@ public final class RouletteManager {
                         if (!suppressActionBar) {
                             long mySpotBet = seat != null ? seat.stagedBets().getOrDefault(spot.id(), 0L) : 0L;
                             String betTag = mySpotBet > 0L ? " [賭:" + mySpotBet + "C]" : "";
-                            sendActionBar(player, Component.text(
+                            LoungeActionBarCompat.show("FuguLounge", player, Component.text(
                                     spot.labelJp() + " (" + spot.type().totalMultiplier() + "倍)" + betTag
                                             + " | チップ:" + chip + "C [" + modeLabel + "] | 右:ベット 左:取消",
                                     NamedTextColor.GOLD));
@@ -1387,7 +1388,7 @@ public final class RouletteManager {
                             }
                         }
                     } else if (!suppressActionBar) {
-                        sendActionBar(player, Component.text(
+                        LoungeActionBarCompat.show("FuguLounge", player, Component.text(
                                 "ラシャ | チップ:" + chip + "C [" + modeLabel + "] | Shift+右: テーブル設定",
                                 NamedTextColor.GRAY));
                     }
@@ -1396,14 +1397,14 @@ public final class RouletteManager {
                     if (!suppressActionBar) {
                         long myTotal = seat != null ? seat.totalStagedCoins() : 0L;
                         String leftHint = myTotal > 0L ? "左:Undo" : "左:Rebet";
-                        sendActionBar(player, Component.text(
+                        LoungeActionBarCompat.show("FuguLounge", player, Component.text(
                                 "ホイール [" + modeLabel + "] | 右:スピン開始 " + leftHint + " | Shift+右: テーブル設定",
                                 NamedTextColor.AQUA));
                     }
                 }
                 case CHIP_RACK -> {
                     if (!suppressActionBar) {
-                        sendActionBar(player, Component.text(
+                        LoungeActionBarCompat.show("FuguLounge", player, Component.text(
                                 "チップラック (選択:" + chip + "C / " + modeLabel + ") | 右:単価切替 左:本番⇄練習",
                                 NamedTextColor.GREEN));
                     }
@@ -2607,12 +2608,6 @@ public final class RouletteManager {
         return Component.text(header, headerColor, TextDecoration.BOLD)
                 .append(Component.newline())
                 .append(Component.text(sub, NamedTextColor.GRAY));
-    }
-
-    private static void sendActionBar(Player player, Component component) {
-        if (player != null && player.isOnline() && component != null) {
-            player.sendActionBar(component);
-        }
     }
 
     private static void playPlayerSound(Player player, Supplier<Sound> soundSupplier, float vol, float pitch) {

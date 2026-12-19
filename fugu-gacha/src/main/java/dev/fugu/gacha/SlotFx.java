@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
@@ -400,7 +401,7 @@ public final class SlotFx {
                         .append('×')
                         .append(SlotMath.TICKET_PAYOUT);
             }
-            player.sendActionBar(Component.text(line.toString(), NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguGacha", player, Component.text(line.toString(), NamedTextColor.GOLD));
         }
         World world = at.getWorld();
         if (world != null) {

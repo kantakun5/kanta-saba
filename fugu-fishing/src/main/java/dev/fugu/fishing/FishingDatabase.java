@@ -30,9 +30,34 @@ import java.util.UUID;
  * Single-connection SQLite WAL persistence store for {@code plugins/FuguFishing/fishing.db}.
  */
 public final class FishingDatabase implements AutoCloseable {
-    public static final int SCHEMA_VERSION = 1;
+    public static final int SCHEMA_VERSION = 2;
     public static final ZoneId JST = ZoneId.of("Asia/Tokyo");
     public static final LocalTime DAY_ROLLOVER = LocalTime.of(2, 0);
+
+    private static final String SELL_AUDIT_DDL =
+            """
+            CREATE TABLE IF NOT EXISTS fish_sell_audit (
+              sale_id TEXT PRIMARY KEY,
+              player_uuid TEXT NOT NULL,
+              player_name TEXT NOT NULL,
+              day_key TEXT NOT NULL,
+              mode TEXT NOT NULL CHECK(mode IN ('SINGLE','BULK')),
+              status TEXT NOT NULL CHECK(status IN ('PREPARED','SOLD','RESTORED','ROLLBACK_FAILED','COMMIT_UNKNOWN','FAILED')),
+              total_base_coins INTEGER NOT NULL,
+              bonus_bps INTEGER NOT NULL,
+              total_bonus_coins INTEGER NOT NULL,
+              total_coins INTEGER NOT NULL,
+              reserved_minor INTEGER NOT NULL,
+              operation_id TEXT,
+              error_code TEXT,
+              items_json TEXT NOT NULL,
+              created_at_ms INTEGER NOT NULL,
+              updated_at_ms INTEGER NOT NULL
+            )
+            """;
+
+    private static final String SELL_AUDIT_INDEX_DDL =
+            "CREATE INDEX IF NOT EXISTS fish_sell_audit_player_day ON fish_sell_audit(player_uuid, day_key)";
 
     private static final String[] SCHEMA_DDL = {
         "CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
@@ -111,9 +136,11 @@ public final class FishingDatabase implements AutoCloseable {
           PRIMARY KEY (player_uuid, milestone_count)
         )
         """,
+        SELL_AUDIT_DDL,
         "CREATE INDEX IF NOT EXISTS fish_displays_owner ON fish_displays(owner_uuid)",
         "CREATE INDEX IF NOT EXISTS fish_displays_world ON fish_displays(world)",
-        "CREATE INDEX IF NOT EXISTS tourney_history_recent ON tourney_history(ended_at DESC, id DESC)"
+        "CREATE INDEX IF NOT EXISTS tourney_history_recent ON tourney_history(ended_at DESC, id DESC)",
+        SELL_AUDIT_INDEX_DDL
     };
 
     public record DexEntry(
@@ -171,6 +198,36 @@ public final class FishingDatabase implements AutoCloseable {
             String winnerName,
             double winnerScore,
             int participantsCount) {}
+
+    public record SellAuditItem(
+            String fishId,
+            String jaName,
+            UUID catcherUuid,
+            int amount,
+            double sizeCm,
+            boolean minigameBonus,
+            long baseUnitCoins,
+            long bonusUnitCoins,
+            long unitSellCoins,
+            boolean selfCaught) {}
+
+    public record SellAuditRecord(
+            String saleId,
+            UUID playerUuid,
+            String playerName,
+            String dayKey,
+            String mode,
+            String status,
+            long totalBaseCoins,
+            int bonusBps,
+            long totalBonusCoins,
+            long totalCoins,
+            long reservedMinor,
+            String operationId,
+            String errorCode,
+            String itemsJson,
+            long createdAtMs,
+            long updatedAtMs) {}
 
     @FunctionalInterface
     private interface SqlWork<T> {
@@ -231,7 +288,11 @@ public final class FishingDatabase implements AutoCloseable {
                     throw new IOException("existing fishing db has uninitialized schema (user_version=0)");
                 }
                 createSchema(conn);
-            } else if (version != SCHEMA_VERSION) {
+            } else if (version == 1) {
+                migrateV1ToV2(conn);
+            } else if (version == SCHEMA_VERSION) {
+                ensureSellAuditTable(conn);
+            } else {
                 throw new IOException("unsupported fishing db schema version: " + version);
             }
             this.connection = conn;
@@ -882,6 +943,113 @@ public final class FishingDatabase implements AutoCloseable {
                 });
     }
 
+    public static String encodeSellAuditItems(List<SellAuditItem> items) {
+        if (items == null || items.isEmpty()) {
+            return "[]";
+        }
+        StringBuilder sb = new StringBuilder(items.size() * 180);
+        sb.append('[');
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            SellAuditItem item = items.get(i);
+            if (item == null) {
+                sb.append("null");
+                continue;
+            }
+            sb.append('{');
+            appendSellAuditStringField(sb, "fishId", item.fishId());
+            sb.append(',');
+            appendSellAuditStringField(sb, "jaName", item.jaName());
+            sb.append(',');
+            appendSellAuditStringField(
+                    sb, "catcherUuid", item.catcherUuid() == null ? null : item.catcherUuid().toString());
+            sb.append(',');
+            appendSellAuditNumberField(sb, "amount", Integer.toString(item.amount()));
+            sb.append(',');
+            appendSellAuditNumberField(
+                    sb, "sizeCm", Double.isFinite(item.sizeCm()) ? Double.toString(item.sizeCm()) : "0.0");
+            sb.append(',');
+            appendSellAuditBooleanField(sb, "minigameBonus", item.minigameBonus());
+            sb.append(',');
+            appendSellAuditNumberField(sb, "baseUnitCoins", Long.toString(item.baseUnitCoins()));
+            sb.append(',');
+            appendSellAuditNumberField(sb, "bonusUnitCoins", Long.toString(item.bonusUnitCoins()));
+            sb.append(',');
+            appendSellAuditNumberField(sb, "unitSellCoins", Long.toString(item.unitSellCoins()));
+            sb.append(',');
+            appendSellAuditBooleanField(sb, "selfCaught", item.selfCaught());
+            sb.append('}');
+        }
+        sb.append(']');
+        return sb.toString();
+    }
+
+    public synchronized void insertSellAudit(SellAuditRecord record) throws IOException {
+        Objects.requireNonNull(record, "record");
+        inWriteTransaction(
+                conn -> {
+                    try (PreparedStatement ps =
+                            conn.prepareStatement(
+                                    "INSERT INTO fish_sell_audit(sale_id, player_uuid, player_name, day_key, mode, status, total_base_coins, bonus_bps, total_bonus_coins, total_coins, reserved_minor, operation_id, error_code, items_json, created_at_ms, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+                        ps.setString(1, record.saleId());
+                        ps.setString(2, record.playerUuid().toString());
+                        ps.setString(3, record.playerName());
+                        ps.setString(4, record.dayKey());
+                        ps.setString(5, record.mode());
+                        ps.setString(6, record.status());
+                        ps.setLong(7, record.totalBaseCoins());
+                        ps.setInt(8, record.bonusBps());
+                        ps.setLong(9, record.totalBonusCoins());
+                        ps.setLong(10, record.totalCoins());
+                        ps.setLong(11, record.reservedMinor());
+                        ps.setString(12, record.operationId());
+                        ps.setString(13, record.errorCode());
+                        ps.setString(14, record.itemsJson());
+                        ps.setLong(15, record.createdAtMs());
+                        ps.setLong(16, record.updatedAtMs());
+                        ps.executeUpdate();
+                    }
+                    return null;
+                });
+    }
+
+    public synchronized void updateSellAuditOutcome(
+            String saleId, String status, String operationId, String errorCode, long updatedAtMs)
+            throws IOException {
+        Objects.requireNonNull(saleId, "saleId");
+        inWriteTransaction(
+                conn -> {
+                    try (PreparedStatement ps =
+                            conn.prepareStatement(
+                                    "UPDATE fish_sell_audit SET status = ?, operation_id = ?, error_code = ?, updated_at_ms = ? WHERE sale_id = ?")) {
+                        ps.setString(1, status);
+                        ps.setString(2, operationId);
+                        ps.setString(3, errorCode);
+                        ps.setLong(4, updatedAtMs);
+                        ps.setString(5, saleId);
+                        ps.executeUpdate();
+                    }
+                    return null;
+                });
+    }
+
+    public synchronized Optional<SellAuditRecord> getSellAudit(String saleId) throws IOException {
+        Objects.requireNonNull(saleId, "saleId");
+        return inRead(
+                conn -> {
+                    try (PreparedStatement ps =
+                            conn.prepareStatement(
+                                    "SELECT sale_id, player_uuid, player_name, day_key, mode, status, total_base_coins, bonus_bps, total_bonus_coins, total_coins, reserved_minor, operation_id, error_code, items_json, created_at_ms, updated_at_ms FROM fish_sell_audit WHERE sale_id = ?")) {
+                        ps.setString(1, saleId);
+                        try (ResultSet rs = ps.executeQuery()) {
+                            return rs.next() ? Optional.of(readSellAudit(rs)) : Optional.empty();
+                        }
+                    }
+                });
+    }
+
     @Override
     public synchronized void close() throws IOException {
         if (closed) {
@@ -903,6 +1071,70 @@ public final class FishingDatabase implements AutoCloseable {
                 rs.getDouble(4),
                 rs.getDouble(5),
                 rs.getLong(6));
+    }
+
+    private static SellAuditRecord readSellAudit(ResultSet rs) throws SQLException {
+        return new SellAuditRecord(
+                rs.getString(1),
+                UUID.fromString(rs.getString(2)),
+                rs.getString(3),
+                rs.getString(4),
+                rs.getString(5),
+                rs.getString(6),
+                rs.getLong(7),
+                rs.getInt(8),
+                rs.getLong(9),
+                rs.getLong(10),
+                rs.getLong(11),
+                rs.getString(12),
+                rs.getString(13),
+                rs.getString(14),
+                rs.getLong(15),
+                rs.getLong(16));
+    }
+
+    private static void appendSellAuditStringField(StringBuilder sb, String key, String value) {
+        appendSellAuditJsonString(sb, key);
+        sb.append(':');
+        if (value == null) {
+            sb.append("null");
+        } else {
+            appendSellAuditJsonString(sb, value);
+        }
+    }
+
+    private static void appendSellAuditNumberField(StringBuilder sb, String key, String numericLiteral) {
+        appendSellAuditJsonString(sb, key);
+        sb.append(':').append(numericLiteral);
+    }
+
+    private static void appendSellAuditBooleanField(StringBuilder sb, String key, boolean value) {
+        appendSellAuditJsonString(sb, key);
+        sb.append(':').append(value);
+    }
+
+    private static void appendSellAuditJsonString(StringBuilder sb, String s) {
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"' -> sb.append("\\\"");
+                case '\\' -> sb.append("\\\\");
+                case '\b' -> sb.append("\\b");
+                case '\f' -> sb.append("\\f");
+                case '\n' -> sb.append("\\n");
+                case '\r' -> sb.append("\\r");
+                case '\t' -> sb.append("\\t");
+                default -> {
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+                }
+            }
+        }
+        sb.append('"');
     }
 
     private static DisplayRecord readDisplay(ResultSet rs) throws SQLException {
@@ -999,6 +1231,39 @@ public final class FishingDatabase implements AutoCloseable {
             return rows == 1 && ok;
         } catch (SQLException ex) {
             return false;
+        }
+    }
+
+    private static void migrateV1ToV2(Connection conn) throws SQLException {
+        boolean committed = false;
+        try {
+            try (Statement st = conn.createStatement()) {
+                st.execute("BEGIN IMMEDIATE");
+                st.execute(
+                        "CREATE TABLE IF NOT EXISTS schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+                st.execute(SELL_AUDIT_DDL);
+                st.execute(SELL_AUDIT_INDEX_DDL);
+                st.execute(
+                        "INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('schema_version', '" + SCHEMA_VERSION + "')");
+                st.execute("PRAGMA user_version = " + SCHEMA_VERSION);
+                st.execute("COMMIT");
+            }
+            committed = true;
+        } catch (SQLException | RuntimeException ex) {
+            if (!committed) {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("ROLLBACK");
+                } catch (SQLException ignored) {
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private static void ensureSellAuditTable(Connection conn) throws SQLException {
+        try (Statement st = conn.createStatement()) {
+            st.execute(SELL_AUDIT_DDL);
+            st.execute(SELL_AUDIT_INDEX_DDL);
         }
     }
 

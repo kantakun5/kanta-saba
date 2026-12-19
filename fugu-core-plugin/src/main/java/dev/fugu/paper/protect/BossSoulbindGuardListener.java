@@ -1,5 +1,6 @@
 package dev.fugu.paper.protect;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.item.BossResidueCatalog;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -607,7 +608,7 @@ public final class BossSoulbindGuardListener implements Listener {
         }
         lastNotifyMs.put(player.getUniqueId(), now);
         try {
-            player.sendActionBar(Component.text(message, NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCore", player, Component.text(message, NamedTextColor.RED));
         } catch (RuntimeException ex) {
             if (plugin != null) {
                 plugin.getLogger().log(Level.FINE, "soulbind guard notify failed", ex);

@@ -1,0 +1,125 @@
+{
+  "clip": {
+    "x": 0,
+    "y": 56,
+    "width": 896,
+    "height": 504
+  },
+  "clips": {
+    "3p": {
+      "label": "3p",
+      "method": "bot-walk",
+      "frames": 41,
+      "elapsedMs": 5243,
+      "avgFps": 7.82,
+      "clip": {
+        "x": 0,
+        "y": 56,
+        "width": 896,
+        "height": 504
+      },
+      "staged": true,
+      "stage": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawDeg": 135,
+        "pitchDeg": 0
+      },
+      "sectionsBefore": 1114,
+      "sectionsAfter": 979,
+      "coordsConfirmed": true,
+      "backfillWaitMs": 1737,
+      "originalAnchor": {
+        "x": 177.2,
+        "y": 73,
+        "z": 174.6,
+        "yawRad": 3.141592653589793,
+        "pitchRad": 0,
+        "yawDeg": 180,
+        "pitchDeg": 0
+      },
+      "anchor": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawRad": -2.3561944901921494,
+        "pitchRad": 0,
+        "yawDeg": 134.9999999999888,
+        "pitchDeg": 0
+      },
+      "end": {
+        "x": 190.4373580510483,
+        "y": 66,
+        "z": 177.30654898715767,
+        "yawRad": 5.9061943485384765,
+        "pitchRad": -0.010471967605706567,
+        "yawDeg": 21.599990844726562,
+        "pitchDeg": -0.599999547004704
+      },
+      "displacement": 14.448,
+      "yawChangeDeg": -113.4,
+      "pitchRangeDeg": 17.2,
+      "wsBinaryReceived": 1914,
+      "capturedAt": "2026-12-19T02:50:13.162Z"
+    },
+    "1p": {
+      "label": "1p",
+      "method": "bot-walk",
+      "frames": 50,
+      "elapsedMs": 4648,
+      "avgFps": 10.76,
+      "clip": {
+        "x": 0,
+        "y": 56,
+        "width": 896,
+        "height": 504
+      },
+      "staged": true,
+      "stage": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawDeg": 135,
+        "pitchDeg": 0
+      },
+      "sectionsBefore": 883,
+      "sectionsAfter": 979,
+      "coordsConfirmed": true,
+      "backfillWaitMs": 1480,
+      "originalAnchor": {
+        "x": 177.2,
+        "y": 73,
+        "z": 174.6,
+        "yawRad": 3.1415926535895977,
+        "pitchRad": 0,
+        "yawDeg": -179.9999999999888,
+        "pitchDeg": 0
+      },
+      "anchor": {
+        "x": 176.5,
+        "y": 73,
+        "z": 173.5,
+        "yawRad": -2.3561944901921494,
+        "pitchRad": 0,
+        "yawDeg": 134.9999999999888,
+        "pitchDeg": 0
+      },
+      "end": {
+        "x": 180.04590970182687,
+        "y": 67.1212968405392,
+        "z": 184.6871464694735,
+        "yawRad": 2.1284265726988822,
+        "pitchRad": 4.993426117039235e-9,
+        "yawDeg": -121.94985961914064,
+        "pitchDeg": 2.861022418167468e-7
+      },
+      "displacement": 11.736,
+      "yawChangeDeg": 103.1,
+      "pitchRangeDeg": 17.2,
+      "wsBinaryReceived": 1910,
+      "capturedAt": "2026-12-19T02:50:21.010Z"
+    }
+  },
+  "updatedAt": "2026-12-19T02:50:21.011Z"
+}

@@ -478,9 +478,11 @@ export async function run(ctx) {
         return { q, job };
       }, 20_000, 250);
 
-      const expectedXp = 4 * goal;
+      // Non-main MINER (B-284): base stone 4 XP halved to 2 XP gained per block;
+      // coin payout (300*goal) is unchanged.
+      const expectedXp = 2 * goal;
       if (Number(state.job.total_xp) !== expectedXp) {
-        throw new Error(`job total_xp=${state.job.total_xp} expected=${expectedXp} (stone 4XP x ${goal})`);
+        throw new Error(`job total_xp=${state.job.total_xp} expected=${expectedXp} (stone base 4XP halved to 2XP x ${goal})`);
       }
 
       const outbox = await waitUntil("payout outbox all CONFIRMED", () => {
@@ -591,6 +593,7 @@ export async function run(ctx) {
         throw new Error("quest payout leg mismatch");
       }
 
+      // Quest fixed XP (250/600/1,200) is not multiplied by main/non-main bps (B-284 unchanged).
       const expectedRuneXp = Math.floor((Number(questRow.reward_xp) * 30) / 100);
       const readLifeXpValues = () => {
         if (!fs.existsSync(combatPlayersYml)) return [];

@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossElement;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -203,7 +204,7 @@ public final class RaidLobbyGui {
                 false);
     }
 
-    private static ItemStack buildTierButton(
+    static ItemStack buildTierButton(
             RaidTier tier,
             Material material,
             boolean selected,
@@ -225,6 +226,11 @@ public final class RaidLobbyGui {
                         + "〜¥"
                         + nf.format(tier.expectedTreasureMax()));
         lore.add("ボス: " + tier.bossName() + " (ソロHP " + nf.format((long) tier.soloBossHp()) + ")");
+        // B-275 §2.6: 弱点行を既存枠内へ追記する（枠数・操作は不変）。
+        BossElement weakness = RaidBossArchetype.forTier(tier).weakness();
+        if (weakness != null) {
+            lore.add("弱点: " + weakness.displayJa() + "（弱点命中で体勢蓄積 2 倍）");
+        }
         String mutatorDesc =
                 tier == RaidTier.TIER_4
                         ? "深層変異(Mutator): 2〜3種"

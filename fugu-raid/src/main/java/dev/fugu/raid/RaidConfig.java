@@ -1,5 +1,7 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossStanceRules;
+import dev.fugu.api.combat.BossStanceTuning;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -403,6 +405,51 @@ public final class RaidConfig {
             case TIER_3 -> bossTelegraphTier3Ticks();
             case TIER_4 -> fastSkill ? bossTelegraphTier4FastTicks() : bossTelegraphTier4Ticks();
         };
+    }
+
+    /**
+     * B-275 共通体勢ゲージのチューニング（{@code raid.stance.*}）。
+     *
+     * <p>未設定時は {@link BossStanceRules} の既定値、範囲外・非有限値は
+     * {@link BossStanceTuning} 側で既定へクランプされる。ミリ秒系は {@code getDouble}
+     * で読み long へ変換する（小数部は切り捨て）。</p>
+     */
+    public BossStanceTuning stanceTuning() {
+        FileConfiguration cfg = config();
+        if (cfg == null) {
+            return BossStanceTuning.defaults();
+        }
+        double gainNormal = cfg.getDouble("raid.stance.gain-normal", BossStanceRules.GAIN_NORMAL);
+        double gainWeak = cfg.getDouble("raid.stance.gain-weak", BossStanceRules.GAIN_WEAK);
+        double gainJustDodge =
+                cfg.getDouble("raid.stance.gain-just-dodge", BossStanceRules.GAIN_JUST_DODGE);
+        double gainCounter =
+                cfg.getDouble("raid.stance.gain-counter", BossStanceRules.GAIN_COUNTER);
+        double gainPartBreak =
+                cfg.getDouble("raid.stance.gain-part-break", BossStanceRules.GAIN_PART_BREAK);
+        long breakDurationMs =
+                (long)
+                        cfg.getDouble(
+                                "raid.stance.break-duration-ms",
+                                (double) BossStanceRules.BREAK_DURATION_MS);
+        double breakDamageMultiplier =
+                cfg.getDouble(
+                        "raid.stance.break-damage-multiplier",
+                        BossStanceRules.BREAK_DAMAGE_MULTIPLIER);
+        long lockDurationMs =
+                (long)
+                        cfg.getDouble(
+                                "raid.stance.lock-duration-ms",
+                                (double) BossStanceRules.LOCK_DURATION_MS);
+        return BossStanceTuning.of(
+                gainNormal,
+                gainWeak,
+                gainJustDodge,
+                gainCounter,
+                gainPartBreak,
+                breakDurationMs,
+                breakDamageMultiplier,
+                lockDurationMs);
     }
 
     private int readBossTelegraphTicks(String key, int defaultValue) {

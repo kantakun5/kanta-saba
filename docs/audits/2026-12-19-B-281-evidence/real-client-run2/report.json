@@ -1,0 +1,48 @@
+{
+  "scenario": "voice-input-settings-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797657191756,
+  "finishedAtMs": 1797657199900,
+  "elapsedMs": 8144,
+  "fuguErrors": 0,
+  "metrics": {
+    "pressedViaButton": true,
+    "deviceCount": 3,
+    "expectedDeskKey": "test:デスクマイク（テスト）",
+    "selectedKeyAfterDesk": "test:デスクマイク（テスト）",
+    "fileKeyAfterDesk": "test:デスクマイク（テスト）",
+    "deskSelectOk": true,
+    "selectedKey": "",
+    "fileKeyAfterDefault": "",
+    "restoredToDefault": true,
+    "screenshot01Ok": true,
+    "screenshot02Ok": true,
+    "screenshot03Ok": true,
+    "screenshot04Ok": true,
+    "realDeviceCount": 1,
+    "fuguErrors": 0
+  },
+  "steps": [
+    { "name": "join", "status": "PASS", "detail": "user=fugubot1", "durationMs": 5539 },
+    { "name": "open_sound_options", "status": "PASS", "detail": "deviceCount=3", "durationMs": 59 },
+    { "name": "sound_options_microphone", "status": "PASS", "detail": "screenshot=01-sound-options-microphone.png", "durationMs": 441 },
+    { "name": "open_voice_input_settings", "status": "PASS", "detail": "pressedViaButton=true", "durationMs": 202 },
+    { "name": "voice_input_settings", "status": "PASS", "detail": "screenshot=02-voice-input-settings.png", "durationMs": 405 },
+    { "name": "click_desk_microphone_row", "status": "PASS", "detail": "row=1 expectedKey=test:デスクマイク（テスト）", "durationMs": 155 },
+    { "name": "voice_input_selected", "status": "PASS", "detail": "screenshot=03-voice-input-selected.png", "durationMs": 356 },
+    { "name": "verify_desk_selected", "status": "PASS", "detail": "selectedKey=test:デスクマイク（テスト） fileKey=test:デスクマイク（テスト）", "durationMs": 150 },
+    { "name": "click_system_default_row", "status": "PASS", "detail": "row=0", "durationMs": 84 },
+    { "name": "reopen_no_devices", "status": "PASS", "detail": "realDeviceCount=1", "durationMs": 149 },
+    { "name": "voice_input_no_devices", "status": "PASS", "detail": "screenshot=04-voice-input-settings-no-devices.png realDeviceCount=1", "durationMs": 459 }
+  ],
+  "screenshots": [
+    { "name": "01-sound-options-microphone.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\01-sound-options-microphone.png", "bytes": 369177 },
+    { "name": "02-voice-input-settings.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\02-voice-input-settings.png", "bytes": 158327 },
+    { "name": "03-voice-input-selected.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\03-voice-input-selected.png", "bytes": 154974 },
+    { "name": "04-voice-input-settings-no-devices.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\04-voice-input-settings-no-devices.png", "bytes": 149669 }
+  ]
+}

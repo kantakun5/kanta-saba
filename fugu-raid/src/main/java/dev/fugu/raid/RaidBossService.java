@@ -1,6 +1,12 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossHitContext;
+import dev.fugu.api.combat.BossStanceRegistry;
+import dev.fugu.api.combat.BossStanceTracker.GainResult;
+import dev.fugu.api.combat.BossStanceTuning;
 import dev.fugu.raid.RaidMobService.SafeZoneBox;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -158,6 +164,7 @@ public final class RaidBossService implements Listener {
     private volatile boolean suppressingAbilityDamageClip;
     private volatile long telegraphImpactNowNanos;
     private volatile java.util.function.Predicate<UUID> bossAttackParticipantPredicate;
+    private volatile RaidBossStanceBridge stanceBridge;
 
     /** In-flight delayed heavy attack telegraph with dodgeable ground AoE. */
     static final class ActiveTelegraph {
@@ -196,6 +203,7 @@ public final class RaidBossService implements Listener {
     public RaidBossService(JavaPlugin plugin, RaidConfig config) {
         this.plugin = Objects.requireNonNull(plugin, "plugin");
         this.config = Objects.requireNonNull(config, "config");
+        this.stanceBridge = new RaidBossStanceBridge(safeStanceTuning());
     }
 
     void bindModelBridge(RaidBetterModel.Bridge bridge) {
@@ -425,6 +433,9 @@ public final class RaidBossService implements Listener {
         this.lastTitanSlamNanos = spawnNow;
         this.lastVoidBlinkNanos = spawnNow;
         this.lastVoidPullNanos = spawnNow;
+        // B-275: 新しいボス出現ごとに共通体勢ブリッジを作り直す（config チューニング反映）。
+        this.stanceBridge = new RaidBossStanceBridge(safeStanceTuning());
+        this.stanceBridge.reset(spawnNow / 1_000_000L);
         this.rewardPaid.set(false);
         this.bossDamageByPlayer.clear();
         this.activePillarUuids.clear();
@@ -462,6 +473,7 @@ public final class RaidBossService implements Listener {
             this.activeBossUuid = spawned.getUniqueId();
             this.activeBossRef = new WeakReference<>(spawned);
             this.meleeSuppressedUntilWallNanos = 0L;
+            publishStanceView(spawnNow);
             scheduleBossModelAttach(spawned, archetype);
             startAiTask();
             return true;
@@ -788,6 +800,264 @@ public final class RaidBossService implements Listener {
         return 1.0;
     }
 
+    // ------------------------------------------------------------------ B-275 Boss Stance (common gauge + archetype deepening)
+
+    private BossStanceTuning safeStanceTuning() {
+        try {
+            BossStanceTuning tuning = config != null ? config.stanceTuning() : null;
+            return tuning != null ? tuning : BossStanceTuning.defaults();
+        } catch (RuntimeException ignored) {
+            return BossStanceTuning.defaults();
+        }
+    }
+
+    private RaidBossStanceBridge stanceBridge() {
+        RaidBossStanceBridge bridge = this.stanceBridge;
+        if (bridge == null) {
+            bridge = new RaidBossStanceBridge(safeStanceTuning());
+            this.stanceBridge = bridge;
+        }
+        return bridge;
+    }
+
+    private static long stanceMonoMs(long nowNanos) {
+        return nowNanos / 1_000_000L;
+    }
+
+    /**
+     * 既存ブレイク窓／過熱中か（B-275 §2.3）。{@link #currentDamageMultiplier(long)} と同じ
+     * 境界で判定する。封印中（柱あり）の 0.50 倍期間は既存ブレイク窓ではないため対象外。
+     */
+    private boolean isExistingBreakWindowActive(long nowNanos) {
+        RaidBossArchetype arch = activeArchetype;
+        if (arch == RaidBossArchetype.ARCH_LICH) {
+            return nowNanos < breakWindowUntilNanos;
+        }
+        if (arch == RaidBossArchetype.FORGE_TITAN) {
+            return nowNanos < breakWindowUntilNanos || nowNanos < overheatUntilNanos;
+        }
+        if (arch == RaidBossArchetype.VOID_SOVEREIGN) {
+            return nowNanos < breakWindowUntilNanos;
+        }
+        return false;
+    }
+
+    /**
+     * 既存ブレイク窓／ウォーデンのシールドブレイク窓を共通トラッカーの外部凍結へ同期する。
+     * 凍結中は共通蓄積が止まり、部位破壊（柱破壊）のみゲージへ加算される（コア追補）。
+     */
+    private void syncStanceExternalWindow(long nowNanos) {
+        long monoMs = stanceMonoMs(nowNanos);
+        boolean external = isExistingBreakWindowActive(nowNanos);
+        if (!external
+                && activeArchetype == RaidBossArchetype.IRON_WARDEN
+                && stanceBridge().wardenShield().isShieldBreakActive(monoMs)) {
+            external = true;
+        }
+        stanceBridge().setExternalBreakWindow(external, monoMs);
+    }
+
+    /** 現在の体勢ビューをレジストリへ公開する（ボス・ブリッジが揃う場合のみ）。 */
+    private void publishStanceView(long nowNanos) {
+        UUID bossId = activeBossUuid;
+        RaidBossArchetype arch = activeArchetype;
+        if (bossId == null || arch == null) {
+            return;
+        }
+        BossStanceRegistry.publish(
+                bossId,
+                stanceBridge()
+                        .snapshot(
+                                arch.bossId(),
+                                arch.weakness(),
+                                stanceMonoMs(nowNanos),
+                                nowNanos));
+    }
+
+    /**
+     * 蓄積結果の後処理。どの蓄積でもビューを公開し、崩し開始時は既存通知ヘルパで知らせる
+     * （新規 actionbar 直書きはしない）。
+     *
+     * <p>進行中テレグラフは取消せずそのまま解決させる（B-275 §2.2「進行中テレグラフは
+     * そのまま解決」）。スタン演出はテレグラフのクリップを上書きしないよう、テレグラフが
+     *無いときだけ再生する。新規攻撃スケジュールの停止は {@code tickBossStep} 側で行う。</p>
+     */
+    private void handleStanceGainResult(GainResult result, long nowNanos) {
+        publishStanceView(nowNanos);
+        if (result == null || !result.breakStarted()) {
+            return;
+        }
+        if (activeTelegraph == null) {
+            LivingEntity boss = resolveActiveBossEntity();
+            RaidBossArchetype arch = activeArchetype;
+            if (boss != null && arch != null) {
+                playAbilityClip(boss, arch, RaidBossArchetype.CLIP_STUN, false);
+            }
+        }
+        World world = activeWorld;
+        if (world != null) {
+            notifyArenaPlayers(world, "体勢崩し！3秒間 被ダメ1.5倍！", NamedTextColor.GOLD);
+        }
+    }
+
+    /**
+     * B-275 §3.3-8: ジャスト回避シグナル入口。攻撃元がアクティブボスと一致したときのみ
+     * 共通ゲージへ +12（既定）を蓄積する。プレイヤー側 dedup は発火側の責務。
+     */
+    public void onBossStanceJustDodge(UUID playerId, UUID sourceEntityId) {
+        applyStanceSignal(sourceEntityId, true);
+    }
+
+    /** B-275 §3.3-5: カウンターシグナル入口。攻撃元一致時のみ +12（既定）を蓄積する。 */
+    public void onBossStanceCounter(UUID playerId, UUID sourceEntityId) {
+        applyStanceSignal(sourceEntityId, false);
+    }
+
+    private void applyStanceSignal(UUID sourceEntityId, boolean justDodge) {
+        if (sourceEntityId == null
+                || activeBossUuid == null
+                || !sourceEntityId.equals(activeBossUuid)
+                || !isBossActive()) {
+            return;
+        }
+        long nowNanos = System.nanoTime();
+        syncStanceExternalWindow(nowNanos);
+        long monoMs = stanceMonoMs(nowNanos);
+        GainResult result =
+                justDodge
+                        ? stanceBridge().applyJustDodge(monoMs)
+                        : stanceBridge().applyCounter(monoMs);
+        handleStanceGainResult(result, nowNanos);
+    }
+
+    /**
+     * MONITOR の確定ヒットに対する体勢蓄積と固有深化（B-275 §2.2・§2.5・§3.3-7）。
+     * アーク・リッチの詠唱中断 → ウォーデンのシールド進行 → 共通蓄積の順に 1 回だけ処理する。
+     *
+     * <p>攻撃者の帰属は記録（貢献度ダメージ）と同一の {@link #resolvePlayerAttackerUuid}
+     * 方針に従う（直接攻撃は本人、投射物・テイム済みペット・召喚体は帰属オーナーのプレイヤー、
+     * 帰属不能な攻撃は蓄積しない）。ウォーデンのシールド進行を共通蓄積より先に判定し、
+     * シールドブレイク開始時は共通トラッカーを凍結してから蓄積するため、同一ヒットで
+     * 共通崩しとシールドブレイクが同時発動することはない。逆に共通崩し中はシールド進行
+     * 自体をスキップし、双方向で重複を防ぐ。</p>
+     */
+    private void handleBossStanceHit(
+            Entity victim, Entity damager, UUID attackerUuid, double effectiveDamage) {
+        RaidBossArchetype arch = activeArchetype;
+        if (arch == null) {
+            return;
+        }
+        long nowNanos = System.nanoTime();
+        long monoMs = stanceMonoMs(nowNanos);
+        RaidBossStanceBridge bridge = stanceBridge();
+        syncStanceExternalWindow(nowNanos);
+        BossElement element = BossHitContext.current();
+        BossElement weakness = arch.weakness();
+        boolean weaknessHit = weakness != null && element == weakness;
+
+        if (arch == RaidBossArchetype.ARCH_LICH && isArchLichCastActive()) {
+            if (bridge.lichCast().addDamage(effectiveDamage)) {
+                cancelActiveTelegraph();
+                if (activeWorld != null) {
+                    notifyArenaPlayers(
+                            activeWorld, "呪縛詠唱を中断！", NamedTextColor.LIGHT_PURPLE);
+                }
+            }
+        }
+
+        // ウォーデン: シールド進行を共通蓄積より先に判定する。共通崩し中は進行させず、
+        // シールドブレイクが始まったら凍結して同一ヒットの共通蓄積・共通崩しを防ぐ。
+        if (arch == RaidBossArchetype.IRON_WARDEN
+                && bridge.wardenShield().isStanceActive(monoMs)
+                && !bridge.isBroken(monoMs)) {
+            handleWardenShieldHit(victim, damager, attackerUuid, weaknessHit, monoMs, nowNanos);
+        }
+
+        double hitMultiplier = 1.0;
+        if (arch == RaidBossArchetype.VOID_SOVEREIGN && weaknessHit) {
+            hitMultiplier = bridge.voidPunish().multiplierForHit(true, monoMs);
+        }
+        GainResult result = bridge.applyHit(weaknessHit, hitMultiplier, monoMs);
+        handleStanceGainResult(result, nowNanos);
+    }
+
+    private boolean isArchLichCastActive() {
+        ActiveTelegraph current = this.activeTelegraph;
+        return current != null
+                && !current.finished.get()
+                && RaidBossArchetype.CLIP_CAST.equals(current.clip);
+    }
+
+    /** ウォーデンの鉄壁シールド進行。弱点ヒットを優先し、両条件でも +40 のみ加算する。 */
+    private void handleWardenShieldHit(
+            Entity victim,
+            Entity damager,
+            UUID attackerUuid,
+            boolean weaknessHit,
+            long monoMs,
+            long nowNanos) {
+        boolean front;
+        if (weaknessHit) {
+            // 弱点判定は位置に依らず +40。正面フラグは弱点側で消費されない。
+            front = true;
+        } else {
+            Boolean resolvedFront = resolveWardenFront(victim, damager, attackerUuid);
+            if (resolvedFront == null) {
+                return;
+            }
+            front = resolvedFront;
+        }
+        var shieldResult = stanceBridge().wardenShield().onHit(front, weaknessHit, monoMs);
+        if (shieldResult.shieldBreakStarted()) {
+            // 共通蓄積より先に凍結する（呼び出し側の applyHit はこの凍結でブロックされる）。
+            syncStanceExternalWindow(nowNanos);
+            publishStanceView(nowNanos);
+            if (activeTelegraph == null) {
+                LivingEntity boss =
+                        victim instanceof LivingEntity living ? living : resolveActiveBossEntity();
+                RaidBossArchetype arch = activeArchetype;
+                if (boss != null && arch != null) {
+                    playAbilityClip(boss, arch, RaidBossArchetype.CLIP_STUN, false);
+                }
+            }
+            if (activeWorld != null) {
+                notifyArenaPlayers(
+                        activeWorld,
+                        "鉄壁シールドブレイク！2秒間 被ダメ1.5倍！",
+                        NamedTextColor.GOLD);
+            }
+        }
+    }
+
+    /**
+     * ボスの水平向きと攻撃者方向から正面ヒットかを判定する。判定不能な場合は {@code null}。
+     */
+    private Boolean resolveWardenFront(Entity victim, Entity damager, UUID attackerUuid) {
+        if (victim == null || damager == null || attackerUuid == null) {
+            return null;
+        }
+        try {
+            Location bossLoc = victim.getLocation();
+            Location attackerLoc = resolveAttackerLocation(damager, attackerUuid);
+            if (bossLoc == null
+                    || attackerLoc == null
+                    || !Objects.equals(bossLoc.getWorld(), attackerLoc.getWorld())) {
+                return null;
+            }
+            Vector dir = bossLoc.getDirection();
+            if (dir == null) {
+                return null;
+            }
+            return RaidWardenGeometry.isFrontHit(
+                    dir.getX(),
+                    dir.getZ(),
+                    attackerLoc.getX() - bossLoc.getX(),
+                    attackerLoc.getZ() - bossLoc.getZ());
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
     /** Records damage dealt by a player for contributor accounting. */
     public void recordPlayerDamage(UUID playerId, double damage) {
         if (playerId == null || !Double.isFinite(damage) || damage <= 0.0) {
@@ -910,6 +1180,23 @@ public final class RaidBossService implements Listener {
         this.bossCurrentHp = physicalToVirtualHp(boss.getHealth());
         reconcilePillars();
 
+        // B-275: 体勢の外部凍結同期・ウォーデン鉄壁周期・ビュー公開を毎 tick 行う
+        // （テレグラフ進行中でも周期と公開は維持する）。
+        if (activeArchetype == RaidBossArchetype.IRON_WARDEN) {
+            // 被ダメ経路が先に refresh して構えが始まっていても通知を取りこぼさないよう、
+            // TickResult ではなく未消費フラグを消費して警告する。
+            stanceBridge().wardenShield().tick(stanceMonoMs(nowNanos));
+            if (stanceBridge().wardenShield().consumeStanceStartNotice()) {
+                World wardenWorld = boss.getWorld();
+                if (wardenWorld != null) {
+                    notifyArenaTelegraphWarning(
+                            wardenWorld, "⚠ 鉄壁構え！背面か雷属性でシールドを崩せ！");
+                }
+            }
+        }
+        syncStanceExternalWindow(nowNanos);
+        publishStanceView(nowNanos);
+
         Location bossLoc = boss.getLocation();
         Location home = bossSpawnLocation;
         if (home != null && !isInsideArena(bossLoc)) {
@@ -967,6 +1254,12 @@ public final class RaidBossService implements Listener {
             return;
         }
 
+        // B-275: 共通崩し中は新規のボス攻撃スケジュールを停止する
+        // （進行中テレグラフ・柱 reconcile・HP 更新は上記で維持済み）。
+        if (stanceBridge().isBroken(stanceMonoMs(nowNanos))) {
+            return;
+        }
+
         switch (arch) {
             case IRON_WARDEN -> tickWarden(world, boss, bossLoc, nowNanos);
             case ARCH_LICH -> tickArchLich(world, boss, bossLoc, hpRatio, nowNanos);
@@ -1011,6 +1304,12 @@ public final class RaidBossService implements Listener {
                                 : "封印柱を破壊！4秒間ボスへのダメージ +35%！",
                         isVoid ? NamedTextColor.LIGHT_PURPLE : NamedTextColor.GREEN);
             }
+            // B-275 §2.3: 既存窓が開く瞬間に部位破壊 +25 をゲージへ加算する。
+            // 凍結中はコア追補により加算のみ行い崩しは発動しない（解除後の初回有効打で遅延発動）。
+            syncStanceExternalWindow(nowNanos);
+            GainResult partBreakResult =
+                    stanceBridge().applyPartBreak(stanceMonoMs(nowNanos));
+            handleStanceGainResult(partBreakResult, nowNanos);
         }
     }
 
@@ -1060,7 +1359,7 @@ public final class RaidBossService implements Listener {
                                     target.setVelocity(push.multiply(0.65).setY(0.32));
                                 }
                             }
-                            target.sendActionBar(
+                            RaidActionBarCompat.show("FuguRaid", target,
                                     Component.text(
                                             "⚠ アイアン・ウォーデンの衝撃波！",
                                             NamedTextColor.YELLOW,
@@ -1134,7 +1433,7 @@ public final class RaidBossService implements Listener {
                             } catch (RuntimeException ignored) {
                                 // Safe in test doubles
                             }
-                            target.sendActionBar(
+                            RaidActionBarCompat.show("FuguRaid", target,
                                     Component.text(
                                             "⚠ アーク・リッチの呪縛爆発！",
                                             NamedTextColor.LIGHT_PURPLE,
@@ -1287,7 +1586,7 @@ public final class RaidBossService implements Listener {
                                             target.setVelocity(push.multiply(0.60).setY(0.30));
                                         }
                                     }
-                                    target.sendActionBar(
+                                    RaidActionBarCompat.show("FuguRaid", target,
                                             Component.text(
                                                     "⚠ 溶岩ハンマー強打！",
                                                     NamedTextColor.GOLD,
@@ -1410,7 +1709,7 @@ public final class RaidBossService implements Listener {
                                     } catch (RuntimeException ignored) {
                                         // Safe in test doubles
                                     }
-                                    target.sendActionBar(
+                                    RaidActionBarCompat.show("FuguRaid", target,
                                             Component.text(
                                                     "⚠ ヴォイド・ソヴリンの虚空テレポ斬り！",
                                                     NamedTextColor.YELLOW,
@@ -1472,7 +1771,7 @@ public final class RaidBossService implements Listener {
                                         }
                                     }
                                     target.damage(pulseDmg, liveBoss);
-                                    target.sendActionBar(
+                                    RaidActionBarCompat.show("FuguRaid", target,
                                             Component.text(
                                                     "⚠ 重力引き寄せパルス！中心から離脱せよ！",
                                                     NamedTextColor.LIGHT_PURPLE,
@@ -1863,7 +2162,36 @@ public final class RaidBossService implements Listener {
         if (!Double.isFinite(finalDamage) || finalDamage <= 0.0) {
             return;
         }
-        double multiplier = currentDamageMultiplier(System.nanoTime());
+        long nowNanos = System.nanoTime();
+        double existingMultiplier = currentDamageMultiplier(nowNanos);
+        double multiplier = existingMultiplier;
+        long monoMs = stanceMonoMs(nowNanos);
+        boolean wardenShieldBreak =
+                activeArchetype == RaidBossArchetype.IRON_WARDEN
+                        && stanceBridge().wardenShield().isShieldBreakActive(monoMs);
+        if (existingMultiplier == 1.0) {
+            // B-275 §3.3-6: 既存倍率 1.0 の通常時のみ共通崩し／シールドブレイクを適用する。
+            // 既存倍率（0.50/1.35/1.40/1.45）のときは重複乗算しない。
+            double stanceMultiplier =
+                    wardenShieldBreak ? 1.0 : stanceBridge().damageMultiplier(monoMs);
+            multiplier =
+                    RaidBossStanceBridge.resolveBossDamageMultiplier(
+                            existingMultiplier, stanceMultiplier, wardenShieldBreak);
+        }
+        if (activeArchetype == RaidBossArchetype.IRON_WARDEN
+                && event instanceof EntityDamageByEntityEvent byEntity
+                && stanceBridge().wardenShield().isStanceActive(monoMs)) {
+            // B-275 §2.5: 鉄壁構え中の正面ヒットは既存倍率・共通倍率とは独立に -50%。
+            UUID attackerUuid = resolvePlayerAttackerUuid(byEntity.getDamager());
+            Boolean front =
+                    attackerUuid == null
+                            ? null
+                            : resolveWardenFront(
+                                    event.getEntity(), byEntity.getDamager(), attackerUuid);
+            if (Boolean.TRUE.equals(front)) {
+                multiplier *= 0.5;
+            }
+        }
         if (glassCannonMutatorActive) {
             multiplier *= RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER;
         }
@@ -1940,6 +2268,9 @@ public final class RaidBossService implements Listener {
                         attackerPlayer != null ? attackerPlayer.getName() : RaidLobbyService.resolvePlayerName(attackerUuid),
                         effectiveDamage);
             }
+            // B-275 §3.3-7: 確定したプレイヤー由来ダメージで体勢を 1 回だけ蓄積する
+            // （HIGH の倍率適用の後・記録と同一ヒットで二重計上しない）。
+            handleBossStanceHit(victim, event.getDamager(), attackerUuid, effectiveDamage);
         }
         if (victim instanceof LivingEntity living) {
             double physRem = Double.isFinite(living.getHealth()) ? Math.max(0.0, living.getHealth()) : 0.0;
@@ -1973,6 +2304,7 @@ public final class RaidBossService implements Listener {
         bossActive = false;
         bossDefeated = true;
         bossCurrentHp = 0.0;
+        BossStanceRegistry.remove(entity.getUniqueId());
         cancelActiveTelegraph();
         if (activeRunId != null && !activeRunId.isBlank()) {
             RaidGroundAoE.clearRun(activeRunId);
@@ -2228,6 +2560,11 @@ public final class RaidBossService implements Listener {
                 new ActiveTelegraph(
                         boss, clip, safeWindup, startNanos, aoe, onWindupProgress, onImpact);
         this.activeTelegraph = telegraph;
+        // B-275: アーク・リッチ呪縛詠唱の開始時に中断用累積ダメージをリセットする。
+        if (archetype == RaidBossArchetype.ARCH_LICH
+                && RaidBossArchetype.CLIP_CAST.equals(clip)) {
+            stanceBridge().lichCast().beginCast(activeBossMaxHp());
+        }
         faceBossToward(boss, faceTarget);
         freezeBossCast(boss, true);
         long nowWallNanos = System.nanoTime();
@@ -2308,9 +2645,25 @@ public final class RaidBossService implements Listener {
             restoreBossCastFreeze(telegraph, boss);
             telegraph.aoe.clear();
         }
+        // B-275: アーク・リッチ呪縛が解決したら中断用累積を破棄する。
+        if (stanceBridge != null
+                && activeArchetype == RaidBossArchetype.ARCH_LICH
+                && RaidBossArchetype.CLIP_CAST.equals(telegraph.clip)) {
+            stanceBridge.lichCast().endCast();
+        }
+        // B-275: ヴォイドのテレポ斬り／重力パルス解決後に短い反撃窓を開く。
+        if (activeArchetype == RaidBossArchetype.VOID_SOVEREIGN
+                && (RaidBossArchetype.CLIP_BLINK_SLASH.equals(telegraph.clip)
+                        || RaidBossArchetype.CLIP_VOID_PULL.equals(telegraph.clip))) {
+            stanceBridge().voidPunish().onTelegraphResolved(stanceMonoMs(impactNowNanos));
+        }
     }
 
     void cancelActiveTelegraph() {
+        // B-275: 詠唱が取消されたら中断用累積も破棄する（解決時は complete 側で破棄される）。
+        if (stanceBridge != null) {
+            stanceBridge.lichCast().endCast();
+        }
         stopTelegraphTask();
         ActiveTelegraph current = this.activeTelegraph;
         this.activeTelegraph = null;
@@ -2739,6 +3092,13 @@ public final class RaidBossService implements Listener {
     }
 
     private void clearState() {
+        // B-275: ボス消失時は体勢ビューをレジストリから必ず除去する。
+        if (activeBossUuid != null) {
+            BossStanceRegistry.remove(activeBossUuid);
+        }
+        if (stanceBridge != null) {
+            stanceBridge.reset(System.nanoTime() / 1_000_000L);
+        }
         activeBossUuid = null;
         activeBossRef = null;
         meleeSuppressedUntilWallNanos = 0L;
@@ -2908,7 +3268,7 @@ public final class RaidBossService implements Listener {
         }
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline() && isInsideArena(p.getLocation())) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }
@@ -2924,7 +3284,7 @@ public final class RaidBossService implements Listener {
         Component banner = Component.text(message, NamedTextColor.YELLOW, TextDecoration.BOLD);
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline() && isInsideArena(p.getLocation())) {
-                p.sendActionBar(banner);
+                RaidActionBarCompat.show("FuguRaid", p, banner);
             }
         }
     }
@@ -2935,7 +3295,7 @@ public final class RaidBossService implements Listener {
         }
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline()) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }

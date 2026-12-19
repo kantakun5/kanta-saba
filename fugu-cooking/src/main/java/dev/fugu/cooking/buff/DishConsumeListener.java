@@ -1,5 +1,6 @@
 package dev.fugu.cooking.buff;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.catalog.BuffSpec;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.items.CookingItems;
@@ -117,7 +118,7 @@ public final class DishConsumeListener implements Listener {
     private void sendConsumeFeedback(
             Player player, StoredDishMeta meta, CookingBuffManager.ApplyResult result) {
         if (meta.bizarre()) {
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "珍味「" + meta.displayName() + "」を味わった…", NamedTextColor.DARK_PURPLE));
             if (!meta.aiComment().isEmpty()) {
                 player.sendMessage(Component.text("[AI食レポ] " + meta.aiComment(), NamedTextColor.GRAY));
@@ -134,7 +135,7 @@ public final class DishConsumeListener implements Listener {
         }
         String summary = parts.isEmpty() ? "満腹回復" : String.join(" / ", parts);
         String prefix = meta.displayName() + " " + "★".repeat(meta.stars()) + " → ";
-        player.sendActionBar(Component.text(prefix + summary, NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCooking", player, Component.text(prefix + summary, NamedTextColor.GOLD));
 
         // B-251: ボス料理の対ボス効果（適用自体は CookingBuffManager 側）をプレイヤーへ明示する。
         // ゲートOFF時は適用されないため、表示もしない（P2-2）。

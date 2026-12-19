@@ -19,6 +19,19 @@ final class LifeNotes {
         };
     }
 
+    /**
+     * B-279 D-7 (PL235): effective classification including the upside roll (same rule as
+     * {@code GachaPullService.classifyOutcomeTier} 3370-3372): an UNCOMMON upside lands in the
+     * RARE tier and counts as a rare pull. Lower rarities' upsides stay below RARE.
+     */
+    static boolean rareTicket(GachaTicketItems.Rarity rarity, boolean upside) {
+        if (rarity == null) {
+            return false;
+        }
+        return rareTicket(rarity)
+                || (upside && rarity == GachaTicketItems.Rarity.UNCOMMON);
+    }
+
     static void ticket(UUID playerId, String playerName, GachaTicketItems.Rarity rarity) {
         boolean rare = rareTicket(rarity);
         record(playerId, LifeKind.TICKET, name(playerName) + (rare ? "がレアチケットを手に入れた" : "がチケットを手に入れた"));

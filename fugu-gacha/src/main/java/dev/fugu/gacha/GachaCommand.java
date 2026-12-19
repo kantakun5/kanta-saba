@@ -916,7 +916,7 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
 
     private boolean adminLedger(CommandSender sender, String[] args, GachaLedgerDb db) {
         if (args.length < 3) {
-            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin ledger resume-delivery|reconcile-unknown ...");
+            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin ledger resume-delivery|reconcile-unknown|discard-corrupt-session ...");
             return true;
         }
         String sub = args[2].toLowerCase(Locale.ROOT);
@@ -1000,11 +1000,116 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 rconOk(sender, "ledger resume-delivery " + deliveryId);
                 return true;
             }
+            case "discard-corrupt-session" -> {
+                sender.sendMessage(
+                        executeDiscardCorruptSession(
+                                isAdmin(sender),
+                                () -> db,
+                                uuid ->
+                                        pullService != null
+                                                && pullService.sessions() != null
+                                                && pullService.sessions().isCorruptSession(uuid),
+                                () -> {
+                                    if (pullService != null && pullService.sessions() != null) {
+                                        pullService.sessions().refreshCorruptSessions();
+                                    }
+                                },
+                                sender.getName(),
+                                args,
+                                Bukkit.getLogger()));
+                return true;
+            }
             default -> {
                 rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown ledger subcommand: " + sub);
                 return true;
             }
         }
+    }
+
+    /**
+     * {@code /gacha admin ledger discard-corrupt-session <player|uuid> <evidence>} (B-279 A-5,
+     * design §3.1): deletes one corrupt (unrebuildable) session row with a mandatory evidence
+     * note (the ledger writes the {@code admin_reconcile_audit} row in the same TX), then asks
+     * the session store to refresh its corrupt-player set (S1). Strict one-line RCON response.
+     * Package-private and ledger-injected so unit tests can drive it without Bukkit.
+     *
+     * <p>Check order: permission -&gt; usage -&gt; {@code ERR EMPTY_EVIDENCE} for a missing/blank
+     * evidence note -&gt; target resolution -&gt; ledger availability -&gt; corrupt-session gate
+     * (B-02: a session that is not actually corrupt is {@code ERR INVALID_STATE_OR_CAS} and is
+     * never deleted; {@code corruptChecker} is the session store's {@code isCorruptSession})
+     * -&gt; discard (no row is {@code ERR INVALID_STATE_OR_CAS}) -&gt; session-store refresh
+     * -&gt; {@code ^OK}.
+     */
+    static String executeDiscardCorruptSession(
+            boolean admin,
+            java.util.function.Supplier<GachaLedgerDb> ledgerSupplier,
+            java.util.function.Predicate<UUID> corruptChecker,
+            Runnable refreshAction,
+            String actorName,
+            String[] args,
+            java.util.logging.Logger logger) {
+        if (!admin) {
+            return GachaRconResponse.err(GachaRconResponse.PERMISSION_DENIED, "fugu.gacha.admin required");
+        }
+        if (args == null || args.length < 4) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_STATE_OR_CAS,
+                    "usage: admin ledger discard-corrupt-session <player|uuid> <evidence>");
+        }
+        String evidence = joinTail(args, 4);
+        if (evidence.isEmpty()) {
+            return GachaRconResponse.err(GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+        }
+        Optional<java.util.UUID> target = resolveTargetUuid(args[3]);
+        if (target.isEmpty()) {
+            return GachaRconResponse.err(GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[3]);
+        }
+        GachaLedgerDb db = ledgerSupplier == null ? null : ledgerSupplier.get();
+        if (db == null) {
+            return GachaRconResponse.err(GachaRconResponse.LEDGER_FROZEN, "ledger unavailable");
+        }
+        // B-02: only a session the store actually failed to rebuild may be discarded; a healthy
+        // session (charged / unrevealed) must never be deleted by mistake.
+        boolean corrupt;
+        try {
+            corrupt = corruptChecker != null && corruptChecker.test(target.get());
+        } catch (RuntimeException ex) {
+            if (logger != null) {
+                logger.log(
+                        java.util.logging.Level.WARNING,
+                        "gacha corrupt-session check failed player=" + target.get(),
+                        ex);
+            }
+            corrupt = false;
+        }
+        if (!corrupt) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_STATE_OR_CAS, "not a corrupt session: " + target.get());
+        }
+        boolean discarded;
+        try {
+            discarded = db.discardCorruptSession(target.get().toString(), actorName, evidence);
+        } catch (IllegalArgumentException ex) {
+            return GachaRconResponse.err(GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+        }
+        if (!discarded) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_STATE_OR_CAS, "no session row: " + target.get());
+        }
+        if (refreshAction != null) {
+            try {
+                refreshAction.run();
+            } catch (RuntimeException ex) {
+                if (logger != null) {
+                    logger.log(
+                            java.util.logging.Level.WARNING,
+                            "gacha corrupt-session discard: session-store refresh failed player="
+                                    + target.get(),
+                            ex);
+                }
+            }
+        }
+        return GachaRconResponse.ok("ledger discard-corrupt-session " + target.get());
     }
 
     private boolean pity(CommandSender sender, String[] args) {
@@ -1175,6 +1280,10 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && "admin".equalsIgnoreCase(args[0])) {
             return filter(List.of("payments", "casino", "ledger"), args[1]);
+        }
+        if (args.length == 3 && "admin".equalsIgnoreCase(args[0]) && "ledger".equalsIgnoreCase(args[1])) {
+            return filter(
+                    List.of("reconcile-unknown", "resume-delivery", "discard-corrupt-session"), args[2]);
         }
         if (args.length == 3 && "pity".equalsIgnoreCase(args[0]) && "drop".equalsIgnoreCase(args[1])) {
             return filter(List.of("get", "set", "reset"), args[2]);

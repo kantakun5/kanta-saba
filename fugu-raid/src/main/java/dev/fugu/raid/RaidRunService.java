@@ -5,6 +5,7 @@ import dev.fugu.raid.RaidRecoveryReconciler.PutResult;
 import dev.fugu.raid.RaidRecoveryReconciler.ReconcileResult;
 import dev.fugu.raid.RaidRecoveryStore.StoredPendingItem;
 import dev.fugu.raid.RaidRecoveryStore.StoredRecoveryEntry;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -977,7 +978,7 @@ public final class RaidRunService {
         boolean wasActive = extractionTracker.reset(player.getUniqueId());
         endPrimaryDefenseAttempt(player.getUniqueId());
         if (wasActive) {
-            player.sendActionBar(Component.text(reason, NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text(reason, NamedTextColor.YELLOW));
         }
     }
 
@@ -2590,7 +2591,7 @@ public final class RaidRunService {
                     secondaryGateWarnUntilNanos.put(uuid, nowNanos + 3_000_000_000L);
                     player.sendMessage(
                             "§e予備脱出は未解放です（ブレーカー起動、または予備脱出を右クリックしてレイド鍵を消費）。通過だけでは鍵は消費されません。");
-                    player.sendActionBar(
+                    RaidActionBarCompat.show("FuguRaid", player,
                             Component.text("予備脱出未解放（右クリックで鍵消費可）", NamedTextColor.YELLOW));
                 }
                 continue;
@@ -2602,12 +2603,12 @@ public final class RaidRunService {
                 case IN_PROGRESS -> {
                     if (update.point() != null && !update.point().isSecondary()) {
                         handlePrimaryDefenseTick(player, update, nowNanos);
-                        player.sendActionBar(
+                        RaidActionBarCompat.show("FuguRaid", player,
                                 Component.text(
                                         "防衛抽出中… 残り " + update.remainingSeconds() + " 秒",
                                         NamedTextColor.RED));
                     } else {
-                        player.sendActionBar(
+                        RaidActionBarCompat.show("FuguRaid", player,
                                 Component.text(
                                         "抽出中… 残り " + update.remainingSeconds() + " 秒",
                                         NamedTextColor.GREEN));
@@ -2615,7 +2616,7 @@ public final class RaidRunService {
                 }
                 case INTERRUPTED -> {
                     endPrimaryDefenseAttempt(uuid);
-                    player.sendActionBar(
+                    RaidActionBarCompat.show("FuguRaid", player,
                             Component.text("抽出エリアから離れたため中断しました", NamedTextColor.YELLOW));
                 }
                 case COMPLETED -> settleExtract(player, update.point());
@@ -5015,7 +5016,7 @@ public final class RaidRunService {
                         if (warnLoc.getWorld() != null) {
                             warnLoc.getWorld().spawnParticle(Particle.SMOKE, warnLoc.clone().add(0, 0.2, 0), 12, 0.8, 0.1, 0.8, 0.02);
                         }
-                        p.sendActionBar(Component.text("足元に不安定な衝撃予兆！回避せよ！", NamedTextColor.GOLD));
+                        RaidActionBarCompat.show("FuguRaid", p, Component.text("足元に不安定な衝撃予兆！回避せよ！", NamedTextColor.GOLD));
                         break;
                     }
                 }

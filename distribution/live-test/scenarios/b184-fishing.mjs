@@ -239,7 +239,7 @@ export async function run(ctx) {
 
       if (!fs.existsSync(fishingDb)) throw new Error(`missing ${fishingDb}`);
       const uv = Number(fQuery("PRAGMA user_version")[0].user_version);
-      if (uv !== 1) throw new Error(`expected user_version=1, got ${uv}`);
+      if (uv < 2) throw new Error(`expected user_version>=2, got ${uv}`);
       const integ = fQuery("PRAGMA integrity_check")[0];
       if (String(integ.integrity_check).toLowerCase() !== "ok") {
         throw new Error(`integrity_check failed: ${JSON.stringify(integ)}`);
@@ -254,6 +254,7 @@ export async function run(ctx) {
         "player_daily_sell",
         "player_prefs",
         "dex_milestones",
+        "fish_sell_audit",
       ]) {
         if (!tables.has(req)) throw new Error(`missing fishing.db table ${req}`);
       }

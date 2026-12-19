@@ -1,0 +1,45 @@
+﻿COORD acquired slot=slot-2 leaseId=lease-cf37c01b1949 target=C:\Users\12100f\AppData\Local\fugu-verify\slot-2 serverPort=1124 rconPort=25576
+EXPOSURE no tunnel config pointed at port 1124
+VIA ViaVersion-5.12.1.jar sha256=b8033807e7182c35003a45962352dd642c1e91880ca281da3a43cb6f481a95a2
+VIA ViaBackwards-5.12.1.jar sha256=29d94d3a26c85c8a327574b2322db4078992ae457f0173325431a12aac384911
+npm ci
+powershell.exe : npm warn skipping integrity check for git dependency ssh://git@github.com/PrismarineJS/prismarine-view
+er.git
+発生場所 行:5 文字:8
++ $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File dist ...
++        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (npm warn skippi...rine-viewer.git:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+npm warn deprecated prebuild-install@7.1.3: No longer maintained. Please contact the author of the relevant native addo
+n; alternatives are available.
+npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  F
+or CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated uuid@10.0.0: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  
+For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+
+added 222 packages in 6m
+CHECK playwright chromium
+TEMP Mineflayer compat: FuguCore companion-required=false (restored byte-for-byte on exit)
+TEMP properties bound to 127.0.0.1 offline-mode with rcon on port 25576
+TEMP config C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\config.yml
+START paper pid pending
+START paper pid=20680
+RCON ready
+LOG offset=0
+RUN scenario b165-jukebox-sync
+SHOT webgl renderer=ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver) args=--use-angle=swiftshader --enable-unsafe-swiftshader --ignore-gpu-blocklist --enable-webgl --disable-gpu-sandbox
+SHOT viewer fugubot1 version=26.1 port=55579
+Prismarine viewer web server running on *:55579
+SHOT C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\distribution\spikes\evidence\live-test\20261219-044239-slot-2-p28088-b165-jukebox-sync-shots\01-b165-placed-playing.png 5587ms empty colors=9 chat=[Jukebox] 繧｢繝ｫ繝舌Β蜷阪ｒ螟画峩縺励∪縺励◆: LiveAlbum2 | 繧､繧ｫ繧後・鄒､繧後′霑代▼縺・※縺上ｋ窶ｦ・・菴難ｼ・| [Jukebox] alb_7e7fedc598ee : LiveAlbum2 (2譖ｲ) | [Rcon: Replaced a slot on fugubot1 with [Jukebox]] | [Rcon: Teleported fugubot1 to 25197.500000, 250.000000, 26200.500000] | 霑代￥縺ｧ繧ｸ繝･繝ｼ繧ｯ繝懊ャ繧ｯ繧ｹ縺悟・逕滉ｸｭ縺ｧ縺呻ｼ・ompanion MOD 繧貞・繧後ｋ縺ｨ髻ｳ讌ｽ繧定・縺代∪縺呻ｼ・| [Jukebox] 蜀咲函髢句ｧ・ LiveBeat 440Hz | [Rcon: Teleported fugubot1 to 25197.500000, 250.000000, 26200.500000]
+SHOT WARN 01-b165-placed-playing.png page: Unexpected token ';' || Unexpected token ';' || Unexpected token ';'
+Error: named villager did not headbang (pitches=0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0)
+    at file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b260-jukebox-mob-headbang/distribution/live-test/scenarios/b165-jukebox-sync.mjs:2184:21
+evidence=C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\distribution\spikes\evidence\live-test\20261219-044239-slot-2-p28088-b165-jukebox-sync.json pass=false steps=7 errors=1 fuguVia=0
+NODE exit=1
+properties sha256 before=ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324 after=ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324 match=True
+ops sha256 before=7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d after=7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d match=True
+via jars removed=True
+config C:\Users\12100f\AppData\Local\fugu-verify\slot-2\plugins\FuguCore\config.yml sha256 before=401d783336542de6dfe77310cdca9d16058ca654117199715d0accbb706e223d after=401d783336542de6dfe77310cdca9d16058ca654117199715d0accbb706e223d match=True
+COORD released leaseId=lease-cf37c01b1949
+EXIT 1

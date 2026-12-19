@@ -1,0 +1,209 @@
+{
+    "scenario":  "voice-input-settings-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T05:13:16.5800380Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "voice-input-settings-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797657191756,
+                   "finishedAtMs":  1797657199900,
+                   "elapsedMs":  8144,
+                   "fuguErrors":  0,
+                   "metrics":  {
+                                   "pressedViaButton":  true,
+                                   "deviceCount":  3,
+                                   "expectedDeskKey":  "test:デスクマイク（テスト）",
+                                   "selectedKeyAfterDesk":  "test:デスクマイク（テスト）",
+                                   "fileKeyAfterDesk":  "test:デスクマイク（テスト）",
+                                   "deskSelectOk":  true,
+                                   "selectedKey":  "",
+                                   "fileKeyAfterDefault":  "",
+                                   "restoredToDefault":  true,
+                                   "screenshot01Ok":  true,
+                                   "screenshot02Ok":  true,
+                                   "screenshot03Ok":  true,
+                                   "screenshot04Ok":  true,
+                                   "realDeviceCount":  1,
+                                   "fuguErrors":  0
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join",
+                                     "status":  "PASS",
+                                     "detail":  "user=fugubot1",
+                                     "durationMs":  5539
+                                 },
+                                 {
+                                     "name":  "open_sound_options",
+                                     "status":  "PASS",
+                                     "detail":  "deviceCount=3",
+                                     "durationMs":  59
+                                 },
+                                 {
+                                     "name":  "sound_options_microphone",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=01-sound-options-microphone.png",
+                                     "durationMs":  441
+                                 },
+                                 {
+                                     "name":  "open_voice_input_settings",
+                                     "status":  "PASS",
+                                     "detail":  "pressedViaButton=true",
+                                     "durationMs":  202
+                                 },
+                                 {
+                                     "name":  "voice_input_settings",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=02-voice-input-settings.png",
+                                     "durationMs":  405
+                                 },
+                                 {
+                                     "name":  "click_desk_microphone_row",
+                                     "status":  "PASS",
+                                     "detail":  "row=1 expectedKey=test:デスクマイク（テスト）",
+                                     "durationMs":  155
+                                 },
+                                 {
+                                     "name":  "voice_input_selected",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=03-voice-input-selected.png",
+                                     "durationMs":  356
+                                 },
+                                 {
+                                     "name":  "verify_desk_selected",
+                                     "status":  "PASS",
+                                     "detail":  "selectedKey=test:デスクマイク（テスト） fileKey=test:デスクマイク（テスト）",
+                                     "durationMs":  150
+                                 },
+                                 {
+                                     "name":  "click_system_default_row",
+                                     "status":  "PASS",
+                                     "detail":  "row=0",
+                                     "durationMs":  84
+                                 },
+                                 {
+                                     "name":  "reopen_no_devices",
+                                     "status":  "PASS",
+                                     "detail":  "realDeviceCount=1",
+                                     "durationMs":  149
+                                 },
+                                 {
+                                     "name":  "voice_input_no_devices",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=04-voice-input-settings-no-devices.png realDeviceCount=1",
+                                     "durationMs":  459
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-sound-options-microphone.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\01-sound-options-microphone.png",
+                                           "bytes":  369177
+                                       },
+                                       {
+                                           "name":  "02-voice-input-settings.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\02-voice-input-settings.png",
+                                           "bytes":  158327
+                                       },
+                                       {
+                                           "name":  "03-voice-input-selected.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\03-voice-input-selected.png",
+                                           "bytes":  154974
+                                       },
+                                       {
+                                           "name":  "04-voice-input-settings-no-devices.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b281-voice-mic-settings\\distribution\\spikes\\evidence\\real-client\\20261219-141239-slot-3-p6164-voice-input-settings-ui\\04-voice-input-settings-no-devices.png",
+                                           "bytes":  149669
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  4,
+    "screenshots":  [
+                        {
+                            "name":  "01-sound-options-microphone.png",
+                            "bytes":  369177,
+                            "relativePath":  "01-sound-options-microphone.png"
+                        },
+                        {
+                            "name":  "02-voice-input-settings.png",
+                            "bytes":  158327,
+                            "relativePath":  "02-voice-input-settings.png"
+                        },
+                        {
+                            "name":  "03-voice-input-selected.png",
+                            "bytes":  154974,
+                            "relativePath":  "03-voice-input-selected.png"
+                        },
+                        {
+                            "name":  "04-voice-input-settings-no-devices.png",
+                            "bytes":  149669,
+                            "relativePath":  "04-voice-input-settings-no-devices.png"
+                        }
+                    ],
+    "logOffset":  37470,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T05:13:25.7345578Z"
+}

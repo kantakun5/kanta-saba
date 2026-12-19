@@ -27,13 +27,15 @@
 //    restore, parents / outbox rows / quest progress / discovery chunks from
 //    run 1 pollute the run-2 baselines.
 // 2a. Crop: RCON farmland + wheat[age=7], bot1 digs it -> farm_crop_harvest (700 minor,
-//     +10 XP, COIN/JOB claims, no RUNE_XP reservation).
-// 2b. Log: RCON oak_log, bot1 digs it -> farm_log_break (700 minor, +10 XP, no RUNE_XP).
+//     +5 XP gained (base 10 halved for non-main under B-284), COIN/JOB claims, no RUNE_XP reservation).
+// 2b. Log: RCON oak_log, bot1 digs it -> farm_log_break (700 minor, +5 XP gained (base 10 halved), no RUNE_XP).
 // 2c. Bamboo: RCON dirt + bamboo column, bot1 digs an upper segment ->
-//     farm_bamboo_break (100 minor, +2 XP, RUNE_XP claim present, reserved_rune_xp=0,
-//     so no LifeRuneXpSpi life-xp gain; bamboo is not covered by LifeRuneListener).
+//     farm_bamboo_break (100 minor, +1 XP gained (base 2 halved), RUNE_XP claim present,
+//     reserved_rune_xp=0 (floor(1*30/100)=0), so no LifeRuneXpSpi life-xp gain; bamboo is not covered by LifeRuneListener).
 // 2d. Livestock: milk a NoAI cow with a bucket (mandatory) -> farm_livestock
-//     (1000 minor, +15 XP, RUNE_XP, life-xp +4 = floor(15*30/100)). Shearing a NoAI
+//     (1000 minor, +7 XP gained for milk (base 15 halved under B-284; a following
+//     observed livestock grant gains 8 XP as the 5,000 xp-carry rem is consumed),
+//     RUNE_XP, life-xp +2 = floor(gained*30/100) for gained 7 or 8). Shearing a NoAI
 //     sheep and breeding two cows are attempted best-effort afterwards: an observed
 //     parent is verified with the full generic checker; absence is noted, not failed
 //     (the three kinds share the farm_livestock recording path, unit-tested per kind).
@@ -45,29 +47,30 @@
 //    success: the reel must actually increase the bot's inventory (any vanilla
 //    catch: fish / treasure / junk) before the cast counts, otherwise it re-casts
 //    (max 6 casts, each within 60s) -> fish_vanilla_catch
-//    (1200 minor, +18 XP, no RUNE_XP). Step 1 requires FuguFishing to be enabled
+//    (1200 minor, +9 XP gained (base 18 halved), no RUNE_XP; dedicated FuguFishing
+//    catches likewise credit halved tier XP with coin unchanged). Step 1 requires FuguFishing to be enabled
 //    (baseline coexistence per Slice 3 plan §2.4).
 // 4. Crafting: RCON crafting_table + oak_planks/stick, real window clicks (right-click
 //    single placement into the shaped 1-2-3 / 5 / 8 grid slots, shift-click take-out,
 //    same click style as Slice 2B containers; bot.craft is the fallback only if the
 //    manual grid route does not deliver the pickaxe)
-//    -> craft_equipment_basic (1500 minor, +20 XP, RUNE_XP, life-xp +6).
+//    -> craft_equipment_basic (1500 minor, +10 XP gained (base 20 halved), RUNE_XP, life-xp +3 = floor(10*30/100)).
 // 5a/5b. Architect: bot1 player-places stone_bricks on the arena floor ->
-//     arch_modern_place (300 minor, +5 XP, no RUNE_XP). Then bot1 digs that very block
+//     arch_modern_place (300 minor, +2 XP gained (base 5 halved/floored), no RUNE_XP). Then bot1 digs that very block
 //     and re-places the same material at a different coordinate within 60s: the
 //     self-break same-material offset must produce no new parent / LIFE_PAY / job XP.
 // 6a. Explorer chunk: bot1 teleports into chunk (3126,3125) at x=50016 ->
-//     explore_chunk (1500 minor, +20 XP, RUNE_XP, life-xp +6) and a
+//     explore_chunk (1500 minor, +10 XP gained (base 20 halved), RUNE_XP, life-xp +3) and a
 //     life_first_discovery_chunks row for (bot1, world, 3126, 3125). Leaving and
 //     re-entering the same chunk afterwards adds nothing (DUPLICATE path).
 // 6b. Loot chest: RCON `setblock ... minecraft:chest` then always
 //     `data merge block ... {LootTable:"minecraft:chests/simple_dungeon"}` (in that
 //     order; no reliance on setblock NBT syntax), confirmed via blockDataText /
 //     `data get block` containing simple_dungeon, bot1 opens it ->
-//     explore_loot_chest (7000 minor, +90 XP, RUNE_XP, life-xp +27).
+//     explore_loot_chest (7000 minor, +45 XP gained (base 90 halved), RUNE_XP, life-xp +13 = floor(45*30/100)).
 // 6c. Brush: RCON suspicious_sand, bot1 brushes it with a brush until the block
-//     turns to sand -> explore_brush (3000 minor, +40 XP, RUNE_XP,
-//     life-xp +12). tryBrushUntilSand() looks at the block, sends ONE use packet
+//     turns to sand -> explore_brush (3000 minor, +20 XP gained (base 40 halved), RUNE_XP,
+//     life-xp +6). tryBrushUntilSand() looks at the block, sends ONE use packet
 //     (activateBlock, falling back once to a raw block_place packet with the
 //     shared monotonic sequence) and then waits silently: every extra use packet
 //     would restart BrushItem's startUsingItem progress. The server finishes
@@ -82,7 +85,9 @@
 // Generic reward checker notes (shared by all steps, following Slice 2B steps 8/9):
 // - Expected gross/XP/rune are read from the parent's branch reservations (authoritative),
 //   and the frozen canonical values above are asserted strictly when main_bps=10000 and
-//   lv_start=1 (non-main Lv1). A main-job (12000) parent therefore scales instead of failing.
+//   lv_start=1 (non-main Lv1; canonical XP/rune are the B-284 halved gained values
+//   with rune = floor(gained*30/100), while canonical coin gross is unchanged).
+//   A main-job (12000) parent therefore scales instead of failing.
 // - QUEST_PROGRESS is asserted (claim present + quest progress increased) only when an
 //   ACTIVE quest for that job exists at baseline, because the daily draw picks 3 of 7 jobs;
 //   with none, that branch stays reserved-unfinished (Slice 2B step 9 precedent).
@@ -93,7 +98,8 @@
 //   value; withRune=false requires the row to be absent.
 // - For the no-RUNE actions (crop/log/fish/place), players.yml life-xp is NOT asserted
 //   unchanged: LifeRuneListener covers those actions separately (crop +10, log +6,
-//   fish +25, place +2 life-xp) precisely because the Life RUNE_XP branch is excluded.
+//   fish +25, place +2 life-xp; these listener grants are fixed amounts outside the
+//   LifePayoutCalculator bps and are unchanged by B-284) precisely because the Life RUNE_XP branch is excluded.
 //   The DB-side absence of a RUNE_XP reservation/claim is the strict check here; the
 //   observed file delta is only noted. Bamboo/craft/livestock/explorer are not covered
 //   by LifeRuneListener, so there the SPI life-xp gain is asserted; bamboo's zero gain
@@ -1435,8 +1441,8 @@ export async function run(ctx) {
       ]) {
         if (pattern.test(logText)) throw new Error(`startup failure found: ${pattern}`);
       }
-      if (!/Wave 2 Slice 3/.test(logText)) {
-        throw new Error("FuguLife startup log does not contain 'Wave 2 Slice 3' (Slice 3 wiring not enabled?)");
+      if (!/FuguLife Wave 2 Slice \d+/.test(logText)) {
+        throw new Error("FuguLife startup log does not contain 'FuguLife Wave 2 Slice <n>' (Slice 3/4 wiring not enabled?)");
       }
       if (!fs.existsSync(lifeConfig)) {
         throw new Error(
@@ -1520,7 +1526,7 @@ export async function run(ctx) {
       return `plugins ok (FuguFishing=${hasFuguFishing}), joined ${BOT1}/${BOT2}, fixture=false, Slice 3 startup log, life.db tables+jobs=7, arena at ${ARENA_X},${ARENA_Y},${ARENA_Z}`;
     }, 180_000);
 
-    await ctx.step("2a. 農林料理師 作物収穫 (farm_crop_harvest 7C/10XP・RUNEなし)", async () => {
+    await ctx.step("2a. 農林料理師 作物収穫 (farm_crop_harvest 7C/5XP・RUNEなし)", async () => {
       const resetCrop = async () => {
         await ctx.rcon.command(
           `execute in minecraft:overworld run setblock ${CROP_FARMLAND.x} ${CROP_FARMLAND.y} ${CROP_FARMLAND.z} minecraft:farmland`
@@ -1545,7 +1551,7 @@ export async function run(ctx) {
         actionKey: "farm_crop_harvest",
         jobId: 1,
         canonicalGross: 700,
-        canonicalXp: 10,
+        canonicalXp: 5,
         canonicalRune: 0,
         withRune: false,
         baseline,
@@ -1555,7 +1561,7 @@ export async function run(ctx) {
       return formatVerified("crop harvest via bot.dig", verified);
     }, 120_000);
 
-    await ctx.step("2b. 農林料理師 原木伐採 (farm_log_break 7C/10XP・RUNEなし)", async () => {
+    await ctx.step("2b. 農林料理師 原木伐採 (farm_log_break 7C/5XP・RUNEなし)", async () => {
       const resetLog = async () => {
         await ctx.rcon.command(
           `execute in minecraft:overworld run setblock ${LOG_POS.x} ${LOG_POS.y} ${LOG_POS.z} minecraft:oak_log`
@@ -1577,7 +1583,7 @@ export async function run(ctx) {
         actionKey: "farm_log_break",
         jobId: 1,
         canonicalGross: 700,
-        canonicalXp: 10,
+        canonicalXp: 5,
         canonicalRune: 0,
         withRune: false,
         baseline,
@@ -1587,7 +1593,7 @@ export async function run(ctx) {
       return formatVerified("log break via bot.dig", verified);
     }, 120_000);
 
-    await ctx.step("2c. 農林料理師 竹伐採 (farm_bamboo_break 1C/2XP・RUNE枝 reserved=0)", async () => {
+    await ctx.step("2c. 農林料理師 竹伐採 (farm_bamboo_break 1C/1XP・RUNE枝 reserved=0)", async () => {
       const resetBamboo = async () => {
         await ctx.rcon.command(
           `execute in minecraft:overworld run setblock ${BAMBOO_DIRT.x} ${BAMBOO_DIRT.y} ${BAMBOO_DIRT.z} minecraft:dirt`
@@ -1618,7 +1624,7 @@ export async function run(ctx) {
         actionKey: "farm_bamboo_break",
         jobId: 1,
         canonicalGross: 100,
-        canonicalXp: 2,
+        canonicalXp: 1,
         canonicalRune: 0,
         withRune: true,
         baseline,
@@ -1679,8 +1685,9 @@ export async function run(ctx) {
         actionKey: "farm_livestock",
         jobId: 1,
         canonicalGross: 1000,
-        canonicalXp: 15,
-        canonicalRune: 4,
+        // First livestock grant: base 15 halved to 7 (5,000 carry rem), rune floor(7*30/100)=2.
+        canonicalXp: 7,
+        canonicalRune: 2,
         withRune: true,
         baseline: milkBaseline,
       });
@@ -1741,8 +1748,9 @@ export async function run(ctx) {
           actionKey: "farm_livestock",
           jobId: 1,
           canonicalGross: 1000,
-          canonicalXp: 15,
-          canonicalRune: 4,
+          // Second livestock grant consumes milk's 5,000 carry: gained 8, rune floor(8*30/100)=2.
+          canonicalXp: 8,
+          canonicalRune: 2,
           withRune: true,
           baseline: shearBaseline,
         });
@@ -1816,8 +1824,10 @@ export async function run(ctx) {
           actionKey: "farm_livestock",
           jobId: 1,
           canonicalGross: 1000,
-          canonicalXp: 15,
-          canonicalRune: 4,
+          // Carry sequence after milk (7, carry 5,000): breed gains 7 if shear was
+          // observed (8, carry consumed), otherwise 8. Rune is 2 either way.
+          canonicalXp: shearObserved ? 7 : 8,
+          canonicalRune: 2,
           withRune: true,
           baseline: breedBaseline,
         });
@@ -1843,7 +1853,7 @@ export async function run(ctx) {
       return `${notes[0]}; ${shearStatus}; ${breedStatus}`;
     }, 300_000);
 
-    await ctx.step("3. 漁師 バニラ釣果 (fish_vanilla_catch 12C/18XP・RUNEなし)", async () => {
+    await ctx.step("3. 漁師 バニラ釣果 (fish_vanilla_catch 12C/9XP・RUNEなし)", async () => {
       // Sealed tank: the old open pool had no perimeter walls, so the placed
       // water flowed out, pushed bot1 west (x~49998.5) and left the bobber in
       // running water outside the pool - every cast bit but never caught.
@@ -1870,27 +1880,83 @@ export async function run(ctx) {
       }
       await ctx.sleep(400);
       const baseline = captureBaseline("fish_vanilla_catch", 2);
+      // Slice 4: with FuguFishing enabled + fugu.fishing.use, a real catch is
+      // recorded as fish_species_<rarity> instead of fish_vanilla_catch, so
+      // seed those existing parent ids into the baseline before casting too.
+      for (const r of lQuery(
+        "SELECT canonical_parent_id FROM life_activity_parents WHERE player_uuid=? AND action_key IN (?, ?, ?, ?, ?)",
+        [uuid1, "fish_species_common", "fish_species_uncommon", "fish_species_rare", "fish_species_epic", "fish_species_legendary"]
+      )) {
+        baseline.parentIds.add(r.canonical_parent_id);
+      }
       await tpBot(50008.5, 153, 50007.5, -90, 30);
       await ctx.rcon.command(`effect give ${BOT1} resistance 300 4 true`);
       const fishResult = await fishOneCatch();
       ctx.note(`fishing real catch path completed: cast=${fishResult.cast} bite=${fishResult.biteTrigger} caught=${fishResult.caught} inv=[${invDump()}]`);
-      const verified = await verifyActionReward({
-        label: "vanilla fishing",
-        actionKey: "fish_vanilla_catch",
-        jobId: 2,
-        canonicalGross: 1200,
-        canonicalXp: 18,
-        canonicalRune: 0,
-        withRune: false,
-        baseline,
-        timeoutMs: 30_000,
-      });
+      // xp = non-main Lv1 gained XP (base tier XP 18/38/82/150/220 halved under B-284); minor unchanged.
+      const dedicatedFishingTable = {
+        fish_species_common: { minor: 1200, xp: 9 },
+        fish_species_uncommon: { minor: 2500, xp: 19 },
+        fish_species_rare: { minor: 5500, xp: 41 },
+        fish_species_epic: { minor: 10000, xp: 75 },
+        fish_species_legendary: { minor: 18000, xp: 110 },
+      };
+      const newFishingParents = await waitUntil(
+        "new fishing parent (fish_vanilla_catch or fish_species_*)",
+        () => {
+          const rows = lQuery(
+            "SELECT canonical_parent_id, action_key FROM life_activity_parents WHERE player_uuid=? AND job_id=? AND (action_key='fish_vanilla_catch' OR action_key LIKE 'fish_species_%')",
+            [uuid1, 2]
+          ).filter((r) => !baseline.parentIds.has(r.canonical_parent_id));
+          return rows.length >= 1 ? rows : null;
+        },
+        30_000,
+        250
+      );
+      if (newFishingParents.length !== 1) {
+        throw new Error(
+          `new fishing parents=${newFishingParents.length} expected=1 (${newFishingParents.map((r) => r.action_key).join(",")})`
+        );
+      }
+      const detectedActionKey = newFishingParents[0].action_key;
+      let verified;
+      let route;
+      if (detectedActionKey === "fish_vanilla_catch") {
+        route = "vanilla fallback";
+        verified = await verifyActionReward({
+          label: "vanilla fishing",
+          actionKey: "fish_vanilla_catch",
+          jobId: 2,
+          canonicalGross: 1200,
+          canonicalXp: 9,
+          canonicalRune: 0,
+          withRune: false,
+          baseline,
+          timeoutMs: 30_000,
+        });
+      } else if (dedicatedFishingTable[detectedActionKey]) {
+        route = "FuguFishing dedicated priority";
+        const expected = dedicatedFishingTable[detectedActionKey];
+        verified = await verifyActionReward({
+          label: "dedicated fishing",
+          actionKey: detectedActionKey,
+          jobId: 2,
+          canonicalGross: expected.minor,
+          canonicalXp: expected.xp,
+          canonicalRune: 0,
+          withRune: false,
+          baseline,
+          timeoutMs: 30_000,
+        });
+      } else {
+        throw new Error(`unexpected new fishing parent action_key=${detectedActionKey}`);
+      }
       await noteListenerLifeXpDelta("vanilla fishing", baseline.lifeXpValues);
       assertNoFuguLogErrors("fishing");
-      return formatVerified(`vanilla catch via real casts (cast=${fishResult.cast}, bite=${fishResult.biteTrigger}, caughtItem=${fishResult.caught})`, verified);
+      return formatVerified(`${route} catch via real casts (route=${route}, cast=${fishResult.cast}, bite=${fishResult.biteTrigger}, caughtItem=${fishResult.caught})`, verified);
     }, 360_000);
 
-    await ctx.step("4. 鍛冶職人 装備クラフト (craft_equipment_basic 15C/20XP・count=1)", async () => {
+    await ctx.step("4. 鍛冶職人 装備クラフト (craft_equipment_basic 15C/10XP・count=1)", async () => {
       await ctx.rcon.command(
         `execute in minecraft:overworld run setblock ${CRAFT_TABLE.x} ${CRAFT_TABLE.y} ${CRAFT_TABLE.z} minecraft:crafting_table`
       );
@@ -1906,8 +1972,8 @@ export async function run(ctx) {
         actionKey: "craft_equipment_basic",
         jobId: 3,
         canonicalGross: 1500,
-        canonicalXp: 20,
-        canonicalRune: 6,
+        canonicalXp: 10,
+        canonicalRune: 3,
         withRune: true,
         baseline,
       });
@@ -1916,7 +1982,7 @@ export async function run(ctx) {
       return `${formatVerified(`wooden_pickaxe crafted via ${via} (pickaxe ${basePickaxes}->${countInv("wooden_pickaxe")})`, verified)}`;
     }, 180_000);
 
-    await ctx.step("5a. 建築士 建材設置 (arch_modern_place 3C/5XP・RUNEなし)", async () => {
+    await ctx.step("5a. 建築士 建材設置 (arch_modern_place 3C/2XP・RUNEなし)", async () => {
       const baseline = captureBaseline("arch_modern_place", 5);
       await giveAndWait("stone_bricks", 4);
       await tpBot(50001.5, 151, 49998.5, -90, 0);
@@ -1935,7 +2001,7 @@ export async function run(ctx) {
         actionKey: "arch_modern_place",
         jobId: 5,
         canonicalGross: 300,
-        canonicalXp: 5,
+        canonicalXp: 2,
         canonicalRune: 0,
         withRune: false,
         baseline,
@@ -1998,7 +2064,7 @@ export async function run(ctx) {
       );
     }, 180_000);
 
-    await ctx.step("6a. 探検家 初踏破 (explore_chunk 15C/20XP・同チャンク再訪なし)", async () => {
+    await ctx.step("6a. 探検家 初踏破 (explore_chunk 15C/10XP・同チャンク再訪なし)", async () => {
       const baseline = captureBaseline("explore_chunk", 6);
       await tpBot(EXPLORE_DEST.x, EXPLORE_DEST.y, EXPLORE_DEST.z, -90, 0);
       await nudgeMove(450);
@@ -2008,8 +2074,8 @@ export async function run(ctx) {
         actionKey: "explore_chunk",
         jobId: 6,
         canonicalGross: 1500,
-        canonicalXp: 20,
-        canonicalRune: 6,
+        canonicalXp: 10,
+        canonicalRune: 3,
         withRune: true,
         baseline,
       });
@@ -2109,7 +2175,7 @@ export async function run(ctx) {
       );
     }, 180_000);
 
-    await ctx.step("6b. 探検家 ルートチェスト (explore_loot_chest 70C/90XP)", async () => {
+    await ctx.step("6b. 探検家 ルートチェスト (explore_loot_chest 70C/45XP)", async () => {
       // Always place a plain chest first, then data-merge the LootTable (in that
       // order). Never depend on setblock NBT syntax. This same procedure is the
       // recreateBlock callback below, so retries keep the LootTable instead of
@@ -2159,8 +2225,8 @@ export async function run(ctx) {
         actionKey: "explore_loot_chest",
         jobId: 6,
         canonicalGross: 7000,
-        canonicalXp: 90,
-        canonicalRune: 27,
+        canonicalXp: 45,
+        canonicalRune: 13,
         withRune: true,
         baseline,
       });
@@ -2169,7 +2235,7 @@ export async function run(ctx) {
       return formatVerified("loot chest opened via activateBlock (simple_dungeon)", verified);
     }, 180_000);
 
-    await ctx.step("6c. 探検家 ブラシ (explore_brush 30C/40XP)", async () => {
+    await ctx.step("6c. 探検家 ブラシ (explore_brush 30C/20XP)", async () => {
       await ctx.rcon.command(
         `execute in minecraft:overworld run setblock ${BRUSH_POS.x} ${BRUSH_POS.y} ${BRUSH_POS.z} minecraft:suspicious_sand`
       );
@@ -2185,8 +2251,8 @@ export async function run(ctx) {
         actionKey: "explore_brush",
         jobId: 6,
         canonicalGross: 3000,
-        canonicalXp: 40,
-        canonicalRune: 12,
+        canonicalXp: 20,
+        canonicalRune: 6,
         withRune: true,
         baseline,
         timeoutMs: 30_000,

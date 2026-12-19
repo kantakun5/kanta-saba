@@ -14,6 +14,7 @@ import dev.fugu.lounge.core.LoungeGeometry.Vec3;
 import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
+import dev.fugu.lounge.actionbar.LoungeActionBarCompat;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -589,7 +590,7 @@ public final class BilliardManager {
                 session.setState(State.CHARGING);
                 session.setChargeTicks(0);
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, SoundCategory.PLAYERS, 0.45f, 1.25f);
-                sendActionBar(player, Component.text(
+                LoungeActionBarCompat.show("FuguLounge", player, Component.text(
                         "パワーゲージ開始！もう一度 /lounge shoot またはクリックでショット", NamedTextColor.GOLD));
                 return true;
             }
@@ -659,11 +660,11 @@ public final class BilliardManager {
             return true;
         }
         if (!player.getUniqueId().equals(session.activePlayerUuid())) {
-            sendActionBar(player, Component.text("相手プレイヤーの手番です", NamedTextColor.GRAY));
+            LoungeActionBarCompat.show("FuguLounge", player, Component.text("相手プレイヤーの手番です", NamedTextColor.GRAY));
             return true;
         }
         if (!isWithinDistance(player, session.installation(), TABLE_MAX_DISTANCE_METERS)) {
-            sendActionBar(player, Component.text("テーブルから8m以内で操作してください", NamedTextColor.RED));
+            LoungeActionBarCompat.show("FuguLounge", player, Component.text("テーブルから8m以内で操作してください", NamedTextColor.RED));
             return true;
         }
         markClickThisTick(player.getUniqueId());
@@ -902,7 +903,7 @@ public final class BilliardManager {
         }
         if (age % 5 == 0) {
             String hint = active.isSneaking() ? "精密狙い中 (Shift)" : "クリックでチャージ | Shiftで精密狙い";
-            sendActionBar(active, Component.text(hint, NamedTextColor.GOLD));
+            LoungeActionBarCompat.show("FuguLounge", active, Component.text(hint, NamedTextColor.GOLD));
         }
     }
 
@@ -923,7 +924,7 @@ public final class BilliardManager {
         }
         NamedTextColor barColor = power01 >= 0.85 ? NamedTextColor.RED
                 : (power01 >= 0.50 ? NamedTextColor.GOLD : NamedTextColor.GREEN);
-        sendActionBar(active, Component.text(BilliardSession.renderPowerBar(power01) + "  クリックでショット / Shift+右で中止", barColor));
+        LoungeActionBarCompat.show("FuguLounge", active, Component.text(BilliardSession.renderPowerBar(power01) + "  クリックでショット / Shift+右で中止", barColor));
     }
 
     private void tickBallInHand(BilliardSession session, BilliardTableVisuals visuals, int age) {
@@ -956,7 +957,7 @@ public final class BilliardManager {
             String msg = valid
                     ? "フリーボール配置 | クリックで手球を置く" + (kitchenOnly ? " (キッチン内)" : "")
                     : "そこには置けません（他の球と重なっています）";
-            sendActionBar(active, Component.text(msg, valid ? NamedTextColor.GREEN : NamedTextColor.RED));
+            LoungeActionBarCompat.show("FuguLounge", active, Component.text(msg, valid ? NamedTextColor.GREEN : NamedTextColor.RED));
         }
     }
 
@@ -1108,7 +1109,7 @@ public final class BilliardManager {
                     if (visuals != null) {
                         updateCueVisual(session, visuals, 0.0);
                     }
-                    sendActionBar(player, Component.text("ショットをキャンセルしました", NamedTextColor.GRAY));
+                    LoungeActionBarCompat.show("FuguLounge", player, Component.text("ショットをキャンセルしました", NamedTextColor.GRAY));
                     player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, SoundCategory.PLAYERS, 0.4f, 0.9f);
                     return;
                 }
@@ -1124,7 +1125,7 @@ public final class BilliardManager {
         boolean kitchenOnly = session.rules() != null && session.rules().isKitchenOnly();
         if (!session.physics().placeCueBall(localX, localZ, kitchenOnly)) {
             player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, SoundCategory.PLAYERS, 0.5f, 0.7f);
-            sendActionBar(player, Component.text("そこには置けません（有効エリア外または球と重複）", NamedTextColor.RED));
+            LoungeActionBarCompat.show("FuguLounge", player, Component.text("そこには置けません（有効エリア外または球と重複）", NamedTextColor.RED));
             return false;
         }
         if (session.rules() != null) {
@@ -1459,12 +1460,6 @@ public final class BilliardManager {
     private static void sendMsg(Player player, String msg) {
         if (player != null && player.isOnline() && msg != null) {
             player.sendMessage(msg);
-        }
-    }
-
-    private static void sendActionBar(Player player, Component comp) {
-        if (player != null && player.isOnline() && comp != null) {
-            player.sendActionBar(comp);
         }
     }
 }

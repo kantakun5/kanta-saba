@@ -1,6 +1,8 @@
 package dev.fugu.gacha;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
@@ -8,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
 final class GachaLevelBandsTest {
@@ -88,6 +91,41 @@ final class GachaLevelBandsTest {
     @Test
     void oddsLinesNonEmpty() {
         assertTrue(bands.oddsLines().size() >= 6);
+    }
+
+    @Test
+    void zeroSideWeightRejected() {
+        // B-279 D-8 (EC396): a zero main or upside weight is a config error, not a silent mode.
+        assertThrows(IllegalArgumentException.class, () -> new GachaLevelBands(0, 10, 2048));
+        assertThrows(IllegalArgumentException.class, () -> new GachaLevelBands(90, 0, 2048));
+        assertThrows(IllegalArgumentException.class, () -> new GachaLevelBands(-1, 10, 2048));
+        assertThrows(IllegalArgumentException.class, () -> new GachaLevelBands(90, -5, 2048));
+    }
+
+    @Test
+    void nonIntegerWeightFromConfigRejected() {
+        YamlConfiguration textWeight = new YamlConfiguration();
+        textWeight.set("level-band-main-weight", "ninety");
+        assertThrows(IllegalArgumentException.class, () -> GachaLevelBands.fromConfig(textWeight));
+
+        YamlConfiguration fractional = new YamlConfiguration();
+        fractional.set("level-band-upside-weight", 10.5);
+        assertThrows(IllegalArgumentException.class, () -> GachaLevelBands.fromConfig(fractional));
+
+        YamlConfiguration zeroSide = new YamlConfiguration();
+        zeroSide.set("level-band-main-weight", 0);
+        assertThrows(IllegalArgumentException.class, () -> GachaLevelBands.fromConfig(zeroSide));
+
+        // Defaults remain valid (shipped config values are in range).
+        assertEquals(90, GachaLevelBands.fromConfig(new YamlConfiguration()).mainWeight());
+    }
+
+    @Test
+    void oddsLinesExcludeGokujo() {
+        // B-279 D-2 (EC84): the gokujo explanation is owned by GokujoPrizePool.oddsLines only.
+        for (String line : bands.oddsLines()) {
+            assertFalse(line.contains("極上"), line);
+        }
     }
 
     private int bandHi(GachaTicketItems.Rarity rarity) {

@@ -1,0 +1,5 @@
+﻿B-260 rev5 node --check log (2026-12-19)
+$ node --check distribution/live-test/scenarios/b165-jukebox-sync.mjs
+exit=0
+$ node --check distribution/scripts/jukebox-v2-seed.mjs
+exit=0

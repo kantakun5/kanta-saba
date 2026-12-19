@@ -33,6 +33,9 @@ public final class LifeUiLayoutMath {
     public static final int SKILL_SLOT_COUNT = 2;
     public static final int ECONOMY_SUMMARY_ROWS = 3;
     public static final int MILESTONE_DEFAULT_ROWS = 6;
+    public static final int WEEKLY_ROW_COUNT = 2;
+    public static final int CODEX_SLOT_COUNT = 5;
+    public static final int CODEX_CELL_COUNT = JOB_COUNT * CODEX_SLOT_COUNT;
 
     private LifeUiLayoutMath() {}
 
@@ -139,13 +142,24 @@ public final class LifeUiLayoutMath {
         }
     }
 
-    /** Tab 1 (スキル＆熟練): selected-job header, passive rows, and 2 active skill slots. */
-    public record SkillTabLayout(Rect headerWell, Rect passiveWell, Rect activeWell) {
+    /** One weekly-trial row: job/progress area plus boss/XP/claim buttons on the right. */
+    public record WeeklyRowLayout(Rect row, Rect bossBtn, Rect xpBtn, Rect claimBtn) {}
+
+    /**
+     * Tab 1 (スキル＆熟練): selected-job header, mastery well, weekly-trial well,
+     * passive rows, and 2 active skill slots (B-283 §2.7).
+     */
+    public record SkillTabLayout(
+            Rect headerWell, Rect masteryWell, Rect weeklyWell, Rect passiveWell, Rect activeWell) {
         public List<Rect> passiveRows() {
-            return verticalRows(passiveWell, PASSIVE_COUNT, 2, 2);
+            // Even split (not verticalRows) so all 3 rows survive on small screens.
+            return splitVerticalEven(insetRect(passiveWell, 2, 2), PASSIVE_COUNT, 2);
         }
 
         public List<Rect> skillSlotRects() {
+            if (activeWell == null || activeWell.isEmpty()) {
+                return List.of();
+            }
             Rect inner =
                     new Rect(
                             activeWell.x() + 2,
@@ -157,8 +171,97 @@ public final class LifeUiLayoutMath {
 
         public Rect skillSlotRect(int index) {
             List<Rect> slots = skillSlotRects();
+            if (slots.isEmpty()) {
+                return new Rect(0, 0, 0, 0);
+            }
             int safe = Math.max(0, Math.min(slots.size() - 1, index));
             return slots.get(safe);
+        }
+
+        /** Slim XP progress bar along the bottom inside {@link #masteryWell}. */
+        public Rect masteryProgressBar() {
+            if (masteryWell == null || masteryWell.isEmpty()) {
+                return new Rect(0, 0, 0, 0);
+            }
+            int barH = Math.min(clamp(masteryWell.height() / 6, 1, 6), masteryWell.height());
+            int insetX = Math.min(6, Math.max(0, (masteryWell.width() - 1) / 2));
+            int bottomInset =
+                    Math.min(2, Math.max(0, (masteryWell.height() - barH) / 2));
+            int barY = masteryWell.bottom() - bottomInset - barH;
+            if (barY < masteryWell.y()) {
+                barY = masteryWell.y();
+            }
+            if (barY + barH > masteryWell.bottom()) {
+                barY = masteryWell.bottom() - barH;
+            }
+            return new Rect(
+                    masteryWell.x() + insetX,
+                    barY,
+                    Math.max(1, masteryWell.width() - insetX * 2),
+                    barH);
+        }
+
+        /**
+         * Heading strip across the top of {@link #weeklyWell} (週次見出し用, about
+         * 10px tall with 2px side insets; empty rect for an empty well).
+         */
+        public Rect weeklyHeadingRect() {
+            if (weeklyWell == null || weeklyWell.isEmpty()) {
+                return new Rect(0, 0, 0, 0);
+            }
+            int insetX = Math.min(2, Math.max(0, (weeklyWell.width() - 1) / 2));
+            int insetTop = Math.min(2, Math.max(0, (weeklyWell.height() - 1) / 2));
+            int headingH = clamp(weeklyWell.height() / 5, 8, 11);
+            headingH = Math.min(headingH, Math.max(1, weeklyWell.height() - insetTop - 2));
+            if (insetTop + headingH > weeklyWell.height()) {
+                headingH = Math.max(1, weeklyWell.height() - insetTop);
+            }
+            return new Rect(
+                    weeklyWell.x() + insetX,
+                    weeklyWell.y() + insetTop,
+                    Math.max(1, weeklyWell.width() - insetX * 2),
+                    headingH);
+        }
+
+        /**
+         * Fixed 2 weekly-trial rows below {@link #weeklyHeadingRect()} inside
+         * {@link #weeklyWell} (empty when the well is empty).
+         */
+        public List<WeeklyRowLayout> weeklyRowLayouts() {
+            if (weeklyWell == null || weeklyWell.isEmpty()) {
+                return List.of();
+            }
+            Rect heading = weeklyHeadingRect();
+            int rowsTop = heading.bottom() + 1;
+            int rowsBottom = weeklyWell.bottom() - 2;
+            if (rowsBottom <= rowsTop) {
+                return List.of();
+            }
+            int insetX = Math.min(2, Math.max(0, (weeklyWell.width() - 1) / 2));
+            Rect rowsArea =
+                    new Rect(
+                            weeklyWell.x() + insetX,
+                            rowsTop,
+                            Math.max(1, weeklyWell.width() - insetX * 2),
+                            rowsBottom - rowsTop);
+            List<Rect> rows = splitVerticalEven(rowsArea, WEEKLY_ROW_COUNT, 2);
+            List<WeeklyRowLayout> out = new ArrayList<>(rows.size());
+            for (Rect row : rows) {
+                int btnTotalW = Math.max(3, Math.min(row.width(), row.width() * 52 / 100));
+                int padY = Math.min(2, Math.max(0, (row.height() - 1) / 2));
+                Rect btnArea =
+                        new Rect(
+                                row.right() - btnTotalW,
+                                row.y() + padY,
+                                btnTotalW,
+                                Math.max(1, row.height() - padY * 2));
+                List<Rect> btns = splitHorizontalEven(btnArea, 3, 2);
+                Rect bossBtn = btns.size() > 0 ? btns.get(0) : new Rect(0, 0, 0, 0);
+                Rect xpBtn = btns.size() > 1 ? btns.get(1) : new Rect(0, 0, 0, 0);
+                Rect claimBtn = btns.size() > 2 ? btns.get(2) : new Rect(0, 0, 0, 0);
+                out.add(new WeeklyRowLayout(row, bossBtn, xpBtn, claimBtn));
+            }
+            return List.copyOf(out);
         }
     }
 
@@ -182,14 +285,67 @@ public final class LifeUiLayoutMath {
         }
     }
 
-    /** Tab 4 (実績＆マルチ特典): milestone rows plus a footer guide strip. */
-    public record MilestoneTabLayout(Rect listWell, Rect footerBar) {
+    /**
+     * Tab 4 (実績＆マルチ特典): 達人図鑑 well on top, milestone list in the middle,
+     * and a footer guide strip at the bottom (B-283 §2.7).
+     */
+    public record MilestoneTabLayout(Rect codexWell, Rect listWell, Rect footerBar) {
+        /** Default visible milestone rows derived from {@link #listWell} height (4..6). */
+        public int milestoneRowCount() {
+            if (listWell == null || listWell.isEmpty()) {
+                return 0;
+            }
+            int innerH = Math.max(0, listWell.height() - 6);
+            return clamp((innerH + 2) / 20, 4, 6);
+        }
+
         public List<Rect> milestoneRows() {
-            return milestoneRows(MILESTONE_DEFAULT_ROWS);
+            return milestoneRows(milestoneRowCount());
         }
 
         public List<Rect> milestoneRows(int count) {
             return verticalRows(listWell, Math.max(0, count), 3, 2);
+        }
+
+        /**
+         * The 35 codex cells (7 jobs × 5 slots, row-major) inside {@link #codexWell}.
+         * The grid is inset for the header/column labels and the per-job short names.
+         */
+        public List<Rect> codexCells() {
+            if (codexWell == null || codexWell.isEmpty()) {
+                return List.of();
+            }
+            int leftInset = clamp(codexWell.width() * 14 / 100, 30, 44);
+            leftInset = Math.min(leftInset, Math.max(0, codexWell.width() - 8));
+            int topInset = clamp(codexWell.height() * 20 / 100, 18, 22);
+            topInset = Math.min(topInset, Math.max(0, codexWell.height() - 12));
+            int gridX = codexWell.x() + leftInset;
+            int gridY = codexWell.y() + topInset;
+            int gridW =
+                    Math.min(
+                            Math.max(1, codexWell.width() - leftInset - 2),
+                            Math.max(1, codexWell.right() - gridX));
+            int gridH =
+                    Math.min(
+                            Math.max(1, codexWell.height() - topInset - 2),
+                            Math.max(1, codexWell.bottom() - gridY));
+            Rect grid = new Rect(gridX, gridY, gridW, gridH);
+            List<Rect> rows = splitVerticalEven(grid, JOB_COUNT, 1);
+            List<Rect> cells = new ArrayList<>(CODEX_CELL_COUNT);
+            for (Rect row : rows) {
+                cells.addAll(splitHorizontalEven(row, CODEX_SLOT_COUNT, 2));
+            }
+            return List.copyOf(cells);
+        }
+
+        /** Codex cell rect for an index (clamped to {@code 0..34}); empty rect for an empty well. */
+        public Rect codexCellRect(int cellIndex) {
+            List<Rect> cells = codexCells();
+            if (cells.isEmpty()) {
+                return new Rect(0, 0, 0, 0);
+            }
+            int safe = Math.max(0, Math.min(cells.size() - 1, cellIndex));
+            return cells.get(safe);
         }
     }
 
@@ -235,9 +391,14 @@ public final class LifeUiLayoutMath {
             return LifeUiLayoutMath.questRowAt(this, mx, my);
         }
 
-        /** Milestone row index at the point, or {@code -1}. */
+        /** Milestone row index at the point (default row count), or {@code -1}. */
         public int milestoneRowAt(double mx, double my) {
-            return LifeUiLayoutMath.milestoneRowAt(this, mx, my, MILESTONE_DEFAULT_ROWS);
+            return LifeUiLayoutMath.milestoneRowAt(this, mx, my);
+        }
+
+        /** Codex cell index (0..34, row-major job × slot) at the point, or {@code -1}. */
+        public int codexCellAt(double mx, double my) {
+            return LifeUiLayoutMath.codexCellAt(this, mx, my);
         }
     }
 
@@ -359,12 +520,38 @@ public final class LifeUiLayoutMath {
         return indexAt(layout.quests().questRows(), mx, my);
     }
 
-    /** Milestone row index at the point, or {@code -1}. */
+    /** Milestone row index at the point (default row count), or {@code -1}. */
+    public static int milestoneRowAt(Layout layout, double mx, double my) {
+        if (layout == null || layout.milestones() == null) {
+            return -1;
+        }
+        return indexAt(layout.milestones().milestoneRows(), mx, my);
+    }
+
+    /** Milestone row index at the point for an explicit row count, or {@code -1}. */
     public static int milestoneRowAt(Layout layout, double mx, double my, int count) {
         if (layout == null || layout.milestones() == null) {
             return -1;
         }
         return indexAt(layout.milestones().milestoneRows(count), mx, my);
+    }
+
+    /** Codex cell index (0..34, row-major job × slot) at the point, or {@code -1}. */
+    public static int codexCellAt(Layout layout, double mx, double my) {
+        if (layout == null || layout.milestones() == null) {
+            return -1;
+        }
+        return indexAt(layout.milestones().codexCells(), mx, my);
+    }
+
+    /** Slot index ({@code cellIndex % 5}) for a codex cell index, or {@code -1} when negative. */
+    public static int codexSlotIndex(int cellIndex) {
+        return cellIndex < 0 ? -1 : cellIndex % CODEX_SLOT_COUNT;
+    }
+
+    /** Job index ({@code cellIndex / 5}) for a codex cell index, or {@code -1} when negative. */
+    public static int codexJobIndex(int cellIndex) {
+        return cellIndex < 0 ? -1 : cellIndex / CODEX_SLOT_COUNT;
     }
 
     /** Skill slot index (0/1) at the point, or {@code -1}. */
@@ -419,18 +606,43 @@ public final class LifeUiLayoutMath {
         int h = content.height();
         int gap = h >= 200 ? SECTION_GAP : 2;
 
-        int headerH = clamp(h * 18 / 100, 28, 44);
-        int activeH = clamp(h * 24 / 100, 36, 60);
-        int passiveH = Math.max(40, h - headerH - activeH - gap * 2);
+        // Fixed wells scale with height and clamp to the B-283 §2.7 budget;
+        // activeWell takes the remainder so every well stays inside content.
+        int avail = Math.max(10, h - gap * 4);
+        int headerH = clamp(h * 11 / 100, 18, 34);
+        int masteryH = clamp(h * 20 / 100, 30, 55);
+        int weeklyH = clamp(h * 25 / 100, 34, 66);
+        int passiveH = clamp(h * 16 / 100, 24, 44);
+        int activeMin = Math.min(36, Math.max(8, avail / 5));
+        int budget = Math.max(20, avail - activeMin);
+        int fixed = headerH + masteryH + weeklyH + passiveH;
+        while (fixed > budget) {
+            if (passiveH >= weeklyH && passiveH >= masteryH && passiveH >= headerH && passiveH > 8) {
+                passiveH--;
+            } else if (weeklyH >= masteryH && weeklyH >= headerH && weeklyH > 8) {
+                weeklyH--;
+            } else if (masteryH >= headerH && masteryH > 8) {
+                masteryH--;
+            } else if (headerH > 8) {
+                headerH--;
+            } else {
+                break;
+            }
+            fixed--;
+        }
 
         int cy = content.y();
         Rect headerWell = new Rect(x, cy, w, headerH);
         cy += headerH + gap;
+        Rect masteryWell = new Rect(x, cy, w, masteryH);
+        cy += masteryH + gap;
+        Rect weeklyWell = new Rect(x, cy, w, weeklyH);
+        cy += weeklyH + gap;
         Rect passiveWell = new Rect(x, cy, w, passiveH);
         cy += passiveH + gap;
-        Rect activeWell = new Rect(x, cy, w, Math.max(16, content.bottom() - cy));
+        Rect activeWell = new Rect(x, cy, w, Math.max(8, content.bottom() - cy));
 
-        return new SkillTabLayout(headerWell, passiveWell, activeWell);
+        return new SkillTabLayout(headerWell, masteryWell, weeklyWell, passiveWell, activeWell);
     }
 
     private static QuestTabLayout computeQuestTab(Rect content) {
@@ -480,9 +692,76 @@ public final class LifeUiLayoutMath {
 
         int footerY = content.bottom() - footerH;
         Rect footerBar = new Rect(x, footerY, w, footerH);
-        Rect listWell = new Rect(x, content.y(), w, Math.max(24, footerY - gap - content.y()));
 
-        return new MilestoneTabLayout(listWell, footerBar);
+        int avail = Math.max(24, h - footerH - gap * 2);
+        int codexH = clamp(h * 42 / 100, 62, 112);
+        if (codexH > avail - 24) {
+            codexH = Math.max(28, avail - 24);
+        }
+        Rect codexWell = new Rect(x, content.y(), w, codexH);
+        int listY = codexWell.bottom() + gap;
+        Rect listWell = new Rect(x, listY, w, Math.max(12, footerY - gap - listY));
+
+        return new MilestoneTabLayout(codexWell, listWell, footerBar);
+    }
+
+    /** Insets an area by the given pads, clamped so the result always stays inside. */
+    private static Rect insetRect(Rect area, int padX, int padY) {
+        if (area == null || area.isEmpty()) {
+            return new Rect(0, 0, 0, 0);
+        }
+        int px = Math.min(padX, Math.max(0, (area.width() - 1) / 2));
+        int py = Math.min(padY, Math.max(0, (area.height() - 1) / 2));
+        return new Rect(
+                area.x() + px,
+                area.y() + py,
+                Math.max(1, area.width() - px * 2),
+                Math.max(1, area.height() - py * 2));
+    }
+
+    /**
+     * Vertical split that always yields {@code count} disjoint rows inside the area
+     * (the gap shrinks on very small areas instead of dropping rows).
+     */
+    private static List<Rect> splitVerticalEven(Rect area, int count, int gap) {
+        if (area == null || area.isEmpty() || count <= 0) {
+            return List.of();
+        }
+        int totalGap = Math.min(gap * Math.max(0, count - 1), Math.max(0, area.height() - count));
+        int gapEff = count > 1 ? totalGap / (count - 1) : 0;
+        int leftoverGap = totalGap - gapEff * Math.max(0, count - 1);
+        int avail = Math.max(0, area.height() - totalGap);
+        int base = count == 0 ? 0 : avail / count;
+        int rem = count == 0 ? 0 : avail % count;
+        List<Rect> out = new ArrayList<>(count);
+        int cy = area.y();
+        for (int i = 0; i < count; i++) {
+            int rowH = base + (i < rem ? 1 : 0) + (i == count - 1 ? leftoverGap : 0);
+            out.add(new Rect(area.x(), cy, area.width(), rowH));
+            cy += rowH + gapEff;
+        }
+        return List.copyOf(out);
+    }
+
+    /** Horizontal counterpart of {@link #splitVerticalEven(Rect, int, int)}. */
+    private static List<Rect> splitHorizontalEven(Rect area, int count, int gap) {
+        if (area == null || area.isEmpty() || count <= 0) {
+            return List.of();
+        }
+        int totalGap = Math.min(gap * Math.max(0, count - 1), Math.max(0, area.width() - count));
+        int gapEff = count > 1 ? totalGap / (count - 1) : 0;
+        int leftoverGap = totalGap - gapEff * Math.max(0, count - 1);
+        int avail = Math.max(0, area.width() - totalGap);
+        int base = count == 0 ? 0 : avail / count;
+        int rem = count == 0 ? 0 : avail % count;
+        List<Rect> out = new ArrayList<>(count);
+        int cx = area.x();
+        for (int i = 0; i < count; i++) {
+            int cellW = base + (i < rem ? 1 : 0) + (i == count - 1 ? leftoverGap : 0);
+            out.add(new Rect(cx, area.y(), cellW, area.height()));
+            cx += cellW + gapEff;
+        }
+        return List.copyOf(out);
     }
 
     private static List<Rect> splitHorizontal(Rect area, int count, int gap) {

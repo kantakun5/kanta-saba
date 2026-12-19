@@ -83,6 +83,8 @@ public final class AlchemyUiBotScenario {
         DISCOVER_BATCH_WAIT,
         DEX_PREP_CURSOR,
         DEX_SHOT,
+        BOSS_DEX_PREP,
+        BOSS_DEX_SHOT,
         VANILLA_WAIT,
         VANILLA_SHOT,
         ACTIVE_WAIT,
@@ -157,6 +159,9 @@ public final class AlchemyUiBotScenario {
     private int worldDisplaysObserved;
     private int stirItemDisplaysObserved;
     private int discoveredObserved;
+    private boolean bossDexEvidence;
+    private int bossDexPlannedShots;
+    private int bossDexShotIndex;
 
     public AlchemyUiBotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -232,6 +237,8 @@ public final class AlchemyUiBotScenario {
             case DISCOVER_BATCH_WAIT -> tickDiscoverBatchWait(client);
             case DEX_PREP_CURSOR -> tickDexPrepCursor(client);
             case DEX_SHOT -> tickDexShot(client, now);
+            case BOSS_DEX_PREP -> tickBossDexPrep(client);
+            case BOSS_DEX_SHOT -> tickBossDexShot(client, now);
             case VANILLA_WAIT -> tickVanillaWait(client);
             case VANILLA_SHOT -> tickVanillaShot(client, now);
             case ACTIVE_WAIT -> tickActiveWait(client);
@@ -666,12 +673,138 @@ public final class AlchemyUiBotScenario {
                 "alchemy_dex",
                 "fuguEntries=" + fuguEntriesObserved + " discovered=" + discoveredObserved,
                 now);
+        int bossEntries = snap == null ? 0 : countBossDexEntries(snap);
+        if (bossEntries > 0) {
+            // B-268: gate ON exposes the four boss-slayer potions; capture each detail view
+            // (including page 2) so Visual QA can verify names, descriptions, and icons.
+            bossDexEvidence = true;
+            bossDexPlannedShots = bossEntries;
+            bossDexShotIndex = 0;
+            subTicks = 0;
+            tickWait = 3;
+            phase = Phase.BOSS_DEX_PREP;
+            return;
+        }
         tabSwitchSentSeq = snap.seq();
         screen.selectTabForTest(AlchemySnapshot.TAB_VANILLA);
         moveCursorToCorner(client);
         subTicks = 0;
         tickWait = 4;
         phase = Phase.VANILLA_WAIT;
+    }
+
+    private static boolean isBossDexEntry(AlchemySnapshot.FuguEntry entry) {
+        if (entry == null || entry.id() == null) {
+            return false;
+        }
+        String id = entry.id();
+        return id.startsWith("boss_slayer_") || "abyss_elixir".equals(id);
+    }
+
+    private static int countBossDexEntries(AlchemySnapshot snap) {
+        if (snap == null) {
+            return 0;
+        }
+        int count = 0;
+        for (AlchemySnapshot.FuguEntry entry : snap.fuguEntries()) {
+            if (isBossDexEntry(entry)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private void tickBossDexPrep(Minecraft client) {
+        FuguAlchemyScreen screen = requireAlchemyScreen(client);
+        AlchemySnapshot snap = AlchemyClientState.get().snapshot();
+        if (snap == null) {
+            subTicks++;
+            if (subTicks > 60) {
+                throw new IllegalStateException("Alchemy snapshot missing before boss dex screenshots");
+            }
+            return;
+        }
+        List<AlchemySnapshot.FuguEntry> entries = snap.fuguEntries();
+        List<Integer> bossIndices = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            if (isBossDexEntry(entries.get(i))) {
+                bossIndices.add(i);
+            }
+        }
+        if (bossDexShotIndex >= bossIndices.size()) {
+            tabSwitchSentSeq = snap.seq();
+            screen.selectTabForTest(AlchemySnapshot.TAB_VANILLA);
+            moveCursorToCorner(client);
+            subTicks = 0;
+            tickWait = 4;
+            phase = Phase.VANILLA_WAIT;
+            return;
+        }
+        int entryIndex = bossIndices.get(bossDexShotIndex);
+        AlchemySnapshot.FuguEntry target = entries.get(entryIndex);
+        screen.selectPageForTest(entryIndex / FuguAlchemyScreen.GRID_CELLS_PER_PAGE);
+        AlchemyClientState.get().setLocalSelectedFuguId(target.id());
+        AlchemyNetworking.select(target.id());
+        moveCursorToCorner(client);
+        clearVanillaToasts(client);
+        clearClientChat(client);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.BOSS_DEX_SHOT;
+    }
+
+    private void tickBossDexShot(Minecraft client, long now) {
+        FuguAlchemyScreen screen = requireAlchemyScreen(client);
+        AlchemySnapshot snap = AlchemyClientState.get().snapshot();
+        if (snap == null) {
+            throw new IllegalStateException("Alchemy snapshot missing during boss dex shot");
+        }
+        List<AlchemySnapshot.FuguEntry> entries = snap.fuguEntries();
+        List<AlchemySnapshot.FuguEntry> bosses = new ArrayList<>();
+        for (AlchemySnapshot.FuguEntry entry : entries) {
+            if (isBossDexEntry(entry)) {
+                bosses.add(entry);
+            }
+        }
+        if (bossDexShotIndex >= bosses.size()) {
+            tabSwitchSentSeq = snap.seq();
+            screen.selectTabForTest(AlchemySnapshot.TAB_VANILLA);
+            moveCursorToCorner(client);
+            subTicks = 0;
+            tickWait = 4;
+            phase = Phase.VANILLA_WAIT;
+            return;
+        }
+        AlchemySnapshot.FuguEntry target = bosses.get(bossDexShotIndex);
+        clearVanillaToasts(client);
+        captureScreenshot(client, bossDexShotFileName(target.id()));
+        recordPass(
+                "alchemy_boss_" + target.id(),
+                "discovered=" + target.discovered() + " name=" + target.nameJa(),
+                now);
+        bossDexShotIndex++;
+        if (bossDexShotIndex >= bosses.size()) {
+            tabSwitchSentSeq = snap.seq();
+            screen.selectTabForTest(AlchemySnapshot.TAB_VANILLA);
+            moveCursorToCorner(client);
+            subTicks = 0;
+            tickWait = 4;
+            phase = Phase.VANILLA_WAIT;
+        } else {
+            subTicks = 0;
+            tickWait = 3;
+            phase = Phase.BOSS_DEX_PREP;
+        }
+    }
+
+    private static String bossDexShotFileName(String id) {
+        return switch (id) {
+            case "boss_slayer_guard" -> "01b-boss-slayer-guard.png";
+            case "boss_slayer_focus" -> "01c-boss-slayer-focus.png";
+            case "boss_slayer_purge" -> "01d-boss-slayer-purge.png";
+            case "abyss_elixir" -> "01e-abyss-elixir.png";
+            default -> "01b-boss-" + id + ".png";
+        };
     }
 
     private void tickVanillaWait(Minecraft client) {
@@ -1059,9 +1192,10 @@ public final class AlchemyUiBotScenario {
     }
 
     private void tickFinish(Minecraft client, long now) throws IOException {
-        if (screenshots.size() != EXPECTED_SCREENSHOTS) {
+        int expectedScreenshots = EXPECTED_SCREENSHOTS + (bossDexEvidence ? bossDexPlannedShots : 0);
+        if (screenshots.size() != expectedScreenshots) {
             throw new IllegalStateException(
-                    "Expected " + EXPECTED_SCREENSHOTS + " screenshots, recorded " + screenshots.size());
+                    "Expected " + expectedScreenshots + " screenshots, recorded " + screenshots.size());
         }
         recordPass(
                 "cleanup",

@@ -302,6 +302,22 @@ public final class HuntLobbyLayoutMath {
             default:
                 break;
         }
+        // 弱点行（B-275）: 一般形の圧縮は括弧前＝元素名を捨ててしまうため、元素名を
+        // 必ず残す短縮形へ明示的に変換する（例: ・弱点: 雷（蓄積×2）/ ・弱点: 自然）。
+        if (s.startsWith("・弱点: ")) {
+            String rest = s.substring("・弱点: ".length()).trim();
+            int openParen = rest.indexOf('（');
+            String element = (openParen >= 0 ? rest.substring(0, openParen) : rest).trim();
+            if (!element.isEmpty()) {
+                if (rest.contains("表示のみ")) {
+                    return "・弱点: " + element;
+                }
+                if (rest.contains("蓄積")) {
+                    return "・弱点: " + element + "（蓄積×2）";
+                }
+                return "・弱点: " + element;
+            }
+        }
         int colon = s.indexOf(": ");
         if (s.startsWith("・") && colon > 1 && s.endsWith("）")) {
             int open = s.indexOf('（', colon);

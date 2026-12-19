@@ -1,0 +1,80 @@
+{
+  "checked_at": "2026-12-19",
+  "base_url": "http://127.0.0.1:8013",
+  "catalog_feature_count": 70,
+  "feature_index": 4,
+  "feature_id": "feat-fugumap-web3d-realtime-motion",
+  "play": "life",
+  "stage": "テスト公開中",
+  "stage_class": "is-blue",
+  "implemented_date": "2026-12-19",
+  "related_commands": [
+    "/map",
+    "/party",
+    "/coords",
+    "/menu"
+  ],
+  "screenshot_kinds": [
+    "animation",
+    "animation",
+    "image",
+    "image"
+  ],
+  "media": [
+    {
+      "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-3p-walk.webp",
+      "kind": "animation",
+      "media_url_path": "/api/lab/media/16a911dd5b5472e6",
+      "http_status": 200,
+      "content_type": "image/webp",
+      "x_content_type_options": "nosniff",
+      "bytes": 498468,
+      "local_bytes": 498468,
+      "sha256": "c8ff27b503ceacbf48623d12cf9b3da15f3057f27697c19ccddcd487834336ed",
+      "local_sha256_matches": true,
+      "riff_webp": true,
+      "vp8x_anim": true,
+      "riff_size_declared": 498468
+    },
+    {
+      "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-1p-walk.webp",
+      "kind": "animation",
+      "media_url_path": "/api/lab/media/264bcb085b45cd92",
+      "http_status": 200,
+      "content_type": "image/webp",
+      "x_content_type_options": "nosniff",
+      "bytes": 317144,
+      "local_bytes": 317144,
+      "sha256": "2a6d716e24e531593793ad87305ec3c499b2a2a2434d59f000dedf316a17d3ee",
+      "local_sha256_matches": true,
+      "riff_webp": true,
+      "vp8x_anim": true,
+      "riff_size_declared": 317144
+    },
+    {
+      "path": "docs/audits/2026-12-19-B-269-web3d-motion-shots/b269-web3d-3p-poster.png",
+      "kind": "image",
+      "media_url_path": "/api/lab/media/161f22de24528aa1",
+      "http_status": 200,
+      "content_type": "image/png",
+      "x_content_type_options": "nosniff",
+      "bytes": 108970,
+      "local_bytes": 108970,
+      "sha256": "3d7e6eeb8eb821fbb6d8ebc2f5f339036686e015b0ef82fbb055b9c3775a1bb9",
+      "local_sha256_matches": true
+    },
+    {
+      "path": "docs/audits/2026-12-19-B-264-kantalab-shots/web-map-3d-pane.png",
+      "kind": "image",
+      "media_url_path": "/api/lab/media/d1ed16e2fed8f675",
+      "http_status": 200,
+      "content_type": "image/png",
+      "x_content_type_options": "nosniff",
+      "bytes": 250271,
+      "local_bytes": 250271,
+      "sha256": "8ea4c6b8e1e0efde49a67a0d7fef416412d959247cb684b6a8cdd49072671723",
+      "local_sha256_matches": true
+    }
+  ],
+  "all_ok": true
+}

@@ -1,5 +1,6 @@
 package dev.fugu.rpg.hunt;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -19,7 +20,7 @@ public final class HuntHud {
             return;
         }
         flashUntil.put(player.getUniqueId(), System.currentTimeMillis() + 2_500L);
-        player.sendActionBar(
+        ActionBarOutbox.show("FuguRpg", player,
                 Component.text(text, NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
     }
 
@@ -35,7 +36,7 @@ public final class HuntHud {
         if (hint != null && !hint.isBlank()) {
             line += "   " + hint;
         }
-        player.sendActionBar(Component.text(line, NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguRpg", player, Component.text(line, NamedTextColor.YELLOW));
     }
 
     public static void clear(Player player) {
@@ -43,7 +44,6 @@ public final class HuntHud {
             return;
         }
         flashUntil.remove(player.getUniqueId());
-        player.sendActionBar(Component.empty());
     }
 
     public static void clearAll() {

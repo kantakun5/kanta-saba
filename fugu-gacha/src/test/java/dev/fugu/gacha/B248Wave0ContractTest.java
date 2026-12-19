@@ -368,7 +368,7 @@ class B248Wave0ContractTest {
                     db.startupInitialize(GachaLedgerDb.defaultYamlProbe(dir), null, false);
             assertEquals(GachaLedgerDb.StartupStep.STEP3_CLEAN_INIT, result.step());
             assertTrue(db.hasAllTables(), "all Wave-0 tables must exist");
-            assertEquals(19, GachaLedgerDb.TABLE_NAMES.size());
+            assertEquals(21, GachaLedgerDb.TABLE_NAMES.size());
             assertEquals("1", db.getMeta("transition_epoch").orElseThrow());
 
             UUID player = UUID.randomUUID();

@@ -1,12 +1,14 @@
 name: FuguFishing
 version: "${version}"
 main: dev.fugu.fishing.FuguFishingPlugin
-description: Custom fishing, 67-species zukan, living aquariums, gyotaku, and tournaments
+description: Custom fishing, 67-species zukan, living aquariums, gyotaku, tournaments, and FuguLife angler rewards (B-245b Slice 4)
 api-version: "1.21"
 authors:
   - Fugu
 depend:
   - FuguCore
+softdepend:
+  - FuguLife
 commands:
   fish:
     description: 本格釣り・魚図鑑・魚市場・水槽・大会
