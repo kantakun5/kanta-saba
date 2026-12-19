@@ -116,7 +116,7 @@ public final class JukeboxV2BotScenario {
     // (10007.5,9998.5; distSq 90 < 100 FollowOwnerGoal start distance and < 144
     // SitWhenOrderedToGoal owner-proximity, but > 8.0 wolf LookAtPlayerGoal) and
     // 10.30 blocks from the cat (> 10.0 cat LookAtPlayerGoal); the nearest other
-    // mob (villager) is >= ~11.4 blocks from the host. The host is intentionally
+    // mob (villager_b) is ~10.8 blocks from the host. The host is intentionally
     // within FollowOwnerGoal range of its wolf (see the wolf summon comment):
     // the wolf is in a 1x1 cell (halfSize=0), so it cannot wander and collapse
     // that distance. Both stands are at y150 on the existing y149 stone floor
@@ -268,7 +268,10 @@ public final class JukeboxV2BotScenario {
             // strongly separated (A hash01 ~0.014, B ~0.993); the plugin freezes
             // named villagers (setAI=false) so vanilla RandomLookAroundGoal cannot
             // suppress the applied pitch the way it does for AI mobs such as pigs.
-            new Cut04MobSpec("villager_b", "jb260_villager_b", "minecraft:villager", true, false, false, 10001, 9996, 0),
+            // (10001,10001) is chosen away from the placed jukebox at
+            // (10000,150,9997) — the previous (10001,9996) cell's glass wall
+            // overwrote it and broke CUT13.
+            new Cut04MobSpec("villager_b", "jb260_villager_b", "minecraft:villager", true, false, false, 10001, 10001, 0),
             new Cut04MobSpec("cat_excluded", "jb260_cat", "minecraft:cat", false, true, true, 10005, 9998, 0),
             new Cut04MobSpec("tagged_excluded", "jb260_tagpig", "minecraft:pig", false, true, true, 10001, 9999, 0));
 
@@ -355,6 +358,7 @@ public final class JukeboxV2BotScenario {
     private double cut04WaveSeedA = -1.0;
     private double cut04WaveSeedB = -1.0;
     private boolean cut04PigUuidNbtApplied;
+    private boolean cut04WaveUuidNbtApplied;
     private final List<Cut04SegmentData> cut04Segments = new ArrayList<>();
     private Cut04SegmentData cut04CurrentSegment;
     private int cut04TickInSegment;
@@ -968,6 +972,10 @@ public final class JukeboxV2BotScenario {
         if (waveVillagerB != null) {
             cut04WaveSeedB = cut04Hash01(waveVillagerB.getUUID());
         }
+        boolean waveUuidNbtApplied = waveVillagerA != null
+                && waveVillagerB != null
+                && CUT04_WAVE_A_UUID.equals(waveVillagerA.getUUID())
+                && CUT04_WAVE_B_UUID.equals(waveVillagerB.getUUID());
         ClientJukeboxSession ownNow = findOwnSession(JukeboxClientMod.state());
         boolean cut04TrackPlaying = ownNow != null
                 && ownNow.track() != null
@@ -982,6 +990,7 @@ public final class JukeboxV2BotScenario {
             cut04PigSeedA = seedA;
             cut04PigSeedB = seedB;
             cut04PigUuidNbtApplied = pigUuidNbtApplied;
+            cut04WaveUuidNbtApplied = waveUuidNbtApplied;
             clearClientChat(client);
             clearVanillaToasts(client);
             beginCut04Segment(client, Cut04Segment.BASELINE_OFF, -1L);
@@ -1030,6 +1039,7 @@ public final class JukeboxV2BotScenario {
                             + ", pigUuidNbtApplied=" + pigUuidNbtApplied
                             + ", pigAttemptA=" + cut04PigAttemptA + ", pigAttemptB=" + cut04PigAttemptB
                             + ", seedA=" + seedA + ", seedB=" + seedB
+                            + ", waveSeedA=" + cut04WaveSeedA + ", waveSeedB=" + cut04WaveSeedB
                             + ", cut04TrackPlaying=" + cut04TrackPlaying
                             + ", hostHeadbangAck=" + hostHeadbangAck + ")");
         }
@@ -1382,6 +1392,8 @@ public final class JukeboxV2BotScenario {
         boolean ok = true;
         ok &= cut04CheckHashVector(sb, "pigA", new UUID(0L, 1187L), 0.0002778366755777917);
         ok &= cut04CheckHashVector(sb, "pigB", new UUID(0L, 18L), 0.9991968036544369);
+        ok &= cut04CheckHashVector(sb, "waveA", new UUID(0L, 257L), 0.013768217967337515);
+        ok &= cut04CheckHashVector(sb, "waveB", new UUID(0L, 213L), 0.9934100335766433);
         ok &= cut04CheckHashVector(
                 sb, "rfc4122", UUID.fromString("123e4567-e89b-12d3-a456-426614174000"), 0.6349204129498641);
         ok &= cut04CheckHashVector(sb, "zero", new UUID(0L, 0L), 0.0);
@@ -2067,6 +2079,7 @@ public final class JukeboxV2BotScenario {
             sb.append("      \"pigSeedB\": ").append(fmt4(eval.pigSeedB)).append(",\n");
             sb.append("      \"pigSeedAbsDiff\": ").append(fmt4(Math.abs(eval.pigSeedA - eval.pigSeedB))).append(",\n");
             sb.append("      \"pigUuidNbtApplied\": ").append(cut04PigUuidNbtApplied).append(",\n");
+            sb.append("      \"waveUuidNbtApplied\": ").append(cut04WaveUuidNbtApplied).append(",\n");
             sb.append("      \"pigAttemptA\": ").append(cut04PigAttemptA).append(",\n");
             sb.append("      \"pigAttemptB\": ").append(cut04PigAttemptB).append(",\n");
             sb.append("      \"pigExpectedDelayCalmMs\": ").append(fmt4(signedCalmMs)).append(",\n");
