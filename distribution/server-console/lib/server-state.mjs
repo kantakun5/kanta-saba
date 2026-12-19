@@ -58,7 +58,7 @@ function lookupPidByPort(port) {
     execFile(
       'powershell.exe',
       ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
-      { timeout: 2000, windowsHide: true },
+      { timeout: 5000, windowsHide: true },
       (err, stdout) => {
         if (err) {
           resolve(null);
@@ -99,6 +99,98 @@ function parseListResponse(text) {
   return { online, max, names };
 }
 
+// ---- session.lock 実仕様ヘルパ（start-all.ps1 Test-ServerWorldLocked / infra-common Assert-FuguTargetServerStopped と同義）----
+// level-name を安全解決する: 無ければ world、不正値（..、スラッシュ・バックスラッシュ、空、制御文字等）は world に倒す。
+function sanitizeLevelName(raw) {
+  if (raw === undefined || raw === null) return 'world';
+  const v = String(raw).trim();
+  if (v === '' || v === '.' || v === '..' || v.includes('..')) return 'world';
+  if (/[\\/]/.test(v)) return 'world';
+  if (/[\u0000-\u001f\u007f]/.test(v)) return 'world';
+  if (!/^[A-Za-z0-9._-]+$/.test(v)) return 'world';
+  return v;
+}
+
+function extractLevelName(serverProps) {
+  if (!serverProps || typeof serverProps !== 'object') return undefined;
+  if (serverProps['level-name'] !== undefined) return serverProps['level-name'];
+  if (serverProps.levelName !== undefined) return serverProps.levelName;
+  for (const nestKey of ['properties', 'serverProperties', 'props']) {
+    const nest = serverProps[nestKey];
+    if (nest && typeof nest === 'object') {
+      if (nest['level-name'] !== undefined) return nest['level-name'];
+      if (nest.levelName !== undefined) return nest.levelName;
+    }
+  }
+  return undefined;
+}
+
+export function resolveSessionLockPath(targetPath, serverProps) {
+  if (typeof targetPath !== 'string' || targetPath === '') return null;
+  return path.join(targetPath, sanitizeLevelName(extractLevelName(serverProps)), 'session.lock');
+}
+
+// session.lock の排他オープン可否で保持中を判定する（ファイル存在だけでは判定しない）。
+// 戻り値: true=保持中（LOCKED）、false=解放済み（FREE）またはファイル無し（ABSENT）、null=不明（タイムアウト/失敗）。
+// パスは環境変数で子プロセスへ渡し、引数配列・shell:false で PowerShell を呼ぶ。パス・内容はログに出さない。
+// spawnImpl は execFile 互換 (file,args,opts,cb) の注入点（テスト用）。
+export async function isSessionLockHeld(lockPath, { timeoutMs = 4000, spawnImpl } = {}) {
+  if (typeof lockPath !== 'string' || lockPath === '') return null;
+  let exists;
+  try {
+    exists = fs.existsSync(lockPath);
+  } catch {
+    return null;
+  }
+  if (!exists) return false;
+  const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 4000;
+  const execFn = typeof spawnImpl === 'function' ? spawnImpl : execFile;
+  const script = [
+    '$p = $env:FUGU_LOCK_CHECK_PATH;',
+    'if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { Write-Output "ABSENT"; exit 0 }',
+    'try {',
+    '  $fs = [System.IO.File]::Open($p, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None);',
+    '  try { $fs.Close() } finally { $fs.Dispose() }',
+    '  Write-Output "FREE"',
+    '} catch { Write-Output "LOCKED" }',
+  ].join(' ');
+  const stdout = await new Promise((resolve) => {
+    let settled = false;
+    let timer = null;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(value);
+    };
+    timer = setTimeout(() => finish(null), timeout);
+    try {
+      const maybe = execFn(
+        'powershell.exe',
+        ['-NoProfile', '-Command', script],
+        { timeout, shell: false, windowsHide: true, env: { ...process.env, FUGU_LOCK_CHECK_PATH: lockPath } },
+        (err, out) => {
+          if (err) finish(null);
+          else finish(typeof out === 'string' ? out : String(out ?? ''));
+        },
+      );
+      if (maybe && typeof maybe.then === 'function') {
+        maybe.then((res) => {
+          const out = res && typeof res === 'object' ? res.stdout : res;
+          finish(typeof out === 'string' ? out : String(out ?? ''));
+        }).catch(() => finish(null));
+      }
+    } catch {
+      finish(null);
+    }
+  });
+  if (stdout === null) return null;
+  const tokens = String(stdout).split(/\s+/).filter(Boolean);
+  if (tokens.includes('LOCKED')) return true;
+  if (tokens.includes('FREE') || tokens.includes('ABSENT')) return false;
+  return null;
+}
+
 export function createStateCollector({
   target,
   serverProps,
@@ -108,6 +200,8 @@ export function createStateCollector({
   cacheMs = 5000,
   coordCacheMs = 30000,
   rconFactory = createRconClient,
+  lockCheck = isSessionLockHeld,
+  pidProvider = null,
 } = {}) {
   // env は将来の拡張用に受け付ける (現行実装では未使用)。
   void env;
@@ -146,6 +240,21 @@ export function createStateCollector({
       }
     }
     return {};
+  }
+
+  async function resolvePid(port) {
+    if (!port) return null;
+    if (typeof pidProvider === 'function') {
+      try {
+        const v = await pidProvider(port);
+        if (typeof v === 'number') return Number.isInteger(v) && v > 0 ? v : null;
+        if (v && typeof v === 'object' && Number.isInteger(v.pid)) return v.pid > 0 ? v.pid : null;
+        return null;
+      } catch {
+        return null;
+      }
+    }
+    return lookupPidByPort(port);
   }
 
   async function fetchCoordRaw() {
@@ -218,29 +327,32 @@ export function createStateCollector({
 
     const [portListening, pid] = await Promise.all([
       effectiveServerPort ? checkPortListening(effectiveServerPort) : Promise.resolve(false),
-      effectiveServerPort ? lookupPidByPort(effectiveServerPort) : Promise.resolve(null),
+      effectiveServerPort ? resolvePid(effectiveServerPort) : Promise.resolve(null),
     ]);
 
     // 実仕様は <target>/<level-name>/session.lock（start-all.ps1 Test-ServerWorldLocked と同解決）。
-    // level-name が props にあればそれを（不正値は world へ倒す）、無ければ既定 world。
-    function resolveLevelName() {
-      const raw = props?.['level-name'] ?? props?.levelName ?? target?.levelName;
-      if (raw === undefined || raw === null) return 'world';
-      const v = String(raw).trim();
-      if (!/^[A-Za-z0-9._-]+$/.test(v) || v === '.' || v === '..' || v.includes('..')) return 'world';
-      return v;
-    }
-
+    // ファイル存在だけでは保持中とみなさず、排他オープン判定（lockCheck）で held のときだけ sessionLock=true。
+    // sessionLockAt は従来どおりファイル mtime（解放済みの stale lock でも mtime は返す）。
     let sessionLock = false;
     let sessionLockAt = null;
     if (target?.path) {
-      try {
-        const st = fs.statSync(path.join(target.path, resolveLevelName(), 'session.lock'));
-        sessionLock = true;
-        sessionLockAt = st.mtime.toISOString();
-      } catch {
-        sessionLock = false;
-        sessionLockAt = null;
+      let lockProps = props && typeof props === 'object' ? props : {};
+      if (lockProps['level-name'] === undefined && lockProps.levelName === undefined && target?.levelName !== undefined) {
+        lockProps = { ...lockProps, levelName: target.levelName };
+      }
+      const lockPath = resolveSessionLockPath(target.path, lockProps);
+      if (lockPath) {
+        try {
+          sessionLockAt = fs.statSync(lockPath).mtime.toISOString();
+        } catch {
+          sessionLockAt = null;
+        }
+        try {
+          const held = typeof lockCheck === 'function' ? await lockCheck(lockPath) : await isSessionLockHeld(lockPath);
+          sessionLock = held === true;
+        } catch {
+          sessionLock = false;
+        }
       }
     }
 

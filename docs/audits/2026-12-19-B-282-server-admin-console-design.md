@@ -262,7 +262,7 @@ Caused by: ...
 | GET | `/` 他静的 | `web/index.html` / `web/app.js` / `web/style.css` |
 
 - エラー応答: `{ ok: false, errorCode, messageJa }`。`errorCode` は `TARGET_REFUSED` / `TARGET_MISMATCH` / `COORD_UNAVAILABLE` / `UNAUTHORIZED` / `FORBIDDEN_HOST` / `FORBIDDEN_ORIGIN` / `INVALID_INPUT` / `OWNER_REQUIRED` / `ACTION_UNKNOWN` / `ACTION_UNAVAILABLE` / `CONFIRM_REQUIRED` / `CONFIRM_EXPIRED` / `SLOT_BUSY` / `PRECONDITION_MISSING` / `RCON_UNAVAILABLE` / `RATE_LIMITED` / `PAYLOAD_TOO_LARGE` / `INTERNAL` 等。
-- 認証失敗は 401、Host/Origin/Content-Type/CSRF 違反は 403、未知アクション・静的パス以外は 404、未確認・期限切れ・スロット使用中は 409、入力不正は 400、ボディ超過は 413、SSE 上限超過は 429。
+- 認証失敗は 401、Host/Origin/CSRF 違反は 403、Content-Type 違反は 400、未知アクション・静的パス以外は 404、未確認・期限切れ・スロット使用中は 409、入力不正は 400、ボディ超過は 413、SSE 上限超過は 429。
 - リクエストの `limit`/`q`/`fingerprint`/`level`/`source` は §3.2 の上限・形式で検証し、不正は 400。`/api/logs` と `/api/audit` の応答は `maskDeep` 済み。
 
 ### 3.11 Web UI（`web/`）

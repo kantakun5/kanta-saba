@@ -1,11 +1,12 @@
 // B-282 server-state.mjs 単体テスト（一時ディレクトリ＋注入 rconFactory/getCoordStatus。実サーバーは触らない）
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createStateCollector } from '../lib/server-state.mjs';
+import { createStateCollector, isSessionLockHeld, resolveSessionLockPath } from '../lib/server-state.mjs';
 
 const SECRET = 'sekret-rcon-pw';
 
@@ -33,11 +34,13 @@ function failingRconFactory(seen) {
   };
 }
 
-test('session.lock: level-name 既定 world 配下で running/sessionLock を判定する', async (t) => {
+test('session.lock: level-name 既定 world 配下で running/sessionLock を判定する（lockCheck=true で保持中）', async (t) => {
   const dir = makeTarget(t);
+  const seenLockPaths = [];
   const collector = createStateCollector({
     target: { slot: 'slot-2', path: dir },
     serverProps: { 'enable-rcon': 'false' },
+    lockCheck: async (lockPath) => { seenLockPaths.push(lockPath); return true; },
   });
   const state = await collector.collect();
   const expectedAt = fs.statSync(path.join(dir, 'world', 'session.lock')).mtime.toISOString();
@@ -46,6 +49,7 @@ test('session.lock: level-name 既定 world 配下で running/sessionLock を判
   assert.equal(state.server.running, true);
   assert.equal(state.server.portListening, false);
   assert.equal(state.server.pid, null);
+  assert.deepEqual(seenLockPaths, [path.join(dir, 'world', 'session.lock')]);
   assert.deepEqual(state.server.rcon, { enabled: false, ok: false, error: null });
   assert.deepEqual(state.players, { online: null, max: null, names: [] });
   assert.equal(state.tps, null);
@@ -54,35 +58,84 @@ test('session.lock: level-name 既定 world 配下で running/sessionLock を判
 
 test('session.lock: level-name 指定時はその配下を参照する', async (t) => {
   const dir = makeTarget(t, { levelName: 'myworld' });
+  const seenLockPaths = [];
   const collector = createStateCollector({
     target: { slot: 'slot-2', path: dir },
     serverProps: { 'enable-rcon': 'false', 'level-name': 'myworld' },
+    lockCheck: async (lockPath) => { seenLockPaths.push(lockPath); return true; },
   });
   const state = await collector.collect();
   assert.equal(state.server.sessionLock, true);
   assert.equal(state.server.running, true);
+  assert.deepEqual(seenLockPaths, [path.join(dir, 'myworld', 'session.lock')]);
 });
 
 test('session.lock: ルート直下の session.lock は使わない（実仕様は <level-name> 配下）', async (t) => {
   const dir = makeTarget(t, { lock: false, rootLock: true });
+  const seenLockPaths = [];
   const collector = createStateCollector({
     target: { slot: 'slot-2', path: dir },
     serverProps: { 'enable-rcon': 'false' },
+    // 正しいパス配下にファイルがある場合のみ保持中とみなすモックで、パス解決を検証する
+    lockCheck: async (lockPath) => { seenLockPaths.push(lockPath); return fs.existsSync(lockPath); },
   });
   const state = await collector.collect();
   assert.equal(state.server.sessionLock, false);
   assert.equal(state.server.sessionLockAt, null);
   assert.equal(state.server.running, false);
+  assert.deepEqual(seenLockPaths, [path.join(dir, 'world', 'session.lock')]);
 });
 
 test('session.lock: 不正な level-name は world へ倒す（パストラバーサル防止）', async (t) => {
   const dir = makeTarget(t);
+  const seenLockPaths = [];
   const collector = createStateCollector({
     target: { slot: 'slot-2', path: dir },
     serverProps: { 'enable-rcon': 'false', 'level-name': '../evil' },
+    lockCheck: async (lockPath) => { seenLockPaths.push(lockPath); return true; },
   });
   const state = await collector.collect();
   assert.equal(state.server.sessionLock, true);
+  assert.deepEqual(seenLockPaths, [path.join(dir, 'world', 'session.lock')]);
+});
+
+test('session.lock: ファイルは存在するが排他オープン可（lockCheck=false）なら running/sessionLock=false（stale lock）', async (t) => {
+  const dir = makeTarget(t);
+  const collector = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: { 'enable-rcon': 'false' },
+    lockCheck: async () => false,
+  });
+  const state = await collector.collect();
+  const expectedAt = fs.statSync(path.join(dir, 'world', 'session.lock')).mtime.toISOString();
+  assert.equal(state.server.sessionLock, false);
+  assert.equal(state.server.sessionLockAt, expectedAt);
+  assert.equal(state.server.portListening, false);
+  assert.equal(state.server.running, false);
+});
+
+test('session.lock: lockCheck が null（不明）なら sessionLock=false とし running はポートのみで判定する', async (t) => {
+  const dir = makeTarget(t);
+  const collector = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: { 'enable-rcon': 'false' },
+    lockCheck: async () => null,
+  });
+  const state = await collector.collect();
+  assert.equal(state.server.sessionLock, false);
+  assert.equal(state.server.running, false);
+});
+
+test('resolveSessionLockPath: level-name の安全解決', () => {
+  const base = path.join('C:', 'slot');
+  assert.equal(resolveSessionLockPath(base, {}), path.join(base, 'world', 'session.lock'));
+  assert.equal(resolveSessionLockPath(base, null), path.join(base, 'world', 'session.lock'));
+  assert.equal(resolveSessionLockPath(base, { 'level-name': 'my_world-1.2' }), path.join(base, 'my_world-1.2', 'session.lock'));
+  for (const bad of ['../evil', 'a/b', 'a\\b', '', '   ', '..', '.', 'a\u0007b', 'a b']) {
+    assert.equal(resolveSessionLockPath(base, { 'level-name': bad }), path.join(base, 'world', 'session.lock'), `bad=${JSON.stringify(bad)}`);
+  }
+  assert.equal(resolveSessionLockPath(null, {}), null);
+  assert.equal(resolveSessionLockPath('', {}), null);
 });
 
 test('portListening/pid: 実際に LISTEN 中のポートと所有 PID を返す', async (t) => {
@@ -97,11 +150,31 @@ test('portListening/pid: 実際に LISTEN 中のポートと所有 PID を返す
   const collector = createStateCollector({
     target: { slot: 'slot-2', path: dir, serverPort: port },
     serverProps: { 'server-port': String(port), 'enable-rcon': 'false' },
+    lockCheck: async () => false,
   });
   const state = await collector.collect();
   assert.equal(state.server.portListening, true);
   assert.equal(state.server.running, true);
   assert.equal(state.server.pid, process.pid);
+});
+
+test('pidProvider: 注入した固定 PID を返し、例外時は null に倒す', async (t) => {
+  const dir = makeTarget(t, { lock: false });
+  const okCollector = createStateCollector({
+    target: { slot: 'slot-2', path: dir, serverPort: 1124 },
+    serverProps: { 'server-port': '1124', 'enable-rcon': 'false' },
+    lockCheck: async () => false,
+    pidProvider: async (port) => { assert.equal(port, 1124); return 424242; },
+  });
+  assert.equal((await okCollector.collect()).server.pid, 424242);
+
+  const failingCollector = createStateCollector({
+    target: { slot: 'slot-2', path: dir, serverPort: 1124 },
+    serverProps: { 'server-port': '1124', 'enable-rcon': 'false' },
+    lockCheck: async () => false,
+    pidProvider: async () => { throw new Error('pid lookup failed'); },
+  });
+  assert.equal((await failingCollector.collect()).server.pid, null);
 });
 
 test('RCON 未接続時: rcon.ok=false・players/tps は null で、エラー文から秘密をマスクする', async (t) => {
@@ -113,6 +186,7 @@ test('RCON 未接続時: rcon.ok=false・players/tps は null で、エラー文
       'enable-rcon': 'true', 'rcon.port': '25576', 'rcon.password': SECRET,
     },
     rconFactory: failingRconFactory(seen),
+    lockCheck: async () => false,
   });
   const state = await collector.collect();
   assert.equal(seen.length, 1);
@@ -142,6 +216,7 @@ test('RCON 成功時: list をパースし tps 文字列をマスクして返す
       },
       close() { closed += 1; },
     }),
+    lockCheck: async () => false,
   });
   const state = await collector.collect();
   assert.deepEqual(state.server.rcon, { enabled: true, ok: true, error: null });
@@ -165,6 +240,7 @@ test('coord: 対象スロットを抽出し、coordキャッシュと invalidate
   const collector = createStateCollector({
     target: { slot: 'slot-2', path: dir },
     serverProps: { 'enable-rcon': 'false', 'rcon.password': SECRET },
+    lockCheck: async () => false,
     cacheMs: 0,
     coordCacheMs: 60000,
     getCoordStatus: async () => {
@@ -193,4 +269,72 @@ test('coord: 対象スロットを抽出し、coordキャッシュと invalidate
   collector.invalidate();
   await collector.collect();
   assert.equal(calls, 2); // invalidate で coord キャッシュも破棄される
+});
+
+// ---- isSessionLockHeld 実動テスト（実 PowerShell 排他オープン）----
+
+test('isSessionLockHeld: 偽 spawnImpl で FREE/LOCKED/ABSENT・環境変数渡し・タイムアウト=null を検証', async (t) => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'fugu-lockcheck-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'world', 'session.lock');
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+  fs.writeFileSync(lockPath, '', 'utf8');
+
+  const seen = [];
+  const fakeExec = (output) => (file, args, opts, cb) => {
+    seen.push({ file, args, opts });
+    cb(null, `${output}\n`, '');
+  };
+  assert.equal(await isSessionLockHeld(lockPath, { spawnImpl: fakeExec('FREE') }), false);
+  assert.equal(await isSessionLockHeld(lockPath, { spawnImpl: fakeExec('LOCKED') }), true);
+  assert.equal(await isSessionLockHeld(lockPath, { spawnImpl: fakeExec('ABSENT') }), false);
+  assert.equal(seen.length, 3);
+  for (const call of seen) {
+    assert.equal(call.file, 'powershell.exe');
+    assert.equal(call.opts.shell, false);
+    assert.equal(call.opts.env.FUGU_LOCK_CHECK_PATH, lockPath);
+    assert.ok(call.args.includes('-NoProfile'));
+    assert.ok(call.args.includes('-Command'));
+    assert.ok(call.args.some((a) => String(a).includes('FileShare') && String(a).includes('None')));
+  }
+  // コールバックしない偽プロセスはタイムアウトで null（不明）
+  const hanging = () => {};
+  assert.equal(await isSessionLockHeld(lockPath, { timeoutMs: 100, spawnImpl: hanging }), null);
+  // 失敗（exec エラー）も null
+  const failing = (file, args, opts, cb) => cb(new Error('spawn failed'));
+  assert.equal(await isSessionLockHeld(lockPath, { spawnImpl: failing }), null);
+});
+
+test('isSessionLockHeld 実測: 無し=false / 未保持=false / 別プロセス FileShare.None 保持中=true', async (t) => {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), 'fugu-lockreal-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const lockPath = path.join(dir, 'world', 'session.lock');
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
+
+  assert.equal(await isSessionLockHeld(lockPath), false);
+
+  fs.writeFileSync(lockPath, '', 'utf8');
+  assert.equal(await isSessionLockHeld(lockPath), false);
+
+  const escaped = lockPath.replaceAll("'", "''");
+  const holder = spawn('powershell.exe', ['-NoProfile', '-Command',
+    `$fs=[System.IO.File]::Open('${escaped}',[System.IO.FileMode]::Open,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::None); Write-Output 'READY'; Start-Sleep -Seconds 20; $fs.Close(); $fs.Dispose()`],
+  { shell: false, windowsHide: true });
+  const holderClosed = new Promise((resolve) => holder.once('close', resolve));
+  t.after(() => { try { holder.kill(); } catch { /* ignore */ } });
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('holder not ready')), 10000);
+    holder.stdout.on('data', (d) => {
+      if (String(d).includes('READY')) { clearTimeout(timer); resolve(); }
+    });
+    holder.once('error', (e) => { clearTimeout(timer); reject(e); });
+    holder.once('close', () => { clearTimeout(timer); reject(new Error('holder exited early')); });
+  });
+  try {
+    assert.equal(await isSessionLockHeld(lockPath), true);
+  } finally {
+    holder.kill();
+  }
+  await holderClosed;
+  assert.equal(await isSessionLockHeld(lockPath), false);
 });

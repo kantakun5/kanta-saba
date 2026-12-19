@@ -169,6 +169,7 @@ export function createConsoleHttp({
   getLastLogAt,
   masker,
   onAfterAction,
+  stateCollectTimeoutMs,
 } = {}) {
   const auth = createAuth({ token });
   const logs = Array.isArray(logBuffer) ? logBuffer : [];
@@ -183,6 +184,15 @@ export function createConsoleHttp({
 
   let boundPort =
     typeof port === 'number' && Number.isInteger(port) && port > 0 ? port : null;
+
+  // SSE state 取得のタイムアウト（collect ハング時に broadcast を固着させない）。
+  // 既定 10 秒。テストでは短い値を注入できる。
+  const stateTimeoutMs =
+    typeof stateCollectTimeoutMs === 'number' &&
+    Number.isFinite(stateCollectTimeoutMs) &&
+    stateCollectTimeoutMs > 0
+      ? stateCollectTimeoutMs
+      : 10000;
 
   const staticCache = new Map();
   const sseClients = new Set();
@@ -393,19 +403,41 @@ export function createConsoleHttp({
   }
 
   // buildState は 1 回だけ実行し、結果を全 SSE クライアントへブロードキャストする。
+  // collect がハングしても timeout で打ち切り、inFlight は必ず解除して
+  // 次の tick / 次の接続で再試行できるようにする。
   async function broadcastState() {
     if (stateBroadcastPromise) return stateBroadcastPromise;
     stateBroadcastPromise = (async () => {
-      let payload;
+      let payload = null;
+      let timeoutTimer = null;
       try {
-        const state = await buildState();
-        payload = `event: state\ndata: ${JSON.stringify(state)}\n\n`;
-      } catch {
-        payload = `event: state\ndata: ${JSON.stringify({
-          generatedAt: new Date().toISOString(),
-        })}\n\n`;
+        const buildPromise = buildState();
+        // timeout で見捨てた buildState が後から reject しても unhandled にしない。
+        buildPromise.catch(() => {});
+        const timeoutPromise = new Promise((_, reject) => {
+          timeoutTimer = setTimeout(() => {
+            const err = new Error('state collect timeout');
+            err.code = 'STATE_COLLECT_TIMEOUT';
+            reject(err);
+          }, stateTimeoutMs);
+        });
+        const state = await Promise.race([buildPromise, timeoutPromise]);
+        payload = `event: state\ndata: ${JSON.stringify(maskIfNeeded(state))}\n\n`;
+        lastStatePayload = payload;
+      } catch (err) {
+        if (err && err.code === 'STATE_COLLECT_TIMEOUT') {
+          // タイムアウト時は古い payload があれば再送し、無ければスキップする。
+          payload = lastStatePayload;
+        } else {
+          payload = `event: state\ndata: ${JSON.stringify({
+            generatedAt: new Date().toISOString(),
+          })}\n\n`;
+          lastStatePayload = payload;
+        }
+      } finally {
+        if (timeoutTimer) clearTimeout(timeoutTimer);
       }
-      lastStatePayload = payload;
+      if (!payload) return;
       for (const client of [...sseClients]) {
         try {
           client.res.write(payload);
@@ -465,7 +497,7 @@ export function createConsoleHttp({
 
   function broadcastLog(records) {
     const payload = `event: log\ndata: ${JSON.stringify({
-      records: Array.isArray(records) ? records : [],
+      records: maskIfNeeded(Array.isArray(records) ? records : []),
     })}\n\n`;
     for (const client of [...sseClients]) {
       try {
@@ -477,7 +509,7 @@ export function createConsoleHttp({
   }
 
   function broadcastAction(evt) {
-    const payload = `event: action\ndata: ${JSON.stringify(evt ?? {})}\n\n`;
+    const payload = `event: action\ndata: ${JSON.stringify(maskIfNeeded(evt ?? {}))}\n\n`;
     for (const client of [...sseClients]) {
       try {
         client.res.write(payload);
@@ -577,6 +609,8 @@ export function createConsoleHttp({
     res.setHeader('Cache-Control', 'no-cache, no-store');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
+    // 初回 state が timeout でスキップされても、ヘッダを即時フラッシュする。
+    if (typeof res.flushHeaders === 'function') res.flushHeaders();
     // Security headers were already set by the caller.
     const client = { res, heartbeatTimer: null };
     sseClients.add(client);
@@ -826,7 +860,7 @@ export function createConsoleHttp({
               actionEngine && typeof actionEngine.listActions === 'function'
                 ? actionEngine.listActions()
                 : [];
-            sendJson(res, 200, { actions });
+            sendJson(res, 200, { actions: maskIfNeeded(actions) });
           } catch (err) {
             sendCodedError(res, err);
           }
@@ -918,7 +952,7 @@ export function createConsoleHttp({
             const view = await actionEngine.prepare(actionId);
             const viewObj =
               view && typeof view === 'object' && !Array.isArray(view) ? view : {};
-            sendJson(res, 200, { ok: true, ...viewObj });
+            sendJson(res, 200, maskIfNeeded({ ok: true, ...viewObj }));
             return;
           }
           activeActions += 1;
@@ -931,12 +965,14 @@ export function createConsoleHttp({
             } catch {
               // A cache-invalidation failure must not fail the action response.
             }
-            broadcastAction({
-              at: new Date().toISOString(),
-              actionId,
-              ok: !!result?.ok,
-              summaryJa: typeof result?.summaryJa === 'string' ? result.summaryJa : '',
-            });
+            broadcastAction(
+              maskIfNeeded({
+                at: new Date().toISOString(),
+                actionId,
+                ok: !!result?.ok,
+                summaryJa: typeof result?.summaryJa === 'string' ? result.summaryJa : '',
+              }),
+            );
             sendJson(res, 200, maskIfNeeded({ ok: true, result }));
           } catch (err) {
             sendCodedError(res, err);
@@ -1051,6 +1087,7 @@ export function createConsoleHttp({
     close,
     broadcastLog,
     broadcastAction,
+    broadcastState,
     sseClientCount,
     activeActionCount,
     waitForIdle,

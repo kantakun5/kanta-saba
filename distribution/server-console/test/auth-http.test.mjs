@@ -829,3 +829,342 @@ test('P3-10: errorsOnly 不正値 400、非オブジェクト JSON body 400、GE
     assert.equal(JSON.parse(res.body).errorCode, 'NOT_FOUND', p);
   }
 });
+
+test('ルータ層マスク多層化: 未マスク producer の秘密が SSE state/log/action・actions・prepare から漏れない', { timeout: 15000 }, async () => {
+  const leakDigest = {
+    list: () => [
+      {
+        fingerprint: 'cccccccccccccccc',
+        level: 'ERROR',
+        source: 'LeakSource',
+        exceptionClass: 'java.lang.RuntimeException',
+        messageSample: `sample ${TOKEN}`,
+        count: 1,
+        firstSeen: 1700000000000,
+        lastSeen: 1700000010000,
+        isNew: true,
+        patternId: null,
+        pattern: null,
+        titleJa: `題 ${RCON_PASSWORD}`,
+        severity: 'error',
+        category: 'unknown',
+      },
+    ],
+    get: () => null,
+    banner: () => ({
+      windowMinutes: 15,
+      totalErrors: 1,
+      newErrors: 1,
+      knownErrors: 0,
+      topError: { fingerprint: 'cccccccccccccccc', titleJa: `top ${TOKEN}`, count: 1 },
+      lastErrorAt: 1700000010000,
+    }),
+    ingest: () => {},
+  };
+  const leakStateCollector = {
+    collect: async () => ({
+      generatedAt: '2026-12-19T00:00:00.000Z',
+      server: { running: true, portListening: true, note: `srv ${TOKEN}` },
+      players: { online: 1, max: 20, names: [`alice-${RCON_PASSWORD}`] },
+      tps: `19.8 pw ${RCON_PASSWORD} tok ${TOKEN}`,
+      coord: { note: `coord ${TOKEN}` },
+      serverProperties: { 'server-port': '1124' },
+    }),
+    invalidate: () => {},
+  };
+  const leakActionEngine = {
+    listActions: () => [
+      {
+        id: 'refresh-state',
+        nameJa: `名前 ${TOKEN}`,
+        descriptionJa: `説明 ${RCON_PASSWORD}`,
+        danger: 'info',
+        requiresConfirm: false,
+        available: true,
+        unavailableReason: `理由 ${TOKEN}`,
+      },
+    ],
+    prepare: async () => ({
+      confirmToken: 'ct-mask',
+      expiresAt: '2026-12-19T00:01:00.000Z',
+      descriptionJa: `説明 ${TOKEN}`,
+      riskJa: `リスク ${RCON_PASSWORD}`,
+    }),
+    execute: async (id) => ({
+      ok: true,
+      actionId: id,
+      startedAt: '2026-12-19T00:00:00.000Z',
+      finishedAt: '2026-12-19T00:00:01.000Z',
+      summaryJa: `完了 ${TOKEN}`,
+      output: `出力 ${RCON_PASSWORD}`,
+    }),
+    getAudit: () => [],
+  };
+  const leakHttp = createConsoleHttp({
+    token: TOKEN,
+    port: 8899,
+    target: { slot: 'slot-2', path: 'C:\\fake\\slot-2', serverPort: 1124, rconPort: 25576 },
+    coordOwner: 'test-owner',
+    dataDir: DATA_DIR,
+    version: '0.1.0',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    stateCollector: leakStateCollector,
+    actionEngine: leakActionEngine,
+    digest: leakDigest,
+    logBuffer: [
+      {
+        id: 1,
+        time: '12:00:01',
+        level: 'ERROR',
+        thread: 'Server thread/ERROR',
+        source: 'FuguCore',
+        message: `log ${TOKEN}`,
+        exceptionClass: '',
+        exceptionMessage: '',
+        stack: [],
+        fingerprint: 'cccccccccccccccc',
+      },
+    ],
+    getLastLogAt: () => '2026-12-19T00:00:01.000Z',
+    masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+  });
+  const leakAddr = await leakHttp.listen(0, '127.0.0.1');
+  const leakPort = leakAddr.port;
+  const leakBase = `http://127.0.0.1:${leakPort}`;
+
+  async function leakFetchJson(pathname, options = {}) {
+    const res = await fetch(`${leakBase}${pathname}`, {
+      ...options,
+      headers: { cookie: COOKIE, ...(options.headers || {}) },
+    });
+    const text = await res.text();
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      json = null;
+    }
+    return { res, text, json };
+  }
+
+  async function waitFor(predicate, timeoutMs = 3000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (predicate()) return true;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return predicate();
+  }
+
+  let sseReq = null;
+  let sseBuf = '';
+  function openLeakSse() {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: leakPort,
+          method: 'GET',
+          path: '/api/events',
+          headers: { cookie: COOKIE },
+        },
+        (res) => {
+          res.on('data', (c) => {
+            sseBuf += c.toString('utf8');
+          });
+          resolve(res);
+        },
+      );
+      req.on('error', reject);
+      sseReq = req;
+      req.end();
+    });
+  }
+
+  try {
+    const actions = await leakFetchJson('/api/actions');
+    assert.equal(actions.res.status, 200);
+    assert.ok(!actions.text.includes(TOKEN));
+    assert.ok(!actions.text.includes(RCON_PASSWORD));
+    assert.ok(actions.text.includes('[REDACTED_LITERAL]'));
+
+    const prep = await leakFetchJson('/api/actions/refresh-state/prepare', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: `http://127.0.0.1:${leakPort}`,
+      },
+      body: '{}',
+    });
+    assert.equal(prep.res.status, 200);
+    assert.ok(!prep.text.includes(TOKEN));
+    assert.ok(!prep.text.includes(RCON_PASSWORD));
+    assert.ok(prep.text.includes('[REDACTED_LITERAL]'));
+    assert.equal(prep.json.confirmToken, 'ct-mask');
+
+    await openLeakSse();
+    assert.ok(await waitFor(() => sseBuf.includes('event: state')), 'SSE state を受信する');
+    assert.ok(!sseBuf.includes(TOKEN));
+    assert.ok(!sseBuf.includes(RCON_PASSWORD));
+    assert.ok(sseBuf.includes('[REDACTED_LITERAL]'));
+
+    leakHttp.broadcastLog([
+      { id: 99, level: 'ERROR', message: `logmsg ${TOKEN} ${RCON_PASSWORD}` },
+    ]);
+    assert.ok(await waitFor(() => sseBuf.includes('event: log')), 'SSE log を受信する');
+    assert.ok(!sseBuf.includes(TOKEN));
+    assert.ok(!sseBuf.includes(RCON_PASSWORD));
+    assert.ok(sseBuf.includes('[REDACTED_LITERAL]'));
+
+    leakHttp.broadcastAction({
+      at: new Date().toISOString(),
+      actionId: 'refresh-state',
+      ok: true,
+      summaryJa: `act ${TOKEN} ${RCON_PASSWORD}`,
+    });
+    assert.ok(await waitFor(() => sseBuf.includes('event: action')), 'SSE action を受信する');
+    assert.ok(!sseBuf.includes(TOKEN));
+    assert.ok(!sseBuf.includes(RCON_PASSWORD));
+
+    const beforeExec = sseBuf.length;
+    const exec = await leakFetchJson('/api/actions/refresh-state/execute', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: `http://127.0.0.1:${leakPort}`,
+      },
+      body: JSON.stringify({ confirmToken: 'ct-mask' }),
+    });
+    assert.equal(exec.res.status, 200);
+    assert.ok(!exec.text.includes(TOKEN));
+    assert.ok(!exec.text.includes(RCON_PASSWORD));
+    assert.ok(
+      await waitFor(() => sseBuf.slice(beforeExec).includes('event: action')),
+      'execute の SSE action を受信する',
+    );
+    const execSlice = sseBuf.slice(beforeExec);
+    assert.ok(!execSlice.includes(TOKEN));
+    assert.ok(!execSlice.includes(RCON_PASSWORD));
+    assert.ok(execSlice.includes('[REDACTED_LITERAL]'));
+  } finally {
+    if (sseReq) {
+      try {
+        sseReq.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    await leakHttp.close();
+  }
+});
+
+test('SSE state timeout: ハングした collect がタイムアウトし次 tick で再試行される（旧 payload 再送含む）', { timeout: 15000 }, async () => {
+  let collectCalls = 0;
+  const hangingCollector = {
+    collect: async () => {
+      collectCalls += 1;
+      if (collectCalls === 1 || collectCalls === 3) {
+        return new Promise(() => {});
+      }
+      return {
+        generatedAt: '2026-12-19T00:00:00.000Z',
+        server: { running: true, portListening: true },
+        players: { online: 2, max: 20, names: ['bob'] },
+        tps: '19.9',
+        coord: null,
+        serverProperties: { 'server-port': '1124' },
+      };
+    },
+    invalidate: () => {},
+  };
+  const hangHttp = createConsoleHttp({
+    token: TOKEN,
+    port: 8899,
+    target: { slot: 'slot-2', path: 'C:\\fake\\slot-2', serverPort: 1124, rconPort: 25576 },
+    coordOwner: 'test-owner',
+    dataDir: DATA_DIR,
+    version: '0.1.0',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    stateCollector: hangingCollector,
+    actionEngine: fakeActionEngine,
+    digest: { list: () => [], banner: () => null, get: () => null, ingest: () => {} },
+    logBuffer: [],
+    getLastLogAt: () => '2026-12-19T00:00:01.000Z',
+    masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+    stateCollectTimeoutMs: 50,
+  });
+  const hangAddr = await hangHttp.listen(0, '127.0.0.1');
+  const hangPort = hangAddr.port;
+
+  async function waitFor(predicate, timeoutMs = 3000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (predicate()) return true;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    return predicate();
+  }
+
+  let sseReq = null;
+  let sseBuf = '';
+  function openHangSse() {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: hangPort,
+          method: 'GET',
+          path: '/api/events',
+          headers: { cookie: COOKIE },
+        },
+        (res) => {
+          res.on('data', (c) => {
+            sseBuf += c.toString('utf8');
+          });
+          resolve(res);
+        },
+      );
+      req.on('error', reject);
+      sseReq = req;
+      req.end();
+    });
+  }
+
+  try {
+    // 初回 broadcast は collect ハングを 50ms でタイムアウトし、旧 payload が
+    // 無いので何も送らずに完了する（inFlight は解除される）。
+    const firstStarted = Date.now();
+    await hangHttp.broadcastState();
+    assert.ok(Date.now() - firstStarted < 2000);
+    assert.equal(collectCalls, 1);
+
+    // 次の接続（＝次の tick での broadcastState 再実行）で collect が再実行され、
+    // 成功 payload が SSE クライアントへ届く。
+    await openHangSse();
+    assert.ok(await waitFor(() => sseBuf.includes('event: state')), '再試行で state を受信する');
+    assert.ok(collectCalls >= 2);
+    assert.ok(sseBuf.includes('19.9'));
+
+    // 3 回目は再びハングするが、タイムアウト時に旧 payload が再送される。
+    const beforeThird = sseBuf.split('event: state').length - 1;
+    const callsBeforeThird = collectCalls;
+    const startedThird = Date.now();
+    await hangHttp.broadcastState();
+    assert.ok(Date.now() - startedThird < 2000);
+    assert.equal(collectCalls, callsBeforeThird + 1);
+    assert.ok(
+      await waitFor(() => sseBuf.split('event: state').length - 1 > beforeThird),
+      'タイムアウト時に旧 payload が再送される',
+    );
+    assert.ok(sseBuf.slice(sseBuf.lastIndexOf('event: state')).includes('19.9'));
+  } finally {
+    if (sseReq) {
+      try {
+        sseReq.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    await hangHttp.close();
+  }
+});

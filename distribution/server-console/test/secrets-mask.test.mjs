@@ -146,6 +146,44 @@ test('maskDeep は共有参照の2回目もマスクする', () => {
   assert.equal(out.pattern.causeJa, '原因 [REDACTED_LITERAL]');
 });
 
+test('secret_key / pwd 等の汎用キーワードもマスクする', () => {
+  const { mask } = createMasker();
+  assert.equal(mask('secret_key=abc123'), 'secret_key=[REDACTED]');
+  assert.equal(mask('secret-key: abc123'), 'secret-key=[REDACTED]');
+  assert.equal(mask('secretkey=abc123'), 'secretkey=[REDACTED]');
+  assert.equal(mask('pwd=hunter2'), 'pwd=[REDACTED]');
+  assert.equal(mask('PWD: hunter2'), 'PWD=[REDACTED]');
+  assert.equal(mask('{"secret_key":"abc123"}'), '{"secret_key":"[REDACTED]"}');
+});
+
+test('PRIVATE KEY の BEGIN/END は大文字小文字を無視する', () => {
+  const { mask } = createMasker();
+  assert.equal(
+    mask('before\n-----begin private key-----\nabc123body\n-----end private key-----\nafter'),
+    'before\n[REDACTED_KEY]\nafter',
+  );
+  assert.equal(
+    mask('-----Begin OpenSSH Private Key-----\nonlybody'),
+    '[REDACTED_KEY]',
+  );
+});
+
+test('escaped JSON（引用符の前のバックスラッシュ）もマスクする', () => {
+  const { mask } = createMasker();
+  assert.equal(
+    mask('\\"password\\":\\"hunter2\\"'),
+    '\\"password\\":\\"[REDACTED]\\"',
+  );
+  assert.equal(
+    mask('\\"token\\": \\"abc\\"'),
+    '\\"token\\":\\"[REDACTED]\\"',
+  );
+  assert.equal(
+    mask('log {\\"secret_key\\":\\"xyz\\"} end'),
+    'log {\\"secret_key\\":\\"[REDACTED]\\"} end',
+  );
+});
+
 test('通常文は変化しない', () => {
   const { mask } = createMasker({ literalSecrets: ['hunter2-secret'] });
   const sentence = 'サーバーは正常に起動しました。プレイヤー数は 3 人です。';

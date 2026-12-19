@@ -26,12 +26,12 @@ export function createMasker({ literalSecrets = [] } = {}) {
       out = out.replace(pattern, '[REDACTED_LITERAL]');
     }
 
-    // 2) PRIVATE KEY ブロック。
+    // 2) PRIVATE KEY ブロック（BEGIN/END は大文字小文字を無視する）。
     out = out.replace(
-      /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
+      /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/gi,
       '[REDACTED_KEY]',
     );
-    out = out.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*/g, '[REDACTED_KEY]');
+    out = out.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*/gi, '[REDACTED_KEY]');
 
     // 3) Discord webhook URL。
     out = out.replace(
@@ -44,17 +44,25 @@ export function createMasker({ literalSecrets = [] } = {}) {
     out = out.replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]');
 
     // 5) key=value / key:value 形式（引用符付きキー・値にも対応）。
+    //    escaped JSON（\"password\":\"hunter2\" 等）でも、引用符の前の
+    //    バックスラッシュを許容する（鍵・値とも）。
     out = out.replace(
-      /(["']?)(password|passwd|rcon\.password|secret|token|api[_-]?key)(["']?)\s*([=:])\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s,}\]]+)/gi,
+      /(\\?["']?)(rcon\.password|password|passwd|pwd|secret[_-]?key|secret|token|api[_-]?key)(\\?["']?)\s*([=:])\s*(\\?"(?:[^"\\\n]|\\.)*\\?"|\\?'(?:[^'\\\n]|\\.)*\\?'|[^\s,}\]]+)/gi,
       (match, q1, key, q2, sep, val) => {
-        const quote =
-          val.length >= 2 && val.startsWith('"') && val.endsWith('"')
-            ? '"'
-            : val.length >= 2 && val.startsWith("'") && val.endsWith("'")
-              ? "'"
-              : '';
+        let quoteOpen = '';
+        let quoteClose = '';
+        if (
+          val.length >= 3 &&
+          (val.startsWith('\\"') || val.startsWith("\\'"))
+        ) {
+          quoteOpen = val.slice(0, 2);
+          quoteClose = val.endsWith(quoteOpen) ? quoteOpen : val[1];
+        } else if (val.length >= 2 && (val[0] === '"' || val[0] === "'")) {
+          quoteOpen = val[0];
+          quoteClose = val[0];
+        }
         const outSep = q1 || q2 ? sep : '=';
-        return `${q1}${key}${q2}${outSep}${quote}[REDACTED]${quote}`;
+        return `${q1}${key}${q2}${outSep}${quoteOpen}[REDACTED]${quoteClose}`;
       },
     );
 

@@ -95,6 +95,8 @@ function makeEngine(t, overrides = {}) {
     commands: [],
     closed: 0,
     listening: true,
+    lockHeld: true,
+    lockCheckCalls: [],
     stopSetsStopped: true,
     failConnect: false,
     failCommandFor: null,
@@ -116,7 +118,8 @@ function makeEngine(t, overrides = {}) {
       if (state.failCommandFor === cmd) throw new Error(`command failed password=${SECRET}`);
       if (cmd === 'stop' && state.stopSetsStopped) {
         state.listening = false;
-        try { rmSync(sessionLockPath, { force: true }); } catch { /* ignore */ }
+        // 実サーバー同様、stop 後も session.lock ファイル自体は stale として残る（保持だけ解放される）
+        state.lockHeld = false;
       }
       return state.outputByCommand[cmd] ?? `応答:${cmd} password=${SECRET}`;
     },
@@ -136,6 +139,7 @@ function makeEngine(t, overrides = {}) {
     state.spawnCalls.push({ file, args, opts });
     if (state.startSucceeds) {
       state.listening = true;
+      state.lockHeld = true;
       mkdirSync(join(targetPath, levelName), { recursive: true });
       writeFileSync(sessionLockPath, '', 'utf8');
     }
@@ -168,6 +172,8 @@ function makeEngine(t, overrides = {}) {
       return defaultSpawn(file, args, opts);
     }),
     waitPort: async () => state.listening,
+    // 既定は排他判定モック（state.lockHeld）。実 PowerShell を呼ばない。個別テストは overrides.lockCheck で差し替え可。
+    lockCheck: overrides.lockCheck ?? (async (lockPath) => { state.lockCheckCalls.push(lockPath); return state.lockHeld; }),
     stopTimeoutMs: overrides.stopTimeoutMs ?? 2000,
     startTimeoutMs: overrides.startTimeoutMs ?? 2000,
     pollIntervalMs: 10,
@@ -467,20 +473,68 @@ test('server-restart: 起動を確認できない場合は失敗し子プロセ�
   assert.equal(ctx.state.releaseCalls.length, 1);
 });
 
-test('server-restart: level-name 配下の session.lock を起動中判定に使う（ルート直下 lock は使わない）', async (t) => {
+test('server-restart: 起動中判定はポート主＋lockCheck排他判定（stale lockファイルだけでは起動中にしない）', async (t) => {
   const ctx = makeEngine(t, {
     targetOpts: { levelName: 'myworld' },
     serverProps: { 'server-port': '1124', 'rcon.port': '25576', 'rcon.password': SECRET, 'enable-rcon': 'true', 'level-name': 'myworld' },
   });
   ctx.state.listening = false;
-  // ポートが閉じていても <target>/myworld/session.lock があれば起動中として prepare 可
+  ctx.state.lockHeld = false;
+  // ポート閉鎖＋stale な <target>/myworld/session.lock ファイルあり（排他オープン可）→ 起動中でないので unavailable
+  assert.equal(existsSync(join(ctx.targetPath, 'myworld', 'session.lock')), true);
+  await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+  // ポート閉鎖でも lockCheck=true（保持中）なら起動中とみなす
+  ctx.state.lockHeld = true;
   const prep = await ctx.engine.prepare('server-restart');
   assert.ok(prep.confirmToken);
+  // lockCheck には実パス <target>/myworld/session.lock が渡される（ルート直下や world ではない）
+  assert.ok(ctx.state.lockCheckCalls.length >= 2);
+  for (const p of ctx.state.lockCheckCalls) {
+    assert.equal(p, join(ctx.targetPath, 'myworld', 'session.lock'));
+  }
+  // ファイルが無くても（解放済み扱いなら）起動中ではない
   rmSync(join(ctx.targetPath, 'myworld', 'session.lock'), { force: true });
+  ctx.state.lockHeld = false;
   await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
   // ルート直下の session.lock は実仕様ではないため採用しない
   writeFileSync(join(ctx.targetPath, 'session.lock'), '', 'utf8');
   await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+});
+
+test('server-restart: 停止中＋stale session.lock（lockCheck=false）でも停止待ちが成立する', async (t) => {
+  const ctx = makeEngine(t);
+  let lockExistedAtSpawn = false;
+  ctx.state.spawnImplOverride = (file, args, opts) => {
+    ctx.state.spawnCalls.push({ file, args, opts });
+    lockExistedAtSpawn = existsSync(join(ctx.targetPath, 'world', 'session.lock'));
+    ctx.state.listening = true;
+    ctx.state.lockHeld = true;
+    return { stdout: '起動しました', stderr: '', code: 0 };
+  };
+  const prep = await ctx.engine.prepare('server-restart');
+  const r = await ctx.engine.execute('server-restart', prep.confirmToken);
+  assert.equal(r.ok, true);
+  // stop 後もファイルは残ったまま（stale）で停止待ちを通過し、spawn まで進んだこと
+  assert.equal(lockExistedAtSpawn, true);
+  assert.equal(ctx.state.spawnCalls.length, 1);
+});
+
+test('server-restart: lockCheck=null（不明）でもポート閉鎖時に停止待ちを完了扱いにする', async (t) => {
+  const ctx = makeEngine(t, { lockCheck: async () => null });
+  const prep = await ctx.engine.prepare('server-restart');
+  const r = await ctx.engine.execute('server-restart', prep.confirmToken);
+  assert.equal(r.ok, true);
+  assert.equal(ctx.state.spawnCalls.length, 1);
+});
+
+test('server-restart: ポート閉鎖後も lockCheck=true（保持中）なら停止待ちタイムアウトで spawn しない', async (t) => {
+  const ctx = makeEngine(t, { stopTimeoutMs: 200, startTimeoutMs: 200, lockCheck: async () => true });
+  const prep = await ctx.engine.prepare('server-restart');
+  const r = await ctx.engine.execute('server-restart', prep.confirmToken);
+  assert.equal(r.ok, false);
+  assert.equal(r.errorCode, 'RESTART_STOP_TIMEOUT');
+  assert.equal(ctx.state.spawnCalls.length, 0);
+  assert.equal(ctx.state.releaseCalls.length, 1);
 });
 
 test('server-restart: start-all が終了コード付きで早期終了したら早期に失敗し kill しない', async (t) => {
@@ -537,7 +591,8 @@ test('server-restart: start-all が code 0 で終了しても lock 保持中の�
   child.kill = () => true;
   ctx.state.spawnImplOverride = (file, args, opts) => {
     ctx.state.spawnCalls.push({ file, args, opts });
-    // -NoWait の分離起動を模す: スクリプトは即終了するが Paper は lock を保持し続ける
+    // -NoWait の分離起動を模す: スクリプトは即終了するが Paper は lock を保持し続ける（lockCheck=true）
+    ctx.state.lockHeld = true;
     mkdirSync(join(ctx.targetPath, 'world'), { recursive: true });
     writeFileSync(join(ctx.targetPath, 'world', 'session.lock'), '', 'utf8');
     setTimeout(() => { ctx.state.listening = true; }, 300);

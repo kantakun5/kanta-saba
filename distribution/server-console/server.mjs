@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { resolveTarget } from './lib/target.mjs';
+import { resolveTarget, SLOT_DEFS } from './lib/target.mjs';
 import { readServerProperties } from './lib/server-properties.mjs';
 import { createMasker } from './lib/secrets-mask.mjs';
 import { createStateCollector } from './lib/server-state.mjs';
@@ -16,6 +16,10 @@ import { createConsoleHttp } from './lib/http-router.mjs';
 import { tokenUrl } from './lib/auth.mjs';
 
 const VERSION = '0.1.0';
+
+// server-restart 最悪ケース: acquire 15 秒 + stop 60 秒 + start 120 秒 + release 15 秒 + status 10 秒 ≒ 220 秒。
+// close() の実行中アクション完了待ち上限はそれを超える 260 秒とする。
+export const CLOSE_ACTION_TIMEOUT_MS = 260000;
 
 function usageText() {
   return [
@@ -125,7 +129,7 @@ export function parseArgs(argv) {
     if (typeof result.target !== 'string' || result.target === '') {
       throw usageError('--target は必須です（slot-2 または slot-3）');
     }
-    // slot-2/slot-3 以外の拒否は resolveTarget の TARGET_REFUSED で起動拒否する。
+    // slot-2/slot-3 以外の拒否は startConsoleServer の早期検証（coord 取得前）と resolveTarget で TARGET_REFUSED。
   }
   return result;
 }
@@ -162,6 +166,15 @@ export async function startConsoleServer(opts = {}) {
     typeof opts.token === 'string' && opts.token !== ''
       ? opts.token
       : crypto.randomBytes(24).toString('base64url');
+
+  // coord 取得前に許可リスト（SLOT_DEFS）で弾く: status -Json の reap による台帳書き込みを
+  // 拒否対象トークンの起動で起こさない。resolveTarget 側の検証は維持する（多層防御）。
+  if (
+    typeof slotArg !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(SLOT_DEFS, slotArg)
+  ) {
+    throw codedError('TARGET_REFUSED', 'target slot is not allowed');
+  }
 
   const coordCache =
     opts.coordCache ?? createCoordCache({ env, ttlMs: 30000 });
@@ -311,9 +324,9 @@ export async function startConsoleServer(opts = {}) {
       // ignore
     }
     try {
-      // http.close 内で新規受付停止 → SSE 終了 → 実行中アクション完了待ち（最大 200 秒。
-      // server-restart は最大 180 秒＋余裕）→ ソケット破棄・サーバー close の順に終了する。
-      await http.close(200000);
+      // http.close 内で新規受付停止 → SSE 終了 → 実行中アクション完了待ち（最大 260 秒。
+      // server-restart 最悪ケース ≒220 秒＋余裕）→ ソケット破棄・サーバー close の順に終了する。
+      await http.close(CLOSE_ACTION_TIMEOUT_MS);
     } catch {
       // ignore
     }
@@ -340,6 +353,42 @@ export async function startConsoleServer(opts = {}) {
     waitForIdle: (timeoutMs) => http.waitForIdle(timeoutMs),
     getLastLogAt: () => lastLogAt,
     close,
+  };
+}
+
+/**
+ * SIGINT/SIGTERM の graceful shutdown ハンドラを作成する。
+ * 1 回目: 実行中アクションの完了を待って exit 0。
+ * 2 回目: 完了待ちを中断して即 exit 130（強制終了）。終了中フラグで SIGINT/SIGTERM を共通に数える。
+ */
+export function createShutdownHandler({ close, exit, log } = {}) {
+  const doExit = typeof exit === 'function' ? exit : (code) => process.exit(code);
+  const doLog = typeof log === 'function' ? log : (msg) => console.log(msg);
+  let shuttingDown = false;
+  let forced = false;
+  return async function shutdown() {
+    if (shuttingDown) {
+      forced = true;
+      try {
+        doLog('[fugu-server-console] 終了処理中に再シグナルを受信しました。強制終了します');
+      } catch {
+        // ignore
+      }
+      doExit(130);
+      return;
+    }
+    shuttingDown = true;
+    try {
+      doLog('[fugu-server-console] 終了処理を開始します（実行中アクションの完了を待っています）');
+    } catch {
+      // ignore
+    }
+    try {
+      if (typeof close === 'function') await close();
+    } catch {
+      // ignore
+    }
+    if (!forced) doExit(0);
   };
 }
 
@@ -394,19 +443,10 @@ async function main(argv) {
     return;
   }
 
-  let shuttingDown = false;
-  const shutdown = async () => {
-    // 二重シグナルは無視する（実行中アクションの完了待ちを中断しない）
-    if (shuttingDown) return;
-    shuttingDown = true;
-    console.log('[fugu-server-console] 終了処理を開始します（実行中アクションの完了を待っています）');
-    try {
-      await started.close();
-    } catch {
-      // ignore
-    }
-    process.exit(0);
-  };
+  // 1 回目: graceful（実行中アクション完了待ち）、2 回目: 強制終了 exit 130。
+  const shutdown = createShutdownHandler({
+    close: () => started.close(),
+  });
   process.on('SIGINT', () => {
     void shutdown();
   });

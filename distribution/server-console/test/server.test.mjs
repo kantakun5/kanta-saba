@@ -7,7 +7,13 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createConsoleHttp } from '../lib/http-router.mjs';
-import { isDirectRun, parseArgs, startConsoleServer } from '../server.mjs';
+import {
+  CLOSE_ACTION_TIMEOUT_MS,
+  createShutdownHandler,
+  isDirectRun,
+  parseArgs,
+  startConsoleServer,
+} from '../server.mjs';
 
 const SERVER_PATH = fileURLToPath(new URL('../server.mjs', import.meta.url));
 const TOKEN = 'server-test-token-0123456789';
@@ -123,16 +129,130 @@ test('CLI: --help は exit 0、--target 未指定と未知引数は exit 2', () 
   assert.equal(unknown.status, 2);
 });
 
-test('CLI: --target slot-1 は exit 1 かつ TARGET_REFUSED（実スロットへは触れない拒否経路）', () => {
-  const res = spawnSync(process.execPath, [SERVER_PATH, '--target', 'slot-1'], {
-    encoding: 'utf8',
-    timeout: 60000,
-  });
-  assert.equal(res.status, 1);
-  assert.ok(
-    `${res.stdout}\n${res.stderr}`.includes('TARGET_REFUSED'),
-    `${res.stdout}\n${res.stderr}`,
+test('CLI: --target slot-1 は exit 1 かつ TARGET_REFUSED（coord を呼ばず実環境に依存しない）', () => {
+  // FUGU_VERIFY_SLOTS_ROOT を存在しないパスへ向ける。早期拒否なら実 coord・実スロットに
+  // 触れずに TARGET_REFUSED で終わる（旧順序では coord 障害時に COORD_UNAVAILABLE になり得た）。
+  const bogusRoot = path.join(os.tmpdir(), 'fugu-console-no-such-slots-root');
+  for (const target of ['slot-1', 'slot-99']) {
+    const res = spawnSync(process.execPath, [SERVER_PATH, '--target', target], {
+      encoding: 'utf8',
+      timeout: 30000,
+      env: { ...process.env, FUGU_VERIFY_SLOTS_ROOT: bogusRoot },
+    });
+    assert.equal(res.status, 1, `${target}: ${res.stdout}\n${res.stderr}`);
+    assert.ok(
+      `${res.stdout}\n${res.stderr}`.includes('TARGET_REFUSED'),
+      `${target}: ${res.stdout}\n${res.stderr}`,
+    );
+  }
+});
+
+test('startConsoleServer: 許可外トークンは coord を呼ばず TARGET_REFUSED、許可トークンの coord 障害は COORD_UNAVAILABLE', async () => {
+  const bogusRoot = path.join(os.tmpdir(), 'fugu-console-no-such-slots-root');
+
+  for (const target of ['slot-1', 'slot-99', 'prod', undefined]) {
+    let getCalls = 0;
+    const coordCache = {
+      // 呼ばれたら失敗する偽 coord: 早期拒否なら一度も呼ばれないはず。
+      get: async () => {
+        getCalls += 1;
+        const err = new Error('COORD_UNAVAILABLE');
+        err.code = 'COORD_UNAVAILABLE';
+        throw err;
+      },
+      invalidate: () => {},
+    };
+    await assert.rejects(
+      startConsoleServer({
+        target,
+        port: 0,
+        env: { ...process.env, FUGU_VERIFY_SLOTS_ROOT: bogusRoot },
+        coordCache,
+        dataDir: path.join(bogusRoot, 'data'),
+      }),
+      (err) => err && err.code === 'TARGET_REFUSED',
+    );
+    assert.equal(getCalls, 0, `target=${String(target)} で coord.get が呼ばれた`);
+  }
+
+  // 許可トークンでは従来どおり coord を取得し、障害時は COORD_UNAVAILABLE で落ちる。
+  let getCalls = 0;
+  const failingCoordCache = {
+    get: async () => {
+      getCalls += 1;
+      const err = new Error('COORD_UNAVAILABLE');
+      err.code = 'COORD_UNAVAILABLE';
+      throw err;
+    },
+    invalidate: () => {},
+  };
+  await assert.rejects(
+    startConsoleServer({
+      target: 'slot-2',
+      port: 0,
+      env: { ...process.env, FUGU_VERIFY_SLOTS_ROOT: bogusRoot },
+      coordCache: failingCoordCache,
+      dataDir: path.join(bogusRoot, 'data'),
+    }),
+    (err) => err && err.code === 'COORD_UNAVAILABLE',
   );
+  assert.equal(getCalls, 1);
+});
+
+test('close 待ち上限は server-restart 最悪ケース（≒220 秒）以上', () => {
+  assert.ok(CLOSE_ACTION_TIMEOUT_MS >= 250000, String(CLOSE_ACTION_TIMEOUT_MS));
+});
+
+test('shutdown: 1回目は graceful に exit 0、2回目は完了待ちを中断して exit 130', async () => {
+  // 1 回目のみ: close 完了後に exit 0。
+  {
+    const exits = [];
+    const logs = [];
+    let closed = false;
+    const handler = createShutdownHandler({
+      close: async () => {
+        closed = true;
+      },
+      exit: (code) => exits.push(code),
+      log: (msg) => logs.push(String(msg)),
+    });
+    await handler('SIGINT');
+    assert.equal(closed, true);
+    assert.deepEqual(exits, [0]);
+    assert.ok(logs.every((m) => !m.includes(TOKEN)));
+  }
+
+  // 2 回目: close が未完了でも即 exit 130 し、close は 1 回だけ。SIGINT→SIGTERM でも数える。
+  {
+    const exits = [];
+    const logs = [];
+    let closeCalls = 0;
+    let releaseClose;
+    const closeGate = new Promise((resolve) => {
+      releaseClose = resolve;
+    });
+    const handler = createShutdownHandler({
+      close: async () => {
+        closeCalls += 1;
+        await closeGate;
+      },
+      exit: (code) => exits.push(code),
+      log: (msg) => logs.push(String(msg)),
+    });
+    const first = handler('SIGINT');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(closeCalls, 1);
+    assert.deepEqual(exits, []);
+
+    await handler('SIGTERM');
+    assert.deepEqual(exits, [130]);
+    assert.equal(closeCalls, 1);
+    assert.ok(logs.every((m) => !m.includes(TOKEN)));
+
+    releaseClose();
+    await first;
+    assert.deepEqual(exits, [130]);
+  }
 });
 
 test('startConsoleServer: opts.env 注入で一時スロット配下の slot-2 を解決し起動できる', async (t) => {

@@ -5,13 +5,15 @@
 // finally で新規取得分のみ release する（§3.8.1）。
 // server-restart は RCON stop → 停止待ち（最大60秒・killしない）→ start-all.ps1（引数配列・shell:false）
 // → 起動待ち（最大120秒・killしない）（§3.8.2）。
+// session.lock はファイル存在ではなく排他オープン判定（server-state.mjs の isSessionLockHeld / lockCheck 注入点）で保持中を判定する。
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { connect as tcpConnect } from 'node:net';
 import { join, resolve as pathResolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { appendAudit, readAudit } from './audit.mjs';
+import { isSessionLockHeld, resolveSessionLockPath } from './server-state.mjs';
 import { analyzeSlot as defaultAnalyzeSlot, acquireSlot as defaultAcquireSlot, releaseLease as defaultReleaseLease, createCoordCache, readCoordStatus } from './coord.mjs';
 
 export const ACTION_DEFINITIONS = [
@@ -151,6 +153,7 @@ export function createActionEngine({
   spawnImpl = null,
   waitPort = null,
   portCheck = null,
+  lockCheck = null,
   coordScriptPath = undefined,
   startAllScriptPath = undefined,
   stopTimeoutMs = 60000,
@@ -163,6 +166,7 @@ export function createActionEngine({
     : (targetObj.path ?? targetObj.targetPath ?? targetObj.dir ?? targetObj.root ?? null);
   const targetPath = targetPathRaw ? String(targetPathRaw) : null;
   const injectedProbe = typeof waitPort === 'function' ? waitPort : (typeof portCheck === 'function' ? portCheck : null);
+  const effectiveLockCheck = typeof lockCheck === 'function' ? lockCheck : isSessionLockHeld;
   const analyzeFn = coordFns?.analyzeSlot ?? defaultAnalyzeSlot;
   const acquireFn = coordFns?.acquireSlot ?? defaultAcquireSlot;
   const releaseFn = coordFns?.releaseLease ?? defaultReleaseLease;
@@ -267,18 +271,44 @@ export function createActionEngine({
   }
 
   // 実仕様は <target>/<level-name>/session.lock（start-all.ps1 Test-ServerWorldLocked と同解決）。
-  // level-name が serverProps にあればそれを（不正値は world へ倒す）、無ければ既定 world。
-  function resolveLevelName() {
-    const raw = lookupValue(propMaps(), ['level-name', 'levelName']);
-    if (raw === undefined || raw === null) return 'world';
-    const v = String(raw).trim();
-    if (!/^[A-Za-z0-9._-]+$/.test(v) || v === '.' || v === '..' || v.includes('..')) return 'world';
-    return v;
+  // パス解決と level-name の安全化は server-state.mjs の resolveSessionLockPath を共用する。
+  function sessionLockPath() {
+    if (!targetPath) return null;
+    const rawLevel = lookupValue(propMaps(), ['level-name', 'levelName']);
+    return resolveSessionLockPath(targetPath, rawLevel !== undefined ? { 'level-name': rawLevel } : {});
   }
 
-  function sessionLockExists() {
-    if (!targetPath) return false;
-    try { return existsSync(join(targetPath, resolveLevelName(), 'session.lock')); } catch { return false; }
+  // 排他オープン判定（lockCheck 注入可・既定 isSessionLockHeld の PowerShell 判定）。
+  // 戻り値: true=保持中 / false=解放済み・無し / null=不明（タイムアウト等）。
+  async function checkLockHeld() {
+    const lockPath = sessionLockPath();
+    if (!lockPath) return null;
+    try {
+      const v = await effectiveLockCheck(lockPath);
+      if (v === true || v === false) return v;
+      if (v === null || v === undefined) return null;
+      return Boolean(v);
+    } catch {
+      return null;
+    }
+  }
+
+  // listActions は同期APIのため、表示判定だけ同期オープン試行で代用する（最終判定は precheck の checkLockHeld）。
+  // FileShare.None 保持時は EBUSY になることを実測済み。ENOENT=FREE、その他の失敗は不明（null）。
+  function sessionLockHeldSyncForDisplay() {
+    const lockPath = sessionLockPath();
+    if (!lockPath) return null;
+    let fd;
+    try {
+      fd = openSync(lockPath, 'r');
+    } catch (e) {
+      const code = e && e.code;
+      if (code === 'ENOENT') return false;
+      if (code === 'EBUSY' || code === 'EACCES' || code === 'EPERM' || code === 'EAGAIN') return true;
+      return null;
+    }
+    try { closeSync(fd); } catch { /* ignore */ }
+    return false;
   }
 
   function batPreconditionReason() {
@@ -421,7 +451,7 @@ export function createActionEngine({
     if (def.id === 'server-restart') {
       const batReason = batPreconditionReason();
       if (batReason) return batReason;
-      if (!injectedProbe && !sessionLockExists()) return 'サーバーが起動していません（session.lock がありません）';
+      if (!injectedProbe && sessionLockHeldSyncForDisplay() === false) return 'サーバーが起動していません（session.lock が解放済みです）';
     }
     if (def.change && effectiveCoordCache && typeof effectiveCoordCache.peek === 'function') {
       try {
@@ -454,7 +484,9 @@ export function createActionEngine({
       const port = resolveServerPort(null);
       if (!port) throw actError('PRECONDITION_MISSING', 'サーバーポートが不明です（PRECONDITION_MISSING）');
       const listening = await probeListening(port);
-      if (!listening && !sessionLockExists()) {
+      // 起動中判定: ポート LISTEN を主とし、排他オープン保持中（lockCheck=true）も起動中とみなす。
+      // stale な session.lock ファイルの存在だけでは起動中にしない。
+      if (!listening && (await checkLockHeld()) !== true) {
         throw actError('ACTION_UNAVAILABLE', 'サーバーが起動していません');
       }
     }
@@ -648,7 +680,11 @@ export function createActionEngine({
       try { client.close?.(); } catch { /* ignore */ }
     }
     const stopped = await pollUntil(
-      async () => !(await probeListening(port)) && !sessionLockExists(),
+      async () => {
+        if (await probeListening(port)) return false;
+        // ポート閉鎖かつロック保持でないときに停止完了（null 不明時はポート閉鎖を優先して完了扱い）。
+        return (await checkLockHeld()) !== true;
+      },
       stopTimeoutMs,
     );
     if (!stopped) {
@@ -699,7 +735,10 @@ export function createActionEngine({
           finishedAtMs = atMs;
         }
       }
-      const detachedStarting = startFinished && startFinished.code === 0 && sessionLockExists();
+      let detachedStarting = false;
+      if (startFinished && startFinished.code === 0) {
+        detachedStarting = (await checkLockHeld()) === true;
+      }
       const limitMs = startFinished && !detachedStarting
         ? Math.min(startDeadline, finishedAtMs + START_EXIT_GRACE_MS)
         : startDeadline;
