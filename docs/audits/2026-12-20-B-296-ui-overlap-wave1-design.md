@@ -34,6 +34,7 @@
 - **旧稿の有効/無効は追補 §9 に従う。旧稿の音声パネル追従・同一画面排他・CommandSuggestions Y 追従必須・`hudTop=sh-40` 解釈は無効**。
 - **追補 3（R3 パトロール反映）**: 同ファイル **§13**（§1〜§12 に優先）。ユーザー確定: 本番の送信成功判定＝**B-261 の厳密チャット行照合を権威扱い**／旧 chat-voice-ui は**休眠資産として残置**／**再監査 GO 後に実装＋ローカル検証（slot-2/3）まで承認済み**。状態機械・CloseReason・復帰トークン・2 軸絵文字解決・プローブ・証跡の確定は §13 を正とする。
 - **追補 3.1（R3 再パトロール反映）**: 同ファイル **§14**（§1〜§13 に優先）。送信結果判定の再定義（NOT_SENT＝publish 未投入確定／UNKNOWN＝publish 投入後・成否不定）、`resolve` 信号 set/clear、CloseReason 状態×理由マトリクス、絵文字 no-fit=close／バニラ競合=suppress、承認ゲート（G1 に L1〜L6＋ローカル検証）、run ID（env）、境界寸法（guiScale 1）を正とする。
+- **追補 3.2（3 巡目パトロール反映）**: 同ファイル **§15**（§1〜§14 に優先）。`sending` は送信受理で true、publish 三値（`PublishOutcome`）、本番 query は SENT/UNKNOWN のみ（NOT_SENT は fake 専用）、拒否行は 5 秒満了で SEND_UNKNOWN＋watch 継続、`EmojiResolution.vanillaKeyPriority` 真理表、rect 不能時は全軸 `VANILLA_SUPPRESSED`、`terminateExternal` 優先順位と差分適用、承認ゲート G1＝承認範囲（G2〜G4 包含）、実ロード元は対象モジュール別取得を正とする。
 
 ## 受領時の原案／分析（参照用、旧方針は非適用）
 
