@@ -88,4 +88,4 @@
 - KantaLab: 公開検証（§3）PASS、`pytest` 259 passed（最終キャプション更新後も再実行）、`node --check lab.js` PASS。
 - 保護対象確認: 本番 `26.2 - コピー`・`distribution/client-installer/pins.json`・本番 DB/playerdata・`secrets/`・`ai-worker/`・人 OP 名は未接触。他レーンのファイル（B-295 計画書等）は未編集（main の B-295 変更は当方コミットに含めない）。
 - slot-3 / gui-client の予約・lease は各実行後に解放済み。Platform `:8002` は新 PID 24048 で稼働。
-- **独立パトロールD 最終再確認**: 結果追記欄（本コミット後に確定）。
+- **独立パトロールD 最終再確認: PASS（P0=0 / P1=0 / P2は記録済み軽微のみ）**。main統合（`251166da`）・計画書 CLOSED 化・検証記録/STATUS/NEXT-CONTEXT（`f5c68281`）・KantaLab 公開（`:8002` PID 24048・77 features・B-292 index 0・9 shots・メディア HTTP 200/SHA 一致・AI検索1位）・証跡（`api-ai-verify-public.json` `ok=true`・`e2e-result.json` `ok=true`・Visual QA R3 PASS）・保護/非破壊（本番/pins/secrets 未接触、Platform 変更5ファイルのみ・lab.css不変）を独立に再確認し、前回 P1 3件すべて解消を確認。
