@@ -6,7 +6,7 @@
 - 詳細記録: `docs/audits/2026-12-19-B-260-real-client-jukebox-v2-attempt13-14-pass.md`
 
 ## 内容
-- `attempt13/`・`attempt14/`: 14 スクリーンショット（`01-world-placed-and-hud.png`〜`14-fallback-chest-gui.png`）、`cut04-pertick.csv`、`cut04-pertick.json`（`yawOffsetApplied:false`）、`report.json`、`summary.json`、実行ログ、`headbang-status.txt`（`/jb headbang status` 出力）、`effective-config-mob-headbang.txt`（関連 config 実値）。
+- `attempt13/`・`attempt14/`: 14 スクリーンショット（`01-world-placed-and-hud.png`〜`14-fallback-chest-gui.png`）、`cut04-pertick.csv`、`cut04-pertick.json`（`yawOffsetApplied:false`）、`report.json`、`summary.json`、実行ログ、`headbang-status.txt`（`/jb headbang status` 出力）、`effective-config-mob-headbang.txt`（実行前の原本 `config.yml` から mob-headbang 関連キーを抽出したもの。`mode: "gateway"` 表記だが実行時は検証のため一時的に `standalone` へ変更し終了後に SHA 復元。mob-headbang 関連値は実行時有効値）。
 - `animated/`: CUT04 ON/OFF 区間の Animated WebP（attempt13 の `frames-run3/fugubot1` から timing.tsv と segment epoch ms で切り出し、960 幅、`libwebp_anim -loop 0 -q:v 78`）:
   - `cut04-ON_CALM.webp`（45 frames）・`cut04-OFF_CALM.webp`（45 frames）
   - `cut04-ON_HYPE.webp`（46 frames）・`cut04-OFF_HYPE.webp`（46 frames）

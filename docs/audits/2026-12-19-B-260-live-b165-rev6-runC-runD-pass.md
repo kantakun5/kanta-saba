@@ -8,17 +8,17 @@
 - slot-3 予約 `res-fa80bcb2c0fd`、15:51:59〜15:58:57、ログ `docs/audits/2026-12-19-B-260-live-b165-rev6-runC.log`
 - 証跡: `distribution/spikes/evidence/live-test/20261219-155202-slot-3-p46364-b165-jukebox-sync.json`
 - 結果: `pass=true`、steps **11/11 PASS**、`fuguOrViaErrorCount=0`、duration 396137ms、`NODE exit=0`、properties/ops/Via SHA 復元一致、EXIT 0。
-- Step 7: `default=mobHeadbangEnabled=true; pigA=[-1.2..33.7] fallMax=0 yDisp=0.000 health=10->10; offDown=0 (rawRange=0.0); resume+unknown-arg ok; status ok; NoAI lifecycle ok (ON frozen/OFF released/re-ON frozen, unnamed unchanged, pig unchanged) ...; invulnerable villager untouched; standing tamed wolf / named villager / sitting cat gates ok`（全ゲート通過）。
+- Step 7（JSON detail は 500 字で截断。以下は冒頭要約で、Step7 自体は throw 無しで PASS＝後段の wolf/名前付き村人/猫ゲートも通過）: `default=mobHeadbangEnabled=true; pigA=[-1.2..33.7] fallMax=0 yDisp=0.000 health=10->10; offDown=0 (rawRange=0.0); resume+unknown-arg ok; status ok; NoAI lifecycle ok (ON frozen/OFF released/re-ON frozen, unnamed unchanged, pig unchanged) ...; invulnerable villager untouched`。
 - `/mspt`・`/tps` 計測（両 BOT オンライン 79 サンプル、15:52:15〜15:58:51）: 5 秒平均 tick 時間 中央値 3.5ms / p95 4.8ms / 最大 11.5ms、TPS 中央値 20.0（`docs/audits/2026-12-19-B-260-live-mspt-runC.tsv`）。
 
 ## runD（PASS #2 / 2 回連続達成）
 - slot-3 予約 `res-1cdae24a10db`、15:59:07〜16:06:05、ログ `docs/audits/2026-12-19-B-260-live-b165-rev6-runD.log`
 - 証跡: `distribution/spikes/evidence/live-test/20261219-155910-slot-3-p44540-b165-jukebox-sync.json`
 - 結果: `pass=true`、steps **11/11 PASS**、`fuguOrViaErrorCount=0`、duration 396248ms、`NODE exit=0`、properties/ops/Via SHA 復元一致、EXIT 0。
-- Step 7: `default=mobHeadbangEnabled=true; pigA=[0.0..33.7] fallMax=0 yDisp=0.000 health=10->10; offDown=0 (rawRange=0.0); resume+unknown-arg ok; status ok; NoAI lifecycle ok ...; invulnerable villager untouched`（全ゲート通過）。
+- Step 7（冒頭要約・全ゲート通過）: `default=mobHeadbangEnabled=true; pigA=[0.0..33.7] fallMax=0 yDisp=0.000 health=10->10; offDown=0 (rawRange=0.0); resume+unknown-arg ok; status ok; NoAI lifecycle ok ...; invulnerable villager untouched`。
 - `/mspt` 計測: `docs/audits/2026-12-19-B-260-live-mspt-runD.tsv`（詳細集計は `2026-12-19-B-260-live-mspt-summary.md`）。
 
 ## 参考: 修正前の runA / runB
 - runA（修正前 `62a90809` 相当の b165 シナリオ、15:36〜15:43、予約 `res-5dcebb281e5e`）は PASS（`pass=true` / 11/11、`pigA=[-16.8..38.4] yDisp=0.000`）。ログ `docs/audits/2026-12-19-B-260-live-b165-rev6-runA.log`、証跡 `20261219-153630-slot-3-p47352-b165-jukebox-sync.json`。
-- runB（15:43〜15:49、予約 `res-61537b6d95fe`）は Step7 phase C で `pig Y displacement=1.000 exceeds draft gate 0.25` により失敗。原因は AI ブタが 13×13 プラットフォーム上の高さ 1 のジュークボックスへ自動ジャンプして乗ったこと（以前の run5 と同症状）。Step7 でブタを 1×1・高さ 2 のガラスペンに隔離する修正（コミット `4b32f41b`、パトロール F5AF PASS）を実施し、runC/runD で 2 回連続 PASS を確認した。ログ `docs/audits/2026-12-19-B-260-live-b165-rev6-runB.log`、証跡 `20261219-154337-slot-3-p46356-b165-jukebox-sync.json`。
+- runB（15:43〜15:49、予約 `res-61537b6d95fe`）は Step7 phase C で `pig Y displacement=1.000 exceeds draft gate 0.25` により失敗。原因は **推定**（保持証跡は Y 差がちょうど 1.000 の記録のみで、ジャンプ先の直接ログは無い）だが、AI ブタが 13×13 プラットフォーム上の高さ 1 のジュークボックスへ自動ジャンプして乗った可能性が高く、以前の run5 と同症状。Step7 でブタを 1×1・高さ 2 のガラスペンに隔離する修正（コミット `4b32f41b`、パトロール F5AF PASS）を実施し、runC/runD で 2 回連続 PASS を確認した（修正の有効性は runC/runD の `yDisp=0.000` で裏付け）。ログ `docs/audits/2026-12-19-B-260-live-b165-rev6-runB.log`、証跡 `20261219-154337-slot-3-p46356-b165-jukebox-sync.json`。
 - なお slot-2 での初回ライブ試行は予約取得待ちの `wait_timeout` でサーバー起動前に失敗した（設定復元済み）。以後は slot-3 で実施した。

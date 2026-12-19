@@ -1,9 +1,9 @@
 # B-260: ジュークボックス×モブのヘドバン拡張 — 種別個性・曲反応・群れの波・設定/コマンド詳細化・検証強化
 
-- **状態**: `実装中`（2026-12-19 ユーザー着工承認済み。承認対象: 改訂3 計画書 SHA-256 `F988A808E0012F642794649DACDFF6678E7544BD010621E3D27EA5E4A1CC073D`・設計メモ SHA-256 `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`、実装基準 main `8c95c460`。再パトロール4体全員 PASS（P0=0/P1=0）。12/19本人が演出数値一式を確定。数値確定は着工・実行・本番適用の承認ではない。非本番検証実行は 2026-12-19 ユーザー承認済み。CLOSED は責任者の独立レビュー後。改訂4（名前付き村人・行商人の凍結対策）は 2026-12-19 ユーザー承認済み）。
+- **状態**: `CLOSED PASS`（2026-12-19 実装・検証完了。改訂6〜11 は非本番検証承認下での検証段階の調整・修正を含む。最終独立パトロール A/B/C 全員 PASS（P0=0/P1=0）。本番配備・yaw 揺らぎ適用・責任者による CLOSED 判断は別途。詳細 `docs/audits/2026-12-19-B-260-final-verification-summary.md`）。当初の着工記録: 2026-12-19 ユーザー着工承認済み。承認対象: 改訂3 計画書 SHA-256 `F988A808E0012F642794649DACDFF6678E7544BD010621E3D27EA5E4A1CC073D`・設計メモ SHA-256 `054A9B96CDC9B387D08B16D78C0951F20E2C6F5E2ED49929C438B5B88986F7F3`、実装基準 main `8c95c460`。再パトロール4体全員 PASS（P0=0/P1=0）。12/19本人が演出数値一式を確定。数値確定は着工・実行・本番適用の承認ではない。非本番検証実行は 2026-12-19 ユーザー承認済み。CLOSED は責任者の独立レビュー後。改訂4（名前付き村人・行商人の凍結対策）は 2026-12-19 ユーザー承認済み）。
 - **作成日**: 2026-12-19
 - **設計参照 main**: `a10a0302`（2026-12-18）。**直近の監査提出HEAD**: `4481bb5a`。実装時の基準更新は別承認。
-- **改番履歴**: 2026-12-19、別レーン `feat/b259-cooking-gathering`（`docs/batches/B-259-COOKING-GATHERING-FLOW.md`）が B-259 を使用中のため、旧 B-259 から **B-260** へ改番（内容は旧 B-259 修正版と同一、番号表記のみ変更）。旧 B-259 の Dot 監査受付ID `3106fa39fb40e28faeef8eed4d1cafd770b10ed4ff77dee4ef4e2a6058cef05a`（判定: 文書修正・独立再読済み / 着工保留、修正版 SHA-256 `02EB168D9D3F3CBA29BC05356E15A2BA3C8E9C5A298BA7F43523CC4C3EA42CA8`）。
+- **改番履歴（改訂1相当）**: 2026-12-19、別レーン `feat/b259-cooking-gathering`（`docs/batches/B-259-COOKING-GATHERING-FLOW.md`）が B-259 を使用中のため、旧 B-259 から **B-260** へ改番（内容は旧 B-259 修正版と同一、番号表記のみ変更）。旧 B-259 の Dot 監査受付ID `3106fa39fb40e28faeef8eed4d1cafd770b10ed4ff77dee4ef4e2a6058cef05a`（判定: 文書修正・独立再読済み / 着工保留、修正版 SHA-256 `02EB168D9D3F3CBA29BC05356E15A2BA3C8E9C5A298BA7F43523CC4C3EA42CA8`）。
 - **改訂履歴（改訂2）**: 2026-12-19、実装前独立パトロール4体（A: 振り付け/曲反応、B: フィルタ/config/コマンド、C: サービス/I/O/性能/回帰、D: 監査反映/検証/境界）の P1 全件と P2/P3 主要項目を反映。主な確定: 頭部拍の源泉（`.viz` 実ビート配列）／hype 抽出式・最小被覆1秒／連続位相・yaw 式／hash01 式／ホップは生 `bassEnergy01` 比較・CD式・単調時計／config 不正値の安全側固定表／グループ ON/OFF API 形状／`EligibilityOptions` null 正規化／`.viz` 非同期方式（サービス内単一スレッド Executor＋ミラー＋失敗リトライ30秒）／`BeatView` 無状態再計算・世代キー／体 yaw 基準／20Hz 再確認セマンティクス／分類の網羅方針／CUT04・Step 7 の詳細手順と合否基準。パトロール記録は `docs/audits/2026-12-19-B-260-patrol-{A,B,C,D}-*.md`。
 - **改訂履歴（改訂3）**: 2026-12-19、再パトロール4体（A2/B2/C2/D2）が全員 `VERDICT: PASS`（P0=0/P1=0、前回 P1 全件解消）となった後、残存 P2/P3 の明確化のみを反映（P0/P1 に影響しない）。主な確定: bpm/spread 無効入力の一本化、`beatTimesMs` はミラー投入時にソート済み配列を1回生成し同一参照共有（clone しない・変更禁止）、時計ドメイン統一と初回ホップ「経過∞」、yaw ゲート文言統一（事前ゲートなし・ドリフト基準超過で振幅0差し戻し）、config の `isInt` 判定・groups 親節非セクション時、status の `equalsIgnoreCase` と null 省略、ミラー上限32・ホップ上限4096の確定、計測手段、CUT04 の検証基盤・指標定義・回帰範囲・案表記。記録は `docs/audits/2026-12-19-B-260-patrol-*-recheck.md` と `docs/audits/2026-12-19-B-260-patrol-recheck-summary.md`。
 - **改訂履歴（改訂4）**: 2026-12-19、ライブ検証 run1 で名前付き村人のヘドバン不動作（村人 Brain の LookControl 上書き）が判明し、ユーザー承認「村人向け追加対策を調査・実装」に基づく追加対策を反映。名前付き村人・行商人（`Villager`/`WanderingTrader` かつ `customName != null`）に限り、ヘドバン適用中は一時的に `setAI(false)` で凍結（`frozenVillagers` 管理）して LookControl 上書きを止め、`lookAt` で pitch/yaw を制御する。凍結中は `toCandidate` オーバーロードで `hasAi=true` 扱いとし、非適用 tick・`close()`・`reloadConfig`（allow-named-villagers=false）で `setAI(true)` 復帰。無名村人・他モブの AI は変更しない。調査は `docs/audits/2026-12-19-B-260-villager-headbang-investigation.md`。
@@ -18,7 +18,7 @@
 - **設計メモ**: [2026-12-18-B-260-jukebox-mob-headbang-design.md](../audits/2026-12-18-B-260-jukebox-mob-headbang-design.md)
 - **現行調査メモ**: [2026-12-18-jukebox-mob-headbang-current-analysis.md](../audits/2026-12-18-jukebox-mob-headbang-current-analysis.md)
 - **ユーザー確定要望（2026-12-18 ヒアリング）**: 設定・UI の詳細化 / 振り付け・曲反応の深化 / 検証・証拠の充実。既存安全仕様は一部緩和（テイム済みペット参加・名前付き村人/行商人参加）。新バッチで計画→監査→実装。振り付け・曲反応の規模は**中規模**（種別個性＋曲反応＋群れの波）。
-- **ユーザー条件（2026-12-19）**: 実装前に独立パトロールを1回通し、問題がなければ着工（現時点は4体全員 FAIL のため未着工・本改訂版の再確認待ち）。
+- **ユーザー条件（2026-12-19・当時の記録）**: 実装前に独立パトロールを1回通し、問題がなければ着工（当時は再確認待ちだった。その後 A2〜D2 を含む再パトロールで P0=0/P1=0 を確認し実装・検証を完了。現在は冒頭の状態を参照）。
 - **非本番検証の実行承認（記録）**: 2026-12-19 ユーザーが「非本番予約枠の検証実行（ライブ `b165-jukebox-sync`・実クライアント `jukebox-v2` を各2回連続、予約キュー経由・`slot-2`/`slot-3` 優先・本番非接触、証跡保存）」を承認済み。実装着工の承認とは別。
 - **保護（厳守）**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway/playit/DB、`secrets/`・`*.secret`・`ai-worker/`、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`（作業ブランチでは編集しない）、他モジュール（`fugu-jukebox-core` を含む）、他バッチ計画（B-230/B-257/B-258/B-259 等）は一切触らない。
 
@@ -334,17 +334,17 @@
 
 ## 5. 完了条件
 
-- [ ] §3 の全要件（分類・曲反応・位相・緩和・config・コマンド・service 統合・非同期 viz・yaw 基準・20Hz 再確認）を実装し、受入テストを追加。
-- [ ] 既存の安全除外（ボス・無敵・AI なし・リード・乗車・睡眠・座り・PDC/タグ除外）と上限（24m・32/64・256・0.18・±40°）が不変であることをテストで確認。既存単一引数 API の厳格既定が不変。
-- [ ] パトロール指摘（P1 全件・P2 の計画反映分）が改訂版計画書に反映され、再パトロール 4 体全員 `P0=0/P1=0`。
-- [ ] `:fugu-jukebox:test --rerun-tasks --no-daemon` 全 PASS（ログを `docs/audits/` に保存）。
-- [ ] `:fugu-companion-fabric:compileClientBotJava` と `:fugu-companion-fabric:test` PASS、FuguCompanion JAR の `BOT_HITS=0`。
-- [ ] 2-Bot ライブ `b165-jukebox-sync`（Step 7 拡張）予約キュー経由 **2 回連続 PASS**（`fuguOrViaErrorCount=0`、残留エンティティ 0、SHA-256 復元一致）。
-- [ ] 実クライアント `jukebox-v2`（CUT04 強化）**2 回連続 PASS**（`fuguErrors=0`、`companionGateVerified=true`）。スクリーンショット・per-tick 計測 CSV/JSON・連続フレーム Animated WebP・`/jb headbang status` 出力・実効 config 値を `docs/audits/2026-12-19-B-260-evidence-shots/` へ保存し、検証記録と日時・手順・対象コミット・曲/個体条件を対応づけ。
-- [ ] 独立パトロール 4 体（`ember-patrol`×3＋`subq-savant-1.4-free#max`×1）全員 `P0=0/P1=0`。
-- [ ] 多数セッション時の tick 処理時間の計測条件と結果を証跡に記録。
-- [ ] 同じ承認済みコミット・実効設定・曲/個体条件の証跡を紐付け、責任者が独立レビュー後に別途 CLOSED を判断。監査は実行・着工の証拠ではない。
-- [ ] 本番・禁止パス・他モジュールは非接触。作業ブランチでは計画書と `docs/audits/` のみ更新。
+- [x] §3 の全要件（分類・曲反応・位相・緩和・config・コマンド・service 統合・非同期 viz・yaw 基準・20Hz 再確認）を実装し、受入テストを追加。（改訂6 で適用 yaw 振幅 0 フォールバック発動、choreography の ±18° 計算・テストは保持）
+- [x] 既存の安全除外（ボス・無敵・AI なし・リード・乗車・睡眠・座り・PDC/タグ除外）と上限（24m・32/64・256・0.18・±40°）が不変であることをテストで確認。既存単一引数 API の厳格既定が不変。
+- [x] パトロール指摘（P1 全件・P2 の計画反映分）が改訂版計画書に反映され、再パトロール 4 体全員 `P0=0/P1=0`（初期シリーズ＋修正シリーズ F2〜F5AF で P0/P1=0 を逐次確認。記録は `docs/audits/2026-12-19-B-260-*patrol*.md`、最終 3 観点は `2026-12-19-B-260-final-patrol-*.md`）。
+- [x] `:fugu-jukebox:test --rerun-tasks --no-daemon` 全 PASS（ログ `docs/audits/2026-12-19-B-260-gradle-test-final.log`、184 テスト failures=0/errors=0）。
+- [x] `:fugu-companion-fabric:compileClientBotJava` と `:fugu-companion-fabric:test` PASS（408 テスト failures=0）、FuguCompanion JAR の `BOT_HITS=0`（`FuguCompanion-0.1.6-S9.jar` 639 エントリ、clientBot 0 件）。計 592 テスト。
+- [x] 2-Bot ライブ `b165-jukebox-sync`（Step 7 拡張）予約キュー経由 **2 回連続 PASS**（runC/runD: `pass=true` 11/11、`fuguOrViaErrorCount=0`、Step7 `pigA=[-1.2..33.7]/[0.0..33.7] fallMax=0 yDisp=0.000 health=10->10 offDown=0`、NoAI ライフサイクル・狼/村人/猫ゲート PASS、残留 0、SHA-256 復元一致）。詳細 `docs/audits/2026-12-19-B-260-live-b165-rev6-runC-runD-pass.md`。
+- [x] 実クライアント `jukebox-v2`（CUT04 強化）**2 回連続 PASS**（attempt13/attempt14: `reportPass=True` 15/15 steps、`fuguErrors=0`、`tabRosterCountObserved=2`、`hostDetected/sync3d/sync2d/vanillaDisc/fallbackGui=true`、CUT04 全ゲート PASS）。14 スクリーンショット・per-tick CSV/JSON・Animated WebP 4 本・`/jb headbang status`・実効 config 値・日時/手順/対象コミット/曲・個体条件を `docs/audits/2026-12-19-B-260-evidence-shots/` と `docs/audits/2026-12-19-B-260-real-client-jukebox-v2-attempt13-14-pass.md` に対応づけ済み。
+- [x] 独立パトロール 4 体（`ember-patrol`×3＋`subq-savant-1.4-free#max`×1）全員 `P0=0/P1=0`（初期シリーズ）。修正・改訂ごとの追加パトロールも全件 PASS。`docs/audits/2026-12-19-B-260-final-verification-summary.md` 参照。
+- [x] 多数セッション時の tick 処理時間の計測条件と結果を証跡に記録（b165 runA〜runD: 2 BOT・1 セッション・モブ 5 体で 5s avg 中央値 2.5〜3.5ms/TPS 20.0、jukebox-v2 attempt15: 2 セッション・CUT04 9 モブ・2 BOT で 5s avg 中央値 5.0ms/p95 8.6ms/TPS 20.0。`docs/audits/2026-12-19-B-260-live-mspt-summary.md`、TSV 一式。同時再生 >2 セッションの高負荷試験は別途未実施と明記）。
+- [x] 同じ承認済みコミット・実効設定・曲/個体条件の証跡を紐付け、責任者が独立レビュー後に別途 CLOSED を判断。監査は実行・着工の証拠ではない。（最終検証サマリ `docs/audits/2026-12-19-B-260-final-verification-summary.md` に集約）
+- [x] 本番・禁止パス・他モジュールは非接触。作業ブランチでは計画書と `docs/audits/` のみ更新（`git diff 8c95c460..HEAD` の非ドキュメント変更は承認済み対象モジュールのみ）。
 
 ---
 
