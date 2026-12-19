@@ -131,8 +131,10 @@ public final class ChatAiUiBotScenario {
 
     private long lastSentAtMs = Long.MIN_VALUE / 2;
     private long phaseDeadlineMs;
-    private int q2ChatBaseline;
-    private int docsChatBaseline;
+    // Chat history is newest-first (index 0 = latest), so baselines are the newest
+    // GuiMessage reference at send time, never a list size (Run1 failure 2026-12-19).
+    private GuiMessage q2ChatBaseline;
+    private GuiMessage docsChatBaseline;
     private boolean slowShotTaken;
     private boolean consentGuideSeen;
     private boolean grantClicked;
@@ -140,7 +142,7 @@ public final class ChatAiUiBotScenario {
     private boolean answerSeen;
     private boolean docsSeen;
     private final Set<String> stagesSeen = new LinkedHashSet<>();
-    private int q3ChatBaseline;
+    private GuiMessage q3ChatBaseline;
     private long fastSentAtMs = -1L;
     private long fastElapsedMs = -1L;
     private boolean fastAnswerSeen;
@@ -387,7 +389,7 @@ public final class ChatAiUiBotScenario {
             return;
         }
         mockDelayMs = 3_000L; // slow mock -> stage lines should appear before the answer
-        q2ChatBaseline = chatSize(client);
+        q2ChatBaseline = newestMessage(client);
         sendCommand(client, "ai 今日のデイリー依頼の受け方を教えてください");
         lastSentAtMs = now;
         recordPass("question_slow", "sent consented question against 3s-delay mock", now);
@@ -398,7 +400,7 @@ public final class ChatAiUiBotScenario {
     }
 
     private void tickWaitAnswer(Minecraft client, long now) {
-        List<String> lines = chatStrings(client, q2ChatBaseline);
+        List<String> lines = chatStringsNewerThan(client, q2ChatBaseline);
         for (String line : lines) {
             for (String keyword : STAGE_KEYWORDS) {
                 if (line.contains(keyword)) {
@@ -456,7 +458,7 @@ public final class ChatAiUiBotScenario {
             return;
         }
         mockDelayMs = 0L; // instant mock: intermediate stages may be omitted entirely
-        q3ChatBaseline = chatSize(client);
+        q3ChatBaseline = newestMessage(client);
         fastSentAtMs = now;
         sendCommand(client, "ai 高速モックへの確認質問です");
         lastSentAtMs = now;
@@ -467,7 +469,7 @@ public final class ChatAiUiBotScenario {
     }
 
     private void tickWaitQ3(Minecraft client, long now) {
-        List<String> lines = chatStrings(client, q3ChatBaseline);
+        List<String> lines = chatStringsNewerThan(client, q3ChatBaseline);
         for (String line : lines) {
             for (String keyword : STAGE_KEYWORDS) {
                 if (line.contains(keyword)) {
@@ -511,7 +513,7 @@ public final class ChatAiUiBotScenario {
             tickWait = 2;
             return;
         }
-        docsChatBaseline = chatSize(client);
+        docsChatBaseline = newestMessage(client);
         sendCommand(client, "ai docs");
         lastSentAtMs = now;
         recordPass("docs_sent", "sent /ai docs after the answer", now);
@@ -521,7 +523,7 @@ public final class ChatAiUiBotScenario {
     }
 
     private void tickWaitDocs(Minecraft client, long now) {
-        List<String> lines = chatStrings(client, docsChatBaseline);
+        List<String> lines = chatStringsNewerThan(client, docsChatBaseline);
         for (String line : lines) {
             if (line.contains("ガイド") || line.contains("はじめに") || line.contains("生活職")) {
                 docsSeen = true;
@@ -686,16 +688,55 @@ public final class ChatAiUiBotScenario {
 
     // --- Chat inspection / clicking -------------------------------------------
 
-    private static int chatSize(Minecraft client) {
+    /**
+     * Newest chat message (index 0; history is newest-first). {@code null} when the
+     * history is empty or unavailable. Baselines must be captured by reference, not
+     * by list size: new messages are prepended, so a size-based slice reads old tail
+     * entries instead of arrivals (Run1 failure, 2026-12-19).
+     */
+    private static GuiMessage newestMessage(Minecraft client) {
         if (client == null || client.gui == null || client.gui.hud == null) {
-            return 0;
+            return null;
         }
         ChatComponent chat = client.gui.hud.getChat();
         if (chat == null) {
-            return 0;
+            return null;
         }
         List<GuiMessage> messages = ((ChatMessagesAccessor) (Object) chat).fugu$allMessages();
-        return messages == null ? 0 : messages.size();
+        if (messages == null || messages.isEmpty()) {
+            return null;
+        }
+        return messages.get(0);
+    }
+
+    /**
+     * Plain texts of messages newer than {@code baseline}: scans from index 0 and
+     * stops (exclusive) at the baseline reference. A {@code null} baseline (empty
+     * history at send time) collects everything, and if the baseline has been
+     * trimmed away the scan simply runs to the end (arrivals stay at the head).
+     */
+    private static List<String> chatStringsNewerThan(Minecraft client, GuiMessage baseline) {
+        List<String> out = new ArrayList<>();
+        if (client == null || client.gui == null || client.gui.hud == null) {
+            return out;
+        }
+        ChatComponent chat = client.gui.hud.getChat();
+        if (chat == null) {
+            return out;
+        }
+        List<GuiMessage> messages = ((ChatMessagesAccessor) (Object) chat).fugu$allMessages();
+        if (messages == null) {
+            return out;
+        }
+        for (GuiMessage message : messages) {
+            if (baseline != null && message == baseline) {
+                break;
+            }
+            if (message != null && message.content() != null) {
+                out.add(message.content().getString());
+            }
+        }
+        return out;
     }
 
     private static List<String> chatStrings(Minecraft client, int fromIndex) {
