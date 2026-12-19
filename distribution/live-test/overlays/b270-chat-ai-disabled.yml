@@ -1,0 +1,8 @@
+# B-270: disabled-mode confirmation overlay for plugins/FuguChatAi/config.yml.
+# The b270-chat-ai scenario applies the enabled:false state in-run (same rewrite
+# this overlay describes) and restores the previous config text before finishing,
+# so no second scenario file is needed. An operator can also run a separate
+# disabled-only pass by temporarily pointing the scenario's configSwaps overlay
+# at this file: questions then answer with the stopped message (no mock request)
+# while /ai docs, /ai consent, /ai history and /ai help keep working.
+enabled: false

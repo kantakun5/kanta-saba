@@ -42,5 +42,10 @@ class LifeClockSystemTest {
         clock.set(t0);
         assertEquals(t0, clock.now());
         assertEquals("2026-12-13", LifeClock.dayKey(t0));
+        // B-283 week key: Monday of the business week (Mon 02:00 JST rollover).
+        assertEquals("2026-12-07", LifeClock.weekKey(t0));
+        assertEquals("2026-12-07", LifeClock.weekKey(Instant.parse("2026-12-14T01:59:00+09:00")));
+        assertEquals("2026-12-14", LifeClock.weekKey(Instant.parse("2026-12-14T02:00:00+09:00")));
+        assertEquals("2026-12-14", LifeClock.weekKey(Instant.parse("2026-12-20T10:00:00+09:00")));
     }
 }

@@ -1,0 +1,50 @@
+﻿To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-jukebox-core:compileJava
+
+> Task :fugu-jukebox:compileJava
+gradlew.bat : 繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-jukebox\src\ma
+in\java\dev\fugu\jukebox\service\BackpackProtectionListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:3 文字:1
++ & .\gradlew.bat :fugu-jukebox:test --rerun-tasks --no-daemon *>&1 | O ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-jukebox:processResources
+> Task :fugu-jukebox:classes
+
+> Task :fugu-jukebox:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-jukebox\src\test\java\dev\fugu\juk
+ebox\hub\JukeboxHubPanelProviderTest.java:358: 隴ｦ蜻・ [removal] PlayerQuitEvent縺ｮPlayerQuitEvent(@org.jetbrains.annotatio
+ns.NotNull Player,@org.jetbrains.annotations.Nullable Component)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        provide
+r.onPlayerQuit(new PlayerQuitEvent(stubPlayer(p1), Component.empty()));
+                              ^
+隴ｦ蜻・蛟・
+
+> Task :fugu-jukebox:processTestResources
+> Task :fugu-jukebox:testClasses
+> Task :fugu-jukebox-core:processResources NO-SOURCE
+> Task :fugu-jukebox-core:classes
+> Task :fugu-jukebox-core:jar
+> Task :fugu-jukebox:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b260-jukebox-mob-headbang/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 47s
+11 actionable tasks: 11 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html

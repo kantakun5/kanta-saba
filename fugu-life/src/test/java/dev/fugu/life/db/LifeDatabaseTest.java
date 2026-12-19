@@ -30,7 +30,7 @@ class LifeDatabaseTest {
     }
 
     @Test
-    void createsAll23TablesAnd6TriggersWithPragmas() throws Exception {
+    void createsAll27TablesAnd6TriggersWithPragmas() throws Exception {
         Path file = tempDir.resolve("life.db");
         try (LifeDatabase db = LifeDatabase.open(file)) {
             Connection conn = db.connection();
@@ -43,7 +43,8 @@ class LifeDatabaseTest {
                 }
             }
             assertEquals(new HashSet<>(LifeDatabase.TABLE_NAMES), tables);
-            assertEquals(23, LifeDatabase.TABLE_NAMES.size());
+            assertEquals(27, LifeDatabase.TABLE_NAMES.size());
+            assertEquals(33, LifeDatabase.SCHEMA_STATEMENTS.size());
             Set<String> triggers = new HashSet<>();
             try (Statement st = conn.createStatement();
                  ResultSet rs = st.executeQuery("SELECT name FROM sqlite_master WHERE type='trigger'")) {
@@ -207,6 +208,97 @@ class LifeDatabaseTest {
                     "INSERT INTO life_first_discovery_chunks(player_uuid, world_uuid, chunk_x, chunk_z, "
                             + "canonical_parent_id, discovered_at_ms) VALUES('" + PLAYER + "','"
                             + PLAYER2 + "',0,0,'life:solo:v1:1:1/a',1)"));
+        }
+    }
+
+    @Test
+    void masteryTablesEnforceRankChoiceStatusSlotAndRangeChecks() throws Exception {
+        try (LifeDatabase db = LifeDatabase.open(tempDir.resolve("life.db"))) {
+            Connection conn = db.connection();
+            String hex = "a".repeat(64);
+            exec(conn, "INSERT INTO life_profiles(player_uuid, updated_at_ms) VALUES('" + PLAYER + "',1)");
+            String week = "'2026-12-07'";
+            // valid baseline rows
+            exec(conn, "INSERT INTO life_mastery_progress(player_uuid, job_id, mastery_xp, "
+                    + "mastery_rank, proof_count, updated_at_ms) VALUES('" + PLAYER + "',0,25000,1,0,1)");
+            exec(conn, "INSERT INTO life_mastery_ledger(player_uuid, job_id, entry_kind, source_key, "
+                    + "week_key, earned_job_xp, mastery_xp_delta, proof_delta, recorded_at_ms, "
+                    + "evidence_sha256) VALUES('" + PLAYER + "',0,'JOB_XP','job_xp:p1'," + week
+                    + ",100,100,0,1,'" + hex + "')");
+            // rank must equal rankForXp(xp)
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_progress(player_uuid, job_id, mastery_xp, mastery_rank, "
+                            + "updated_at_ms) VALUES('" + PLAYER + "',1,25000,0,1)"));
+            // mastery xp range
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_progress(player_uuid, job_id, mastery_xp, mastery_rank, "
+                            + "updated_at_ms) VALUES('" + PLAYER + "',1,250001,10,1)"));
+            // FK: mastery row without profile rejected
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_progress(player_uuid, job_id, mastery_xp, mastery_rank, "
+                            + "updated_at_ms) VALUES('" + PLAYER2 + "',0,0,0,1)"));
+            // ledger: JOB_XP requires earned>=1 and proof_delta=0
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_ledger(player_uuid, job_id, entry_kind, source_key, "
+                            + "week_key, earned_job_xp, mastery_xp_delta, proof_delta, recorded_at_ms, "
+                            + "evidence_sha256) VALUES('" + PLAYER + "',0,'JOB_XP','job_xp:p2'," + week
+                            + ",0,0,0,1,'" + hex + "')"));
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_ledger(player_uuid, job_id, entry_kind, source_key, "
+                            + "week_key, earned_job_xp, mastery_xp_delta, proof_delta, recorded_at_ms, "
+                            + "evidence_sha256) VALUES('" + PLAYER + "',0,'WEEKLY_TRIAL','weekly_claim:x:0',"
+                            + week + ",5,5000,1,1,'" + hex + "')"));
+            // ledger: duplicate source_key rejected (UNIQUE)
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_ledger(player_uuid, job_id, entry_kind, source_key, "
+                            + "week_key, earned_job_xp, mastery_xp_delta, proof_delta, recorded_at_ms, "
+                            + "evidence_sha256) VALUES('" + PLAYER + "',0,'JOB_XP','job_xp:p1'," + week
+                            + ",100,100,0,1,'" + hex + "')"));
+            // weekly trials: BOSS_ITEM requires delivered_kind + COMPLETED/CLAIMED + completed_at
+            exec(conn, "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                    + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms, claimed_at_ms) "
+                    + "VALUES('" + PLAYER + "'," + week + ",0,'BOSS_ITEM','COMPLETED',1,0,1,2,NULL)");
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                            + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms) VALUES('"
+                            + PLAYER + "'," + week + ",1,'BOSS_ITEM','ACTIVE',1,0,1,NULL)"));
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                            + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms) VALUES('"
+                            + PLAYER + "'," + week + ",1,'BOSS_ITEM','COMPLETED',NULL,0,1,2)"));
+            // weekly trials: JOB_XP ACTIVE must be <2000 with no completed_at; COMPLETED exactly 2000
+            exec(conn, "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                    + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms, claimed_at_ms) "
+                    + "VALUES('" + PLAYER + "'," + week + ",1,'JOB_XP','ACTIVE',NULL,1999,1,NULL,NULL)");
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                            + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms) VALUES('"
+                            + PLAYER + "'," + week + ",2,'JOB_XP','ACTIVE',NULL,2000,1,NULL)"));
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                            + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms) VALUES('"
+                            + PLAYER + "'," + week + ",2,'JOB_XP','COMPLETED',NULL,1999,1,2)"));
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                            + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms) VALUES('"
+                            + PLAYER + "'," + week + ",2,'JOB_XP','ACTIVE',0,10,1,NULL)"));
+            // CLAIMED requires claimed_at_ms
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                            + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms, claimed_at_ms) "
+                            + "VALUES('" + PLAYER + "'," + week + ",2,'JOB_XP','CLAIMED',NULL,2000,1,2,NULL)"));
+            // collection: slot/entry_kind pairing is fixed
+            exec(conn, "INSERT INTO life_mastery_collection(player_uuid, job_id, slot, entry_kind, "
+                    + "unlocked_at_ms) VALUES('" + PLAYER + "',0,0,'BOSS_POTION',1)");
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_collection(player_uuid, job_id, slot, entry_kind, "
+                            + "unlocked_at_ms) VALUES('" + PLAYER + "',0,1,'BOSS_POTION',1)"));
+            assertThrows(SQLException.class, () -> exec(conn,
+                    "INSERT INTO life_mastery_collection(player_uuid, job_id, slot, entry_kind, "
+                            + "unlocked_at_ms) VALUES('" + PLAYER + "',0,5,'WEEKLY_DELIVERY',1)"));
+            // existing tables untouched by the new rows
+            assertEquals(1, queryLong(conn,
+                    "SELECT COUNT(*) FROM life_profiles WHERE player_uuid='" + PLAYER + "'"));
         }
     }
 }

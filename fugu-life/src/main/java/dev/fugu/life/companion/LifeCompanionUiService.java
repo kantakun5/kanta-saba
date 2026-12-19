@@ -42,6 +42,7 @@ import dev.fugu.life.consent.ConsentStatusEvent;
 import dev.fugu.life.consent.PartyMembershipSnapshot;
 import dev.fugu.life.consent.SafetyRevocationStore;
 import dev.fugu.life.core.LifeJobId;
+import dev.fugu.life.core.LifeMasteryCatalog;
 import dev.fugu.life.core.LifePayoutCalculator;
 import dev.fugu.life.core.LifeQuestDrawer;
 import dev.fugu.life.core.LifeWireCodec;
@@ -50,6 +51,7 @@ import dev.fugu.life.db.LifeDatabase;
 import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 import dev.fugu.life.ledger.LedgerSqlSupport;
 import dev.fugu.life.ledger.LifeClock;
+import dev.fugu.life.mastery.LifeMasteryRepository;
 import dev.fugu.life.ledger.RequestJournalService;
 import dev.fugu.life.placed.LifeContainerLotModel;
 import dev.fugu.life.quest.QuestClaimService;
@@ -128,6 +130,17 @@ public final class LifeCompanionUiService implements AutoCloseable {
     public static final String REASON_CORE_MAINTENANCE_BLOCKED = "CORE_MAINTENANCE_BLOCKED";
     public static final String REASON_INVALID_SLOT = "INVALID_SLOT";
     public static final String REASON_PENDING_OUTCOME_UNKNOWN = "PENDING_OUTCOME_UNKNOWN";
+    public static final String REASON_INVALID_TRIAL_JOB = "INVALID_TRIAL_JOB";
+    public static final String REASON_INVALID_TRIAL_ACTION = "INVALID_TRIAL_ACTION";
+    public static final String REASON_INVALID_DELIVERY_KIND = "INVALID_DELIVERY_KIND";
+    public static final String REASON_NO_VALID_BOSS_ITEM = "NO_VALID_BOSS_ITEM";
+    public static final String REASON_TRIAL_ALREADY_CHOSEN = "TRIAL_ALREADY_CHOSEN";
+    public static final String REASON_TRIAL_NOT_CHOSEN = "TRIAL_NOT_CHOSEN";
+    public static final String REASON_TRIAL_NOT_COMPLETE = "TRIAL_NOT_COMPLETE";
+    public static final String REASON_TRIAL_ALREADY_CLAIMED = "TRIAL_ALREADY_CLAIMED";
+    public static final String REASON_TRIAL_JOB_NOT_MAIN = "TRIAL_JOB_NOT_MAIN";
+    public static final String REASON_TRIAL_MASTERY_LOCKED = "TRIAL_MASTERY_LOCKED";
+    public static final String REASON_TRIAL_MAX_SLOTS_REACHED = "TRIAL_MAX_SLOTS_REACHED";
 
     public static final int VERIFICATION_QUEST_DEF_VERSION = 1;
     public static final String VERIFICATION_TAX_POLICY_VERSION = "v1";
@@ -159,6 +172,28 @@ public final class LifeCompanionUiService implements AutoCloseable {
         @Override
         public byte[] frame() {
             return frame.clone();
+        }
+    }
+
+    /**
+     * Result of {@link #handleC2SDetailed}: the outbound frames plus whether a
+     * weekly-trial boss-item delivery was freshly consumed. {@code deliveryAccepted}
+     * is true only for a first-time successful WeeklyTrialAction action 0 (never
+     * for replays, rejections or other message types), so the bridge keeps the
+     * temporarily removed item exactly in that case. {@code deliveryOutcomeUnknown}
+     * is true when the DB commit outcome is unknown (B-251: never assume an
+     * uncommitted rejection): the bridge must then hold the removed item as
+     * consumed instead of returning it, to avoid a double grant.
+     */
+    public record C2SReply(List<OutboundFrame> frames, boolean deliveryAccepted,
+                           boolean deliveryOutcomeUnknown) {
+        public C2SReply {
+            frames = frames == null ? List.of() : List.copyOf(frames);
+        }
+
+        /** Compatibility constructor: outcome known (not unknown). */
+        public C2SReply(List<OutboundFrame> frames, boolean deliveryAccepted) {
+            this(frames, deliveryAccepted, false);
         }
     }
 
@@ -236,7 +271,10 @@ public final class LifeCompanionUiService implements AutoCloseable {
 
     private record SnapshotData(ProfileData profile, List<JobData> jobs, QuestSetData questSet,
                                 List<QuestData> quests, boolean freeSwitchUsedToday,
-                                long dailyGrossMinor, long dailyTaxMinor) {
+                                long dailyGrossMinor, long dailyTaxMinor,
+                                List<LifeMasteryRepository.MasteryState> masteryRows,
+                                List<LifeMasteryRepository.TrialRow> weeklyTrials,
+                                int[] collectionMasks) {
     }
 
     private record StatePagesResult(List<byte[]> frames, long stateVersion) {
@@ -631,6 +669,157 @@ public final class LifeCompanionUiService implements AutoCloseable {
         }
     }
 
+    /**
+     * Verification-only main-job setter for {@code /lifeadmin setmain} (and
+     * tests): bootstraps the profile, then in the single-writer transaction
+     * stores 1-2 distinct jobs ascending into {@code main_job_0/1}, bumps
+     * {@code state_version} and {@code main_jobs_version} by 1, aligns any
+     * Lv25+ target job whose skill ordinals coincide to (0,1) with a
+     * skill-assign bump, and upserts the clock watermark. Returns
+     * {@code false} on any validation or DB failure (exception-safe).
+     */
+    public boolean adminSetMainJobs(UUID playerId, List<LifeSkillService.LifeJobKey> jobs) {
+        if (closed.get() || playerId == null || jobs == null
+                || jobs.isEmpty() || jobs.size() > 2) {
+            return false;
+        }
+        List<Integer> jobIds = new ArrayList<>(jobs.size());
+        for (LifeSkillService.LifeJobKey job : jobs) {
+            if (job == null || jobIds.contains(job.stableId())) {
+                return false;
+            }
+            jobIds.add(job.stableId());
+        }
+        jobIds.sort(Integer::compareTo);
+        String player = playerId.toString();
+        Integer main0 = jobIds.get(0);
+        Integer main1 = jobIds.size() > 1 ? jobIds.get(1) : null;
+        try {
+            engine.execute(conn -> {
+                Instant now = clock.now();
+                long nowMs = now.toEpochMilli();
+                String dayKey = LifeClock.dayKey(now);
+                ensureBootstrap(conn, player, nowMs);
+                ProfileData profile = loadProfile(conn, player);
+                long postState = Math.addExact(profile.stateVersion(), 1L);
+                long postMainJobs = Math.addExact(profile.mainJobsVersion(), 1L);
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE life_profiles SET main_job_0=?, main_job_1=?, state_version=?, "
+                                + "main_jobs_version=?, updated_at_ms=? WHERE player_uuid=?")) {
+                    setNullableInt(ps, 1, main0);
+                    setNullableInt(ps, 2, main1);
+                    ps.setLong(3, postState);
+                    ps.setLong(4, postMainJobs);
+                    ps.setLong(5, nowMs);
+                    ps.setString(6, player);
+                    ps.executeUpdate();
+                }
+                for (int jobId : jobIds) {
+                    JobData job = loadJob(conn, player, jobId);
+                    if (job.level() >= 25 && job.slot1SkillOrd() == job.slot2SkillOrd()) {
+                        try (PreparedStatement ps = conn.prepareStatement(
+                                "UPDATE life_job_progress SET slot1_skill_ord=0, slot2_skill_ord=1, "
+                                        + "skill_assign_version=skill_assign_version+1 "
+                                        + "WHERE player_uuid=? AND job_id=?")) {
+                            ps.setString(1, player);
+                            ps.setInt(2, jobId);
+                            ps.executeUpdate();
+                        }
+                    }
+                }
+                LifeDatabase.upsertClock(conn, nowMs, dayKey);
+                return Boolean.TRUE;
+            });
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Current business week key (Monday 02:00 JST rollover) from the service clock. */
+    public String currentWeekKey() {
+        requireOpen();
+        return LifePayoutCalculator.weekKey(clock.now());
+    }
+
+    /**
+     * Verification-only mastery seed for {@code /lifeadmin setmasteryxp}:
+     * bootstraps, sets the rank-consistent mastery XP (no ledger row), and
+     * upserts the clock watermark. Returns {@code false} outside 0..250000
+     * or on any DB failure.
+     */
+    public boolean adminSetMasteryXp(UUID playerId, LifeSkillService.LifeJobKey job, long xp) {
+        if (closed.get() || playerId == null || job == null || xp < 0L
+                || xp > LifeMasteryCatalog.MAX_XP) {
+            return false;
+        }
+        String player = playerId.toString();
+        int jobId = job.stableId();
+        try {
+            engine.execute(conn -> {
+                Instant now = clock.now();
+                long nowMs = now.toEpochMilli();
+                ensureBootstrap(conn, player, nowMs);
+                LifeMasteryRepository.adminSetMasteryXp(conn, player, jobId, xp, nowMs);
+                LifeDatabase.upsertClock(conn, nowMs, LifeClock.dayKey(now));
+                return Boolean.TRUE;
+            });
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Verification-only JOB_XP grant for {@code /lifeadmin grantxp}: rejected
+     * (no writes) unless the job is Lv100; otherwise credits through the same
+     * ledger path as real JOB_XP claims with a fresh {@code admin_grant:} key.
+     */
+    public boolean adminGrantMasteryXp(UUID playerId, LifeSkillService.LifeJobKey job, long amount) {
+        if (closed.get() || playerId == null || job == null || amount <= 0L) {
+            return false;
+        }
+        String player = playerId.toString();
+        int jobId = job.stableId();
+        try {
+            return Boolean.TRUE.equals(engine.execute(conn -> {
+                JobData current = loadJob(conn, player, jobId);
+                if (current.level() < 100) {
+                    return Boolean.FALSE;
+                }
+                Instant now = clock.now();
+                long nowMs = now.toEpochMilli();
+                ensureBootstrap(conn, player, nowMs);
+                LifeMasteryRepository.adminGrantXp(conn, player, jobId, amount,
+                        LifePayoutCalculator.weekKey(now), nowMs);
+                LifeDatabase.upsertClock(conn, nowMs, LifeClock.dayKey(now));
+                return Boolean.TRUE;
+            }));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Verification-only cleanup for {@code /lifeadmin resetmastery}: deletes
+     * the player's rows from the four B-283 tables only.
+     */
+    public boolean adminResetMastery(UUID playerId) {
+        if (closed.get() || playerId == null) {
+            return false;
+        }
+        String player = playerId.toString();
+        try {
+            engine.execute(conn -> {
+                LifeMasteryRepository.adminResetPlayer(conn, player);
+                return Boolean.TRUE;
+            });
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Current persisted {@code state_version} (read-only; 0 when no profile row). */
     public long latestStateVersion(UUID playerId) {
         requireOpen();
@@ -703,6 +892,61 @@ public final class LifeCompanionUiService implements AutoCloseable {
             }
         }
         ServerSettings settings = settingsOf(playerId);
+        // B-283 sections 7/8/9 (read-only snapshot data; virtual weekly rows are
+        // derived from profile mains + job levels, never persisted here).
+        Map<Integer, LifeMasteryRepository.MasteryState> masteryByJob = new java.util.HashMap<>();
+        if (s.masteryRows() != null) {
+            for (LifeMasteryRepository.MasteryState row : s.masteryRows()) {
+                masteryByJob.put(row.jobId(), row);
+            }
+        }
+        List<LifeWireCodec.MasteryRow> masteryRows = new ArrayList<>(7);
+        for (int jobId = 0; jobId <= 6; jobId++) {
+            LifeMasteryRepository.MasteryState state = masteryByJob.get(jobId);
+            if (state == null) {
+                masteryRows.add(new LifeWireCodec.MasteryRow(jobId, 0L, 0, 0));
+            } else {
+                masteryRows.add(new LifeWireCodec.MasteryRow(jobId, state.masteryXp(),
+                        state.rank(), state.proofCount()));
+            }
+        }
+        Map<Integer, JobData> jobsById = new java.util.HashMap<>();
+        for (JobData job : s.jobs()) {
+            jobsById.put(job.jobId(), job);
+        }
+        String weekKey = LifePayoutCalculator.weekKey(clock.now());
+        List<LifeWireCodec.WeeklyTrialRow> trialRows = new ArrayList<>(2);
+        Set<Integer> persistedTrialJobs = new HashSet<>();
+        if (s.weeklyTrials() != null) {
+            for (LifeMasteryRepository.TrialRow trial : s.weeklyTrials()) {
+                persistedTrialJobs.add(trial.jobId());
+                JobData job = jobsById.get(trial.jobId());
+                boolean eligible = mainSet.contains(trial.jobId())
+                        && job != null && job.level() >= 100;
+                trialRows.add(new LifeWireCodec.WeeklyTrialRow(trial.jobId(),
+                        trialChoiceCode(trial.choice()), trialStatusCode(trial.status()),
+                        trial.progressXp(), eligible));
+            }
+        }
+        for (int mainJobId : mains) {
+            if (trialRows.size() >= LifeMasteryCatalog.MAX_WEEKLY_TRIALS) {
+                break;
+            }
+            if (persistedTrialJobs.contains(mainJobId)) {
+                continue;
+            }
+            JobData job = jobsById.get(mainJobId);
+            if (job != null && job.level() >= 100) {
+                trialRows.add(new LifeWireCodec.WeeklyTrialRow(mainJobId, 0, 0, 0, true));
+            }
+        }
+        trialRows.sort(java.util.Comparator.comparingInt(LifeWireCodec.WeeklyTrialRow::jobId));
+        List<LifeWireCodec.CodexRow> codexRows = new ArrayList<>(7);
+        int[] masks = s.collectionMasks();
+        for (int jobId = 0; jobId <= 6; jobId++) {
+            int mask = masks != null && jobId < masks.length ? masks[jobId] & 0x1F : 0;
+            codexRows.add(new LifeWireCodec.CodexRow(jobId, mask));
+        }
         LifeWireCodec.StatePage page = new LifeWireCodec.StatePage(
                 gens.sessionGen(), gens.worldTransitionGen(), s.profile().stateVersion(), 0, 1,
                 List.of(
@@ -717,7 +961,13 @@ public final class LifeCompanionUiService implements AutoCloseable {
                                 new LifeWireCodec.MilestoneList(milestoneRows)),
                         new LifeWireCodec.SectionEntry(6, new LifeWireCodec.SettingsAndFlags(
                                 settings.hudEnabled(), settings.wandPreviewMode(),
-                                settings.autoConsentDeny(), settings.pinnedQuestSlot(), 0L))));
+                                settings.autoConsentDeny(), settings.pinnedQuestSlot(), 0L)),
+                        new LifeWireCodec.SectionEntry(7,
+                                new LifeWireCodec.MasteryList(masteryRows)),
+                        new LifeWireCodec.SectionEntry(8, new LifeWireCodec.WeeklyTrialList(
+                                weekKey, trialRows)),
+                        new LifeWireCodec.SectionEntry(9,
+                                new LifeWireCodec.CodexList(codexRows))));
         return new StatePagesResult(List.of(LifeWireCodec.encode(page)),
                 s.profile().stateVersion());
     }
@@ -850,111 +1100,123 @@ public final class LifeCompanionUiService implements AutoCloseable {
      * drained from {@link ConsentService}.
      */
     public List<OutboundFrame> handleC2S(UUID playerId, UUID worldId, byte[] frame) {
+        return handleC2SDetailed(playerId, worldId, frame, -1).frames();
+    }
+
+    /**
+     * Detailed variant used by the bridge for weekly-trial boss-item delivery:
+     * {@code deliveryKind} (0..2, or -1 when no valid item was found/removed)
+     * is consumed only by a fresh WeeklyTrialAction action 0, and the reply's
+     * {@code deliveryAccepted} is true only in that freshly-consumed case.
+     * When the DB commit outcome is unknown the reply instead carries
+     * {@code deliveryOutcomeUnknown=true} with no frames (never a plain rejection).
+     * All other behaviour matches {@link #handleC2S(UUID, UUID, byte[])}.
+     */
+    public C2SReply handleC2SDetailed(UUID playerId, UUID worldId, byte[] frame, int deliveryKind) {
         if (closed.get() || playerId == null || frame == null) {
-            return List.of();
+            return new C2SReply(List.of(), false);
         }
         LifeWireCodec.WireMessage decoded;
         try {
             decoded = LifeWireCodec.decode(frame);
         } catch (RuntimeException e) {
-            return List.of();
+            return new C2SReply(List.of(), false);
         }
         if (decoded.channel() != LifeWireCodec.Channel.C2S) {
-            return List.of();
+            return new C2SReply(List.of(), false);
         }
         SessionState session = sessions.get(playerId);
         if (session == null) {
-            return List.of();
+            return new C2SReply(List.of(), false);
         }
         SessionGens gens = session.gens();
         if (decoded.sessionGen() != gens.sessionGen()
                 || decoded.worldTransitionGen() != gens.worldTransitionGen()) {
-            return List.of();
+            return new C2SReply(List.of(), false);
         }
         if (worldId != null && !worldId.equals(gens.worldId())) {
-            return List.of();
+            return new C2SReply(List.of(), false);
         }
         try {
             if (decoded instanceof LifeWireCodec.SyncStateRequest m) {
-                return handleSync(playerId, gens, m);
+                return new C2SReply(handleSync(playerId, gens, m), false);
             }
             if (decoded instanceof LifeWireCodec.ToggleSetting m) {
-                return handleToggle(playerId, gens, m);
+                return new C2SReply(handleToggle(playerId, gens, m), false);
             }
             if (decoded instanceof LifeWireCodec.SwitchMainJobs m) {
-                return handleSwitch(playerId, gens, m);
+                return new C2SReply(handleSwitch(playerId, gens, m), false);
             }
             if (decoded instanceof LifeWireCodec.AssignSkill m) {
-                return handleAssign(playerId, gens, m);
+                return new C2SReply(handleAssign(playerId, gens, m), false);
             }
             if (decoded instanceof LifeWireCodec.CastSkill m) {
-                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
-                        "cast_skill", castFingerprint(playerId, m));
+                return new C2SReply(handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                        "cast_skill", castFingerprint(playerId, m)), false);
             }
             if (decoded instanceof LifeWireCodec.QuestClaim m) {
-                return handleQuestClaim(playerId, gens, m);
+                return new C2SReply(handleQuestClaim(playerId, gens, m), false);
             }
             if (decoded instanceof LifeWireCodec.QuestReroll m) {
-                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                return new C2SReply(handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
                         "quest_reroll", LedgerSqlSupport.sha256Hex("quest_reroll:v1:"
                                 + playerId + ":" + m.dayKey() + ":" + m.slot() + ":"
                                 + m.questDefVersion() + ":" + m.targetVersion() + ":"
-                                + m.confirmDiscardProgress()));
+                                + m.confirmDiscardProgress())), false);
             }
             if (decoded instanceof LifeWireCodec.QuestBonusQuery m) {
-                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                return new C2SReply(handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
                         "quest_bonus_query", LedgerSqlSupport.sha256Hex("quest_bonus_query:v1:"
-                                + playerId + ":" + m.dayKey()));
+                                + playerId + ":" + m.dayKey())), false);
             }
             if (decoded instanceof LifeWireCodec.MilestoneClaim m) {
-                return handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
+                return new C2SReply(handleDisabled(playerId, gens, m.requestId(), m.expectedVersion(),
                         "milestone_claim", LedgerSqlSupport.sha256Hex("milestone_claim:v1:"
-                                + playerId + ":" + m.jobId() + ":" + m.milestoneLevel()));
+                                + playerId + ":" + m.jobId() + ":" + m.milestoneLevel())), false);
             }
             if (decoded instanceof LifeWireCodec.ConsentResponse m) {
-                return handleConsent(playerId, gens, m);
+                return new C2SReply(handleConsent(playerId, gens, m), false);
             }
-            return List.of();
+            if (decoded instanceof LifeWireCodec.WeeklyTrialAction m) {
+                return handleWeeklyTrialAction(playerId, gens, m, deliveryKind);
+            }
+            return new C2SReply(List.of(), false);
         } catch (UiStateUnavailableException unavailable) {
-            return List.of(new OutboundFrame(playerId, actionResultFrame(gens, requestIdOf(decoded),
-                    OUTCOME_REJECTED, unavailable.reasonCode(), unavailable.latestVersion())));
+            return new C2SReply(List.of(new OutboundFrame(playerId,
+                    actionResultFrame(gens, requestIdOf(decoded),
+                    OUTCOME_REJECTED, unavailable.reasonCode(), unavailable.latestVersion()))), false);
         } catch (RuntimeException e) {
-            return List.of();
+            // COMMIT_UNKNOWN (engine OutcomeUnknownException) must never be
+            // treated as a plain rejection: flag it so the bridge holds any
+            // temporarily removed delivery item instead of returning it.
+            return new C2SReply(List.of(), false, isOutcomeUnknown(e));
         }
     }
 
+    /**
+     * True when {@code failure}'s cause chain carries a commit-outcome-unknown
+     * signal: an engine {@link LifeSingleWriterSqliteEngine.OutcomeUnknownException}
+     * or any cause whose message contains {@code LOCAL_COMMIT_OUTCOME_UNKNOWN}.
+     */
+    static boolean isOutcomeUnknown(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof LifeSingleWriterSqliteEngine.OutcomeUnknownException) {
+                return true;
+            }
+            String message = cause.getMessage();
+            if (message != null && message.contains("LOCAL_COMMIT_OUTCOME_UNKNOWN")) {
+                return true;
+            }
+            if (cause.getCause() == cause) {
+                break;
+            }
+        }
+        return false;
+    }
+
     private static String requestIdOf(LifeWireCodec.WireMessage message) {
-        if (message instanceof LifeWireCodec.SwitchMainJobs m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.AssignSkill m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.CastSkill m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.ConsentResponse m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.QuestClaim m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.QuestReroll m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.QuestBonusQuery m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.MilestoneClaim m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.ToggleSetting m) {
-            return m.requestId();
-        }
-        if (message instanceof LifeWireCodec.SyncStateRequest m) {
-            return m.requestId();
-        }
-        return "unknown";
+        String requestId = LifeWireCodec.requestIdOf(message);
+        return requestId == null ? "unknown" : requestId;
     }
 
     private static String castFingerprint(UUID playerId, LifeWireCodec.CastSkill m) {
@@ -1303,6 +1565,164 @@ public final class LifeCompanionUiService implements AutoCloseable {
             case PENDING_UNKNOWN -> REASON_PENDING_OUTCOME_UNKNOWN;
             default -> outcome.name();
         };
+    }
+
+    /**
+     * B-283 weekly-trial handling: action 0 delivers one boss-processed item
+     * (the bridge removes it on the main thread and passes its kind here;
+     * {@code deliveryAccepted} is true only on a fresh consume), action 1
+     * selects the JOB_XP trial (progress from this week's mastery ledger),
+     * action 2 claims a COMPLETED trial (+5,000 mastery XP and one proof).
+     * Follows the toggle/assign flow: clock gate -> bootstrap -> journal
+     * idempotency -> stale-version -> business validation; only successes are
+     * journaled and bump {@code state_version}.
+     */
+    private C2SReply handleWeeklyTrialAction(UUID playerId, SessionGens gens,
+                                             LifeWireCodec.WeeklyTrialAction m, int deliveryKind) {
+        String player = playerId.toString();
+        String fingerprint = LedgerSqlSupport.sha256Hex("weekly_trial:v1:" + player + ":"
+                + m.jobId() + ":" + m.action());
+        String kind = switch (m.action()) {
+            case 0 -> "weekly_trial_boss_item";
+            case 1 -> "weekly_trial_job_xp";
+            default -> "weekly_trial_claim";
+        };
+        MutationOutcome outcome = executeMutation(conn -> {
+            Instant acceptedAt = clock.now();
+            long acceptedMs = acceptedAt.toEpochMilli();
+            String acceptedDay = LifeClock.dayKey(acceptedAt);
+            String weekKey = LifePayoutCalculator.weekKey(acceptedAt);
+            if (LifeDatabase.isClockRegressed(conn, acceptedMs, acceptedDay)) {
+                return MutationOutcome.rejected(REASON_CLOCK_REGRESSION_BLOCKED,
+                        profileVersion(conn, player));
+            }
+            ensureBootstrap(conn, player, acceptedMs);
+            long current = profileVersion(conn, player);
+            String prefixed = RequestJournalService.c2sRequestId(m.requestId());
+            RequestJournalService.JournalRow existing =
+                    RequestJournalService.loadInTx(conn, player, prefixed);
+            RequestJournalService.JournalMatch match =
+                    RequestJournalService.classify(existing, kind, fingerprint);
+            if (match == RequestJournalService.JournalMatch.MATCH) {
+                return replayOutcome(existing, current);
+            }
+            if (match == RequestJournalService.JournalMatch.CONFLICT) {
+                insertConflictAudit(conn, prefixed, player);
+                return MutationOutcome.rejected(REASON_REQUEST_ID_CONFLICT, current);
+            }
+            if (m.expectedVersion() != current) {
+                return MutationOutcome.rejected(REASON_STALE_STATE_VERSION, current);
+            }
+            if (m.jobId() < 0 || m.jobId() > 6) {
+                return MutationOutcome.rejected(REASON_INVALID_TRIAL_JOB, current);
+            }
+            if (m.action() < 0 || m.action() > 2) {
+                return MutationOutcome.rejected(REASON_INVALID_TRIAL_ACTION, current);
+            }
+            if (m.action() == 2) {
+                LifeMasteryRepository.TrialRow trial = LifeMasteryRepository.loadTrial(
+                        conn, player, weekKey, m.jobId());
+                if (trial == null) {
+                    return MutationOutcome.rejected(REASON_TRIAL_NOT_CHOSEN, current);
+                }
+                if ("CLAIMED".equals(trial.status())) {
+                    return MutationOutcome.rejected(REASON_TRIAL_ALREADY_CLAIMED, current);
+                }
+                if (!"COMPLETED".equals(trial.status())) {
+                    return MutationOutcome.rejected(REASON_TRIAL_NOT_COMPLETE, current);
+                }
+                if (!LifeMasteryRepository.applyWeeklyClaim(conn, player, m.jobId(), weekKey,
+                        acceptedMs)) {
+                    return MutationOutcome.rejected(REASON_TRIAL_ALREADY_CLAIMED, current);
+                }
+                long post = Math.addExact(current, 1L);
+                updateProfileVersion(conn, player, post, acceptedMs);
+                insertJournal(conn, player, prefixed, kind, fingerprint, current, post,
+                        acceptedMs, acceptedDay, REASON_OK,
+                        "{\"outcome\":1,\"reasonCode\":\"" + REASON_OK + "\",\"postVersion\":" + post
+                                + ",\"jobId\":" + m.jobId() + ",\"action\":2"
+                                + ",\"weekKey\":\"" + weekKey + "\"}");
+                LifeDatabase.upsertClock(conn, acceptedMs, acceptedDay);
+                return MutationOutcome.confirmed(post, true);
+            }
+            LifeMasteryRepository.TrialRow existingTrial = LifeMasteryRepository.loadTrial(
+                    conn, player, weekKey, m.jobId());
+            if (existingTrial != null) {
+                return MutationOutcome.rejected(REASON_TRIAL_ALREADY_CHOSEN, current);
+            }
+            ProfileData profile = loadProfile(conn, player);
+            if (!mainJobIds(profile).contains(m.jobId())) {
+                return MutationOutcome.rejected(REASON_TRIAL_JOB_NOT_MAIN, current);
+            }
+            JobData job = loadJob(conn, player, m.jobId());
+            if (job.level() < 100) {
+                return MutationOutcome.rejected(REASON_TRIAL_MASTERY_LOCKED, current);
+            }
+            if (LifeMasteryRepository.countTrialsForWeek(conn, player, weekKey)
+                    >= LifeMasteryCatalog.MAX_WEEKLY_TRIALS) {
+                return MutationOutcome.rejected(REASON_TRIAL_MAX_SLOTS_REACHED, current);
+            }
+            long post = Math.addExact(current, 1L);
+            String payload;
+            if (m.action() == 0) {
+                if (deliveryKind < 0 || deliveryKind > 2) {
+                    return MutationOutcome.rejected(deliveryKind < 0
+                            ? REASON_NO_VALID_BOSS_ITEM : REASON_INVALID_DELIVERY_KIND, current);
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, "
+                                + "status, delivered_kind, progress_xp, chosen_at_ms, "
+                                + "completed_at_ms, claimed_at_ms) "
+                                + "VALUES(?,?,?, 'BOSS_ITEM', 'COMPLETED', ?, 0, ?, ?, NULL)")) {
+                    ps.setString(1, player);
+                    ps.setString(2, weekKey);
+                    ps.setInt(3, m.jobId());
+                    ps.setInt(4, deliveryKind);
+                    ps.setLong(5, acceptedMs);
+                    ps.setLong(6, acceptedMs);
+                    ps.executeUpdate();
+                }
+                LifeMasteryRepository.ensureCollectionSlot(conn, player, m.jobId(), deliveryKind,
+                        acceptedMs);
+                payload = "{\"outcome\":1,\"reasonCode\":\"" + REASON_OK + "\",\"postVersion\":" + post
+                        + ",\"jobId\":" + m.jobId() + ",\"action\":0"
+                        + ",\"weekKey\":\"" + weekKey + "\",\"deliveredKind\":" + deliveryKind + "}";
+            } else {
+                long weekXp = LifeMasteryRepository.weekJobXp(conn, player, m.jobId(), weekKey);
+                int progress = (int) Math.min(
+                        (long) LifeMasteryCatalog.WEEKLY_TRIAL_XP_GOAL, weekXp);
+                boolean complete = progress >= LifeMasteryCatalog.WEEKLY_TRIAL_XP_GOAL;
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, "
+                                + "status, delivered_kind, progress_xp, chosen_at_ms, "
+                                + "completed_at_ms, claimed_at_ms) "
+                                + "VALUES(?,?,?, 'JOB_XP', ?, NULL, ?, ?, ?, NULL)")) {
+                    ps.setString(1, player);
+                    ps.setString(2, weekKey);
+                    ps.setInt(3, m.jobId());
+                    ps.setString(4, complete ? "COMPLETED" : "ACTIVE");
+                    ps.setInt(5, progress);
+                    ps.setLong(6, acceptedMs);
+                    if (complete) {
+                        ps.setLong(7, acceptedMs);
+                    } else {
+                        ps.setNull(7, java.sql.Types.INTEGER);
+                    }
+                    ps.executeUpdate();
+                }
+                payload = "{\"outcome\":1,\"reasonCode\":\"" + REASON_OK + "\",\"postVersion\":" + post
+                        + ",\"jobId\":" + m.jobId() + ",\"action\":1"
+                        + ",\"weekKey\":\"" + weekKey + "\",\"progressXp\":" + progress + "}";
+            }
+            updateProfileVersion(conn, player, post, acceptedMs);
+            insertJournal(conn, player, prefixed, kind, fingerprint, current, post,
+                    acceptedMs, acceptedDay, REASON_OK, payload);
+            LifeDatabase.upsertClock(conn, acceptedMs, acceptedDay);
+            return MutationOutcome.confirmed(post, true);
+        });
+        boolean deliveryAccepted = m.action() == 0 && outcome.confirmed() && outcome.changed();
+        return new C2SReply(framesWithState(playerId, gens, m.requestId(), outcome, true),
+                deliveryAccepted);
     }
 
     /**
@@ -2459,8 +2879,41 @@ public final class LifeCompanionUiService implements AutoCloseable {
                 }
             }
         }
+        // B-283 read-only mastery/trial/codex snapshot (SELECTs only).
+        String weekKey = mondayOfDayKey(dayKey);
+        List<LifeMasteryRepository.MasteryState> masteryRows =
+                LifeMasteryRepository.loadMasteryRows(conn, player);
+        List<LifeMasteryRepository.TrialRow> weeklyTrials =
+                LifeMasteryRepository.loadTrialsForWeek(conn, player, weekKey);
+        int[] collectionMasks = LifeMasteryRepository.loadCollectionMasks(conn, player);
         return new SnapshotData(profile, List.copyOf(jobs), set, List.copyOf(quests),
-                freeUsed, gross, tax);
+                freeUsed, gross, tax, masteryRows, weeklyTrials, collectionMasks);
+    }
+
+    private static String mondayOfDayKey(String dayKey) {
+        return java.time.LocalDate.parse(dayKey)
+                .with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+                .toString();
+    }
+
+    private static int trialChoiceCode(String choice) {
+        if ("BOSS_ITEM".equals(choice)) {
+            return 1;
+        }
+        if ("JOB_XP".equals(choice)) {
+            return 2;
+        }
+        return 0;
+    }
+
+    private static int trialStatusCode(String status) {
+        if ("COMPLETED".equals(status)) {
+            return 1;
+        }
+        if ("CLAIMED".equals(status)) {
+            return 2;
+        }
+        return 0;
     }
 
     private static ProfileData loadProfile(Connection conn, String player) throws SQLException {

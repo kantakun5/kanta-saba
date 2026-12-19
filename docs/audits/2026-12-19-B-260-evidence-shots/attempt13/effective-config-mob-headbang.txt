@@ -1,0 +1,6 @@
+﻿  mode: "gateway"
+  max-range-meters: 48.0
+  mob-headbang-default: true
+  mob-headbang-radius: 24.0
+  mob-headbang-max-per-session: 32
+  mob-headbang-global-tick-cap: 64

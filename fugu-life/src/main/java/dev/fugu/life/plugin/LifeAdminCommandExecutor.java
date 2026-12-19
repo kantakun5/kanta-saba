@@ -5,8 +5,16 @@ import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.api.skill.LifeSkillService.LifeJobKey;
 import dev.fugu.api.skill.LifeSkillService.LifeProfileSnapshot;
 import dev.fugu.life.companion.LifeCompanionUiService;
+import dev.fugu.life.core.LifeMasteryCatalog;
 import dev.fugu.life.core.LifeXpCurve;
+import dev.fugu.life.mastery.LifeBossProcessedItems;
+import dev.fugu.life.mastery.LifeMasteryRepository;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
@@ -32,7 +40,9 @@ import org.bukkit.plugin.java.JavaPlugin;
  * Verification-only admin conduit for {@code /lifeadmin} (B-268 2-Bot live
  * tests; permission {@code fugu.life.admin}, default OP). There is no
  * pre-existing life-level admin command, so this minimal executor exposes
- * exactly three subcommands:
+ * the original three subcommands plus the B-283 Wave C verification
+ * additions ({@code mastery} / {@code setmasteryxp} / {@code grantxp} /
+ * {@code resetmastery} / {@code setmain} / {@code giveprep}):
  *
  * <ul>
  *   <li>{@code status <player>} — one parseable line with every job's level
@@ -50,6 +60,14 @@ import org.bukkit.plugin.java.JavaPlugin;
  *       exact {@code fugu_bosslife} PDC the production creators stamp, so
  *       live tests can exercise the real crafting-table/ station paths
  *       without hunting. Online players only, count clamped to 1..64.</li>
+ *   <li>B-283 additions — {@code mastery <player>} (one parseable mastery /
+ *       weekly-trial line), {@code setmasteryxp <player> <JOB> <0..250000>}
+ *       and {@code grantxp <player> <JOB> <1..25000>} (Lv100 only, ledgered
+ *       verification grants), {@code resetmastery <player>} (deletes the
+ *       player's four Wave C table rows; cached offline players allowed),
+ *       {@code setmain <player> <JOB> [JOB2]} and
+ *       {@code giveprep <player> <tool|potion|dish> [count]} (production-PDC
+ *       boss-processed items, count clamped to 1..64).</li>
  * </ul>
  *
  * No user-name bypass exists: every path is gated by the
@@ -60,7 +78,11 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
     public static final String PERMISSION = "fugu.life.admin";
 
     private static final String USAGE =
-            "使い方: /lifeadmin status <player> | setlevel <player> <JOB> <level> | giveboss <player> <bossId> <raw|refined> [count]";
+            "使い方: /lifeadmin status <player> | setlevel <player> <JOB> <level> "
+                    + "| giveboss <player> <bossId> <raw|refined> [count] | mastery <player> "
+                    + "| setmasteryxp <player> <JOB> <xp> | grantxp <player> <JOB> <xp> "
+                    + "| resetmastery <player> | setmain <player> <JOB> [JOB2] "
+                    + "| giveprep <player> <tool|potion|dish> [count]";
 
     private final JavaPlugin plugin;
     private final LifeCompanionUiService service;
@@ -98,6 +120,12 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
                 case "status" -> handleStatus(sender, args);
                 case "setlevel" -> handleSetLevel(sender, args);
                 case "giveboss" -> handleGiveBoss(sender, args);
+                case "mastery" -> handleMastery(sender, args);
+                case "setmasteryxp" -> handleSetMasteryXp(sender, args);
+                case "grantxp" -> handleGrantXp(sender, args);
+                case "resetmastery" -> handleResetMastery(sender, args);
+                case "setmain" -> handleSetMain(sender, args);
+                case "giveprep" -> handleGivePrep(sender, args);
                 default -> sender.sendMessage(USAGE);
             }
         } catch (RuntimeException ex) {
@@ -235,6 +263,334 @@ public final class LifeAdminCommandExecutor implements CommandExecutor {
         }
         sender.sendMessage("lifeadmin giveboss player=" + target.getName()
                 + " boss=" + residue.bossId() + " kind=" + kind + " count=" + count + " 付与しました");
+    }
+
+    private void handleMastery(CommandSender sender, String[] args) {
+        if (args.length < 2 || args[1] == null || args[1].isBlank()) {
+            sender.sendMessage("使い方: /lifeadmin mastery <player>");
+            return;
+        }
+        String name = args[1].trim();
+        UUID uuid = resolveKnownUuid(name);
+        if (uuid == null) {
+            sender.sendMessage("プレイヤーが見つかりません: " + name);
+            return;
+        }
+        String displayName = name;
+        Player online = onlinePlayerExact(name);
+        if (online != null) {
+            displayName = online.getName();
+        }
+        String weekKey = service.currentWeekKey();
+        String playerUuid = uuid.toString();
+        String line;
+        final String displayNameFinal = displayName;
+        try {
+            line = service.engine().read(conn -> formatMasteryLine(displayNameFinal, uuid, weekKey,
+                    LifeMasteryRepository.loadMasteryRows(conn, playerUuid),
+                    LifeMasteryRepository.loadTrialsForWeek(conn, playerUuid, weekKey))).get();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            sender.sendMessage("lifeadmin mastery 取得に失敗しました player=" + displayName);
+            return;
+        } catch (Exception ex) {
+            sender.sendMessage("lifeadmin mastery 取得に失敗しました player=" + displayName);
+            return;
+        }
+        sender.sendMessage(line);
+    }
+
+    /** Pure one-line formatter for {@code /lifeadmin mastery} (unit-tested). */
+    static String formatMasteryLine(String displayName, UUID uuid, String weekKey,
+                                    List<LifeMasteryRepository.MasteryState> masteryRows,
+                                    List<LifeMasteryRepository.TrialRow> trials) {
+        Map<Integer, LifeMasteryRepository.MasteryState> byJob = new HashMap<>();
+        if (masteryRows != null) {
+            for (LifeMasteryRepository.MasteryState row : masteryRows) {
+                byJob.put(row.jobId(), row);
+            }
+        }
+        StringBuilder out = new StringBuilder();
+        out.append("lifeadmin mastery player=").append(displayName)
+                .append(" uuid=").append(uuid)
+                .append(" week=").append(weekKey);
+        for (LifeJobKey job : LifeJobKey.values()) {
+            LifeMasteryRepository.MasteryState state = byJob.get(job.stableId());
+            out.append(' ').append(job.name())
+                    .append(" m=").append(state == null ? 0 : state.rank())
+                    .append(" xp=").append(state == null ? 0L : state.masteryXp())
+                    .append(" proof=").append(state == null ? 0 : state.proofCount());
+        }
+        out.append(" trials=");
+        if (trials == null || trials.isEmpty()) {
+            out.append("none");
+        } else {
+            List<LifeMasteryRepository.TrialRow> sorted = new ArrayList<>(trials);
+            sorted.sort(Comparator.comparingInt(LifeMasteryRepository.TrialRow::jobId));
+            StringJoiner joiner = new StringJoiner(",");
+            for (LifeMasteryRepository.TrialRow trial : sorted) {
+                joiner.add(LifeJobKey.fromStableId(trial.jobId()).name() + ":" + trial.choice()
+                        + ":" + trial.status() + ":" + trial.progressXp());
+            }
+            out.append(joiner);
+        }
+        return out.toString();
+    }
+
+    private void handleSetMasteryXp(CommandSender sender, String[] args) {
+        if (args.length < 4) {
+            sender.sendMessage("使い方: /lifeadmin setmasteryxp <player> <JOB> <xp>");
+            return;
+        }
+        Player target = onlinePlayerExact(args[1]);
+        if (target == null) {
+            sender.sendMessage("対象プレイヤーがオンラインではありません: " + args[1]);
+            return;
+        }
+        LifeJobKey job = parseJobKey(args[2]);
+        if (job == null) {
+            sender.sendMessage("不明な職です: " + args[2]
+                    + "（使えるのは MINER/HARVESTER_CHEF/ANGLER/BLACKSMITH/ALCHEMIST/ARCHITECT/EXPLORER）");
+            return;
+        }
+        Long xpParsed = parseBoundedLong(args[3], 0L, LifeMasteryCatalog.MAX_XP);
+        if (xpParsed == null) {
+            sender.sendMessage("マスタリーXPは 0..250000 の整数で指定してください: " + args[3]);
+            return;
+        }
+        long xp = xpParsed.longValue();
+        int rank = LifeMasteryCatalog.rankForXp(xp);
+        UUID targetId = target.getUniqueId();
+        String targetName = target.getName();
+        boolean accepted = submitDbTask(() -> {
+            boolean ok = service.adminSetMasteryXp(targetId, job, xp);
+            runtime.runOnMain(() -> sender.sendMessage(ok
+                    ? "lifeadmin setmasteryxp player=" + targetName + " job=" + job.name()
+                            + " xp=" + xp + " rank=" + rank + " 完了"
+                    : "lifeadmin setmasteryxp 失敗 player=" + targetName + " job=" + job.name()
+                            + " xp=" + xp));
+        });
+        if (!accepted) {
+            sender.sendMessage(LifeCommandLogic.BUSY_MESSAGE);
+        }
+    }
+
+    private void handleGrantXp(CommandSender sender, String[] args) {
+        if (args.length < 4) {
+            sender.sendMessage("使い方: /lifeadmin grantxp <player> <JOB> <xp>");
+            return;
+        }
+        Player target = onlinePlayerExact(args[1]);
+        if (target == null) {
+            sender.sendMessage("対象プレイヤーがオンラインではありません: " + args[1]);
+            return;
+        }
+        LifeJobKey job = parseJobKey(args[2]);
+        if (job == null) {
+            sender.sendMessage("不明な職です: " + args[2]
+                    + "（使えるのは MINER/HARVESTER_CHEF/ANGLER/BLACKSMITH/ALCHEMIST/ARCHITECT/EXPLORER）");
+            return;
+        }
+        Long amountParsed = parseBoundedLong(args[3], 1L, 25_000L);
+        if (amountParsed == null) {
+            sender.sendMessage("XPは 1..25000 の整数で指定してください: " + args[3]);
+            return;
+        }
+        long amount = amountParsed.longValue();
+        UUID targetId = target.getUniqueId();
+        String targetName = target.getName();
+        if (service.lifeSkillService().getJobLevel(targetId, job) < 100) {
+            sender.sendMessage("lifeadmin grantxp 拒否 player=" + targetName + " job=" + job.name()
+                    + " xp=" + amount + " Lv100 が必要です");
+            return;
+        }
+        boolean accepted = submitDbTask(() -> {
+            boolean ok = service.adminGrantMasteryXp(targetId, job, amount);
+            runtime.runOnMain(() -> sender.sendMessage(ok
+                    ? "lifeadmin grantxp player=" + targetName + " job=" + job.name()
+                            + " xp=" + amount + " 完了"
+                    : "lifeadmin grantxp 失敗 player=" + targetName + " job=" + job.name()
+                            + " xp=" + amount));
+        });
+        if (!accepted) {
+            sender.sendMessage(LifeCommandLogic.BUSY_MESSAGE);
+        }
+    }
+
+    private void handleResetMastery(CommandSender sender, String[] args) {
+        if (args.length < 2 || args[1] == null || args[1].isBlank()) {
+            sender.sendMessage("使い方: /lifeadmin resetmastery <player>");
+            return;
+        }
+        String name = args[1].trim();
+        UUID uuid = resolveKnownUuid(name);
+        if (uuid == null) {
+            sender.sendMessage("プレイヤーが見つかりません: " + name);
+            return;
+        }
+        String displayName = name;
+        Player online = onlinePlayerExact(name);
+        if (online != null) {
+            displayName = online.getName();
+        }
+        final String displayNameFinal = displayName;
+        boolean accepted = submitDbTask(() -> {
+            boolean ok = service.adminResetMastery(uuid);
+            runtime.runOnMain(() -> sender.sendMessage(ok
+                    ? "lifeadmin resetmastery player=" + displayNameFinal + " 完了"
+                    : "lifeadmin resetmastery 失敗 player=" + displayNameFinal));
+        });
+        if (!accepted) {
+            sender.sendMessage(LifeCommandLogic.BUSY_MESSAGE);
+        }
+    }
+
+    private void handleSetMain(CommandSender sender, String[] args) {
+        if (args.length < 3 || args.length > 4) {
+            sender.sendMessage("使い方: /lifeadmin setmain <player> <JOB> [JOB2]");
+            return;
+        }
+        Player target = onlinePlayerExact(args[1]);
+        if (target == null) {
+            sender.sendMessage("対象プレイヤーがオンラインではありません: " + args[1]);
+            return;
+        }
+        MainJobsParse parsed = parseMainJobs(List.of(args).subList(2, args.length));
+        if (parsed.unknownRaw() != null) {
+            sender.sendMessage("不明な職です: " + parsed.unknownRaw()
+                    + "（使えるのは MINER/HARVESTER_CHEF/ANGLER/BLACKSMITH/ALCHEMIST/ARCHITECT/EXPLORER）");
+            return;
+        }
+        if (parsed.duplicateJob() != null) {
+            sender.sendMessage("メイン職が重複しています: " + parsed.duplicateJob().name());
+            return;
+        }
+        if (!parsed.ok()) {
+            sender.sendMessage("使い方: /lifeadmin setmain <player> <JOB> [JOB2]");
+            return;
+        }
+        List<LifeJobKey> jobs = parsed.jobs();
+        StringJoiner mains = new StringJoiner(",");
+        for (LifeJobKey job : jobs) {
+            mains.add(job.name());
+        }
+        UUID targetId = target.getUniqueId();
+        String targetName = target.getName();
+        List<LifeJobKey> sortedJobs = List.copyOf(jobs);
+        boolean accepted = submitDbTask(() -> {
+            boolean ok = service.adminSetMainJobs(targetId, sortedJobs);
+            runtime.runOnMain(() -> sender.sendMessage(ok
+                    ? "lifeadmin setmain player=" + targetName + " mains=" + mains + " 完了"
+                    : "lifeadmin setmain 失敗 player=" + targetName + " mains=" + mains));
+        });
+        if (!accepted) {
+            sender.sendMessage(LifeCommandLogic.BUSY_MESSAGE);
+        }
+    }
+
+    private void handleGivePrep(CommandSender sender, String[] args) {
+        if (args.length < 3) {
+            sender.sendMessage("使い方: /lifeadmin giveprep <player> <tool|potion|dish> [count]");
+            return;
+        }
+        Player target = onlinePlayerExact(args[1]);
+        if (target == null) {
+            sender.sendMessage("対象プレイヤーがオンラインではありません: " + args[1]);
+            return;
+        }
+        String kind = normalizePrepKind(args[2]);
+        if (kind == null) {
+            sender.sendMessage("種別は tool または potion または dish で指定してください: " + args[2]);
+            return;
+        }
+        int count = 1;
+        if (args.length >= 4) {
+            Integer parsedCount = parseClampedCount(args[3]);
+            if (parsedCount == null) {
+                sender.sendMessage("個数は整数で指定してください: " + args[3]);
+                return;
+            }
+            count = parsedCount.intValue();
+        }
+        ItemStack stack = LifeBossProcessedItems.createVerificationItem(kind, count);
+        var leftover = target.getInventory().addItem(stack);
+        for (ItemStack extra : leftover.values()) {
+            if (extra != null && !extra.getType().isAir()) {
+                target.getWorld().dropItemNaturally(target.getLocation(), extra);
+            }
+        }
+        sender.sendMessage("lifeadmin giveprep player=" + target.getName()
+                + " kind=" + kind + " count=" + count + " 付与しました");
+    }
+
+    static LifeJobKey parseJobKey(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            return LifeJobKey.valueOf(raw.trim().toUpperCase(Locale.ROOT));
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Pure bounded-long parse for admin numeric arguments; null when invalid or out of range. */
+    static Long parseBoundedLong(String raw, long minInclusive, long maxInclusive) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            long value = Long.parseLong(raw.trim());
+            return value < minInclusive || value > maxInclusive ? null : value;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Pure prep-kind normalisation; null when not tool/potion/dish. */
+    static String normalizePrepKind(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String kind = raw.trim().toLowerCase(Locale.ROOT);
+        return "tool".equals(kind) || "potion".equals(kind) || "dish".equals(kind) ? kind : null;
+    }
+
+    /** Pure give-count parse: null when non-numeric, otherwise clamped to 1..64. */
+    static Integer parseClampedCount(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(raw.trim());
+            return Math.max(1, Math.min(64, value));
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
+    /** Pure {@code setmain} job-arg parse outcome (1..2 distinct jobs, sorted ascending). */
+    record MainJobsParse(boolean ok, List<LifeJobKey> jobs, String unknownRaw,
+                         LifeJobKey duplicateJob) {
+    }
+
+    static MainJobsParse parseMainJobs(List<String> raws) {
+        if (raws == null || raws.isEmpty() || raws.size() > 2) {
+            return new MainJobsParse(false, List.of(), null, null);
+        }
+        List<LifeJobKey> jobs = new ArrayList<>(raws.size());
+        for (String raw : raws) {
+            LifeJobKey job = parseJobKey(raw);
+            if (job == null) {
+                return new MainJobsParse(false, List.of(), raw, null);
+            }
+            if (jobs.contains(job)) {
+                return new MainJobsParse(false, List.of(), null, job);
+            }
+            jobs.add(job);
+        }
+        jobs.sort(Comparator.comparingInt(LifeJobKey::stableId));
+        return new MainJobsParse(true, List.copyOf(jobs), null, null);
     }
 
     private boolean submitDbTask(Runnable task) {

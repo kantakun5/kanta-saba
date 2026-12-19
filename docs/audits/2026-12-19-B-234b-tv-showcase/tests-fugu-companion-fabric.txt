@@ -1,0 +1,5 @@
+:fugu-companion-fabric:test --rerun-tasks --no-daemon
+tests=469 failures=1 errors=0 skipped=0 (468 PASS)
+FAILED: B239FabricContractSourceTest.networkingChannelsAndRegistrationAreWired
+message: gui null check must precede offer consumption
+assessment: pre-existing unrelated; OnboardingNetworking.java and B239FabricContractSourceTest.java have zero diff vs main c627cacf; this branch only changes clientBot/distribution/docs.

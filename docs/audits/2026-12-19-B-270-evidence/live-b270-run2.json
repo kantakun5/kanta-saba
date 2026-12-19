@@ -1,0 +1,198 @@
+{
+  "scenario": "b270-chat-ai",
+  "startedAt": "2026-12-19T09:19:00.761Z",
+  "finishedAt": "2026-12-19T09:32:05.472Z",
+  "durationMs": 784711,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "0. モックLLMをループバック固定ポートで起動（使用中ならエラー停止）",
+      "pass": true,
+      "durationMs": 4,
+      "detail": "mock llm listening 127.0.0.1:28999"
+    },
+    {
+      "name": "1. プラグイン有効・両Bot参加・状態正規化（同意撤回/clear/persona reset）",
+      "pass": true,
+      "durationMs": 52263,
+      "detail": "FuguChatAi 有効、両Bot参加、正規化コマンド送信済み"
+    },
+    {
+      "name": "2. /ai help と引数なし /ai のヘルプ（モック不達）",
+      "pass": true,
+      "durationMs": 13618,
+      "detail": "help/docs/persona 系の案内を確認（モック不達）"
+    },
+    {
+      "name": "3. /ai docs 一覧・本文・検索（モック不達）",
+      "pass": true,
+      "durationMs": 30520,
+      "detail": "一覧・番号3本文・デイリー検索の応答を確認（モック不達）"
+    },
+    {
+      "name": "4. 同意なし質問は送信されず本人へ案内（他人の nonce は効かない）",
+      "pass": true,
+      "durationMs": 24017,
+      "detail": "同意案内は本人のみ・モック不達・他人nonce無効を確認"
+    },
+    {
+      "name": "5. 本人 grant で同意成立（以降の質問がモックへ届く）",
+      "pass": true,
+      "durationMs": 19988,
+      "detail": "本人 grant 送信済み・同意状態の応答を確認（成否は次ステップの到達で確定）"
+    },
+    {
+      "name": "6. 遅いモックで段階表示→回答、本人限定、履歴確定",
+      "pass": true,
+      "durationMs": 26909,
+      "detail": "段階=質問を受け付けました,回答を作成中 本人限定・履歴確定を確認（所要約 13634ms）"
+    },
+    {
+      "name": "7. 速いモック＋/a 短縮形で即応（段階は省略され得る）",
+      "pass": true,
+      "durationMs": 6114,
+      "detail": "/a 短縮形・即応を確認"
+    },
+    {
+      "name": "8. 人格設定→system反映→reset（ローカル経路）",
+      "pass": true,
+      "durationMs": 44033,
+      "detail": "人格の反映（[AI] ヘッダ）と reset を確認"
+    },
+    {
+      "name": "9. ハンター質問: 2系統の型付き項目、座標/自由文アイテムの非混入",
+      "pass": true,
+      "durationMs": 11005,
+      "detail": "ハンター項目の到達と座標/UUID/自由文の非混入を確認"
+    },
+    {
+      "name": "10. CD即時再送はモックへ届かない（抑止の確認）",
+      "pass": true,
+      "durationMs": 14135,
+      "detail": "CD抑止を確認（追加送信なし・CD文言あり）"
+    },
+    {
+      "name": "11. clear 飛行中: 旧回答は保存・表示・次回文脈へ復活しない",
+      "pass": true,
+      "durationMs": 44279,
+      "detail": "clear 飛行中の旧出力抑止・履歴消去・文脈非復活を確認"
+    },
+    {
+      "name": "12. 同意撤回 飛行中: 旧出力なし→案内→再同意で復旧",
+      "pass": true,
+      "durationMs": 69226,
+      "detail": "撤回飛行中抑止・撤回後の無送信・再同意復旧を確認（12-reconsent: 再同意を実施（案内確認=true））"
+    },
+    {
+      "name": "13. 失敗系: HTTP500/不正JSON/非identity/タイムアウトは履歴を作らない",
+      "pass": true,
+      "durationMs": 78945,
+      "detail": "失敗系4種の案内と非履歴化を確認（error500=案内あり / badjson=案内あり / nonidentity=案内あり / timeout=案内あり）"
+    },
+    {
+      "name": "13b. タイムアウト後に自動再送されない＋通常質問へ復旧（予算保留の間接確認）",
+      "pass": true,
+      "durationMs": 35123,
+      "detail": "自動再送なし（35秒静観）＋通常質問の復旧を確認"
+    },
+    {
+      "name": "13c. 同時2件: 他者の飛行中でも自分の質問は進み、同一人物の再質問は拒否される",
+      "pass": true,
+      "durationMs": 33343,
+      "detail": "同時2件の並行・個人in-flight拒否・枠解放を確認"
+    },
+    {
+      "name": "14. 切断/再接続: 自動転送なし・切断後の確定は履歴にも載らない",
+      "pass": true,
+      "durationMs": 34654,
+      "detail": "切断/再接続で自動転送なし・切断後の確定なしを確認"
+    },
+    {
+      "name": "15. reload 飛行中: 旧出力抑止と reload 後の通常動作",
+      "pass": true,
+      "durationMs": 42164,
+      "detail": "reload 飛行中抑止と復旧を確認（15-after-reload: 既存同意あり（プローブがモックへ到達））"
+    },
+    {
+      "name": "16. /ai status は読取専用（非管理者は拒否・状態不変）",
+      "pass": true,
+      "durationMs": 33020,
+      "detail": "status 読取専用を確認（bot2拒否を確認）"
+    },
+    {
+      "name": "17. 外部相当経路: 履歴・人格・player_data を送らない（復元付き）",
+      "pass": true,
+      "durationMs": 66036,
+      "detail": "外部相当で履歴・人格・個人データの非送信を確認（17-external: 再同意を実施（案内確認=true））"
+    },
+    {
+      "name": "18. 予算ゲート OFF では送信されない（復元付き）",
+      "pass": true,
+      "durationMs": 33017,
+      "detail": "予算OFF時の無送信を確認"
+    },
+    {
+      "name": "19. enabled:false でも docs/consent は動作し質問は止まる（復元付き）",
+      "pass": true,
+      "durationMs": 66040,
+      "detail": "停止中メッセージ・docs・consent の動作を確認"
+    },
+    {
+      "name": "20. アクションバー既定チャットのみ（[AI]バー0件・空バー0件）＋shot",
+      "pass": true,
+      "durationMs": 5645,
+      "detail": "アクションバー集計 bot1=0件 bot2=0件（[AI]バー0・空0） shot=01-b270-chat-ai.png"
+    }
+  ],
+  "notes": [
+    "baselineOp bot1=true bot2=false bots=fugubot1,fugubot2",
+    "同意完了文言あり=true 同意状態応答あり=true",
+    "slow payload flags={\"requests\":1,\"identityRequested\":true,\"hasPlayerDataTag\":true,\"hasBalanceHeading\":true,\"hasBotName\":false,\"hasUuid\":false,\"elapsedMs\":13634} hasPlayerDataBlock=true stages=質問を受け付けました,回答を作成中",
+    "fast elapsedMs=6114 headerLine=true answerSeen=true",
+    "personaSeen=true customHeader=true defaultHeader=true",
+    "hunter payload: playerData=true combatHunter=true jobsSection=true jobsHunter=true coordSentinel=false freeItemSeeded=false freeItemInPayload=false uuid=false",
+    "cdLineSeen=true mockDelta=1 ",
+    "clear-flight: answeredAfterInterrupt=false mockRequests=1",
+    "revoke-flight: answeredAfterInterrupt=false mockRequests=1",
+    "failure history tokens=2 leaked=0 lines=error500=案内あり,badjson=案内あり,nonidentity=案内あり,timeout=案内あり",
+    "concurrency: pairRequests=3 refusalLineSeen=true bot2ProbeHit=false",
+    "disconnect tokenInHistory=false autoForwarded=false",
+    "reload-flight: answeredAfterInterrupt=false mockRequests=1",
+    "external flags={\"hasPersonaSentinel\":false,\"hasPlayerDataBlock\":false,\"hasHistoryToken\":false,\"hasBotName\":false,\"hasUuid\":false,\"identityRequested\":true} reloaded=true 17-external: 再同意を実施（案内確認=true）",
+    "disabled restore: 復元+reload済み 19-restore: 既存同意あり（プローブがモックへ到達）",
+    "actionBar bot1={\"total\":0,\"empty\":0,\"aiBar\":0} bot2={\"total\":0,\"empty\":0,\"aiBar\":0}",
+    "モックLLM記録（件数のみ）: requests=25 completed=24 modes=slow,fast,error500,badjson,nonidentity,timeout"
+  ],
+  "shots": [
+    "01-b270-chat-ai.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[18:18:58] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+    "coordLeaseId": "lease-756cb565d091",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b270-chat-ai",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391"
+  }
+}

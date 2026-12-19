@@ -320,6 +320,51 @@ class LifeStatePageAssemblerTest {
     }
 
     @Test
+    void sections789AdoptedWhenPresent() {
+        LifeStatePageAssembler assembler = new LifeStatePageAssembler();
+        assembler.onWorldChanged(1L, WORLD_A, 1L);
+        java.util.List<LifeWireCodec.SectionEntry> page1Entries = new java.util.ArrayList<>(page1(1L, 1L, 3L).entries());
+        page1Entries.add(new LifeWireCodec.SectionEntry(7, LifeWireCodecTest.validMasteryList()));
+        page1Entries.add(new LifeWireCodec.SectionEntry(8, LifeWireCodecTest.validTrialList()));
+        page1Entries.add(new LifeWireCodec.SectionEntry(9, LifeWireCodecTest.validCodexList()));
+        LifeWireCodec.StatePage withNew = new LifeWireCodec.StatePage(1L, 1L, 3L, 0, 2, page1Entries);
+        assertFalse(assembler.onStatePage(withNew, 100L)); // fragment only
+        assertTrue(assembler.onStatePage(page2(1L, 1L, 3L), 200L));
+        assertEquals(3L, assembler.appliedStateVersion());
+        assertEquals(LifeStatePageAssembler.SyncState.SYNCED, assembler.syncState());
+        assertEquals(7, assembler.appliedSections().size());
+    }
+
+    @Test
+    void sections789OmittedKeepsLegacyPageValid() {
+        // Legacy full set (sections 1/2/3/6 only) must still validate and adopt unchanged.
+        java.util.List<LifeWireCodec.SectionEntry> legacy = new java.util.ArrayList<>();
+        legacy.addAll(LifeWireCodecTest.goldenStatePage1().entries());
+        legacy.addAll(LifeWireCodecTest.goldenStatePage2().entries());
+        assertTrue(LifeStatePageAssembler.validateAggregate(legacy));
+    }
+
+    @Test
+    void duplicateNewSectionRejectedByAggregate() {
+        java.util.List<LifeWireCodec.SectionEntry> entries = new java.util.ArrayList<>();
+        entries.addAll(LifeWireCodecTest.goldenStatePage1().entries());
+        entries.addAll(LifeWireCodecTest.goldenStatePage2().entries());
+        entries.add(new LifeWireCodec.SectionEntry(7, LifeWireCodecTest.validMasteryList()));
+        assertTrue(LifeStatePageAssembler.validateAggregate(entries));
+        entries.add(new LifeWireCodec.SectionEntry(7, LifeWireCodecTest.validMasteryList()));
+        assertFalse(LifeStatePageAssembler.validateAggregate(entries));
+    }
+
+    @Test
+    void unknownSectionRejectedByAggregate() {
+        java.util.List<LifeWireCodec.SectionEntry> entries = new java.util.ArrayList<>();
+        entries.addAll(LifeWireCodecTest.goldenStatePage1().entries());
+        entries.addAll(LifeWireCodecTest.goldenStatePage2().entries());
+        entries.add(new LifeWireCodec.SectionEntry(10, LifeWireCodecTest.validCodexList()));
+        assertFalse(LifeStatePageAssembler.validateAggregate(entries));
+    }
+
+    @Test
     void nonStatePageFrameRejectedWithoutStateChangeOrCast() {
         LifeStatePageAssembler assembler = syncedAssembler();
         byte[] frame = LifeWireCodec.encode(new LifeWireCodec.HudSnapshot(2L, 1L, 99L,

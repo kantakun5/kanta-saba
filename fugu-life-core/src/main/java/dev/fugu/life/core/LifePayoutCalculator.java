@@ -1,10 +1,12 @@
 package dev.fugu.life.core;
 
 import java.math.BigInteger;
+import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.TemporalAdjusters;
 import java.util.Objects;
 
 /**
@@ -113,6 +115,28 @@ public final class LifePayoutCalculator {
         } catch (RuntimeException e) {
             return false;
         }
+    }
+
+    /**
+     * ISO {@code YYYY-MM-DD} of the Monday of the week containing the business
+     * day of {@code instant}; a new week starts at Monday 02:00 Asia/Tokyo
+     * because the business-day boundary already rolls at 02:00.
+     */
+    public static String weekKey(Instant instant) {
+        LocalDate monday = businessDay(instant)
+                .with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        return monday.format(DateTimeFormatter.ISO_LOCAL_DATE);
+    }
+
+    /** True when {@code weekKey} is a real calendar date and a Monday. */
+    public static boolean isValidWeekKey(String weekKey) {
+        if (!isValidDayKey(weekKey)) {
+            return false;
+        }
+        int y = Integer.parseInt(weekKey.substring(0, 4));
+        int m = Integer.parseInt(weekKey.substring(5, 7));
+        int d = Integer.parseInt(weekKey.substring(8, 10));
+        return LocalDate.of(y, m, d).getDayOfWeek() == DayOfWeek.MONDAY;
     }
 
     public static long questRewardMinor(int slot) {

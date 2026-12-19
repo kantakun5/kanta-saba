@@ -66,4 +66,22 @@ playback:
   mob-headbang-radius: 24.0
   mob-headbang-max-per-session: 32
   mob-headbang-global-tick-cap: 64
+  # Mob headbang detail (B-260): standing tamed pets may join (sitting pets still excluded)
+  mob-headbang-allow-tamed-pets: true
+  # Named normal villagers / wandering traders may join (protected PDC/tagged trader NPCs still excluded)
+  mob-headbang-allow-named-villagers: true
+  # Hype threshold on the 2-second mean overall energy (0.0-1.0)
+  mob-headbang-hype-threshold: 0.62
+  # Mob-to-mob phase spread in milliseconds (0-250, integer only)
+  mob-headbang-phase-spread-ms: 90
+  # Per-group mob headbang enable flags
+  mob-headbang-groups:
+    quad: true
+    humanoid: true
+    arthropod: true
+    small: true
+    slime: true
+    floating: true
+    heavy: true
+    default: true
   hologram-enabled: true

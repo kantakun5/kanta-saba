@@ -61,6 +61,10 @@ public final class LifeClock {
         return LifePayoutCalculator.dayKey(instant);
     }
 
+    public static String weekKey(Instant instant) {
+        return LifePayoutCalculator.weekKey(instant);
+    }
+
     public static Instant nextRollover(Instant instant) {
         return LifePayoutCalculator.nextRollover(instant);
     }

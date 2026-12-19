@@ -1,0 +1,2 @@
+node --check src\mc_live_hub\web\lab.js
+exit=0
