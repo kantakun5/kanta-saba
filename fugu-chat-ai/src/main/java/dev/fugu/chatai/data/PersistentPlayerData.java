@@ -10,6 +10,7 @@ public final class PersistentPlayerData {
 
     private final PlayerDataSnapshot.Section<List<PlayerDataSnapshot.JobLevel>> lifeJobs;
     private final PlayerDataSnapshot.Section<PlayerDataSnapshot.LifeQuestSet> lifeQuests;
+    private final PlayerDataSnapshot.Section<List<PlayerDataSnapshot.LifeHistoryEntry>> lifeHistory;
     private final PlayerDataSnapshot.Section<PlayerDataSnapshot.CombatSummary> combat;
     private final PlayerDataSnapshot.Section<PlayerDataSnapshot.JobLevel> combatHunter;
     private final PlayerDataSnapshot.Section<PlayerDataSnapshot.RpgSummary> rpg;
@@ -28,8 +29,33 @@ public final class PersistentPlayerData {
             PlayerDataSnapshot.Section<PlayerDataSnapshot.CookingSummary> cooking,
             PlayerDataSnapshot.Section<PlayerDataSnapshot.RaidSummary> raid,
             PlayerDataSnapshot.Section<PlayerDataSnapshot.HuntSummary> hunt) {
+        this(
+                lifeJobs,
+                lifeQuests,
+                PlayerDataSnapshot.Section.unavailable(),
+                combat,
+                combatHunter,
+                rpg,
+                fishing,
+                cooking,
+                raid,
+                hunt);
+    }
+
+    public PersistentPlayerData(
+            PlayerDataSnapshot.Section<List<PlayerDataSnapshot.JobLevel>> lifeJobs,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.LifeQuestSet> lifeQuests,
+            PlayerDataSnapshot.Section<List<PlayerDataSnapshot.LifeHistoryEntry>> lifeHistory,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.CombatSummary> combat,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.JobLevel> combatHunter,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.RpgSummary> rpg,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.FishingSummary> fishing,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.CookingSummary> cooking,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.RaidSummary> raid,
+            PlayerDataSnapshot.Section<PlayerDataSnapshot.HuntSummary> hunt) {
         this.lifeJobs = lifeJobs;
         this.lifeQuests = lifeQuests;
+        this.lifeHistory = lifeHistory;
         this.combat = combat;
         this.combatHunter = combatHunter;
         this.rpg = rpg;
@@ -59,6 +85,10 @@ public final class PersistentPlayerData {
 
     public PlayerDataSnapshot.Section<PlayerDataSnapshot.LifeQuestSet> lifeQuests() {
         return lifeQuests;
+    }
+
+    public PlayerDataSnapshot.Section<List<PlayerDataSnapshot.LifeHistoryEntry>> lifeHistory() {
+        return lifeHistory;
     }
 
     public PlayerDataSnapshot.Section<PlayerDataSnapshot.CombatSummary> combat() {

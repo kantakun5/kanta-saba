@@ -20,7 +20,6 @@ commands:
   ai:
     description: Ask the in-chat AI assistant, read player guides, or manage consent and history
     usage: /ai [help | docs [number | keyword] | persona [reset | text] | clear | consent [grant <nonce> | deny <nonce> | revoke] | history [count] | status | reload | <question>]
-    permission: fugu.chatai.use
     aliases: [a]
 permissions:
   fugu.chatai.use:
