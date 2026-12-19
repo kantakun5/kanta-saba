@@ -1,0 +1,28 @@
+{
+  "scenario": "chat-buttons-ui",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1124",
+  "error": null,
+  "startedAtMs": 1797648267845,
+  "finishedAtMs": 1797648275182,
+  "elapsedMs": 7337,
+  "fuguErrors": 0,
+  "metrics": {
+    "firstFaceIndex": 0,
+    "reopenFaceIndex": 0,
+    "firstScreenshotOk": true,
+    "reopenScreenshotOk": true,
+    "fuguErrors": 0
+  },
+  "steps": [
+    { "name": "join", "status": "PASS", "detail": "user=fugubot1", "durationMs": 6017 },
+    { "name": "chat_buttons_first", "status": "PASS", "detail": "screenshot=01-chat-buttons.png faceIndex=0", "durationMs": 474 },
+    { "name": "chat_buttons_reopen", "status": "PASS", "detail": "screenshot=02-chat-buttons-reopen.png faceIndex=0", "durationMs": 750 }
+  ],
+  "screenshots": [
+    { "name": "01-chat-buttons.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b272-chat-button-icons\\distribution\\spikes\\evidence\\real-client\\20261219-114359-slot-2-p33044-chat-buttons-ui\\01-chat-buttons.png", "bytes": 451638 },
+    { "name": "02-chat-buttons-reopen.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b272-chat-button-icons\\distribution\\spikes\\evidence\\real-client\\20261219-114359-slot-2-p33044-chat-buttons-ui\\02-chat-buttons-reopen.png", "bytes": 436971 }
+  ]
+}

@@ -1,0 +1,1 @@
+Fabric module tests (fugu-companion-fabric:test) at final code (B-276): files=73 tests=481 failures=0 errors=0 skipped=0 BUILD SUCCESSFUL (2026-12-19 11:50:45 JST). Note: OnboardingNetworking.java was temporarily LF-normalized in the working tree to avoid pre-existing CRLF checkout artifact in B239FabricContractSourceTest; file restored afterwards (not committed).
