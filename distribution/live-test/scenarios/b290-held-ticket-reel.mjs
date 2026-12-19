@@ -1,16 +1,21 @@
-// B-290: Verify held-ticket right-click single pull reel juice (B-290 design §6).
-// fugubot1 receives a common ticket via RCON, holds it in the hotbar and right-clicks
-// (bot.activateItem) to open the 27-slot reel GUI. Assert the slot transitions by
-// polling: slot 22 starts as 抽選中, reels 11 (item) -> 13 (enchant) -> 15 (level)
-// stop in order (their "…" decoys disappear), then slot 22 becomes 受け取る.
-// Clicking slot 22 must close the window, consume the ticket and deliver >=1 prize.
-// A second pass with a legendary ticket checks the longer high-rarity timeline.
-// Between them, a spin aborted by closing the window must clear its boss bar and
-// be resumable via /gacha resume to the same spin -> claim flow.
-// Boss-bar text (抽選中 / 何かが光っている) is attempted via bossBarCreated and
-// bot.bossBars; if Mineflayer cannot observe it, that is noted only (never a FAIL)
-// and the verdict falls back to slot transitions + claim. Sound / screen-flash
-// effects are not observable here and remain for the real-client visual check.
+// B-290/B-291: Verify held-ticket right-click single pull (B-291 design §3/§6).
+// B-291: no rotating chest decoys, no fakeout text and no screen flash. While
+// spinning, slots 11/13/15 show static waiting text (アイテム… / エンチャント… /
+// レベル…) and slot 22 shows 抽選中…. Stops are item -> enchant -> level
+// (tick 10/21/32 ≒ 0.5/1.05/1.6s); reveal + 受け取る normally at tick 43 (≒2.15s),
+// legendary at tick 59 (≒2.95s). The large-char 3-stage title reveal is not
+// observed via Mineflayer; judge by slot transitions + claim + boss bar.
+// Boss bar: ✦ ガチャ抽選中… -> ① アイテム確定 -> ② エンチャント確定 ->
+// ③ レベル確定 -> cleared on finish. Boss-bar text is attempted via
+// bossBarCreated and bot.bossBars; if Mineflayer cannot observe it, that is
+// noted only (never a FAIL) and the verdict uses slot transitions + claim.
+// fugubot1 receives a common ticket via RCON, holds it in the hotbar and
+// right-clicks (bot.activateItem) to open the 27-slot GUI; clicking slot 22
+// must close the window, consume the ticket and deliver >=1 prize. A second
+// pass with a legendary ticket checks the longer (tick 59) timeline. Between
+// them, a spin aborted by closing the window must clear its boss bar and be
+// resumable via /gacha resume to the same spin -> claim flow. Sound effects
+// are not observable here and remain for the real-client visual check.
 
 export const budgetMs = 5 * 60 * 1000;
 
@@ -258,9 +263,7 @@ export async function run(ctx) {
     while (Date.now() < deadline) {
       left = bossBarList(bot)
         .map(barTitle)
-        .filter(
-          (title) => title.includes("抽選中") || title.includes("何かが光っている") || title.includes("昇格")
-        );
+        .filter((title) => title.includes("抽選中") || title.includes("確定"));
       if (left.length === 0) break;
       await ctx.sleep(150);
     }
@@ -366,22 +369,26 @@ export async function run(ctx) {
       await assertBossBarCleared(obs);
       const titles = [...obs.seen];
       const sawSpinningBar = titles.some((title) => title.includes("抽選中"));
-      const sawFakeout = titles.some(
-        (title) => title.includes("何かが光っている") || title.includes("昇格")
+      const sawStageBar = titles.some(
+        (title) =>
+          title.includes("① アイテム確定") ||
+          title.includes("② エンチャント確定") ||
+          title.includes("③ レベル確定") ||
+          title.includes("確定")
       );
       if (!sawSpinningBar) {
         ctx.note(`${rarityKey} boss bar 抽選中 not observable via Mineflayer; judged by slot transitions`);
       }
-      if (rarityKey === "legendary" && !sawFakeout) {
+      if (rarityKey === "legendary" && !sawStageBar) {
         ctx.note(
-          "legendary fakeout text (何かが光っている/昇格) not observable via Mineflayer boss bar; judged by window transition + claim"
+          "legendary 3段階ボスバー（①/②/③）は Mineflayer で観測できず…; judged by slot transitions + claim"
         );
       }
       const verify = await claimAndVerifyPrize(rarityLabel);
       return (
         `give=${gave.slice(0, 60)} | reelStop item=${result.stopped.item}ms enchant=${result.stopped.enchant}ms ` +
         `level=${result.stopped.level}ms claim=${result.claimReadyAt}ms | bossbarSpinning=${sawSpinningBar} ` +
-        `fakeout=${sawFakeout} | ${verify}`
+        `stageBar=${sawStageBar} | ${verify}`
       );
     } finally {
       obs.detach();
@@ -408,9 +415,8 @@ export async function run(ctx) {
       if (!windowTitle(win).includes("ガチャ")) {
         throw new Error(`expected window title to include ガチャ, got: ${windowTitle(win)}`);
       }
-      // Still spinning (~400ms in, first reel stop is later): sample the boss
-      // bar list so observability before the abort is known, then close.
-      await ctx.sleep(400);
+      // Still spinning (~250ms in, before the first step at 0.5s): sample the boss bar list so observability before the abort is known, then close.
+      await ctx.sleep(250);
       for (const title of bossBarList(bot).map(barTitle)) {
         if (title) obs.seen.add(title);
       }
@@ -425,7 +431,7 @@ export async function run(ctx) {
           if (title) obs.seen.add(title);
         }
         leftAfterAbort = titles.filter(
-          (title) => title.includes("抽選中") || title.includes("何かが光っている") || title.includes("昇格")
+          (title) => title.includes("抽選中") || title.includes("確定")
         );
         if (leftAfterAbort.length === 0) break;
         await ctx.sleep(150);
@@ -470,7 +476,9 @@ export async function run(ctx) {
   }
 
   try {
-    ctx.note("音・画面フラッシュ等の演出は Mineflayer では未検証（ユーザー実機確認）");
+    ctx.note(
+      "タイトル（大きな文字3段階開示）・音等の演出は Mineflayer では観測しない（スロット遷移＋ボスバー＋受取で判定・ユーザー実機確認）"
+    );
 
     await ctx.step(
       "FuguGacha稼働確認",
@@ -495,7 +503,7 @@ export async function run(ctx) {
     );
 
     await ctx.step(
-      "common手持ち開封（3リール停止順・受け取る・景品確認）",
+      "common手持ち開封（3段階停止順 slot11→13→15・受け取る・景品確認）",
       async () => {
         return heldTicketPull({ rarityKey: "common", rarityLabel: "コモン", pollTimeoutMs: 6_000 });
       },
@@ -511,7 +519,7 @@ export async function run(ctx) {
     );
 
     await ctx.step(
-      "legendary手持ち開封（高レア演出・受け取る・景品確認）",
+      "legendary手持ち開封（最高峰 tick59≒2.95秒・受け取る・景品確認）",
       async () => {
         return heldTicketPull({ rarityKey: "legendary", rarityLabel: "レジェンダリー", pollTimeoutMs: 8_000 });
       },

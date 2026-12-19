@@ -5,27 +5,27 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.gacha.GachaReelCeremony.Step;
 import dev.fugu.gacha.GachaReelCeremony.Timeline;
 import dev.fugu.gacha.GachaTicketItems.Rarity;
 import org.junit.jupiter.api.Test;
 
 /**
- * B-290: pins the held-ticket ceremony math (timeline tiers, colours, wording, counts).
+ * B-291: pins the held-ticket ceremony math (3-step timeline, colours, wording, counts).
  * Pure logic only — no Bukkit/Paper types are touched beyond the rarity enum.
  */
 class GachaReelCeremonyTest {
 
     @Test
-    void normalTierIs44TicksWithoutFakeout() {
+    void normalTierIs44TicksWithThreeStepsAndFinish43() {
         Timeline t = GachaReelCeremony.timelineFor(Rarity.COMMON, false, false, false);
         assertEquals(44, t.totalTicks());
-        assertEquals(16, t.itemStop());
-        assertEquals(28, t.enchantStop());
-        assertEquals(-1, t.fakeoutStart());
-        assertEquals(-1, t.fakeoutUpgrade());
-        assertEquals(43, t.levelStop());
-        assertFalse(t.fakeout());
+        assertEquals(10, t.itemStop());
+        assertEquals(21, t.enchantStop());
+        assertEquals(32, t.levelStop());
+        assertEquals(43, t.finishTick());
         assertFalse(t.dramatic());
+        assertEquals(60, GachaReelCeremony.MAX_TICKS);
     }
 
     @Test
@@ -34,26 +34,25 @@ class GachaReelCeremonyTest {
                 new Rarity[] {Rarity.DIRT, Rarity.POTETO, Rarity.UNCOMMON, Rarity.RARE}) {
             Timeline t = GachaReelCeremony.timelineFor(rarity, false, false, false);
             assertEquals(44, t.totalTicks(), rarity.name());
-            assertFalse(t.fakeout(), rarity.name());
+            assertEquals(43, t.finishTick(), rarity.name());
+            assertFalse(t.dramatic(), rarity.name());
         }
     }
 
     @Test
-    void epicPlainIsHighTier54WithFakeoutStartOnly() {
+    void epicPlainIsHighTier54Ticks() {
         Timeline epic = GachaReelCeremony.timelineFor(Rarity.EPIC, false, false, false);
         assertEquals(54, epic.totalTicks());
-        assertEquals(16, epic.itemStop());
-        assertEquals(28, epic.enchantStop());
-        assertEquals(36, epic.fakeoutStart());
-        assertEquals(-1, epic.fakeoutUpgrade());
-        assertEquals(53, epic.levelStop());
-        assertTrue(epic.fakeout());
-        assertFalse(epic.dramatic());
+        assertEquals(10, epic.itemStop());
+        assertEquals(21, epic.enchantStop());
+        assertEquals(32, epic.levelStop());
+        assertEquals(53, epic.finishTick());
+        assertTrue(epic.dramatic());
 
         Timeline ultimate = GachaReelCeremony.timelineFor(Rarity.ULTIMATE, false, false, false);
         assertEquals(54, ultimate.totalTicks());
-        assertTrue(ultimate.fakeout());
-        assertFalse(ultimate.dramatic());
+        assertEquals(53, ultimate.finishTick());
+        assertTrue(ultimate.dramatic());
     }
 
     @Test
@@ -65,15 +64,30 @@ class GachaReelCeremonyTest {
     }
 
     @Test
-    void supremeTierIs60TicksWithFakeoutUpgrade() {
+    void epicTierWithPityOnlyOrFreeSpinOnlyStaysHigh54NotSupreme() {
+        // Pity/free-spin lift low tiers to high, but EPIC/ULTIMATE alone stay 54 (not 60);
+        // only an upside roll makes EPIC+ supreme (see supremeTierIs60Ticks).
+        assertEquals(54, GachaReelCeremony.timelineFor(Rarity.EPIC, false, true, false).totalTicks());
+        assertEquals(54, GachaReelCeremony.timelineFor(Rarity.EPIC, false, false, true).totalTicks());
+        assertEquals(
+                54, GachaReelCeremony.timelineFor(Rarity.ULTIMATE, false, true, false).totalTicks());
+        assertEquals(
+                54, GachaReelCeremony.timelineFor(Rarity.ULTIMATE, false, false, true).totalTicks());
+        assertEquals(53, GachaReelCeremony.timelineFor(Rarity.EPIC, false, true, false).finishTick());
+        assertEquals(
+                53, GachaReelCeremony.timelineFor(Rarity.ULTIMATE, false, false, true).finishTick());
+    }
+
+    @Test
+    void supremeTierIs60Ticks() {
         for (Rarity rarity :
                 new Rarity[] {Rarity.LEGENDARY, Rarity.GODLIKE, Rarity.MORIMORI, Rarity.GOKUJO}) {
             Timeline t = GachaReelCeremony.timelineFor(rarity, false, false, false);
             assertEquals(60, t.totalTicks(), rarity.name());
-            assertEquals(36, t.fakeoutStart(), rarity.name());
-            assertEquals(44, t.fakeoutUpgrade(), rarity.name());
-            assertEquals(59, t.levelStop(), rarity.name());
-            assertTrue(t.fakeout(), rarity.name());
+            assertEquals(10, t.itemStop(), rarity.name());
+            assertEquals(21, t.enchantStop(), rarity.name());
+            assertEquals(32, t.levelStop(), rarity.name());
+            assertEquals(59, t.finishTick(), rarity.name());
             assertTrue(t.dramatic(), rarity.name());
         }
         // Epic+ with an upside roll is dramatic too.
@@ -102,27 +116,20 @@ class GachaReelCeremonyTest {
                                 rarity + "/" + upside + "/" + pity + "/" + free;
                         assertTrue(t.totalTicks() <= 60, where);
                         assertTrue(
+                                t.totalTicks() == 44 || t.totalTicks() == 54 || t.totalTicks() == 60,
+                                where);
+                        assertEquals(10, t.itemStop(), where);
+                        assertEquals(21, t.enchantStop(), where);
+                        assertEquals(32, t.levelStop(), where);
+                        assertTrue(
                                 0 <= t.itemStop()
                                         && t.itemStop() < t.enchantStop()
                                         && t.enchantStop() < t.levelStop()
-                                        && t.levelStop() < t.totalTicks(),
+                                        && t.levelStop() < t.finishTick()
+                                        && t.finishTick() < t.totalTicks(),
                                 where);
-                        assertEquals(t.totalTicks() - 1, t.levelStop(), where);
-                        if (t.fakeoutStart() >= 0) {
-                            assertTrue(
-                                    t.enchantStop() < t.fakeoutStart()
-                                            && t.fakeoutStart() < t.levelStop(),
-                                    where);
-                        }
-                        if (t.fakeoutUpgrade() >= 0) {
-                            assertTrue(
-                                    t.fakeoutStart() >= 0
-                                            && t.fakeoutStart() < t.fakeoutUpgrade()
-                                            && t.fakeoutUpgrade() < t.levelStop(),
-                                    where);
-                        }
-                        assertEquals(t.totalTicks() >= 54, t.fakeout(), where);
-                        assertEquals(t.totalTicks() >= 60, t.dramatic(), where);
+                        assertEquals(t.totalTicks() - 1, t.finishTick(), where);
+                        assertEquals(t.totalTicks() >= 54, t.dramatic(), where);
                     }
                 }
             }
@@ -142,14 +149,131 @@ class GachaReelCeremonyTest {
                 IllegalArgumentException.class,
                 () ->
                         new Timeline(
-                                Rarity.COMMON, false, false, false, 44, 28, 16, -1, -1, 43,
-                                false, false, 2, 16));
+                                Rarity.COMMON, false, false, false, 44, 28, 16, 32, 43,
+                                false, 2, 16));
         assertThrows(
                 IllegalArgumentException.class,
                 () ->
                         new Timeline(
-                                Rarity.COMMON, false, false, false, 61, 16, 28, 36, 44, 60,
-                                true, true, 2, 16));
+                                Rarity.COMMON, false, false, false, 44, 10, 21, 32, 44,
+                                false, 2, 16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, 61, 10, 21, 32, 60,
+                                true, 2, 16));
+        // Additional rejection cases: non-positive total, equal stops, negative itemStop,
+        // finish == total (also covered above), and negative fanfare/particle counts.
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, 0, 10, 21, 32, 43,
+                                false, 2, 16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, -1, 10, 21, 32, 43,
+                                false, 2, 16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, 44, 10, 10, 32, 43,
+                                false, 2, 16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, 44, -1, 21, 32, 43,
+                                false, 2, 16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, 44, 10, 21, 32, 44,
+                                false, 2, 16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, 44, 10, 21, 32, 43,
+                                false, -1, 16));
+        assertThrows(
+                IllegalArgumentException.class,
+                () ->
+                        new Timeline(
+                                Rarity.COMMON, false, false, false, 44, 10, 21, 32, 43,
+                                false, 2, -1));
+    }
+
+    @Test
+    void stepTitlesShowItemEnchantAndLevelValues() {
+        assertEquals(
+                "ダイヤモンド",
+                GachaReelCeremony.stepTitle(Step.ITEM, "ダイヤモンド", "効率", 5));
+        assertEquals(
+                "ダイヤモンド",
+                GachaReelCeremony.stepTitle(Step.ITEM, " ダイヤモンド ", "効率", 5));
+        assertEquals(
+                "効率", GachaReelCeremony.stepTitle(Step.ENCHANT, "ダイヤモンド", "効率", 5));
+        assertEquals(
+                "Lv.5", GachaReelCeremony.stepTitle(Step.LEVEL, "ダイヤモンド", "効率", 5));
+        assertEquals(
+                "Lv.0", GachaReelCeremony.stepTitle(Step.LEVEL, null, null, -3));
+    }
+
+    @Test
+    void stepTitleFallsBackAndTrimsAt24Chars() {
+        assertEquals("？", GachaReelCeremony.stepTitle(Step.ITEM, null, "効率", 5));
+        assertEquals("？", GachaReelCeremony.stepTitle(Step.ITEM, "  ", "効率", 5));
+        assertEquals("？", GachaReelCeremony.stepTitle(Step.ENCHANT, "ダイヤモンド", null, 5));
+        assertEquals("？", GachaReelCeremony.stepTitle(Step.ENCHANT, "ダイヤモンド", "", 5));
+
+        String trimmed = GachaReelCeremony.stepTitle(Step.ITEM, "あ".repeat(30), "効率", 5);
+        assertEquals(24, trimmed.length());
+        assertEquals("あ".repeat(23) + "…", trimmed);
+        String trimmedEnchant =
+                GachaReelCeremony.stepTitle(Step.ENCHANT, "ダイヤモンド", "い".repeat(30), 5);
+        assertEquals(24, trimmedEnchant.length());
+        assertTrue(trimmedEnchant.endsWith("…"));
+    }
+
+    @Test
+    void stepLabelsBarsAndColoursArePinned() {
+        assertEquals("① アイテム", GachaReelCeremony.STEP_ITEM_LABEL);
+        assertEquals("② エンチャント", GachaReelCeremony.STEP_ENCHANT_LABEL);
+        assertEquals("③ レベル", GachaReelCeremony.STEP_LEVEL_LABEL);
+        assertEquals("① アイテム", GachaReelCeremony.stepLabel(Step.ITEM));
+        assertEquals("② エンチャント", GachaReelCeremony.stepLabel(Step.ENCHANT));
+        assertEquals("③ レベル", GachaReelCeremony.stepLabel(Step.LEVEL));
+
+        assertEquals("① アイテム確定", GachaReelCeremony.STEP_ITEM_BAR);
+        assertEquals("② エンチャント確定", GachaReelCeremony.STEP_ENCHANT_BAR);
+        assertEquals("③ レベル確定", GachaReelCeremony.STEP_LEVEL_BAR);
+        assertEquals("① アイテム確定", GachaReelCeremony.stepBarText(Step.ITEM));
+        assertEquals("② エンチャント確定", GachaReelCeremony.stepBarText(Step.ENCHANT));
+        assertEquals("③ レベル確定", GachaReelCeremony.stepBarText(Step.LEVEL));
+
+        // Compared by RGB value so the test stays free of Adventure enum identity.
+        assertEquals(0xFFFFFF, GachaReelCeremony.stepValueColor(Step.ITEM).value());
+        assertEquals(0x55FFFF, GachaReelCeremony.stepValueColor(Step.ENCHANT).value());
+        assertEquals(0xFFAA00, GachaReelCeremony.stepValueColor(Step.LEVEL).value());
+        for (Step step : Step.values()) {
+            assertEquals(0xFFAA00, GachaReelCeremony.stepLabelColor(step).value(), step.name());
+        }
+    }
+
+    @Test
+    void nullStepFallsBackToItemDefaultsWithoutThrowing() {
+        assertEquals(
+                "ダイヤモンド", GachaReelCeremony.stepTitle(null, "ダイヤモンド", "効率", 5));
+        assertEquals("① アイテム", GachaReelCeremony.stepLabel(null));
+        assertEquals("① アイテム確定", GachaReelCeremony.stepBarText(null));
+        assertEquals(0xFFFFFF, GachaReelCeremony.stepValueColor(null).value());
+        assertEquals(0xFFAA00, GachaReelCeremony.stepLabelColor(null).value());
     }
 
     @Test
@@ -186,6 +310,10 @@ class GachaReelCeremonyTest {
         assertEquals(24, GachaReelCeremony.particleBurst(Rarity.COMMON, true));
         assertEquals(68, GachaReelCeremony.particleBurst(Rarity.GOKUJO, true));
         assertEquals(24, GachaReelCeremony.particleBurst(Rarity.COMMON, false, true));
+        // Upside + pity together still add only +8 (no double-counting).
+        assertEquals(24, GachaReelCeremony.particleBurst(Rarity.COMMON, true, true));
+        assertEquals(36, GachaReelCeremony.particleBurst(Rarity.EPIC, true, true));
+        assertEquals(68, GachaReelCeremony.particleBurst(Rarity.GOKUJO, true, true));
 
         Timeline t = GachaReelCeremony.timelineFor(Rarity.EPIC, true, false, false);
         assertEquals(36, t.particleBurst());
@@ -218,19 +346,29 @@ class GachaReelCeremonyTest {
     }
 
     @Test
-    void resultTitlesCoverGokujoPityUpsideAndPlain() {
+    void resultTitlesNameTheRarityForPlainUpsidePityAndGokujo() {
         assertEquals(
-                "✦ 極上開封 ✦", GachaReelCeremony.resultTitle(Rarity.GOKUJO, true, true));
+                "コモン 開封！", GachaReelCeremony.resultTitle(Rarity.COMMON, false, false));
         assertEquals(
-                "✦ 天井発動！ ✦", GachaReelCeremony.resultTitle(Rarity.EPIC, true, true));
+                "エピック 開封！", GachaReelCeremony.resultTitle(Rarity.EPIC, false, false));
         assertEquals(
-                "✦ 上振れ！ ✦", GachaReelCeremony.resultTitle(Rarity.COMMON, true, false));
+                "エピック 上振れ！", GachaReelCeremony.resultTitle(Rarity.EPIC, true, false));
         assertEquals(
-                "✦ コモン 開封！ ✦", GachaReelCeremony.resultTitle(Rarity.COMMON, false, false));
+                "エピック 天井発動！", GachaReelCeremony.resultTitle(Rarity.EPIC, false, true));
         assertEquals(
-                "✦ エピック 開封！ ✦", GachaReelCeremony.resultTitle(Rarity.EPIC, false, false));
+                "エピック 天井発動・上振れ！",
+                GachaReelCeremony.resultTitle(Rarity.EPIC, true, true));
         assertEquals(
-                "✦ ダート 開封！ ✦", GachaReelCeremony.resultTitle(null, false, false));
+                "極上 開封！", GachaReelCeremony.resultTitle(Rarity.GOKUJO, false, false));
+        assertEquals(
+                "極上 上振れ！", GachaReelCeremony.resultTitle(Rarity.GOKUJO, true, false));
+        assertEquals(
+                "極上 天井発動！", GachaReelCeremony.resultTitle(Rarity.GOKUJO, false, true));
+        assertEquals(
+                "極上 天井発動・上振れ！",
+                GachaReelCeremony.resultTitle(Rarity.GOKUJO, true, true));
+        assertEquals(
+                "ダート 開封！", GachaReelCeremony.resultTitle(null, false, false));
     }
 
     @Test
@@ -254,25 +392,66 @@ class GachaReelCeremonyTest {
                 "ダイヤモンド ／ 効率 Lv.5 ／ 無料スピン",
                 GachaReelCeremony.resultSubtitle("ダイヤモンド", "効率", 5, true));
         assertEquals("？ ／ ？ Lv.1", GachaReelCeremony.resultSubtitle(null, "  ", 1, false));
+        assertEquals(
+                "ダイヤモンド ／ 効率 Lv.0",
+                GachaReelCeremony.resultSubtitle("ダイヤモンド", "効率", -3, false));
 
         String longText =
                 GachaReelCeremony.resultSubtitle("あ".repeat(40), "い".repeat(40), 99, true);
-        assertTrue(longText.length() <= 48);
+        assertEquals(48, longText.length());
         assertTrue(longText.endsWith("…"));
     }
 
     @Test
-    void openingAndFakeoutWordingIsPinned() {
+    void resultChatLineRecordsTitleAndSubtitleWithin96Chars() {
+        assertEquals(
+                "✦ コモン 開封！ ／ ダイヤモンド ／ 効率 Lv.5",
+                GachaReelCeremony.resultChatLine(
+                        Rarity.COMMON, false, false, "ダイヤモンド", "効率", 5, false));
+        assertEquals(
+                "✦ エピック 上振れ！ ／ ダイヤモンド ／ 効率 Lv.5",
+                GachaReelCeremony.resultChatLine(
+                        Rarity.EPIC, true, false, "ダイヤモンド", "効率", 5, false));
+        assertEquals(
+                "✦ エピック 天井発動！ ／ ダイヤモンド ／ 効率 Lv.5 ／ 無料スピン",
+                GachaReelCeremony.resultChatLine(
+                        Rarity.EPIC, false, true, "ダイヤモンド", "効率", 5, true));
+        assertEquals(
+                "✦ エピック 天井発動・上振れ！ ／ ダイヤモンド ／ 効率 Lv.5",
+                GachaReelCeremony.resultChatLine(
+                        Rarity.EPIC, true, true, "ダイヤモンド", "効率", 5, false));
+        assertEquals(
+                "✦ 極上 天井発動・上振れ！ ／ ダイヤモンド ／ 効率 Lv.5",
+                GachaReelCeremony.resultChatLine(
+                        Rarity.GOKUJO, true, true, "ダイヤモンド", "効率", 5, false));
+        assertEquals(
+                "✦ 極上 開封！ ／ ダイヤモンド ／ 効率 Lv.5",
+                GachaReelCeremony.resultChatLine(
+                        Rarity.GOKUJO, false, false, "ダイヤモンド", "効率", 5, false));
+
+        String plain =
+                GachaReelCeremony.resultChatLine(
+                        Rarity.COMMON, false, false, "ダイヤモンド", "効率", 5, false);
+        assertFalse(plain.contains("上振れ"));
+        String longLine =
+                GachaReelCeremony.resultChatLine(
+                        Rarity.GOKUJO, true, false, "あ".repeat(80), "い".repeat(80), 99, true);
+        assertTrue(longLine.length() <= 96);
+        assertTrue(longLine.endsWith("…"));
+        // Exact length for this longest-grade input: "✦ "(2) + "極上 上振れ！"(7)
+        // + " ／ "(3) + subtitle capped at 48 = 60. The 96-char chat cap is unreachable
+        // with current inputs (even the longest rarity label + both-flags title tops
+        // out at 2 + 17 + 3 + 48 = 70), so the cap is a defensive bound only.
+        assertEquals(60, longLine.length());
+    }
+
+    @Test
+    void openingWordingIsPinned() {
         assertEquals("✦ ガチャ開封 ✦", GachaReelCeremony.OPENING_TITLE);
         assertEquals("✦ ガチャ抽選中…", GachaReelCeremony.SPINNING_BAR_TEXT);
         assertEquals("レアチケット 1枚", GachaReelCeremony.openingSubtitle("レア"));
         assertEquals("チケット 1枚", GachaReelCeremony.openingSubtitle(null));
         assertEquals("チケット 1枚", GachaReelCeremony.openingSubtitle("  "));
-
-        assertEquals("…何かが光っている…！", GachaReelCeremony.FAKEOUT_START_TITLE);
-        assertEquals("まだ終わらない…", GachaReelCeremony.FAKEOUT_START_SUBTITLE);
-        assertEquals("✦ 昇格!! ✦", GachaReelCeremony.FAKEOUT_UPGRADE_TITLE);
-        assertEquals("大当たりの予感…！", GachaReelCeremony.FAKEOUT_UPGRADE_SUBTITLE);
     }
 
     @Test
@@ -297,8 +476,17 @@ class GachaReelCeremonyTest {
         assertEquals(2, GachaReelCeremony.fireworkCount(Rarity.MORIMORI));
         assertEquals(3, GachaReelCeremony.fireworkCount(Rarity.GOKUJO));
 
+        assertEquals(0xFF55FF, GachaReelCeremony.fireworkRgb(Rarity.EPIC));
+        assertEquals(0xAA00AA, GachaReelCeremony.fireworkRgb(Rarity.ULTIMATE));
         assertEquals(0xFFAA00, GachaReelCeremony.fireworkRgb(Rarity.LEGENDARY));
+        assertEquals(0x00AAAA, GachaReelCeremony.fireworkRgb(Rarity.GODLIKE));
+        assertEquals(0x55FF55, GachaReelCeremony.fireworkRgb(Rarity.MORIMORI));
         assertEquals(0xFF5555, GachaReelCeremony.fireworkRgb(Rarity.GOKUJO));
+        assertEquals(0xFFFFFF, GachaReelCeremony.fireworkRgb(Rarity.COMMON));
+        assertEquals(0xFFFFFF, GachaReelCeremony.fireworkRgb(Rarity.UNCOMMON));
+        assertEquals(0xFFFFFF, GachaReelCeremony.fireworkRgb(Rarity.RARE));
+        assertEquals(0xFFFFFF, GachaReelCeremony.fireworkRgb(Rarity.DIRT));
+        assertEquals(0xFFFFFF, GachaReelCeremony.fireworkRgb(Rarity.POTETO));
         assertEquals(0xFFFFFF, GachaReelCeremony.fireworkRgb(null));
     }
 
@@ -316,9 +504,15 @@ class GachaReelCeremonyTest {
     void epicThresholdMatchesFxContract() {
         assertFalse(GachaReelCeremony.isEpicOrAbove(null));
         assertFalse(GachaReelCeremony.isEpicOrAbove(Rarity.DIRT));
+        assertFalse(GachaReelCeremony.isEpicOrAbove(Rarity.POTETO));
+        assertFalse(GachaReelCeremony.isEpicOrAbove(Rarity.COMMON));
+        assertFalse(GachaReelCeremony.isEpicOrAbove(Rarity.UNCOMMON));
         assertFalse(GachaReelCeremony.isEpicOrAbove(Rarity.RARE));
         assertTrue(GachaReelCeremony.isEpicOrAbove(Rarity.EPIC));
         assertTrue(GachaReelCeremony.isEpicOrAbove(Rarity.ULTIMATE));
+        assertTrue(GachaReelCeremony.isEpicOrAbove(Rarity.LEGENDARY));
+        assertTrue(GachaReelCeremony.isEpicOrAbove(Rarity.GODLIKE));
+        assertTrue(GachaReelCeremony.isEpicOrAbove(Rarity.MORIMORI));
         assertTrue(GachaReelCeremony.isEpicOrAbove(Rarity.GOKUJO));
     }
 }

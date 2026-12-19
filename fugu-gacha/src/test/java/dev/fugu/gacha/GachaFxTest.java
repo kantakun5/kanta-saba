@@ -26,13 +26,11 @@ class GachaFxTest {
         assertTrue(GachaFx.isEpicOrAbove(GachaTicketItems.Rarity.GOKUJO));
     }
 
-    // B-290 held-ticket methods are null/offline-safe no-ops; the Bukkit-facing paths are
+    // B-291 held-ticket methods are null/offline-safe no-ops; the Bukkit-facing paths are
     // covered by the live scenario, so only the pure threshold contract is pinned here.
     @Test
     void heldTicketFxNoOpsOnNullPlayer() {
         GachaFx.revealHeldTicket(null, null, null);
-        GachaFx.heldFakeout(null, true, GachaTicketItems.Rarity.EPIC, null);
-        GachaFx.heldFakeout(null, false, null, null);
         GachaFx.tickSpin(null, 3, 44);
         GachaFx.stopReel(null, 1, true);
     }
