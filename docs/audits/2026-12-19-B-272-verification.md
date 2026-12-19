@@ -1,7 +1,7 @@
 # B-272 検証記録（アクションバー仲裁基盤）
 
 - 作成: 2026-12-19（指揮官: DeepSeek V4.1 Flash 1214）
-- 状態: **実装・単体テスト・JAR 検査・独立パトロール（初回／再）完了。ライブ検証・実クライアント検証・Core 非配置構成スモーク・統合・CLOSED・B-270 再監査／着工は別承認待ち（すべて未実施）**
+- 状態: **実装・単体テスト・JAR 検査・独立パトロール（初回／再）・2-Bot ライブ検証 PASS・実クライアント検証＋Visual QA PASS まで完了。Core 非配置構成スモークは実施（FuguRaid のみ実証・他 3 モジュールは既存 Core API 依存で不可）。統合・`main` マージ・CLOSED 化・B-270 再監査／着工は別承認待ち（未実施）**
 - ブランチ / worktree: `feat/b272-actionbar-arbiter` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter`
 - レーン: `ses_d743adcafffej0wUBxywdtZ6Ff`（B-272 登録、B-270 レーンは `lane-done` 済み）
 - 着工時正本（Dot 改訂版・独立再読済み）:
@@ -89,18 +89,53 @@
 
 ---
 
-## 4. 未実施・別承認事項（「検証済み」に含めない）
+## 4. ライブ・実クライアント・隔離検証（2026-12-19 実施）
 
-1. **2-Bot ライブ検証** `b272-actionbar-arbiter`（2 回連続）＋既存回帰 1 本（2 回連続）: 未実行。実行には検証枠・実行・復元の別承認が必要（予約キュー経由、`slot-2` 優先、終了後 SHA-256 完全復元）。L6 シナリオは `node --check` PASS・静的整合確認済みだが未実行。パケット名の実物確認は初回実行時の確認事項。
-2. **実クライアント OpenGL 検証**: 未実行（既存代表シナリオ回帰＋専用受け手画面、スクショ証跡、独立 Visual QA）。別承認。
-3. **Core 非配置構成スモーク**（パトロール D-2）: 未実施。`FuguCore.jar` を配置しない隔離検証枠で `fugu-raid` / `fugu-potions` / `fugu-lounge` / `fugu-mob-bridge` の起動と 1 回表示を確認する（台帳 §5 3b）。実行時証跡が取れるまで「Core 非配置構成を実証済み」と記録しない。静的証跡（Compat の Core API 参照ゼロ）と単体テスト（seam）まで。
-4. **統合・`main` マージ・CLOSED 化**: 未実施（別承認）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで未編集。
-5. **B-270 の再監査・着工**: 本バッチは B-270 を解除しない。実対象と同じ承認済み構成での全経路排他性・実画面・正規サービス世代の確認と、B-270 正本の改訂・別監査・別承認が別途必要。
+### 4.1 2-Bot ライブ検証（PASS）
+
+- 枠: `slot-3`（`%LOCALAPPDATA%\fugu-verify\slot-3`）、coord lease `lease-0743c77d5524`（確保後、終了・復元確認後に release）。検証ビルドは本ブランチのビルド JAR 13 本（`FuguCore` ＋移行 12 モジュール）を配置前バックアップのうえ手動配置（`stage-prod-26.2.ps1` は manifest の `fugu-core-plugin` SHA 不一致で preflight 失敗するため、B-209 の前例に倣い手動配置）。
+- **`b272-actionbar-arbiter` 2 回連続 PASS**（証跡: `docs/audits/2026-12-19-B-272-evidence/live-test-b272-run1.json` / `-run2.json` ＋各スクショ PNG）:
+  - Run1 `20261219-132411-custom-p46624`: pass=true / 9/9 ステップ / 67,054ms / `fuguOrViaErrorCount=0` / newErrorCount=1（既知の FuguProposalBridge DEVELOPMENT secret 警告のみ）。A: `[ActionBar] 仲裁所有者: FuguCombat / リース: L-22 / 残り 1890ms（有効）`・`packetA=生活モード`。B: `FuguPlayerUx / L-23 / 残り 1835ms`・`packetB=ウシを優しくなでた！ ♥`・Bot2 NONE・A 推定期限 `1797654289316` > B `polledAt=1797654288173`。期限後 NONE。権限あり/なし・コンソール・オフライン/未存在を確認。
+  - Run2 `20261219-132603-custom-p21692`: pass=true / 9/9 ステップ / 65,816ms / `fuguOrViaErrorCount=0` / newErrorCount=1（同上）。
+  - 送信記録（両 Run 共通傾向）: A 区間 Bot1 count=1（非空 1・空 0）／Bot2 count=0、B 区間 Bot1 count=1（非空 1・空 0）／Bot2 count=0、累計 Bot1 count=2（非空 2・空 0）／Bot2 count=0。
+  - 各 Run 終了時: `server.properties` SHA-256 `24bc1b0b…fbe4e1` 前後一致、`ops.json` SHA-256 `b61550b2…6f287a` 前後一致、Via JAR 削除確認。
+- **既存回帰 `b173-raid-abyss-events` 2 回連続 PASS**（証跡: `.../live-test-reg-b173-run1.json` / `-run2.json` ＋各 6 PNG。当該シナリオは b257 レーンで最近 2 回連続 PASS したものと同一 SHA）:
+  - Run1 `20261219-132739-custom-p17828`: pass=true / 5/5 ステップ / 98,430ms / `fuguOrViaErrorCount=0` / newErrorCount=1。
+  - Run2 `20261219-132949-custom-p45604`: pass=true / 5/5 ステップ / 103,327ms / `fuguOrViaErrorCount=0` / newErrorCount=1。
+- 検証後復元: 配置前バックアップから JAR 13 本を復元し事前ハッシュと全一致（mismatch=0）、Fugu JAR 目録は配置前と完全一致、`server.properties`/`ops.json` は既知ハッシュ一致、marker なし、ports 1125/25577 非 listen、lease 解放済み。`slot-1`/`slot-2`・本番は未使用。
+- 補足: 初回 Run は worktree の `distribution/live-test/node_modules` 不在のため `npm ci` が実行され 7 分を要した（2 回目以降は不要）。
+
+### 4.2 実クライアント検証＋独立 Visual QA（PASS）
+
+- 資源: `slot-3`（上記）＋ `gui-client` lease `lease-2726fcad3c4d`（終了後 release）。実 Minecraft 26.2 クライアント＋Fabric Companion＋clientBot（`real-client-test.ps1 -RequireCompanion`）。全 Run で `COMPANION_GATE verified=True gateConfigured accepted`・`fuguErrors=0`、FuguCore config/`server.properties`/`ops.json` SHA 前後一致。
+- **専用シナリオ `b272-actionbar` 2 回連続 PASS**（新規 `ActionBarArbiterBotScenario.java`＋`FuguClientBotMod` 登録。証跡: `docs/audits/2026-12-19-B-272-evidence/real-b272-run1/`・`real-b272-run2/`）:
+  - Run1 `20261219-133219-slot-3-p40824-b272-actionbar`: report pass=true / 26,803ms / 8 screenshots / `quickPetSent=true` / 牛距離 3.00m / セットアップ→A 間隔 11,500ms。連続フレーム 10fps 166 枚（`FUGU_BOT_FRAMES_DIR`）→ 5.8 秒アニメーション WebP（`b272-actionbar-run1-5.8s.webp` 421,700 B・RIFF/WEBP VP8X anim）＋ 12 コマコンタクトシート PNG を生成。`aSentElapsedMs=19631`・`bQuickElapsedMs=22215`（差 2,584ms のため実クライアント画面での B 上書きは A のサーバーリース期限内ではなかった。リース期限内の後勝ちは 2-Bot 側 Run で管理コマンドにより確認済み）。
+  - Run2 `20261219-133350-slot-3-p45352-b272-actionbar`: report pass=true / 26,643ms / 8 screenshots / `quickPetSent=true`。
+- **独立 Visual QA**（`gemini-4-neon-high`・harness_bus_call_agy・画像入力）: **PASS** `P0=0/P1=0/P2=0/P3=2`。Run1/Run2 全 16 枚＋コンタクトシートを目視: `01_before` 空 → `02/03` 「生活モード」（AQUA）→ `04-06` 「ウシを優しくなでた！ ♥」（LIGHT_PURPLE・A 同時表示なし）→ `07/08` 自然フェード後空・安定。P3 は依頼文の HP 表記差と桃色文字のコントラスト感のみ。WebP のアニメ再生はビューア仕様で未確認（コンタクトシートで遷移確認済み）。詳細: `docs/audits/2026-12-19-B-272-visual-qa.md`。
+- 実クライアント固有の仕様確認: 実 Companion は `fugu:pet_emote_s2c` を登録するため Mineflayer 用バニラ double-tap フォールバック（`!hasEmoteChannel` ゲート）は発火しない。シナリオは同一サーバー処理（`performWildOrMountPetting` → `ActionBarOutbox.show("FuguPlayerUx", ...)`）へダブルタップ＋素手ホールド 16tick＋`PetNetworking` QUICK_PET の 3 層で到達（Run1/Run2 とも `quickPetSent=true`・B 表示確認）。
+- **既存代表 `raid-reborn` 2 回連続 PASS**（証跡: `.../real-raid-reborn-run1/`・`real-raid-reborn-run2/`）:
+  - Run1 `20261219-133508-slot-3-p14788-raid-reborn`: report pass=true / 12 ステップ / 46,293ms / 10 screenshots。
+  - Run2 `20261219-133727-slot-3-p37988-raid-reborn`: report pass=true / 12 ステップ / 47,700ms / 10 screenshots。
+
+### 4.3 Core 非配置構成スモーク（FAIL＝1/4 実証）
+
+- パトロール D-2 / 台帳 §5 3b 対応。隔離 ephemeral（`%LOCALAPPDATA%\Temp\opencode\b272-core-absent-smoke`: `paper.jar`＋対象 4 JAR のみ・`FuguCore.jar` なし・ports 1127/25579・終了後削除）で `b272-core-absent-smoke` を実行 → exit 1 / `pass=false` / 129,773ms / `fuguOrViaErrorCount=17`。証跡: `docs/audits/2026-12-19-B-272-evidence/core-absent-smoke/`（JSON＋latest.log）。
+- **FuguRaid のみ PASS**: enable 成功（`HubPanelProvider`/`MapEventProvider` はガードで skip）、`/raid test 12345` → `/raid map` → リフト盤右クリックで非空アクションバー **10 件**（例 `▲ 2F へ上昇 [░░░░░░░░░░] 2.0s`）・`emptyInWindow=0`。FuguCore.jar 不在＋actionbar API 不在の実構成で Compat 直接 one-shot を実行時実証。
+- **FuguPotions FAIL**: `NoClassDefFoundError: dev/fugu/api/trader/TraderEquipmentProvider`（`FuguPotionsPlugin.onEnable:52`）で enable 失敗。
+- **FuguLounge FAIL**: `NoClassDefFoundError: dev/fugu/contracts/ids/AccountId`（`LoungeEconomy.<clinit>:31` → `FuguLoungePlugin.onEnable:116`）で enable 失敗。
+- **FuguMobBridge FAIL**: enable 成功するも 15 秒周期の `CrazyPackSpawner.spawnPack:204` が `NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery` で例外、90 秒観測でアクションバー 0 件。
+- 原因は `FuguCore.jar` が唯一の供給元である `fugu-core-api`/`fugu-contracts` への **B-272 以前からの非アクションバー依存**（設計メモ §2.2 の想定内）。B-272 の変更に起因しない。**「Core 非配置構成で 4 モジュール動作」とは記録しない**（1/4 実証、3/4 は既存依存により不可）。3 モジュールの Compat 直接経路は単体テスト（seam 強制）・静的検査で検証済み。
+- 付随: 隔離スクリプトが LF のみの改行で Windows PowerShell 5.1 に誤解釈されたため CRLF へ変換して実行（製品コード非影響）。RCON `plugins` の文字列包含による `enabledByPlugins` は無効プラグイン名も拾う粗さがあるが、`enabledByLog` は正しく false で最終判定は実態どおり FAIL。詳細: `docs/audits/2026-12-19-B-272-core-absent-smoke-report.md`。
+
+### 4.4 未実施・別承認待ち（「検証済み」に含めない）
+
+1. **統合・`main` マージ・CLOSED 化**: 未実施（別承認）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで未編集。マージ時は最新 main 取り込み・コンフリクト解消・再テスト・再パトロールが必要。
+2. **B-270 の再監査・着工**: 本バッチは B-270 を解除しない。実対象と同じ承認済み構成での全経路排他性・実画面・正規サービス世代の確認と、B-270 正本の改訂・別監査・別承認が別途必要。
 
 ---
 
 ## 5. 保護・未接触
 
 - 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway/playit/DB、`secrets/`・`*.secret`・`ai-worker/`、人 OP 名 5 名、他レーン計画書は未接触。
-- 検証ボットは不使用（ライブ未実行）。レーン登録は B-272 へ切替済み（`ses_d743adcafffej0wUBxywdtZ6Ff`）。
+- 検証ボットは `fugubot1`/`fugubot2`（2-Bot ライブ）、`fugubot1`（実クライアント）、オフライン照会の名前 `fugubot3`（RCON 照会のみ・未参加）。実人 OP 名・本番・`pins.json`・秘密は未接触。検証は `slot-3`（lease 確保・復元確認・解放済み）と隔離 ephemeral（`%TEMP%` 配下、実行後削除）のみで、他レーンの Java/Paper プロセスは停止していない。レーン登録は B-272（`ses_d743adcafffej0wUBxywdtZ6Ff`）。
 - 重複レーン（b257 / b251 / b271）は稼働中で、本バッチはユーザー承認の案 B として各モジュールの置換・import・空送信削除・L0 配線の最小差分で先行した。統合時に順次調整する。
