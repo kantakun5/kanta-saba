@@ -1,9 +1,9 @@
 # B-272: アクションバー仲裁基盤（共有所有確認・全 13 モジュール移行）
 
-- **状態**: `計画`（Dot 監査提出前・実装未着手）
+- **状態**: `計画・着工／統合保留`（Dot静的監査改訂版。原本と別ファイル。実装・実機未確認）
 - **作成日**: 2026-12-19
 - **設計メモ**: [2026-12-19-B-272-actionbar-arbiter-design.md](../audits/2026-12-19-B-272-actionbar-arbiter-design.md)
-- **関連**: [B-270-CHAT-AI-ASSISTANT.md](B-270-CHAT-AI-ASSISTANT.md)（Dot 再監査で「共有アクションバーの所有確認ができない現行はチャットのみ」とされ、ユーザー指示により仲裁を先に別バッチで実施。B-270 は本バッチ完了まで着工保留）
+- **関連**: [B-270-CHAT-AI-ASSISTANT.md](B-270-CHAT-AI-ASSISTANT.md)（現行はチャットのみ。B-272の実環境相当の証跡だけで着工せず、B-270固有の再監査と承認まで保留）
 - **対象モジュール**: `fugu-core-api`, `fugu-core-plugin`, `fugu-combat`, `fugu-cooking`, `fugu-raid`, `fugu-potions`, `fugu-lounge`, `fugu-fishing`, `fugu-gacha`, `fugu-rpg`, `fugu-player-ux`, `fugu-market`, `fugu-auction`, `fugu-mob-bridge`, `distribution`（live-test シナリオ/overlays のみ）, `docs`
 - **対象外**: `fugu-chat-ai`（B-270 本体）、新設モジュール、本番配備、`pins.json`、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`（作業ブランチでは編集しない）
 - **保護（厳守）**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway/playit/DB、`secrets/`・`*.secret`・`ai-worker/`、他レーン計画書、既存の表示文言・ゲーム挙動（明示された空文字 2 件を除く）。検証ボットは `fugubot1`〜`fugubot3` のみ。
@@ -21,12 +21,14 @@
 | 管理コマンド | `/fugu actionbar status [player]` を追加（権限 `fugu.actionbar.status` 既定 OP）。所有者・リース ID・残り時間・有効/なしを表示 |
 
 ---
+## 承認境界
 
+この返却は文書のみ。最新HEAD・改訂2本のSHA・個別変更パス・重複レーン調整が記録され、所有者が隔離worktreeでの着工を承認するまでは実装しない。隔離ライブ枠／実クライアントの検証、成果物の統合、CLOSED、本番反映はそれぞれ別承認。B-270は§4の条件を満たすまで現行のチャットのみ・着工保留。本番等の保護範囲は全段階で維持する。
 ## 2. ゴール / 非ゴール
 
 ### ゴール
-1. 全プラグインのアクションバー送信を単一仲裁サービス（`fugu-core-api` の `dev.fugu.api.actionbar`）経由にし、プレイヤーごとの現在の所有者・リース・期限をサーバーが確認できるようにする。
-2. 現行 13 モジュール・323 箇所の直接 `Player#sendActionBar` を `ActionBarOutbox.show(owner, player, component)` へ移行する（表示文言・タイミング・回数は不変）。
+1. 移行版の対象環境ではプレイヤーごとの仲裁リースを単一のFuguCoreサービスで管理する。管理コマンドが返すのは現在接続のサーバー受理情報であり、クライアント画面の保証ではない。
+2. 固定HEADの13モジュール・323箇所を台帳化し、321箇所を仲裁入口（任意依存4モジュールは互換アダプター経由）へ移行、明示の空文字2箇所を削除する。承認済み正常構成で非空の文言・順序・タイミング・回数は維持する。
 3. 空文字・空白のみの送信を無視する（既存 2 件を削除）。後勝ち・期限付きリース・単調時計・退出時クリアを実装する。
 4. `/fugu actionbar status [player]` を追加し、所有者・残り時間を確認可能にする。
 5. 既存 13 モジュールの単体テスト全 PASS・独立パトロール 4 体・ライブ 2 連続・実クライアント回帰 2 連続＋スクショ＋Visual QA で検証する。
@@ -36,7 +38,7 @@
 - アクションバーの優先度制御・複数表示のキュー・表示デザイン変更。
 - Companion HUD・TAB・ボスバー等アクションバー以外の表示。
 - `sendActionBar` を呼ぶ将来モジュール（B-270 等）の実装。
-- 本番配備・`pins.json`・`STATUS.md`/`NEXT-CONTEXT.md` 更新（merge 時）。
+- 本番配備・`pins.json`・`STATUS.md`/`NEXT-CONTEXT.md` 更新はこのバッチに含めない。
 
 ---
 
@@ -45,11 +47,11 @@
 | 項目 | 固定内容 |
 |---|---|
 | 配置 | `fugu-core-api` に `dev.fugu.api.actionbar`（`ActionBarService`, `ActionBarArbiter`, `ActionBarOutbox`, `ActionBarStatus`, `ActionBarPublisher`）。`fugu-core-api/build.gradle.kts` に `compileOnly(libs.paper.api)`・`testImplementation(libs.paper.api)` 追加。新設モジュールなし |
-| 仲裁ルール | プレイヤーごと 1 リース。新規 `show`/`acquire` が既存を置換（後勝ち）。`renew` は自分の有効リースのときのみ送信して true、失っていたら false。`release`/`clear` は送信しない。空文字・空白のみの `show` は何もしない（既存リース不変・leaseId=0）。期限は注入単調時計（既定 `System.nanoTime()/1_000_000L`）。既定 2,000ms・最大 15,000ms（clamp 100..15000）。`status` は期限切れを除去して empty |
-| サービス公開 | `fugu-core-plugin` の `PaperActionBarService`＋`ActionBarServiceRegistrar`（`ServicePriority.Highest`）で Bukkit Services 登録。`PlayerQuitEvent` で `clear`。`onDisable` で解除。`ActionBarOutbox` は Services 未登録時のみ非空テキストを直接 `player.sendActionBar` へフォールバック（JUnit・起動順互換）。例外は呼び出し元に波及させない |
-| 管理コマンド | `/fugu actionbar status [player]`（`fugu.actionbar.status` 既定 OP）。出力は `[ActionBar] 所有者: <owner> / リース: <id> / 残り <ms>ms（有効）` または `[ActionBar] 現在のアクションバー表示はありません（所有なし）`。`plugin.yml` の usage・permissions 更新 |
-| 移行 | 13 モジュール・323 箇所を `ActionBarOutbox.show("<PluginOwner>", <playerVar>, <expr>)` へ置換（owner はプラグイン名）。空文字 2 件（`fugu-lounge/DartManager.java:914`, `fugu-rpg/HuntHud.java:46`）は削除。表示文言・タイミング・回数は変更しない。移行後、`fugu-core-api` の `ActionBarOutbox` 以外から `sendActionBar(` を直接呼ばない |
-| テスト互換 | Services 未登録の JUnit では `ActionBarOutbox` フォールバックにより既存 `sendActionBar` 検証 8 ファイルの挙動を維持。空文字 2 件に関する既存テストは「送られない」へ更新 |
+| 仲裁ルール | 接続ごと1リース。`show`/`acquire` の非空の初回送信をFuguCoreが受理して初めて後勝ち。`acquire` は初回表示を必須とする。条件一致する非空 `renew` の正常受理だけが期限を更新し、期限切れ・所有喪失・空白・送信不成立は false。`release`/`clear` は消去パケットを送らない。既定2秒、単調時計、100〜15,000ms。詳細は設計メモ§4 |
+| サービス公開 | 正規の現行FuguCore提供元と現在接続を照合し、メインスレッドで送信・リースを直列確定。未登録・異常・世代不一致時の仲裁APIは送らず失敗。任意依存4モジュールの「Coreを配置しない既存構成」だけ、一方向・非追跡の既存 `show` を隔離維持し、仲裁可能とは判定しない。テストは注入した偽実装を使用 |
+| 管理コマンド | `/fugu actionbar status [player]`（`fugu.actionbar.status` 既定OP）。受理済みリースの所有者・ID・残り時間、仲裁上の所有なし、または仲裁の確認不可を区別。画面表示の有無は断定しない |
+| 移行 | 321箇所を元のComponent・送信時点で置換し、`DartManager.java:914` と `HuntHud.java:46` の空文字送信のみ削除。実送信はCoreの単一publisherと、Core非配置構成限定の任意依存モジュール各1境界のみ（設計メモ§4.3）。その他の直接／間接経路は統合候補で棚卸しする |
+| テスト互換 | 既存8テストの観測は仲裁の注入境界で維持。空送信2件の期待値のみ送信なしへ変更。Core非配置、配置済み未登録、混在、失効、曖昧な送信結果を別ケースで判定 |
 | 保護・検証 | 変化なし: 本番・`pins.json`・秘密・人 OP 名 非接触。検証は予約キュー＋検証スロット＋終了後 SHA-256 完全復元。検証ログ・証跡は `docs/audits/` に保存 |
 
 ---
@@ -57,38 +59,38 @@
 ## 4. 実装設計（詳細は設計メモ §4〜§5）
 
 - `ActionBarService` の API 形状・`ActionBarArbiter` の状態遷移・`ActionBarOutbox` のフォールバック・`PaperActionBarService`・`ActionBarQuitListener`・`/fugu actionbar status` の出力は設計メモ §4 を正本とする。
-- 変更ファイル一覧は設計メモ §5、レーン分割は §6、検証計画は §7。
-- B-270 への接続: 本バッチ完了後に B-270 計画書を「仲裁基盤利用可（`acquire`/`renew`/`release`、所有喪失時はチャットのみ）」へ更新して再監査・着工する（本バッチでは行わない）。
+- 対象候補は設計メモ§5、レーンは§6、検証は§7。別レーンの取得済み承認を本バッチへ流用せず、統合候補を一世代で再照合する。
+- B-270への接続はこのバッチでは行わない。実対象と同じ承認済み構成で全送信経路の排他性、実画面、正規サービス世代を確認し、B-270の正本を改訂・別監査・別承認するまでアクションバーを利用しない。所有喪失時はチャットのみ、自動再取得なし。
 
 ---
 
 ## 5. 手順 / レーン分割（ファイル非重複）
 
-1. **準備**: `fugu-coord.ps1 status` → `check-main-clean`。新規 worktree `wt-b272-actionbar-arbiter`＋ブランチ `feat/b272-actionbar-arbiter`＋`lane-register -Modules fugu-core-api,fugu-core-plugin,fugu-combat,fugu-cooking,fugu-raid,fugu-potions,fugu-lounge,fugu-fishing,fugu-gacha,fugu-rpg,fugu-player-ux,fugu-market,fugu-auction,fugu-mob-bridge,distribution,docs -Batch B-272`。
+1. **準備（着工承認後）**: 起票前の手順でなく、既存の提出worktreeをまず照合し、必要な隔離先、親HEAD、差分、ファイル別所有者、レーン登録を記録する。`fugu-coord.ps1 status` と `check-main-clean` の結果および競合調整に基づき担当範囲を確定。新規作成・別レーン統合は承認範囲内に限る。
 2. **L0 コア（実装係 1 体・`ember-max`）**: `fugu-core-api` の actionbar パッケージ＋`fugu-core-plugin` の配線・コマンド・`plugin.yml`・退出 listener・自身 2 箇所移行。単体テスト（`ActionBarArbiterTest`, `ActionBarOutboxTest`, Core テスト）作成。ビルド通過を確認。
 3. **L1〜L5 移行（並列 `ember-max`・所有モジュールのみ編集）**:
    - L1: `fugu-combat`（56 ファイル・91 箇所）
    - L2: `fugu-cooking`（17 ファイル・89 箇所）
    - L3: `fugu-raid`（14 ファイル・42 箇所）＋`fugu-rpg`（3 ファイル・5 箇所・HuntHud 空送信削除）
-   - L4: `fugu-potions`（7 ファイル・41 箇所）＋`fugu-lounge`（4 ファイル・24 箇所・DartManager 空送信削除）
+   - L4: `fugu-potions`（7ファイル・41件）＋`fugu-lounge`（4ファイル・24件・DartManager空送信削除）
    - L5: `fugu-fishing`（6 ファイル・14 箇所）＋`fugu-gacha`（5 ファイル・7 箇所）＋`fugu-player-ux`（2 ファイル・4 箇所）＋`fugu-market`（2 ファイル・2 箇所）＋`fugu-auction`（1 ファイル・1 箇所）＋`fugu-mob-bridge`（1 ファイル・1 箇所）
    - L6: `distribution/live-test/scenarios/b272-actionbar-arbiter.mjs`＋overlays（既存アクションバー発火操作の選定を含む）
    - 実装担当の自己検証は参考。合否は独立パトロール・ライブ・実クライアントで判定。
-4. **統合テスト**: `:fugu-core-api:test :fugu-core-plugin:test` と移行 13 モジュールの `test` を `--rerun-tasks --no-daemon` で実行。結果を `docs/audits/2026-12-19-B-272-unit-test.log` に保存。JAR 内容確認（`ActionBarOutbox` の同梱・重複なし、`sendActionBar(` の直接呼び残り 0）。
+4. **統合テスト**: core-apiと送信元13モジュール（core-pluginを含む）のテストを承認済み隔離先で実行し証跡を保存。固定HEADの323件を321置換＋2削除として対応付け、差分の新規送信経路を再棚卸し。FuguCore.jarをAPIクラス提供元の1箇所に限定する。
 5. **独立パトロール 4 体**（設計メモ §7.2）→ P0/P1 修正 → 再パトロール全員 `P0=0/P1=0`。
-6. **2-Bot ライブ検証** `b272-actionbar-arbiter`（`slot-2` 優先・予約キュー・2 回連続 PASS・既存回帰 1 本も 2 回連続・スロット完全復元）。
-7. **実クライアント回帰**（既存代表シナリオ 2 回連続 PASS・`/fugu actionbar status` のスクショ保存・独立 Visual QA PASS）。
-8. **記録**: `docs/audits/2026-12-19-B-272-verification.md`・証跡保存。計画書の CLOSED 化・`main` 統合は別承認。
+6. **2-Bot ライブ検証**: 隔離枠の別承認後、`b272-actionbar-arbiter`（`slot-2`優先、予約キュー、2連続PASS、既存回帰も2連続、スロット完全復元）。
+7. **実クライアント回帰**: 実クライアント検証の別承認後、専用遷移・既存回帰を区別し、管理出力と実画面の両証跡を保存。独立Visual QA。
+8. **記録**: 検証記録・証跡を保存する。隔離環境でのPASSと復元は統合・公開・CLOSED・B-270着工を承認しない。
 
 ---
 
 ## 6. 完了条件
 
 - [ ] L0〜L6 実装完了（所有外ファイル変更なし、新設モジュールなし、`fugu-chat-ai` 未作成）
-- [ ] `:fugu-core-api:test :fugu-core-plugin:test` と移行 13 モジュールの単体テスト全 PASS、結果ファイル保存
-- [ ] `fugu-core-api`/`fugu-core-plugin` に `dev/fugu/api/actionbar/*` 同梱、移行プラグイン JAR に `ActionBarOutbox` 重複なし、`sendActionBar(` の直接呼び残り 0（`fugu-core-api` 内を除く）
+- [ ] core-apiと送信元13モジュール全ての単体テストPASS、証跡保存
+- [ ] 移行台帳321置換＋2削除、指定した実送信境界以外の直接・間接送信なしを検証。出荷Core JAR以外にAPIクラスを同梱しない。実際の構成で世代・送信元棚卸しを照合
 - [ ] 独立パトロール 4 体（ember×3＋Savant×1）＋再パトロール全員 `P0=0/P1=0`
-- [ ] 2-Bot ライブ `b272-actionbar-arbiter` 2 回連続 PASS（所有者・残り時間・後勝ち切替・期限切れ所有なし・権限拒否・`fuguOrViaErrorCount=0`）＋既存回帰 2 回連続 PASS＋`slot-2` SHA-256 完全復元
+- [ ] 専用2-Botライブ＋既存回帰を各2連続PASS。受理順・送信記録と画面／期限を別検証し、拒否・復元・`fuguOrViaErrorCount=0`を保存
 - [ ] 実クライアント OpenGL 既存代表シナリオ回帰 2 回連続 PASS（`fuguErrors=0`・スクショ証跡保存）＋独立 Visual QA PASS（P0=0/P1=0）
 - [ ] 検証記録・証跡保存。CLOSED／`main` 統合は別承認
 - [ ] 本番・`pins.json`・秘密・人 OP 名・他レーン計画書 未接触
@@ -97,6 +99,6 @@
 
 ## 7. 実装チャットへの依頼文
 
-（Dot 監査の着工承認後にのみ使用）
+（この返却だけでは使わない。改訂2本とファイル範囲に対する所有者の別途着工承認を得た後にのみ使用）
 
-> `docs/batches/B-272-ACTIONBAR-ARBITER.md` と `docs/audits/2026-12-19-B-272-actionbar-arbiter-design.md` を熟読し、まず L0 コア（`fugu-core-api` の `dev.fugu.api.actionbar` と `fugu-core-plugin` 配線）を実装してビルドを通してください。その後 L1〜L6 をファイル非重複で並列実装してください。所有モジュール以外は編集禁止、新設モジュール・`fugu-chat-ai` は作成禁止、表示文言・タイミングは変えず空文字送信 2 件のみ削除、本番・`pins.json`・秘密・人 OP 名は非接触です。実装担当は自己検証を完了扱いにせず、単体テスト結果・未確認点をファイルに書き出して報告してください。
+> 承認済みB-272計画・設計を正本に、隔離worktreeでL0を先行し、以後は承認済み担当ファイルのみ編集してください。対象外、承認境界、非空の既存表示の維持、追加した所有・異常時契約を守り、未確認点を分けて記録してください。検証枠・統合・B-270は別承認です。
