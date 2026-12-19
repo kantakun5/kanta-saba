@@ -1,6 +1,6 @@
 # B-279: ガチャ周り改修 — 堅牢化（A）・Companion 画面修正（B）・履歴/図鑑・本体整合・再抽選・再現性・台帳自動再開・履歴通知・設定検証（D）
 
-- **状態**: **Fix-5 監査対応 実装・単体・パトロール・実機・実クライアント・Visual QA 完了／main 統合待ち**（基準 main `6509c10b`・作業ブランチ `fix/b279-audit-remediation`・worktree `wt-b279-audit-fix`）。静的監査（受付 `47fd3588…`）の P1 4 件＋照合保留に対応。初回実装の `CLOSED PASS` は実装担当の申告記録であり Dot の承認ではない。詳細は §8・§9・検証記録と [監査対応記録](../audits/2026-12-19-B-279-audit-remediation.md)。
+- **状態**: **`CLOSED PASS`（監査再提出待ち）** — Fix-5 監査対応 実装・単体・パトロール・実機・実クライアント・Visual QA 完了、`main` 統合済み（merge `fe6ff328`、基準 main `6509c10b`・作業ブランチ `fix/b279-audit-remediation`）。静的監査（受付 `47fd3588…`）の P1 4 件＋照合保留に対応済み。初回実装の `CLOSED PASS` は実装担当の記録であり Dot の承認ではない。詳細は §8・§9・検証記録と [監査対応記録](../audits/2026-12-19-B-279-audit-remediation.md)。
 - **検証記録**: [2026-12-19-B-279-verification.md](../audits/2026-12-19-B-279-verification.md)
 - **作成日**: 2026-12-19
 - **基準 main**: `1d8c1192`
@@ -250,4 +250,5 @@ S1/C1/CORE のファイルは編集しない。二重履行防止・Fail-Closed�
 - [x] 独立パトロール 4 体（Ember×3＋Savant×1）**全員 PASS（P0=0 / P1=0）**。P2/P3 の実害防止小修正後、単体テスト再実行 PASS。
 - [x] 実機再検証 2 回連続 PASS と証跡保存 — Fix-5 ブランチ版 FuguCore.jar `2e5805fe…` / deploymentId `9c4a0b98…`、slot-2: `b248` 15/15×2、`b175` 7/7×2、実クライアント `auction-gacha-ui -RequireCompanion` 15 枚×2（`fuguErrors=0`・ゲート検証・SHA 復元一致）、Visual QA **PASS（P0=0/P1=0/P2=0/P3=0）**。main 取り込み後は FuguCore.jar `b0d4b293…` / deploymentId `dc7dd225…` で `b248` 15/15×2・`b175` 7/7×2 PASS。統合版実クライアントは他レーンの `gui-client` 占有のため未再実行（Fix-5 ブランチ版の 2 回連続を証跡、検証記録 §10.3 に明記）。証跡 [fix5/](../audits/2026-12-19-B-279-evidence/fix5/) / [fix5-merged/](../audits/2026-12-19-B-279-evidence/fix5-merged/)。未実施項目は検証記録 §7 に未検証と明記。
 - [x] 監査再提出用に計画書・設計メモ SHA と検証記録を更新（旧受付結果と混同しない）。
-- [ ] main 統合・監査再提出（統合後に記録）。
+- [x] main 統合（merge `fe6ff328`）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を main 上で更新。
+- [ ] 監査再提出（最終版をキューへ提出し、結果を検証記録 §11 に追記）。

@@ -45,7 +45,8 @@
   - 統合版実クライアントは他レーンの `gui-client` 占有（20:51 JST まで）により未再実行。Fix-5 ブランチ版の 2 回連続を証跡とし、統合版は未実施と明記。
 - [x] 検証記録更新・監査再提出用ドキュメント整備
 - [x] main 取り込み後の統合検証 — main `a6d7721d` マージ後 **405 suites / 2,773 tests PASS**、統合版 FuguCore.jar `b0d4b293…` / deploymentId `dc7dd225…` で `b248`/`b175` 各 2 回連続 PASS。統合版実クライアントは他レーンの `gui-client` 占有のため未再実行（Fix-5 ブランチ版 2 回連続を証跡、未実施と明記）。
-- [ ] main 統合・監査再提出
+- [x] main 統合（merge `fe6ff328`、main 側 docs コミットで STATUS/NEXT-CONTEXT 更新）
+- [ ] 監査再提出（最終版をキューへ提出し、結果を検証記録 §11 に追記）
 
 ## 補足（環境要因）
 - Fix-5 初回の b248（19:00 頃）は新 deploymentId に対する旧 claim-proof 台帳の deployment id mismatch で FAIL。旧 anchor/db/外部 ledger を `b279-fix5-claim-proof-backup-slot-2` へ退避して再初期化した後、上記 2 回連続 PASS を取得した（コード変更とは無関係、失敗証跡 [fix5/live/b248-run1-initial-deploy-mismatch.json](./2026-12-19-B-279-evidence/fix5/live/b248-run1-initial-deploy-mismatch.json)）。

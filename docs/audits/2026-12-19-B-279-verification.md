@@ -261,3 +261,11 @@
 - 統合版実機: `b248-gacha-ticket-pity` **2 回連続 PASS**（19:41/19:47、各 15/15、`fuguVia=0`）／`b175-gacha-reborn-core` **2 回連続 PASS**（19:52/19:53、各 7/7、`fuguVia=0`）／properties/ops/config SHA 一致。証跡: [fix5-merged/live](./2026-12-19-B-279-evidence/fix5-merged/live/) と [fix5-merged-live-*.log](./2026-12-19-B-279-evidence/)。
 - 統合版の実クライアント再実行は、他レーン（`b243a-showcase`）が `gui-client` を 20:51 JST まで保持していたため実施できず。Fix-5 ブランチ版の実クライアント 2 回連続（同一 B-279 変更、main 取り込みは非 Gacha モジュール）を証跡とし、統合版実クライアントは未実施と明記する。
 - **版の区別**: 初回実機は単独版 `fa6db178…`、初回 main 統合後単体は統合版 `f3a31fb7…`、Fix-5 ブランチ版実機は `2e5805fe…`、Fix-5 main 取り込み後実機は `b0d4b293…`。各証跡・ログの対象版を混同しない。未撮影の B-1/B-2/B-4/B-5/B-6 の実操作カット、D-5 実機再起動再開、A-7 実機 TX 失敗等は引き続き未検証。
+
+## 11. Fix-5 main 統合記録
+
+- 基準 main `a6d7721d`（取り込み時点の main 最新は `84e81ac3` まで進行、該当ファイル重複なし）へ作業ブランチ `fix/b279-audit-remediation`（`7b606b60`、main `a6d7721d` 取り込み済み）を `--no-ff` マージし、**merge `fe6ff328`** を作成（2026-12-19 20:15 JST 頃、merge lease `lease-1d3122b9f521`）。
+- 単体（main 取り込み後）: **405 suites / 2,773 tests / failures 0 / errors 0 / skipped 1（既知）**。
+- 統合版 FuguCore.jar: sha256 `b0d4b29335a4f38305d26e10caa3bd1c20fa54b1b5f375ecaec2e763eb5185ac` / deploymentId `dc7dd2253631d758d92ecdfbb8dec21502a9409e1ee0d6b2bcdef7d4ebfef523`。slot-2 へ `stage-prod` 成功、`b248`/`b175` 各 2 回連続 PASS。統合版実クライアントは他レーンの `gui-client` 占有（20:51 JST まで）により未再実行（Fix-5 ブランチ版 2 回連続を証跡とし未実施を明記）。
+- main の既存未追跡物・他レーン変更は未接触。保護対象（本番・`pins.json`・本番 DB・`secrets/`・人 OP 名）非接触。
+- 監査再提出: 計画書・設計メモ・検証記録・監査対応記録の最終版をキューへ提出（結果は受付 ID とともに追記）。
