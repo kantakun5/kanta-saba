@@ -1,0 +1,364 @@
+{
+  "localCatalog": {
+    "status": 200,
+    "catalogVersion": "v-9df349267a77702d",
+    "featureCount": 67,
+    "featureIndex": 2,
+    "topFeatureIds": [
+      "feat-raid-boundary-protection",
+      "feat-raid-foundation-repair",
+      "feat-fugutv-three-size-showcase",
+      "feat-chat-voice-messages",
+      "feat-fugumap-minimap-and-realtime-web"
+    ],
+    "firstId": "feat-fugutv-three-size-showcase",
+    "firstDate": "2026-12-19",
+    "shotCount": 11,
+    "kinds": [
+      "image",
+      "image",
+      "image",
+      "image",
+      "animation",
+      "animation",
+      "animation",
+      "animation",
+      "image",
+      "image",
+      "image"
+    ],
+    "relatedCommands": [
+      "/tv",
+      "/menu",
+      "/shop"
+    ],
+    "rateIds": [
+      "rate-fugutv-three-sizes",
+      "rate-fugutv-showcase"
+    ]
+  },
+  "publicCatalog": {
+    "status": 200,
+    "catalogVersion": "v-9df349267a77702d",
+    "featureCount": 67,
+    "featureIndex": 2,
+    "topFeatureIds": [
+      "feat-raid-boundary-protection",
+      "feat-raid-foundation-repair",
+      "feat-fugutv-three-size-showcase",
+      "feat-chat-voice-messages",
+      "feat-fugumap-minimap-and-realtime-web"
+    ],
+    "firstId": "feat-fugutv-three-size-showcase",
+    "firstDate": "2026-12-19",
+    "shotCount": 11,
+    "kinds": [
+      "image",
+      "image",
+      "image",
+      "image",
+      "animation",
+      "animation",
+      "animation",
+      "animation",
+      "image",
+      "image",
+      "image"
+    ],
+    "relatedCommands": [
+      "/tv",
+      "/menu",
+      "/shop"
+    ],
+    "rateIds": [
+      "rate-fugutv-three-sizes",
+      "rate-fugutv-showcase"
+    ]
+  },
+  "mediaChecks": {
+    "01": {
+      "file": "01-showroom-rickroll.png",
+      "url": "/api/lab/media/bae42395fbff13f3",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 522073,
+      "publicBytes": 522073,
+      "sourceBytes": 522073,
+      "sha256": "133ca549aca6898ed635ece3a27612e03dc2d939be0f7506fb82f7193e72736e",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "02": {
+      "file": "02-theater-rickroll.png",
+      "url": "/api/lab/media/6ed7dff4ea6e83a4",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 299970,
+      "publicBytes": 299970,
+      "sourceBytes": 299970,
+      "sha256": "146512d73b4ef7ccdb76cc70c2b458ab06f06df889f518083ceeca0bb7efff60",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "03": {
+      "file": "03-wide-rickroll.png",
+      "url": "/api/lab/media/2acb3378f0b14975",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 219267,
+      "publicBytes": 219267,
+      "sourceBytes": 219267,
+      "sha256": "635410d3cde6c36ebe41222cea57272974c19503b9c2e33bb51b4ac7ebaca4d1",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "04": {
+      "file": "04-small-rickroll.png",
+      "url": "/api/lab/media/ab6ed3ee23fc4f34",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 112118,
+      "publicBytes": 112118,
+      "sourceBytes": 112118,
+      "sha256": "56434ae45baf5bd83e39428d2c4c45f7b6411043cea8ba39515a176551a688c5",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "05": {
+      "file": "anim/01-rickroll-showroom.webp",
+      "url": "/api/lab/media/f40a71f72ab7ecb8",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/webp",
+      "publicContentType": "image/webp",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 235722,
+      "publicBytes": 235722,
+      "sourceBytes": 235722,
+      "sha256": "0ba0b4dd925bd133ba5330306357f96b4d6f9c9d7280b79f21703a097551705c",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "06": {
+      "file": "anim/02-rickroll-theater.webp",
+      "url": "/api/lab/media/a6ccbf81342ca3c8",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/webp",
+      "publicContentType": "image/webp",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 410730,
+      "publicBytes": 410730,
+      "sourceBytes": 410730,
+      "sha256": "bda7727a3df27681752506da0735f9818e91174751c0f64f7a26a8285710f26d",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "07": {
+      "file": "anim/03-rickroll-wide.webp",
+      "url": "/api/lab/media/19770e187691adda",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/webp",
+      "publicContentType": "image/webp",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 250658,
+      "publicBytes": 250658,
+      "sourceBytes": 250658,
+      "sha256": "786761981a42ca6f77bb70da7df5e6b0b20c477c5223898e8cbcd472c6b8ef0c",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "08": {
+      "file": "anim/04-rickroll-small.webp",
+      "url": "/api/lab/media/6173f0a0d42544c7",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/webp",
+      "publicContentType": "image/webp",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 245262,
+      "publicBytes": 245262,
+      "sourceBytes": 245262,
+      "sha256": "ef3f33281871323f003eb9fa9be3b5f26c0774d0a0b2d99442753c4c2cbffc79",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "09": {
+      "file": "05-inventory-tv-items.png",
+      "url": "/api/lab/media/41868422f893ba01",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 237053,
+      "publicBytes": 237053,
+      "sourceBytes": 237053,
+      "sha256": "7d253bebaf9b92b46b5a85e708a9b8053b82233588df270cebe36d089f9219cd",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "10": {
+      "file": "05b-inventory-tv-items-zoom.png",
+      "url": "/api/lab/media/0bffd8c4567e57ed",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 3344,
+      "publicBytes": 3344,
+      "sourceBytes": 3344,
+      "sha256": "4fcf775219c0ea1f9efd54a6c97c67a2639ef10465ee6a2efc8b0ad958b5c969",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    },
+    "11": {
+      "file": "06-tv-command.png",
+      "url": "/api/lab/media/09ee4e640c745618",
+      "localStatus": 200,
+      "publicStatus": 200,
+      "localContentType": "image/png",
+      "publicContentType": "image/png",
+      "localNosniff": "nosniff",
+      "publicNosniff": "nosniff",
+      "localBytes": 512299,
+      "publicBytes": 512299,
+      "sourceBytes": 512299,
+      "sha256": "f6ae98016cd9816e4348f1b72262c71b18f15c721223e8b86f2036325ab5c008",
+      "localMatchesSource": true,
+      "publicMatchesSource": true
+    }
+  },
+  "aiSearchLocal": {
+    "Fugu TV": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    },
+    "テレビ": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    },
+    "リックロール": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    },
+    "1x1": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    },
+    "てれび": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    }
+  },
+  "aiSearchPublic": {
+    "Fugu TV": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    },
+    "テレビ": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    },
+    "リックロール": {
+      "status": 200,
+      "contentType": "application/json",
+      "no_match": false,
+      "source": "ai",
+      "featureIds": [
+        "feat-fugutv-three-size-showcase"
+      ],
+      "hasFeature": true,
+      "rank1": true,
+      "safe": true,
+      "forbiddenWords": []
+    }
+  }
+}

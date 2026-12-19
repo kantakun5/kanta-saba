@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111417">
+<title>B-234b Fugu TV 実機ビジュアル確認ギャラリー</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg:#111417; --panel:#1b2025; --line:#3b444d; --text:#ece7dc; --muted:#a9b0b7;
+  --gold:#d7b56d; --link:#b9d7ff; --ok:#9fd39a; --warn:#e0b36d;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+body { margin:0; background:var(--bg); color:var(--text); font-family:"Segoe UI","Yu Gothic UI","Hiragino Sans","Noto Sans JP",sans-serif; line-height:1.7; }
+main { max-width:1240px; margin:0 auto; padding:20px 14px calc(48px + env(safe-area-inset-bottom)); }
+header { border-bottom:1px solid var(--line); padding-bottom:16px; margin-bottom:16px; }
+h1 { margin:0 0 6px; font-size:clamp(21px,5.5vw,28px); letter-spacing:.03em; color:var(--gold); line-height:1.35; }
+h2 { margin:28px 0 10px; font-size:clamp(17px,4.4vw,20px); color:var(--gold); border-left:4px solid var(--gold); padding-left:9px; }
+h3 { margin:18px 0 8px; font-size:15px; color:var(--gold); }
+p { margin:6px 0; color:var(--muted); font-size:14px; }
+code { color:var(--text); background:#252b31; padding:1px 5px; border-radius:4px; font-size:.92em; }
+a { color:var(--link); }
+.badges { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 4px; }
+.badge { font-size:12px; border:1px solid var(--line); background:#191e22; border-radius:999px; padding:2px 10px; color:var(--gold); }
+.badge.ok { color:var(--ok); border-color:#3d5a3e; }
+nav.toc { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+nav.toc a { font-size:13px; text-decoration:none; border:1px solid var(--line); background:#191e22; padding:4px 10px; border-radius:8px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); gap:16px; }
+.grid.anim { grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr)); }
+figure { margin:0; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+figure a.shot { display:block; position:relative; background:#000; }
+figure img { display:block; width:100%; height:auto; }
+figcaption { padding:12px 14px 14px; }
+figcaption strong { display:block; color:var(--gold); font-size:15px; margin-bottom:2px; }
+figcaption p { margin:2px 0; font-size:13px; }
+.tap { display:inline-block; margin-top:6px; font-size:12px; color:var(--link); }
+.meta { font-size:12px; color:var(--muted); margin-top:4px; }
+.note { margin-top:22px; border-left:3px solid var(--gold); padding:10px 12px; background:#191d21; color:var(--muted); font-size:13px; border-radius:0 8px 8px 0; }
+.honest { margin-top:16px; border:1px solid #6b5322; border-left:4px solid var(--warn); padding:12px 14px; background:#221d13; color:#e8ddc8; font-size:13.5px; border-radius:8px; }
+.honest strong { color:var(--warn); }
+.honest ul { margin:6px 0 2px 1.2em; padding:0; }
+.honest li { margin:3px 0; }
+.links { margin-top:14px; display:flex; flex-wrap:wrap; gap:8px 14px; font-size:14px; }
+ul { margin:6px 0 6px 1.2em; padding:0; color:var(--muted); font-size:13px; }
+li { margin:3px 0; }
+table { width:100%; border-collapse:collapse; font-size:13px; margin-top:8px; }
+th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+th { background:#191e22; color:var(--gold); font-weight:600; }
+.table-wrap { overflow-x:auto; }
+@media (max-width:480px) {
+  main { padding:16px 10px calc(40px + env(safe-area-inset-bottom)); }
+  .grid { gap:12px; }
+  figcaption { padding:10px 11px 12px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>B-234b Fugu TV 実機ビジュアル確認ギャラリー</h1>
+    <p>Fugu TV Wave 2A の実機スクリーンショット＆アニメーション（Animated WebP）。実クライアント OpenGL で撮影した TV 3 サイズ（1x1 SMALL / 3x2 WIDE / 4x3 THEATER）の画面と、<code>/tv</code> コマンド応答・TV アイテム表示を収録します。</p>
+    <div class="badges">
+      <span class="badge">実クライアント OpenGL / <code>-RequireCompanion</code></span>
+      <span class="badge ok"><code>pass=true</code>・<code>fuguErrors=0</code></span>
+      <span class="badge">Animated WebP 4 本（8fps・ループ）</span>
+      <span class="badge">静止画 6 枚＋派生拡大 1 枚</span>
+      <span class="badge">実測 1084x720</span>
+    </div>
+    <nav class="toc" aria-label="目次">
+      <a href="#animations">実機アニメーション</a>
+      <a href="#screenshots">スクリーンショット</a>
+      <a href="#summary">実行結果サマリ</a>
+      <a href="#evidence">証跡 JSON・ログ</a>
+      <a href="#links">関連文書</a>
+    </nav>
+  </header>
+
+  <div class="honest">
+    <strong>重要な正直な注記</strong>
+    <ul>
+      <li>Wave 2A 時点では Companion の MP4 動画デコード・実動画再生（Wave 3）は未実装です。本ギャラリーのリックロールは製品の動画再生機能ではありません。</li>
+      <li>本ギャラリーのリックロールは、ショーケース専用の使い捨てクライアントリソースパックで TV スクリーン面のテクスチャを Animated テクスチャ化し、実 TV モデルに実クライアント OpenGL で描画したものです。</li>
+      <li>TV 家具は実プラグイン <code>TvFurnitureGeometry</code> と同一の ItemDisplay パーツ構成・実モデル・実テクスチャを RCON で配置したものです（購入・設置 DB フローは対象外）。製品コード・既存リソースパックは未変更です。</li>
+      <li><code>/tv</code> コマンド応答は検証サーバー slot-2 の実プラグインによるものです。</li>
+    </ul>
+  </div>
+
+  <h2 id="animations">1. 実機アニメーション（Animated WebP・自動ループ再生）</h2>
+  <p>実クライアントの連続フレームから生成したループ再生 WebP です。画像クリックで原寸の WebP を別タブ表示できます。すべて Minecraft 26.2 実クライアント（Fabric + Fugu Companion / <code>-RequireCompanion</code>・OpenGL）で収録しました。エンコードは 8fps、960×638 に縮小しています。</p>
+  <div class="grid anim">
+    <figure>
+      <a class="shot" href="anim/01-rickroll-showroom.webp" target="_blank" rel="noopener"><img src="anim/01-rickroll-showroom.webp" alt="ショールーム全景で3サイズのTVが同時にリックロールを再生するアニメーション" loading="eager"></a>
+      <figcaption>
+        <strong>01. ショールーム全景（3 サイズ同時再生）</strong>
+        <p>1x1 SMALL / 3x2 WIDE / 4x3 THEATER WALL の 3 サイズを同時配置したショールーム全景。3 台すべてでリックロールが同時に再生され続けている様子を収録。</p>
+        <div class="meta">960×638 / 25 ANMF / 4.000 秒 / 235,722 B / <a href="anim/contact-01-showroom.jpg" target="_blank" rel="noopener">フレーム一覧（コンタクトシート）</a><br>SHA-256: <code>0ba0b4dd925bd133ba5330306357f96b4d6f9c9d7280b79f21703a097551705c</code></div>
+      </figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="anim/02-rickroll-theater.webp" target="_blank" rel="noopener"><img src="anim/02-rickroll-theater.webp" alt="4x3 THEATER WALLを接写したリックロールのアニメーション" loading="eager"></a>
+      <figcaption>
+        <strong>02. 4x3 THEATER 接写</strong>
+        <p>壁掛け大画面 <code>4x3 THEATER WALL</code> の接写。映像の動きとフレーム連続性が分かる区間を収録。</p>
+        <div class="meta">960×638 / 29 ANMF / 3.625 秒 / 410,730 B / <a href="anim/contact-02-theater.jpg" target="_blank" rel="noopener">フレーム一覧（コンタクトシート）</a><br>SHA-256: <code>bda7727a3df27681752506da0735f9818e91174751c0f64f7a26a8285710f26d</code></div>
+      </figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="anim/03-rickroll-wide.webp" target="_blank" rel="noopener"><img src="anim/03-rickroll-wide.webp" alt="3x2 WIDEを接写したリックロールのアニメーション" loading="eager"></a>
+      <figcaption>
+        <strong>03. 3x2 WIDE 接写</strong>
+        <p>スタンド設置の <code>3x2 WIDE</code> の接写。2 パーツ構成の画面でリックロールが連続再生されている様子を収録。</p>
+        <div class="meta">960×638 / 24 ANMF / 3.000 秒 / 250,658 B / <a href="anim/contact-03-wide.jpg" target="_blank" rel="noopener">フレーム一覧（コンタクトシート）</a><br>SHA-256: <code>786761981a42ca6f77bb70da7df5e6b0b20c477c5223898e8cbcd472c6b8ef0c</code></div>
+      </figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="anim/04-rickroll-small.webp" target="_blank" rel="noopener"><img src="anim/04-rickroll-small.webp" alt="1x1 SMALLを接写したリックロールのアニメーション" loading="eager"></a>
+      <figcaption>
+        <strong>04. 1x1 SMALL 接写</strong>
+        <p>卓上ミニ TV <code>1x1 SMALL</code> の接写。全面テクスチャでリックロールが再生されている様子を収録。</p>
+        <div class="meta">960×638 / 24 ANMF / 3.000 秒 / 245,262 B / <a href="anim/contact-04-small.jpg" target="_blank" rel="noopener">フレーム一覧（コンタクトシート）</a><br>SHA-256: <code>ef3f33281871323f003eb9fa9be3b5f26c0774d0a0b2d99442753c4c2cbffc79</code></div>
+      </figcaption>
+    </figure>
+  </div>
+
+  <h2 id="screenshots">2. 実機スクリーンショット（静止画・実クライアント OpenGL・1084×720）</h2>
+  <p>公式実行（<code>20261219-101541-slot-2-p41156-b234b-tv-showcase</code>）の静止画です。各画像クリックで原寸表示できます。ショット 1〜5 は HUD 非表示、ショット 6 のみ HUD 表示で撮影しています。</p>
+  <div class="grid">
+    <figure>
+      <a class="shot" href="01-showroom-rickroll.png" target="_blank" rel="noopener"><img src="01-showroom-rickroll.png" alt="ショールーム全景で3サイズのTVにリックロールが映っている画面" loading="lazy"></a>
+      <figcaption><strong>01. ショールーム全景</strong><p>1x1 / 3x2 / 4x3 の 3 サイズを同時配置し、全 TV にリックロールが映っている全景。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="02-theater-rickroll.png" target="_blank" rel="noopener"><img src="02-theater-rickroll.png" alt="4x3 THEATER WALLにリックロールが映っている接写画面" loading="lazy"></a>
+      <figcaption><strong>02. 4x3 THEATER 接写</strong><p>壁掛け・大画面の <code>4x3 THEATER WALL</code> にリックロールが映っている接写。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="03-wide-rickroll.png" target="_blank" rel="noopener"><img src="03-wide-rickroll.png" alt="3x2 WIDEにリックロールが映っている接写画面" loading="lazy"></a>
+      <figcaption><strong>03. 3x2 WIDE 接写</strong><p>スタンド設置の <code>3x2 WIDE</code> にリックロールが映っている接写。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="04-small-rickroll.png" target="_blank" rel="noopener"><img src="04-small-rickroll.png" alt="1x1 SMALLにリックロールが映っている接写画面" loading="lazy"></a>
+      <figcaption><strong>04. 1x1 SMALL 接写</strong><p>卓上ミニ TV <code>1x1 SMALL</code> にリックロールが映っている接写。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="05-inventory-tv-items.png" target="_blank" rel="noopener"><img src="05-inventory-tv-items.png" alt="Fugu Companionインベントリ画面にTVアイテム3種がホットバー左3枠に表示された画面" loading="lazy"></a>
+      <figcaption><strong>05. TV アイテム表示（インベントリ画面）</strong><p>Fugu Companion インベントリ画面で、TV アイテム 3 種（実モデルアイコン）をホットバー左 3 枠に表示。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="05b-inventory-tv-items-zoom.png" target="_blank" rel="noopener"><img src="05b-inventory-tv-items-zoom.png" alt="05のTVアイテム3枠を4倍nearest拡大した派生画像" loading="lazy"></a>
+      <figcaption><strong>05b. TV アイテム 3 枠 拡大（派生画像）</strong><p>05 の該当 3 枠（370,475–510,525）を 4 倍 nearest-neighbor で拡大した派生画像です（実機撮影画像ではありません）。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+    <figure>
+      <a class="shot" href="06-tv-command.png" target="_blank" rel="noopener"><img src="06-tv-command.png" alt="/tvヘルプ応答とHUD・ミニマップが表示された画面" loading="lazy"></a>
+      <figcaption><strong>06. <code>/tv</code> コマンド応答</strong><p><code>/tv</code> ヘルプ応答（slot-2 実プラグイン）＋HUD/ミニマップ表示。このショットのみ HUD 表示で撮影。</p><span class="tap">クリックで原寸表示</span></figcaption>
+    </figure>
+  </div>
+
+  <h2 id="summary">3. 実行結果サマリ</h2>
+  <p><code>capture-summary.json</code> / <code>capture-metrics.json</code> から正確に転記しています。</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>項目</th><th>値</th></tr>
+    <tr><td>runId</td><td><code>20261219-101541-slot-2-p41156-b234b-tv-showcase</code></td></tr>
+    <tr><td>slot</td><td><code>slot-2</code>（Paper 1124 / RCON 25576）</td></tr>
+    <tr><td>pass</td><td><code>true</code>（<code>clientExitCode=0</code>・<code>reportPass=true</code>）</td></tr>
+    <tr><td>screenshots</td><td>6</td></tr>
+    <tr><td>serverFuguErrorCount / serverErrorCount</td><td><code>0</code> / <code>0</code>（<code>fuguErrors=0</code>）</td></tr>
+    <tr><td>companionGateVerified</td><td><code>true</code>（<code>-RequireCompanion</code>）</td></tr>
+    <tr><td>restoreOk</td><td><code>true</code></td></tr>
+    <tr><td>フレーム収録</td><td>204 フレーム / errors=0（要求 10fps・実測 平均 8.01fps・25.45 秒）</td></tr>
+    <tr><td>Animated WebP</td><td>4 本すべて <code>RIFF</code> / <code>WEBP</code> / <code>VP8X</code> / <code>ANIM</code> / <code>ANMF</code> 実測確認（960×638・8fps・ループ）</td></tr>
+    <tr><td>slot-2 復元</td><td>事前バックアップ 59 ファイルと SHA-256 一致で復元・新規 region <code>r.117.117</code>（region/entities/poi）削除確認</td></tr>
+  </table>
+  </div>
+
+  <h2 id="evidence">4. 証跡 JSON・ログ</h2>
+  <div class="links">
+    <a href="capture-summary.json" target="_blank" rel="noopener">capture-summary.json（実機実行サマリ）</a>
+    <a href="capture-report.json" target="_blank" rel="noopener">capture-report.json（clientBot レポート）</a>
+    <a href="capture-metrics.json" target="_blank" rel="noopener">capture-metrics.json（WebP 実測値・SHA-256）</a>
+    <a href="capture-timeline.json" target="_blank" rel="noopener">capture-timeline.json（撮影タイムライン）</a>
+    <a href="capture-frames-summary.txt" target="_blank" rel="noopener">capture-frames-summary.txt（フレーム収録サマリ）</a>
+    <a href="capture-timing.tsv" target="_blank" rel="noopener">capture-timing.tsv（フレーム時刻）</a>
+    <a href="showcase-pack-manifest.json" target="_blank" rel="noopener">showcase-pack-manifest.json（ショーケース用パックのローカル生成仕様・使用動画/フレーム抽出条件・7 テクスチャのサイズ/mcmeta/SHA-256・モデル差替え一覧。リポジトリ非コミットの一時生成物のマニフェスト）</a>
+    <a href="slot2-backup-before.tsv" target="_blank" rel="noopener">slot2-backup-before.tsv（slot-2 事前バックアップ 59 ファイルの SHA-256 一覧）</a>
+    <a href="slot2-restore-verification.json" target="_blank" rel="noopener">slot2-restore-verification.json（59 ファイル 13,280,896 B・復元後 SHA 不一致 0・新規 region 3 ファイル削除・real-client-test restoreOk=true）</a>
+    <a href="tests-fugu-companion-fabric.txt" target="_blank" rel="noopener">tests-fugu-companion-fabric.txt（:fugu-companion-fabric:test 469 tests / 468 PASS / 1 existing fail）</a>
+    <a href="evidence-manifest.sha256" target="_blank" rel="noopener">evidence-manifest.sha256（証跡 26 ファイルの SHA-256 マニフェスト）</a>
+  </div>
+
+  <h2 id="links">5. 関連文書・リンク</h2>
+  <div class="links">
+    <a href="../2026-12-19-B-234b-tv-showcase.md">検証記録</a>
+    <a href="../../batches/B-234b-TV-VISUAL-SHOWCASE.md">計画書（B-234b 補遺：ビジュアル確認ギャラリー）</a>
+    <a href="../../batches/B-234b-FUGU-TV-PAPER-PLUGIN.md">B-234b 計画書（FUGU-TV-PAPER-PLUGIN）</a>
+    <a href="../2026-12-13-B-234b-verification.md">B-234b Gate3 検証記録</a>
+    <a href="../2026-12-18-B-245c-evidence-shots/gallery.html">B-245c ギャラリー先例</a>
+  </div>
+  <div class="note">
+    <p><strong>検証条件</strong>: 実クライアント <code>FuguCompanion</code>（OpenGL・<code>-RequireCompanion</code>・<code>companion-required: true</code> ゲート検証）＋検証スロット slot-2。本番サーバー・<code>pins.json</code>・本番プレイヤーデータには未接触です。製品コード・既存リソースパックは未変更で、撮影は検証専用ハーネスのみを使用しました。</p>
+    <p><strong>既知の P2（非ブロッキング）</strong>: 05 インベントリ画面には Companion 常駐オーバーレイ（TPS/通貨ステータス）が残りますが、TV アイテム確認の障害にはなっていません。</p>
+    <p>スクリーンショットから確認できない動的挙動（購入・設置フロー、Wave 3 の動画再生等）は未検証です。実クライアントの手触り・最終目視合格はユーザー担当です。</p>
+  </div>
+</main>
+</body>
+</html>

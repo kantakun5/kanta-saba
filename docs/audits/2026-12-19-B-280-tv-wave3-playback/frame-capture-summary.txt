@@ -1,0 +1,1 @@
+frames=119 errors=0 fps=10 dir=C:\Users\12100f\AppData\Local\Temp\opencode\b280-frames\fugubot1

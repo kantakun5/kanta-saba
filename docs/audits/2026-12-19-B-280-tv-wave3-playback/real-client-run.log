@@ -1,0 +1,54 @@
+COORD acquired slot=slot-3 leaseId=lease-19e91fbe78b1 target=C:\Users\12100f\AppData\Local\fugu-verify\slot-3 serverPort=1125 rconPort=25577
+EXPOSURE no tunnel config pointed at port 1125
+TEMP FuguCore companion-required=true (restored byte-for-byte on exit)
+TEMP properties bound to 127.0.0.1 offline-mode with rcon on port 25577
+TV FIXTURE DB applied (tv-playback)
+START paper pid pending
+START paper pid=25752
+RCON ready
+RESOURCEPACK copied tv showcase pack C:\Users\12100f\AppData\Local\Temp\opencode\tv-showcase\tv-playback-pack.zip -> C:\Users\12100f\.local\share\opencode\worktree\779a04\b234b-tv-showcase\fugu-companion-fabric\run-bot\resourcepacks\fugu-tv-showcase.zip
+OPTIONS prepared C:\Users\12100f\.local\share\opencode\worktree\779a04\b234b-tv-showcase\fugu-companion-fabric\run-bot\options.txt
+REMOVED stale C:\Users\12100f\.local\share\opencode\worktree\779a04\b234b-tv-showcase\fugu-companion-fabric\run-bot\config\fugu-companion\combat.properties
+ARENA prep via RCON
+RCON op fugubot1 => Made fugubot1 a server operator
+RCON forceload add 59997 59997 60020 60018 => Marked 9 chunks in minecraft:overworld from [3749, 3749] to [3751, 3751] to be force loaded
+RCON kill @e[tag=fugu_tv_showcase] => No entity was found
+RCON kill @e[tag=fugu_tv_playback] => No entity was found
+RCON fill 59998 150 59998 60020 157 60018 minecraft:air => No blocks were filled
+RCON fill 59998 149 59998 60020 149 60018 minecraft:deepslate_tiles => Successfully filled 483 block(s)
+RCON fill 60004 149 60011 60016 149 60017 minecraft:red_concrete => Successfully filled 91 block(s)
+RCON fill 59998 150 60009 60020 157 60009 minecraft:dark_oak_planks => Successfully filled 184 block(s)
+RCON fill 59998 150 60009 60020 151 60009 minecraft:polished_blackstone_bricks => Successfully filled 46 block(s)
+RCON fill 59998 157 60009 60020 157 60009 minecraft:polished_blackstone => Successfully filled 23 block(s)
+RCON fill 59998 150 60009 59998 157 60018 minecraft:dark_oak_planks => Successfully filled 75 block(s)
+RCON fill 60020 150 60009 60020 157 60018 minecraft:dark_oak_planks => Successfully filled 75 block(s)
+RCON fill 59998 150 60018 60020 157 60018 minecraft:dark_oak_planks => Successfully filled 168 block(s)
+RCON fill 60000 150 60009 60001 151 60009 minecraft:bookshelf => Successfully filled 4 block(s)
+RCON fill 60014 150 60009 60015 151 60009 minecraft:bookshelf => Successfully filled 4 block(s)
+RCON summon minecraft:item_display 60008.0 150.75 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_left"}}} => Summoned new Item Display
+RCON summon minecraft:item_display 60010.0 150.75 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_right"}}} => Summoned new Item Display
+RCON summon minecraft:item_display 60008.0 152.25 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_left"}}} => Summoned new Item Display
+RCON summon minecraft:item_display 60010.0 152.25 60010.21875 {Tags:["fugu_tv_playback"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_right"}}} => Summoned new Item Display
+RCON time set noon => Set minecraft:overworld to time marker minecraft:noon
+RCON weather clear => Set the weather to clear
+LOG offset=41479
+START client runClientBot scenario=tv-playback bot=fugubot1
+BOT joined: fugubot1 -> preparing survival kit and position
+RCON gamemode survival fugubot1 => 
+RCON clear fugubot1 => No items were found on player fugubot1
+RCON effect clear fugubot1 => Removed every effect from fugubot1
+RCON effect give fugubot1 resistance 600 4 true => Applied effect Resistance to fugubot1
+RCON effect give fugubot1 regeneration 600 2 true => Applied effect Regeneration to fugubot1
+RCON tp fugubot1 60009.0 150 60015.0 180 0 => Teleported fugubot1 to 60009.000000, 150.000000, 60015.000000
+COMPANION_GATE verified=True gateEnabled=True configureAccepted=True legacyFailOpen=False
+CLIENT exit=0 timedOut=False reportPass=True screenshots=3 fuguErrors=0
+RCON tv cleanup kill @e[tag=fugu_tv_showcase] => No entity was found
+RCON tv cleanup kill @e[tag=fugu_tv_playback] => Killed 4 entities
+RCON tv cleanup fill 59998 150 59998 60020 157 60018 minecraft:air => Successfully filled 496 block(s)
+RCON tv cleanup fill 59998 149 59998 60020 149 60018 minecraft:air => Successfully filled 483 block(s)
+RCON tv cleanup forceload remove 59997 59997 60020 60018 => Unmarked 9 chunks in minecraft:overworld from [3749, 3749] to [3751, 3751] for force loading
+config C:\Users\12100f\AppData\Local\fugu-verify\slot-3\plugins\FuguCore\config.yml sha256 before=6d54ac9519b23b44b9e36c98afd680ee478bfd59d8daadbff1ef3e9c9fcc8340 after=6d54ac9519b23b44b9e36c98afd680ee478bfd59d8daadbff1ef3e9c9fcc8340 match=True
+properties sha256 before=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 after=24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1 match=True
+ops sha256 before=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a after=b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a match=True
+COORD released leaseId=lease-19e91fbe78b1
+EXIT 0

@@ -1,0 +1,22 @@
+{
+  "scenario": "b234b-tv-showcase",
+  "startedAtMs": 1797642990738,
+  "finishedAtMs": 1797643022985,
+  "events": [
+    { "name": "join_ready", "atMs": 1797642998808, "detail": "player=fugubot1" },
+    { "name": "tp_showroom", "atMs": 1797643002805, "detail": "tp 60009.0 150 60012.3 180 -4" },
+    { "name": "shot_01_showroom", "atMs": 1797643005321, "detail": "01-showroom-rickroll.png" },
+    { "name": "tp_theater", "atMs": 1797643006881, "detail": "tp 60008.0 150 60007.8 180 -14.5" },
+    { "name": "shot_02_theater", "atMs": 1797643009463, "detail": "02-theater-rickroll.png" },
+    { "name": "tp_wide", "atMs": 1797643011030, "detail": "tp 60013.5 150 60006.8 180 13" },
+    { "name": "shot_03_wide", "atMs": 1797643013600, "detail": "03-wide-rickroll.png" },
+    { "name": "tp_small", "atMs": 1797643015186, "detail": "tp 60003.5 150 60005.4 180 -1" },
+    { "name": "shot_04_small", "atMs": 1797643017741, "detail": "04-small-rickroll.png" },
+    { "name": "tp_showroom_inventory", "atMs": 1797643019275, "detail": "tp 60009.0 150 60012.3 180 -4" },
+    { "name": "inventory_open", "atMs": 1797643020849, "detail": "screen=InventoryScreen" },
+    { "name": "shot_05_inventory", "atMs": 1797643021300, "detail": "05-inventory-tv-items.png" },
+    { "name": "tv_command_sent", "atMs": 1797643021954, "detail": "cmd=/tv" },
+    { "name": "shot_06_tv_command", "atMs": 1797643022590, "detail": "06-tv-command.png" },
+    { "name": "finish", "atMs": 1797643022985, "detail": "screenshots=6" }
+  ]
+}
