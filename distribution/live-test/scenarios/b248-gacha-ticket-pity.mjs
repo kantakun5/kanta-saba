@@ -460,34 +460,6 @@ export async function run(ctx) {
     throw new Error(`kill timeout: ${entity.name} for ${bot.username}`);
   }
 
-  async function openWindowByChat(bot, chatCmd, titleMatcher, timeoutMs = 20_000) {
-    await pause(bot);
-    const promise = new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        bot.removeListener("windowOpen", onOpen);
-        reject(new Error(`window did not open for ${chatCmd}`));
-      }, timeoutMs);
-      function onOpen(win) {
-        const title = win && win.title != null ? strip(tTry(win)) : "";
-        if (!titleMatcher || titleMatcher(title)) {
-          clearTimeout(timer);
-          bot.removeListener("windowOpen", onOpen);
-          resolve(win);
-        }
-      }
-      function tTry(w) {
-        try {
-          return `${w.title.toString?.() || ""} ${JSON.stringify(w.title)}`;
-        } catch {
-          return String(w.title);
-        }
-      }
-      bot.on("windowOpen", onOpen);
-    });
-    bot.chat(chatCmd);
-    return promise;
-  }
-
   async function buildArena() {
     // 暗室（DARK_ROOM）と自然スポーン待機地点（DARK_ROOM_WAIT・屋根真上）の双方を forceload 範囲内にする。
     await rcon(
@@ -2426,37 +2398,67 @@ export async function run(ctx) {
       }
       ctx.note(`pity forced verified (deterministic): threshold=${threshold} streak ${threshold - 1}->${streakAfterForced} freeSpin=${sawFreeSpin} consumedDelta=10+1`);
 
-      // 天井リロール導線：/gacha pull で CLASSIC セッションを開き GachaReelGui の「再抽選」→ REROLL_PICK の「全部を引き直す」を検証（FULL 課金・再抽選でセッション版が進むこと）
+      // 天井リロール導線（B-292）: /gacha pull で CLASSIC セッションを開き、チェストGUIなしで
+      // 結果チャット＋クリックボタン（[ 受け取る ] / [ 再抽選 ]）→ /gacha reroll メニュー →
+      // /gacha reroll full（FULL 課金・再抽選でセッション版が進むこと）を検証する。
       await rcon(`fugujobs grant ${BOT1} 20000`);
       await rcon(`clear ${BOT1}`);
       await ctx.sleep(300);
-      // コインガチャ /gacha pull は CLASSIC セッションを開き GachaReelGui を表示する。残高は 20000 grant 済み。FULL リロール COMMON 費用は 7000 coin なので足りる想定。
-      const win = await openWindowByChat(bot1, "/gacha pull", (t) => t.includes("ガチャ"), 20_000);
-      function slotTextOf(item) {
-        if (!item) return "";
+      // B-292: /gacha pull はチェストウィンドウを開かず、結果＋ボタン行をチャットで出す。残高は 20000 grant 済み。FULL リロール COMMON 費用は 7000 coin なので足りる想定。
+      // 送信前にメッセージ収集と結果待ち、windowOpen 監視を開始する（開いたら閉じて明示エラー）。
+      const pullSeen = [];
+      const onPullMsg = (m) => pullSeen.push(strip(m));
+      let openedWindow = null;
+      const onPullWindow = (win) => {
+        openedWindow = win;
         try {
-          return strip(JSON.stringify(item));
+          bot1.closeWindow(win);
         } catch {
-          return String(item.name || "");
+          // close 失敗時も openedWindow 記録で後段の明示エラー判定に使う
         }
+      };
+      bot1.on("messagestr", onPullMsg);
+      bot1.on("windowOpen", onPullWindow);
+      let pullResultLine = "";
+      try {
+        await pause(bot1);
+        const pullResultP = ctx.bots.waitMessage(
+          bot1,
+          (l) => {
+            const s = strip(l);
+            return s.includes("受け取る") && (s.includes("再選") || s.includes("再抽選"));
+          },
+          20_000
+        );
+        bot1.chat("/gacha pull");
+        pullResultLine = strip(await pullResultP).slice(0, 300);
+      } catch (err) {
+        if (openedWindow) {
+          throw new Error(
+            `chest window opened after /gacha pull (B-292 forbids chest GUI). recent=${pullSeen.slice(-8).join(" | ").slice(0, 800)}`
+          );
+        }
+        throw new Error(
+          `gacha pull result+button line (受け取る/再選) not received within timeout: ${String(err && err.message ? err.message : err).slice(0, 300)} recent=${pullSeen.slice(-8).join(" | ").slice(0, 800)}`
+        );
+      } finally {
+        bot1.removeListener("messagestr", onPullMsg);
+        bot1.removeListener("windowOpen", onPullWindow);
       }
-      const dumpSlots = (w) =>
-        (w.slots || []).map((s, i) => (s ? `${i}:${slotTextOf(s).slice(0, 60)}` : "")).filter(Boolean).join(" | ").slice(0, 800);
-      // 演出完了（約36tick）を待つため、「再抽選」を含むスロットが見つかるまでポーリング（最大15秒）
-      let rerollIdx = -1;
-      const rerollDeadline = Date.now() + 15_000;
-      while (Date.now() < rerollDeadline) {
-        const cur = bot1.currentWindow || win;
-        rerollIdx = (cur.slots || []).findIndex((s) => s && slotTextOf(s).includes("再抽選"));
-        if (rerollIdx >= 0) break;
-        await ctx.sleep(300);
-      }
-      if (rerollIdx < 0) {
-        const cur = bot1.currentWindow || win;
-        const dump = dumpSlots(cur);
+      if (openedWindow) {
         if (bot1.currentWindow) bot1.closeWindow(bot1.currentWindow);
-        throw new Error(`reroll (再抽選) slot not found after /gacha pull. slots=${dump}`);
+        throw new Error(
+          `chest window opened after /gacha pull (B-292 forbids chest GUI). recent=${pullSeen.slice(-8).join(" | ").slice(0, 800)}`
+        );
       }
+      if (bot1.currentWindow != null) {
+        const openedWin = bot1.currentWindow;
+        bot1.closeWindow(openedWin);
+        throw new Error(
+          `chest window opened after /gacha pull (B-292 forbids chest GUI; currentWindow != null). recent=${pullSeen.slice(-8).join(" | ").slice(0, 800)}`
+        );
+      }
+      ctx.note(`gacha pull result button line: ${pullResultLine}`);
       let versionBefore = null;
       let versionQueryError = null;
       let sessionRows0 = false;
@@ -2468,25 +2470,47 @@ export async function run(ctx) {
         versionBefore = null;
         versionQueryError = String(err && err.message ? err.message : err).slice(0, 300);
       }
-      await bot1.clickWindow(rerollIdx, 0, 0);
-      // REROLL_PICK への切り替えを待つため、「全部を引き直す」を含むスロットが見つかるまでポーリング（最大5秒）
-      let rerollPickIdx = -1;
-      const rerollPickDeadline = Date.now() + 5_000;
-      while (Date.now() < rerollPickDeadline) {
-        const pickWindow = bot1.currentWindow;
-        if (pickWindow) {
-          rerollPickIdx = (pickWindow.slots || []).findIndex((s) => s && slotTextOf(s).includes("全部を引き直す"));
-          if (rerollPickIdx >= 0) break;
-        }
-        await ctx.sleep(300);
+      // 再抽選メニュー: /gacha reroll を送り、「全部」と「やめる」を含むメニューメッセージを最大5秒待つ。
+      const rerollMenuSeen = [];
+      const onRerollMenuMsg = (m) => rerollMenuSeen.push(strip(m));
+      bot1.on("messagestr", onRerollMenuMsg);
+      let rerollMenuLine = "";
+      try {
+        await pause(bot1);
+        const rerollMenuP = ctx.bots.waitMessage(
+          bot1,
+          (l) => {
+            const s = strip(l);
+            return s.includes("全部") && s.includes("やめる");
+          },
+          5_000
+        );
+        bot1.chat("/gacha reroll");
+        rerollMenuLine = strip(await rerollMenuP).slice(0, 300);
+      } catch (err) {
+        throw new Error(
+          `reroll menu (全部/やめる) not received within timeout after /gacha reroll: ${String(err && err.message ? err.message : err).slice(0, 300)} recent=${rerollMenuSeen.slice(-8).join(" | ").slice(0, 800)}`
+        );
+      } finally {
+        bot1.removeListener("messagestr", onRerollMenuMsg);
       }
-      if (rerollPickIdx < 0) {
-        const cur = bot1.currentWindow;
-        const dump = cur ? dumpSlots(cur) : "(no window)";
-        if (cur) bot1.closeWindow(cur);
-        throw new Error(`reroll pick (全部を引き直す) slot not found after 再抽選 click. slots=${dump}`);
-      }
-      await bot1.clickWindow(rerollPickIdx, 0, 0);
+      ctx.note(`reroll menu line: ${rerollMenuLine}`);
+      // 再抽選後の結果待ちは /gacha reroll full 送信前に登録する（台帳ポーリング中に結果が届いても取りこぼさないため）。
+      const rerollSeen = [];
+      const onRerollMsg = (m) => rerollSeen.push(strip(m));
+      bot1.on("messagestr", onRerollMsg);
+      await pause(bot1);
+      const rerollResultP = ctx.bots.waitMessage(
+        bot1,
+        (l) => {
+          const s = strip(l);
+          return s.includes("受け取る") && !s.includes("再選") && !s.includes("再抽選");
+        },
+        15_000
+      );
+      // 台帳ポーリング側で先に失敗した場合も未処理 rejection にしない（await 時にはそのまま throw される）。
+      rerollResultP.catch(() => {});
+      bot1.chat("/gacha reroll full");
       // 課金・再抽選処理完了を待つ: 最大15秒ポーリングで gacha_sessions の version 増加（または reroll_used=1）を確認
       let versionAfter = null;
       let rerollUsed = null;
@@ -2515,7 +2539,7 @@ export async function run(ctx) {
         await ctx.sleep(300);
       }
       if (!rerollDone) {
-        if (bot1.currentWindow) bot1.closeWindow(bot1.currentWindow);
+        bot1.removeListener("messagestr", onRerollMsg);
         // タイムアウト時の切り分け用に、セッション行の有無をベストエフォートで取得（失敗しても元の throw は維持）
         let sessionCountAll = null;
         let sessionCountAllError = null;
@@ -2537,25 +2561,24 @@ export async function run(ctx) {
           `reroll did not advance session version within timeout (versionBefore=${versionBefore} versionAfter=${versionAfter} reroll_used=${rerollUsed} versionQueryError=${versionQueryError} lastPollError=${lastPollError} sessionRows0=${sessionRows0} sessionCountAll=${sessionCountAll} sessionCountAllError=${sessionCountAllError} sessionCountPlayer=${sessionCountPlayer} sessionCountPlayerError=${sessionCountPlayerError})`
         );
       }
-      // 再抽選後の再演出（SPINNING 約36tick）完了を待ってから「受け取る」で確定する（演出中に閉じると未確定セッション行が残り次 run を汚染するため）
-      let claimIdx = -1;
-      const claimDeadline = Date.now() + 10_000;
-      while (Date.now() < claimDeadline) {
-        const cur = bot1.currentWindow;
-        if (cur) {
-          claimIdx = (cur.slots || []).findIndex((s) => s && slotTextOf(s).includes("受け取る"));
-          if (claimIdx >= 0) break;
-        }
-        await ctx.sleep(300);
+      // 再抽選後の新しい結果＋ボタン行（[ 受け取る ] のみ。再抽選ボタンは再抽選後出ない）を待ち、確定前に確認する。
+      // 待ち自体は /gacha reroll full 送信前に登録済みのため、台帳ポーリング中に届いた結果も保持される。
+      let rerollResultLine = "";
+      try {
+        rerollResultLine = strip(await rerollResultP).slice(0, 300);
+      } catch (err) {
+        throw new Error(
+          `reroll result+button line (受け取る) not received within timeout: ${String(err && err.message ? err.message : err).slice(0, 300)} recent=${rerollSeen.slice(-8).join(" | ").slice(0, 800)}`
+        );
+      } finally {
+        bot1.removeListener("messagestr", onRerollMsg);
       }
-      if (claimIdx >= 0) {
-        await bot1.clickWindow(claimIdx, 0, 0);
-        await ctx.sleep(600);
-      } else {
-        if (bot1.currentWindow) bot1.closeWindow(bot1.currentWindow);
-        ctx.note("reroll reveal claim button not observed; window closed to finalize");
+      if (rerollResultLine.includes("再選") || rerollResultLine.includes("再抽選")) {
+        throw new Error(`reroll button still present after reroll (expected 受け取る only): ${rerollResultLine}`);
       }
-      if (bot1.currentWindow) bot1.closeWindow(bot1.currentWindow);
+      ctx.note(`reroll result button line: ${rerollResultLine}`);
+      await pause(bot1);
+      bot1.chat("/gacha accept");
       await ctx.sleep(400);
       let sessionRowGone = false;
       const sessionGoneDeadline = Date.now() + 5_000;
@@ -2578,7 +2601,7 @@ export async function run(ctx) {
         throw new Error(`reroll did not advance session version (${versionBefore} -> ${versionAfter})`);
       }
       if (versionBefore === null || versionAfter === null) {
-        ctx.note("session version columns unavailable; reroll click path exercised without DB version assert");
+        ctx.note("session version columns unavailable; reroll command path exercised without DB version assert");
       }
       return `odds@${threshold} ok; pity forced verified (deterministic): threshold=${threshold} streak ${threshold - 1}->0 consumedDelta=10+1; reroll path ok`;
     }, 300_000);

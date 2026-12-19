@@ -1,0 +1,82 @@
+{
+  "scenario": "b175-gacha-reborn-core",
+  "startedAt": "2026-12-19T14:46:17.041Z",
+  "finishedAt": "2026-12-19T14:46:27.615Z",
+  "durationMs": 10574,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "verify FuguGacha enabled log",
+      "pass": true,
+      "durationMs": 19,
+      "detail": "FuguGacha enabled (reel+shop+chest+craft9+D-028/031 + coinflip + blackjack="
+    },
+    {
+      "name": "join bot & prepare survival inventory",
+      "pass": true,
+      "durationMs": 2773,
+      "detail": "joined fugubot1 grant=職業収入 5000 コインを fugubot1 に通します\n"
+    },
+    {
+      "name": "verify /gacha menu slot 19 (open10), slot 22 (/casino VIP Lounge) & anti-theft",
+      "pass": true,
+      "durationMs": 897,
+      "detail": "slot19=open10 slot22->FUGU VIP CASINO ok, 0 stolen"
+    },
+    {
+      "name": "verify /gacha open10 common 5-ticket batch open & prize delivery",
+      "pass": true,
+      "durationMs": 1817,
+      "detail": "give=コモン×5 を fugubot1 に付与\n | ✦ まとめ開封 コモン ×5連 | invItems=5"
+    },
+    {
+      "name": "verify GOKUJO multi-open protection rejects /gacha open10 gokujo",
+      "pass": true,
+      "durationMs": 1321,
+      "detail": "gokujo blocked ok (極上チケットはまとめて開封できません（1枚ずつ開封してください）) tickets=2"
+    },
+    {
+      "name": "verify /gacha classic opens vanilla 27-slot menu",
+      "pass": true,
+      "durationMs": 1427,
+      "detail": "classic 27-slot menu ok"
+    },
+    {
+      "name": "verify B-279 A-3: /gacha slot 19 lore shows dynamic open10 target (ticket held)",
+      "pass": true,
+      "durationMs": 1661,
+      "detail": "slot19 lore dynamic target ok"
+    }
+  ],
+  "notes": [],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:46:13] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-8f7f1e7e14b6",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b175-gacha-reborn-core",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}
