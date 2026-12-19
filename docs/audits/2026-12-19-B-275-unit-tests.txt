@@ -35,3 +35,9 @@ B-275 Wave B 単体テスト結果（最終コード: commit 0f48428a、branch f
 - 初回統合（5988dfd0 時点、B1 並行編集の古いテストを拾った 1 回を除く）: 7 モジュール 3,276 tests / failures 0（f2687258 修正後）。
 - パトロール修正後（f2687258）: 3,276 tests / failures 0 / skipped 1。
 - 最終追加修正後（0f48428a）: 3,284 tests / failures 0 / errors 0 / skipped 1（本ファイル冒頭）。
+
+main 取り込み後（merge commit 71f7af41、main 17073a3f の B-281/B-276 等を含む）:
+- 実行: 上記 7 モジュール --rerun-tasks --no-daemon（FUGU_BUILD_ROOT=C:\Users\12100f\AppData\Local\Temp\fugu-build\b275-merged-tests）
+- 結果: BUILD SUCCESSFUL in 2m 24s
+- 内訳: core-api 241 / core-plugin 357(skip1) / rpg 375 / raid 617 / combat 310 / companion-client 904 / companion-fabric 514 = 合計 3,318 tests / failures 0 / errors 0 / skipped 1
+- main 統合: 76f5862d (feat/b275-boss-wave-b 8a250df2 系)

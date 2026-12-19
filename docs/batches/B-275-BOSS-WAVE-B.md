@@ -1,6 +1,6 @@
 # B-275: B-251 Wave B — 既存ボス 9 体の弱点属性・体勢ゲージ・固有深化
 
-- **状態**: `CLOSED PASS`（2026-12-19 単体 3,284 tests PASS・独立パトロール 4 体 PASS・2-Bot ライブ 2 連続 PASS・実クライアント 2 連続 10 枚＋Visual QA PASS・スロット復元一致・`main` 統合済み。検証記録: [2026-12-19-B-275-verification.md](../audits/2026-12-19-B-275-verification.md)）
+- **状態**: `CLOSED PASS`（2026-12-19 単体 3,284 tests PASS・独立パトロール 4 体 PASS・2-Bot ライブ 2 連続 PASS・実クライアント 2 連続 10 枚＋Visual QA PASS・スロット復元一致・`main` 統合 `76f5862d`。検証記録: [2026-12-19-B-275-verification.md](../audits/2026-12-19-B-275-verification.md)）
 - **作成日**: 2026-12-19
 - **基準 `main`**: `5e6fc95a`（B-251 本体・B-268 追補① 統合済み）
 - **親計画**: [B-251-BOSS-LIFE-CIRCULATION.md](B-251-BOSS-LIFE-CIRCULATION.md) §3.4 / §3.5 / §3.6 / §4.2 / §4.4 / §5 Wave B（実装済み Wave A は `CLOSED`・Wave B/C は別バッチ分離済み）

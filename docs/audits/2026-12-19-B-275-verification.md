@@ -11,7 +11,7 @@
 
 | ゲート | 判定 | 概要 |
 |---|---|---|
-| 単体テスト（7 モジュール `--rerun-tasks`） | **PASS** | **3,284 tests / failures 0 / errors 0 / skipped 1**（既知 `PlayerdataPathsTest` のみ）。[単体一覧](2026-12-19-B-275-unit-tests.txt) |
+| 単体テスト（7 モジュール `--rerun-tasks`） | **PASS** | **3,284 tests / failures 0 / errors 0 / skipped 1**（既知 `PlayerdataPathsTest` のみ）。main 取り込み後（fabric 新規テスト込み）**3,318 tests / failures 0 / errors 0 / skipped 1**。[単体一覧](2026-12-19-B-275-unit-tests.txt) |
 | 独立パトロール（初回） | 指摘あり → 修正 | Ember 3 体 FAIL（P0 1・P1 3・P2 多数）／SubQ Savant はツールタイムアウト後、再パトロールで実施 |
 | 独立パトロール（再・4 体） | **PASS** | Ember ×3 + SubQ Savant ×1（異種クロス）すべて **P0/P1/P2 = 0**（残件は P3 のみ） |
 | 2-Bot ライブ（`b275-boss-wave-b`） | **PASS（2 回連続）** | `slot-2`、各 10/10 ステップ、`fuguVia=0`、`errors=1`（既知 `FuguProposalBridge` DEVELOPMENT 警告のみ）。Run1 `20261219-134240` / Run2 `20261219-134424` |
@@ -20,7 +20,7 @@
 | 実クライアント OpenGL（`boss-wave-b -RequireCompanion`） | **PASS（2 回連続）** | `slot-2`、各 **10 枚**撮影・全ステップ PASS、`reportPass=True`・`clientExitCode=0`・`serverFuguErrorCount=0`・Companion ゲート `verified=True`。Run1 `20261219-142017` / Run2 `20261219-142153`（シナリオ改善後の最終撮影） |
 | 独立 Visual QA（Gemini 4 Neon High・20 枚） | **PASS** | 初回 12 枚は P0 2・P1 1 → シナリオ改善（`e2b4e165`）・再撮影 20 枚で **P0=0 / P1=0 / P2=0 / P3=4**（軽微のみ） |
 | 検証スロット復元 | **PASS** | `slot-2` 3,570 / 3,570 ファイル SHA-256 一致（diff=0/missing=0/extra=0）、外部 claim-proof 台帳 1/1 一致。`slot-3` は使用前バックアップへ復元（2,363 ファイル・外部台帳ハッシュ一致）後にリース解放、以後の差分は同スロットを取得した別レーンの利用分 |
-| main 統合 | __MERGE_RESULT__ | __MERGE_DETAIL__ |
+| main 統合 | **PASS** | main（`17073a3f`）取り込みの競合なし（`71f7af41`）→ main へ統合 **`76f5862d`**。取り込み後 7 モジュール **3,318 tests / failures 0 / errors 0 / skipped 1** |
 
 ## 1. 実装コミット
 
@@ -47,6 +47,7 @@
 
 ## 2. 単体テスト
 - 最終（`0f48428a`）: 7 モジュール **3,284 tests / failures 0 / errors 0 / skipped 0（1 件は既知環境依存 `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`）**。内訳・新規テストは [2026-12-19-B-275-unit-tests.txt](2026-12-19-B-275-unit-tests.txt)。
+- main 取り込み後（`71f7af41`、B-281/B-276 等の新規テスト込み）: 7 モジュール **3,318 tests / failures 0 / errors 0 / skipped 1**（`fugu-companion-fabric` 480→514。内訳は単体一覧末尾参照）。
 - 既存テスト期待値変更は `HuntLobbyCodecTest`（FHL1 v1 の lore 先頭に弱点行 +1、ワイヤ形式・末尾契約は不変）のみ。その他は新規テスト追加のみで既存期待値無修正 PASS。
 - パトロール修正中の一時的な統合テスト失敗（B1 並行追記中の旧コンパイル拾い 1 回）は再実行で解消済み。
 
@@ -160,4 +161,6 @@
 - `distribution/manifests/platform-s0-s3.json` の deploymentId / FuguCore sha256 を更新（`5f0aba75`）。他レーンが FuguCore.jar を変更した場合は統合順に応じて再更新が必要。
 
 ## 9. main 統合
-__MERGE_SECTION__
+- main HEAD `17073a3f` をブランチへ取り込み（`71f7af41`、競合なし）。取り込み後 7 モジュール単体テスト（`--rerun-tasks`）: **3,318 tests / failures 0 / errors 0 / skipped 1**（`fugu-core-api` 241 / `fugu-core-plugin` 357 skip1 / `fugu-rpg` 375 / `fugu-raid` 617 / `fugu-combat` 310 / `fugu-companion-client` 904 / `fugu-companion-fabric` 514）。
+- merge リース `lease-36e5af9e8d28` 取得下で `feat/b275-boss-wave-b` を main へ統合: **merge commit `76f5862d`**（`merge(B-275): B-251 Wave B（9ボス弱点属性・体勢ゲージ・固有深化）を統合`）。main の既存未コミット文書（B-260 等）は未接触のまま保持。
+- 統合後の main docs コミットで `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` に B-275 完了を追記し、本計画書・検証記録へ統合結果を反映。作業ブランチの最新は `8a250df2`。
