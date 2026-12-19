@@ -256,6 +256,20 @@ test('システムメトリクスは progress バーと警告クラス・未取�
   assert.ok(!css.includes('url('), 'url( があります');
 });
 
+test('MSPT は凡例付きラベルと pre-line の改行表示を使う', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const css = fs.readFileSync(styleCssPath, 'utf8');
+  assert.ok(source.includes('MSPT (avg/min/max, ms)'), 'MSPT の凡例・単位ラベルがありません');
+  assert.ok(source.includes('mspt-value'), 'mspt-value の付与がありません');
+  assert.ok(source.includes('formatMsptValue'), 'MSPT の改行整形がありません');
+  assert.ok(source.includes('join("\\n")'), 'MSPT を改行で連結していません');
+  const block = cssBlock(css, '.mspt-value');
+  assert.ok(block.includes('white-space: pre-line'), '.mspt-value に pre-line がありません');
+  assert.ok(block.includes('word-break: keep-all'), '.mspt-value に keep-all がありません');
+  assert.ok(block.includes('text-align: right'), '.mspt-value に右寄せがありません');
+  assert.ok(block.includes('monospace'), '.mspt-value に等幅フォントがありません');
+});
+
 test('チップ/ソース/ID の語中改行を避ける CSS とソース title がある', () => {
   const source = fs.readFileSync(appJsPath, 'utf8');
   const css = fs.readFileSync(styleCssPath, 'utf8');

@@ -850,7 +850,7 @@ test('renderOverview は system の CPU/メモリ/ディスク/ネット/温度/
 
   // TPS / MSPT は既存カード側
   assert.equal(rowValue(el.overviewCards, 'TPS'), '1m 20.0 / 5m 19.9 / 15m 19.8');
-  assert.equal(rowValue(el.overviewCards, 'MSPT'), '5s 12.3 / 1m 10.4 / 5m 9.8');
+  assert.equal(rowValue(el.overviewCards, 'MSPT (avg/min/max, ms)'), '5s 12.3\n1m 10.4\n5m 9.8');
   assert.equal(rowValue(el.overviewCards, 'プレイヤー名'), 'Alice');
 });
 
@@ -897,7 +897,7 @@ test('system:null は取得中表示、mspt:null は --、stale は前回値注�
     const st = makeSystemState({}, { system: null, mspt: null });
     app.renderOverview(st);
     assert.ok(leafTexts(el.systemMetrics).includes('システムメトリクスを取得中…'));
-    assert.equal(rowValue(el.overviewCards, 'MSPT'), '--');
+    assert.equal(rowValue(el.overviewCards, 'MSPT (avg/min/max, ms)'), '--');
   }
   {
     const { app, doc } = loadApp(fetchImpl);
@@ -920,6 +920,33 @@ test('system:null は取得中表示、mspt:null は --、stale は前回値注�
     const minis = findNodes(el.systemMetrics, (n) => n.tagName === 'PROGRESS' && hasClass(n, 'metric-mini-bar'));
     assert.equal(minis.length, 32, 'コア別バーは最大 32 件');
   }
+});
+
+test('MSPT は単位・凡例付きで3期間を改行表示し、null/空は -- になる', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  const label = 'MSPT (avg/min/max, ms)';
+
+  app.renderOverview(makeSystemState({}, {
+    mspt: '5s 0.5/0.1/1.9 / 10s 0.6/0.1/3.1 / 1m 0.6/0.1/3.3',
+  }));
+
+  const value = rowValue(el.overviewCards, label);
+  assert.ok(value !== null, 'MSPT 行がある');
+  assert.ok(label.includes('avg/min/max'), 'ラベルに avg/min/max の凡例が入る');
+  assert.ok(label.includes('ms'), 'ラベルに単位 ms が入る');
+  assert.equal(value, '5s 0.5/0.1/1.9\n10s 0.6/0.1/3.1\n1m 0.6/0.1/3.3');
+  assert.equal(value.split('\n').length, 3, '値は3期間の改行（\\n）を含む');
+  const msptValues = findNodes(el.overviewCards, (n) => hasClass(n, 'mspt-value'));
+  assert.equal(msptValues.length, 1, 'mspt-value が 1 件ある');
+  assert.equal(msptValues[0].textContent, value);
+
+  app.renderOverview(makeSystemState({}, { mspt: null }));
+  assert.equal(rowValue(el.overviewCards, label), '--', 'mspt:null は -- になる');
+
+  app.renderOverview(makeSystemState({}, { mspt: '' }));
+  assert.equal(rowValue(el.overviewCards, label), '--', 'mspt が空なら -- になる');
 });
 
 test('数値 null と process:null でも -- 表示で落ちない', async () => {

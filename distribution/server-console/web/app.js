@@ -191,6 +191,26 @@ function kvRow(label, value) {
   return row;
 }
 
+function formatMsptValue(v) {
+  if (isBlank(v)) return "--";
+  var s = String(v).trim();
+  if (!s) return "--";
+  var parts = s.split(" / ");
+  var lines = [];
+  for (var i = 0; i < parts.length; i++) {
+    var line = parts[i].trim();
+    if (line) lines.push(line);
+  }
+  return lines.length ? lines.join("\n") : "--";
+}
+
+function msptRow(v) {
+  var row = createEl("div", "kv-row mspt-row");
+  row.appendChild(createEl("span", "kv-label mspt-label", "MSPT (avg/min/max, ms)"));
+  row.appendChild(createEl("span", "kv-value mspt-value", formatMsptValue(v)));
+  return row;
+}
+
 function makeCard(title) {
   var card = createEl("div", "card");
   card.appendChild(createEl("h3", "card-title", title));
@@ -642,7 +662,7 @@ function renderOverview(st) {
   /* TPS・ログ */
   var c4 = makeCard("TPS・ログ");
   c4.appendChild(kvRow("TPS", textOr(st.tps, "--")));
-  c4.appendChild(kvRow("MSPT", textOr(st.mspt, "--")));
+  c4.appendChild(msptRow(st.mspt));
   c4.appendChild(kvRow("最終ログ時刻", st.lastLogAt ? fmtTime(st.lastLogAt) : "--"));
   c4.appendChild(kvRow("ログバッファ件数",
     (st.logBufferSize === null || st.logBufferSize === undefined) ? "--" : (String(st.logBufferSize) + " 件")));

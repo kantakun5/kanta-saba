@@ -432,6 +432,26 @@ select:focus-visible,
   min-width: 0;
 }
 
+.kv-row.mspt-row {
+  align-items: flex-start;
+}
+
+.mspt-label {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mspt-value {
+  font-family: Consolas, "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 .mono {
   font-family: Consolas, "Courier New", monospace;
 }
