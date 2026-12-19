@@ -123,7 +123,7 @@ class CreeperRestorePlannerTest {
     void conflictBudgetAndScanDeadline() {
         assertFalse(CreeperRestorePlanner.conflictRetryExhausted(4));
         assertTrue(CreeperRestorePlanner.conflictRetryExhausted(5));
-        assertFalse(CreeperRestorePlanner.scanDeadlineExceeded(0, 4_000_000L));
-        assertTrue(CreeperRestorePlanner.scanDeadlineExceeded(0, 4_000_001L));
+        assertFalse(CreeperRestorePlanner.scanDeadlineExceeded(0, 25_000_000L));
+        assertTrue(CreeperRestorePlanner.scanDeadlineExceeded(0, 25_000_001L));
     }
 }

@@ -374,6 +374,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("b243a-qol-showcase".equals(scenario)) {
+            B243aQolShowcaseBotScenario runner =
+                    new B243aQolShowcaseBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("chat-ai-ui".equals(scenario)) {
             ChatAiUiBotScenario runner = new ChatAiUiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);

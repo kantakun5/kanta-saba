@@ -24,7 +24,7 @@ public final class ChunkSealTracker {
 
     public static final long HOLD_TICKS = 200L;
     public static final int MAX_CHUNKS_PER_WORLD = 4096;
-    public static final int MAX_CELLS_PER_CHUNK = 2048;
+    public static final int MAX_CELLS_PER_CHUNK = 4096;
     public static final int MAX_COMPRESSED_BLOB_BYTES = 131072;
     private static final int MAX_GENERATED_THIS_BOOT = 65536;
 
