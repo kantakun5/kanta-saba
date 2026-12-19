@@ -7,7 +7,7 @@
 - **設計正本**: [2026-12-15-BOSS-LIFE-CIRCULATION-DESIGN-DRAFT.md](../design/2026-12-15-BOSS-LIFE-CIRCULATION-DESIGN-DRAFT.md) / [2026-12-15-B251-SLICE2-SPEC.md](../design/2026-12-15-B251-SLICE2-SPEC.md)
 - **ブランチ / Worktree**: `feat/b251-refining-unlock` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b251-refining-unlock`
 - **基準 main**: `c627cacf`（取り込み・統合は §8）
-- **証跡**: [2026-12-19-B-268-evidence/](2026-12-19-B-268-evidence/) / [単体テスト結果](2026-12-19-B-268-unit-tests.txt)
+- **証跡**: [2026-12-19-B-268-BOSS-LIFE-evidence/](2026-12-19-B-268-BOSS-LIFE-evidence/) / [単体テスト結果](2026-12-19-B-268-BOSS-LIFE-unit-tests.txt)
 
 ## 0. スコープ
 
@@ -77,7 +77,7 @@ B-251 本体（Slice 1/2A/2B）から分離した残りを実装・検証した�
 - **環境**: `slot-3`（Paper 26.2-87、port 1125 / RCON 25577）。`fugu-coord.ps1 acquire` で外部リース取得後に `live-test.ps1 -NoCoord`。ゲート 3 種を overlay で一時 ON（終了時 SHA-256 復元）。
 - **Run1**: `20261219-110521-custom-p28128-b268-boss-life-unlock.json` → **PASS（9/9、`fuguVia=0`、`errors=1` 既知 ProposalBridge 警告のみ）**
 - **Run2**: `20261219-110653-custom-p41456-b268-boss-life-unlock.json` → **PASS（9/9、同上）**
-- 証跡: [live-test-run1.json](2026-12-19-B-268-evidence/live-test-run1.json) / [live-test-run2.json](2026-12-19-B-268-evidence/live-test-run2.json)
+- 証跡: [live-test-run1.json](2026-12-19-B-268-BOSS-LIFE-evidence/live-test-run1.json) / [live-test-run2.json](2026-12-19-B-268-BOSS-LIFE-evidence/live-test-run2.json)
 
 ### 確認ステップ（両 Run 共通）
 
@@ -101,7 +101,7 @@ B-251 本体（Slice 1/2A/2B）から分離した残りを実装・検証した�
 - **実行**: `slot-3` で 2 回連続。`fugubot1` は事前のライブ検証で ALCHEMIST Lv30、`alchemy-progress.yml` に王殺し霊薬 4 種を発見済みとして検証（検証後バックアップ復元）。ゲート 3 種 ON のまま `-RequireCompanion`。FuguSoundboard 外部未到達パックは一時無効化。
 - **Run1**: `20261219-112848-slot-3-p41108-alchemy-ui` → **PASS**（11 枚、`reportPass=true`、`clientExitCode=0`、`serverErrorCount=0`、`serverFuguErrorCount=0`、Companion ゲート `verified=true`/`configureAccepted=true`/`legacyFailOpen=False`、FuguCore/config・properties・ops SHA-256 復元一致）
 - **Run2**: `20261219-113052-slot-3-p42860-alchemy-ui` → **PASS**（同上）
-- 証跡: [real-client-run1/](2026-12-19-B-268-evidence/real-client-run1/) / [real-client-run2/](2026-12-19-B-268-evidence/real-client-run2/)（各 11 PNG＋report.json＋summary.json）
+- 証跡: [real-client-run1/](2026-12-19-B-268-BOSS-LIFE-evidence/real-client-run1/) / [real-client-run2/](2026-12-19-B-268-BOSS-LIFE-evidence/real-client-run2/)（各 11 PNG＋report.json＋summary.json）
 
 ### 独立 Visual QA（Gemini 4 Neon High・22 枚目視）
 
@@ -112,7 +112,7 @@ B-251 本体（Slice 1/2A/2B）から分離した残りを実装・検証した�
 
 ## 5. 単体テスト証跡
 
-- 最終: 7 モジュール **1,996 tests / failures 0 / errors 0 / skipped 0**（詳細は [2026-12-19-B-268-unit-tests.txt](2026-12-19-B-268-unit-tests.txt)）。
+- 最終: 7 モジュール **1,996 tests / failures 0 / errors 0 / skipped 0**（詳細は [2026-12-19-B-268-BOSS-LIFE-unit-tests.txt](2026-12-19-B-268-BOSS-LIFE-unit-tests.txt)）。
   - `fugu-core-api` 207 / `fugu-life` 450 / `fugu-cooking` 317 / `fugu-potions` 94 / `fugu-crafting` 169 / `fugu-combat` 290 / `fugu-companion-fabric` 469
 - 本体 5 モジュール初回: 1,233 tests / failures 0。
 - 既知環境依存 2 件（`PlayerdataPathsTest...` / `PhaseAClaimOrchestrationEvidenceTest...`）以外の失敗なし。`B239FabricContractSourceTest` の CRLF 依存はテスト正規化で解消。

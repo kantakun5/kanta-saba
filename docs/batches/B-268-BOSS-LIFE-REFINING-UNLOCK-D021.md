@@ -1,6 +1,6 @@
 # B-268: B-251 追補① — 精錬・生活職Lv10/30解禁・D021是正（ボス循環完成）
 
-- **状態**: `CLOSED PASS`（2026-12-19 ユーザー承認「残りをこちらのレーンで片付ける」／XP 値は下記で確定。検証記録: [2026-12-19-B-268-verification.md](../audits/2026-12-19-B-268-verification.md)）
+- **状態**: `CLOSED PASS`（2026-12-19 ユーザー承認「残りをこちらのレーンで片付ける」／XP 値は下記で確定。検証記録: [2026-12-19-B-268-BOSS-LIFE-verification.md](../audits/2026-12-19-B-268-BOSS-LIFE-verification.md)）
 - **作成日**: 2026-12-19
 - **基準 `main`**: `c627cacf`
 - **親計画**: [B-251-BOSS-LIFE-CIRCULATION.md](B-251-BOSS-LIFE-CIRCULATION.md)（実装済み Slice 1/2A/2B は `CLOSED PASS`・`main` 統合 `c34dc1d9`）
