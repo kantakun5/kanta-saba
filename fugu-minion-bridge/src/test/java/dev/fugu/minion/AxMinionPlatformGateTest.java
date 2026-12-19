@@ -83,6 +83,17 @@ class AxMinionPlatformGateTest {
     }
 
     @Test
+    void reloadCommandMatchingIsExactWord() {
+        assertTrue(AxReloadListener.isReloadCommand("/axminions reload"));
+        assertTrue(AxReloadListener.isReloadCommand("/AXMINIONS RELOAD"));
+        assertTrue(AxReloadListener.isReloadCommand("  /axminions reload confirm  "));
+        assertFalse(AxReloadListener.isReloadCommand("/axminions reloadx"));
+        assertFalse(AxReloadListener.isReloadCommand("/axminions reloadall"));
+        assertFalse(AxReloadListener.isReloadCommand("/axminions"));
+        assertFalse(AxReloadListener.isReloadCommand(null));
+    }
+
+    @Test
     void reopenGateAllowsNewWorkButEpochStaysMonotonic() {
         ArrayList<Runnable> queue = new ArrayList<>();
         AxMinionPlatform platform = platformWithQueue(queue);

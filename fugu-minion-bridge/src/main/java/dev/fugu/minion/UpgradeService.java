@@ -773,13 +773,10 @@ final class UpgradeService {
             switch (intent.state) {
                 case PREPARED -> beginCharge(intent, true);
                 case CHARGING -> reconcileByLookup(intent);
-                case COMMITTED -> {
-                    if (!applyInFlight.contains(intent.intentId)) {
-                        submitApply(intent);
-                    }
-                }
+                case COMMITTED -> recoverPendingVerify(intent);
                 case CHARGED_HELD_AUTH -> resumeChargedHeldAuth(intent);
-                case APPLIED_PENDING_VERIFY, STOP_UNRESOLVED -> recoverPendingVerify(intent);
+                case APPLIED_PENDING_VERIFY -> recoverPendingVerify(intent);
+                case STOP_UNRESOLVED -> recoverStopUnresolved(intent);
                 default -> {
                     // Terminal/held states need manual resolution per ops doc.
                 }
@@ -831,6 +828,92 @@ final class UpgradeService {
             return;
         }
         submitApply(intent);
+    }
+
+    /**
+     * STOP_UNRESOLVED recovery: an intent parked by the stop barrier may never have been charged,
+     * so apply is allowed only after Core lookup proves COMMITTED for the same key. Proven-absent
+     * charges return to PREPARED (pre-charge probe + reauthorization before any new send).
+     */
+    private void recoverStopUnresolved(UpgradeIntent intent) {
+        if (applyInFlight.contains(intent.intentId)) {
+            return;
+        }
+        // Crash-after-evidence completion first (no re-apply, no new charge).
+        try {
+            Optional<AxMinionPlatform.DbRow> found = ports.selectByLocationId(intent.locationId);
+            if (found.isPresent()) {
+                AxMinionPlatform.DbRow row = found.get();
+                if (row.id() == intent.individualId
+                        && row.level() == intent.toLevel
+                        && evidenceExistsFor(intent, row)) {
+                    if (transition(intent, UpgradeIntent.State.APPLIED_VERIFIED, null)) {
+                        anchorConfirmed(intent, null);
+                        releaseInFlight(intent);
+                    }
+                    return;
+                }
+            }
+        } catch (Exception ex) {
+            // Probe unavailable: fall through to the Core lookup decision below.
+        }
+        CompletableFuture<CurrencyService.ChargeLookupResult> future;
+        try {
+            future = ports.lookupSinkCharge(lookupRequest(intent));
+        } catch (RuntimeException | LinkageError ex) {
+            return; // Hold STOP_UNRESOLVED.
+        }
+        if (future == null) {
+            return;
+        }
+        String intentId = intent.intentId;
+        future.whenComplete(
+                (result, error) ->
+                        ports.runOnMain(
+                                () -> {
+                                    UpgradeIntent current = knownById.get(intentId);
+                                    if (current == null
+                                            || current.state != UpgradeIntent.State.STOP_UNRESOLVED
+                                            || error != null
+                                            || result == null) {
+                                        return;
+                                    }
+                                    switch (result.status()) {
+                                        case FOUND -> {
+                                            boolean committed =
+                                                    result.operationStatus()
+                                                            .map(s -> s == OperationStatus.COMMITTED)
+                                                            .orElse(false);
+                                            if (committed) {
+                                                current.operationIdOrNull =
+                                                        result.operationId().map(Object::toString).orElse(null);
+                                                if (transition(current, UpgradeIntent.State.COMMITTED, null)) {
+                                                    submitApply(current);
+                                                }
+                                            }
+                                            // FOUND but not COMMITTED: hold STOP_UNRESOLVED.
+                                        }
+                                        case NOT_FOUND -> {
+                                            if (transition(
+                                                    current,
+                                                    UpgradeIntent.State.PREPARED,
+                                                    "stop recovery: Core lookup proves no charge")) {
+                                                beginCharge(current, true);
+                                            }
+                                        }
+                                        case PAYLOAD_MISMATCH -> {
+                                            if (transition(
+                                                    current,
+                                                    UpgradeIntent.State.QUARANTINED_CORRUPT,
+                                                    "stop recovery lookup payload mismatch")) {
+                                                anchorResolve(current, "quarantined");
+                                            }
+                                        }
+                                        default -> {
+                                            // UNSUPPORTED/ERROR: hold STOP_UNRESOLVED for later cycles.
+                                        }
+                                    }
+                                }));
     }
 
     private void recoverPendingVerify(UpgradeIntent intent) {
@@ -924,6 +1007,8 @@ final class UpgradeService {
                 ports.logger().warning("minion upgrade transition refused (unverified receipt held) intent=" + intent.intentId);
                 return false;
             }
+            UpgradeIntent.State previousState = intent.state;
+            String previousError = intent.lastErrorOrNull;
             intent.state = next;
             if (error != null) {
                 intent.lastErrorOrNull = error;
@@ -932,6 +1017,14 @@ final class UpgradeService {
                 store.save(intent);
             } catch (IOException ex) {
                 ports.logger().warning("minion upgrade intent save failed intent=" + intent.intentId + " state=" + next);
+                // Memory commits only after a successful durable save — except APPLIED_VERIFIED,
+                // which falls back to APPLIED_PENDING_VERIFY for evidence-based recovery.
+                if (next == UpgradeIntent.State.APPLIED_VERIFIED) {
+                    intent.state = UpgradeIntent.State.APPLIED_PENDING_VERIFY;
+                } else {
+                    intent.state = previousState;
+                    intent.lastErrorOrNull = previousError;
+                }
                 return false;
             }
             if (!next.active()) {

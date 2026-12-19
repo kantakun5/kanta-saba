@@ -19,6 +19,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * (L0), the Life store generation tuple (L2) and the Ax backup generation + live DB probe must all
  * be observed, pinned and monotone-consistent. Unknown/unavailable/stale/mismatched generations
  * block every new operation — never treated as matching.
+ *
+ * <p>Detection scope note: {@code placement-generations.jsonl} and {@code generation-pins.json}
+ * heads are chain-verified locally but intentionally NOT anchor-CONFIRMED (generation bumps are
+ * high-frequency). Rollback of those files is detected via manifest/generation-id mismatch,
+ * intent/claim record chains and anchor pending/high-water checks on the tracked ledgers.
  */
 final class RestoreCoordinator {
 

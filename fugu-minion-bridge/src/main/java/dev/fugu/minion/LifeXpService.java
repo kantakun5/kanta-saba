@@ -156,33 +156,65 @@ final class LifeXpService {
         }
     }
 
-    /** Resolves anchor PENDING orphans whose journal side is already durable (crash between the two writes). */
+    /**
+     * Resolves anchor PENDING orphans only when the journal side proves them durable.
+     * NO_GRANT orphans require (a) the exact journal entry to exist and (b) the current journal
+     * head to be at or beyond the anchor's confirmed high-water — otherwise the PENDING stays
+     * unresolved and the restore gate keeps blocking (rollback evidence preserved).
+     */
     private void resolveAnchorOrphans() {
         RestoreAnchor.Snapshot snapshot = ports.restoreGate().snapshot();
         if (snapshot == null || !snapshot.ok()) {
             return;
         }
         ChainedLedger ledger = journal.ledger();
+        RestoreAnchor.Head anchorHead = snapshot.storeHeads().get(STORE);
         for (RestoreAnchor.Pending pending : snapshot.unresolvedByKey().values()) {
             if (ROUTE_NOGRANT.equals(pending.route())) {
-                // Journal append precedes anchor PENDING for NO_GRANT, so an orphan implies durable entry.
-                String digest = Hashes.sha256Hex("xp-nogrant|" + pending.opId());
-                if (digest.equals(pending.digest())) {
-                    ports.restoreGate()
-                            .anchorConfirmed(
-                                    pending.opId(),
-                                    ROUTE_NOGRANT,
-                                    digest,
-                                    STORE,
-                                    ledger.headSeq(),
-                                    ledger.headHash(),
-                                    "recovery=orphan-resolved");
+                String[] parts = pending.opId().split(":");
+                if (parts.length != 7) {
+                    continue;
                 }
+                UUID owner;
+                long from;
+                long to;
+                try {
+                    owner = UUID.fromString(parts[1]);
+                    from = Long.parseLong(parts[3]);
+                    to = Long.parseLong(parts[4]);
+                } catch (RuntimeException ex) {
+                    continue;
+                }
+                String dayKey = parts[5];
+                String type = parts[6];
+                if (!journal.containsNoGrantEntry(owner, parts[2], from, to, dayKey, type)) {
+                    continue; // Entry absent (crash before journal or rolled-back prefix): stay blocked.
+                }
+                if (anchorHead != null) {
+                    if (ledger.headSeq() < anchorHead.seq()) {
+                        continue; // Rolled-back journal: never lower the anchor high-water.
+                    }
+                    if (ledger.headSeq() == anchorHead.seq()
+                            && !ledger.headHash().equals(anchorHead.hash())) {
+                        continue;
+                    }
+                }
+                ports.restoreGate()
+                        .anchorConfirmed(
+                                pending.opId(),
+                                ROUTE_NOGRANT,
+                                pending.digest(),
+                                STORE,
+                                ledger.headSeq(),
+                                ledger.headHash(),
+                                "recovery=orphan-resolved");
             } else if (ROUTE_GRANT.equals(pending.route())) {
                 LifeXpJournal.Reservation reservation = reservations.get(pending.opId());
-                if (reservation != null
-                        && reservation.state() == LifeXpJournal.ReservationState.CONFIRMED) {
-                    ports.restoreGate()
+                if (reservation == null) {
+                    continue;
+                }
+                switch (reservation.state()) {
+                    case CONFIRMED, HELD, QUARANTINED, RELEASED -> ports.restoreGate()
                             .anchorConfirmed(
                                     pending.opId(),
                                     ROUTE_GRANT,
@@ -190,7 +222,8 @@ final class LifeXpService {
                                     STORE,
                                     ledger.headSeq(),
                                     ledger.headHash(),
-                                    "recovery=orphan-resolved");
+                                    "recovery=orphan-resolved;outcome=" + reservation.state());
+                    default -> {}
                 }
             }
         }
@@ -237,7 +270,7 @@ final class LifeXpService {
             return false;
         }
         reservations.put(eventId, withState(reservation, LifeXpJournal.ReservationState.RELEASED));
-        baselinePendingIndividuals.add(reservation.individualId());
+        markOwnerBaselinePending(reservation.owner());
         ports.restoreGate()
                 .anchorConfirmed(
                         eventId,
@@ -326,17 +359,56 @@ final class LifeXpService {
         stoppedPlayers.add(reservation.owner());
     }
 
+    /** Acceptance lookup on the bounded shared executor with timeout (never on the caller thread unbounded). */
     private LifeActivityAcceptanceQuery.LookupResult queryAcceptance(LifeXpJournal.Reservation reservation) {
+        LifeActivityAcceptanceQuery query;
         try {
-            LifeActivityAcceptanceQuery query = ports.acceptanceQuery();
-            if (query == null) {
-                return LifeActivityAcceptanceQuery.LookupResult.unavailable();
-            }
-            LifeActivityAcceptanceQuery.LookupResult result = query.find(SOURCE_ID, reservation.operationId());
-            return result == null ? LifeActivityAcceptanceQuery.LookupResult.unavailable() : result;
+            query = ports.acceptanceQuery();
         } catch (RuntimeException | LinkageError ex) {
             return LifeActivityAcceptanceQuery.LookupResult.unavailable();
         }
+        if (query == null) {
+            return LifeActivityAcceptanceQuery.LookupResult.unavailable();
+        }
+        Future<LifeActivityAcceptanceQuery.LookupResult> future;
+        try {
+            future = lifeCallExecutor.submit(() -> query.find(SOURCE_ID, reservation.operationId()));
+        } catch (RejectedExecutionException ex) {
+            return LifeActivityAcceptanceQuery.LookupResult.unavailable();
+        }
+        try {
+            var result = future.get(ports.callTimeoutMillis(), TimeUnit.MILLISECONDS);
+            return result == null ? LifeActivityAcceptanceQuery.LookupResult.unavailable() : result;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            future.cancel(false);
+            return LifeActivityAcceptanceQuery.LookupResult.unavailable();
+        } catch (ExecutionException | TimeoutException ex) {
+            future.cancel(false);
+            return LifeActivityAcceptanceQuery.LookupResult.unavailable();
+        } catch (RuntimeException ex) {
+            return LifeActivityAcceptanceQuery.LookupResult.unavailable();
+        }
+    }
+
+    /** Marks every cursor individual of {@code owner} for a BASELINE_NO_GRANT first observation. */
+    private void markOwnerBaselinePending(UUID owner) {
+        for (LifeXpJournal.Cursor cursor : cursors.values()) {
+            if (cursor.owner().equals(owner)) {
+                baselinePendingIndividuals.add(cursor.individualId());
+            }
+        }
+    }
+
+    /** Ops invocation point for {@link #releaseReservation} on a caller-supplied (off-main) executor. */
+    java.util.concurrent.CompletableFuture<Boolean> releaseReservationAsync(
+            String eventId, String reason, java.util.concurrent.Executor executor) {
+        return java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> releaseReservation(eventId, reason), executor);
+    }
+
+    synchronized void shutdown() {
+        lifeCallExecutor.shutdownNow();
     }
 
     private boolean receiptMatches(
@@ -478,6 +550,12 @@ final class LifeXpService {
             ports.logger().warning("life-xp " + type + " blocked by restore gate: " + blocked.get());
             return false;
         }
+        if (!ports.restoreGate().anchorPending(opId, ROUTE_NOGRANT, digest, "fugu,anchor,restore-generation")) {
+            // Anchor unavailable: freeze (no journal write, cursor does not move, same opId retries later).
+            ports.logger().warning("life-xp anchor PENDING failed for " + type + " individual=" + obs.individualId());
+            stoppedPlayers.add(obs.owner());
+            return false;
+        }
         try {
             if ("BASELINE_NO_GRANT".equals(type)) {
                 journal.appendBaseline(cursorAfter, from, to);
@@ -494,16 +572,22 @@ final class LifeXpService {
         }
         ChainedLedger ledger = journal.ledger();
         boolean anchored =
-                ports.restoreGate().anchorPending(opId, ROUTE_NOGRANT, digest, "fugu,anchor,restore-generation")
-                        && ports.restoreGate()
-                                .anchorConfirmed(
-                                        opId,
-                                        ROUTE_NOGRANT,
-                                        digest,
-                                        STORE,
-                                        ledger.headSeq(),
-                                        ledger.headHash(),
-                                        "restoreGen=" + ledger.restoreGenerationId());
+                ports.restoreGate()
+                        .anchorConfirmed(
+                                opId,
+                                ROUTE_NOGRANT,
+                                digest,
+                                STORE,
+                                ledger.headSeq(),
+                                ledger.headHash(),
+                                "restoreGen=" + ledger.restoreGenerationId());
+        if (!anchored) {
+            // Journal entry is durable but the anchor pair did not close: freeze in-memory cursor
+            // (recover() resolves the orphan); never advance optimistically past the anchor.
+            ports.logger().warning("life-xp anchor CONFIRMED failed for " + type + " individual=" + obs.individualId());
+            stoppedPlayers.add(obs.owner());
+            return false;
+        }
         if (advanceCursor || "BASELINE_NO_GRANT".equals(type)) {
             cursors.put(cursorAfter.individualId(), cursorAfter);
         } else {
@@ -783,8 +867,9 @@ final class LifeXpService {
                                 ledger.headHash(),
                                 "restoreGen=" + ledger.restoreGenerationId());
         if (wasStopped || unfreezeBaseline) {
-            // Frozen-window increments must never be granted retroactively after unfreeze.
-            baselinePendingIndividuals.add(reservation.individualId());
+            // Frozen-window increments must never be granted retroactively after unfreeze:
+            // every cursor individual of this owner re-baselines (siblings froze too).
+            markOwnerBaselinePending(reservation.owner());
         }
         if (!anchored) {
             stoppedPlayers.add(reservation.owner());
@@ -816,6 +901,17 @@ final class LifeXpService {
         }
         reservations.put(reservation.eventId(), withState(reservation, state));
         stoppedPlayers.add(reservation.owner());
+        // Close the anchor pair for held outcomes so the route gate tracks journal truth, not a
+        // permanently unresolved PENDING (crash between journal and here is covered by recover()).
+        ports.restoreGate()
+                .anchorConfirmed(
+                        reservation.eventId(),
+                        ROUTE_GRANT,
+                        reservation.evidenceDigest(),
+                        STORE,
+                        journal.ledger().headSeq(),
+                        journal.ledger().headHash(),
+                        "outcome=" + state + ";reason=" + reason);
     }
 
     private LifeXpJournal.Reservation withState(

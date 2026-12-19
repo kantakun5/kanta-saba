@@ -36,9 +36,11 @@ final class AxPlacementListener implements Listener {
 }
 
 /**
- * Closes the apply gate when AxMinions itself disables (including its reload cycle), so a stop-save
- * can never race a running Fugu apply task. The command-preprocess reload listener below is only an
- * auxiliary re-verification trigger and is never treated as a gate.
+ * AxMinions disabling on its own is outside Fugu's control: this listener fires only after Ax's own
+ * disable handling has run, so it cannot prove exclusion against Ax's out-of-queue stop-save. It
+ * still closes our apply gate for any later Fugu work. Until V-05 proves otherwise the platform
+ * must be treated as A OFF for the Ax-alone-disable path. The {@code /axminions reload} command
+ * path (below) closes the gate before the reload executes.
  */
 final class AxDisableListener implements Listener {
     private final AxMinionPlatform platform;
@@ -55,7 +57,12 @@ final class AxDisableListener implements Listener {
     }
 }
 
-/** Detects {@code /axminions reload} so the fail-closed economy provider can be re-verified next tick. */
+/**
+ * Detects a player {@code /axminions reload} command before it executes.
+ * The handler closes the apply gate, waits for in-flight applies, and reopens only after the
+ * fail-closed economy provider and money schedule re-verify (plugin-side). Console-issued reloads
+ * are not observed here; the 20-tick watchdog remains the auxiliary safety net for that path.
+ */
 final class AxReloadListener implements Listener {
     private final Runnable onReloadCommand;
 
@@ -63,14 +70,17 @@ final class AxReloadListener implements Listener {
         this.onReloadCommand = onReloadCommand;
     }
 
-    @EventHandler
-    void onPlayerCommand(PlayerCommandPreprocessEvent event) {
-        String message = event.getMessage();
+    static boolean isReloadCommand(String message) {
         if (message == null) {
-            return;
+            return false;
         }
         String normalized = message.trim().toLowerCase(java.util.Locale.ROOT);
-        if (normalized.startsWith("/axminions reload")) {
+        return normalized.equals("/axminions reload") || normalized.startsWith("/axminions reload ");
+    }
+
+    @EventHandler
+    void onPlayerCommand(PlayerCommandPreprocessEvent event) {
+        if (isReloadCommand(event.getMessage())) {
             onReloadCommand.run();
         }
     }

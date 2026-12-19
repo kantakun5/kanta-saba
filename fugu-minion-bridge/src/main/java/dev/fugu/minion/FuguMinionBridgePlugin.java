@@ -180,6 +180,9 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             }
         }
         watchdogTaskId = probeTaskId = generationPollTaskId = -1;
+        if (lifeXpService != null) {
+            lifeXpService.shutdown();
+        }
         if (overhaulExecutor != null) {
             overhaulExecutor.shutdownNow();
             overhaulExecutor = null;
@@ -341,6 +344,56 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         }
         try {
             Path dataDir = getDataFolder().toPath();
+            axPlatform =
+                    new AxMinionPlatform(
+                            getLogger(),
+                            this::isEnabled,
+                            () -> {
+                                var ax = Bukkit.getPluginManager().getPlugin("AxMinions");
+                                return ax != null && ax.isEnabled();
+                            });
+            failClosedEconomy =
+                    new FailClosedEconomy(
+                            getLogger(), dataDir.resolve("fail-closed-economy-audit.jsonl"));
+            // P1-1 (rerun C): register the fail-closed provider + watchdog BEFORE any anchor /
+            // manifest / generation validation, so no early return below can skip it. AxMinions
+            // present + hooks.economy=custom must never reach the null-provider free-upgrade path.
+            boolean economyRegistered =
+                    EarlyEconomyGuard.start(
+                            new EarlyEconomyGuard.Registration() {
+                                @Override
+                                public boolean registerEconomy() {
+                                    return axPlatform.registerEconomy(failClosedEconomy);
+                                }
+
+                                @Override
+                                public void startWatchdog() {
+                                    if (watchdogTaskId < 0) {
+                                        watchdogTaskId =
+                                                Bukkit.getScheduler()
+                                                        .runTaskTimer(
+                                                                FuguMinionBridgePlugin.this,
+                                                                FuguMinionBridgePlugin.this::verifyEconomyAndMoney,
+                                                                20L,
+                                                                20L)
+                                                        .getTaskId();
+                                    }
+                                }
+                            });
+            if (!economyRegistered) {
+                getLogger()
+                        .warning(
+                                "fail-closed economy provider not effective at startup; native upgrades are NOT claimed stopped");
+            }
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(new AxPlacementListener(axPlatform), this);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(new AxDisableListener(axPlatform), this);
+            getServer()
+                    .getPluginManager()
+                    .registerEvents(new AxReloadListener(this::onAxReloadCommand), this);
             Optional<Path> anchorFileOpt = resolveAnchorFile(dataDir);
             if (anchorFileOpt.isEmpty()) {
                 getLogger()
@@ -356,14 +409,6 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                 return;
             }
             String generationId = restoreCoordinator.generationId();
-            axPlatform =
-                    new AxMinionPlatform(
-                            getLogger(),
-                            this::isEnabled,
-                            () -> {
-                                var ax = Bukkit.getPluginManager().getPlugin("AxMinions");
-                                return ax != null && ax.isEnabled();
-                            });
             PlacementGenerations generations =
                     new PlacementGenerations(dataDir.resolve("placement-generations.jsonl"), generationId);
             generations.load();
@@ -371,20 +416,6 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             restoreCoordinator.registerStore("placement-generations", generations.ledger());
             restoreCoordinator.registerRecordDir("upgrade-intents", dataDir.resolve("upgrades"));
             restoreCoordinator.registerRecordDir("milestone-claims", dataDir.resolve("milestones"));
-            getServer()
-                    .getPluginManager()
-                    .registerEvents(new AxPlacementListener(axPlatform), this);
-            getServer()
-                    .getPluginManager()
-                    .registerEvents(new AxDisableListener(axPlatform), this);
-            getServer()
-                    .getPluginManager()
-                    .registerEvents(
-                            new AxReloadListener(
-                                    () ->
-                                            Bukkit.getScheduler()
-                                                    .runTaskLater(this, this::verifyEconomyAndMoney, 1L)),
-                            this);
             overhaulExecutor =
                     Executors.newSingleThreadExecutor(
                             runnable -> {
@@ -397,17 +428,6 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                     new ChainedLedger(dataDir.resolve("upgrades/apply-evidence.jsonl"), generationId);
             evidenceLedger.reload();
             restoreCoordinator.registerStore("upgrade-evidence", evidenceLedger);
-            failClosedEconomy =
-                    new FailClosedEconomy(
-                            getLogger(), dataDir.resolve("fail-closed-economy-audit.jsonl"));
-            // P0-1: the fail-closed provider registers whenever AxMinions is present, regardless of
-            // the upgrades flag, so a hooks.economy=custom config can never fall through to the
-            // null-provider free-upgrade path. Fugu charging itself stays behind upgradesEnabled.
-            if (!axPlatform.registerEconomy(failClosedEconomy)) {
-                getLogger()
-                        .warning(
-                                "fail-closed economy provider not effective at startup; native upgrades are NOT claimed stopped");
-            }
             OverhaulPorts ports =
                     new OverhaulPorts(
                             this, coreAccess, axPlatform, evidenceLedger, restoreCoordinator.gate());
@@ -447,9 +467,6 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                             }
                         });
             }
-            // Watchdog runs whenever AxMinions is present (fail-closed economy is flag-independent).
-            watchdogTaskId =
-                    Bukkit.getScheduler().runTaskTimer(this, this::verifyEconomyAndMoney, 20L, 20L).getTaskId();
             if (overhaulFlags.upgradesEnabled()
                     || overhaulFlags.milestoneRewardsEnabled()
                     || overhaulFlags.lifeXpEnabled()
@@ -550,6 +567,46 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
     private Boolean lastMoneyOk;
 
     // Auxiliary only (never a gate): re-verify the fail-closed provider shortly after /axminions reload.
+    /**
+     * {@code /axminions reload} barrier (runs on the main thread from command preprocess, before the
+     * reload executes): close the apply gate and wait for any in-flight apply to finish, then on the
+     * next tick re-verify the fail-closed economy provider + money schedule before reopening.
+     * If verification fails the gate stays closed (A OFF) until a later reload/watchdog cycle proves it.
+     */
+    private void onAxReloadCommand() {
+        if (axPlatform == null) {
+            return;
+        }
+        try {
+            axPlatform.closeGateAndAwait();
+        } catch (Throwable ex) {
+            getLogger().log(java.util.logging.Level.SEVERE, "axminions reload barrier failed; apply gate stays closed", ex);
+            return;
+        }
+        try {
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            this,
+                            () -> {
+                                verifyEconomyAndMoney();
+                                boolean verified =
+                                        failClosedEconomy != null
+                                                && axPlatform.economyMatches(failClosedEconomy)
+                                                && axPlatform.moneyScheduleOk();
+                                if (verified) {
+                                    axPlatform.reopenGate();
+                                } else {
+                                    getLogger()
+                                            .warning(
+                                                    "axminions reload: economy/money not verified; apply gate stays closed (A OFF)");
+                                }
+                            },
+                            1L);
+        } catch (RuntimeException ex) {
+            getLogger().warning("axminions reload reopen scheduling failed; apply gate stays closed");
+        }
+    }
+
     private void verifyEconomyAndMoney() {
         if (axPlatform == null || failClosedEconomy == null) {
             return;
@@ -616,6 +673,17 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
         }
     }
 
+    /**
+     * Ops invocation point for authority-proof XP reservation release (no new command or permission:
+     * internal wiring on the existing overhaul executor, proof re-checked inside the service).
+     */
+    java.util.concurrent.CompletableFuture<Boolean> tryReleaseLifeXpReservation(String eventId, String reason) {
+        if (lifeXpService == null) {
+            return java.util.concurrent.CompletableFuture.completedFuture(false);
+        }
+        return lifeXpService.releaseReservationAsync(eventId, reason, overhaulExecutorOrDirect());
+    }
+
     private void probeCycle() {
         if (axPlatform == null || overhaulExecutor == null || !isEnabled()) {
             return;
@@ -646,6 +714,7 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             ArrayList<LifeXpService.Observation> observations = new ArrayList<>();
             AxMinionPlatform.DbPort db = axPlatform.dbPort();
             PlacementGenerations generations = axPlatform.generations();
+            boolean anySelectOk = false;
             for (AxMinionPlatform.LiveRef ref : live) {
                 String typeId = ref.typeId() == null ? null : ref.typeId().toLowerCase(Locale.ROOT);
                 if (typeId == null || "seller".equals(typeId)) {
@@ -654,6 +723,7 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
                 AxMinionPlatform.DbRow row = null;
                 try {
                     row = db.selectByLocationId(ref.locationId()).orElse(null);
+                    anySelectOk = true;
                 } catch (Exception ex) {
                     row = null; // Unknown individual: panel shows stale/unknown, XP skips (fail-closed).
                 }
@@ -722,7 +792,9 @@ public final class FuguMinionBridgePlugin extends JavaPlugin {
             Map<UUID, List<OverhaulPanelData.MinionSnap>> snapshotCopy = new ConcurrentHashMap<>();
             byOwner.forEach((owner, snaps) -> snapshotCopy.put(owner, List.copyOf(snaps)));
             panelSnapshots = snapshotCopy;
-            axPlatform.noteProbeSuccess();
+            if (anySelectOk) {
+                axPlatform.noteProbeSuccess();
+            }
             if (restoreCoordinator != null) {
                 restoreCoordinator.refreshExternalGenerations();
                 restoreHealthReason = restoreCoordinator.healthReason().orElse(null);

@@ -72,6 +72,29 @@ final class LifeXpJournal {
         return ledger;
     }
 
+    /** True when a durable NO_GRANT/BASELINE_NO_GRANT entry exists for the exact observation window. */
+    boolean containsNoGrantEntry(
+            UUID owner, String individualId, long fromAction, long toAction, String dayKey, String type) {
+        ChainedLedger.LoadResult loaded = ledger.verify();
+        if (!loaded.ok()) {
+            return false;
+        }
+        for (ChainedLedger.Entry entry : loaded.entries()) {
+            String json = entry.payloadJson();
+            if (!type.equals(JsonMini.extractString(json, "type"))) {
+                continue;
+            }
+            if (owner.toString().equals(JsonMini.extractString(json, "owner"))
+                    && individualId.equals(JsonMini.extractString(json, "individualId"))
+                    && Long.valueOf(fromAction).equals(JsonMini.extractLong(json, "fromAction"))
+                    && Long.valueOf(toAction).equals(JsonMini.extractLong(json, "toAction"))
+                    && dayKey.equals(JsonMini.extractString(json, "dayKey"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     ChainedLedger.Entry appendBaseline(Cursor cursor, long fromAction, long toAction) throws IOException {
         return ledger.append(cursorPayload("BASELINE_NO_GRANT", cursor, fromAction, toAction, null, null));
     }

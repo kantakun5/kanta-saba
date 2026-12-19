@@ -222,12 +222,17 @@ class MilestoneServiceTest {
         }
     }
 
-    private record Fixture(MilestoneService service, FakePorts ports, RestoreCoordinator coordinator) {}
+    private record Fixture(
+            MilestoneService service,
+            FakePorts ports,
+            RestoreCoordinator coordinator,
+            FakeExternalProbes probes) {}
 
     private Fixture newFixture(String name) {
         java.nio.file.Path dir = tempDir.resolve(name);
+        FakeExternalProbes probes = new FakeExternalProbes();
         RestoreCoordinator coordinator =
-                new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"), new FakeExternalProbes());
+                new RestoreCoordinator(dir, dir.resolve("anchor/restore-anchor.jsonl"), probes);
         coordinator.init();
         coordinator.refreshExternalGenerations();
         FakePorts ports = new FakePorts();
@@ -237,7 +242,7 @@ class MilestoneServiceTest {
         MilestoneStore store = new MilestoneStore(dir.resolve("milestones"), coordinator.generationId());
         MilestoneService service = new MilestoneService(ports, store, coordinator.generationId());
         service.loadAll();
-        return new Fixture(service, ports, coordinator);
+        return new Fixture(service, ports, coordinator, probes);
     }
 
     @Test
@@ -403,6 +408,26 @@ class MilestoneServiceTest {
                         .filter(c -> c.state == MilestoneClaim.State.ISSUED)
                         .count();
         assertEquals(1L, issued);
+    }
+
+    @Test
+    void provenConsumptionBlockedWhileGenerationMismatched() throws Exception {
+        Fixture f = newFixture("gateblock");
+        f.service().issue(OWNER, "Miner").get();
+        var stored = f.ports().core.byKey.get(MilestoneSupport.rewardKey(OWNER, 1));
+        f.ports().core.markProven(stored.entitlementId(), stored.operationId());
+        // Core generation drifts from the pinned baseline: consumption must hold ISSUED.
+        f.probes().coreGen = 999L;
+        f.coordinator().refreshExternalGenerations();
+        f.service().confirmDeliveredAsync(OWNER).get();
+        var claim = f.service().claimsByRewardKey().get(MilestoneSupport.rewardKey(OWNER, 1));
+        assertEquals(MilestoneClaim.State.ISSUED, claim.state);
+        assertEquals(0, f.service().summary(OWNER).deliveredCount());
+        // Generation restored: the same proof now consumes.
+        f.probes().coreGen = 7L;
+        f.coordinator().refreshExternalGenerations();
+        f.service().confirmDeliveredAsync(OWNER).get();
+        assertEquals(MilestoneClaim.State.DELIVERED_CONFIRMED, claim.state);
     }
 
     @Test

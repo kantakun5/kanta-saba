@@ -51,9 +51,14 @@ final class AxMinionPlatform {
     private static final int JDBC_TIMEOUT_SECONDS = 10;
 
     record DbRow(int id, int level, long actions, String ownerId, String typeId, int locationId) {
+        /**
+         * Immutable-field snapshot digest for apply evidence: identity/location/owner/type/level only.
+         * Mutable fields (actions) are excluded so later legitimate action growth cannot invalidate
+         * an already-written receipt during recovery.
+         */
         String snapshotSha() {
             return Hashes.sha256Hex(
-                    "axrow|" + id + "|" + level + "|" + actions + "|" + ownerId + "|" + typeId + "|" + locationId);
+                    "axrow-immutable|v1|" + id + "|" + level + "|" + ownerId + "|" + typeId + "|" + locationId);
         }
     }
 

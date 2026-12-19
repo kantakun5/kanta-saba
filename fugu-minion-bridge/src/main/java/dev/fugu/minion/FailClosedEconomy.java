@@ -112,12 +112,21 @@ final class FailClosedEconomy implements EconomyIntegration {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
+            // Rotation: keep the durable audit bounded (single generation backup).
+            if (Files.isRegularFile(auditFile) && Files.size(auditFile) > 1_048_576L) {
+                Files.move(
+                        auditFile,
+                        auditFile.resolveSibling(auditFile.getFileName().toString() + ".1"),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
             try (FileOutputStream out = new FileOutputStream(auditFile.toFile(), true)) {
                 out.write(line.getBytes(StandardCharsets.UTF_8));
                 out.flush();
                 out.getChannel().force(true);
             }
         } catch (IOException ex) {
+            // Audit durability loss never weakens the decision itself: getBalance still returns
+            // -1.0 (fail-closed). Warn once; the in-memory ring still records the call.
             if (auditFailureWarned.compareAndSet(false, true)) {
                 logger.warning("fail-closed economy durable audit append failed: " + ex.getMessage());
             }

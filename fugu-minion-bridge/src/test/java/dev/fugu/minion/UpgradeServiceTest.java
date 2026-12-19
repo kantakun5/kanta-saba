@@ -445,6 +445,82 @@ class UpgradeServiceTest {
         assertTrue(f.ports().chargeRequests.isEmpty());
     }
 
+    private UpgradeIntent manualIntent(Fixture f, UpgradeIntent.State state) throws Exception {
+        UpgradeIntent intent =
+                new UpgradeIntent(
+                        UUID.randomUUID().toString(),
+                        PLAYER,
+                        5L,
+                        INDIVIDUAL,
+                        3L,
+                        LOC_KEY,
+                        LOCATION_ID,
+                        "miner",
+                        1,
+                        2,
+                        100_000L,
+                        "fugu_coin",
+                        2,
+                        500L,
+                        10_000L,
+                        System.currentTimeMillis());
+        intent.header = ChainedRecordFile.genesis(f.genId());
+        intent.state = state;
+        f.store().save(intent);
+        return intent;
+    }
+
+    @Test
+    void stopUnresolvedNeverChargedReturnsToPreparedAndChargesFirst() throws Exception {
+        Fixture f = newFixture("stopuncharged");
+        UpgradeIntent intent = manualIntent(f, UpgradeIntent.State.STOP_UNRESOLVED);
+        f.ports().lookupResult = CurrencyService.ChargeLookupResult.notFound();
+        f.service().recoverAll();
+        var loaded = f.store().load(intent.intentId);
+        assertEquals(UpgradeIntent.State.APPLIED_VERIFIED, loaded.state);
+        assertEquals(1, f.ports().chargeRequests.size(), "first (and only) charge happens after precheck");
+        int chargeIdx = f.ports().events.indexOf("charge");
+        int casIdx = f.ports().events.indexOf("cas");
+        assertTrue(chargeIdx >= 0 && casIdx > chargeIdx, "apply must never precede the charge: " + f.ports().events);
+    }
+
+    @Test
+    void stopUnresolvedLookupUnavailableHoldsWithoutApply() throws Exception {
+        Fixture f = newFixture("stophold");
+        UpgradeIntent intent = manualIntent(f, UpgradeIntent.State.STOP_UNRESOLVED);
+        f.ports().lookupResult = CurrencyService.ChargeLookupResult.error();
+        f.service().recoverAll();
+        assertEquals(UpgradeIntent.State.STOP_UNRESOLVED, f.store().load(intent.intentId).state);
+        assertTrue(f.ports().events.stream().noneMatch(e -> e.equals("cas")));
+        assertTrue(f.ports().chargeRequests.isEmpty());
+    }
+
+    @Test
+    void committedCrashAfterEvidenceRecoversVerifiedWithoutReapply() throws Exception {
+        Fixture f = newFixture("crashevidence");
+        UpgradeIntent intent = manualIntent(f, UpgradeIntent.State.COMMITTED);
+        // DB already at toLevel; actions grew since the crash (immutable evidence digest must still match).
+        AxMinionPlatform.DbRow row =
+                new AxMinionPlatform.DbRow((int) INDIVIDUAL, 2, 999_999L, PLAYER.toString(), "miner", LOCATION_ID);
+        f.ports().row = row;
+        String evidencePayload =
+                new JsonMini.Obj()
+                        .put("type", "APPLY_EVIDENCE")
+                        .put("intentId", intent.intentId)
+                        .putLong("individualId", INDIVIDUAL)
+                        .putLong("taskSeq", 1L)
+                        .put("dbSha", row.snapshotSha())
+                        .putLong("levelFrom", 1L)
+                        .putLong("levelTo", 2L)
+                        .putBool("reflected", true)
+                        .build();
+        f.ports().evidence.append(evidencePayload);
+        f.service().recoverAll();
+        assertEquals(UpgradeIntent.State.APPLIED_VERIFIED, f.store().load(intent.intentId).state);
+        assertTrue(f.ports().events.stream().noneMatch(e -> e.equals("cas")), "no re-apply after evidence proof");
+        assertTrue(f.ports().chargeRequests.isEmpty());
+    }
+
     @Test
     void doubleApplySubmitIsSuppressedWhileInFlight() throws Exception {
         Fixture f = newFixture("doubleapply");

@@ -612,6 +612,21 @@ final class MilestoneService {
                                 && itemShaMatches(claim)
                                 && result.proofStageOrNull() != null;
                 if (idsMatch) {
+                    // Restore gate is mandatory before consumption (patrol D rerun P2-1): a
+                    // generation/anchor block holds ISSUED with no anchor append and no consume.
+                    var blocked =
+                            ports.restoreGate()
+                                    .blockReasonExcluding(
+                                            ROUTE_DELIVER, "milestone-deliver:" + claim.rewardKey);
+                    if (blocked.isPresent()) {
+                        ports.logger()
+                                .warning(
+                                        "milestone delivery confirm held by restore gate claim="
+                                                + claim.claimId
+                                                + " reason="
+                                                + blocked.get());
+                        return;
+                    }
                     String digest = immutableDigest(claim, restoreGenerationId);
                     if (!ports.restoreGate()
                             .anchorPending(
