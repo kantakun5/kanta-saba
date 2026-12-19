@@ -56,16 +56,27 @@ export async function run(ctx) {
 
   try {
     await ctx.step(
-      "plugin enabled with default interval",
+      "plugin enabled with intervalMinutes=5 and capCoins=0",
       async () => {
-        const line = await ctx.log.waitFor(/FuguMinionBridge enabled/, 30_000);
-        const enabledLine = line.match(/FuguMinionBridge enabled.*/)[0];
-        // Overhaul default: interval-minutes defaults to 5 (bundled config). The enable
-        // log line is the observable surface for the configured interval; the feature
+        // ctx.log.waitFor returns match[0] only (distribution/live-test/lib/log.mjs),
+        // so the regex must span the rest of the enable line to capture its values
+        // (e.g. "FuguMinionBridge enabled intervalMinutes=5 capCoins=0").
+        // Verification slots keep an existing config.yml that the stage never auto-rewrites,
+        // so the B-302 isolation setup updates interval-minutes to 5 for this run and the
+        // slot is restored from its pre-run backup afterwards (B-302 plan §3-E). The expected
+        // 5 here is therefore that setup-set value, not proof of the bundled default: the
+        // plugin's 5-minute fallback default itself is pinned by the unit tests. The feature
         // flags themselves are config-side (minion-overhaul.*-enabled=false) and are
         // additionally pinned by the real-client panel shape in minion-overhaul-ui.
+        const enabledLine = await ctx.log.waitFor(
+          /FuguMinionBridge enabled[^\r\n]*/,
+          30_000
+        );
         if (!enabledLine.includes("intervalMinutes=5")) {
-          throw new Error(`expected default intervalMinutes=5 in enable log, got: ${enabledLine}`);
+          throw new Error(`expected intervalMinutes=5 in enable log, got: ${enabledLine}`);
+        }
+        if (!enabledLine.includes("capCoins=0")) {
+          throw new Error(`expected capCoins=0 in enable log, got: ${enabledLine}`);
         }
         const plugins = await rcon("plugins");
         if (!plugins.includes("FuguMinionBridge")) {
