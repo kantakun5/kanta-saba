@@ -103,6 +103,23 @@ public final class JukeboxV2BotScenario {
     private static final int CUT04_OBSERVE_TICKS = 60;
     private static final int CUT04_BASELINE_TICKS = 20;
     private static final int CUT04_SETTLE_TICKS = 40;
+    // Per-segment transition discard before sampling (attempt-3 follow-up): SEEK /
+    // jb headbang on/off take effect with LookControl-cooldown / interpolation /
+    // server lag, so the first ticks of a segment can still carry the previous
+    // segment's rotation. tickCut04Observe waits this many ticks without sampling.
+    private static final int CUT04_SEGMENT_SETTLE_TICKS = 10;
+    // Observation positions during CUT04 sampling (attempt-3 follow-up): both
+    // players stand beyond every vanilla LookAtPlayerGoal range (pig 6, wolf 8,
+    // cat 10) so nearby-player head tracking cannot contaminate OFF segments or
+    // the ON yaw metrics. Client (9990.5,9990.5) is ~11.7 blocks from the nearest
+    // mob (pig_a); host (10010.5,10010.5) is ~12.4 from wolf and ~13 from cat.
+    // Both stand at y150 on the existing y149 stone floor (forceloaded chunks);
+    // entities remain in tracking range. The near viewpoint is used only for
+    // the CUT04 screenshot (see CUT04_SHOT_CLIENT_TP).
+    private static final String CUT04_OBSERVE_CLIENT_POS = "9990.5 150 9990.5";
+    private static final String CUT04_OBSERVE_HOST_POS = "10010.5 150 10010.5";
+    private static final String CUT04_SHOT_CLIENT_TP = "9999.5 150 9996.5 facing 10002.0 150.8 9995.0";
+    private static final String CUT04_HOST_ORIGINAL_TP = "10007.1 150 10002.5 facing 10004.5 150.8 10002.5";
     // Verification gates (plan B-260 section 3.8 draft values; NOT the 12/19 choreography numbers)
     private static final double CUT04_ON_PITCH_AMP_MIN = 4.0;
     private static final double CUT04_OFF_PITCH_AMP_MAX = 1.0;
@@ -314,6 +331,7 @@ public final class JukeboxV2BotScenario {
     private final List<Cut04SegmentData> cut04Segments = new ArrayList<>();
     private Cut04SegmentData cut04CurrentSegment;
     private int cut04TickInSegment;
+    private int cut04SettleTicksRemaining;
     private boolean cut04ShotRequested;
     private boolean cut04EvidenceWritten;
     private final List<String> cut04StatusLines = new ArrayList<>();
@@ -825,7 +843,11 @@ public final class JukeboxV2BotScenario {
         for (Cut04MobSpec spec : CUT04_SPECS) {
             summonCut04Mob(client, spec);
         }
-        sendCommand(client, "tp " + user + " 9999.5 150 9996.5 facing 10002.0 150.8 9995.0");
+        // Isolate observation from vanilla LookAtPlayerGoal: both players stand
+        // beyond every such range during CUT04 sampling (see the CUT04_OBSERVE_*
+        // constants). The near viewpoint returns only for the CUT04 screenshot.
+        sendCommand(client, "tp " + user + " " + CUT04_OBSERVE_CLIENT_POS);
+        sendCommand(client, "tp " + HOST_BOT + " " + CUT04_OBSERVE_HOST_POS);
         if (client.player != null) {
             client.player.getInventory().setSelectedSlot(8);
         }
@@ -994,6 +1016,10 @@ public final class JukeboxV2BotScenario {
         cut04Segments.add(data);
         cut04CurrentSegment = data;
         cut04TickInSegment = 0;
+        // Discard the transition tail of the previous segment: tickCut04Observe
+        // waits CUT04_SEGMENT_SETTLE_TICKS without sampling (and without advancing
+        // cut04TickInSegment) before recording this segment.
+        cut04SettleTicksRemaining = CUT04_SEGMENT_SETTLE_TICKS;
     }
 
     private void tickCut04Observe(Minecraft client, long now) {
@@ -1002,6 +1028,22 @@ public final class JukeboxV2BotScenario {
             throw new IllegalStateException("CUT04 observe without an active segment");
         }
         long epochMs = System.currentTimeMillis();
+        if (cut04SettleTicksRemaining > 0) {
+            // Transition discard: SEEK / headbang ON/OFF were just sent and the
+            // previous segment's rotation can linger (LookControl cooldown,
+            // client interpolation, server delay). Wait without sampling or
+            // advancing cut04TickInSegment; startEpochMs is set at the first
+            // real sample below so segment epochs match the recorded samples.
+            cut04SettleTicksRemaining--;
+            if (client.player != null) {
+                client.player.getInventory().setSelectedSlot(8);
+                aimAt(client.player, new Vec3(10002.0, 150.8, 9995.0));
+            }
+            return;
+        }
+        if (cut04TickInSegment == 0) {
+            data.startEpochMs = epochMs;
+        }
         for (Cut04MobSpec spec : CUT04_SPECS) {
             LivingEntity mob = findCut04Mob(client, spec);
             if (mob == null) {
@@ -1064,6 +1106,15 @@ public final class JukeboxV2BotScenario {
 
     private void tickCut04Shot(Minecraft client, long now) {
         if (!cut04ShotRequested) {
+            if (subTicks == 0) {
+                // Observation ran from the far isolated positions; return to the
+                // traditional viewpoint only for this screenshot, then wait for
+                // the teleport to apply before capturing.
+                sendCommand(client, "tp " + user + " " + CUT04_SHOT_CLIENT_TP);
+                subTicks = 1;
+                tickWait = 5;
+                return;
+            }
             if (client.player != null) {
                 client.player.getInventory().setSelectedSlot(8);
                 aimAt(client.player, new Vec3(10002.0, 150.8, 9995.0));
@@ -1076,6 +1127,11 @@ public final class JukeboxV2BotScenario {
             tickWait = 3;
             return;
         }
+        // OFF_HYPE is still an observation segment: move back to the far isolated
+        // position first (the per-segment settle then covers the teleport lag),
+        // so LookAtPlayerGoal cannot contaminate OFF_HYPE either. The host stays
+        // at its far observation position throughout.
+        sendCommand(client, "tp " + user + " " + CUT04_OBSERVE_CLIENT_POS);
         beginCut04Segment(client, Cut04Segment.OFF_HYPE, -1L);
         subTicks = 0;
         tickWait = 2;
@@ -1167,6 +1223,9 @@ public final class JukeboxV2BotScenario {
             LOG.warn("Failed to write host headbang control 'on' in CUT04 restore: {}", t.getMessage());
         }
         sendCommand(client, "tp " + user + " 10005.0 150 10007.2 facing 10005.5 150.85 10002.2");
+        // Return the host from its CUT04 far observation position to its original
+        // spot for the CUT05 sync distance / UI cuts.
+        sendCommand(client, "tp " + HOST_BOT + " " + CUT04_HOST_ORIGINAL_TP);
         sendCommand(client, "execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]");
         sendCommand(client, "jb listen " + HOST_BOT);
         subTicks = 0;
