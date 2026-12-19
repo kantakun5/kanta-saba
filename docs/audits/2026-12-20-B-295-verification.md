@@ -79,18 +79,29 @@
   - 所有 worker 32940・supervisor 11152 を停止（ポート 8798 LISTEN 0）後の同じ 2 ターゲットの停止確認も `stopped=true`、稼働有無で **identical=true**
 - **本番・slot-1 に対して排他ロックを取る `Assert-FuguTargetServerStopped` は実行していない**（読み取り専用の起動ポート確認・CIM 走査のみ）。
 
-## 5. main 統合後の常駐有効化・実経路検証（記入予定 → 実施後に追記）
+## 5. main 統合後の常駐有効化・実経路検証
 
-- [ ] main チェックアウトで最新 JAR ビルド→ `provision-verify-proposal-worker.ps1 -Apply`（再プロビジョン）
-- [ ] main から `install-verify-worker-task.ps1 -Register -Start`（`FuguVerifyProposalWorker` / ONLOGON / LIMITED）
-- [ ] `Export-ScheduledTask`・`schtasks /Query /XML` で `ExecutionTimeLimit=PT0S`・`MultipleInstancesPolicy=IgnoreNew`・バッテリー条件なし・実行パスが worktree 外を確認
-- [ ] タスク経由の worker 起動・kill→自動再起動・`/health` 200
-- [ ] slot-2 Paper 起動で Bridge ログに `schedule skip: worker DOWN` なし・`schedule PENDING proposalId=... await approval` 記録
-- [ ] slot-3 で標準 `stage-prod-26.2.ps1`（予約キュー経由）成功・stage 後 `worker-base-url` 8798 維持・`Inspect-FuguInfraState` `MANAGED`
+- main 統合: merge commit `fbb820c0`（`main` へクリーン統合）。計画書 GO 基準の worktree 実装を統合。
+- **main からの再プロビジョン**: main チェックアウトで `:fugu-economy-proposal-worker:jar` をビルド（JAR SHA-256 `43826ebc…80b8` = 検証済み JAR と一致）。slot-2/slot-3 の有効リース取得下で `provision-verify-proposal-worker.ps1 -Apply -CoordOwner b295-verify -JarPath <main jar>` を実行 → **`action=NOOP`**（冪等・変更 0）、前後とも両スロット `MANAGED`・世代再計算 OK・秘密一致 — [postmerge-provision.json](2026-12-20-B-295-evidence/postmerge-provision.json)
+- **OS タスク登録（main チェックアウトから）**: `install-verify-worker-task.ps1 -Register -Start` → `registered=true`・`started=true`・`state=Running` — [postmerge-task-register.json](2026-12-20-B-295-evidence/postmerge-task-register.json)
+  - `Get-ScheduledTask` / `Export-ScheduledTask`（[postmerge-task.xml](2026-12-20-B-295-evidence/postmerge-task.xml)）: タスク名 `FuguVerifyProposalWorker`、`ONLOGON`、`RunLevel Limited`、`ExecutionTimeLimit=PT0S`（無制限）、`MultipleInstances=IgnoreNew`、`DisallowStartIfOnBatteries=False`、`StopIfGoingOnBatteries=False`、`RestartOnFailure` 3 回 / 1 分、実行は `powershell.exe ... -WindowStyle Hidden -File "C:\Users\12100f\Desktop\じさく\distribution\scripts\verify-proposal-worker-supervisor.ps1" -Root "...\shared-proposal-worker" -PollSeconds 15`
+  - 実行パスは **main チェックアウト配下（worktree 外）**、XML に `worktree` 文字列なし。`worktreePathDetected=false`
+- **タスク経由の常駐・自動再起動**: タスク起動のスーパーバイザ（PID 41896）が worker（PID 52764）を起動し `/health` 200（`mode=jev`・`jev-1.13.0`）。worker を停止 → 約 18 秒後に新 PID **49948** を起動し `/health` 200、`state.json` generation 3→4 — [postmerge-task-restart.json](2026-12-20-B-295-evidence/postmerge-task-restart.json)
+- **Bridge 実経路 E2E（slot-2 Paper・正規設定）**: `slot-2` を予約し Paper を起動（設定は `worker-base-url: http://127.0.0.1:8798`・`autoApply=false`・`dualApprove=true`・`schedule=true`）。
+  - ログ: `FuguProposalBridge enabled autoApply=false schedule=true bootstrap=false dualApprove=true worker=http://127.0.0.1:8798` → `schedule PENDING proposalId=35f0ead1-ac90-4603-8345-09826069e588 await approval`（03:36:54）
+  - `schedule skip: worker DOWN` は **0 件**、`pass=true steps=1 errors=1 fuguVia=0`（errors 1 は既知の DEVELOPMENT shared secret 警告で Fugu/Via エラー扱い外）、設定 SHA 復元一致 — [postmerge-paper-schedule.json](2026-12-20-B-295-evidence/postmerge-paper-schedule.json) / `.paper.log` / `.node.log` / [postmerge-paper-schedule.log](2026-12-20-B-295-evidence/postmerge-paper-schedule.log)
+- **slot-3 stage 整合確認（結果: 環境要因で full stage 未完了・B-295 変更は代替検証済み）**:
+  - `slot-3` を予約して `stage-prod-26.2.ps1 -Target auto -Owner b295-verify -ReservationId <res> -StageS5 -StageS6F -StageNext -StageS9 -StageS10` を実行。**preflight で失敗**: `FAIL LOCAL_HASH fugu-core-plugin: expected b0d4b29335a4f38305d26e10caa3bd1c20fa54b1b5f375ecaec2e763eb5185ac got f79059e67eebdbd49aa29b6361db97249bce4660e328d583ce2bf18cea19a9c8`。`stage-prod` は **target untouched** で中止し、coord リースは解放済み — [postmerge-stage-slot3.log](2026-12-20-B-295-evidence/postmerge-stage-slot3.log)
+  - 原因は **B-295 未変更の `fugu-core-plugin`** の manifest 期待 JAR ハッシュと現行 main の JAR ビルド結果の不一致（`3a08c600` 以降 `fugu-core-plugin`・`distribution/manifests/platform-s0-s3.json` の変更は 0 件。JAR 再現性/既存 main manifest ドリフトの環境要因）。B-295 の変更（`stage-prod` の start-worker deployment-id 解決）とは無関係。
+  - **代替検証** — [postmerge-stage-alternative-check.json](2026-12-20-B-295-evidence/postmerge-stage-alternative-check.json): slot-3 の Bridge 設定から `Get-FuguProposalWorkerDeploymentId` が `19c1e5a2…70e92` を取得、`Get-FuguStartWorkerBatContent` の出力に `--deployment-id "19c1e5a2…70e92"` が含まれる、`stage-prod-26.2.ps1` に `Get-FuguProposalWorkerDeploymentId -TargetPath $Target` 呼び出しが存在することを確認。stage 用の start-worker テンプレートは Node テスト（163 件内）でも検証済み。
+  - 残作業: main の manifest と JAR ハッシュの整合（別バッチ/他レーン）が解消された後、通常 `stage-prod` の再実行で slot-3 の `start-worker.bat` が新 deployment-id になることを最終確認できる。slot-3 の `ai-worker/start-worker.bat` は未変更のまま（現行 `deploy-s3-paper-26.2-87`）。
 
 ## 6. 未検証・残課題
 
 - **Visual QA / 実クライアント手触り確認: N/A**（本バッチはサーバー Java と運用スクリプトのみで UI 変更なし）。
+- **常駐状態（引き継ぎ）**: OS タスク `FuguVerifyProposalWorker`（ONLOGON / LIMITED・無期限）を登録し、main パスのスーパーバイザ（PID 41896）・共有ワーカー 8798 が稼働中。`slot-2`/`slot-3` の Bridge 設定は `worker-base-url: "http://127.0.0.1:8798"`（次回 Paper 起動から有効）。実 Jev キーで動作するため、検証スロットの Paper 起動 30 秒後・24h・取引後スケジュールで実 Jev API が呼ばれ得る（提案は PENDING 保存のみ・自動適用なし）。`slot-1` は 8788 のまま。
+- **slot-3 の full stage 確認は未完了**（§5 の既存 manifest/JAR ハッシュドリフトによる preflight 失敗。B-295 起因ではなく target untouched。B-295 の stage 変更は代替チェック＋Node テストで確認済み）。manifest 整合が直った後に通常 stage を再実行して `ai-worker/start-worker.bat` の deployment-id 反映を最終確認する。
+- パトロール D ハーネス差分確認の残 P3 注意（L-01〜L-03、§6 末尾参照）は受容。R-02 の非 `-Once` finally 停止・infra 系ロールバックの Fixture テストは未実施（実機検証で補完）。
 - パトロール D 残 P3（非ブロッキング）:
   - R-01: テストモード TEMP 判定の realpath 解決（テストモード限定・同一ユーザー権限内）
   - R-02: 非 `-Once` の finally 所有停止、`INFRA_BOOTSTRAP_INVALID` / `BOM_DEPLOYMENT_ID_MISSING` / `INFRA_CLASS_CHANGED` ロールバックの Fixture テスト未実施（実機検証で補完予定）

@@ -1,6 +1,6 @@
 # B-295: 経済価格提案ワーカー堅牢化＋検証専用共有ワーカー常駐・自動再起動
 
-- **状態**: `計画`（最終監査官 **GO**・P0/P1/P2=0・実装着手可。計画監査: [2026-12-20-B-295-plan-audit.md](../audits/2026-12-20-B-295-plan-audit.md)）
+- **状態**: `CLOSED PASS`（2026-12-20・最終監査官 **GO**・実装・独立パトロール 4 体 PASS・ライブ 2 回連続 PASS・共有ワーカー常駐実機検証 PASS・`main` 統合 `fbb820c0`。検証: [2026-12-20-B-295-verification.md](../audits/2026-12-20-B-295-verification.md) / 計画監査: [2026-12-20-B-295-plan-audit.md](../audits/2026-12-20-B-295-plan-audit.md) / パトロール: [総括](../audits/2026-12-20-B-295-patrol-summary.md)）
 - **作成日**: 2026-12-20（改訂: 2026-12-20 監査対応 3 回）
 - **基準 main**: `e0929e6f`（改訂時点。実装着手時に最新 main へ追随）
 - **作業ブランチ / worktree**: `feat/b295-economy-worker-watchdog` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b295-economy-worker-watchdog`（実装着手時に最新 main から作成。レーン ID は `fugu-coord.ps1 lane-register` で発行）
@@ -189,3 +189,17 @@
 > 必ず [B-295 計画書](B-295-ECONOMY-PROPOSAL-WORKER-HARDENING-AND-WATCHDOG.md) と [設計メモ](../audits/2026-12-20-B-295-economy-worker-hardening-watchdog-design.md) を先に読むこと。
 > 担当は「Phase 2 実装」の 1A〜1D のいずれか（指揮官が指定した範囲のみ）。依存順（1A・1C 完了後に 1B）を守り、担当外ファイルは編集しない。
 > 守ること: 本番 `26.2 - コピー`・`slot-1`・`pins.json`・`secrets/`・人 OP 名・他レーン変更に触れない。`register-user-tasks.ps1` / `watchdog-prod.ps1` / `test-b221d-watchdog.mjs` は編集しない。秘密値をログ/証跡/コミットに出さない。既存の公開契約（HTTP レスポンス形式・提案スキーマ・HMAC・`start(String[])` の戻り値）を壊さない。自分でパトロール・最終判定をしない（実装と検証は分離）。テストを実行し、結果と変更ファイル一覧を報告する。曖昧点は指揮官へ質問する。
+
+---
+
+## 7. 完了記録（2026-12-20）
+
+- **状態**: `CLOSED PASS`。実装コミット `96d41401`（1A/1B/1C/1D）→ `70d5e66c`（パトロール指摘修正）→ `62183152`（ハーネス追随・証跡・検証記録）→ `main` 統合 `fbb820c0`。
+- **単体・スクリプト**: Gradle 126 tests（contract 47 / bridge 22 / worker 57、失敗 0・skip 5 既知）、`:fugu-economy-proposal-worker:jar` 成功、`test-b295-proposal-worker-ops.mjs` 163 passed、既存 `test-b221d-watchdog.mjs` 116 passed（無変更）。— [単体結果](../audits/2026-12-20-B-295-unit-tests.txt)
+- **計画監査**: 初回 NO-GO → 2回目 CONDITIONAL → 3回目 **GO**（P0/P1/P2=0）。— [計画監査](2026-12-20-B-295-plan-audit.md)
+- **独立パトロール**: A/B/C PASS・D CONDITIONAL（P0/P1=0/P2=3）→ P2/P3 修正 → **4 体すべて PASS（P0/P1/P2=0）**。テストハーネス差分も D PASS（P3 注意 3 件受容）。— [パトロール総括](../audits/2026-12-20-B-295-patrol-summary.md)
+- **ライブ**: `live-test.ps1 -Scenario ai-price`（slot-2 予約キュー経由）**2 回連続 PASS**（6/6×2・`fuguVia=0`・設定/ops/properties バイト復元一致）。ハーネス追随（overlay の自動適用一時有効化・few-trades ゲート用 CLI・PullGate 待ち）と slot-2 claim-proof 台帳の退避・再初期化を実施。
+- **共有ワーカー常駐（main 統合前・直接起動）**: provision `-Apply` → `/v1/propose` HTTP 200・deploymentId 一致・`jev-1.13.0` → worker kill→12 秒で自動再起動 → COLD_STOP 非干渉（全ターゲット起動ポートに 8798 なし・CIM パス非含有・予約停止 slot-2/一時 Fixture で稼働有無の停止確認一致）。
+- **main 統合後**: main からの再プロビジョン `NOOP`、main から `install-verify-worker-task.ps1 -Register -Start` 成功（`FuguVerifyProposalWorker`・ONLOGON/LIMITED・`ExecutionTimeLimit=PT0S`・`IgnoreNew`・バッテリー条件なし・実行パス main 配下・worktree 非参照）、タスク経由の worker 自動起動・kill→18 秒で自動再起動、`slot-2` Paper 起動で `schedule PENDING proposalId=35f0ead1-… await approval` 記録・`worker DOWN` 0 件。
+- **例外（未完了・環境要因）**: `slot-3` の full `stage-prod-26.2.ps1` は preflight で `fugu-core-plugin` の既存 manifest/JAR ハッシュ不一致（期待 `b0d4b293…` vs 現行 main ビルド `f79059e6…`、`3a08c600` 以降 core-plugin/manifest 変更 0 件、B-295 未変更）により target untouched で中止。B-295 の stage 変更（`start-worker.bat` の deployment-id を Bridge 設定から解決）は `Get-FuguProposalWorkerDeploymentId`・`Get-FuguStartWorkerBatContent`・`stage-prod` 呼び出し存在の代替検証＋Node テストで確認済み。manifest 整合修正後に通常 stage を再実行して `ai-worker/start-worker.bat` の反映を最終確認する（残課題）。
+- **未検証/N/A**: Visual QA・実クライアント確認は UI 変更なしで N/A。パトロール D 残 P3（R-01/R-02 とハーネス注意 L-01〜L-03）は非ブロッキング受容。本番・`pins.json`・`slot-1`・秘密・人 OP 名は未接触。
