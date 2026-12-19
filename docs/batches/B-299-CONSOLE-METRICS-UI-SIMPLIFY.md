@@ -1,6 +1,6 @@
 # B-299: サーバー運営コンソール システムメトリクス UI 簡素化（温度 CPU のみ・TPS/MSPT をネットワークカードへ統合）
 
-- **状態**: `実装中`（最終監査官 GO・P0=0/P1=0。監査記録: [2026-12-20-B-299-plan-audit.md](../audits/2026-12-20-B-299-plan-audit.md)）
+- **状態**: `CLOSED PASS`（検証記録: [2026-12-20-B-299-verification.md](../audits/2026-12-20-B-299-verification.md)、Visual QA: [2026-12-20-B-299-visual-qa.md](../audits/2026-12-20-B-299-visual-qa.md)、計画監査: [2026-12-20-B-299-plan-audit.md](../audits/2026-12-20-B-299-plan-audit.md)）
 - **作成日**: 2026-12-20
 - **作業ブランチ / worktree**: `feat/b299-console-metrics-ui` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b299-console-metrics-ui`
 - **レーン ID**: `ses_d73665bddffeP0LJEzmlILecty`
@@ -98,18 +98,18 @@
 
 ## 5. 完了条件
 
-- [ ] `network` カードが「ネットワーク・TPS」になり、受信速度・送信速度・TPS・MSPT（3 行・ms 凡例）を表示する。
-- [ ] `system:null` でも「ネットワーク・TPS」カードに TPS/MSPT 実値（null/空 `--`）と受信/送信 `--`・「システムメトリクスを取得中…」が表示される。
-- [ ] 温度カードが `CPU温度` 1 行のみ（Package 優先・Package が null/NaN/数値にならない文字列なら CPU・両方無ければ `--`、未取得時は errorCode 別文言）で、GPU・マザーボード行が表示されない。
-- [ ] 上部カードが「ログ」（最終ログ時刻・ログバッファ件数のみ）になり、TPS/MSPT 行が無い。
-- [ ] API/SSE/収集ロジック・`temps` 形は不変、ID 58 個不変、禁止 API/インライン style なし、CSP 安全。
-- [ ] `node --check` 全 PASS、`FUGU_COORD_REAL_STATUS_TEST=1 node --test` 3 回連続 PASS、opt-in 実 PowerShell テスト 1 回 PASS（結果保存）。
-- [ ] 独立パトロール 4 体（ember×3＋Savant×1）最終 P0=0 / P1=0。
-- [ ] 実機 `slot-2` でスクリーンショット撮影（1440px＋800px）・トークン非露出・Paper RCON 停止・リース解放。
-- [ ] Visual QA（`gemini-4-neon-high`）PASS（P0/P1=0）。
-- [ ] `docs/ops/SERVER-CONSOLE.md` 更新、検証記録・Visual QA 記録、計画書 CLOSED PASS 化。
-- [ ] `main` 統合（merge リース・`check-main-clean`・`STATUS.md`/`NEXT-CONTEXT.md` 更新）・`lane-done`・worktree 片付け。
-- [ ] 本番・`slot-1`・`pins.json`・秘密・他レーンファイル非接触。
+- [x] `network` カードが「ネットワーク・TPS」になり、受信速度・送信速度・TPS・MSPT（3 行・ms 凡例）を表示する。
+- [x] `system:null` でも「ネットワーク・TPS」カードに TPS/MSPT 実値（null/空 `--`）と受信/送信 `--`・「システムメトリクスを取得中…」が表示される。
+- [x] 温度カードが `CPU温度` 1 行のみ（Package 優先・Package が null/NaN/数値にならない文字列なら CPU・両方無ければ `--`、未取得時は errorCode 別文言）で、GPU・マザーボード行が表示されない。
+- [x] 上部カードが「ログ」（最終ログ時刻・ログバッファ件数のみ）になり、TPS/MSPT 行が無い。
+- [x] API/SSE/収集ロジック・`temps` 形は不変、ID 58 個不変、禁止 API/インライン style なし、CSP 安全。
+- [x] `node --check` 全 PASS、`FUGU_COORD_REAL_STATUS_TEST=1 node --test` 3 回連続 PASS、opt-in 実 PowerShell テスト 1 回 PASS（結果保存）。
+- [x] 独立パトロール 4 体（ember×3＋Savant×1）最終 P0=0 / P1=0。
+- [x] 実機 `slot-2` でスクリーンショット撮影（1440px＋800px）・トークン非露出・Paper RCON 停止・リース解放。
+- [x] Visual QA（`gemini-4-neon-high`）PASS（P0/P1=0）。
+- [x] `docs/ops/SERVER-CONSOLE.md` 更新、検証記録・Visual QA 記録、計画書 CLOSED PASS 化。
+- [ ] （`main` 統合時に実施）`main` 統合（merge リース・`check-main-clean`・`STATUS.md`/`NEXT-CONTEXT.md` 更新）・`lane-done`・worktree 片付け。
+- [x] 本番・`slot-1`・`pins.json`・秘密・他レーンファイル非接触。
 
 ---
 
