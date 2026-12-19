@@ -1,0 +1,887 @@
+{
+  "baseUrl": "https://knt5.com",
+  "repoMode": "worktree-override",
+  "startedAt": "2026-12-19T01:33:09.977Z",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "checks": {
+    "desktopReady": true,
+    "desktop": {
+      "title": "かんたラボ | knt5.com",
+      "ready": "complete",
+      "cardCount": 64,
+      "firstCardTitle": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+      "firstCardText": "交流・音・画像テスト公開中実装 2026-12-19チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）チャット入力欄の「声」ボタンから最大30秒のボイスメッセージを録音して、そのままチャットへ送れる新機能がテスト公開中！停止後は波形プレビューで再生・送信・破棄を選べ、送信するとゲーム内チャットに「[ボイス] 名前 ▶ 0:03」のような行が表示されます。Discord連携チャンネルへも送れ、Discord側からのボイスメッセージもゲーム内チャットの行で受け取れます（テスト公開中）。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardIndex": 1,
+      "fuguCardTitle": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+      "fuguCardText": "全9枚生活・便利テスト公開中実装 2026-12-19Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）マイクラ純正の石造りミニマップ、Mキーで開く全体マップ、Discordメンバー限定のWeb 3D/2Dリアルタイムマップがひとつの統合マップに刷新されました！個人ピン最大50、探索パーティ最大8人、死亡地点の3状態表示に、6mで自動完了するコンパス案内バーまで、探検と冒険がぐっと快適になります。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardImgCount": 1,
+      "fuguCardBrokenImages": [],
+      "mediaImageCount": 52,
+      "brokenImages": [],
+      "mediaImages": [
+        {
+          "src": "https://knt5.com/api/lab/media/3a3798cbd5c32131",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b0fe7e305eb7972e",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/85ebcdd14b2450c1",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/18b4361fa76e8d41",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f8366228e0863694",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8eb7bc8995344cdf",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4706e62bf0f5025d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/dbf10f2d4c03f29e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/119095f63eb38fe1",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/d485849d4d486bd0",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/6290973cb8b1856f",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1c336ebec1e594a2",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/c6e307a3d035d68a",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/2c7defe14f911baa",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b3100ca6139aea74",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/84f88f4a96c6506f",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b302966d91a86a2e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/975612b9c9cd4848",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/eb15b435860e47bb",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bf6fbd326837e9a7",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/fb9309300cd56f4b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a7d445bbe117f9a1",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a9f0130d5bf48741",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/913bacae34600eb6",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bdb1ed22b827189e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bf6633498ea88bd6",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/cf7955fbfe6f082b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1c0d38e10dea241c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f3d3212d45a5e873",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/d275b7e77b13592f",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/96db3f2f450d53fb",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f5af5bbd72f2d4ab",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/96db3f2f450d53fb",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/5f50f5046fe12874",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/2460b027d4104336",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/fe1a1301e9adc921",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b54136d944856ec7",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/06944f0207e9c079",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/724c177845d03d7c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a5bb2502d30016a6",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/3fcdeff0865eb563",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bb0dade8825e66ef",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/533e62a3ce27a18c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8762300b4f55df6d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/aac542a00a185c35",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/49b6fb204c623de6",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e7481e146decf8ee",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/5450acf0f5beca30",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/71510994730d7956",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/7004d79931cc5ce0",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/cd486f961ca4251a",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/befd3815416b722d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        }
+      ],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "horizontalOverflow": 0,
+      "textHasSeedShop": true,
+      "textHasDaily": true,
+      "textHasGuide": true,
+      "drawerHidden": true,
+      "lightboxHidden": true
+    },
+    "drawerOpened": true,
+    "drawerReady": true,
+    "drawer": {
+      "hidden": false,
+      "title": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+      "text": "生活・便利\nテスト公開中\n実装 2026-12-19\nFugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）\n✕\n実機スクリーンショット（9枚）\nクリックで拡大\n\n円形ミニマップと上部コンパス案内バーの実画面。進む方向と残り距離を示しながら、目的地まで分かりやすく案内します。\n\nいま作っている内容\n\n画面右上の石造りミニマップは、円形／四角形・追従／北固定・洞窟自動／地上固定・表示距離（近／中／遠）の4設定だけを選ぶシンプルな仕様で、マイクラ純正の見た目に統一しました。手元の地図のように、今いる場所と向かう先をすぐ確認できます。Mキーで全体マップを開き、Bキーで即座に個人ピンを立てて、Nキーで表示を切り替えられます。上部のコンパス案内バーは、目的地へのナビとして進む方向と残り距離を示し、外周の矢印と合わせて案内します。6m以内に入ると自動で完了します。座標は下端に余白を確保してはみ出しを防ぎ、桁が大きくても省略せず、X→Z→Yの順で2段表示へ自動で切り替わります。HUDエディタではドラッグ移動・拡大縮小・透過・整列ができ、ツールバーは自動で退避して画面を広く使えます。全体マップはピン／死亡／パーティ／イベントの4タブ構成です。個人ピンは最大50で、名前・染料12色・アイコンを選んで見分けられ、ウェイポイントとしても使えます。探索パーティは最大8人で、招待の有効期限は60秒、一時ピンは1人3個まで・全体で12個まで、期限切れはありません。死亡地点は地面にドロップした状態／デスキープ保管中／丸腰で死亡した状態の3つを表示し、回収すると自動で消灯します。Discordメンバー限定のWebマップは、3Dマップと2Dマップを切り替えられるリアルタイムマップで、Overworld／ネザー／エンドの世界切替、プレイヤーの3D同期、1人称／3人称視点、パーティ連携、Jukebox同時再生タブ、Webチャット・絵文字・囁きまで搭載し、IBM Plexフォントで見やすく表示します。\n\n楽しみ！ 0\nこ",
+      "imageCount": 10,
+      "images": [
+        {
+          "src": "https://knt5.com/api/lab/media/3a3798cbd5c32131",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/3a3798cbd5c32131",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e84430a5ae66a1a6",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/73e687d6b3373264",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/ad42fe8db01c9d3d",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/27e03cac6e38b7af",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b57d5e29ba2549a1",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/6b15b8c368df2f5b",
+          "w": 460,
+          "h": 536,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/cd377095225e0565",
+          "w": 900,
+          "h": 664,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/6f1fb783d598f0b4",
+          "w": 1280,
+          "h": 664,
+          "complete": true
+        }
+      ],
+      "brokenImages": []
+    },
+    "lightboxOpened": true,
+    "lightbox": {
+      "hidden": false,
+      "hasImg": true,
+      "imgW": 1084,
+      "imgH": 720,
+      "caption": "円形ミニマップと上部コンパス案内バーの実画面。進む方向と残り距離を示しながら、目的地まで分かりやすく案内します。"
+    },
+    "lightboxNextClicked": true,
+    "lightboxSecond": {
+      "hidden": false,
+      "hasImg": true,
+      "imgW": 1084,
+      "imgH": 720,
+      "caption": "四角形ミニマップを北固定で表示した実画面。円形／四角形・追従／北固定・洞窟自動／地上固定・表示距離（近／中／遠）の4設定を切り替えられます。"
+    },
+    "mobileReady": true,
+    "mobile": {
+      "title": "かんたラボ | knt5.com",
+      "ready": "complete",
+      "cardCount": 64,
+      "firstCardTitle": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+      "firstCardText": "交流・音・画像テスト公開中実装 2026-12-19チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）チャット入力欄の「声」ボタンから最大30秒のボイスメッセージを録音して、そのままチャットへ送れる新機能がテスト公開中！停止後は波形プレビューで再生・送信・破棄を選べ、送信するとゲーム内チャットに「[ボイス] 名前 ▶ 0:03」のような行が表示されます。Discord連携チャンネルへも送れ、Discord側からのボイスメッセージもゲーム内チャットの行で受け取れます（テスト公開中）。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardIndex": 1,
+      "fuguCardTitle": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+      "fuguCardText": "全9枚生活・便利テスト公開中実装 2026-12-19Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）マイクラ純正の石造りミニマップ、Mキーで開く全体マップ、Discordメンバー限定のWeb 3D/2Dリアルタイムマップがひとつの統合マップに刷新されました！個人ピン最大50、探索パーティ最大8人、死亡地点の3状態表示に、6mで自動完了するコンパス案内バーまで、探検と冒険がぐっと快適になります。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardImgCount": 1,
+      "fuguCardBrokenImages": [],
+      "mediaImageCount": 52,
+      "brokenImages": [],
+      "mediaImages": [
+        {
+          "src": "https://knt5.com/api/lab/media/3a3798cbd5c32131",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b0fe7e305eb7972e",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/85ebcdd14b2450c1",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/18b4361fa76e8d41",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f8366228e0863694",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8eb7bc8995344cdf",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4706e62bf0f5025d",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/dbf10f2d4c03f29e",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/119095f63eb38fe1",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/d485849d4d486bd0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/6290973cb8b1856f",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1c336ebec1e594a2",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/c6e307a3d035d68a",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/2c7defe14f911baa",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b3100ca6139aea74",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/84f88f4a96c6506f",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b302966d91a86a2e",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/975612b9c9cd4848",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/eb15b435860e47bb",
+          "w": 768,
+          "h": 432,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bf6fbd326837e9a7",
+          "w": 1440,
+          "h": 900,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/fb9309300cd56f4b",
+          "w": 854,
+          "h": 480,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a7d445bbe117f9a1",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a9f0130d5bf48741",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/913bacae34600eb6",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bdb1ed22b827189e",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bf6633498ea88bd6",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/cf7955fbfe6f082b",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1c0d38e10dea241c",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f3d3212d45a5e873",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/d275b7e77b13592f",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/96db3f2f450d53fb",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f5af5bbd72f2d4ab",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/96db3f2f450d53fb",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/5f50f5046fe12874",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/2460b027d4104336",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/fe1a1301e9adc921",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b54136d944856ec7",
+          "w": 512,
+          "h": 512,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/06944f0207e9c079",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/724c177845d03d7c",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a5bb2502d30016a6",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/3fcdeff0865eb563",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/bb0dade8825e66ef",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/533e62a3ce27a18c",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8762300b4f55df6d",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/aac542a00a185c35",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/49b6fb204c623de6",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e7481e146decf8ee",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/5450acf0f5beca30",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/71510994730d7956",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/7004d79931cc5ce0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/cd486f961ca4251a",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/befd3815416b722d",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        }
+      ],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390,
+      "bodyScrollWidth": 390,
+      "horizontalOverflow": 0,
+      "textHasSeedShop": true,
+      "textHasDaily": true,
+      "textHasGuide": true,
+      "drawerHidden": true,
+      "lightboxHidden": true
+    },
+    "apiCatalog": {
+      "status": 200,
+      "topId": "feat-chat-voice-messages",
+      "topTitle": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+      "fuguIndex": 1,
+      "fuguTitle": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+      "fuguDate": "2026-12-19",
+      "fuguShots": 9,
+      "fuguShotKinds": [
+        "image",
+        "image",
+        "image",
+        "image",
+        "image",
+        "image",
+        "image",
+        "image",
+        "image"
+      ],
+      "fuguCaptions": [
+        "円形ミニマップと上部コンパス案内バーの実画面。進む方向と残り距離を示しながら、目的地まで分かりやすく案内します。",
+        "四角形ミニマップを北固定で表示した実画面。円形／四角形・追従／北固定・洞窟自動／地上固定・表示距離（近／中／遠）の4設定を切り替えられます。",
+        "全体マップのピンタブの実画面。個人ピンを最大50まで立てて、名前・染料12色・アイコンで見分けられます。",
+        "全体マップの死亡タブの実画面。地面ドロップ／デスキープ保管中／丸腰死亡の3状態で死亡地点を表示し、回収で自動消灯します。",
+        "HUD設定画面（ミニマップ選択中）の実画面。ドラッグ・拡大縮小・透過・整列で、ミニマップや案内バーの位置と見た目を整えられます。",
+        "HUD設定画面（上部コンパス案内バー選択中）の実画面。ツールバーは自動で退避し、画面を広く使えます。",
+        "大きく離れた座標での表示例（ミニマップ部分を2倍拡大）。桁が大きくても省略されず、X→Z→Yの2段で枠内に収まります。",
+        "Webリアルタイムマップの3D表示（Discordメンバー限定）。地形や建造物を立体的に確認でき、プレイヤーの動きも3Dで同期します。",
+        "Webマップの「音楽（Jukebox 同期）」タブ。再生中の曲がないときの画面で、仲間と一緒に音楽を同時再生できます。"
+      ],
+      "fuguRelated": [
+        "/map",
+        "/party",
+        "/coords",
+        "/hud",
+        "/menu"
+      ],
+      "mapCmd": "/map <pin|nav|event|status>",
+      "partyCmd": "/party <create|invite|accept|leave|kick|transfer|disband|info|help>",
+      "featureIds": [
+        "feat-chat-voice-messages",
+        "feat-fugumap-minimap-and-realtime-web",
+        "feat-onboarding-and-quick-action",
+        "feat-cooking-ingredient-gathering-flow",
+        "feat-cooking-expanded-ingredients-and-crops",
+        "feat-six-job-mocap-motion-reel",
+        "feat-gourmet-cooking-and-ai-3d",
+        "feat-combat-job-identity-and-feel",
+        "feat-tab-overhaul-and-pay",
+        "feat-companion-required-gate",
+        "feat-workbench-companion-panel",
+        "feat-menu-inline-panels-and-craft-reroll",
+        "feat-lounge-3d-chinchiro-duel",
+        "feat-lounge-3d-cointoss-duel",
+        "feat-lounge-3d-blackjack-table",
+        "feat-lounge-3d-roulette-world-direct",
+        "feat-alchemy-3d-furnace-and-potions",
+        "feat-enchant-forge-anvil-tug",
+        "feat-jukebox-search-and-subscriptions",
+        "feat-jukebox-hud-customizer-and-sub-import",
+        "feat-pet-front-cradle-carry",
+        "feat-combat-v2-motions-and-vfx",
+        "feat-animal-and-mount-petting-34",
+        "feat-pet-build-awakening-and-petting",
+        "feat-boss-aaa-motions-vfx-red-aoe",
+        "feat-boss-3d-models-and-hunt-overhaul",
+        "feat-lounge-3d-roulette-table",
+        "feat-lounge-cards-and-poker-ui",
+        "feat-fishing-zukan-tank-tourney",
+        "feat-lounge-billiards-and-darts",
+        "feat-jukebox-menu-hub-sync-panel",
+        "feat-jukebox-stone-ui-and-sync-listen",
+        "feat-auction-gacha-stone-ui",
+        "feat-gacha-reborn-ten-pull-and-casino",
+        "feat-econ-affix-auction-signshop",
+        "feat-tax-treasury-and-signshop-ux",
+        "feat-pet-back-accessory-and-aquarium",
+        "feat-koma-battle-ui-and-mob-drops",
+        "feat-market-perks-ranking-earnings",
+        "feat-raid-abyss-events-and-tactics",
+        "feat-discord-chat-and-server-emoji",
+        "feat-pet-reborn-rpg-and-ui",
+        "feat-enchant-2048-overhaul",
+        "feat-casino-reborn-ui",
+        "feat-casino-reborn-core",
+        "feat-trader-persona-deep-and-kasegi",
+        "feat-market-realtime-boards",
+        "feat-craft-affix-v2-reroll-gui",
+        "feat-raid-dungeon-decor-overhaul",
+        "feat-raid-reborn",
+        "feat-market-terminal-and-news-toast",
+        "feat-market-signals-dividends-limits-news",
+        "feat-traders-v2-and-ai-haggle",
+        "feat-shop-ui-mc-redesign",
+        "feat-jukebox-music",
+        "feat-vanilla-and-companion",
+        "feat-deathkeep-pet-enchant",
+        "feat-modular-raid",
+        "feat-blackmarket-sell",
+        "feat-trader-sell-tab",
+        "feat-trader-progression",
+        "feat-hunter-skills",
+        "feat-fixed-traders",
+        "feat-soundboard"
+      ],
+      "version": "v-c5bc277858e10111"
+    }
+  },
+  "browser": "Chrome/159.0.8154.59",
+  "ignoredFaviconErrors": [],
+  "finishedAt": "2026-12-19T01:33:24.424Z",
+  "ok": true
+}
