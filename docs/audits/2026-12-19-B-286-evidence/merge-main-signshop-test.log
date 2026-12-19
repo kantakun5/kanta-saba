@@ -1,0 +1,56 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+
+> Task :fugu-sign-shop:compileJava
+.\gradlew.bat : 繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\fugu-sign-shop\src\mai
+n\java\dev\fugu\signshop\ShopStore.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:90
++ ... home-fugu'; .\gradlew.bat :fugu-sign-shop:test :fugu-sign-shop:jar -- ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-sign-shop:processResources UP-TO-DATE
+> Task :fugu-sign-shop:classes
+> Task :fugu-sign-shop:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+
+> Task :fugu-sign-shop:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\fugu-sign-shop\src\test\java\dev\fugu\signsh
+op\ShopProtectionTest.java:220: 隴ｦ蜻・ [removal] BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)
+縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        BlockBurnEvent burnSign = new BlockBurnEvent(sign);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\fugu-sign-shop\src\test\java\dev\fugu\signsh
+op\ShopProtectionTest.java:224: 隴ｦ蜻・ [removal] BlockBurnEvent縺ｮBlockBurnEvent(@org.jetbrains.annotations.NotNull Block)
+縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        BlockBurnEvent burnDirt = new BlockBurnEvent(dirt);
+                                  ^
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\fugu-sign-shop\src\test\java\dev\fugu\
+signshop\ShopProtectionTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\fugu-sign-shop\src\test\java\dev\fugu\
+signshop\ShopItemRulesBossLifeTest.java縺ｮ謫堺ｽ懊・縲∵悴繝√ぉ繝・け縺ｾ縺溘・螳牙・縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:unchecked繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-sign-shop:processTestResources NO-SOURCE
+> Task :fugu-sign-shop:testClasses
+> Task :fugu-sign-shop:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b286-beta-staging/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 29s
+9 actionable tasks: 8 executed, 1 up-to-date
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
