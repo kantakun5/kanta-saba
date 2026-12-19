@@ -159,8 +159,10 @@ export async function run(ctx) {
       ctx.note(`join: ${join1} / ${join2}`);
       await hunt.heal(bot1, false);
       await hunt.heal(bot2, false);
-      await hunt.rcon("effect give fugubot1 minecraft:resistance 300 1 true");
-      await hunt.rcon("effect give fugubot2 minecraft:resistance 300 1 true");
+      await hunt.rcon("effect give fugubot1 minecraft:resistance 600 4 true");
+      await hunt.rcon("effect give fugubot2 minecraft:resistance 600 4 true");
+      await hunt.rcon("effect give fugubot1 minecraft:regeneration 600 2 true");
+      await hunt.rcon("effect give fugubot2 minecraft:regeneration 600 2 true");
       await hunt.rcon("hunt stop");
       return "prepared";
     }, 90_000);
@@ -183,8 +185,10 @@ export async function run(ctx) {
       await tpNearBoss(bot2, 18, 0);
       await hunt.heal(bot1, false);
       await hunt.heal(bot2, false);
-      await hunt.rcon("effect give fugubot1 minecraft:resistance 300 1 true");
-      await hunt.rcon("effect give fugubot2 minecraft:resistance 300 1 true");
+      await hunt.rcon("effect give fugubot1 minecraft:resistance 600 4 true");
+      await hunt.rcon("effect give fugubot2 minecraft:resistance 600 4 true");
+      await hunt.rcon("effect give fugubot1 minecraft:regeneration 600 2 true");
+      await hunt.rcon("effect give fugubot2 minecraft:regeneration 600 2 true");
       hunt.pull(); // discard initial hunt debug logs before the first hit
       hunt.noteResult("PASS", "startup", reply);
       return hunt.summary();
@@ -197,6 +201,8 @@ export async function run(ctx) {
         hunt.noteResult("FAIL", "normal-gain", `hit 1: breakStarted=${line.breakStarted}`);
       }
       hunt.noteResult("PASS", "normal-gain", `gained=${line.gained} gauge=${line.gauge}`);
+      // Wait past the hurt invulnerability window before the next /damage hit.
+      await ctx.sleep(900);
       return hunt.summary();
     }, 30_000);
 
@@ -221,7 +227,7 @@ export async function run(ctx) {
         if (hit % 8 === 0) {
           await healBoth();
         }
-        await ctx.sleep(120);
+        await ctx.sleep(800);
       }
       hunt.noteResult("PASS", "break-start", "50th hit gauge=100 breakStarted=true, none earlier");
       return hunt.summary();
