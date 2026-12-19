@@ -57,8 +57,15 @@ public final class CustomBlockContract {
     public static final int WORKER_MAX_QUEUE_DEPTH = 32;
     public static final int WORKER_MAX_IN_FLIGHT_PER_PLAYER = 1;
     public static final int WORKER_MAX_REQUEST_BODY_BYTES = 524_288;
-    public static final long WORKER_INFERENCE_TIMEOUT_MS = 60_000L;
-    public static final long WORKER_TOTAL_DEADLINE_MS = 75_000L;
+    /**
+     * Worker timeout envelopes (B-267): the xhigh effort upper bounds
+     * ({@link BlockGenEffort#XHIGH}). Lower efforts use their own profile values in
+     * {@link BlockGenEffort}; these constants are the envelope caps.
+     */
+    public static final long WORKER_INFERENCE_TIMEOUT_MS = 250_000L;
+    public static final long WORKER_TOTAL_DEADLINE_MS = 270_000L;
+    /** Worker HTTP client cap (B-267): xhigh request deadline 280s + 20s headroom. */
+    public static final long WORKER_CLIENT_HTTP_TIMEOUT_MS = 300_000L;
     public static final int WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES = 128;
     public static final long WORKER_IDEMPOTENCY_TTL_SECONDS = 300L;
     // Gateway storage / sweep / reads

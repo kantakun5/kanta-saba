@@ -27,8 +27,9 @@ public final class RunningWorker implements AutoCloseable {
         Path validated = WorkDirValidator.validateAndCreate(config.workDir());
         WorkerConfig effective = new WorkerConfig(
                 config.bindHost(), config.port(), config.secret(), config.aiBaseUrl(),
-                config.aiModel(), validated, config.production(), config.allowDevSecret());
-        BlockGenCoordinator coordinator = new BlockGenCoordinator();
+                config.aiModel(), validated, config.production(), config.allowDevSecret(),
+                config.aiEffort());
+        BlockGenCoordinator coordinator = new BlockGenCoordinator(config.aiEffort());
         BlockGenWorkerServer server;
         try {
             server = new BlockGenWorkerServer(effective, coordinator, generator);

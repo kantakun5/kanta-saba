@@ -2,6 +2,7 @@ package dev.fugu.contracts.blocks;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -687,5 +688,61 @@ class CustomModelAstTest {
                 "req-1", "bad draft id", playerKey, 0L, "prompt", BlockResolution.R16, physics, 1L));
         assertThrows(IllegalArgumentException.class, () -> new BlockGenDtos.CancelRequest("", null));
         assertEquals("req-1", new BlockGenDtos.CancelRequest("req-1", "user").requestId());
+    }
+
+    @Test
+    void generateRequestEffortOptionalAndLegacyConstructorEquivalent() {
+        BlockPhysicsSpec physics = new BlockPhysicsSpec(
+                BlockRenderLayer.SOLID, 0, true, BlockToolKind.PICKAXE,
+                BlockHardnessTier.NORMAL, BlockBlastTier.NORMAL, BlockPistonPolicy.MOVABLE);
+        String playerKey = "slot-player-001";
+        long deadline = 1_700_000_000_000L;
+
+        // Legacy 8-arg constructor delegates to effort=null and equals the 9-arg null form.
+        var legacy = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", playerKey, 0L, "a stone brick",
+                BlockResolution.R16, physics, deadline);
+        var explicitNull = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", playerKey, 0L, "a stone brick",
+                BlockResolution.R16, physics, deadline, null);
+        assertNull(legacy.effort());
+        assertNull(explicitNull.effort());
+        assertEquals(explicitNull, legacy);
+
+        for (BlockGenEffort effort : BlockGenEffort.values()) {
+            var gen = new BlockGenDtos.GenerateRequest(
+                    "req-1", "draft-1", playerKey, 0L, "a stone brick",
+                    BlockResolution.R16, physics, deadline, effort);
+            assertEquals(effort, gen.effort());
+            assertEquals("req-1", gen.requestId());
+            assertEquals(deadline, gen.deadlineEpochMs());
+        }
+    }
+
+    @Test
+    void editRequestEffortOptionalAndLegacyConstructorEquivalent() {
+        String playerKey = "slot-player-001";
+        String sha = "a".repeat(64);
+        long deadline = 1_700_000_000_000L;
+
+        // Legacy 9-arg constructor delegates to effort=null and equals the 10-arg null form.
+        var legacy = new BlockGenDtos.EditRequest(
+                "req-1", "draft-1", playerKey, 0L, sha, "{\"astVersion\":1}", "make it darker",
+                BlockResolution.R32, deadline);
+        var explicitNull = new BlockGenDtos.EditRequest(
+                "req-1", "draft-1", playerKey, 0L, sha, "{\"astVersion\":1}", "make it darker",
+                BlockResolution.R32, deadline, null);
+        assertNull(legacy.effort());
+        assertNull(explicitNull.effort());
+        assertEquals(explicitNull, legacy);
+
+        for (BlockGenEffort effort : BlockGenEffort.values()) {
+            var edit = new BlockGenDtos.EditRequest(
+                    "req-1", "draft-1", playerKey, 0L, sha, "{\"astVersion\":1}", "make it darker",
+                    BlockResolution.R32, deadline, effort);
+            assertEquals(effort, edit.effort());
+            assertEquals(sha, edit.baseModelSha256());
+            assertEquals(deadline, edit.deadlineEpochMs());
+        }
     }
 }

@@ -1,6 +1,7 @@
 package dev.fugu.blockgen.worker;
 
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
 import dev.fugu.contracts.blocks.CustomModelAst;
@@ -34,11 +35,14 @@ public final class AgLocalChatClient implements BlockAstGenerator {
     private final URI chatCompletionsUrl;
     private final String model;
     private final HttpClient client;
-    private final Duration requestTimeout;
+    /** Explicit fixed timeout from the Duration test-hook constructors, or null when unset. */
+    private final Duration fixedRequestTimeout;
+    private final BlockGenEffort defaultEffort;
+    private final boolean heliumAutoModel;
     private final LongSupplier nanoClock;
 
     public AgLocalChatClient(URI aiBaseUrl, String model) {
-        this(aiBaseUrl, model, defaultClient(), Duration.ofSeconds(60));
+        this(aiBaseUrl, model, defaultClient(), null, System::nanoTime, null);
     }
 
     public AgLocalChatClient(URI aiBaseUrl, String model, HttpClient client, Duration requestTimeout) {
@@ -47,6 +51,13 @@ public final class AgLocalChatClient implements BlockAstGenerator {
 
     AgLocalChatClient(URI aiBaseUrl, String model, HttpClient client, Duration requestTimeout,
                       LongSupplier nanoClock) {
+        // Backwards-compatible test hook: a null Duration keeps the legacy 60s fixed timeout.
+        this(aiBaseUrl, model, client, requestTimeout == null ? Duration.ofSeconds(60) : requestTimeout,
+                nanoClock, null);
+    }
+
+    AgLocalChatClient(URI aiBaseUrl, String model, HttpClient client, Duration fixedRequestTimeout,
+                      LongSupplier nanoClock, BlockGenEffort defaultEffort) {
         URI base = WorkerConfig.validateAiBaseUrl(aiBaseUrl);
         this.chatCompletionsUrl = URI.create(base.toString() + "/chat/completions");
         if (model == null || model.isBlank()) throw new IllegalArgumentException("ai model invalid");
@@ -55,16 +66,55 @@ public final class AgLocalChatClient implements BlockAstGenerator {
         if (this.client.followRedirects() != HttpClient.Redirect.NEVER) {
             throw new IllegalArgumentException("ai http client must not follow redirects");
         }
-        Duration timeout = requestTimeout == null ? Duration.ofSeconds(60) : requestTimeout;
-        if (timeout.isZero() || timeout.isNegative()) {
+        if (fixedRequestTimeout != null && (fixedRequestTimeout.isZero() || fixedRequestTimeout.isNegative())) {
             throw new IllegalArgumentException("ai request timeout must be positive");
         }
-        this.requestTimeout = timeout;
+        this.fixedRequestTimeout = fixedRequestTimeout;
+        this.defaultEffort = normalizeDefaultEffort(model, defaultEffort);
+        this.heliumAutoModel = BlockGenEffort.inferFromModel(model) != null;
         this.nanoClock = Objects.requireNonNull(nanoClock, "nanoClock");
     }
 
     public AgLocalChatClient(WorkerConfig config) {
-        this(config.aiBaseUrl(), config.aiModel());
+        this(config.aiBaseUrl(), config.aiModel(), defaultClient(), null, System::nanoTime,
+                config.aiEffort());
+    }
+
+    private static BlockGenEffort normalizeDefaultEffort(String model, BlockGenEffort explicit) {
+        if (explicit != null) return explicit;
+        BlockGenEffort inferred = BlockGenEffort.inferFromModel(model);
+        return inferred != null ? inferred : BlockGenEffort.MEDIUM;
+    }
+
+    BlockGenEffort defaultEffort() {
+        return defaultEffort;
+    }
+
+    BlockGenEffort effectiveEffort(BlockGenEffort requestEffort) {
+        return requestEffort != null ? requestEffort : defaultEffort;
+    }
+
+    /**
+     * Payload model for a request: a configured helium model ({@code gemini-helium-<effort>})
+     * auto-switches to the effective effort's model; any other configured model stays fixed.
+     */
+    String modelFor(BlockGenEffort requestEffort) {
+        return heliumAutoModel ? effectiveEffort(requestEffort).modelId() : model;
+    }
+
+    /**
+     * Total AI budget (retry-inclusive) for a request: an explicit request effort always
+     * wins; otherwise the fixed Duration override (test hooks) applies when present,
+     * else the default effort's profile budget.
+     */
+    Duration budgetFor(BlockGenEffort requestEffort) {
+        if (requestEffort != null) {
+            return Duration.ofMillis(requestEffort.aiBudgetMs());
+        }
+        if (fixedRequestTimeout != null) {
+            return fixedRequestTimeout;
+        }
+        return Duration.ofMillis(defaultEffort.aiBudgetMs());
     }
 
     static HttpClient defaultClient() {
@@ -79,7 +129,7 @@ public final class AgLocalChatClient implements BlockAstGenerator {
 
     @Override
     public CustomModelAst generate(BlockGenDtos.GenerateRequest request) {
-        return callAi(buildGeneratePrompt(request), request.resolution());
+        return callAi(buildGeneratePrompt(request), request.resolution(), request.effort());
     }
 
     String buildGeneratePrompt(BlockGenDtos.GenerateRequest request) {
@@ -109,7 +159,7 @@ public final class AgLocalChatClient implements BlockAstGenerator {
 
     @Override
     public CustomModelAst generateForEdit(BlockGenDtos.EditRequest request) {
-        return callAi(buildEditPrompt(request), request.resolution());
+        return callAi(buildEditPrompt(request), request.resolution(), request.effort());
     }
 
     String buildEditPrompt(BlockGenDtos.EditRequest request) {
@@ -136,21 +186,30 @@ public final class AgLocalChatClient implements BlockAstGenerator {
     }
 
     CustomModelAst callAi(String userPrompt) {
-        return callAi(userPrompt, null);
+        return callAi(userPrompt, null, null);
+    }
+
+    CustomModelAst callAi(String userPrompt, BlockResolution expectedResolution) {
+        return callAi(userPrompt, expectedResolution, null);
     }
 
     /**
      * Runs one attempt and, only when it fails with {@code MODEL_AST_INVALID}
      * (empty content, malformed/schema-invalid JSON, or resolution mismatch),
-     * exactly one retry within the remaining part of the total
-     * {@code requestTimeout} budget. Every other failure (HTTP errors,
-     * communication errors, timeouts, oversized responses, interruption) is
-     * thrown immediately without a retry; a second failure is thrown as-is.
+     * exactly one retry within the remaining part of the total budget for
+     * {@code requestEffort} ({@link #budgetFor}). Every other failure (HTTP
+     * errors, communication errors, timeouts, oversized responses,
+     * interruption) is thrown immediately without a retry; a second failure
+     * is thrown as-is. Both attempts use the same prompt and the same
+     * {@link #modelFor} payload model.
      */
-    CustomModelAst callAi(String userPrompt, BlockResolution expectedResolution) {
+    CustomModelAst callAi(String userPrompt, BlockResolution expectedResolution,
+                          BlockGenEffort requestEffort) {
+        Duration budget = budgetFor(requestEffort);
+        String attemptModel = modelFor(requestEffort);
         long startNanos = nanoClock.getAsLong();
         try {
-            return callAiOnce(userPrompt, requestTimeout, expectedResolution);
+            return callAiOnce(userPrompt, budget, expectedResolution, attemptModel);
         } catch (WorkerException first) {
             if (first.code() != CustomBlockErrorCode.MODEL_AST_INVALID) {
                 throw first;
@@ -159,21 +218,26 @@ public final class AgLocalChatClient implements BlockAstGenerator {
             if (elapsedNanos < 0) {
                 elapsedNanos = 0;
             }
-            Duration remaining = requestTimeout.minus(Duration.ofNanos(elapsedNanos));
+            Duration remaining = budget.minus(Duration.ofNanos(elapsedNanos));
             if (remaining.isZero() || remaining.isNegative()) {
                 throw first;
             }
-            return callAiOnce(userPrompt, remaining, expectedResolution);
+            return callAiOnce(userPrompt, remaining, expectedResolution, attemptModel);
         }
     }
 
     CustomModelAst callAiOnce(String userPrompt, Duration attemptTimeout) {
-        return callAiOnce(userPrompt, attemptTimeout, null);
+        return callAiOnce(userPrompt, attemptTimeout, null, modelFor(null));
     }
 
     CustomModelAst callAiOnce(String userPrompt, Duration attemptTimeout,
                               BlockResolution expectedResolution) {
-        Duration timeout = attemptTimeout == null ? requestTimeout : attemptTimeout;
+        return callAiOnce(userPrompt, attemptTimeout, expectedResolution, modelFor(null));
+    }
+
+    CustomModelAst callAiOnce(String userPrompt, Duration attemptTimeout,
+                              BlockResolution expectedResolution, String attemptModel) {
+        Duration timeout = attemptTimeout == null ? budgetFor(null) : attemptTimeout;
         if (timeout.isZero() || timeout.isNegative()) {
             throw new IllegalArgumentException("ai attempt timeout must be positive");
         }
@@ -185,7 +249,7 @@ public final class AgLocalChatClient implements BlockAstGenerator {
         userMsg.put("role", "user");
         userMsg.put("content", userPrompt);
         Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("model", model);
+        payload.put("model", attemptModel);
         payload.put("messages", List.of(systemMsg, userMsg));
         payload.put("temperature", 0L);
         String body = StrictJson.stringify(payload);

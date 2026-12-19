@@ -3,6 +3,7 @@ package dev.fugu.blockgen.worker;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.CustomBlockContract;
@@ -26,12 +27,13 @@ final class BlockGenWorkerServer {
     static final String SECRET_HEADER = "X-Fugu-Blockgen-Secret";
 
     private static final Set<String> GENERATE_KEYS = Set.of(
-            "requestId", "draftId", "playerKey", "draftRev", "prompt", "resolution", "physics", "deadlineEpochMs");
+            "requestId", "draftId", "playerKey", "draftRev", "prompt", "resolution", "physics", "deadlineEpochMs",
+            "effort");
     private static final Set<String> PHYSICS_KEYS = Set.of(
             "renderLayer", "lightLevel", "redstoneConductive", "toolKind", "hardnessTier", "blastTier", "pistonPolicy");
     private static final Set<String> EDIT_KEYS = Set.of(
             "requestId", "draftId", "playerKey", "draftRev", "baseModelSha256", "baseModelJson",
-            "prompt", "resolution", "deadlineEpochMs");
+            "prompt", "resolution", "deadlineEpochMs", "effort");
     private static final Set<String> CANCEL_KEYS = Set.of("requestId", "reason");
 
     private final WorkerConfig config;
@@ -307,8 +309,10 @@ final class BlockGenWorkerServer {
         String draftId = m.get("draftId") == null ? null : StrictJson.asString(m.get("draftId"), "draftId");
         BlockPhysicsSpec physics = parsePhysics(StrictJson.asObject(StrictJson.required(m, "physics"), "physics"));
         BlockResolution resolution = parseResolution(m.get("resolution"));
+        BlockGenEffort effort = parseEffort(m);
+        BlockGenEffort effectiveEffort = effort != null ? effort : config.aiEffort();
         long deadline = m.get("deadlineEpochMs") == null
-                ? System.currentTimeMillis() + CustomBlockContract.WORKER_TOTAL_DEADLINE_MS
+                ? System.currentTimeMillis() + effectiveEffort.requestDeadlineMs()
                 : StrictJson.asLong(m.get("deadlineEpochMs"), "deadlineEpochMs");
         long draftRev = m.get("draftRev") == null ? 0L : StrictJson.asLong(m.get("draftRev"), "draftRev");
         return new BlockGenDtos.GenerateRequest(
@@ -317,15 +321,17 @@ final class BlockGenWorkerServer {
                 StrictJson.asString(StrictJson.required(m, "playerKey"), "playerKey"),
                 draftRev,
                 StrictJson.asString(StrictJson.required(m, "prompt"), "prompt"),
-                resolution, physics, deadline);
+                resolution, physics, deadline, effort);
     }
 
     private BlockGenDtos.EditRequest parseEdit(String json) {
         Map<String, Object> m = StrictJson.parseObject(json);
         StrictJson.rejectUnknownKeys(m, EDIT_KEYS);
         BlockResolution resolution = parseResolution(StrictJson.required(m, "resolution"));
+        BlockGenEffort effort = parseEffort(m);
+        BlockGenEffort effectiveEffort = effort != null ? effort : config.aiEffort();
         long deadline = m.get("deadlineEpochMs") == null
-                ? System.currentTimeMillis() + CustomBlockContract.WORKER_TOTAL_DEADLINE_MS
+                ? System.currentTimeMillis() + effectiveEffort.requestDeadlineMs()
                 : StrictJson.asLong(m.get("deadlineEpochMs"), "deadlineEpochMs");
         long draftRev = m.get("draftRev") == null ? 0L : StrictJson.asLong(m.get("draftRev"), "draftRev");
         return new BlockGenDtos.EditRequest(
@@ -337,7 +343,7 @@ final class BlockGenWorkerServer {
                 StrictJson.asString(StrictJson.required(m, "baseModelJson"), "baseModelJson"),
                 StrictJson.asString(StrictJson.required(m, "prompt"), "prompt"),
                 resolution,
-                deadline);
+                deadline, effort);
     }
 
     private static BlockPhysicsSpec parsePhysics(Map<String, Object> m) {
@@ -350,6 +356,13 @@ final class BlockGenWorkerServer {
                 enumValue(dev.fugu.contracts.blocks.BlockHardnessTier.class, m.get("hardnessTier")),
                 enumValue(dev.fugu.contracts.blocks.BlockBlastTier.class, m.get("blastTier")),
                 enumValue(dev.fugu.contracts.blocks.BlockPistonPolicy.class, m.get("pistonPolicy")));
+    }
+
+    /** Optional effort: absent/null means the Worker default; only exact lowercase wire names pass. */
+    private static BlockGenEffort parseEffort(Map<String, Object> m) {
+        Object v = m.get("effort");
+        if (v == null) return null;
+        return BlockGenEffort.fromWireName(StrictJson.asString(v, "effort"));
     }
 
     private static BlockResolution parseResolution(Object v) {

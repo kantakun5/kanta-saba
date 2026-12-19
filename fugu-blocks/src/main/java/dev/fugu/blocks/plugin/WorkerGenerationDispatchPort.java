@@ -10,6 +10,7 @@ import dev.fugu.blocks.net.DbStudioActionPort;
 import dev.fugu.blocks.order.DraftLifecycleService;
 import dev.fugu.contracts.blocks.BlockArchetypeCatalog;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockWireProtocol;
@@ -140,7 +141,8 @@ public final class WorkerGenerationDispatchPort implements DbStudioActionPort.Ge
         }
         var request = new BlockGenDtos.GenerateRequest(
                 workerRequestId, draftId, playerKey(playerUuid), draft.displayRev(),
-                prompt, BlockResolution.fromEdge(resolutionEdge), physics, nowEpochMs.getAsLong() + 120_000L);
+                prompt, BlockResolution.fromEdge(resolutionEdge), physics,
+                nowEpochMs.getAsLong() + BlockGenEffort.XHIGH.requestDeadlineMs());
         worker.generate(request).whenComplete((result, error) ->
                 onWorkerResult(playerUuid, workerRequestId, draftId, processingGen, result, error));
     }

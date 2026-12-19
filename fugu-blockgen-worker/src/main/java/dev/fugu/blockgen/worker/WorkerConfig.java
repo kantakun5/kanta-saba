@@ -1,9 +1,11 @@
 package dev.fugu.blockgen.worker;
 
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.Objects;
 
 /**
@@ -19,12 +21,14 @@ public record WorkerConfig(
         String aiModel,
         Path workDir,
         boolean production,
-        boolean allowDevSecret) {
+        boolean allowDevSecret,
+        BlockGenEffort aiEffort) {
 
     public static final String DEFAULT_BIND_HOST = "127.0.0.1";
     public static final int DEFAULT_PORT = 8789;
     public static final String DEFAULT_AI_BASE_URL = "http://127.0.0.1:28895/v1";
     public static final String DEFAULT_AI_MODEL = "gemini-helium-medium";
+    public static final BlockGenEffort DEFAULT_AI_EFFORT = BlockGenEffort.MEDIUM;
 
     public WorkerConfig {
         validateBindHost(bindHost);
@@ -41,6 +45,10 @@ public record WorkerConfig(
             char c = aiModel.charAt(i);
             if (c < 0x21 || c > 0x7E) throw new IllegalArgumentException("ai model invalid");
         }
+        if (aiEffort == null) {
+            BlockGenEffort inferred = BlockGenEffort.inferFromModel(aiModel);
+            aiEffort = inferred != null ? inferred : DEFAULT_AI_EFFORT;
+        }
         Objects.requireNonNull(workDir, "workDir");
         workDir = WorkDirValidator.normalize(workDir);
     }
@@ -56,6 +64,12 @@ public record WorkerConfig(
         this(bindHost, port, secret, aiBaseUrl, aiModel, workDir, production, false);
     }
 
+    /** Backwards-compatible 8-arg constructor: effort is inferred from the model (or MEDIUM). */
+    public WorkerConfig(String bindHost, int port, String secret, URI aiBaseUrl, String aiModel,
+                        Path workDir, boolean production, boolean allowDevSecret) {
+        this(bindHost, port, secret, aiBaseUrl, aiModel, workDir, production, allowDevSecret, null);
+    }
+
     public static WorkerConfig create(
             String bindHost, int port, String secret, URI aiBaseUrl, String aiModel,
             Path workDir, boolean production) {
@@ -69,7 +83,10 @@ public record WorkerConfig(
         boolean allowDev = false;
         boolean production = false;
         URI aiBaseUrl = URI.create(DEFAULT_AI_BASE_URL);
-        String aiModel = DEFAULT_AI_MODEL;
+        String aiModel = null;
+        boolean aiModelSpecified = false;
+        BlockGenEffort cliEffort = null;
+        boolean aiEffortSpecified = false;
         Path workDir = Path.of(System.getProperty("java.io.tmpdir"), "fugu-blockgen-worker");
 
         for (int i = 0; i < args.length; i++) {
@@ -81,13 +98,41 @@ public record WorkerConfig(
                 case "--allow-dev-secret" -> allowDev = true;
                 case "--production" -> production = true;
                 case "--ai-base-url" -> aiBaseUrl = parseUriValue(value(args, ++i, a));
-                case "--ai-model" -> aiModel = value(args, ++i, a);
+                case "--ai-model" -> {
+                    aiModel = value(args, ++i, a);
+                    aiModelSpecified = true;
+                }
+                case "--ai-effort" -> {
+                    cliEffort = parseEffortValue(value(args, ++i, a));
+                    aiEffortSpecified = true;
+                }
                 case "--work-dir" -> workDir = parsePathValue(value(args, ++i, a));
                 default -> throw new IllegalArgumentException("unknown argument");
             }
         }
+        String resolvedModel;
+        BlockGenEffort resolvedEffort;
+        if (aiEffortSpecified && aiModelSpecified) {
+            BlockGenEffort inferred = BlockGenEffort.inferFromModel(aiModel);
+            if (inferred != null && inferred != cliEffort) {
+                throw new IllegalArgumentException("ai model and ai effort mismatch");
+            }
+            resolvedModel = aiModel;
+            resolvedEffort = cliEffort;
+        } else if (aiEffortSpecified) {
+            resolvedEffort = cliEffort;
+            resolvedModel = cliEffort.modelId();
+        } else if (aiModelSpecified) {
+            resolvedModel = aiModel;
+            // Null: the compact constructor infers a helium effort or falls back to MEDIUM.
+            resolvedEffort = null;
+        } else {
+            resolvedModel = DEFAULT_AI_MODEL;
+            resolvedEffort = DEFAULT_AI_EFFORT;
+        }
         String secret = WorkerSecret.resolveOrThrow(production, inlineSecret, secretFile, allowDev);
-        return new WorkerConfig(DEFAULT_BIND_HOST, port, secret, aiBaseUrl, aiModel, workDir, production, allowDev);
+        return new WorkerConfig(DEFAULT_BIND_HOST, port, secret, aiBaseUrl, resolvedModel, workDir,
+                production, allowDev, resolvedEffort);
     }
 
     private static String value(String[] args, int idx, String flag) {
@@ -110,6 +155,15 @@ public record WorkerConfig(
             return URI.create(raw);
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("invalid ai base url");
+        }
+    }
+
+    // CLI accepts any case (lowercased first); the message never echoes the input.
+    private static BlockGenEffort parseEffortValue(String raw) {
+        try {
+            return BlockGenEffort.fromWireName(raw == null ? "" : raw.toLowerCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("unknown ai effort");
         }
     }
 
@@ -179,7 +233,7 @@ public record WorkerConfig(
     @Override
     public String toString() {
         return "WorkerConfig[bindHost=" + bindHost + ", port=" + port + ", secret=<redacted>"
-                + ", aiBaseUrl=" + aiBaseUrl + ", aiModel=" + aiModel + ", workDir=" + workDir
-                + ", production=" + production + "]";
+                + ", aiBaseUrl=" + aiBaseUrl + ", aiModel=" + aiModel + ", aiEffort=" + aiEffort
+                + ", workDir=" + workDir + ", production=" + production + "]";
     }
 }

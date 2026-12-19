@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockScriptAst;
 import dev.fugu.contracts.blocks.CustomModelAst;
@@ -20,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
@@ -90,11 +92,170 @@ class BlockGenCoordinatorTest {
         assertEquals(32, CustomBlockContract.WORKER_MAX_QUEUE_DEPTH);
         assertEquals(1, CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER);
         assertEquals(524_288, CustomBlockContract.WORKER_MAX_REQUEST_BODY_BYTES);
-        assertEquals(60_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
-        assertEquals(75_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(250_000L, CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS);
+        assertEquals(270_000L, CustomBlockContract.WORKER_TOTAL_DEADLINE_MS);
+        assertEquals(300_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
         assertEquals(128, CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES);
         assertEquals(300L, CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS);
         assertEquals(65_536, CustomBlockContract.MAX_PNG_BYTES);
+    }
+
+    /**
+     * Deterministic step clock: the first read is {@code first}, every later read is
+     * {@code later}. executeTask reads the clock once at admission and again for the
+     * inference budget, so advancing the fake clock past a profile's total deadline
+     * makes that profile time out immediately (no real waiting for profile durations),
+     * while a larger profile still has budget at {@code later} and succeeds instantly.
+     */
+    private static final class StepClock implements LongSupplier {
+        private final long first;
+        private final long later;
+        private final AtomicInteger calls = new AtomicInteger();
+
+        StepClock(long first, long later) {
+            this.first = first;
+            this.later = later;
+        }
+
+        @Override
+        public long getAsLong() {
+            return calls.getAndIncrement() == 0 ? first : later;
+        }
+    }
+
+    private static final long PROFILE_T0 = 1_700_000_000_000L;
+
+    @Test
+    void noArgCoordinatorDefaultsToMediumProfile() {
+        try (BlockGenCoordinator c = new BlockGenCoordinator()) {
+            assertEquals(BlockGenEffort.MEDIUM, c.defaultEffort());
+            assertEquals(100_000L, c.resolveInferenceTimeoutMs(null));
+            assertEquals(120_000L, c.resolveTotalDeadlineMs(null));
+            assertEquals(190_000L, c.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
+            assertEquals(210_000L, c.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
+        }
+        try (BlockGenCoordinator c = new BlockGenCoordinator(BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0))) {
+            assertEquals(BlockGenEffort.LOW, c.defaultEffort());
+            assertEquals(70_000L, c.resolveInferenceTimeoutMs(null));
+            assertEquals(90_000L, c.resolveTotalDeadlineMs(null));
+        }
+    }
+
+    @Test
+    void defaultEffortProfileAppliesWhenRequestEffortUnset() throws Exception {
+        FakeGenerator gen = new FakeGenerator();
+        // Advance 95s after admission: past LOW total (90s) but inside MEDIUM/HIGH totals.
+        BlockGenCoordinator low = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            assertEquals(70_000L, low.resolveInferenceTimeoutMs(null));
+            assertEquals(90_000L, low.resolveTotalDeadlineMs(null));
+            BlockGenDtos.BlockGenResult r = low.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-low-1", "player-prof1", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, r.status());
+            awaitTrue(() -> low.runningInference() == 0, "low-profile inference slot drained");
+            assertEquals(0, low.activeCount());
+            assertFalse(low.isPlayerInFlight("player-prof1"));
+        } finally {
+            low.close();
+        }
+
+        BlockGenCoordinator high = new BlockGenCoordinator(
+                BlockGenEffort.HIGH, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            assertEquals(190_000L, high.resolveInferenceTimeoutMs(null));
+            assertEquals(210_000L, high.resolveTotalDeadlineMs(null));
+            BlockGenDtos.BlockGenResult r = high.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-high-1", "player-prof2", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
+            assertTrue(r.isSuccess(), String.valueOf(r.errorCode()));
+        } finally {
+            high.close();
+        }
+    }
+
+    @Test
+    void requestEffortOverridesDefaultEffortProfileBothWays() throws Exception {
+        FakeGenerator gen = new FakeGenerator();
+        BlockGenCoordinator lowDefault = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            BlockGenDtos.BlockGenResult r = lowDefault.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-req-high", "player-prof3", BlockResolution.R16, BlockGenEffort.HIGH, PROFILE_T0 + 600_000), gen);
+            assertTrue(r.isSuccess(), "explicit HIGH must override LOW default: " + r.errorCode());
+        } finally {
+            lowDefault.close();
+        }
+
+        BlockGenCoordinator highDefault = new BlockGenCoordinator(
+                BlockGenEffort.HIGH, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            BlockGenDtos.BlockGenResult r = highDefault.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-req-low", "player-prof4", BlockResolution.R16, BlockGenEffort.LOW, PROFILE_T0 + 600_000), gen);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, r.status(),
+                    "explicit LOW must override HIGH default");
+        } finally {
+            highDefault.close();
+        }
+    }
+
+    @Test
+    void customFixedTimeoutsApplyOnlyWhenRequestEffortUnset() throws Exception {
+        // 9-arg custom coordinator with tiny fixed timeouts (5s/6s).
+        FakeGenerator gen = new FakeGenerator();
+        BlockGenCoordinator fixedNull = new BlockGenCoordinator(1, 1, 4, 1, 5_000, 6_000, 128, 300_000,
+                new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            assertEquals(BlockGenEffort.MEDIUM, fixedNull.defaultEffort());
+            assertEquals(5_000L, fixedNull.resolveInferenceTimeoutMs(null));
+            assertEquals(6_000L, fixedNull.resolveTotalDeadlineMs(null));
+            assertEquals(190_000L, fixedNull.resolveInferenceTimeoutMs(BlockGenEffort.HIGH));
+            assertEquals(210_000L, fixedNull.resolveTotalDeadlineMs(BlockGenEffort.HIGH));
+            BlockGenDtos.BlockGenResult r = fixedNull.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-fixed-null", "player-prof5", BlockResolution.R16, null, PROFILE_T0 + 600_000), gen);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, r.status(),
+                    "null request effort must use the custom fixed timeouts");
+        } finally {
+            fixedNull.close();
+        }
+
+        BlockGenCoordinator fixedHigh = new BlockGenCoordinator(1, 1, 4, 1, 5_000, 6_000, 128, 300_000,
+                new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            BlockGenDtos.BlockGenResult r = fixedHigh.generate(AstTestFixtures.generateRequestWithEffort(
+                    "prof-fixed-high", "player-prof6", BlockResolution.R16, BlockGenEffort.HIGH, PROFILE_T0 + 600_000), gen);
+            assertTrue(r.isSuccess(), "explicit HIGH must override custom fixed timeouts: " + r.errorCode());
+        } finally {
+            fixedHigh.close();
+        }
+    }
+
+    @Test
+    void editUsesEffectiveEffortProfile() throws Exception {
+        FakeGenerator gen = new FakeGenerator();
+        var base = AstTestFixtures.deskAst(BlockResolution.R16);
+
+        BlockGenCoordinator lowNull = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            var req = AstTestFixtures.editRequestWithEffort(
+                    "prof-edit-low", "player-prof7", BlockResolution.R16, base,
+                    "make it blueish", PROFILE_T0 + 600_000, null);
+            assertEquals(BlockGenDtos.BlockGenStatus.TIMEOUT, lowNull.edit(req, gen).status());
+        } finally {
+            lowNull.close();
+        }
+
+        BlockGenCoordinator lowDefault = new BlockGenCoordinator(
+                BlockGenEffort.LOW, new StepClock(PROFILE_T0, PROFILE_T0 + 95_000));
+        try {
+            var req = AstTestFixtures.editRequestWithEffort(
+                    "prof-edit-high", "player-prof8", BlockResolution.R16, base,
+                    "make it blueish", PROFILE_T0 + 600_000, BlockGenEffort.HIGH);
+            BlockGenDtos.BlockGenResult r = lowDefault.edit(req, gen);
+            assertTrue(r.isSuccess(), "explicit HIGH edit must override LOW default: " + r.errorCode());
+        } finally {
+            lowDefault.close();
+        }
     }
 
     @Test

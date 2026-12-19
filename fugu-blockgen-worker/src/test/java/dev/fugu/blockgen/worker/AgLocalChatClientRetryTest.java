@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
 import dev.fugu.contracts.blocks.CustomModelAst;
@@ -315,6 +316,137 @@ class AgLocalChatClientRetryTest {
                     () -> client(server, budget, fakeNanos::get).generate(generateRequest(BlockResolution.R16)));
             assertWorkerCode(CustomBlockErrorCode.MODEL_AST_INVALID, exception);
             assertEquals(1, server.requestCount());
+        }
+    }
+
+    // ----- B-267 effort profiles -----
+
+    private static AgLocalChatClient heliumClient(ScriptedAiServer server) {
+        return new AgLocalChatClient(
+                URI.create("http://127.0.0.1:" + server.port() + "/v1"), "gemini-helium-medium");
+    }
+
+    private static BlockGenDtos.GenerateRequest generateRequestWithEffort(BlockGenEffort effort) {
+        return new BlockGenDtos.GenerateRequest(
+                "retry-effort-1", "draft-1", "playerkey123456", 0, "make a stone block",
+                BlockResolution.R16, AstTestFixtures.physics(), System.currentTimeMillis() + 600_000, effort);
+    }
+
+    private static String payloadModel(ScriptedAiServer server, int index) {
+        return StrictJson.asString(StrictJson.parseObject(server.bodies.get(index)).get("model"), "model");
+    }
+
+    @Test
+    void budgetAndModelSelectionForAllEfforts() {
+        URI base = URI.create("http://127.0.0.1:28895/v1");
+
+        AgLocalChatClient helium = new AgLocalChatClient(base, "gemini-helium-medium");
+        assertEquals(BlockGenEffort.MEDIUM, helium.defaultEffort());
+        assertEquals("gemini-helium-medium", helium.modelFor(null));
+        assertEquals(Duration.ofMillis(90_000), helium.budgetFor(null));
+        for (BlockGenEffort effort : BlockGenEffort.values()) {
+            assertEquals(effort.modelId(), helium.modelFor(effort), effort.name());
+            assertEquals(Duration.ofMillis(effort.aiBudgetMs()), helium.budgetFor(effort), effort.name());
+        }
+
+        AgLocalChatClient heliumHigh = new AgLocalChatClient(base, "gemini-helium-high");
+        assertEquals(BlockGenEffort.HIGH, heliumHigh.defaultEffort());
+        assertEquals("gemini-helium-high", heliumHigh.modelFor(null));
+        assertEquals(Duration.ofMillis(180_000), heliumHigh.budgetFor(null));
+
+        AgLocalChatClient custom = new AgLocalChatClient(base, "test-model");
+        assertEquals(BlockGenEffort.MEDIUM, custom.defaultEffort());
+        assertEquals("test-model", custom.modelFor(null));
+        assertEquals("test-model", custom.modelFor(BlockGenEffort.HIGH));
+        assertEquals(Duration.ofMillis(90_000), custom.budgetFor(null));
+        assertEquals(Duration.ofMillis(180_000), custom.budgetFor(BlockGenEffort.HIGH));
+
+        // Fixed-Duration test hooks: fixed value only when the request effort is unset.
+        AgLocalChatClient fixed = new AgLocalChatClient(base, "test-model",
+                AgLocalChatClient.defaultClient(), Duration.ofSeconds(5));
+        assertEquals(Duration.ofSeconds(5), fixed.budgetFor(null));
+        assertEquals(Duration.ofMillis(60_000), fixed.budgetFor(BlockGenEffort.LOW));
+        assertEquals("test-model", fixed.modelFor(BlockGenEffort.XHIGH));
+
+        // Legacy null Duration on the test hook keeps the old 60s fixed timeout.
+        AgLocalChatClient fixedNull = new AgLocalChatClient(base, "test-model",
+                AgLocalChatClient.defaultClient(), null, () -> 0L);
+        assertEquals(Duration.ofSeconds(60), fixedNull.budgetFor(null));
+        assertEquals(Duration.ofMillis(180_000), fixedNull.budgetFor(BlockGenEffort.HIGH));
+
+        AgLocalChatClient fixedHelium = new AgLocalChatClient(base, "gemini-helium-low",
+                AgLocalChatClient.defaultClient(), Duration.ofSeconds(5), () -> 0L);
+        assertEquals(BlockGenEffort.LOW, fixedHelium.defaultEffort());
+        assertEquals(Duration.ofSeconds(5), fixedHelium.budgetFor(null));
+        assertEquals(Duration.ofMillis(180_000), fixedHelium.budgetFor(BlockGenEffort.HIGH));
+        assertEquals("gemini-helium-low", fixedHelium.modelFor(null));
+        assertEquals("gemini-helium-high", fixedHelium.modelFor(BlockGenEffort.HIGH));
+    }
+
+    @Test
+    void requestEffortHighSwitchesHeliumModelAndRetryKeepsSameModelAndBody() throws Exception {
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(emptyStep(), validStep(BlockResolution.R16)))) {
+            CustomModelAst ast = heliumClient(server).generate(generateRequestWithEffort(BlockGenEffort.HIGH));
+            assertEquals(BlockResolution.R16, ast.resolution());
+            assertEquals(2, server.requestCount());
+            assertEquals(server.bodies.get(0), server.bodies.get(1), "retry payload must be identical");
+            assertEquals("gemini-helium-high", payloadModel(server, 0));
+            assertEquals("gemini-helium-high", payloadModel(server, 1));
+        }
+    }
+
+    @Test
+    void nullRequestEffortUsesConfiguredHeliumModel() throws Exception {
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(validStep(BlockResolution.R16)))) {
+            CustomModelAst ast = heliumClient(server).generate(generateRequest(BlockResolution.R16));
+            assertEquals(BlockResolution.R16, ast.resolution());
+            assertEquals(1, server.requestCount());
+            assertEquals("gemini-helium-medium", payloadModel(server, 0));
+        }
+    }
+
+    @Test
+    void requestEffortKeepsCustomModelFixed() throws Exception {
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(validStep(BlockResolution.R16)))) {
+            CustomModelAst ast = client(server).generate(generateRequestWithEffort(BlockGenEffort.HIGH));
+            assertEquals(BlockResolution.R16, ast.resolution());
+            assertEquals(1, server.requestCount());
+            assertEquals("test-model", payloadModel(server, 0));
+        }
+    }
+
+    @Test
+    void editRequestEffortSwitchesModelAndRetryKeepsSameModel() throws Exception {
+        CustomModelAst base = AstTestFixtures.simpleAst(BlockResolution.R16, 0x101010);
+        BlockGenDtos.EditRequest request = AstTestFixtures.editRequestWithEffort(
+                "retry-edit-effort", "playerkey123456", BlockResolution.R16, base,
+                "make it blueish", System.currentTimeMillis() + 600_000, BlockGenEffort.HIGH);
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(emptyStep(), validStep(BlockResolution.R16)))) {
+            CustomModelAst ast = heliumClient(server).generateForEdit(request);
+            assertEquals(BlockResolution.R16, ast.resolution());
+            assertEquals(2, server.requestCount());
+            assertEquals(server.bodies.get(0), server.bodies.get(1), "retry payload must be identical");
+            assertEquals("gemini-helium-high", payloadModel(server, 0));
+            assertEquals("gemini-helium-high", payloadModel(server, 1));
+        }
+    }
+
+    @Test
+    void requestEffortRetryUsesSelectedBudgetOverFixedTimeout() throws Exception {
+        Duration fixed = Duration.ofSeconds(10);
+        AtomicLong fakeNanos = new AtomicLong(0);
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(emptyStep(), validStep(BlockResolution.R16)))) {
+            // First attempt "consumes" 20s of fake time: beyond the 10s fixed
+            // timeout, but well inside the HIGH profile budget (180s).
+            server.onFirstRequest = () -> fakeNanos.addAndGet(Duration.ofSeconds(20).toNanos());
+            AgLocalChatClient client = new AgLocalChatClient(
+                    URI.create("http://127.0.0.1:" + server.port() + "/v1"), "gemini-helium-medium",
+                    AgLocalChatClient.defaultClient(), fixed, fakeNanos::get);
+            CustomModelAst ast = client.generate(generateRequestWithEffort(BlockGenEffort.HIGH));
+            assertEquals(BlockResolution.R16, ast.resolution());
+            assertEquals(2, server.requestCount(), "HIGH budget must allow the retry past the fixed timeout");
+            assertEquals("gemini-helium-high", payloadModel(server, 0));
+            assertEquals("gemini-helium-high", payloadModel(server, 1));
         }
     }
 

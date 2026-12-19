@@ -56,6 +56,7 @@ public final class BlockGenDtos {
      *
      * @param playerKey opaque slot key ({@code [a-z0-9_-]{8,64}}) used only for the Worker's
      *                  in-flight-per-player limit; never forwarded to the AI downstream
+     * @param effort optional effort profile; {@code null} means the Worker's CLI default applies
      */
     public record GenerateRequest(
             String requestId,
@@ -65,7 +66,21 @@ public final class BlockGenDtos {
             String prompt,
             BlockResolution resolution,
             BlockPhysicsSpec physics,
-            long deadlineEpochMs) {
+            long deadlineEpochMs,
+            BlockGenEffort effort) {
+        public GenerateRequest(
+                String requestId,
+                String draftId,
+                String playerKey,
+                long draftRev,
+                String prompt,
+                BlockResolution resolution,
+                BlockPhysicsSpec physics,
+                long deadlineEpochMs) {
+            this(requestId, draftId, playerKey, draftRev, prompt, resolution, physics,
+                    deadlineEpochMs, null);
+        }
+
         public GenerateRequest {
             requireId(requestId, "requestId");
             requirePlayerKey(playerKey);
@@ -90,6 +105,7 @@ public final class BlockGenDtos {
      *
      * @param playerKey opaque slot key ({@code [a-z0-9_-]{8,64}}) used only for the Worker's
      *                  in-flight-per-player limit; never forwarded to the AI downstream
+     * @param effort optional effort profile; {@code null} means the Worker's CLI default applies
      */
     public record EditRequest(
             String requestId,
@@ -100,7 +116,22 @@ public final class BlockGenDtos {
             String baseModelJson,
             String prompt,
             BlockResolution resolution,
-            long deadlineEpochMs) {
+            long deadlineEpochMs,
+            BlockGenEffort effort) {
+        public EditRequest(
+                String requestId,
+                String draftId,
+                String playerKey,
+                long draftRev,
+                String baseModelSha256,
+                String baseModelJson,
+                String prompt,
+                BlockResolution resolution,
+                long deadlineEpochMs) {
+            this(requestId, draftId, playerKey, draftRev, baseModelSha256, baseModelJson,
+                    prompt, resolution, deadlineEpochMs, null);
+        }
+
         public EditRequest {
             requireId(requestId, "requestId");
             requireId(draftId, "draftId");

@@ -3,6 +3,7 @@ package dev.fugu.blocks.client;
 import dev.fugu.contracts.blocks.BlockGenDtos;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockWireProtocol;
+import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.codec.CanonicalJson;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -38,7 +39,8 @@ public final class WorkerLoopbackClient {
     public static final String PATH_GENERATE = "/v1/blockgen/generate";
     public static final String PATH_CANCEL = "/v1/blockgen/cancel";
     public static final String DEFAULT_CANCEL_REASON = "user_cancel";
-    public static final Duration DEFAULT_TIMEOUT = Duration.ofSeconds(80);
+    public static final Duration DEFAULT_TIMEOUT =
+            Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
 
     public record WorkerResult(
             int httpStatus,
@@ -84,6 +86,9 @@ public final class WorkerLoopbackClient {
         body.put("resolution", request.resolution().name());
         body.put("physics", physicsMap(request.physics()));
         body.put("deadlineEpochMs", request.deadlineEpochMs());
+        if (request.effort() != null) {
+            body.put("effort", request.effort().wireName());
+        }
         return post(PATH_GENERATE, body);
     }
 

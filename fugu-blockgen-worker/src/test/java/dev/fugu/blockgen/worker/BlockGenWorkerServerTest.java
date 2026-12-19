@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.net.httpserver.HttpServer;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockScriptAst;
 import dev.fugu.contracts.blocks.CustomModelAst;
@@ -138,7 +139,11 @@ class BlockGenWorkerServerTest {
     private String base() { return "http://127.0.0.1:" + worker.port(); }
 
     private HttpResponse<String> send(String path, String json, String secret) throws Exception {
-        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base() + path))
+        return sendTo(base(), path, json, secret);
+    }
+
+    private HttpResponse<String> sendTo(String baseUrl, String path, String json, String secret) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(baseUrl + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
         if (secret != null) b.header("X-Fugu-Blockgen-Secret", secret);
@@ -170,6 +175,67 @@ class BlockGenWorkerServerTest {
         m.put("physics", physics);
         m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
         return StrictJson.stringify(m);
+    }
+
+    /** Generate JSON with optional effort (any JSON value) and optional deadline. */
+    private static String generateJsonWithEffort(String id, String playerKey, String prompt,
+                                                 BlockResolution res, Object effort, boolean includeEffort,
+                                                 Long deadlineEpochMs) {
+        Map<String, Object> physics = new LinkedHashMap<>();
+        physics.put("renderLayer", "SOLID");
+        physics.put("lightLevel", 0L);
+        physics.put("redstoneConductive", false);
+        physics.put("toolKind", "PICKAXE");
+        physics.put("hardnessTier", "NORMAL");
+        physics.put("blastTier", "NORMAL");
+        physics.put("pistonPolicy", "MOVABLE");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", playerKey);
+        m.put("draftRev", 0L);
+        m.put("prompt", prompt);
+        m.put("resolution", res.name());
+        m.put("physics", physics);
+        if (deadlineEpochMs != null) m.put("deadlineEpochMs", deadlineEpochMs);
+        if (includeEffort) m.put("effort", effort);
+        return StrictJson.stringify(m);
+    }
+
+    /** Edit JSON with optional effort (any JSON value) and optional deadline. */
+    private static String editJsonWithEffort(String id, String sha, String baseModelJson,
+                                             BlockResolution res, Object effort, boolean includeEffort,
+                                             Long deadlineEpochMs) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", "playerkey123456");
+        m.put("draftRev", 0L);
+        m.put("baseModelSha256", sha);
+        m.put("baseModelJson", baseModelJson);
+        m.put("resolution", res.name());
+        m.put("prompt", "make it blueish");
+        if (deadlineEpochMs != null) m.put("deadlineEpochMs", deadlineEpochMs);
+        if (includeEffort) m.put("effort", effort);
+        return StrictJson.stringify(m);
+    }
+
+    /** Captures the parsed request so deadline/effort defaults can be asserted exactly. */
+    static final class CapturingGenerator implements BlockAstGenerator {
+        volatile dev.fugu.contracts.blocks.BlockGenDtos.GenerateRequest lastGenerate;
+        volatile dev.fugu.contracts.blocks.BlockGenDtos.EditRequest lastEdit;
+
+        @Override
+        public CustomModelAst generate(dev.fugu.contracts.blocks.BlockGenDtos.GenerateRequest req) {
+            lastGenerate = req;
+            return AstTestFixtures.simpleAst(req.resolution(), 0x334455);
+        }
+
+        @Override
+        public CustomModelAst generateForEdit(dev.fugu.contracts.blocks.BlockGenDtos.EditRequest req) {
+            lastEdit = req;
+            return AstTestFixtures.simpleAst(req.resolution(), 0x556677);
+        }
     }
 
     private static String hex(byte[] b) throws Exception {
@@ -227,6 +293,111 @@ class BlockGenWorkerServerTest {
                 generateJson("srv-res-mismatch", "playerkey123456", "stone", BlockResolution.R16), SECRET);
         assertEquals(422, resp.statusCode(), resp.body());
         assertTrue(resp.body().contains("MODEL_AST_INVALID"), resp.body());
+    }
+
+    @Test
+    void effortFieldAcceptedOmittedNullAndRejectedInvalid() throws Exception {
+        long deadline = System.currentTimeMillis() + 600_000;
+
+        var high = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-high", "playerkey123456", "stone", BlockResolution.R16, "high", true, deadline), SECRET);
+        assertEquals(200, high.statusCode(), high.body());
+        assertTrue(high.body().contains("\"status\":\"SUCCEEDED\""), high.body());
+
+        var explicitNull = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-null", "playerkey123456", "stone", BlockResolution.R16, null, true, deadline), SECRET);
+        assertEquals(200, explicitNull.statusCode(), explicitNull.body());
+
+        var omitted = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-omitted", "playerkey123456", "stone", BlockResolution.R16, null, false, deadline), SECRET);
+        assertEquals(200, omitted.statusCode(), omitted.body());
+
+        for (Object bad : new Object[] {"ultra-marker", "HIGH", 123L}) {
+            var resp = send("/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-effort-bad-" + bad, "playerkey123456", "stone", BlockResolution.R16, bad, true, deadline), SECRET);
+            assertEquals(400, resp.statusCode(), "effort=" + bad + " body=" + resp.body());
+            assertTrue(resp.body().contains("INVALID_ARGUMENT"), resp.body());
+        }
+        var badBody = send("/v1/blockgen/generate", generateJsonWithEffort(
+                "srv-effort-bad-leak", "playerkey123456", "stone", BlockResolution.R16,
+                "ultra-marker", true, deadline), SECRET);
+        assertEquals(400, badBody.statusCode(), badBody.body());
+        assertFalse(badBody.body().contains("ultra-marker"), "invalid effort input must not be echoed");
+
+        // Edit path: valid effort accepted, uppercase rejected.
+        String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+        String sha = Sha256.hex(baseJson);
+        var editHigh = send("/v1/blockgen/edit", editJsonWithEffort(
+                "srv-edit-effort-high", sha, baseJson, BlockResolution.R16, "xhigh", true, deadline), SECRET);
+        assertEquals(200, editHigh.statusCode(), editHigh.body());
+        var editBad = send("/v1/blockgen/edit", editJsonWithEffort(
+                "srv-edit-effort-bad", sha, baseJson, BlockResolution.R16, "XHIGH", true, deadline), SECRET);
+        assertEquals(400, editBad.statusCode(), editBad.body());
+        assertTrue(editBad.body().contains("INVALID_ARGUMENT"), editBad.body());
+    }
+
+    private static void assertDeadlineWindow(long actual, long before, long after, long expectedMs) {
+        assertTrue(actual >= before + expectedMs && actual <= after + expectedMs,
+                "deadline " + actual + " not in [" + (before + expectedMs) + "," + (after + expectedMs) + "]");
+    }
+
+    @Test
+    void omittedDeadlineUsesEffectiveEffortRequestDeadline() throws Exception {
+        CapturingGenerator cap = new CapturingGenerator();
+        WorkerConfig cfg = new WorkerConfig("127.0.0.1", 0, SECRET,
+                URI.create("http://127.0.0.1:28895/v1"), "test-model", tempDir.resolve("work-cap"), false);
+        try (RunningWorker extra = BlockGenWorkerMain.start(cfg, cap)) {
+            String extraBase = "http://127.0.0.1:" + extra.port();
+
+            // No effort, no deadline: config default (MEDIUM, 130s request deadline).
+            long before = System.currentTimeMillis();
+            var r1 = sendTo(extraBase, "/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-cap-default", "playerkey123456", "stone", BlockResolution.R16, null, false, null), SECRET);
+            long after = System.currentTimeMillis();
+            assertEquals(200, r1.statusCode(), r1.body());
+            assertEquals(null, cap.lastGenerate.effort());
+            assertDeadlineWindow(cap.lastGenerate.deadlineEpochMs(), before, after,
+                    BlockGenEffort.MEDIUM.requestDeadlineMs());
+
+            // Effort low, no deadline: LOW request deadline (100s).
+            before = System.currentTimeMillis();
+            var r2 = sendTo(extraBase, "/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-cap-low", "playerkey123456", "stone", BlockResolution.R16, "low", true, null), SECRET);
+            after = System.currentTimeMillis();
+            assertEquals(200, r2.statusCode(), r2.body());
+            assertEquals(BlockGenEffort.LOW, cap.lastGenerate.effort());
+            assertDeadlineWindow(cap.lastGenerate.deadlineEpochMs(), before, after,
+                    BlockGenEffort.LOW.requestDeadlineMs());
+
+            // Explicit deadline is preserved verbatim alongside an explicit effort.
+            long explicit = System.currentTimeMillis() + 123_456;
+            var r3 = sendTo(extraBase, "/v1/blockgen/generate", generateJsonWithEffort(
+                    "srv-cap-explicit", "playerkey123456", "stone", BlockResolution.R16, "high", true, explicit), SECRET);
+            assertEquals(200, r3.statusCode(), r3.body());
+            assertEquals(BlockGenEffort.HIGH, cap.lastGenerate.effort());
+            assertEquals(explicit, cap.lastGenerate.deadlineEpochMs());
+
+            // Edit path: omitted effort+deadline uses the config default; xhigh uses 280s.
+            String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+            String sha = Sha256.hex(baseJson);
+            before = System.currentTimeMillis();
+            var e1 = sendTo(extraBase, "/v1/blockgen/edit", editJsonWithEffort(
+                    "srv-cap-edit-default", sha, baseJson, BlockResolution.R16, null, false, null), SECRET);
+            after = System.currentTimeMillis();
+            assertEquals(200, e1.statusCode(), e1.body());
+            assertEquals(null, cap.lastEdit.effort());
+            assertDeadlineWindow(cap.lastEdit.deadlineEpochMs(), before, after,
+                    BlockGenEffort.MEDIUM.requestDeadlineMs());
+
+            before = System.currentTimeMillis();
+            var e2 = sendTo(extraBase, "/v1/blockgen/edit", editJsonWithEffort(
+                    "srv-cap-edit-xhigh", sha, baseJson, BlockResolution.R16, "xhigh", true, null), SECRET);
+            after = System.currentTimeMillis();
+            assertEquals(200, e2.statusCode(), e2.body());
+            assertEquals(BlockGenEffort.XHIGH, cap.lastEdit.effort());
+            assertDeadlineWindow(cap.lastEdit.deadlineEpochMs(), before, after,
+                    BlockGenEffort.XHIGH.requestDeadlineMs());
+        }
     }
 
     private String rawHttp(String request) throws Exception {

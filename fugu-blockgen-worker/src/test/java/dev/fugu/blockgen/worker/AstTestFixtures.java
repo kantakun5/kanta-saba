@@ -2,6 +2,7 @@ package dev.fugu.blockgen.worker;
 
 import dev.fugu.contracts.blocks.BlockBlastTier;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockHardnessTier;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockPistonPolicy;
@@ -93,6 +94,12 @@ final class AstTestFixtures {
                 id, "draft-1", playerKey, 0, "make a stone block", res, physics(), deadlineEpochMs);
     }
 
+    static BlockGenDtos.GenerateRequest generateRequestWithEffort(
+            String id, String playerKey, BlockResolution res, BlockGenEffort effort, long deadlineEpochMs) {
+        return new BlockGenDtos.GenerateRequest(
+                id, "draft-1", playerKey, 0, "make a stone block", res, physics(), deadlineEpochMs, effort);
+    }
+
     /** Builds a valid EditRequest whose base JSON + SHA match {@code baseAst}. */
     static BlockGenDtos.EditRequest editRequest(
             String id, String playerKey, BlockResolution res, CustomModelAst baseAst,
@@ -101,6 +108,15 @@ final class AstTestFixtures {
         return new BlockGenDtos.EditRequest(
                 id, "draft-1", playerKey, 0, Sha256.hex(baseModelJson), baseModelJson,
                 prompt, res, deadlineEpochMs);
+    }
+
+    static BlockGenDtos.EditRequest editRequestWithEffort(
+            String id, String playerKey, BlockResolution res, CustomModelAst baseAst,
+            String prompt, long deadlineEpochMs, BlockGenEffort effort) {
+        String baseModelJson = ModelAstParser.toJson(baseAst);
+        return new BlockGenDtos.EditRequest(
+                id, "draft-1", playerKey, 0, Sha256.hex(baseModelJson), baseModelJson,
+                prompt, res, deadlineEpochMs, effort);
     }
 
     /** Deterministic ARGB pattern (compressible) for codec tests. */

@@ -2,11 +2,15 @@ package dev.fugu.blocks.client;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.contracts.blocks.BlockBlastTier;
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
+import dev.fugu.contracts.blocks.BlockWireProtocol;
+import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.blocks.BlockHardnessTier;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockPistonPolicy;
@@ -21,7 +25,9 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -143,6 +149,86 @@ class ClientAndTokenServiceTest {
         assertEquals("/v1/blockgen/cancel", cancelSent.uri().getPath());
         assertTrue(new String(cancelSent.body(), StandardCharsets.UTF_8)
                 .contains("\"reason\":\"user_cancel\""));
+    }
+
+    private static Duration durationField(Object target, String name) throws Exception {
+        java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return (Duration) field.get(target);
+    }
+
+    @Test
+    void workerClientTimeoutsAreThreeHundredSeconds() throws Exception {
+        // B-267: Worker HTTP client cap is xhigh request deadline (280s) + 20s.
+        assertEquals(300_000L, CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS);
+        assertEquals(Duration.ofMillis(300_000L), WorkerLoopbackClient.DEFAULT_TIMEOUT);
+        assertEquals(Duration.ofMillis(CustomBlockContract.WORKER_CLIENT_HTTP_TIMEOUT_MS),
+                WorkerLoopbackClient.DEFAULT_TIMEOUT);
+
+        // JdkHttpTransportPort no-arg default carries the same 300s cap.
+        assertEquals(Duration.ofMillis(300_000L),
+                durationField(new JdkHttpTransportPort(), "requestTimeout"));
+
+        // The 2-arg WorkerLoopbackClient wires that default transport + timeout.
+        WorkerLoopbackClient client = new WorkerLoopbackClient(
+                URI.create("http://127.0.0.1:8791"), "worker-secret");
+        assertEquals(Duration.ofMillis(300_000L), durationField(client, "timeout"));
+        java.lang.reflect.Field transportField = WorkerLoopbackClient.class.getDeclaredField("transport");
+        transportField.setAccessible(true);
+        Object transport = transportField.get(client);
+        assertTrue(transport instanceof JdkHttpTransportPort);
+        assertEquals(Duration.ofMillis(300_000L), durationField(transport, "requestTimeout"));
+
+        // Gateway timeout is unchanged (30s, not the Worker 300s envelope).
+        assertEquals(Duration.ofSeconds(30), GatewayTextureClient.DEFAULT_TIMEOUT);
+    }
+
+    @Test
+    void workerGenerateSendsEffortOnlyWhenPresentAndLegacyCtorIsNull() throws Exception {
+        RecordingTransport transport = new RecordingTransport();
+        transport.responder = req -> new HttpTransportPort.Response(200,
+                "{\"requestId\":\"req-1\",\"status\":\"SUCCEEDED\"}");
+        WorkerLoopbackClient client = new WorkerLoopbackClient(
+                URI.create("http://127.0.0.1:8791"), "worker-secret", transport, Duration.ofSeconds(5));
+        BlockPhysicsSpec physics = new BlockPhysicsSpec(
+                BlockRenderLayer.SOLID, 0, false, BlockToolKind.ANY,
+                BlockHardnessTier.NORMAL, BlockBlastTier.NORMAL, BlockPistonPolicy.IMMOVABLE);
+
+        // Legacy 8-arg constructor: effort stays null (Worker CLI default applies).
+        BlockGenDtos.GenerateRequest legacy = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L);
+        assertNull(legacy.effort());
+        client.generate(legacy).join();
+        String legacyBody = new String(transport.requests.get(0).body(), StandardCharsets.UTF_8);
+        assertFalse(legacyBody.contains("\"effort\""),
+                "effort null must not send an effort key: " + legacyBody);
+
+        // Explicit effort is sent as its lowercase wire name; nothing else changes.
+        BlockGenDtos.GenerateRequest withEffort = new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", "playerkey-12345678", 0L, "a stone cube",
+                BlockResolution.R16, physics, 9_999_999L, BlockGenEffort.HIGH);
+        assertEquals(BlockGenEffort.HIGH, withEffort.effort());
+        client.generate(withEffort).join();
+        String effortBody = new String(transport.requests.get(1).body(), StandardCharsets.UTF_8);
+        assertTrue(effortBody.contains("\"effort\":\"high\""), effortBody);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> legacyMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(legacyBody);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> effortMap = (Map<String, Object>) BlockWireProtocol.parseStrictJson(effortBody);
+        assertFalse(legacyMap.containsKey("effort"));
+        assertEquals("high", effortMap.get("effort"));
+        Map<String, Object> stripped = new LinkedHashMap<>(effortMap);
+        stripped.remove("effort");
+        assertEquals(legacyMap, stripped, "existing fields must be unchanged when effort is added");
+        assertEquals("req-1", stripped.get("requestId"));
+        assertEquals("draft-1", stripped.get("draftId"));
+        assertEquals("playerkey-12345678", stripped.get("playerKey"));
+        assertEquals(0L, stripped.get("draftRev"));
+        assertEquals("a stone cube", stripped.get("prompt"));
+        assertEquals("R16", stripped.get("resolution"));
+        assertEquals(9_999_999L, stripped.get("deadlineEpochMs"));
     }
 
     // ------------------------------------------------------------------- gateway

@@ -13,11 +13,13 @@ import dev.fugu.blocks.client.WorkerLoopbackClient;
 import dev.fugu.blocks.db.BlocksDatabase;
 import dev.fugu.blocks.db.BlocksDbTestSupport;
 import dev.fugu.blocks.order.DraftLifecycleService;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.codec.Sha256;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -152,7 +154,7 @@ class Fix3PluginPortsTest {
                     + "\"toolKind\":\"PICKAXE\",\"hardnessTier\":\"NORMAL\",\"blastTier\":\"NORMAL\","
                     + "\"pistonPolicy\":\"MOVABLE\"}";
 
-    private record DispatchRun(String preAtPut, String sha) {}
+    private record DispatchRun(String preAtPut, String sha, String workerBody) {}
 
     private static final class RecordingTransport implements HttpTransportPort {
         final List<HttpTransportPort.Request> requests = new ArrayList<>();
@@ -211,12 +213,16 @@ class Fix3PluginPortsTest {
                 requestId, draftId, BlocksDbTestSupport.UUID1, "hash-" + requestId, 1000L, 1_000_000L));
 
         AtomicReference<String> preAtPut = new AtomicReference<>("NOT-CAPTURED");
+        AtomicReference<String> workerBody = new AtomicReference<>(null);
         RecordingTransport workerTransport = new RecordingTransport();
-        workerTransport.responder = req -> new HttpTransportPort.Response(200,
-                "{\"requestId\":\"" + requestId + "\",\"status\":\"SUCCEEDED\",\"previewSha256\":\"" + sha
-                        + "\",\"resolution\":\"R16\",\"pngBase64\":\""
-                        + Base64.getEncoder().encodeToString(png)
-                        + "\",\"modelAst\":{\"footprint\":{\"widthCells\":1,\"depthCells\":1}}}");
+        workerTransport.responder = req -> {
+            workerBody.set(new String(req.body(), StandardCharsets.UTF_8));
+            return new HttpTransportPort.Response(200,
+                    "{\"requestId\":\"" + requestId + "\",\"status\":\"SUCCEEDED\",\"previewSha256\":\"" + sha
+                            + "\",\"resolution\":\"R16\",\"pngBase64\":\""
+                            + Base64.getEncoder().encodeToString(png)
+                            + "\",\"modelAst\":{\"footprint\":{\"widthCells\":1,\"depthCells\":1}}}");
+        };
         RecordingTransport gatewayTransport = new RecordingTransport();
         gatewayTransport.responder = req -> {
             try {
@@ -258,7 +264,7 @@ class Fix3PluginPortsTest {
                 : new WorkerGenerationDispatchPort(worker, gateway, () -> db, drafts,
                         "player-secret", clockMs::get, line -> {}, gatewayRoot);
         port.dispatchGenerate(BlocksDbTestSupport.UUID1, requestId, draftId, 1L, "a stone cube", 16);
-        return new DispatchRun(preAtPut.get(), sha);
+        return new DispatchRun(preAtPut.get(), sha, workerBody.get());
     }
 
     @Test
@@ -336,6 +342,60 @@ class Fix3PluginPortsTest {
             assertEquals("FAILED", queryString(c,
                     "SELECT status FROM generation_requests WHERE request_id = 'req-1'"));
         }
+    }
+
+    @Test
+    void dispatchGenerateDeadlineIsXhighRequestDeadlineAndSendsNoEffort() throws Exception {
+        // B-267: dispatchGenerate deadline = now + XHIGH request deadline (280s);
+        // the server/UI effort is not wired yet, so no effort key is sent.
+        try (BlocksDatabase db = BlocksDbTestSupport.openFresh(tempDir)) {
+            Path gatewayRoot = tempDir.resolve("gw-root");
+            Files.createDirectories(gatewayRoot);
+            DispatchRun run = runGenerationDispatch(
+                    db, gatewayRoot, "draft-1", "req-1", true, false, 200);
+            assertEquals(280_000L, BlockGenEffort.XHIGH.requestDeadlineMs());
+            String expectedDeadline = "\"deadlineEpochMs\":"
+                    + (1_000_000L + BlockGenEffort.XHIGH.requestDeadlineMs());
+            assertTrue(run.workerBody() != null && run.workerBody().contains(expectedDeadline),
+                    "worker body must carry now+280s deadline: " + run.workerBody());
+            assertFalse(run.workerBody().contains("\"effort\""),
+                    "dispatchGenerate must not send effort yet: " + run.workerBody());
+        }
+    }
+
+    @Test
+    void pluginWorkerWiringUsesContract300sTimeoutAndGatewayStays30s() throws Exception {
+        // The plugin wiring cannot be booted without a Paper server, so guard
+        // its declared timeouts at the source: Worker transport + client must
+        // both use the 300s contract cap, and the Gateway 30s wiring is unchanged.
+        Path source = null;
+        for (Path candidate : List.of(
+                Path.of("src/main/java/dev/fugu/blocks/plugin/FuguBlocksPlugin.java"),
+                Path.of("fugu-blocks/src/main/java/dev/fugu/blocks/plugin/FuguBlocksPlugin.java"))) {
+            if (Files.exists(candidate)) {
+                source = candidate;
+                break;
+            }
+        }
+        assertTrue(source != null, "FuguBlocksPlugin.java not found from " + Path.of("").toAbsolutePath());
+        String text = Files.readString(source, StandardCharsets.UTF_8);
+        assertTrue(workerTimeoutOccurrences(text) >= 2,
+                "plugin Worker wiring must use WORKER_CLIENT_HTTP_TIMEOUT_MS for both "
+                        + "transport and client timeout");
+        assertFalse(text.contains("Duration.ofSeconds(80)"),
+                "stale 80s Worker timeout must be gone from plugin wiring");
+        assertTrue(text.contains("new JdkHttpTransportPort(Duration.ofSeconds(30))"),
+                "Gateway wiring must keep its 30s timeout");
+    }
+
+    private static long workerTimeoutOccurrences(String text) {
+        long count = 0;
+        int index = 0;
+        while ((index = text.indexOf("WORKER_CLIENT_HTTP_TIMEOUT_MS", index)) >= 0) {
+            count++;
+            index += "WORKER_CLIENT_HTTP_TIMEOUT_MS".length();
+        }
+        return count;
     }
 
     // ------------------------------------------------- Stage 2 Round 2 N-8: writer-lane delegation

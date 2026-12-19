@@ -1,6 +1,7 @@
 package dev.fugu.blockgen.worker;
 
 import dev.fugu.contracts.blocks.BlockGenDtos;
+import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.CustomModelAst;
 import dev.fugu.contracts.blocks.CustomBlockContract;
@@ -42,6 +43,9 @@ public final class BlockGenCoordinator implements AutoCloseable {
     private final int idempotencyMaxEntries;
     private final long idempotencyTtlMs;
     private final LongSupplier clockMillis;
+    private final BlockGenEffort defaultEffort;
+    /** True only for the custom 9-arg constructor: a null request effort uses the fixed timeouts. */
+    private final boolean fixedTimeoutsWhenRequestEffortUnspecified;
 
     private final Object stateLock = new Object();
     private final Map<String, TaskState> activeByRequestId = new HashMap<>();
@@ -56,21 +60,53 @@ public final class BlockGenCoordinator implements AutoCloseable {
     private final ThreadPoolExecutor rasterExecutor;
 
     public BlockGenCoordinator() {
+        this(BlockGenEffort.MEDIUM);
+    }
+
+    public BlockGenCoordinator(BlockGenEffort defaultEffort) {
         this(CustomBlockContract.WORKER_MAX_CONCURRENT_INFERENCE,
                 CustomBlockContract.WORKER_MAX_CONCURRENT_RASTER,
                 CustomBlockContract.WORKER_MAX_QUEUE_DEPTH,
                 CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER,
-                CustomBlockContract.WORKER_INFERENCE_TIMEOUT_MS,
-                CustomBlockContract.WORKER_TOTAL_DEADLINE_MS,
+                inferenceTimeoutMsFor(defaultEffort),
+                totalDeadlineMsFor(defaultEffort),
                 CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES,
                 CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS * 1000L,
-                System::currentTimeMillis);
+                System::currentTimeMillis,
+                normalizeDefaultEffort(defaultEffort),
+                false);
+    }
+
+    /** Test hook: profile-based coordinator driven by an injected clock. */
+    BlockGenCoordinator(BlockGenEffort defaultEffort, LongSupplier clockMillis) {
+        this(CustomBlockContract.WORKER_MAX_CONCURRENT_INFERENCE,
+                CustomBlockContract.WORKER_MAX_CONCURRENT_RASTER,
+                CustomBlockContract.WORKER_MAX_QUEUE_DEPTH,
+                CustomBlockContract.WORKER_MAX_IN_FLIGHT_PER_PLAYER,
+                inferenceTimeoutMsFor(defaultEffort),
+                totalDeadlineMsFor(defaultEffort),
+                CustomBlockContract.WORKER_IDEMPOTENCY_CACHE_MAX_ENTRIES,
+                CustomBlockContract.WORKER_IDEMPOTENCY_TTL_SECONDS * 1000L,
+                clockMillis,
+                normalizeDefaultEffort(defaultEffort),
+                false);
     }
 
     public BlockGenCoordinator(
             int maxInference, int maxRaster, int maxQueueDepth, int maxInFlightPerPlayer,
             long inferenceTimeoutMs, long totalDeadlineMs,
             int idempotencyMaxEntries, long idempotencyTtlMs, LongSupplier clockMillis) {
+        this(maxInference, maxRaster, maxQueueDepth, maxInFlightPerPlayer,
+                inferenceTimeoutMs, totalDeadlineMs,
+                idempotencyMaxEntries, idempotencyTtlMs, clockMillis,
+                BlockGenEffort.MEDIUM, true);
+    }
+
+    private BlockGenCoordinator(
+            int maxInference, int maxRaster, int maxQueueDepth, int maxInFlightPerPlayer,
+            long inferenceTimeoutMs, long totalDeadlineMs,
+            int idempotencyMaxEntries, long idempotencyTtlMs, LongSupplier clockMillis,
+            BlockGenEffort defaultEffort, boolean fixedTimeoutsWhenRequestEffortUnspecified) {
         if (maxInference < 1 || maxRaster < 1 || maxQueueDepth < 0 || maxInFlightPerPlayer < 1
                 || inferenceTimeoutMs <= 0 || totalDeadlineMs <= 0
                 || idempotencyMaxEntries < 1 || idempotencyTtlMs <= 0) {
@@ -85,6 +121,8 @@ public final class BlockGenCoordinator implements AutoCloseable {
         this.idempotencyMaxEntries = idempotencyMaxEntries;
         this.idempotencyTtlMs = idempotencyTtlMs;
         this.clockMillis = Objects.requireNonNull(clockMillis, "clock");
+        this.defaultEffort = Objects.requireNonNull(defaultEffort, "defaultEffort");
+        this.fixedTimeoutsWhenRequestEffortUnspecified = fixedTimeoutsWhenRequestEffortUnspecified;
         this.cache = new LinkedHashMap<>(16, 0.75f, true) {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, CachedResult> eldest) {
@@ -99,6 +137,44 @@ public final class BlockGenCoordinator implements AutoCloseable {
                 maxRaster, maxRaster, 0L, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(Math.max(32, maxQueueDepth)),
                 daemonFactory("blockgen-raster"), new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    private static BlockGenEffort normalizeDefaultEffort(BlockGenEffort defaultEffort) {
+        return Objects.requireNonNull(defaultEffort, "defaultEffort");
+    }
+
+    private static long inferenceTimeoutMsFor(BlockGenEffort defaultEffort) {
+        return normalizeDefaultEffort(defaultEffort).inferenceTimeoutMs();
+    }
+
+    private static long totalDeadlineMsFor(BlockGenEffort defaultEffort) {
+        return normalizeDefaultEffort(defaultEffort).totalDeadlineMs();
+    }
+
+    BlockGenEffort defaultEffort() {
+        return defaultEffort;
+    }
+
+    BlockGenEffort effectiveEffort(BlockGenEffort requestEffort) {
+        return requestEffort != null ? requestEffort : defaultEffort;
+    }
+
+    /**
+     * Inference timeout for a request: an explicit request effort always uses
+     * its profile; a null request effort uses the fixed timeout only for the
+     * custom 9-arg constructor, otherwise the default effort's profile.
+     */
+    long resolveInferenceTimeoutMs(BlockGenEffort requestEffort) {
+        if (requestEffort != null) return requestEffort.inferenceTimeoutMs();
+        if (fixedTimeoutsWhenRequestEffortUnspecified) return inferenceTimeoutMs;
+        return defaultEffort.inferenceTimeoutMs();
+    }
+
+    /** Total deadline for a request; same resolution rule as {@link #resolveInferenceTimeoutMs}. */
+    long resolveTotalDeadlineMs(BlockGenEffort requestEffort) {
+        if (requestEffort != null) return requestEffort.totalDeadlineMs();
+        if (fixedTimeoutsWhenRequestEffortUnspecified) return totalDeadlineMs;
+        return defaultEffort.totalDeadlineMs();
     }
 
     private static ThreadFactory daemonFactory(String prefix) {
@@ -191,6 +267,7 @@ public final class BlockGenCoordinator implements AutoCloseable {
         Objects.requireNonNull(generator, "generator");
         return executeTask(
                 request.requestId(), request.playerKey(), request.deadlineEpochMs(),
+                resolveInferenceTimeoutMs(request.effort()), resolveTotalDeadlineMs(request.effort()),
                 () -> generator.generate(request),
                 ast -> {
                     if (ast.resolution() != request.resolution()) {
@@ -229,6 +306,7 @@ public final class BlockGenCoordinator implements AutoCloseable {
         }
         return executeTask(
                 request.requestId(), request.playerKey(), request.deadlineEpochMs(),
+                resolveInferenceTimeoutMs(request.effort()), resolveTotalDeadlineMs(request.effort()),
                 () -> generator.generateForEdit(request),
                 ast -> {
                     if (ast.resolution() != request.resolution()) {
@@ -350,9 +428,10 @@ public final class BlockGenCoordinator implements AutoCloseable {
 
     private BlockGenDtos.BlockGenResult executeTask(
             String requestId, String playerKey, long clientDeadlineEpochMs,
+            long effectiveInferenceTimeoutMs, long effectiveTotalDeadlineMs,
             Callable<CustomModelAst> inferenceCall, RasterCall rasterCall) {
         long now = clockMillis.getAsLong();
-        long effectiveDeadline = Math.min(now + totalDeadlineMs, clientDeadlineEpochMs);
+        long effectiveDeadline = Math.min(now + effectiveTotalDeadlineMs, clientDeadlineEpochMs);
 
         TaskState task;
         TaskState follower = null;
@@ -429,7 +508,7 @@ public final class BlockGenCoordinator implements AutoCloseable {
         }
 
         CustomModelAst ast;
-        long inferenceBudget = Math.min(inferenceTimeoutMs, task.deadlineEpochMs - clockMillis.getAsLong());
+        long inferenceBudget = Math.min(effectiveInferenceTimeoutMs, task.deadlineEpochMs - clockMillis.getAsLong());
         if (inferenceBudget <= 0) {
             task.timedOut.set(true);
             cancelAndRemoveInference(infFuture);
