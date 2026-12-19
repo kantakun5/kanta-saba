@@ -2295,9 +2295,22 @@ export async function run(ctx) {
           if (pitches.pigB.length < 4) {
             throw new Error(`failed to read pig Rotation samples after headbang off: ${pitches.pigB.length}`);
           }
-          if (pitchRange(pitches.pigB) > 2) {
+          // Pig OFF gate: during the OFF poll the pig may wander randomly to
+          // within 6 blocks of BOT1/BOT2 and look up at a nearby player.
+          // Paper 26.2 Pig.registerGoals() includes LookAtPlayerGoal(Player, 6.0f),
+          // so natural look-up is a negative pitch only (p <= 0; the pig's
+          // RandomLookAroundGoal also keeps pitch 0). The B-260 headbang
+          // QUAD-group downward nod for the pig is a positive pitch (onBeat
+          // 26 + 14*energy, amp 1.00, >= ~+26.9 even when calm, clamped to +40;
+          // offBeat sine can reach about -28.8). Only a downward positive
+          // pitch > 1 therefore counts as a "still headbanging" trace; negative
+          // natural look-up (e.g. -9..-17 seen in rev5 run3/run4) and near-zero
+          // are allowed. A pitchRange > 2 gate would false-positive on that
+          // natural look-up range.
+          const pigOffDown = pitches.pigB.filter((p) => p > 1);
+          if (pigOffDown.length > 0) {
             throw new Error(
-              `pig pitch did not stop after /jb headbang off (range=${pitchRange(pitches.pigB).toFixed(1)}, pitches=${fmtPitches(pitches.pigB)})`
+              `pig did not stop headbanging after /jb headbang off (downward pitches=${pigOffDown.map((p) => p.toFixed(1)).join(",")}; all=${fmtPitches(pitches.pigB)})`
             );
           }
 
@@ -2384,7 +2397,7 @@ export async function run(ctx) {
           return (
             `default=${defaultSettingNote}; pigA=[${minPigA.toFixed(1)}..${maxPigA.toFixed(1)}] ` +
             `fallMax=${pigFallMax} yDisp=${pigYDisplacement().toFixed(3)} health=${pigHealthFirst}->${pigHealthLast}; ` +
-            `offRange=${pitchRange(pitches.pigB).toFixed(1)}; resume+unknown-arg ok; status ok; ` +
+            `offDown=${pitches.pigB.filter((p) => p > 1).length} (rawRange=${pitchRange(pitches.pigB).toFixed(1)}); resume+unknown-arg ok; status ok; ` +
             `NoAI lifecycle ok (ON frozen/OFF released/re-ON frozen, unnamed unchanged, pig unchanged): ${noaiOnNote}; ${noaiOffNote}; ${noaiReOnNote}; ${noaiFinalNote}; ` +
             `invulnerable villager untouched; ${wolfNote}; ${namedVilNote}; ${catNote}; ${shotHb}`
           );
