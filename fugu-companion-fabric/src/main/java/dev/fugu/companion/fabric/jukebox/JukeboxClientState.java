@@ -505,7 +505,6 @@ public final class JukeboxClientState {
         String sessionId = StrictJson.optString(p, "sessionId", "");
         String instanceId = StrictJson.optString(p, "instanceId", "");
         long interruptEpoch = optLong(p, "interruptEpoch", 0L);
-        System.out.println("[jb-diag] handleSessionStop sessionId=" + sessionId + " instanceId=" + instanceId);
 
         if (!sessionId.isBlank()) {
             removeSession(sessionId);
@@ -521,7 +520,6 @@ public final class JukeboxClientState {
     }
 
     private void removeSession(String sessionId) {
-        System.out.println("[jb-diag] removeSession id=" + sessionId + " present=" + sessions.containsKey(sessionId) + " sessions=" + sessions.size());
         sessions.remove(sessionId);
         sessionHashToId.remove(JukeboxProtocol.hashSessionId(sessionId));
         sessionAudioTokens.remove(sessionId);
@@ -881,7 +879,6 @@ public final class JukeboxClientState {
 
     /** Clears world-scoped playback, tokens, interrupts, and HUD state on level change (JB-14). */
     public void onLevelChange() {
-        System.out.println("[jb-diag] onLevelChange sessions=" + sessions.size());
         clearPlaybackAndTokens();
         this.nearbyPlaying = List.of();
         this.lastSyncClock = null;
@@ -890,7 +887,6 @@ public final class JukeboxClientState {
 
     /** Deterministically clears ALL Jukebox client state on disconnect (JB-14). */
     public void onDisconnect() {
-        System.out.println("[jb-diag] onDisconnect sessions=" + sessions.size());
         clearPlaybackAndTokens();
         this.helloReceived = false;
         this.mediaBaseUrl = "";
@@ -910,7 +906,6 @@ public final class JukeboxClientState {
     }
 
     private void clearPlaybackAndTokens() {
-        System.out.println("[jb-diag] clearPlaybackAndTokens sessions=" + sessions.size());
         sessions.clear();
         sessionHashToId.clear();
         for (VisualizerLookaheadBuffer buf : vizBuffers.values()) {
