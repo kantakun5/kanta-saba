@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -369,9 +370,9 @@ public final class RaidDownedService implements Listener {
             return;
         }
         int pct = (int) Math.min(99, Math.round((elapsed * 100.0) / REVIVE_DURATION_NANOS));
-        activeRescuer.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", activeRescuer,
                 Component.text("蘇生中 (" + downedPlayer.getName() + "): " + pct + "%", NamedTextColor.GREEN));
-        downedPlayer.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", downedPlayer,
                 Component.text(activeRescuer.getName() + " が蘇生中: " + pct + "%", NamedTextColor.AQUA));
     }
 
@@ -670,7 +671,7 @@ public final class RaidDownedService implements Listener {
         for (UUID id : participants) {
             Player p = Bukkit.getPlayer(id);
             if (p != null && p.isOnline()) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }

@@ -1,6 +1,7 @@
 package dev.fugu.raid;
 
 import dev.fugu.raid.RaidMobService.SafeZoneBox;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -1060,7 +1061,7 @@ public final class RaidBossService implements Listener {
                                     target.setVelocity(push.multiply(0.65).setY(0.32));
                                 }
                             }
-                            target.sendActionBar(
+                            RaidActionBarCompat.show("FuguRaid", target,
                                     Component.text(
                                             "⚠ アイアン・ウォーデンの衝撃波！",
                                             NamedTextColor.YELLOW,
@@ -1134,7 +1135,7 @@ public final class RaidBossService implements Listener {
                             } catch (RuntimeException ignored) {
                                 // Safe in test doubles
                             }
-                            target.sendActionBar(
+                            RaidActionBarCompat.show("FuguRaid", target,
                                     Component.text(
                                             "⚠ アーク・リッチの呪縛爆発！",
                                             NamedTextColor.LIGHT_PURPLE,
@@ -1287,7 +1288,7 @@ public final class RaidBossService implements Listener {
                                             target.setVelocity(push.multiply(0.60).setY(0.30));
                                         }
                                     }
-                                    target.sendActionBar(
+                                    RaidActionBarCompat.show("FuguRaid", target,
                                             Component.text(
                                                     "⚠ 溶岩ハンマー強打！",
                                                     NamedTextColor.GOLD,
@@ -1410,7 +1411,7 @@ public final class RaidBossService implements Listener {
                                     } catch (RuntimeException ignored) {
                                         // Safe in test doubles
                                     }
-                                    target.sendActionBar(
+                                    RaidActionBarCompat.show("FuguRaid", target,
                                             Component.text(
                                                     "⚠ ヴォイド・ソヴリンの虚空テレポ斬り！",
                                                     NamedTextColor.YELLOW,
@@ -1472,7 +1473,7 @@ public final class RaidBossService implements Listener {
                                         }
                                     }
                                     target.damage(pulseDmg, liveBoss);
-                                    target.sendActionBar(
+                                    RaidActionBarCompat.show("FuguRaid", target,
                                             Component.text(
                                                     "⚠ 重力引き寄せパルス！中心から離脱せよ！",
                                                     NamedTextColor.LIGHT_PURPLE,
@@ -2908,7 +2909,7 @@ public final class RaidBossService implements Listener {
         }
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline() && isInsideArena(p.getLocation())) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }
@@ -2924,7 +2925,7 @@ public final class RaidBossService implements Listener {
         Component banner = Component.text(message, NamedTextColor.YELLOW, TextDecoration.BOLD);
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline() && isInsideArena(p.getLocation())) {
-                p.sendActionBar(banner);
+                RaidActionBarCompat.show("FuguRaid", p, banner);
             }
         }
     }
@@ -2935,7 +2936,7 @@ public final class RaidBossService implements Listener {
         }
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline()) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }

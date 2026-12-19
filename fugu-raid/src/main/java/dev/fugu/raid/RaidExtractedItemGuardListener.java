@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.EnumSet;
 import java.util.Locale;
 import java.util.Objects;
@@ -836,7 +837,7 @@ public final class RaidExtractedItemGuardListener implements Listener {
         if (player == null) {
             return;
         }
-        player.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", player,
                 Component.text(DENIED_MESSAGE, NamedTextColor.RED)
                         .decoration(
                                 net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
