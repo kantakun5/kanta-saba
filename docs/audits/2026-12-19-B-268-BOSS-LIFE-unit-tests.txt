@@ -1,0 +1,37 @@
+B-268 単体テスト結果（2026-12-19）
+
+■ 本体5モジュール（c343135b・--rerun-tasks --no-daemon、ログ: %LOCALAPPDATA%\Temp\opencode\b268-tests1.log）
+fugu-core-api          suites= 31 tests= 204 failures=0 errors=0 skipped=0
+fugu-life              suites= 55 tests= 449 failures=0 errors=0 skipped=0
+fugu-cooking           suites= 31 tests= 317 failures=0 errors=0 skipped=0
+fugu-potions           suites= 12 tests=  94 failures=0 errors=0 skipped=0
+fugu-crafting          suites= 31 tests= 169 failures=0 errors=0 skipped=0
+TOTAL suites=160 tests=1233 failures=0 errors=0 skipped=0
+
+■ 検証シナリオ/管理コマンド追加後（55bb549b・ログ: %LOCALAPPDATA%\Temp\opencode\b268-l5-tests.log）
+fugu-life              suites= 55 tests= 450 failures=0 errors=0 skipped=0
+fugu-cooking           suites= 31 tests= 317 failures=0 errors=0 skipped=0
+TOTAL suites= 86 tests= 767 failures=0 errors=0 skipped=0
+
+■ 最終（RegionProbeContext ガード修正・Companion 証跡追加後・--rerun-tasks --no-daemon、
+   ビルドルート: %LOCALAPPDATA%\Temp\opencode\b268-final-build、ログ: b268-final-tests.log / b268-final-companion-tests.log）
+fugu-core-api          suites= 32 tests= 207 failures=0 errors=0 skipped=0
+fugu-life              suites= 55 tests= 450 failures=0 errors=0 skipped=0
+fugu-cooking           suites= 31 tests= 317 failures=0 errors=0 skipped=0
+fugu-potions           suites= 12 tests=  94 failures=0 errors=0 skipped=0
+fugu-crafting          suites= 31 tests= 169 failures=0 errors=0 skipped=0
+fugu-combat            suites= 49 tests= 290 failures=0 errors=0 skipped=0
+fugu-companion-fabric  suites= 72 tests= 469 failures=0 errors=0 skipped=0
+TOTAL suites=282 tests=1996 failures=0 errors=0 skipped=0
+注: fugu-companion-fabric の既存 B239FabricContractSourceTest は Windows の CRLF 作業ツリーで
+LF 期待文字列と一致せず失敗する環境依存があったため、テストのソース読み込みで CRLF→LF 正規化を追加した
+（本番コード非変更）。上記最終値はその修正後の結果。
+
+新規/主なテスト:
+- core-api: BossProcessingRewardsTest 5 / RegionProbeContextTest 3
+- life: LifeBossProcessingPricingTest 3 / LifeBossProcessingActivityTest 5 / LifeActivityServiceTest 追加1
+- cooking: BossDishUnlockLevelTest / BossDishLevelCompanionTest
+- potions: BossPotionUnlockTest 10 / AlchemyRegionGuardTest 6
+- crafting: BossRefineCatalogTest / BossRefineCraftListenerTest / BossRefineItemsTest / BossToolLevelGateTest 等＋BossToolCrafterTest 新仕様更新
+- combat: 既存 290 件（LifeRuneListener の probe 無視を追加、既存テスト全 PASS）
+- companion-fabric: 既存 469 件（AlchemyUiBotScenario/FuguAlchemyScreen のボス霊薬証跡対応を含む）

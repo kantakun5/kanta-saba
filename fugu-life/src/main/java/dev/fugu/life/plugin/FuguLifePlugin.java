@@ -64,6 +64,7 @@ public final class FuguLifePlugin extends JavaPlugin {
     private LifeSkillService lifeSkillServiceProvider;
     private LifeCompanionBridge bridge;
     private LifeCommandExecutor commandExecutor;
+    private LifeAdminCommandExecutor adminCommandExecutor;
     private LifePluginRuntime runtime;
     private volatile LifePayoutDispatcher payoutDispatcher;
     private LifePlacedBlockStore placedBlockStore;
@@ -73,7 +74,8 @@ public final class FuguLifePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        if (service != null || bridge != null || runtime != null || payoutDispatcher != null
+        if (service != null || lifeSkillServiceProvider != null || bridge != null || runtime != null
+                || payoutDispatcher != null
                 || placedBlockStore != null || explorerListener != null) {
             getLogger().warning("FuguLife は既に有効化されています（二重 onEnable を無視します）");
             return;
@@ -127,6 +129,11 @@ public final class FuguLifePlugin extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        // B-245b Slice 4: publish the single life-skill SPI provider so other
+        // plugins resolve job levels and record activities (including B-268
+        // boss processing) through one provider. The double-onEnable guard
+        // above keeps this single-shot; a registration failure must never fail
+        // plugin enable (callers fall back to LifeSkillService.NOOP).
         runtime = new BukkitLifePluginRuntime(this);
         try {
             lifeSkillServiceProvider = service.externalSkillService();
@@ -140,6 +147,14 @@ public final class FuguLifePlugin extends JavaPlugin {
         registerCommand("life");
         registerCommand("life1");
         registerCommand("life2");
+        // B-268: verification-only admin conduit (/lifeadmin, OP permission).
+        adminCommandExecutor = new LifeAdminCommandExecutor(this, service, runtime);
+        PluginCommand adminCommand = getCommand("lifeadmin");
+        if (adminCommand != null && adminCommandExecutor != null) {
+            adminCommand.setExecutor(adminCommandExecutor);
+        } else {
+            getLogger().warning("FuguLife コマンドが plugin.yml にありません: /lifeadmin");
+        }
         bridge.registerChannels();
         getServer().getPluginManager().registerEvents(bridge, this);
         BukkitLifeCurrencyGateway payoutGateway =
@@ -281,6 +296,7 @@ public final class FuguLifePlugin extends JavaPlugin {
             service = null;
         }
         commandExecutor = null;
+        adminCommandExecutor = null;
     }
 
     private void registerCommand(String name) {

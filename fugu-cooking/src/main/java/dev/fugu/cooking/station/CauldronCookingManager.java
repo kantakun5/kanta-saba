@@ -8,6 +8,7 @@ import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.RecipeMatcher;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
 import dev.fugu.cooking.db.CookingDatabase;
@@ -220,6 +221,13 @@ public final class CauldronCookingManager {
             // B-251: ゲートOFF時は精錬残滓を投入・消費しない（AI創作への横滑りを防ぐ）。
             if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
                 StationListener.sendBossDishGateOffWarning(player, resolved.token().japaneseName());
+                cleanupPotIfIdle(posKey, pot);
+                return true;
+            }
+            // B-268: ゲートONでもレベル不足の精錬残滓は投入・消費しない。
+            int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), harvesterLevel)) {
+                StationListener.sendBossDishLockedWarning(player, resolved.token(), harvesterLevel);
                 cleanupPotIfIdle(posKey, pot);
                 return true;
             }
@@ -560,7 +568,16 @@ public final class CauldronCookingManager {
             return;
         }
         boolean soul = StationListener.isSoulCampfire(cauldronBlock.getRelative(BlockFace.DOWN));
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.CAULDRON, pot.state.tokens(), config.bossDishesEnabled());
+        // B-268: 精錬残滓を含む場合は解禁済みボス料理への一致が必須（AI創作で消費させない）。
+        int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(
+                DishStation.CAULDRON, pot.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+        if (BossResidueTokens.isRefinedStartBlocked(
+                pot.state.tokens(), config.bossDishesEnabled(), harvesterLevel, match)) {
+            StationListener.sendRefinedResidueStartBlockedWarning(
+                    player, pot.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+            return;
+        }
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 pot.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;
@@ -669,6 +686,7 @@ public final class CauldronCookingManager {
         }
 
         StationListener.completeCookingOutcome(
+                plugin,
                 config,
                 callback,
                 player,
@@ -794,6 +812,22 @@ public final class CauldronCookingManager {
                 StationListener.sendBossDishGateOffWarning(gateThrower, resolved.token().japaneseName());
             }
             return false;
+        }
+        // B-268: レベル不足の精錬残滓ドロップは吸収・消費せず地面に残す（投げ主/釜所有者で判定）。
+        {
+            BlockPosKey existingKey = keyOf(cauldron);
+            ActivePot existingPot = pots.get(existingKey);
+            UUID effectiveUuid = throwerUuid != null ? throwerUuid
+                    : (existingPot != null ? existingPot.state.ownerUuid() : null);
+            int level = BossDishLevels.harvesterChefLevel(effectiveUuid);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), level)) {
+                absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
+                Player throwerPlayer = throwerUuid == null ? null : plugin.getServer().getPlayer(throwerUuid);
+                if (throwerPlayer != null && throwerPlayer.isOnline()) {
+                    StationListener.sendBossDishLockedWarning(throwerPlayer, resolved.token(), level);
+                }
+                return false;
+            }
         }
         BlockPosKey key = keyOf(cauldron);
         ActivePot pot = pots.computeIfAbsent(key, ActivePot::new);

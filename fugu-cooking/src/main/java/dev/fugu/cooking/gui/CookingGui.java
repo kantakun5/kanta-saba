@@ -16,6 +16,7 @@ import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.ChefJournalMilestone;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
@@ -471,9 +472,12 @@ public final class CookingGui implements Listener {
     private int drawDexTab(Inventory inv, Player player, Holder holder, ProfileRow profile) {
         Map<String, DexEntry> dexById = loadDexMapSafe(player.getUniqueId());
         DishDefinition todaySpecial = DailySpecial.forToday();
-        // B-251: boss-dishes.enabled（既定OFF）のときはボス料理4種を一切表示しない。
+        // B-251/B-268: boss-dishes.enabled（既定OFF）のときはボス料理を一切表示しない。
+        // ゲートON時はプレイヤーの農林料理師レベルで絞る（Lv10で基本2種、Lv30で4種）。
         boolean bossDishesEnabled = config.bossDishesEnabled();
-        List<DishDefinition> visibleAll = DishCatalog.visibleDishes(bossDishesEnabled);
+        int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+        List<DishDefinition> visibleAll = DishCatalog.visibleDishes(bossDishesEnabled, harvesterLevel);
+        long bossVisibleCount = visibleAll.stream().filter(DishDefinition::isBossDish).count();
         int cookedStandard = 0;
         int threeStarStandard = 0;
         for (DishDefinition def : visibleAll) {
@@ -487,7 +491,7 @@ public final class CookingGui implements Listener {
         }
 
         DishCategory currentFilter = holder.categoryFilter();
-        if (!bossDishesEnabled && currentFilter == DishCategory.BOSS_FEAST) {
+        if (bossVisibleCount == 0 && currentFilter == DishCategory.BOSS_FEAST) {
             currentFilter = null;
         }
         inv.setItem(0, categoryButton("ALL", "すべて (" + visibleAll.size() + ")", Material.BOOK, currentFilter == null));
@@ -506,10 +510,11 @@ public final class CookingGui implements Listener {
         inv.setItem(5, categoryButton(DishCategory.FEAST_PLATTER.name(),
                 "ごちそう大皿 (" + DishCatalog.byCategory(DishCategory.FEAST_PLATTER).size() + ")",
                 Material.BOWL, currentFilter == DishCategory.FEAST_PLATTER));
-        if (bossDishesEnabled) {
-            // B-251: 既存DEXタブ内の区分追加（新規タブ・画面は作らない）。スロット6は従来未使用。
+        if (bossVisibleCount > 0) {
+            // B-251/B-268: 既存DEXタブ内の区分追加（新規タブ・画面は作らない）。スロット6は従来未使用。
+            // 解禁済みボス料理の件数だけを表示する（Lv10=2、Lv30=4）。
             inv.setItem(6, categoryButton(DishCategory.BOSS_FEAST.name(),
-                    "覇王の饗宴 (" + DishCatalog.byCategory(DishCategory.BOSS_FEAST).size() + ")",
+                    "覇王の饗宴 (" + bossVisibleCount + ")",
                     Material.NETHERITE_INGOT, currentFilter == DishCategory.BOSS_FEAST));
         }
 
@@ -537,9 +542,10 @@ public final class CookingGui implements Listener {
                         "現在ランク: Lv." + rank.level() + " " + rank.title()),
                 false));
 
-        List<DishDefinition> list = currentFilter == null
+        final DishCategory filterForList = currentFilter;
+        List<DishDefinition> list = filterForList == null
                 ? visibleAll
-                : DishCatalog.byCategory(currentFilter);
+                : visibleAll.stream().filter(d -> d.category() == filterForList).toList();
         int totalPages = Math.max(1, (list.size() + PAGE_SIZE - 1) / PAGE_SIZE);
         int page = Math.max(0, Math.min(holder.page(), totalPages - 1));
         holder.page(page);
@@ -1566,9 +1572,10 @@ public final class CookingGui implements Listener {
         CookingTexts.sendHighlight(player, "【AIシェフの提案】" + suggestion.title());
         CookingTexts.sendInfo(player, suggestion.advice());
         if (!suggestion.targetDishId().isBlank()) {
-            // ゲートOFF時はボス料理をおすすめ表示しない（AI側でも受理しない二重防御）。
+            // ゲートOFF時・レベル不足時はボス料理をおすすめ表示しない（AI側でも受理しない二重防御）。
             DishCatalog.byId(suggestion.targetDishId())
-                    .filter(dish -> DishCatalog.isVisibleOnGate(dish, config.bossDishesEnabled()))
+                    .filter(dish -> DishCatalog.isVisibleOnGate(
+                            dish, config.bossDishesEnabled(), BossDishLevels.harvesterChefLevel(player)))
                     .ifPresent(dish -> {
                 CookingTexts.sendInfo(
                         player,
