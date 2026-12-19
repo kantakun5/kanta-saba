@@ -355,6 +355,235 @@ function renderBanner(errors) {
   }
 }
 
+/* ---------------- システムメトリクス表示 ---------------- */
+function isFiniteNumberValue(v) {
+  if (v === null || v === undefined || v === "") return false;
+  return isFinite(Number(v));
+}
+
+function formatScaledNumber(n) {
+  var num = Number(n);
+  if (!isFinite(num)) return "--";
+  var abs = Math.abs(num);
+  var rounded;
+  if (abs >= 100) rounded = Math.round(num);
+  else if (abs >= 10) rounded = Math.round(num * 10) / 10;
+  else rounded = Math.round(num * 100) / 100;
+  return String(rounded);
+}
+
+function fmtBytesValue(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  var n = Number(v);
+  if (n < 0) return "--";
+  var units = ["B", "KB", "MB", "GB", "TB", "PB"];
+  var idx = 0;
+  while (n >= 1024 && idx < units.length - 1) {
+    n /= 1024;
+    idx++;
+  }
+  if (idx === 0) return String(Math.round(n)) + " B";
+  return formatScaledNumber(n) + " " + units[idx];
+}
+
+function fmtRatePerSec(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  return fmtBytesValue(v) + "/秒";
+}
+
+function fmtCountPerSec(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  return formatScaledNumber(Number(v)) + "/秒";
+}
+
+function fmtPercentValue(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  return formatScaledNumber(Number(v)) + "%";
+}
+
+function fmtTempValue(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  return String(Math.round(Number(v) * 10) / 10) + "℃";
+}
+
+function fmtUptimeSeconds(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  var totalMinutes = Math.floor(Number(v) / 60);
+  if (totalMinutes < 0) return "--";
+  var days = Math.floor(totalMinutes / 1440);
+  var hours = Math.floor((totalMinutes % 1440) / 60);
+  var mins = totalMinutes % 60;
+  if (days > 0) return days + "d " + hours + "h " + mins + "m";
+  return hours + "h " + mins + "m";
+}
+
+function fmtMbFromBytes(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  return formatScaledNumber(Number(v) / 1048576) + " MB";
+}
+
+function fmtMbValue(v) {
+  if (!isFiniteNumberValue(v)) return "--";
+  return formatScaledNumber(Number(v)) + " MB";
+}
+
+function clampPercentValue(v) {
+  if (!isFiniteNumberValue(v)) return null;
+  var n = Number(v);
+  if (n < 0) n = 0;
+  if (n > 100) n = 100;
+  return n;
+}
+
+function makeMetricCard(title) {
+  var card = makeCard(title);
+  card.className = card.className + " metric-card";
+  return card;
+}
+
+function metricRow(label, value) {
+  var row = createEl("div", "metric-row");
+  row.appendChild(createEl("span", "metric-label", label));
+  row.appendChild(createEl("span", "metric-value", value));
+  return row;
+}
+
+function makeMetricBar(value, ariaLabel) {
+  var pct = clampPercentValue(value);
+  var bar = document.createElement("progress");
+  var cls = "metric-bar";
+  if (pct !== null && pct >= 90) cls += " is-high";
+  else if (pct !== null && pct >= 75) cls += " is-warn";
+  bar.className = cls;
+  bar.setAttribute("max", "100");
+  bar.setAttribute("value", String(pct === null ? 0 : pct));
+  bar.setAttribute("aria-label", ariaLabel);
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", "100");
+  if (pct !== null) bar.setAttribute("aria-valuenow", String(pct));
+  bar.max = 100;
+  bar.value = pct === null ? 0 : pct;
+  return bar;
+}
+
+function tempsUnavailableText(code) {
+  if (code === "LHM_NOT_RUNNING") return "未取得（LibreHardwareMonitor 未起動）";
+  if (code === "NO_SENSORS") return "未取得（温度センサーなし）";
+  if (code === "LHM_INVALID") return "未取得（LHM 応答不正）";
+  return "未取得";
+}
+
+function renderSystemMetrics(sys) {
+  var root = el.systemMetrics || byId("system-metrics");
+  if (!root) return;
+  clearNode(root);
+  if (!sys || typeof sys !== "object") {
+    var loadingCard = makeMetricCard("システムメトリクス");
+    loadingCard.appendChild(createEl("p", "metric-unavailable", "システムメトリクスを取得中…"));
+    root.appendChild(loadingCard);
+    return;
+  }
+
+  /* CPU */
+  var cpu = (sys.cpu && typeof sys.cpu === "object") ? sys.cpu : {};
+  var cpuCard = makeMetricCard("CPU");
+  cpuCard.appendChild(metricRow("合計使用率", fmtPercentValue(cpu.usagePercent)));
+  cpuCard.appendChild(makeMetricBar(cpu.usagePercent, "CPU 合計使用率 " + fmtPercentValue(cpu.usagePercent)));
+  cpuCard.appendChild(metricRow("モデル", textOr(cpu.model, "--")));
+  cpuCard.appendChild(metricRow("コア数", numOr(cpu.cores, "--")));
+  if (Array.isArray(cpu.perCore) && cpu.perCore.length) {
+    var coresWrap = createEl("div", "metric-cores");
+    var limit = Math.min(cpu.perCore.length, 32);
+    for (var ci = 0; ci < limit; ci++) {
+      (function (idx, val) {
+        var pctText = fmtPercentValue(val);
+        var wrap = createEl("span", "metric-core");
+        var mini = makeMetricBar(val, "コア" + (idx + 1) + "使用率 " + pctText);
+        mini.className = mini.className + " metric-mini-bar";
+        mini.title = pctText;
+        wrap.appendChild(mini);
+        coresWrap.appendChild(wrap);
+      })(ci, cpu.perCore[ci]);
+    }
+    cpuCard.appendChild(coresWrap);
+  } else {
+    cpuCard.appendChild(metricRow("コア別使用率", "--"));
+  }
+  root.appendChild(cpuCard);
+
+  /* メモリ */
+  var mem = (sys.memory && typeof sys.memory === "object") ? sys.memory : {};
+  var memCard = makeMetricCard("メモリ");
+  var memPair = (!isFiniteNumberValue(mem.usedBytes) && !isFiniteNumberValue(mem.totalBytes)) ?
+    "--" : (fmtBytesValue(mem.usedBytes) + " / " + fmtBytesValue(mem.totalBytes));
+  memCard.appendChild(metricRow("使用量", memPair));
+  memCard.appendChild(metricRow("使用率", fmtPercentValue(mem.usedPercent)));
+  memCard.appendChild(makeMetricBar(mem.usedPercent, "メモリ使用率 " + fmtPercentValue(mem.usedPercent)));
+  var commitPair = (!isFiniteNumberValue(mem.committedBytes) && !isFiniteNumberValue(mem.commitLimitBytes)) ?
+    "--" : (fmtBytesValue(mem.committedBytes) + " / " + fmtBytesValue(mem.commitLimitBytes));
+  if (commitPair !== "--" && isFiniteNumberValue(mem.percentCommitted)) {
+    commitPair += " (" + fmtPercentValue(mem.percentCommitted) + ")";
+  }
+  memCard.appendChild(metricRow("コミット", commitPair));
+  memCard.appendChild(metricRow("コミット率", fmtPercentValue(mem.percentCommitted)));
+  memCard.appendChild(metricRow("利用可能", fmtMbValue(mem.availableMBytes)));
+  memCard.appendChild(metricRow("キャッシュ", fmtBytesValue(mem.cacheBytes)));
+  memCard.appendChild(metricRow("Pages/sec", fmtCountPerSec(mem.pagesPerSec)));
+  memCard.appendChild(metricRow("Page Read/sec", fmtCountPerSec(mem.pageReadsPerSec)));
+  memCard.appendChild(metricRow("Page Write/sec", fmtCountPerSec(mem.pageWritesPerSec)));
+  root.appendChild(memCard);
+
+  /* ディスク */
+  var disk = (sys.disk && typeof sys.disk === "object") ? sys.disk : {};
+  var diskCard = makeMetricCard("ディスク");
+  diskCard.appendChild(metricRow("読み取り速度", fmtRatePerSec(disk.readBytesPerSec)));
+  diskCard.appendChild(metricRow("書き込み速度", fmtRatePerSec(disk.writeBytesPerSec)));
+  var diskPair = (!isFiniteNumberValue(disk.serverRootFreeBytes) && !isFiniteNumberValue(disk.serverRootTotalBytes)) ?
+    "--" : (fmtBytesValue(disk.serverRootFreeBytes) + " / " + fmtBytesValue(disk.serverRootTotalBytes));
+  diskCard.appendChild(metricRow("サーバードライブ空き", diskPair));
+  diskCard.appendChild(metricRow("サーバードライブ使用率", fmtPercentValue(disk.serverRootUsedPercent)));
+  diskCard.appendChild(makeMetricBar(disk.serverRootUsedPercent,
+    "サーバードライブ使用率 " + fmtPercentValue(disk.serverRootUsedPercent)));
+  root.appendChild(diskCard);
+
+  /* ネットワーク */
+  var net = (sys.network && typeof sys.network === "object") ? sys.network : {};
+  var netCard = makeMetricCard("ネットワーク");
+  netCard.appendChild(metricRow("受信速度", fmtRatePerSec(net.rxBytesPerSec)));
+  netCard.appendChild(metricRow("送信速度", fmtRatePerSec(net.txBytesPerSec)));
+  root.appendChild(netCard);
+
+  /* 温度 */
+  var temps = (sys.temps && typeof sys.temps === "object") ? sys.temps : {};
+  var tempCard = makeMetricCard("温度");
+  if (temps.available === true) {
+    tempCard.appendChild(metricRow("CPU パッケージ", fmtTempValue(temps.cpuPackageC)));
+    tempCard.appendChild(metricRow("CPU", fmtTempValue(temps.cpuC)));
+    tempCard.appendChild(metricRow("GPU", fmtTempValue(temps.gpuC)));
+    tempCard.appendChild(metricRow("マザーボード", fmtTempValue(temps.motherboardC)));
+  } else {
+    tempCard.appendChild(createEl("div", "metric-unavailable", tempsUnavailableText(temps.errorCode)));
+  }
+  if (temps.source) {
+    tempCard.appendChild(createEl("div", "metric-note", "取得元: " + String(temps.source)));
+  }
+  if (sys.stale === true) {
+    tempCard.appendChild(createEl("div", "metric-note", "前回値（更新失敗）"));
+  }
+  root.appendChild(tempCard);
+
+  /* サーバープロセス・稼働時間 */
+  var proc = (sys.process && typeof sys.process === "object") ? sys.process : null;
+  var host = (sys.host && typeof sys.host === "object") ? sys.host : {};
+  var procCard = makeMetricCard("サーバープロセス");
+  procCard.appendChild(metricRow("PID", proc ? numOr(proc.pid, "--") : "--"));
+  procCard.appendChild(metricRow("ワーキングセット", proc ? fmtMbFromBytes(proc.workingSetBytes) : "--"));
+  procCard.appendChild(metricRow("プライベート", proc ? fmtMbFromBytes(proc.privateBytes) : "--"));
+  procCard.appendChild(metricRow("CPU使用率", proc ? fmtPercentValue(proc.cpuPercent) : "--"));
+  procCard.appendChild(metricRow("ホスト稼働時間", fmtUptimeSeconds(host.uptimeSeconds)));
+  root.appendChild(procCard);
+}
+
 function renderOverview(st) {
   clearNode(el.overviewCards);
   clearNode(el.overviewErrors);
@@ -412,6 +641,7 @@ function renderOverview(st) {
   /* TPS・ログ */
   var c4 = makeCard("TPS・ログ");
   c4.appendChild(kvRow("TPS", textOr(st.tps, "--")));
+  c4.appendChild(kvRow("MSPT", textOr(st.mspt, "--")));
   c4.appendChild(kvRow("最終ログ時刻", st.lastLogAt ? fmtTime(st.lastLogAt) : "--"));
   c4.appendChild(kvRow("ログバッファ件数",
     (st.logBufferSize === null || st.logBufferSize === undefined) ? "--" : (String(st.logBufferSize) + " 件")));
@@ -456,6 +686,8 @@ function renderOverview(st) {
   }
   c6.appendChild(kvRow("生成時刻", st.generatedAt ? fmtTime(st.generatedAt) : "--"));
   el.overviewCards.appendChild(c6);
+
+  renderSystemMetrics(st.system);
 
   /* 直近エラー上位 */
   var top = (st.errors && Array.isArray(st.errors.top)) ? st.errors.top : [];
@@ -1722,6 +1954,7 @@ function init() {
   el.bannerText = byId("banner-text");
   el.bannerTop = byId("banner-top");
   el.overviewCards = byId("overview-cards");
+  el.systemMetrics = byId("system-metrics");
   el.overviewErrors = byId("overview-errors");
   el.overviewEvents = byId("overview-events");
   el.logSource = byId("log-source");

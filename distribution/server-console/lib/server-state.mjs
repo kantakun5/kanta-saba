@@ -120,6 +120,35 @@ function formatTpsResponse(text) {
   return stripped.trim();
 }
 
+function formatMsptResponse(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const stripped = text.replace(/§./g, '');
+  const trimmed = stripped.trim();
+  if (trimmed === '') {
+    return null;
+  }
+  // 未知コマンド応答（Paper/Brigadier 形式）は値ではないので null に倒す。
+  if (/unknown(?: or incomplete)? command/i.test(trimmed)) {
+    return null;
+  }
+  const match = stripped.match(/MSPT from last 5s, 1m, 5m:\s*(.+)/);
+  if (match) {
+    const values = match[1]
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v !== '');
+    if (
+      values.length === 3 &&
+      values.every((v) => /^-?\d+(?:\.\d+)?$/.test(v))
+    ) {
+      return `5s ${values[0]} / 1m ${values[1]} / 5m ${values[2]}`.slice(0, 200);
+    }
+  }
+  return trimmed.slice(0, 200);
+}
+
 // ---- session.lock 実仕様ヘルパ（start-all.ps1 Test-ServerWorldLocked / infra-common Assert-FuguTargetServerStopped と同義）----
 // level-name を安全解決する: 無ければ world。空白・日本語等の通常文字は許可するが、
 // 空文字・`.`・`..`（含む）・パス区切り（`/`・`\`）・ドライブコロン（`:`）・制御文字（0x00-0x1F/0x7F）・
@@ -393,6 +422,7 @@ export function createStateCollector({
     let rconState = { enabled: false, ok: false, error: null };
     let players = { online: null, max: null, names: [] };
     let tps = null;
+    let mspt = null;
 
     if (!rconEnabled) {
       rconState = { enabled: false, ok: false, error: null };
@@ -429,6 +459,19 @@ export function createStateCollector({
         } catch {
           tps = null;
         }
+        // mspt はベストエフォート: 失敗・未知コマンド・空でも state 全体を失敗させない。
+        try {
+          const msptResp = await client.command('mspt');
+          if (typeof msptResp === 'string' && msptResp.length > 0) {
+            const formatted = formatMsptResponse(msptResp);
+            mspt = formatted ? applyMask(formatted).slice(0, 200) : null;
+            if (mspt === '') mspt = null;
+          } else {
+            mspt = null;
+          }
+        } catch {
+          mspt = null;
+        }
         rconState = { enabled: true, ok: true, error: null };
       } catch (err) {
         const message = err && typeof err.message === 'string' && err.message !== ''
@@ -437,6 +480,7 @@ export function createStateCollector({
         rconState = { enabled: true, ok: false, error: applyMask(message) };
         players = { online: null, max: null, names: [] };
         tps = null;
+        mspt = null;
       } finally {
         if (client && typeof client.close === 'function') {
           try {
@@ -481,6 +525,7 @@ export function createStateCollector({
       },
       players,
       tps,
+      mspt,
       coord,
       serverProperties: {
         'server-port': serverPortForProps,

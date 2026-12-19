@@ -280,6 +280,159 @@ test('startConsoleServer: opts.env 注入で一時スロット配下の slot-2 �
   }
 });
 
+test('startConsoleServer(B-293): systemMetrics.start は listen 後に呼ばれ、close で stop が http.close より前に呼ばれる', async (t) => {
+  const fake = makeFakeSlot(t);
+
+  // listen 後に start されたことを接続で証明するため、先に空きポートを確保して解放する。
+  const probe = net.createServer();
+  await new Promise((resolve, reject) => {
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', resolve);
+  });
+  const freePort = probe.address().port;
+  await new Promise((resolve) => probe.close(resolve));
+
+  const order = [];
+  const snapshot = {
+    sampledAt: '2026-12-19T00:00:00.000Z',
+    stale: false,
+    errorCode: null,
+    cpu: { usagePercent: 1.2 },
+    process: { pid: 4242 },
+  };
+  let startCalls = 0;
+  let stopCalls = 0;
+  let startHealth = null;
+  const fakeSystemMetrics = {
+    start() {
+      startCalls += 1;
+      order.push('system:start');
+      // この時点ですでに listen 済みなら /healthz が 200 で応答するはず。
+      startHealth = fetch(`http://127.0.0.1:${freePort}/healthz`)
+        .then((r) => r.status)
+        .catch((e) => `ERR:${e?.cause?.code || e?.message || e}`);
+    },
+    stop() {
+      stopCalls += 1;
+      order.push('system:stop');
+    },
+    noteDemand() {
+      order.push('system:noteDemand');
+    },
+    setServerPid(pid) {
+      order.push(`system:setServerPid:${pid}`);
+    },
+    get() {
+      order.push('system:get');
+      return snapshot;
+    },
+  };
+
+  let started;
+  try {
+    started = await startConsoleServer({
+      target: 'slot-2',
+      coordOwner: 'test-owner',
+      port: freePort,
+      token: TOKEN,
+      env: fake.env,
+      coordCache: fake.coordCache,
+      dataDir: path.join(fake.root, 'data'),
+      systemMetrics: fakeSystemMetrics,
+    });
+    assert.equal(started.port, freePort);
+    assert.equal(started.systemMetrics, fakeSystemMetrics);
+    assert.equal(startCalls, 1);
+    assert.equal(await startHealth, 200, 'start 時点で listen 済みであること');
+
+    const stateRes = await fetch(`http://127.0.0.1:${freePort}/api/state`, {
+      headers: { 'x-fugu-console-token': TOKEN },
+    });
+    assert.equal(stateRes.status, 200);
+    const stateJson = await stateRes.json();
+    assert.deepEqual(stateJson.system, snapshot);
+    // fake スロットは enable-rcon=false のため mspt は null。
+    assert.equal(stateJson.mspt, null);
+    assert.ok(order.some((e) => e.startsWith('system:setServerPid:')), order.join(','));
+    assert.ok(order.includes('system:noteDemand'), order.join(','));
+
+    const originalHttpClose = started.http.close;
+    started.http.close = async (...args) => {
+      order.push('http:close');
+      return originalHttpClose(...args);
+    };
+    await started.close();
+    assert.equal(stopCalls, 1);
+    assert.ok(order.indexOf('system:stop') >= 0, order.join(','));
+    assert.ok(
+      order.indexOf('system:stop') < order.indexOf('http:close'),
+      `stop は http.close より前に呼ばれる: ${order.join(',')}`,
+    );
+
+    // 二重 close は無害で、stop を再度呼ばない（既存の closed ガード）。
+    await started.close();
+    assert.equal(stopCalls, 1);
+  } finally {
+    if (started) await started.close().catch(() => {});
+  }
+});
+
+test('startConsoleServer(B-293): start/stop の無い fake や例外を投げる fake でも起動・終了できる', async (t) => {
+  const fake = makeFakeSlot(t);
+
+  const minimalMetrics = {
+    setServerPid() {},
+    noteDemand() {},
+    get: () => null,
+  };
+  const startedMinimal = await startConsoleServer({
+    target: 'slot-2',
+    port: 0,
+    token: TOKEN,
+    env: fake.env,
+    coordCache: fake.coordCache,
+    dataDir: path.join(fake.root, 'data'),
+    systemMetrics: minimalMetrics,
+  });
+  try {
+    assert.ok(startedMinimal.port > 0);
+    const res = await fetch(`http://127.0.0.1:${startedMinimal.port}/healthz`);
+    assert.equal(res.status, 200);
+    await res.text();
+  } finally {
+    await startedMinimal.close();
+  }
+
+  const throwingMetrics = {
+    start() { throw new Error('boom start'); },
+    stop() { throw new Error('boom stop'); },
+    setServerPid() { throw new Error('boom pid'); },
+    noteDemand() { throw new Error('boom demand'); },
+    get() { throw new Error('boom get'); },
+  };
+  const startedThrowing = await startConsoleServer({
+    target: 'slot-2',
+    port: 0,
+    token: TOKEN,
+    env: fake.env,
+    coordCache: fake.coordCache,
+    dataDir: path.join(fake.root, 'data'),
+    systemMetrics: throwingMetrics,
+  });
+  try {
+    assert.ok(startedThrowing.port > 0);
+    const res = await fetch(`http://127.0.0.1:${startedThrowing.port}/api/state`, {
+      headers: { 'x-fugu-console-token': TOKEN },
+    });
+    assert.equal(res.status, 200);
+    const json = await res.json();
+    assert.equal(json.system, null);
+    assert.equal(json.mspt, null);
+  } finally {
+    await startedThrowing.close();
+  }
+});
+
 test('startConsoleServer: 不正な maxLogBuffer は INVALID_INPUT', async (t) => {
   const fake = makeFakeSlot(t);
   await assert.rejects(

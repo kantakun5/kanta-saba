@@ -170,6 +170,7 @@ export function createConsoleHttp({
   masker,
   onAfterAction,
   stateCollectTimeoutMs,
+  systemMetrics = null,
 } = {}) {
   const auth = createAuth({ token });
   const logs = Array.isArray(logBuffer) ? logBuffer : [];
@@ -317,10 +318,37 @@ export function createConsoleHttp({
       server: {},
       players: { online: null, max: null, names: [] },
       tps: null,
+      mspt: null,
       coord: null,
     };
     if (stateCollector && typeof stateCollector.collect === 'function') {
       serverState = await stateCollector.collect();
+    }
+    // system-metrics への需要通知・PID 通知は失敗しても buildState を失敗させない。
+    if (systemMetrics) {
+      try {
+        if (typeof systemMetrics.setServerPid === 'function') {
+          systemMetrics.setServerPid(serverState?.server?.pid ?? null);
+        }
+      } catch {
+        // ignore
+      }
+      try {
+        if (typeof systemMetrics.noteDemand === 'function') {
+          systemMetrics.noteDemand();
+        }
+      } catch {
+        // ignore
+      }
+    }
+    let systemSnapshot = null;
+    if (systemMetrics) {
+      try {
+        systemSnapshot =
+          (typeof systemMetrics.get === 'function' ? systemMetrics.get() : null) ?? null;
+      } catch {
+        systemSnapshot = null;
+      }
     }
     let bannerRaw = null;
     try {
@@ -364,6 +392,8 @@ export function createConsoleHttp({
       server: serverState?.server ?? {},
       players: serverState?.players ?? { online: null, max: null, names: [] },
       tps: serverState?.tps ?? null,
+      mspt: serverState?.mspt ?? null,
+      system: systemSnapshot,
       coord: serverState?.coord ?? null,
       errors: { banner: normalizeBanner(bannerRaw), top },
       lastLogAt: typeof getLastLogAt === 'function' ? getLastLogAt() : null,
@@ -431,6 +461,8 @@ export function createConsoleHttp({
         } else {
           payload = `event: state\ndata: ${JSON.stringify({
             generatedAt: new Date().toISOString(),
+            mspt: null,
+            system: null,
           })}\n\n`;
           lastStatePayload = payload;
         }

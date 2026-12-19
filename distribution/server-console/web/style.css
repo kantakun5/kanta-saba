@@ -502,6 +502,113 @@ select:focus-visible,
   margin: 0;
 }
 
+/* ---------- System metrics ---------- */
+.section-title {
+  font-size: 17px;
+  margin: 16px 0 8px;
+}
+
+.metrics-grid {
+  margin-bottom: 12px;
+}
+
+.metric-card {
+  min-width: 0;
+}
+
+.metric-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px dashed rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+}
+
+.metric-row:last-child {
+  border-bottom: none;
+}
+
+.metric-label {
+  color: var(--muted);
+  flex-shrink: 0;
+  word-break: keep-all;
+}
+
+.metric-value {
+  font-family: Consolas, "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: right;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.metric-note {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 6px;
+  word-break: keep-all;
+}
+
+.metric-unavailable {
+  color: var(--muted);
+  font-size: 13px;
+  padding: 4px 0;
+  word-break: keep-all;
+}
+
+.metric-bar {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 2px 0 8px;
+  accent-color: var(--accent);
+}
+
+.metric-bar.is-warn {
+  accent-color: #c2660a;
+}
+
+.metric-bar.is-high {
+  accent-color: var(--error);
+}
+
+.metric-bar::-webkit-progress-bar {
+  background: #eceae8;
+  border-radius: 9999px;
+}
+
+.metric-bar::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 9999px;
+}
+
+.metric-bar.is-warn::-webkit-progress-value {
+  background: #c2660a;
+}
+
+.metric-bar.is-high::-webkit-progress-value {
+  background: var(--error);
+}
+
+.metric-cores {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
+  gap: 4px;
+  margin: 6px 0 8px;
+}
+
+.metric-core {
+  min-width: 0;
+}
+
+.metric-mini-bar {
+  height: 6px;
+  margin: 0;
+}
+
 /* ---------- Logs ---------- */
 .toolbar {
   display: flex;

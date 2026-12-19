@@ -1,0 +1,1283 @@
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const ALLOWED_ENV_KEYS = ['SystemRoot', 'windir', 'PATH', 'TEMP', 'TMP'];
+const MAX_PS_OUTPUT_BYTES = 1024 * 1024;
+const MAX_LHM_RESPONSE_BYTES = 1024 * 1024;
+const MAX_LHM_JSON_DEPTH = 32;
+
+// 固定スクリプト。PID は埋め込まず $env:FUGU_METRICS_PID を実行時に検証する。
+const POWERSHELL_SCRIPT = `$ProgressPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Continue'
+$result = [ordered]@{ memory = $null; disk = $null; network = $null; process = $null; lhmSensors = $null }
+try {
+  $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory -ErrorAction Stop | Select-Object -First 1
+  if ($null -ne $m) {
+    $result.memory = @{
+      CommittedBytes = $m.CommittedBytes
+      CommitLimit = $m.CommitLimit
+      PercentCommittedBytesInUse = $m.PercentCommittedBytesInUse
+      AvailableMBytes = $m.AvailableMBytes
+      CacheBytes = $m.CacheBytes
+      PagesPerSec = $m.PagesPerSec
+      PageReadsPerSec = $m.PageReadsPerSec
+      PageWritesPerSec = $m.PageWritesPerSec
+    }
+  }
+} catch { $result.memory = $null }
+try {
+  $d = Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -ErrorAction Stop | Where-Object { $_.Name -eq '_Total' } | Select-Object -First 1
+  if ($null -ne $d) {
+    $result.disk = @{
+      DiskReadBytesPerSec = $d.DiskReadBytesPerSec
+      DiskWriteBytesPerSec = $d.DiskWriteBytesPerSec
+    }
+  }
+} catch { $result.disk = $null }
+try {
+  $nets = @(Get-CimInstance Win32_PerfFormattedData_Tcpip_NetworkInterface -ErrorAction Stop | Where-Object { $_.Name -notmatch 'Loopback|isatap|Teredo|Pseudo' })
+  if ($nets.Count -gt 0) {
+    $rx = 0.0
+    $tx = 0.0
+    foreach ($n in $nets) {
+      $rx += [double]$n.BytesReceivedPerSec
+      $tx += [double]$n.BytesSentPerSec
+    }
+    $result.network = @{ BytesReceivedPerSec = $rx; BytesSentPerSec = $tx }
+  }
+} catch { $result.network = $null }
+try {
+  $pidText = $env:FUGU_METRICS_PID
+  if ($pidText -match '^\\d+$') {
+    $p = Get-Process -Id ([int]$pidText) -ErrorAction Stop
+    $result.process = @{
+      Id = [int]$p.Id
+      WorkingSet64 = $p.WorkingSet64
+      PrivateMemorySize64 = $p.PrivateMemorySize64
+      CPU = [double]$p.CPU
+    }
+  }
+} catch { $result.process = $null }
+try {
+  $sensors = @(Get-CimInstance -Namespace 'root\\LibreHardwareMonitor' -ClassName Sensor -ErrorAction Stop | Where-Object { $_.SensorType -eq 'Temperature' } | Select-Object Name, SensorType, Value)
+  $result.lhmSensors = @($sensors | ForEach-Object { @{ Name = [string]$_.Name; SensorType = [string]$_.SensorType; Value = [double]$_.Value } })
+} catch { $result.lhmSensors = $null }
+$result | ConvertTo-Json -Compress -Depth 5`;
+
+function toFiniteNumber(value) {
+  if (typeof value === 'number') {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === 'bigint') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) {
+      return null;
+    }
+    const n = Number(text);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function round1(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  const n = toFiniteNumber(value);
+  if (n === null) {
+    return null;
+  }
+  return Math.round(n * 10) / 10;
+}
+
+function clampPercent(value) {
+  const n = toFiniteNumber(value);
+  if (n === null) {
+    return null;
+  }
+  return round1(Math.min(100, Math.max(0, n)));
+}
+
+function bytesOrNull(value) {
+  const n = toFiniteNumber(value);
+  if (n === null) {
+    return null;
+  }
+  return Math.round(Math.max(0, n));
+}
+
+function intOrNull(value) {
+  const n = toFiniteNumber(value);
+  if (n === null) {
+    return null;
+  }
+  return Math.round(n);
+}
+
+function rateOrNull(value) {
+  const n = toFiniteNumber(value);
+  if (n === null) {
+    return null;
+  }
+  return round1(Math.max(0, n));
+}
+
+function pick(obj, keys) {
+  if (!obj || typeof obj !== 'object') {
+    return undefined;
+  }
+  for (const key of keys) {
+    if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined) {
+      return obj[key];
+    }
+  }
+  return undefined;
+}
+
+function validatePid(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === 'number') {
+    return Number.isInteger(value) && value > 0 ? value : null;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!/^\d+$/.test(text)) {
+      return null;
+    }
+    const n = Number(text);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  }
+  return null;
+}
+
+function validTempValue(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+  if (value < -40 || value > 150) {
+    return null;
+  }
+  return value;
+}
+
+export function classifyTemps(sensors) {
+  const empty = { cpuC: null, cpuPackageC: null, gpuC: null, motherboardC: null };
+  if (!Array.isArray(sensors)) {
+    return empty;
+  }
+  const candidates = [];
+  for (const sensor of sensors) {
+    if (!sensor || typeof sensor !== 'object') {
+      continue;
+    }
+    if (sensor.SensorType !== undefined && sensor.SensorType !== null) {
+      if (String(sensor.SensorType).toLowerCase() !== 'temperature') {
+        continue;
+      }
+    }
+    const name = typeof sensor.Name === 'string' ? sensor.Name.trim() : '';
+    if (!name) {
+      continue;
+    }
+    const value = validTempValue(sensor.Value);
+    if (value === null) {
+      continue;
+    }
+    candidates.push({ name, value });
+  }
+
+  const packageRe = /cpu package|package|tctl\/tdie|tctl|tdie/i;
+  const cpuRe = /core max|core average|cores average|cpu core|cpu\b/i;
+  const gpuRe = /gpu/i;
+  const gpuExcludeRe = /hot ?spot|memory|fan|clock|load|power|vram|junction/i;
+  const motherboardRe = /motherboard|mainboard|chipboard|system/i;
+
+  const packageSensor = candidates.find((c) => packageRe.test(c.name) && !gpuRe.test(c.name));
+  const cpuSensor = candidates.find((c) => cpuRe.test(c.name) && !gpuRe.test(c.name));
+  const gpuPrimary = candidates.find((c) => gpuRe.test(c.name) && !gpuExcludeRe.test(c.name));
+  const gpuSensor = gpuPrimary ?? candidates.find((c) => gpuRe.test(c.name));
+  const motherboardSensor = candidates.find(
+    (c) => motherboardRe.test(c.name) && !/cpu|gpu/i.test(c.name),
+  );
+
+  const cpuPackageC = packageSensor ? packageSensor.value : null;
+  const cpuC = packageSensor ? packageSensor.value : cpuSensor ? cpuSensor.value : null;
+  return {
+    cpuC,
+    cpuPackageC,
+    gpuC: gpuSensor ? gpuSensor.value : null,
+    motherboardC: motherboardSensor ? motherboardSensor.value : null,
+  };
+}
+
+function exceedsDepth(value, maxDepth = MAX_LHM_JSON_DEPTH) {
+  const stack = [[value, 1]];
+  while (stack.length > 0) {
+    const [node, depth] = stack.pop();
+    if (Array.isArray(node)) {
+      if (depth > maxDepth) {
+        return true;
+      }
+      for (const child of node) {
+        stack.push([child, depth + 1]);
+      }
+    } else if (node && typeof node === 'object') {
+      if (depth > maxDepth) {
+        return true;
+      }
+      for (const child of Object.values(node)) {
+        stack.push([child, depth + 1]);
+      }
+    }
+  }
+  return false;
+}
+
+function extractHttpTempValue(node) {
+  const raw = node.RawValue;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return raw;
+  }
+  if (typeof raw === 'string') {
+    const text = raw.trim();
+    if (/^[+-]?\d+(?:\.\d+)?$/.test(text)) {
+      const n = Number(text);
+      if (Number.isFinite(n)) {
+        return n;
+      }
+    }
+  }
+  if (typeof node.Value === 'string') {
+    const match = /^([+-]?\d+(?:\.\d+)?)\s*°C$/.exec(node.Value.trim());
+    if (match) {
+      const n = Number(match[1]);
+      if (Number.isFinite(n)) {
+        return n;
+      }
+    }
+  }
+  return Number.NaN;
+}
+
+function collectHttpTempSensors(root) {
+  const sensors = [];
+  const stack = [root];
+  while (stack.length > 0) {
+    const node = stack.pop();
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        stack.push(child);
+      }
+      continue;
+    }
+    if (!node || typeof node !== 'object') {
+      continue;
+    }
+    if (node.Type === 'Temperature') {
+      sensors.push({
+        Name: typeof node.Name === 'string' ? node.Name : '',
+        SensorType: 'Temperature',
+        Value: extractHttpTempValue(node),
+      });
+    }
+    for (const child of Object.values(node)) {
+      stack.push(child);
+    }
+  }
+  return sensors;
+}
+
+function extractJsonObject(text) {
+  if (typeof text !== 'string' || !text.trim()) {
+    return null;
+  }
+  const cleaned = text.replace(/^\uFEFF/, '');
+  const lines = cleaned.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i].trim();
+    if (!line.startsWith('{')) {
+      continue;
+    }
+    try {
+      const parsed = JSON.parse(line);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      // 次の行/部分抽出を試す
+    }
+  }
+  const first = cleaned.indexOf('{');
+  const last = cleaned.lastIndexOf('}');
+  if (first >= 0 && last > first) {
+    try {
+      const parsed = JSON.parse(cleaned.slice(first, last + 1));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function cloneSnapshot(snapshot) {
+  try {
+    if (typeof structuredClone === 'function') {
+      return structuredClone(snapshot);
+    }
+  } catch {
+    // JSON 複製へフォールバック
+  }
+  return JSON.parse(JSON.stringify(snapshot));
+}
+
+function unavailableTemps(errorCode) {
+  return {
+    available: false,
+    source: 'none',
+    cpuC: null,
+    cpuPackageC: null,
+    gpuC: null,
+    motherboardC: null,
+    errorCode,
+  };
+}
+
+function categorizeFetchError(err) {
+  if (err && typeof err === 'object' && err.isLhmInvalid) {
+    return 'invalid';
+  }
+  const message = String((err && err.message) || err || '');
+  const name = String((err && err.name) || '');
+  if (/redirect/i.test(message)) {
+    return 'invalid';
+  }
+  if (name === 'AbortError' || name === 'TimeoutError') {
+    return 'not-running';
+  }
+  const codes = [err?.code, err?.cause?.code];
+  const networkCodes = new Set([
+    'ECONNREFUSED',
+    'ECONNRESET',
+    'ENOTFOUND',
+    'ETIMEDOUT',
+    'EHOSTUNREACH',
+    'ENETUNREACH',
+    'EAI_AGAIN',
+    'UND_ERR_CONNECT_TIMEOUT',
+    'UND_ERR_SOCKET',
+  ]);
+  if (codes.some((c) => networkCodes.has(String(c)))) {
+    return 'not-running';
+  }
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EHOSTUNREACH|ENETUNREACH|fetch failed|network|timeout|timed out|aborted|connect/i.test(message)) {
+    return 'not-running';
+  }
+  if (/invalid|parse|json/i.test(message)) {
+    return 'invalid';
+  }
+  return 'not-running';
+}
+
+export function createSystemMetrics({
+  env = process.env,
+  targetRoot = null,
+  intervalMs = 5000,
+  powershellTimeoutMs = 3500,
+  lhmHttpUrl = 'http://127.0.0.1:8085/data.json',
+  lhmHttpTimeoutMs = 1000,
+  demandTtlMs = 30000,
+  now = () => Date.now(),
+  spawnImpl,
+  osModule = os,
+  fsModule = fs,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const spawnFn = typeof spawnImpl === 'function' ? spawnImpl : spawn;
+  const intervalClamped = (() => {
+    const n = toFiniteNumber(intervalMs);
+    if (n === null) {
+      return 5000;
+    }
+    return Math.round(Math.min(60000, Math.max(500, n)));
+  })();
+  const psTimeoutMs = (() => {
+    const n = toFiniteNumber(powershellTimeoutMs);
+    return n !== null && n > 0 ? n : 3500;
+  })();
+  const httpTimeoutMs = (() => {
+    const n = toFiniteNumber(lhmHttpTimeoutMs);
+    return n !== null && n >= 0 ? n : 1000;
+  })();
+  const demandTtl = (() => {
+    const n = toFiniteNumber(demandTtlMs);
+    return n !== null && n >= 0 ? n : 30000;
+  })();
+
+  let timer = null;
+  let lastDemandAt = -Infinity;
+  let lastSnapshot = null;
+  let lastSuccessfulSampleMs = -Infinity;
+  let inFlight = null;
+  let prevCpuTimes = null;
+  let prevProcess = null;
+  let counterPrimed = false;
+  let serverPid = null;
+  let currentChild = null;
+  let currentPsCancel = null;
+  let currentFetchController = null;
+
+  function safeNowValue() {
+    try {
+      const v = toFiniteNumber(now());
+      return v !== null ? v : Date.now();
+    } catch {
+      return Date.now();
+    }
+  }
+
+  function safeCpus() {
+    try {
+      if (osModule && typeof osModule.cpus === 'function') {
+        const value = osModule.cpus();
+        if (Array.isArray(value)) {
+          return value;
+        }
+      }
+    } catch {
+      // 空として扱う
+    }
+    return [];
+  }
+
+  function safeOsNumber(methodName) {
+    try {
+      if (osModule && typeof osModule[methodName] === 'function') {
+        return toFiniteNumber(osModule[methodName]());
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  function buildCpu(currentCpus) {
+    const cores = currentCpus.length;
+    let model = null;
+    if (cores > 0 && typeof currentCpus[0]?.model === 'string') {
+      const text = currentCpus[0].model.trim();
+      model = text ? text : null;
+    }
+    const currentTimes = currentCpus.map((cpu) => {
+      const times = cpu && typeof cpu === 'object' && cpu.times && typeof cpu.times === 'object' ? cpu.times : {};
+      const user = toFiniteNumber(times.user) ?? 0;
+      const nice = toFiniteNumber(times.nice) ?? 0;
+      const sys = toFiniteNumber(times.sys) ?? 0;
+      const irq = toFiniteNumber(times.irq) ?? 0;
+      const idle = toFiniteNumber(times.idle) ?? 0;
+      const busy = Math.max(0, user + nice + sys + irq);
+      const total = busy + Math.max(0, idle);
+      return { busy, total };
+    });
+
+    let usagePercent = 0;
+    let perCore = currentTimes.map(() => 0);
+
+    if (prevCpuTimes && prevCpuTimes.length > 0 && cores > 0) {
+      let busyDeltaSum = 0;
+      let totalDeltaSum = 0;
+      perCore = currentTimes.map((current, index) => {
+        const prev = prevCpuTimes[index];
+        if (!prev) {
+          return 0;
+        }
+        const busyDelta = current.busy - prev.busy;
+        const totalDelta = current.total - prev.total;
+        busyDeltaSum += busyDelta;
+        totalDeltaSum += totalDelta;
+        if (totalDelta <= 0) {
+          return 0;
+        }
+        return clampPercent((busyDelta / totalDelta) * 100) ?? 0;
+      });
+      usagePercent = totalDeltaSum > 0 ? clampPercent((busyDeltaSum / totalDeltaSum) * 100) ?? 0 : 0;
+    }
+
+    prevCpuTimes = currentTimes;
+    return { model, cores, usagePercent: usagePercent ?? 0, perCore };
+  }
+
+  function statfsInfo() {
+    const empty = { freeBytes: null, totalBytes: null, usedPercent: null };
+    if (targetRoot === null || targetRoot === undefined || String(targetRoot) === '') {
+      return empty;
+    }
+    try {
+      if (!fsModule || typeof fsModule.statfsSync !== 'function') {
+        return empty;
+      }
+      const root = path.parse(path.resolve(String(targetRoot))).root;
+      const stats = fsModule.statfsSync(root);
+      if (!stats || typeof stats !== 'object') {
+        return empty;
+      }
+      const bsize = toFiniteNumber(stats.bsize);
+      const blocks = toFiniteNumber(stats.blocks);
+      const bavail = toFiniteNumber(stats.bavail ?? stats.bfree);
+      if (bsize === null || blocks === null || bavail === null) {
+        return empty;
+      }
+      const totalBytes = Math.round(Math.max(0, blocks * bsize));
+      const freeBytes = Math.round(Math.max(0, bavail * bsize));
+      if (!Number.isFinite(totalBytes) || !Number.isFinite(freeBytes)) {
+        return empty;
+      }
+      return {
+        freeBytes,
+        totalBytes,
+        usedPercent: totalBytes > 0 ? clampPercent((1 - freeBytes / totalBytes) * 100) : null,
+      };
+    } catch {
+      return empty;
+    }
+  }
+
+  function buildChildEnv() {
+    const childEnv = {};
+    const source = env && typeof env === 'object' ? env : {};
+    const sourceKeys = Object.keys(source);
+    for (const key of ALLOWED_ENV_KEYS) {
+      const actual = sourceKeys.find((k) => k.toLowerCase() === key.toLowerCase());
+      if (actual !== undefined && source[actual] !== null && source[actual] !== undefined) {
+        childEnv[key] = String(source[actual]);
+      }
+    }
+    childEnv.FUGU_METRICS_PID =
+      serverPid !== null && /^\d+$/.test(String(serverPid)) ? String(serverPid) : '';
+    return childEnv;
+  }
+
+  function executePowerShell() {
+    return new Promise((resolve) => {
+      let settled = false;
+      let child = null;
+      let timeoutTimer = null;
+      let exitTimer = null;
+      const chunks = [];
+      let outputBytes = 0;
+
+      const settle = (result) => {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        if (timeoutTimer) {
+          clearTimeout(timeoutTimer);
+        }
+        if (exitTimer) {
+          clearTimeout(exitTimer);
+        }
+        if (currentChild === child) {
+          currentChild = null;
+        }
+        if (currentPsCancel === cancelFn) {
+          currentPsCancel = null;
+        }
+        resolve(result);
+      };
+
+      const handleExit = (code) => {
+        if (code !== null && code !== undefined && code !== 0) {
+          settle({ ok: false });
+          return;
+        }
+        let text = '';
+        for (const chunk of chunks) {
+          text += typeof chunk === 'string' ? chunk : String(chunk);
+        }
+        const data = extractJsonObject(text);
+        settle(data ? { ok: true, data } : { ok: false });
+      };
+
+      const cancelFn = () => {
+        try {
+          if (child && typeof child.kill === 'function') {
+            child.kill();
+          }
+        } catch {
+          // ignore
+        }
+        settle({ ok: false });
+      };
+
+      timeoutTimer = setTimeout(() => {
+        try {
+          if (child && typeof child.kill === 'function') {
+            child.kill();
+          }
+        } catch {
+          // ignore
+        }
+        settle({ ok: false });
+      }, psTimeoutMs);
+
+      try {
+        child = spawnFn(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', POWERSHELL_SCRIPT],
+          { shell: false, windowsHide: true, env: buildChildEnv() },
+        );
+      } catch {
+        settle({ ok: false });
+        return;
+      }
+
+      currentChild = child;
+      currentPsCancel = cancelFn;
+
+      if (!child || typeof child.on !== 'function') {
+        settle({ ok: false });
+        return;
+      }
+
+      try {
+        if (child.stdout && typeof child.stdout.on === 'function') {
+          child.stdout.on('data', (chunk) => {
+            const text = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+            outputBytes += Buffer.byteLength(text, 'utf8');
+            if (outputBytes > MAX_PS_OUTPUT_BYTES) {
+              try {
+                if (typeof child.kill === 'function') {
+                  child.kill();
+                }
+              } catch {
+                // ignore
+              }
+              settle({ ok: false });
+              return;
+            }
+            chunks.push(text);
+          });
+        }
+        if (child.stderr && typeof child.stderr.on === 'function') {
+          child.stderr.on('data', () => {
+            // 秘密・例外本文を返さないため破棄する（パイプ詰まり防止にのみ消費）。
+          });
+        }
+      } catch {
+        settle({ ok: false });
+        return;
+      }
+
+      child.on('error', () => {
+        settle({ ok: false });
+      });
+      child.on('close', (code) => {
+        handleExit(code);
+      });
+      child.on('exit', (code) => {
+        if (exitTimer) {
+          return;
+        }
+        // close が来ないモック向けの猶予。実子プロセスは通常 close で先に解決する。
+        exitTimer = setTimeout(() => {
+          handleExit(code);
+        }, 100);
+      });
+    });
+  }
+
+  async function withAbort(promise, signal) {
+    if (!signal || typeof signal.addEventListener !== 'function') {
+      return await promise;
+    }
+    if (signal.aborted) {
+      const err = new Error('aborted');
+      err.name = 'AbortError';
+      throw err;
+    }
+    return await new Promise((resolve, reject) => {
+      let done = false;
+      const onAbort = () => {
+        if (done) {
+          return;
+        }
+        done = true;
+        const err = new Error('aborted');
+        err.name = 'AbortError';
+        reject(err);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+      Promise.resolve(promise).then(
+        (value) => {
+          if (done) {
+            return;
+          }
+          done = true;
+          try {
+            signal.removeEventListener?.('abort', onAbort);
+          } catch {
+            // ignore
+          }
+          resolve(value);
+        },
+        (err) => {
+          if (done) {
+            return;
+          }
+          done = true;
+          try {
+            signal.removeEventListener?.('abort', onAbort);
+          } catch {
+            // ignore
+          }
+          reject(err);
+        },
+      );
+    });
+  }
+
+  function contentLengthOf(response) {
+    try {
+      const headers = response.headers;
+      if (!headers) {
+        return null;
+      }
+      if (typeof headers.get === 'function') {
+        const value = headers.get('content-length') ?? headers.get('Content-Length');
+        return toFiniteNumber(value);
+      }
+      if (typeof headers === 'object') {
+        for (const key of Object.keys(headers)) {
+          if (key.toLowerCase() === 'content-length') {
+            return toFiniteNumber(headers[key]);
+          }
+        }
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+
+  async function fetchLhmViaHttp() {
+    let url;
+    try {
+      url = new URL(String(lhmHttpUrl));
+    } catch {
+      return { kind: 'invalid' };
+    }
+    if (url.hostname !== '127.0.0.1' || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
+      return { kind: 'invalid' };
+    }
+    if (typeof fetchImpl !== 'function') {
+      return { kind: 'not-running' };
+    }
+
+    const controller = new AbortController();
+    currentFetchController = controller;
+    let timeoutSignal = null;
+    try {
+      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+        timeoutSignal = AbortSignal.timeout(httpTimeoutMs);
+      }
+    } catch {
+      timeoutSignal = null;
+    }
+    let signal = controller.signal;
+    try {
+      if (timeoutSignal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function') {
+        signal = AbortSignal.any([timeoutSignal, controller.signal]);
+      } else if (timeoutSignal) {
+        signal = timeoutSignal;
+      }
+    } catch {
+      signal = controller.signal;
+    }
+    const manualTimer = setTimeout(() => {
+      try {
+        controller.abort();
+      } catch {
+        // ignore
+      }
+    }, httpTimeoutMs);
+
+    try {
+      const response = await withAbort(
+        Promise.resolve().then(() => fetchImpl(url.toString(), { redirect: 'error', signal })),
+        signal,
+      );
+      if (!response || typeof response !== 'object') {
+        return { kind: 'invalid' };
+      }
+      const status = toFiniteNumber(response.status);
+      if (response.ok === false || (status !== null && (status < 200 || status >= 300))) {
+        return { kind: 'invalid' };
+      }
+      const contentLength = contentLengthOf(response);
+      if (contentLength !== null && contentLength > MAX_LHM_RESPONSE_BYTES) {
+        return { kind: 'invalid' };
+      }
+
+      let parsed;
+      if (typeof response.text === 'function') {
+        const text = await withAbort(response.text(), signal);
+        if (typeof text === 'string') {
+          const byteLength =
+            typeof Buffer !== 'undefined' ? Buffer.byteLength(text, 'utf8') : text.length;
+          if (byteLength > MAX_LHM_RESPONSE_BYTES) {
+            return { kind: 'invalid' };
+          }
+          try {
+            parsed = JSON.parse(text);
+          } catch {
+            return { kind: 'invalid' };
+          }
+        } else if (typeof response.json === 'function') {
+          parsed = await withAbort(response.json(), signal);
+          let serializedLength = 0;
+          try {
+            serializedLength = JSON.stringify(parsed)?.length ?? 0;
+          } catch {
+            return { kind: 'invalid' };
+          }
+          if (serializedLength > MAX_LHM_RESPONSE_BYTES) {
+            return { kind: 'invalid' };
+          }
+        } else {
+          return { kind: 'invalid' };
+        }
+      } else if (typeof response.json === 'function') {
+        parsed = await withAbort(response.json(), signal);
+        let serializedLength = 0;
+        try {
+          serializedLength = JSON.stringify(parsed)?.length ?? 0;
+        } catch {
+          return { kind: 'invalid' };
+        }
+        if (serializedLength > MAX_LHM_RESPONSE_BYTES) {
+          return { kind: 'invalid' };
+        }
+      } else {
+        return { kind: 'invalid' };
+      }
+
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { kind: 'invalid' };
+      }
+      if (exceedsDepth(parsed)) {
+        return { kind: 'invalid' };
+      }
+      return { kind: 'ok', sensors: collectHttpTempSensors(parsed) };
+    } catch (err) {
+      return { kind: categorizeFetchError(err) };
+    } finally {
+      clearTimeout(manualTimer);
+      if (currentFetchController === controller) {
+        currentFetchController = null;
+      }
+    }
+  }
+
+  async function resolveTemps(psData) {
+    const wmiRaw = pick(psData, ['lhmSensors', 'sensors', 'LhmSensors']);
+    const wmiSensors = Array.isArray(wmiRaw) ? wmiRaw : [];
+    const classified = classifyTemps(wmiSensors);
+    if (
+      classified.cpuC !== null ||
+      classified.cpuPackageC !== null ||
+      classified.gpuC !== null ||
+      classified.motherboardC !== null
+    ) {
+      return {
+        available: true,
+        source: 'librehardwaremonitor-wmi',
+        cpuC: classified.cpuC,
+        cpuPackageC: classified.cpuPackageC,
+        gpuC: classified.gpuC,
+        motherboardC: classified.motherboardC,
+        errorCode: null,
+      };
+    }
+
+    const httpResult = await fetchLhmViaHttp();
+    if (httpResult.kind === 'ok') {
+      const httpClassified = classifyTemps(httpResult.sensors);
+      if (
+        httpClassified.cpuC !== null ||
+        httpClassified.cpuPackageC !== null ||
+        httpClassified.gpuC !== null ||
+        httpClassified.motherboardC !== null
+      ) {
+        return {
+          available: true,
+          source: 'librehardwaremonitor-http',
+          cpuC: httpClassified.cpuC,
+          cpuPackageC: httpClassified.cpuPackageC,
+          gpuC: httpClassified.gpuC,
+          motherboardC: httpClassified.motherboardC,
+          errorCode: null,
+        };
+      }
+      return unavailableTemps('NO_SENSORS');
+    }
+    if (httpResult.kind === 'invalid') {
+      return unavailableTemps('LHM_INVALID');
+    }
+    return unavailableTemps(wmiSensors.length > 0 ? 'NO_SENSORS' : 'LHM_NOT_RUNNING');
+  }
+
+  function computeProcess(rawProcess, sampleNowMs, cores) {
+    if (!rawProcess || typeof rawProcess !== 'object') {
+      prevProcess = null;
+      return null;
+    }
+    const pidValue = toFiniteNumber(
+      pick(rawProcess, ['Id', 'id', 'pid', 'Pid', 'PID']),
+    );
+    const pid = pidValue !== null && Number.isInteger(pidValue) ? pidValue : serverPid;
+    if (pid === null || pid === undefined) {
+      prevProcess = null;
+      return null;
+    }
+    const workingSetBytes = bytesOrNull(
+      pick(rawProcess, ['WorkingSet64', 'workingSetBytes', 'WorkingSetBytes', 'workingSet64']),
+    );
+    const privateBytes = bytesOrNull(
+      pick(rawProcess, [
+        'PrivateMemorySize64',
+        'privateBytes',
+        'PrivateBytes',
+        'privateMemorySize64',
+      ]),
+    );
+    const cpuSeconds = toFiniteNumber(
+      pick(rawProcess, ['CPU', 'cpuSeconds', 'CpuSeconds', 'CPUSeconds', 'cpuSec', 'cpu']),
+    );
+
+    let cpuPercent = 0;
+    if (
+      prevProcess &&
+      prevProcess.pid === pid &&
+      cpuSeconds !== null &&
+      prevProcess.cpuSeconds !== null &&
+      cores > 0 &&
+      sampleNowMs > prevProcess.atMs
+    ) {
+      const elapsedSeconds = (sampleNowMs - prevProcess.atMs) / 1000;
+      if (elapsedSeconds > 0) {
+        cpuPercent =
+          clampPercent(((cpuSeconds - prevProcess.cpuSeconds) / elapsedSeconds / cores) * 100) ?? 0;
+      }
+    }
+
+    if (cpuSeconds !== null) {
+      prevProcess = { pid, cpuSeconds, atMs: sampleNowMs };
+    } else {
+      prevProcess = null;
+    }
+
+    return { pid, workingSetBytes, privateBytes, cpuPercent };
+  }
+
+  function assembleSnapshot({
+    sampleNowMs,
+    cpuInfo,
+    uptimeSeconds,
+    totalMem,
+    freeMem,
+    diskFreeInfo,
+    psData,
+    temps,
+    processSnapshot,
+    stale,
+    errorCode,
+  }) {
+    const sampledAt = (() => {
+      try {
+        return new Date(sampleNowMs).toISOString();
+      } catch {
+        return new Date(Date.now()).toISOString();
+      }
+    })();
+
+    const totalBytes = totalMem !== null ? bytesOrNull(totalMem) : null;
+    const freeBytes = freeMem !== null ? bytesOrNull(freeMem) : null;
+    const usedBytes =
+      totalBytes !== null && freeBytes !== null ? bytesOrNull(totalBytes - freeBytes) : null;
+
+    const memoryPs = psData && typeof psData.memory === 'object' && psData.memory !== null ? psData.memory : null;
+    const memory = {
+      totalBytes,
+      usedBytes,
+      freeBytes,
+      usedPercent:
+        totalBytes !== null && totalBytes > 0 && usedBytes !== null
+          ? clampPercent((usedBytes / totalBytes) * 100)
+          : null,
+      committedBytes: memoryPs ? bytesOrNull(pick(memoryPs, ['CommittedBytes', 'committedBytes'])) : null,
+      commitLimitBytes: memoryPs ? bytesOrNull(pick(memoryPs, ['CommitLimit', 'commitLimitBytes', 'commitLimit'])) : null,
+      percentCommitted: memoryPs
+        ? clampPercent(pick(memoryPs, ['PercentCommittedBytesInUse', 'percentCommitted', 'PercentCommitted']))
+        : null,
+      availableMBytes: memoryPs ? intOrNull(pick(memoryPs, ['AvailableMBytes', 'availableMBytes'])) : null,
+      cacheBytes: memoryPs ? bytesOrNull(pick(memoryPs, ['CacheBytes', 'cacheBytes'])) : null,
+      pagesPerSec: memoryPs ? rateOrNull(pick(memoryPs, ['PagesPerSec', 'pagesPerSec'])) : null,
+      pageReadsPerSec: memoryPs ? rateOrNull(pick(memoryPs, ['PageReadsPerSec', 'pageReadsPerSec'])) : null,
+      pageWritesPerSec: memoryPs ? rateOrNull(pick(memoryPs, ['PageWritesPerSec', 'pageWritesPerSec'])) : null,
+    };
+
+    const diskPs = psData && typeof psData.disk === 'object' && psData.disk !== null ? psData.disk : null;
+    let diskRead = diskPs
+      ? rateOrNull(pick(diskPs, ['DiskReadBytesPerSec', 'readBytesPerSec', 'diskReadBytesPerSec']))
+      : null;
+    let diskWrite = diskPs
+      ? rateOrNull(pick(diskPs, ['DiskWriteBytesPerSec', 'writeBytesPerSec', 'diskWriteBytesPerSec']))
+      : null;
+    if (!counterPrimed) {
+      if (diskRead === 0) {
+        diskRead = null;
+      }
+      if (diskWrite === 0) {
+        diskWrite = null;
+      }
+    }
+    const disk = {
+      readBytesPerSec: diskRead,
+      writeBytesPerSec: diskWrite,
+      serverRootFreeBytes: diskFreeInfo ? diskFreeInfo.freeBytes : null,
+      serverRootTotalBytes: diskFreeInfo ? diskFreeInfo.totalBytes : null,
+      serverRootUsedPercent: diskFreeInfo ? diskFreeInfo.usedPercent : null,
+    };
+
+    const networkPs =
+      psData && typeof psData.network === 'object' && psData.network !== null ? psData.network : null;
+    let rx = networkPs
+      ? rateOrNull(pick(networkPs, ['BytesReceivedPerSec', 'rxBytesPerSec', 'bytesReceivedPerSec']))
+      : null;
+    let tx = networkPs
+      ? rateOrNull(pick(networkPs, ['BytesSentPerSec', 'txBytesPerSec', 'bytesSentPerSec']))
+      : null;
+    if (!counterPrimed) {
+      if (rx === 0) {
+        rx = null;
+      }
+      if (tx === 0) {
+        tx = null;
+      }
+    }
+    const network = { rxBytesPerSec: rx, txBytesPerSec: tx };
+
+    return {
+      sampledAt,
+      stale,
+      errorCode,
+      host: { uptimeSeconds: uptimeSeconds },
+      cpu: cpuInfo,
+      memory,
+      disk,
+      network,
+      process: processSnapshot,
+      temps,
+    };
+  }
+
+  async function doRefresh() {
+    const sampleNowMs = safeNowValue();
+    // CPU は PowerShell 起動前に取得する。
+    const capturedCpus = safeCpus();
+    const cpuInfo = buildCpu(capturedCpus);
+    const uptimeRaw = safeOsNumber('uptime');
+    const uptimeSeconds = uptimeRaw !== null ? Math.max(0, Math.floor(uptimeRaw)) : null;
+    const totalMem = safeOsNumber('totalmem');
+    const freeMem = safeOsNumber('freemem');
+    const diskFreeInfo = statfsInfo();
+
+    const psResult = await executePowerShell();
+
+    if (!psResult.ok) {
+      if (lastSnapshot) {
+        const staleSnapshot = cloneSnapshot(lastSnapshot);
+        staleSnapshot.stale = true;
+        staleSnapshot.errorCode = 'COUNTERS_UNAVAILABLE';
+        lastSnapshot = staleSnapshot;
+        return staleSnapshot;
+      }
+      const snapshot = assembleSnapshot({
+        sampleNowMs,
+        cpuInfo,
+        uptimeSeconds,
+        totalMem,
+        freeMem,
+        diskFreeInfo,
+        psData: null,
+        temps: unavailableTemps('LHM_NOT_RUNNING'),
+        processSnapshot: null,
+        stale: true,
+        errorCode: 'COUNTERS_UNAVAILABLE',
+      });
+      lastSnapshot = snapshot;
+      return snapshot;
+    }
+
+    const psData = psResult.data;
+    const temps = await resolveTemps(psData);
+    const processSnapshot = computeProcess(
+      pick(psData, ['process', 'Process']),
+      sampleNowMs,
+      cpuInfo.cores,
+    );
+    const snapshot = assembleSnapshot({
+      sampleNowMs,
+      cpuInfo,
+      uptimeSeconds,
+      totalMem,
+      freeMem,
+      diskFreeInfo,
+      psData,
+      temps,
+      processSnapshot,
+      stale: false,
+      errorCode: null,
+    });
+    counterPrimed = true;
+    lastSnapshot = snapshot;
+    lastSuccessfulSampleMs = sampleNowMs;
+    return snapshot;
+  }
+
+  function refresh() {
+    if (inFlight) {
+      return inFlight;
+    }
+    inFlight = (async () => {
+      try {
+        return await doRefresh();
+      } catch {
+        // doRefresh の想定外例外も stale スナップショットとして収束させる。
+        if (lastSnapshot) {
+          const staleSnapshot = cloneSnapshot(lastSnapshot);
+          staleSnapshot.stale = true;
+          staleSnapshot.errorCode = 'COUNTERS_UNAVAILABLE';
+          lastSnapshot = staleSnapshot;
+          return staleSnapshot;
+        }
+        const fallbackNow = safeNowValue();
+        const snapshot = assembleSnapshot({
+          sampleNowMs: fallbackNow,
+          cpuInfo: { model: null, cores: 0, usagePercent: 0, perCore: [] },
+          uptimeSeconds: null,
+          totalMem: null,
+          freeMem: null,
+          diskFreeInfo: { freeBytes: null, totalBytes: null, usedPercent: null },
+          psData: null,
+          temps: unavailableTemps('LHM_NOT_RUNNING'),
+          processSnapshot: null,
+          stale: true,
+          errorCode: 'COUNTERS_UNAVAILABLE',
+        });
+        lastSnapshot = snapshot;
+        return snapshot;
+      } finally {
+        inFlight = null;
+      }
+    })();
+    return inFlight;
+  }
+
+  function noteDemand() {
+    const t = safeNowValue();
+    lastDemandAt = t;
+    if (inFlight) {
+      return;
+    }
+    const needsSample =
+      !lastSnapshot ||
+      !Number.isFinite(lastSuccessfulSampleMs) ||
+      t - lastSuccessfulSampleMs >= demandTtl;
+    if (needsSample) {
+      const pending = refresh();
+      pending.catch(() => {});
+    }
+  }
+
+  function start() {
+    if (timer) {
+      return;
+    }
+    timer = setInterval(() => {
+      try {
+        if (inFlight) {
+          return;
+        }
+        const t = safeNowValue();
+        if (t - lastDemandAt <= demandTtl) {
+          const pending = refresh();
+          pending.catch(() => {});
+        }
+      } catch {
+        // タイマー側で落とさない
+      }
+    }, intervalClamped);
+    if (timer && typeof timer.unref === 'function') {
+      timer.unref();
+    }
+  }
+
+  function stop() {
+    if (timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+    try {
+      currentPsCancel?.();
+    } catch {
+      // ignore
+    }
+    try {
+      if (currentChild && typeof currentChild.kill === 'function') {
+        currentChild.kill();
+      }
+    } catch {
+      // ignore
+    }
+    try {
+      currentFetchController?.abort();
+    } catch {
+      // ignore
+    }
+  }
+
+  function setServerPid(pid) {
+    const validated = validatePid(pid);
+    if (validated !== serverPid) {
+      serverPid = validated;
+      prevProcess = null;
+    }
+    return serverPid;
+  }
+
+  function get() {
+    return lastSnapshot;
+  }
+
+  function invalidate() {
+    lastSnapshot = null;
+    lastSuccessfulSampleMs = -Infinity;
+    prevCpuTimes = null;
+    prevProcess = null;
+    counterPrimed = false;
+  }
+
+  return { start, stop, refresh, noteDemand, setServerPid, get, invalidate };
+}

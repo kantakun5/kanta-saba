@@ -52,6 +52,7 @@ test('session.lock: level-name 既定 world 配下で running/sessionLock を判
   assert.deepEqual(state.server.rcon, { enabled: false, ok: false, error: null });
   assert.deepEqual(state.players, { online: null, max: null, names: [] });
   assert.equal(state.tps, null);
+  assert.equal(state.mspt, null);
   assert.equal(state.coord, null);
 });
 
@@ -215,6 +216,7 @@ test('RCON 未接続時: rcon.ok=false・players/tps は null で、エラー文
   assert.ok(!String(state.server.rcon.error).includes(SECRET));
   assert.deepEqual(state.players, { online: null, max: null, names: [] });
   assert.equal(state.tps, null);
+  assert.equal(state.mspt, null);
   assert.ok(!JSON.stringify(state).includes(SECRET));
 });
 
@@ -242,6 +244,8 @@ test('RCON 成功時: list をパースし tps 文字列をマスクして返す
   assert.deepEqual(state.players, { online: 2, max: 20, names: ['Alice', 'Bob'] });
   assert.ok(typeof state.tps === 'string' && state.tps.includes('19.9'));
   assert.ok(!state.tps.includes(SECRET));
+  // mspt は未知コマンドとして throw されるモックでも null に倒し、state を壊さない。
+  assert.equal(state.mspt, null);
   assert.equal(closed, 1);
 });
 
@@ -280,6 +284,135 @@ test('RCON tps: Minecraft 装飾コードを除去し 1m/5m/15m 形式に整形�
   const partialState = await partial.collect();
   assert.equal(partialState.tps, 'TPS from last 1m, 5m, 15m: 20.0, 19.5');
   assert.ok(!partialState.tps.includes('§'));
+  assert.equal(partialState.mspt, null);
+});
+
+test('RCON mspt: 装飾コードを除去し 5s/1m/5m 形式に整形し、tps の後に取得する', async (t) => {
+  const dir = makeTarget(t);
+  const commands = [];
+  const collector = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: {
+      'enable-rcon': 'true', 'rcon.port': '25576', 'rcon.password': SECRET,
+    },
+    rconFactory: () => ({
+      async connect() {},
+      async command(cmd) {
+        commands.push(cmd);
+        if (cmd === 'list') return 'There are 1 of a max of 20 players online: Alice';
+        if (cmd === 'tps') return '§6TPS from last 1m, 5m, 15m: §a20.0§r, §a20.0§r, §a20.0\n';
+        if (cmd === 'mspt') return '§6MSPT from last 5s, 1m, 5m: §a12.3§r, §a10.4§r, §a9.8\n';
+        throw new Error(`unknown command ${cmd}`);
+      },
+      close() {},
+    }),
+    lockCheck: async () => false,
+  });
+  const state = await collector.collect();
+  assert.deepEqual(commands, ['list', 'tps', 'mspt']);
+  assert.equal(state.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+  assert.ok(!state.mspt.includes('§'));
+  assert.equal(state.tps, '1m 20.0 / 5m 20.0 / 15m 20.0');
+  assert.deepEqual(state.server.rcon, { enabled: true, ok: true, error: null });
+});
+
+test('RCON mspt: 形式不明応答は装飾除去＋trim＋200 字上限で返し、秘密はマスクする', async (t) => {
+  const dir = makeTarget(t);
+  const baseProps = {
+    'enable-rcon': 'true', 'rcon.port': '25576', 'rcon.password': SECRET,
+  };
+  const factoryWithMspt = (msptResp) => () => ({
+    async connect() {},
+    async command(cmd) {
+      if (cmd === 'list') return 'There are 0 of a max of 20 players online:';
+      if (cmd === 'tps') return 'TPS from last 1m, 5m, 15m: 20.0, 20.0, 20.0';
+      if (cmd === 'mspt') return msptResp;
+      throw new Error(`unknown command ${cmd}`);
+    },
+    close() {},
+  });
+
+  const unknownFormat = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: baseProps,
+    rconFactory: factoryWithMspt(` §6MSPT custom ${SECRET} value\n`),
+    lockCheck: async () => false,
+  });
+  const unknownState = await unknownFormat.collect();
+  assert.ok(typeof unknownState.mspt === 'string' && unknownState.mspt.startsWith('MSPT custom'));
+  assert.ok(!unknownState.mspt.includes('§'));
+  assert.ok(!unknownState.mspt.includes(SECRET));
+
+  const longState = await createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: baseProps,
+    rconFactory: factoryWithMspt('x'.repeat(300)),
+    lockCheck: async () => false,
+  }).collect();
+  assert.equal(longState.mspt.length, 200);
+});
+
+test('RCON mspt: 例外・未知コマンド応答・空・非文字列は null になり tps/state を壊さない', async (t) => {
+  const dir = makeTarget(t);
+  const baseProps = {
+    'enable-rcon': 'true', 'rcon.port': '25576', 'rcon.password': SECRET,
+  };
+  const cases = [
+    ['throw', () => { throw new Error('unknown command mspt'); }],
+    ['unknown-command-response', () => 'Unknown command. Type "help" for list of commands'],
+    ['unknown-or-incomplete', () => 'Unknown or incomplete command, see below for error'],
+    ['empty', () => ''],
+    ['blank-decorated', () => ' §a \n'],
+    ['null', () => null],
+    ['number', () => 42],
+  ];
+  for (const [label, msptHandler] of cases) {
+    const collector = createStateCollector({
+      target: { slot: 'slot-2', path: dir },
+      serverProps: baseProps,
+      rconFactory: () => ({
+        async connect() {},
+        async command(cmd) {
+          if (cmd === 'list') return 'There are 0 of a max of 20 players online:';
+          if (cmd === 'tps') return 'TPS from last 1m, 5m, 15m: 20.0, 19.0, 18.0';
+          if (cmd === 'mspt') return msptHandler();
+          throw new Error(`unknown command ${cmd}`);
+        },
+        close() {},
+      }),
+      lockCheck: async () => false,
+    });
+    const state = await collector.collect();
+    assert.equal(state.mspt, null, label);
+    assert.equal(state.tps, '1m 20.0 / 5m 19.0 / 15m 18.0', label);
+    assert.deepEqual(state.server.rcon, { enabled: true, ok: true, error: null }, label);
+    assert.deepEqual(state.players, { online: 0, max: 20, names: [] }, label);
+  }
+});
+
+test('RCON mspt: tps が throw しても mspt は独立して取得できる', async (t) => {
+  const dir = makeTarget(t);
+  const collector = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: {
+      'enable-rcon': 'true', 'rcon.port': '25576', 'rcon.password': SECRET,
+    },
+    rconFactory: () => ({
+      async connect() {},
+      async command(cmd) {
+        if (cmd === 'list') return 'There are 0 of a max of 20 players online:';
+        if (cmd === 'tps') throw new Error('tps unavailable');
+        if (cmd === 'mspt') return 'MSPT from last 5s, 1m, 5m: 12.3, 10.4, 9.8';
+        throw new Error(`unknown command ${cmd}`);
+      },
+      close() {},
+    }),
+    lockCheck: async () => false,
+  });
+  const state = await collector.collect();
+  assert.equal(state.tps, null);
+  assert.equal(state.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+  assert.deepEqual(state.server.rcon, { enabled: true, ok: true, error: null });
 });
 
 test('coord: 対象スロットを抽出し、coordキャッシュと invalidate を効かせる', async (t) => {

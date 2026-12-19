@@ -55,6 +55,8 @@ class StubEl {
 
   setAttribute(name, value) {
     this._attrs[name] = String(value);
+    if (name === 'value') this.value = String(value);
+    if (name === 'max') this.max = String(value);
   }
 
   getAttribute(name) {
@@ -117,6 +119,8 @@ const EXPOSE = [
   'globalThis.__app = {',
   '  el: el,',
   '  loadOverviewEvents: loadOverviewEvents,',
+  '  renderOverview: renderOverview,',
+  '  renderSystemMetrics: renderSystemMetrics,',
   '  renderLogRow: renderLogRow,',
   '  renderErrorDetailInto: renderErrorDetailInto,',
   '  renderErrorList: renderErrorList,',
@@ -160,7 +164,7 @@ function loadApp(fetchImpl) {
 const EL_IDS = [
   'metaTarget', 'metaVersion', 'serverBadge', 'playerCount', 'sseDot', 'sseText',
   'lastUpdated', 'btnRefresh', 'authBanner', 'ownerBanner', 'summaryBanner',
-  'bannerText', 'bannerTop', 'overviewCards', 'overviewErrors', 'overviewEvents',
+  'bannerText', 'bannerTop', 'overviewCards', 'systemMetrics', 'overviewErrors', 'overviewEvents',
   'logSource', 'logSearch', 'logErrorsOnly', 'logFollow', 'btnLogRefresh',
   'logPending', 'logCount', 'logList', 'errorPanel', 'errorPanelBody',
   'btnPanelClose', 'btnErrorsRefresh', 'errorsCount', 'errorList', 'errorDetail',
@@ -694,4 +698,260 @@ test('renderLogRow のソースは省略表示のため title を持つ', async 
     'VeryLongSourceNameForEllipsis',
     '省略表示でも全体を確認できるよう title を持つ',
   );
+});
+
+function rowValue(root, label) {
+  const rows = findNodes(root, (n) => hasClass(n, 'metric-row') || hasClass(n, 'kv-row'));
+  for (const r of rows) {
+    if (r.children.length >= 2 && r.children[0].textContent === label) {
+      return r.children[1].textContent;
+    }
+  }
+  return null;
+}
+
+function makeSystemState(systemOverrides = {}, topOverrides = {}) {
+  const GiB = 1024 * 1024 * 1024;
+  const system = {
+    sampledAt: '2026-12-19T12:00:00.000Z',
+    stale: false,
+    errorCode: null,
+    host: { uptimeSeconds: 90061 },
+    cpu: {
+      model: 'AMD Ryzen Test CPU',
+      cores: 8,
+      usagePercent: 82.5,
+      perCore: [10, 80, 95, 20],
+    },
+    memory: {
+      totalBytes: 16 * GiB,
+      usedBytes: 8 * GiB,
+      freeBytes: 8 * GiB,
+      usedPercent: 95,
+      committedBytes: 10 * GiB,
+      commitLimitBytes: 20 * GiB,
+      percentCommitted: 50,
+      availableMBytes: 9506,
+      cacheBytes: GiB,
+      pagesPerSec: 79,
+      pageReadsPerSec: 30,
+      pageWritesPerSec: 0,
+    },
+    disk: {
+      readBytesPerSec: 1024 * 1024,
+      writeBytesPerSec: 512 * 1024,
+      serverRootFreeBytes: 25 * GiB,
+      serverRootTotalBytes: 100 * GiB,
+      serverRootUsedPercent: 75,
+    },
+    network: {
+      rxBytesPerSec: 2048,
+      txBytesPerSec: 1024,
+    },
+    process: {
+      pid: 12345,
+      workingSetBytes: 2 * 1024 * 1024,
+      privateBytes: 4 * 1024 * 1024,
+      cpuPercent: 4.2,
+    },
+    temps: {
+      available: true,
+      source: 'librehardwaremonitor-wmi',
+      cpuC: 62,
+      cpuPackageC: 65,
+      gpuC: 48,
+      motherboardC: 38,
+      errorCode: null,
+    },
+    ...systemOverrides,
+  };
+  return {
+    server: { running: true, pid: 12345, rcon: { enabled: true, ok: true } },
+    players: { online: 1, max: 20, names: ['Alice'] },
+    tps: '1m 20.0 / 5m 19.9 / 15m 19.8',
+    mspt: '5s 12.3 / 1m 10.4 / 5m 9.8',
+    system,
+    errors: { top: [] },
+    generatedAt: '2026-12-19T12:00:00',
+    ...topOverrides,
+  };
+}
+
+test('renderOverview は system の CPU/メモリ/ディスク/ネット/温度/プロセスと MSPT を表示する', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+
+  app.renderOverview(makeSystemState());
+
+  const sysTexts = leafTexts(el.systemMetrics);
+  const sysJoined = sysTexts.join(' | ');
+  // CPU
+  assert.equal(rowValue(el.systemMetrics, '合計使用率'), '82.5%');
+  assert.equal(rowValue(el.systemMetrics, 'モデル'), 'AMD Ryzen Test CPU');
+  assert.equal(rowValue(el.systemMetrics, 'コア数'), '8');
+  // メモリ
+  assert.equal(rowValue(el.systemMetrics, '使用量'), '8 GB / 16 GB');
+  assert.equal(rowValue(el.systemMetrics, '使用率'), '95%');
+  assert.equal(rowValue(el.systemMetrics, 'コミット'), '10 GB / 20 GB (50%)');
+  assert.equal(rowValue(el.systemMetrics, '利用可能'), '9506 MB');
+  assert.equal(rowValue(el.systemMetrics, 'キャッシュ'), '1 GB');
+  assert.equal(rowValue(el.systemMetrics, 'Pages/sec'), '79/秒');
+  assert.equal(rowValue(el.systemMetrics, 'Page Read/sec'), '30/秒');
+  assert.equal(rowValue(el.systemMetrics, 'Page Write/sec'), '0/秒');
+  // ディスク
+  assert.equal(rowValue(el.systemMetrics, '読み取り速度'), '1 MB/秒');
+  assert.equal(rowValue(el.systemMetrics, '書き込み速度'), '512 KB/秒');
+  assert.equal(rowValue(el.systemMetrics, 'サーバードライブ空き'), '25 GB / 100 GB');
+  assert.equal(rowValue(el.systemMetrics, 'サーバードライブ使用率'), '75%');
+  // ネットワーク
+  assert.equal(rowValue(el.systemMetrics, '受信速度'), '2 KB/秒');
+  assert.equal(rowValue(el.systemMetrics, '送信速度'), '1 KB/秒');
+  // 温度
+  assert.equal(rowValue(el.systemMetrics, 'CPU パッケージ'), '65℃');
+  assert.equal(rowValue(el.systemMetrics, 'CPU'), '62℃');
+  assert.equal(rowValue(el.systemMetrics, 'GPU'), '48℃');
+  assert.equal(rowValue(el.systemMetrics, 'マザーボード'), '38℃');
+  assert.ok(sysJoined.includes('取得元: librehardwaremonitor-wmi'));
+  assert.ok(!sysJoined.includes('前回値（更新失敗）'));
+  // プロセス・稼働時間
+  assert.equal(rowValue(el.systemMetrics, 'PID'), '12345');
+  assert.equal(rowValue(el.systemMetrics, 'ワーキングセット'), '2 MB');
+  assert.equal(rowValue(el.systemMetrics, 'プライベート'), '4 MB');
+  assert.equal(rowValue(el.systemMetrics, 'CPU使用率'), '4.2%');
+  assert.equal(rowValue(el.systemMetrics, 'ホスト稼働時間'), '1d 1h 1m');
+
+  // progress バー: 合計 (CPU warn / メモリ high / ディスク warn 境界)
+  const bars = findNodes(el.systemMetrics, (n) => n.tagName === 'PROGRESS');
+  const mainBars = bars.filter((b) => !hasClass(b, 'metric-mini-bar'));
+  assert.equal(mainBars.length, 3, '合計バーは CPU/メモリ/ディスクの 3 件');
+  for (const b of mainBars) {
+    assert.equal(b.getAttribute('max'), '100');
+    assert.ok(hasClass(b, 'metric-bar'));
+  }
+  assert.equal(mainBars[0].getAttribute('value'), '82.5');
+  assert.equal(Number(mainBars[0].value), 82.5);
+  assert.ok(hasClass(mainBars[0], 'is-warn'), 'CPU 82.5% は is-warn');
+  assert.ok(!hasClass(mainBars[0], 'is-high'));
+  assert.equal(mainBars[1].getAttribute('value'), '95');
+  assert.ok(hasClass(mainBars[1], 'is-high'), 'メモリ 95% は is-high');
+  assert.equal(mainBars[2].getAttribute('value'), '75');
+  assert.ok(hasClass(mainBars[2], 'is-warn'), 'ディスク 75% は is-warn (境界含む)');
+  assert.ok(mainBars[0].getAttribute('aria-label').includes('82.5%'));
+
+  // コア別ミニバー
+  const minis = bars.filter((b) => hasClass(b, 'metric-mini-bar'));
+  assert.equal(minis.length, 4, 'perCore 4 件分のミニバー');
+  assert.equal(minis[0].getAttribute('value'), '10');
+  assert.equal(minis[0].getAttribute('aria-label'), 'コア1使用率 10%');
+  assert.equal(minis[0].title, '10%');
+  assert.ok(hasClass(minis[1], 'is-warn'));
+  assert.ok(hasClass(minis[2], 'is-high'));
+
+  // TPS / MSPT は既存カード側
+  assert.equal(rowValue(el.overviewCards, 'TPS'), '1m 20.0 / 5m 19.9 / 15m 19.8');
+  assert.equal(rowValue(el.overviewCards, 'MSPT'), '5s 12.3 / 1m 10.4 / 5m 9.8');
+  assert.equal(rowValue(el.overviewCards, 'プレイヤー名'), 'Alice');
+});
+
+test('temps.available=false は errorCode 別に未取得を表示する', async () => {
+  const cases = [
+    ['LHM_NOT_RUNNING', '未取得（LibreHardwareMonitor 未起動）'],
+    ['NO_SENSORS', '未取得（温度センサーなし）'],
+    ['LHM_INVALID', '未取得（LHM 応答不正）'],
+    ['SOMETHING_ELSE', '未取得'],
+    [null, '未取得'],
+  ];
+  for (const [code, expected] of cases) {
+    const fetchImpl = async () => jsonResponse({ ok: true });
+    const { app, doc } = loadApp(fetchImpl);
+    const el = setupEls(app, doc);
+    app.renderOverview(makeSystemState({
+      temps: {
+        available: false,
+        source: 'none',
+        cpuC: null,
+        cpuPackageC: null,
+        gpuC: null,
+        motherboardC: null,
+        errorCode: code,
+      },
+    }));
+    const unavailable = findNodes(el.systemMetrics, (n) => hasClass(n, 'metric-unavailable'));
+    assert.ok(
+      unavailable.some((n) => n.textContent === expected),
+      `${code} のとき「${expected}」が表示されること: ${leafTexts(el.systemMetrics).join(' | ')}`,
+    );
+    assert.ok(
+      !leafTexts(el.systemMetrics).some((t) => t.includes('℃')),
+      `${code} のとき温度値 (℃) は表示されないこと`,
+    );
+  }
+});
+
+test('system:null は取得中表示、mspt:null は --、stale は前回値注記、コア別は最大32件', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  {
+    const { app, doc } = loadApp(fetchImpl);
+    const el = setupEls(app, doc);
+    const st = makeSystemState({}, { system: null, mspt: null });
+    app.renderOverview(st);
+    assert.ok(leafTexts(el.systemMetrics).includes('システムメトリクスを取得中…'));
+    assert.equal(rowValue(el.overviewCards, 'MSPT'), '--');
+  }
+  {
+    const { app, doc } = loadApp(fetchImpl);
+    const el = setupEls(app, doc);
+    const perCore = Array.from({ length: 40 }, (_, i) => i);
+    const st = makeSystemState({
+      stale: true,
+      cpu: { model: 'X', cores: 40, usagePercent: 10, perCore },
+    });
+    app.renderOverview(st);
+    assert.ok(leafTexts(el.systemMetrics).includes('前回値（更新失敗）'), 'stale の注記がある');
+    const minis = findNodes(el.systemMetrics, (n) => n.tagName === 'PROGRESS' && hasClass(n, 'metric-mini-bar'));
+    assert.equal(minis.length, 32, 'コア別バーは最大 32 件');
+  }
+});
+
+test('数値 null と process:null でも -- 表示で落ちない', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.renderOverview(makeSystemState({
+    host: { uptimeSeconds: null },
+    cpu: { model: null, cores: null, usagePercent: null, perCore: [] },
+    memory: {
+      totalBytes: null, usedBytes: null, freeBytes: null, usedPercent: null,
+      committedBytes: null, commitLimitBytes: null, percentCommitted: null,
+      availableMBytes: null, cacheBytes: null,
+      pagesPerSec: null, pageReadsPerSec: null, pageWritesPerSec: null,
+    },
+    disk: {
+      readBytesPerSec: null, writeBytesPerSec: null,
+      serverRootFreeBytes: null, serverRootTotalBytes: null, serverRootUsedPercent: null,
+    },
+    network: { rxBytesPerSec: null, txBytesPerSec: null },
+    process: null,
+    temps: { available: true, source: null, cpuC: null, cpuPackageC: null, gpuC: null, motherboardC: null, errorCode: null },
+  }));
+  assert.equal(rowValue(el.systemMetrics, '合計使用率'), '--');
+  assert.equal(rowValue(el.systemMetrics, 'モデル'), '--');
+  assert.equal(rowValue(el.systemMetrics, '使用量'), '--');
+  assert.equal(rowValue(el.systemMetrics, 'PID'), '--');
+  assert.equal(rowValue(el.systemMetrics, 'ワーキングセット'), '--');
+  assert.equal(rowValue(el.systemMetrics, 'ホスト稼働時間'), '--');
+  assert.equal(rowValue(el.systemMetrics, 'CPU パッケージ'), '--');
+  const bars = findNodes(el.systemMetrics, (n) => n.tagName === 'PROGRESS' && !hasClass(n, 'metric-mini-bar'));
+  assert.ok(bars.length >= 3);
+  assert.ok(bars.every((b) => b.getAttribute('max') === '100' && b.getAttribute('value') === '0'));
+  assert.ok(bars[0].getAttribute('aria-label').includes('--'));
+});
+
+test('ホスト稼働時間が1日未満のとき Xh Ym 形式になる', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.renderOverview(makeSystemState({ host: { uptimeSeconds: 3661 } }));
+  assert.equal(rowValue(el.systemMetrics, 'ホスト稼働時間'), '1h 1m');
 });

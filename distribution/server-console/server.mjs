@@ -13,6 +13,7 @@ import { createLogTail } from './lib/log-tail.mjs';
 import { createCoordCache } from './lib/coord.mjs';
 import { createActionEngine } from './lib/actions.mjs';
 import { createConsoleHttp } from './lib/http-router.mjs';
+import { createSystemMetrics } from './lib/system-metrics.mjs';
 import { tokenUrl } from './lib/auth.mjs';
 
 const VERSION = '0.1.0';
@@ -190,6 +191,9 @@ export async function startConsoleServer(opts = {}) {
 
   const target = resolveTarget(slotArg, { env, coordStatus });
 
+  const systemMetrics =
+    opts.systemMetrics ?? createSystemMetrics({ env, targetRoot: target.path });
+
   const serverProps = readServerProperties(target.path);
 
   const masker = createMasker({
@@ -271,6 +275,7 @@ export async function startConsoleServer(opts = {}) {
     logBuffer,
     getLastLogAt: () => lastLogAt,
     masker,
+    systemMetrics,
     onAfterAction: async () => {
       stateCollector.invalidate();
       coordCache.invalidate();
@@ -289,6 +294,13 @@ export async function startConsoleServer(opts = {}) {
     address && typeof address === 'object' && typeof address.port === 'number'
       ? address.port
       : requestedPort;
+
+  // listen 成功後に system-metrics のタイマーを開始する（注入フェイクも同様）。
+  try {
+    systemMetrics?.start?.();
+  } catch {
+    // ignore
+  }
 
   logTail.start();
 
@@ -318,6 +330,12 @@ export async function startConsoleServer(opts = {}) {
   async function close() {
     if (closed) return;
     closed = true;
+    // http.close() より前に system-metrics を止める（実行中の計測を先に中断する）。
+    try {
+      systemMetrics?.stop?.();
+    } catch {
+      // ignore
+    }
     try {
       logTail.stop();
     } catch {
@@ -340,6 +358,7 @@ export async function startConsoleServer(opts = {}) {
     url,
     target,
     coordCache,
+    systemMetrics,
     stateCollector,
     actionEngine,
     digest,

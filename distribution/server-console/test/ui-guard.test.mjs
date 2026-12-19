@@ -157,6 +157,44 @@ test('危険アクションは btn-danger を付け、disabled でも赤系を�
   assert.ok(disabledBlock.includes('background: var(--error)'), 'disabled でも赤系が維持されていません');
 });
 
+test('システムメトリクス section と新規 ID が index.html にあり app.js が参照する', () => {
+  const html = fs.readFileSync(indexHtmlPath, 'utf8');
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(html.includes('<section aria-labelledby="system-metrics-title">'), 'system-metrics section がありません');
+  assert.ok(html.includes('id="system-metrics-title"'), 'system-metrics-title ID がありません');
+  assert.ok(html.includes('id="system-metrics"'), 'system-metrics ID がありません');
+  assert.ok(html.includes('class="section-title"'), 'section-title がありません');
+  assert.ok(html.includes('システムメトリクス'), 'システムメトリクス見出しがありません');
+  const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  assert.ok(htmlIds.size >= 48, `ID 件数が 48 未満です: ${htmlIds.size}`);
+  assert.ok(source.includes('byId("system-metrics")'), 'app.js が system-metrics を参照していません');
+});
+
+test('システムメトリクスは progress バーと警告クラス・未取得文言を使う', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const css = fs.readFileSync(styleCssPath, 'utf8');
+  assert.ok(source.includes('createElement("progress")'), '<progress> の生成がありません');
+  assert.ok(source.includes('metric-bar'), 'metric-bar がありません');
+  assert.ok(source.includes('is-warn'), 'is-warn がありません');
+  assert.ok(source.includes('is-high'), 'is-high がありません');
+  assert.ok(source.includes('システムメトリクスを取得中…'), '取得中文言がありません');
+  assert.ok(source.includes('LibreHardwareMonitor 未起動'), 'LHM 未起動文言がありません');
+  assert.ok(source.includes('温度センサーなし'), 'NO_SENSORS 文言がありません');
+  assert.ok(source.includes('LHM 応答不正'), 'LHM_INVALID 文言がありません');
+  assert.ok(source.includes('前回値（更新失敗）'), 'stale 注記がありません');
+  assert.ok(source.includes('st.mspt'), 'MSPT (st.mspt) 表示がありません');
+  assert.ok(!source.includes('style='), 'style= 属性が増えています');
+  for (const cls of ['.metrics-grid', '.metric-card', '.metric-row', '.metric-label', '.metric-value', '.metric-note', '.metric-bar', '.metric-unavailable', '.metric-cores']) {
+    assert.ok(css.includes(cls), `${cls} の定義がありません`);
+  }
+  const warnBlock = cssBlock(css, '.metric-bar.is-warn');
+  assert.ok(warnBlock.includes('accent-color'), '.metric-bar.is-warn に accent-color がありません');
+  const highBlock = cssBlock(css, '.metric-bar.is-high');
+  assert.ok(highBlock.includes('accent-color'), '.metric-bar.is-high に accent-color がありません');
+  assert.ok(!css.includes('@import'), '@import があります');
+  assert.ok(!css.includes('url('), 'url( があります');
+});
+
 test('チップ/ソース/ID の語中改行を避ける CSS とソース title がある', () => {
   const source = fs.readFileSync(appJsPath, 'utf8');
   const css = fs.readFileSync(styleCssPath, 'utf8');
