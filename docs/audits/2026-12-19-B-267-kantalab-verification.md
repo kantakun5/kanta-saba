@@ -77,7 +77,16 @@
 
 ## 7. `main` 統合後（通常 `.env`・公開環境）の最終確認
 
-（統合後に追記）
+- **統合**: `main` へ **`5e77acad`**（`merge(B-267)`）で統合。最新 main（`d781db68` 時点）をブランチへ取り込み済み（`4f6bd972`、ブランチ先端 `961c4609`）。他レーンの未コミット変更（`docs/batches/B-260-...` の1件）はマージ前後で diff SHA-256 が完全一致し未接触。`check-main-clean` は他レーンの未コミット／未追跡物により dirty 判定だったため、**B-267 関連パスのみ**をマージコミットに含めた（他レーンのファイルは一切ステージ・変更していない）。
+- **サービス**: 通常 `.env`（`MC_REPO_PATH=C:\Users\12100f\Desktop\じさく`）で `mc-live-hub`（`:8002`）を再起動して確認。他レーンが共有 `:8002` を自 worktree 参照で再起動する時間帯があり、その間は一時的に B-253 `shots=0` や 502 が発生したが、通常環境へ戻して最終確認し、終了時も通常環境で稼働中。`.env` ファイルは未変更。
+- **公開カタログ（最終）**: `https://knt5.com/api/lab/catalog` HTTP 200、`catalog_version=v-021bf05fb0ff53d0`、`feature_count=65`、B-253 は index 5（他レーン feature が先行するため。IDで確認）・`screenshots=3`・`kinds=["image","animation","animation"]`・公開安全スキャン禁止語ヒット0。B-262（2メディア）も維持。
+- **公開メディア3枚**: 全件 HTTP 200・`nosniff`、ハッシュはローカル main リポジトリ実体と一致。
+  - PNG: `image/png` 129,320 B / `D5DEA3633DA3975C15E928DBA8A9BB75C85FEB326C4ABF3FC0125E3EAFECDBE9`
+  - 成長WebP: `image/webp` 830,914 B / `D0FC6A9AAA1B072FA7D7DE1F04178E92B9EEBBACFE257545B32797101FFCBC1A`
+  - 調理WebP: `image/webp` 1,088,654 B / `24782758C45975795BA451B358EA26B428DEE48ACF2B49397D96B588A52C5C47`
+- **公開実ブラウザ E2E**: `docs/audits/2026-12-19-B-267-kantalab-shots/e2e-result.json` を `repoMode="main-env-after-merge"` で再取得し **`ok:true`**（Chrome 159.0.8154.59、Desktop 1440×900 / Mobile 390×844、コンソールエラー0・ページエラー0・HTTP≥400エラー0・失敗リクエスト0、カード／ドロワー／ライトボックス1/3〜3/3／アニメーション一覧先頭2本／横溢れ0／壊れ画像0）。実画面スクリーンショットも最終状態へ更新。
+- **公開AI検索**: 12クエリ（新作物/追加食材/ねぎ/だいこん/キャベツ/さつまいも/大豆/にんにく/畑/かつ丼/育成アニメーション/調理アニメーション）を公開APIで確認。初回一括確認では9件が HTTP 200・B-253先頭、3件（ねぎ・だいこん・キャベツ）が他レーン再起動中の一時502だったため、再起動後に3件を再実行し全て HTTP 200・`no_match=false`・B-253先頭を確認（合計12/12）。ローカル／専用インスタンスでも12/12を確認済み。
+- **片付け**: merge リース解放・レーン完了登録のうえ、worktree・ローカルブランチを削除。`STATUS.md`／`NEXT-CONTEXT.md` に B-267 を追記。
 
 ## 8. 安全境界・残課題
 

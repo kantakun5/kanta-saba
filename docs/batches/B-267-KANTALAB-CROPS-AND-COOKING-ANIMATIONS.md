@@ -1,6 +1,6 @@
 # Batch B-267: 追加作物の成長画像・育成アニメーション・ご飯調理アニメーションの KantaLab 反映
 
-- **状態**: `IN_PROGRESS`（検証・パトロール・専用インスタンス E2E 完了、`main` 統合と公開最終確認待ち）
+- **状態**: `CLOSED`（PASS・2026-12-19・`main` 統合 `5e77acad`）
 - **作成日**: 2026-12-19
 - **関連**: [B-253](./B-253-COOKING-INGREDIENTS-EXPANSION.md) / [B-262](./B-262-COOKING-GATHERING-FLOW.md) / [B-263](./B-263-KANTALAB-COOKING-GATHERING.md) / [B-247](./B-247-KANTALAB-COOKING-SHOWCASE.md)
 - **担当モジュール**: `distribution`（3Dモデルプレビューアニメーション生成スクリプト）／`docs`（生成メディア・計画・監査）／外部 `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（KantaLab）
@@ -91,6 +91,6 @@
 - [x] 静止画（公開安全版・960×540）・成長アニメーション（72F）・調理アニメーション（84F）生成、VP8X ANIM・960×540・各2 MiB以下を機械検証
 - [x] KantaLab 実装・テスト更新、`pytest` 全件 PASS、`node --check lab.js` PASS
 - [x] 独立パトロール 4 体 PASS（P0=0 / P1=0、指摘修正・再確認済み）
-- [ ] 3メディア HTTP 200・SHA一致・実 Chromium E2E PASS（統合前は専用一時インスタンスで確認済み、統合後の公開環境で最終再確認）
+- [x] 3メディア HTTP 200・SHA一致・実 Chromium E2E PASS（統合前は専用一時インスタンス、統合後の公開環境で最終再確認済み）
 - [x] 独立 Visual QA PASS（P0=0 / P1=0、初回P1=6→修正→最終PASS）
-- [ ] 検証記録・計画書 CLOSED・`main` 統合・STATUS/NEXT-CONTEXT 更新・worktree 片付け
+- [x] 検証記録・計画書 CLOSED・`main` 統合・STATUS/NEXT-CONTEXT 更新・worktree 片付け

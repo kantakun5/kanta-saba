@@ -17,6 +17,11 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **追加作物の成長画像・育成/調理アニメーション KantaLab 反映（`B-267` CLOSED PASS・`main` 統合 `5e77acad`）**:
+  - KantaLab に B-253 feature `feat-cooking-expanded-ingredients-and-crops` を追加し、追加作物6種（ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにく）の960×540成長画像＋成長アニメーション（72F）＋かつ丼調理アニメーション（84F）を登録。アニメーション一覧先頭に2本表示、AI検索は専用シノニム分離（固有20クエリ先頭・汎用誤爆なし）。
+  - 検証: `pytest` **246 passed**・`node --check lab.js` PASS、独立パトロール4体＋再確認 **P0=0/P1=0**、Visual QA 最終 **PASS（P0=0/P1=0/P2=0/P3=2）**、公開 `https://knt5.com` のカタログ/3メディア HTTP 200・SHA一致・E2E（Desktop/Mobile・ライトボックス1/3〜3/3・アニメ一覧）PASS、公開AI検索12/12。画像は内容同一で16:9再レイアウト。本番・`pins.json`・ゲーム本体・リソースパック未接触。
+  - 残P3: スクリプト最終ガード/旧コメント・既存アニメ見出し表記・Temp検証スクリプト・モバイルバッジ数px近接等。実機クライアント最終目視はユーザー確認事項。詳細 [計画](batches/B-267-KANTALAB-CROPS-AND-COOKING-ANIMATIONS.md) / [検証](audits/2026-12-19-B-267-kantalab-verification.md) / [Visual QA](audits/2026-12-19-B-267-kantalab-visual-qa.md) / [パトロール](audits/2026-12-19-B-267-kantalab-patrols.md)。
+
 - **KantaLab ボイスメッセージ ショーケース反映（`B-268` CLOSED PASS・`main` 統合 `c8628aa1`・作業ブランチ `2d6d77d0`）**: `Platform/services/mc-live-hub` へ B-261 を公開カタログ先頭フィーチャ `feat-chat-voice-messages`（2026-12-19）として追加。タイトル「チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）」、未検証の実マイク・Discord→MC 実受信は「（テスト公開中）」と留保。公開メディアはクリーン 4 枚（01〜04）の 16:9 下部トリミング版を `docs/audits/2026-12-19-B-268-kantalab-voice-shots/` に保存して参照（05〜08 は不使用）。`collector.py`（feature/shots/`/media`/rates 2 件）、`ai_search.py`（ボイスシノニム・ひらがな・voice 固有語時の jukebox/soundboard 抑制）、`lab.js`/`lab.css`（B-261 限定 `is-voice-chat` でバッジ/拡大ヒントを右上退避）。検証: `pytest` **246 passed**・`node --check lab.js` PASS、ローカル/公開カタログ `v-f025229614e47808`（先頭 B-261・features 64・shots 4・rates 77）・メディア 4 件 200/png/nosniff/バイト一致・AI 検索 8/8、実ブラウザ E2E **PASS**（Desktop/Mobile・エラー 0・ライトボックス 1/4〜4/4・仕様リスト・確率数値一覧 2 カード）、独立パトロール 4 体＋再確認 PASS（D の最終 P1〔effective worktree 切替で一時 shots 0〕は main merge で解消）、Visual QA 最終 **PASS（P0=0/P1=0/P2=0/P3=1）**。保護対象非接触。未検証: 実マイク録音・Discord→MC 実受信・実聴感。残置 P3 は検証記録 §7。詳細 [計画](batches/B-268-KANTALAB-VOICE-CHAT.md) / [検証](audits/2026-12-19-B-268-verification.md) / [証跡](audits/2026-12-19-B-268-evidence/)。
 
 - **Fugu TV Wave 2B — 一般販売・建築士トビ棚統合・`/menu` 公開・`FTC1` 購入配線・公開履歴最小形（`B-234b-2` CLOSED PASS・`main` 統合 `c47341a2`・作業ブランチ `0d0f74b9`）**:
