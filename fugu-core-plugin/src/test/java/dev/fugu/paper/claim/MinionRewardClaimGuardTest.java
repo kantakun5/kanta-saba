@@ -37,6 +37,9 @@ class MinionRewardClaimGuardTest {
         final List<GuardRequest> requests = new ArrayList<>();
         final Set<GuardStage> denyStages = EnumSet.noneOf(EntitlementClaimGuard.GuardStage.class);
         boolean throwAlways;
+        boolean returnNull;
+        final Set<EntitlementClaimGuard.GuardStage> errorStages =
+                EnumSet.noneOf(EntitlementClaimGuard.GuardStage.class);
 
         RecordingGuard denyAt(GuardStage stage) {
             denyStages.add(stage);
@@ -46,8 +49,14 @@ class MinionRewardClaimGuardTest {
         @Override
         public GuardDecision check(GuardRequest request) {
             requests.add(request);
+            if (errorStages.contains(request.stage())) {
+                throw new AssertionError("guard error boom");
+            }
             if (throwAlways) {
                 throw new IllegalStateException("guard boom");
+            }
+            if (returnNull) {
+                return null;
             }
             return denyStages.contains(request.stage())
                     ? GuardDecision.deny("test denial at " + request.stage())
@@ -174,6 +183,70 @@ class MinionRewardClaimGuardTest {
             assertEquals(0, countAttempts(fixture, entId));
             assertEquals(EntitlementStatus.AVAILABLE, fixture.entry(session, entId).status());
             assertNull(storage[0]);
+        }
+    }
+
+    @Test
+    void preGrantDenialDoesNotStopLaterGeneralMailInBatch() throws Exception {
+        try (var fixture = FakeClaimTestSupport.Fixture.open(temp, FakeClaimTestSupport.PLAYER)) {
+            var storage = new FakeClaimTestSupport.FakeItem[] {null};
+            var session = new FakeClaimTestSupport.FakeSession(
+                    FakeClaimTestSupport.PLAYER, storage, fixture.epoch);
+            EntitlementId minion = grantMinion(fixture, session, "guard-pregrant-batch-1");
+            EntitlementId general = fixture.grant(session, "guard-pregrant-batch-2", "{\"id\":\"minecraft:diamond\",\"count\":1}");
+            var guard = new RecordingGuard().denyAt(EntitlementClaimGuard.GuardStage.PRE_GRANT);
+
+            var outcome = FakeClaimTestSupport.claimBatchSync(runnerWithGuard(fixture, guard), session);
+            // The clean pre-start cancel is a skip: the later general item still claims.
+            assertEquals(1, outcome.claimed());
+            assertEquals(0, countAttempts(fixture, minion));
+            assertEquals("CANCELLED_PRE_START", intentPhase(fixture, singleIntentAttemptId(fixture, minion)));
+            assertEquals(EntitlementStatus.AVAILABLE, fixture.entry(session, minion).status());
+            assertEquals(ClaimStatus.CLAIMED.name(), singleAttemptStatus(fixture, general));
+            assertEquals("diamond", storage[0].key());
+            assertEquals(
+                    List.of(
+                            EntitlementClaimGuard.GuardStage.PRE_RESERVE,
+                            EntitlementClaimGuard.GuardStage.PRE_GRANT),
+                    guard.stages());
+        }
+    }
+
+    @Test
+    void nullDecisionGuardFailsClosedBeforeReservation() throws Exception {
+        try (var fixture = FakeClaimTestSupport.Fixture.open(temp, FakeClaimTestSupport.PLAYER)) {
+            var storage = new FakeClaimTestSupport.FakeItem[] {null};
+            var session = new FakeClaimTestSupport.FakeSession(
+                    FakeClaimTestSupport.PLAYER, storage, fixture.epoch);
+            EntitlementId entId = grantMinion(fixture, session, "guard-null-1");
+            var guard = new RecordingGuard();
+            guard.returnNull = true;
+
+            var outcome = FakeClaimTestSupport.claimBatchSync(runnerWithGuard(fixture, guard), session);
+            assertEquals(0, outcome.claimed());
+            assertEquals(0, countAttempts(fixture, entId));
+            assertEquals(EntitlementStatus.AVAILABLE, fixture.entry(session, entId).status());
+            assertNull(storage[0]);
+        }
+    }
+
+    @Test
+    void errorThrowingGuardAtPreGrantFailsClosedAndCancelsPreStart() throws Exception {
+        try (var fixture = FakeClaimTestSupport.Fixture.open(temp, FakeClaimTestSupport.PLAYER)) {
+            var storage = new FakeClaimTestSupport.FakeItem[] {null};
+            var session = new FakeClaimTestSupport.FakeSession(
+                    FakeClaimTestSupport.PLAYER, storage, fixture.epoch);
+            EntitlementId entId = grantMinion(fixture, session, "guard-error-1");
+            var guard = new RecordingGuard();
+            guard.errorStages.add(EntitlementClaimGuard.GuardStage.PRE_GRANT);
+
+            var outcome = FakeClaimTestSupport.claimBatchSync(runnerWithGuard(fixture, guard), session);
+            assertEquals(0, outcome.claimed());
+            assertEquals(0, countAttempts(fixture, entId));
+            assertEquals("CANCELLED_PRE_START", intentPhase(fixture, singleIntentAttemptId(fixture, entId)));
+            assertEquals(EntitlementStatus.AVAILABLE, fixture.entry(session, entId).status());
+            assertNull(storage[0]);
+            assertEquals(0, session.saveCalls);
         }
     }
 

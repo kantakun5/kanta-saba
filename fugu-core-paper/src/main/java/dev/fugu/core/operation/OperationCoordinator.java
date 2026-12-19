@@ -197,12 +197,18 @@ public final class OperationCoordinator implements OperationService {
             throws SQLException {
         controlPlane.fenceStaleOrThrow(assigned);
         RewardOperationRequest reward = request.reward();
+        // B-302 patrol A P2-2: the guarded path only accepts permanent milestone keys whose
+        // embedded owner is exactly the requesting player (stage 1..10 validated by the parser).
+        if (EntitlementCore.embeddedRewardOwner(reward.idempotencyKey().value())
+                .filter(reward.playerId().value()::equals)
+                .isEmpty()) {
+            return OperationResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
         String payloadHash = rewardPayloadHash(reward);
         try (PreparedStatement existing = engine.connection().prepareStatement(
                 """
-                SELECT o.operation_id, o.status, o.payload_hash, e.entitlement_id
+                SELECT o.operation_id, o.status, o.payload_hash
                 FROM operations o
-                LEFT JOIN entitlements e ON e.operation_id = o.operation_id
                 WHERE o.idempotency_key = ?
                 """)) {
             existing.setString(1, reward.idempotencyKey().value());
@@ -211,10 +217,26 @@ public final class OperationCoordinator implements OperationService {
                     if (!payloadHash.equals(rs.getString("payload_hash"))) {
                         return OperationResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
                     }
+                    String operationId = rs.getString("operation_id");
+                    String operationStatus = rs.getString("status");
+                    // B-302 patrol A P2-1: a replay is only honoured when the stored operation
+                    // still binds exactly one entitlement to this player/type/payload; zero,
+                    // duplicate, or mismatched rows are a conflict, never a silent OK replay.
+                    List<EntitlementCore.LoadedEntitlement> ents =
+                            entitlementCore.listByOperationId(operationId);
+                    if (ents.size() != 1) {
+                        return OperationResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+                    }
+                    EntitlementCore.LoadedEntitlement ent = ents.get(0);
+                    if (!reward.playerId().value().equals(ent.playerId())
+                            || !reward.entitlementType().equals(ent.entitlementType())
+                            || !reward.entitlementPayloadJson().equals(ent.payloadJson())) {
+                        return OperationResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+                    }
                     return OperationResult.ok(
-                            new OperationId(rs.getString("operation_id")),
-                            OperationStatus.parseExact(OperationStatus.NAMESPACE, 1, rs.getString("status")),
-                            rs.getString("entitlement_id"),
+                            new OperationId(operationId),
+                            OperationStatus.parseExact(OperationStatus.NAMESPACE, 1, operationStatus),
+                            ent.entitlementId(),
                             true);
                 }
             }

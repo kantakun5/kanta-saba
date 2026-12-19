@@ -196,6 +196,8 @@ class MinionRewardLookupTest {
                     ownerMismatch.ledgerStatus());
             assertEquals(FuguErrorCode.PERMISSION_DENIED, ownerMismatch.errorCode());
             assertNull(ownerMismatch.operationIdOrNull());
+            // Patrol A P3: a non-owner caller must not learn the entitlement status either.
+            assertNull(ownerMismatch.entitlementStatusOrNull());
 
             var typeMismatch = core.entitlements().lookupDelivery(
                     new EntitlementDeliveryLookupRequest(wrongType.entitlementId(), PLAYER, s.ctx()));
@@ -353,6 +355,126 @@ class MinionRewardLookupTest {
         }
     }
 
+    private static OperationService.OperationResult issueGuarded(FuguCore core, Setup s, String key) {
+        var reward = new OperationService.RewardOperationRequest(
+                new IdempotencyKey(key), PLAYER,
+                Money.ofMinor(COIN, 0L), "minion_reward", PAYLOAD, s.ctx());
+        var result = core.operations().executeRewardGuarded(
+                new OperationService.GuardedRewardRequest(reward, 1L, 0L));
+        assertEquals(FuguErrorCode.OK, result.errorCode());
+        return result;
+    }
+
+    private static OperationService.OperationResult replayGuarded(FuguCore core, Setup s, String key) {
+        var reward = new OperationService.RewardOperationRequest(
+                new IdempotencyKey(key), PLAYER,
+                Money.ofMinor(COIN, 0L), "minion_reward", PAYLOAD, s.ctx());
+        return core.operations().executeRewardGuarded(
+                new OperationService.GuardedRewardRequest(reward, 1L, 0L));
+    }
+
+    @Test
+    void guardedReplayRejectsDuplicateEntitlement() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            var s = setup(core);
+            var issued = issueGuarded(core, s, rewardKey(PLAYER, 1));
+            insertDuplicateEntitlement(core, new Granted(
+                    new EntitlementId(issued.entitlementId().orElseThrow()),
+                    issued.operationId().orElseThrow().value()));
+
+            var replay = replayGuarded(core, s, rewardKey(PLAYER, 1));
+            assertEquals(FuguErrorCode.IDEMPOTENCY_CONFLICT, replay.errorCode());
+            assertFalse(replay.replay());
+        }
+    }
+
+    @Test
+    void guardedReplayRejectsZeroEntitlements() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            var s = setup(core);
+            var issued = issueGuarded(core, s, rewardKey(PLAYER, 1));
+            executeSql(core, "DELETE FROM entitlements WHERE operation_id = ?",
+                    ps -> ps.setString(1, issued.operationId().orElseThrow().value()));
+
+            var replay = replayGuarded(core, s, rewardKey(PLAYER, 1));
+            assertEquals(FuguErrorCode.IDEMPOTENCY_CONFLICT, replay.errorCode());
+            assertFalse(replay.replay());
+        }
+    }
+
+    @Test
+    void guardedReplayRejectsEntitlementPlayerMismatch() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            var s = setup(core);
+            var issued = issueGuarded(core, s, rewardKey(PLAYER, 1));
+            executeSql(core, "UPDATE entitlements SET player_id = ? WHERE entitlement_id = ?",
+                    ps -> {
+                        ps.setString(1, OTHER.value());
+                        ps.setString(2, issued.entitlementId().orElseThrow());
+                    });
+
+            var replay = replayGuarded(core, s, rewardKey(PLAYER, 1));
+            assertEquals(FuguErrorCode.IDEMPOTENCY_CONFLICT, replay.errorCode());
+            assertFalse(replay.replay());
+        }
+    }
+
+    @Test
+    void guardedIssuanceRejectsMalformedIdempotencyKeys() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            var s = setup(core);
+            String[] badKeys = {
+                "bogus-key",
+                rewardKey(OTHER, 1),
+                rewardKey(PLAYER, 0),
+                rewardKey(PLAYER, 11),
+                "minion-milestone-v1-" + PLAYER.value() + "-01"
+            };
+            for (String key : badKeys) {
+                var reward = new OperationService.RewardOperationRequest(
+                        new IdempotencyKey(key), PLAYER,
+                        Money.ofMinor(COIN, 0L), "minion_reward", PAYLOAD, s.ctx());
+                assertEquals(
+                        FuguErrorCode.VALIDATION_FAILED,
+                        core.operations()
+                                .executeRewardGuarded(new OperationService.GuardedRewardRequest(reward, 1L, 0L))
+                                .errorCode(),
+                        "key=" + key);
+            }
+            var absent = core.entitlements()
+                    .lookupRewardByKey(rewardLookup(s.ctx(), PLAYER, rewardKey(PLAYER, 1)));
+            assertEquals(RewardKeyLookupResult.Status.ABSENT, absent.status());
+        }
+    }
+
+    @Test
+    void corruptEntitlementStatusFailsClosedAsLookupUnavailable() {
+        try (FuguCore core = FuguCore.openInMemory()) {
+            var s = setup(core);
+            var granted = grantReward(core, s.ctx(), PLAYER, rewardKey(PLAYER, 1), "minion_reward", 0L);
+            executeSql(core, "UPDATE entitlements SET status = 'BOGUS' WHERE entitlement_id = ?",
+                    ps -> ps.setString(1, granted.entitlementId().value()));
+
+            var byKey = core.entitlements().lookupRewardByKey(rewardLookup(s.ctx(), PLAYER, rewardKey(PLAYER, 1)));
+            assertEquals(RewardKeyLookupResult.Status.LOOKUP_UNAVAILABLE, byKey.status());
+            assertEquals(FuguErrorCode.INTERNAL, byKey.errorCode());
+
+            var delivery = core.entitlements().lookupDelivery(
+                    new EntitlementDeliveryLookupRequest(granted.entitlementId(), PLAYER, s.ctx()));
+            assertEquals(
+                    OperationInspectionResult.OperationLedgerStatus.LOOKUP_UNAVAILABLE, delivery.ledgerStatus());
+            assertEquals(
+                    OperationInspectionResult.DeliveryProofStatus.NOT_APPLICABLE, delivery.proofStatus());
+            assertEquals(FuguErrorCode.INTERNAL, delivery.errorCode());
+
+            // Restoring the stored status makes the same lookups succeed again.
+            executeSql(core, "UPDATE entitlements SET status = 'AVAILABLE' WHERE entitlement_id = ?",
+                    ps -> ps.setString(1, granted.entitlementId().value()));
+            var found = core.entitlements().lookupRewardByKey(rewardLookup(s.ctx(), PLAYER, rewardKey(PLAYER, 1)));
+            assertEquals(RewardKeyLookupResult.Status.FOUND, found.status());
+        }
+    }
+
     @Test
     void embeddedRewardOwnerParsing() {
         assertEquals(Optional.of(PLAYER.value()), EntitlementCore.embeddedRewardOwner(rewardKey(PLAYER, 1)));
@@ -372,6 +494,20 @@ class MinionRewardLookupTest {
                 record.claimAttemptId(), record.entitlementId(), record.operationId(), record.playerUuid(),
                 record.payloadSha256(), record.saveGeneration(), record.savedDatSha256(), stage,
                 record.restoreCheckpointIdOrNull(), record.datasetFingerprintSha256OrNull()));
+    }
+
+    private interface SqlBinder {
+        void bind(PreparedStatement ps) throws java.sql.SQLException;
+    }
+
+    private static void executeSql(FuguCore core, String sql, SqlBinder binder) {
+        core.engine().submitAndJoin(() -> {
+            try (PreparedStatement ps = core.engine().connection().prepareStatement(sql)) {
+                binder.bind(ps);
+                ps.executeUpdate();
+                return null;
+            }
+        });
     }
 
     private static void insertDuplicateEntitlement(FuguCore core, Granted granted) {

@@ -89,17 +89,17 @@ class HubChannelHandlerSessionTest {
         handler.setCompanionSessionService(sessions);
         Player player = fakePlayer(fakeWorld());
 
-        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("1.2.3"));
+        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("0.1.6-S9"));
         assertTrue(handler.isHubClient(PLAYER_ID));
         var first = sessions.current(PLAYER_ID).orElseThrow();
         assertEquals(CompanionSessionService.CLIENT_KIND_HUB, first.clientKind());
-        assertEquals("1.2.3", first.clientVersionOrNull());
+        assertEquals("0.1.6-S9", first.clientVersionOrNull());
         assertTrue(first.compatible());
         assertTrue(first.connectedAtMillis() > 0L);
         assertTrue(sessions.verifyCurrent(PLAYER_ID, first.generation()));
         assertTrue(sessions.verifyCurrent(PLAYER_ID, "minion_reward"));
 
-        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("1.2.3"));
+        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("0.1.6-S9"));
         var second = sessions.current(PLAYER_ID).orElseThrow();
         assertTrue(second.generation() > first.generation());
         assertFalse(sessions.verifyCurrent(PLAYER_ID, first.generation()));
@@ -107,16 +107,57 @@ class HubChannelHandlerSessionTest {
     }
 
     @Test
-    void helloWithoutClientVersionStillRecordsSession() {
+    void helloWithoutClientVersionRecordsIncompatibleSession() {
         var sessions = new CompanionSessionService.InMemory();
         var handler = new HubChannelHandler(null, null);
         handler.setCompanionSessionService(sessions);
 
         handler.onPluginMessageReceived(
                 HubChannelHandler.CHANNEL_C2S, fakePlayer(fakeWorld()), hello(null));
+        // Hub protocol behaviour is unchanged (still a hub client), but the recorded session is
+        // incompatible: missing clientVersion never verifies (patrol A P1-1).
+        assertTrue(handler.isHubClient(PLAYER_ID));
         var snapshot = sessions.current(PLAYER_ID).orElseThrow();
         assertNull(snapshot.clientVersionOrNull());
-        assertTrue(snapshot.compatible());
+        assertFalse(snapshot.compatible());
+        assertFalse(sessions.verifyCurrent(PLAYER_ID, snapshot.generation()));
+        assertFalse(sessions.verifyCurrent(PLAYER_ID));
+        assertFalse(sessions.verifyCurrent(PLAYER_ID, "minion_reward"));
+    }
+
+    @Test
+    void incompatibleVersionHelloAdvancesGenerationWithoutVerifying() {
+        var sessions = new CompanionSessionService.InMemory();
+        var handler = new HubChannelHandler(null, null);
+        handler.setCompanionSessionService(sessions);
+        Player player = fakePlayer(fakeWorld());
+
+        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("9.9.9"));
+        var incompatible = sessions.current(PLAYER_ID).orElseThrow();
+        assertEquals("9.9.9", incompatible.clientVersionOrNull());
+        assertFalse(incompatible.compatible());
+        assertFalse(sessions.verifyCurrent(PLAYER_ID, incompatible.generation()));
+        assertFalse(sessions.verifyCurrent(PLAYER_ID, "minion_reward"));
+
+        // A later compatible HELLO replaces it with a higher, verifying generation.
+        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("1"));
+        var compatible = sessions.current(PLAYER_ID).orElseThrow();
+        assertTrue(compatible.generation() > incompatible.generation());
+        assertTrue(compatible.compatible());
+        assertFalse(sessions.verifyCurrent(PLAYER_ID, incompatible.generation()));
+        assertTrue(sessions.verifyCurrent(PLAYER_ID, compatible.generation()));
+        assertTrue(sessions.verifyCurrent(PLAYER_ID, "minion_reward"));
+    }
+
+    @Test
+    void compatibleClientVersionSetIsExact() {
+        assertTrue(HubChannelHandler.isCompatibleClientVersion("1"));
+        assertTrue(HubChannelHandler.isCompatibleClientVersion("0.1.6-S9"));
+        assertFalse(HubChannelHandler.isCompatibleClientVersion(null));
+        assertFalse(HubChannelHandler.isCompatibleClientVersion(""));
+        assertFalse(HubChannelHandler.isCompatibleClientVersion("dev"));
+        assertFalse(HubChannelHandler.isCompatibleClientVersion("0.1.7-S9"));
+        assertFalse(HubChannelHandler.isCompatibleClientVersion("1.0.0"));
     }
 
     @Test
@@ -125,7 +166,7 @@ class HubChannelHandlerSessionTest {
         var handler = new HubChannelHandler(null, null);
         handler.setCompanionSessionService(sessions);
         Player player = fakePlayer(fakeWorld());
-        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("1.0.0"));
+        handler.onPluginMessageReceived(HubChannelHandler.CHANNEL_C2S, player, hello("1"));
         long generation = sessions.current(PLAYER_ID).orElseThrow().generation();
 
         handler.onQuit(new PlayerQuitEvent(player, "quit"));

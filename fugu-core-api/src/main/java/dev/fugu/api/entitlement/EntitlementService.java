@@ -36,6 +36,17 @@ public interface EntitlementService {
                 "lookupDelivery is not supported by this EntitlementService");
     }
 
+    /**
+     * Read-only verified restore-ledger baseline for guarded reward issuance (B-302 patrol A):
+     * returns the generation/minimum Core currently verifies against so callers can pass them
+     * to {@code OperationService.executeRewardGuarded}. The default fails closed ({@code ok ==
+     * false}) so existing doubles keep compiling unchanged.
+     */
+    default RestoreLedgerBaselineResult restoreLedgerBaseline(RestoreLedgerBaselineRequest request) {
+        return RestoreLedgerBaselineResult.error(
+                FuguErrorCode.INTERNAL, "restoreLedgerBaseline is not supported by this EntitlementService");
+    }
+
     record MailboxRequest(PlayerId playerId, ControlContext controlContext) {}
 
     record MailboxEntry(

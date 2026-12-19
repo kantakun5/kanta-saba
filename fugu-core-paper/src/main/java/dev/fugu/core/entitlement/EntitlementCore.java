@@ -5,6 +5,8 @@ import dev.fugu.api.entitlement.EntitlementDeliveryLookupRequest;
 import dev.fugu.api.entitlement.EntitlementDeliveryLookupResult;
 import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.entitlement.RewardKeyLookupRequest;
+import dev.fugu.api.entitlement.RestoreLedgerBaselineRequest;
+import dev.fugu.api.entitlement.RestoreLedgerBaselineResult;
 import dev.fugu.api.entitlement.RewardKeyLookupResult;
 import dev.fugu.api.operation.OperationInspectionResult;
 import dev.fugu.contracts.codec.CanonicalJson;
@@ -17,6 +19,7 @@ import dev.fugu.contracts.state.ClaimStatus;
 import dev.fugu.contracts.state.EntitlementStatus;
 import dev.fugu.core.control.ControlPlane;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
+import dev.fugu.core.migration.MigrationRunner;
 import dev.fugu.core.operation.DeliveryProofComposer;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -237,7 +240,9 @@ public final class EntitlementCore implements EntitlementService {
             if (hasCause(ex, ControlPlane.StaleEpochException.class)) {
                 return RewardKeyLookupResult.lookupUnavailable(FuguErrorCode.STALE_CONTROL_EPOCH, "stale control epoch");
             }
-            throw ex;
+            // Any other runtime failure (e.g. parseExact on a corrupt stored status) fails
+            // closed as lookup-unavailable instead of propagating (B-302 patrol A P2-3).
+            return RewardKeyLookupResult.lookupUnavailable(FuguErrorCode.INTERNAL, "core lookup unavailable");
         }
     }
 
@@ -312,7 +317,9 @@ public final class EntitlementCore implements EntitlementService {
                         null, null, null, null, null, null, null,
                         "stale control epoch");
             }
-            throw ex;
+            // Any other runtime failure (e.g. parseExact on a corrupt stored status) fails
+            // closed as lookup-unavailable instead of propagating (B-302 patrol A P2-3).
+            return EntitlementDeliveryLookupResult.lookupUnavailable("core lookup unavailable");
         }
         if (snapshot.ledgerStatus() != OperationInspectionResult.OperationLedgerStatus.COMMITTED_VERIFIED) {
             return new EntitlementDeliveryLookupResult(
@@ -389,6 +396,62 @@ public final class EntitlementCore implements EntitlementService {
                 outcome.detailOrNull());
     }
 
+    /**
+     * B-302 patrol A: verified restore-ledger baseline read inside the writer TX (the injected
+     * reader answers from its startup-verified cached snapshot, never disk, on this path).
+     * Unwired reader, failed verification, stale epoch, and any runtime failure all fail closed
+     * as {@code ok == false} without propagating exceptions.
+     */
+    @Override
+    public RestoreLedgerBaselineResult restoreLedgerBaseline(RestoreLedgerBaselineRequest request) {
+        Objects.requireNonNull(request, "request");
+        try {
+            return engine.submitAndJoin(() -> {
+                controlPlane.fenceStaleOrThrow(request.controlContext());
+                ClaimProofJournalReader reader = claimProofJournalReader;
+                if (reader == null) {
+                    return RestoreLedgerBaselineResult.error(
+                            FuguErrorCode.INTERNAL, "claim-proof journal reader is not wired");
+                }
+                long opsCount;
+                try (ResultSet rs = engine.connection().createStatement()
+                        .executeQuery("SELECT COUNT(*) FROM operations")) {
+                    rs.next();
+                    opsCount = rs.getLong(1);
+                }
+                ClaimProofJournalReader.RestoreLedgerVerification verification;
+                try {
+                    verification = reader.verifyRestoreLedgerForClaim(
+                            request.controlContext().deploymentId().value(),
+                            MigrationRunner.MAX_SCHEMA_VERSION,
+                            opsCount);
+                } catch (RuntimeException ex) {
+                    return RestoreLedgerBaselineResult.error(FuguErrorCode.INTERNAL, "restore verification failed");
+                }
+                if (verification == null || !verification.ok()) {
+                    return RestoreLedgerBaselineResult.error(
+                            FuguErrorCode.INTERNAL, "restore ledger verification failed closed");
+                }
+                return RestoreLedgerBaselineResult.ok(
+                        verification.restoreLedgerGeneration(),
+                        verification.minCoreOperationsCount(),
+                        verification.restoreCheckpointIdOrNull());
+            });
+        } catch (ControlPlane.StaleEpochException ex) {
+            return RestoreLedgerBaselineResult.error(FuguErrorCode.STALE_CONTROL_EPOCH, "stale control epoch");
+        } catch (SingleWriterSqliteEngine.QueueFullException ex) {
+            return RestoreLedgerBaselineResult.error(FuguErrorCode.QUEUE_FULL, "core queue full");
+        } catch (RuntimeException ex) {
+            if (hasCause(ex, ControlPlane.StaleEpochException.class)) {
+                return RestoreLedgerBaselineResult.error(FuguErrorCode.STALE_CONTROL_EPOCH, "stale control epoch");
+            }
+            if (hasCause(ex, SingleWriterSqliteEngine.QueueFullException.class)) {
+                return RestoreLedgerBaselineResult.error(FuguErrorCode.QUEUE_FULL, "core queue full");
+            }
+            return RestoreLedgerBaselineResult.error(FuguErrorCode.INTERNAL, "restore baseline unavailable");
+        }
+    }
+
     private DeliverySnapshot deliverySnapshotLocked(EntitlementDeliveryLookupRequest request) throws SQLException {
         controlPlane.fenceStaleOrThrow(request.controlContext());
         String owner = request.ownerPlayerId().value();
@@ -398,11 +461,12 @@ public final class EntitlementCore implements EntitlementService {
         }
         LoadedEntitlement ent = loaded.get();
         if (!owner.equals(ent.playerId())) {
+            // Do not expose the entitlement row (including its status) to a non-owner caller.
             return new DeliverySnapshot(
                     OperationInspectionResult.OperationLedgerStatus.CONTRADICTORY_OR_CORRUPT,
                     FuguErrorCode.PERMISSION_DENIED,
                     "entitlement owner does not match request owner",
-                    ent, null, null, List.of(), List.of(), 0L);
+                    null, null, null, List.of(), List.of(), 0L);
         }
         OperationRowData op = loadOperationById(ent.operationId());
         if (op == null) {
@@ -474,7 +538,8 @@ public final class EntitlementCore implements EntitlementService {
      * Recomputes the legacy {@code executeReward} hash for amount 0 over every registered
      * currency (the operations table stores no currency column) and compares it to the stored
      * payload hash. Legitimate {@code minion_reward} issuances use the configured Core currency,
-     * which is registered in {@code currencies}.
+     * which is registered in {@code currencies}. An issuance whose hash was computed with an
+     * unregistered currency string therefore fails closed as contradictory (patrol A P3 note).
      */
     private boolean rewardPayloadHashMatches(String idempotencyKey, String playerId, String payloadHash, String payloadJson)
             throws SQLException {
@@ -497,8 +562,11 @@ public final class EntitlementCore implements EntitlementService {
         return false;
     }
 
-    /** Parses the owner UUID embedded in a permanent milestone reward key, validating the stage. */
-    static Optional<String> embeddedRewardOwner(String idempotencyKey) {
+    /**
+     * Parses the owner UUID embedded in a permanent milestone reward key, validating the stage.
+     * Shared with the guarded-reward TX check in {@code OperationCoordinator}.
+     */
+    public static Optional<String> embeddedRewardOwner(String idempotencyKey) {
         if (idempotencyKey == null || !idempotencyKey.startsWith(MINION_REWARD_KEY_PREFIX)) {
             return Optional.empty();
         }

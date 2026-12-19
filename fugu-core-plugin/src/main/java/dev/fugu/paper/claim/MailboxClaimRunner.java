@@ -277,9 +277,9 @@ public final class MailboxClaimRunner<T> {
 
     /**
      * Evaluates the guard for one request. Must be called on the main thread (the runner hops
-     * via {@link #callOnMain}). Unregistered guard, a {@code null} decision, and guard exceptions
-     * all deny (fail-closed); non-{@code minion_reward} types are allowed without consulting the
-     * guard so general mailbox behaviour is unchanged.
+     * via {@link #callOnMain}). Unregistered guard, a {@code null} decision, and guard failures
+     * (runtime exceptions and errors alike) all deny (fail-closed); non-{@code minion_reward}
+     * types are allowed without consulting the guard so general mailbox behaviour is unchanged.
      */
     private EntitlementClaimGuard.GuardDecision checkClaimGuard(EntitlementClaimGuard.GuardRequest request) {
         if (!EntitlementClaimGuard.isMinionRewardType(request.entitlementType())) {
@@ -297,7 +297,7 @@ public final class MailboxClaimRunner<T> {
             return decision.allowed()
                     ? decision
                     : EntitlementClaimGuard.GuardDecision.deny(decision.reasonOrNull());
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | Error ex) {
             logger.log(
                     Level.WARNING,
                     "entitlement claim guard failed entitlement=" + request.entitlementId().value()
@@ -713,10 +713,13 @@ public final class MailboxClaimRunner<T> {
                 DeliveryService.CancelAttemptResult cancelled = cancelPreStart(ctx, sdh, checkpointId, datasetFp);
                 if (cancelled != null
                         && cancelled.outcome() == DeliveryService.DeliveryClaimOutcome.CANCELLED_PRE_START) {
+                    // B-302 patrol A P2-4: a clean pre-start cancel is a skip (like PRE_RESERVE),
+                    // so later general-mail entries in this batch still process. Only a failed
+                    // cancel (quarantine path below) stops the batch.
                     sink.accept(
                             "claim skipped: minion_reward guard denied (pre-grant): "
                                     + grantDecision.reasonOrNull());
-                    return StepDetail.stop(false, "受け取り条件が変化したため安全に中断しました");
+                    return StepDetail.skip();
                 }
                 quarantine(ctx, "CANCEL_FAILED");
                 return StepDetail.stop(false, "受け取りの中断処理が失敗したため隔離しました");

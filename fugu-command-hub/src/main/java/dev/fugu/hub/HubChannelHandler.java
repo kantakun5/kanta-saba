@@ -48,6 +48,21 @@ public final class HubChannelHandler implements PluginMessageListener, Listener 
     private static final Pattern CLIENT_VERSION_PATTERN =
             Pattern.compile("\"clientVersion\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
 
+    /**
+     * Client versions considered Companion-compatible for B-302 session verification (patrol A
+     * P1-1): {@code "1"} is the {@code HubProtocolClient.encodeHello()} default and {@code
+     * "0.1.6-S9"} is the current Fugu Companion mod version ({@code fugu-companion-fabric}
+     * build version). Update this set when the Companion mod version bumps. A HELLO is recorded
+     * either way (hub protocol behaviour is unchanged), but a missing/unknown version records an
+     * incompatible session whose generation never verifies.
+     */
+    public static final Set<String> COMPATIBLE_CLIENT_VERSIONS = Set.of("1", "0.1.6-S9");
+
+    /** True only for a non-null client version in {@link #COMPATIBLE_CLIENT_VERSIONS}. */
+    static boolean isCompatibleClientVersion(String clientVersion) {
+        return clientVersion != null && COMPATIBLE_CLIENT_VERSIONS.contains(clientVersion);
+    }
+
     private final Set<UUID> hubClients = ConcurrentHashMap.newKeySet();
     /**
      * B-302 current-session ledger. Injected (or resolved from the FuguCore registration) when
@@ -139,13 +154,18 @@ public final class HubChannelHandler implements PluginMessageListener, Listener 
 
     private void recordCompanionHello(UUID playerId, byte[] message) {
         try {
+            // The HELLO reaches this point only after HubWireCodec validated wire version v=1
+            // and the fixed HELLO key set, so compatibility additionally requires a known
+            // clientVersion (B-302 patrol A P1-1). The client kind is fixed by the
+            // fugu:hub_c2s channel itself; the payload carries no kind field to verify.
+            String clientVersion = extractClientVersion(message);
             companionSessions()
                     .recordHello(
                             playerId,
                             CompanionSessionService.CLIENT_KIND_HUB,
-                            extractClientVersion(message),
+                            clientVersion,
                             System.currentTimeMillis(),
-                            true);
+                            isCompatibleClientVersion(clientVersion));
         } catch (RuntimeException ex) {
             if (plugin != null) {
                 plugin.getLogger().warning("companion session recording failed: " + ex.getMessage());
