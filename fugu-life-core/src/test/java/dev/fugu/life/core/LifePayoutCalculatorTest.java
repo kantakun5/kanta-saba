@@ -21,6 +21,18 @@ class LifePayoutCalculatorTest {
     }
 
     @Test
+    void coinMainBpsSeparatedFromXpBps() {
+        // B-284: coin multiplier unchanged (main 12,000 / non-main 10,000);
+        // work-XP multiplier halves non-main only (main 12,000 / non-main 5,000).
+        assertEquals(12_000, LifePayoutCalculator.MAIN_BPS);
+        assertEquals(10_000, LifePayoutCalculator.NON_MAIN_BPS);
+        assertEquals(5_000, LifePayoutCalculator.NON_MAIN_XP_BPS);
+        assertEquals(12_000, LifePayoutCalculator.xpBps(true));
+        assertEquals(5_000, LifePayoutCalculator.xpBps(false));
+        assertEquals(10_000, LifePayoutCalculator.mainBps(false));
+    }
+
+    @Test
     void tokyoTwoAmBusinessDay() {
         assertEquals(LocalDate.of(2026, 12, 13),
                 LifePayoutCalculator.businessDay(Instant.parse("2026-12-13T16:59:59.999Z"))); // 01:59:59.999 JST
@@ -70,13 +82,23 @@ class LifePayoutCalculatorTest {
 
     @Test
     void countTimesUnitSpecExample() {
+        // Non-main (B-284): coin stays 100% (6,000), work XP is halved (80 -> 40).
         LifePayoutCalculator.WorkEventResult result = LifePayoutCalculator.calculateWorkEvent(
                 600L, 8L, 10, 64, 1, false, 0L, 0L, 0L);
         assertEquals(6_000L, result.totalBaseMinor());
         assertEquals(6_000L, result.payoutMinor());
         assertEquals(80L, result.totalBaseXp());
-        assertEquals(80L, result.gainedXp());
+        assertEquals(40L, result.gainedXp());
         assertEquals(0L, result.payoutCarryRem());
+        assertEquals(0L, result.xpCarryRem());
+    }
+
+    @Test
+    void mainWorkEventKeepsPlus20PercentCoinAndXp() {
+        LifePayoutCalculator.WorkEventResult result = LifePayoutCalculator.calculateWorkEvent(
+                600L, 8L, 10, 64, 1, true, 0L, 0L, 0L);
+        assertEquals(7_200L, result.payoutMinor());
+        assertEquals(96L, result.gainedXp());
         assertEquals(0L, result.xpCarryRem());
     }
 
@@ -158,6 +180,31 @@ class LifePayoutCalculatorTest {
     }
 
     @Test
+    void nonMainWorkXpHalvedWithCarry() {
+        // B-284: base 3 XP at 5,000 bps. Event 1: (3*5,000+0) -> gained 1, carry 5,000.
+        // Event 2: (15,000+5,000) -> gained 2, carry 0. Sequence 1,2,1,2 (total 6, final carry 0).
+        long[] expected = {1L, 2L, 1L, 2L};
+        long carry = 0L;
+        long totalGained = 0L;
+        for (int i = 0; i < expected.length; i++) {
+            LifePayoutCalculator.WorkXpResult result =
+                    LifePayoutCalculator.calculateWorkXp(3L, false, carry);
+            assertEquals(expected[i], result.gainedXp(), "event " + (i + 1));
+            carry = result.xpCarryRem();
+            totalGained += result.gainedXp();
+        }
+        assertEquals(6L, totalGained);
+        assertEquals(0L, carry);
+        // Single-event halves: 4 XP -> 2, 5 XP -> 2 with 5,000 remainder.
+        assertEquals(2L, LifePayoutCalculator.calculateWorkXp(4L, false, 0L).gainedXp());
+        LifePayoutCalculator.WorkXpResult five = LifePayoutCalculator.calculateWorkXp(5L, false, 0L);
+        assertEquals(2L, five.gainedXp());
+        assertEquals(5_000L, five.xpCarryRem());
+        // Main is unchanged at +20%: 4 XP -> 4 remainder 8,000, then 5 (see carry test above).
+        assertEquals(12_000, LifePayoutCalculator.xpBps(true));
+    }
+
+    @Test
     void questRewardsSumTo10000C() {
         assertEquals(100_000L, LifePayoutCalculator.questRewardMinor(0));
         assertEquals(250_000L, LifePayoutCalculator.questRewardMinor(1));
@@ -180,6 +227,35 @@ class LifePayoutCalculatorTest {
         assertEquals(2_000_000L, LifePayoutCalculator.milestoneRewardMinor(80));
         assertEquals(3_500_000L, LifePayoutCalculator.milestoneRewardMinor(100));
         assertThrows(IllegalArgumentException.class, () -> LifePayoutCalculator.milestoneRewardMinor(11));
+    }
+
+    @Test
+    void mainOnlyMilestoneLevelRule() {
+        assertTrue(LifePayoutCalculator.isMainOnlyMilestoneLevel(60));
+        assertTrue(LifePayoutCalculator.isMainOnlyMilestoneLevel(80));
+        assertTrue(LifePayoutCalculator.isMainOnlyMilestoneLevel(100));
+        for (int level : new int[] {0, 1, 10, 25, 40, 59, 61, 79, 81, 99, 101, -1}) {
+            assertFalse(LifePayoutCalculator.isMainOnlyMilestoneLevel(level), "level=" + level);
+        }
+    }
+
+    @Test
+    void milestoneAllowedForJobRule() {
+        // Lv10/25/40: every job (main or not).
+        for (int level : new int[] {10, 25, 40}) {
+            assertTrue(LifePayoutCalculator.isMilestoneAllowedForJob(level, true), "level=" + level);
+            assertTrue(LifePayoutCalculator.isMilestoneAllowedForJob(level, false), "level=" + level);
+        }
+        // Lv60/80/100: main only.
+        for (int level : new int[] {60, 80, 100}) {
+            assertTrue(LifePayoutCalculator.isMilestoneAllowedForJob(level, true), "level=" + level);
+            assertFalse(LifePayoutCalculator.isMilestoneAllowedForJob(level, false), "level=" + level);
+        }
+        // Non-milestone levels: never allowed (and never throw).
+        for (int level : new int[] {0, 1, 11, 59, 61, 101, -1}) {
+            assertFalse(LifePayoutCalculator.isMilestoneAllowedForJob(level, true), "level=" + level);
+            assertFalse(LifePayoutCalculator.isMilestoneAllowedForJob(level, false), "level=" + level);
+        }
     }
 
     @Test

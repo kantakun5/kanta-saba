@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.gacha;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -80,14 +81,48 @@ public final class GachaLayoutMath {
         }
 
         public Rect gachaTabRect() {
-            int tabW = (rw - TAB_GAP) / 2;
-            return new Rect(rx, tabY, tabW, TAB_H);
+            return tabRect(0, 2);
         }
 
         public Rect dropPityTabRect() {
-            int tabW = (rw - TAB_GAP) / 2;
-            int tabW2 = rw - tabW - TAB_GAP;
-            return new Rect(rx + tabW + TAB_GAP, tabY, tabW2, TAB_H);
+            return tabRect(1, 2);
+        }
+
+        /**
+         * B-279 n-equal tab rect: fixed {@link #TAB_GAP} gaps, equal base widths, and the
+         * remainder width given to the last tab (same rule as the legacy 2-tab row, so {@code
+         * tabRect(i, 2)} is byte-identical to {@link #gachaTabRect()}/{@link #dropPityTabRect()}).
+         * Index 2 of 3 is the history/codex tab ({@link #historyTabRect()}).
+         */
+        public Rect tabRect(int index, int tabCount) {
+            if (tabCount < 1) {
+                throw new IllegalArgumentException("tabCount must be >= 1: " + tabCount);
+            }
+            if (index < 0 || index >= tabCount) {
+                throw new IllegalArgumentException(
+                        "tab index out of range: " + index + " of " + tabCount);
+            }
+            int baseW = (rw - TAB_GAP * (tabCount - 1)) / tabCount;
+            int x = rx + index * (baseW + TAB_GAP);
+            int w = index == tabCount - 1 ? rw - (tabCount - 1) * (baseW + TAB_GAP) : baseW;
+            return new Rect(x, tabY, w, TAB_H);
+        }
+
+        /** All tab rects for {@code tabCount} tabs, left to right. */
+        public List<Rect> tabRects(int tabCount) {
+            if (tabCount < 1) {
+                throw new IllegalArgumentException("tabCount must be >= 1: " + tabCount);
+            }
+            ArrayList<Rect> out = new ArrayList<>(tabCount);
+            for (int i = 0; i < tabCount; i++) {
+                out.add(tabRect(i, tabCount));
+            }
+            return List.copyOf(out);
+        }
+
+        /** B-279 third tab (history/codex) in the 3-tab layout; unused on 2-tab layouts. */
+        public Rect historyTabRect() {
+            return tabRect(2, 3);
         }
 
         /** Main action row: one confirm button while a Companion session is unconfirmed. */
@@ -316,5 +351,91 @@ public final class GachaLayoutMath {
 
     public static Rect dropPityNoteRect(Layout layout) {
         return new Rect(layout.stageX() + 6, layout.stageY() + 103, layout.stageW() - 12, 11);
+    }
+
+    // ---- HISTORY / CODEX stage geometry (B-279 C-08: shared by screen and layout test) ----
+
+    public static final int HISTORY_CODEX_PAGE_SIZE = 10;
+    /** Offset from {@code stageY} to the first history/codex row. */
+    public static final int HISTORY_CODEX_ROWS_TOP_OFFSET = 18;
+    /** Footer pager Y is {@code stageY + stageH - HISTORY_CODEX_FOOTER_BOTTOM_OFFSET}. */
+    public static final int HISTORY_CODEX_FOOTER_BOTTOM_OFFSET = 16;
+    public static final int HISTORY_CODEX_FOOTER_H = 12;
+    public static final int HISTORY_CODEX_STRIDE_MIN = 9;
+    public static final int HISTORY_CODEX_STRIDE_MAX = 11;
+
+    /** Row stride fitting {@link #HISTORY_CODEX_PAGE_SIZE} rows between rows-top and footer. */
+    public static int historyCodexStride(int stageH) {
+        int available =
+                stageH - HISTORY_CODEX_ROWS_TOP_OFFSET - HISTORY_CODEX_FOOTER_BOTTOM_OFFSET;
+        return clamp(
+                available / HISTORY_CODEX_PAGE_SIZE,
+                HISTORY_CODEX_STRIDE_MIN,
+                HISTORY_CODEX_STRIDE_MAX);
+    }
+
+    public static int historyCodexRowsY(int stageY) {
+        return stageY + HISTORY_CODEX_ROWS_TOP_OFFSET;
+    }
+
+    public static int historyCodexFooterY(int stageY, int stageH) {
+        return stageY + stageH - HISTORY_CODEX_FOOTER_BOTTOM_OFFSET;
+    }
+
+    // ---- B-279 Visual QA Fix-4: history/codex row columns (shared by screen and tests) ----
+    // History rows reserve fixed columns so the source badge and the date are never truncated:
+    // [tier ribbon 3px][2px][source badge][3px][center (item/enchant)][4px][date, right-aligned].
+    public static final int HISTORY_ROW_RIBBON_W = 3;
+    public static final int HISTORY_ROW_BADGE_GAP = 2;
+    public static final int HISTORY_ROW_CENTER_GAP = 3;
+    public static final int HISTORY_ROW_DATE_GAP = 4;
+    // Codex rows: [rarity ribbon 3px][2px][left label][right gap][right value, right-aligned].
+    public static final int CODEX_ROW_RIBBON_W = 3;
+    public static final int CODEX_ROW_TEXT_OFFSET = 5;
+    public static final int CODEX_ROW_RIGHT_GAP = 6;
+
+    /** X offset (from the row's inner left edge) of the history source badge. */
+    public static int historyRowBadgeXOffset() {
+        return HISTORY_ROW_RIBBON_W + HISTORY_ROW_BADGE_GAP;
+    }
+
+    /**
+     * Width left for the history center segment between the source badge and the fixed right-edge
+     * date column. {@code badgeRenderedW} is the rendered badge width including brackets;
+     * {@code dateW} is the rendered {@code MM/dd HH:mm} width.
+     */
+    public static int historyCenterMaxWidth(int innerW, int badgeRenderedW, int dateW) {
+        return Math.max(
+                0,
+                innerW
+                        - historyRowBadgeXOffset()
+                        - badgeRenderedW
+                        - HISTORY_ROW_CENTER_GAP
+                        - HISTORY_ROW_DATE_GAP
+                        - dateW);
+    }
+
+    /**
+     * Width left for a codex row's left label between the rarity ribbon and the right-aligned
+     * value column.
+     */
+    public static int codexLeftMaxWidth(int innerW, int rightTextW) {
+        int reserve = rightTextW > 0 ? rightTextW + CODEX_ROW_RIGHT_GAP : 0;
+        return Math.max(0, innerW - CODEX_ROW_TEXT_OFFSET - reserve);
+    }
+
+    /**
+     * The stage floor-shadow ellipse drawn by {@code McGuiChrome.drawStageWell} (only when
+     * {@code stageW >= 24 && stageH >= 28}): centered, {@code 2 * max(10, stageW/4)} wide and
+     * 4px tall at {@code stageY + stageH - 16}. On the history/codex stage this band crosses the
+     * footer pager top, so the screen repaints exactly this rect with the stage gradient.
+     */
+    public static Rect stageFloorShadowRect(int stageX, int stageY, int stageW, int stageH) {
+        if (stageW < 24 || stageH < 28) {
+            return new Rect(0, 0, 0, 0);
+        }
+        int rx = Math.max(10, stageW / 4);
+        int floorY = stageY + stageH - HISTORY_CODEX_FOOTER_BOTTOM_OFFSET;
+        return new Rect(stageX + stageW / 2 - rx, floorY - 2, rx * 2, 4);
     }
 }

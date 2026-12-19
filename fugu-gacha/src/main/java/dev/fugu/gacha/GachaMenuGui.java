@@ -150,7 +150,7 @@ public final class GachaMenuGui {
                         OPEN10,
                         "チケットまとめて開封",
                         NamedTextColor.LIGHT_PURPLE,
-                        List.of("手持ちチケットを最大10連で一括開封", "/gacha open10")));
+                        open10Lore(player)));
         inv.setItem(
                 SLOT_CASINO,
                 GachaGuiItems.boldButton(
@@ -164,6 +164,31 @@ public final class GachaMenuGui {
                 26,
                 GachaGuiItems.button(
                         actionKey, Material.BARRIER, CLOSE, "閉じる", NamedTextColor.RED, List.of()));
+    }
+
+    /**
+     * B-279 A-3 (GUX02): the button announces the exact auto-open target — same selection logic
+     * as {@code /gacha open10} with no argument ({@code pickBestAutoOpenRarity}), plus the held
+     * count and the capped open count. The command behavior itself is unchanged.
+     */
+    private List<String> open10Lore(Player player) {
+        java.util.Optional<GachaTicketItems.Rarity> best = pullService.pickBestAutoOpenRarity(player);
+        if (best.isEmpty()) {
+            return List.of("対象チケットなし", "/gacha open10");
+        }
+        int held = pullService.countHeldTickets(player, best.get());
+        int open = Math.min(held, GachaPullService.MAX_MULTI_OPEN);
+        return List.of(
+                "対象: "
+                        + GachaPullService.stripLegacyFormatting(
+                                GachaJaNames.ticketRarity(best.get()))
+                        + "（所持 "
+                        + held
+                        + " 枚）",
+                "最大 "
+                        + open
+                        + " 枚を開封",
+                "/gacha open10");
     }
 
     private List<String> pityLore(UUID id) {

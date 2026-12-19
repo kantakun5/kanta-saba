@@ -77,12 +77,14 @@ const BOT2_WAIT = { x: 49995.5, y: 151, z: 50005.5 };
 const ARENA_FILL = { x0: 49990, z0: 49990, x1: 50031, z1: 50010 };
 const COMMAND_GAP_MS = 11_000; // b184 proven bot-chat command spacing
 const JOB_ANGLER = 2;
+// xp = non-main Lv1 gained XP (base tier XP 18/38/82/150/220 halved under B-284);
+// minor (coin) is unchanged. No RUNE_XP branch exists for custom catches.
 const RARITY_TABLE = {
-  fish_species_common: { minor: 1200, xp: 18 },
-  fish_species_uncommon: { minor: 2500, xp: 38 },
-  fish_species_rare: { minor: 5500, xp: 82 },
-  fish_species_epic: { minor: 10000, xp: 150 },
-  fish_species_legendary: { minor: 18000, xp: 220 },
+  fish_species_common: { minor: 1200, xp: 9 },
+  fish_species_uncommon: { minor: 2500, xp: 19 },
+  fish_species_rare: { minor: 5500, xp: 41 },
+  fish_species_epic: { minor: 10000, xp: 75 },
+  fish_species_legendary: { minor: 18000, xp: 110 },
 };
 const FISHING_KEYS = Object.keys(RARITY_TABLE);
 const FISH_MATERIALS = ["cod", "salmon", "tropical_fish", "pufferfish"];

@@ -592,7 +592,16 @@ export async function run(ctx) {
 
       if (!fs.existsSync(ledgerDb)) throw new Error(`missing gacha-ledger.db (new jar not deployed?): ${ledgerDb}`);
       const tables = tableNames(ledgerDb);
-      for (const t of ["drop_pity_counters", "drop_attempts", "delivery_entitlements", "ticket_consumptions", "slot_spins"]) {
+      // B-279 D1: schema v2 の新テーブル2件も必須要件に加える（移行失敗時は早期に落とす）。
+      for (const t of [
+        "drop_pity_counters",
+        "drop_attempts",
+        "delivery_entitlements",
+        "ticket_consumptions",
+        "slot_spins",
+        "gacha_pull_history",
+        "gokujo_prepare_attempts",
+      ]) {
         if (!tables.has(t)) throw new Error(`missing ledger table ${t}; tables=${[...tables].join(",")}`);
       }
       const integ = sqlJson(ledgerDb, "PRAGMA integrity_check")[0];
@@ -2658,6 +2667,57 @@ export async function run(ctx) {
       ctx.note(`core tables=${[...coreTables].join(",")} operations=${coreOps}`);
       return `integrity ok x3; invariants violations=0; levelRoot=${levelRoot}; fulfilled=${fulfilled}`;
     }, 240_000);
+
+    // B-279 D1 最小追記（既存ステップ・合否は不変）: D-1 履歴記録のサーバー側証拠。
+    // B248-11 Step A と同じ open10 x10 連パターンで台帳行の増加だけを見る（件数の厳密一致は
+    // 無料スピン分の記録方法に依存するため delta>=1 とし、実 delta は note/return に残す）。
+    await ctx.step("B279-1 履歴記録: gacha_pull_history へ抽選結果が記録される（D-1）", async () => {
+      if (!tableNames(ledgerDb).has("gacha_pull_history")) {
+        throw new Error("gacha_pull_history table missing (schema v2 not applied?)");
+      }
+      await ensureAlive(bot1, "B279-1 開始", true);
+      if (bot1.currentWindow) {
+        bot1.closeWindow(bot1.currentWindow);
+        await ctx.sleep(300);
+      }
+      const historyCount = () =>
+        Number(ledgerQuery("SELECT COUNT(*) AS c FROM gacha_pull_history WHERE player_uuid = ?", [uuid1])[0].c);
+      await rcon(`clear ${BOT1}`);
+      await rcon(`gacha ticket give common 10 ${BOT1}`);
+      await ctx.sleep(600);
+      const before = historyCount();
+      await pause(bot1);
+      const summaryP = ctx.bots.waitMessage(
+        bot1,
+        (line) => {
+          const s = strip(line);
+          return s.includes("まとめ開封") && s.includes("×10連");
+        },
+        30_000
+      );
+      bot1.chat("/gacha open10 common");
+      const summaryLine = strip(await summaryP).slice(0, 160);
+      await ctx.sleep(900);
+      await waitUntil("gacha_pull_history row recorded", () => historyCount() > before, 30_000);
+      const after = historyCount();
+      const latest = ledgerQuery(
+        "SELECT * FROM gacha_pull_history WHERE player_uuid = ? ORDER BY rowid DESC LIMIT 1",
+        [uuid1]
+      );
+      ctx.note(`B279-1 history before=${before} after=${after} latest=${JSON.stringify(latest[0] ?? null).slice(0, 400)}`);
+      return `history rows ${before}->${after} (+${after - before}) | ${summaryLine}`;
+    }, 120_000);
+
+    // B-279 D1 最小追記: A-5 管理コマンドの負対照。evidence なしでは破棄されず ERR が返ることだけを見る
+    // （厳密コードは S2 の引数解析経路に依存するため、設計書指定の EMPTY_EVIDENCE には固定しない）。
+    await ctx.step("B279-2 管理復旧コマンド負対照: evidence 空の discard-corrupt-session は ERR", async () => {
+      const line = await rconErr(
+        `gacha admin ledger discard-corrupt-session ${uuid1}`,
+        /^ERR\b/,
+        "discard-corrupt-session without evidence"
+      );
+      return line.slice(0, 160);
+    }, 60_000);
   } finally {
     try {
       if (luckOn) { await rcon("slot luck off").catch(() => {}); }

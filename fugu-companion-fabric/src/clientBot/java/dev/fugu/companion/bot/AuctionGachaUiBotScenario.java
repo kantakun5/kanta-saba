@@ -46,7 +46,11 @@ import org.slf4j.LoggerFactory;
  */
 public final class AuctionGachaUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 180_000L;
+    // B-279 C-04: cuts 11-13 were inserted before 10 (order 01-09,11,12,13,10), so the old
+    // 180s budget could hard-timeout before the ps1 default 420s on a slow host. Keep the
+    // bot timeout comfortably below the ps1 budget instead. Fix-4 adds codex pages 12b/12c
+    // between 12 and 13 (order 01-09,11,12,12b,12c,13,10); shots 01-13 keep their meaning.
+    private static final long HARD_TIMEOUT_MS = 300_000L;
 
     private enum Phase {
         JOIN_AND_PREPARE,
@@ -67,6 +71,11 @@ public final class AuctionGachaUiBotScenario {
         GACHA_MYTHIC_REVEAL_SHOT,
         GACHA_BONUS_GALLERY_SHOT,
         GACHA_DROP_PITY_LIVE_SHOT,
+        GACHA_HISTORY_DEMO_SHOT,
+        GACHA_CODEX_DEMO_SHOT,
+        GACHA_CODEX_PAGE2_DEMO_SHOT,
+        GACHA_CODEX_PAGE3_DEMO_SHOT,
+        GACHA_HISTORY_PAGE2_SHOT,
         GACHA_NARROW_DEMO_SHOT,
         CLEANUP,
         FINISH,
@@ -108,6 +117,12 @@ public final class AuctionGachaUiBotScenario {
     // B-248 10 two-step: demo multi reveal is triggered on the settled tick, then the screenshot
     // is taken a few ticks later so the captured frame shows the reveal (not the previous frame).
     private boolean narrowDemoTriggered;
+    // B-279 11/12/13 two-step state: demo injection + tab/page switch each settle before the shot.
+    private boolean historyDemoSwitched;
+    private boolean codexDemoSwitched;
+    private boolean codexPage2Switched;
+    private boolean codexPage3Switched;
+    private boolean historyPage2Switched;
 
     public AuctionGachaUiBotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -189,6 +204,11 @@ public final class AuctionGachaUiBotScenario {
             case GACHA_MYTHIC_REVEAL_SHOT -> tickGachaMythicRevealShot(client, now);
             case GACHA_BONUS_GALLERY_SHOT -> tickGachaBonusGalleryShot(client, now);
             case GACHA_DROP_PITY_LIVE_SHOT -> tickGachaDropPityLiveShot(client, now);
+            case GACHA_HISTORY_DEMO_SHOT -> tickGachaHistoryDemoShot(client, now);
+            case GACHA_CODEX_DEMO_SHOT -> tickGachaCodexDemoShot(client, now);
+            case GACHA_CODEX_PAGE2_DEMO_SHOT -> tickGachaCodexPage2DemoShot(client, now);
+            case GACHA_CODEX_PAGE3_DEMO_SHOT -> tickGachaCodexPage3DemoShot(client, now);
+            case GACHA_HISTORY_PAGE2_SHOT -> tickGachaHistoryPage2Shot(client, now);
             case GACHA_NARROW_DEMO_SHOT -> tickGachaNarrowDemoShot(client, now);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
@@ -605,6 +625,140 @@ public final class AuctionGachaUiBotScenario {
                         + snap.connectionEpoch()
                         + " gen="
                         + snap.screenGen(),
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_HISTORY_DEMO_SHOT;
+    }
+
+    /**
+     * B-279 mode 11 (demo history page 1, DEMO_VISUAL_ONLY): injects demo history/codex rows
+     * into the screen-local snapshot, switches to the history/codex tab on its history
+     * sub-page, settles two ticks, then photographs the first history page (10 rows).
+     */
+    private void tickGachaHistoryDemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!historyDemoSwitched) {
+            screen.triggerDemoHistoryCodexForTest();
+            screen.showHistoryTabForTest();
+            parkCursorTopLeft(client);
+            historyDemoSwitched = true;
+            tickWait = 2;
+            return;
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "11-gacha-history.png");
+        recordPass(
+                "gacha_history_demo",
+                "historyTab page=" + screen.historyPageForTest() + " (demo rows, 10/page)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_CODEX_DEMO_SHOT;
+    }
+
+    /** B-279 mode 12 (demo codex page 1): switches to the codex sub-page, settles, then shoots. */
+    private void tickGachaCodexDemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!codexDemoSwitched) {
+            screen.showCodexTabForTest();
+            parkCursorTopLeft(client);
+            codexDemoSwitched = true;
+            tickWait = 2;
+            return;
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "12-gacha-codex.png");
+        recordPass(
+                "gacha_codex_demo",
+                "codexTab page=" + screen.codexPageForTest() + " (rarity bands + gokujo + collected)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_CODEX_PAGE2_DEMO_SHOT;
+    }
+
+    /**
+     * B-279 Fix-4 mode 12b (demo codex page 2): steps the codex pager once, settles, then shoots.
+     * Fails closed when the demo data does not reach page 2 (the page index would not advance).
+     * The {@code 12b-} file is an optional visual-QA cut; {@code real-client-test.ps1} does not
+     * gate on it and shots 01-13 keep their names and meanings.
+     */
+    private void tickGachaCodexPage2DemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!codexPage2Switched) {
+            screen.showCodexTabForTest();
+            screen.nextCodexPageForTest();
+            parkCursorTopLeft(client);
+            codexPage2Switched = true;
+            tickWait = 2;
+            return;
+        }
+        if (screen.codexPageForTest() != 1) {
+            throw new IllegalStateException(
+                    "12b codex page 2: demo codex did not reach page 2 (page="
+                            + screen.codexPageForTest()
+                            + ", expected 1)");
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "12b-gacha-codex-page2.png");
+        recordPass(
+                "gacha_codex_page2_demo",
+                "codexTab page=" + screen.codexPageForTest() + " (gokujo marks + collected headings)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_CODEX_PAGE3_DEMO_SHOT;
+    }
+
+    /**
+     * B-279 Fix-4 mode 12c (demo codex page 3): resets to codex page 1, steps twice, settles,
+     * then shoots. Fails closed when the demo data does not reach page 3. Optional cut like 12b.
+     */
+    private void tickGachaCodexPage3DemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!codexPage3Switched) {
+            screen.showCodexTabForTest();
+            screen.nextCodexPageForTest();
+            screen.nextCodexPageForTest();
+            parkCursorTopLeft(client);
+            codexPage3Switched = true;
+            tickWait = 2;
+            return;
+        }
+        if (screen.codexPageForTest() != 2) {
+            throw new IllegalStateException(
+                    "12c codex page 3: demo codex did not reach page 3 (page="
+                            + screen.codexPageForTest()
+                            + ", expected 2)");
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "12c-gacha-codex-page3.png");
+        recordPass(
+                "gacha_codex_page3_demo",
+                "codexTab page=" + screen.codexPageForTest() + " (collected uniques remainder)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_HISTORY_PAGE2_SHOT;
+    }
+
+    /** B-279 mode 13 (demo history page 2): steps the history pager, settles, then shoots. */
+    private void tickGachaHistoryPage2Shot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!historyPage2Switched) {
+            screen.showHistoryTabForTest();
+            screen.nextHistoryPageForTest();
+            parkCursorTopLeft(client);
+            historyPage2Switched = true;
+            tickWait = 2;
+            return;
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "13-gacha-history-page2.png");
+        recordPass(
+                "gacha_history_page2_demo",
+                "historyTab page=" + screen.historyPageForTest() + " (pager stepped)",
                 now);
         subTicks = 0;
         tickWait = 3;

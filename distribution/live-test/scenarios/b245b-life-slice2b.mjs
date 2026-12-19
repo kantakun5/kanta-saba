@@ -10,7 +10,8 @@
 // 5. /life still answers without FuguLife/FuguCombat log errors.
 // 6. Anti-farm: a stone the player places (BlockPlaceEvent route) and then breaks records
 //    NO activity parent, NO LIFE_PAY outbox row and NO job XP; a natural stone mined right
-//    after is still recorded (parent +1, XP +4, LIFE_PAY CONFIRMED).
+//    after is still recorded (parent +1, XP +2 = base 4 halved for non-main under B-284,
+//    LIFE_PAY CONFIRMED).
 // 7. Treasury leg non-fire on the normal run: every outbox row for the player has
 //    treasury_minor = 0 and is CONFIRMED (net leg only).
 // Slice 2B additions (real container rewards via manual window clicks only):
@@ -18,12 +19,14 @@
 //    shift-clicks (fallback: two-step cursor clicks) the items into input/fuel slots, waits
 //    for the iron_ingot result, shift-clicks it out. Verifies the miner_smelt parent,
 //    JOB_XP/COIN_PAYOUT/RUNE_XP branch claims, LIFE_PAY CONFIRMED gross=net=600
-//    treasury=0 (non-main Lv1), MINER total_xp +8 and FuguCombat life-xp +2 (30% of 8).
+//    treasury=0 (non-main Lv1, coin unchanged), MINER total_xp +4 (base 8 halved,
+//    B-284) and FuguCombat life-xp +1 (30% of gained 4).
 // 9. Brewing: RCON setblock brewing stand + give water bottle/nether_wart/blaze_powder;
 //    manual clicks into bottle/ingredient/fuel slots, wait for the awkward potion,
 //    shift-click it out. Verifies the alch_brew parent, JOB_XP/COIN_PAYOUT/RUNE_XP claims,
-//    LIFE_PAY CONFIRMED gross=net=1800 treasury=0 (non-main Lv1), ALCHEMIST total_xp +24
-//    and life-xp +7 (30% of 24). QUEST_PROGRESS claim and ACTIVE alchemist quest progress
+//    LIFE_PAY CONFIRMED gross=net=1800 treasury=0 (non-main Lv1, coin unchanged),
+//    ALCHEMIST total_xp +12 per bottle (base 24 halved, B-284; gained = 12*count) and
+//    life-xp rune = floor(12*count*30/100) (count=1 -> 3, 2 -> 7, 3 -> 10). QUEST_PROGRESS claim and ACTIVE alchemist quest progress
 //    +1 are asserted only when an ACTIVE ALCHEMIST quest exists that day (daily draw);
 //    with none, that part is noted and skipped without failing the step.
 //    The brew_rewarded PDC on the taken bottle is covered by unit tests, not probed here.
@@ -789,9 +792,11 @@ export async function run(ctx) {
         return { q, job };
       }, 20_000, 250);
 
-      const expectedXp = 4 * goal;
+      // Non-main Lv1 (B-284): base stone 4 XP halved to 2 XP gained per block;
+      // coin payout below (300*goal) is unchanged.
+      const expectedXp = 2 * goal;
       if (Number(state.job.total_xp) !== expectedXp) {
-        throw new Error(`job total_xp=${state.job.total_xp} expected=${expectedXp} (stone 4XP x ${goal})`);
+        throw new Error(`job total_xp=${state.job.total_xp} expected=${expectedXp} (stone base 4XP halved to 2XP x ${goal})`);
       }
 
       const outbox = await waitUntil("payout outbox all CONFIRMED", () => {
@@ -907,6 +912,7 @@ export async function run(ctx) {
         throw new Error("quest payout leg mismatch");
       }
 
+      // Quest fixed XP (250/600/1,200) is not multiplied by main/non-main bps (B-284 unchanged).
       const expectedRuneXp = Math.floor((Number(questRow.reward_xp) * 30) / 100);
       const readLifeXpValues = () => {
         if (!fs.existsSync(combatPlayersYml)) return [];
@@ -1120,7 +1126,8 @@ export async function run(ctx) {
       );
 
       // Guard against over-blocking: a natural (server-setblock) stone must STILL be
-      // recorded right after the anti-farm proof (parent +1, XP +4, LIFE_PAY CONFIRMED).
+      // recorded right after the anti-farm proof (parent +1, XP +2 non-main halved,
+      // LIFE_PAY CONFIRMED).
       await equipPickaxe();
       await ctx.rcon.command(
         `execute in minecraft:overworld run setblock ${TARGET.x} ${TARGET.y} ${TARGET.z} minecraft:stone`
@@ -1179,9 +1186,9 @@ export async function run(ctx) {
           `natural dig after anti-farm: parents=${natParents} expected=${baseParents + 1} (over-blocking?)`
         );
       }
-      if (natXp !== baseXp + 4) {
+      if (natXp !== baseXp + 2) {
         throw new Error(
-          `natural dig after anti-farm: jobXp=${natXp} expected=${baseXp + 4} (over-blocking?)`
+          `natural dig after anti-farm: jobXp=${natXp} expected=${baseXp + 2} (over-blocking? non-main stone base 4XP halved to 2XP)`
         );
       }
       await waitUntil("LIFE_PAY after natural dig CONFIRMED", () => {
@@ -1254,12 +1261,13 @@ export async function run(ctx) {
       );
     }, 60_000);
 
-    await ctx.step("8. 精錬の実報酬 (miner_smelt 6C/8XP + ルーンXP還元2)", async () => {
+    await ctx.step("8. 精錬の実報酬 (miner_smelt 6C/4XP + ルーンXP還元1)", async () => {
       const uuid = botUuid(BOT1);
       // Baselines BEFORE the take-out click: MINER behaves as non-main Lv1 (Slice 2A
-      // measured main_bps=10000), so the reservations must be 600 minor / 8 XP / rune 2.
+      // measured main_bps=10000), so the reservations must be 600 minor / 4 XP / rune 1
+      // (B-284: base 8 XP halved for non-main; coin 600 unchanged).
       // Expectations are read from this parent's branch reservations (authoritative even
-      // if main_bps were 12000); the canonical 600/8/2 values are asserted for 10000/Lv1.
+      // if main_bps were 12000); the canonical 600/4/1 values are asserted for 10000/Lv1.
       const baseMinerXp = scalar(
         "SELECT total_xp AS c FROM life_job_progress WHERE player_uuid=? AND job_id=0",
         [uuid]
@@ -1400,12 +1408,12 @@ export async function run(ctx) {
         const expectedGross = reservations.COIN_PAYOUT
           ? Number(reservations.COIN_PAYOUT.reserved_payout_minor)
           : 600;
-        const expectedXp = reservations.JOB_XP ? Number(reservations.JOB_XP.reserved_gained_xp) : 8;
-        const expectedRune = reservations.RUNE_XP ? Number(reservations.RUNE_XP.reserved_rune_xp) : 2;
+        const expectedXp = reservations.JOB_XP ? Number(reservations.JOB_XP.reserved_gained_xp) : 4;
+        const expectedRune = reservations.RUNE_XP ? Number(reservations.RUNE_XP.reserved_rune_xp) : 1;
         if (Number(parent.main_bps) === 10000 && Number(parent.lv_start) === 1) {
-          if (expectedGross !== 600 || expectedXp !== 8 || expectedRune !== 2) {
+          if (expectedGross !== 600 || expectedXp !== 4 || expectedRune !== 1) {
             throw new Error(
-              `non-main Lv1 smelt reservations gross=${expectedGross} xp=${expectedXp} rune=${expectedRune} expected 600/8/2`
+              `non-main Lv1 smelt reservations gross=${expectedGross} xp=${expectedXp} rune=${expectedRune} expected 600/4/1 (base 8XP halved)`
             );
           }
         }
@@ -1486,7 +1494,7 @@ export async function run(ctx) {
       );
     }, 180_000);
 
-    await ctx.step("9. 醸造の実報酬 (alch_brew 18C/24XP + ルーンXP還元7・依頼進捗はACTIVE時のみ検証)", async () => {
+    await ctx.step("9. 醸造の実報酬 (alch_brew 18C/12XP + ルーンXP還元3・依頼進捗はACTIVE時のみ検証)", async () => {
       const uuid = botUuid(BOT1);
       const baseAlchXp = scalar(
         "SELECT total_xp AS c FROM life_job_progress WHERE player_uuid=? AND job_id=4",
@@ -1684,14 +1692,16 @@ export async function run(ctx) {
         const expectedGross = reservations.COIN_PAYOUT
           ? Number(reservations.COIN_PAYOUT.reserved_payout_minor)
           : 1800 * brewCount;
-        const expectedXp = reservations.JOB_XP ? Number(reservations.JOB_XP.reserved_gained_xp) : 24 * brewCount;
+        // Non-main Lv1 (B-284): base 24 XP/bottle halved to gained 12 XP/bottle;
+        // rune = floor(gained * 30 / 100). Coin 1800/bottle unchanged.
+        const expectedXp = reservations.JOB_XP ? Number(reservations.JOB_XP.reserved_gained_xp) : 12 * brewCount;
         const expectedRune = reservations.RUNE_XP
           ? Number(reservations.RUNE_XP.reserved_rune_xp)
-          : Math.floor((24 * brewCount * 30) / 100);
+          : Math.floor((12 * brewCount * 30) / 100);
         if (Number(parent.main_bps) === 10000 && Number(parent.lv_start) === 1) {
           const canonicalGross = 1800 * brewCount;
-          const canonicalXp = 24 * brewCount;
-          const canonicalRune = Math.floor((24 * brewCount * 30) / 100);
+          const canonicalXp = 12 * brewCount;
+          const canonicalRune = Math.floor((12 * brewCount * 30) / 100);
           if (expectedGross !== canonicalGross || expectedXp !== canonicalXp || expectedRune !== canonicalRune) {
             throw new Error(
               `non-main Lv1 brew reservations gross=${expectedGross} xp=${expectedXp} rune=${expectedRune} ` +

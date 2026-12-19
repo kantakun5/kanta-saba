@@ -50,9 +50,11 @@ class LifeMasteryActivityXpTest {
     void setUp() throws Exception {
         engine = LifeSingleWriterSqliteEngine.open(tempDir.resolve("life.db"));
         ActionPricingTable table = new ActionPricingTable();
-        table.register("bigxp", Pricing.of(0L, 10_000L, 64, 1, Set.of(RewardBranch.JOB_XP)));
+        // B-284: non-main work XP is 50% (xpBps 5,000), so the base values are doubled
+        // here to keep the observed gains at 10,000 / 3,000 for the mastery assertions.
+        table.register("bigxp", Pricing.of(0L, 20_000L, 64, 1, Set.of(RewardBranch.JOB_XP)));
         table.register("smallxp", Pricing.of(0L, 1_000L, 64, 1, Set.of(RewardBranch.JOB_XP)));
-        table.register("coinxp", Pricing.of(500L, 3_000L, 64, 1,
+        table.register("coinxp", Pricing.of(500L, 6_000L, 64, 1,
                 Set.of(RewardBranch.COIN_PAYOUT, RewardBranch.JOB_XP)));
         AtomicBoolean maintenance = new AtomicBoolean(false);
         clock = new LifeClock(T0);

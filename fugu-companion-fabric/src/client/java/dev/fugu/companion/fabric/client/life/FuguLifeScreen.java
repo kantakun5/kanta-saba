@@ -257,7 +257,20 @@ public final class FuguLifeScreen extends Screen {
                 LifeScreenModel.LifeRosterView view = mains.get(i);
                 g.text(font, trim(view.jobName() + " " + view.levelLabel(), w), x, y, McUiPalette.INK_AMBER, false);
                 y += 10;
-                g.text(font, trim(view.rankTitle() + "（メイン" + (view.mainSlot() + 1) + "）", w), x, y, McUiPalette.INK_PRIMARY, false);
+                // B-284: show the main +20% bonus; fall back to a compact form that
+                // still fits the dock width instead of letting trim() ellipsize it.
+                String dockLine = view.rankTitle() + view.mainSlotTagLabel();
+                if (font.width(dockLine) > w) {
+                    dockLine =
+                            view.rankTitle()
+                                    + "メイン"
+                                    + (view.mainSlot() + 1)
+                                    + " +20%";
+                }
+                if (font.width(dockLine) > w) {
+                    dockLine = "メイン" + (view.mainSlot() + 1) + " +20%";
+                }
+                g.text(font, trim(dockLine, w), x, y, McUiPalette.INK_PRIMARY, false);
                 y += 10;
                 String xp = view.isMaxLevel() ? "LvMAX" : view.xpInLevel() + "/" + view.xpToNext() + " XP";
                 if (y + 8 <= r.bottom() - 8) {
@@ -428,15 +441,28 @@ public final class FuguLifeScreen extends Screen {
         LifeScreenModel.LifeRosterView view = model.rosterForJob(jobId).orElse(null);
         Rect header = layout.skills().headerWell();
         McGuiChrome.drawInsetWell(g, header.x(), header.y(), header.width(), header.height(), McUiPalette.WELL_BG);
-        String headerLeft =
-                view == null
-                        ? LifeJob.japaneseNameOf(jobId) + " ―"
-                        : view.jobName() + " " + view.levelLabel() + " " + view.rankTitle()
-                                + (view.main() ? "（メイン）" : "（非メイン）");
-        g.text(font, trim(headerLeft, Math.max(40, header.width() / 2)), header.x() + 4, header.y() + 4, McUiPalette.INK_PRIMARY, false);
         boolean evolved = view != null && LifeSkillLabels.isEvolved(view.level(), view.main());
         String headerRight = evolved ? "進化形：解禁中" : "進化形は Lv40＋メイン";
         int hrw = font.width(headerRight);
+        // B-284: （メイン +20%）/（サブ XP 50%）tags are longer than the old labels, so
+        // size the left text against the space left of the evolved-form note and
+        // drop the rank title (then the level) only when the full line cannot fit,
+        // keeping the tag fully visible instead of ellipsizing or overlapping.
+        int headerLeftMaxW = Math.max(24, header.width() - hrw - 12);
+        String headerLeft;
+        if (view == null) {
+            headerLeft = LifeJob.japaneseNameOf(jobId) + " ―";
+        } else {
+            headerLeft =
+                    view.jobName() + " " + view.levelLabel() + " " + view.rankTitle() + view.mainTagLabel();
+            if (font.width(headerLeft) > headerLeftMaxW) {
+                headerLeft = view.jobName() + " " + view.levelLabel() + view.mainTagLabel();
+            }
+            if (font.width(headerLeft) > headerLeftMaxW) {
+                headerLeft = view.jobName() + view.mainTagLabel();
+            }
+        }
+        g.text(font, trim(headerLeft, headerLeftMaxW), header.x() + 4, header.y() + 4, McUiPalette.INK_PRIMARY, false);
         g.text(
                 font,
                 headerRight,
@@ -1089,9 +1115,14 @@ public final class FuguLifeScreen extends Screen {
                     row.y() + 2,
                     McUiPalette.TEXT_PRIMARY,
                     false);
+            // B-284: a reached Lv60+ milestone on a non-main job is shown as
+            // メイン限定 (the server keeps it LOCKED); claimable stays false.
+            LifeScreenModel.LifeRosterView roster =
+                    model.rosterForJob(view.jobId()).orElse(null);
+            String statusText = view.statusLabel(roster);
             g.text(
                     font,
-                    trim(formatMinor(view.rewardMinor()) + "　" + view.statusLabel(), textMaxW),
+                    trim(formatMinor(view.rewardMinor()) + "　" + statusText, textMaxW),
                     row.x() + 4,
                     Math.min(row.bottom() - 9, row.y() + Math.max(11, row.height() - 10)),
                     view.claimable() ? McUiPalette.TEXT_PRICE_GOLD : McUiPalette.TEXT_SECONDARY,
@@ -1119,11 +1150,10 @@ public final class FuguLifeScreen extends Screen {
         Rect footer = layout.milestones().footerBar();
         McGuiChrome.drawParchmentSpeechBox(g, footer.x(), footer.y(), footer.width(), footer.height(), footer.x() + 10, false, false);
         String footerText =
-                "マイルストーン "
-                        + LifeMilestoneScrollMath.positionLabel(window)
-                        + "（ホイールで移動）・図鑑 "
-                        + model.totalCodexUnlocked()
-                        + "/35";
+                LifeMilestoneScrollMath.positionLabel(window)
+                        + " ホイール "
+                        + LifeMilestoneScrollMath.MAIN_ONLY_FOOTER_NOTE
+                        + " 工房Wave4予定";
         g.text(
                 font,
                 trim(footerText, Math.max(30, footer.width() - 8)),

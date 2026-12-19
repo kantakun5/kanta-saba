@@ -9,7 +9,9 @@ import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -369,6 +371,47 @@ class LifeCompanionUiServiceTest {
             assertEquals(1L, queryLongIn(local,
                     "SELECT COUNT(*) FROM life_request_journal WHERE player_uuid='"
                             + PLAYER + "' AND request_id='qgen:" + DAY + "'"));
+        }
+    }
+
+    @Test
+    void milestoneStatusMainOnlyLevelsLockedForNonMainJobs() throws Exception {
+        service.onPlayerSession(PLAYER, WORLD);
+        assertTrue(service.openUi(PLAYER).success());
+        // Job 0 (MINER) reached Lv100 as a non-main; job 1 (HARVESTER_CHEF) is the main to Lv100.
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.MINER, 100));
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 100));
+        service.engine().execute(conn -> {
+            try (Statement st = conn.createStatement()) {
+                st.executeUpdate("UPDATE life_profiles SET main_job_0=1 WHERE player_uuid='"
+                        + PLAYER + "'");
+            }
+            return null;
+        });
+
+        LifeWireCodec.StatePage page = (LifeWireCodec.StatePage) LifeWireCodec.decode(
+                service.encodeStatePages(PLAYER).get(0));
+        LifeWireCodec.MilestoneList milestones =
+                (LifeWireCodec.MilestoneList) page.entries().get(3).payload();
+        assertEquals(42, milestones.rows().size());
+        Map<String, Integer> statusByJobLevel = new HashMap<>();
+        for (LifeWireCodec.MilestoneRow row : milestones.rows()) {
+            statusByJobLevel.put(row.jobId() + ":" + row.milestoneLevel(), row.milestoneStatus());
+        }
+        // Non-main reached Lv100: Lv10/25/40 claimable (1), Lv60/80/100 locked (0) under B-284.
+        assertEquals(1, statusByJobLevel.get("0:10"));
+        assertEquals(1, statusByJobLevel.get("0:25"));
+        assertEquals(1, statusByJobLevel.get("0:40"));
+        assertEquals(0, statusByJobLevel.get("0:60"));
+        assertEquals(0, statusByJobLevel.get("0:80"));
+        assertEquals(0, statusByJobLevel.get("0:100"));
+        // Main reached Lv100: every milestone level claimable (1).
+        for (int level : new int[] {10, 25, 40, 60, 80, 100}) {
+            assertEquals(1, statusByJobLevel.get("1:" + level), "main milestone level=" + level);
+        }
+        // Unreached job (Lv1): every milestone still locked (0).
+        for (int level : new int[] {10, 25, 40, 60, 80, 100}) {
+            assertEquals(0, statusByJobLevel.get("2:" + level), "unreached milestone level=" + level);
         }
     }
 

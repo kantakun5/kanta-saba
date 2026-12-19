@@ -3,6 +3,7 @@ package dev.fugu.gacha;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
@@ -17,7 +18,9 @@ public final class GachaReelGuiListener implements Listener {
         this.reelGui = reelGui;
     }
 
-    @EventHandler
+    // B-279 A-2 (GUX01): ignore already-cancelled clicks; only plain LEFT/RIGHT clicks on the
+    // top inventory act. Shift/number-key/DROP/SWAP etc. are cancelled without handling.
+    @EventHandler(ignoreCancelled = true)
     public void onClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
@@ -28,6 +31,10 @@ public final class GachaReelGuiListener implements Listener {
         event.setCancelled(true);
         if (event.getClickedInventory() == null
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
+            return;
+        }
+        ClickType click = event.getClick();
+        if (click != ClickType.LEFT && click != ClickType.RIGHT) {
             return;
         }
         if (holder.phase == GachaReelGui.Phase.SPINNING
@@ -67,7 +74,7 @@ public final class GachaReelGuiListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof GachaReelGui.Holder) {
             event.setCancelled(true);

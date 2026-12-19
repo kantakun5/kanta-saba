@@ -214,6 +214,124 @@ public final class CurrencyCore implements CurrencyService {
         });
     }
 
+    /**
+     * B-279 (design §3.6): read-only sink-charge lookup by idempotency key. Runs a SELECT-only
+     * task on the serialized writer and never writes, creates an operation, calls {@code
+     * replayIfPresent}/{@code applySinkChargeLegs}, or moves a balance. Unlike {@code
+     * mapAsyncFailure} (which rethrows), every engine/lookup failure here is fail-closed {@link
+     * ChargeLookupResult.Status#ERROR} so callers keep their frozen/unknown handling instead of
+     * receiving an exceptional future.
+     */
+    @Override
+    public CompletableFuture<ChargeLookupResult> lookupSinkChargeAsync(ChargeLookupRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.amountMinor() <= 0) {
+            return CompletableFuture.completedFuture(ChargeLookupResult.error());
+        }
+        return engine.submit(() -> lookupSinkChargeTx(request)).handle((result, error) -> {
+            if (error == null && result != null) {
+                return result;
+            }
+            return ChargeLookupResult.error();
+        });
+    }
+
+    /**
+     * Read-only lookup inside the current writer TX (B-279 §3.6). The payload hash is recomputed
+     * with exactly the {@link #postSinkChargeTx} formula {@code
+     * "sink"|key|playerId|currencyId|amountMinor|reason} (SHA-256 via {@code Sha256.hexOfUtf8})
+     * and compared to the stored {@code operations.payload_hash}; {@code FOUND} is returned only
+     * on an exact match. When {@code ChargeLookupRequest.currencyId()} is non-empty it is used
+     * directly as the single currency candidate; when empty, the currency component is recovered
+     * read-only from the stored operation's postings (then the request {@code sinkAccountId} and
+     * {@link #FIXTURE_CURRENCY} as further candidates). A candidate counts only when it reproduces
+     * the stored hash exactly. {@code sinkAccountId} itself is otherwise ignored here, mirroring
+     * {@code postSinkChargeTx} which always charges {@code system:sink}.
+     */
+    private ChargeLookupResult lookupSinkChargeTx(ChargeLookupRequest request) throws SQLException {
+        String reason = request.reason() == null ? "" : request.reason();
+        String operationId;
+        String statusText;
+        String storedHash;
+        String storedPlayerId;
+        try (PreparedStatement ps = engine.connection()
+                .prepareStatement(
+                        "SELECT operation_id, status, payload_hash, player_id FROM operations"
+                                + " WHERE idempotency_key = ?")) {
+            ps.setString(1, request.idempotencyKey().value());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return ChargeLookupResult.notFound();
+                }
+                operationId = rs.getString("operation_id");
+                statusText = rs.getString("status");
+                storedHash = rs.getString("payload_hash");
+                storedPlayerId = rs.getString("player_id");
+            }
+        }
+        if (storedPlayerId != null && !storedPlayerId.equals(request.playerId().value())) {
+            return ChargeLookupResult.payloadMismatch();
+        }
+        for (String currencyId : sinkChargeCurrencyCandidates(request, operationId)) {
+            String recomputed =
+                    Sha256.hexOfUtf8(
+                            "sink|"
+                                    + request.idempotencyKey().value()
+                                    + "|"
+                                    + request.playerId().value()
+                                    + "|"
+                                    + currencyId
+                                    + "|"
+                                    + request.amountMinor()
+                                    + "|"
+                                    + reason);
+            if (recomputed.equals(storedHash)) {
+                OperationStatus status;
+                try {
+                    status = OperationStatus.valueOf(statusText);
+                } catch (RuntimeException ex) {
+                    return ChargeLookupResult.error();
+                }
+                return ChargeLookupResult.found(new OperationId(operationId), status);
+            }
+        }
+        return ChargeLookupResult.payloadMismatch();
+    }
+
+    /**
+     * Candidate currency ids for hash recomputation. A non-empty explicit {@code
+     * request.currencyId()} is the single candidate; otherwise fall back to the stored postings
+     * (then the request {@code sinkAccountId} and {@link #FIXTURE_CURRENCY}).
+     */
+    private List<String> sinkChargeCurrencyCandidates(ChargeLookupRequest request, String operationId)
+            throws SQLException {
+        String explicitCurrencyId = request.currencyId();
+        if (explicitCurrencyId != null && !explicitCurrencyId.isBlank()) {
+            return List.of(explicitCurrencyId);
+        }
+        List<String> candidates = new ArrayList<>();
+        if (operationId != null) {
+            try (PreparedStatement ps = engine.connection()
+                    .prepareStatement("SELECT DISTINCT currency_id FROM postings WHERE operation_id = ?")) {
+                ps.setString(1, operationId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        addCurrencyCandidate(candidates, rs.getString(1));
+                    }
+                }
+            }
+        }
+        addCurrencyCandidate(candidates, request.sinkAccountId());
+        addCurrencyCandidate(candidates, FIXTURE_CURRENCY.value());
+        return candidates;
+    }
+
+    private static void addCurrencyCandidate(List<String> candidates, String currencyId) {
+        if (currencyId != null && !currencyId.isBlank() && !candidates.contains(currencyId)) {
+            candidates.add(currencyId);
+        }
+    }
+
     @Override
     public PostingResult holdFunds(HoldRequest request) {
         return runSync(() -> holdFundsTx(request));
