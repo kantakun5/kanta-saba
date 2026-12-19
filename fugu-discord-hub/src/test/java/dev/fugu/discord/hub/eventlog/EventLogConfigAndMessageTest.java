@@ -80,29 +80,140 @@ class EventLogConfigAndMessageTest {
     }
 
     @Test
+    void perKindChannelsResolveExplicitOverrideElseBaseAndBlankUsesBase() {
+        String joinChannel = "123456789012345679";
+        String deathChannel = "123456789012345680";
+        EventLogConfig cfg =
+                new EventLogConfig(
+                        VALID_CHANNEL, true, true, true, true, true, true,
+                        joinChannel, deathChannel, "", "");
+        assertEquals(
+                java.util.Optional.of(joinChannel),
+                cfg.channelFor(EventLogMessage.EventKind.JOIN));
+        assertEquals(
+                java.util.Optional.of(joinChannel),
+                cfg.channelFor(EventLogMessage.EventKind.FIRST_JOIN));
+        assertEquals(
+                java.util.Optional.of(joinChannel),
+                cfg.channelFor(EventLogMessage.EventKind.LEAVE));
+        assertEquals(
+                java.util.Optional.of(deathChannel),
+                cfg.channelFor(EventLogMessage.EventKind.DEATH));
+        // Blank per-kind falls back to the valid base channel only.
+        assertEquals(
+                java.util.Optional.of(VALID_CHANNEL),
+                cfg.channelFor(EventLogMessage.EventKind.ACHIEVEMENT));
+        assertEquals(
+                java.util.Optional.of(VALID_CHANNEL),
+                cfg.channelFor(EventLogMessage.EventKind.SERVER_SHUTDOWN));
+        assertTrue(cfg.enabled(EventLogMessage.EventKind.DEATH));
+        assertTrue(cfg.malformedWarning().isEmpty());
+    }
+
+    @Test
+    void malformedExplicitPerKindFailsClosedWithoutBaseFallback() {
+        EventLogConfig cfg =
+                new EventLogConfig(
+                        VALID_CHANNEL, true, true, true, true, true, true,
+                        "bad-join-channel", "", "", "");
+        assertTrue(cfg.channelFor(EventLogMessage.EventKind.JOIN).isEmpty());
+        assertTrue(cfg.channelFor(EventLogMessage.EventKind.FIRST_JOIN).isEmpty());
+        assertFalse(cfg.enabled(EventLogMessage.EventKind.JOIN));
+        assertTrue(cfg.malformedFor(EventLogMessage.EventKind.JOIN));
+        // Fail-closed: DiscordSRV default posts stay suppressed for the join group.
+        assertTrue(cfg.shouldSuppressDiscordSrv(EventLogMessage.EventKind.JOIN));
+        assertTrue(cfg.shouldSuppressDiscordSrv(EventLogMessage.EventKind.LEAVE));
+        // Other kinds still resolve to the base channel.
+        assertEquals(
+                java.util.Optional.of(VALID_CHANNEL),
+                cfg.channelFor(EventLogMessage.EventKind.DEATH));
+        assertTrue(cfg.malformedWarning().isPresent());
+        assertTrue(
+                cfg.malformedWarning().get().contains(EventLogConfig.KEY_CHANNEL_JOIN_ID));
+        assertFalse(cfg.malformedWarning().get().contains("bad-join-channel"));
+        assertFalse(cfg.toString().contains("bad-join-channel"));
+    }
+
+    @Test
+    void validPerKindChannelActivatesGroupWhenBaseBlankOrMalformed() {
+        String lifecycleChannel = "123456789012345681";
+        EventLogConfig blankBase =
+                new EventLogConfig("", true, true, true, true, true, true, "", "", "", lifecycleChannel);
+        assertTrue(blankBase.configured());
+        assertTrue(blankBase.active());
+        assertTrue(blankBase.enabled(EventLogMessage.EventKind.SERVER_STARTUP));
+        assertTrue(blankBase.channelFor(EventLogMessage.EventKind.JOIN).isEmpty());
+        assertFalse(blankBase.enabled(EventLogMessage.EventKind.JOIN));
+
+        EventLogConfig malformedBase =
+                new EventLogConfig(
+                        "bad-base", true, true, true, true, true, true, "", "", "", lifecycleChannel);
+        // Unified semantics: validSnowflake tracks any resolvable kind group, base validity is
+        // available separately via baseValidSnowflake().
+        assertTrue(malformedBase.validSnowflake());
+        assertFalse(malformedBase.baseValidSnowflake());
+        assertTrue(malformedBase.active());
+        assertTrue(malformedBase.enabled(EventLogMessage.EventKind.SERVER_SHUTDOWN));
+        // Join group has only the malformed base: fail closed but still suppress DiscordSRV posts.
+        assertTrue(malformedBase.channelFor(EventLogMessage.EventKind.JOIN).isEmpty());
+        assertTrue(malformedBase.shouldSuppressDiscordSrv(EventLogMessage.EventKind.JOIN));
+        assertTrue(malformedBase.malformedFor(EventLogMessage.EventKind.JOIN));
+        assertFalse(malformedBase.malformedFor(EventLogMessage.EventKind.SERVER_STARTUP));
+    }
+
+    @Test
+    void legacyConstructorHasBlankPerKindChannelsAndMatchesCanonicalShape() {
+        EventLogConfig legacy = new EventLogConfig(VALID_CHANNEL, true, false, true, false, true, false);
+        assertEquals("", legacy.joinChannelId());
+        assertEquals("", legacy.deathChannelId());
+        assertEquals("", legacy.achievementChannelId());
+        assertEquals("", legacy.lifecycleChannelId());
+        assertEquals(
+                java.util.Optional.of(VALID_CHANNEL),
+                legacy.channelFor(EventLogMessage.EventKind.JOIN));
+        assertTrue(legacy.configuredFor(EventLogMessage.EventKind.DEATH));
+    }
+
+    @Test
+    void fromSectionReadsPerKindChannelIdsAndTrimsThem() {
+        YamlConfiguration yaml = new YamlConfiguration();
+        yaml.set(EventLogConfig.KEY_CHANNEL_ID, VALID_CHANNEL);
+        yaml.set(EventLogConfig.KEY_CHANNEL_JOIN_ID, "  123456789012345679  ");
+        yaml.set(EventLogConfig.KEY_CHANNEL_DEATH_ID, "");
+        yaml.set(EventLogConfig.KEY_CHANNEL_ACHIEVEMENT_ID, "123456789012345680");
+        yaml.set(EventLogConfig.KEY_CHANNEL_LIFECYCLE_ID, "123456789012345681");
+        EventLogConfig cfg = EventLogConfig.fromSection(yaml);
+        assertEquals("123456789012345679", cfg.joinChannelId());
+        assertEquals("", cfg.deathChannelId());
+        assertEquals("123456789012345680", cfg.achievementChannelId());
+        assertEquals("123456789012345681", cfg.lifecycleChannelId());
+        assertFalse(cfg.toString().contains("123456789012345679"));
+    }
+
+    @Test
     void messageFactoriesFormatExpectedColorsAndJapaneseCopy() {
         EventLogMessage first =
                 EventLogMessage.firstJoin("fugubot1", "https://example.com/avatar.png");
         assertTrue(first.embed());
         assertEquals(EventLogMessage.COLOR_FIRST_JOIN, first.colorRgb());
-        assertEquals("fugubot1 さんがサーバーに初参加です", first.authorName());
+        assertEquals("fugubot1 さんが初参加しました", first.authorName());
         assertEquals("https://example.com/avatar.png", first.authorIconUrl());
 
         EventLogMessage join = EventLogMessage.join("fugubot1", null);
         assertEquals(EventLogMessage.COLOR_JOIN, join.colorRgb());
-        assertEquals("fugubot1 さんがサーバーに参加しました", join.authorName());
+        assertEquals("fugubot1 さんが参加しました", join.authorName());
         assertNull(join.authorIconUrl());
 
         EventLogMessage leave = EventLogMessage.leave("fugubot1", "http://example.com/a.png");
         assertEquals(EventLogMessage.COLOR_LEAVE, leave.colorRgb());
-        assertEquals("fugubot1 さんがサーバーから退出しました", leave.authorName());
+        assertEquals("fugubot1 さんが退出しました", leave.authorName());
 
         EventLogMessage adv = EventLogMessage.achievement("fugubot1", "石器時代", null);
         assertEquals(EventLogMessage.COLOR_ACHIEVEMENT, adv.colorRgb());
-        assertEquals("fugubot1 は進捗「石器時代」を達成した！", adv.authorName());
+        assertEquals("fugubot1 さんが進捗「石器時代」を達成しました", adv.authorName());
 
         EventLogMessage advBlank = EventLogMessage.achievement("fugubot1", "   ", null);
-        assertEquals("fugubot1 は進捗を達成した！", advBlank.authorName());
+        assertEquals("fugubot1 さんが進捗を達成しました", advBlank.authorName());
 
         EventLogMessage death = EventLogMessage.death("\u00A7cfugubot1 は高い所から落ちた", null);
         assertNotNull(death);
