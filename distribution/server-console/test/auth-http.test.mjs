@@ -358,6 +358,23 @@ test('healthz は認証不要で 200、Host 不正は 403', async () => {
   assert.equal(badJson.errorCode, 'FORBIDDEN_HOST');
 });
 
+test('favicon.ico は認証不要で 204（本文なし・セキュリティヘッダ付き）、Host 不正は 403', async () => {
+  const res = await fetch(`${base}/favicon.ico`);
+  assert.equal(res.status, 204);
+  assert.equal(await res.text(), '');
+  assert.ok((res.headers.get('content-security-policy') || '').includes("default-src 'self'"));
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('referrer-policy'), 'no-referrer');
+
+  const bad = await rawRequest({
+    path: '/favicon.ico',
+    headers: { host: 'evil.example' },
+  });
+  assert.equal(bad.status, 403);
+  assert.equal(JSON.parse(bad.body).errorCode, 'FORBIDDEN_HOST');
+});
+
 test('認証: 401、トークン不一致 401、一致で 302+Cookie、Cookie/ヘッダで API 200', async () => {
   const noAuth = await fetch(`${base}/api/state`);
   assert.equal(noAuth.status, 401);

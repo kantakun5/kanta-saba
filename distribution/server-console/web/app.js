@@ -211,11 +211,10 @@ function levelBadge(level) {
 }
 
 function severityBadge(severity) {
+  /* レベルバッジ（ERROR/WARN）で判別できるため、severity は critical のときだけ出す。 */
   var s = String(severity || "").toLowerCase();
   if (s === "critical") return createEl("span", "badge badge-error", "重大");
-  if (s === "error") return createEl("span", "badge badge-error", "エラー");
-  if (s === "warn" || s === "warning") return createEl("span", "badge badge-warn", "警告");
-  return createEl("span", "badge badge-gray", String(severity));
+  return null;
 }
 
 function findAction(actionId) {
@@ -469,7 +468,7 @@ function renderOverview(st) {
         row.setAttribute("tabindex", "0");
         row.appendChild(levelBadge(item.level));
         if (item.isNew === true) {
-          row.appendChild(createEl("span", "badge badge-error", "新規"));
+          row.appendChild(createEl("span", "badge badge-new", "新規"));
         }
         var titleSpan = createEl("span", "is-strong", textOr(item.titleJa, "（タイトル不明）"));
         row.appendChild(titleSpan);
@@ -692,7 +691,9 @@ function renderLogRow(rec) {
   var badge = levelBadge(level);
   badge.classList.add("log-badge");
   row.appendChild(badge);
-  row.appendChild(createEl("span", "log-source", textOr(rec.source, "--")));
+  var sourceNode = createEl("span", "log-source", textOr(rec.source, "--"));
+  if (rec.source) sourceNode.title = String(rec.source);
+  row.appendChild(sourceNode);
 
   var body = createEl("div", "log-body");
   var mainText = rec.message ? String(rec.message) : "";
@@ -950,9 +951,9 @@ function renderErrorDetailInto(container, data, fp, withCopy) {
 
   var badges = createEl("div", "detail-badges");
   if (errObj.level) badges.appendChild(levelBadge(errObj.level));
-  if (errObj.isNew === true) badges.appendChild(createEl("span", "badge badge-error", "新規"));
-  var severity = field("severity");
-  if (severity) badges.appendChild(severityBadge(severity));
+  if (errObj.isNew === true) badges.appendChild(createEl("span", "badge badge-new", "新規"));
+  var severityBadgeNode = severityBadge(field("severity"));
+  if (severityBadgeNode) badges.appendChild(severityBadgeNode);
   if (badges.children.length) container.appendChild(badges);
 
   container.appendChild(kvRow("fingerprint", fp));
@@ -1097,11 +1098,10 @@ function renderErrorList() {
       var head = createEl("div", "error-card-head");
       head.appendChild(levelBadge(errItem.level));
       if (errItem.isNew === true) {
-        head.appendChild(createEl("span", "badge badge-error", "新規"));
+        head.appendChild(createEl("span", "badge badge-new", "新規"));
       }
-      if (errItem.severity) {
-        head.appendChild(severityBadge(errItem.severity));
-      }
+      var severityBadgeNode = severityBadge(errItem.severity);
+      if (severityBadgeNode) head.appendChild(severityBadgeNode);
       head.appendChild(createEl("span", "error-count",
         numOr(errItem.count, "--") + " 件"));
       card.appendChild(head);
@@ -1143,10 +1143,8 @@ function openErrorDetail(fp) {
   clearNode(el.errorDetailBody);
   el.errorDetailBody.appendChild(createEl("p", "muted-text", "読み込み中…"));
   fetchErrorDetail(fp, function (data) {
+    /* 見出しは「エラー詳細」固定。本文側のタイトルを 1 回だけ表示する。 */
     renderErrorDetailInto(el.errorDetailBody, data, fp, false);
-    var errObj = data.error || {};
-    el.errorDetailTitle.textContent = textOr(
-      (data.pattern && data.pattern.titleJa) || errObj.titleJa, "エラー詳細");
   }).catch(function (err) {
     clearNode(el.errorDetailBody);
     el.errorDetailBody.appendChild(createEl("p", "error-text",

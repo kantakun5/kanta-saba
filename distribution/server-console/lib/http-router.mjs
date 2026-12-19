@@ -673,6 +673,17 @@ export function createConsoleHttp({
       return;
     }
 
+    if (pathname === '/favicon.ico') {
+      if (method !== 'GET') {
+        sendError(res, 405, 'METHOD_NOT_ALLOWED', '許可されていないメソッドです');
+        return;
+      }
+      res.statusCode = 204;
+      res.setHeader('Content-Length', '0');
+      res.end();
+      return;
+    }
+
     // Root: token exchange or authenticated index or plain-text 401.
     if (pathname === '/' && method === 'GET') {
       if (url.searchParams.has('token')) {

@@ -98,3 +98,77 @@ test('app.js の構文チェックが通る', () => {
   });
   assert.equal(result.status, 0, result.stderr || result.stdout || 'syntax check failed');
 });
+
+function cssBlock(css, selector) {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const m = css.match(new RegExp(`${escaped}\\s*\\{([^}]*)\\}`));
+  return m ? m[1] : '';
+}
+
+test('「新規」バッジは badge-new で badge-error ではない (レベル色は維持)', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const css = fs.readFileSync(styleCssPath, 'utf8');
+  assert.ok(!source.includes('"badge badge-error", "新規"'), '新規が badge-error のままです');
+  const newCount = (source.match(/"badge badge-new", "新規"/g) || []).length;
+  assert.ok(newCount >= 3, `新規の badge-new が 3 か所 (概要/詳細/カード) ありません: ${newCount}`);
+  const block = cssBlock(css, '.badge-new');
+  assert.ok(block.includes('background: #e8f0fa'), '.badge-new の背景がありません');
+  assert.ok(block.includes('color: #0b4f8a'), '.badge-new の文字色がありません');
+  assert.ok(block.includes('border: 1px solid #b9d3ee'), '.badge-new の枠線がありません');
+  assert.ok(cssBlock(css, '.badge-error').includes('background: var(--error)'), 'ERROR バッジ色が変わっています');
+  assert.ok(cssBlock(css, '.badge-warn').includes('background: var(--warn)'), 'WARN バッジ色が変わっています');
+  assert.ok(cssBlock(css, '.badge-info').includes('background: #e9e7e4'), 'INFO バッジ色が変わっています');
+});
+
+test('severity バッジは critical のときだけ重大を出し error/warn は出さない', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(source.includes('"critical"'), 'critical 判定がありません');
+  assert.ok(!source.includes('"badge badge-error", "エラー"'), 'severity=error のバッジが残っています');
+  assert.ok(!source.includes('"badge badge-warn", "警告"'), 'severity=warn のバッジが残っています');
+  const guards = (source.match(/if \(severityBadgeNode\)/g) || []).length;
+  assert.equal(guards, 2, '詳細パネルとエラーカードの両方で severityBadge の null をガードする');
+});
+
+test('エラー詳細の見出しは「エラー詳細」固定で本文タイトルと重複しない', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(
+    source.includes('el.errorDetailTitle.textContent = "エラー詳細"'),
+    '詳細カード見出しが固定文言ではありません',
+  );
+  assert.ok(
+    !/errorDetailTitle\.textContent\s*=\s*textOr/.test(source),
+    '詳細カード見出しへエラータイトルを入れています (本文と重複)',
+  );
+  assert.ok(
+    source.includes('createEl("h3", "detail-title", titleText)'),
+    '本文側のタイトル表示がありません',
+  );
+});
+
+test('危険アクションは btn-danger を付け、disabled でも赤系を維持する', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const css = fs.readFileSync(styleCssPath, 'utf8');
+  assert.ok(source.includes('toLowerCase() === "danger"'), 'danger 判定がありません');
+  assert.ok(source.includes('"btn btn-danger"'), 'btn-danger の付与がありません');
+  assert.ok(cssBlock(css, '.btn-danger').includes('background: var(--error)'), '.btn-danger が赤ではありません');
+  const disabledIdx = css.indexOf('.btn-danger[disabled]');
+  assert.ok(disabledIdx >= 0, 'disabled 用の .btn-danger ルールがありません');
+  const disabledBlock = css.slice(disabledIdx, css.indexOf('}', disabledIdx));
+  assert.ok(disabledBlock.includes('background: var(--error)'), 'disabled でも赤系が維持されていません');
+});
+
+test('チップ/ソース/ID の語中改行を避ける CSS とソース title がある', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const css = fs.readFileSync(styleCssPath, 'utf8');
+  const meta = cssBlock(css, '.meta-chip');
+  assert.ok(meta.includes('word-break: keep-all'), '.meta-chip に keep-all がありません');
+  assert.ok(meta.includes('white-space: nowrap'), '.meta-chip に nowrap がありません');
+  const logSource = cssBlock(css, '.log-source');
+  assert.ok(logSource.includes('word-break: keep-all'), '.log-source に keep-all がありません');
+  assert.ok(logSource.includes('text-overflow: ellipsis'), '.log-source に ellipsis がありません');
+  assert.ok(!logSource.includes('break-all'), '.log-source に break-all が残っています');
+  const kv = cssBlock(css, '.kv-value');
+  assert.ok(kv.includes('word-break: keep-all'), '.kv-value に keep-all がありません');
+  assert.ok(!kv.includes('break-all'), '.kv-value に break-all が残っています');
+  assert.ok(source.includes('sourceNode.title = String(rec.source)'), '省略表示用の title 属性がありません');
+});

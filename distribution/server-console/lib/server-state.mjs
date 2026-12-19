@@ -99,6 +99,27 @@ function parseListResponse(text) {
   return { online, max, names };
 }
 
+function formatTpsResponse(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const stripped = text.replace(/§./g, '');
+  const match = stripped.match(/TPS from last 1m, 5m, 15m:\s*(.+)/);
+  if (match) {
+    const values = match[1]
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v !== '');
+    if (
+      values.length === 3 &&
+      values.every((v) => /^-?\d+(?:\.\d+)?$/.test(v))
+    ) {
+      return `1m ${values[0]} / 5m ${values[1]} / 15m ${values[2]}`;
+    }
+  }
+  return stripped.trim();
+}
+
 // ---- session.lock 実仕様ヘルパ（start-all.ps1 Test-ServerWorldLocked / infra-common Assert-FuguTargetServerStopped と同義）----
 // level-name を安全解決する: 無ければ world。空白・日本語等の通常文字は許可するが、
 // 空文字・`.`・`..`（含む）・パス区切り（`/`・`\`）・ドライブコロン（`:`）・制御文字（0x00-0x1F/0x7F）・
@@ -400,7 +421,8 @@ export function createStateCollector({
         try {
           const tpsResp = await client.command('tps');
           if (typeof tpsResp === 'string' && tpsResp.length > 0) {
-            tps = applyMask(tpsResp).slice(0, 200);
+            const formatted = formatTpsResponse(tpsResp);
+            tps = formatted ? applyMask(formatted).slice(0, 200) : null;
           } else {
             tps = null;
           }

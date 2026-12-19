@@ -119,6 +119,51 @@ test('known pattern match is not new and carries the pattern summary', () => {
   );
 });
 
+test('実ログ: DEVELOPMENT shared secret は dev-shared-secret、worker DOWN は integration-proposal-bridge に一致する', () => {
+  const digest = createErrorDigest({ patterns: loadDefaultPatterns() });
+
+  // slot-2 latest.log 17:14:34 の実行
+  const devSecret = digest.ingest(
+    rec({
+      level: 'ERROR',
+      source: 'FuguProposalBridge',
+      message:
+        '[FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production.',
+      fingerprint: 'a1a1a1a1a1a1a1a1',
+    }),
+  );
+  assert.equal(devSecret.patternId, 'dev-shared-secret');
+  assert.equal(devSecret.category, 'config');
+  assert.equal(devSecret.severity, 'warn');
+  assert.equal(devSecret.isNew, false);
+  assert.match(devSecret.titleJa, /共有シークレット/);
+
+  // slot-2 latest.log 17:15:05 の実行
+  const workerDown = digest.ingest(
+    rec({
+      level: 'WARN',
+      source: 'FuguProposalBridge',
+      message: '[FuguProposalBridge] schedule skip: worker DOWN',
+      fingerprint: 'b2b2b2b2b2b2b2b2',
+    }),
+  );
+  assert.equal(workerDown.patternId, 'integration-proposal-bridge');
+  assert.equal(workerDown.category, 'integration');
+  assert.equal(workerDown.isNew, false);
+
+  // ProposalBridge 単独の言及（実際の接続失敗を示す語なし）は連携失敗に分類しない。
+  const benign = digest.ingest(
+    rec({
+      level: 'ERROR',
+      source: 'FuguProposalBridge',
+      message: '[FuguProposalBridge] Enabling FuguProposalBridge v0.1.0-S11',
+      fingerprint: 'c3c3c3c3c3c3c3c3',
+    }),
+  );
+  assert.equal(benign.patternId, null);
+  assert.equal(benign.isNew, true);
+});
+
 test('custom patterns match with AND semantics and bad regex is tolerated', () => {
   const digest = createErrorDigest({
     patterns: [

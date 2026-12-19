@@ -108,9 +108,21 @@
     "suggestedActions": ["rcon-tps", "refresh-state"]
   },
   {
+    "id": "dev-shared-secret",
+    "match": {
+      "messageRegex": "DEVELOPMENT shared secret|using the DEVELOPMENT"
+    },
+    "category": "config",
+    "severity": "warn",
+    "titleJa": "開発用の共有シークレットが使われています",
+    "causeJa": "FuguProposalBridge が開発用（検証用）の shared secret で動作しています。本番では実シークレットが必要です。",
+    "recommendationJa": "検証環境では想定内です。本番構成では実シークレットを設定してください。",
+    "suggestedActions": ["refresh-state"]
+  },
+  {
     "id": "integration-proposal-bridge",
     "match": {
-      "messageRegex": "ProposalBridge|連携先"
+      "messageRegex": "worker DOWN|Connection refused|ConnectException|UnknownHostException|接続できません|接続に失敗"
     },
     "category": "integration",
     "severity": "error",

@@ -245,6 +245,43 @@ test('RCON 成功時: list をパースし tps 文字列をマスクして返す
   assert.equal(closed, 1);
 });
 
+test('RCON tps: Minecraft 装飾コードを除去し 1m/5m/15m 形式に整形する', async (t) => {
+  const dir = makeTarget(t);
+  const factoryWith = (tpsResp) => () => ({
+    async connect() {},
+    async command(cmd) {
+      if (cmd === 'list') return 'There are 0 of a max of 20 players online:';
+      if (cmd === 'tps') return tpsResp;
+      throw new Error(`unknown command ${cmd}`);
+    },
+    close() {},
+  });
+  const baseProps = {
+    'enable-rcon': 'true', 'rcon.port': '25576', 'rcon.password': SECRET,
+  };
+
+  const full = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: baseProps,
+    rconFactory: factoryWith('§6TPS from last 1m, 5m, 15m: §a20.0§r, §a20.0§r, §a20.0\n'),
+    lockCheck: async () => false,
+  });
+  const fullState = await full.collect();
+  assert.equal(fullState.tps, '1m 20.0 / 5m 20.0 / 15m 20.0');
+  assert.ok(!fullState.tps.includes('§'));
+
+  // 数値が 3 つ揃わない場合は装飾コード除去＋trim のみで返す。
+  const partial = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: baseProps,
+    rconFactory: factoryWith('§6TPS from last 1m, 5m, 15m: §a20.0§r, §a19.5§r\n'),
+    lockCheck: async () => false,
+  });
+  const partialState = await partial.collect();
+  assert.equal(partialState.tps, 'TPS from last 1m, 5m, 15m: 20.0, 19.5');
+  assert.ok(!partialState.tps.includes('§'));
+});
+
 test('coord: 対象スロットを抽出し、coordキャッシュと invalidate を効かせる', async (t) => {
   const dir = makeTarget(t);
   let calls = 0;

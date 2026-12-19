@@ -118,6 +118,10 @@ const EXPOSE = [
   '  el: el,',
   '  loadOverviewEvents: loadOverviewEvents,',
   '  renderLogRow: renderLogRow,',
+  '  renderErrorDetailInto: renderErrorDetailInto,',
+  '  renderErrorList: renderErrorList,',
+  '  renderActions: renderActions,',
+  '  openErrorDetail: openErrorDetail,',
   '  openErrorPanel: openErrorPanel,',
   '  openConfirmDialog: openConfirmDialog,',
   '  executeAction: executeAction,',
@@ -128,6 +132,7 @@ const EXPOSE = [
   '  showDialog: showDialog,',
   '  getDialogState: function () { return dialogState; },',
   '  setActionsCache: function (v) { actionsCache = v; },',
+  '  setErrorsCache: function (v) { errorsCache = v; },',
   '  getActionBusy: function () { return actionBusy; },',
   '  setActionBusy: function (v) { actionBusy = v; }',
   '};',
@@ -183,6 +188,25 @@ function leafTexts(node) {
   };
   walk(node);
   return out;
+}
+
+function walkAll(node, out = []) {
+  if (!node) return out;
+  out.push(node);
+  (node.children || []).forEach((c) => walkAll(c, out));
+  return out;
+}
+
+function findNodes(node, pred) {
+  return walkAll(node).filter(pred);
+}
+
+function hasClass(node, cls) {
+  return String(node.className || '').split(/\s+/).filter(Boolean).includes(cls);
+}
+
+function badgeNodes(node) {
+  return findNodes(node, (n) => hasClass(n, 'badge'));
 }
 
 async function flush(times = 5) {
@@ -487,4 +511,187 @@ test('確認表示中は ESC・背景クリックでキャンセルでき、失�
 
   app.handleDialogKeydown({ key: 'Escape' });
   assert.equal(el.dialogOverlay.hidden, true, '失敗後は ESC で閉じられる');
+});
+
+test('エラー詳細はタイトル1回・新規は badge-new・severity 非critical はバッジなし', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  setupEls(app, doc);
+  const titleJa = 'DBがロックされています';
+
+  const container = new StubEl('div', doc);
+  app.renderErrorDetailInto(container, {
+    error: {
+      level: 'ERROR', isNew: true, severity: 'error',
+      titleJa, count: 3, source: 'FuguCore',
+    },
+    pattern: { severity: 'error', titleJa },
+    samples: [],
+    suggestedActions: [],
+  }, 'fpdetail00000001', false);
+
+  assert.equal(
+    leafTexts(container).filter((t) => t === titleJa).length,
+    1,
+    '日本語タイトルは本文に 1 回だけ表示される',
+  );
+  const badges = badgeNodes(container);
+  const newBadges = badges.filter((b) => b.textContent === '新規');
+  assert.equal(newBadges.length, 1, '新規バッジが 1 件ある');
+  assert.ok(hasClass(newBadges[0], 'badge-new'), '新規は badge-new');
+  assert.ok(!hasClass(newBadges[0], 'badge-error'), '新規が badge-error (ERROR と同色) ではない');
+  const badgeTexts = badges.map((b) => b.textContent);
+  assert.ok(badgeTexts.includes('ERROR'), 'レベルバッジ ERROR がある');
+  assert.ok(!badgeTexts.includes('エラー'), 'severity=error のバッジがレベルバッジと重複しない');
+  assert.ok(!badgeTexts.includes('警告'), 'severity=warn のバッジがない');
+  assert.ok(!badgeTexts.includes('重大'), '非critical では重大バッジがない');
+
+  const criticalContainer = new StubEl('div', doc);
+  app.renderErrorDetailInto(criticalContainer, {
+    error: {
+      level: 'FATAL', isNew: false, severity: 'critical',
+      titleJa, count: 1, source: 'FuguCore',
+    },
+    pattern: { severity: 'critical', titleJa },
+    samples: [],
+    suggestedActions: [],
+  }, 'fpdetail00000002', false);
+  assert.equal(
+    badgeNodes(criticalContainer).filter((b) => b.textContent === '重大').length,
+    1,
+    'critical のときだけ重大バッジが 1 件ある',
+  );
+});
+
+test('エラーカードは新規 badge-new・severity 非critical なし・critical のみ重大', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.setErrorsCache([
+    {
+      fingerprint: 'fp00000000000001', level: 'ERROR', isNew: true, severity: 'error',
+      titleJa: 'DBがロックされています', source: 'FuguCore', count: 2, lastSeen: '2026-12-19T01:02:03',
+    },
+    {
+      fingerprint: 'fp00000000000002', level: 'WARN', isNew: false, severity: 'warn',
+      titleJa: '設定の警告です', source: 'FuguCore', count: 1, lastSeen: '2026-12-19T01:02:04',
+    },
+    {
+      fingerprint: 'fp00000000000003', level: 'ERROR', isNew: false, severity: 'critical',
+      titleJa: '領域が破損しています', source: 'FuguCore', count: 1, lastSeen: '2026-12-19T01:02:05',
+    },
+  ]);
+
+  app.renderErrorList();
+
+  const badges = badgeNodes(el.errorList);
+  const badgeTexts = badges.map((b) => b.textContent);
+  const newBadges = badges.filter((b) => b.textContent === '新規');
+  assert.equal(newBadges.length, 1, '新規バッジが 1 件ある');
+  assert.ok(hasClass(newBadges[0], 'badge-new'), '新規は badge-new');
+  assert.ok(!hasClass(newBadges[0], 'badge-error'), '新規が badge-error ではない');
+  assert.equal(badgeTexts.filter((t) => t === 'ERROR').length, 2, 'ERROR レベルバッジが 2 件');
+  assert.equal(badgeTexts.filter((t) => t === 'WARN').length, 1, 'WARN レベルバッジが 1 件');
+  assert.ok(!badgeTexts.includes('エラー'), 'severity=error のバッジがない');
+  assert.ok(!badgeTexts.includes('警告'), 'severity=warn のバッジがない');
+  assert.equal(badgeTexts.filter((t) => t === '重大').length, 1, 'critical のカードだけ重大バッジがある');
+});
+
+test('openErrorDetail の見出しは「エラー詳細」固定でタイトルは本文に 1 回', async () => {
+  const titleJa = 'DBがロックされています';
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/api/errors/')) {
+      return jsonResponse({
+        ok: true,
+        error: {
+          level: 'ERROR', isNew: true, severity: 'error',
+          titleJa, count: 1, source: 'FuguCore',
+        },
+        pattern: { severity: 'error', titleJa },
+        samples: [],
+        suggestedActions: [],
+      });
+    }
+    return jsonResponse({ ok: true });
+  };
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.setErrorsCache([]);
+
+  app.openErrorDetail('fpdetail00000001');
+  await waitFor(
+    () => leafTexts(el.errorDetailBody).includes(titleJa),
+    'エラー詳細本文のタイトル',
+  );
+
+  assert.equal(el.errorDetailTitle.textContent, 'エラー詳細', '詳細カード見出しは固定文言');
+  assert.equal(
+    leafTexts(el.errorDetailBody).filter((t) => t === titleJa).length,
+    1,
+    '本文に日本語タイトルが 1 回だけ表示される',
+  );
+});
+
+test('renderActions は danger のとき btn-danger、disabled でもクラスを維持する', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  const restart = {
+    id: 'server-restart', nameJa: 'サーバーを再起動', danger: 'danger',
+    available: true, descriptionJa: '再起動します',
+  };
+  app.setActionsCache([
+    restart,
+    {
+      id: 'server-restart-off', nameJa: 'サーバーを再起動（不可）', danger: 'danger',
+      available: false, unavailableReason: '使用中です', descriptionJa: '再起動します',
+    },
+    {
+      id: 'rcon-list', nameJa: 'プレイヤー一覧を取得', danger: 'info',
+      available: true, descriptionJa: '一覧を取得します',
+    },
+  ]);
+
+  app.renderActions();
+
+  const buttons = findNodes(el.actionList, (n) => n.tagName === 'BUTTON');
+  assert.equal(buttons.length, 3, 'アクションボタンが 3 件ある');
+  assert.ok(hasClass(buttons[0], 'btn-danger'), 'danger アクションは btn-danger');
+  assert.ok(!hasClass(buttons[0], 'btn-primary'), 'danger アクションは btn-primary ではない');
+  assert.equal(buttons[0].disabled, false);
+  assert.ok(hasClass(buttons[1], 'btn-danger'), 'disabled な danger も btn-danger を維持する');
+  assert.equal(buttons[1].disabled, true);
+  assert.ok(hasClass(buttons[2], 'btn-primary'), 'info アクションは btn-primary');
+  assert.ok(!hasClass(buttons[2], 'btn-danger'), 'info アクションは btn-danger ではない');
+
+  const trigger = new StubEl('button', doc);
+  doc.activeElement = trigger;
+  app.openConfirmDialog('server-restart', restart, {
+    confirmToken: 'token-1',
+    descriptionJa: '再起動します',
+  });
+  assert.ok(hasClass(el.dialogExecute, 'btn-danger'), '確認ダイアログの実行ボタンも danger は btn-danger');
+});
+
+test('renderLogRow のソースは省略表示のため title を持つ', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  setupEls(app, doc);
+
+  const row = app.renderLogRow({
+    id: 7,
+    time: '01:02:03',
+    level: 'INFO',
+    source: 'VeryLongSourceNameForEllipsis',
+    message: 'hello',
+  });
+
+  const sourceNodes = findNodes(row, (n) => hasClass(n, 'log-source'));
+  assert.equal(sourceNodes.length, 1, 'log-source が 1 件ある');
+  assert.equal(sourceNodes[0].textContent, 'VeryLongSourceNameForEllipsis');
+  assert.equal(
+    sourceNodes[0].title,
+    'VeryLongSourceNameForEllipsis',
+    '省略表示でも全体を確認できるよう title を持つ',
+  );
 });
