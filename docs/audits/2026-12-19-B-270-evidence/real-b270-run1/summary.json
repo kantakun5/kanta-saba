@@ -1,0 +1,286 @@
+{
+    "scenario":  "chat-ai-ui",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  420,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T09:36:51.1740253Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "chat-ai-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797673006971,
+                   "finishedAtMs":  1797673089865,
+                   "elapsedMs":  82894,
+                   "fuguErrors":  0,
+                   "metrics":  {
+                                   "consentGuideSeen":  true,
+                                   "grantClicked":  true,
+                                   "grantedSeen":  true,
+                                   "answerSeen":  true,
+                                   "docsSeen":  true,
+                                   "mockRequests":  2,
+                                   "stagesSeen":  "質問を受け付けました,回答を作成中",
+                                   "slowStageCount":  2,
+                                   "fastAnswerSeen":  true,
+                                   "fastElapsedMs":  102,
+                                   "fastStagesSeen":  "回答を作成中,質問を受け付けました",
+                                   "fuguErrors":  0
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join",
+                                     "status":  "PASS",
+                                     "detail":  "user=fugubot1 mockLlm=127.0.0.1:28999",
+                                     "durationMs":  4983
+                                 },
+                                 {
+                                     "name":  "chat_open",
+                                     "status":  "PASS",
+                                     "detail":  "ChatScreen open for /ai guidance screenshots",
+                                     "durationMs":  294
+                                 },
+                                 {
+                                     "name":  "normalize_revoke",
+                                     "status":  "PASS",
+                                     "detail":  "sent /ai consent revoke (fresh consent state)",
+                                     "durationMs":  103
+                                 },
+                                 {
+                                     "name":  "normalize_wait",
+                                     "status":  "PASS",
+                                     "detail":  "revoke settled window elapsed",
+                                     "durationMs":  11546
+                                 },
+                                 {
+                                     "name":  "question_no_consent",
+                                     "status":  "PASS",
+                                     "detail":  "sent question without consent (must not reach mock)",
+                                     "durationMs":  101
+                                 },
+                                 {
+                                     "name":  "consent_guide",
+                                     "status":  "PASS",
+                                     "detail":  "guide with clickable grant button seen; mockRequests=0 before grant",
+                                     "durationMs":  11545
+                                 },
+                                 {
+                                     "name":  "grant_clicked",
+                                     "status":  "PASS",
+                                     "detail":  "clicked actual [同意する] button via handleComponentClicked",
+                                     "durationMs":  101
+                                 },
+                                 {
+                                     "name":  "consent_granted",
+                                     "status":  "PASS",
+                                     "detail":  "grant completion line seen in chat",
+                                     "durationMs":  149
+                                 },
+                                 {
+                                     "name":  "granted_shot",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=02-consent-granted.png",
+                                     "durationMs":  151
+                                 },
+                                 {
+                                     "name":  "question_slow",
+                                     "status":  "PASS",
+                                     "detail":  "sent consented question against 3s-delay mock",
+                                     "durationMs":  11204
+                                 },
+                                 {
+                                     "name":  "slow_stage_shot",
+                                     "status":  "PASS",
+                                     "detail":  "stagesSeen=質問を受け付けました",
+                                     "durationMs":  100
+                                 },
+                                 {
+                                     "name":  "answer_seen",
+                                     "status":  "PASS",
+                                     "detail":  "mock answer in chat; stagesSeen=質問を受け付けました,回答を作成中 mockRequests=1",
+                                     "durationMs":  3097
+                                 },
+                                 {
+                                     "name":  "answer_shot",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=04-answer.png",
+                                     "durationMs":  150
+                                 },
+                                 {
+                                     "name":  "question_fast",
+                                     "status":  "PASS",
+                                     "detail":  "sent consented question against instant mock",
+                                     "durationMs":  8188
+                                 },
+                                 {
+                                     "name":  "fast_answer_seen",
+                                     "status":  "PASS",
+                                     "detail":  "instant mock answer in chat; elapsedMs=102 fastStagesSeen=回答を作成中,質問を受け付けました",
+                                     "durationMs":  102
+                                 },
+                                 {
+                                     "name":  "fast_answer_shot",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=06-fast-answer.png",
+                                     "durationMs":  149
+                                 },
+                                 {
+                                     "name":  "docs_sent",
+                                     "status":  "PASS",
+                                     "detail":  "sent /ai docs after the answer",
+                                     "durationMs":  11277
+                                 },
+                                 {
+                                     "name":  "docs_seen",
+                                     "status":  "PASS",
+                                     "detail":  "docs listing line seen in chat",
+                                     "durationMs":  100
+                                 },
+                                 {
+                                     "name":  "docs_shot",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=05-docs.png",
+                                     "durationMs":  134
+                                 },
+                                 {
+                                     "name":  "cleanup_revoke",
+                                     "status":  "PASS",
+                                     "detail":  "sent final /ai consent revoke",
+                                     "durationMs":  11314
+                                 },
+                                 {
+                                     "name":  "cleanup_wait",
+                                     "status":  "PASS",
+                                     "detail":  "cleanup settle window elapsed",
+                                     "durationMs":  8006
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-consent-guide.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b270-chat-ai\\distribution\\spikes\\evidence\\real-client\\20261219-183619-slot-2-p27968-chat-ai-ui\\01-consent-guide.png",
+                                           "bytes":  279906
+                                       },
+                                       {
+                                           "name":  "02-consent-granted.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b270-chat-ai\\distribution\\spikes\\evidence\\real-client\\20261219-183619-slot-2-p27968-chat-ai-ui\\02-consent-granted.png",
+                                           "bytes":  282181
+                                       },
+                                       {
+                                           "name":  "03-slow-stages.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b270-chat-ai\\distribution\\spikes\\evidence\\real-client\\20261219-183619-slot-2-p27968-chat-ai-ui\\03-slow-stages.png",
+                                           "bytes":  277138
+                                       },
+                                       {
+                                           "name":  "04-answer.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b270-chat-ai\\distribution\\spikes\\evidence\\real-client\\20261219-183619-slot-2-p27968-chat-ai-ui\\04-answer.png",
+                                           "bytes":  274697
+                                       },
+                                       {
+                                           "name":  "06-fast-answer.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b270-chat-ai\\distribution\\spikes\\evidence\\real-client\\20261219-183619-slot-2-p27968-chat-ai-ui\\06-fast-answer.png",
+                                           "bytes":  275880
+                                       },
+                                       {
+                                           "name":  "05-docs.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b270-chat-ai\\distribution\\spikes\\evidence\\real-client\\20261219-183619-slot-2-p27968-chat-ai-ui\\05-docs.png",
+                                           "bytes":  260460
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  6,
+    "screenshots":  [
+                        {
+                            "name":  "01-consent-guide.png",
+                            "bytes":  279906,
+                            "relativePath":  "01-consent-guide.png"
+                        },
+                        {
+                            "name":  "02-consent-granted.png",
+                            "bytes":  282181,
+                            "relativePath":  "02-consent-granted.png"
+                        },
+                        {
+                            "name":  "03-slow-stages.png",
+                            "bytes":  277138,
+                            "relativePath":  "03-slow-stages.png"
+                        },
+                        {
+                            "name":  "04-answer.png",
+                            "bytes":  274697,
+                            "relativePath":  "04-answer.png"
+                        },
+                        {
+                            "name":  "05-docs.png",
+                            "bytes":  260460,
+                            "relativePath":  "05-docs.png"
+                        },
+                        {
+                            "name":  "06-fast-answer.png",
+                            "bytes":  275880,
+                            "relativePath":  "06-fast-answer.png"
+                        }
+                    ],
+    "logOffset":  35403,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+                    "error":  null,
+                    "propertiesSha256After":  "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T09:38:15.8585779Z"
+}

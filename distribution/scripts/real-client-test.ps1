@@ -56,6 +56,10 @@ if ($Scenario -eq "auction-gacha-ui" -and -not $PSBoundParameters.ContainsKey("T
 if ($Scenario -eq "b238-trader-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   $TimeoutSec = 300
 }
+if ($Scenario -eq "chat-ai-ui" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-270: clientBot hard timeout 300s; slow-mock stages and 11.5s command gaps included.
+  $TimeoutSec = 420
+}
 if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
   # Timeouts (C2 re-audit): host self-timeout 540s, peer self-timeout 720s (peer starts
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).
@@ -2043,6 +2047,25 @@ try {
     }
     $script:ConfigItems += [pscustomobject]@{ Target = $coreCfg; Backup = $coreBackup; Sha = $coreSha }
   }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: point FuguChatAi at the clientBot-hosted loopback mock LLM (127.0.0.1:28999)
+    # for this run only; the original config is restored byte-for-byte on exit (marker-safe
+    # via ConfigItems). The mock lives/dies with the clientBot JVM, so no extra process.
+    $chatAiCfgFile = Join-Path $script:TargetFull "plugins\FuguChatAi\config.yml"
+    Assert-NotProduction $chatAiCfgFile
+    if (-not (Test-Path -LiteralPath $chatAiCfgFile)) {
+      throw "missing FuguChatAi config for chat-ai-ui: $chatAiCfgFile (stage FuguChatAi.jar into the verify slot first)"
+    }
+    $chatAiCfgSha = Get-Sha256 $chatAiCfgFile
+    $chatAiCfgIndex = @($script:ConfigItems).Count
+    $chatAiCfgBackup = Join-Path $script:BackupDir ("config-" + $chatAiCfgIndex + "-FuguChatAi-config.yml")
+    Copy-Item -LiteralPath $chatAiCfgFile -Destination $chatAiCfgBackup -Force
+    if ((Get-Sha256 $chatAiCfgBackup) -ne $chatAiCfgSha) {
+      throw "backup hash does not match FuguChatAi config.yml"
+    }
+    $script:ConfigItems += [pscustomobject]@{ Target = $chatAiCfgFile; Backup = $chatAiCfgBackup; Sha = $chatAiCfgSha }
+    Write-Host "CHATAI temp FuguChatAi config backup registered (restored byte-for-byte on exit)"
+  }
   if ($NeedsMapGateway) {
     $mapSlotName = $script:CoordSlot
     if ([string]::IsNullOrWhiteSpace($mapSlotName)) {
@@ -2276,6 +2299,69 @@ try {
     }
     Write-Utf8 $coreCfg $cfgText
     Write-Host "TEMP FuguCore companion-required=true (restored byte-for-byte on exit)"
+  }
+  if ($Scenario -eq "chat-ai-ui") {
+    # B-270: rewrite only the routing/gate keys; all other lines, comments and the
+    # newline style are preserved. Restored byte-for-byte via ConfigItems on exit.
+    $chatAiItem = @($script:ConfigItems) | Where-Object { $_.Target -like "*FuguChatAi*config.yml" } | Select-Object -First 1
+    if (-not $chatAiItem) { throw "chat-ai-ui: FuguChatAi config item was not registered" }
+    $chatAiCfg = [string]$chatAiItem.Target
+    $chatAiText = Read-Utf8 $chatAiCfg
+    if ($chatAiText.Length -gt 0 -and $chatAiText[0] -eq [char]0xFEFF) { $chatAiText = $chatAiText.Substring(1) }
+    $chatAiNl = if ($chatAiText.Contains("`r`n")) { "`r`n" } else { "`n" }
+    $chatAiTrailingNl = $chatAiText.EndsWith("`n")
+    $chatAiLines = @($chatAiText -split "\r?\n")
+    if ($chatAiTrailingNl) { $chatAiLines = @($chatAiLines[0..($chatAiLines.Count - 2)]) }
+    $chatAiWanted = [ordered]@{
+      "enabled" = "true"
+      "provider" = "local"
+      "local.base-url" = '"http://127.0.0.1:28999/v1"'
+      "local.model" = "mock-gemini"
+      "local.allow-verified-local" = "true"
+      "budget.enabled" = "true"
+    }
+    foreach ($chatAiKey in $chatAiWanted.Keys) {
+      $chatAiVal = [string]$chatAiWanted[$chatAiKey]
+      $chatAiParts = @($chatAiKey -split "\.")
+      if ($chatAiParts.Count -eq 1) {
+        $chatAiField = $chatAiParts[0]
+        $chatAiDone = $false
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) { throw "chat-ai-ui: config key $chatAiKey not found in FuguChatAi config.yml" }
+      } else {
+        $chatAiSection = $chatAiParts[0]
+        $chatAiField = $chatAiParts[1]
+        $chatAiSecAt = -1
+        for ($chatAiIdx = 0; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^" + [regex]::Escape($chatAiSection) + ":\s*(#.*)?$")) { $chatAiSecAt = $chatAiIdx; break }
+        }
+        if ($chatAiSecAt -lt 0) { throw "chat-ai-ui: config section $chatAiSection not found in FuguChatAi config.yml" }
+        $chatAiSecEnd = $chatAiLines.Count
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiLines.Count; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match "^[A-Za-z0-9_-]+:\s") { $chatAiSecEnd = $chatAiIdx; break }
+        }
+        $chatAiDone = $false
+        for ($chatAiIdx = $chatAiSecAt + 1; $chatAiIdx -lt $chatAiSecEnd; $chatAiIdx++) {
+          if ($chatAiLines[$chatAiIdx] -match ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$")) {
+            $chatAiLines[$chatAiIdx] = $chatAiLines[$chatAiIdx] -replace ("^(\s+" + [regex]::Escape($chatAiField) + "\s*:\s*)\S+(.*)$"), ('${1}' + $chatAiVal + '${2}')
+            $chatAiDone = $true
+            break
+          }
+        }
+        if (-not $chatAiDone) {
+          $chatAiLines = @($chatAiLines[0..$chatAiSecAt]) + @("  ${chatAiField}: $chatAiVal") + @($chatAiLines[($chatAiSecAt + 1)..($chatAiLines.Count - 1)])
+        }
+      }
+    }
+    $chatAiOut = [string]::Join($chatAiNl, $chatAiLines) + $(if ($chatAiTrailingNl) { $chatAiNl } else { "" })
+    Write-Host "TEMP FuguChatAi config -> loopback mock 127.0.0.1:28999 (restored byte-for-byte on exit)"
+    Write-Utf8 $chatAiCfg $chatAiOut
   }
   if ($NeedsMapGateway) {
     foreach ($mapItem in @($script:ConfigItems)) {
