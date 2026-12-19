@@ -248,3 +248,91 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 - 実装順: L1・L2・L3 並列 → L4（L1/L2 完了後、L3 と並列可）→ L5 → L6。Phase 1 で B-277/B-287 の worktree 差分を read-only 確認（対象: `FuguCompanionClient.java`・`mixins.json`・`FuguClientBotMod.java`・`real-client-test.ps1`・Chat/voice 系）。
 - **main 統合**は merge リース取得＋`check-main-clean` を前提とし、ユーザー指示のみで省略しない。
 - 実装・試験・統合・CLOSEDはそれぞれ別承認。Dotの静的文書判定と、承認後に実装・試験・証跡検査を行う順序を分離する。
+
+---
+
+## 13. 指揮官追補 3（R3 パトロール反映・2026-12-20）— 本節は §1〜§12 に優先
+
+対象: Dot R3 修正版（`fa4587f5`）へのパトロール 4 班（[2026-12-20-B-296-plan-patrol-4-r3.md](2026-12-20-B-296-plan-patrol-4-r3.md)）の P0×1・P1×24・主要 P2 と、ユーザー回答（2026-12-20 質問ツール）。
+
+### 13.0 ユーザー確定（追加）
+| 論点 | 確定 |
+|---|---|
+| 本番の送信成功判定（PB3-01） | **B-261 の厳密チャット行照合を権威完了として扱う**。当該アップロードの assetId に完全一致する送信完了行（`[ボイス]` 行＋RunCommand `media voice show <assetId>`、`VoiceMessages.java:96-105`）を SENT とする。汎用・照合不能な行や照合キー不足・矛盾・期限切れ・旧結果は UNKNOWN 維持。Dot 修正版の「一般のチャット行では確定しない」は「照合不能な行では確定しない。当該 assetId に完全一致する完了行は権威結果」と読み替える（再監査で文言確認） |
+| 旧 chat-voice-ui | **休眠資産として残置**（`VoiceUiLayout` 旧パネル幾何・旧テスト・旧 `ChatVoiceUiBotScenario` はコンパイル保全のため残し、本番経路から撤去・実行しない。B-296 の合格根拠にしない。削除・退役は別承認） |
+| 進め方 | 追補 3 → 再パトロール → Dot 再監査 |
+| 実装・検証の承認範囲 | **Dot 再監査 GO 後に L1〜L3 並列で実装＋単体テスト＋検証スロット（slot-2/3）でのローカル実クライアント検証まで**。実マイク・実投稿・実 Discord/API・実 MediaGateway 送信・本番・`pins.json`・本番 DB は別承認。main 統合は merge リース＋完了報告後 |
+
+- 追補 §1 の各項目はユーザー確定。§13 の数値（320×240・120/190/98・5 秒/60 秒・25 秒・600 秒 等）は本節で確定する設計値。
+
+### 13.1 音声専用画面の状態機械・契約（PA3-01〜06/08/11・PB3-01/03/04/06・PC3-07/12・PD3-09/10/17/18）
+
+- **送信結果の判定（PB3-01 確定）**:
+  - **SENT**: 当該アップロードの assetId に完全一致する送信完了行（`VoiceMessages` の `[ボイス]` 行＋`media voice show <assetId>`）。確認は既存の受信済みチャット履歴の走査のみ（追加の外部要求なし）。
+  - **NOT_SENT**: ①送信前の確実なローカル拒否（プレビューなし・assetId 空・接続 null でコマンド未投入・候補 0）、②Gateway アップロードの HTTP 明示拒否（4xx・`ok:false`、publish 未実行）、③同一 operationId/assetId に紐付くと確定できる拒否。拒否文（`VoiceMessages.java:125-127`）は assetId 照合が無いため単独では NOT_SENT にせず UNKNOWN 維持。
+  - **UNKNOWN**: 上記以外（HTTP 5xx・タイムアウト・IO 例外・トークン空・アップロード成功後の publish コマンド未投入・確認窓超過・矛盾・旧結果）。UNKNOWN 中は再送・破棄不可、再確認は受信履歴の再走査のみ（即時）で、見つからなければ UNKNOWN のまま。出口は「保留して閉じる」（二段確認）・切断・world 変更。
+  - **SENDING の期間**: アップロード成功＋publish コマンド投入成功から、確認完了行検出（SENT）または確認窓超過（UNKNOWN）まで。同期成功応答が無いためアップロード成功時点では SENT としない。
+  - 本番アダプタの分類表（`onSendFinished` 各分岐 → SENT/NOT_SENT/UNKNOWN）を L4 の単体テスト対象にする。
+- **SEND_FAILED（PA3-01）**: 「エラー表示付き PREVIEW」として扱い、試聴・再録音・破棄・再送（新操作 ID で SENDING）を許可。`DISCARD_CONFIRM` の「やめる」は元状態（SEND_FAILED なら SEND_FAILED、PREVIEW なら PREVIEW、PREVIEW_PLAYING から来た場合は再生停止後の PREVIEW）へ戻す。
+- **resolve の優先順位・確認状態・世代不一致（PA3-02）**:
+  - 信号優先順位（上から）: ①世代不一致/切断 → `TERMINATED`（画面は描画しない・IDLE を返さない）、②`sending` → `SENDING`、③`rechecking` → `SEND_RECHECKING`、④`heldUnknown || timedOut`（再確認待ち）→ `SEND_UNKNOWN`、⑤`encoding` → `ENCODING`、⑥`lastSendError`（NOT_SENT）→ `SEND_FAILED`、⑦`starting` → `STARTING`、⑧`recording` → `RECORDING`、⑨`playing` → `PREVIEW_PLAYING`、⑩`previewOgg` あり → `PREVIEW`、⑪それ以外 → `IDLE`。`sending` は期限超過時に `timedOut=true`＋`sending=false` へ更新する。
+  - `DISCARD_CONFIRM`・`HOLD_CONFIRM` は画面ローカル overlay（戻り状態を保持）とし、resolve の基本状態に含めない。
+  - `encodingError` は録音開始・画面終端でクリア。`lastSendError` は再送・録音開始・破棄でクリア。
+- **操作 ID・送信ポート契約（PA3-03）**: `VoiceSendPort.send(operationId, payload, callback)`／`query(operationId)`。operationId は操作ごとに発行（**再送＝新 ID**、**再確認・保留再オープン＝同一 ID**）。結果型 `SendResult { SENT, NOT_SENT, UNKNOWN }`／`QueryResult { SENT, NOT_SENT, UNKNOWN }`。遅い結果は同一 operationId・同一世代かつ画面が開いているときだけ基本状態へ反映し、画面クローズ後は保留セッションの状態更新のみ（画面を復活させない）。
+- **保留再オープン・watch（PA3-04）**: 再オープン時の表示は確認済み状態により `SEND_UNKNOWN` または `PREVIEW`（NOT_SENT 確定後）。確認 watch は同一接続・同一 world の間、保持終了（SENT 確定・明示破棄・切断・world 変更）まで継続し、再オープン後も同じ operationId で再確認可能。
+- **ENCODING 期限超過（PA3-05）**: 変換は有限期限（5 秒）で打ち切り、未送信データなしとして `IDLE` へ戻す（画面内「録音を変換できませんでした」）。ENCODING からの保留退出は行わない。
+- **CloseReason 全終端表（PA3-06・PB3-03）**: 復帰意図 `RETURN_TO_CHAT`／`SENT_RETURN`／`HOLD_CLOSE`／`DISCARD_CLOSE` と、外部終端 `DISCONNECT`／`WORLD_CHANGE`／`OTHER_SCREEN`／`FORCED` を別 enum にする。
+  - 復帰意図（専用画面 → チャット）: マイク・試聴を停止し、復帰トークンを作成（呼出直後に同期 `setScreen(new ChatScreen)`、未消費なら破棄する one-shot）。クリップは `HOLD_CLOSE`=保持、`SENT_RETURN`=消去、`RETURN_TO_CHAT`/`DISCARD_CLOSE`=未送信なし/破棄。
+  - 外部終端（専用画面のまま）: マイク・試聴停止、復帰トークン破棄、下書きスナップショット破棄。クリップは `DISCONNECT`/`WORLD_CHANGE`=ローカル保持終了、`OTHER_SCREEN`=保留所有権のみ維持、`FORCED`=破棄。
+  - **チャット側 `onChatRemoved`（チャットを Esc 等で閉じる）**: 保留クリップは破棄しない。未消費の復帰トークンは破棄。チャット側試聴は停止。
+  - 下書きスナップショットは復帰トークンにのみ紐付け、外部終端・別画面遷移では破棄して次回チャットへ持ち越さない。
+- **復帰トークン（PB3-04・PA3-07）**: アダプタ static（client スレッドのみ）。専用画面の close 処理が `setScreen(new ChatScreen)` を同期的に呼び、その直後に未消費なら破棄。消費は `ChatScreenMixin` の init 連鎖末尾 `ChatVoiceUi.onChatInit` で 1 回だけ。条件は同一接続世代・同一 world 世代（新設 static カウンタ。`FuguCompanionClient.java:240` DISCONNECT・`:318` LEVEL で加算、L4 追加）・起点専用画面 ID 一致・直後に作成された ChatScreen。別画面・別チャット init が先に来た場合は破棄。
+- **タイムアウト値・開始点（PA3-08）**: 送信確認窓 5 秒（`ChatVoiceUi:778`）→遅延監視 60 秒（`:849`）、開始点は SENDING 開始（publish コマンド投入完了）。期限超過で `timedOut=true`・`SENDING→SEND_UNKNOWN`。再確認窓 5 秒（`SEND_RECHECKING`）。ENCODING 期限 5 秒。録音自動停止 30 秒は既存維持。
+- **確認画面の初期フォーカス（PA3-11）**: `DISCARD_CONFIRM`／`HOLD_CONFIRM` は常に「やめる」を初期フォーカス。遷移時は許可リストで index をクランプ。
+- **最小寸法の判定式・巡回寸法（PD3-09/10）**: 論理寸法で定義。`canStartRecording = logicalWidth >= 320 && logicalHeight >= 240 && 録音開始ボタンがスクロール后在可視域に収まりヒット可能`（`computeLayout` 由来）。巡回: **319×240 拒否・320×239 拒否・320×240 条件付可（実効操作面成立時）・321×241 可・542×360 可・640×360 可**。report に論理・物理・guiScale を併記（320×240 論理＝640×480 物理@scale2）。
+
+### 13.2 絵文字候補・HUD・Combat の確定（PA3-09・PC3-01〜13・PD3-07）
+
+- **2 軸解決の一本化（PA3-09・PC3-07）**: §6 の単一 enum は廃止し、`EmojiResolution(pickerValid, pickerVisibleRows, autocompleteState, autocompleteRows)` に一本化する（§12.3 の数式が正）。旧 §6・旧命令文は参照のみ。
+- **バニラ候補の領域判定（PC3-01・PB3-05）**: Phase 1 の `javap` で `ChatScreen.commandSuggestions` フィールド・`CommandSuggestions.isVisible()`・`SuggestionsList.rect` 到達可否を確認し、L4 の範囲に accessor を追加する。**rect が取れない場合は boolean 保守方式**を採用: バニラ候補が可視または判定不能なら競合とみなし、Fugu オートコンプリートは描画・入力とも無効、手動ピッカーはパネル描画を残しつつ入力（キー・スクロール・クリック）を全面抑止して検索フォーカスを解除（`pickerOpen` は維持し、バニラ消失後の入口再解決で操作復帰）。rect が取れる場合は矩形交差で判定し非競合ならピッカー操作可。
+- **入口再解決時の Y（PC3-02）**: `resolveEmojiState` 冒頭で `ChatMultilineText.visibleRows/widgetY` から `inputTopY` を純計算する（`getY()` の陳値に依存しない）。
+- **無効化（PC3-03）**: no-fit/競合時は既存 `setPickerOpen(false)` 相当（冪等・検索フォーカス解除・メイン入力へ復帰・searchBox 非表示）を実行し、入口で `return false`（キー/スクロール/クリック非消費）。検索語・スクロール位置は破棄する。
+- **バニラ優先の射程（PC3-04）**: バニラ候補が可視/判定不能の間は `ChatInputEnhancements.moveVertically` の Up/Down を含め Fugu 側候補キーを一切消費しない（複数行 `/` 入力中の行移動無効を受容。Shift+Enter・Ctrl+V は不変）。`ChatScreenMixin` のキー処理で `ChatInputEnhancements` の Up/Down 分岐前にガードを置く。
+- **searchBox 矩形（PC3-10）**: 入口解決時に `searchBox.setRectangle` を同期する（描画時のみ更新しない）。`setPickerOpenForTest` も解決を通す。
+- **Combat プレビュー純描画（PC3-05）**: `renderSkillBarAt`・`renderTargetBarAt` へ明示 `live` 引数を追加（`CombatHudLayoutScreen` のプレビューは live=false）。遷移記録・初見記録・空スロット clear・tracking reset・対象 HP アニメは tick 側（`advanceLiveState`）でのみ前進し、描画・プレビューは純描画（プレビューは現在値直描き）。
+- **プローブ（PC3-06・PD3-07・PC3-08）**: L3 完了条件に「15 HUD の ID 別表（ゲート分岐の置き場所・活性化手順・休止/例外の不適用理由・描画観測方法）」を追加。プローブは live 入口のラッパ単一チョークポイントのみ（`renderAt`/preview・`OnboardingRenderGuards` 内側・`isCutinHidingOtherHud` 内側には置かない）。休止 HUD は「不適用（理由）」と記録し、描画・音・入力はスクショ/状態読取で別途観測。CombatStudio は専用分岐 `studioAllowLiveHud(client)`（`!hud.isHidden()` のみ）で、プローブは内容無し判定の後段。
+- **CombatStudio・各種（PC3-12/13）**: 非 studio の actor cut-in は時刻サンプリング、`CombatMotionRuntime.tick` は prune のみ。Ashvald trail は snap 許容。Jukebox は「ゲート前更新＋0.25 秒 clamp」を推奨明記。
+- **MapNav toast（PC3-09）**: cancel 送信＋フラグ消費は常時、toast は共通 blocked 述語（Screen/F1/cut-in/外部抑止）のとき出さない（統一）。
+- **Money 期限（PC3-11）**: 「絶対期限」は表示行の期限（flush 時点から）。保留中マージ期限（80ms）は別。ticker 常時稼働で実害小さい。
+- **細部（PA3-12）**: `tell()` 振り分け表と §7 対象外 HUD 棚卸しを L3/L4 完了条件に追加。`FuguHudStateTicker.register()` は冪等。試聴中 resize は再生継続。音声入口はマウス操作前提。
+
+### 13.3 検証・証跡・承認ゲート（PD3-01〜05/08/11〜16/19）
+
+- **run ID 一本化（PD3-01）**: 検証実行ごとに正規 run ID を 1 本化（op-lock の `New-FuguRunId` とは別）。全シナリオ起動引数へ `-Dfugu.bot.runId=$runId` を渡し、summary（PS）と report（bot）双方に記録。証跡コピー時は manifest に元 run ID を保持。
+- **候補成果物の定義（PD3-02）**: 実ロード元を `FabricLoader` の mod origin から取得。JAR は SHA-256、ディレクトリはソート済み相対パス＋各ファイル SHA の内容ハッシュ。Gradle ソース実行では実効 classpath エントリ一覧を「候補」として同様に記録。summary に「候補（実行前スナップショット）」と「実ロード元（実行時取得）」を分けて記録し照合する。起動引数の値で代替しない。
+- **描画矩形の観測（PD3-04）**: L4 にテスト用フック（テストモードで render/hit/focus が実際に使った矩形を返す `VoiceMessageScreen.lastLayoutForTest()` 等）を追加。PASS 条件は「layout 矩形一致（描画/ヒット/フォーカスが同一 `computeLayout` 由来）＋中心/外側クリック実測＋フォーカス移動実測＋スクショ Visual QA」。
+- **寸法定義（PD3-05）**: すべて論理寸法（`getGuiScaledWidth/Height`）。物理＝論理×guiScale。report に論理・物理・guiScale を併記。
+- **設定要約・識別子（PD3-08）**: summary に options.txt の guiScale・論理/物理寸法・resourcePacks・描画距離、対象 properties 一覧＋SHA-256、Companion/プラグイン版を記載。実行前に run-bot 設定を正規化。識別子は slot 名＋相対パス、ボット名 `fugubot1` のみ許可。UUID・assetId・チャット本文・絶対ユーザーパスは除外。
+- **2 Run 照合ゲート（PD3-11）**: L6 で run1/run2 の summary を比較（HEAD・候補/実ロード SHA・guiScale・設定ハッシュ・manifest）。不一致は FAIL。
+- **fuguErrors=0（PD3-12）**: bot カウンタ・クライアントログ走査・サーバーログ走査の 3 系統別件数を記録し既知除外を明記。
+- **summary/report 所有者（PD3-13）**: summary は PS 単一所有、report は bot 単一所有（bot の summary 書き込みは廃止・別名化）。PS summary に `startedAt`・`runId` を追加。
+- **600 秒予算（PD3-06）**: L5 着手前にステップ予算表を作成し、超過見込みなら `ui-overlap-hud` 分割または当該シナリオの TimeoutSec 延長を先に決定。bot 側 HARD_TIMEOUT は PS 側より短くし report を残す。
+- **旧回帰資産（PD3-03・PB3-02・RB-08）**: `VoiceUiLayout` の旧パネル幾何・旧テストパネル部・旧 `ChatVoiceUiBotScenario` は**休眠資産として残置**（コンパイル保全、本番経路から撤去・B-296 では実行しない・合格根拠にしない）。削除・退役は別承認。L4 は旧シナリオが参照するテストフック（`ChatVoiceUi` の `*ForTest`・`onDisconnect` 等）を壊さない。`VoiceUiLayout.java` は L4 所有。
+- **レーン（PD3-18/19）**: L5 は L3/L4 のポート interface 凍結後に着手し、シナリオ本体は L4 完了後。他レーン競合は Phase 1 で `git worktree list`＋`fugu-coord status`＋対象 5 ファイル（`FuguCompanionClient.java`, `mixins.json`, `FuguClientBotMod.java`, `real-client-test.ps1`, Chat/voice 系）の差分を read-only 確認し、B-296 のファイル所有を優先して調整・記録。
+- **承認ゲート表（PD3-16）**:
+  - **G0 文書監査**: Dot 監査（追補 3 反映後に再提出）。記録: `docs/audits/2026-12-20-B-296-plan-audit.md`。
+  - **G1 着工**: ユーザー回答（2026-12-20）により「再監査 GO 後に実装＋ローカル検証まで」承認済み。
+  - **G2 実装・単体テスト**: L1〜L4＋単体 PASS。記録: `docs/audits/2026-12-20-B-296-unit-tests.txt`。
+  - **G3 独立パトロール（実装後）**: P0/P1=0。
+  - **G4 ローカル実クライアント検証**: 検証スロット（slot-2/3）・`-RequireCompanion`・2 Run 連続 PASS・Visual QA。G1 に含む。
+  - **G5 main 統合**: merge リース＋`check-main-clean`＋完了報告後に実施。
+  - **G6 本番・実マイク・実投稿・Discord/API・実 MediaGateway 送信**: 別承認。
+  - ユーザー実機手触り確認（`USER-REAL-CLIENT-TEST-CHECKLIST.md`）は G4 後の別項目。
+- **§9 有効節の限定（PD3-14）**: 旧 §4 は §4.1/§4.2 のアンカー骨子のみ有効。§4.3/§4.4 は無効（§12.6）。
+- **監査記録・基準 main（PD3-15）**: 冒頭に監査記録節（受付 `68cb0fb8…` R1 改訂版返却、受付 `5197da4d…` R3 全文修正版、対象 HEAD、判定）を追加。基準 main は現行 `1aecd8f1`、起草時基準（`a6b52bdc`/`82f1d532`）は「起草時」と明示。
+- **旧記録の注記（PA3-12・PD3-20）**: 2 巡目記録の旧要約は現行 §12・§13 が優先。`并列` → `並列`。旧稿の無効節は節頭に【無効・参照のみ】を付す。
+
+### 13.4 実装順・完了条件の更新
+- 実装順は L1・L2・L3 並列 → L4 → L5 → L6（L3 は `FuguHudStateTicker` で完結し `FuguCompanionClient.java` を編集しない。`VoiceUiLayout.java` は L4 所有）。
+- L1 完了条件に「`tell()` 振り分け表」、L3 完了条件に「15 HUD ID 別表・対象外 HUD 棚卸し」、L5 完了条件に「ステップ予算表・run ID/候補/実ロード取得・summary/report 所有者分離」を追加。
+- 完了条件は §11 のとおり＋§13 の確定事項を反映。実装着手は Dot 再監査 GO 後（G0 → G1 は取得済み）。
