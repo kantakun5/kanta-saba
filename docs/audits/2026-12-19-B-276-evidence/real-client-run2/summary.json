@@ -1,0 +1,131 @@
+{
+    "scenario":  "chat-buttons-ui",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T02:44:33.4165603Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "chat-buttons-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797648267845,
+                   "finishedAtMs":  1797648275182,
+                   "elapsedMs":  7337,
+                   "fuguErrors":  0,
+                   "metrics":  {
+                                   "firstFaceIndex":  0,
+                                   "reopenFaceIndex":  0,
+                                   "firstScreenshotOk":  true,
+                                   "reopenScreenshotOk":  true,
+                                   "fuguErrors":  0
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join",
+                                     "status":  "PASS",
+                                     "detail":  "user=fugubot1",
+                                     "durationMs":  6017
+                                 },
+                                 {
+                                     "name":  "chat_buttons_first",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=01-chat-buttons.png faceIndex=0",
+                                     "durationMs":  474
+                                 },
+                                 {
+                                     "name":  "chat_buttons_reopen",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=02-chat-buttons-reopen.png faceIndex=0",
+                                     "durationMs":  750
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-chat-buttons.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b272-chat-button-icons\\distribution\\spikes\\evidence\\real-client\\20261219-114359-slot-2-p33044-chat-buttons-ui\\01-chat-buttons.png",
+                                           "bytes":  451638
+                                       },
+                                       {
+                                           "name":  "02-chat-buttons-reopen.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b272-chat-button-icons\\distribution\\spikes\\evidence\\real-client\\20261219-114359-slot-2-p33044-chat-buttons-ui\\02-chat-buttons-reopen.png",
+                                           "bytes":  436971
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  2,
+    "screenshots":  [
+                        {
+                            "name":  "01-chat-buttons.png",
+                            "bytes":  451638,
+                            "relativePath":  "01-chat-buttons.png"
+                        },
+                        {
+                            "name":  "02-chat-buttons-reopen.png",
+                            "bytes":  436971,
+                            "relativePath":  "02-chat-buttons-reopen.png"
+                        }
+                    ],
+    "logOffset":  35102,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "error":  null,
+                    "propertiesSha256After":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T02:44:41.3843459Z"
+}

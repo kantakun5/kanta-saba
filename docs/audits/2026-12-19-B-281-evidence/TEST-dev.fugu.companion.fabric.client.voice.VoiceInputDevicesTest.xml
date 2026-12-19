@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T05:10:00.580Z" hostname="DESKTOP-JNV844T" time="0.06">
+  <properties/>
+  <testcase name="mixerKeyAndDeviceNameFromKeyRoundTrip()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" time="0.001"/>
+  <testcase name="testFixtureListsSyntheticDevicesAfterSystemDefault()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" time="0.056"/>
+  <testcase name="dedupeAndSortAlwaysPutsSystemDefaultFirst()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" time="0.0"/>
+  <testcase name="formatMatchesVoiceRecorderCapture()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" time="0.0"/>
+  <testcase name="dedupeAndSortDedupesKeysLabelsAndSortsCaseInsensitively()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" time="0.0"/>
+  <testcase name="resolveSelectedKeyMatchesOnlyAvailableDevices()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" time="0.0"/>
+  <testcase name="realEnumerationReturnsSystemDefaultFirstWithoutThrowing()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputDevicesTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
