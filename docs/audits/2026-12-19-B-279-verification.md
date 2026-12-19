@@ -188,4 +188,9 @@
 
 ## 9. main 統合
 
-- （統合後に追記）
+- main 基準 `4146c12e`（B-272 統合後）へ `feat/b279-gacha-overhaul`（`cc005da9`）を `--no-ff` マージし、マージコミット **`3430cf62`** を作成（2026-12-19 16:29 JST 頃、merge lease `lease-62660eedb60f`）。
+- コンフリクトは `distribution/manifests/platform-s0-s3.json` の `fugu-core-plugin` sha256 / deploymentId の 1 ファイルのみ（`GachaPullService.java` は B-272 ActionBar 仲裁と自動マージ成功）。main の B-272＋B-279 統合ソースで `:fugu-core-plugin:jar` を再ビルドし、新 FuguCore.jar sha256 `f3a31fb7e4b487fe87f6d3731c28501da5c306b9a3d0714cd6c287a1892bfc55` / deploymentId `b7c5bced5af0fb3f3ce3fe342ee43b04fa68262b6f20545366bb664048b4c0e8` を算出して manifest を解消。
+- マージ後コードでの単体テスト再実行（`--no-daemon --continue`、`:fugu-core-api:test :fugu-core-paper:test :fugu-gacha:test :fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava :fugu-core-plugin:test`）: **BUILD SUCCESSFUL / 393 suites / 2,609 tests / failures 0 / errors 0 / skipped 1（既知 `PlayerdataPathsTest`）**（[unit-tests-main-merge.txt](./2026-12-19-B-279-unit-tests-main-merge.txt)）。
+- 注: 実機検証（b175/b248/実クライアント）は B-279 単独ビルド（FuguCore.jar sha256 `fa6db178…`）に対して実施済み。main 統合後の FuguCore.jar は B-272 ActionBar 仲裁を含む再ビルド版のため sha256 が変わるが、統合後単体テストと ActionBar 仲裁の既存検証（B-272）で担保。
+- main の未追跡分析メモ 2 件（本バッチの設計メモ・改善候補メモ）はコミットに同一内容が含まれるため、マージ前に Temp へ退避して整合を確認。他の未追跡物（`distribution/spikes/cooking-models/__pycache__/`、`docs/audits/2026-12-19-jinarashi-recheck/`）は未接触。
+- `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を本バッチ完了内容で更新し、`docs/batches/B-279-GACHA-OVERHAUL.md` を `CLOSED PASS` に確定。

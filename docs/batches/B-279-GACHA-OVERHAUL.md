@@ -1,6 +1,6 @@
 # B-279: ガチャ周り改修 — 堅牢化（A）・Companion 画面修正（B）・履歴/図鑑・本体整合・再抽選・再現性・台帳自動再開・履歴通知・設定検証（D）
 
-- **状態**: `CLOSED PASS`（2026-12-19。単体 2,472 tests PASS・再パトロール 4 体 PASS（P0=0/P1=0）・b175/b248 各 2 回連続 PASS・実クライアント OpenGL 2 回連続 PASS・Visual QA PASS。Dot 監査提出済み（受付 ID `1f13d6423f8d9d95bdbb44ebed6c2673c5541f4d1bcb53fa9db9139d1edee485`・結果未返却）。詳細 [検証記録](../audits/2026-12-19-B-279-verification.md)）
+- **状態**: `CLOSED PASS`（2026-12-19。`main` 統合 `3430cf62`。単体 2,472 tests PASS・統合後 2,609 tests PASS・再パトロール 4 体 PASS（P0=0/P1=0）・b175/b248 各 2 回連続 PASS・実クライアント OpenGL 2 回連続 PASS・Visual QA PASS。Dot 監査提出済み（受付 ID `1f13d6423f8d9d95bdbb44ebed6c2673c5541f4d1bcb53fa9db9139d1edee485`・結果未返却）。詳細 [検証記録](../audits/2026-12-19-B-279-verification.md)）
 - **検証記録**: [2026-12-19-B-279-verification.md](../audits/2026-12-19-B-279-verification.md)
 - **作成日**: 2026-12-19
 - **基準 main**: `1d8c1192`
@@ -216,4 +216,4 @@ S1/C1/CORE のファイルは編集しない。二重履行防止・Fail-Closed�
 - **検証記録**: [2026-12-19-B-279-verification.md](../audits/2026-12-19-B-279-verification.md) / [Visual QA](../audits/2026-12-19-B-279-visual-qa.md) / 証跡 [2026-12-19-B-279-evidence/](../audits/2026-12-19-B-279-evidence/)。
 - **保護**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は未接触。`distribution/manifests/platform-s0-s3.json` は FuguCore.jar 変更に伴い sha256/deploymentId を更新。
 - **残置・未検証**: 検証記録 §7〜§8（D-5 実機再起動自動再開、A-1/A-4/A-7 実機、B-1/B-2/B-4/B-5/B-6 実機カット等は未検証／単体のみ。パトロール P2 3 件、Visual QA P3 2 件）。
-- **main 統合**: （統合後に追記）
+- **main 統合**: `3430cf62`（2026-12-19、`4146c12e` へ `--no-ff` マージ。manifest コンフリクトは統合後 FuguCore.jar 再ビルドの sha256 `f3a31fb7…` / deploymentId `b7c5bced…` で解消。統合後単体 393 suites / 2,609 tests PASS、詳細は検証記録 §9）
