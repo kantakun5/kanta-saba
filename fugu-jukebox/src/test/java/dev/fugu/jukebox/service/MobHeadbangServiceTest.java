@@ -685,7 +685,11 @@ class MobHeadbangServiceTest {
     }
 
     private static boolean hasFrozenMarker(FakeMobState state) {
-        return Byte.valueOf((byte) 1).equals(state.pdcValues.get(MobHeadbangService.FROZEN_NOAI_KEY));
+        return hasFrozenMarker(state, MobHeadbangService.FROZEN_NOAI_KEY);
+    }
+
+    private static boolean hasFrozenMarker(FakeMobState state, NamespacedKey key) {
+        return Byte.valueOf((byte) 1).equals(state.pdcValues.get(key));
     }
 
     private static <T> T fakeMob(Class<T> iface, FakeMobState state) {
@@ -1730,5 +1734,275 @@ class MobHeadbangServiceTest {
                 new MobHeadbangFilter.EligibilityOptions(false, true);
         assertTrue(MobHeadbangFilter.isEligible(candidate, allowNamed),
                 "fugujukebox marker namespace is not a deny token: marked frozen mob stays eligible");
+    }
+
+    // ---------- B-260b patrol-A P2: PDC get/remove failures, managed marker loss, injected key ----------
+
+    @Test
+    void recoverLoadedEntitiesPdcGetFailureTreatsMarkedMobAsUnmarkedAndSparesPlayerNoAi(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState marked = new FakeMobState(EntityType.VILLAGER, "Bob");
+        marked.ai = false;
+        marked.pdcValues.put(MobHeadbangService.FROZEN_NOAI_KEY, (byte) 1);
+        marked.throwOnPdcGet = true; // marker read throws -> treated as "no marker"
+        Villager markedVillager = fakeMob(Villager.class, marked);
+        service.frozenVillagers.put(marked.id, MONO_T0);
+
+        FakeMobState playerNoAi = new FakeMobState(EntityType.VILLAGER, "Eve");
+        playerNoAi.ai = false; // player-set NoAI without a marker
+        Villager playerVillager = fakeMob(Villager.class, playerNoAi);
+
+        service.recoverLoadedEntities(List.of(markedVillager, playerVillager));
+
+        assertFalse(marked.ai, "marker-read failure leaves AI untouched (treated as unmarked)");
+        assertEquals(0, marked.setAiCalls, "setAI is never called when the marker cannot be read");
+        assertTrue(hasFrozenMarker(marked), "existing marker is preserved (map is read directly)");
+        assertTrue(service.frozenVillagers.containsKey(marked.id), "record is preserved for a later retry");
+        assertFalse(playerNoAi.ai, "player-set NoAI without marker is untouched");
+        assertEquals(0, playerNoAi.setAiCalls);
+
+        marked.throwOnPdcGet = false;
+        service.recoverLoadedEntities(List.of(markedVillager, playerVillager));
+        assertTrue(marked.ai, "retry after the read failure clears still recovers the marked mob");
+        assertFalse(hasFrozenMarker(marked));
+        assertFalse(service.frozenVillagers.containsKey(marked.id));
+        assertFalse(playerNoAi.ai);
+        assertEquals(0, playerNoAi.setAiCalls);
+        service.close();
+    }
+
+    @Test
+    void recoverUnloadingEntitiesPdcGetFailureTreatsMarkedMobAsUnmarkedAndSparesPlayerNoAi(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState marked = new FakeMobState(EntityType.VILLAGER, "Bob");
+        marked.ai = false;
+        marked.pdcValues.put(MobHeadbangService.FROZEN_NOAI_KEY, (byte) 1);
+        marked.throwOnPdcGet = true; // marker read throws -> treated as "no marker"
+        Villager markedVillager = fakeMob(Villager.class, marked);
+        service.frozenVillagers.put(marked.id, MONO_T0);
+
+        FakeMobState playerNoAi = new FakeMobState(EntityType.VILLAGER, "Eve");
+        playerNoAi.ai = false; // player-set NoAI without a marker
+        Villager playerVillager = fakeMob(Villager.class, playerNoAi);
+
+        service.recoverUnloadingEntities(List.of(markedVillager, playerVillager));
+
+        assertFalse(marked.ai, "marker-read failure leaves AI untouched (treated as unmarked)");
+        assertEquals(0, marked.setAiCalls, "setAI is never called when the marker cannot be read");
+        assertTrue(hasFrozenMarker(marked), "existing marker is preserved (map is read directly)");
+        assertTrue(service.frozenVillagers.containsKey(marked.id), "record is preserved for a later retry");
+        assertFalse(playerNoAi.ai, "player-set NoAI without marker is untouched");
+        assertEquals(0, playerNoAi.setAiCalls);
+
+        marked.throwOnPdcGet = false;
+        service.recoverUnloadingEntities(List.of(markedVillager, playerVillager));
+        assertTrue(marked.ai, "retry after the read failure clears still recovers the marked mob");
+        assertFalse(hasFrozenMarker(marked));
+        assertFalse(service.frozenVillagers.containsKey(marked.id));
+        assertFalse(playerNoAi.ai);
+        assertEquals(0, playerNoAi.setAiCalls);
+        service.close();
+    }
+
+    @Test
+    void freezeVillagerVerificationGetFailureLeavesMobUnfrozenAndUnrecorded() {
+        Map<UUID, Long> frozen = new LinkedHashMap<>();
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        state.throwOnPdcGet = true; // set lands, but the post-write verification get throws
+        Villager villager = fakeMob(Villager.class, state);
+
+        assertFalse(MobHeadbangService.freezeVillager(villager, frozen, 1000L, true));
+        assertTrue(state.ai, "verification-get failure leaves the mob unfrozen");
+        assertEquals(0, state.setAiCalls, "setAI(false) is never attempted when verification fails");
+        assertTrue(frozen.isEmpty(), "verification-get failure does not record the mob");
+    }
+
+    @Test
+    void normalReleaseVerificationGetFailureKeepsRecordForRetry(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+        service.frozenEntityLookup = id -> id.equals(state.id) ? villager : null;
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0, true));
+        assertTrue(hasFrozenMarker(state));
+
+        state.throwOnPdcGet = true; // remove lands, but the post-remove verification get throws
+        service.releaseUnappliedFrozenVillagers(Set.of());
+        assertTrue(state.ai, "setAI(true) already succeeded before marker removal");
+        assertTrue(service.frozenVillagers.containsKey(state.id),
+                "failed removal verification keeps the record for a later retry");
+        // Note: remove() landed in the map before verification threw, so marker
+        // presence is not asserted for this attempt; the retry below is the contract.
+
+        state.throwOnPdcGet = false;
+        service.releaseUnappliedFrozenVillagers(Set.of());
+        assertTrue(state.ai);
+        assertFalse(hasFrozenMarker(state), "retry removes/verifies the marker");
+        assertTrue(service.frozenVillagers.isEmpty(), "retry finally drops the record");
+        service.close();
+    }
+
+    @Test
+    void recoverLoadedEntitiesMarkerRemovalFailureKeepsMarkerAndRecordUntilRetry(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState marked = new FakeMobState(EntityType.VILLAGER, "Bob");
+        marked.ai = false;
+        marked.pdcValues.put(MobHeadbangService.FROZEN_NOAI_KEY, (byte) 1);
+        marked.throwOnPdcRemove = true;
+        Villager markedVillager = fakeMob(Villager.class, marked);
+        service.frozenVillagers.put(marked.id, MONO_T0);
+
+        service.recoverLoadedEntities(List.of(markedVillager));
+
+        assertTrue(marked.ai, "AI is restored before the failing marker removal");
+        assertEquals(1, marked.setAiCalls);
+        assertTrue(hasFrozenMarker(marked), "failed removal keeps the marker");
+        assertTrue(service.frozenVillagers.containsKey(marked.id), "failed removal keeps the record");
+
+        marked.throwOnPdcRemove = false;
+        service.recoverLoadedEntities(List.of(markedVillager));
+
+        assertTrue(marked.ai);
+        assertEquals(2, marked.setAiCalls, "retry re-applies setAI(true) before removing the marker");
+        assertFalse(hasFrozenMarker(marked), "retry finally removes the marker");
+        assertFalse(service.frozenVillagers.containsKey(marked.id), "retry finally drops the record");
+        service.close();
+    }
+
+    @Test
+    void recoverUnloadingEntitiesMarkerRemovalFailureKeepsMarkerAndRecordUntilRetry(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState marked = new FakeMobState(EntityType.VILLAGER, "Bob");
+        marked.ai = false;
+        marked.pdcValues.put(MobHeadbangService.FROZEN_NOAI_KEY, (byte) 1);
+        marked.throwOnPdcRemove = true;
+        Villager markedVillager = fakeMob(Villager.class, marked);
+        service.frozenVillagers.put(marked.id, MONO_T0);
+
+        service.recoverUnloadingEntities(List.of(markedVillager));
+
+        assertTrue(marked.ai, "AI is restored before the failing marker removal");
+        assertEquals(1, marked.setAiCalls);
+        assertTrue(hasFrozenMarker(marked), "failed removal keeps the marker");
+        assertTrue(service.frozenVillagers.containsKey(marked.id), "failed removal keeps the record");
+
+        marked.throwOnPdcRemove = false;
+        service.recoverUnloadingEntities(List.of(markedVillager));
+
+        assertTrue(marked.ai);
+        assertEquals(2, marked.setAiCalls, "retry re-applies setAI(true) before removing the marker");
+        assertFalse(hasFrozenMarker(marked), "retry finally removes the marker");
+        assertFalse(service.frozenVillagers.containsKey(marked.id), "retry finally drops the record");
+        service.close();
+    }
+
+    @Test
+    void managedStillFrozenMissingMarkerIsRewrittenAndTimestampRefreshed() {
+        Map<UUID, Long> frozen = new LinkedHashMap<>();
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1000L, true));
+        assertEquals(1, state.setAiCalls);
+
+        state.pdcValues.remove(MobHeadbangService.FROZEN_NOAI_KEY); // marker-only loss, still frozen/managed
+        assertFalse(state.ai);
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1500L, true));
+        assertFalse(state.ai, "still-frozen mob stays frozen");
+        assertTrue(hasFrozenMarker(state), "missing marker is re-written for a managed still-frozen mob");
+        assertEquals(1500L, frozen.get(state.id), "timestamp is refreshed on successful re-write");
+        assertEquals(1, state.setAiCalls, "still-frozen mob does not get setAI(false) again");
+    }
+
+    @Test
+    void managedStillFrozenMarkerRewriteFailureKeepsRecordTimestampAndAiOff() {
+        Map<UUID, Long> frozen = new LinkedHashMap<>();
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1000L, true));
+
+        state.pdcValues.remove(MobHeadbangService.FROZEN_NOAI_KEY); // marker-only loss, still frozen/managed
+        state.throwOnPdcSet = true;
+
+        assertFalse(MobHeadbangService.freezeVillager(villager, frozen, 1500L, true),
+                "marker re-write failure blocks the still-frozen refresh");
+        assertFalse(state.ai, "AI stays off (false) when the marker re-write fails");
+        assertFalse(hasFrozenMarker(state), "failed re-write leaves the marker absent");
+        assertEquals(1000L, frozen.get(state.id), "record kept, timestamp not refreshed");
+        assertEquals(1, state.setAiCalls, "setAI is untouched on re-write failure");
+    }
+
+    @Test
+    void managedRefreezeSetAiFailureRollsBackMarker() {
+        Map<UUID, Long> frozen = new LinkedHashMap<>();
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1000L, true));
+        assertTrue(hasFrozenMarker(state));
+
+        state.ai = true; // externally re-enabled while managed (marker still present at entry)
+        state.throwOnSetAiFalse = true;
+
+        assertFalse(MobHeadbangService.freezeVillager(villager, frozen, 1500L, true));
+        assertTrue(state.ai, "failed setAI(false) leaves AI on");
+        assertFalse(hasFrozenMarker(state),
+                "rollback removes the (re-)written marker after a managed setAI(false) failure");
+        assertTrue(state.pdcRemoveCalls >= 1, "rollback attempted marker removal");
+        assertEquals(1000L, frozen.get(state.id), "record kept without timestamp refresh");
+    }
+
+    @Test
+    void injectedFrozenNoAiKeyIsExposedAndUsedForFreezeAndRecovery(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        JukeboxConfig config = masterConfig(dir, true, true, 0.62, 90, null);
+        NamespacedKey customKey = NamespacedKey.fromString("fugujukebox:custom_frozen_noai");
+        assertNotNull(customKey);
+        MobHeadbangService service = new MobHeadbangService(config, store, customKey);
+        assertEquals(customKey, service.frozenNoAiKey(), "injected-key constructor exposes the custom key");
+        assertSame(customKey, service.frozenNoAiKey());
+
+        MobHeadbangService defaultService = new MobHeadbangService(config, store);
+        assertEquals(MobHeadbangService.FROZEN_NOAI_KEY, defaultService.frozenNoAiKey(),
+                "legacy constructor keeps the default key");
+        defaultService.close();
+
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+        assertTrue(MobHeadbangService.freezeVillager(
+                villager, service.frozenVillagers, MONO_T0, true, customKey));
+        assertFalse(state.ai);
+        assertTrue(hasFrozenMarker(state, customKey), "5-arg freeze writes the custom-key marker");
+        assertFalse(hasFrozenMarker(state), "5-arg freeze does not write the default-key marker");
+        assertFalse(state.pdcValues.containsKey(MobHeadbangService.FROZEN_NOAI_KEY));
+
+        FakeMobState defaultOnly = new FakeMobState(EntityType.VILLAGER, "Eve");
+        defaultOnly.ai = false;
+        defaultOnly.pdcValues.put(MobHeadbangService.FROZEN_NOAI_KEY, (byte) 1);
+        Villager defaultVillager = fakeMob(Villager.class, defaultOnly);
+
+        service.recoverLoadedEntities(List.of(villager, defaultVillager));
+
+        assertTrue(state.ai, "custom-key service recovers the custom-key marked mob");
+        assertFalse(hasFrozenMarker(state, customKey), "custom-key marker removed on recovery");
+        assertFalse(service.frozenVillagers.containsKey(state.id), "record dropped on recovery");
+        assertFalse(defaultOnly.ai, "default-key-only mob is untouched by a custom-key service");
+        assertEquals(0, defaultOnly.setAiCalls);
+        assertTrue(hasFrozenMarker(defaultOnly), "default-key marker is untouched by a custom-key service");
+        service.close();
     }
 }

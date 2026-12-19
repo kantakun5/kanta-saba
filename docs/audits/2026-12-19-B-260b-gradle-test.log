@@ -15,26 +15,26 @@ Fabric Loom: 1.17.19
 > Task :fugu-jukebox-core:compileJava
 
 > Task :fugu-jukebox:compileJava
-.\gradlew.bat : ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-jukebox\src\m
-ain\java\dev\fugu\jukebox\service\BackpackProtectionListener.javaは推奨されないAPIを使用またはオーバーライドしています。
-発生場所 行:5 文字:1
-+ .\gradlew.bat :fugu-jukebox:test :fugu-companion-fabric:compileClient ...
-+ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : NotSpecified: (ノート: C:\Users\1...たはオーバーライドしています。:String) [], RemoteException
+.\gradlew.bat : 繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-jukebox\src\
+main\java\dev\fugu\jukebox\service\BackpackProtectionListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+発生場所 行:1 文字:90
++ ... home-fugu'; .\gradlew.bat :fugu-jukebox:test --rerun-tasks --no-daemo ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (繝弱・繝・ C:\Users\...ｩ繧､繝峨＠縺ｦ縺・∪縺吶・:String) [], RemoteException
     + FullyQualifiedErrorId : NativeCommandError
  
-ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
 
 > Task :fugu-jukebox:processResources
 > Task :fugu-jukebox:classes
 
 > Task :fugu-jukebox:compileTestJava
 C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-jukebox\src\test\java\dev\fugu\juk
-ebox\hub\JukeboxHubPanelProviderTest.java:358: 警告: [removal] PlayerQuitEventのPlayerQuitEvent(@org.jetbrains.annotations
-.NotNull Player,@org.jetbrains.annotations.Nullable Component)は推奨されておらず、削除用にマークされています
-        provider.onPlayerQuit(new PlayerQuitEvent(stubPlayer(p1), Component.empty()));
+ebox\hub\JukeboxHubPanelProviderTest.java:358: 隴ｦ蜻・ [removal] PlayerQuitEvent縺ｮPlayerQuitEvent(@org.jetbrains.annotatio
+ns.NotNull Player,@org.jetbrains.annotations.Nullable Component)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        provide
+r.onPlayerQuit(new PlayerQuitEvent(stubPlayer(p1), Component.empty()));
                               ^
-警告1個
+隴ｦ蜻・蛟・
 
 > Task :fugu-jukebox:processTestResources
 > Task :fugu-jukebox:testClasses
@@ -42,24 +42,9 @@ ebox\hub\JukeboxHubPanelProviderTest.java:358: 警告: [removal] PlayerQuitEvent
 > Task :fugu-jukebox-core:classes
 > Task :fugu-jukebox-core:jar
 > Task :fugu-jukebox:test
-> Task :fugu-map-core:compileJava
-> Task :fugu-companion-bridge:compileJava
-> Task :fugu-companion-client:compileJava
-> Task :fugu-life-core:compileJava
-> Task :fugu-companion-fabric:compileJava
-> Task :fugu-companion-fabric:processResources
-> Task :fugu-companion-fabric:classes
-> Task :fugu-companion-fabric:compileClientJava
-> Task :fugu-companion-fabric:processClientResources
-> Task :fugu-companion-fabric:clientClasses
-
-> Task :fugu-companion-fabric:compileClientBotJava
-ノート: C:\Users\12100f\.local\share\opencode\worktree\779a04\b260-jukebox-mob-headbang\fugu-companion-fabric\src\clientBo
-t\java\dev\fugu\companion\bot\FishingUiBotScenario.javaは推奨されないAPIを使用またはオーバーライドしています。
-ノート: 詳細は、-Xlint:deprecationオプションを指定して再コンパイルしてください。
 
 [Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/b260-jukebox-mob-headbang/build/reports/problems/problems-report.html
 
-BUILD SUCCESSFUL in 34s
-20 actionable tasks: 20 executed
+BUILD SUCCESSFUL in 22s
+11 actionable tasks: 11 executed
 Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
