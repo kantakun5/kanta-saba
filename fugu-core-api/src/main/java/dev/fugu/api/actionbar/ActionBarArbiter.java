@@ -90,7 +90,11 @@ public final class ActionBarArbiter implements ActionBarService {
         if (!collectTextOnly(component, content)) {
             return false;
         }
-        return content.toString().isBlank();
+        // String.isBlank() misses NBSP and other space chars, so check both predicates.
+        return content
+                .toString()
+                .codePoints()
+                .allMatch(cp -> Character.isWhitespace(cp) || Character.isSpaceChar(cp));
     }
 
     private static boolean collectTextOnly(Component component, StringBuilder out) {
@@ -202,7 +206,15 @@ public final class ActionBarArbiter implements ActionBarService {
         }
         ActionBarPublishResult result = publishSafely(session, text);
         if (result == ActionBarPublishResult.ACCEPTED) {
-            state.expiresAtMs = saturatingAdd(now, state.ttlMs);
+            // Re-read the clock after publishing: if the old deadline passed during the
+            // send, the lease is gone and must not be reported renewed with a stale now.
+            long nowAfterPublish = nowMs.getAsLong();
+            if (nowAfterPublish >= state.expiresAtMs) {
+                state.clearLease();
+                cleanupIfEmpty(session, state);
+                return false;
+            }
+            state.expiresAtMs = saturatingAdd(nowAfterPublish, state.ttlMs);
             return true;
         }
         if (result == ActionBarPublishResult.UNKNOWN) {
@@ -277,10 +289,17 @@ public final class ActionBarArbiter implements ActionBarService {
     /**
      * Stops accepting leases and drops all state (plugin disable). Afterwards every operation
      * fails closed and {@link #status} reports {@link ActionBarStatus.State#UNAVAILABLE}.
+     *
+     * <p>The disable path is assumed to run on the main thread, but calling this off-main is
+     * safe-side: the volatile {@code invalidated} flag is always set, while the state map is
+     * only mutated after the main-thread check passes. An off-main call therefore never mutates
+     * state concurrently, and every subsequent operation is rejected by the flag alone.
      */
     public void invalidateAll() {
         invalidated = true;
-        states.clear();
+        if (mainThread.getAsBoolean()) {
+            states.clear();
+        }
     }
 
     public boolean isInvalidated() {

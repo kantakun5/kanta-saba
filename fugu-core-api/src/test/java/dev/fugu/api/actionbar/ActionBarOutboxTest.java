@@ -2,10 +2,13 @@ package dev.fugu.api.actionbar;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Proxy;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -208,9 +211,13 @@ class ActionBarOutboxTest {
     }
 
     private static Plugin fakePlugin(boolean enabled) {
+        return fakePlugin(Plugin.class.getClassLoader(), enabled);
+    }
+
+    private static Plugin fakePlugin(ClassLoader loader, boolean enabled) {
         return (Plugin)
                 Proxy.newProxyInstance(
-                        Plugin.class.getClassLoader(),
+                        loader,
                         new Class<?>[] {Plugin.class},
                         (proxyRef, method, args) ->
                                 switch (method.getName()) {
@@ -287,6 +294,44 @@ class ActionBarOutboxTest {
 
         installLookup(List.of(rsp(service, canonicalPlugin)), fakePlugin(false));
         assertTrue(ActionBarOutbox.show("FuguCombat", player.proxy, Component.text("x")).isEmpty());
+        assertEquals(0, player.directSends.get());
+    }
+
+    @Test
+    void disabledCanonicalPluginWithSameRegistrantInstanceIsRejected() {
+        // Same instance as registrant and canonical, so the identity check passes and
+        // only the isEnabled branch can reject this registration.
+        Plugin disabled = fakePlugin(false);
+        installLookup(List.of(rsp(service, disabled)), disabled);
+
+        assertTrue(
+                ActionBarProviderVerifier.verify(List.of(rsp(service, disabled)), disabled)
+                        .isEmpty());
+        assertTrue(ActionBarOutbox.show("FuguCombat", player.proxy, Component.text("x")).isEmpty());
+        assertEquals(ActionBarStatus.State.UNAVAILABLE, ActionBarOutbox.status(player.proxy).state());
+        assertEquals(0, service.showCalls);
+        assertEquals(0, player.directSends.get());
+    }
+
+    @Test
+    void classloaderMismatchBetweenProviderAndCanonicalPluginIsRejected() {
+        // Canonical plugin proxy defined by a child class loader, while the provider
+        // class is loaded by the test class loader: identity and enabled checks pass,
+        // so only the classloader branch can reject this registration.
+        ClassLoader foreignLoader =
+                new URLClassLoader(new URL[0], Plugin.class.getClassLoader());
+        Plugin foreignLoaderPlugin = fakePlugin(foreignLoader, true);
+        assertNotSame(
+                service.getClass().getClassLoader(),
+                foreignLoaderPlugin.getClass().getClassLoader());
+        installLookup(List.of(rsp(service, foreignLoaderPlugin)), foreignLoaderPlugin);
+
+        assertTrue(
+                ActionBarProviderVerifier.verify(
+                                List.of(rsp(service, foreignLoaderPlugin)), foreignLoaderPlugin)
+                        .isEmpty());
+        assertTrue(ActionBarOutbox.show("FuguCombat", player.proxy, Component.text("x")).isEmpty());
+        assertEquals(0, service.showCalls);
         assertEquals(0, player.directSends.get());
     }
 

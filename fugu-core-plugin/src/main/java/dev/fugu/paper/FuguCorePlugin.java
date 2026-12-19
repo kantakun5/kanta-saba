@@ -477,14 +477,31 @@ public final class FuguCorePlugin extends JavaPlugin {
                 for (Player online : getServer().getOnlinePlayers()) {
                     actionBarTracker.onJoin(online.getUniqueId(), online);
                 }
-                ActionBarServiceRegistrar.register(this, actionBarService);
-                registeredActionBarService = actionBarService;
-            } catch (RuntimeException ex) {
+                if (ActionBarServiceRegistrar.register(this, actionBarService)) {
+                    registeredActionBarService = actionBarService;
+                }
+            } catch (RuntimeException | LinkageError ex) {
                 getLogger()
                         .log(
                                 Level.SEVERE,
                                 "ActionBar arbiter failed to start; actionbar service unpublished (fail-closed)",
                                 ex);
+                if (actionBarQuitListener != null) {
+                    try {
+                        org.bukkit.event.HandlerList.unregisterAll(actionBarQuitListener);
+                    } catch (RuntimeException | LinkageError cleanupEx) {
+                        getLogger()
+                                .log(Level.WARNING, "ActionBar quit listener cleanup failed", cleanupEx);
+                    }
+                }
+                if (actionBarService != null) {
+                    try {
+                        actionBarService.invalidate();
+                    } catch (RuntimeException | LinkageError cleanupEx) {
+                        getLogger()
+                                .log(Level.WARNING, "ActionBar service cleanup failed", cleanupEx);
+                    }
+                }
                 actionBarService = null;
                 registeredActionBarService = null;
                 actionBarTracker = null;
@@ -1916,21 +1933,26 @@ public final class FuguCorePlugin extends JavaPlugin {
     public void onDisable() {
         // B-272 teardown first, in contract order: stop accepting -> invalidate all leases and
         // generations -> unregister only our own registration -> drop listener/tracker state.
-        // The existing teardown order below is unchanged.
-        if (actionBarService != null) {
-            actionBarService.invalidate();
+        // The existing teardown order below is unchanged. A failure here must not skip the
+        // existing teardown below, so the whole block is isolated.
+        try {
+            if (actionBarService != null) {
+                actionBarService.invalidate();
+            }
+            if (actionBarTracker != null) {
+                actionBarTracker.invalidateAll();
+            }
+            ActionBarServiceRegistrar.unregister(this, registeredActionBarService);
+            registeredActionBarService = null;
+            if (actionBarQuitListener != null) {
+                org.bukkit.event.HandlerList.unregisterAll(actionBarQuitListener);
+                actionBarQuitListener = null;
+            }
+            actionBarService = null;
+            actionBarTracker = null;
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().log(Level.WARNING, "ActionBar teardown failed; continuing disable", ex);
         }
-        if (actionBarTracker != null) {
-            actionBarTracker.invalidateAll();
-        }
-        ActionBarServiceRegistrar.unregister(this, registeredActionBarService);
-        registeredActionBarService = null;
-        if (actionBarQuitListener != null) {
-            org.bukkit.event.HandlerList.unregisterAll(actionBarQuitListener);
-            actionBarQuitListener = null;
-        }
-        actionBarService = null;
-        actionBarTracker = null;
         getServer().getServicesManager().unregister(UnifiedResourcePackService.class, unifiedResourcePackHost);
         if (unifiedResourcePackHost != null) {
             unifiedResourcePackHost.stop();
@@ -2124,7 +2146,8 @@ public final class FuguCorePlugin extends JavaPlugin {
                 && !sub.equals("reload")
                 && !sub.equals("tab")
                 && !sub.equals("actionbar")) {
-            sender.sendMessage("FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status works.");
+            sender.sendMessage(
+                    "FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status, selftest, core, reload, tab, and actionbar work in MAINTENANCE.");
             return true;
         }
         boolean admin = sender.hasPermission("fugu.admin") || sender.isOp();

@@ -17,20 +17,22 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class ActionBarServiceRegistrar {
     private ActionBarServiceRegistrar() {}
 
-    public static void register(JavaPlugin plugin, ActionBarService service) {
+    /** Returns true only when this call actually registered {@code service}. */
+    public static boolean register(JavaPlugin plugin, ActionBarService service) {
         if (plugin == null || service == null) {
-            return;
+            return false;
         }
         Object existingProvider = currentProviderOrNull();
         if (!shouldRegister(existingProvider, service)) {
             plugin.getLogger()
                     .warning(
                             "ActionBarService already registered by another provider; not registering");
-            return;
+            return false;
         }
         Bukkit.getServicesManager()
                 .register(ActionBarService.class, service, plugin, ServicePriority.Highest);
         plugin.getLogger().info("Registered ActionBarService (priority=Highest)");
+        return true;
     }
 
     public static void unregister(JavaPlugin plugin, ActionBarService service) {

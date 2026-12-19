@@ -1,6 +1,8 @@
 // B-272 アクションバー仲裁基盤: 2-Bot ライブ検証（サーバー受理リースの確認）。
-// 目的はクライアント画面ではなく、FuguCore 仲裁（ActionBarArbiter）のサーバー受理状態を
-// 管理コマンド /fugu actionbar status で確認すること。画面表示の有無は断定しない
+// 目的はクライアント画面ではなく、(1) 管理コマンド /fugu actionbar status で
+// FuguCore 仲裁（ActionBarArbiter）のサーバー受理状態を確認すること、および
+// (2) 両 Bot の clientbound アクションバーパケット送信記録で受信者別の到達・
+// 空文字 0 件・Bot2 混線なしを確認すること。画面への描画そのものは断定しない
 // （設計メモ §4.2 / L0 ActionBarStatusCommand の出力契約どおり）。
 //
 // 発火操作 A/B（移行後の ActionBarOutbox / 互換境界経由・周期リフレッシュなしの1回送信）:
@@ -25,12 +27,25 @@
 // タイミングと権限:
 // - プレイヤーチャットコマンドは 11 秒間隔（command-spam-threshold-seconds=10）を守る。
 //   リース既定2秒に対する所有者・残り時間の確認は、間隔制約を受けない RCON コンソールへの
-//   名前付き照会（fugu actionbar status fugubot1）で行い、期限は管理出力の残り時間から計算する。
+//   名前付き照会（fugu actionbar status fugubot1）で行い、A 発火直後は50ms間隔で即時ポーリングする。
+//   期限は「RCON送信時刻 + 管理出力の残り時間」で保守的に推定する（応答後の時刻基準は偽陽性窓になる）。
 // - プレイヤー本人からの照会は期限切れ後の権限セグメントで確認する（出力文言の同等性を確認）。
 // - OP 状態は RCON op/deop で切り替える。対象は検証 Bot fugubot1 のみで、開始時の
 //   ops.json 状態を記録し、終了時に戻す（外側ハーネスも ops.json を復元する）。
 //   実人 OP 名・本番権限には一切触れない。
 // - configSwaps は付けない（FuguCore に検証用設定キーはなく、リース既定値はコード既定2秒）。
+//
+// アクションバーパケット記録（設計メモ §7.3「空文字 0」「2 人目に出ないことを送信記録で確認」）:
+// - 両 Bot に clientbound アクションバーパケットのリスナを付け、受信者別に本文・時刻を採取する。
+//   パケット名は正本の set_action_bar_text と既存シナリオ（b185-cooking.mjs / b173-raid-abyss-events.mjs）
+//   の実証パターンである action_bar の両方を登録し、フィールドは pkt.text を読む（bot の actionBar
+//   イベントも併用し、同一パケットの二重発火は同文 250ms 以内の重複抑止で吸収する）。
+// - A・B の各区間で Bot1 が非空パケットを 1 件以上受信すること、空/空白のみのパケットが 0 件であること、
+//   Bot2 へのパケットが 0 件であることを検証し、要約を evidence（ctx.note）に残す。
+//
+// Bot から操作できない項目の委譲（設計メモ §7.3 との差分）:
+// - 旧 A の renew/release 無効・取消・再接続・提供元切替/停止・寿命境界は、Bot から操作する
+//   API/コマンドがなく本シナリオでは実施しない。L0 単体テスト（ActionBarArbiterTest 等）へ委譲する。
 //
 // 既存回帰シナリオ（例: b245b-life-slice3）はこのシナリオに含めず、別途2回実行する運用とする。
 
@@ -47,7 +62,10 @@ const OWNER_B = "FuguPlayerUx";
 const COW_TAG = "b272petcow";
 const ACTIVE_RE = /\[ActionBar\] 仲裁所有者:\s*(\S+) \/ リース:\s*(\S+) \/ 残り\s*(\d+)ms（有効）/;
 
-export const budgetMs = 8 * 60 * 1000;
+// 各 ctx.step のタイムアウト合計（240+60+60+90+180+180+60+120+30=1020秒=17分）に
+// finally クリーンアップの余白を加えた20分。ハング時は budget 超過ではなく各ステップの
+// タイムアウトで FAIL する（run.mjs の budgetMs は run 全体の race 制限）。
+export const budgetMs = 20 * 60 * 1000;
 
 function joinPattern(name) {
   return new RegExp(`${name} joined the game|${name} がゲームに参加`);
@@ -57,6 +75,41 @@ function strip(text) {
   return String(text ?? "")
     .replace(/§x(§[0-9a-fA-F]){6}/gi, "")
     .replace(/§./g, "");
+}
+
+// アクションバーパケット本文（Chat コンポーネント）の平文抽出。b185-cooking.mjs の実証済み実装を流用する。
+function extractComponentText(node) {
+  if (node == null) return "";
+  if (typeof node === "string") return node;
+  if (typeof node === "number" || typeof node === "boolean") return String(node);
+  if (Array.isArray(node)) return node.map(extractComponentText).join("");
+  if (typeof node === "object") {
+    if (typeof node.type === "string" && "value" in node && !("text" in node) && !("extra" in node)) {
+      return extractComponentText(node.value);
+    }
+    if (typeof node.toString === "function" && node.toString !== Object.prototype.toString) {
+      const s = node.toString();
+      if (s && s !== "[object Object]") return s;
+    }
+    let out = "";
+    if ("text" in node) out += extractComponentText(node.text);
+    if ("" in node) out += extractComponentText(node[""]);
+    if ("translate" in node && !out) out += extractComponentText(node.translate);
+    if ("with" in node) out += extractComponentText(node.with);
+    if ("extra" in node) out += extractComponentText(node.extra);
+    if (out) return out;
+    try {
+      return JSON.stringify(node);
+    } catch {
+      return "";
+    }
+  }
+  return "";
+}
+
+// 空/空白のみ（色コード除去後）の本文か。設計メモ §7.3 の「空文字 0」判定に使う。
+function isBlankActionBarText(text) {
+  return !/\S/.test(String(text ?? ""));
 }
 
 // 本番パス（26.2 - コピー等）を拒否する。検証スロット（26.2 / slot-N 等）のみ許可。
@@ -116,6 +169,13 @@ export async function run(ctx) {
   let platform = null;
   const heard1 = [];
   const heard2 = [];
+  // clientbound アクションバーパケットの受信記録（本文は § 除去済み・最大300字、時刻は epoch ms）。
+  const actionBarPackets1 = [];
+  const actionBarPackets2 = [];
+  // 累計検証の起点（ステップ2で A 発火直前に設定する）。
+  let actionBarBaseline1 = 0;
+  let actionBarBaseline2 = 0;
+  let actionBarWindowStartAt = 0;
   const lastCommandAt = new Map();
 
   async function rcon(command) {
@@ -127,6 +187,72 @@ export async function run(ctx) {
       const text = strip(String(message ?? ""));
       if (text) heard.push({ at: Date.now(), text });
     });
+  }
+
+  // clientbound アクションバーパケットを採取する。パケット名は set_action_bar_text（正本名）と
+  // action_bar（既存シナリオ b185/b173 の実証パターン）の両方を登録し、本文は pkt.text を読む。
+  // mineflayer の bot "actionBar" イベントも併用する（上位イベントのためパケット名に依存しない）。
+  // 同一パケットが複数経路で発火しても同文を250ms以内に二重記録しない。
+  function attachActionBarCollector(bot, log) {
+    const push = (raw) => {
+      try {
+        const text = strip(extractComponentText(raw)).slice(0, 300);
+        const now = Date.now();
+        for (let i = log.length - 1; i >= 0; i -= 1) {
+          if (now - log[i].at >= 250) break;
+          if (log[i].text === text) return;
+        }
+        log.push({ at: now, text });
+      } catch {
+        // ignore malformed action_bar packet
+      }
+    };
+    const onRaw = (pkt) => push(pkt?.text ?? pkt);
+    for (const name of ["set_action_bar_text", "action_bar"]) {
+      try {
+        bot._client?.on(name, onRaw);
+      } catch {
+        // raw リスナが付けられなくても bot "actionBar" 側で採取する
+      }
+    }
+    bot.on("actionBar", (chat) => push(chat));
+  }
+
+  // 区間の要約（evidence 用）。本文全文は検証文言のみのため直近分を保持し、全体は件数のみ。
+  function summarizeActionBars(log, fromIndex) {
+    const slice = log.slice(fromIndex);
+    const nonEmpty = slice.filter((entry) => !isBlankActionBarText(entry.text)).length;
+    const last = slice[slice.length - 1] ?? null;
+    return {
+      count: slice.length,
+      nonEmpty,
+      empty: slice.length - nonEmpty,
+      firstAt: slice.length > 0 ? slice[0].at : null,
+      lastAt: last ? last.at : null,
+      lastAtIso: last ? new Date(last.at).toISOString() : null,
+      lastText: last ? last.text : null,
+    };
+  }
+
+  async function waitNonEmptyActionBar(log, fromIndex, timeoutMs, label) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() <= deadline) {
+      const hit = log.slice(fromIndex).find((entry) => !isBlankActionBarText(entry.text));
+      if (hit) return hit;
+      await ctx.sleep(100);
+    }
+    throw new Error(
+      `アクションバーパケット待ちタイムアウト: ${label} (timeout=${timeoutMs}ms) ` +
+        `summary=${JSON.stringify(summarizeActionBars(log, fromIndex))}`
+    );
+  }
+
+  function assertNoEmptyActionBars(log, fromIndex, rangeLabel) {
+    const summary = summarizeActionBars(log, fromIndex);
+    if (summary.empty > 0) {
+      throw new Error(`空/空白のみのアクションバーパケットを受信しました (${rangeLabel}): ${JSON.stringify(summary)}`);
+    }
+    return summary;
   }
 
   async function waitHeardSince(heard, fromIndex, predicate, timeoutMs, label) {
@@ -161,11 +287,17 @@ export async function run(ctx) {
   }
 
   async function rconStatus(name) {
+    // remainingMs はサーバー側の実行時点で算出される。期限の推定は応答後の時刻ではなく
+    // RCON 送信前の startedAt を基準にする（startedAt + remainingMs は真の期限以下に倒れ、
+    // 後勝ち判定の偽陽性を防ぐ保守的な推定になる）。polledAt は応答受領時刻として証跡用に残す。
+    const startedAt = Date.now();
     const raw = await rcon(`fugu actionbar status ${name}`);
     const parsed = parseActionBarStatus(raw);
     if (parsed.state === "UNKNOWN") {
       throw new Error(`status ${name} の出力を解釈できません: ${raw.slice(0, 300)}`);
     }
+    parsed.startedAt = startedAt;
+    parsed.polledAt = Date.now();
     return parsed;
   }
 
@@ -174,7 +306,6 @@ export async function run(ctx) {
     let last = null;
     while (Date.now() <= deadline) {
       last = await rconStatus(name);
-      last.polledAt = Date.now();
       if (predicate(last)) return last;
       if (Date.now() + pollMs > deadline) break;
       await ctx.sleep(pollMs);
@@ -285,10 +416,12 @@ export async function run(ctx) {
       bot1 = await ctx.bots.join(BOT1, 90_000);
       await logWait1;
       attachCollector(bot1, heard1);
+      attachActionBarCollector(bot1, actionBarPackets1);
       const logWait2 = ctx.log.waitFor(joinPattern(BOT2), 90_000);
       bot2 = await ctx.bots.join(BOT2, 90_000);
       await logWait2;
       attachCollector(bot2, heard2);
+      attachActionBarCollector(bot2, actionBarPackets2);
 
       await rcon(`op ${BOT1}`);
       bot1OppedByScenario = true;
@@ -337,27 +470,51 @@ export async function run(ctx) {
     let deadlineA = 0;
     await ctx.step("2. A発火: /combat mode life → FuguCombat 所有（残りms>0）・Bot2混線なし", async () => {
       await ensureCommandGap(BOT1);
+      // 累計検証の起点。A 発火（パケット送信）の直前に両 Bot の記録位置を控える。
+      actionBarBaseline1 = actionBarPackets1.length;
+      actionBarBaseline2 = actionBarPackets2.length;
+      actionBarWindowStartAt = Date.now();
+      const markA1 = actionBarBaseline1;
+      const markA2 = actionBarBaseline2;
       sendChat(bot1, BOT1, "/combat mode life");
+      // リースは既定2秒。発火直後に速やかに捕捉できるよう50ms間隔で即時ポーリングする。
       statusA = await pollStatus(
         BOT1,
         (s) => s.state === "ACTIVE" && s.owner === OWNER_A && s.remainingMs > 0,
         3_000,
         "A owner FuguCombat",
-        100
+        50
       );
-      deadlineA = statusA.polledAt + statusA.remainingMs;
+      // 保守的な期限推定: RCON送信前 startedAt + 残りms（応答後 polledAt は使わない）。
+      deadlineA = statusA.startedAt + statusA.remainingMs;
       const statusBot2 = await rconStatus(BOT2);
       if (statusBot2.state !== "NONE") {
         throw new Error(
           `A 発火中に Bot2 へ混線しました（Bot2 に表示されないこと）: ${JSON.stringify(statusBot2)}`
         );
       }
+      // 送信記録: A 区間で Bot1 が非空パケットを1件以上受信し、空パケット0件・Bot2パケット0件。
+      const pktA = await waitNonEmptyActionBar(actionBarPackets1, markA1, 3_000, "A FuguCombat 非空パケット");
+      const summaryA1 = assertNoEmptyActionBars(actionBarPackets1, markA1, "A区間 Bot1");
+      const summaryA2 = summarizeActionBars(actionBarPackets2, markA2);
+      if (summaryA2.count > 0) {
+        throw new Error(
+          `A 発火で Bot2 にアクションバーパケットが送信されました（混線）: ${JSON.stringify(summaryA2)}`
+        );
+      }
       const heardA = heard1.filter((e) => e.text.includes("生活モード")).length;
-      ctx.note(`A heard生活モード count=${heardA} deadlineA=${deadlineA} bot2=${statusBot2.raw}`);
-      return `${statusA.raw} | ${statusBot2.raw}`;
+      ctx.note(
+        `A heard生活モード count=${heardA} deadlineA=${deadlineA} (` +
+          `startedAt=${statusA.startedAt} polledAt=${statusA.polledAt} remainingMs=${statusA.remainingMs}) ` +
+          `pktA=${JSON.stringify(pktA)} bot2=${statusBot2.raw} ` +
+          `actionBarPackets1(A区間)=${JSON.stringify(summaryA1)} actionBarPackets2(A区間)=${JSON.stringify(summaryA2)}`
+      );
+      return `${statusA.raw} | ${statusBot2.raw} | pktA=${pktA.text}`;
     }, 60_000);
 
     await ctx.step("3. B発火: 空手ダブルタップ → FuguPlayerUx へ後勝ち（A期限内・リースID変化）", async () => {
+      const markB1 = actionBarPackets1.length;
+      const markB2 = actionBarPackets2.length;
       let lastDetail = "";
       for (let attempt = 1; attempt <= 3 && !statusB; attempt += 1) {
         const cow = await waitCow(bot1);
@@ -365,47 +522,89 @@ export async function run(ctx) {
         const deadline = Date.now() + 2_000;
         while (Date.now() <= deadline) {
           const now = await rconStatus(BOT1);
-          now.polledAt = Date.now();
           lastDetail = JSON.stringify(now);
           if (now.state === "ACTIVE" && now.owner === OWNER_B && now.remainingMs > 0) {
             statusB = now;
             break;
           }
-          if (Date.now() + 100 > deadline) break;
-          await ctx.sleep(100);
+          if (Date.now() + 50 > deadline) break;
+          await ctx.sleep(50);
         }
         if (!statusB) ctx.note(`B attempt ${attempt}: owner=${OWNER_B} 未確認 last=${lastDetail}`);
       }
       if (!statusB) {
         throw new Error(`B 発火で ${OWNER_B} 所有を確認できませんでした (attempts=3, last=${lastDetail})`);
       }
+      // B 発火中（FuguPlayerUx 所有時）の Bot2 混線対照。B 確認直後に仲裁状態で確認する。
+      const statusBot2DuringB = await rconStatus(BOT2);
+      if (statusBot2DuringB.state !== "NONE") {
+        throw new Error(
+          `B 発火中（${OWNER_B} 所有時）に Bot2 が NONE ではありません: ${JSON.stringify(statusBot2DuringB)} B=${statusB.raw}`
+        );
+      }
       if (statusB.leaseId === statusA.leaseId) {
         throw new Error(`B のリースIDが A と同じです（後勝ちではありません）: ${statusB.raw} / A=${statusA.raw}`);
       }
+      // deadlineA は保守的推定（A の startedAt + 残り）。B の応答受領時刻でもそれ未満なら期限内が確定する。
       if (!(statusB.polledAt < deadlineA)) {
         throw new Error(
-          `B 確認時刻が A の期限後です（後勝ちではなく再取得の可能性があります）: ` +
-            `polledAt=${statusB.polledAt} deadlineA=${deadlineA} A=${statusA.raw} B=${statusB.raw}`
+          `B 確認時刻が A の期限（保守的推定）後です（後勝ちではなく再取得の可能性があります）: ` +
+            `polledAt=${statusB.polledAt} startedAt=${statusB.startedAt} deadlineA=${deadlineA} A=${statusA.raw} B=${statusB.raw}`
+        );
+      }
+      // 送信記録: B 区間で Bot1 が非空パケットを1件以上受信し、空パケット0件・Bot2パケット0件。
+      const pktB = await waitNonEmptyActionBar(actionBarPackets1, markB1, 3_000, "B FuguPlayerUx 非空パケット");
+      const summaryB1 = assertNoEmptyActionBars(actionBarPackets1, markB1, "B区間 Bot1");
+      const summaryB2 = summarizeActionBars(actionBarPackets2, markB2);
+      if (summaryB2.count > 0) {
+        throw new Error(
+          `B 発火で Bot2 にアクションバーパケットが送信されました（混線）: ${JSON.stringify(summaryB2)}`
         );
       }
       const heardB = heard1.filter((e) => e.text.includes("を優しくなでた")).length;
-      ctx.note(`B heardなでた count=${heardB} polledAt=${statusB.polledAt} deadlineA=${deadlineA}`);
-      return `${statusB.raw}（A ${statusA.raw} を期限内に置換）`;
+      ctx.note(
+        `B heardなでた count=${heardB} polledAt=${statusB.polledAt} startedAt=${statusB.startedAt} ` +
+          `deadlineA=${deadlineA} bot2DuringB=${statusBot2DuringB.raw} pktB=${JSON.stringify(pktB)} ` +
+          `actionBarPackets1(B区間)=${JSON.stringify(summaryB1)} actionBarPackets2(B区間)=${JSON.stringify(summaryB2)}`
+      );
+      return `${statusB.raw}（A ${statusA.raw} を期限内に置換） | bot2DuringB=${statusBot2DuringB.raw} | pktB=${pktB.text}`;
     }, 60_000);
 
     await ctx.step("4. 最終受理期限の経過 → 仲裁上の所有なし", async () => {
       if (!statusB) throw new Error("内部状態がありません（ステップ3の結果が未保持）");
-      const deadlineB = statusB.polledAt + statusB.remainingMs;
+      // 保守的な期限推定: B の RCON 送信前 startedAt + 残りms（+300ms の猶予は従来どおり）。
+      const deadlineB = statusB.startedAt + statusB.remainingMs;
       const untilDeadline = deadlineB + 300 - Date.now();
       if (untilDeadline > 0) await ctx.sleep(untilDeadline);
-      const expired = await pollStatus(BOT1, (s) => s.state === "NONE", 6_000, "B expiry NONE", 250);
-      if (expired.state === "UNAVAILABLE") throw new Error(`期限切れ後に UNAVAILABLE: ${expired.raw}`);
+      // UNAVAILABLE もポーリング終了条件とし、直後の分岐で明示 FAIL する（到達不能分岐にしない）。
+      const expired = await pollStatus(
+        BOT1,
+        (s) => s.state === "NONE" || s.state === "UNAVAILABLE",
+        6_000,
+        "B expiry NONE",
+        250
+      );
+      if (expired.state === "UNAVAILABLE") {
+        throw new Error(`期限切れ後に UNAVAILABLE: ${expired.raw} (deadlineB=${deadlineB})`);
+      }
       const statusBot2 = await rconStatus(BOT2);
       if (statusBot2.state !== "NONE") {
         throw new Error(`期限切れ確認時に Bot2 が NONE ではありません: ${JSON.stringify(statusBot2)}`);
       }
-      ctx.note(`deadlineB=${deadlineB} expired=${expired.raw} bot2=${statusBot2.raw}`);
-      return `期限（残り${statusB.remainingMs}msから計算）経過後に ${expired.raw}`;
+      // 累計の送信記録: A 発火起点から期限切れ確認まで Bot1 は空0件、Bot2 は受信0件（混線なし）。
+      const summaryAll1 = assertNoEmptyActionBars(actionBarPackets1, actionBarBaseline1, "累計 Bot1");
+      const summaryAll2 = summarizeActionBars(actionBarPackets2, actionBarBaseline2);
+      if (summaryAll2.count > 0) {
+        throw new Error(
+          `Bot2 にアクションバーパケットが送信されました（混線・累計）: ${JSON.stringify(summaryAll2)}`
+        );
+      }
+      ctx.note(
+        `deadlineB=${deadlineB} (startedAt=${statusB.startedAt} polledAt=${statusB.polledAt} remainingMs=${statusB.remainingMs}) ` +
+          `expired=${expired.raw} bot2=${statusBot2.raw} windowStartAt=${actionBarWindowStartAt} ` +
+          `actionBarPackets1=${JSON.stringify(summaryAll1)} actionBarPackets2=${JSON.stringify(summaryAll2)}`
+      );
+      return `期限（startedAt基準・残り${statusB.remainingMs}msから計算）経過後に ${expired.raw} | Bot1空0件・Bot2パケット0件（累計）`;
     }, 90_000);
 
     await ctx.step("5. 権限付きプレイヤー照会（自身・指定対象）", async () => {

@@ -4,10 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,6 +30,7 @@ class ActionBarArbiterTest {
     private static final class RecordingPublisher implements ActionBarPublisher {
         private ActionBarPublishResult nextResult = ActionBarPublishResult.ACCEPTED;
         private RuntimeException toThrow;
+        private Runnable onPublish;
         private int calls;
         private final List<Component> texts = new ArrayList<>();
         private final List<SessionRef> sessions = new ArrayList<>();
@@ -36,6 +40,9 @@ class ActionBarArbiterTest {
             calls++;
             sessions.add(session);
             texts.add(text);
+            if (onPublish != null) {
+                onPublish.run();
+            }
             if (toThrow != null) {
                 throw toThrow;
             }
@@ -51,6 +58,20 @@ class ActionBarArbiterTest {
 
     private SessionRef session(UUID playerId) {
         return new SessionRef(playerId, 1L, ENABLE_GEN);
+    }
+
+    /**
+     * Direct state-map size. After {@code invalidateAll} every public operation fails closed,
+     * so non-mutation off-main cannot be observed through the public API alone.
+     */
+    private int stateCount() {
+        try {
+            Field states = ActionBarArbiter.class.getDeclaredField("states");
+            states.setAccessible(true);
+            return ((Map<?, ?>) states.get(arbiter)).size();
+        } catch (ReflectiveOperationException ex) {
+            throw new AssertionError(ex);
+        }
     }
 
     @Test
@@ -92,6 +113,32 @@ class ActionBarArbiterTest {
                                 Component.text("").append(Component.text("  ")).append(Component.empty()),
                                 5_000L)
                         .isEmpty());
+
+        assertEquals(callsAfterFirst, publisher.calls);
+        ActionBarStatus status = arbiter.status(ref);
+        assertEquals(ActionBarStatus.State.ACTIVE, status.state());
+        assertEquals("OwnerA", status.owner());
+    }
+
+    @Test
+    void showWithNonBreakingSpaceOnlyTextIsNotSent() {
+        // U+00A0 is a space char but not Java whitespace, so String.isBlank() would miss it.
+        UUID id = UUID.randomUUID();
+        SessionRef ref = session(id);
+        LeaseToken token =
+                arbiter.show("OwnerA", ref, Component.text("first"), 5_000L).orElseThrow();
+        int callsAfterFirst = publisher.calls;
+
+        assertTrue(arbiter.show("OwnerB", ref, Component.text("\u00A0"), 5_000L).isEmpty());
+        assertTrue(
+                arbiter
+                        .show(
+                                "OwnerB",
+                                ref,
+                                Component.text(" ").append(Component.text("\u00A0")),
+                                5_000L)
+                        .isEmpty());
+        assertFalse(arbiter.renew(ref, token, Component.text("\u00A0")));
 
         assertEquals(callsAfterFirst, publisher.calls);
         ActionBarStatus status = arbiter.status(ref);
@@ -205,6 +252,60 @@ class ActionBarArbiterTest {
     }
 
     @Test
+    void renewNotSentReturnsFalseAndKeepsLeaseAndDeadline() {
+        UUID id = UUID.randomUUID();
+        SessionRef ref = session(id);
+        LeaseToken token =
+                arbiter.show("OwnerA", ref, Component.text("A"), 5_000L).orElseThrow();
+        now.addAndGet(1_000L);
+
+        publisher.nextResult = ActionBarPublishResult.NOT_SENT;
+        assertFalse(arbiter.renew(ref, token, Component.text("A2")));
+        ActionBarStatus status = arbiter.status(ref);
+        assertEquals(ActionBarStatus.State.ACTIVE, status.state());
+        assertEquals("OwnerA", status.owner());
+        assertEquals(4_000L, status.remainingMs());
+
+        // The previous token is still the current lease once sending works again.
+        publisher.nextResult = ActionBarPublishResult.ACCEPTED;
+        assertTrue(arbiter.renew(ref, token, Component.text("A3")));
+        assertEquals(5_000L, arbiter.status(ref).remainingMs());
+    }
+
+    @Test
+    void clearRecoversUnavailableSessionToNone() {
+        UUID id = UUID.randomUUID();
+        SessionRef ref = session(id);
+        arbiter.show("OwnerA", ref, Component.text("A"), 5_000L).orElseThrow();
+
+        publisher.nextResult = ActionBarPublishResult.UNKNOWN;
+        assertTrue(arbiter.show("OwnerB", ref, Component.text("B"), 5_000L).isEmpty());
+        assertEquals(ActionBarStatus.State.UNAVAILABLE, arbiter.status(ref).state());
+
+        arbiter.clear(ref);
+        assertEquals(ActionBarStatus.State.NONE, arbiter.status(ref).state());
+
+        publisher.nextResult = ActionBarPublishResult.ACCEPTED;
+        assertTrue(arbiter.show("OwnerC", ref, Component.text("C"), 5_000L).isPresent());
+        ActionBarStatus recovered = arbiter.status(ref);
+        assertEquals(ActionBarStatus.State.ACTIVE, recovered.state());
+        assertEquals("OwnerC", recovered.owner());
+    }
+
+    @Test
+    void publisherReceivesSameComponentInstanceForShowAndRenew() {
+        UUID id = UUID.randomUUID();
+        SessionRef ref = session(id);
+        Component showText = Component.text("same-show");
+        LeaseToken token = arbiter.show("OwnerA", ref, showText, 5_000L).orElseThrow();
+        assertSame(showText, publisher.texts.get(0));
+
+        Component renewText = Component.text("same-renew");
+        assertTrue(arbiter.renew(ref, token, renewText));
+        assertSame(renewText, publisher.texts.get(1));
+    }
+
+    @Test
     void publisherExceptionAndNullResultAreTreatedAsUnknown() {
         UUID id = UUID.randomUUID();
         SessionRef ref = session(id);
@@ -236,6 +337,42 @@ class ActionBarArbiterTest {
         now.addAndGet(1L); // exactly at deadline: now < deadline is false
         assertFalse(arbiter.renew(ref, token, Component.text("A3")));
         assertEquals(ActionBarStatus.State.NONE, arbiter.status(ref).state());
+    }
+
+    @Test
+    void renewFailsAndDropsLeaseWhenOldDeadlinePassesDuringPublish() {
+        UUID id = UUID.randomUUID();
+        SessionRef ref = session(id);
+        LeaseToken token =
+                arbiter.show("OwnerA", ref, Component.text("A"), 1_000L).orElseThrow();
+
+        now.addAndGet(900L); // 100ms left on the old lease
+        // The injected clock advances past the old deadline while publishing.
+        publisher.onPublish = () -> now.addAndGet(500L);
+        try {
+            assertFalse(arbiter.renew(ref, token, Component.text("A2")));
+        } finally {
+            publisher.onPublish = null;
+        }
+        assertEquals(ActionBarStatus.State.NONE, arbiter.status(ref).state());
+    }
+
+    @Test
+    void renewExtendsFromTimeAfterPublishWhenStillInsideOldDeadline() {
+        UUID id = UUID.randomUUID();
+        SessionRef ref = session(id);
+        LeaseToken token =
+                arbiter.show("OwnerA", ref, Component.text("A"), 1_000L).orElseThrow();
+
+        now.addAndGet(500L); // 500ms left on the old lease
+        publisher.onPublish = () -> now.addAndGet(100L);
+        try {
+            assertTrue(arbiter.renew(ref, token, Component.text("A2")));
+        } finally {
+            publisher.onPublish = null;
+        }
+        // Deadline is nowAfterPublish + remembered TTL, so a full TTL remains.
+        assertEquals(1_000L, arbiter.status(ref).remainingMs());
     }
 
     @Test
@@ -341,6 +478,31 @@ class ActionBarArbiterTest {
         arbiter.invalidateAll();
 
         assertTrue(arbiter.isInvalidated());
+        assertEquals(ActionBarStatus.State.UNAVAILABLE, arbiter.status(ref).state());
+        assertTrue(arbiter.show("OwnerB", ref, Component.text("B"), 5_000L).isEmpty());
+        assertFalse(arbiter.renew(ref, token, Component.text("A2")));
+        assertEquals(calls, publisher.calls);
+    }
+
+    @Test
+    void invalidateAllOffMainThreadSetsFlagOnlyWithoutMutatingStateOrSending() {
+        // The disable path is assumed to be called on the main thread, but an off-main
+        // call must stay safe-side: only the volatile flag is set, the state map is not
+        // mutated, nothing is sent, and later main-thread operations are rejected.
+        UUID id = UUID.randomUUID();
+        SessionRef ref = session(id);
+        LeaseToken token =
+                arbiter.show("OwnerA", ref, Component.text("A"), 5_000L).orElseThrow();
+        int calls = publisher.calls;
+        assertEquals(1, stateCount());
+
+        mainThread.set(false);
+        arbiter.invalidateAll();
+        assertTrue(arbiter.isInvalidated());
+        assertEquals(calls, publisher.calls);
+        assertEquals(1, stateCount());
+
+        mainThread.set(true);
         assertEquals(ActionBarStatus.State.UNAVAILABLE, arbiter.status(ref).state());
         assertTrue(arbiter.show("OwnerB", ref, Component.text("B"), 5_000L).isEmpty());
         assertFalse(arbiter.renew(ref, token, Component.text("A2")));
