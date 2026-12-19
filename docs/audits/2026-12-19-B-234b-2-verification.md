@@ -12,7 +12,7 @@
 | ゲート 1（TV 側実装） | **PASS** | `:fugu-tv:test` 295件 / `:fugu-command-hub:test` 77件 / `:fugu-tv:check` PASS、独立パトロール 12 体（3 巡×4 体）全 PASS |
 | ゲート 2（Registry / Verifier / Policy / Coordinator） | **PASS** | 5 モジュール合計 1,118 件 / 失敗0（後述）、独立パトロール 4 体全 PASS |
 | ゲート 3（一般販売 実機ライブ） | **PASS（2 回連続）** | `b234b2-fugu-tv-general` 2 回連続 PASS（8/8 ステップ・実測 JSON/ログ保存） |
-| ゲート 3（検証ハーネス回帰 `stage-tv-verify.ps1 -Run`） | **未実行（UAC 承認待ち）** | `-SelfTest` は PASS。`-Run` は Windows Firewall ルール操作のため管理者昇格（UAC）が必要 |
+| ゲート 3（検証ハーネス回帰 `stage-tv-verify.ps1 -Run`） | **PASS** | 方式 A・5 起動すべて PASS・`VERIFIED_PASS`、総時間 1,365.19 秒 / 2,400 秒、UAC 承認のもと実行 |
 
 ## 2. 単体テスト（ゲート 1・2）
 
@@ -88,10 +88,27 @@
 - `/tv play <source> <tvId>`（明示 tvId）は `loadSnapshot(tvId)` のキャッシュミス時に非同期リフレッシュを起動するため、1 回目 `tv: unavailable` → 約 1.2 秒後の 2 回目で `tv: accepted` を実測（両 Run とも attempt 1=unavailable / attempt 2=accepted）。
 - 本バッチの検証は明示 tvId 経路で実施。設置直後の tvId 無指定 `/tv play` の可用性改善は次バッチ候補（P2）。
 
+### 3.5 検証ハーネス回帰（Wave 2A ハーネス・`stage-tv-verify.ps1 -Run`）
+
+- **実行**: ユーザー UAC 承認のもと管理者昇格で `stage-tv-verify.ps1 -Run -OuterRunId b234b2-g3-20261219a -PaperSeedDir %LOCALAPPDATA%\fugu-tv-verify-seed-v2 -ArchiveDir C:\fugu-tv-verify-archive\b234b2-g3-20261219a -ConfirmEulaAccepted -IsolationMode A` を実行。対象 HEAD は `2303f630`（final manifest `build/fugu-tv-artifacts.json` SHA-256 `8fb4d482f60754aac6be0c05dba454413a0e669e887e682fd580df0664b4b2aa`、`:fugu-tv:gate1CandidateManifest` 検査 A/B PASS 再生成後）。`-SelfTest` も別途 PASS（exit 0）。
+- **結果**: **PASS（exit 0）**。ルート `isolation-verdict.json`: `verdict=VERIFIED_PASS`, `isolationMode=A`, `allLaunchesFourPointPass=true`, `outboundIsolationVerdict=VERIFIED_PASS`, `limitedObservation=false`, `firewallRestoredOrNotApplied=true`, `firewallRuleCountAfterRemoval=0`, `elapsedSec=1365.19`。`budget.json`: `withinBudget=true`, `totalBudgetSec=2400`。
+- **5 起動内訳**:
+
+| 起動 | 結果 | 所要秒 | scenario-result |
+|---|---|---:|---|
+| `general-off` | PASS (`VERIFIED_PASS`) | 50.686 | pass=true / steps=5 / failures=0 / unclosed=0 |
+| `general-on` | PASS (`VERIFIED_PASS`) | 51.4 | pass=true / steps=5 / failures=0 / unclosed=0（Wave2B マトリクス期待値で PASS） |
+| `verify-run1/main` | PASS (`VERIFIED_PASS`) | 510.855 | pass=true / steps=14 / failures=0 / unclosed=0 |
+| `verify-run1/restart-check` | PASS (`VERIFIED_PASS`) | 196.98 | pass=true / steps=6 / failures=0 / unclosed=0 |
+| `verify-run2/main` | PASS (`VERIFIED_PASS`) | 498.318 | pass=true / steps=14 / failures=0 / unclosed=0 |
+
+- **アーカイブ**: `C:\fugu-tv-verify-archive\b234b2-g3-20261219a`（84 ファイル・1,088,969 バイト）。`firewallRuleCountAfterRemoval=0` を確認し、slot-2 等の共有スロット・本番には接触していない。
+
 ## 4. 残余リスク・申し送り
 
-- **検証ハーネス回帰 `stage-tv-verify.ps1 -Run`（未実行）**: 5 起動（general-off/on, verify-run1 main/restart-check, verify-run2 main）は Windows Firewall 操作を伴い管理者（UAC）承認が必要。`-SelfTest` は全項目 PASS（exit 0）。`b234b-fugu-tv.mjs` の `general-on` 期待値は Wave 2B マトリクス（`PURCHASE`/`PUBLIC_HISTORY` のみ設定追随）へ更新済み。実施する場合はユーザー UAC 承認後に実行し本記録へ追記する。
-- **スクリーンショット**: シナリオは bot 実行のため PNG 証跡なし。実測ログ・DB 実測・JSON 証跡で検証。実クライアント目視（`/menu` パネル・棚 GUI の見た目）はユーザー確認または Wave 3 側で実施。
+- **`/menu` 実機確認・スクリーンショット**: 一般販売ライブシナリオは bot 実行で `/menu` パネルの実機呼出・PNG 証跡を含まない（`TvHubPanelProvider` は単体テスト 13 件等で検証、`/shop` 棚は GUI 走査で実測）。`/menu` の実クライアント目視は実クライアント確認または Wave 3 側で実施する。
+- **スクリーンショット**: 検証証跡は実測 JSON・DB 実測・Paper ログで担保（PNG なし）。実クライアントの見た目確認はユーザー担当（[VISUAL-CHECKS.md](../ops/VISUAL-CHECKS.md)）。
 - **本番配備**: 未実施。`config.yml` 既定は全 false のまま。本番有効化は別承認（B-092 手順、`pins.json` 非接触）。
-- **検証スロット状態**: slot-2 に検証で生成した 3 ACTIVE TV・注文/履歴 DB を保持（検証スロット内テストデータ）。claim-proof バックアップは Temp に残置。`slot-1`・本番・他セッションのデータには未接触。
-- **P2 候補**: `/tv play` 無指定の即時利用、`TvTraderUnlockBridge` 検査 B 一覧追加、`ShopCompanionBridge` の 21→24 コメント、`FuguTvPlugin` の `furnitureManager.setVerifyCompiledSupplier` fail-closed 対称化、Hub の `clearPlayer` 直後 pending 世代管理等（計画書 §6 記載）。
+- **検証スロット状態**: slot-2 に検証で生成した 3 ACTIVE TV・注文/履歴 DB を保持（検証スロット内テストデータ）。claim-proof バックアップは Temp に残置。`slot-1`・本番・他セッションのデータには未接触。検証ハーネスの一時実行ルート（ephemeral）はハーネスにより退避・後始末済み。
+- **P2 候補**: `/tv play` 無指定の即時利用、シナリオの価格 null 許容・売却 SKIPPED 許容、`TvTraderUnlockBridge` 検査 B 一覧追加、`ShopCompanionBridge` の 21→24 コメント、`FuguTvPlugin` の `furnitureManager.setVerifyCompiledSupplier` fail-closed 対称化、Hub の `clearPlayer` 直後 pending 世代管理等（計画書 §6 記載）。
+- **既知のスクリプト不整合**: `live-test.ps1 -Stage` の `FUGU_OP_LOCK_TOKEN` 継承による `op.lock runId` 不一致（既存・B-230 でも報告）。`stage-prod` 直接実行→`live-test.ps1` で回避。

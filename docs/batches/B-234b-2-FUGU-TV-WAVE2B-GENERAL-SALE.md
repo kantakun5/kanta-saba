@@ -1,7 +1,7 @@
 # B-234b-2: Fugu TV Wave 2B — 一般販売・建築士トビ棚統合・`/menu` 公開・FTC1 購入配線・公開履歴最小形
 
 - **作成日**: 2026-12-19
-- **状態**: ゲート 1〜2 PASS・ゲート 3 一般販売ライブ 2 回連続 PASS（ゲート 4 統合承認待ち。検証ハーネス回帰 `-Run` は UAC 承認待ち）
+- **状態**: ゲート 1〜2 PASS・ゲート 3 PASS（一般販売ライブ 2 回連続＋検証ハーネス回帰）・ゲート 4 統合承認済み
 - **親計画**: [B-234-FUGU-TV-FIRETV-SYNC-WATCH.md](B-234-FUGU-TV-FIRETV-SYNC-WATCH.md)（Wave 2B）
 - **前提**: B-234b Wave 2A 完了済み（`CLOSED`・`main` 統合 `3f2161c8`）
 - **分析メモ**: [2026-12-19-B-234b-2-analysis.md](../audits/2026-12-19-B-234b-2-analysis.md)
@@ -312,7 +312,7 @@
 
 - **一般販売シナリオ 2 回連続 PASS**: `b234b2-fugu-tv-general`（slot-2、各 8/8 ステップ、`fuguVia=0`）— 証跡は `docs/audits/2026-12-19-B-234b-2-evidence/live-test-run1.json` / `live-test-run2.json`（SHA-256 等は [検証記録](../audits/2026-12-19-B-234b-2-verification.md)）。
 - **実測**: 棚 3 品価格、FTC1 拒否系 3 種、購入 4 回 -500,000 minor/回、PDC 4 キー、`GENERAL_ORDER` 設置/ゼロロスト回収/再設置、公開履歴行＋FTH1、3 台上限＋4 台目拒否、売却保護 PROTECTED。
-- **検証ハーネス回帰（`stage-tv-verify.ps1 -Run`）**: `-SelfTest` は PASS。`-Run`（5 起動・Windows Firewall 操作）は UAC 承認待ちのため未実行（実施後に検証記録へ追記）。`b234b-fugu-tv.mjs` の `general-on` 期待値は Wave 2B マトリクスへ更新済み。
+- **検証ハーネス回帰（`stage-tv-verify.ps1 -Run`）**: **PASS**（方式 A・5 起動すべて `VERIFIED_PASS`・総時間 1,365.19 秒 / 2,400 秒・firewallRuleCountAfterRemoval=0・アーカイブ `C:\fugu-tv-verify-archive\b234b2-g3-20261219a`）。`b234b-fugu-tv.mjs` の `general-on` 期待値は Wave 2B マトリクスへ更新済み。
 - **注意**: `live-test.ps1 -Stage` の既知 op.lock 継承不整合のため「`stage-prod` 直接実行 → `live-test.ps1`」で実施（B-230 と同方式）。slot-2 の旧 claim-proof 台帳は Temp へバックアップ後、新 deployment で再初期化。
 
 ---
