@@ -1,7 +1,7 @@
 # B-234b-2: Fugu TV Wave 2B — 一般販売・建築士トビ棚統合・`/menu` 公開・FTC1 購入配線・公開履歴最小形
 
 - **作成日**: 2026-12-19
-- **状態**: ゲート 1〜2 PASS・ゲート 3 PASS（一般販売ライブ 2 回連続＋検証ハーネス回帰）・ゲート 4 統合承認済み
+- **状態**: CLOSED（ゲート 1〜2 PASS・ゲート 3 PASS・ゲート 4 main 統合済み `c47341a2`）
 - **親計画**: [B-234-FUGU-TV-FIRETV-SYNC-WATCH.md](B-234-FUGU-TV-FIRETV-SYNC-WATCH.md)（Wave 2B）
 - **前提**: B-234b Wave 2A 完了済み（`CLOSED`・`main` 統合 `3f2161c8`）
 - **分析メモ**: [2026-12-19-B-234b-2-analysis.md](../audits/2026-12-19-B-234b-2-analysis.md)
@@ -314,6 +314,14 @@
 - **実測**: 棚 3 品価格、FTC1 拒否系 3 種、購入 4 回 -500,000 minor/回、PDC 4 キー、`GENERAL_ORDER` 設置/ゼロロスト回収/再設置、公開履歴行＋FTH1、3 台上限＋4 台目拒否、売却保護 PROTECTED。
 - **検証ハーネス回帰（`stage-tv-verify.ps1 -Run`）**: **PASS**（方式 A・5 起動すべて `VERIFIED_PASS`・総時間 1,365.19 秒 / 2,400 秒・firewallRuleCountAfterRemoval=0・アーカイブ `C:\fugu-tv-verify-archive\b234b2-g3-20261219a`）。`b234b-fugu-tv.mjs` の `general-on` 期待値は Wave 2B マトリクスへ更新済み。
 - **注意**: `live-test.ps1 -Stage` の既知 op.lock 継承不整合のため「`stage-prod` 直接実行 → `live-test.ps1`」で実施（B-230 と同方式）。slot-2 の旧 claim-proof 台帳は Temp へバックアップ後、新 deployment で再初期化。
+
+### ゲート 4 完了記録（2026-12-19・main 統合）
+
+- **状態**: **CLOSED**（ユーザー明示承認済み。本番配備・`pins.json`・本番 config 有効化は別承認のまま未実施）。
+- **統合**: `merge(B-234b-2)` = `c47341a2`（main 側親 `c627cacf`、ブランチ側 `87bd1214`）。merge リース `lease-bd4148fef3d4` 取得後に実施。
+- **統合時注意**: main ワークツリーに他セッションの未コミット 7 件（B-260 計画書・B-268 証跡等）があり `check-main-clean` は `clean=false` だったが、ユーザーの明示指示（汚れを無視して merge 実行）に従い、当該未コミットファイルには一切触れずに統合した。
+- **統合後テスト**: 統合コミットと同一コード木（作業ツリー ASCII パス）で `:fugu-core-api:test` 199件・`:fugu-core-plugin:test` 357件（既知 skip 1）・`:fugu-villager-bridge:test` 190件・`:fugu-tv:test` 295件・`:fugu-command-hub:test` 77件 = **合計 1,118件 / 失敗0・エラー0**、`:fugu-tv:check` PASS。
+- **後続**: `docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を main 側で更新済み。Wave 3〜4（Companion 実クライアント・Fire TV ホーム UI・実動画デコード等）は別バッチ。
 
 ---
 

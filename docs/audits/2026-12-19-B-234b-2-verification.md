@@ -112,3 +112,10 @@
 - **検証スロット状態**: slot-2 に検証で生成した 3 ACTIVE TV・注文/履歴 DB を保持（検証スロット内テストデータ）。claim-proof バックアップは Temp に残置。`slot-1`・本番・他セッションのデータには未接触。検証ハーネスの一時実行ルート（ephemeral）はハーネスにより退避・後始末済み。
 - **P2 候補**: `/tv play` 無指定の即時利用、シナリオの価格 null 許容・売却 SKIPPED 許容、`TvTraderUnlockBridge` 検査 B 一覧追加、`ShopCompanionBridge` の 21→24 コメント、`FuguTvPlugin` の `furnitureManager.setVerifyCompiledSupplier` fail-closed 対称化、Hub の `clearPlayer` 直後 pending 世代管理等（計画書 §6 記載）。
 - **既知のスクリプト不整合**: `live-test.ps1 -Stage` の `FUGU_OP_LOCK_TOKEN` 継承による `op.lock runId` 不一致（既存・B-230 でも報告）。`stage-prod` 直接実行→`live-test.ps1` で回避。
+
+## 5. ゲート 4 統合記録（2026-12-19）
+
+- **main 統合**: `merge(B-234b-2)` = `c47341a2`（main 親 `c627cacf`・ブランチ `87bd1214`）。merge リース `lease-bd4148fef3d4` 取得後に実施。ユーザー明示承認済み（本番配備・`pins.json`・本番 config 有効化は別承認）。
+- **統合時の main 汚れ**: 他セッションの未コミット 7 件（`B-260` 計画書・`B-268` 証跡等）により `check-main-clean` は `clean=false` だったが、ユーザー明示指示（汚れを無視して merge 実行）に従い、当該ファイルへ未接触のまま統合した。
+- **統合後テスト**: 統合コミットと同一コード木で `:fugu-core-api:test` 199 / `:fugu-core-plugin:test` 357（既知 skip 1）/ `:fugu-villager-bridge:test` 190 / `:fugu-tv:test` 295 / `:fugu-command-hub:test` 77 = **1,118 件 / 失敗0・エラー0**、`:fugu-tv:check` PASS。
+- **ドキュメント**: 計画書 `CLOSED` 化、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` 更新（main 側）。
