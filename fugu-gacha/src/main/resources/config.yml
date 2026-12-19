@@ -13,6 +13,9 @@ slot-gui-enabled: true
 slot-min-stake-minor: 10000
 slot-max-stake-minor: 1000000
 slot-default-stake-minor: 10000
+# B-289: only slot coin wins with profit multiplier >= this value are broadcast (MC + Discord).
+# Integral >= 1. Missing / invalid type / < 1 falls back to 12. Ticket-bonus shouts are unaffected.
+slot-announce-min-mult: 12
 # B-285: optional Discord channel id for slot shout-outs. Empty = legacy DiscordSRV global/main.
 # 17-20 digit snowflake posts only to that channel; invalid/unreachable never falls back.
 discord-announce-channel-id: ""

@@ -1338,6 +1338,21 @@ public final class SlotService {
         return DiscordSrvRelay.readAnnounceConfig(config);
     }
 
+    /** B-289: typed read of the minimum coin multiplier for public slot shouts. */
+    static long announceMinMultOf(ConfigurationSection config) {
+        return SlotAnnounce.readMinMult(config);
+    }
+
+    /**
+     * B-289: immutable pair read once per settlement from a single config reference, so the
+     * Discord destination and the minimum multiplier always come from the same config generation.
+     */
+    record AnnounceSettings(DiscordSrvRelay.AnnounceConfig discord, long minMult) {}
+
+    static AnnounceSettings announceSettingsOf(ConfigurationSection config) {
+        return new AnnounceSettings(announceConfigOf(config), announceMinMultOf(config));
+    }
+
     /** Legs 4a+4b (and leg 5) done: present only on current generation to the live same screen. */
     private void presentLedgerSettled(
             Player player, PendingSpin pending, GachaLedgerDb.SlotSpinRow row, long confirmedJp) {
@@ -1350,6 +1365,7 @@ public final class SlotService {
         long payout = result.coinWin()
                 ? SlotMath.cashPayoutMinor(result.profitMultiplier(), pending.stakeMinor)
                 : 0L;
+        AnnounceSettings announceSettings = announceSettingsOf(plugin.getConfig());
         SlotAnnounce.afterSettle(
                 plugin,
                 online.getName(),
@@ -1357,7 +1373,8 @@ public final class SlotService {
                 pending.stakeMinor,
                 payout,
                 scale,
-                announceConfigOf(plugin.getConfig()));
+                announceSettings.discord(),
+                announceSettings.minMult());
         SlotMath.Symbol[] r = result.reels();
         companionViews.put(
                 pending.playerId,
