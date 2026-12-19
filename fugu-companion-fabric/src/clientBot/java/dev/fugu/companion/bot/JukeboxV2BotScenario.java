@@ -221,10 +221,13 @@ public final class JukeboxV2BotScenario {
      * One summoned CUT04 mob in its own roofed isolation cell. cellX/cellZ is the cell
      * centre block; halfSize is the interior half extent (0 = 1x1 interior, 1 = 3x3,
      * used for the spider whose width is 1.4 blocks). {@code stationary} selects the
-     * absolute pitch-amplitude gates; {@code confined} (1x1 cell, movable range ~0)
-     * additionally selects the absolute Pos/body-drift/yaw gates. Non-confined mobs
-     * (spider in its 3x3 cell, walking wolf/villager) are judged relative to their OFF
-     * segments for Pos/body-drift, and their yaw amplitude/variance is recorded only.
+     * absolute pitch-amplitude gates (ON>=4 / OFF<=1); non-stationary (walking)
+     * mobs use relative pitch gates (ON > OFF). {@code confined} (1x1 cell, movable
+     * range ~0) additionally selects the absolute Pos gate; non-confined mobs (spider
+     * in its 3x3 cell, walking wolf/villagers) are judged relative to their OFF
+     * segments for Pos. Settle checks pitch only (all eligible mobs), and yaw
+     * amplitude/variance and body drift are recorded only for every mob (never
+     * pass/fail gates, since vanilla AI rotates yaw/body even while OFF).
      */
     private record Cut04MobSpec(
             String mobId, String tag, String summonType, boolean eligible, boolean stationary,
@@ -254,12 +257,18 @@ public final class JukeboxV2BotScenario {
             new Cut04MobSpec("pig_b", "jb260_pig_b", "minecraft:pig", true, true, true, 10003, 9994, 0),
             new Cut04MobSpec("zombie", "jb260_zombie", "minecraft:zombie", true, true, true, 10003, 9996, 0),
             // Spider (width 1.4) gets a 3x3 interior so it is not squeezed into a 1x1 cell.
-            // It can roam ~1.1m inside that cell, so confined=false: Pos/body-drift are
-            // judged relative to OFF and settle checks pitch only, while the absolute
-            // pitch-amplitude gates (stationary=true) still apply.
+            // It can roam ~1.1m inside that cell, so confined=false: Pos is judged
+            // relative to OFF, settle checks pitch only (as for all mobs), yaw/body
+            // drift are recorded only, while the absolute pitch-amplitude gates
+            // (stationary=true) still apply.
             new Cut04MobSpec("spider", "jb260_spider", "minecraft:spider", true, true, false, 10006, 9994, 1),
             new Cut04MobSpec("wolf", "jb260_wolf", "minecraft:wolf", true, false, false, 10007, 9998, 0),
             new Cut04MobSpec("villager", "jb260_villager", "minecraft:villager", true, false, false, 10003, 9998, 0),
+            // Frozen named-villager pair (wave phase gate): fixed UUID seeds are
+            // strongly separated (A hash01 ~0.014, B ~0.993); the plugin freezes
+            // named villagers (setAI=false) so vanilla RandomLookAroundGoal cannot
+            // suppress the applied pitch the way it does for AI mobs such as pigs.
+            new Cut04MobSpec("villager_b", "jb260_villager_b", "minecraft:villager", true, false, false, 10001, 9996, 0),
             new Cut04MobSpec("cat_excluded", "jb260_cat", "minecraft:cat", false, true, true, 10005, 9998, 0),
             new Cut04MobSpec("tagged_excluded", "jb260_tagpig", "minecraft:pig", false, true, true, 10001, 9999, 0));
 
@@ -270,6 +279,12 @@ public final class JukeboxV2BotScenario {
     // tickCut04WaitMobs), so no attempt can strand the scenario.
     private static final long[] CUT04_PIG_A_UUID_LAST = {1187L, 10L, 15L, 30L, 80L, 135L, 152L};
     private static final long[] CUT04_PIG_B_UUID_LAST = {18L, 22L, 36L, 44L, 54L, 93L};
+
+    // Frozen named-villager wave pair: fixed UUIDs whose hash01 seeds are strongly
+    // separated (257 -> ~0.0138, 213 -> ~0.9934, |delta| ~0.98). Used as the measured-seed
+    // fallback when the observed villager UUIDs are unavailable at evaluation time.
+    private static final UUID CUT04_WAVE_A_UUID = new UUID(0L, 257L);
+    private static final UUID CUT04_WAVE_B_UUID = new UUID(0L, 213L);
 
     // F5X/attempt4: offline owner は SitWhenOrderedToGoal.canUse が true になり自動座り→除外・AI停止。
     // オンラインの HOST_BOT を Owner にし、ホスト観測位置を狼距離 9.49 blocks
@@ -337,6 +352,8 @@ public final class JukeboxV2BotScenario {
     private int cut04WaitTotalTicks;
     private double cut04PigSeedA = -1.0;
     private double cut04PigSeedB = -1.0;
+    private double cut04WaveSeedA = -1.0;
+    private double cut04WaveSeedB = -1.0;
     private boolean cut04PigUuidNbtApplied;
     private final List<Cut04SegmentData> cut04Segments = new ArrayList<>();
     private Cut04SegmentData cut04CurrentSegment;
@@ -939,6 +956,18 @@ public final class JukeboxV2BotScenario {
         double seedB = pigB != null ? cut04Hash01(pigB.getUUID()) : -1.0;
         boolean pigSeedsOk = seedA >= 0.0 && seedB >= 0.0
                 && Math.abs(seedA - seedB) >= CUT04_PIG_SEED_DIFF_MIN;
+        // Wave-pair measured seeds (frozen named villagers): read the actually
+        // observed UUIDs from the found map, mirroring the pig measured-seed
+        // approach; evaluation falls back to the fixed-UUID hash01 values if a
+        // seed was never observed (-1.0).
+        LivingEntity waveVillagerA = found.get("villager");
+        LivingEntity waveVillagerB = found.get("villager_b");
+        if (waveVillagerA != null) {
+            cut04WaveSeedA = cut04Hash01(waveVillagerA.getUUID());
+        }
+        if (waveVillagerB != null) {
+            cut04WaveSeedB = cut04Hash01(waveVillagerB.getUUID());
+        }
         ClientJukeboxSession ownNow = findOwnSession(JukeboxClientMod.state());
         boolean cut04TrackPlaying = ownNow != null
                 && ownNow.track() != null
@@ -1304,7 +1333,11 @@ public final class JukeboxV2BotScenario {
                     + ",Sitting:0b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
             case "cat_excluded" -> nbt = "{Owner:" + offlineOwnerUuidNbtInts()
                     + ",Sitting:1b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
-            case "villager" -> nbt = "{CustomName:'{\"text\":\"B260Villager\"}',CustomNameVisible:1b,"
+            case "villager" -> nbt = "{UUID:" + uuidNbtInts(CUT04_WAVE_A_UUID)
+                    + ",CustomName:'{\"text\":\"B260Villager\"}',CustomNameVisible:1b,"
+                    + "PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
+            case "villager_b" -> nbt = "{UUID:" + uuidNbtInts(CUT04_WAVE_B_UUID)
+                    + ",CustomName:'{\"text\":\"B260VillagerB\"}',CustomNameVisible:1b,"
                     + "PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
             case "tagged_excluded" ->
                 // Only the denied "trader" tag (plus our tracking tag): no Invulnerable/NoAI/sitting,
@@ -1561,6 +1594,12 @@ public final class JukeboxV2BotScenario {
         boolean waveGateSkipped;
         double pigSeedA;
         double pigSeedB;
+        double waveSeedA;
+        double waveSeedB;
+        int waveBestLagCalmTicks;
+        double waveBestLagCalmCorr;
+        int waveBestLagHypeTicks;
+        double waveBestLagHypeCorr;
     }
 
     private Cut04SegmentData cut04SegmentData(Cut04Segment segment) {
@@ -1798,6 +1837,12 @@ public final class JukeboxV2BotScenario {
         eval.pigSeedB = cut04PigSeedB >= 0.0
                 ? cut04PigSeedB
                 : cut04Hash01(cut04PigBUuid(cut04PigAttemptB));
+        eval.waveSeedA = cut04WaveSeedA >= 0.0
+                ? cut04WaveSeedA
+                : cut04Hash01(CUT04_WAVE_A_UUID);
+        eval.waveSeedB = cut04WaveSeedB >= 0.0
+                ? cut04WaveSeedB
+                : cut04Hash01(CUT04_WAVE_B_UUID);
 
         for (Cut04MobSpec spec : CUT04_SPECS) {
             Cut04MobMetrics m = new Cut04MobMetrics();
@@ -1933,6 +1978,10 @@ public final class JukeboxV2BotScenario {
             }
         }
 
+        // Pig wave correlation is diagnostic only (recorded as pigBestLag* in the
+        // report, never a pass/fail gate): vanilla RandomLookAroundGoal overwrites
+        // the LookControl target to horizontal (pitch 0) in 20-40 tick bursts and
+        // suppresses the applied pig pitch, collapsing their mutual correlation.
         double[] calmLag = bestCorrelationLag(
                 pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), "pig_a")),
                 pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), "pig_b")),
@@ -1945,29 +1994,44 @@ public final class JukeboxV2BotScenario {
                 6);
         eval.bestLagHypeTicks = (int) hypeLag[0];
         eval.bestLagHypeCorr = hypeLag[1];
+        // Wave phase gate pair: the frozen named villagers (plugin setAI(false) +
+        // direct setRotation), which have no AI interference and strongly separated
+        // fixed-UUID seeds. Expected lag = (waveSeedA - waveSeedB) * spread.
+        double[] waveCalmLag = bestCorrelationLag(
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), "villager")),
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_CALM), "villager_b")),
+                6);
+        eval.waveBestLagCalmTicks = (int) waveCalmLag[0];
+        eval.waveBestLagCalmCorr = waveCalmLag[1];
+        double[] waveHypeLag = bestCorrelationLag(
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), "villager")),
+                pitchSeries(cut04Samples(cut04SegmentData(Cut04Segment.ON_HYPE), "villager_b")),
+                6);
+        eval.waveBestLagHypeTicks = (int) waveHypeLag[0];
+        eval.waveBestLagHypeCorr = waveHypeLag[1];
         double spread = cut04PhaseSpreadMs;
-        double signedCalmMs = (eval.pigSeedA - eval.pigSeedB) * spread;
-        double signedHypeMs = signedCalmMs * 0.35;
+        double signedWaveCalmMs = (eval.waveSeedA - eval.waveSeedB) * spread;
+        double signedWaveHypeMs = signedWaveCalmMs * 0.35;
         if (spread <= 0.0) {
             eval.waveGateSkipped = true;
         } else {
-            if (signedCalmMs != 0.0) {
-                boolean signOk = eval.bestLagCalmTicks != 0
-                        && Math.signum((double) eval.bestLagCalmTicks) == Math.signum(signedCalmMs);
-                if (!signOk || eval.bestLagCalmCorr <= 0.2) {
+            if (signedWaveCalmMs != 0.0) {
+                boolean signOk = eval.waveBestLagCalmTicks != 0
+                        && Math.signum((double) eval.waveBestLagCalmTicks) == Math.signum(signedWaveCalmMs);
+                if (!signOk || eval.waveBestLagCalmCorr <= 0.2) {
                     eval.failures.add(
-                            "pig wave calm: bestLagTicks=" + eval.bestLagCalmTicks
-                                    + " corr=" + fmt4(eval.bestLagCalmCorr)
-                                    + " expectedSignedMs=" + fmt4(signedCalmMs));
+                            "wave villager calm: bestLagTicks=" + eval.waveBestLagCalmTicks
+                                    + " corr=" + fmt4(eval.waveBestLagCalmCorr)
+                                    + " expectedSignedMs=" + fmt4(signedWaveCalmMs));
                 }
             }
             // Hype expected delay is sub-tick (<=31.5ms at the 90ms default), so the hype
             // correlation is only gated on sign (lag 0 is acceptable); values are recorded.
-            if (signedHypeMs != 0.0 && eval.bestLagHypeTicks != 0
-                    && Math.signum((double) eval.bestLagHypeTicks) != Math.signum(signedHypeMs)) {
+            if (signedWaveHypeMs != 0.0 && eval.waveBestLagHypeTicks != 0
+                    && Math.signum((double) eval.waveBestLagHypeTicks) != Math.signum(signedWaveHypeMs)) {
                 eval.failures.add(
-                        "pig wave hype: bestLagTicks=" + eval.bestLagHypeTicks
-                                + " sign mismatch vs expectedSignedMs=" + fmt4(signedHypeMs));
+                        "wave villager hype: bestLagTicks=" + eval.waveBestLagHypeTicks
+                                + " sign mismatch vs expectedSignedMs=" + fmt4(signedWaveHypeMs));
             }
         }
         return eval;
@@ -1986,6 +2050,7 @@ public final class JukeboxV2BotScenario {
             Cut04Evaluation eval = computeCut04Evaluation();
             double spread = cut04PhaseSpreadMs;
             double signedCalmMs = (eval.pigSeedA - eval.pigSeedB) * spread;
+            double signedWaveCalmMs = (eval.waveSeedA - eval.waveSeedB) * spread;
             StringBuilder sb = new StringBuilder(4096);
             sb.append("{\n");
             sb.append("      \"trackId\": \"").append(escapeJson(cut04TrackId())).append("\",\n");
@@ -2010,6 +2075,16 @@ public final class JukeboxV2BotScenario {
             sb.append("      \"pigBestLagCalmCorr\": ").append(fmt4(eval.bestLagCalmCorr)).append(",\n");
             sb.append("      \"pigBestLagHypeTicks\": ").append(eval.bestLagHypeTicks).append(",\n");
             sb.append("      \"pigBestLagHypeCorr\": ").append(fmt4(eval.bestLagHypeCorr)).append(",\n");
+            sb.append("      \"wavePair\": \"villager/villager_b\",\n");
+            sb.append("      \"waveSeedA\": ").append(fmt4(eval.waveSeedA)).append(",\n");
+            sb.append("      \"waveSeedB\": ").append(fmt4(eval.waveSeedB)).append(",\n");
+            sb.append("      \"waveSeedAbsDiff\": ").append(fmt4(Math.abs(eval.waveSeedA - eval.waveSeedB))).append(",\n");
+            sb.append("      \"waveExpectedDelayCalmMs\": ").append(fmt4(signedWaveCalmMs)).append(",\n");
+            sb.append("      \"waveExpectedDelayHypeMs\": ").append(fmt4(signedWaveCalmMs * 0.35)).append(",\n");
+            sb.append("      \"waveBestLagCalmTicks\": ").append(eval.waveBestLagCalmTicks).append(",\n");
+            sb.append("      \"waveBestLagCalmCorr\": ").append(fmt4(eval.waveBestLagCalmCorr)).append(",\n");
+            sb.append("      \"waveBestLagHypeTicks\": ").append(eval.waveBestLagHypeTicks).append(",\n");
+            sb.append("      \"waveBestLagHypeCorr\": ").append(fmt4(eval.waveBestLagHypeCorr)).append(",\n");
             sb.append("      \"waveGateSkipped\": ").append(eval.waveGateSkipped).append(",\n");
             sb.append("      \"settleCalmWithin40Ticks\": ")
                     .append(eval.hasSettleCalm ? String.valueOf(eval.settleCalm) : "null").append(",\n");
@@ -2089,7 +2164,7 @@ public final class JukeboxV2BotScenario {
                 sb.append("\"").append(escapeJson(eval.failures.get(i))).append("\"");
             }
             sb.append("],\n");
-            sb.append("      \"cellGateNote\": \"1x1-confined mobs use absolute Pos gates; non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell up to ~1.1m) use OFF-relative Pos. Settle is pitch-only for all mobs. Yaw amplitude/variance and body drift are recorded raw only (yawOffsetApplied=false: applied yaw amplitude is 0, pitch only); they are not pass/fail gates. Stationary pitch-amplitude gates remain absolute.\",\n");
+            sb.append("      \"cellGateNote\": \"1x1-confined mobs use absolute Pos gates; non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell up to ~1.1m) use OFF-relative Pos. Settle is pitch-only for all mobs. Yaw amplitude/variance and body drift are recorded raw only (yawOffsetApplied=false: applied yaw amplitude is 0, pitch only); they are not pass/fail gates. Stationary pitch-amplitude gates remain absolute. Wave phase gate uses the frozen named-villager pair (villager/villager_b, fixed UUID seeds) because vanilla RandomLookAroundGoal suppresses AI mob pitch in 20-40 tick bursts; pig wave correlation is recorded as diagnostic only.\",\n");
             sb.append("      \"framesNote\": \"FrameCaptureRecorder (only when FUGU_BOT_FRAMES_DIR is set) saves PNG frames + timing.tsv unchanged; slice frames by segment start/end epoch ms.\"\n");
             sb.append("    }");
             return sb.toString();
