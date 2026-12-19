@@ -1,6 +1,6 @@
 # Batch B-273: 実調理アニメーション（切る→炒める→盛り付け）の KantaLab 追加反映
 
-- **状態**: `IN_PROGRESS`
+- **状態**: `CLOSED`
 - **作成日**: 2026-12-19
 - **関連**: [B-267](./B-267-KANTALAB-CROPS-AND-COOKING-ANIMATIONS.md) / [B-253](./B-253-COOKING-INGREDIENTS-EXPANSION.md) / [B-262](./B-262-COOKING-GATHERING-FLOW.md) / [B-247](./B-247-KANTALAB-COOKING-SHOWCASE.md)
 - **担当モジュール**: `distribution`（調理工程アニメ生成スクリプト・出力）／`docs`（メディア・計画・監査）／外部 `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（KantaLab）
@@ -60,9 +60,9 @@
 7. 検証記録・パトロール記録・Visual QA 記録を作成し、計画書を `CLOSED` 化。`STATUS.md`／`NEXT-CONTEXT.md` 更新、worktree／ブランチ／レーンを片付ける。
 
 ## 5. 完了条件
-- [ ] 新実調理アニメ生成（920,896 B・960×540・96F・VP8X ANIM・2 MiB以下・既存3メディアSHA不変）
-- [ ] KantaLab 4メディア登録・summary/detail/specs/キャプション更新、`pytest` 全件 PASS、`node --check lab.js` PASS
-- [ ] 独立パトロール4体 PASS（P0=0 / P1=0）
-- [ ] 独立 Visual QA PASS（P0=0 / P1=0）
-- [ ] 専用インスタンスE2E・統合後公開4メディア/E2E/公開安全 PASS
-- [ ] 検証記録・計画書 CLOSED・`main` 統合・STATUS/NEXT-CONTEXT 更新・worktree 片付け
+- [x] 新実調理アニメ生成（920,896 B・960×540・96F・VP8X ANIM・2 MiB以下・既存3メディアSHA不変）
+- [x] KantaLab 4メディア登録・summary/detail/specs/キャプション更新、`pytest` 全件 PASS、`node --check lab.js` PASS
+- [x] 独立パトロール4体 PASS（P0=0 / P1=0）
+- [x] 独立 Visual QA PASS（P0=0 / P1=0）
+- [x] 専用インスタンスE2E・統合後公開4メディア/E2E/公開安全 PASS
+- [x] 検証記録・計画書 CLOSED・`main` 統合・STATUS/NEXT-CONTEXT 更新・worktree 片付け

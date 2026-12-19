@@ -1,7 +1,7 @@
 # B-273 検証記録: KantaLab 実調理アニメーション（切る→炒める→盛り付け）追加反映
 
 - **実施日**: 2026-12-19
-- **状態**: `IN_PROGRESS`（統合前ゲートまでPASS。§7の統合後公開確認を実施してCLOSED）
+- **状態**: **PASS**（CLOSED）
 - **対象バッチ**: [B-273](../batches/B-273-KANTALAB-COOKING-PROCESS-ANIMATION.md)（対象機能: [B-253](../batches/B-253-COOKING-INGREDIENTS-EXPANSION.md)）
 - **ブランチ**: `feat/b273-kantalab-cooking-action-animation` → `main` 統合（統合コミットは §7 に記載）
 - **外部反映先**: `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（公開 URL: `https://knt5.com/progress/` / ローカル `127.0.0.1:8002`）
@@ -75,17 +75,22 @@
 - 対応・再確認:
   - Visual QA初回FAILを受け、実調理アニメを再生成（`062c86e0`）し、Platform文言・キャプション・テストを更新。計画書を実態（`:8013`、新サイズ/SHA、キャプション、summary追記、工程2醤油削除）へ更新。
   - パトロール1〜3再確認: すべて **PASS `P0=0/P1=0/P2=0`**（P3はそれぞれ2/4/4件の非ブロッキングのみ）。P3指摘（detail/specsの3Dモデル明記、summary/detail/specs個別assert）は対応済み。
-  - パトロール4 P2: 証跡・計画・QA記録はコミット `82a23306` で収蔵済み。バックアップは他レーン更新前の古いスナップショットのため丸ごと復元せず、B-253関連行のみ外科的除去する方針を本記録 §8 と計画書に明記。
+  - パトロール4 P2: 証跡・計画・QA記録はコミット `82a23306` で収蔵済み。バックアップは他レーン更新前の古いスナップショットのため丸ごと復元せず、B-253関連行のみ外科的除去する方針を本記録 §8 と計画書に明記。再確認は **PASS P0=0/P1=0/P2=0/P3=8**（worktree clean・証跡収蔵・方針明記・機械値不変を確認）。
 - 詳細: [パトロール記録](./2026-12-19-B-273-kantalab-patrols.md)。
 
 ## 7. `main` 統合後（通常 `.env`・公開環境）の最終確認
 
-- **統合**: （統合後に記載）
-- **サービス**: （統合後に記載）
-- **公開カタログ・4メディア**: （統合後に記載）
-- **公開実ブラウザ E2E**: （統合後に記載）
-- **公開AI検索**: （統合後に記載）
-- **片付け・記録更新**: （統合後に記載）
+- **統合**: `main` へ **`4ee33ec4`**（`merge(B-273)`）で統合。統合時 main は `6a173da5`（他レーン B-245b docs）まで進んでいたが、B-273 の変更パスと非重複でクリーンにマージ。ブランチ先端は `d184086a`。他レーンの未コミット変更（`docs/batches/B-260-...` の1件）はマージ前後で SHA-256 `1A80E23E9B615DBD74CF000880CDB1119EAAB9EAD55A047F484EE39A05339D22` が完全一致し未接触。`check-main-clean` は他レーンの未コミット／未追跡物により dirty 判定だったため、**B-273 関連パスのみ**をマージコミットに含めた（他レーンのファイルは一切ステージ・変更していない）。
+- **サービス**: 通常 `.env`（`MC_REPO_PATH=C:\Users\12100f\Desktop\じさく`）で `mc-live-hub`（`:8002`）を `start-mc-live-hub-only.ps1 -Restart` により再起動して確認。`.env` ファイル自体は未変更。共有 `:8002` は他レーンも利用するため、以降の最終確認時も通常環境（B-253 `shots=4`）で稼働を確認。検証用の専用 `:8013` は確認後に停止した。
+- **公開カタログ（最終）**: `https://knt5.com/api/lab/catalog` HTTP 200、`catalog_version=v-621729eaf307e4b8`、`feature_count=67`、B-253 は index 7（他レーン feature が先行するため ID で確認）・`screenshots=4`・`kinds=["image","animation","animation","animation"]`・4キャプション一致・summary/detail/specs に実調理アニメーション（3Dモデル）文言あり・公開安全スキャン禁止語ヒット0。B-262（既存2メディア）も維持。
+- **公開メディア4枚**: 全件 HTTP 200・`nosniff`、ハッシュはローカル main リポジトリ実体と一致。
+  - PNG: `image/png` 129,320 B / `D5DEA3633DA3975C15E928DBA8A9BB75C85FEB326C4ABF3FC0125E3EAFECDBE9`
+  - 成長WebP: `image/webp` 830,914 B / `D0FC6A9AAA1B072FA7D7DE1F04178E92B9EEBBACFE257545B32797101FFCBC1A`
+  - 既存調理WebP: `image/webp` 1,088,654 B / `24782758C45975795BA451B358EA26B428DEE48ACF2B49397D96B588A52C5C47`
+  - **新実調理WebP**: `image/webp` **920,896 B / `AACD0B3AF265DAD7E5728C8AE0AE4A2A65B6FF8638F203D4E6CB90B9127CFFEA`**（VP8X ANIMビットあり）
+- **公開実ブラウザ E2E**: `docs/audits/2026-12-19-B-273-kantalab-shots/e2e-result.json` を `repoMode="main-env-after-merge"` で再取得し **`ok:true`**（Chrome 159.0.8154.59、Desktop 1440×900 / Mobile 390×844、コンソールエラー0・ページエラー0・HTTP≥400エラー0・失敗リクエスト0、B-253フィードカード「全4件」＋説明文の実調理アニメ言及、ドロワー imageCount=5（ステージ1＋サムネイル4）、ライトボックス1/4（画像）〜4/4（新アニメ、バッジ「アニメ 4 / 4」、新キャプション1行、各960×540）、アニメーション一覧3枚（成長・既存調理・実調理）すべて読込、モバイル横溢れ0・壊れ画像0）。公開版スクリーンショット10枚も最終状態へ更新。
+- **公開AI検索**: `https://knt5.com/api/lab/ai-search` で13クエリ（新作物/追加食材/ねぎ/だいこん/キャベツ/さつまいも/大豆/にんにく/畑/かつ丼/育成アニメーション/調理アニメーション/実調理アニメーション）を確認。**13/13** が HTTP 200・`no_match=false`・B-253 が1位。
+- **片付け**: 専用 `:8013` インスタンスを停止。merge リース（`lease-46107360d36f`）を解放し、レーン完了登録のうえ worktree・ローカルブランチを削除（`STATUS.md`/`NEXT-CONTEXT.md` 更新）。
 
 ## 8. 安全境界・残課題
 

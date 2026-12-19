@@ -1,15 +1,12 @@
 {
-  "baseUrl": "http://127.0.0.1:8013",
-  "repoMode": "worktree-override-private-8013",
-  "startedAt": "2026-12-19T02:33:43.209Z",
+  "baseUrl": "https://knt5.com",
+  "repoMode": "main-env-after-merge",
+  "startedAt": "2026-12-19T02:48:00.275Z",
   "consoleErrors": [],
   "pageErrors": [],
   "failedRequests": [],
   "httpErrors": [],
-  "ignoredFaviconErrors": [
-    "404 http://127.0.0.1:8013/favicon.ico",
-    "Failed to load resource: the server responded with a status of 404 (Not Found)"
-  ],
+  "ignoredFaviconErrors": [],
   "checks": {
     "desktopReady": true,
     "desktop": {
@@ -28,7 +25,7 @@
       "b262Index": 6,
       "b253Index": 7,
       "brokenImages": [],
-      "mediaImageCount": 55,
+      "mediaImageCount": 56,
       "scrollWidth": 1440,
       "innerWidth": 1440,
       "horizontalOverflow": 0,
@@ -46,31 +43,31 @@
       "imageCount": 5,
       "images": [
         {
-          "src": "http://127.0.0.1:8013/api/lab/media/8c59fdb4a680a7f8",
+          "src": "https://knt5.com/api/lab/media/8382086966c4d839",
           "w": 960,
           "h": 540,
           "complete": true
         },
         {
-          "src": "http://127.0.0.1:8013/api/lab/media/8c59fdb4a680a7f8",
+          "src": "https://knt5.com/api/lab/media/8382086966c4d839",
           "w": 960,
           "h": 540,
           "complete": true
         },
         {
-          "src": "http://127.0.0.1:8013/api/lab/media/2ec19a43ae0a5b31",
+          "src": "https://knt5.com/api/lab/media/3545cac19656a863",
           "w": 960,
           "h": 540,
           "complete": true
         },
         {
-          "src": "http://127.0.0.1:8013/api/lab/media/724b2f33fa8f9af8",
+          "src": "https://knt5.com/api/lab/media/d1fae06fa5070a2c",
           "w": 960,
           "h": 540,
           "complete": true
         },
         {
-          "src": "http://127.0.0.1:8013/api/lab/media/513f03c2849b4d4b",
+          "src": "https://knt5.com/api/lab/media/086ac9d8218f07c7",
           "w": 960,
           "h": 540,
           "complete": true
@@ -83,7 +80,7 @@
     "lightbox1": {
       "hidden": false,
       "hasImg": true,
-      "src": "http://127.0.0.1:8013/api/lab/media/8c59fdb4a680a7f8",
+      "src": "https://knt5.com/api/lab/media/8382086966c4d839",
       "imgW": 960,
       "imgH": 540,
       "caption": "追加作物6種（ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにく）の成長ステージS0〜S3と収穫食材。畑で育てて収穫できます。",
@@ -92,7 +89,7 @@
     "lightbox2": {
       "hidden": false,
       "hasImg": true,
-      "src": "http://127.0.0.1:8013/api/lab/media/2ec19a43ae0a5b31",
+      "src": "https://knt5.com/api/lab/media/3545cac19656a863",
       "imgW": 960,
       "imgH": 540,
       "caption": "追加作物6種が芽から収穫まで育つ3Dモデル成長アニメーション（S0→S3）。",
@@ -101,7 +98,7 @@
     "lightbox3": {
       "hidden": false,
       "hasImg": true,
-      "src": "http://127.0.0.1:8013/api/lab/media/724b2f33fa8f9af8",
+      "src": "https://knt5.com/api/lab/media/d1fae06fa5070a2c",
       "imgW": 960,
       "imgH": 540,
       "caption": "食材を炒めてご飯（かつ丼）が完成するまでを3Dモデルで描いた調理アニメーション。",
@@ -110,7 +107,7 @@
     "lightbox4": {
       "hidden": false,
       "hasImg": true,
-      "src": "http://127.0.0.1:8013/api/lab/media/513f03c2849b4d4b",
+      "src": "https://knt5.com/api/lab/media/086ac9d8218f07c7",
       "imgW": 960,
       "imgH": 540,
       "caption": "まな板で切る→フライパンで炒める→盛り付けるまでを3Dモデルで描いた実調理アニメーション。",
@@ -166,7 +163,7 @@
       "b262Index": 6,
       "b253Index": 7,
       "brokenImages": [],
-      "mediaImageCount": 55,
+      "mediaImageCount": 56,
       "scrollWidth": 390,
       "innerWidth": 390,
       "horizontalOverflow": 0,
@@ -176,7 +173,7 @@
     },
     "apiCatalog": {
       "status": 200,
-      "version": "v-12c284ee65000e58",
+      "version": "v-621729eaf307e4b8",
       "featureCount": 67,
       "b262": {
         "index": 6,
@@ -226,6 +223,6 @@
     }
   },
   "browser": "Chrome/159.0.8154.59",
-  "finishedAt": "2026-12-19T02:34:05.601Z",
+  "finishedAt": "2026-12-19T02:48:23.585Z",
   "ok": true
 }
