@@ -119,13 +119,23 @@ public final class LifeActivityService implements LifeSkillService {
 
     @Override
     public int getJobLevel(UUID playerId, LifeJobKey job) {
+        int level = getJobLevelOrZero(playerId, job);
+        return level == 0 ? 1 : level;
+    }
+
+    /**
+     * Fail-closed variant for external SPI providers: returns 0 on DB
+     * failure/close (callers treat 0 as "no bonus"), 1 for an
+     * uninitialised player, and the stored level on success.
+     */
+    public int getJobLevelOrZero(UUID playerId, LifeJobKey job) {
         Objects.requireNonNull(playerId, "playerId");
         Objects.requireNonNull(job, "job");
         try {
             JobRow row = engine.read(conn -> loadJob(conn, playerId.toString(), job.stableId())).get();
             return row == null ? 1 : row.level();
         } catch (Exception e) {
-            return 1;
+            return 0;
         }
     }
 

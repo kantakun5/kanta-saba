@@ -83,9 +83,9 @@ class LifeBossProcessingActivityTest {
 
     @Test
     void fourActionsGrantFrozenXpOnlyAndNoCoinPayoutRows() throws Exception {
-        LifeSkillService life = service.lifeSkillService();
+        LifeSkillService life = service.externalSkillService();
         assertNotNull(life);
-        assertSame(life, service.lifeSkillService());
+        assertSame(life, service.externalSkillService());
 
         ActivityRecordResult refine = BossProcessingRewards.record(
                 life, "boss_refine", PLAYER, WORLD.toString(), 2, T0);
@@ -207,11 +207,15 @@ class LifeBossProcessingActivityTest {
                 "src/main/java/dev/fugu/life/plugin/FuguLifePlugin.java"),
                 StandardCharsets.UTF_8);
         assertTrue(pluginSource.contains(
-                "getServer().getServicesManager().register(LifeSkillService.class, service.lifeSkillService(), this, ServicePriority.Normal)"),
-                "FuguLifePlugin must register LifeSkillService on enable");
-        assertTrue(pluginSource.contains("unregister(LifeSkillService.class, existing)"),
+                "getServer().getServicesManager().register(LifeSkillService.class, lifeSkillServiceProvider, this, ServicePriority.Normal)"),
+                "FuguLifePlugin must register the single external LifeSkillService provider on enable");
+        assertTrue(pluginSource.contains("unregister(LifeSkillService.class, lifeSkillServiceProvider)"),
                 "FuguLifePlugin must unregister LifeSkillService on disable");
-        assertFalse(pluginSource.contains("register(LifeSkillService.class, service.lifeSkillService(), this, ServicePriority.Lowest)"),
+        assertTrue(pluginSource.contains("service.externalSkillService()"),
+                "provider must be externalSkillService()");
+        assertFalse(pluginSource.contains("register(LifeSkillService.class, service.lifeSkillService()"),
+                "duplicate internal provider registration is forbidden");
+        assertFalse(pluginSource.contains("register(LifeSkillService.class, lifeSkillServiceProvider, this, ServicePriority.Lowest)"),
                 "registration priority must be Normal");
     }
 }

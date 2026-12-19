@@ -22,8 +22,11 @@ import dev.fugu.life.core.LifeWireCodec;
 import dev.fugu.life.ledger.LifeClock;
 
 /**
- * Slice 3 registration contract for the FuguLife plugin entry point
- * (B-245b): the plugin really registers commands/channels/events, the
+ * Slice 4 registration contract for the FuguLife plugin entry point
+ * (B-245b; Slice 3 items retained): the plugin really registers
+ * commands/channels/events, the {@code LifeSkillService} provider with
+ * the Bukkit {@code ServicesManager} (FuguFishing SPI connection,
+ * unregistered on disable), the
  * miner mining listener with placed-block origin tracking, the furnace/
  * brewing lot listeners wired to the reward-recording service
  * (smelting/brewing activity on real manual claims, {@code brew_rewarded}
@@ -33,7 +36,8 @@ import dev.fugu.life.ledger.LifeClock;
  * retry, plus the {@code CLAIMED} immediate-reflection push
  * ({@code pushStateToPlayer}) fired after a committed quest settle, and
  * may reference the Core currency/control services plus
- * {@code LifeRuneXpSpi} while the lot listeners themselves stay
+ * {@code LifeRuneXpSpi} and the Slice 4 {@code LifeSkillService}, while
+ * the lot listeners themselves stay
  * service-only (no direct currency/quest/rune references) — Jobs/RPG
  * linkage, bulk-mining, treasury-boost/combat-mode SPIs and the
  * synchronous reward posting stay forbidden.
@@ -66,6 +70,16 @@ class FuguLifePluginConnectionProofTest {
         try (InputStream in = FuguLifePluginConnectionProofTest.class.getResourceAsStream(
                 "/dev/fugu/life/plugin/" + className + ".class")) {
             assertTrue(in != null, className + ".class missing");
+            bytes = in.readAllBytes();
+        }
+        return new String(bytes, StandardCharsets.ISO_8859_1);
+    }
+
+    /** Class-byte pool for an arbitrary classpath resource (Slice 4 companion/activity classes). */
+    private static String resourcePool(String resource) throws Exception {
+        byte[] bytes;
+        try (InputStream in = FuguLifePluginConnectionProofTest.class.getResourceAsStream(resource)) {
+            assertTrue(in != null, resource + " missing");
             bytes = in.readAllBytes();
         }
         return new String(bytes, StandardCharsets.ISO_8859_1);
@@ -126,11 +140,11 @@ class FuguLifePluginConnectionProofTest {
     }
 
     @Test
-    void configYmlShipsVerificationFixtureOffAndSlice3PayoutSettings() throws Exception {
+    void configYmlShipsVerificationFixtureOffAndSlice4PayoutSettings() throws Exception {
         Path config = Path.of("src/main/resources/config.yml");
         assertTrue(Files.exists(config), "config.yml must exist at " + config.toAbsolutePath());
         String text = Files.readString(config, StandardCharsets.UTF_8);
-        assertTrue(text.contains("Wave 2 Slice 3"), text);
+        assertTrue(text.contains("Wave 2 Slice 4"), text);
         assertTrue(text.contains("採掘師の採掘・精錬"), text);
         assertTrue(text.contains("農林料理師"), text);
         assertTrue(text.contains("漁師"), text);
@@ -140,7 +154,11 @@ class FuguLifePluginConnectionProofTest {
         assertTrue(text.contains("コイン/国庫支給"), text);
         assertTrue(text.contains("設置/炉/醸造ロット追跡"), text);
         assertTrue(text.contains("CLAIMED 即時反映"), text);
-        assertTrue(text.contains("外部 SPI"), text);
+        assertTrue(text.contains("FuguFishing 67 種カスタム釣果報酬"), text);
+        assertTrue(text.contains("専用優先"), text);
+        assertTrue(text.contains("売却ボーナス連携"), text);
+        assertTrue(text.contains("LifeSkillService 登録"), text);
+        assertTrue(text.contains("他 SPI・実スキル効果等は OFF"), text);
         assertTrue(text.contains("database-file: life.db"), text);
         assertTrue(text.contains("verification-fixture: false"), text);
         assertTrue(text.contains("currency-id: fugu_coin"), text);
@@ -157,7 +175,7 @@ class FuguLifePluginConnectionProofTest {
     }
 
     @Test
-    void pluginYmlDeclaresSlice3CommandsPermissionsAndDescription() throws Exception {
+    void pluginYmlDeclaresSlice4CommandsPermissionsAndDescription() throws Exception {
         String yaml = Files.readString(Path.of("src/main/resources/plugin.yml"), StandardCharsets.UTF_8);
         for (String required : List.of(
                 "main: dev.fugu.life.plugin.FuguLifePlugin",
@@ -168,7 +186,7 @@ class FuguLifePluginConnectionProofTest {
                 "fugulife.use:", "fugu.life.use:")) {
             assertTrue(yaml.contains(required), "plugin.yml missing: " + required);
         }
-        assertTrue(yaml.contains("Wave 2 Slice 3"), "description must state Slice 3");
+        assertTrue(yaml.contains("Wave 2 Slice 4"), "description must state Slice 4");
         assertTrue(yaml.contains("採掘師の採掘・精錬"), "description must state miner mining/smelting is connected");
         assertTrue(yaml.contains("錬金術師のバニラ醸造"), "description must state alchemist vanilla brewing is connected");
         assertTrue(yaml.contains("農林料理師"), "description must state harvester/chef is connected");
@@ -181,6 +199,10 @@ class FuguLifePluginConnectionProofTest {
         assertTrue(yaml.contains("生活ルーンXP還元"), "description must state life-rune XP return is connected");
         assertTrue(yaml.contains("設置/炉/醸造ロット追跡"), "description must state lot tracking is connected");
         assertTrue(yaml.contains("CLAIMED 即時反映"), "description must state CLAIMED immediate reflection is connected");
+        assertTrue(yaml.contains("FuguFishing 67 種カスタム釣果報酬"), "description must state FuguFishing custom catches are connected");
+        assertTrue(yaml.contains("専用優先"), "description must state dedicated-priority skipping is connected");
+        assertTrue(yaml.contains("売却ボーナス連携"), "description must state the sell-bonus bridge is connected");
+        assertTrue(yaml.contains("LifeSkillService 登録"), "description must state LifeSkillService registration is connected");
         assertTrue(yaml.contains("実スキル効果等は OFF"), "description must state other effects are OFF");
         int lifeUse = yaml.indexOf("fugu.life.use:");
         assertTrue(yaml.substring(lifeUse).contains("default: true"),
@@ -188,7 +210,7 @@ class FuguLifePluginConnectionProofTest {
     }
 
     @Test
-    void pluginSourcesRegisterSlice3WithoutForbiddenLinkageRefs() throws Exception {
+    void pluginSourcesRegisterSlice4WithoutForbiddenLinkageRefs() throws Exception {
         String sources = pluginSources();
         for (String required : List.of(
                 "saveDefaultConfig",
@@ -224,7 +246,14 @@ class FuguLifePluginConnectionProofTest {
                 "LifeCompanionUiService",
                 "brew_rewarded",
                 "pushStateToPlayer",
-                "FuguLife Wave 2 Slice 3 を有効化しました",
+                "FuguLife Wave 2 Slice 4 を有効化しました",
+                "FuguFishing SPI 接続・LifeSkillService 登録",
+                "import dev.fugu.api.skill.LifeSkillService;",
+                "import org.bukkit.plugin.ServicePriority;",
+                "lifeSkillServiceProvider",
+                "service.externalSkillService()",
+                "getServer().getServicesManager().register(LifeSkillService.class, lifeSkillServiceProvider, this, ServicePriority.Normal)",
+                "getServer().getServicesManager().unregister(LifeSkillService.class, lifeSkillServiceProvider)",
                 "new LifeHarvestGuard(System::currentTimeMillis)",
                 "new LifeAnglerGuard()",
                 "new LifeArchitectGuard(System::currentTimeMillis)",
@@ -316,7 +345,10 @@ class FuguLifePluginConnectionProofTest {
                 "LifeHarvestGuard", "LifeAnglerGuard", "LifeArchitectGuard",
                 "LifeExplorerRules", "parseAllowedWorlds", "explorerAllowedWorlds",
                 "explorerListener", "shutdown",
-                "explorer-allowed-worlds")) {
+                "explorer-allowed-worlds",
+                "dev/fugu/api/skill/LifeSkillService", "ServicePriority",
+                "getServicesManager", "externalSkillService",
+                "lifeSkillServiceProvider", "unregister")) {
             assertTrue(pluginPool.contains(required), "FuguLifePlugin.class missing: " + required);
         }
         String blacksmithPool = classPool("LifeBlacksmithListener");
@@ -330,6 +362,15 @@ class FuguLifePluginConnectionProofTest {
                 "recordBrushActivity")) {
             assertTrue(explorerPool.contains(required),
                     "LifeExplorerListener.class missing: " + required);
+        }
+        // Slice 4: the angler listener carries the dedicated-priority skip
+        // (caught-item material + permission + FuguFishing enablement).
+        String anglerPool = classPool("LifeAnglerListener");
+        for (String required : List.of("getCaught", "isPluginEnabled", "hasPermission",
+                "TROPICAL_FISH", "PUFFERFISH", "SALMON", "COD",
+                "fugu.fishing.use", "FuguFishing")) {
+            assertTrue(anglerPool.contains(required),
+                    "LifeAnglerListener.class missing: " + required);
         }
         String settingsPool = classPool("LifePluginSettings");
         assertTrue(settingsPool.contains("explorerAllowedWorlds"),
@@ -399,6 +440,74 @@ class FuguLifePluginConnectionProofTest {
                 assertFalse(pool.contains(direct),
                         "lot listener must not reference directly: " + direct);
             }
+        }
+    }
+
+    @Test
+    void companionUiServiceRegistersSlice4FishingPricingAndExternalSpi() throws Exception {
+        String companion = Files.readString(Path.of(
+                "src/main/java/dev/fugu/life/companion/LifeCompanionUiService.java"),
+                StandardCharsets.UTF_8);
+        for (String required : List.of(
+                "LifeFishingPricing.registerInto(this.productionPricing);",
+                "registry.register(\"fugu_fishing\",",
+                "new RegisteredSourceRegistry.AllowedParentSpec(\"fishing\", \"cast\", 1)",
+                "registry.register(\"fugu_life\",",
+                "new LifeSkillService.CanonicalParentId(\"fishing\", \"cast\"",
+                "List.of(castId)",
+                "public LifeSkillService externalSkillService()",
+                "public LifeSkillService.ActivityRecordResult recordExternalActivity(",
+                "public LifeSkillService.ActivityRecordResult backfillExternalBranches(",
+                "activityService.recordActivity(event)",
+                "activityService.backfillReservedBranches(request)",
+                "\"life_\" + event.actionKey()",
+                "grantReservedRuneXp(event.playerId(), event.parentId().canonicalString(),")) {
+            assertTrue(companion.contains(required),
+                    "LifeCompanionUiService missing Slice 4 SPI wiring: " + required);
+        }
+        assertTrue(companion.indexOf("LifeOtherJobsPricing.registerInto(this.productionPricing)")
+                        < companion.indexOf("LifeFishingPricing.registerInto(this.productionPricing);"),
+                "fishing pricing must register after the other-jobs pricing");
+        assertFalse(companion.contains("AllowedParentSpec(\"fugu_life\", \"fish_catch\", 2)"),
+                "the old fugu_life/fish_catch parent spec must be removed");
+        assertFalse(companion.contains("\"fugu_life\", \"fish_catch\""),
+                "the old fish_catch parent shape must be removed");
+
+        String pricing = Files.readString(Path.of(
+                "src/main/java/dev/fugu/life/activity/LifeFishingPricing.java"),
+                StandardCharsets.UTF_8);
+        for (String actionKey : List.of(
+                "fish_species_common", "fish_species_uncommon", "fish_species_rare",
+                "fish_species_epic", "fish_species_legendary")) {
+            assertTrue(pricing.contains("\"" + actionKey + "\""),
+                    "LifeFishingPricing missing action key: " + actionKey);
+        }
+        assertFalse(pricing.contains("RewardBranch.RUNE_XP"),
+                "custom fishing catches must not carry the RUNE_XP branch");
+
+        String companionPool = resourcePool("/dev/fugu/life/companion/LifeCompanionUiService.class");
+        for (String required : List.of(
+                "LifeFishingPricing", "LifeOtherJobsPricing",
+                "externalSkillService", "recordExternalActivity", "backfillExternalBranches",
+                "dev/fugu/api/skill/LifeSkillService")) {
+            assertTrue(companionPool.contains(required),
+                    "LifeCompanionUiService.class missing: " + required);
+        }
+        String fishingPricingPool =
+                resourcePool("/dev/fugu/life/activity/LifeFishingPricing.class");
+        for (String required : List.of(
+                "fish_species_common", "fish_species_uncommon", "fish_species_rare",
+                "fish_species_epic", "fish_species_legendary")) {
+            assertTrue(fishingPricingPool.contains(required),
+                    "LifeFishingPricing.class missing: " + required);
+        }
+        String providerPool = resourcePool(
+                "/dev/fugu/life/companion/LifeCompanionUiService$ExternalSkillServiceProvider.class");
+        for (String required : List.of(
+                "getJobLevel", "isMainJob", "getMainJobs", "getProfile",
+                "recordExternalActivity", "backfillExternalBranches")) {
+            assertTrue(providerPool.contains(required),
+                    "external provider class missing: " + required);
         }
     }
 
