@@ -1,6 +1,6 @@
 # B-291: 手持ちチケット開封演出のわかりやすさ重視リニューアル
 
-- **状態**: `計画`
+- **状態**: `CLOSED PASS`
 - **作成日**: 2026-12-19
 - **基準 main**: `feeaa9bd`
 - **ブランチ / worktree**: `feat/b291-held-ticket-clarity` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b291-held-ticket-clarity`
@@ -79,6 +79,14 @@ B-290 の初回実装・プレビューに対するユーザー判断:
 5. **ドキュメント / 統合**: 計画書 `CLOSED`、`docs/audits/2026-12-19-B-291-verification.md`、`main` 統合後に `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新。
 6. **保護対象**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は非接触。
 
-## 5. 完了結果
+## 5. 完了結果（2026-12-19）
 
-（検証完了後に追記）
+- **単体**: `:fugu-gacha:cleanTest :fugu-gacha:test --no-daemon` **53 suites / 405 tests / failures 0 / errors 0 / skipped 0**（[summary](../audits/2026-12-19-B-291-unit-tests-summary.txt) / [生ログ](../audits/2026-12-19-B-291-unit-tests.txt)）。
+- **独立パトロール**: 4 体（Ember×3＋Savant×1）すべて **PASS（P0/P1=0）**。P3 のうち上振れ＋天井両立文言・結果チャット先行送信＋タイトル try/catch・テスト追加・シナリオ中断 sleep 250ms を反映し、パトロール後差分再確認も **PASS（P0〜P3=0）**。
+- **ライブ実機（slot-3）**: 新規仕様へ更新した `b290-held-ticket-reel` **2 回連続 PASS**（各 5/5・`fuguVia=0`。停止 約0.5/1.05/1.6秒、結果 claim 約2.13〜2.25秒・legendary 約2.99〜3.00秒、ボスバー抽選中＋段階バー観測、中断→`/gacha resume`、受取・景品確認）。Paper ログに `gacha reel tick failed`/`missing required data`/`Particle.FLASH` 警告 0 件。`b175-gacha-reborn-core` **2 回連続 PASS**（各 7/7）。`b248-gacha-ticket-pity` 追加回帰は `slot-3` の既存 `gacha-ledger.db` の未解決/凍結状態（`WIN_TRANSFER_FAILED_FROZEN` 等）による環境要因で実行不可（B-291 変更外・破壊的修復なし）。
+- **環境要因**: slot-3 の既存 FuguCore claim-proof 台帳不整合（deployment id mismatch / lineage partial）は anchor/db/外部一時 ledger を Temp 退避・再初期化して復旧（証跡は検証記録 §4.2）。
+- **プレビュー**: 仕様再現の HTML/WebM/WebP/GIF/静止画を `C:\Users\12100f\Desktop\b291-held-ticket-clarity\` に作成（実機キャプチャではない）。
+- **未検証**: 実クライアントのタイトル描画・見え方・音の聴感・手触り（ユーザー実機確認）。実クライアント Visual QA 未実施。
+- **保護**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は未接触。
+- **詳細**: [2026-12-19-B-291-verification.md](../audits/2026-12-19-B-291-verification.md) / [証跡](../audits/2026-12-19-B-291-evidence/)。
+- **main 統合**: （統合後に追記）
