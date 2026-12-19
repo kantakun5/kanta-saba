@@ -166,7 +166,8 @@ class LifeOtherJobsActivityTest {
 
     /**
      * Slice 4: one external custom catch on a fresh (non-main Lv1) profile
-     * grants exactly the rarity tier's coin/XP with no RUNE_XP branch.
+     * grants the rarity tier's coin in full and its work XP halved (B-284:
+     * {@code expectedXp} is the halved, floored gained XP) with no RUNE_XP branch.
      */
     private void assertSingleExternalFishingCatch(String actionKey, String speciesId,
                                                   String rarity, String castSuffix,
@@ -188,12 +189,13 @@ class LifeOtherJobsActivityTest {
     }
 
     @Test
-    void cropHarvestGrantsSevenCoinsAndTenXpWithoutRune() throws Exception {
+    void cropHarvestGrantsSevenCoinsAndFiveXpWithoutRune() throws Exception {
         ActivityRecordResult result = service.recordCropHarvestActivity(
                 PLAYER, "WHEAT", WORLD.toString(), 10, 64, -3, T0);
         assertAccepted(result, NO_RUNE);
         assertParent(result, 1, "farm_crop_harvest", 1);
-        assertEquals(10L, totalXp(PLAYER, 1));
+        // Non-main (B-284): base 10 XP halved to 5; coin unchanged.
+        assertEquals(5L, totalXp(PLAYER, 1));
         assertEquals(700L, outboxValue(result, "gross_minor"));
         assertEquals(700L, outboxValue(result, "net_minor"));
         assertEquals(0L, outboxValue(result, "treasury_minor"));
@@ -203,12 +205,13 @@ class LifeOtherJobsActivityTest {
     }
 
     @Test
-    void logBreakGrantsSevenCoinsAndTenXpWithoutRune() throws Exception {
+    void logBreakGrantsSevenCoinsAndFiveXpWithoutRune() throws Exception {
         ActivityRecordResult result = service.recordLogBreakActivity(
                 PLAYER, "STRIPPED_OAK_LOG", WORLD.toString(), 10, 64, -3, T0);
         assertAccepted(result, NO_RUNE);
         assertParent(result, 1, "farm_log_break", 1);
-        assertEquals(10L, totalXp(PLAYER, 1));
+        // Non-main (B-284): base 10 XP halved to 5; coin unchanged.
+        assertEquals(5L, totalXp(PLAYER, 1));
         assertEquals(700L, outboxValue(result, "gross_minor"));
         assertEquals(700L, outboxValue(result, "net_minor"));
         assertNoRuneReservation(result);
@@ -222,10 +225,11 @@ class LifeOtherJobsActivityTest {
                 PLAYER, WORLD.toString(), 10, 70, -3, T0);
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 1, "farm_bamboo_break", 1);
-        assertEquals(2L, totalXp(PLAYER, 1));
+        // Non-main (B-284): base 2 XP halved to gained 1 XP.
+        assertEquals(1L, totalXp(PLAYER, 1));
         assertEquals(100L, outboxValue(result, "gross_minor"));
         assertEquals(100L, outboxValue(result, "net_minor"));
-        // 2 XP * 30 / 100 floors to 0, so the SPI is never called for bamboo.
+        // Gained 1 XP * 30 / 100 floors to 0, so the SPI is never called for bamboo.
         assertEquals(0L, reservedRuneXp(result));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_branch_reservations "
                 + "WHERE canonical_parent_id='" + result.canonicalParentId()
@@ -235,7 +239,7 @@ class LifeOtherJobsActivityTest {
     }
 
     @Test
-    void livestockKindsGrantTenCoinsFifteenXpAndFlooredRune() throws Exception {
+    void livestockKindsGrantTenCoinsHalvedXpAndFlooredRune() throws Exception {
         List<UUID> entities = List.of(
                 UUID.fromString("00000000-0000-4000-8000-000000000101"),
                 UUID.fromString("00000000-0000-4000-8000-000000000102"),
@@ -247,11 +251,14 @@ class LifeOtherJobsActivityTest {
                     PLAYER, kinds[i], WORLD.toString(), entities.get(i).toString(), T0);
             assertAccepted(result, WITH_RUNE);
             assertParent(result, 1, "farm_livestock", 1);
-            assertEquals(4L, reservedRuneXp(result), "15 * 30 / 100 floors to 4");
+            // Non-main (B-284): base 15 XP halved (7, then 8 with xp carry, then 7);
+            // every grant's rune reserve is gained * 30 / 100 floors to 2.
+            assertEquals(2L, reservedRuneXp(result), "halved gained XP * 30 / 100 floors to 2");
             results.add(result);
         }
         assertEquals(3L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
-        assertEquals(45L, totalXp(PLAYER, 1));
+        // 7 + 8 (carry consumed) + 7 = 22 gained XP in total.
+        assertEquals(22L, totalXp(PLAYER, 1));
         assertEquals(3_000L, queryLong("SELECT SUM(gross_minor) FROM life_payout_outbox "
                 + "WHERE player_uuid='" + PLAYER + "'"));
         assertEquals(3_000L, queryLong("SELECT SUM(net_minor) FROM life_payout_outbox "
@@ -260,7 +267,7 @@ class LifeOtherJobsActivityTest {
         assertEquals(3, runeCalls.size());
         for (RuneCall call : runeCalls) {
             assertEquals(PLAYER, call.playerId());
-            assertEquals(4L, call.baseXp());
+            assertEquals(2L, call.baseXp());
             assertEquals("life_livestock", call.sourceKey());
             assertTrue(call.operationId().startsWith("livestock:" + PLAYER + ":"),
                     call.operationId());
@@ -294,7 +301,8 @@ class LifeOtherJobsActivityTest {
         assertAccepted(result, NO_RUNE);
         assertEquals("fishing:cast:v1:1:36/" + castId, result.canonicalParentId());
         assertParent(result, 2, "fish_vanilla_catch", 1);
-        assertEquals(18L, totalXp(PLAYER, 2));
+        // Non-main (B-284): base 18 XP halved to 9; coin unchanged.
+        assertEquals(9L, totalXp(PLAYER, 2));
         assertEquals(1_200L, outboxValue(result, "gross_minor"));
         assertEquals(1_200L, outboxValue(result, "net_minor"));
         assertNoRuneReservation(result);
@@ -308,7 +316,7 @@ class LifeOtherJobsActivityTest {
         assertEquals(ActivityRecordStatus.MIXED_PARTIAL_BRANCHES, duplicate.status());
         assertEquals(result.canonicalParentId(), duplicate.canonicalParentId());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
-        assertEquals(18L, totalXp(PLAYER, 2));
+        assertEquals(9L, totalXp(PLAYER, 2));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
         assertEquals(1, outboxChanges.get());
         assertTrue(runeCalls.isEmpty());
@@ -320,13 +328,14 @@ class LifeOtherJobsActivityTest {
                 PLAYER, "WOODEN_SWORD", WORLD.toString(), 1, T0);
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 3, "craft_equipment_basic", 1);
-        assertEquals(20L, totalXp(PLAYER, 3));
+        // Non-main (B-284): base 20 XP halved to 10; rune 10 * 30 / 100 = 3; coin unchanged.
+        assertEquals(10L, totalXp(PLAYER, 3));
         assertEquals(1_500L, outboxValue(result, "gross_minor"));
         assertEquals(1_500L, outboxValue(result, "net_minor"));
-        assertEquals(6L, reservedRuneXp(result));
+        assertEquals(3L, reservedRuneXp(result));
         assertEquals(1, runeCalls.size());
         assertEquals("life_craft", runeCalls.get(0).sourceKey());
-        assertEquals(6L, runeCalls.get(0).baseXp());
+        assertEquals(3L, runeCalls.get(0).baseXp());
         assertTrue(runeCalls.get(0).operationId().startsWith("craft:" + PLAYER + ":"));
     }
 
@@ -336,14 +345,15 @@ class LifeOtherJobsActivityTest {
                 PLAYER, "IRON_SWORD", WORLD.toString(), 2, T0);
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 3, "craft_equipment_mid", 2);
-        assertEquals(80L, totalXp(PLAYER, 3));
+        // Non-main (B-284): base 80 XP halved to 40; coin unchanged.
+        assertEquals(40L, totalXp(PLAYER, 3));
         assertEquals(6_000L, outboxValue(result, "gross_minor"));
         assertEquals(6_000L, outboxValue(result, "net_minor"));
-        // 80 * 30 / 100 = 24.
-        assertEquals(24L, reservedRuneXp(result));
+        // Rune follows gained XP: 40 * 30 / 100 = 12.
+        assertEquals(12L, reservedRuneXp(result));
         assertEquals(1, runeCalls.size());
         assertEquals("life_craft", runeCalls.get(0).sourceKey());
-        assertEquals(24L, runeCalls.get(0).baseXp());
+        assertEquals(12L, runeCalls.get(0).baseXp());
     }
 
     @Test
@@ -352,14 +362,15 @@ class LifeOtherJobsActivityTest {
                 PLAYER, "DIAMOND_SWORD", WORLD.toString(), 1, T0);
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 3, "craft_equipment_high", 1);
-        assertEquals(65L, totalXp(PLAYER, 3));
+        // Non-main (B-284): base 65 XP halved/floored to 32 (carry 5,000); coin unchanged.
+        assertEquals(32L, totalXp(PLAYER, 3));
         assertEquals(5_000L, outboxValue(result, "gross_minor"));
         assertEquals(5_000L, outboxValue(result, "net_minor"));
-        // 65 * 30 / 100 = 19 (floored).
-        assertEquals(19L, reservedRuneXp(result));
+        // Rune follows gained XP: 32 * 30 / 100 = 9 (floored).
+        assertEquals(9L, reservedRuneXp(result));
         assertEquals(1, runeCalls.size());
         assertEquals("life_craft", runeCalls.get(0).sourceKey());
-        assertEquals(19L, runeCalls.get(0).baseXp());
+        assertEquals(9L, runeCalls.get(0).baseXp());
     }
 
     @Test
@@ -369,21 +380,23 @@ class LifeOtherJobsActivityTest {
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 3, "craft_equipment_basic", 16);
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
-        assertEquals(320L, totalXp(PLAYER, 3));
+        // Non-main (B-284): base 320 XP halved to 160; rune 160 * 30 / 100 = 48; coin unchanged.
+        assertEquals(160L, totalXp(PLAYER, 3));
         assertEquals(24_000L, outboxValue(result, "gross_minor"));
         assertEquals(24_000L, outboxValue(result, "net_minor"));
-        assertEquals(96L, reservedRuneXp(result));
+        assertEquals(48L, reservedRuneXp(result));
         assertEquals(1, runeCalls.size());
-        assertEquals(96L, runeCalls.get(0).baseXp());
+        assertEquals(48L, runeCalls.get(0).baseXp());
     }
 
     @Test
-    void architectPlacementGrantsThreeCoinsFiveXpWithoutRune() throws Exception {
+    void architectPlacementGrantsThreeCoinsTwoXpWithoutRune() throws Exception {
         ActivityRecordResult result = service.recordArchitectPlacementActivity(
                 PLAYER, "OAK_PLANKS", WORLD.toString(), 10, 64, -3, T0);
         assertAccepted(result, NO_RUNE);
         assertParent(result, 5, "arch_modern_place", 1);
-        assertEquals(5L, totalXp(PLAYER, 5));
+        // Non-main (B-284): base 5 XP halved/floored to 2 (carry 5,000); coin unchanged.
+        assertEquals(2L, totalXp(PLAYER, 5));
         assertEquals(300L, outboxValue(result, "gross_minor"));
         assertEquals(300L, outboxValue(result, "net_minor"));
         assertNoRuneReservation(result);
@@ -397,14 +410,15 @@ class LifeOtherJobsActivityTest {
         ActivityRecordResult result = service.recordFirstDiscoveryActivity(PLAYER, WORLD, 3, -2, T0);
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 6, "explore_chunk", 1);
-        assertEquals(20L, totalXp(PLAYER, 6));
+        // Non-main (B-284): base 20 XP halved to 10; rune 10 * 30 / 100 = 3; coin unchanged.
+        assertEquals(10L, totalXp(PLAYER, 6));
         assertEquals(1_500L, outboxValue(result, "gross_minor"));
         assertEquals(1_500L, outboxValue(result, "net_minor"));
-        assertEquals(6L, reservedRuneXp(result));
+        assertEquals(3L, reservedRuneXp(result));
         assertEquals(1L, queryLong(discoverySql));
         assertEquals(1, runeCalls.size());
         assertEquals("life_explore_chunk", runeCalls.get(0).sourceKey());
-        assertEquals(6L, runeCalls.get(0).baseXp());
+        assertEquals(3L, runeCalls.get(0).baseXp());
         assertTrue(runeCalls.get(0).operationId().startsWith(
                 "explore_chunk:" + PLAYER + ":" + WORLD + ":3_-2"), runeCalls.get(0).operationId());
 
@@ -414,7 +428,7 @@ class LifeOtherJobsActivityTest {
         assertEquals(ActivityRecordStatus.DUPLICATE, duplicate.status());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
         assertEquals(1L, queryLong(discoverySql));
-        assertEquals(20L, totalXp(PLAYER, 6));
+        assertEquals(10L, totalXp(PLAYER, 6));
         assertEquals(1, outboxChanges.get());
         assertEquals(1, runeCalls.size());
 
@@ -424,7 +438,7 @@ class LifeOtherJobsActivityTest {
         assertEquals(ActivityRecordStatus.ACCEPTED, otherChunk.status());
         assertParent(otherChunk, 6, "explore_chunk", 1);
         assertEquals(2L, queryLong(discoverySql));
-        assertEquals(40L, totalXp(PLAYER, 6));
+        assertEquals(20L, totalXp(PLAYER, 6));
 
         // Different player, same chunk as the first discovery: their own row/grant.
         ActivityRecordResult otherPlayer = service.recordFirstDiscoveryActivity(
@@ -432,7 +446,7 @@ class LifeOtherJobsActivityTest {
         assertEquals(ActivityRecordStatus.ACCEPTED, otherPlayer.status());
         assertParent(otherPlayer, 6, "explore_chunk", 1);
         assertEquals(3L, queryLong(discoverySql));
-        assertEquals(20L, totalXp(PLAYER2, 6));
+        assertEquals(10L, totalXp(PLAYER2, 6));
         assertEquals(3L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
         assertEquals(3, runeCalls.size());
         assertEquals(PLAYER2, runeCalls.get(2).playerId());
@@ -444,13 +458,14 @@ class LifeOtherJobsActivityTest {
                 PLAYER, WORLD.toString(), 10, 64, -3, T0);
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 6, "explore_loot_chest", 1);
-        assertEquals(90L, totalXp(PLAYER, 6));
+        // Non-main (B-284): base 90 XP halved to 45; rune 45 * 30 / 100 floors to 13; coin unchanged.
+        assertEquals(45L, totalXp(PLAYER, 6));
         assertEquals(7_000L, outboxValue(result, "gross_minor"));
         assertEquals(7_000L, outboxValue(result, "net_minor"));
-        assertEquals(27L, reservedRuneXp(result));
+        assertEquals(13L, reservedRuneXp(result));
         assertEquals(1, runeCalls.size());
         assertEquals("life_explore_chest", runeCalls.get(0).sourceKey());
-        assertEquals(27L, runeCalls.get(0).baseXp());
+        assertEquals(13L, runeCalls.get(0).baseXp());
         assertTrue(runeCalls.get(0).operationId().startsWith(
                 "explore_chest:" + PLAYER + ":"), runeCalls.get(0).operationId());
 
@@ -458,7 +473,7 @@ class LifeOtherJobsActivityTest {
                 PLAYER, WORLD.toString(), 10, 64, -3, T0.plusSeconds(10));
         assertEquals(ActivityRecordStatus.MIXED_PARTIAL_BRANCHES, duplicate.status());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
-        assertEquals(90L, totalXp(PLAYER, 6));
+        assertEquals(45L, totalXp(PLAYER, 6));
         assertEquals(1, outboxChanges.get());
         assertEquals(1, runeCalls.size());
     }
@@ -469,19 +484,20 @@ class LifeOtherJobsActivityTest {
                 PLAYER, WORLD.toString(), 10, 64, -3, T0);
         assertAccepted(result, WITH_RUNE);
         assertParent(result, 6, "explore_brush", 1);
-        assertEquals(40L, totalXp(PLAYER, 6));
+        // Non-main (B-284): base 40 XP halved to 20; rune 20 * 30 / 100 = 6; coin unchanged.
+        assertEquals(20L, totalXp(PLAYER, 6));
         assertEquals(3_000L, outboxValue(result, "gross_minor"));
         assertEquals(3_000L, outboxValue(result, "net_minor"));
-        assertEquals(12L, reservedRuneXp(result));
+        assertEquals(6L, reservedRuneXp(result));
         assertEquals(1, runeCalls.size());
         assertEquals("life_explore_brush", runeCalls.get(0).sourceKey());
-        assertEquals(12L, runeCalls.get(0).baseXp());
+        assertEquals(6L, runeCalls.get(0).baseXp());
 
         ActivityRecordResult duplicate = service.recordBrushActivity(
                 PLAYER, WORLD.toString(), 10, 64, -3, T0.plusSeconds(10));
         assertEquals(ActivityRecordStatus.MIXED_PARTIAL_BRANCHES, duplicate.status());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
-        assertEquals(40L, totalXp(PLAYER, 6));
+        assertEquals(20L, totalXp(PLAYER, 6));
         assertEquals(1, outboxChanges.get());
         assertEquals(1, runeCalls.size());
     }
@@ -514,33 +530,34 @@ class LifeOtherJobsActivityTest {
     // ---------- B-245b Slice 4: FuguFishing external custom catches ----------
 
     @Test
-    void externalFishingCommonGrantsTwelveCoinsAndEighteenXpWithoutRune() throws Exception {
+    void externalFishingCommonGrantsTwelveCoinsAndNineXpWithoutRune() throws Exception {
+        // Non-main (B-284): tier XP 18 halved to 9; coin unchanged.
         assertSingleExternalFishingCatch("fish_species_common", "test_common", "COMMON",
-                "000000000301", 1_200L, 18L);
+                "000000000301", 1_200L, 9L);
     }
 
     @Test
     void externalFishingUncommonGrantsFrozenTierAmounts() throws Exception {
         assertSingleExternalFishingCatch("fish_species_uncommon", "test_uncommon", "UNCOMMON",
-                "000000000302", 2_500L, 38L);
+                "000000000302", 2_500L, 19L);
     }
 
     @Test
     void externalFishingRareGrantsFrozenTierAmounts() throws Exception {
         assertSingleExternalFishingCatch("fish_species_rare", "test_rare", "RARE",
-                "000000000303", 5_500L, 82L);
+                "000000000303", 5_500L, 41L);
     }
 
     @Test
     void externalFishingEpicGrantsFrozenTierAmounts() throws Exception {
         assertSingleExternalFishingCatch("fish_species_epic", "test_epic", "EPIC",
-                "000000000304", 10_000L, 150L);
+                "000000000304", 10_000L, 75L);
     }
 
     @Test
     void externalFishingLegendaryGrantsFrozenTierAmounts() throws Exception {
         assertSingleExternalFishingCatch("fish_species_legendary", "test_legendary", "LEGENDARY",
-                "000000000305", 18_000L, 220L);
+                "000000000305", 18_000L, 110L);
     }
 
     @Test
@@ -561,13 +578,14 @@ class LifeOtherJobsActivityTest {
         assertAccepted(result, NO_RUNE);
         assertEquals("fishing:cast:v1:1:36/" + castUuid, result.canonicalParentId());
         assertParent(result, 2, "fish_species_common", 1);
-        assertEquals(18L, totalXp(PLAYER, 2));
+        assertEquals(9L, totalXp(PLAYER, 2));
         assertEquals(1_200L, outboxValue(result, "gross_minor"));
         assertEquals(1_200L, outboxValue(result, "net_minor"));
         assertNoRuneReservation(result);
         assertEquals(1, outboxChanges.get());
         assertTrue(runeCalls.isEmpty());
-        assertEquals(18L, service.externalSkillService().getProfile(PLAYER)
+        // Non-main (B-284): base 18 XP halved to 9.
+        assertEquals(9L, service.externalSkillService().getProfile(PLAYER)
                 .totalXp().get(LifeSkillService.LifeJobKey.ANGLER).longValue());
 
         // Deterministic resend through the provider: without a seeded quest
@@ -579,7 +597,7 @@ class LifeOtherJobsActivityTest {
         assertEquals(result.canonicalParentId(), resend.canonicalParentId());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
-        assertEquals(18L, totalXp(PLAYER, 2));
+        assertEquals(9L, totalXp(PLAYER, 2));
         assertEquals(1, outboxChanges.get());
         assertTrue(runeCalls.isEmpty());
     }
@@ -603,7 +621,7 @@ class LifeOtherJobsActivityTest {
         assertEquals(vanilla.canonicalParentId(), external.canonicalParentId());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
-        assertEquals(18L, totalXp(PLAYER, 2));
+        assertEquals(9L, totalXp(PLAYER, 2));
         assertEquals(1, outboxChanges.get());
         assertTrue(runeCalls.isEmpty());
     }

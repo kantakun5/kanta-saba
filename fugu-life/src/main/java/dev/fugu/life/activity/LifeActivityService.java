@@ -58,6 +58,14 @@ import dev.fugu.life.quest.QuestPayloadJson;
  */
 public final class LifeActivityService implements LifeSkillService {
 
+    /**
+     * Frozen parent snapshot. {@code mainBps} is the frozen <b>coin</b> multiplier only
+     * (main 12,000 / non-main 10,000 bps, persisted as {@code life_activity_parents.main_bps}).
+     * Work XP is calculated separately via {@code LifePayoutCalculator.xpBps(isMain)}
+     * (main 12,000 / non-main 5,000 bps under B-284); never reuse {@code ParentRow.mainBps}
+     * or {@code main_bps} to recompute XP or apply the non-main halving a second time --
+     * the frozen branch reservations are authoritative for XP.
+     */
     private record ParentRow(
             String canonicalParentId, String sourceId, String operationId, String playerUuid,
             int jobId, String actionKey, int count, int evidenceVersion, String evidenceDigest,
@@ -536,6 +544,9 @@ public final class LifeActivityService implements LifeSkillService {
         JobRow job = loadJob(conn, player, event.job().stableId());
         boolean isMain = (profile.mainJob0() != null && profile.mainJob0() == event.job().stableId())
                 || (profile.mainJob1() != null && profile.mainJob1() == event.job().stableId());
+        // B-284: persisted main_bps is the frozen COIN multiplier only (main 12,000 /
+        // non-main 10,000). Work XP in calculateWorkEvent uses xpBps(isMain) separately
+        // (non-main 5,000); never derive or recompute XP from mainBps/main_bps.
         int mainBps = isMain ? 12_000 : 10_000;
         LifePayoutCalculator.WorkEventResult calc = LifePayoutCalculator.calculateWorkEvent(
                 pricing.unitBaseMinor(), pricing.unitBaseXp(), event.count(), pricing.maxCount(),

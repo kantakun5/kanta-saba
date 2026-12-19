@@ -10,7 +10,7 @@
 // - `/cook admin status` の dishes= はゲート可視数（ゲートONで44・OFFで40）を表示する。
 // - 解禁の実証は一般プレイヤー操作で行う: 作業台クラフト（精錬・砥石）、大釜調理（氷結の冷製スープ）、
 //   石窯ステーションへの精錬残滓投入（灰燼・Lv29拒否/Lv30許可）、3D錬金炉への投入と自動攪拌醸造（王殺しの守り・深淵Lv29/30）。
-// - XPは各工程の前後で /lifeadmin status の totalXp を比較し（メイン職+20%とxp繰り越し0を補正）、
+// - XPは各工程の前後で /lifeadmin status の totalXp を比較し（メイン職は+20%、非メインは作業XP×0.5（B-284）として補正。xp繰り越しは setlevel 直後で0前提）、
 //   life.db 上の boss_* 親レコードが JOB_XP のみ単一行・コイン/依頼/ルーン予約なし・LIFE_PAY行なしを検証する。
 // - D021: 通常世界での錬金炉設置成功（本シナリオの醸造ステップ）と、fugu_hunt_arena での設置拒否
 //   （チャット文言・未消費・BARRIERなし）をRCON連携で確認する。
@@ -606,8 +606,10 @@ export async function run(ctx) {
   }
 
   function expectedXp(base, isMain) {
-    // xpCarryRem is 0 right after setlevel; gained = floor(base * mainBps / 10000).
-    return isMain ? Math.floor((base * 12_000) / 10_000) : base;
+    // xpCarryRem is 0 right after setlevel. Gained work XP: main +20% (12,000 bps),
+    // non-main halved (5,000 bps, B-284). Coin/quest/rune are not involved here
+    // (boss processing is JOB_XP only), so only this XP conversion changes.
+    return isMain ? Math.floor((base * 12_000) / 10_000) : Math.floor((base * 5_000) / 10_000);
   }
 
   async function waitJobXpDelta(playerName, jobKey, baselineXp, expectedDelta, label) {
@@ -1131,7 +1133,7 @@ export async function run(ctx) {
       return "dishes=44 gate ON: boss dish + boss potion admin give both succeeded with PDC";
     }, 120_000);
 
-    await ctx.step("3. 精錬（生残滓+石炭→精錬残滓・通常素材拒否・MINER XP+8）", async () => {
+    await ctx.step("3. 精錬（生残滓+石炭→精錬残滓・通常素材拒否・MINER XP+8（ベース））", async () => {
       const bot = bots[BOT1];
       const tablePos = { x: platform.cx + 3, y: platform.y, z: platform.cz };
       const standPos = { x: tablePos.x + 0.5, y: platform.y, z: tablePos.z + 1.5 };
@@ -1191,7 +1193,7 @@ export async function run(ctx) {
       return `plain rejected; raw chogath + coal -> chogath_refined ok; MINER +${expected}xp`;
     }, 180_000);
 
-    await ctx.step("4. ボス料理（氷結の冷製スープ: Lv9拒否/Lv10調理成功・CHEF XP+40）", async () => {
+    await ctx.step("4. ボス料理（氷結の冷製スープ: Lv9拒否/Lv10調理成功・CHEF XP+40（ベース））", async () => {
       const bot = bots[BOT1];
       const caulX = platform.cx + 1;
       const caulY = platform.y + 1;
@@ -1346,7 +1348,7 @@ export async function run(ctx) {
       return `Lv29 reject=[${rejLine.slice(0, 120)}]; Lv30 insert accepted; station recovered`;
     }, 240_000);
 
-    await ctx.step("6. 王殺し霊薬（錬金炉: Lv9/10/29/30・醸造成功・ALCHEMIST XP+55）", async () => {
+    await ctx.step("6. 王殺し霊薬（錬金炉: Lv9/10/29/30・醸造成功・ALCHEMIST XP+55（ベース））", async () => {
       const bot = bots[BOT1];
       // Normalize auto-stir (b187 pattern): the furnace brew must complete deterministically.
       const overview = await playerCommand(
@@ -1629,7 +1631,7 @@ export async function run(ctx) {
       return `arena reject=[${rej.slice(0, 120)}]; item unconsumed; no BARRIER; spot restored`;
     }, 180_000);
 
-    await ctx.step("8. 砥石クラフト（BLACKSMITH Lv9拒否/Lv10成功・XP+20）", async () => {
+    await ctx.step("8. 砥石クラフト（BLACKSMITH Lv9拒否/Lv10成功・XP+20（ベース））", async () => {
       const bot = bots[BOT2];
       const tablePos = { x: platform.cx + 3, y: platform.y, z: platform.cz };
       const standPos = { x: tablePos.x + 0.5, y: platform.y, z: tablePos.z - 1.5 };

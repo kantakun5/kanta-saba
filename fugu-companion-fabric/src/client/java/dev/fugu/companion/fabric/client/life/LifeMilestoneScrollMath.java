@@ -7,6 +7,13 @@ package dev.fugu.companion.fabric.client.life;
  * window one row at a time and {@link #window} clamps it so every row is reachable.
  */
 public final class LifeMilestoneScrollMath {
+    /**
+     * Footer note for the milestones tab (B-284): Lv60/80/100 milestone rewards
+     * are main-only. Kept short so the footer fit alongside the scroll position
+     * and the workshop Wave4 note (see {@code FuguLifeScreen}).
+     */
+    public static final String MAIN_ONLY_FOOTER_NOTE = "Lv60/80/100はメイン限定";
+
     private LifeMilestoneScrollMath() {}
 
     /** Visible slice {@code [start, endExclusive)} of {@code total} rows. */
