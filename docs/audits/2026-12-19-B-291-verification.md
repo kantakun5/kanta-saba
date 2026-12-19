@@ -95,4 +95,7 @@
 
 ## 7. main 統合
 
-（統合後に追記）
+- merge `a25cf793`（2026-12-19、基準 main `feeaa9bd` へ `--no-ff`）。統合対象は `fugu-gacha` の `GachaReelCeremony` / `GachaReelGui` / `GachaFx` と各テスト、`distribution/live-test/scenarios/b290-held-ticket-reel.mjs`、docs（検証記録・証跡）。B-287 レーンの `GachaPullService.java` とはファイル非重複。
+- main 取り込み後の単体テスト: `:fugu-gacha:test --no-daemon` **53 suites / 405 tests / failures 0 / errors 0 / skipped 0** PASS（統合後再実行）。
+- プレビュー: `C:\Users\12100f\Desktop\b291-held-ticket-clarity\`（index.html / webm / webp / gif / key-01〜10 / README）。
+- 未検証（変わらず）: 実クライアントでの見え方・音の聴感・手触り（ユーザー実機確認）。

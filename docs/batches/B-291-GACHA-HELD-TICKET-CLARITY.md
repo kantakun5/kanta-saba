@@ -89,4 +89,4 @@ B-290 の初回実装・プレビューに対するユーザー判断:
 - **未検証**: 実クライアントのタイトル描画・見え方・音の聴感・手触り（ユーザー実機確認）。実クライアント Visual QA 未実施。
 - **保護**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は未接触。
 - **詳細**: [2026-12-19-B-291-verification.md](../audits/2026-12-19-B-291-verification.md) / [証跡](../audits/2026-12-19-B-291-evidence/)。
-- **main 統合**: （統合後に追記）
+- **main 統合**: merge `a25cf793`（2026-12-19、基準 main `feeaa9bd` へ `--no-ff`、対象ファイル非重複。main 取り込み後 `:fugu-gacha:test` 53 suites / 405 tests PASS）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新済み。
