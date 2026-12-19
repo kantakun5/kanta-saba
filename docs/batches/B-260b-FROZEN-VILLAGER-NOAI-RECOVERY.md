@@ -1,6 +1,6 @@
 # B-260b: ジュークボックス×モブのヘッドバン — 凍結村人・行商人の NoAI 残留復帰（次スライス）
 
-- **状態**: `CLOSED PASS`（2026-12-19 実装・検証完了。単体 **210 tests PASS**、新規ライブシナリオ **2 回連続 PASS**、実クライアント `jukebox-v2` 回帰 **2 回連続 PASS**、独立パトロール A/B/C/D 全員 **PASS（P0=0/P1=0）**。詳細 [検証記録](../audits/2026-12-19-B-260b-verification.md)。main 統合は別途 merge リース経由で実施）
+- **状態**: `CLOSED PASS`（2026-12-19 実装・検証完了。単体 **222 tests PASS**〔main 取り込み後、取り込み前 210 tests〕、新規ライブシナリオ **2 回連続 PASS**、実クライアント `jukebox-v2` 回帰 **2 回連続 PASS**、独立パトロール A/B/C/D 全員 **PASS（P0=0/P1=0）**。詳細 [検証記録](../audits/2026-12-19-B-260b-verification.md)。main 統合は別途 merge リース経由で実施）
 - **作成日**: 2026-12-19
 - **親バッチ**: [B-260-JUKEBOX-MOB-HEADBANG-EXPANSION.md](B-260-JUKEBOX-MOB-HEADBANG-EXPANSION.md)（§3.5 改訂4/5 の「PDC マーカー＋ロード時復帰は次スライス候補」）
 - **作業ブランチ**: `feat/b260b-frozen-villager-noai-recovery`
@@ -73,7 +73,7 @@
 
 - [x] 計画書先行コミット（本ファイル `2cbb4600`）
 - [x] 実装（`MobHeadbangService` / `FrozenVillagerRecoveryListener` / `FuguJukeboxPlugin`）
-- [x] 単体テスト追加＋`fugu-jukebox` 全テスト PASS（30 suites / 210 tests、failures=0/errors=0/skipped=0）
+- [x] 単体テスト追加＋`fugu-jukebox` 全テスト PASS（main 取り込み後 33 suites / 222 tests、取り込み前 30 suites / 210 tests、failures=0/errors=0/skipped=0）
 - [x] 新規ライブシナリオ 2 回連続 PASS＋証跡保存（runA/runB 各 6/6 steps、`fuguOrViaErrorCount=0`）
 - [x] 実クライアント `jukebox-v2` 回帰 2 回連続 PASS（各 15 steps・14 枚・`serverFuguErrorCount=0`）
 - [x] 独立パトロール 4 観点 P0=0/P1=0（A/B/C/D 全員 PASS）

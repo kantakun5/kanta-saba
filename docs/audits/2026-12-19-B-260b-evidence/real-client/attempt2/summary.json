@@ -1,15 +1,15 @@
 {
     "scenario":  "jukebox-v2",
-    "slot":  "slot-2",
-    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
-    "serverPort":  1124,
-    "rconPort":  25576,
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
     "botUser":  "fugubot1",
     "timeoutSec":  420,
     "pass":  true,
     "timedOut":  false,
     "botPrepared":  true,
-    "botJoinedAt":  "2026-12-19T10:25:04.8322982Z",
+    "botJoinedAt":  "2026-12-19T10:49:21.4744937Z",
     "clientExitCode":  0,
     "reportFound":  true,
     "reportPass":  true,
@@ -19,11 +19,11 @@
                    "pass":  true,
                    "status":  "PASS",
                    "user":  "fugubot1",
-                   "target":  "127.0.0.1:1124",
+                   "target":  "127.0.0.1:1125",
                    "error":  null,
-                   "startedAtMs":  1797675900592,
-                   "finishedAtMs":  1797675946942,
-                   "elapsedMs":  46350,
+                   "startedAtMs":  1797677356386,
+                   "finishedAtMs":  1797677403048,
+                   "elapsedMs":  46662,
                    "metrics":  {
                                    "hostDetected":  true,
                                    "sync3dObserved":  true,
@@ -52,10 +52,10 @@
                                                  "pigAttemptB":  0,
                                                  "pigExpectedDelayCalmMs":  -89.9027,
                                                  "pigExpectedDelayHypeMs":  -31.4659,
-                                                 "pigBestLagCalmTicks":  -2,
-                                                 "pigBestLagCalmCorr":  0.5961,
-                                                 "pigBestLagHypeTicks":  0,
-                                                 "pigBestLagHypeCorr":  0.8054,
+                                                 "pigBestLagCalmTicks":  -3,
+                                                 "pigBestLagCalmCorr":  0.3340,
+                                                 "pigBestLagHypeTicks":  -1,
+                                                 "pigBestLagHypeCorr":  0.3351,
                                                  "wavePair":  "villager/villager_b",
                                                  "waveSeedA":  0.0138,
                                                  "waveSeedB":  0.9934,
@@ -63,7 +63,7 @@
                                                  "waveExpectedDelayCalmMs":  -88.1678,
                                                  "waveExpectedDelayHypeMs":  -30.8587,
                                                  "waveBestLagCalmTicks":  -2,
-                                                 "waveBestLagCalmCorr":  0.5907,
+                                                 "waveBestLagCalmCorr":  0.5612,
                                                  "waveBestLagHypeTicks":  0,
                                                  "waveBestLagHypeCorr":  0.9860,
                                                  "waveGateSkipped":  false,
@@ -83,8 +83,8 @@
                                                  "segments":  [
                                                                   {
                                                                       "segment":  "BASELINE_OFF",
-                                                                      "startEpochMs":  1797675916150,
-                                                                      "endEpochMs":  1797675917090,
+                                                                      "startEpochMs":  1797677372195,
+                                                                      "endEpochMs":  1797677373149,
                                                                       "seekTargetMs":  -1,
                                                                       "sampleCounts":  {
                                                                                            "pig_a":  20,
@@ -100,8 +100,8 @@
                                                                   },
                                                                   {
                                                                       "segment":  "ON_CALM",
-                                                                      "startEpochMs":  1797675917750,
-                                                                      "endEpochMs":  1797675920692,
+                                                                      "startEpochMs":  1797677373802,
+                                                                      "endEpochMs":  1797677376758,
                                                                       "seekTargetMs":  5500,
                                                                       "sampleCounts":  {
                                                                                            "pig_a":  60,
@@ -117,8 +117,8 @@
                                                                   },
                                                                   {
                                                                       "segment":  "OFF_CALM",
-                                                                      "startEpochMs":  1797675921343,
-                                                                      "endEpochMs":  1797675924303,
+                                                                      "startEpochMs":  1797677377408,
+                                                                      "endEpochMs":  1797677380350,
                                                                       "seekTargetMs":  -1,
                                                                       "sampleCounts":  {
                                                                                            "pig_a":  60,
@@ -134,8 +134,8 @@
                                                                   },
                                                                   {
                                                                       "segment":  "ON_CALM2",
-                                                                      "startEpochMs":  1797675924938,
-                                                                      "endEpochMs":  1797675927901,
+                                                                      "startEpochMs":  1797677381000,
+                                                                      "endEpochMs":  1797677383959,
                                                                       "seekTargetMs":  -1,
                                                                       "sampleCounts":  {
                                                                                            "pig_a":  60,
@@ -151,8 +151,8 @@
                                                                   },
                                                                   {
                                                                       "segment":  "ON_HYPE",
-                                                                      "startEpochMs":  1797675928552,
-                                                                      "endEpochMs":  1797675931496,
+                                                                      "startEpochMs":  1797677384594,
+                                                                      "endEpochMs":  1797677387550,
                                                                       "seekTargetMs":  32250,
                                                                       "sampleCounts":  {
                                                                                            "pig_a":  60,
@@ -168,8 +168,8 @@
                                                                   },
                                                                   {
                                                                       "segment":  "OFF_HYPE",
-                                                                      "startEpochMs":  1797675932944,
-                                                                      "endEpochMs":  1797675935903,
+                                                                      "startEpochMs":  1797677389009,
+                                                                      "endEpochMs":  1797677391949,
                                                                       "seekTargetMs":  -1,
                                                                       "sampleCounts":  {
                                                                                            "pig_a":  60,
@@ -189,18 +189,18 @@
                                                                             "eligible":  true,
                                                                             "stationary":  true,
                                                                             "confined":  true,
-                                                                            "onCalmPitchAmp":  35.1563,
+                                                                            "onCalmPitchAmp":  32.3438,
                                                                             "offCalmPitchAmp":  0.0000,
-                                                                            "onCalm2PitchAmp":  29.5313,
-                                                                            "onHypePitchAmp":  50.6250,
+                                                                            "onCalm2PitchAmp":  26.7188,
+                                                                            "onHypePitchAmp":  53.4375,
                                                                             "offHypePitchAmp":  0.0000,
                                                                             "onCalmYawAmp":  0.0000,
-                                                                            "offCalmYawAmp":  45.0000,
-                                                                            "onCalmYawVar":  0.0000,
-                                                                            "offCalmYawVar":  374.5254,
-                                                                            "bodyDriftOnCalm":  0.0000,
-                                                                            "bodyDriftOffCalm":  8.4375,
-                                                                            "bodyDriftOnHype":  6.5625,
+                                                                            "offCalmYawAmp":  0.0000,
+                                                                            "onCalmYawVar":  38.4582,
+                                                                            "offCalmYawVar":  1564.1345,
+                                                                            "bodyDriftOnCalm":  12.6563,
+                                                                            "bodyDriftOffCalm":  84.3750,
+                                                                            "bodyDriftOnHype":  0.0000,
                                                                             "maxDispOnCalm":  0.0000,
                                                                             "maxDispOffCalm":  0.0000,
                                                                             "maxDispOnHype":  0.0000,
@@ -214,18 +214,18 @@
                                                                             "eligible":  true,
                                                                             "stationary":  true,
                                                                             "confined":  true,
-                                                                            "onCalmPitchAmp":  33.7500,
+                                                                            "onCalmPitchAmp":  35.1563,
                                                                             "offCalmPitchAmp":  0.0000,
-                                                                            "onCalm2PitchAmp":  34.4531,
-                                                                            "onHypePitchAmp":  47.8125,
+                                                                            "onCalm2PitchAmp":  30.9375,
+                                                                            "onHypePitchAmp":  39.3750,
                                                                             "offHypePitchAmp":  0.0000,
-                                                                            "onCalmYawAmp":  29.5313,
-                                                                            "offCalmYawAmp":  0.0000,
-                                                                            "onCalmYawVar":  209.3835,
-                                                                            "offCalmYawVar":  0.0000,
-                                                                            "bodyDriftOnCalm":  29.5313,
-                                                                            "bodyDriftOffCalm":  0.0000,
-                                                                            "bodyDriftOnHype":  0.0000,
+                                                                            "onCalmYawAmp":  0.0000,
+                                                                            "offCalmYawAmp":  1.8750,
+                                                                            "onCalmYawVar":  0.7058,
+                                                                            "offCalmYawVar":  4766.1408,
+                                                                            "bodyDriftOnCalm":  6.5625,
+                                                                            "bodyDriftOffCalm":  69.3750,
+                                                                            "bodyDriftOnHype":  104.0625,
                                                                             "maxDispOnCalm":  0.0000,
                                                                             "maxDispOffCalm":  0.0000,
                                                                             "maxDispOnHype":  0.0000,
@@ -239,48 +239,48 @@
                                                                              "eligible":  true,
                                                                              "stationary":  true,
                                                                              "confined":  true,
-                                                                             "onCalmPitchAmp":  39.3750,
+                                                                             "onCalmPitchAmp":  32.3438,
                                                                              "offCalmPitchAmp":  0.0000,
                                                                              "onCalm2PitchAmp":  39.3750,
-                                                                             "onHypePitchAmp":  64.6875,
+                                                                             "onHypePitchAmp":  55.5469,
                                                                              "offHypePitchAmp":  0.0000,
                                                                              "onCalmYawAmp":  0.0000,
                                                                              "offCalmYawAmp":  0.0000,
                                                                              "onCalmYawVar":  0.0000,
-                                                                             "offCalmYawVar":  0.0000,
-                                                                             "bodyDriftOnCalm":  0.0000,
-                                                                             "bodyDriftOffCalm":  0.0000,
-                                                                             "bodyDriftOnHype":  77.3438,
+                                                                             "offCalmYawVar":  0.0900,
+                                                                             "bodyDriftOnCalm":  80.6250,
+                                                                             "bodyDriftOffCalm":  20.1563,
+                                                                             "bodyDriftOnHype":  0.0000,
                                                                              "maxDispOnCalm":  0.0000,
                                                                              "maxDispOffCalm":  0.0000,
                                                                              "maxDispOnHype":  0.0000,
                                                                              "maxCellOffsetOnCalm":  0.0000,
                                                                              "maxCellOffsetOnHype":  0.0000,
                                                                              "baselinePitchMedian":  0.0000,
-                                                                             "baselineYawMedian":  -180.0000,
+                                                                             "baselineYawMedian":  176.4844,
                                                                              "healthDeltaMax":  0.0000
                                                                          },
                                                               "spider":  {
                                                                              "eligible":  true,
                                                                              "stationary":  true,
                                                                              "confined":  false,
-                                                                             "onCalmPitchAmp":  29.5313,
+                                                                             "onCalmPitchAmp":  32.3438,
                                                                              "offCalmPitchAmp":  0.0000,
-                                                                             "onCalm2PitchAmp":  23.4375,
-                                                                             "onHypePitchAmp":  42.1875,
+                                                                             "onCalm2PitchAmp":  28.1250,
+                                                                             "onHypePitchAmp":  45.0000,
                                                                              "offHypePitchAmp":  0.0000,
                                                                              "onCalmYawAmp":  0.0000,
-                                                                             "offCalmYawAmp":  0.0000,
-                                                                             "onCalmYawVar":  0.0144,
-                                                                             "offCalmYawVar":  4694.7437,
-                                                                             "bodyDriftOnCalm":  0.9375,
-                                                                             "bodyDriftOffCalm":  156.0938,
-                                                                             "bodyDriftOnHype":  72.5095,
+                                                                             "offCalmYawAmp":  97.0313,
+                                                                             "onCalmYawVar":  0.0000,
+                                                                             "offCalmYawVar":  1891.6827,
+                                                                             "bodyDriftOnCalm":  0.0000,
+                                                                             "bodyDriftOffCalm":  92.8125,
+                                                                             "bodyDriftOnHype":  0.0000,
                                                                              "maxDispOnCalm":  0.0000,
-                                                                             "maxDispOffCalm":  0.0000,
-                                                                             "maxDispOnHype":  0.8659,
+                                                                             "maxDispOffCalm":  0.8748,
+                                                                             "maxDispOnHype":  0.0000,
                                                                              "maxCellOffsetOnCalm":  0.0000,
-                                                                             "maxCellOffsetOnHype":  1.1311,
+                                                                             "maxCellOffsetOnHype":  0.8888,
                                                                              "baselinePitchMedian":  0.0000,
                                                                              "baselineYawMedian":  -180.0000,
                                                                              "healthDeltaMax":  0.0000
@@ -289,18 +289,18 @@
                                                                            "eligible":  true,
                                                                            "stationary":  false,
                                                                            "confined":  false,
-                                                                           "onCalmPitchAmp":  34.4531,
+                                                                           "onCalmPitchAmp":  36.5625,
                                                                            "offCalmPitchAmp":  0.0000,
-                                                                           "onCalm2PitchAmp":  29.5313,
-                                                                           "onHypePitchAmp":  48.5156,
+                                                                           "onCalm2PitchAmp":  26.7188,
+                                                                           "onHypePitchAmp":  41.4844,
                                                                            "offHypePitchAmp":  0.0000,
                                                                            "onCalmYawAmp":  0.0000,
                                                                            "offCalmYawAmp":  0.0000,
                                                                            "onCalmYawVar":  0.0000,
-                                                                           "offCalmYawVar":  0.0000,
+                                                                           "offCalmYawVar":  24.0762,
                                                                            "bodyDriftOnCalm":  0.0000,
-                                                                           "bodyDriftOffCalm":  0.0000,
-                                                                           "bodyDriftOnHype":  0.0000,
+                                                                           "bodyDriftOffCalm":  3.2813,
+                                                                           "bodyDriftOnHype":  177.1875,
                                                                            "maxDispOnCalm":  0.0000,
                                                                            "maxDispOffCalm":  0.0000,
                                                                            "maxDispOnHype":  0.0000,
@@ -314,10 +314,10 @@
                                                                                "eligible":  true,
                                                                                "stationary":  false,
                                                                                "confined":  false,
-                                                                               "onCalmPitchAmp":  40.7813,
+                                                                               "onCalmPitchAmp":  39.3750,
                                                                                "offCalmPitchAmp":  0.0000,
-                                                                               "onCalm2PitchAmp":  37.9688,
-                                                                               "onHypePitchAmp":  59.0625,
+                                                                               "onCalm2PitchAmp":  32.3438,
+                                                                               "onHypePitchAmp":  55.5469,
                                                                                "offHypePitchAmp":  0.0000,
                                                                                "onCalmYawAmp":  0.0000,
                                                                                "offCalmYawAmp":  0.0000,
@@ -339,10 +339,10 @@
                                                                                  "eligible":  true,
                                                                                  "stationary":  false,
                                                                                  "confined":  false,
-                                                                                 "onCalmPitchAmp":  42.1875,
+                                                                                 "onCalmPitchAmp":  40.7813,
                                                                                  "offCalmPitchAmp":  0.0000,
-                                                                                 "onCalm2PitchAmp":  42.1875,
-                                                                                 "onHypePitchAmp":  49.2188,
+                                                                                 "onCalm2PitchAmp":  40.7813,
+                                                                                 "onHypePitchAmp":  45.7031,
                                                                                  "offHypePitchAmp":  0.0000,
                                                                                  "onCalmYawAmp":  0.0000,
                                                                                  "offCalmYawAmp":  0.0000,
@@ -394,20 +394,20 @@
                                                                                       "onCalm2PitchAmp":  0.0000,
                                                                                       "onHypePitchAmp":  0.0000,
                                                                                       "offHypePitchAmp":  0.0000,
-                                                                                      "onCalmYawAmp":  45.0000,
+                                                                                      "onCalmYawAmp":  0.0000,
                                                                                       "offCalmYawAmp":  0.0000,
-                                                                                      "onCalmYawVar":  372.9031,
-                                                                                      "offCalmYawVar":  338.2507,
+                                                                                      "onCalmYawVar":  0.0000,
+                                                                                      "offCalmYawVar":  0.0000,
                                                                                       "bodyDriftOnCalm":  0.0000,
-                                                                                      "bodyDriftOffCalm":  35.6250,
-                                                                                      "bodyDriftOnHype":  0.0000,
+                                                                                      "bodyDriftOffCalm":  0.0000,
+                                                                                      "bodyDriftOnHype":  52.9688,
                                                                                       "maxDispOnCalm":  0.0000,
                                                                                       "maxDispOffCalm":  0.0000,
                                                                                       "maxDispOnHype":  0.0000,
                                                                                       "maxCellOffsetOnCalm":  0.0000,
                                                                                       "maxCellOffsetOnHype":  0.0000,
                                                                                       "baselinePitchMedian":  0.0000,
-                                                                                      "baselineYawMedian":  -91.4063,
+                                                                                      "baselineYawMedian":  -180.0000,
                                                                                       "healthDeltaMax":  0.0000
                                                                                   }
                                                           },
@@ -424,163 +424,163 @@
                                      "name":  "01_world_placed_and_hud",
                                      "status":  "PASS",
                                      "detail":  "placed jukebox + 3D cover + HUD + 16-bar viz",
-                                     "durationMs":  7808
+                                     "durationMs":  8061
                                  },
                                  {
                                      "name":  "02_backpack_third_person",
                                      "status":  "PASS",
                                      "detail":  "third-person back display + overhead cover + backpack badge",
-                                     "durationMs":  1745
+                                     "durationMs":  1761
                                  },
                                  {
                                      "name":  "03_backpack_hotbar_full_toast",
                                      "status":  "PASS",
                                      "detail":  "parchment toast for hotbar-full guard",
-                                     "durationMs":  1545
+                                     "durationMs":  1544
                                  },
                                  {
                                      "name":  "04_mob_headbang_world",
                                      "status":  "PASS",
                                      "detail":  "multi-mob headbang ON/OFF contrast in hype/calm probe intervals (eligible: pigs/zombie/spider/wolf/villager; excluded: sitting cat, trader-tagged pig)",
-                                     "durationMs":  26602
+                                     "durationMs":  26603
                                  },
                                  {
                                      "name":  "05_sync_listen_3d_near",
                                      "status":  "PASS",
                                      "detail":  "3D sync listen near fugubot2",
-                                     "durationMs":  1255
+                                     "durationMs":  1240
                                  },
                                  {
                                      "name":  "06_sync_listen_2d_far",
                                      "status":  "PASS",
                                      "detail":  "2D sync listen \u003e70m from fugubot2",
-                                     "durationMs":  1002
+                                     "durationMs":  1011
                                  },
                                  {
                                      "name":  "07_ui_tab1_library",
                                      "status":  "PASS",
                                      "detail":  "Tab 1 Library rendered",
-                                     "durationMs":  496
+                                     "durationMs":  503
                                  },
                                  {
                                      "name":  "08_ui_tab2_album",
                                      "status":  "PASS",
                                      "detail":  "Tab 2 Album rendered",
-                                     "durationMs":  451
+                                     "durationMs":  441
                                  },
                                  {
                                      "name":  "09_ui_tab3_eq",
                                      "status":  "PASS",
                                      "detail":  "Tab 3 Equalizer with Club / EDM selected",
-                                     "durationMs":  643
+                                     "durationMs":  653
                                  },
                                  {
                                      "name":  "10_ui_tab4_sync_settings",
                                      "status":  "PASS",
                                      "detail":  "Tab 4 Sync \u0026 Settings with fugubot2 visible",
-                                     "durationMs":  460
+                                     "durationMs":  449
                                  },
                                  {
                                      "name":  "11_sound_options_sliders",
                                      "status":  "PASS",
                                      "detail":  "Vanilla SoundOptionsScreen Jukebox sliders",
-                                     "durationMs":  488
+                                     "durationMs":  556
                                  },
                                  {
                                      "name":  "12_tab_overlay_multiplayer",
                                      "status":  "PASS",
                                      "detail":  "TAB overlay with fugubot1 and fugubot2 chips (roster=2)",
-                                     "durationMs":  508
+                                     "durationMs":  497
                                  },
                                  {
                                      "name":  "13_vanilla_disc_interrupt_hud",
                                      "status":  "PASS",
                                      "detail":  "VANILLA_DISC interrupt HUD (Minecraft Disc (EQ有効))",
-                                     "durationMs":  2454
+                                     "durationMs":  2444
                                  },
                                  {
                                      "name":  "14_fallback_chest_gui",
                                      "status":  "PASS",
                                      "detail":  "Paper 54-slot non-MOD fallback Chest GUI",
-                                     "durationMs":  494
+                                     "durationMs":  501
                                  },
                                  {
                                      "name":  "cleanup_and_verify",
                                      "status":  "PASS",
                                      "detail":  "14 screenshots verified (\u003e10KB) and arena cleaned",
-                                     "durationMs":  399
+                                     "durationMs":  398
                                  }
                              ],
                    "screenshots":  [
                                        {
                                            "name":  "01-world-placed-and-hud.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\01-world-placed-and-hud.png",
-                                           "bytes":  415515
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\01-world-placed-and-hud.png",
+                                           "bytes":  417294
                                        },
                                        {
                                            "name":  "02-backpack-third-person.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\02-backpack-third-person.png",
-                                           "bytes":  464612
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\02-backpack-third-person.png",
+                                           "bytes":  461922
                                        },
                                        {
                                            "name":  "03-backpack-hotbar-full-toast.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\03-backpack-hotbar-full-toast.png",
-                                           "bytes":  343189
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\03-backpack-hotbar-full-toast.png",
+                                           "bytes":  337648
                                        },
                                        {
                                            "name":  "04-mob-headbang-world.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\04-mob-headbang-world.png",
-                                           "bytes":  383362
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\04-mob-headbang-world.png",
+                                           "bytes":  391552
                                        },
                                        {
                                            "name":  "05-sync-listen-3d-near.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\05-sync-listen-3d-near.png",
-                                           "bytes":  520354
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\05-sync-listen-3d-near.png",
+                                           "bytes":  518167
                                        },
                                        {
                                            "name":  "06-sync-listen-2d-far.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\06-sync-listen-2d-far.png",
-                                           "bytes":  387962
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\06-sync-listen-2d-far.png",
+                                           "bytes":  385689
                                        },
                                        {
                                            "name":  "07-ui-tab1-library.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\07-ui-tab1-library.png",
-                                           "bytes":  180298
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\07-ui-tab1-library.png",
+                                           "bytes":  178886
                                        },
                                        {
                                            "name":  "08-ui-tab2-album.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\08-ui-tab2-album.png",
-                                           "bytes":  169122
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\08-ui-tab2-album.png",
+                                           "bytes":  168202
                                        },
                                        {
                                            "name":  "09-ui-tab3-eq.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\09-ui-tab3-eq.png",
-                                           "bytes":  168569
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\09-ui-tab3-eq.png",
+                                           "bytes":  167375
                                        },
                                        {
                                            "name":  "10-ui-tab4-sync-settings.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\10-ui-tab4-sync-settings.png",
-                                           "bytes":  163502
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\10-ui-tab4-sync-settings.png",
+                                           "bytes":  162080
                                        },
                                        {
                                            "name":  "11-sound-options-sliders.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\11-sound-options-sliders.png",
-                                           "bytes":  377480
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\11-sound-options-sliders.png",
+                                           "bytes":  378826
                                        },
                                        {
                                            "name":  "12-tab-overlay-multiplayer.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\12-tab-overlay-multiplayer.png",
-                                           "bytes":  302867
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\12-tab-overlay-multiplayer.png",
+                                           "bytes":  302097
                                        },
                                        {
                                            "name":  "13-vanilla-disc-interrupt-hud.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\13-vanilla-disc-interrupt-hud.png",
-                                           "bytes":  298999
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\13-vanilla-disc-interrupt-hud.png",
+                                           "bytes":  296914
                                        },
                                        {
                                            "name":  "14-fallback-chest-gui.png",
-                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-192414-slot-2-p50620-jukebox-v2\\14-fallback-chest-gui.png",
-                                           "bytes":  158284
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b260-jukebox-mob-headbang\\distribution\\spikes\\evidence\\real-client\\20261219-194826-slot-3-p21648-jukebox-v2\\14-fallback-chest-gui.png",
+                                           "bytes":  157456
                                        }
                                    ]
                },
@@ -592,76 +592,76 @@
     "screenshots":  [
                         {
                             "name":  "01-world-placed-and-hud.png",
-                            "bytes":  415515,
+                            "bytes":  417294,
                             "relativePath":  "01-world-placed-and-hud.png"
                         },
                         {
                             "name":  "02-backpack-third-person.png",
-                            "bytes":  464612,
+                            "bytes":  461922,
                             "relativePath":  "02-backpack-third-person.png"
                         },
                         {
                             "name":  "03-backpack-hotbar-full-toast.png",
-                            "bytes":  343189,
+                            "bytes":  337648,
                             "relativePath":  "03-backpack-hotbar-full-toast.png"
                         },
                         {
                             "name":  "04-mob-headbang-world.png",
-                            "bytes":  383362,
+                            "bytes":  391552,
                             "relativePath":  "04-mob-headbang-world.png"
                         },
                         {
                             "name":  "05-sync-listen-3d-near.png",
-                            "bytes":  520354,
+                            "bytes":  518167,
                             "relativePath":  "05-sync-listen-3d-near.png"
                         },
                         {
                             "name":  "06-sync-listen-2d-far.png",
-                            "bytes":  387962,
+                            "bytes":  385689,
                             "relativePath":  "06-sync-listen-2d-far.png"
                         },
                         {
                             "name":  "07-ui-tab1-library.png",
-                            "bytes":  180298,
+                            "bytes":  178886,
                             "relativePath":  "07-ui-tab1-library.png"
                         },
                         {
                             "name":  "08-ui-tab2-album.png",
-                            "bytes":  169122,
+                            "bytes":  168202,
                             "relativePath":  "08-ui-tab2-album.png"
                         },
                         {
                             "name":  "09-ui-tab3-eq.png",
-                            "bytes":  168569,
+                            "bytes":  167375,
                             "relativePath":  "09-ui-tab3-eq.png"
                         },
                         {
                             "name":  "10-ui-tab4-sync-settings.png",
-                            "bytes":  163502,
+                            "bytes":  162080,
                             "relativePath":  "10-ui-tab4-sync-settings.png"
                         },
                         {
                             "name":  "11-sound-options-sliders.png",
-                            "bytes":  377480,
+                            "bytes":  378826,
                             "relativePath":  "11-sound-options-sliders.png"
                         },
                         {
                             "name":  "12-tab-overlay-multiplayer.png",
-                            "bytes":  302867,
+                            "bytes":  302097,
                             "relativePath":  "12-tab-overlay-multiplayer.png"
                         },
                         {
                             "name":  "13-vanilla-disc-interrupt-hud.png",
-                            "bytes":  298999,
+                            "bytes":  296914,
                             "relativePath":  "13-vanilla-disc-interrupt-hud.png"
                         },
                         {
                             "name":  "14-fallback-chest-gui.png",
-                            "bytes":  158284,
+                            "bytes":  157456,
                             "relativePath":  "14-fallback-chest-gui.png"
                         }
                     ],
-    "logOffset":  35736,
+    "logOffset":  39122,
     "serverErrorCount":  0,
     "serverFuguErrorCount":  0,
     "excludedKnownVerifyErrorCount":  0,
@@ -670,7 +670,7 @@
                          ],
     "restoredFromPrevious":  false,
     "previousRestoreOk":  false,
-    "exposureNote":  "no tunnel config pointed at port 1124",
+    "exposureNote":  "no tunnel config pointed at port 1125",
     "mapGatewayPublicPort":  8789,
     "mapGatewayInternalPort":  8790,
     "mapGatewayStarted":  false,
@@ -703,16 +703,16 @@
     "botOpsEntryAfter":  null,
     "restore":  {
                     "configByteMatch":  true,
-                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
                     "restoreOk":  true,
-                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
                     "opsJsonMatch":  true,
-                    "propertiesSha256Before":  "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
                     "error":  null,
-                    "propertiesSha256After":  "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
                     "propertiesByteMatch":  true,
                     "attempted":  true
                 },
     "fatalError":  null,
-    "finishedAt":  "2026-12-19T10:25:53.4941481Z"
+    "finishedAt":  "2026-12-19T10:50:08.3849377Z"
 }
