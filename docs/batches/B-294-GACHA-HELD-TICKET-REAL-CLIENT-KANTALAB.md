@@ -1,6 +1,6 @@
 # B-294: 手持ちチケット浮遊演出の実機アニメーション撮影＋KantaLab反映
 
-- **状態**: `計画`
+- **状態**: `CLOSED PASS`（2026-12-20 01:25 JST：実機 run9/run10 2回連続 PASS・実機メディア生成・KantaLab 公開検証/E2E/Visual QA PASS・main 統合 `251166da` まで完了）
 - **作成日**: 2026-12-20
 - **基準 main**: `e7b1a2fa`（B-292 統合後）
 - **ブランチ / worktree**: `feat/b294-gacha-real-client-kantalab` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b294-gacha-kantalab`
@@ -68,6 +68,12 @@
 5. `main` 統合（実機メディア・docs・ClientBot コード）→ KantaLab Platform 変更は main のメディアパスを参照して適用・`:8002` 再起動。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新。
 6. 保護対象（本番・`pins.json`・秘密・本番 DB・人 OP 名）非接触。KantaLab バックアップ保存。
 
-## 5. 完了結果
+## 5. 完了結果（2026-12-20）
 
-（検証完了後に追記）
+- **成果物**: 実機シナリオ `gacha-held-ticket-reveal`（`GachaHeldTicketRevealBotScenario.java`、`FuguClientBotMod` 登録、`real-client-test.ps1` 300秒分岐）。実機メディア `docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal/`（Animated WebP 2本＋PNG 11枚、KantaLab 登録9点）、証跡 `docs/audits/2026-12-20-B-294-evidence/run9|run10/`。Desktop 閲覧用 `C:\Users\12100f\Desktop\b294-gacha-real-animation\`。
+- **実機検証**: `slot-3` で最終コード **run9 PASS・run10 PASS（2回連続 PASS）**（`reportPass=true`・`fuguErrors=0`・`chestScreenSeen=false`・両開封で `ItemDisplay` 検出・両 `/gacha accept` 成功・結果チャット/操作ボタン・再抽選メニュー・段階 `0,1,2,3,4`・スクリーンショット 11/11）。`compileClientBotJava` は統合後 main でも BUILD SUCCESSFUL。
+- **メディア**: run10 から `anim/01-common-reveal.webp`（26f・960×638・9.441fps・2.754秒・461,842B）と `anim/02-legendary-result-reroll.webp`（67f・960×638・10.235fps・6.546秒・1,816,860B）を生成（VP8X ANIM・2MiB未満）。静止画の実内容は 01 色あせた垂れ苔、02 落下耐性、04 Lv.6、05 コモン結果、10 鞍／火炎耐性 Lv.620、11 再抽選メニュー。
+- **KantaLab**: `collector.py`/`lab.js`/`ai_search.py`/テストへ B-292 カード（`feat-gacha-held-ticket-floating-reveal`、9メディア）を追加。`pytest` **259 passed**・`node --check` PASS。`:8002` 再起動（新 PID 24048）後、公開 `https://knt5.com/progress/` で **カタログ77件・先頭 B-292 index 0**、B-292 9＋既存QoL 25＝**34/34メディア HTTP 200/SHA一致**、**AI検索 19/19 で1位**、**公開 E2E `ok=true`**（Desktop/Mobile・ドロワー9点・ライトボックス1/9〜9/9・アニメーション一覧に B-292 2本・エラー0）、**独立 Visual QA 最終 PASS（P0=0/P1=0/P2=3）**。
+- **独立パトロール**: Ember Max×3＋SubQ Savant Max×1。A/B/C **PASS**（P0/P1=0、P2は同期・修正済み）、Dは初回 FAIL（未公開・証跡・統合未了のP1）→ 完了後の最終再確認で **PASS**。詳細は [検証記録](../audits/2026-12-20-B-294-verification.md)。
+- **保護・非破壊**: 本番・`pins.json`・本番 DB/playerdata・`secrets/`・人 OP 名未接触。KantaLab はバックアップ `%LOCALAPPDATA%\Temp\opencode\b294-kantalab-backup\` 保存済み。`fugu-gacha` 本体・B-243A 5カード・他レーンファイルは不変。
+- 残 P2（非ブロッキング）: 03 の「…」コントラスト、アニメ開始フレームの直前アクションバー残像、Mobile ドロワーのタイトル行数、独立パトロールの軽微所見（検証記録参照）。

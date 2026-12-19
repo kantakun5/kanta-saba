@@ -136,7 +136,7 @@ const results = {
     status: 200,
     version: catalog.catalog_version,
     featureCount: feats.length,
-    topFeatureIds: feats.slice(0, 5).map((f) => f.id),
+    topFeatureIds: feats.slice(0, 6).map((f) => f.id),
     features: {},
   },
 };
@@ -535,6 +535,25 @@ try {
   })()`);
   await sleep(600);
   await screenshot("kantalab-desktop-animations.png");
+  // B-292 のアニメーションカード（先頭2本）を個別に画面中央へスクロールして証跡撮影
+  const b292AnimCaptions = (results.apiCatalog.features.gacha?.captions || []).filter(
+    (_c, i) => results.apiCatalog.features.gacha?.kinds?.[i] === "animation"
+  );
+  for (let i = 0; i < b292AnimCaptions.length; i += 1) {
+    const scrolled = await evaluate(`(() => {
+      const cap = ${JSON.stringify(b292AnimCaptions[i])};
+      const cards = Array.from(document.querySelectorAll('.anim-media-section .anim-media-card'));
+      const target = cards.find((c) => {
+        const t = c.querySelector('.anim-media-title')?.textContent || c.innerText || '';
+        return t === cap || t.includes(cap);
+      });
+      if (!target) return false;
+      target.scrollIntoView({ block: 'center' });
+      return true;
+    })()`);
+    await sleep(1200);
+    if (scrolled) await screenshot(`kantalab-desktop-animations-b292-${i + 1}.png`);
+  }
 
   // ---------- Mobile ----------
   await setViewport(390, 844, true);
