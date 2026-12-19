@@ -1,0 +1,367 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const appJsPath = fileURLToPath(new URL('../web/app.js', import.meta.url));
+
+class StubEl {
+  constructor(tagName, ownerDocument) {
+    this.tagName = String(tagName).toUpperCase();
+    this._doc = ownerDocument || null;
+    this.children = [];
+    this.dataset = {};
+    this._attrs = {};
+    this._listeners = {};
+    this.textContent = '';
+    this.hidden = false;
+    this.disabled = false;
+    this.value = '';
+    this.title = '';
+    this.scrollTop = 0;
+    this.scrollHeight = 0;
+    const classes = new Set();
+    Object.defineProperty(this, 'className', {
+      enumerable: true,
+      get: () => [...classes].join(' '),
+      set: (v) => {
+        classes.clear();
+        String(v || '').split(/\s+/).filter(Boolean).forEach((c) => classes.add(c));
+      },
+    });
+    this.classList = {
+      add: (...cs) => cs.forEach((c) => classes.add(c)),
+      remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+      contains: (c) => classes.has(c),
+    };
+  }
+
+  get firstChild() {
+    return this.children[0] || null;
+  }
+
+  appendChild(child) {
+    child.parentNode = this;
+    this.children.push(child);
+    return child;
+  }
+
+  removeChild(child) {
+    const idx = this.children.indexOf(child);
+    if (idx >= 0) this.children.splice(idx, 1);
+    return child;
+  }
+
+  setAttribute(name, value) {
+    this._attrs[name] = String(value);
+  }
+
+  getAttribute(name) {
+    return Object.prototype.hasOwnProperty.call(this._attrs, name) ? this._attrs[name] : null;
+  }
+
+  addEventListener(type, fn) {
+    if (!this._listeners[type]) this._listeners[type] = [];
+    this._listeners[type].push(fn);
+  }
+
+  focus() {
+    this.focused = true;
+    if (this._doc) this._doc.activeElement = this;
+  }
+
+  scrollIntoView() {}
+
+  select() {}
+}
+
+function makeDocument() {
+  const doc = {
+    readyState: 'loading',
+    activeElement: null,
+    _listeners: {},
+    addEventListener(type, fn) {
+      if (!this._listeners[type]) this._listeners[type] = [];
+      this._listeners[type].push(fn);
+    },
+    createElement(tag) {
+      return new StubEl(tag, doc);
+    },
+    createTextNode(text) {
+      const node = new StubEl('#text', doc);
+      node.textContent = String(text);
+      return node;
+    },
+    getElementById() {
+      return null;
+    },
+    querySelectorAll() {
+      return [];
+    },
+    body: null,
+  };
+  doc.body = new StubEl('body', doc);
+  return doc;
+}
+
+function jsonResponse(body, ok = true, status = 200) {
+  return {
+    ok,
+    status,
+    text: async () => JSON.stringify(body),
+  };
+}
+
+const EXPOSE = [
+  'globalThis.__app = {',
+  '  el: el,',
+  '  loadOverviewEvents: loadOverviewEvents,',
+  '  renderLogRow: renderLogRow,',
+  '  openErrorPanel: openErrorPanel,',
+  '  openConfirmDialog: openConfirmDialog,',
+  '  executeAction: executeAction,',
+  '  handleDialogExecuteClick: handleDialogExecuteClick,',
+  '  handleDialogKeydown: handleDialogKeydown,',
+  '  dialogFocusableElements: dialogFocusableElements,',
+  '  showDialog: showDialog,',
+  '  getDialogState: function () { return dialogState; },',
+  '  setActionsCache: function (v) { actionsCache = v; },',
+  '  getActionBusy: function () { return actionBusy; }',
+  '};',
+].join('\n');
+
+function loadApp(fetchImpl) {
+  const doc = makeDocument();
+  const sandbox = {
+    console,
+    document: doc,
+    fetch: fetchImpl,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    EventSource: undefined,
+    navigator: {},
+  };
+  vm.createContext(sandbox);
+  const source = fs.readFileSync(appJsPath, 'utf8') + '\n' + EXPOSE;
+  vm.runInContext(source, sandbox, { filename: 'app.js' });
+  return { app: sandbox.__app, doc };
+}
+
+const EL_IDS = [
+  'metaTarget', 'metaVersion', 'serverBadge', 'playerCount', 'sseDot', 'sseText',
+  'lastUpdated', 'btnRefresh', 'authBanner', 'ownerBanner', 'summaryBanner',
+  'bannerText', 'bannerTop', 'overviewCards', 'overviewErrors', 'overviewEvents',
+  'logSource', 'logSearch', 'logErrorsOnly', 'logFollow', 'btnLogRefresh',
+  'logPending', 'logCount', 'logList', 'errorPanel', 'errorPanelBody',
+  'btnPanelClose', 'btnErrorsRefresh', 'errorsCount', 'errorList', 'errorDetail',
+  'errorDetailBody', 'errorDetailTitle', 'btnDetailClose', 'btnActionsRefresh',
+  'actionList', 'btnAuditRefresh', 'auditList', 'liveRegion', 'liveAlert',
+  'dialogOverlay', 'dialogTitle', 'dialogBody', 'dialogResult',
+  'dialogCancel', 'dialogExecute',
+];
+
+function setupEls(app, doc) {
+  for (const name of EL_IDS) {
+    app.el[name] = new StubEl('div', doc);
+  }
+  app.el.dialogOverlay.hidden = true;
+  app.el.dialogResult.hidden = true;
+  return app.el;
+}
+
+function leafTexts(node) {
+  const out = [];
+  const walk = (n) => {
+    if (!n) return;
+    if (n.textContent) out.push(String(n.textContent));
+    (n.children || []).forEach(walk);
+  };
+  walk(node);
+  return out;
+}
+
+async function flush(times = 5) {
+  for (let i = 0; i < times; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+async function waitFor(predicate, label) {
+  for (let i = 0; i < 50; i++) {
+    if (predicate()) return;
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+  assert.fail(`待機タイムアウト: ${label}`);
+}
+
+test('重要イベントは最新 10 件を表示する', async () => {
+  const records = [];
+  for (let i = 0; i < 30; i++) {
+    records.push({
+      id: i,
+      time: '12:00:00',
+      level: 'ERROR',
+      source: 'TestSrc',
+      message: `msg-${i}`,
+    });
+  }
+  const fetchImpl = async (url) => {
+    if (String(url).includes('/api/logs')) return jsonResponse({ ok: true, records, total: 30 });
+    return jsonResponse({ ok: true });
+  };
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+
+  await app.loadOverviewEvents();
+
+  assert.equal(el.overviewEvents.children.length, 10, '表示行は 10 件');
+  const msgs = leafTexts(el.overviewEvents).filter((t) => t.startsWith('msg-'));
+  assert.deepEqual(
+    msgs,
+    Array.from({ length: 10 }, (_, i) => `msg-${20 + i}`),
+    '最古側でなく最新 10 件 (msg-20..29) が表示される',
+  );
+});
+
+test('renderLogRow は fingerprint を付け、選択行ハイライトが効く', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true, error: {}, pattern: {}, samples: [] });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+
+  const row = app.renderLogRow({
+    id: 42,
+    time: '01:02:03',
+    level: 'ERROR',
+    source: 'TestSrc',
+    message: 'boom',
+    fingerprint: 'fp123abc',
+  });
+  assert.equal(row.dataset.fingerprint, 'fp123abc');
+  assert.equal(row.dataset.logId, '42');
+
+  el.logList.appendChild(row);
+  app.openErrorPanel('fp123abc');
+  await flush();
+  assert.ok(row.classList.contains('row-selected'), '同 fingerprint の行が選択状態になる');
+});
+
+test('失敗後の再試行は消費済みトークンを再利用せず prepare からやり直す', async () => {
+  const actionDef = {
+    id: 'rcon-list',
+    nameJa: 'プレイヤー一覧を取得',
+    available: true,
+    requiresConfirm: true,
+    danger: 'info',
+  };
+  const calls = [];
+  const fetchImpl = async (url, options) => {
+    const u = String(url);
+    calls.push({ url: u, options });
+    if (u.includes('/execute')) {
+      return jsonResponse(
+        { ok: false, errorCode: 'CONFIRM_REQUIRED', messageJa: '確認トークンが無効です' },
+        false,
+        409,
+      );
+    }
+    if (u.includes('/prepare')) {
+      return jsonResponse({
+        ok: true,
+        confirmToken: 'token-2',
+        descriptionJa: 'もう一度確認してください',
+        expiresAt: null,
+      });
+    }
+    if (u === '/api/actions') return jsonResponse({ ok: true, actions: [actionDef] });
+    return jsonResponse({ ok: true });
+  };
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.setActionsCache([actionDef]);
+
+  const trigger = new StubEl('button', doc);
+  doc.activeElement = trigger;
+  app.openConfirmDialog('rcon-list', actionDef, {
+    confirmToken: 'token-1',
+    descriptionJa: '実行しますか',
+  });
+  assert.equal(app.getDialogState().token, 'token-1');
+
+  await app.executeAction('rcon-list', 'token-1', true);
+  await flush();
+
+  assert.equal(app.getDialogState().token, null, '失敗時は消費済みトークンをクリアする');
+  assert.equal(app.getDialogState().retryFromPrepare, true, '再試行フラグが立つ');
+  assert.equal(el.dialogExecute.textContent, '再試行する');
+  assert.equal(calls.filter((c) => c.url.includes('/execute')).length, 1);
+  assert.equal(calls.filter((c) => c.url.includes('/prepare')).length, 0);
+
+  app.handleDialogExecuteClick();
+  await waitFor(() => app.getDialogState().token === 'token-2', 'prepare 後の token-2');
+
+  assert.equal(calls.filter((c) => c.url.includes('/prepare')).length, 1, 'prepare を 1 回呼ぶ');
+  assert.equal(
+    calls.filter((c) => c.url.includes('/execute')).length,
+    1,
+    '再試行は execute を直接呼ばない（旧トークン再利用なし）',
+  );
+  const state = app.getDialogState();
+  assert.equal(state.actionId, 'rcon-list');
+  assert.equal(state.mode, 'confirm');
+  assert.equal(state.retryFromPrepare, false);
+  assert.equal(el.dialogExecute.textContent, '実行する');
+  assert.equal(el.dialogExecute.disabled, false);
+  assert.equal(el.dialogOverlay.hidden, false);
+});
+
+test('確認ダイアログのフォーカストラップ (Tab 循環 / ESC / 復帰)', () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+
+  const trigger = new StubEl('button', doc);
+  doc.activeElement = trigger;
+
+  app.showDialog();
+  assert.equal(el.dialogOverlay.hidden, false);
+  assert.equal(doc.activeElement, el.dialogCancel, '開いたら最初のボタンへフォーカス');
+
+  const key = (keyName, shiftKey = false) => {
+    const ev = {
+      key: keyName,
+      shiftKey,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+    };
+    app.handleDialogKeydown(ev);
+    return ev;
+  };
+
+  let ev = key('Tab');
+  assert.ok(ev.defaultPrevented, 'Tab はダイアログ内で処理する');
+  assert.equal(doc.activeElement, el.dialogExecute, 'Tab で次へ');
+
+  ev = key('Tab');
+  assert.equal(doc.activeElement, el.dialogCancel, 'Tab で先頭へ循環');
+
+  ev = key('Tab', true);
+  assert.equal(doc.activeElement, el.dialogExecute, 'Shift+Tab で末尾へ循環');
+
+  // 実行ボタンが隠れている結果表示ではキャンセルのみに循環する
+  el.dialogExecute.hidden = true;
+  const focusable = app.dialogFocusableElements();
+  assert.equal(focusable.length, 1);
+  assert.equal(focusable[0], el.dialogCancel);
+  doc.activeElement = el.dialogExecute;
+  key('Tab');
+  assert.equal(doc.activeElement, el.dialogCancel);
+
+  key('Escape');
+  assert.equal(el.dialogOverlay.hidden, true, 'ESC で閉じる');
+  assert.equal(doc.activeElement, trigger, '閉じたら元のボタンへフォーカスを戻す');
+});

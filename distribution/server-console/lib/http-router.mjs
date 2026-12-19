@@ -17,6 +17,26 @@ const STATIC_FILES = new Map([
   ['/style.css', { file: 'style.css', contentType: 'text/css; charset=utf-8' }],
 ]);
 
+// GET 専用パス（POST 等が来た場合は 405。未知パスは 404 のまま）
+const GET_ONLY_PATHS = new Set([
+  '/api/meta',
+  '/api/state',
+  '/api/logs',
+  '/api/errors',
+  '/api/actions',
+  '/api/audit',
+  '/api/events',
+  '/',
+  '/app.js',
+  '/style.css',
+  '/healthz',
+]);
+
+function isKnownGetOnlyPath(pathname) {
+  if (GET_ONLY_PATHS.has(pathname)) return true;
+  return /^\/api\/errors\/[^/]+$/.test(pathname);
+}
+
 const BODY_LIMIT_BYTES = 64 * 1024;
 const SSE_MAX_CLIENTS = 5;
 const ALLOWED_LEVELS = new Set(['ALL', 'INFO', 'WARN', 'ERROR', 'FATAL', 'DEBUG', 'TRACE']);
@@ -167,6 +187,13 @@ export function createConsoleHttp({
   const staticCache = new Map();
   const sseClients = new Set();
   const sockets = new Set();
+  // SSE state 配信は共有の単一 interval（クライアント 0 件で停止し、接続時に開始する）
+  let sharedStateInterval = null;
+  let lastStatePayload = null;
+  let stateBroadcastPromise = null;
+  // 実行中アクション（execute フェーズのみ）を追跡し、close 時の完了待ちに使う
+  let activeActions = 0;
+  const idleWaiters = new Set();
 
   function loadStatic(entry) {
     if (!staticCache.has(entry.file)) {
@@ -349,18 +376,91 @@ export function createConsoleHttp({
     return n;
   }
 
+  function stopSharedStateInterval() {
+    if (sharedStateInterval) {
+      clearInterval(sharedStateInterval);
+      sharedStateInterval = null;
+    }
+    lastStatePayload = null;
+  }
+
+  function ensureSharedStateInterval() {
+    if (sharedStateInterval) return;
+    sharedStateInterval = setInterval(() => {
+      void broadcastState();
+    }, 5000);
+    if (typeof sharedStateInterval.unref === 'function') sharedStateInterval.unref();
+  }
+
+  // buildState は 1 回だけ実行し、結果を全 SSE クライアントへブロードキャストする。
+  async function broadcastState() {
+    if (stateBroadcastPromise) return stateBroadcastPromise;
+    stateBroadcastPromise = (async () => {
+      let payload;
+      try {
+        const state = await buildState();
+        payload = `event: state\ndata: ${JSON.stringify(state)}\n\n`;
+      } catch {
+        payload = `event: state\ndata: ${JSON.stringify({
+          generatedAt: new Date().toISOString(),
+        })}\n\n`;
+      }
+      lastStatePayload = payload;
+      for (const client of [...sseClients]) {
+        try {
+          client.res.write(payload);
+        } catch {
+          cleanupSse(client);
+        }
+      }
+    })();
+    try {
+      await stateBroadcastPromise;
+    } finally {
+      stateBroadcastPromise = null;
+    }
+  }
+
   function cleanupSse(client) {
     if (!sseClients.has(client)) return;
     sseClients.delete(client);
     if (client.heartbeatTimer) clearInterval(client.heartbeatTimer);
-    if (client.stateTimer) clearInterval(client.stateTimer);
     client.heartbeatTimer = null;
-    client.stateTimer = null;
+    if (sseClients.size === 0) stopSharedStateInterval();
     try {
       client.res.end();
     } catch {
       // ignore
     }
+  }
+
+  function notifyIdleWaiters() {
+    if (activeActions !== 0) return;
+    for (const waiter of [...idleWaiters]) {
+      idleWaiters.delete(waiter);
+      if (waiter.timer) clearTimeout(waiter.timer);
+      waiter.resolve(true);
+    }
+  }
+
+  function activeActionCount() {
+    return activeActions;
+  }
+
+  // 実行中アクションが 0 件になるまで待つ。タイムアウト時は false を返す。
+  function waitForIdle(timeoutMs) {
+    if (activeActions === 0) return Promise.resolve(true);
+    const ms =
+      typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs >= 0
+        ? timeoutMs
+        : 200000;
+    return new Promise((resolve) => {
+      const waiter = { resolve, timer: null };
+      waiter.timer = setTimeout(() => {
+        if (idleWaiters.delete(waiter)) resolve(false);
+      }, ms);
+      idleWaiters.add(waiter);
+    });
   }
 
   function broadcastLog(records) {
@@ -430,7 +530,7 @@ export function createConsoleHttp({
         try {
           const parsed = JSON.parse(text);
           if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            resolve({});
+            reject(makeError('INVALID_INPUT', 'JSON オブジェクトが必要です'));
           } else {
             resolve(parsed);
           }
@@ -478,8 +578,9 @@ export function createConsoleHttp({
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     // Security headers were already set by the caller.
-    const client = { res, heartbeatTimer: null, stateTimer: null };
+    const client = { res, heartbeatTimer: null };
     sseClients.add(client);
+    ensureSharedStateInterval();
     const cleanup = () => cleanupSse(client);
     req.on('close', cleanup);
     res.on('close', cleanup);
@@ -493,29 +594,15 @@ export function createConsoleHttp({
     }, 15000);
     if (typeof client.heartbeatTimer.unref === 'function') client.heartbeatTimer.unref();
 
-    client.stateTimer = setInterval(async () => {
-      try {
-        const state = await buildState();
-        res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
-      } catch {
-        // keep the connection alive
-      }
-    }, 5000);
-    if (typeof client.stateTimer.unref === 'function') client.stateTimer.unref();
-
+    // 初回 state: 直近のブロードキャスト結果があればそれを使い、無ければ共有で 1 回だけ取得する。
     try {
-      const state = await buildState();
-      res.write(`event: state\ndata: ${JSON.stringify(state)}\n\n`);
-    } catch {
-      try {
-        res.write(
-          `event: state\ndata: ${JSON.stringify({
-            generatedAt: new Date().toISOString(),
-          })}\n\n`,
-        );
-      } catch {
-        cleanup();
+      if (lastStatePayload) {
+        res.write(lastStatePayload);
+      } else {
+        await broadcastState();
       }
+    } catch {
+      cleanup();
     }
   }
 
@@ -636,9 +723,16 @@ export function createConsoleHttp({
               qFilter = rawQ.toLowerCase();
             }
             const rawErrorsOnly = url.searchParams.get('errorsOnly');
-            const errorsOnly =
-              rawErrorsOnly !== null &&
-              (rawErrorsOnly === '1' || rawErrorsOnly.toLowerCase() === 'true');
+            let errorsOnly = false;
+            if (rawErrorsOnly !== null && rawErrorsOnly !== '') {
+              if (rawErrorsOnly === '1' || rawErrorsOnly === 'true') {
+                errorsOnly = true;
+              } else if (rawErrorsOnly === '0' || rawErrorsOnly === 'false') {
+                errorsOnly = false;
+              } else {
+                throw makeError('INVALID_INPUT', 'errorsOnly が不正です');
+              }
+            }
 
             const matched = logs.filter((record) => {
               const lvl = String(record?.level || '').toUpperCase();
@@ -766,7 +860,11 @@ export function createConsoleHttp({
       if (method === 'POST') {
         const actionMatch = pathname.match(/^\/api\/actions\/([^/]+)\/(prepare|execute)$/);
         if (!actionMatch) {
-          sendError(res, 404, 'NOT_FOUND', '見つかりません');
+          if (isKnownGetOnlyPath(pathname)) {
+            sendError(res, 405, 'METHOD_NOT_ALLOWED', '許可されていないメソッドです');
+          } else {
+            sendError(res, 404, 'NOT_FOUND', '見つかりません');
+          }
           return;
         }
         let actionId;
@@ -823,21 +921,29 @@ export function createConsoleHttp({
             sendJson(res, 200, { ok: true, ...viewObj });
             return;
           }
-          const result = await actionEngine.execute(actionId, body.confirmToken);
+          activeActions += 1;
           try {
-            if (typeof onAfterAction === 'function') {
-              await onAfterAction(actionId, result);
+            const result = await actionEngine.execute(actionId, body.confirmToken);
+            try {
+              if (typeof onAfterAction === 'function') {
+                await onAfterAction(actionId, result);
+              }
+            } catch {
+              // A cache-invalidation failure must not fail the action response.
             }
-          } catch {
-            // A cache-invalidation failure must not fail the action response.
+            broadcastAction({
+              at: new Date().toISOString(),
+              actionId,
+              ok: !!result?.ok,
+              summaryJa: typeof result?.summaryJa === 'string' ? result.summaryJa : '',
+            });
+            sendJson(res, 200, maskIfNeeded({ ok: true, result }));
+          } catch (err) {
+            sendCodedError(res, err);
+          } finally {
+            activeActions -= 1;
+            notifyIdleWaiters();
           }
-          broadcastAction({
-            at: new Date().toISOString(),
-            actionId,
-            ok: !!result?.ok,
-            summaryJa: typeof result?.summaryJa === 'string' ? result.summaryJa : '',
-          });
-          sendJson(res, 200, maskIfNeeded({ ok: true, result }));
           return;
         } catch (err) {
           sendCodedError(res, err);
@@ -908,20 +1014,13 @@ export function createConsoleHttp({
     });
   }
 
-  async function close() {
-    for (const client of [...sseClients]) cleanupSse(client);
-    if (!server.listening) {
-      for (const socket of [...sockets]) {
-        try {
-          socket.destroy();
-        } catch {
-          // ignore
-        }
-      }
-      return;
-    }
-    await new Promise((resolve) => {
-      server.close(() => resolve());
+  async function close(timeoutMs = 200000) {
+    // 1) 新規接続の受付を止める（既存接続は完了待ちのためまだ閉じない）
+    let serverClosed = null;
+    if (server.listening) {
+      serverClosed = new Promise((resolve) => {
+        server.close(() => resolve());
+      });
       if (typeof server.closeIdleConnections === 'function') {
         try {
           server.closeIdleConnections();
@@ -929,15 +1028,31 @@ export function createConsoleHttp({
           // ignore
         }
       }
-      for (const socket of [...sockets]) {
-        try {
-          socket.destroy();
-        } catch {
-          // ignore
-        }
+    }
+    // 2) SSE クライアントを終了する（共有 state interval も停止する）
+    for (const client of [...sseClients]) cleanupSse(client);
+    stopSharedStateInterval();
+    // 3) 実行中アクションの完了を待つ（タイムアウト時はそのまま進む）
+    await waitForIdle(timeoutMs);
+    // 4) 残存ソケットを破棄してサーバーを閉じる
+    for (const socket of [...sockets]) {
+      try {
+        socket.destroy();
+      } catch {
+        // ignore
       }
-    });
+    }
+    if (serverClosed) await serverClosed;
   }
 
-  return { server, listen, close, broadcastLog, broadcastAction, sseClientCount };
+  return {
+    server,
+    listen,
+    close,
+    broadcastLog,
+    broadcastAction,
+    sseClientCount,
+    activeActionCount,
+    waitForIdle,
+  };
 }

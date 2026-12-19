@@ -25,6 +25,7 @@ function usageText() {
     '  --target <slot-2|slot-3>   対象スロット（必須）',
     '  --coord-owner <owner>      変更系アクション用の所有者名（任意）',
     '  --port <num>               ポート（既定 8899）',
+    '  --max-log-buffer <num>     ログバッファ保持件数（既定 2000、1〜10000）',
     '  --open                     起動後にブラウザで開く',
     '  --data-dir <dir>           データディレクトリ（既定 %LOCALAPPDATA%\\fugu-console）',
     '  --help                     この使い方を表示',
@@ -44,9 +45,18 @@ export function parseArgs(argv) {
     target: undefined,
     coordOwner: undefined,
     port: 8899,
+    maxLogBuffer: 2000,
     open: false,
     dataDir: undefined,
     help: false,
+  };
+  const parseBoundedInt = (raw, min, max, label) => {
+    if (!/^\d+$/.test(raw)) throw usageError(`${label} は数値で指定してください`);
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      throw usageError(`${label} は ${min}〜${max} で指定してください`);
+    }
+    return n;
   };
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -67,19 +77,17 @@ export function parseArgs(argv) {
       case '--target':
         result.target = nextValue();
         break;
-      case '--coord-owner':
-        result.coordOwner = nextValue();
-        break;
-      case '--port': {
-        const raw = nextValue();
-        if (!/^\d+$/.test(raw)) throw usageError('--port は数値で指定してください');
-        const n = Number(raw);
-        if (!Number.isInteger(n) || n < 1 || n > 65535) {
-          throw usageError('--port は 1〜65535 で指定してください');
-        }
-        result.port = n;
+      case '--coord-owner': {
+        const value = nextValue();
+        result.coordOwner = value === '' ? null : value;
         break;
       }
+      case '--port':
+        result.port = parseBoundedInt(nextValue(), 1, 65535, '--port');
+        break;
+      case '--max-log-buffer':
+        result.maxLogBuffer = parseBoundedInt(nextValue(), 1, 10000, '--max-log-buffer');
+        break;
       case '--open':
         result.open = true;
         break;
@@ -96,16 +104,17 @@ export function parseArgs(argv) {
           result.target = arg.slice('--target='.length);
           if (!result.target) throw usageError('--target の値がありません');
         } else if (typeof arg === 'string' && arg.startsWith('--coord-owner=')) {
-          result.coordOwner = arg.slice('--coord-owner='.length);
-          if (!result.coordOwner) throw usageError('--coord-owner の値がありません');
+          const value = arg.slice('--coord-owner='.length);
+          result.coordOwner = value === '' ? null : value;
         } else if (typeof arg === 'string' && arg.startsWith('--port=')) {
-          const raw = arg.slice('--port='.length);
-          if (!/^\d+$/.test(raw)) throw usageError('--port は数値で指定してください');
-          const n = Number(raw);
-          if (!Number.isInteger(n) || n < 1 || n > 65535) {
-            throw usageError('--port は 1〜65535 で指定してください');
-          }
-          result.port = n;
+          result.port = parseBoundedInt(arg.slice('--port='.length), 1, 65535, '--port');
+        } else if (typeof arg === 'string' && arg.startsWith('--max-log-buffer=')) {
+          result.maxLogBuffer = parseBoundedInt(
+            arg.slice('--max-log-buffer='.length),
+            1,
+            10000,
+            '--max-log-buffer',
+          );
         } else {
           throw usageError(`未知の引数です: ${arg}`);
         }
@@ -140,6 +149,14 @@ export async function startConsoleServer(opts = {}) {
   const open = !!opts.open;
   const dataDir = opts.dataDir ?? defaultDataDir(opts.env ?? process.env);
   const env = opts.env ?? process.env;
+  const maxLogBuffer = (() => {
+    const v = opts.maxLogBuffer;
+    if (v === undefined || v === null) return 2000;
+    if (!Number.isInteger(v) || v < 1 || v > 10000) {
+      throw codedError('INVALID_INPUT', '--max-log-buffer は 1〜10000 で指定してください');
+    }
+    return v;
+  })();
 
   const token =
     typeof opts.token === 'string' && opts.token !== ''
@@ -147,7 +164,7 @@ export async function startConsoleServer(opts = {}) {
       : crypto.randomBytes(24).toString('base64url');
 
   const coordCache =
-    opts.coordCache ?? createCoordCache({ env: process.env, ttlMs: 30000 });
+    opts.coordCache ?? createCoordCache({ env, ttlMs: 30000 });
 
   let coordStatus;
   try {
@@ -158,7 +175,7 @@ export async function startConsoleServer(opts = {}) {
     throw codedError(code, code);
   }
 
-  const target = resolveTarget(slotArg, { env: process.env, coordStatus });
+  const target = resolveTarget(slotArg, { env, coordStatus });
 
   const serverProps = readServerProperties(target.path);
 
@@ -193,8 +210,8 @@ export async function startConsoleServer(opts = {}) {
       digest.ingest(masked);
       logBuffer.push(masked);
     }
-    if (logBuffer.length > 2000) {
-      logBuffer.splice(0, logBuffer.length - 2000);
+    if (logBuffer.length > maxLogBuffer) {
+      logBuffer.splice(0, logBuffer.length - maxLogBuffer);
     }
     lastLogAt = new Date().toISOString();
     if (http && typeof http.broadcastLog === 'function') {
@@ -222,7 +239,7 @@ export async function startConsoleServer(opts = {}) {
     coordOwner,
     coordCache,
     dataDir,
-    env: process.env,
+    env,
   });
 
   const startedAt = new Date().toISOString();
@@ -294,7 +311,9 @@ export async function startConsoleServer(opts = {}) {
       // ignore
     }
     try {
-      await http.close();
+      // http.close 内で新規受付停止 → SSE 終了 → 実行中アクション完了待ち（最大 200 秒。
+      // server-restart は最大 180 秒＋余裕）→ ソケット破棄・サーバー close の順に終了する。
+      await http.close(200000);
     } catch {
       // ignore
     }
@@ -316,6 +335,9 @@ export async function startConsoleServer(opts = {}) {
     masker,
     dataDir,
     startedAt,
+    maxLogBuffer,
+    activeActionCount: () => http.activeActionCount(),
+    waitForIdle: (timeoutMs) => http.waitForIdle(timeoutMs),
     getLastLogAt: () => lastLogAt,
     close,
   };
@@ -342,6 +364,7 @@ async function main(argv) {
       target: parsed.target,
       coordOwner: parsed.coordOwner ?? null,
       port: parsed.port,
+      maxLogBuffer: parsed.maxLogBuffer,
       open: parsed.open,
       dataDir: parsed.dataDir ?? defaultDataDir(process.env),
     });
@@ -373,8 +396,10 @@ async function main(argv) {
 
   let shuttingDown = false;
   const shutdown = async () => {
+    // 二重シグナルは無視する（実行中アクションの完了待ちを中断しない）
     if (shuttingDown) return;
     shuttingDown = true;
+    console.log('[fugu-server-console] 終了処理を開始します（実行中アクションの完了を待っています）');
     try {
       await started.close();
     } catch {
@@ -382,10 +407,10 @@ async function main(argv) {
     }
     process.exit(0);
   };
-  process.once('SIGINT', () => {
+  process.on('SIGINT', () => {
     void shutdown();
   });
-  process.once('SIGTERM', () => {
+  process.on('SIGTERM', () => {
     void shutdown();
   });
   process.on('uncaughtException', (err) => {
@@ -406,7 +431,7 @@ async function main(argv) {
   });
 }
 
-function isDirectRun() {
+export function isDirectRun() {
   try {
     if (!process.argv[1]) return false;
     const invoked = pathToFileURL(path.resolve(process.argv[1])).href;

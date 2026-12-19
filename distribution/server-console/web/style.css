@@ -758,6 +758,22 @@ select {
   gap: 12px;
 }
 
+/* 操作カード（.card と併用） */
+.action-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-start;
+}
+
+.action-card .action-desc {
+  margin: 0;
+}
+
+.action-card .result-box {
+  width: 100%;
+}
+
 .action-head {
   display: flex;
   align-items: center;

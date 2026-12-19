@@ -38,7 +38,7 @@ var reconnectTimer = null;
 var lastSSEMessageAt = 0;
 
 /* ダイアログ */
-var dialogState = { actionId: null, token: null, mode: "result" };
+var dialogState = { actionId: null, token: null, mode: "result", retryFromPrepare: false };
 var dialogReturnFocus = null;
 
 /* DOM 参照（init で束ねる） */
@@ -553,7 +553,8 @@ function loadOverviewEvents() {
       if (addSource(recs[i])) changed = true;
     }
     if (changed) rebuildSourceSelect();
-    renderOverviewEvents(recs.slice(0, 10));
+    /* API は古い→新しい順のため、最新 10 件は末尾 */
+    renderOverviewEvents(recs.slice(-10));
   }).catch(function (err) {
     clearNode(el.overviewEvents);
     el.overviewEvents.appendChild(
@@ -732,6 +733,7 @@ function renderLogRow(rec) {
 
   var k = idKey(rec);
   if (k !== null) row.dataset.logId = k;
+  if (rec.fingerprint) row.dataset.fingerprint = String(rec.fingerprint);
 
   if (rec.fingerprint && (level === "ERROR" || level === "FATAL")) {
     var fp = String(rec.fingerprint);
@@ -1261,12 +1263,49 @@ function refreshAfterAction() {
 }
 
 /* ---------------- ダイアログ ---------------- */
+function dialogFocusableElements() {
+  var candidates = [el.dialogCancel, el.dialogExecute];
+  var focusable = [];
+  for (var i = 0; i < candidates.length; i++) {
+    var btn = candidates[i];
+    if (btn && !btn.hidden && !btn.disabled) focusable.push(btn);
+  }
+  return focusable;
+}
+
+function handleDialogKeydown(ev) {
+  if (!el.dialogOverlay || el.dialogOverlay.hidden) return;
+  if (!ev) return;
+  if (ev.key === "Escape") {
+    closeDialog();
+    return;
+  }
+  if (ev.key !== "Tab") return;
+  var focusable = dialogFocusableElements();
+  if (ev.preventDefault) ev.preventDefault();
+  if (!focusable.length) return;
+  var index = focusable.indexOf(document.activeElement);
+  var nextIndex = 0;
+  if (index === -1) {
+    nextIndex = ev.shiftKey ? focusable.length - 1 : 0;
+  } else if (ev.shiftKey) {
+    nextIndex = (index - 1 + focusable.length) % focusable.length;
+  } else {
+    nextIndex = (index + 1) % focusable.length;
+  }
+  try { focusable[nextIndex].focus(); } catch (e) { /* ignore */ }
+}
+
 function showDialog() {
-  dialogReturnFocus = document.activeElement || null;
+  if (el.dialogOverlay.hidden) {
+    dialogReturnFocus = document.activeElement || null;
+  }
   el.dialogOverlay.hidden = false;
-  try {
-    el.dialogCancel.focus();
-  } catch (e) { /* ignore */ }
+  var focusable = dialogFocusableElements();
+  var target = focusable.length ? focusable[0] : el.dialogCancel;
+  if (target && target.focus) {
+    try { target.focus(); } catch (e) { /* ignore */ }
+  }
 }
 
 function closeDialog() {
@@ -1276,7 +1315,7 @@ function closeDialog() {
   if (dialogState && dialogState.mode === "confirm") {
     actionBusy = false;
   }
-  dialogState = { actionId: null, token: null, mode: "result" };
+  dialogState = { actionId: null, token: null, mode: "result", retryFromPrepare: false };
   if (dialogReturnFocus && dialogReturnFocus.focus) {
     try { dialogReturnFocus.focus(); } catch (e) { /* ignore */ }
   }
@@ -1284,7 +1323,7 @@ function closeDialog() {
 }
 
 function openConfirmDialog(actionId, meta, prep) {
-  dialogState = { actionId: actionId, token: prep.confirmToken || null, mode: "confirm" };
+  dialogState = { actionId: actionId, token: prep.confirmToken || null, mode: "confirm", retryFromPrepare: false };
   el.dialogTitle.textContent = findActionName(actionId) + " の実行確認";
   clearNode(el.dialogBody);
   clearNode(el.dialogResult);
@@ -1317,7 +1356,7 @@ function openConfirmDialog(actionId, meta, prep) {
 }
 
 function openResultDialog(titleText, result, errorText, errorCode) {
-  dialogState = { actionId: null, token: null, mode: "result" };
+  dialogState = { actionId: null, token: null, mode: "result", retryFromPrepare: false };
   el.dialogTitle.textContent = titleText;
   clearNode(el.dialogBody);
   clearNode(el.dialogResult);
@@ -1334,6 +1373,19 @@ function openResultDialog(titleText, result, errorText, errorCode) {
   el.dialogCancel.disabled = false;
   el.dialogCancel.textContent = "閉じる";
   showDialog();
+}
+
+function handleDialogExecuteClick() {
+  if (!dialogState.actionId) return;
+  if (dialogState.retryFromPrepare) {
+    /* 消費済みトークンは再利用せず、prepare からやり直す */
+    var retryActionId = dialogState.actionId;
+    closeDialog();
+    startActionFlow(retryActionId);
+    return;
+  }
+  if (!dialogState.token) return;
+  executeAction(dialogState.actionId, dialogState.token, true);
 }
 
 function executeAction(actionId, token, fromDialog) {
@@ -1355,6 +1407,8 @@ function executeAction(actionId, token, fromDialog) {
     actionBusy = false;
     if (fromDialog) {
       dialogState.mode = "result";
+      dialogState.token = null;
+      dialogState.retryFromPrepare = false;
       el.dialogTitle.textContent = findActionName(actionId) + " の実行結果";
       clearNode(el.dialogBody);
       clearNode(el.dialogResult);
@@ -1375,12 +1429,16 @@ function executeAction(actionId, token, fromDialog) {
     var msg = errorMessageOf(err);
     if (fromDialog) {
       dialogState.mode = "confirm";
+      /* トークンは実行前に消費済みのため再利用しない。再試行は prepare からやり直す。 */
+      dialogState.token = null;
+      dialogState.retryFromPrepare = true;
       el.dialogExecute.disabled = false;
       el.dialogExecute.textContent = "再試行する";
       el.dialogCancel.disabled = false;
       clearNode(el.dialogResult);
       el.dialogResult.hidden = false;
       el.dialogResult.appendChild(createEl("p", "error-text", "実行に失敗しました: " + msg));
+      el.dialogResult.appendChild(createEl("p", "muted-text", "再試行する場合は確認をやり直します。"));
       if (err && err.errorCode) {
         el.dialogResult.appendChild(createEl("p", "muted-text",
           "エラーコード: " + String(err.errorCode)));
@@ -1786,18 +1844,11 @@ function init() {
   el.dialogCancel.addEventListener("click", function () {
     closeDialog();
   });
-  el.dialogExecute.addEventListener("click", function () {
-    if (!dialogState.actionId || !dialogState.token) return;
-    executeAction(dialogState.actionId, dialogState.token, true);
-  });
+  el.dialogExecute.addEventListener("click", handleDialogExecuteClick);
   el.dialogOverlay.addEventListener("click", function (ev) {
     if (ev.target === el.dialogOverlay) closeDialog();
   });
-  document.addEventListener("keydown", function (ev) {
-    if (ev.key === "Escape" && el.dialogOverlay && !el.dialogOverlay.hidden) {
-      closeDialog();
-    }
-  });
+  document.addEventListener("keydown", handleDialogKeydown);
 
   /* 初期読込と SSE 接続 */
   refreshAll(false);

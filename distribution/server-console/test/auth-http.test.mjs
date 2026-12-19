@@ -770,3 +770,62 @@ test('ルータ層マスク: literalSecrets が state/errors/execute 経由で�
   assert.ok(!internal.text.includes(RCON_PASSWORD));
   assert.ok(!internal.text.includes('boom'));
 });
+
+test('P3-10: errorsOnly 不正値 400、非オブジェクト JSON body 400、GET専用パスへの POST 405、未知パス POST 404', async () => {
+  const bad = await fetchJson('/api/logs?errorsOnly=banana');
+  assert.equal(bad.res.status, 400);
+  assert.equal(bad.json.errorCode, 'INVALID_INPUT');
+  assert.equal(bad.json.ok, false);
+
+  for (const value of ['', '0', 'false', '1', 'true']) {
+    const ok = await fetchJson(`/api/logs?errorsOnly=${value}`);
+    assert.equal(ok.res.status, 200, `errorsOnly=${value}`);
+  }
+
+  const origin = `http://127.0.0.1:${port}`;
+  for (const body of ['[]', '"text"', '42', 'null']) {
+    const res = await rawRequest({
+      method: 'POST',
+      path: '/api/actions/refresh-state/prepare',
+      headers: { cookie: COOKIE, origin, 'content-type': 'application/json' },
+      body,
+    });
+    assert.equal(res.status, 400, body);
+    assert.equal(JSON.parse(res.body).errorCode, 'INVALID_INPUT', body);
+  }
+
+  for (const p of [
+    '/api/meta',
+    '/api/state',
+    '/api/logs',
+    '/api/errors',
+    '/api/errors/0123456789abcdef',
+    '/api/actions',
+    '/api/audit',
+    '/api/events',
+    '/healthz',
+    '/',
+    '/app.js',
+    '/style.css',
+  ]) {
+    const res = await rawRequest({
+      method: 'POST',
+      path: p,
+      headers: { cookie: COOKIE, origin, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(res.status, 405, p);
+    assert.equal(JSON.parse(res.body).errorCode, 'METHOD_NOT_ALLOWED', p);
+  }
+
+  for (const p of ['/api/nope', '/unknown']) {
+    const res = await rawRequest({
+      method: 'POST',
+      path: p,
+      headers: { cookie: COOKIE, origin, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    assert.equal(res.status, 404, p);
+    assert.equal(JSON.parse(res.body).errorCode, 'NOT_FOUND', p);
+  }
+});

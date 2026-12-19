@@ -56,6 +56,42 @@ test('style.css に @import / url( が無い', () => {
   assert.ok(!css.includes('url('), 'url( があります');
 });
 
+test('重要イベントは最新 10 件を表示する (slice(-10))', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(source.includes('recs.slice(-10)'), 'recs.slice(-10) がありません');
+  assert.ok(!source.includes('recs.slice(0, 10)'), '最古側の slice(0, 10) が残っています');
+});
+
+test('renderLogRow が dataset.fingerprint を設定する', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(
+    source.includes('row.dataset.fingerprint = String(rec.fingerprint)'),
+    'row.dataset.fingerprint の設定がありません',
+  );
+  const css = fs.readFileSync(styleCssPath, 'utf8');
+  assert.ok(css.includes('.log-row.row-selected'), '選択行ハイライトの CSS がありません');
+});
+
+test('.action-card のスタイルがある', () => {
+  const css = fs.readFileSync(styleCssPath, 'utf8');
+  assert.ok(css.includes('.action-card'), '.action-card の定義がありません');
+});
+
+test('確認ダイアログにフォーカストラップがある', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(source.includes('handleDialogKeydown'), 'handleDialogKeydown がありません');
+  assert.ok(source.includes('"Tab"'), 'Tab キー処理がありません');
+  assert.ok(source.includes('"Escape"'), 'Escape キー処理がありません');
+  assert.ok(source.includes('dialogFocusableElements'), 'dialogFocusableElements がありません');
+});
+
+test('失敗後の再試行はトークンを再利用せず prepare からやり直す', () => {
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  assert.ok(source.includes('retryFromPrepare'), 'retryFromPrepare がありません');
+  assert.ok(source.includes('dialogState.token = null'), '消費済みトークンのクリアがありません');
+  assert.ok(source.includes('startActionFlow(retryActionId)'), 'prepare からの再試行がありません');
+});
+
 test('app.js の構文チェックが通る', () => {
   const result = spawnSync(process.execPath, ['--check', appJsPath], {
     encoding: 'utf8',
