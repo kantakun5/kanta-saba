@@ -28,6 +28,12 @@ final class BossToolCatalog {
     static final double REINFORCE_VALUE = 0.50;
     static final long DURATION_MILLIS = 1_200_000L;
 
+    /** 砥石・補強の解禁に必要な鍛冶職人レベル（B-268・config ON 時のみ適用）。 */
+    static final int REQUIRED_BLACKSMITH_LEVEL = 10;
+
+    /** 未解禁時に提示する文言（非ネオン・既存の日本語作法に合わせる）。 */
+    static final String LOCKED_MESSAGE = "鍛冶職人 Lv10 で解禁";
+
     /** 精錬残滓のベース素材候補（残滓 9 種の確定 Material）。レシピの受け皿用で、合否は PDC で決める。 */
     static final List<String> REFINED_BASE_MATERIAL_NAMES =
             List.of(
@@ -119,6 +125,11 @@ final class BossToolCatalog {
     record Resolution(Definition tool, TargetHand targetHand) {}
 
     private BossToolCatalog() {}
+
+    /** 鍛冶職人レベルが砥石・補強の解禁条件（Lv10 以上）を満たすか。 */
+    static boolean blacksmithUnlocked(int level) {
+        return level >= REQUIRED_BLACKSMITH_LEVEL;
+    }
 
     static List<Definition> all() {
         return ALL;

@@ -1,5 +1,6 @@
 package dev.fugu.cooking.station;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
@@ -9,6 +10,7 @@ import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.RecipeMatcher;
 import dev.fugu.cooking.catalog.UtensilType;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
 import dev.fugu.cooking.core.CookingRegionGuard;
@@ -599,26 +601,26 @@ public final class KitchenStationManager {
         Block above = supportBlock.getRelative(BlockFace.UP);
         ItemStack held = hand == null ? null : player.getInventory().getItem(hand);
         if (!CookingRegionGuard.canPlace(player, above, supportBlock, held, hand)) {
-            player.sendActionBar(Component.text("保護領域のため、ここには設置できません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("保護領域のため、ここには設置できません", NamedTextColor.RED));
             return false;
         }
         Material supportType = supportBlock.getType();
         if (supportType == Material.WATER_CAULDRON || supportType == Material.CAULDRON
                 || supportType == Material.CAMPFIRE || supportType == Material.SOUL_CAMPFIRE) {
-            player.sendActionBar(Component.text("大釜や焚き火の上には設置できません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("大釜や焚き火の上には設置できません", NamedTextColor.RED));
             return false;
         }
         if (!supportType.isSolid()) {
-            player.sendActionBar(Component.text("固体ブロックの上面にのみ設置できます", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("固体ブロックの上面にのみ設置できます", NamedTextColor.RED));
             return false;
         }
         if (!above.getType().isAir()) {
-            player.sendActionBar(Component.text("設置する場所の上が空いていません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("設置する場所の上が空いていません", NamedTextColor.RED));
             return false;
         }
         BlockPosKey posKey = keyOf(supportBlock);
         if (idByPos.containsKey(posKey) || overlapsExisting(world, supportBlock, above)) {
-            player.sendActionBar(Component.text("その場所にはすでに器具・大皿・作物があります", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("その場所にはすでに器具・大皿・作物があります", NamedTextColor.RED));
             return false;
         }
         int owned;
@@ -629,7 +631,7 @@ public final class KitchenStationManager {
             owned = countOwnedInMemory(player.getUniqueId(), utensil);
         }
         if (owned >= config.maxStationsPerTypePerPlayer()) {
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     utensil.displayName() + " の設置上限（" + config.maxStationsPerTypePerPlayer()
                             + " 台）に達しています",
                     NamedTextColor.RED));
@@ -666,7 +668,7 @@ public final class KitchenStationManager {
         Location fxLoc = new Location(world, row.x() + 0.5, row.y() + 1.1, row.z() + 0.5);
         world.playSound(fxLoc, Sound.BLOCK_WOOD_PLACE, 0.6f, 1.2f);
         world.spawnParticle(Particle.SMOKE, fxLoc, 6, 0.18, 0.08, 0.18, 0.01);
-        player.sendActionBar(Component.text(utensil.displayName() + " を設置しました！食材を右クリックで投入しよう", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCooking", player, Component.text(utensil.displayName() + " を設置しました！食材を右クリックで投入しよう", NamedTextColor.GOLD));
         return true;
     }
 
@@ -690,7 +692,7 @@ public final class KitchenStationManager {
 
         if (runtime.isCookingMinigame()) {
             if (!player.getUniqueId().equals(runtime.state.ownerUuid())) {
-                player.sendActionBar(Component.text("現在この器具で調理中です…", NamedTextColor.YELLOW));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("現在この器具で調理中です…", NamedTextColor.YELLOW));
                 return true;
             }
             dispatchMinigameClick(player, world, runtime, nowMs);
@@ -700,7 +702,7 @@ public final class KitchenStationManager {
         if (!runtime.state.isEmpty()
                 && runtime.state.ownerUuid() != null
                 && !player.getUniqueId().equals(runtime.state.ownerUuid())) {
-            player.sendActionBar(Component.text("他のプレイヤーがこの器具を使用中です", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("他のプレイヤーがこの器具を使用中です", NamedTextColor.RED));
             return true;
         }
 
@@ -710,6 +712,12 @@ public final class KitchenStationManager {
             // B-251: ゲートOFF時は精錬残滓を投入・消費しない（AI創作への横滑りを防ぐ）。
             if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
                 StationListener.sendBossDishGateOffWarning(player, resolved.token().japaneseName());
+                return true;
+            }
+            // B-268: ゲートONでもレベル不足の精錬残滓は投入・消費しない。
+            int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), harvesterLevel)) {
+                StationListener.sendBossDishLockedWarning(player, resolved.token(), harvesterLevel);
                 return true;
             }
             if (CookingPotState.requiresFishGuard(resolved)) {
@@ -725,7 +733,7 @@ public final class KitchenStationManager {
                 }
             }
             if (!canAddToStation(runtime, resolved)) {
-                player.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", player, Component.text(
                         "器具がいっぱいです（食材最大" + MAX_MAIN_INGREDIENTS + "個・調味料最大" + MAX_SEASONINGS + "個）",
                         NamedTextColor.RED));
                 return true;
@@ -737,7 +745,7 @@ public final class KitchenStationManager {
                 StationListener.consumeOneFromHand(player, hand);
             }
             addIngredientToStation(runtime, world, player.getUniqueId(), resolved, snapshot, refundable);
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "投入: " + resolved.token().japaneseName()
                             + " (食材 " + runtime.state.mainIngredientCount() + "/" + MAX_MAIN_INGREDIENTS
                             + ", 調味料 " + countSeasonings(runtime) + "/" + MAX_SEASONINGS
@@ -750,17 +758,17 @@ public final class KitchenStationManager {
         if (runtime.state.isEmpty()) {
             boolean opened = callback.onOpenRecipeBook(player, runtime.station());
             if (!opened) {
-                player.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", player, Component.text(
                         runtime.utensil.displayName() + " へ食材を投入してから素手右クリックで調理！", NamedTextColor.GOLD));
             }
             return true;
         }
         if (runtime.state.mainIngredientCount() == 0) {
-            player.sendActionBar(Component.text("メインの食材を1つ以上入れてください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("メインの食材を1つ以上入れてください", NamedTextColor.RED));
             return true;
         }
         if (player.isSneaking()) {
-            player.sendActionBar(Component.text("スニーク外右クリックで調理開始です", NamedTextColor.YELLOW));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("スニーク外右クリックで調理開始です", NamedTextColor.YELLOW));
             return true;
         }
         startCooking(player, world, runtime, nowMs);
@@ -829,21 +837,21 @@ public final class KitchenStationManager {
             return false;
         }
         if (runtime.isCookingMinigame()) {
-            player.sendActionBar(Component.text("調理中は器具を回収できません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("調理中は器具を回収できません", NamedTextColor.RED));
             return true;
         }
         boolean isOwner = player.getUniqueId().toString().equals(runtime.row.ownerUuid());
         if (!isOwner && !player.isOp() && !player.hasPermission("fugu.cooking.admin")) {
-            player.sendActionBar(Component.text("この器具は設置者本人のみ回収できます", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("この器具は設置者本人のみ回収できます", NamedTextColor.RED));
             return true;
         }
         boolean removed = removeStationRuntime(runtime, player, true, true, true);
         if (!removed) {
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "保存処理に失敗しました。器具と素材は保持されています（もう一度お試しください）", NamedTextColor.RED));
             return true;
         }
-        player.sendActionBar(Component.text(runtime.utensil.displayName() + " と未使用素材を回収しました", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCooking", player, Component.text(runtime.utensil.displayName() + " と未使用素材を回収しました", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -944,19 +952,19 @@ public final class KitchenStationManager {
         if (player.isSneaking()) {
             if (stage == CookingMinigameEngine.SmokerAgingLogic.SmokerStage.STAGE_0_AGING) {
                 if (!canOperate) {
-                    player.sendActionBar(Component.text("この燻製は設置者本人のみキャンセルできます", NamedTextColor.RED));
+                    ActionBarOutbox.show("FuguCooking", player, Component.text("この燻製は設置者本人のみキャンセルできます", NamedTextColor.RED));
                     return true;
                 }
                 boolean cancelled = cancelSmokerJob(runtime, world, player);
                 if (cancelled) {
-                    player.sendActionBar(Component.text("燻製を中止し、素材を全額返却しました", NamedTextColor.YELLOW));
+                    ActionBarOutbox.show("FuguCooking", player, Component.text("燻製を中止し、素材を全額返却しました", NamedTextColor.YELLOW));
                 } else {
-                    player.sendActionBar(Component.text(
+                    ActionBarOutbox.show("FuguCooking", player, Component.text(
                             "燻製の中止保存に失敗しました。素材は保持されています（もう一度お試しください）", NamedTextColor.RED));
                 }
                 return true;
             }
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     CookingMinigameEngine.SmokerAgingLogic.formatStatusLabel(stage, elapsedSec,
                             config.smokerStage1Seconds(), config.smokerStage2Seconds(), config.smokerStage3Seconds()),
                     NamedTextColor.GOLD));
@@ -965,12 +973,12 @@ public final class KitchenStationManager {
         if (stage == CookingMinigameEngine.SmokerAgingLogic.SmokerStage.STAGE_0_AGING) {
             long remaining = CookingMinigameEngine.SmokerAgingLogic.remainingToNextStageSec(
                     elapsedSec, config.smokerStage1Seconds(), config.smokerStage2Seconds(), config.smokerStage3Seconds());
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "燻製中… あと " + remaining + " 秒（スニーク+右クリックでキャンセル＆素材返却）", NamedTextColor.YELLOW));
             return true;
         }
         if (!canOperate) {
-            player.sendActionBar(Component.text("仕上がり！回収できるのは設置者本人のみです", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("仕上がり！回収できるのは設置者本人のみです", NamedTextColor.RED));
             return true;
         }
         tryDeliverSmoker(player, runtime, world, stage, nowMs);
@@ -1016,7 +1024,7 @@ public final class KitchenStationManager {
             database.upsertSmokerJob(job);
         } catch (SQLException ex) {
             plugin.getLogger().log(Level.WARNING, "Failed to persist smoker job station=" + runtime.row.id(), ex);
-            player.sendActionBar(Component.text("燻製の開始保存に失敗しました", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("燻製の開始保存に失敗しました", NamedTextColor.RED));
             return;
         }
         runtime.smokerJob = job;
@@ -1028,7 +1036,7 @@ public final class KitchenStationManager {
         Location fxLoc = stationTopLocation(world, runtime.row);
         world.playSound(fxLoc, Sound.BLOCK_CAMPFIRE_CRACKLE, 0.8f, 0.9f);
         world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, fxLoc, 8, 0.2, 0.15, 0.2, 0.02);
-        player.sendActionBar(Component.text(
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
                 "燻製開始！経過時間で段階が進みます（120秒から回収可・360秒で★3確定）", NamedTextColor.AQUA));
     }
 
@@ -1091,22 +1099,32 @@ public final class KitchenStationManager {
         }
         if (runtime.pendingSmokerAiFuture != null) {
             if (!runtime.pendingSmokerAiFuture.isDone()) {
-                player.sendActionBar(Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
                 return;
             }
             deliverSmokerResult(player, runtime, world, runtime.pendingSmokerMatch,
                     runtime.pendingSmokerFish, runtime.pendingSmokerAiFuture, runtime.pendingSmokerRank, nowMs);
             return;
         }
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(runtime.station(), runtime.state.tokens(), config.bossDishesEnabled());
-        FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
-                runtime.state.fishInputs(), match.dish().orElse(null));
         // P2-4 + R2-P2-1: completion rank and AI generation/discovery/quota
         // always belong to the job starter (persisted job owner/rank), never to
         // a proxy collector (e.g. an OP). The collector only receives the dish.
         SmokerAttribution attribution = resolveSmokerAttribution(
                 runtime.smokerJob, player.getUniqueId(), player.getName(), runtime.rankLevel);
         int rankLevel = attribution.rankLevel();
+        // B-268: 精錬残滓を含む燻製は、料理人（ジョブ開始者）のレベルで解禁済み
+        // ボス料理へ一致するときのみ回収する（AI生成で消費させない。ジョブは保持）。
+        int chefLevel = BossDishLevels.harvesterChefLevel(attribution.chefUuid());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(
+                runtime.station(), runtime.state.tokens(), config.bossDishesEnabled(), chefLevel);
+        if (BossResidueTokens.isRefinedStartBlocked(
+                runtime.state.tokens(), config.bossDishesEnabled(), chefLevel, match)) {
+            StationListener.sendRefinedResidueStartBlockedWarning(
+                    player, runtime.state.tokens(), config.bossDishesEnabled(), chefLevel);
+            return;
+        }
+        FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
+                runtime.state.fishInputs(), match.dish().orElse(null));
         if (match.isAiCustom()) {
             AiRecipeRequest req = AiRecipeRequest.from(runtime.station(), runtime.state.tokens(), fishEval);
             runtime.pendingSmokerAiFuture = aiRecipeService.getOrGenerateAsync(
@@ -1114,7 +1132,7 @@ public final class KitchenStationManager {
             runtime.pendingSmokerMatch = match;
             runtime.pendingSmokerFish = fishEval;
             runtime.pendingSmokerRank = rankLevel;
-            player.sendActionBar(Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
             return;
         }
         deliverSmokerResult(player, runtime, world, match, fishEval, null, rankLevel, nowMs);
@@ -1154,6 +1172,20 @@ public final class KitchenStationManager {
         String collectorName = player != null ? player.getName() : "";
         SmokerAttribution attribution = resolveSmokerAttribution(job, collectorUuid, collectorName, rankLevel);
 
+        // B-268: 精錬残滓を含む燻製の完成品は、料理人（ジョブ開始者）のレベルで
+        // 解禁済みボス料理へ一致するときのみ作る（ジョブは保持し再試行表示を止める）。
+        if (match != null && BossResidueTokens.containsRefinedResidue(match.mainIngredients())) {
+            int chefLevel = BossDishLevels.harvesterChefLevel(attribution.chefUuid());
+            if (BossResidueTokens.isRefinedStartBlocked(
+                    match.mainIngredients(), config.bossDishesEnabled(), chefLevel, match)) {
+                StationListener.sendRefinedResidueStartBlockedWarning(
+                        player, match.mainIngredients(), config.bossDishesEnabled(), chefLevel);
+                runtime.pendingSmokerAiFuture = null;
+                runtime.pendingSmokerMatch = null;
+                return;
+            }
+        }
+
         // R2-P1-2 transactional outbox: the finished dish is committed to
         // pending_deliveries in the SAME transaction that deletes the job,
         // BEFORE any memory clear/feedback/callback. A crash between commit
@@ -1166,6 +1198,7 @@ public final class KitchenStationManager {
         Location fxLoc = stationTopLocation(world, runtime.row);
         AtomicReference<List<Long>> committedIds = new AtomicReference<>(List.of());
         boolean delivered = StationListener.deliverCookedResultWithOutbox(
+                plugin, config,
                 dish, callback, attribution.chefUuid(), attribution.chefName(), player, fxLoc,
                 cooked -> {
                     CookingDatabase.OutboxEntry resultEntry =
@@ -1251,12 +1284,23 @@ public final class KitchenStationManager {
                             .map(t -> t.japaneseName()).orElse(""));
             return;
         }
+        // B-268: 精錬残滓を含む場合は解禁済みボス料理への一致が必須（AI創作で消費させない）。
+        // 判定プレイヤーは食材の投入者（state.ownerUuid）、無ければ開始プレイヤー。
+        UUID chefUuidForLevel = resolveIngredientRefundOwner(runtime.state.ownerUuid(), player.getUniqueId());
+        int harvesterLevel = BossDishLevels.harvesterChefLevel(chefUuidForLevel);
+        DishStation station = runtime.station();
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(
+                station, runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+        if (BossResidueTokens.isRefinedStartBlocked(
+                runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel, match)) {
+            StationListener.sendRefinedResidueStartBlockedWarning(
+                    player, runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+            return;
+        }
         if (runtime.utensil == UtensilType.SMOKER_HEARTH) {
             startSmokerJob(player, runtime, world, nowMs);
             return;
         }
-        DishStation station = runtime.station();
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(station, runtime.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;
@@ -1295,15 +1339,15 @@ public final class KitchenStationManager {
         switch (station) {
             case CUTTING_BOARD -> {
                 world.playSound(fxLoc, Sound.BLOCK_WOOD_HIT, 0.7f, 1.2f);
-                player.sendActionBar(Component.text("リズム切りの合図に合わせて右クリック（または左クリック空振り）！", NamedTextColor.GOLD));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("リズム切りの合図に合わせて右クリック（または左クリック空振り）！", NamedTextColor.GOLD));
             }
             case STONE_OVEN -> {
                 world.playSound(fxLoc, Sound.BLOCK_FIRE_EXTINGUISH, 0.5f, 1.4f);
-                player.sendActionBar(Component.text("焼き色が黄金帯に入ったら右クリックで取り出そう！", NamedTextColor.GOLD));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("焼き色が黄金帯に入ったら右クリックで取り出そう！", NamedTextColor.GOLD));
             }
             case CAFE_COUNTER -> {
                 world.playSound(fxLoc, Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 1.3f);
-                player.sendActionBar(Component.text("シェイク→クリーム→仕上げの合図で右クリック！", NamedTextColor.GOLD));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("シェイク→クリーム→仕上げの合図で右クリック！", NamedTextColor.GOLD));
             }
             default -> {
             }
@@ -1350,7 +1394,7 @@ public final class KitchenStationManager {
     private boolean awaitingAi(Player owner, StationRuntime runtime) {
         CompletableFuture<AiRecipeRecord> future = runtime.state.aiFuture();
         if (future != null && !future.isDone()) {
-            owner.sendActionBar(Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
+            ActionBarOutbox.show("FuguCooking", owner, Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
             return true;
         }
         return false;
@@ -1383,6 +1427,7 @@ public final class KitchenStationManager {
 
         Location fxLoc = stationTopLocation(world, runtime.row);
         StationListener.deliverCookedResult(
+                plugin,
                 config, callback, player, runtime.station(), fxLoc,
                 match, fishEval, aiFuture, successes, false, rankLevel, false);
     }
@@ -1435,7 +1480,7 @@ public final class KitchenStationManager {
             long elapsed = Math.max(0L, nowMs - runtime.state.startedAtMs());
             if (runtime.instantMode) {
                 if (elapsed < INSTANT_MODE_MS) {
-                    owner.sendActionBar(Component.text("仕上げ中…（簡略化モード）", NamedTextColor.GOLD));
+                    ActionBarOutbox.show("FuguCooking", owner, Component.text("仕上げ中…（簡略化モード）", NamedTextColor.GOLD));
                     continue;
                 }
                 if (awaitingAi(owner, runtime)) {
@@ -1458,7 +1503,7 @@ public final class KitchenStationManager {
                     default -> "";
                 };
                 if (!bar.isEmpty()) {
-                    owner.sendActionBar(Component.text(bar, NamedTextColor.GOLD));
+                    ActionBarOutbox.show("FuguCooking", owner, Component.text(bar, NamedTextColor.GOLD));
                 }
                 if (runtime.tickCounter % 12L == 0L) {
                     Location fxLoc = stationTopLocation(world, runtime.row);
@@ -1553,7 +1598,7 @@ public final class KitchenStationManager {
 
     private void notifyRemovalFailed(Player actor) {
         if (actor != null) {
-            actor.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", actor, Component.text(
                     "器具回収の保存処理に失敗しました。器具と素材は保持されています（もう一度お試しください）",
                     NamedTextColor.RED));
         }

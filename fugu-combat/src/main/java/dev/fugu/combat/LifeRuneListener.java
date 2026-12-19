@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.protect.RegionProbeContext;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.RuneEffectAggregator.RuneModifiers;
 import java.util.ArrayList;
@@ -191,6 +192,10 @@ public final class LifeRuneListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        // B-268: synthetic protection probes are not real placements; do not grant rune XP.
+        if (RegionProbeContext.isProbing()) {
+            return;
+        }
         Player player = event.getPlayer();
         if (player.getGameMode() == GameMode.CREATIVE || player.getGameMode() == GameMode.SPECTATOR) {
             return;

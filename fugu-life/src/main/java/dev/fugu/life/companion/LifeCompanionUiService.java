@@ -24,7 +24,9 @@ import dev.fugu.life.activity.ActionPricingTable;
 import dev.fugu.life.activity.LifeActivityService;
 import dev.fugu.life.activity.LifeArchitectRules;
 import dev.fugu.life.activity.LifeBlacksmithRules;
+import dev.fugu.life.activity.LifeBossProcessingPricing;
 import dev.fugu.life.activity.LifeContainerPricing;
+import dev.fugu.life.activity.LifeFishingPricing;
 import dev.fugu.life.activity.LifeHarvestRules;
 import dev.fugu.life.activity.LifeMiningPricing;
 import dev.fugu.life.activity.LifeMiningRules;
@@ -281,6 +283,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
     private final Runnable onOutboxChanged;
     private final ActionPricingTable productionPricing;
     private final LifeActivityService activityService;
+    private volatile LifeSkillService externalSkillServiceProvider;
     private final QuestClaimService questClaimService;
     private final ConsentService consentService;
     private final AtomicBoolean closed = new AtomicBoolean(false);
@@ -315,6 +318,8 @@ public final class LifeCompanionUiService implements AutoCloseable {
         this.productionPricing = LifeMiningPricing.productionTable();
         LifeContainerPricing.registerInto(this.productionPricing);
         LifeOtherJobsPricing.registerInto(this.productionPricing);
+        LifeBossProcessingPricing.registerInto(this.productionPricing);
+        LifeFishingPricing.registerInto(this.productionPricing);
         RegisteredSourceRegistry registry = new RegisteredSourceRegistry();
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "mined_block", 3));
@@ -330,8 +335,10 @@ public final class LifeCompanionUiService implements AutoCloseable {
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "harvest_bamboo", 3));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "livestock", 3));
+        registry.register("fugu_fishing",
+                new RegisteredSourceRegistry.AllowedParentSpec("fishing", "cast", 1));
         registry.register("fugu_life",
-                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "fish_catch", 2));
+                new RegisteredSourceRegistry.AllowedParentSpec("fishing", "cast", 1));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "craft_batch", 3));
         registry.register("fugu_life",
@@ -340,6 +347,8 @@ public final class LifeCompanionUiService implements AutoCloseable {
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "loot_chest", 3));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "brush_relic", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "boss_processing", 3));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("explorer", "chunk", 3));
         QuestSetIntegrityEvaluator.CatalogResolver catalogResolver =
@@ -387,6 +396,22 @@ public final class LifeCompanionUiService implements AutoCloseable {
 
     public LifeSingleWriterSqliteEngine engine() {
         return engine;
+    }
+
+    /**
+     * The shared-engine {@link LifeSkillService} ({@code activityService})
+     * backing every activity recording in this service. B-268 registers this
+     * instance in the Bukkit {@code ServicesManager} so other plugins can
+     * resolve life levels / record XP-only boss-processing activities
+     * through the SPI; tests use it to drive {@code BossProcessingRewards}.
+     */
+    public LifeSkillService lifeSkillService() {
+        return activityService;
+    }
+
+    /** Typed activity service (verification admin conduit, e.g. {@code /lifeadmin}). */
+    public LifeActivityService activityService() {
+        return activityService;
     }
 
     public boolean verificationFixture() {
@@ -1563,10 +1588,16 @@ public final class LifeCompanionUiService implements AutoCloseable {
     }
 
     /**
-     * Records one vanilla water catch (B-245b Slice 3). The parent and
-     * evidence are deterministic in {@code castId} (the hook entity UUID),
-     * so re-sending the same cast is a {@code DUPLICATE} with no second
-     * grant. No {@code RUNE_XP} branch (covered by LifeRuneListener).
+     * Records one vanilla water catch (B-245b Slice 3, Slice 4 common cast
+     * parent). The parent is the shared {@code fishing:cast} shape keyed
+     * only by {@code castId} (the hook entity UUID) — the same shape
+     * FuguFishing custom catches use under source {@code fugu_fishing} —
+     * and the evidence stays deterministic in {@code castId}/{@code worldId},
+     * so re-sending the same cast is a {@code DUPLICATE} (or a mixed
+     * partial while {@code QUEST_PROGRESS} is still reserved) with no
+     * second grant. No {@code RUNE_XP} branch (covered by LifeRuneListener).
+     * When FuguFishing handles the same cast as a custom catch, the
+     * listener skips this vanilla recording entirely (dedicated priority).
      */
     public LifeSkillService.ActivityRecordResult recordVanillaFishingActivity(
             UUID playerId, String worldId, String castId, Instant completedAt) {
@@ -1575,13 +1606,18 @@ public final class LifeCompanionUiService implements AutoCloseable {
         Objects.requireNonNull(worldId, "worldId");
         Objects.requireNonNull(castId, "castId");
         Objects.requireNonNull(completedAt, "completedAt");
+        if (worldId.isBlank()) {
+            // The Slice 4 parent no longer carries worldId (kept in the
+            // deterministic evidence below); reject blanks explicitly.
+            throw new IllegalArgumentException("worldId must be non-blank");
+        }
         if (castId.isBlank()) {
             throw new IllegalArgumentException("castId must be non-blank");
         }
         Set<LifeSkillService.RewardBranch> branches = eligibleBranchesFor("fish_vanilla_catch");
         LifeSkillService.CanonicalParentId parent =
-                new LifeSkillService.CanonicalParentId("fugu_life", "fish_catch",
-                        List.of(worldId, castId));
+                new LifeSkillService.CanonicalParentId("fishing", "cast",
+                        List.of(castId));
         String operationId = "fish:" + playerId + ":" + castId;
         String evidenceDigest = LedgerSqlSupport.sha256Hex("fish_catch:v1:" + playerId
                 + ":fish_vanilla_catch:" + worldId + ":" + castId);
@@ -1761,6 +1797,122 @@ public final class LifeCompanionUiService implements AutoCloseable {
         notifyAccepted(playerId, result, parent.canonicalString(), "life_explore_brush",
                 operationId);
         return result;
+    }
+
+    // ---------- external SPI (B-245b Slice 4: FuguFishing connection) ----------
+
+    /**
+     * Returns the external {@link LifeSkillService} provider registered with
+     * Bukkit's {@code ServicesManager} by {@code FuguLifePlugin} (cached:
+     * repeated calls return the same provider). Queries delegate to the
+     * internal {@link LifeActivityService}; {@code recordActivity} routes
+     * through {@link #recordExternalActivity} and
+     * {@code backfillReservedBranches} through
+     * {@link #backfillExternalBranches}, so the outbox-change callback and
+     * reserved rune-XP return fire exactly once per accepted external
+     * activity (Slice 4 custom fishing catches carry no {@code RUNE_XP}
+     * branch, so the rune return simply never fires for them).
+     */
+    public LifeSkillService externalSkillService() {
+        LifeSkillService provider = externalSkillServiceProvider;
+        if (provider == null) {
+            synchronized (this) {
+                provider = externalSkillServiceProvider;
+                if (provider == null) {
+                    provider = new ExternalSkillServiceProvider();
+                    externalSkillServiceProvider = provider;
+                }
+            }
+        }
+        return provider;
+    }
+
+    /**
+     * Records one external-plugin activity (Slice 4) through the shared
+     * {@link LifeActivityService}. Only an {@code ACCEPTED} result fires
+     * the outbox-change callback (exceptions swallowed: the activity grant
+     * already landed) and, when the {@code RUNE_XP} branch completed with
+     * {@code reserved_rune_xp > 0} (both re-checked inside
+     * {@link #grantReservedRuneXp}), grants the frozen rune XP under source
+     * key {@code "life_" + event.actionKey()}.
+     */
+    public LifeSkillService.ActivityRecordResult recordExternalActivity(
+            LifeSkillService.LifeActivityEvent event) {
+        requireOpen();
+        Objects.requireNonNull(event, "event");
+        LifeSkillService.ActivityRecordResult result = activityService.recordActivity(event);
+        if (result.status() == LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+            grantReservedRuneXp(event.playerId(), event.parentId().canonicalString(),
+                    "life_" + event.actionKey(), event.operationId(), result);
+        }
+        return result;
+    }
+
+    /**
+     * Backfills previously reserved branches for an external-plugin
+     * activity (Slice 4) through the shared {@link LifeActivityService}.
+     * Only an {@code ACCEPTED} result fires the outbox-change callback.
+     */
+    public LifeSkillService.ActivityRecordResult backfillExternalBranches(
+            LifeSkillService.BackfillRequest request) {
+        requireOpen();
+        Objects.requireNonNull(request, "request");
+        LifeSkillService.ActivityRecordResult result =
+                activityService.backfillReservedBranches(request);
+        if (result.status() == LifeSkillService.ActivityRecordStatus.ACCEPTED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+        }
+        return result;
+    }
+
+    /** {@link LifeSkillService} provider handed to other plugins (Slice 4). */
+    private final class ExternalSkillServiceProvider implements LifeSkillService {
+
+        /**
+         * External providers return 0 on DB failure/close so callers can
+         * disable bonuses (fail-closed); the internal {@code getJobLevel}
+         * default-Lv1 contract is unchanged.
+         */
+        @Override
+        public int getJobLevel(UUID playerId, LifeSkillService.LifeJobKey job) {
+            return activityService.getJobLevelOrZero(playerId, job);
+        }
+
+        @Override
+        public boolean isMainJob(UUID playerId, LifeSkillService.LifeJobKey job) {
+            return activityService.isMainJob(playerId, job);
+        }
+
+        @Override
+        public List<LifeSkillService.LifeJobKey> getMainJobs(UUID playerId) {
+            return activityService.getMainJobs(playerId);
+        }
+
+        @Override
+        public LifeSkillService.LifeProfileSnapshot getProfile(UUID playerId) {
+            return activityService.getProfile(playerId);
+        }
+
+        @Override
+        public LifeSkillService.ActivityRecordResult recordActivity(
+                LifeSkillService.LifeActivityEvent event) {
+            return recordExternalActivity(event);
+        }
+
+        @Override
+        public LifeSkillService.ActivityRecordResult backfillReservedBranches(
+                LifeSkillService.BackfillRequest request) {
+            return backfillExternalBranches(request);
+        }
     }
 
     private Set<LifeSkillService.RewardBranch> eligibleBranchesFor(String actionKey) {

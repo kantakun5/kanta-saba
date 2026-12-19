@@ -322,6 +322,11 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         if (!host.isKindEnabled(kind)) {
             return "このポーションは現在無効化されています";
         }
+        if (kind.isBossPrep()
+                && !BossPotionUnlock.isUnlocked(
+                        kind, AlchemyCauldronManager.resolveAlchemistLevel(player.getUniqueId()))) {
+            return BossPotionUnlock.unlockMessage(BossPotionUnlock.requiredLevelForKind(kind));
+        }
         AlchemyRecipeCatalog.FuguRecipe recipe = AlchemyRecipeCatalog.fuguRecipe(kind);
         if (recipe == null) {
             return "レシピが見つかりません";
@@ -382,6 +387,14 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
 
         boolean wasDiscovered = before.discoveredCounts().containsKey(kind.id());
         cauldronManager.recordBrewDiscovery(player, kind, concentrated, false);
+        if (kind.isBossPrep()) {
+            AlchemyCauldronManager.recordBossBrewXp(
+                    plugin,
+                    player.getUniqueId(),
+                    player.getWorld() == null ? null : player.getWorld().getName(),
+                    kind,
+                    1);
+        }
         if (!wasDiscovered) {
             session.sessionNewKinds.add(kind.id());
         }
@@ -513,9 +526,15 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         }
     }
 
+    /** Boss kinds are listed only when enabled by the config gate and unlocked by ALCHEMIST level. */
+    static boolean isBossKindVisible(PotionKind kind, boolean kindEnabled, int alchemistLevel) {
+        return kindEnabled && BossPotionUnlock.isUnlocked(kind, alchemistLevel);
+    }
+
     private AlchemyWireCodec.AlchemySnapshot buildSnapshot(
             Player player, UiSession session, String notice, long nowMs) {
         AlchemyProgressStore.ProgressSnapshot prog = progressStore.snapshot(player.getUniqueId());
+        int alchemistLevel = AlchemyCauldronManager.resolveAlchemistLevel(player.getUniqueId());
         PotionTuning tuning = host.tuning();
         Map<Material, Integer> invCounts = inventoryCounts(player);
         int bottleCount = countPlainGlassBottles(player);
@@ -527,8 +546,9 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
         for (AlchemyRecipeCatalog.FuguRecipe recipe : AlchemyRecipeCatalog.fuguRecipes()) {
             PotionKind kind = recipe.kind();
             if (kind.isBossPrep()) {
-                // 王殺し霊薬: 解禁時のみ「王殺しの霊薬」区分として一度だけ出す（代替精錬残滓エントリを統合）。
-                if (!seenKinds.add(kind) || !host.isKindEnabled(kind)) {
+                // 王殺し霊薬: config 解禁かつ錬金術師レベル解禁時のみ「王殺しの霊薬」区分として
+                // 一度だけ出す（代替精錬残滓エントリを統合）。未解禁種は一覧にも出さない。
+                if (!seenKinds.add(kind) || !isBossKindVisible(kind, host.isKindEnabled(kind), alchemistLevel)) {
                     continue;
                 }
             }
@@ -612,7 +632,9 @@ public final class AlchemyCompanionBridge implements PluginMessageListener, List
                 // 分母（表示エントリ数）と分子を整合させる: 解禁時は発見済みの王殺し系も数え、
                 // ゲートOFF時は従来23種のみで数える（23/23を維持）。
                 BossPotionSpecs.snapshotDiscoveredCount(
-                        prog.discoveredCounts(), kind -> !kind.isBossPrep() || host.isKindEnabled(kind)),
+                        prog.discoveredCounts(),
+                        kind -> !kind.isBossPrep()
+                                || isBossKindVisible(kind, host.isKindEnabled(kind), alchemistLevel)),
                 fuguEntries.size(),
                 prog.masterTitleUnlocked(),
                 prog.completionRewardClaimed(),

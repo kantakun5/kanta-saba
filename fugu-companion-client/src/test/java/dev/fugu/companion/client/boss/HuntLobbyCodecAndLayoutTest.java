@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class HuntLobbyCodecAndLayoutTest {
@@ -329,6 +331,30 @@ class HuntLobbyCodecAndLayoutTest {
         assertTrue(
                 HuntLobbyLayoutMath.estimateTextWidthPx("・氷牢拘束: 円の外へ・醸造で解除") <= 205);
         assertEquals("", HuntLobbyLayoutMath.compactGuideLine(null));
+    }
+
+    @Test
+    void weaknessGuideLinesKeepElementNameWhenCompacted() {
+        // P1-1（パトロール3）: サーバー生成の弱点行（HuntKitKind.weaknessLoreLine 相当）を
+        // 圧縮しても元素名を含む「弱点: <元素>」が必ず残ること（5 ボス分）。
+        Map<String, String> cases = new LinkedHashMap<>();
+        cases.put("・弱点: 雷（弱点命中で体勢蓄積×2）", "・弱点: 雷（蓄積×2）");
+        cases.put("・弱点: 光（弱点命中で体勢蓄積×2）", "・弱点: 光（蓄積×2）");
+        cases.put("・弱点: 氷（弱点命中で体勢蓄積×2）", "・弱点: 氷（蓄積×2）");
+        cases.put("・弱点: 炎（弱点命中で体勢蓄積×2）", "・弱点: 炎（蓄積×2）");
+        // アシュヴァルド（可視化専用）は常時圧縮されても元素が残る
+        cases.put("・弱点: 自然（弱点表示のみ・既存体勢は不変）", "・弱点: 自然");
+
+        for (Map.Entry<String, String> e : cases.entrySet()) {
+            String compacted = HuntLobbyLayoutMath.compactGuideLine(e.getKey());
+            assertEquals(e.getValue(), compacted, e.getKey());
+            assertTrue(compacted.contains("弱点: "), compacted);
+            assertTrue(
+                    HuntLobbyLayoutMath.estimateTextWidthPx(compacted) <= 205,
+                    compacted + " width=" + HuntLobbyLayoutMath.estimateTextWidthPx(compacted));
+        }
+        // 括弧なしの弱点行もそのまま残る
+        assertEquals("・弱点: 雷", HuntLobbyLayoutMath.compactGuideLine("・弱点: 雷"));
     }
 
     @Test

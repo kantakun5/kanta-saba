@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.ElementSystem;
 import dev.fugu.combat.core.ElementSystem.ReactionType;
 import dev.fugu.combat.core.ElementType;
@@ -274,7 +275,7 @@ public final class ElementalReactionService {
                     reaction.soulRefund() > 0
                             ? " ソウル+" + reaction.soulRefund()
                             : (reaction == ReactionType.CATALYZE ? " 被ダメ+10%" : "");
-            attacker.sendActionBar(
+            ActionBarOutbox.show("FuguCombat", attacker,
                     Component.text(
                             reaction.display()
                                     + "！ +"

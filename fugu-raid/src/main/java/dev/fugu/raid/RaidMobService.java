@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -1833,7 +1834,7 @@ public final class RaidMobService implements Listener {
             alarmActiveUntilNanos = nowNanos + ALARM_BANNER_DURATION_NANOS;
             for (Player player : world.getPlayers()) {
                 if (player != null && player.isOnline()) {
-                    player.sendActionBar(Component.text("[警報] 斥候が増援を要請！", NamedTextColor.RED));
+                    RaidActionBarCompat.show("FuguRaid", player, Component.text("[警報] 斥候が増援を要請！", NamedTextColor.RED));
                 }
             }
         }

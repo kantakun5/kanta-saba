@@ -1,0 +1,2 @@
+companion-required: false
+claim-proofs.external-ledger-path: ../b245b-life-slice4-claim-ledger.jsonl

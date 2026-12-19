@@ -60,6 +60,86 @@ public final class BossResidueTokens {
         return !bossDishesEnabled && containsRefinedResidue(tokens);
     }
 
+    /**
+     * B-268: ゲート+レベルで投入を拒否すべき精錬残滓トークンか。
+     * ゲートOFF時は全精錬残滓、ゲートON時は必要レベル未満の精錬残滓
+     * （紅蓮/氷結=Lv10、灰燼/虚核=Lv30、その他精錬残滓=Lv10）。
+     * 精錬残滓以外は常に {@code false}。
+     */
+    public static boolean isBlockedForLevel(
+            IngredientToken token, boolean bossDishesEnabled, int harvesterLevel) {
+        if (!isRefinedResidueToken(token)) {
+            return false;
+        }
+        if (!bossDishesEnabled) {
+            return true;
+        }
+        return harvesterLevel < BossDishUnlock.requiredLevelForToken(token);
+    }
+
+    /** トークン集合にゲート+レベルで投入を拒否すべき精錬残滓が含まれるか。 */
+    public static boolean containsBlockedForLevel(
+            Collection<? extends IngredientToken> tokens,
+            boolean bossDishesEnabled,
+            int harvesterLevel) {
+        if (tokens == null || tokens.isEmpty()) {
+            return false;
+        }
+        for (IngredientToken token : tokens) {
+            if (isBlockedForLevel(token, bossDishesEnabled, harvesterLevel)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 集合内の最初の「ゲート+レベルで遮断される」精錬残滓トークン。無ければ空。 */
+    public static Optional<IngredientToken> firstBlockedForLevel(
+            Collection<? extends IngredientToken> tokens,
+            boolean bossDishesEnabled,
+            int harvesterLevel) {
+        if (tokens == null || tokens.isEmpty()) {
+            return Optional.empty();
+        }
+        for (IngredientToken token : tokens) {
+            if (isBlockedForLevel(token, bossDishesEnabled, harvesterLevel)) {
+                return Optional.of(token);
+            }
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * B-268: 調理開始/燻製開始・回収を拒否すべきか。
+     * 精錬残滓を含む場合は、ゲートON・レベル解禁済みのボス料理へ一致したときのみ開始可。
+     * 精錬残滓を含まない通常料理/AI創作/サブ昆布レシピは従来どおり開始可（{@code false}）。
+     *
+     * <p>{@code match} はレベル付き {@link RecipeMatcher#match} の結果を渡すこと。
+     * ロック中・別器具・素材違いで {@code AI_CUSTOM} になった精錬残滓入力は
+     * ここで遮断され、AI創作として消費されない。</p>
+     */
+    public static boolean isRefinedStartBlocked(
+            Collection<? extends IngredientToken> tokens,
+            boolean bossDishesEnabled,
+            int harvesterLevel,
+            RecipeMatcher.MatchResult match) {
+        if (!containsRefinedResidue(tokens)) {
+            return false;
+        }
+        if (!bossDishesEnabled) {
+            return true;
+        }
+        if (containsBlockedForLevel(tokens, bossDishesEnabled, harvesterLevel)) {
+            return true;
+        }
+        if (match == null || !match.isStandardDish() || match.dish().isEmpty()) {
+            return true;
+        }
+        DishDefinition dish = match.dish().get();
+        return !dish.isBossDish()
+                || !BossDishUnlock.isUnlocked(dish, bossDishesEnabled, harvesterLevel);
+    }
+
     /** 集合内の最初の精錬残滓トークン（フィードバック表示名の取得用）。無ければ空。 */
     public static Optional<IngredientToken> firstRefinedResidueToken(
             Collection<? extends IngredientToken> tokens) {

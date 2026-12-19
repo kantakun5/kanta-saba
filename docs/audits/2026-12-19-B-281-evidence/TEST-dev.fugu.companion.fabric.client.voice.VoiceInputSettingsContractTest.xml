@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-19T05:10:00.641Z" hostname="DESKTOP-JNV844T" time="0.007">
+  <properties/>
+  <testcase name="langFilesDefineAllVoiceKeysInBothLocales()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.002"/>
+  <testcase name="screenLayoutHelpersRespectBounds()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.002"/>
+  <testcase name="botModAndScenarioAreWired()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.001"/>
+  <testcase name="recorderPrefersSelectedDeviceThenFallsBackToSystemDefault()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.001"/>
+  <testcase name="settingsScreenUsesStoneChromeAndPersistsSelection()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.0"/>
+  <testcase name="clientLoadsVoiceSettingsOnTick()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.001"/>
+  <testcase name="rowIndexAtRejectsPartialRowBandAtViewportBottom()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.0"/>
+  <testcase name="soundOptionsMixinKeepsJukeboxAndAddsMicrophoneSection()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsContractTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

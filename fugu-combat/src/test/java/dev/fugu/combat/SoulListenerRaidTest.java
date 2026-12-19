@@ -29,7 +29,7 @@ final class SoulListenerRaidTest {
                                 switch (method.getName()) {
                                     case "getUniqueId" -> id;
                                     case "isOnline" -> true;
-                                    case "sendMessage", "sendActionBar" -> null;
+                                    case "sendMessage" -> null;
                                     case "getInventory" -> null;
                                     case "equals" -> proxy == args[0];
                                     case "hashCode" -> id.hashCode();

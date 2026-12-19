@@ -1,0 +1,182 @@
+{
+  "baseUrl": "https://knt5.com",
+  "startedAt": "2026-12-19T01:41:54.222Z",
+  "repoMode": "public-live",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "ignoredFaviconErrors": [],
+  "mobileConsoleErrors": [],
+  "mobilePageErrors": [],
+  "mobileFailedRequests": [],
+  "mobileHttpErrors": [],
+  "mobileIgnoredFaviconErrors": [],
+  "checks": {
+    "desktop": {
+      "title": "かんたラボ | knt5.com",
+      "cardCount": 64,
+      "firstCardTitle": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+      "firstCardText": "全4枚\n交流・音・画像\nテスト公開中\n実装 2026-12-19\nチャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）\n\nチャット入力欄の「声」ボタンから最大30秒のボイスメッセージを録音して、そのままチャットへ送れる新機能がテスト公開中！停止後は波形プレビューで再生・送信・破棄を選べ、送信するとゲーム内チャットに「[ボイス] 名前 ▶ 0:03」のような行が表示されます。Discord連携チャンネルへも送れ、Discord側からのボイスメッセージもゲーム内チャットの行で受け取れます（テスト公開中）。\n\n楽しみ！ 0\nここ気になる 0\n詳細 →",
+      "firstCardImgs": [
+        {
+          "src": "https://knt5.com/api/lab/media/020f42dd75b6cc48",
+          "w": 1084,
+          "h": 610,
+          "complete": true
+        }
+      ],
+      "overflowPx": 0,
+      "badge": "全4枚",
+      "wrapRect": {
+        "x": 169,
+        "y": 296,
+        "w": 520,
+        "h": 293
+      },
+      "badgeRect": {
+        "x": 635,
+        "y": 305,
+        "w": 45,
+        "h": 19
+      },
+      "wrapClass": "feature-thumb-wrap is-voice-chat",
+      "badgeTop": 9
+    },
+    "desktopDrawer": {
+      "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+      "textLen": 2700,
+      "hasVoiceText": true,
+      "has30s": true,
+      "hasPlayback": true,
+      "imgCount": 5,
+      "imgs": [
+        {
+          "src": "https://knt5.com/api/lab/media/020f42dd75b6cc48",
+          "w": 1084,
+          "h": 610,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/020f42dd75b6cc48",
+          "w": 1084,
+          "h": 610,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/58015690278fce9b",
+          "w": 1084,
+          "h": 610,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/9bfe547e719f9bb1",
+          "w": 1084,
+          "h": 610,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/48bd20250705d4ba",
+          "w": 1084,
+          "h": 610,
+          "complete": true
+        }
+      ],
+      "brokenImgs": 0,
+      "galleryClass": "drawer-section drawer-gallery is-voice-chat",
+      "hintText": "クリックで拡大",
+      "hintTopOffset": 11
+    },
+    "specsInfo": {
+      "liCount": 4,
+      "text": "「声」ボタンと最大30秒録音：チャット入力欄右の「声」ボタンから最大30秒録音でき、● 0:00 / 0:30 の表示と停止・取消に対応。画面を閉じると録音は破棄され、送信間隔10秒・全プレイヤー送信可\nプレビューで確認してから送信：停止後に波形プレビュー（▶再生／■停止・送信・破棄、0:03 のような再生時間表示）で聞き直してから送れます。画面を閉じるとプレビューも破棄されます\nMinecraftチャットとDiscordへの相互送受信（テスト公開中）：送信するとチャットに「[ボイス] 名前 ▶ 0:03」形式の行が表示され、Discord連携チャンネルへもボイスメッセージを送信。Discord未設定時はゲーム内のみ。Discord連携チャンネルからのボイスメッセージもゲーム内チャットのボイス行で受信可能（実マイク・実Discord受信の確認は順次実施）\nクリック再生と7日保存：ボイス行をクリックした本人だけに再生され、自動再生なし・同時1件まで、■停止ボタンで停止可能。画面を閉じる／切断で停止し、録音・プレビューも破棄。7日保存で期限切れは再生不可、対象は公開チャットの音声のみ"
+    },
+    "ratesDesktop": {
+      "rowCount": 2,
+      "names": [
+        "ボイスメッセージ録音・送信 最大30秒 (/media)",
+        "ボイスメッセージ再生 クリックした本人だけ (/media)"
+      ],
+      "values": [
+        "最大30秒録音 / 送信間隔10秒 / 7日保存",
+        "クリック再生・自動再生なし / 同時1件まで"
+      ],
+      "notes": [
+        "チャット入力欄の「声」ボタンから録音し、停止後のプレビュー（波形・再生／送信／破棄）で確認してから送信できます。Discord連携チャンネルへも送れますが、Di",
+        "チャット行をクリックした本人だけに再生され、■停止ボタンで止められます。画面を閉じる／切断すると停止し、対象は公開チャットの音声のみです"
+      ]
+    },
+    "lightbox": {
+      "shots": [
+        {
+          "hidden": false,
+          "src": "https://knt5.com/api/lab/media/020f42dd75b6cc48",
+          "complete": true,
+          "w": 1084,
+          "caption": "画面下部の実画面を切り出した写真です。チャット入力欄右下の「声」ボタンからボイスメッセージの録音を始められます。",
+          "counter": "画像 1 / 4"
+        },
+        {
+          "hidden": false,
+          "src": "https://knt5.com/api/lab/media/58015690278fce9b",
+          "complete": true,
+          "w": 1084,
+          "caption": "画面下部を切り出した録音中の実画面です（● 0:00 / 0:30）。最大30秒まで録音でき、停止・取消を選べます。",
+          "counter": "画像 2 / 4"
+        },
+        {
+          "hidden": false,
+          "src": "https://knt5.com/api/lab/media/9bfe547e719f9bb1",
+          "complete": true,
+          "w": 1084,
+          "caption": "画面下部を切り出した録音後プレビューの実画面です（波形・▶再生・送信・破棄・0:03）。送る前に再生して聞き直せます。",
+          "counter": "画像 3 / 4"
+        },
+        {
+          "hidden": false,
+          "src": "https://knt5.com/api/lab/media/48bd20250705d4ba",
+          "complete": true,
+          "w": 1084,
+          "caption": "画面下部を切り出したプレビュー再生中の実画面です（■停止へ切替）。再生／停止を切り替えながら確認できます。",
+          "counter": "画像 4 / 4"
+        }
+      ],
+      "thumbCount": 0
+    },
+    "mobile": {
+      "firstCardTitle": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+      "overflowPx": 0,
+      "imgs": [
+        {
+          "src": "https://knt5.com/api/lab/media/020f42dd75b6cc48",
+          "complete": true,
+          "w": 1084
+        }
+      ],
+      "brokenImgs": 0,
+      "wrapClass": "feature-thumb-wrap is-voice-chat",
+      "badgeTop": 9
+    },
+    "mobileDrawer": {
+      "hidden": false,
+      "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+      "hasVoiceText": true,
+      "imgCount": 5,
+      "brokenImgs": 0,
+      "overflowPx": 0,
+      "galleryClass": "drawer-section drawer-gallery is-voice-chat"
+    },
+    "ratesMobile": {
+      "rowCount": 2,
+      "names": [
+        "ボイスメッセージ録音・送信 最大30秒 (/media)",
+        "ボイスメッセージ再生 クリックした本人だけ (/media)"
+      ],
+      "values": [
+        "最大30秒録音 / 送信間隔10秒 / 7日保存",
+        "クリック再生・自動再生なし / 同時1件まで"
+      ]
+    }
+  },
+  "ok": true
+}

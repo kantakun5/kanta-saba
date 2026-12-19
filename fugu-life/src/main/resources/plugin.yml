@@ -3,7 +3,7 @@ version: "${version}"
 main: dev.fugu.life.plugin.FuguLifePlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Fugu Life Wave 2 Slice 3 プログラム（内部登録）。採掘師の採掘・精錬、錬金術師のバニラ醸造、他 5 職（農林料理師・漁師・鍛冶職人・建築士・探検家）のバニラ報酬導線、依頼受取、コイン/国庫支給、生活ルーンXP還元、設置/炉/醸造ロット追跡、CLAIMED 即時反映まで接続し、外部 SPI・実スキル効果等は OFF。
+description: Fugu Life Wave 2 Slice 4 プログラム（内部登録）。採掘師の採掘・精錬、錬金術師のバニラ醸造、他 5 職（農林料理師・漁師・鍛冶職人・建築士・探検家）のバニラ報酬導線、FuguFishing 67 種カスタム釣果報酬・専用優先・売却ボーナス連携・LifeSkillService 登録、依頼受取、コイン/国庫支給、生活ルーンXP還元、設置/炉/醸造ロット追跡、CLAIMED 即時反映まで接続し、他 SPI・実スキル効果等は OFF。
 depend: [FuguCore]
 
 commands:
@@ -19,6 +19,10 @@ commands:
     description: 生活技スロット2（既定は準備中・実効果 OFF）。verification-fixture=true の検証時のみ引数で対象プレイヤーへ同意検証プロンプトを発行
     usage: /life2 [<targetPlayerName>]
     permission: fugulife.use
+  lifeadmin:
+    description: 生活職の検証専用管理コマンド（管理者専用・ライブテスト用）。status/setlevel/giveboss
+    usage: /lifeadmin <status|setlevel|giveboss> ...
+    permission: fugu.life.admin
 
 permissions:
   fugulife.use:
@@ -27,3 +31,6 @@ permissions:
   fugu.life.use:
     description: ハブメニュー（HubCatalog）の生活職ハブ導線表示用（Wave 3 契約）
     default: true
+  fugu.life.admin:
+    description: 検証専用管理コマンド /lifeadmin の実行権限（ライブテストでのレベル設定・状態確認・残滓付与のみ）
+    default: op

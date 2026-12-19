@@ -1,0 +1,488 @@
+[13:42:23] [ServerMain/INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[13:42:23] [ServerMain/INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[13:42:23] [ServerMain/INFO]: [PluginInitializerManager] Initializing plugins...
+[13:42:23] [CrashReport preload thread/WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[13:42:23] [ServerMain/INFO]: [PluginInitializerManager] Initialized 6 plugins
+[13:42:23] [ServerMain/INFO]: [PluginInitializerManager] Bukkit plugins (6):
+ - FuguLounge (0.1.0-LOUNGE), FuguMobBridge (0.1.0-S1), FuguPotions (0.1.0-POTIONS), FuguRaid (0.1.0-RAID), ViaBackwards (5.12.1), ViaVersion (5.12.1)
+[13:42:26] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[13:42:26] [ServerMain/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, profilesHost=https://api.mojang.com, name=PROD]
+[13:42:26] [DataConverter MCTypeRegistry init thread/INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 267.9ms
+[13:42:26] [ServerMain/INFO]: Found new data pack file/bukkit, loading it automatically
+[13:42:26] [ServerMain/INFO]: Found new data pack paper, loading it automatically
+[13:42:26] [Worker-Main-2/INFO]: No existing world data, creating new world
+[13:42:27] [ServerMain/INFO]: Loaded 1585 recipes
+[13:42:27] [ServerMain/INFO]: Loaded 1688 advancements
+[13:42:27] [Server thread/INFO]: Starting minecraft server version 26.2
+[13:42:27] [Server thread/INFO]: Loading properties
+[13:42:27] [Server thread/INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[13:42:27] [Server thread/INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[13:42:27] [Server thread/INFO]: Server Ping Player Sample Count: 12
+[13:42:27] [Server thread/INFO]: Using 4 threads for Netty based IO
+[13:42:27] [Server thread/INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[13:42:27] [Server thread/INFO]: Default game type: SURVIVAL
+[13:42:27] [Server thread/INFO]: Generating keypair
+[13:42:27] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:1127
+[13:42:27] [Server thread/INFO]: Paper: Using Java compression from Velocity.
+[13:42:27] [Server thread/INFO]: Paper: Using Java cipher from Velocity.
+[13:42:27] [Server thread/INFO]: [ViaVersion] Loading server plugin ViaVersion v5.12.1
+[13:42:27] [Server thread/INFO]: [ViaVersion] ViaVersion 5.12.1 is now loaded. Registering protocol transformers and injecting...
+[13:42:28] [Server thread/INFO]: [ViaBackwards] Loading translations...
+[13:42:28] [Server thread/INFO]: [ViaBackwards] Registering protocols...
+[13:42:28] [Server thread/INFO]: [FuguPotions] Loading server plugin FuguPotions v0.1.0-POTIONS
+[13:42:28] [Server thread/INFO]: [ViaBackwards] Loading server plugin ViaBackwards v5.12.1
+[13:42:28] [Server thread/INFO]: [FuguRaid] Loading server plugin FuguRaid v0.1.0-RAID
+[13:42:28] [Server thread/INFO]: [FuguMobBridge] Loading server plugin FuguMobBridge v0.1.0-S1
+[13:42:28] [Server thread/INFO]: [FuguLounge] Loading server plugin FuguLounge v0.1.0-LOUNGE
+[13:42:28] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[13:42:28] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[13:42:28] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[13:42:28] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[13:42:28] [Server thread/INFO]: Preparing level "world"
+[13:42:28] [Server thread/INFO]: Selecting spawn point for level 'minecraft:overworld'...
+[13:42:30] [Server thread/INFO]: Selecting spawn point for level 'minecraft:the_nether'...
+[13:42:30] [Server thread/INFO]: Selecting spawn point for level 'minecraft:the_end'...
+[13:42:30] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[13:42:30] [Server thread/INFO]: Preparing spawn area: 100%
+[13:42:30] [Server thread/INFO]: Prepared spawn area in 2185 ms
+[13:42:30] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[13:42:30] [Server thread/INFO]: Preparing spawn area: 100%
+[13:42:30] [Server thread/INFO]: Prepared spawn area in 462 ms
+[13:42:30] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[13:42:30] [Server thread/INFO]: Preparing spawn area: 100%
+[13:42:30] [Server thread/INFO]: Prepared spawn area in 157 ms
+[13:42:30] [Server thread/INFO]: Done preparing level "world" (2.505s)
+[13:42:30] [Server thread/INFO]: [ViaVersion] Enabling ViaVersion v5.12.1
+[13:42:30] [Server thread/INFO]: [ViaVersion] ViaVersion detected server version: 26.2 (776)
+[13:42:30] [Server thread/INFO]: [FuguPotions] Enabling FuguPotions v0.1.0-POTIONS
+[13:42:31] [Server thread/ERROR]: Error occurred while enabling FuguPotions v0.1.0-POTIONS (Is it up to date?)
+java.lang.NoClassDefFoundError: dev/fugu/api/trader/TraderEquipmentProvider
+	at java.base/java.lang.ClassLoader.defineClass1(Native Method) ~[?:?]
+	at java.base/java.lang.ClassLoader.defineClass(ClassLoader.java:962) ~[?:?]
+	at java.base/java.security.SecureClassLoader.defineClass(SecureClassLoader.java:144) ~[?:?]
+	at org.bukkit.plugin.java.PluginClassLoader.findClass(PluginClassLoader.java:263) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:557) ~[?:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:180) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	at FuguPotions-0.1.0-POTIONS.jar//dev.fugu.potions.FuguPotionsPlugin.onEnable(FuguPotionsPlugin.java:52) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:279) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:633) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:590) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:648) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1267) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.trader.TraderEquipmentProvider
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	... 20 more
+[13:42:31] [Server thread/INFO]: [FuguPotions] Disabling FuguPotions v0.1.0-POTIONS
+[13:42:31] [Server thread/INFO]: [ViaBackwards] Enabling ViaBackwards v5.12.1
+[13:42:31] [Server thread/INFO]: [FuguRaid] Enabling FuguRaid v0.1.0-RAID
+[13:42:31] [Server thread/INFO]: [FuguRaid] FuguCore HubPanelProvider not available; skipping raid companion panel
+[13:42:31] [Server thread/INFO]: [FuguRaid] FuguCore MapEventProvider not available; skipping raid map events
+[13:42:31] [Server thread/INFO]: [FuguRaid] FuguRaid enabled (B-149 Wave 1, world=fugu_raid, grid=3x4, floorsByTier=2-4, floorSepX=256, sizeRange=8-25, interiorHeightRange=5-9, workers=4, budgetMs=3.0, maxBlocksPerTick=4096, customTreasure=true, rollsMultiplier=1.0, mobsEnabled=true, maxMobsPerFloor=12)
+[13:42:31] [Server thread/INFO]: [FuguMobBridge] Enabling FuguMobBridge v0.1.0-S1
+[13:42:31] [Server thread/INFO]: [FuguMobBridge] crazy pack spawn enabled minPlayers=1 cooldown=30s size=4-7
+[13:42:31] [Server thread/ERROR]: [FuguMobBridge] Failed to register events for class dev.fugu.mob.CrazyMobDropListener because dev/fugu/gacha/CrazyMobAttemptResult does not exist.
+[13:42:31] [Server thread/INFO]: [FuguMobBridge] FuguCore MapEventProvider not available; skipping mob/koma map events
+[13:42:31] [Server thread/INFO]: [FuguMobBridge] FuguMobBridge enabled (crazy chance=0.08, rainbow chance=1.0E-6, enchant 5-25, pack=true, koma=enabled)
+[13:42:31] [Server thread/INFO]: [FuguLounge] Enabling FuguLounge v0.1.0-LOUNGE
+[13:42:31] [Server thread/ERROR]: [FuguLounge] Failed to enable FuguLounge; disabling cleanly
+java.lang.NoClassDefFoundError: dev/fugu/contracts/ids/AccountId
+	at FuguLounge-0.1.0-LOUNGE.jar//dev.fugu.lounge.economy.LoungeEconomy.<clinit>(LoungeEconomy.java:31) ~[?:?]
+	at FuguLounge-0.1.0-LOUNGE.jar//dev.fugu.lounge.FuguLoungePlugin.onEnable(FuguLoungePlugin.java:116) ~[?:?]
+	at org.bukkit.plugin.java.JavaPlugin.setEnabled(JavaPlugin.java:279) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.plugin.manager.PaperPluginInstanceManager.enablePlugin(PaperPluginInstanceManager.java:201) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at io.papermc.paper.plugin.manager.PaperPluginManagerImpl.enablePlugin(PaperPluginManagerImpl.java:109) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.plugin.SimplePluginManager.enablePlugin(SimplePluginManager.java:519) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugin(CraftServer.java:633) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.CraftServer.enablePlugins(CraftServer.java:590) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.initPostWorld(MinecraftServer.java:648) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.initServer(DedicatedServer.java:343) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1267) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.contracts.ids.AccountId
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	... 13 more
+[13:42:31] [Server thread/INFO]: [FuguLounge] Disabling FuguLounge v0.1.0-LOUNGE
+[13:42:31] [Server thread/INFO]: [FuguLounge] FuguLounge disabled.
+[13:42:31] [Server thread/INFO]: [spark] Starting background profiler...
+[13:42:31] [Server thread/INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[13:42:31] [Server thread/INFO]: Starting remote control listener
+[13:42:31] [Server thread/INFO]: Thread RCON Listener started
+[13:42:31] [Server thread/INFO]: RCON running on 127.0.0.1:25579
+[13:42:31] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[13:42:31] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[13:42:31] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[13:42:31] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[13:42:31] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[13:42:31] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[13:42:31] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[13:42:31] [Server thread/INFO]: Running delayed init tasks
+[13:42:31] [Server thread/INFO]: Done (8.338s)! For help, type "help"
+[13:42:31] [Server thread/INFO]: *************************************************************************************
+[13:42:31] [Server thread/INFO]: This is the first time you're starting this server.
+[13:42:31] [Server thread/INFO]: It's recommended you read our 'Getting Started' documentation for guidance.
+[13:42:31] [Server thread/INFO]: View this and more helpful information here: https://docs.papermc.io/paper/next-steps
+[13:42:31] [Server thread/INFO]: *************************************************************************************
+[13:42:31] [Craft Scheduler Thread - 1 - ViaVersion/INFO]: [ViaVersion] Finished mapping loading, shutting down loader executor.
+[13:42:31] [Server thread/WARN]: [ViaVersion] There is a newer plugin version available: 5.13.2, you're on: 5.12.1
+[13:42:31] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started
+[13:42:31] [RCON Client /127.0.0.1 #2/INFO]: Thread RCON Client /127.0.0.1 shutting down
+[13:42:32] [Paper Async Task Handler Thread - 1/WARN]: *** You are running an outdated version of Minecraft, which is 2 releases and 48 builds behind!
+[13:42:32] [Paper Async Task Handler Thread - 1/WARN]: *** Please update to the latest stable version on https://papermc.io/downloads/paper ***
+[13:42:32] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started
+[13:42:33] [User Authenticator #0/INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[13:42:35] [Server thread/INFO]: fugubot1 joined the game
+[13:42:35] [Server thread/INFO]: fugubot1[/127.0.0.1:63002] logged in with entity id 19 at ([minecraft:overworld]-26.5, 63.0, 22.5)
+[13:42:35] [Server thread/INFO]: [Rcon: Made fugubot1 a server operator]
+[13:42:36] [Server thread/INFO]: [Rcon: Teleported fugubot1 to 25000.500000, 180.000000, 25000.500000]
+[13:42:36] [Server thread/INFO]: [Rcon: Successfully filled 4225 block(s)]
+[13:42:37] [Server thread/INFO]: [Rcon: Teleported fugubot1 to 25000.500000, 180.000000, 25000.500000]
+[13:42:37] [Server thread/INFO]: [Rcon: Applied effect Resistance to fugubot1]
+[13:42:38] [Server thread/INFO]: [Rcon: Teleported fugubot1 to 25000.500000, 180.000000, 25000.500000]
+[13:42:46] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]
+	at org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]
+	at java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]
+	... 14 more
+[13:43:01] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	... 14 more
+[13:43:05] [Server thread/INFO]: Named entity Skeleton['イカれ Skeleton ❤ 1/20'/157, uuid='d248facb-7599-460a-8fe3-1ef81e14f9a9', l='ServerLevel[world]', x=25011.23, y=180.00, z=24999.88, cpos=[1563, 1562], tl=381, v=true] died: イカれ Skeleton ❤ 1/20 burned to death
+[13:43:16] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	... 14 more
+[13:43:18] [Server thread/INFO]: Named entity Zombie['イカれ Zombie ❤ 1/20'/169, uuid='b3f66979-8f6c-4f29-ab76-0eb9b3b6bc6e', l='ServerLevel[world]', x=25000.88, y=180.00, z=25001.19, cpos=[1562, 1562], tl=351, v=true] died: イカれ Zombie ❤ 1/20 burned to death
+[13:43:31] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	... 14 more
+[13:43:35] [Server thread/INFO]: Named entity Skeleton['イカれ Skeleton ❤ 1/20'/176, uuid='59e984b7-7712-4185-b25d-ef33858dac8a', l='ServerLevel[world]', x=24994.22, y=180.00, z=24992.72, cpos=[1562, 1562], tl=378, v=true] died: イカれ Skeleton ❤ 1/20 burned to death
+[13:43:46] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	... 14 more
+[13:43:52] [Server thread/INFO]: Named entity Skeleton['イカれ Skeleton ❤ 1/20'/188, uuid='4837f111-fc05-4d81-8b86-74963f1973b9', l='ServerLevel[world]', x=25002.86, y=180.00, z=25011.02, cpos=[1562, 1563], tl=430, v=true] died: イカれ Skeleton ❤ 1/20 burned to death
+[13:44:01] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	... 14 more
+[13:44:04] [Server thread/INFO]: Named entity Zombie['イカれ Zombie ❤ 0/20'/200, uuid='8f428f69-2cb3-416f-ae64-ae24cf8cf1bd', l='ServerLevel[world]', x=25000.50, y=180.00, z=24999.98, cpos=[1562, 1562], tl=365, v=true] died: イカれ Zombie ❤ 0/20 burned to death
+[13:44:09] [Server thread/ERROR]: Command exception: /fugupotion clear fugubot1
+org.bukkit.command.CommandException: Cannot execute command 'fugupotion' in plugin FuguPotions v0.1.0-POTIONS - plugin is disabled.
+	at org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performPrefixedCommand(Commands.java:357) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.lambda$runCommand$0(DedicatedServer.java:900) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.lambda$submitAsync$0(BlockableEventLoop.java:107) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789) ~[?:?]
+	at net.minecraft.server.TickTask.run(TickTask.java:18) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.doRunTask(BlockableEventLoop.java:207) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.ReentrantBlockableEventLoop.doRunTask(ReentrantBlockableEventLoop.java:24) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:1535) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:192) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.pollTask(BlockableEventLoop.java:182) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTaskInternal(MinecraftServer.java:1515) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTask(MinecraftServer.java:1509) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.recordTaskExecutionTimeWhileWaiting(MinecraftServer.java:1239) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1355) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[13:44:09] [Server thread/INFO]: [Rcon: Removed 2 item(s) from player fugubot1]
+[13:44:09] [Server thread/ERROR]: Command exception: /fugupotion give fugubot1 ore_sonar 1
+org.bukkit.command.CommandException: Cannot execute command 'fugupotion' in plugin FuguPotions v0.1.0-POTIONS - plugin is disabled.
+	at org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performPrefixedCommand(Commands.java:357) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.lambda$runCommand$0(DedicatedServer.java:900) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.lambda$submitAsync$0(BlockableEventLoop.java:107) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789) ~[?:?]
+	at net.minecraft.server.TickTask.run(TickTask.java:18) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.doRunTask(BlockableEventLoop.java:207) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.ReentrantBlockableEventLoop.doRunTask(ReentrantBlockableEventLoop.java:24) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:1535) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:192) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.pollTask(BlockableEventLoop.java:182) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTaskInternal(MinecraftServer.java:1515) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTask(MinecraftServer.java:1509) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.recordTaskExecutionTimeWhileWaiting(MinecraftServer.java:1239) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1355) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[13:44:16] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	... 14 more
+[13:44:17] [Server thread/ERROR]: Command exception: /lounge admin give fugubot1 roulette
+org.bukkit.command.CommandException: Cannot execute command 'lounge' in plugin FuguLounge v0.1.0-LOUNGE - plugin is disabled.
+	at org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performPrefixedCommand(Commands.java:357) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.lambda$runCommand$0(DedicatedServer.java:900) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.lambda$submitAsync$0(BlockableEventLoop.java:107) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789) ~[?:?]
+	at net.minecraft.server.TickTask.run(TickTask.java:18) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.doRunTask(BlockableEventLoop.java:207) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.ReentrantBlockableEventLoop.doRunTask(ReentrantBlockableEventLoop.java:24) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:1535) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:192) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.pollTask(BlockableEventLoop.java:182) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTaskInternal(MinecraftServer.java:1515) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTask(MinecraftServer.java:1509) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.recordTaskExecutionTimeWhileWaiting(MinecraftServer.java:1239) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1355) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[13:44:22] [Server thread/INFO]: Named entity Zombie['イカれ Zombie ❤ 0/20'/208, uuid='474cb54f-0415-4131-9131-9aadde27de7c', l='ServerLevel[world]', x=25003.49, y=180.00, z=24997.50, cpos=[1562, 1562], tl=417, v=true] died: イカれ Zombie ❤ 0/20 was burned to a crisp while fighting イカれ Stray ❤ 15/20
+[13:44:27] [Server thread/INFO]: fugubot1 issued server command: /raid test 12345
+[13:44:28] [Server thread/INFO]: Loading 0 persistent chunks for level 'minecraft:fugu_raid'...
+[13:44:28] [Server thread/INFO]: Prepared spawn area in 8 ms
+[13:44:28] [Server thread/INFO]: [FuguRaid] Raid world created: fugu_raid
+[13:44:31] [Server thread/INFO]: [FuguRaid] Raid P5 built gen=1 seed=12345 floors=2 cells=24 edits=347928 applied=22581 chests=7 elevators=2 extracts=2 templates=16 mobSpawns=24 synthMs=48 applyMs=102 ticks=33 maxTickMs=5.93 p50TickMs=3.00 p95TickMs=3.88 overBudgetTicks=30 expectedLootValue=24276.51
+[13:44:31] [Server thread/WARN]: [FuguMobBridge] Task #8 for FuguMobBridge v0.1.0-S1 generated an exception
+java.lang.NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.currentDay(ServerDayAccess.java:15) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.ServerDayAccess.cappedDay(ServerDayAccess.java:23) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyMobSpawnListener.applyCrazy(CrazyMobSpawnListener.java:89) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.spawnPack(CrazyPackSpawner.java:204) ~[?:?]
+	at FuguMobBridge-0.1.0-S1.jar//dev.fugu.mob.CrazyPackSpawner.tick(CrazyPackSpawner.java:158) ~[?:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1768) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1621) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.tickServer(DedicatedServer.java:404) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.processPacketsAndTick(MinecraftServer.java:1679) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1349) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery
+	... 14 more
+[13:44:36] [Server thread/INFO]: Named entity Stray['イカれ Stray ❤ 1/20'/212, uuid='9843f802-6623-46a1-a60f-d5e2f16f93a1', l='ServerLevel[world]', x=25008.08, y=180.00, z=24992.85, cpos=[1563, 1562], tl=411, v=true] died: イカれ Stray ❤ 1/20 burned to death
+[13:44:38] [Server thread/INFO]: fugubot1 issued server command: /raid map
+[13:44:39] [Server thread/INFO]: [Rcon: Teleported fugubot1 to 12.500000, 65.000000, 35.800000]
+[13:44:41] [Server thread/ERROR]: Command exception: /fugupotion clear fugubot1
+org.bukkit.command.CommandException: Cannot execute command 'fugupotion' in plugin FuguPotions v0.1.0-POTIONS - plugin is disabled.
+	at org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]
+	at io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.commands.Commands.performPrefixedCommand(Commands.java:357) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.dedicated.DedicatedServer.lambda$runCommand$0(DedicatedServer.java:900) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.lambda$submitAsync$0(BlockableEventLoop.java:107) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.util.concurrent.CompletableFuture$AsyncSupply.run(CompletableFuture.java:1789) ~[?:?]
+	at net.minecraft.server.TickTask.run(TickTask.java:18) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.doRunTask(BlockableEventLoop.java:207) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.ReentrantBlockableEventLoop.doRunTask(ReentrantBlockableEventLoop.java:24) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:1535) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.doRunTask(MinecraftServer.java:192) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.util.thread.BlockableEventLoop.pollTask(BlockableEventLoop.java:182) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTaskInternal(MinecraftServer.java:1515) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.pollTask(MinecraftServer.java:1509) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.recordTaskExecutionTimeWhileWaiting(MinecraftServer.java:1239) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1355) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at net.minecraft.server.MinecraftServer.lambda$spin$0(MinecraftServer.java:303) ~[paper-26.2.jar:26.2-87-a95ae8d]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+[13:44:42] [Server thread/INFO]: [Rcon: Removed every effect from fugubot1]
+[13:44:42] [Server thread/INFO]: [Rcon: Made fugubot1 no longer a server operator]
+[13:44:42] [Server thread/INFO]: fugubot1 lost connection: Disconnected
+[13:44:42] [Server thread/INFO]: fugubot1 left the game
+[13:44:42] [RCON Client /127.0.0.1 #3/INFO]: Thread RCON Client /127.0.0.1 shutting down
+[13:44:43] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started
+[13:44:43] [RCON Client /127.0.0.1 #4/INFO]: Thread RCON Client /127.0.0.1 shutting down
+[13:44:43] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started
+[13:44:43] [RCON Client /127.0.0.1 #5/INFO]: Thread RCON Client /127.0.0.1 shutting down
+[13:44:43] [RCON Listener #1/INFO]: Thread RCON Client /127.0.0.1 started
+[13:44:43] [Server thread/INFO]: [Rcon: Stopping the server]
+[13:44:43] [RCON Client /127.0.0.1 #6/INFO]: Thread RCON Client /127.0.0.1 shutting down
+[13:44:43] [Server thread/INFO]: Stopping server
+[13:44:43] [Server thread/INFO]: [FuguMobBridge] Disabling FuguMobBridge v0.1.0-S1
+[13:44:43] [Server thread/INFO]: [FuguRaid] Disabling FuguRaid v0.1.0-RAID
+[13:44:43] [Server thread/INFO]: [ViaBackwards] Disabling ViaBackwards v5.12.1
+[13:44:43] [Server thread/INFO]: [ViaVersion] Disabling ViaVersion v5.12.1
+[13:44:43] [Server thread/INFO]: [ViaVersion] ViaVersion has been disabled; uninjected the platform and shut down the scheduler.
+[13:44:43] [Server thread/INFO]: Saving players
+[13:44:43] [Server thread/INFO]: Saving worlds
+[13:44:43] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:overworld' in 0.00s
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[13:44:43] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[13:44:43] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[13:44:43] [Server thread/INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:fugu_raid
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:fugu_raid'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:fugu_raid'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:fugu_raid'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Saved 1805 block chunks, 283 entity chunks, 34 poi chunks in world 'minecraft:fugu_raid' in 0.22s
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:fugu_raid'
+[13:44:43] [Server thread/INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:fugu_raid'
+[13:44:43] [Server thread/INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[13:44:43] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[13:44:43] [Server thread/INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[13:44:43] [Server thread/INFO]: ThreadedAnvilChunkStorage (fugu_raid): All chunks are saved
+[13:44:43] [Server thread/INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[13:44:43] [Server thread/INFO]: Waiting for all RegionFile I/O tasks to complete...
+[13:44:43] [Server thread/INFO]: All RegionFile I/O tasks to complete
+[13:44:43] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[13:44:43] [Server thread/INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

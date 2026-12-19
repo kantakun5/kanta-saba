@@ -78,6 +78,13 @@ public final class RaidUiProtocolCodec {
             appendField(sb, "expectedMinCoins", t.expectedMinCoins(), false);
             appendField(sb, "expectedMaxCoins", t.expectedMaxCoins(), false);
             appendField(sb, "fastestClearSec", t.fastestClearSec(), false);
+            // B-275 §2.6: 弱点は任意キー（空のときは出力せず旧 JSON と一致させる）。
+            if (!t.bossWeakness().isEmpty()) {
+                appendField(sb, "bossWeakness", t.bossWeakness(), false);
+            }
+            if (!t.bossWeaknessDisplay().isEmpty()) {
+                appendField(sb, "bossWeaknessDisplay", t.bossWeaknessDisplay(), false);
+            }
             sb.append('}');
         }
         sb.append(']');
@@ -270,7 +277,10 @@ public final class RaidUiProtocolCodec {
                             asString(m.get("bossName")),
                             asLong(m.get("expectedMinCoins"), 0L),
                             asLong(m.get("expectedMaxCoins"), 0L),
-                            asInt(m.get("fastestClearSec"), 0)));
+                            asInt(m.get("fastestClearSec"), 0),
+                            // B-275 §2.6: 弱点は任意キー（欠落時は空文字）。
+                            asString(m.get("bossWeakness")),
+                            asString(m.get("bossWeaknessDisplay"))));
         }
         return List.copyOf(out);
     }

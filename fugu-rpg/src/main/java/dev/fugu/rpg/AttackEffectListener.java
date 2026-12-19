@@ -1,5 +1,6 @@
 package dev.fugu.rpg;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
@@ -80,7 +81,7 @@ public final class AttackEffectListener implements Listener {
             return;
         }
         String tags = contextTags(undead, boss, night, critical, unlocked);
-        attacker.sendActionBar(
+        ActionBarOutbox.show("FuguRpg", attacker,
                 Component.text(
                                 String.format(
                                         Locale.ROOT,

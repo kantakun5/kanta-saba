@@ -3,6 +3,7 @@ package dev.fugu.cooking.ai;
 import dev.fugu.cooking.catalog.BuffSpec;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.IngredientToken;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.CookingBuffCaps;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.DailySpecial;
@@ -346,7 +347,10 @@ public final class AiRecipeService {
         if (!quota.allowed()) {
             return CompletableFuture.completedFuture(FallbackRecipeGenerator.suggest(safeTokens));
         }
-        return aiClient.suggestChefAsync(safeTokens)
+        // B-268: 対象プレイヤーの農林料理師レベルでロック済みボス料理を提案受理しない
+        // （フォールバック提案は定番40種のみを対象とするため漏れなし）。
+        int harvesterLevel = BossDishLevels.harvesterChefLevel(playerUuid);
+        return aiClient.suggestChefAsync(safeTokens, harvesterLevel)
                 .thenApply(opt -> opt.orElseGet(() -> FallbackRecipeGenerator.suggest(safeTokens)));
     }
 

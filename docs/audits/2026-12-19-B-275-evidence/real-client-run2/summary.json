@@ -1,0 +1,256 @@
+{
+    "scenario":  "boss-wave-b",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  240,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T05:22:24.4300094Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "boss-wave-b",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797657739479,
+                   "finishedAtMs":  1797657794459,
+                   "elapsedMs":  54980,
+                   "metrics":  {
+                                   "screenshotCount":  10,
+                                   "expectedScreenshots":  10,
+                                   "hitsSent":  51
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_hunt_lobby_weakness",
+                                     "status":  "PASS",
+                                     "detail":  "HuntLobbyScreen weakness lore verified for 5 bosses, nikillum selected: nikillum=・弱点: 雷（弱点命中で体勢蓄積×2）; chogath=・弱点: 光（弱点命中で体勢蓄積×2）; ignis_rex=・弱点: 氷（弱点命中で体勢蓄積×2）; glacies_mech=・弱点: 炎（弱点命中で体勢蓄積×2）; ashvald=・弱点: 自然（弱点表示のみ・既存体勢は不変）",
+                                     "durationMs":  6689
+                                 },
+                                 {
+                                     "name":  "01b_hunt_lobby_chogath",
+                                     "status":  "PASS",
+                                     "detail":  "HuntLobbyScreen selected=chogath firstLore=・弱点: 光（弱点命中で体勢蓄積×2）",
+                                     "durationMs":  406
+                                 },
+                                 {
+                                     "name":  "01c_hunt_lobby_ignis_rex",
+                                     "status":  "PASS",
+                                     "detail":  "HuntLobbyScreen selected=ignis_rex firstLore=・弱点: 氷（弱点命中で体勢蓄積×2）",
+                                     "durationMs":  393
+                                 },
+                                 {
+                                     "name":  "01d_hunt_lobby_glacies_mech",
+                                     "status":  "PASS",
+                                     "detail":  "HuntLobbyScreen selected=glacies_mech firstLore=・弱点: 炎（弱点命中で体勢蓄積×2）",
+                                     "durationMs":  394
+                                 },
+                                 {
+                                     "name":  "01e_hunt_lobby_ashvald",
+                                     "status":  "PASS",
+                                     "detail":  "HuntLobbyScreen selected=ashvald firstLore=・弱点: 自然（弱点表示のみ・既存体勢は不変）",
+                                     "durationMs":  410
+                                 },
+                                 {
+                                     "name":  "02_target_bar_weakness_stance",
+                                     "status":  "PASS",
+                                     "detail":  "target=active=true boss=true weakness=LIGHTNING stance=2.0/100.0 broken=false staggerMs=0 lockedMs=0 name=❤ 399/400 hp=399/400 hitsSent=1",
+                                     "durationMs":  1488
+                                 },
+                                 {
+                                     "name":  "03_target_bar_staggered",
+                                     "status":  "PASS",
+                                     "detail":  "target=active=true boss=true weakness=LIGHTNING stance=100.0/100.0 broken=true staggerMs=2920 lockedMs=0 name=❤ 370/400 hp=370/400 hitsSent=50",
+                                     "durationMs":  38862
+                                 },
+                                 {
+                                     "name":  "04_target_bar_locked",
+                                     "status":  "PASS",
+                                     "detail":  "target=active=true boss=true weakness=LIGHTNING stance=0.0/100.0 broken=false staggerMs=0 lockedMs=19415 name=❤ 370/400 hp=370/400 hitsSent=51",
+                                     "durationMs":  3546
+                                 },
+                                 {
+                                     "name":  "05_raid_companion_weakness",
+                                     "status":  "PASS",
+                                     "detail":  "FuguRaidScreen Tab 0 Sortie tiers weakness=TIER_1=LIGHTNING/雷; TIER_2=LIGHT/光; TIER_3=ICE/氷; TIER_4=LIGHT/光",
+                                     "durationMs":  1543
+                                 },
+                                 {
+                                     "name":  "06_raid_chest_weakness",
+                                     "status":  "PASS",
+                                     "detail":  "Classic /raid chest GUI (ふぐレイド ロビー)",
+                                     "durationMs":  864
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "All 10 screenshots verified (\u003e=10KB) and cleanup sent",
+                                     "durationMs":  385
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-hunt-lobby-weakness.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\01-hunt-lobby-weakness.png",
+                                           "bytes":  189422
+                                       },
+                                       {
+                                           "name":  "01b-hunt-lobby-chogath.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\01b-hunt-lobby-chogath.png",
+                                           "bytes":  196477
+                                       },
+                                       {
+                                           "name":  "01c-hunt-lobby-ignis_rex.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\01c-hunt-lobby-ignis_rex.png",
+                                           "bytes":  199026
+                                       },
+                                       {
+                                           "name":  "01d-hunt-lobby-glacies_mech.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\01d-hunt-lobby-glacies_mech.png",
+                                           "bytes":  198733
+                                       },
+                                       {
+                                           "name":  "01e-hunt-lobby-ashvald.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\01e-hunt-lobby-ashvald.png",
+                                           "bytes":  195275
+                                       },
+                                       {
+                                           "name":  "02-target-bar-weakness-stance.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\02-target-bar-weakness-stance.png",
+                                           "bytes":  521658
+                                       },
+                                       {
+                                           "name":  "03-target-bar-staggered.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\03-target-bar-staggered.png",
+                                           "bytes":  452305
+                                       },
+                                       {
+                                           "name":  "04-target-bar-locked.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\04-target-bar-locked.png",
+                                           "bytes":  158761
+                                       },
+                                       {
+                                           "name":  "05-raid-companion-weakness.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\05-raid-companion-weakness.png",
+                                           "bytes":  133222
+                                       },
+                                       {
+                                           "name":  "06-raid-chest-weakness.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b275-boss-wave-b\\distribution\\spikes\\evidence\\real-client\\20261219-142153-slot-2-p17168-boss-wave-b\\06-raid-chest-weakness.png",
+                                           "bytes":  128477
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  10,
+    "screenshots":  [
+                        {
+                            "name":  "01b-hunt-lobby-chogath.png",
+                            "bytes":  196477,
+                            "relativePath":  "01b-hunt-lobby-chogath.png"
+                        },
+                        {
+                            "name":  "01c-hunt-lobby-ignis_rex.png",
+                            "bytes":  199026,
+                            "relativePath":  "01c-hunt-lobby-ignis_rex.png"
+                        },
+                        {
+                            "name":  "01d-hunt-lobby-glacies_mech.png",
+                            "bytes":  198733,
+                            "relativePath":  "01d-hunt-lobby-glacies_mech.png"
+                        },
+                        {
+                            "name":  "01e-hunt-lobby-ashvald.png",
+                            "bytes":  195275,
+                            "relativePath":  "01e-hunt-lobby-ashvald.png"
+                        },
+                        {
+                            "name":  "01-hunt-lobby-weakness.png",
+                            "bytes":  189422,
+                            "relativePath":  "01-hunt-lobby-weakness.png"
+                        },
+                        {
+                            "name":  "02-target-bar-weakness-stance.png",
+                            "bytes":  521658,
+                            "relativePath":  "02-target-bar-weakness-stance.png"
+                        },
+                        {
+                            "name":  "03-target-bar-staggered.png",
+                            "bytes":  452305,
+                            "relativePath":  "03-target-bar-staggered.png"
+                        },
+                        {
+                            "name":  "04-target-bar-locked.png",
+                            "bytes":  158761,
+                            "relativePath":  "04-target-bar-locked.png"
+                        },
+                        {
+                            "name":  "05-raid-companion-weakness.png",
+                            "bytes":  133222,
+                            "relativePath":  "05-raid-companion-weakness.png"
+                        },
+                        {
+                            "name":  "06-raid-chest-weakness.png",
+                            "bytes":  128477,
+                            "relativePath":  "06-raid-chest-weakness.png"
+                        }
+                    ],
+    "logOffset":  34887,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "error":  null,
+                    "propertiesSha256After":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T05:23:20.1938217Z"
+}

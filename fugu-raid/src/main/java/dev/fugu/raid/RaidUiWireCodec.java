@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossElement;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
@@ -285,6 +286,12 @@ public final class RaidUiWireCodec {
             appendField(sb, "expectedMinCoins", t.expectedMinCoins(), false);
             appendField(sb, "expectedMaxCoins", t.expectedMaxCoins(), false);
             appendField(sb, "fastestClearSec", t.fastestClearSec(), false);
+            // B-275 §2.6: 弱点は符号化時に id から導出する任意フィールド（未知 id は省略）。
+            BossElement bossWeakness = bossWeaknessForTierId(t.id());
+            if (bossWeakness != null) {
+                appendField(sb, "bossWeakness", bossWeakness.id(), false);
+                appendField(sb, "bossWeaknessDisplay", bossWeakness.displayJa(), false);
+            }
             sb.append('}');
         }
         sb.append(']');
@@ -426,6 +433,22 @@ public final class RaidUiWireCodec {
             throw new IllegalArgumentException("invalid raid_ui_c2s action: " + action);
         }
         return action;
+    }
+
+    /**
+     * Tier ID（{@code TIER_1}..{@code TIER_4}）からボスの弱点属性を導出する。
+     * 未知・不正な ID の場合は {@code null}（フィールド省略）。
+     */
+    static BossElement bossWeaknessForTierId(String tierId) {
+        if (tierId == null || tierId.isBlank()) {
+            return null;
+        }
+        try {
+            RaidTier tier = RaidTier.valueOf(tierId.trim().toUpperCase(Locale.ROOT));
+            return RaidBossArchetype.forTier(tier).weakness();
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private static int clampInitialTab(int rawTab, boolean isAdmin) {

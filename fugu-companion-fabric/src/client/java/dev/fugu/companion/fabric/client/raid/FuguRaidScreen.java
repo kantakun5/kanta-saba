@@ -19,6 +19,7 @@ import dev.fugu.companion.client.raid.RaidUiSnapshot.OnlineCandidateInfo;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.PartyMemberInfo;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.PersonalStats;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.RankingRow;
+import dev.fugu.companion.client.raid.RaidTierDisplayLines;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.TierInfo;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
@@ -807,13 +808,11 @@ public final class FuguRaidScreen extends Screen {
                     g.text(font, trimText(cdText, w), x, card.y() + 44, cdCol, false);
                 }
                 if (card.height() >= 66) {
-                    g.text(
-                            font,
-                            trimText(RaidUiViewHelpers.compactBossName(tier.bossName()), w),
-                            x,
-                            card.y() + 56,
-                            McUiPalette.INK_SECONDARY,
-                            false);
+                    // B-275 §2.6 / P1-2: 弱点元素が trimText で切れないよう幅計測込みで組み立てる。
+                    String bossLine =
+                            RaidTierDisplayLines.cardBossLine(
+                                    tier, RaidUiViewHelpers.compactBossName(tier.bossName()), font::width, w);
+                    g.text(font, trimText(bossLine, w), x, card.y() + 56, McUiPalette.INK_SECONDARY, false);
                 }
             });
 
@@ -821,23 +820,30 @@ public final class FuguRaidScreen extends Screen {
                 playClickSound(1.25f);
                 RaidUiNetworking.selectTier(tier.id());
             }));
-            hoverTips.add(
-                    new HoverTip(
-                            card,
-                            List.of(
-                                    Component.literal(tier.displayName()).withStyle(ChatFormatting.GOLD),
-                                    Component.literal("ボス: " + tier.bossName()).withStyle(ChatFormatting.GRAY),
-                                    Component.literal(
-                                                    "期待お宝: ¥"
-                                                            + formatCoins(tier.expectedMinCoins())
-                                                            + "〜¥"
-                                                            + formatCoins(tier.expectedMaxCoins()))
-                                            .withStyle(ChatFormatting.GREEN),
-                                    Component.literal(
-                                                    tier.fastestClearSec() > 0
-                                                            ? "最速クリア: " + formatMmSs(tier.fastestClearSec())
-                                                            : "最速クリア: 未記録")
-                                            .withStyle(ChatFormatting.AQUA))));
+            List<Component> tipLines = new ArrayList<>();
+            tipLines.add(Component.literal(tier.displayName()).withStyle(ChatFormatting.GOLD));
+            tipLines.add(Component.literal("ボス: " + tier.bossName()).withStyle(ChatFormatting.GRAY));
+            String weaknessLabel = bossWeaknessLabel(tier);
+            if (!weaknessLabel.isEmpty()) {
+                // P3-2: ツールチップは全文表示（体勢蓄積の説明付き）。
+                tipLines.add(
+                        Component.literal("ボス弱点: " + weaknessLabel + "（弱点命中で体勢蓄積2倍）")
+                                .withStyle(ChatFormatting.YELLOW));
+            }
+            tipLines.add(
+                    Component.literal(
+                                    "期待お宝: ¥"
+                                            + formatCoins(tier.expectedMinCoins())
+                                            + "〜¥"
+                                            + formatCoins(tier.expectedMaxCoins()))
+                            .withStyle(ChatFormatting.GREEN));
+            tipLines.add(
+                    Component.literal(
+                                    tier.fastestClearSec() > 0
+                                            ? "最速クリア: " + formatMmSs(tier.fastestClearSec())
+                                            : "最速クリア: 未記録")
+                            .withStyle(ChatFormatting.AQUA));
+            hoverTips.add(new HoverTip(card, tipLines));
         }
 
         // Detail well
@@ -851,8 +857,10 @@ public final class FuguRaidScreen extends Screen {
                 g.text(font, trimText("出撃 Tier 情報を取得中…", w), x, dw.y() + 6, McUiPalette.DARK_TEXT_MUTED, true);
                 return;
             }
-            String line1 = sel.displayName() + "  |  ボス: " + sel.bossName()
-                    + (sel.hasMutator() ? "  [変異有効]" : "");
+            // P1-2: 弱点元素が trimText で切れないよう、変異表記→圧縮ボス名の順に短縮する。
+            String line1 =
+                    RaidTierDisplayLines.detailLine1(
+                            sel, sel.bossName(), RaidUiViewHelpers.compactBossName(sel.bossName()), font::width, w);
             g.text(font, trimText(line1, w), x, dw.y() + 5, McUiPalette.DARK_GOLD, true);
 
             String fast = sel.fastestClearSec() > 0 ? formatMmSs(sel.fastestClearSec()) : "未記録";
@@ -1517,6 +1525,17 @@ public final class FuguRaidScreen extends Screen {
 
     private List<String> wrapText(String text, int maxWidth) {
         return RaidUiViewHelpers.wrapText(text, maxWidth, font::width);
+    }
+
+    /**
+     * ボス弱点ラベル（表示名優先、なければコード）。弱点なし（旧サーバー）は空文字（B-275 §2.6）。
+     */
+    static String bossWeaknessLabel(TierInfo tier) {
+        if (tier == null) {
+            return "";
+        }
+        String label = tier.bossWeaknessLabel();
+        return label == null ? "" : label.trim();
     }
 
     private String trimText(String text, int maxPx) {

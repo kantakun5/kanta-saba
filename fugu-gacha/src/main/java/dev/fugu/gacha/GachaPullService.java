@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.operation.OperationService;
@@ -4468,7 +4469,7 @@ public final class GachaPullService implements GachaTicketShopService {
                         .append(ench)
                         .append(Component.text(" " + session.level())));
         // Title / actionbar: アイテム · エンチャント
-        player.sendActionBar(
+        ActionBarOutbox.show("FuguGacha", player,
                 mat.append(Component.text(" · ")).append(ench).append(Component.text(" " + session.level())));
         player.showTitle(
                 Title.title(

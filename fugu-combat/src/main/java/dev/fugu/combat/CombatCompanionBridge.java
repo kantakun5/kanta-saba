@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -187,6 +188,17 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
     }
 
     public void pushImmediate(Player player, String notice) {
+        // 非メインスレッド（SQLite ライタスレッドの async callback 等）からの直接実行は
+        // buildSnapshot 内の Bukkit API が Paper AsyncCatcher で失敗するため、
+        // メインスレッドへホップしてから同じ処理を実行する（B-275 実機検証で顕在化）。
+        if (plugin != null && plugin.isEnabled() && !isOnMainThread()) {
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> pushImmediate(player, notice));
+            } catch (RuntimeException | LinkageError ignored) {
+                // プラグイン無効化中・スケジューラ拒否時は例外を外へ出さず無視する
+            }
+            return;
+        }
         if (player == null || !player.isOnline()) {
             return;
         }
@@ -198,6 +210,19 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
             player.sendPluginMessage(plugin, CombatProtocolCodec.CHANNEL_STATE_S2C, packet);
         } catch (RuntimeException ex) {
             plugin.getLogger().warning("combat_state_s2c send failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * メインスレッド判定。テストダブル等で判定が例外を投げる（Server 未設定等）場合は
+     * メインスレッド扱いとして従来どおり直接実行へフォールバックする。
+     * （{@code JavaPlugin} 自体にスレッド判定は無いため {@code Server.isPrimaryThread()} を使う。）
+     */
+    private boolean isOnMainThread() {
+        try {
+            return plugin.getServer().isPrimaryThread();
+        } catch (RuntimeException | LinkageError ignored) {
+            return true;
         }
     }
 
@@ -372,7 +397,7 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
 
     private static String requireCombatModeNotice(Player player) {
         String msg = "戦闘モード（G）に切り替えてください";
-        player.sendActionBar(Component.text(msg, NamedTextColor.RED));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(msg, NamedTextColor.RED));
         return msg;
     }
 

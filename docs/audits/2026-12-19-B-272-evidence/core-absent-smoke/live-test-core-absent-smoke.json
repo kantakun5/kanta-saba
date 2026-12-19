@@ -1,0 +1,188 @@
+{
+  "scenario": "b272-core-absent-smoke",
+  "startedAt": "2026-12-19T04:42:32.958Z",
+  "finishedAt": "2026-12-19T04:44:42.731Z",
+  "durationMs": 129773,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. 前提確認: FuguCore不在・各プラグインenable・bot参加・台設置",
+      "pass": true,
+      "durationMs": 4848,
+      "detail": "FuguCore不在確認 / jars=6種 / FuguRaid[jar=true enabled(plugins)=true enabled(log)=true actionBar=なし emptyInWindow=null pass=false]  | FuguPotions[jar=true enabled(plugins)=true enabled(log)=false actionBar=なし emptyInWindow=null pass=false]  | FuguLounge[jar=true enabled(plugins)=true enabled(log)=false actionBar=なし emptyInWindow=null pass=false]  | FuguMobBridge[jar=true enabled(plugins)=true enabled(log)=true actionBar=なし emptyInWindow=null pass=false]  / spot=25000.5 180 25000.5"
+    },
+    {
+      "name": "2. FuguMobBridge: CrazyPackSpawner 自然発生のCompat表示",
+      "pass": true,
+      "durationMs": 91295,
+      "detail": "FAIL記録: MobBridge Compat表示未受信（最終ステップでFAIL）"
+    },
+    {
+      "name": "3. FuguPotions: ore_sonar飲用（代替: decoy_clone切れ）のCompat表示",
+      "pass": true,
+      "durationMs": 8404,
+      "detail": "FAIL記録: timeout waiting for item potion（最終ステップでFAIL）"
+    },
+    {
+      "name": "4. FuguLounge: ルーレット設置＋視線Aim HUDのCompat表示",
+      "pass": true,
+      "durationMs": 10243,
+      "detail": "FAIL記録: timeout waiting for item mangrove_slab（最終ステップでFAIL）"
+    },
+    {
+      "name": "5. FuguRaid: /raid test移動＋リフト盤右クリックのCompat表示",
+      "pass": true,
+      "durationMs": 13891,
+      "detail": "Raid Compat受信: ▲ 2F へ上昇 [░░░░░░░░░░] 2.0s"
+    },
+    {
+      "name": "6. 最終判定: 4モジュール全て pass の場合のみ成功",
+      "pass": false,
+      "durationMs": 0,
+      "detail": "Error: B-272 Core非配置スモーク FAIL（未達モジュール: FuguPotions, FuguLounge, FuguMobBridge）: FuguRaid[jar=true enabled(plugins)=true enabled(log)=true actionBar=▲ 2F へ上昇 [░░░░░░░░░░] 2.0s @2026-12-19T04:44:40.838Z emptyInWindow=0 pass=true] /raid test 12345移動 + リフト盤右クリック windowCount=10 nonEmpty=10 lastText=▲ 2F へ上昇 [████░░░░░░] 1.1s | FuguPotions[jar=true enabled(plugins)=true enabled(log)=false actionBar=なし emptyInWindow=null pass=false] FAIL: 例外 path=ore_sonar timeout waiting for item potion | FuguLounge[jar=true enabled(plugins)=true enabled(log)=false actionBar=なし emptyInWindow=null pass=false] FAIL: 例外 timeout waiting for item mangrove_slab | FuguMobBridge[jar=true enabled(plugins)=true enabled(log)=true actionBar=なし emptyInWindow=0 pass=false] FAIL: 90秒以内に「イカれの群れが近づいてくる」アクションバー未受信 window={\"count\":0,\"nonEmpty\":0,\"empty\":0,\"hit\":null,\"lastText\":null}\n    at file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b272-actionbar-arbiter/distribution/live-test/scenarios/b272-core-absent-smoke.mjs:750:15"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "pluginsDir jars=[FuguLounge-0.1.0-LOUNGE.jar,FuguMobBridge-0.1.0-S1.jar,FuguPotions-0.1.0-POTIONS.jar,FuguRaid-0.1.0-RAID.jar,ViaBackwards-5.12.1.jar,ViaVersion-5.12.1.jar] coreJar=null pluginsOut=ℹ Server Plugins (6):\nBukkit Plugins:\n - FuguLounge, FuguMobBridge, FuguPotions, FuguRaid, ViaBackwards, ViaVersion\n linkageErrorLines=[\"java.lang.NoClassDefFoundError: dev/fugu/api/trader/TraderEquipmentProvider\",\"Caused by: java.lang.ClassNotFoundException: dev.fugu.api.trader.TraderEquipmentProvider\",\"java.lang.NoClassDefFoundError: dev/fugu/contracts/ids/AccountId\",\"Caused by: java.lang.ClassNotFoundException: dev.fugu.contracts.ids.AccountId\"]",
+    "baselineBot1Op=false spot=25000.5 180 25000.5 jars=FuguLounge-0.1.0-LOUNGE.jar,FuguMobBridge-0.1.0-S1.jar,FuguPotions-0.1.0-POTIONS.jar,FuguRaid-0.1.0-RAID.jar,ViaBackwards-5.12.1.jar,ViaVersion-5.12.1.jar",
+    "FuguMobBridge: {\"jarPresent\":true,\"enabledByPlugins\":true,\"enabledByLog\":true,\"actionBarHit\":null,\"emptyInWindow\":0,\"pass\":false,\"detail\":\"FAIL: 90秒以内に「イカれの群れが近づいてくる」アクションバー未受信 window={\\\"count\\\":0,\\\"nonEmpty\\\":0,\\\"empty\\\":0,\\\"hit\\\":null,\\\"lastText\\\":null}\"}",
+    "FuguPotions: {\"jarPresent\":true,\"enabledByPlugins\":true,\"enabledByLog\":false,\"actionBarHit\":null,\"emptyInWindow\":null,\"pass\":false,\"detail\":\"FAIL: 例外 path=ore_sonar timeout waiting for item potion\"}",
+    "lounge admin give reply=An unexpected error occurred while trying to execute that command",
+    "FuguLounge: {\"jarPresent\":true,\"enabledByPlugins\":true,\"enabledByLog\":false,\"actionBarHit\":null,\"emptyInWindow\":null,\"pass\":false,\"detail\":\"FAIL: 例外 timeout waiting for item mangrove_slab\"}",
+    "raid lift1=12,64,37 up=true elevators=2",
+    "raid padBlock=polished_blackstone_button at (12, 64, 37)",
+    "FuguRaid: {\"jarPresent\":true,\"enabledByPlugins\":true,\"enabledByLog\":true,\"actionBarHit\":{\"at\":1797655480838,\"text\":\"▲ 2F へ上昇 [░░░░░░░░░░] 2.0s\"},\"emptyInWindow\":0,\"pass\":true,\"detail\":\"/raid test 12345移動 + リフト盤右クリック windowCount=10 nonEmpty=10 lastText=▲ 2F へ上昇 [████░░░░░░] 1.1s\"}",
+    "FINAL FuguRaid[jar=true enabled(plugins)=true enabled(log)=true actionBar=▲ 2F へ上昇 [░░░░░░░░░░] 2.0s @2026-12-19T04:44:40.838Z emptyInWindow=0 pass=true] /raid test 12345移動 + リフト盤右クリック windowCount=10 nonEmpty=10 lastText=▲ 2F へ上昇 [████░░░░░░] 1.1s | FuguPotions[jar=true enabled(plugins)=true enabled(log)=false actionBar=なし emptyInWindow=null pass=false] FAIL: 例外 path=ore_sonar timeout waiting for item potion | FuguLounge[jar=true enabled(plugins)=true enabled(log)=false actionBar=なし emptyInWindow=null pass=false] FAIL: 例外 timeout waiting for item mangrove_slab | FuguMobBridge[jar=true enabled(plugins)=true enabled(log)=true actionBar=なし emptyInWindow=0 pass=false] FAIL: 90秒以内に「イカれの群れが近づいてくる」アクションバー未受信 window={\"count\":0,\"nonEmpty\":0,\"empty\":0,\"hit\":null,\"lastText\":null}"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 21,
+  "fuguOrViaErrorCount": 17,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[13:42:31] [Server thread/ERROR]: Error occurred while enabling FuguPotions v0.1.0-POTIONS (Is it up to date?)"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.trader.TraderEquipmentProvider\n\tat org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]\n\t... 20 more"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[13:42:31] [Server thread/ERROR]: [FuguMobBridge] Failed to register events for class dev.fugu.mob.CrazyMobDropListener because dev/fugu/gacha/CrazyMobAttemptResult does not exist."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[13:42:31] [Server thread/ERROR]: [FuguLounge] Failed to enable FuguLounge; disabling cleanly"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.contracts.ids.AccountId\n\tat org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]\n\t... 13 more"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\tat org.bukkit.plugin.java.PluginClassLoader.loadClass0(PluginClassLoader.java:208) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat org.bukkit.plugin.java.PluginClassLoader.loadClass(PluginClassLoader.java:175) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat java.base/java.lang.ClassLoader.loadClass(ClassLoader.java:490) ~[?:?]\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:44:09] [Server thread/ERROR]: Command exception: /fugupotion clear fugubot1"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "org.bukkit.command.CommandException: Cannot execute command 'fugupotion' in plugin FuguPotions v0.1.0-POTIONS - plugin is disabled.\n\tat org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performPrefixed"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:44:09] [Server thread/ERROR]: Command exception: /fugupotion give fugubot1 ore_sonar 1"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "org.bukkit.command.CommandException: Cannot execute command 'fugupotion' in plugin FuguPotions v0.1.0-POTIONS - plugin is disabled.\n\tat org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performPrefixed"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:44:17] [Server thread/ERROR]: Command exception: /lounge admin give fugubot1 roulette"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "org.bukkit.command.CommandException: Cannot execute command 'lounge' in plugin FuguLounge v0.1.0-LOUNGE - plugin is disabled.\n\tat org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performPrefixedComman"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "Caused by: java.lang.ClassNotFoundException: dev.fugu.api.difficulty.ServerDayQuery\n\t... 14 more"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:44:41] [Server thread/ERROR]: Command exception: /fugupotion clear fugubot1"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "org.bukkit.command.CommandException: Cannot execute command 'fugupotion' in plugin FuguPotions v0.1.0-POTIONS - plugin is disabled.\n\tat org.bukkit.command.PluginCommand.execute(PluginCommand.java:37) ~[paper-api-26.2.build.87-stable.jar:?]\n\tat io.papermc.paper.command.brigadier.bukkit.BukkitCommandNode$BukkitBrigCommand.run(BukkitCommandNode.java:83) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat com.mojang.brigadier.context.ContextChain.runExecutable(ContextChain.java:73) ~[brigadier-1.3.10.jar:?]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:30) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.tasks.ExecuteCommand.execute(ExecuteCommand.java:13) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.UnboundEntryAction.lambda$bind$0(UnboundEntryAction.java:8) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.CommandQueueEntry.execute(CommandQueueEntry.java:5) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.execution.ExecutionContext.runCommandQueue(ExecutionContext.java:104) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.executeCommandInContext(Commands.java:470) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:378) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performCommand(Commands.java:366) ~[paper-26.2.jar:26.2-87-a95ae8d]\n\tat net.minecraft.commands.Commands.performPrefixed"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1127",
+    "opsSha256After": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "733be99743a9aa4f270ecb8bdb636c78188d1fb46ea75ce153e5439263c3e9ba",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b272-core-absent-smoke",
+    "opsSha256Before": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "733be99743a9aa4f270ecb8bdb636c78188d1fb46ea75ce153e5439263c3e9ba"
+  }
+}

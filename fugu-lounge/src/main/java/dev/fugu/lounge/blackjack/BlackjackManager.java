@@ -28,6 +28,7 @@ import dev.fugu.lounge.economy.LoungeEconomy.Ledger;
 import dev.fugu.lounge.economy.LoungeEconomy.OpenHoldInfo;
 import dev.fugu.lounge.economy.LoungeEconomy.Pay;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
+import dev.fugu.lounge.actionbar.LoungeActionBarCompat;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -1547,7 +1548,7 @@ public final class BlackjackManager {
             TableRuntime rt = getOrCreateRuntime(bestVis.record());
             Component guide = buildAimGuideActionBar(rt, player, bestHit);
             if (guide != null) {
-                player.sendActionBar(guide);
+                LoungeActionBarCompat.show("FuguLounge", player, guide);
             }
         }
     }
@@ -3199,7 +3200,7 @@ public final class BlackjackManager {
             return;
         }
         actionBarSuppressUntilMs.put(player.getUniqueId(), System.currentTimeMillis() + ACTIONBAR_SUPPRESS_MS);
-        player.sendActionBar(Component.text(msg == null ? "" : msg, color, TextDecoration.BOLD));
+        LoungeActionBarCompat.show("FuguLounge", player, Component.text(msg == null ? "" : msg, color, TextDecoration.BOLD));
     }
 
     private void playTableSound(TableRuntime rt, String soundKey, float vol, float pitch) {

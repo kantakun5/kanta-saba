@@ -47,7 +47,8 @@ class B239FabricContractSourceTest {
                 : Path.of("fugu-companion-fabric/src/client/java/" + relative);
         assertTrue(Files.exists(path), "client source missing: " + path);
         try {
-            return Files.readString(path, StandardCharsets.UTF_8);
+            // Normalize checkout line endings so source-contract checks are OS-independent.
+            return Files.readString(path, StandardCharsets.UTF_8).replace("\r\n", "\n");
         } catch (IOException e) {
             throw new AssertionError("Failed to read " + path, e);
         }
