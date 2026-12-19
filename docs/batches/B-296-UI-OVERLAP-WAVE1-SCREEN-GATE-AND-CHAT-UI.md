@@ -9,9 +9,10 @@
 - **パトロール R3**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3.md)（B 班 NO-GO・P0×1 / P1×24 → 追補 §13）。
 - **再パトロール（R3 追補 3 対・2 巡目）**: 4 班 CONDITIONAL・P0×0 / P1×16 → 追補 **§14**（3.1）。
 - **再パトロール（追補 3.1 対・3 巡目）**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3-r3.md) 4 班 CONDITIONAL・P0×0 / P1×13 → 追補 **§15**（3.2）。
-- **再パトロール（追補 3.2 対・4 巡目）**: 4 班 CONDITIONAL・P0×0 / P1×11 → 追補 **§16**（3.3）。5 巡目 → P0/P1=0 なら Dot 再監査へ再提出。
-- **基準 main**: 起草時 `1aecd8f1` / 追補 3.1 反映時 `13a2f10f` / 追補 3.2 反映時 `cd297c13`（実行時は最新 main）。
-- **状態**: `計画`（追補 3.3 の再パトロール・Dot 再監査待ち。GO まで実装に入らない）。
+- **再パトロール（追補 3.2 対・4 巡目）**: 4 班 CONDITIONAL・P0×0 / P1×11 → 追補 **§16**（3.3）。
+- **再パトロール（追補 3.3 対・5 巡目）**: [統合記録](../audits/2026-12-20-B-296-plan-patrol-4-r3-r5.md) A/B/C CONDITIONAL・D **GO**（P0×0 / P1×6）→ 追補 **§17**（3.4）。6 巡目 → P0/P1=0 なら Dot 再監査へ再提出。
+- **基準 main**: 起草時 `1aecd8f1` / 追補 3.1 反映時 `13a2f10f` / 追補 3.2 反映時 `cd297c13` / 追補 3.3 反映時 `88c54324`（実行時は最新 main）。
+- **状態**: `計画`（追補 3.4 の再パトロール・Dot 再監査待ち。GO まで実装に入らない）。
 
 ## B-296 改訂仕様・着工ゲート（Wave 1の正本）
 
@@ -31,8 +32,8 @@
 ### 証拠と承認境界
 - 根拠は ChatScreenMixin:85–152,178–193、ChatEmojiUi:118–163,572–598、ChatVoiceUi:107–138,207–219,245–268,447–465、ChatMultilineText:245–273、MapNavHudOverlay:112–120,145–172,181–207、CombatHudOverlay:428–444,472–486、MoneyHudOverlay:39–45、CompanionHudState:119–122、BalanceDeltaAnimator:38–65,84–98。
 - 同一候補SHA・設定・論理寸法／スケールを記録し、HUDごとの表示→開画面中非表示→閉じて復帰の対、F1、cut-in主体、外部抑止と編集プレビューを検証。長時間開閉でナビ到着一回・残高期限・ready通知の非再生を確認。音声は長文下書き・選択復帰、開始待ち中の閉じる／サイズ変更、古い完了、停止・試聴・送信・破棄、二重操作、Enter/Tab/Esc・スクロールを実効座標と実入力で検証する。最小付近、542×360最大行（旧案では操作域ゼロ）、640×360を含む。描画・キー・マウスのいずれかが不一致なら失敗。
-- 確認は既存のGateway搬送型ChatVoiceUiBotScenarioをそのまま使わず、外部搬送なしのローカル模擬で新座標・状態を観測。送信は模擬の意思イベントまで。実マイク、実投稿・Discord/API、実サーバー検証は別承認。未実施・証拠不足を合格・CLOSED・統合としない。
-- 04:21再提出 5197da4d（HEAD 82f1d5324e340af7c4b6f7d3c17e1e281e082315）の静的文書監査版。本人の専用音声画面の選択を反映。他の数値・運用記載は提出側の設計案で、実測や別承認を代替しない。今回の文書返却は着工、コード変更、試験・検証スロット起動、実マイク・実送信、外部接続、統合・本番、CLOSEDの承認ではない。 旧受付9e70e584と分析・パトロール各時点は履歴。本受付は旧コード観測や過去の判定を実装・検証済みと扱わない。
+- 確認は既存のGateway搬送型ChatVoiceUiBotScenarioをそのまま使わず、外部搬送なしのローカル模擬で新座標・状態を観測。送信は模擬の意思イベントまで。実マイク、実投稿・Discord/API、実サーバー検証（本番サーバーを指す）は別承認。未実施・証拠不足を合格・CLOSED・統合としない。
+- 04:21再提出 5197da4d（HEAD 82f1d5324e340af7c4b6f7d3c17e1e281e082315）の静的文書監査版。本人の専用音声画面の選択を反映。他の数値・運用記載は提出側の設計案で、実測や別承認を代替しない。今回の文書返却は着工、コード変更、試験・検証スロット起動、実マイク・実送信、外部接続、統合・本番、CLOSEDの承認ではない。 旧受付9e70e584と分析・パトロール各時点は履歴。本受付は旧コード観測や過去の判定を実装・検証済みと扱わない。【§15.4/§16.4 で上書き: G1 は着工〜実装・ローカル検証・Visual QA、G5（main 統合）/G6（本番等）は別承認】
 
 ### 指揮官追補（実装契約・2026-12-20）
 - 提出側4班の指摘と専用音声画面の選択を扱う [実装契約追補](../audits/2026-12-20-B-296-implementation-contract-addendum.md)。改訂仕様と今回修正した追補を現行文書とする。
@@ -43,6 +44,7 @@
 - **追補 3.1（R3 再パトロール反映・2026-12-20）**: 追補 **§14**（§1〜§13 に優先）。NOT_SENT＝publish 未投入が確定できる全事象（HTTP 4xx/5xx の区別不要）／UNKNOWN＝publish 投入後・成否不定のみ、再確認は同期即時（再確認窓なし）、`resolve` 信号の set/clear・世代分離（接続/world 不一致＝終端、操作世代不一致＝コールバック無視）、CloseReason 状態×理由マトリクス、絵文字は no-fit=close／バニラ競合=suppress 維持、承認ゲート G0〜G6（**G1 に L1〜L6＋単体＋ローカル実クライアント検証を含む**）、run ID は env `FUGU_BOT_RUN_ID`、境界寸法は guiScale 1 で実測。
 - **追補 3.2（3 巡目パトロール反映・2026-12-20）**: 追補 **§15**（§1〜§14 に優先）。`sending` は送信受理で true（publish 後も維持）、publish 三値 `PublishOutcome { INJECTED, NOT_INJECTED_CERTAIN, INJECTION_UNKNOWN }`、本番 query は SENT/UNKNOWN のみ（NOT_SENT は fake 専用）、拒否行は 5 秒満了で SEND_UNKNOWN＋watch 継続（`scanConfirm` 2 パス化）、`EmojiResolution.vanillaKeyPriority` の真理表、rect 不能時は全軸 `VANILLA_SUPPRESSED`、`terminateExternal` 優先順位（DISCONNECT/WORLD_CHANGE ＞ OTHER_SCREEN ＞ FORCED）と差分適用、承認ゲート G1＝承認範囲（G2〜G4 包含）、実ロード元は対象モジュール別取得（Fabric mod=mod origin／非 mod=CodeSource）。
 - **追補 3.3（4 巡目パトロール反映・2026-12-20）**: 追補 **§16**（§1〜§15 に優先）。絵文字真理表の確定（NO_FIT ＞ VANILLA_SUPPRESSED、rect 非交差なら VALID でパネル操作可、絵文字ボタンは例外）、render は毎回純 resolve、watch 60 秒で自動 scan 停止・held 欄保持・手動 query 可、upload watchdog（期限＝候補数×46 秒・expiredOpGen・世代は進めない）、worker 蓄積規則表、CloseReason は作用集合の和集合差分・FORCED は明示呼出専用、実ロード元は candidate 対応モジュール一致必須・明示ロード、G4 予約は `-Owner`/`-Resource verify-server`/`-DurationMinutes`、10 本は目標で理由付き N/A なら PASS 可。
+- **追補 3.4（5 巡目パトロール反映・2026-12-20）**: 追補 **§17**（§1〜§16 に優先）。絵文字ボタンは解決前 toggle（`vanillaKeyPriority=false` なら開く、true なら開かず false、NO_FIT は開かない）、refocus 述語確定、opGen は受理時新規採番＋`(gateway, grant)` 受理時固定、コールバック世代二層化、held 書込み順序、retention 定義、CloseReason 作用集合に (j) 操作世代無効化追加・(g) は SEND_UNKNOWN に適用せず・(i) は現在画面が当該専用画面のときのみ。
 
 ## 受領時の原案／分析（参照用、旧方針は非適用）
 

@@ -2,7 +2,7 @@
 
 - 作成: 2026-12-20（指揮官セッション）
 - 位置づけ: 専用音声画面に分ける方針を補足する候補契約。04:21再提出 5197da4d（HEAD 82f1d5324e340af7c4b6f7d3c17e1e281e082315）の静的文書監査版。本人の専用音声画面の選択を反映。他の数値・運用記載は提出側の設計案で、実測や別承認を代替しない。今回の文書返却は着工、コード変更、試験・検証スロット起動、実マイク・実送信、外部接続、統合・本番、CLOSEDの承認ではない。
-- パトロール記録: [2026-12-20-B-296-plan-patrol-4.md](2026-12-20-B-296-plan-patrol-4.md)（A: NO-GO / B: CONDITIONAL GO / C: CONDITIONAL / D: CONDITIONAL の P0×4・P1×22 を反映）
+- パトロール記録: [1 巡目](2026-12-20-B-296-plan-patrol-4.md)（P0×4・P1×22）→ [2 巡目](2026-12-20-B-296-plan-patrol-4-r2.md)（P1×13）→ [R3](2026-12-20-B-296-plan-patrol-4-r3.md)（P0×1・P1×24）→ [R3-r2](2026-12-20-B-296-plan-patrol-4-r3-r2.md)（P1×16）→ [R3-r3](2026-12-20-B-296-plan-patrol-4-r3-r3.md)（P1×13）→ [R3-r4](2026-12-20-B-296-plan-patrol-4-r3-r4.md)（P1×11）→ 5 巡目（P1×6）→ 追補 §17（3.4）→ 6 巡目 → Dot 再監査
 - 対象モジュール: `fugu-companion-client`, `fugu-companion-fabric`, `distribution`, `docs`（A/C のみ。B-297/B-298 は実装しない）
 
 ---
@@ -172,7 +172,7 @@
 | **L1 音声画面 純ロジック** | `fugu-companion-client/.../client/voice/VoiceMessageScreenModel.java`（新規）、`VoiceMessageScreenLayout.java`（新規）＋テスト | 状態機械・resolve・ボタン構成・320×240 判定・縦積み・スクロール・フォーカス順 | L0 |
 | **L2 チャットアンカー** | `fugu-companion-client/.../client/emoji/ChatOverlayAnchor.java`（新規）、`EmojiPickerLayout.java`＋テスト | アンカー式・fits・可視行切捨て・無効契約 | L0 |
 | **L3 HUD ゲート・状態分離** | 新規 FuguHudGate・FuguHudStateTicker、対象HUD、OnboardingRenderGuards、MapClientMod、CompanionHudState/BalanceDeltaAnimator＋テスト | 共通描画ゲートとlive状態更新分離。FuguCompanionClient.javaは変更しない | L0 |
-| **L4 音声専用画面・チャット配線** | `fugu-companion-fabric/src/client/.../voice/VoiceMessageScreen.java`（新規）、`ChatVoiceUi`、`ChatEmojiUi`、`ChatInputEnhancements`、`ChatScreenMixin`、`ChatScreen` input accessor、`FuguCompanionClient`（接続世代・画面閉鎖）、`VoicePlaybackService`、`VoiceUiLayout.java`（L4 所有・旧パネル描画の撤去・旧幾何メソッドは休眠残置）、`mixins.json`＋テスト | 遷移・所有権・復元・描画/キー/マウス配線・接続世代 | L1, L2（L3 と並列可） |
+| **L4 音声専用画面・チャット配線** | `fugu-companion-fabric/src/client/.../voice/VoiceMessageScreen.java`（新規）、`ChatVoiceUi`、`ChatEmojiUi`、`ChatInputEnhancements`、`ChatScreenMixin`、`ChatScreen` input accessor、`FuguCompanionClient`（接続世代・画面閉鎖）、`VoicePlaybackService`、`VoiceUiLayout.java`（L4 所有・旧パネル描画の撤去・旧幾何メソッドは休眠残置）、`VoiceMessages.java`（`scanConfirm` 2 パス書換え）、`mixins.json`＋テスト | 遷移・所有権・復元・描画/キー/マウス配線・接続世代 | L1, L2（L3 と並列可） |
 | **L5 ClientBot 検証** | `fugu-companion-fabric/src/clientBot/.../UiOverlapWave1BotScenario.java`（新規）、`FuguClientBotMod.java`、`distribution/scripts/real-client-test.ps1` | ローカル模擬・寸法巡回・プローブ・スクショ・report/PASS 条件 | L3/L4 のポート契約（L1/L2 純ロジック） |
 | **L6 証跡・記録** | `docs/audits/2026-12-20-B-296-*` | 検証記録・Visual QA・証跡整理・未実施明記 | L5 |
 
@@ -419,12 +419,12 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 - **fuguErrors 3 系統（RD4-06）**: bot カウンタ／クライアントログ走査（stdout/stderr と client log の Exception/ERROR、所有者 PS、既知除外明記）／サーバーログ走査。3 系統の件数を report/summary に記録し、クライアントログ走査も overallPass に含める。
 - **summary/report 所有者（RD4-07）**: **新規 `ui-overlap-wave1` 限定**で report は bot 単一所有・summary は PS 単一所有（既存シナリオの挙動は変更しない）。PS summary は report のパス・SHA-256・pass を参照（report 全体を埋め込まない）。
 - **描画/ヒット/フォーカス矩形（RD4-08）**: テストモードのフックは `lastRenderRectForTest()`・`lastHitRectForTest()`・`lastFocusRectForTest()` を別々に公開し、三者一致・外側クリック不発・フォーカス移動を実測。
-- **プローブ N/A（RD4-09）**: 休止 HUD は「N/A（理由）」として一覧化。PASS は「活性化可能な HUD がすべて allowed→blocked→allowed を満たし、N/A は理由付きで記録、最低活性化本数（10 本以上）を満たす」。N/A は合格でも不合格でもなく記録項目。描画はスクショ・状態読取で補完。
+- **プローブ N/A（RD4-09）**: 休止 HUD は「N/A（理由）」として一覧化。PASS は「活性化可能な HUD がすべて allowed→blocked→allowed を満たし、N/A は理由付きで記録、最低活性化本数（10 本以上）を満たす」【§16 で撤回・置換: 10 本は目標、理由付き N/A で PASS 可】。N/A は合格でも不合格でもなく記録項目。描画はスクショ・状態読取で補完。
 - **パス表記（RD4-10）**: summary/report のパスは slot 名＋GameDir 相対（絶対ユーザーパスを書かない。既存 summary の `target` は slot 名に置換）。同一性は内容ハッシュで担保。生ログは保存するが検証記録に貼らない。
 - **数値の区分（RD4-11）**: ユーザー確定＝最小構成・送信成功後元チャット復帰・送信不明は再確認→保留して閉じる可・320×240 下限・縦積み・寸法巡回 1 Run×2 連続・検証スロット通常可・厳密チャット行照合権威・休眠資産残置。設計値（指揮官確定）＝120/190/98・5 秒/60 秒・30 秒・25 秒・600 秒・最小高 120・活性化 10 本等。
 - **manifest（RD4-12）**: L6 が作成。run1/run2 比較は安定フィールド（HEAD・候補/実ロード集合ハッシュ・guiScale・設定ハッシュ・対象モジュール）のみ。runId・時刻・パスは別セクションとし比較対象外。
 - **文書反映（RD4-13/14・RA4-08）**: 計画書・設計メモの冒頭に監査記録節（受付 68cb0fb8 R1、受付 5197da4d R3、対象 HEAD、判定）を追加。基準 main は「起草時 1aecd8f1／現行 13a2f10f」と明示。旧稿の無効節（計画書旧 §4・§6、設計メモ旧 §4.3/§4.4 等）の先頭に【無効・参照のみ】を付す。L 表に `VoiceUiLayout.java`（L4）を明記し `build.gradle.kts` は編集しない。旧パネル幾何「削除」表現に「§13/§14 により休眠残置が正」注記。
-- **G4 運用手順（RD4-15）**: `fugu-coord.ps1 reserve` で `slot-2`/`slot-3` と `gui-client` を予約し、EstimateMinutes 目安（2 Run＋起動で 25〜30 分）を reserve に記載。Visual QA は画像入力対応モデル（`gemini-4-neon` 系等）で実施。
+- **G4 運用手順（RD4-15）**: `fugu-coord.ps1 reserve` で `slot-2`/`slot-3` と `gui-client` を予約し、EstimateMinutes 目安（2 Run＋起動で 25〜30 分）を reserve に記載。Visual QA は画像入力対応モデル（`gemini-4-neon` 系等）で実施。【§15.4/§16.4/§17.4 で撤回・置換: `-Owner` 必須・`-Resource verify-server -Slot slot-2`／`-Resource gui-client`・`-DurationMinutes`・`-ReservationId` または `-Target` 併用】
 - **ユーザー確認チェックリスト（RD4-16）**: `USER-REAL-CLIENT-TEST-CHECKLIST.md` に B-296 の音声専用画面（状態表示・操作・最小構成・下書き復元）と HUD ゲート（Screen 中の非表示・復帰）の確認項目を L6 で追記。
 - **次アクション**: 本 §14 を計画書・設計メモへ反映（監査記録節・【無効】マーカー含む）→ 差分再パトロール（4 班）→ Dot 監査へ再提出。
 
@@ -564,3 +564,44 @@ P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13�
 - **パス（RD6-08）**: 新規シナリオの bot report は絶対パス禁止。summary の相対化・除外対象に `restore.error`・埋め込み `report`/`peerReport`・`b239FreshState.backupDir` を追加。
 - **文書修正（RD6-06/07/09）**: 計画書の「実装・試験・統合・CLOSEDはそれぞれ別承認」と設計メモの「検証スロットは別承認後…実行許可ではない」に【§15.4/§16.4 で上書き】（G1 に包含・G2〜G4 は別承認不要のチェックポイント）を付す。追補 §5・§12.1・§13.1 の `timedOut` 参照に【§15 で廃止・heldUnknown へ統合】を付す。監査記録に 3・4 巡目パトロールと §15/§16 を追記。予約注記の `-EstimateMinutes` は §15.4 で撤回済み（`-DurationMinutes`）。
 - **次アクション**: 本 §16 を正本へ反映 → 差分再パトロール（5 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。
+
+---
+
+## 17. 指揮官追補 3.4（5 巡目パトロール反映・2026-12-20）— 本節は §1〜§16 に優先
+
+対象: 追補 3.3 への再パトロール 4 班（A: RA7-01〜11 / B: RB7-01〜07 / C: RC7-01〜04 / D: GO・RD7-01〜05）。D 班は GO（P0/P1=0）。A/B/C の P1 6 件（重複控除）を以下で確定する。
+
+### 17.1 絵文字ボタン・真理表・refocus の確定（RA7-04/05/09・RB7-06・RC7-01/02/03/04）
+
+- **閉じているときの絵文字ボタン（RA7-04・RC7-01）**: ボタンは解決前 toggle 判定の既存順序（`ChatEmojiUi.onMouseClicked` 先頭）を維持する。`vanillaKeyPriority=false` なら**トグルして開く（true 消費）**、`vanillaKeyPriority=true` なら**開かず false でバニラへ**。NO_FIT は開かない（false、検索語は保持）。開いているときのボタンは通常閉じ（true、検索語保持）。これにより本番の開導線（ボタン）は維持される。
+- **refocus 述語（RC7-02）**: `pickerOpen && pickerState == VALID && !vanillaKeyPriority && searchBox != null`。edited 入口では refocus しない（補助 apply のみ）。**行3（`vanillaKeyPriority=true × VALID`）の searchBox クリックは `focusSearchBox` せずパネル内クリックとして true を返す**（補助を打ち消さない）。行1（false × VALID）は従来どおりフォーカス＋`mouseClicked`。行5（SUPPRESSED）は false。
+- **パネル外クリック（RC7-04）**: 非抑止（VALID）は現行踏襲＝入力欄上なら false、それ以外は通常閉じて true。ただし rect 取得時でバニラ候補矩形上なら false でバニラへ。`VANILLA_SUPPRESSED` 時は false（バニラへ）。通常閉じは検索語・スクロール位置を保持。
+- **可視性取得不能時（RC7-03）**: NO_FIT を除き**常時 `VANILLA_SUPPRESSED`**（全軸抑止・描画継続）。resolver の入力列挙に「rect（または不能フラグ）」を追加する。
+- **真理表の表記（RA7-09）**: 行2 の「次回から行8」は「次回から行6（`pickerOpen=false` の行）」へ、行6 の `pickerState「NG」` は「—（不問）」へ訂正。NO_FIT 初回 Escape がバニラへ抜けうる帰結は受容事項として記録。
+
+### 17.2 送信 opGen・世代二層・held 書込み・watchdog（RB7-01/02/03/04/05/06/07・RA7-06/07/08/10）
+
+- **opGen（RB7-01）**: 受理時（クライアントスレッド）に**新規採番する操作 ID**（`AtomicLong` インクリメント。再送＝新 ID。`SEND_SEQ` とは分離）。受理時に `expiredOpGen=0`・`uploadDeadline=受理時刻 + 候補数 × 46 秒`を設定し、**候補列と `(gateway, grant)` ペアを受理時に固定**する（worker が `MediaGatewayState` を再読しない）。watchdog（`ChatVoiceUi.tick`）は `uploadInFlight && 現行 opGen 一致 && 期限超過` のときのみ `expiredOpGen=opGen; sendCancelFlag.set(true); sendClient.cancel()`。`expiredOpGen`/`uploadDeadline` は受理時に上書きし、`onSendFinished` の全 outcome 処理完了（`UPLOAD_*`/`NOT_INJECTED_CERTAIN`/`INJECTION_UNKNOWN`/巻き戻し含む）で解除・無効化する。`expiredOpGen` は volatile/AtomicLong（client 書込み→worker 読取）。候補 0（fake のみ）は deadline=受理時刻で即発火。46 秒は per-read タイムアウト（3s+20s×2）からの名目上限で、watchdog の `cancel()` が実効上限。
+- **コールバック世代の二層化（RB7-02）**: token（`CAPTURE_GEN`/`SENDING_GEN`）不一致→完全無視。token 一致だが `SEND_SEQ`/接続/world 不一致→owner clear＋settle して無音 return（既存 `discardAll:127-133` の仕様を維持）。`sendThread`/`sendCancelFlag` は identity 一致時のみ null 化。
+- **held 書込み順序（RB7-03・RA7-10）**: publish 試行は「アンカー捕捉（`chatHeadMessage` の例外握り潰しを流用せず、捕捉例外は anchor=null＋`INJECTION_UNKNOWN`）→ held と pending へ書込み → 送信」。publish 三値は `sendCommand` のみを対象とする。
+- **watch 期限（RA7-06）**: INJECTED の自動 scan 終端は **publish 試行時刻 + 60 秒（絶対時刻）**。INJECTION_UNKNOWN は試行 + 60 秒。
+- **retention 定義（RA7-08）**: retention ＝ 自動 watch 期間（受理〜試行 + 60 秒）。watch 継続条件は「保持セッション有効かつ（retention 未終了または held あり手動 query 可）」と定義し、`terminated`（画面終端専用）と分離する。
+- **clearHeld 分離（RB7-05）**: `clearPendingConfirm` と held 消去を別関数にする。通常のチャット閉じで held/preview を消さない対応表を追記。
+- **スレッド開始失敗の巻き戻し（RB7-07）**: CAS 後の clone を含む受付全体を try（Error を含む `Throwable`）で包み、`SENDING_GEN`/`sendThread`/`sendCancelFlag`/deadline/`expiredOpGen`/`opGen` を含む全 field を巻き戻して `localNotice` 表示。
+- **L4 所有（RB7-06）**: `VoiceMessages.java`（`scanConfirm` 2 パス書換え）を §10 の L4 対象ファイルに追加する。
+
+### 17.3 CloseReason 作用集合の補正（RA7-01/02/03）
+
+- **作用集合に (j) 操作世代無効化**（遅延コールバック全無視・publish 禁止）を追加し、**全外部終端**（DISCONNECT/WORLD_CHANGE/OTHER_SCREEN/FORCED）に適用する。
+- **作用集合（確定 10 要素）**: (a) マイク停止・録音破棄、(b) 試聴停止、(c) 送信中断（`cancelInFlightSend`）、(d) 復帰トークン破棄、(e) 入口スナップショット破棄、(f) 保留クリップ保持終了、(g) 未送信プレビュー・中断クリップ破棄、(h) 監視停止（retention 停止・pending 消去、held は (f) に含む）、(i) 画面閉鎖、(j) 操作世代無効化。
+- **(g) の適用範囲（RA7-02）**: PREVIEW/SEND_FAILED の未送信分と RECORDING/ENCODING 中断分のみ。**`SEND_UNKNOWN` の held クリップには適用しない**（(f) で保持）。
+- **(i) の適用条件（RA7-03）**: **現在画面が当該専用画面インスタンスのときのみ `setScreen(null)`**。OTHER_SCREEN は遷移先画面を維持、held PENDING 中の別画面表示時は画面操作なし。
+- **理由別作用**: `DISCONNECT`/`WORLD_CHANGE`＝a〜j（f 含む）／`OTHER_SCREEN`＝a〜e・g（上記範囲）・j・i（条件付き。f は保持、h は retention 停止のみで held 維持）／`FORCED`＝a〜j（保持を含む破棄）。復帰 4 理由の作用は「a/b＋トークン作成（d は破棄ではなく切替）＋e＋クリップ個別（保持/消去/破棄）」と書き分ける。
+
+### 17.4 文書修正（RD7-01〜05・RA7 細部）
+
+- 計画書 L35・設計メモ L29 の「今回の文書返却は着工…承認ではない」に【§15.4/§16.4 で上書き: G1 は着工〜実装・ローカル検証・Visual QA、G5/G6 は別承認】を付す。計画書 L34・設計メモ L28 の「実サーバー検証は別承認」は**本番サーバー**を指す旨を明記。
+- 追補 §14.4 の旧「EstimateMinutes…reserve に記載」と「最低活性化本数（10 本以上）」に【§15/§16 で撤回・置換】を付す。追補冒頭のパトロール記録に 2〜4 巡目を追記。
+- 実ロード元の `Class.forName(name, false, loader)` の loader 選定（例: `FabricLoader` のローダーまたはスレッド文脈ローダー）と各モジュール代表クラスを L5 対応表に明記する。
+- G4 予約は `-ReservationId`（slot 強制）または `-Target <slot パス>` を併用する旨を手順に明記（同一 owner の予約は acquire で同一所有者スキップになり得るため）。`real-client-test.ps1:17` のコメント `-EstimateMinutes` はリポジトリ内コメントのため本バッチでは編集しない（L5/L6 で必要なら注記）。
+- **次アクション**: 本 §17 を正本へ反映 → 差分再パトロール（6 巡目・4 班）→ P0/P1=0 なら Dot 監査へ再提出。
