@@ -1,0 +1,35 @@
+﻿# B-295 単体テスト結果（統合クリーン実行）
+
+- 実行日時: 2026-12-20 01:45〜01:50 JST 頃
+- 作業ブランチ: feat/b295-economy-worker-watchdog（worktree wt-b295）
+- 実行コマンド:
+  - `$env:JAVA_HOME='C:\fugu-work\tools\jdk-25'; $env:GRADLE_USER_HOME='C:\gradle-home-fugu'; .\gradlew.bat :fugu-proposal-contract:cleanTest :fugu-proposal-bridge:cleanTest :fugu-economy-proposal-worker:cleanTest :fugu-proposal-contract:test :fugu-proposal-bridge:test :fugu-economy-proposal-worker:test :fugu-economy-proposal-worker:jar --no-daemon`
+  - `node distribution/scripts/test-b295-proposal-worker-ops.mjs`
+  - `node distribution/scripts/test-b221d-watchdog.mjs`（既存回帰・無変更）
+- Gradle 最終行: `BUILD SUCCESSFUL in 8s`（19 actionable tasks: 6 executed, 13 up-to-date）
+- 成果物 JAR: `%LOCALAPPDATA%\Temp\fugu-build\b295-economy-worker-watc-324e7d43\fugu-economy-proposal-worker\libs\FuguEconomyProposalWorker-0.1.0-S11.jar`（87,884 B）
+  - 同梱確認クラス: `dev/fugu/proposal/ProposalSecretPolicy.class`, `dev/fugu/proposal/worker/SaturatingMath.class`, `dev/fugu/proposal/worker/EconomyProposalWorkerMain.class`（`$Running` 含む）, `dev/fugu/proposal/worker/JsonMini.class`
+
+## 1. Gradle 単体テスト集計（JUnit XML）
+
+| モジュール | スイート | テスト | 失敗 | エラー | スキップ |
+|---|---:|---:|---:|---:|---:|
+| fugu-proposal-contract | 5 | 46 | 0 | 0 | 3 |
+| fugu-proposal-bridge | 6 | 22 | 0 | 0 | 0 |
+| fugu-economy-proposal-worker | 4 | 52 | 0 | 0 | 2 |
+| **合計** | **15** | **120** | **0** | **0** | **5** |
+
+- スキップ 5 件の内訳（すべて既存の前提条件付きテスト）:
+  - contract: `bootstrapAllowsLargeDelta`（1 件）、symlink 作成不可時の既存 assume（2 件）
+  - worker: `realJevOnce`（Jev キー環境変数なし）、`diagnose3ReplayHoldsCoalAndCobblestone`（証跡ファイル不在）
+
+## 2. Node スクリプトテスト
+
+- `node distribution/scripts/test-b295-proposal-worker-ops.mjs` → exit 0: **B295 RESULT passed=122 failed=0**
+  - 範囲: deployment-id トップレベル限定 regex、stage-prod の start-worker テンプレート、実効秘密解決・ドリフト/不一致、provision の DryRun/Apply 前提/冪等/Force/拒否、supervisor の健康/非所有 UNHEALTHY_HOLD/所有時不健康再起動/ログ世代、install-task の XML 生成設定値/stub 登録・解除・開始・日本語アクセス拒否/worktree 拒否
+- `node distribution/scripts/test-b221d-watchdog.mjs`（回帰・未変更ファイル）→ exit 0: **B-221d watchdog: 116 passed, 0 failed**
+
+## 3. 備考
+
+- 1A/1B/1C の実装担当が個別に実行した結果も同等（contract 46 / bridge 22 / worker 52、失敗 0）。
+- ライブテスト（ai-price 2 回連続）・共有ワーカー実機検証・COLD_STOP 非干渉・OS タスク登録・実 stage は Phase 3/4 で実施し、`docs/audits/2026-12-20-B-295-verification.md` に記録予定。

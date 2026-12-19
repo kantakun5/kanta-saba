@@ -643,6 +643,96 @@ class JevAssemblyTest {
         assertNull(JevAssembly.priceAfter(Double.POSITIVE_INFINITY, 1.0));
     }
 
+    @Test
+    void saturatingMathSaturatesClampsAndNeverGoesNegative() {
+        assertEquals(3L, SaturatingMath.saturatedAdd(1, 2));
+        assertEquals(0L, SaturatingMath.saturatedAdd(0, 0));
+        assertEquals(Long.MAX_VALUE, SaturatingMath.saturatedAdd(Long.MAX_VALUE, 1));
+        assertEquals(Long.MAX_VALUE, SaturatingMath.saturatedAdd(Long.MAX_VALUE, Long.MAX_VALUE));
+        assertEquals(Long.MAX_VALUE, SaturatingMath.saturatedAdd(Long.MAX_VALUE - 1, 1));
+        assertEquals(Long.MAX_VALUE - 1, SaturatingMath.saturatedAdd(Long.MAX_VALUE - 2, 1));
+        assertEquals(10L, SaturatingMath.saturatedAdd(-5, 10));
+        assertEquals(10L, SaturatingMath.saturatedAdd(10, -5));
+        assertEquals(0L, SaturatingMath.saturatedAdd(-5, -7));
+        assertTrue(SaturatingMath.saturatedAdd(Long.MAX_VALUE, Long.MAX_VALUE) >= 0);
+
+        assertEquals(3, SaturatingMath.clampToNonNegativeInt(3.9));
+        assertEquals(0, SaturatingMath.clampToNonNegativeInt(0));
+        assertEquals(0, SaturatingMath.clampToNonNegativeInt(-1));
+        assertEquals(0, SaturatingMath.clampToNonNegativeInt(Double.NaN));
+        assertEquals(0, SaturatingMath.clampToNonNegativeInt(Double.POSITIVE_INFINITY));
+        assertEquals(0, SaturatingMath.clampToNonNegativeInt(Double.NEGATIVE_INFINITY));
+        assertEquals(Integer.MAX_VALUE, SaturatingMath.clampToNonNegativeInt(Integer.MAX_VALUE));
+        assertEquals(Integer.MAX_VALUE, SaturatingMath.clampToNonNegativeInt(3.0e9));
+
+        assertEquals(123L, SaturatingMath.clampToNonNegativeLong(123.9));
+        assertEquals(0L, SaturatingMath.clampToNonNegativeLong(0));
+        assertEquals(0L, SaturatingMath.clampToNonNegativeLong(-1));
+        assertEquals(0L, SaturatingMath.clampToNonNegativeLong(Double.NaN));
+        assertEquals(0L, SaturatingMath.clampToNonNegativeLong(Double.POSITIVE_INFINITY));
+        assertEquals(0L, SaturatingMath.clampToNonNegativeLong(Double.NEGATIVE_INFINITY));
+        assertEquals(Long.MAX_VALUE, SaturatingMath.clampToNonNegativeLong((double) Long.MAX_VALUE));
+        assertEquals(Long.MAX_VALUE, SaturatingMath.clampToNonNegativeLong(1.0e30));
+        assertTrue(SaturatingMath.clampToNonNegativeLong(9.0e18) > 0);
+    }
+
+    @Test
+    void maxQuantitiesPassTheGateInsteadOfWrappingNegative() {
+        String json =
+                aggregate(
+                        flow("minecraft:bone", Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE),
+                        holding(
+                                "minecraft:bone",
+                                Long.MAX_VALUE,
+                                Long.MAX_VALUE,
+                                Long.MAX_VALUE,
+                                Long.MAX_VALUE));
+        JevAssembly.TradeSignals signals = signalsOf(json);
+        assertEquals(Long.MAX_VALUE, signals.byId().get("minecraft:bone").held());
+        assertTrue(signals.byId().get("minecraft:bone").held() >= 0);
+
+        // buyQty + sellQty would wrap to -2 with raw addition and fail the gate as few_trades.
+        List<JevAssembly.Diagnosis> rows =
+                JevAssembly.classify(
+                        List.of(item("minecraft:bone", 100)),
+                        Map.of("minecraft:bone", answerForPercent(1.0)),
+                        signals);
+        assertEquals("kept", hold(rows, "minecraft:bone"));
+        ProposalDocument doc =
+                assemble(
+                        List.of(item("minecraft:bone", 100)),
+                        Map.of("minecraft:bone", answerForPercent(1.0)),
+                        signals);
+        assertEquals(1, doc.proposals().size());
+        assertEquals(101.0, doc.proposals().get(0).proposed(), 1e-9);
+    }
+
+    @Test
+    void maxHoldingsStillTriggerTheHeavyHeldCut() {
+        // players=Long.MAX_VALUE, bags/containers=1 would wrap held negative with raw addition.
+        String json =
+                aggregate(
+                        flow("minecraft:pile", 0, 0, 0),
+                        holding("minecraft:pile", Long.MAX_VALUE, 1, 1, 2));
+        JevAssembly.TradeSignals signals = signalsOf(json);
+        assertEquals(Long.MAX_VALUE, signals.byId().get("minecraft:pile").held());
+
+        List<JevAssembly.Diagnosis> rows =
+                JevAssembly.classify(
+                        List.of(item("minecraft:pile", 100)),
+                        Map.of("minecraft:pile", answerForPercent(-2.5)),
+                        signals);
+        assertEquals("kept", hold(rows, "minecraft:pile"));
+        assertEquals(-1.0, row(rows, "minecraft:pile").percent(), 1e-12);
+        ProposalDocument doc =
+                assemble(
+                        List.of(item("minecraft:pile", 100)),
+                        Map.of("minecraft:pile", answerForPercent(-2.5)),
+                        signals);
+        assertEquals(1, doc.proposals().size());
+        assertEquals(99.0, doc.proposals().get(0).proposed(), 1e-9);
+    }
+
     private static String hold(List<JevAssembly.Diagnosis> rows, String id) {
         return row(rows, id).hold();
     }

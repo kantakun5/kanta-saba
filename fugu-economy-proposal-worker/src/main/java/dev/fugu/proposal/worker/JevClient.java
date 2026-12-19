@@ -376,7 +376,10 @@ final class JevClient {
         Long holders = null;
         if (holdingsKnown) {
             ItemHolding row = holding == null ? ItemHolding.ZERO : holding;
-            held = row.players() + row.bags() + row.containers();
+            held =
+                    SaturatingMath.saturatedAdd(
+                            SaturatingMath.saturatedAdd(row.players(), row.bags()),
+                            row.containers());
             holders = row.holders();
         }
         return new JevAssembly.ItemSignals(flow.trades(), flow.buyQty(), flow.sellQty(), held, holders);

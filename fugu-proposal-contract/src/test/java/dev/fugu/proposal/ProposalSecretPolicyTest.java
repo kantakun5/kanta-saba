@@ -1,4 +1,4 @@
-package dev.fugu.proposal.bridge;
+package dev.fugu.proposal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

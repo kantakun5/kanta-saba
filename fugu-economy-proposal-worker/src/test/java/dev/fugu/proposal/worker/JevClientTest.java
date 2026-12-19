@@ -305,6 +305,64 @@ class JevClientTest {
     }
 
     @Test
+    void maxHoldingsAndFlowsSaturateInsteadOfWrappingNegative() {
+        String max = Long.toString(Long.MAX_VALUE);
+        String aggregate =
+                "{\"playerCount\":3,"
+                        + "\"itemFlows\":[{\"id\":\"minecraft:bone\",\"buyQty\":"
+                        + max
+                        + ",\"sellQty\":"
+                        + max
+                        + ",\"buyMinor\":"
+                        + max
+                        + ",\"sellMinor\":"
+                        + max
+                        + ",\"trades\":"
+                        + max
+                        + "}],"
+                        + "\"itemHoldings\":["
+                        + "{\"id\":\"minecraft:bone\",\"players\":"
+                        + max
+                        + ",\"bags\":"
+                        + max
+                        + ",\"containers\":"
+                        + max
+                        + ",\"holders\":"
+                        + max
+                        + "},"
+                        + "{\"id\":\"minecraft:diamond\",\"players\":"
+                        + max
+                        + ",\"bags\":1,\"containers\":1,\"holders\":2}"
+                        + "]}";
+        JevAssembly.TradeSignals signals =
+                JevClient.tradeSignals(aggregate, JevAssembly.TradeGate.DEFAULT);
+        assertTrue(signals.holdingsKnown());
+        JevAssembly.ItemSignals bone = signals.byId().get("minecraft:bone");
+        assertEquals(Long.MAX_VALUE, bone.held());
+        assertTrue(bone.held() >= 0);
+        assertEquals(Long.MAX_VALUE, bone.holders());
+        assertEquals(Long.MAX_VALUE, bone.buyQty());
+        assertEquals(Long.MAX_VALUE, bone.sellQty());
+        assertEquals(Long.MAX_VALUE, bone.trades());
+        // A holdings-only row goes through the same saturated held sum.
+        JevAssembly.ItemSignals diamond = signals.byId().get("minecraft:diamond");
+        assertEquals(Long.MAX_VALUE, diamond.held());
+        assertEquals(2L, diamond.holders());
+
+        JevClient client = new JevClient("test-key", "http://127.0.0.1:9", "jev-1.13.0");
+        String body =
+                client.requestBody(
+                        aggregate,
+                        List.of(
+                                Map.entry("minecraft:bone", 2.0),
+                                Map.entry("minecraft:diamond", 200.0)));
+        assertTrue(body.contains("\"held_by_players\":" + max));
+        assertTrue(body.contains("\"held_in_bags\":" + max));
+        assertTrue(body.contains("\"buy_qty_7d\":" + max));
+        assertTrue(body.contains("\"sell_qty_7d\":" + max));
+    }
+
+    @Test
     void parsesScoreAndRecordsTokens() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         AtomicInteger calls = new AtomicInteger();
