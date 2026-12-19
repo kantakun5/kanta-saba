@@ -1,0 +1,3936 @@
+{
+  "baseUrl": "https://knt5.com",
+  "startedAt": "2026-12-19T03:14:20.616Z",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "checks": {
+    "desktopInitial": {
+      "title": "かんたラボ | knt5.com",
+      "url": "https://knt5.com/progress/",
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 934,
+            "right": 993,
+            "top": 687,
+            "bottom": 715,
+            "width": 59,
+            "height": 28
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 995,
+            "right": 1119,
+            "top": 687,
+            "bottom": 715,
+            "width": 124,
+            "height": 28
+          }
+        }
+      ],
+      "playTabs": [
+        {
+          "label": "すべて",
+          "active": true,
+          "rect": {
+            "left": 144,
+            "right": 216,
+            "top": 683,
+            "bottom": 718,
+            "width": 72,
+            "height": 35
+          }
+        },
+        {
+          "label": "戦闘・レイド",
+          "active": false,
+          "rect": {
+            "left": 222,
+            "right": 336,
+            "top": 683,
+            "bottom": 718,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "お店・お金",
+          "active": false,
+          "rect": {
+            "left": 342,
+            "right": 442,
+            "top": 683,
+            "bottom": 718,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "ガチャ・装備",
+          "active": false,
+          "rect": {
+            "left": 448,
+            "right": 562,
+            "top": 683,
+            "bottom": 718,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "生活・便利",
+          "active": false,
+          "rect": {
+            "left": 568,
+            "right": 668,
+            "top": 683,
+            "bottom": 718,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "交流・音・画像",
+          "active": false,
+          "rect": {
+            "left": 674,
+            "right": 802,
+            "top": 683,
+            "bottom": 718,
+            "width": 128,
+            "height": 35
+          }
+        },
+        {
+          "label": "その他",
+          "active": false,
+          "rect": {
+            "left": 808,
+            "right": 880,
+            "top": 683,
+            "bottom": 718,
+            "width": 72,
+            "height": 35
+          }
+        }
+      ],
+      "viewTabs": [
+        {
+          "label": "注目と意見",
+          "active": true,
+          "rect": {
+            "left": 149,
+            "right": 243,
+            "top": 736,
+            "bottom": 769,
+            "width": 94,
+            "height": 33
+          }
+        },
+        {
+          "label": "コマンド一覧",
+          "active": false,
+          "rect": {
+            "left": 247,
+            "right": 354,
+            "top": 736,
+            "bottom": 769,
+            "width": 107,
+            "height": 33
+          }
+        },
+        {
+          "label": "確率・数値一覧",
+          "active": false,
+          "rect": {
+            "left": 358,
+            "right": 480,
+            "top": 736,
+            "bottom": 769,
+            "width": 122,
+            "height": 33
+          }
+        },
+        {
+          "label": "まとめノート",
+          "active": false,
+          "rect": {
+            "left": 484,
+            "right": 592,
+            "top": 736,
+            "bottom": 769,
+            "width": 108,
+            "height": 33
+          }
+        },
+        {
+          "label": "アニメーション一覧108",
+          "active": false,
+          "rect": {
+            "left": 596,
+            "right": 788,
+            "top": 736,
+            "bottom": 769,
+            "width": 191,
+            "height": 33
+          }
+        }
+      ],
+      "controlsBar": {
+        "left": 144,
+        "right": 1296,
+        "top": 683,
+        "bottom": 789,
+        "width": 1152,
+        "height": 106
+      },
+      "controlsPrimary": {
+        "left": 144,
+        "right": 1123,
+        "top": 683,
+        "bottom": 719,
+        "width": 979,
+        "height": 36
+      },
+      "sortTabsRect": {
+        "left": 892,
+        "right": 1123,
+        "top": 683,
+        "bottom": 719,
+        "width": 231,
+        "height": 36
+      },
+      "featureCards": [
+        {
+          "title": "レイド横断保護：境界保護＆持ち込み防止・抽出品保護と入場料返金、公平配分を強化（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "レイド土台修復：抽出品保護・EXIT保護解除と防衛ウェーブ、ボス公平性・仮想HPを整備（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "対面クイックメニュー＆1章完結オンボーディング・初回トースト・復帰1行ダイジェスト・/kasegi総合ガイド刷新",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "新作物6種＆新食材36種が追加！全12作物・48食材で広がる畑ライフと料理（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-18",
+          "group": ""
+        },
+        {
+          "title": "全6職95技の戦闘モーションをプロ品質へ刷新！アサシン・ネクロマンサー・ハンターの3連コンボ実機アニメ公開（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-15",
+          "group": ""
+        },
+        {
+          "title": "グルメ料理＆AI 3D創作料理・6大3D調理器具・定番40種＆専用6タブ画面（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-13",
+          "group": ""
+        },
+        {
+          "title": "全6職の固有3D演出・職構え＆歩行・照準HUD・コンボ手応え＆地面範囲表示を大刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-13",
+          "group": ""
+        },
+        {
+          "title": "TABプレイヤー一覧刷新＆左Alt長押し2ペイン詳細ウィンドウ・直接送金（/pay）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dチンチロリン対戦（倍率あり1v1・無料〜50,000コイン /chinchiro）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dコイントス対戦（BO1／BO3・無料〜50,000コイン /cointoss）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "設置できる専用3Dブラックジャックテーブル（ワールド直接操作・最大5人相席 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": ""
+        },
+        {
+          "title": "3Dルーレットテーブル ワールド直接操作（卓上ラシャ直接賭け＆3Dホイール回転 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント（MOD）導入必須化＆参加前チェック（日本語導入案内）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D「禁断の錬金炉」＆全23種の独自霊薬・バニラ全19種醸造（2×2アトリエ3D＆おたま攪拌 /alchemy）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "エンチャント鍛造（金床カンカン3Dモーション＆1本綱引きバー・最大Lv2048合成 /forge）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス ゲーム内楽曲検索＆プレイヤー個別サブスク連携（Apple Music / Spotify / YouTube・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D胸抱き「抱っこ」モーション＆一人称手元覗き（全7種ペット・ミニ水槽対応・/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全6職・108技コンバット新モーション＆防具ごと曲がる関節・技エフェクト全面刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全34種の動物＆馬・乗り物をなでなで対応（子ども対応・馬のご機嫌ダッシュ付き）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "ペット ビルド育成＆★5覚醒・アクセサリ8種・両手わしわし撫でモーション（/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全ボス AAA モーション・立体エフェクト刷新＆強攻撃「赤い地面攻撃範囲」表示（/hunt・/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "設置できる専用3Dヨーロピアン・ルーレットテーブル＆全157スポット60fps盤面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "作業台サイドパネル＆Lvリアルタイム表示＆/menu 付け直し直行（次Lv確率差分付き /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "/menu クラフト付け直し完全統合＆主要6機能インラインパネル拡充（/menu・/craftlevel）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス再生バー5デザイン＆HUD自由配置・Spotify / Apple Music URL自動取り込み（/jb・/menu）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "オリジナル3Dボス6体＆協力ハント大刷新（新ボス2体・専用コロシアム・4ボス選択画面）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "設置できる3Dカードテーブル＆専用3Dポーカーテーブル・UNO＆トランプ5種＋専用画面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "本格釣り・35種魚図鑑・生きている水槽＆魚拓・10分釣り大会（/fish・/menu）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "設置できる高精細3Dビリヤード＆ダーツ（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス × /menu フル導線＆1クリック同期聴取パネル（/menu・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "音楽ジュークボックス全面刷新：マイクラ石造り4タブUI＆同期聴取（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "オークションハウス専用石造りUI＆豪華ガチャ神殿UI（/auction・/gacha）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ガチャ豪華刷新（10連一括開封 /gacha open10 ＆ カジノ統合導線）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "常設オークションハウス刷新・クラフト付加効果の闇市査定連携＆看板店売上履歴（/auction・/shop・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "税制リニューアル＆国庫の見える化還元・看板店ワンタッチ出店＆遠隔売買（/tax・/treasury・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット バックアクセサリ刷新＆ウパルパ・熱帯魚ミニ水槽",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "バスターズ式「コマバトル」60fps 回転UI ＆ モブ・ハントボス報酬刷新（/loot・/hunt）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株主優待・筆頭株主＆投資家番付・定期決算発表（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイド大型拡張：Tier 4 深淵・第4ボス「ヴォイド・ソヴリン」・遭遇3種＆新戦術（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "Discord サーバー絵文字インライン表示＆石造りピッカー＆チャット通知音（/emoji）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット育成・装備・魂蘇生＆専用UI",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "最大Lv2048エンチャント完全対応＆呪い保護・買取＆UI刷新",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "新カジノ専用ネオンゴールドUI＆5大ゲーム豪華演出（/casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "カジノ全面刷新（クラッシュ・ルーレット新設＆共有JACKPOT /casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "全9商人のAI個性ディープ化＆会話記憶 ＋ 稼ぎ方ガイド（/kasegi）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "リアルタイム壁掛け株価ボード（全5サイズ・サーバー側共通描画 /kabu board）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "クラフト付加効果 v2（全12種へ倍増・付け直しリロール・図鑑GUI /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイドダンジョン建築・立体装飾＆ギミック演出の豪華刷新（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイド全面刷新（3難易度・固有ボス3体・抽出防衛・専用HUD /raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株・為替専用ターミナルUI＆市場NEWS速報トースト（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株・為替の本格強化（全8社連動・日次配当・指値/逆指値・実為替予約・NEWS板）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "全9名の固有トレーダー3D刷新＆AI交渉会話",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": ""
+        },
+        {
+          "title": "ショップ画面をマイクラ純正風に全面刷新（/shop）",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント基本機能・HUD整理＆郵便UI",
+          "category": "生活・便利",
+          "date": "2026-12-01",
+          "group": ""
+        },
+        {
+          "title": "デスキープ＆ペット永久強化・高Lvエンチャント調整",
+          "category": "戦闘・レイド",
+          "date": "2026-12-01",
+          "group": ""
+        },
+        {
+          "title": "音楽ジュークボックス（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-11-30",
+          "group": ""
+        },
+        {
+          "title": "3階層モジュラーレイド（探索＆脱出ダンジョン）",
+          "category": "戦闘・レイド",
+          "date": "2026-11-30",
+          "group": ""
+        },
+        {
+          "title": "戦闘ジョブのスキル進化＆構成保存",
+          "category": "戦闘・レイド",
+          "date": "2026-11-07",
+          "group": ""
+        },
+        {
+          "title": "闇市トレーダーの一括売却",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "固有トレーダーの買取タブ",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "トレーダーのなじみ度＆日替わり納品",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "8人の個性派ショップ＆日替わり品揃え",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "チャット連動サウンド＆音量設定",
+          "category": "交流・音・画像",
+          "date": "2026-10-24",
+          "group": ""
+        }
+      ],
+      "featureGroups": [
+        {
+          "heading": "",
+          "count": "",
+          "cards": 67
+        }
+      ],
+      "opinionCards": [
+        {
+          "key": "もっとひりつかせろ",
+          "category": "お店・お金",
+          "group": ""
+        },
+        {
+          "key": "あの輝きを再び...!",
+          "category": "戦闘・レイド",
+          "group": ""
+        },
+        {
+          "key": "天井（笑）",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "数字オタクにやさしくして！",
+          "category": "戦闘・レイド",
+          "group": ""
+        },
+        {
+          "key": "アスレあったら面白そうじゃね？",
+          "category": "その他",
+          "group": ""
+        },
+        {
+          "key": "装備の合成",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": ""
+        }
+      ],
+      "opinionGroups": [
+        {
+          "heading": "",
+          "count": "",
+          "cards": 8
+        }
+      ],
+      "overflowPx": 0,
+      "overflowing": [],
+      "innerWidth": 1440,
+      "featureCardCount": 67,
+      "opinionCardCount": 8
+    },
+    "layoutDesktop": {
+      "lastPlayRect": {
+        "left": 808,
+        "right": 880,
+        "top": 683,
+        "bottom": 718,
+        "width": 72,
+        "height": 35
+      },
+      "sortRect": {
+        "left": 892,
+        "right": 1123,
+        "top": 683,
+        "bottom": 719,
+        "width": 231,
+        "height": 36
+      },
+      "gapAfterOther": 12,
+      "controlsBar": {
+        "left": 144,
+        "right": 1296,
+        "top": 683,
+        "bottom": 789,
+        "width": 1152,
+        "height": 106
+      },
+      "firstViewTab": {
+        "left": 149,
+        "right": 243,
+        "top": 736,
+        "bottom": 769,
+        "width": 94,
+        "height": 33
+      }
+    },
+    "desktopProject": {
+      "title": "かんたラボ | knt5.com",
+      "url": "https://knt5.com/progress/",
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 934,
+            "right": 993,
+            "top": 76,
+            "bottom": 104,
+            "width": 59,
+            "height": 28
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 995,
+            "right": 1119,
+            "top": 76,
+            "bottom": 104,
+            "width": 124,
+            "height": 28
+          }
+        }
+      ],
+      "playTabs": [
+        {
+          "label": "すべて",
+          "active": true,
+          "rect": {
+            "left": 144,
+            "right": 216,
+            "top": 72,
+            "bottom": 107,
+            "width": 72,
+            "height": 35
+          }
+        },
+        {
+          "label": "戦闘・レイド",
+          "active": false,
+          "rect": {
+            "left": 222,
+            "right": 336,
+            "top": 72,
+            "bottom": 107,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "お店・お金",
+          "active": false,
+          "rect": {
+            "left": 342,
+            "right": 442,
+            "top": 72,
+            "bottom": 107,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "ガチャ・装備",
+          "active": false,
+          "rect": {
+            "left": 448,
+            "right": 562,
+            "top": 72,
+            "bottom": 107,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "生活・便利",
+          "active": false,
+          "rect": {
+            "left": 568,
+            "right": 668,
+            "top": 72,
+            "bottom": 107,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "交流・音・画像",
+          "active": false,
+          "rect": {
+            "left": 674,
+            "right": 802,
+            "top": 72,
+            "bottom": 107,
+            "width": 128,
+            "height": 35
+          }
+        },
+        {
+          "label": "その他",
+          "active": false,
+          "rect": {
+            "left": 808,
+            "right": 880,
+            "top": 72,
+            "bottom": 107,
+            "width": 72,
+            "height": 35
+          }
+        }
+      ],
+      "viewTabs": [
+        {
+          "label": "注目と意見",
+          "active": true,
+          "rect": {
+            "left": 149,
+            "right": 243,
+            "top": 125,
+            "bottom": 158,
+            "width": 94,
+            "height": 33
+          }
+        },
+        {
+          "label": "コマンド一覧",
+          "active": false,
+          "rect": {
+            "left": 247,
+            "right": 354,
+            "top": 125,
+            "bottom": 158,
+            "width": 107,
+            "height": 33
+          }
+        },
+        {
+          "label": "確率・数値一覧",
+          "active": false,
+          "rect": {
+            "left": 358,
+            "right": 480,
+            "top": 125,
+            "bottom": 158,
+            "width": 122,
+            "height": 33
+          }
+        },
+        {
+          "label": "まとめノート",
+          "active": false,
+          "rect": {
+            "left": 484,
+            "right": 592,
+            "top": 125,
+            "bottom": 158,
+            "width": 108,
+            "height": 33
+          }
+        },
+        {
+          "label": "アニメーション一覧108",
+          "active": false,
+          "rect": {
+            "left": 596,
+            "right": 788,
+            "top": 125,
+            "bottom": 158,
+            "width": 191,
+            "height": 33
+          }
+        }
+      ],
+      "controlsBar": {
+        "left": 144,
+        "right": 1296,
+        "top": 72,
+        "bottom": 178,
+        "width": 1152,
+        "height": 106
+      },
+      "controlsPrimary": {
+        "left": 144,
+        "right": 1123,
+        "top": 72,
+        "bottom": 108,
+        "width": 979,
+        "height": 36
+      },
+      "sortTabsRect": {
+        "left": 892,
+        "right": 1123,
+        "top": 72,
+        "bottom": 108,
+        "width": 231,
+        "height": 36
+      },
+      "featureCards": [
+        {
+          "title": "レイド横断保護：境界保護＆持ち込み防止・抽出品保護と入場料返金、公平配分を強化（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイド土台修復：抽出品保護・EXIT保護解除と防衛ウェーブ、ボス公平性・仮想HPを整備（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全6職95技の戦闘モーションをプロ品質へ刷新！アサシン・ネクロマンサー・ハンターの3連コンボ実機アニメ公開（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-15",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全6職の固有3D演出・職構え＆歩行・照準HUD・コンボ手応え＆地面範囲表示を大刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-13",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全6職・108技コンバット新モーション＆防具ごと曲がる関節・技エフェクト全面刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全ボス AAA モーション・立体エフェクト刷新＆強攻撃「赤い地面攻撃範囲」表示（/hunt・/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "オリジナル3Dボス6体＆協力ハント大刷新（新ボス2体・専用コロシアム・4ボス選択画面）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "バスターズ式「コマバトル」60fps 回転UI ＆ モブ・ハントボス報酬刷新（/loot・/hunt）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイド大型拡張：Tier 4 深淵・第4ボス「ヴォイド・ソヴリン」・遭遇3種＆新戦術（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイドダンジョン建築・立体装飾＆ギミック演出の豪華刷新（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイド全面刷新（3難易度・固有ボス3体・抽出防衛・専用HUD /raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "デスキープ＆ペット永久強化・高Lvエンチャント調整",
+          "category": "戦闘・レイド",
+          "date": "2026-12-01",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "3階層モジュラーレイド（探索＆脱出ダンジョン）",
+          "category": "戦闘・レイド",
+          "date": "2026-11-30",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "戦闘ジョブのスキル進化＆構成保存",
+          "category": "戦闘・レイド",
+          "date": "2026-11-07",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "オークションハウス専用石造りUI＆豪華ガチャ神殿UI（/auction・/gacha）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "常設オークションハウス刷新・クラフト付加効果の闇市査定連携＆看板店売上履歴（/auction・/shop・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "税制リニューアル＆国庫の見える化還元・看板店ワンタッチ出店＆遠隔売買（/tax・/treasury・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "株主優待・筆頭株主＆投資家番付・定期決算発表（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "新カジノ専用ネオンゴールドUI＆5大ゲーム豪華演出（/casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "カジノ全面刷新（クラッシュ・ルーレット新設＆共有JACKPOT /casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "全9商人のAI個性ディープ化＆会話記憶 ＋ 稼ぎ方ガイド（/kasegi）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "リアルタイム壁掛け株価ボード（全5サイズ・サーバー側共通描画 /kabu board）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "株・為替専用ターミナルUI＆市場NEWS速報トースト（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "株・為替の本格強化（全8社連動・日次配当・指値/逆指値・実為替予約・NEWS板）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "全9名の固有トレーダー3D刷新＆AI交渉会話",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": "お店・お金"
+        },
+        {
+          "title": "ショップ画面をマイクラ純正風に全面刷新（/shop）",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": "お店・お金"
+        },
+        {
+          "title": "闇市トレーダーの一括売却",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "固有トレーダーの買取タブ",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "トレーダーのなじみ度＆日替わり納品",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "8人の個性派ショップ＆日替わり品揃え",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "エンチャント鍛造（金床カンカン3Dモーション＆1本綱引きバー・最大Lv2048合成 /forge）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-07",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "作業台サイドパネル＆Lvリアルタイム表示＆/menu 付け直し直行（次Lv確率差分付き /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "ガチャ豪華刷新（10連一括開封 /gacha open10 ＆ カジノ統合導線）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "最大Lv2048エンチャント完全対応＆呪い保護・買取＆UI刷新",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "クラフト付加効果 v2（全12種へ倍増・付け直しリロール・図鑑GUI /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": "生活・便利"
+        },
+        {
+          "title": "対面クイックメニュー＆1章完結オンボーディング・初回トースト・復帰1行ダイジェスト・/kasegi総合ガイド刷新",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": "生活・便利"
+        },
+        {
+          "title": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": "生活・便利"
+        },
+        {
+          "title": "新作物6種＆新食材36種が追加！全12作物・48食材で広がる畑ライフと料理（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-18",
+          "group": "生活・便利"
+        },
+        {
+          "title": "グルメ料理＆AI 3D創作料理・6大3D調理器具・定番40種＆専用6タブ画面（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-13",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用クライアント（MOD）導入必須化＆参加前チェック（日本語導入案内）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用3D「禁断の錬金炉」＆全23種の独自霊薬・バニラ全19種醸造（2×2アトリエ3D＆おたま攪拌 /alchemy）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用3D胸抱き「抱っこ」モーション＆一人称手元覗き（全7種ペット・ミニ水槽対応・/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "全34種の動物＆馬・乗り物をなでなで対応（子ども対応・馬のご機嫌ダッシュ付き）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "ペット ビルド育成＆★5覚醒・アクセサリ8種・両手わしわし撫でモーション（/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "/menu クラフト付け直し完全統合＆主要6機能インラインパネル拡充（/menu・/craftlevel）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "本格釣り・35種魚図鑑・生きている水槽＆魚拓・10分釣り大会（/fish・/menu）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "ペット バックアクセサリ刷新＆ウパルパ・熱帯魚ミニ水槽",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "ペット育成・装備・魂蘇生＆専用UI",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用クライアント基本機能・HUD整理＆郵便UI",
+          "category": "生活・便利",
+          "date": "2026-12-01",
+          "group": "生活・便利"
+        },
+        {
+          "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "TABプレイヤー一覧刷新＆左Alt長押し2ペイン詳細ウィンドウ・直接送金（/pay）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dチンチロリン対戦（倍率あり1v1・無料〜50,000コイン /chinchiro）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dコイントス対戦（BO1／BO3・無料〜50,000コイン /cointoss）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる専用3Dブラックジャックテーブル（ワールド直接操作・最大5人相席 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "3Dルーレットテーブル ワールド直接操作（卓上ラシャ直接賭け＆3Dホイール回転 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "ジュークボックス ゲーム内楽曲検索＆プレイヤー個別サブスク連携（Apple Music / Spotify / YouTube・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる専用3Dヨーロピアン・ルーレットテーブル＆全157スポット60fps盤面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "ジュークボックス再生バー5デザイン＆HUD自由配置・Spotify / Apple Music URL自動取り込み（/jb・/menu）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる3Dカードテーブル＆専用3Dポーカーテーブル・UNO＆トランプ5種＋専用画面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる高精細3Dビリヤード＆ダーツ（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "ジュークボックス × /menu フル導線＆1クリック同期聴取パネル（/menu・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "音楽ジュークボックス全面刷新：マイクラ石造り4タブUI＆同期聴取（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "Discord サーバー絵文字インライン表示＆石造りピッカー＆チャット通知音（/emoji）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "音楽ジュークボックス（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-11-30",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "チャット連動サウンド＆音量設定",
+          "category": "交流・音・画像",
+          "date": "2026-10-24",
+          "group": "交流・音・画像"
+        }
+      ],
+      "featureGroups": [
+        {
+          "heading": "戦闘・レイド",
+          "count": "14件",
+          "cards": 14
+        },
+        {
+          "heading": "お店・お金",
+          "count": "16件",
+          "cards": 16
+        },
+        {
+          "heading": "ガチャ・装備",
+          "count": "5件",
+          "cards": 5
+        },
+        {
+          "heading": "生活・便利",
+          "count": "15件",
+          "cards": 15
+        },
+        {
+          "heading": "交流・音・画像",
+          "count": "17件",
+          "cards": 17
+        }
+      ],
+      "opinionCards": [
+        {
+          "key": "あの輝きを再び...!",
+          "category": "戦闘・レイド",
+          "group": "戦闘・レイド"
+        },
+        {
+          "key": "数字オタクにやさしくして！",
+          "category": "戦闘・レイド",
+          "group": "戦闘・レイド"
+        },
+        {
+          "key": "もっとひりつかせろ",
+          "category": "お店・お金",
+          "group": "お店・お金"
+        },
+        {
+          "key": "天井（笑）",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "装備の合成",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "アスレあったら面白そうじゃね？",
+          "category": "その他",
+          "group": "その他"
+        }
+      ],
+      "opinionGroups": [
+        {
+          "heading": "戦闘・レイド",
+          "count": "2件",
+          "cards": 2
+        },
+        {
+          "heading": "お店・お金",
+          "count": "1件",
+          "cards": 1
+        },
+        {
+          "heading": "ガチャ・装備",
+          "count": "4件",
+          "cards": 4
+        },
+        {
+          "heading": "その他",
+          "count": "1件",
+          "cards": 1
+        }
+      ],
+      "overflowPx": 0,
+      "overflowing": [],
+      "innerWidth": 1440,
+      "featureCardCount": 67,
+      "opinionCardCount": 8
+    },
+    "desktopProjectLife": {
+      "title": "かんたラボ | knt5.com",
+      "url": "https://knt5.com/progress/",
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 934,
+            "right": 993,
+            "top": -4380,
+            "bottom": -4352,
+            "width": 59,
+            "height": 28
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 995,
+            "right": 1119,
+            "top": -4380,
+            "bottom": -4352,
+            "width": 124,
+            "height": 28
+          }
+        }
+      ],
+      "playTabs": [
+        {
+          "label": "すべて",
+          "active": false,
+          "rect": {
+            "left": 144,
+            "right": 216,
+            "top": -4384,
+            "bottom": -4349,
+            "width": 72,
+            "height": 35
+          }
+        },
+        {
+          "label": "戦闘・レイド",
+          "active": false,
+          "rect": {
+            "left": 222,
+            "right": 336,
+            "top": -4384,
+            "bottom": -4349,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "お店・お金",
+          "active": false,
+          "rect": {
+            "left": 342,
+            "right": 442,
+            "top": -4384,
+            "bottom": -4349,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "ガチャ・装備",
+          "active": false,
+          "rect": {
+            "left": 448,
+            "right": 562,
+            "top": -4384,
+            "bottom": -4349,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "生活・便利",
+          "active": true,
+          "rect": {
+            "left": 568,
+            "right": 668,
+            "top": -4384,
+            "bottom": -4349,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "交流・音・画像",
+          "active": false,
+          "rect": {
+            "left": 674,
+            "right": 802,
+            "top": -4384,
+            "bottom": -4349,
+            "width": 128,
+            "height": 35
+          }
+        },
+        {
+          "label": "その他",
+          "active": false,
+          "rect": {
+            "left": 808,
+            "right": 880,
+            "top": -4384,
+            "bottom": -4349,
+            "width": 72,
+            "height": 35
+          }
+        }
+      ],
+      "viewTabs": [
+        {
+          "label": "注目と意見",
+          "active": true,
+          "rect": {
+            "left": 149,
+            "right": 243,
+            "top": -4331,
+            "bottom": -4298,
+            "width": 94,
+            "height": 33
+          }
+        },
+        {
+          "label": "コマンド一覧",
+          "active": false,
+          "rect": {
+            "left": 247,
+            "right": 354,
+            "top": -4331,
+            "bottom": -4298,
+            "width": 107,
+            "height": 33
+          }
+        },
+        {
+          "label": "確率・数値一覧",
+          "active": false,
+          "rect": {
+            "left": 358,
+            "right": 480,
+            "top": -4331,
+            "bottom": -4298,
+            "width": 122,
+            "height": 33
+          }
+        },
+        {
+          "label": "まとめノート",
+          "active": false,
+          "rect": {
+            "left": 484,
+            "right": 592,
+            "top": -4331,
+            "bottom": -4298,
+            "width": 108,
+            "height": 33
+          }
+        },
+        {
+          "label": "アニメーション一覧108",
+          "active": false,
+          "rect": {
+            "left": 596,
+            "right": 788,
+            "top": -4331,
+            "bottom": -4298,
+            "width": 191,
+            "height": 33
+          }
+        }
+      ],
+      "controlsBar": {
+        "left": 144,
+        "right": 1296,
+        "top": -4384,
+        "bottom": -4278,
+        "width": 1152,
+        "height": 106
+      },
+      "controlsPrimary": {
+        "left": 144,
+        "right": 1123,
+        "top": -4384,
+        "bottom": -4348,
+        "width": 979,
+        "height": 36
+      },
+      "sortTabsRect": {
+        "left": 892,
+        "right": 1123,
+        "top": -4384,
+        "bottom": -4348,
+        "width": 231,
+        "height": 36
+      },
+      "featureCards": [
+        {
+          "title": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "対面クイックメニュー＆1章完結オンボーディング・初回トースト・復帰1行ダイジェスト・/kasegi総合ガイド刷新",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "新作物6種＆新食材36種が追加！全12作物・48食材で広がる畑ライフと料理（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-18",
+          "group": ""
+        },
+        {
+          "title": "グルメ料理＆AI 3D創作料理・6大3D調理器具・定番40種＆専用6タブ画面（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-13",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント（MOD）導入必須化＆参加前チェック（日本語導入案内）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D「禁断の錬金炉」＆全23種の独自霊薬・バニラ全19種醸造（2×2アトリエ3D＆おたま攪拌 /alchemy）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D胸抱き「抱っこ」モーション＆一人称手元覗き（全7種ペット・ミニ水槽対応・/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全34種の動物＆馬・乗り物をなでなで対応（子ども対応・馬のご機嫌ダッシュ付き）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "ペット ビルド育成＆★5覚醒・アクセサリ8種・両手わしわし撫でモーション（/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "/menu クラフト付け直し完全統合＆主要6機能インラインパネル拡充（/menu・/craftlevel）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "本格釣り・35種魚図鑑・生きている水槽＆魚拓・10分釣り大会（/fish・/menu）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット バックアクセサリ刷新＆ウパルパ・熱帯魚ミニ水槽",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット育成・装備・魂蘇生＆専用UI",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント基本機能・HUD整理＆郵便UI",
+          "category": "生活・便利",
+          "date": "2026-12-01",
+          "group": ""
+        }
+      ],
+      "featureGroups": [
+        {
+          "heading": "",
+          "count": "",
+          "cards": 15
+        }
+      ],
+      "opinionCards": [],
+      "opinionGroups": [],
+      "overflowPx": 0,
+      "overflowing": [],
+      "innerWidth": 1440,
+      "featureCardCount": 15,
+      "opinionCardCount": 0
+    },
+    "desktopUpdatedAgain": {
+      "title": "かんたラボ | knt5.com",
+      "url": "https://knt5.com/progress/",
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 934,
+            "right": 993,
+            "top": 76,
+            "bottom": 104,
+            "width": 59,
+            "height": 28
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 995,
+            "right": 1119,
+            "top": 76,
+            "bottom": 104,
+            "width": 124,
+            "height": 28
+          }
+        }
+      ],
+      "playTabs": [
+        {
+          "label": "すべて",
+          "active": true,
+          "rect": {
+            "left": 144,
+            "right": 216,
+            "top": 72,
+            "bottom": 107,
+            "width": 72,
+            "height": 35
+          }
+        },
+        {
+          "label": "戦闘・レイド",
+          "active": false,
+          "rect": {
+            "left": 222,
+            "right": 336,
+            "top": 72,
+            "bottom": 107,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "お店・お金",
+          "active": false,
+          "rect": {
+            "left": 342,
+            "right": 442,
+            "top": 72,
+            "bottom": 107,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "ガチャ・装備",
+          "active": false,
+          "rect": {
+            "left": 448,
+            "right": 562,
+            "top": 72,
+            "bottom": 107,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "生活・便利",
+          "active": false,
+          "rect": {
+            "left": 568,
+            "right": 668,
+            "top": 72,
+            "bottom": 107,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "交流・音・画像",
+          "active": false,
+          "rect": {
+            "left": 674,
+            "right": 802,
+            "top": 72,
+            "bottom": 107,
+            "width": 128,
+            "height": 35
+          }
+        },
+        {
+          "label": "その他",
+          "active": false,
+          "rect": {
+            "left": 808,
+            "right": 880,
+            "top": 72,
+            "bottom": 107,
+            "width": 72,
+            "height": 35
+          }
+        }
+      ],
+      "viewTabs": [
+        {
+          "label": "注目と意見",
+          "active": true,
+          "rect": {
+            "left": 149,
+            "right": 243,
+            "top": 125,
+            "bottom": 158,
+            "width": 94,
+            "height": 33
+          }
+        },
+        {
+          "label": "コマンド一覧",
+          "active": false,
+          "rect": {
+            "left": 247,
+            "right": 354,
+            "top": 125,
+            "bottom": 158,
+            "width": 107,
+            "height": 33
+          }
+        },
+        {
+          "label": "確率・数値一覧",
+          "active": false,
+          "rect": {
+            "left": 358,
+            "right": 480,
+            "top": 125,
+            "bottom": 158,
+            "width": 122,
+            "height": 33
+          }
+        },
+        {
+          "label": "まとめノート",
+          "active": false,
+          "rect": {
+            "left": 484,
+            "right": 592,
+            "top": 125,
+            "bottom": 158,
+            "width": 108,
+            "height": 33
+          }
+        },
+        {
+          "label": "アニメーション一覧108",
+          "active": false,
+          "rect": {
+            "left": 596,
+            "right": 788,
+            "top": 125,
+            "bottom": 158,
+            "width": 191,
+            "height": 33
+          }
+        }
+      ],
+      "controlsBar": {
+        "left": 144,
+        "right": 1296,
+        "top": 72,
+        "bottom": 178,
+        "width": 1152,
+        "height": 106
+      },
+      "controlsPrimary": {
+        "left": 144,
+        "right": 1123,
+        "top": 72,
+        "bottom": 108,
+        "width": 979,
+        "height": 36
+      },
+      "sortTabsRect": {
+        "left": 892,
+        "right": 1123,
+        "top": 72,
+        "bottom": 108,
+        "width": 231,
+        "height": 36
+      },
+      "featureCards": [
+        {
+          "title": "レイド横断保護：境界保護＆持ち込み防止・抽出品保護と入場料返金、公平配分を強化（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "レイド土台修復：抽出品保護・EXIT保護解除と防衛ウェーブ、ボス公平性・仮想HPを整備（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "対面クイックメニュー＆1章完結オンボーディング・初回トースト・復帰1行ダイジェスト・/kasegi総合ガイド刷新",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "新作物6種＆新食材36種が追加！全12作物・48食材で広がる畑ライフと料理（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-18",
+          "group": ""
+        },
+        {
+          "title": "全6職95技の戦闘モーションをプロ品質へ刷新！アサシン・ネクロマンサー・ハンターの3連コンボ実機アニメ公開（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-15",
+          "group": ""
+        },
+        {
+          "title": "グルメ料理＆AI 3D創作料理・6大3D調理器具・定番40種＆専用6タブ画面（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-13",
+          "group": ""
+        },
+        {
+          "title": "全6職の固有3D演出・職構え＆歩行・照準HUD・コンボ手応え＆地面範囲表示を大刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-13",
+          "group": ""
+        },
+        {
+          "title": "TABプレイヤー一覧刷新＆左Alt長押し2ペイン詳細ウィンドウ・直接送金（/pay）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dチンチロリン対戦（倍率あり1v1・無料〜50,000コイン /chinchiro）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dコイントス対戦（BO1／BO3・無料〜50,000コイン /cointoss）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "設置できる専用3Dブラックジャックテーブル（ワールド直接操作・最大5人相席 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": ""
+        },
+        {
+          "title": "3Dルーレットテーブル ワールド直接操作（卓上ラシャ直接賭け＆3Dホイール回転 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント（MOD）導入必須化＆参加前チェック（日本語導入案内）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D「禁断の錬金炉」＆全23種の独自霊薬・バニラ全19種醸造（2×2アトリエ3D＆おたま攪拌 /alchemy）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "エンチャント鍛造（金床カンカン3Dモーション＆1本綱引きバー・最大Lv2048合成 /forge）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス ゲーム内楽曲検索＆プレイヤー個別サブスク連携（Apple Music / Spotify / YouTube・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D胸抱き「抱っこ」モーション＆一人称手元覗き（全7種ペット・ミニ水槽対応・/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全6職・108技コンバット新モーション＆防具ごと曲がる関節・技エフェクト全面刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全34種の動物＆馬・乗り物をなでなで対応（子ども対応・馬のご機嫌ダッシュ付き）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "ペット ビルド育成＆★5覚醒・アクセサリ8種・両手わしわし撫でモーション（/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全ボス AAA モーション・立体エフェクト刷新＆強攻撃「赤い地面攻撃範囲」表示（/hunt・/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "設置できる専用3Dヨーロピアン・ルーレットテーブル＆全157スポット60fps盤面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "作業台サイドパネル＆Lvリアルタイム表示＆/menu 付け直し直行（次Lv確率差分付き /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "/menu クラフト付け直し完全統合＆主要6機能インラインパネル拡充（/menu・/craftlevel）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス再生バー5デザイン＆HUD自由配置・Spotify / Apple Music URL自動取り込み（/jb・/menu）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "オリジナル3Dボス6体＆協力ハント大刷新（新ボス2体・専用コロシアム・4ボス選択画面）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "設置できる3Dカードテーブル＆専用3Dポーカーテーブル・UNO＆トランプ5種＋専用画面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "本格釣り・35種魚図鑑・生きている水槽＆魚拓・10分釣り大会（/fish・/menu）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "設置できる高精細3Dビリヤード＆ダーツ（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス × /menu フル導線＆1クリック同期聴取パネル（/menu・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "音楽ジュークボックス全面刷新：マイクラ石造り4タブUI＆同期聴取（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "オークションハウス専用石造りUI＆豪華ガチャ神殿UI（/auction・/gacha）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ガチャ豪華刷新（10連一括開封 /gacha open10 ＆ カジノ統合導線）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "常設オークションハウス刷新・クラフト付加効果の闇市査定連携＆看板店売上履歴（/auction・/shop・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "税制リニューアル＆国庫の見える化還元・看板店ワンタッチ出店＆遠隔売買（/tax・/treasury・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット バックアクセサリ刷新＆ウパルパ・熱帯魚ミニ水槽",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "バスターズ式「コマバトル」60fps 回転UI ＆ モブ・ハントボス報酬刷新（/loot・/hunt）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株主優待・筆頭株主＆投資家番付・定期決算発表（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイド大型拡張：Tier 4 深淵・第4ボス「ヴォイド・ソヴリン」・遭遇3種＆新戦術（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "Discord サーバー絵文字インライン表示＆石造りピッカー＆チャット通知音（/emoji）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット育成・装備・魂蘇生＆専用UI",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "最大Lv2048エンチャント完全対応＆呪い保護・買取＆UI刷新",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "新カジノ専用ネオンゴールドUI＆5大ゲーム豪華演出（/casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "カジノ全面刷新（クラッシュ・ルーレット新設＆共有JACKPOT /casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "全9商人のAI個性ディープ化＆会話記憶 ＋ 稼ぎ方ガイド（/kasegi）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "リアルタイム壁掛け株価ボード（全5サイズ・サーバー側共通描画 /kabu board）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "クラフト付加効果 v2（全12種へ倍増・付け直しリロール・図鑑GUI /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイドダンジョン建築・立体装飾＆ギミック演出の豪華刷新（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイド全面刷新（3難易度・固有ボス3体・抽出防衛・専用HUD /raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株・為替専用ターミナルUI＆市場NEWS速報トースト（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株・為替の本格強化（全8社連動・日次配当・指値/逆指値・実為替予約・NEWS板）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "全9名の固有トレーダー3D刷新＆AI交渉会話",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": ""
+        },
+        {
+          "title": "ショップ画面をマイクラ純正風に全面刷新（/shop）",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント基本機能・HUD整理＆郵便UI",
+          "category": "生活・便利",
+          "date": "2026-12-01",
+          "group": ""
+        },
+        {
+          "title": "デスキープ＆ペット永久強化・高Lvエンチャント調整",
+          "category": "戦闘・レイド",
+          "date": "2026-12-01",
+          "group": ""
+        },
+        {
+          "title": "音楽ジュークボックス（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-11-30",
+          "group": ""
+        },
+        {
+          "title": "3階層モジュラーレイド（探索＆脱出ダンジョン）",
+          "category": "戦闘・レイド",
+          "date": "2026-11-30",
+          "group": ""
+        },
+        {
+          "title": "戦闘ジョブのスキル進化＆構成保存",
+          "category": "戦闘・レイド",
+          "date": "2026-11-07",
+          "group": ""
+        },
+        {
+          "title": "闇市トレーダーの一括売却",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "固有トレーダーの買取タブ",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "トレーダーのなじみ度＆日替わり納品",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "8人の個性派ショップ＆日替わり品揃え",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "チャット連動サウンド＆音量設定",
+          "category": "交流・音・画像",
+          "date": "2026-10-24",
+          "group": ""
+        }
+      ],
+      "featureGroups": [
+        {
+          "heading": "",
+          "count": "",
+          "cards": 67
+        }
+      ],
+      "opinionCards": [
+        {
+          "key": "もっとひりつかせろ",
+          "category": "お店・お金",
+          "group": ""
+        },
+        {
+          "key": "あの輝きを再び...!",
+          "category": "戦闘・レイド",
+          "group": ""
+        },
+        {
+          "key": "天井（笑）",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "数字オタクにやさしくして！",
+          "category": "戦闘・レイド",
+          "group": ""
+        },
+        {
+          "key": "アスレあったら面白そうじゃね？",
+          "category": "その他",
+          "group": ""
+        },
+        {
+          "key": "装備の合成",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": ""
+        }
+      ],
+      "opinionGroups": [
+        {
+          "heading": "",
+          "count": "",
+          "cards": 8
+        }
+      ],
+      "overflowPx": 0,
+      "overflowing": [],
+      "innerWidth": 1440,
+      "featureCardCount": 67,
+      "opinionCardCount": 8
+    },
+    "desktopCommandsView": {
+      "sortVisible": false,
+      "sortButtons": [],
+      "viewTabs": [
+        {
+          "label": "注目と意見",
+          "active": false,
+          "rect": {
+            "left": 149,
+            "right": 243,
+            "top": 124,
+            "bottom": 157,
+            "width": 94,
+            "height": 33
+          }
+        },
+        {
+          "label": "コマンド一覧",
+          "active": true,
+          "rect": {
+            "left": 247,
+            "right": 354,
+            "top": 124,
+            "bottom": 157,
+            "width": 107,
+            "height": 33
+          }
+        },
+        {
+          "label": "確率・数値一覧",
+          "active": false,
+          "rect": {
+            "left": 358,
+            "right": 480,
+            "top": 124,
+            "bottom": 157,
+            "width": 122,
+            "height": 33
+          }
+        },
+        {
+          "label": "まとめノート",
+          "active": false,
+          "rect": {
+            "left": 484,
+            "right": 592,
+            "top": 124,
+            "bottom": 157,
+            "width": 108,
+            "height": 33
+          }
+        },
+        {
+          "label": "アニメーション一覧108",
+          "active": false,
+          "rect": {
+            "left": 596,
+            "right": 788,
+            "top": 124,
+            "bottom": 157,
+            "width": 191,
+            "height": 33
+          }
+        }
+      ]
+    },
+    "desktopBackUnified": {
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 934,
+            "right": 993,
+            "top": 76,
+            "bottom": 104,
+            "width": 59,
+            "height": 28
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 995,
+            "right": 1119,
+            "top": 76,
+            "bottom": 104,
+            "width": 124,
+            "height": 28
+          }
+        }
+      ]
+    },
+    "desktopBackProject": {
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 934,
+            "right": 993,
+            "top": 76,
+            "bottom": 104,
+            "width": 59,
+            "height": 28
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 995,
+            "right": 1119,
+            "top": 76,
+            "bottom": 104,
+            "width": 124,
+            "height": 28
+          }
+        }
+      ],
+      "groupCount": 5
+    },
+    "mobileInitial": {
+      "title": "かんたラボ | knt5.com",
+      "url": "https://knt5.com/progress/",
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 57,
+            "right": 109,
+            "top": 1026,
+            "bottom": 1053,
+            "width": 52,
+            "height": 27
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 111,
+            "right": 223,
+            "top": 1026,
+            "bottom": 1053,
+            "width": 112,
+            "height": 27
+          }
+        }
+      ],
+      "playTabs": [
+        {
+          "label": "すべて",
+          "active": true,
+          "rect": {
+            "left": 16,
+            "right": 88,
+            "top": 900,
+            "bottom": 935,
+            "width": 72,
+            "height": 35
+          }
+        },
+        {
+          "label": "戦闘・レイド",
+          "active": false,
+          "rect": {
+            "left": 94,
+            "right": 208,
+            "top": 900,
+            "bottom": 935,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "お店・お金",
+          "active": false,
+          "rect": {
+            "left": 214,
+            "right": 314,
+            "top": 900,
+            "bottom": 935,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "ガチャ・装備",
+          "active": false,
+          "rect": {
+            "left": 16,
+            "right": 130,
+            "top": 941,
+            "bottom": 976,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "生活・便利",
+          "active": false,
+          "rect": {
+            "left": 136,
+            "right": 236,
+            "top": 941,
+            "bottom": 976,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "交流・音・画像",
+          "active": false,
+          "rect": {
+            "left": 242,
+            "right": 370,
+            "top": 941,
+            "bottom": 976,
+            "width": 128,
+            "height": 35
+          }
+        },
+        {
+          "label": "その他",
+          "active": false,
+          "rect": {
+            "left": 16,
+            "right": 88,
+            "top": 982,
+            "bottom": 1017,
+            "width": 72,
+            "height": 35
+          }
+        }
+      ],
+      "viewTabs": [
+        {
+          "label": "注目と意見",
+          "active": true,
+          "rect": {
+            "left": 21,
+            "right": 115,
+            "top": 1073,
+            "bottom": 1106,
+            "width": 94,
+            "height": 33
+          }
+        },
+        {
+          "label": "コマンド一覧",
+          "active": false,
+          "rect": {
+            "left": 119,
+            "right": 226,
+            "top": 1073,
+            "bottom": 1106,
+            "width": 107,
+            "height": 33
+          }
+        },
+        {
+          "label": "確率・数値一覧",
+          "active": false,
+          "rect": {
+            "left": 230,
+            "right": 352,
+            "top": 1073,
+            "bottom": 1106,
+            "width": 122,
+            "height": 33
+          }
+        },
+        {
+          "label": "まとめノート",
+          "active": false,
+          "rect": {
+            "left": 21,
+            "right": 129,
+            "top": 1110,
+            "bottom": 1143,
+            "width": 108,
+            "height": 33
+          }
+        },
+        {
+          "label": "アニメーション一覧108",
+          "active": false,
+          "rect": {
+            "left": 133,
+            "right": 324,
+            "top": 1110,
+            "bottom": 1143,
+            "width": 191,
+            "height": 33
+          }
+        }
+      ],
+      "controlsBar": {
+        "left": 16,
+        "right": 374,
+        "top": 900,
+        "bottom": 1163,
+        "width": 358,
+        "height": 263
+      },
+      "controlsPrimary": {
+        "left": 16,
+        "right": 374,
+        "top": 900,
+        "bottom": 1056,
+        "width": 358,
+        "height": 156
+      },
+      "sortTabsRect": {
+        "left": 16,
+        "right": 226,
+        "top": 1023,
+        "bottom": 1056,
+        "width": 210,
+        "height": 33
+      },
+      "featureCards": [
+        {
+          "title": "レイド横断保護：境界保護＆持ち込み防止・抽出品保護と入場料返金、公平配分を強化（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "レイド土台修復：抽出品保護・EXIT保護解除と防衛ウェーブ、ボス公平性・仮想HPを整備（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "対面クイックメニュー＆1章完結オンボーディング・初回トースト・復帰1行ダイジェスト・/kasegi総合ガイド刷新",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": ""
+        },
+        {
+          "title": "新作物6種＆新食材36種が追加！全12作物・48食材で広がる畑ライフと料理（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-18",
+          "group": ""
+        },
+        {
+          "title": "全6職95技の戦闘モーションをプロ品質へ刷新！アサシン・ネクロマンサー・ハンターの3連コンボ実機アニメ公開（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-15",
+          "group": ""
+        },
+        {
+          "title": "グルメ料理＆AI 3D創作料理・6大3D調理器具・定番40種＆専用6タブ画面（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-13",
+          "group": ""
+        },
+        {
+          "title": "全6職の固有3D演出・職構え＆歩行・照準HUD・コンボ手応え＆地面範囲表示を大刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-13",
+          "group": ""
+        },
+        {
+          "title": "TABプレイヤー一覧刷新＆左Alt長押し2ペイン詳細ウィンドウ・直接送金（/pay）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dチンチロリン対戦（倍率あり1v1・無料〜50,000コイン /chinchiro）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dコイントス対戦（BO1／BO3・無料〜50,000コイン /cointoss）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": ""
+        },
+        {
+          "title": "設置できる専用3Dブラックジャックテーブル（ワールド直接操作・最大5人相席 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": ""
+        },
+        {
+          "title": "3Dルーレットテーブル ワールド直接操作（卓上ラシャ直接賭け＆3Dホイール回転 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント（MOD）導入必須化＆参加前チェック（日本語導入案内）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D「禁断の錬金炉」＆全23種の独自霊薬・バニラ全19種醸造（2×2アトリエ3D＆おたま攪拌 /alchemy）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "エンチャント鍛造（金床カンカン3Dモーション＆1本綱引きバー・最大Lv2048合成 /forge）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス ゲーム内楽曲検索＆プレイヤー個別サブスク連携（Apple Music / Spotify / YouTube・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "専用3D胸抱き「抱っこ」モーション＆一人称手元覗き（全7種ペット・ミニ水槽対応・/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全6職・108技コンバット新モーション＆防具ごと曲がる関節・技エフェクト全面刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全34種の動物＆馬・乗り物をなでなで対応（子ども対応・馬のご機嫌ダッシュ付き）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "ペット ビルド育成＆★5覚醒・アクセサリ8種・両手わしわし撫でモーション（/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "全ボス AAA モーション・立体エフェクト刷新＆強攻撃「赤い地面攻撃範囲」表示（/hunt・/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "設置できる専用3Dヨーロピアン・ルーレットテーブル＆全157スポット60fps盤面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": ""
+        },
+        {
+          "title": "作業台サイドパネル＆Lvリアルタイム表示＆/menu 付け直し直行（次Lv確率差分付き /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "/menu クラフト付け直し完全統合＆主要6機能インラインパネル拡充（/menu・/craftlevel）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス再生バー5デザイン＆HUD自由配置・Spotify / Apple Music URL自動取り込み（/jb・/menu）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "オリジナル3Dボス6体＆協力ハント大刷新（新ボス2体・専用コロシアム・4ボス選択画面）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "設置できる3Dカードテーブル＆専用3Dポーカーテーブル・UNO＆トランプ5種＋専用画面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "本格釣り・35種魚図鑑・生きている水槽＆魚拓・10分釣り大会（/fish・/menu）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "設置できる高精細3Dビリヤード＆ダーツ（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ジュークボックス × /menu フル導線＆1クリック同期聴取パネル（/menu・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "音楽ジュークボックス全面刷新：マイクラ石造り4タブUI＆同期聴取（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "オークションハウス専用石造りUI＆豪華ガチャ神殿UI（/auction・/gacha）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ガチャ豪華刷新（10連一括開封 /gacha open10 ＆ カジノ統合導線）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "常設オークションハウス刷新・クラフト付加効果の闇市査定連携＆看板店売上履歴（/auction・/shop・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "税制リニューアル＆国庫の見える化還元・看板店ワンタッチ出店＆遠隔売買（/tax・/treasury・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット バックアクセサリ刷新＆ウパルパ・熱帯魚ミニ水槽",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "バスターズ式「コマバトル」60fps 回転UI ＆ モブ・ハントボス報酬刷新（/loot・/hunt）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株主優待・筆頭株主＆投資家番付・定期決算発表（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイド大型拡張：Tier 4 深淵・第4ボス「ヴォイド・ソヴリン」・遭遇3種＆新戦術（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "Discord サーバー絵文字インライン表示＆石造りピッカー＆チャット通知音（/emoji）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "ペット育成・装備・魂蘇生＆専用UI",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "最大Lv2048エンチャント完全対応＆呪い保護・買取＆UI刷新",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "新カジノ専用ネオンゴールドUI＆5大ゲーム豪華演出（/casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "カジノ全面刷新（クラッシュ・ルーレット新設＆共有JACKPOT /casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "全9商人のAI個性ディープ化＆会話記憶 ＋ 稼ぎ方ガイド（/kasegi）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "リアルタイム壁掛け株価ボード（全5サイズ・サーバー側共通描画 /kabu board）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "クラフト付加効果 v2（全12種へ倍増・付け直しリロール・図鑑GUI /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイドダンジョン建築・立体装飾＆ギミック演出の豪華刷新（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "レイド全面刷新（3難易度・固有ボス3体・抽出防衛・専用HUD /raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株・為替専用ターミナルUI＆市場NEWS速報トースト（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "株・為替の本格強化（全8社連動・日次配当・指値/逆指値・実為替予約・NEWS板）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": ""
+        },
+        {
+          "title": "全9名の固有トレーダー3D刷新＆AI交渉会話",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": ""
+        },
+        {
+          "title": "ショップ画面をマイクラ純正風に全面刷新（/shop）",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": ""
+        },
+        {
+          "title": "専用クライアント基本機能・HUD整理＆郵便UI",
+          "category": "生活・便利",
+          "date": "2026-12-01",
+          "group": ""
+        },
+        {
+          "title": "デスキープ＆ペット永久強化・高Lvエンチャント調整",
+          "category": "戦闘・レイド",
+          "date": "2026-12-01",
+          "group": ""
+        },
+        {
+          "title": "音楽ジュークボックス（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-11-30",
+          "group": ""
+        },
+        {
+          "title": "3階層モジュラーレイド（探索＆脱出ダンジョン）",
+          "category": "戦闘・レイド",
+          "date": "2026-11-30",
+          "group": ""
+        },
+        {
+          "title": "戦闘ジョブのスキル進化＆構成保存",
+          "category": "戦闘・レイド",
+          "date": "2026-11-07",
+          "group": ""
+        },
+        {
+          "title": "闇市トレーダーの一括売却",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "固有トレーダーの買取タブ",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "トレーダーのなじみ度＆日替わり納品",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "8人の個性派ショップ＆日替わり品揃え",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": ""
+        },
+        {
+          "title": "チャット連動サウンド＆音量設定",
+          "category": "交流・音・画像",
+          "date": "2026-10-24",
+          "group": ""
+        }
+      ],
+      "featureGroups": [
+        {
+          "heading": "",
+          "count": "",
+          "cards": 67
+        }
+      ],
+      "opinionCards": [
+        {
+          "key": "もっとひりつかせろ",
+          "category": "お店・お金",
+          "group": ""
+        },
+        {
+          "key": "あの輝きを再び...!",
+          "category": "戦闘・レイド",
+          "group": ""
+        },
+        {
+          "key": "天井（笑）",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "数字オタクにやさしくして！",
+          "category": "戦闘・レイド",
+          "group": ""
+        },
+        {
+          "key": "アスレあったら面白そうじゃね？",
+          "category": "その他",
+          "group": ""
+        },
+        {
+          "key": "装備の合成",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": ""
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": ""
+        }
+      ],
+      "opinionGroups": [
+        {
+          "heading": "",
+          "count": "",
+          "cards": 8
+        }
+      ],
+      "overflowPx": 0,
+      "overflowing": [],
+      "innerWidth": 390,
+      "featureCardCount": 67,
+      "opinionCardCount": 8
+    },
+    "mobileProject": {
+      "title": "かんたラボ | knt5.com",
+      "url": "https://knt5.com/progress/",
+      "sortVisible": true,
+      "sortButtons": [
+        {
+          "label": "更新順",
+          "active": false,
+          "pressed": "false",
+          "rect": {
+            "left": 57,
+            "right": 109,
+            "top": 198,
+            "bottom": 225,
+            "width": 52,
+            "height": 27
+          }
+        },
+        {
+          "label": "プロジェクトわけ",
+          "active": true,
+          "pressed": "true",
+          "rect": {
+            "left": 111,
+            "right": 223,
+            "top": 198,
+            "bottom": 225,
+            "width": 112,
+            "height": 27
+          }
+        }
+      ],
+      "playTabs": [
+        {
+          "label": "すべて",
+          "active": true,
+          "rect": {
+            "left": 16,
+            "right": 88,
+            "top": 72,
+            "bottom": 107,
+            "width": 72,
+            "height": 35
+          }
+        },
+        {
+          "label": "戦闘・レイド",
+          "active": false,
+          "rect": {
+            "left": 94,
+            "right": 208,
+            "top": 72,
+            "bottom": 107,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "お店・お金",
+          "active": false,
+          "rect": {
+            "left": 214,
+            "right": 314,
+            "top": 72,
+            "bottom": 107,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "ガチャ・装備",
+          "active": false,
+          "rect": {
+            "left": 16,
+            "right": 130,
+            "top": 113,
+            "bottom": 148,
+            "width": 114,
+            "height": 35
+          }
+        },
+        {
+          "label": "生活・便利",
+          "active": false,
+          "rect": {
+            "left": 136,
+            "right": 236,
+            "top": 113,
+            "bottom": 148,
+            "width": 100,
+            "height": 35
+          }
+        },
+        {
+          "label": "交流・音・画像",
+          "active": false,
+          "rect": {
+            "left": 242,
+            "right": 370,
+            "top": 113,
+            "bottom": 148,
+            "width": 128,
+            "height": 35
+          }
+        },
+        {
+          "label": "その他",
+          "active": false,
+          "rect": {
+            "left": 16,
+            "right": 88,
+            "top": 154,
+            "bottom": 189,
+            "width": 72,
+            "height": 35
+          }
+        }
+      ],
+      "viewTabs": [
+        {
+          "label": "注目と意見",
+          "active": true,
+          "rect": {
+            "left": 21,
+            "right": 115,
+            "top": 245,
+            "bottom": 278,
+            "width": 94,
+            "height": 33
+          }
+        },
+        {
+          "label": "コマンド一覧",
+          "active": false,
+          "rect": {
+            "left": 119,
+            "right": 226,
+            "top": 245,
+            "bottom": 278,
+            "width": 107,
+            "height": 33
+          }
+        },
+        {
+          "label": "確率・数値一覧",
+          "active": false,
+          "rect": {
+            "left": 230,
+            "right": 352,
+            "top": 245,
+            "bottom": 278,
+            "width": 122,
+            "height": 33
+          }
+        },
+        {
+          "label": "まとめノート",
+          "active": false,
+          "rect": {
+            "left": 21,
+            "right": 129,
+            "top": 282,
+            "bottom": 315,
+            "width": 108,
+            "height": 33
+          }
+        },
+        {
+          "label": "アニメーション一覧108",
+          "active": false,
+          "rect": {
+            "left": 133,
+            "right": 324,
+            "top": 282,
+            "bottom": 315,
+            "width": 191,
+            "height": 33
+          }
+        }
+      ],
+      "controlsBar": {
+        "left": 16,
+        "right": 374,
+        "top": 72,
+        "bottom": 335,
+        "width": 358,
+        "height": 263
+      },
+      "controlsPrimary": {
+        "left": 16,
+        "right": 374,
+        "top": 72,
+        "bottom": 228,
+        "width": 358,
+        "height": 156
+      },
+      "sortTabsRect": {
+        "left": 16,
+        "right": 226,
+        "top": 195,
+        "bottom": 228,
+        "width": 210,
+        "height": 33
+      },
+      "featureCards": [
+        {
+          "title": "レイド横断保護：境界保護＆持ち込み防止・抽出品保護と入場料返金、公平配分を強化（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイド土台修復：抽出品保護・EXIT保護解除と防衛ウェーブ、ボス公平性・仮想HPを整備（/raid・/menu）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-19",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全6職95技の戦闘モーションをプロ品質へ刷新！アサシン・ネクロマンサー・ハンターの3連コンボ実機アニメ公開（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-15",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全6職の固有3D演出・職構え＆歩行・照準HUD・コンボ手応え＆地面範囲表示を大刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-13",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全6職・108技コンバット新モーション＆防具ごと曲がる関節・技エフェクト全面刷新（/class・/js1・/js2）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "全ボス AAA モーション・立体エフェクト刷新＆強攻撃「赤い地面攻撃範囲」表示（/hunt・/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-07",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "オリジナル3Dボス6体＆協力ハント大刷新（新ボス2体・専用コロシアム・4ボス選択画面）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "バスターズ式「コマバトル」60fps 回転UI ＆ モブ・ハントボス報酬刷新（/loot・/hunt）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイド大型拡張：Tier 4 深淵・第4ボス「ヴォイド・ソヴリン」・遭遇3種＆新戦術（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイドダンジョン建築・立体装飾＆ギミック演出の豪華刷新（/raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "レイド全面刷新（3難易度・固有ボス3体・抽出防衛・専用HUD /raid）",
+          "category": "戦闘・レイド",
+          "date": "2026-12-06",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "デスキープ＆ペット永久強化・高Lvエンチャント調整",
+          "category": "戦闘・レイド",
+          "date": "2026-12-01",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "3階層モジュラーレイド（探索＆脱出ダンジョン）",
+          "category": "戦闘・レイド",
+          "date": "2026-11-30",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "戦闘ジョブのスキル進化＆構成保存",
+          "category": "戦闘・レイド",
+          "date": "2026-11-07",
+          "group": "戦闘・レイド"
+        },
+        {
+          "title": "オークションハウス専用石造りUI＆豪華ガチャ神殿UI（/auction・/gacha）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "常設オークションハウス刷新・クラフト付加効果の闇市査定連携＆看板店売上履歴（/auction・/shop・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "税制リニューアル＆国庫の見える化還元・看板店ワンタッチ出店＆遠隔売買（/tax・/treasury・/fugushop）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "株主優待・筆頭株主＆投資家番付・定期決算発表（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "新カジノ専用ネオンゴールドUI＆5大ゲーム豪華演出（/casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "カジノ全面刷新（クラッシュ・ルーレット新設＆共有JACKPOT /casino）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "全9商人のAI個性ディープ化＆会話記憶 ＋ 稼ぎ方ガイド（/kasegi）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "リアルタイム壁掛け株価ボード（全5サイズ・サーバー側共通描画 /kabu board）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "株・為替専用ターミナルUI＆市場NEWS速報トースト（/kabu）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "株・為替の本格強化（全8社連動・日次配当・指値/逆指値・実為替予約・NEWS板）",
+          "category": "お店・お金",
+          "date": "2026-12-06",
+          "group": "お店・お金"
+        },
+        {
+          "title": "全9名の固有トレーダー3D刷新＆AI交渉会話",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": "お店・お金"
+        },
+        {
+          "title": "ショップ画面をマイクラ純正風に全面刷新（/shop）",
+          "category": "お店・お金",
+          "date": "2026-12-05",
+          "group": "お店・お金"
+        },
+        {
+          "title": "闇市トレーダーの一括売却",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "固有トレーダーの買取タブ",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "トレーダーのなじみ度＆日替わり納品",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "8人の個性派ショップ＆日替わり品揃え",
+          "category": "お店・お金",
+          "date": "2026-11-02",
+          "group": "お店・お金"
+        },
+        {
+          "title": "エンチャント鍛造（金床カンカン3Dモーション＆1本綱引きバー・最大Lv2048合成 /forge）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-07",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "作業台サイドパネル＆Lvリアルタイム表示＆/menu 付け直し直行（次Lv確率差分付き /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "ガチャ豪華刷新（10連一括開封 /gacha open10 ＆ カジノ統合導線）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "最大Lv2048エンチャント完全対応＆呪い保護・買取＆UI刷新",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "クラフト付加効果 v2（全12種へ倍増・付け直しリロール・図鑑GUI /craftlevel）",
+          "category": "ガチャ・装備",
+          "date": "2026-12-06",
+          "group": "ガチャ・装備"
+        },
+        {
+          "title": "Fugu Map 統合マップ：マイクラ純正ミニマップ＆全体マップ＋Web 3D/2Dリアルタイムマップ（M・B・N / /map・/party）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": "生活・便利"
+        },
+        {
+          "title": "対面クイックメニュー＆1章完結オンボーディング・初回トースト・復帰1行ダイジェスト・/kasegi総合ガイド刷新",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": "生活・便利"
+        },
+        {
+          "title": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-19",
+          "group": "生活・便利"
+        },
+        {
+          "title": "新作物6種＆新食材36種が追加！全12作物・48食材で広がる畑ライフと料理（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-18",
+          "group": "生活・便利"
+        },
+        {
+          "title": "グルメ料理＆AI 3D創作料理・6大3D調理器具・定番40種＆専用6タブ画面（/cook）",
+          "category": "生活・便利",
+          "date": "2026-12-13",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用クライアント（MOD）導入必須化＆参加前チェック（日本語導入案内）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用3D「禁断の錬金炉」＆全23種の独自霊薬・バニラ全19種醸造（2×2アトリエ3D＆おたま攪拌 /alchemy）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用3D胸抱き「抱っこ」モーション＆一人称手元覗き（全7種ペット・ミニ水槽対応・/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "全34種の動物＆馬・乗り物をなでなで対応（子ども対応・馬のご機嫌ダッシュ付き）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "ペット ビルド育成＆★5覚醒・アクセサリ8種・両手わしわし撫でモーション（/pet）",
+          "category": "生活・便利",
+          "date": "2026-12-07",
+          "group": "生活・便利"
+        },
+        {
+          "title": "/menu クラフト付け直し完全統合＆主要6機能インラインパネル拡充（/menu・/craftlevel）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "本格釣り・35種魚図鑑・生きている水槽＆魚拓・10分釣り大会（/fish・/menu）",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "ペット バックアクセサリ刷新＆ウパルパ・熱帯魚ミニ水槽",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "ペット育成・装備・魂蘇生＆専用UI",
+          "category": "生活・便利",
+          "date": "2026-12-06",
+          "group": "生活・便利"
+        },
+        {
+          "title": "専用クライアント基本機能・HUD整理＆郵便UI",
+          "category": "生活・便利",
+          "date": "2026-12-01",
+          "group": "生活・便利"
+        },
+        {
+          "title": "Fugu TV 実機ビジュアルショーケース！1x1 SMALL・3x2 WIDE・4x3 THEATER WALLの3サイズとリックロール実機アニメーション公開（/tv・/shop）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+          "category": "交流・音・画像",
+          "date": "2026-12-19",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "TABプレイヤー一覧刷新＆左Alt長押し2ペイン詳細ウィンドウ・直接送金（/pay）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dチンチロリン対戦（倍率あり1v1・無料〜50,000コイン /chinchiro）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "目の前の相手と即勝負！3Dコイントス対戦（BO1／BO3・無料〜50,000コイン /cointoss）",
+          "category": "交流・音・画像",
+          "date": "2026-12-10",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる専用3Dブラックジャックテーブル（ワールド直接操作・最大5人相席 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "3Dルーレットテーブル ワールド直接操作（卓上ラシャ直接賭け＆3Dホイール回転 /lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-09",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "ジュークボックス ゲーム内楽曲検索＆プレイヤー個別サブスク連携（Apple Music / Spotify / YouTube・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる専用3Dヨーロピアン・ルーレットテーブル＆全157スポット60fps盤面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-07",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "ジュークボックス再生バー5デザイン＆HUD自由配置・Spotify / Apple Music URL自動取り込み（/jb・/menu）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる3Dカードテーブル＆専用3Dポーカーテーブル・UNO＆トランプ5種＋専用画面（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "設置できる高精細3Dビリヤード＆ダーツ（/lounge）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "ジュークボックス × /menu フル導線＆1クリック同期聴取パネル（/menu・/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "音楽ジュークボックス全面刷新：マイクラ石造り4タブUI＆同期聴取（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "Discord サーバー絵文字インライン表示＆石造りピッカー＆チャット通知音（/emoji）",
+          "category": "交流・音・画像",
+          "date": "2026-12-06",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "音楽ジュークボックス（/jb）",
+          "category": "交流・音・画像",
+          "date": "2026-11-30",
+          "group": "交流・音・画像"
+        },
+        {
+          "title": "チャット連動サウンド＆音量設定",
+          "category": "交流・音・画像",
+          "date": "2026-10-24",
+          "group": "交流・音・画像"
+        }
+      ],
+      "featureGroups": [
+        {
+          "heading": "戦闘・レイド",
+          "count": "14件",
+          "cards": 14
+        },
+        {
+          "heading": "お店・お金",
+          "count": "16件",
+          "cards": 16
+        },
+        {
+          "heading": "ガチャ・装備",
+          "count": "5件",
+          "cards": 5
+        },
+        {
+          "heading": "生活・便利",
+          "count": "15件",
+          "cards": 15
+        },
+        {
+          "heading": "交流・音・画像",
+          "count": "17件",
+          "cards": 17
+        }
+      ],
+      "opinionCards": [
+        {
+          "key": "あの輝きを再び...!",
+          "category": "戦闘・レイド",
+          "group": "戦闘・レイド"
+        },
+        {
+          "key": "数字オタクにやさしくして！",
+          "category": "戦闘・レイド",
+          "group": "戦闘・レイド"
+        },
+        {
+          "key": "もっとひりつかせろ",
+          "category": "お店・お金",
+          "group": "お店・お金"
+        },
+        {
+          "key": "天井（笑）",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "装備の合成",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "ガチャ天井（90連）が「高すぎ」と感じます。",
+          "category": "ガチャ・装備",
+          "group": "ガチャ・装備"
+        },
+        {
+          "key": "アスレあったら面白そうじゃね？",
+          "category": "その他",
+          "group": "その他"
+        }
+      ],
+      "opinionGroups": [
+        {
+          "heading": "戦闘・レイド",
+          "count": "2件",
+          "cards": 2
+        },
+        {
+          "heading": "お店・お金",
+          "count": "1件",
+          "cards": 1
+        },
+        {
+          "heading": "ガチャ・装備",
+          "count": "4件",
+          "cards": 4
+        },
+        {
+          "heading": "その他",
+          "count": "1件",
+          "cards": 1
+        }
+      ],
+      "overflowPx": 0,
+      "overflowing": [],
+      "innerWidth": 390,
+      "featureCardCount": 67,
+      "opinionCardCount": 8
+    },
+    "mobileProjectLife": {
+      "featureCount": 15,
+      "opinionCount": 0,
+      "overflowPx": 0,
+      "overflowing": [],
+      "featureGroupHeads": [],
+      "opinionGroupHeads": []
+    }
+  },
+  "screenshots": [
+    "desktop-01-progress-top.png",
+    "desktop-02-default-updated-controls.png",
+    "desktop-03-project-controls.png",
+    "desktop-04-project-feature-groups.png",
+    "desktop-05-project-opinion-groups.png",
+    "desktop-06-project-life-filtered.png",
+    "desktop-07-commands-view-sort-hidden.png",
+    "mobile-01-progress-top.png",
+    "mobile-02-default-updated-controls.png",
+    "mobile-03-project-controls.png",
+    "mobile-04-project-feature-groups.png",
+    "mobile-05-project-opinion-groups.png",
+    "mobile-06-project-life-filtered.png"
+  ],
+  "failures": [],
+  "browser": "Chrome/159.0.8154.59",
+  "expected": {
+    "totalFeatures": 67,
+    "totalOpinions": 8
+  },
+  "finishedAt": "2026-12-19T03:14:49.926Z",
+  "pass": true
+}

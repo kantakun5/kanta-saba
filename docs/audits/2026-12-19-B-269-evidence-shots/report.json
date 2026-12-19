@@ -1,0 +1,276 @@
+{
+  "baseUrl": "https://knt5.com",
+  "startedAt": "2026-12-19T01:42:08.375Z",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "checks": {
+    "desktopFugu": {
+      "snapshot": {
+        "title": "knt5.com | Minecraft の案内",
+        "url": "https://knt5.com/fugu",
+        "sectionIds": [
+          "join",
+          "before-join",
+          "install",
+          "vanilla",
+          "start",
+          "new-content",
+          "cooking",
+          "fishing",
+          "alchemy",
+          "lounge",
+          "life",
+          "raid",
+          "economy",
+          "map",
+          "voice",
+          "team",
+          "commands",
+          "money",
+          "gacha",
+          "enchant",
+          "rpg",
+          "jobs",
+          "hunt",
+          "travel",
+          "world",
+          "faq",
+          "history"
+        ],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 28138,
+        "navActive": [
+          "Minecraft"
+        ],
+        "clientVerPill": "v1.0.5",
+        "clientHistoryCount": 6
+      },
+      "missingTokens": [],
+      "forbiddenFound": [],
+      "privateIp": [],
+      "history": {
+        "present": true,
+        "hasDate": true,
+        "hasDev": true,
+        "firstHeading": "2026-12-19 — 開発版の実装記録: 料理・釣り・錬金・レイド・生活職・マップ・ボイスメッセージなど"
+      },
+      "internalHits": []
+    },
+    "desktopHome": {
+      "snapshot": {
+        "title": "knt5.com",
+        "url": "https://knt5.com/",
+        "sectionIds": [],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 375,
+        "navActive": [
+          "ホーム"
+        ],
+        "clientVerPill": null,
+        "clientHistoryCount": 0
+      },
+      "missingTokens": []
+    },
+    "desktopProjects": {
+      "snapshot": {
+        "title": "制作物一覧 | knt5.com",
+        "url": "https://knt5.com/projects",
+        "sectionIds": [],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 629,
+        "navActive": [],
+        "clientVerPill": null,
+        "clientHistoryCount": 0
+      },
+      "missingTokens": []
+    },
+    "desktopSlot": {
+      "snapshot": {
+        "title": "スロット確率 | knt5.com",
+        "url": "https://knt5.com/fugu/slot.html",
+        "sectionIds": [
+          "top",
+          "rules",
+          "feel",
+          "coin",
+          "ticket",
+          "hud"
+        ],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 2480,
+        "navActive": [
+          "Minecraft"
+        ],
+        "clientVerPill": null,
+        "clientHistoryCount": 0
+      },
+      "missingTokens": [],
+      "extras": {
+        "hasEarlyTable": false,
+        "hasOldFooter": true
+      }
+    },
+    "mobileFugu": {
+      "snapshot": {
+        "title": "knt5.com | Minecraft の案内",
+        "url": "https://knt5.com/fugu",
+        "sectionIds": [
+          "join",
+          "before-join",
+          "install",
+          "vanilla",
+          "start",
+          "new-content",
+          "cooking",
+          "fishing",
+          "alchemy",
+          "lounge",
+          "life",
+          "raid",
+          "economy",
+          "map",
+          "voice",
+          "team",
+          "commands",
+          "money",
+          "gacha",
+          "enchant",
+          "rpg",
+          "jobs",
+          "hunt",
+          "travel",
+          "world",
+          "faq",
+          "history"
+        ],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 28107,
+        "navActive": [
+          "Minecraft"
+        ],
+        "clientVerPill": "v1.0.5",
+        "clientHistoryCount": 6
+      }
+    },
+    "mobileHome": {
+      "snapshot": {
+        "title": "knt5.com",
+        "url": "https://knt5.com/",
+        "sectionIds": [],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 344,
+        "navActive": [
+          "ホーム"
+        ],
+        "clientVerPill": null,
+        "clientHistoryCount": 0
+      }
+    },
+    "mobileProjects": {
+      "snapshot": {
+        "title": "制作物一覧 | knt5.com",
+        "url": "https://knt5.com/projects",
+        "sectionIds": [],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 598,
+        "navActive": [],
+        "clientVerPill": null,
+        "clientHistoryCount": 0
+      }
+    },
+    "mobileSlot": {
+      "snapshot": {
+        "title": "スロット確率 | knt5.com",
+        "url": "https://knt5.com/fugu/slot.html",
+        "sectionIds": [
+          "top",
+          "rules",
+          "feel",
+          "coin",
+          "ticket",
+          "hud"
+        ],
+        "brokenFragmentLinks": [],
+        "brokenImages": [],
+        "overflowPx": 0,
+        "overflowing": [],
+        "textLength": 2449,
+        "navActive": [
+          "Minecraft"
+        ],
+        "clientVerPill": null,
+        "clientHistoryCount": 0
+      }
+    }
+  },
+  "screenshots": [
+    "desktop-01-fugu-top.png",
+    "desktop-02-fugu-new-content.png",
+    "desktop-03-fugu-cooking.png",
+    "desktop-04-fugu-fishing.png",
+    "desktop-05-fugu-alchemy.png",
+    "desktop-06-fugu-lounge.png",
+    "desktop-07-fugu-life.png",
+    "desktop-08-fugu-raid.png",
+    "desktop-09-fugu-economy.png",
+    "desktop-10-fugu-map.png",
+    "desktop-11-fugu-voice.png",
+    "desktop-12-fugu-team.png",
+    "desktop-13-fugu-enchant.png",
+    "desktop-14-fugu-rpg.png",
+    "desktop-15-fugu-commands.png",
+    "desktop-16-fugu-history.png",
+    "desktop-22-fugu-forge.png",
+    "desktop-17-home.png",
+    "desktop-18-projects.png",
+    "desktop-19-slot.png",
+    "desktop-20-slot-feel.png",
+    "desktop-21-slot-coin.png",
+    "desktop-23-slot-ticket.png",
+    "desktop-24-slot-footer.png",
+    "mobile-01-fugu-top.png",
+    "mobile-02-fugu-new-content.png",
+    "mobile-03-fugu-cooking.png",
+    "mobile-04-fugu-fishing.png",
+    "mobile-05-fugu-lounge.png",
+    "mobile-06-fugu-life.png",
+    "mobile-07-fugu-raid.png",
+    "mobile-08-fugu-voice.png",
+    "mobile-09-fugu-history.png",
+    "mobile-15-fugu-forge.png",
+    "mobile-10-home.png",
+    "mobile-11-projects.png",
+    "mobile-12-slot.png",
+    "mobile-13-slot-feel.png",
+    "mobile-14-slot-coin.png",
+    "mobile-16-slot-ticket.png",
+    "mobile-17-slot-footer.png"
+  ],
+  "browser": "Chrome/159.0.8154.59",
+  "finishedAt": "2026-12-19T01:42:30.007Z",
+  "failedChecks": [],
+  "pass": true
+}
