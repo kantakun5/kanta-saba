@@ -1,9 +1,9 @@
-# B-300 — ミニオン周り総合改修（入手導線・アップグレード徴収・管理UI・自動売却5分・生活職XP・日本語化）
+# B-302 — ミニオン周り総合改修（入手導線・アップグレード徴収・管理UI・自動売却5分・生活職XP・日本語化）
 
 - **状態**: `計画`（最終監査官の計画検査待ち。**GO（P0/P1=0）まで実装に入らない**）
 - **作成日**: 2026-12-20
 - **基準 main**: `13a2f10f`
-- **作業ブランチ / worktree**: `feat/b300-minion-overhaul` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b300-minion-overhaul`
+- **作業ブランチ / worktree**: `feat/b302-minion-overhaul` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b302-minion-overhaul`（B-300/B-301 は他レーンが使用済みのため B-302 へ改番。旧 B-300 計画は破棄）
 - **レーンID**: `ses_d700898dcffe3XdyhsvHUArn4E`
 - **対象モジュール**: `fugu-minion-bridge`, `fugu-life`, `fugu-command-hub`, `fugu-companion-fabric`（`src/clientBot` 検証シナリオのみ）, `distribution`, `docs`
 - **設計メモ / 分析**: [2026-12-20-minion-overhaul-analysis-and-design.md](../audits/2026-12-20-minion-overhaul-analysis-and-design.md)
@@ -113,7 +113,7 @@
 ## 4. 手順 / レーン分割
 
 ### 4.1 実装前（指揮官）
-1. 本計画書と設計メモを最終監査官（Dot 監査 `bridge.ps1 -Mode submit`）へ提出し、判定を `docs/audits/2026-12-20-B-300-plan-audit.md` に記録。**GO（P0/P1=0）まで実装しない**。指摘は追補で反映し再監査。
+1. 本計画書と設計メモを最終監査官（Dot 監査 `bridge.ps1 -Mode submit`）へ提出し、判定を `docs/audits/2026-12-20-B-302-plan-audit.md` に記録。**GO（P0/P1=0）まで実装しない**。指摘は追補で反映し再監査。
 2. GO 後に実装レーンを起動（Muse Ember 1.1-max、ファイル非重複）。
 
 ### 4.2 実装レーン（並列・担当ファイル非重複）
@@ -128,7 +128,7 @@
   - 既存シナリオ `minion-autosell.mjs` の回帰維持。
 
 ### 4.3 検証（実装後・指揮官が編成）
-1. 対象モジュール単体テスト（`--rerun-tasks`）＋既知 2 件以外の失敗 0。結果を `docs/audits/2026-12-20-B-300-unit-tests.txt` に保存。
+1. 対象モジュール単体テスト（`--rerun-tasks`）＋既知 2 件以外の失敗 0。結果を `docs/audits/2026-12-20-B-302-unit-tests.txt` に保存。
 2. 独立パトロール 4 体（Muse Ember×3＋SubQ Savant×1、新規セッション・Read-Only・自己検証禁止）を観点分割:
    - P-A: アップグレード徴収・fail-closed Economy・ジャーナル復旧・二重課金防止。
    - P-B: マイルストーン受取・パネル UI 契約・既存パネル互換・権限/原子性。
@@ -136,8 +136,8 @@
    - P-D: 検証シナリオ・証跡・テスト網羅・他モジュール回帰・保護ルール（Savant 混成）。
    - 指摘 P0/P1 は修正→再パトロール、P2 は原則修正または記録。
 3. ライブ検証（予約キュー経由・`slot-2`/`slot-3` 優先）: 対象シナリオ **2 回連続 PASS**。スロット変更前後 SHA 一致復元・リース解放。検証スロットの `config.yml` を 5 分/`place-permissions: false` 等へ変更した場合は復元を証跡化（本番・`slot-1` は触らない）。
-4. 実クライアント検証（OpenGL・`gui-client` 予約）: パネル表示・受取・アップグレード・ミニオン配置/リンク/売却を **2 回連続 PASS**、スクリーンショットを `docs/audits/2026-12-20-B-300-evidence/` に保存。Visual QA（画像入力モデル）で目視確認し `docs/audits/2026-12-20-B-300-visual-qa.md` に記録。
-5. 検証記録 `docs/audits/2026-12-20-B-300-verification.md`（実施・未実施・証跡パス・数値・SHA）とパトロール総括を作成。未検証は未検証と明記。
+4. 実クライアント検証（OpenGL・`gui-client` 予約）: パネル表示・受取・アップグレード・ミニオン配置/リンク/売却を **2 回連続 PASS**、スクリーンショットを `docs/audits/2026-12-20-B-302-evidence/` に保存。Visual QA（画像入力モデル）で目視確認し `docs/audits/2026-12-20-B-302-visual-qa.md` に記録。
+5. 検証記録 `docs/audits/2026-12-20-B-302-verification.md`（実施・未実施・証跡パス・数値・SHA）とパトロール総括を作成。未検証は未検証と明記。
 6. `main` 統合は `fugu-coord.ps1 acquire -Owner ses_d700898dcffe3XdyhsvHUArn4E -Resources merge -Wait` → `check-main-clean` → 1 本マージ → lease 解放 → `lane-done`。統合後に `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新と計画書 CLOSED 化（統合担当が実施）。
 
 ---
@@ -155,7 +155,7 @@
 - [ ] 触ったモジュールの単体テスト全実行（`fugu-minion-bridge` / `fugu-life` / `fugu-command-hub`＋関連回帰）で既知環境依存 2 件以外の失敗 0、結果ファイル保存。
 - [ ] 独立パトロール 4 体（Ember×3＋Savant×1）合格（P0/P1=0）＋指摘再確認。
 - [ ] ライブ検証 2 回連続 PASS、実クライアント検証 2 回連続 PASS、スクリーンショット証跡保存、Visual QA 実施・記録。
-- [ ] `docs/audits/2026-12-20-B-300-verification.md` / パトロール総括 / 計画書 CLOSED / main 統合・STATUS・NEXT-CONTEXT 更新。
+- [ ] `docs/audits/2026-12-20-B-302-verification.md` / パトロール総括 / 計画書 CLOSED / main 統合・STATUS・NEXT-CONTEXT 更新。
 - [ ] 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名・他レーン未接触。
 
 ---
@@ -166,6 +166,6 @@
 - 着手前に本計画書と設計メモを読む。仕様の数値（金額・上限・間隔・XP・種類）を変えない。迷う点は指揮官へ返す。
 - 自分の担当ファイル以外を編集しない（L1〜L4 の範囲を厳守）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は編集しない。
 - 自己検証のみで完了報告しない（検証は独立パトロールと指揮官が行う）。単体テストは実装者も実行して結果を添えるが、合格判定は独立パトロール。
-- 実機検証は予約キュー経由（`live-test.ps1` / `real-client-test.ps1`）。スクリーンショットを `docs/audits/2026-12-20-B-300-evidence/` に保存。
+- 実機検証は予約キュー経由（`live-test.ps1` / `real-client-test.ps1`）。スクリーンショットを `docs/audits/2026-12-20-B-302-evidence/` に保存。
 - 保護対象（本番 `26.2 - コピー`・`pins.json`・本番 DB・`secrets/`・`ai-worker/`・人 OP 名）には一切触れない・出力しない。
 - 不明点・危険な設計変更は実装を止めて指揮官に報告する。
