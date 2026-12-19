@@ -228,3 +228,69 @@
 - **V-6**: `HubPanelRequest` は playerId のみで接続世代を持たないため、per-player パネル世代/トークンを provider 側で保持する方式が実クライアントの再接続・画面遷移・再 inspect で正しく無効化されること。
 
 上記はすべて「未確認」であり、確認できるまで該当機能を既定 OFF（設定 `minion-overhaul.enabled: false` 等の安全既定）で実装し、隔離検証・個別承認を得てから有効化する。実装順は L0→L1/L2→L3→L4、各段階で単体テスト→独立パトロール→隔離検証→報告。
+
+## Dot 06:46版静的再監査（3b329fbf・返却保留）
+
+原本3文書とそのHEADを固定。この補記は下記の論点について本文および追補の既存記述に優先する。Astra 6.2／HIGH、指揮官と独立4担当による静的確認。実装、テスト、外部、本番、統合、CLOSEDの承認ではない。本文の旧受付と旧候補SHAは履歴。本人確認済みの「受取・育成＝対応Companion＋売却権限、バニラは状態表示のみ」を維持する。
+
+- **A 強化（P1）**：Axの個体ID・設置世代・Core照会・読戻しを追加した点は改善。追補47–58,66–70,223の事前照合と後続SELECTだけでは、座標キーによる非同期保存の最中に置き直した別個体への影響を防げない。撤去・設置・力のある全書き手に同じ世代の保護を適用し、書込みする瞬間に同一個体・世代・操作を裁定し、他の操作を読戻して成功とみなさない。Ax標準側についても、設定や連携変更後に単独操作を止められる根拠が揃うまで、該当機能を徴収前からOFFとし開放しない。全0から有償へ変える根拠・対象・範囲は本人の確認記録と差分で照合し、この監査から設定適用を承認しない。
+- **B 報酬（P1）**：Coreの耐久受取権を使う改善は維持。追補84,88–103,149–163は請求を対応Companion・売却権限で絞る一方、実引渡しを既存郵便口に任せるため、同じ条件が引渡しにも成立すると示していない。該当受取権に限り、現行の接続と権限を実引渡し直前に確認できる仕組み、同一の本人・権利・操作・内容・保存世代で受領済みを確認する根拠が必要。一般郵便を変更・制限しない。取得と受領の成立を区別し、不可なら発行・引渡しを止め、権利を保持。不明時は再発行・推測消費なし。Coreの新規APIや既存照合コード変更は別承認。追補内の配置可能性確認は文書GO前の実機実行指示ではない。
+- **F XP（P1）**：予約・イベント固定・受理日照会は改善。追補117,120–125,227の日境界前の余裕時間と受理後の不一致検知は、遅延した処理が別の日にXPを加算するのを防げない。Life権威側で、実受理の時点の同一帰属日を付与と同じ処理境界で拒否できる証拠が前提。所有者×帰属日の予約＋確定残枠は全個体で直列化。不確定分を予約から除かず、別日に再送しない。受理日と処理結果の照会しかできない間は付与をOFF。
+- **復元・比較**：関連台帳とAx・Core・Lifeの同じ復元世代を照合し、ファイル単位の巻戻しで新しい既受領・確定XP・課金を失わない。配置パスのJARだけを実ロードの証拠とせず、起動前の候補と実ロードを独立照合。文書GOと検証・配備・統合を分け、未実施やOFFを機能成功と数えない。
+
+残る実効P1があるため、この受領版に通常返却はしない。G側の実機、実データ、安全な運用復旧は今回未検証。
+
+追加精査：同じ本人・同じ達成段階に対する権利発行は恒久的に一意であること。古いがSHAが正しいバックアップのローカル件数を初回扱いし、別claimIdで既発行の段階を再発行しない。Core・本人保存・Bridgeの復元世代と台帳の完全性が照合できなければ新規発行OFF、旧権利保持。
+
+UI補記（追補160を訂正）：操作IDの32文字上限に種類名と128bitトークンを詰め込まない。短い操作種別接頭辞と128bitを表現できる許可文字の固定長表現だけを送り、報酬の種類・対象・価格はサーバー側の一度限りの対応表に保持する。形式・長さ・現行本人セッション・未使用を確認できなければ操作停止。
+
+---
+
+## R4 回答 — 06:46版 保留記録（R2/R3）の P1 への実装契約（2026-12-20）
+
+本節は上記および監査修正版より優先する。**全機能は再監査 GO と個別承認まで既定 OFF**。以下は「実装仕様の提示」であり、実装・実機確認・設定適用・Core/Ax 変更の承認ではない（いずれも別承認）。
+
+### R4-A: 書込み瞬間の個体・世代裁定（座標キー非同期保存による別個体汚染の防止）
+- 問題: `DataHandler.saveMinion` は `KEY(location_id)` の MERGE。事前照合→別スレッドで保存の間に撤去・再設置が起きると、別個体の行へ旧オブジェクトを書く恐れがある。
+- 対策（**AxMinions の単一 DB キュー上で書込み瞬間に裁定**）:
+  1. AxMinions の `ThreadedQueue`（`AxMinionsPlugin.Companion.getDataQueue()`。`getPlugin("AxMinions")` のクラスローダからリフレクション取得。取得不能・型不一致は A 機能 OFF）へ書込みタスクを投入し、AxMinions 自身の保存・削除・自動保存と**同じ FIFO 直列境界**で実行する。
+  2. 書込みタスク内で、同一キュー上で `SELECT id, level, actions, owner_id, type_id, location_id FROM axminions_minions WHERE location_id=?` を実行し、`id == intent.individualId` かつ owner/type/location 一致かつ Fugu の耐久世代表の現在世代 == intent.generation かつ intent が当該個体の唯一 active であることを確認する。1 つでも不一致なら **`saveMinion` を呼ばず中止**（`QUARANTINED_MISMATCH`。他個体へは一切書かない）。
+  3. 一致した場合のみ `saveMinion(minion)` を実行し、**同じキュー内で直後に SELECT 読戻し**する。`id` 同一・`level == toLevel`・`owner/type/location` 一致を確認したときだけ `APPLIED_VERIFIED`。同じキュー内なので他の Ax 書き手・他操作は割り込めない。読戻し不一致は隔離（成功扱いしない）。
+  4. 適用前のメインスレッド処理（`setLevel` はメインスレッド必須）: 同一メインスレッドタスク内で「プレイヤー・権限・対象ミニオンの現在世代・intent 状態 COMMITTED・fromLevel 一致・actions 要件」を確認 → `minion.setLevel(toLevel)`・`markDirty()` → 上記書込みタスクを**同じタスク内で**投入。以後の撤去・設置イベントはメインスレッドで世代を +1 し、後続 DB タスクとして FIFO に並ぶ。保存タスクが世代不一致を検出したら保存中止（旧オブジェクトは撤去済みで永続化されない）。
+  5. 撤去・設置の世代保護: `PreMinionPlaceEvent`（MONITOR）で世代を +1（耐久保存）。撤去は `Minion.remove()`／`deleteMinion` 経路と `getMinions()` 差分・DB 行不在の観測で世代を無効化（世代は単調増加、再利用しない）。設置・撤去・管理 give の Ax 側書込みはすべて同じデータキューを通ることを V-2 で確認する。**世代・個体 ID・操作 ID を書込みタスク内で裁定できない場合は A 機能 OFF（徴収前から停止）**。
+  6. 全0→有償の変更: 対象は seller を除く 7 種 × Lv2〜10 の計 63 キー（`upgrades.<2..10>.requirements.money` を 0 → 1,000/3,000/10,000/20,000/50,000/150,000/500,000/1,000,000/5,000,000）に限定し、本人確認記録（2026-12-20 質問ツール回答）とケース固定差分（§3.4）で照合する。設定適用・Ax 変更は監査承認ではなく別承認。
+  7. Ax 標準アップグレードの単独停止: fail-closed `EconomyIntegration` の実効プロバイダ一致を**徴収前**に確認できなければ A 機能を OFF。設定変更・reload・再起動後も停止が維持される証拠（V-2）が得られるまで開放しない。`gui.items.upgrade` 除去は補助に留める。
+
+### R4-B: マイルストーン報酬の恒久一意性・引渡し直前ゲート・受領証明
+- **恒久一意性**: 請求キーをローカル採番に依存させず、`rewardKey(owner, stage) = "minion-milestone-v1-" + ownerUUID + "-" + stage`（stage 1..10、永久不変）とする。同一本人・同一段階では常に同一キーで Core `executeReward` を冪等再実行する（replay は既存 operation/entitlement を返すのみで新規発行しない）。旧バックアップのローカル件数は発行根拠にしない。既存 entitlement の payload と異なる再実行は `IDEMPOTENCY_CONFLICT` → 隔離（再発行しない）。ローカル type 不明・照合不能時は新規発行せず保留。
+- **Core 追加 API（別承認）**:
+  1. `EntitlementService.lookupRewardByKey(RewardKeyLookupRequest(owner, idempotencyKey, controlContext))` → `{operationId, entitlementId, entitlementType, payloadJson, status}`（read-only、本人・キー一致のみ。存在しない/照合不能/不整合を区別）。
+  2. `EntitlementService.lookupDelivery(...)`（§3.2.2）に受領証明フィールドを追加: `claimAttemptId, operationId, payloadSha256, savedDatSha256, saveGeneration, proofStage(CORE_CONFIRMED/PRUNED)`。`FULFILLED_PROVEN` は同一の本人・entitlementId・operationId・payloadSha256・保存世代の一致を Fugu 側で照合できることを条件とする。
+  3. **`EntitlementClaimGuard` SPI（新規・別承認）**: entitlementType が `minion_reward` のときだけ、Core の既存実引渡し処理（インベントリ変更加前・claim 確定前）で `Guard.check(entitlementId, claimAttemptId, owner, payloadJson)` を呼ぶ。FuguMinionBridge が唯一の guard を登録し、**その瞬間の** (a) プレイヤーがオンライン・(b) 現行 Companion セッションが有効（既存の Companion 接続台帳/ゲートで確認できること。確認 API が無ければ別途 API 承認まで B は OFF）・(c) `fugu.minion.sell` 有効・(d) owner 一致を確認。拒否時はアイテム付与も entitlement 消費も行わず理由を返す（権利保持）。**一般郵便（他 entitlementType）の一覧・受取・検証は一切変更しない**。guard 未登録/例外/判定不能は拒否側（fail-closed）。
+- **発行・受領の分離**: 発行（`executeReward` COMMITTED + AVAILABLE entitlement）は引渡しではない。受取済み確定は `FULFILLED_PROVEN` かつ guard 通過の受領記録を Fugu が `lookupDelivery` で照合できたときのみ（ローカル claimId ファイルは素案として保持し、権威は Core の (owner, stage) キーと受領証明）。`UNCLAIMED_AVAILABLE`/`CLAIM_IN_PROGRESS`/`FULFILLED_AWAITING_JOURNAL_CONFIRM`/照会不能は保留、`FULFILLED_UNPROVEN_ANOMALY`/`CLAIM_QUARANTINED`/`CANCELLED_OR_EXPIRED` は隔離（再発行・推測消費なし）。
+- **復元世代照合**: 発行・消費の前に、共有マニフェスト `restore-generation.json`（バックアップ/復元ツールが単一世代として発行: generation、Core DB/restore-ledger 世代、Ax H2 と Life DB のチェックポイントSHA、Fugu 台帳世代）を読み、Core の restore ledger 世代・Life 側復元/クロック世代・Fugu 台帳世代・Ax バックアップ世代が同一であることを確認する。1 つでも不一致・欠落・不明なら**新規発行 OFF・旧権利は Core 側に保持**（ファイル単位の部分復元をしない。復元は全体世代単位）。テストは「古いが SHA 正しいバックアップ」で既発行段階が再発行されないこと、新規受領/確定XP/課金が部分巻戻しで失われないことを必須ケースにする。
+
+### R4-F: 生活職 XP の権威側・同一処理境界での帰属日拒否と全個体直列化
+- **Life 権威側 API（別承認・`fugu-core-api`/`fugu-life`）**: 既存 `LifeActivityEvent` 型は変えず、新規の strict 記録経路 `LifeSkillService.recordAttributedActivity(AttributedActivityRequest)`（default は `UNSUPPORTED`）を追加。
+  - 要求: sourceId=`fugu_minions`, operationId, parentId, playerId, job, actionKey, count(1..500), completedAt, evidenceVersion=1, evidenceDigest(64hex), **attributionDayKey**。requestedBranches は `{JOB_XP}` 固定。
+  - `fugu-life` 実装: 単一 SQLite トランザクション内で `acceptedDay = LifeClock.dayKey(clock.now())` を算出し、`acceptedDay != attributionDayKey` なら **何も書かずに** `AttributedActivityResult.Status.DAY_MISMATCH` を返す（既存 reason code  closed set は変更しない）。一致時のみ既存の価格・claim・重複検出と同じ TX で `JOB_XP` を確定。応答に `acceptedDayKey` と確定結果を含める。これにより遅延処理が別日に加算される経路を権威側で遮断する（境界余裕時間や事後照会に依存しない）。
+  - 受理日と処理結果の照会しかできない間・本 API の同一 TX 拒否が V-5 で確認できるまでは**付与 OFF**。
+- **所有者×帰属日の予約と確定残枠の直列化**: FuguMinionBridge 内の単一ライター（例: 専用単一スレッド executor＋耐久ジャーナル追記＋fsync、プレイヤー×日で 1 本の残枠 = 500 − 予約済み − 確定済み）ですべての配置ミニオンの予約・送信・確定を直列化する。予約は送信前に対象（owner, day, eventId, individualId, generation, actionKey, from,to,count,digest,attributionDayKey）ごと耐久保存。不確定・DAY_MISMATCH・照会不能は**予約を解除しない**。別日への再送・別サイズ再送は禁止。確定は `ACCEPTED` かつ応答の acceptedDayKey == attributionDayKey かつ照会一致時のみ。上限超過分は切り捨て（翌日繰越なし）。状態/照合不能・不一致はそのプレイヤーの付与を停止（要確認表示・旧権利保持）。
+- 5 分観測の日跨ぎ区間は従来どおり付与しない（ambigous は baseline のみ更新）。
+
+### R4-D: パネル操作 ID 形式（32 文字上限の是正）
+- actionId は `[a-z0-9_]{1,32}` の範囲で、**短い操作種別接頭辞（2 文字）＋ 128bit を表す 26 文字固定長トークン（lowercase base32 `[a-z2-7]`、128bit を 5bit×26=130bit に詰め、余り 2bit は 0 固定）**のみとする:
+  - `up_<26>`（選択中ミニオンのアップグレード実行）、`sl_<26>`（ミニオン選択）、`mt_<26>`（受取種類の選択・種類はサーバー側対応表）、`cl_<26>`（選択解除）、長さは 29 文字。既存 actionId（`toggle_on`/`toggle_off`/`run_now`/`confirm_run`/`cancel_run`）は不変。
+  - 報酬種類・対象個体・世代・from/to・価格・通貨・claim 状態は actionId に含めず、**サーバー側の一度限りの対応表**（token → 固定パラメータ＋発行時刻＋失効＋未使用）に保持。
+  - 受信時に「形式（正規表現・29 文字）」「長さ」「対応表に存在」「未使用」「現行本人セッション（オンライン・同一 playerUUID・最新 panelGeneration・許可された Companion 経路）」「期限」「権限」「対象の不変性」をすべて確認できなければ操作停止（副作用なし）。使用済みは即時消費し、再接続・再表示・画面遷移・別個体・次段階へ読み替えない。
+
+### R4-復元・実ロード照合
+- 候補 JAR のパス/SHA 比較だけで実ロードを証明しない。`Plugin#getClass().getProtectionDomain().getCodeSource().getLocation()`、`Plugin#getClass().getClassLoader().getResource(...)` の実体 URI、クラスローダのリソースストリーム SHA を起動時に取得して、起動前候補（配置マニフェスト）の SHA と独立照合し、不一致・不明は A/B/F OFF。AxMinions だけでなく FuguMinionBridge 自身も同様に照合・記録する。
+- 復元は世代単位（§R4-B）で、ファイル単位の部分巻戻しを禁止。監査・検証・配備・統合・本番・CLOSED はそれぞれ別承認とし、未実施や OFF を機能成功として数えない。
+
+### R4 未確認（実装・隔離確認まで OFF）
+- AxMinions データキューのリフレクション取得と、設置・撤去・auto-save の全書込みが同キュー経由であること（V-2）。
+- Core の Companion 現行セッション確認 API の有無と、`EntitlementClaimGuard` の実引渡し直前呼出し位置（V-9）。
+- `recordAttributedActivity` の同一 TX 日不一致拒否と、Fugu 単一ライター予約との整合（V-5）。
+- 共有復元世代マニフェストと各ストア世代の照合（V-10）。
+- 上記が揃うまで A/B/F と新規 UI 操作は既定 OFF。不足する Core API/フック・Ax 連携は別承認を得てから実装する。
