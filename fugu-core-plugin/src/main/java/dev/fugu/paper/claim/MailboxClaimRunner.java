@@ -5,6 +5,7 @@ import dev.fugu.api.delivery.ClaimProofJournalReader;
 import dev.fugu.api.delivery.ClaimProofToken;
 import dev.fugu.api.delivery.ClaimReservationToken;
 import dev.fugu.api.delivery.DeliveryService;
+import dev.fugu.api.entitlement.EntitlementClaimGuard;
 import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.operation.PrincipalHandle;
@@ -232,6 +233,11 @@ public final class MailboxClaimRunner<T> {
      * falls back to the plain per-step bound.
      */
     private final ThreadLocal<Long> activeDeadlineNanos = new ThreadLocal<>();
+    /**
+     * B-302 {@code minion_reward} pre-delivery guard. {@code null} (unregistered) fails closed
+     * for {@code minion_reward} only; all other entitlement types never consult the guard.
+     */
+    private volatile EntitlementClaimGuard entitlementClaimGuard;
 
     public MailboxClaimRunner(
             MailboxClaimOrchestrator mailbox,
@@ -254,6 +260,58 @@ public final class MailboxClaimRunner<T> {
         this.worker = Objects.requireNonNull(worker, "worker");
         this.evidenceSink = evidenceSink;
         this.logger = Objects.requireNonNull(logger, "logger");
+    }
+
+    /** Registers (or clears, with {@code null}) the B-302 {@code minion_reward} claim guard. */
+    public void setEntitlementClaimGuard(EntitlementClaimGuard guard) {
+        this.entitlementClaimGuard = guard;
+    }
+
+    public EntitlementClaimGuard entitlementClaimGuard() {
+        return entitlementClaimGuard;
+    }
+
+    private static boolean isMinionReward(EntitlementService.MailboxEntry entry) {
+        return entry != null && EntitlementClaimGuard.isMinionRewardType(entry.entitlementType());
+    }
+
+    /**
+     * Evaluates the guard for one request. Must be called on the main thread (the runner hops
+     * via {@link #callOnMain}). Unregistered guard, a {@code null} decision, and guard exceptions
+     * all deny (fail-closed); non-{@code minion_reward} types are allowed without consulting the
+     * guard so general mailbox behaviour is unchanged.
+     */
+    private EntitlementClaimGuard.GuardDecision checkClaimGuard(EntitlementClaimGuard.GuardRequest request) {
+        if (!EntitlementClaimGuard.isMinionRewardType(request.entitlementType())) {
+            return EntitlementClaimGuard.GuardDecision.allow();
+        }
+        EntitlementClaimGuard guard = entitlementClaimGuard;
+        if (guard == null) {
+            return EntitlementClaimGuard.GuardDecision.deny("entitlement claim guard is not registered");
+        }
+        try {
+            EntitlementClaimGuard.GuardDecision decision = guard.check(request);
+            if (decision == null) {
+                return EntitlementClaimGuard.GuardDecision.deny("entitlement claim guard returned no decision");
+            }
+            return decision.allowed()
+                    ? decision
+                    : EntitlementClaimGuard.GuardDecision.deny(decision.reasonOrNull());
+        } catch (RuntimeException ex) {
+            logger.log(
+                    Level.WARNING,
+                    "entitlement claim guard failed entitlement=" + request.entitlementId().value()
+                            + " stage=" + request.stage(),
+                    ex);
+            return EntitlementClaimGuard.GuardDecision.deny("entitlement claim guard failed");
+        }
+    }
+
+    private DeliveryService.CancelAttemptResult cancelPreStart(
+            AttemptContext ctx, String sdh, String checkpointId, String datasetFp) {
+        return awaitFuture(delivery.cancelUnstartedAttemptAsync(new DeliveryService.CancelUnstartedAttemptRequest(
+                ctx.session.playerId(), ctx.entry.entitlementId(), ctx.attemptId, sdh, checkpointId, datasetFp,
+                ctx.token, controlContext)));
     }
 
     /** Starts a sequential batch claim (max 64, one entitlement per main tick). */
@@ -361,6 +419,25 @@ public final class MailboxClaimRunner<T> {
         ctx.deadlineNanos = deadline();
         activeDeadlineNanos.set(ctx.deadlineNanos);
         try {
+            // B-302 (a) applies to the nosave evidence path too: minion_reward entries are
+            // denied before reservation when the guard is missing/denying/throwing.
+            if (isMinionReward(entry)) {
+                EntitlementClaimGuard.GuardDecision entryDecision = callOnMain(() -> checkClaimGuard(
+                        new EntitlementClaimGuard.GuardRequest(
+                                entry.entitlementId(),
+                                entry.entitlementType(),
+                                entry.payloadJson() == null ? "" : entry.payloadJson(),
+                                session.playerId(),
+                                null,
+                                null,
+                                EntitlementClaimGuard.GuardStage.PRE_RESERVE)));
+                if (!entryDecision.allowed()) {
+                    sink.accept(
+                            "claim skipped: minion_reward guard denied (pre-reserve): "
+                                    + entryDecision.reasonOrNull());
+                    return false;
+                }
+            }
             DeliveryService.StartClaimResult started = reserveOnWorker(ctx);
             if (started == null) {
                 return false;
@@ -471,6 +548,25 @@ public final class MailboxClaimRunner<T> {
             // Capacity is proven before reservation so a full bag never burns an attempt.
             sink.accept("claim aborted: inventory full");
             return StepDetail.stop(true, "カバンがいっぱいです");
+        }
+
+        // B-302 (a): minion_reward-only entry guard before any reservation is created. A denial
+        // burns no attempt and leaves the entitlement AVAILABLE (SKIP to the next entry).
+        if (isMinionReward(entry)) {
+            EntitlementClaimGuard.GuardDecision entryDecision = callOnMain(() -> checkClaimGuard(
+                    new EntitlementClaimGuard.GuardRequest(
+                            entitlementId,
+                            entry.entitlementType(),
+                            entry.payloadJson() == null ? "" : entry.payloadJson(),
+                            playerId,
+                            null,
+                            null,
+                            EntitlementClaimGuard.GuardStage.PRE_RESERVE)));
+            if (!entryDecision.allowed()) {
+                sink.accept(
+                        "claim skipped: minion_reward guard denied (pre-reserve): " + entryDecision.reasonOrNull());
+                return StepDetail.skip();
+            }
         }
 
         Optional<EntitlementInfo> info = session.entitlementInfo(entitlementId);
@@ -588,10 +684,7 @@ public final class MailboxClaimRunner<T> {
                 && session.claimSaveGen() == beforeGen
                 && session.slotFingerprints(session.snapshotStorage()).equals(sim.beforeFp()));
         if (!unchanged) {
-            DeliveryService.CancelAttemptResult cancelled = awaitFuture(
-                    delivery.cancelUnstartedAttemptAsync(new DeliveryService.CancelUnstartedAttemptRequest(
-                            playerId, entitlementId, ctx.attemptId, sdh, checkpointId, datasetFp,
-                            ctx.token, controlContext)));
+            DeliveryService.CancelAttemptResult cancelled = cancelPreStart(ctx, sdh, checkpointId, datasetFp);
             if (cancelled != null
                     && cancelled.outcome() == DeliveryService.DeliveryClaimOutcome.CANCELLED_PRE_START) {
                 return StepDetail.stop(false, "受け取り条件が変化したため安全に中断しました");
@@ -600,6 +693,34 @@ public final class MailboxClaimRunner<T> {
             // so quarantine it terminally instead of leaving it CLAIMING/FIXED behind.
             quarantine(ctx, "CANCEL_FAILED");
             return StepDetail.stop(false, "受け取りの中断処理が失敗したため隔離しました");
+        }
+
+        // B-302 (b): minion_reward-only guard re-check on the main thread, after FIXED fixation
+        // and immediately before the start grant. A denial cancels pre-start (attempt row
+        // deleted, entitlement stays AVAILABLE, inventory untouched) — the same safe transition
+        // as the unchanged-session path above.
+        if (isMinionReward(ctx.entry)) {
+            EntitlementClaimGuard.GuardDecision grantDecision = callOnMain(() -> checkClaimGuard(
+                    new EntitlementClaimGuard.GuardRequest(
+                            entitlementId,
+                            ctx.entry.entitlementType(),
+                            ctx.entry.payloadJson() == null ? "" : ctx.entry.payloadJson(),
+                            playerId,
+                            ctx.attemptId,
+                            operationId,
+                            EntitlementClaimGuard.GuardStage.PRE_GRANT)));
+            if (!grantDecision.allowed()) {
+                DeliveryService.CancelAttemptResult cancelled = cancelPreStart(ctx, sdh, checkpointId, datasetFp);
+                if (cancelled != null
+                        && cancelled.outcome() == DeliveryService.DeliveryClaimOutcome.CANCELLED_PRE_START) {
+                    sink.accept(
+                            "claim skipped: minion_reward guard denied (pre-grant): "
+                                    + grantDecision.reasonOrNull());
+                    return StepDetail.stop(false, "受け取り条件が変化したため安全に中断しました");
+                }
+                quarantine(ctx, "CANCEL_FAILED");
+                return StepDetail.stop(false, "受け取りの中断処理が失敗したため隔離しました");
+            }
         }
 
         DeliveryService.ClaimStartGrantResult grant = awaitFuture(
@@ -619,6 +740,12 @@ public final class MailboxClaimRunner<T> {
                 attemptValue, entitlementId.value(), operationId, playerId.value(), payloadSha,
                 beforeGen, expectedGen, beforeCount, deltaCount, minAfter, sdh);
 
+        // B-302 note: the claim guard is intentionally NOT re-checked between the start grant
+        // and physical placement. Denying there has no safe Core transition today (it would
+        // need a new approved transition proving non-placement before a cancel/quarantine that
+        // preserves the AVAILABLE entitlement), so placement relies on the PRE_RESERVE and
+        // PRE_GRANT checks above. If a post-grant guard stage is ever approved, it must fail
+        // closed by not placing items; until then B-302 reward delivery stays disabled.
         // Physical placement + receipt write + save. From here on there is no compensation:
         // any mismatch quarantines with evidence preserved.
         boolean placed = callOnMain(() -> {
@@ -673,6 +800,11 @@ public final class MailboxClaimRunner<T> {
             quarantine(ctx, "RESUME_NO_INTENT");
             return StepDetail.stop(false, "再開できない受け取りを隔離しました");
         }
+        // B-302: the PRE_RESERVE guard already ran in claimOneInner before this resume was
+        // reserved; the PRE_GRANT guard only covers the fresh FIXED -> START_GRANTED transition
+        // in claimFresh. A resumed START_GRANTED attempt passed PRE_GRANT in its original run,
+        // and a resumed FIXED attempt has no safe pre-grant cancel point here (state B/C
+        // classification below must not re-place), so no additional guard stage runs on resume.
         ctx.phase = intent.intentPhase() == ClaimAttemptIntent.IntentPhase.START_GRANTED
                 ? Phase.START_GRANTED
                 : Phase.INTENT_FIXED;

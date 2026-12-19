@@ -1,7 +1,9 @@
 package dev.fugu.hub;
 
+import dev.fugu.api.companion.CompanionSessionService;
 import dev.fugu.api.hub.HubPanelRequest;
 import dev.fugu.api.hub.HubPanelView;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -9,6 +11,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -41,7 +45,19 @@ public final class HubChannelHandler implements PluginMessageListener, Listener 
     private final HubDashboardService dashboard;
     private final HubPanelService panelService;
 
+    private static final Pattern CLIENT_VERSION_PATTERN =
+            Pattern.compile("\"clientVersion\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+
     private final Set<UUID> hubClients = ConcurrentHashMap.newKeySet();
+    /**
+     * B-302 current-session ledger. Injected (or resolved from the FuguCore registration) when
+     * available; otherwise a handler-local fallback records HELLOs so session generations still
+     * advance. Recording never changes the existing HELLO accept/ack behaviour.
+     */
+    private volatile CompanionSessionService companionSessionService;
+
+    private final CompanionSessionService.InMemory fallbackCompanionSessions =
+            new CompanionSessionService.InMemory();
     private final ConcurrentHashMap<UUID, Long> openTimes = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> refreshTimes = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> executeTimes = new ConcurrentHashMap<>();
@@ -77,6 +93,7 @@ public final class HubChannelHandler implements PluginMessageListener, Listener 
             registered = false;
         }
         hubClients.clear();
+        fallbackCompanionSessions.clear();
         openTimes.clear();
         refreshTimes.clear();
         executeTimes.clear();
@@ -87,6 +104,100 @@ public final class HubChannelHandler implements PluginMessageListener, Listener 
 
     public boolean isHubClient(UUID playerId) {
         return playerId != null && hubClients.contains(playerId);
+    }
+
+    /** Injects the Core-owned session ledger (tests / explicit wiring); {@code null} clears it. */
+    public void setCompanionSessionService(CompanionSessionService service) {
+        this.companionSessionService = service;
+    }
+
+    /** The session ledger HELLOs are recorded into (injected, service-registered, or fallback). */
+    public CompanionSessionService getCompanionSessionService() {
+        return companionSessions();
+    }
+
+    private CompanionSessionService companionSessions() {
+        CompanionSessionService injected = companionSessionService;
+        if (injected != null) {
+            return injected;
+        }
+        try {
+            var registration =
+                    plugin == null
+                            ? null
+                            : plugin.getServer()
+                                    .getServicesManager()
+                                    .getRegistration(CompanionSessionService.class);
+            if (registration != null && registration.getProvider() != null) {
+                return registration.getProvider();
+            }
+        } catch (RuntimeException ignored) {
+            // No server/services available (unit tests, shutdown): use the local fallback.
+        }
+        return fallbackCompanionSessions;
+    }
+
+    private void recordCompanionHello(UUID playerId, byte[] message) {
+        try {
+            companionSessions()
+                    .recordHello(
+                            playerId,
+                            CompanionSessionService.CLIENT_KIND_HUB,
+                            extractClientVersion(message),
+                            System.currentTimeMillis(),
+                            true);
+        } catch (RuntimeException ex) {
+            if (plugin != null) {
+                plugin.getLogger().warning("companion session recording failed: " + ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Best-effort {@code clientVersion} extraction from an already codec-validated HELLO payload.
+     * The wire codec intentionally carries no client version in {@code Inbound}; this metadata
+     * read never affects accept/reject decisions. Returns {@code null} when absent or malformed.
+     */
+    static String extractClientVersion(byte[] message) {
+        if (message == null || message.length == 0) {
+            return null;
+        }
+        String text = new String(message, StandardCharsets.UTF_8);
+        Matcher matcher = CLIENT_VERSION_PATTERN.matcher(text);
+        if (!matcher.find()) {
+            return null;
+        }
+        String raw = matcher.group(1);
+        StringBuilder out = new StringBuilder(raw.length());
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c == '\\' && i + 1 < raw.length()) {
+                char next = raw.charAt(++i);
+                switch (next) {
+                    case '"' -> out.append('"');
+                    case '\\' -> out.append('\\');
+                    case '/' -> out.append('/');
+                    case 'n' -> out.append('\n');
+                    case 'r' -> out.append('\r');
+                    case 't' -> out.append('\t');
+                    default -> {
+                        return null;
+                    }
+                }
+            } else {
+                out.append(c);
+            }
+        }
+        String version = out.toString();
+        if (version.isBlank() || version.length() > 64) {
+            return null;
+        }
+        for (int i = 0; i < version.length(); i++) {
+            if (Character.isISOControl(version.charAt(i))) {
+                return null;
+            }
+        }
+        return version;
     }
 
     @Override
@@ -111,6 +222,7 @@ public final class HubChannelHandler implements PluginMessageListener, Listener 
         switch (inbound.type()) {
             case HELLO -> {
                 hubClients.add(playerId);
+                recordCompanionHello(playerId, message);
                 send(player, HubWireCodec.helloAck());
             }
             case OPEN_REQUEST -> {
@@ -523,6 +635,11 @@ public final class HubChannelHandler implements PluginMessageListener, Listener 
     public void onQuit(PlayerQuitEvent event) {
         UUID playerId = event.getPlayer().getUniqueId();
         hubClients.remove(playerId);
+        try {
+            companionSessions().invalidate(playerId);
+        } catch (RuntimeException ignored) {
+            // Session revocation is best-effort on quit; hub state cleanup below always runs.
+        }
         openTimes.remove(playerId);
         refreshTimes.remove(playerId);
         executeTimes.remove(playerId);

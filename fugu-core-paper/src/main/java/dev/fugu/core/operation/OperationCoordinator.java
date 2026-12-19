@@ -2,6 +2,7 @@ package dev.fugu.core.operation;
 
 import dev.fugu.api.admission.AdmissionService;
 import dev.fugu.api.delivery.ClaimProofJournalReader;
+import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.entitlement.VerifiedItemPayload;
 import dev.fugu.api.operation.AuthorizedOperationToken;
 import dev.fugu.api.operation.ExpectedOperationContract;
@@ -31,7 +32,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -153,19 +153,128 @@ public final class OperationCoordinator implements OperationService {
         }
     }
 
-    private OperationResult executeRewardTx(RewardOperationRequest request, ControlContext assigned)
+    @Override
+    public OperationResult executeRewardGuarded(GuardedRewardRequest request) {
+        Objects.requireNonNull(request, "request");
+        RewardOperationRequest reward = request.reward();
+        // The guarded path is reserved for B-302 zero-amount minion_reward issuance.
+        if (!EntitlementService.MINION_REWARD_ENTITLEMENT_TYPE.equals(reward.entitlementType())
+                || reward.sourceAmount() == null
+                || !reward.sourceAmount().isZero()) {
+            return OperationResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        AdmissionService.AdmissionResult admission =
+                admissionGate.admit(new AdmissionService.AdmissionRequest("reward", reward.controlContext()));
+        if (admission.errorCode() != FuguErrorCode.OK) {
+            return OperationResult.error(admission.errorCode());
+        }
+        try {
+            return engine.submitAndJoin(() -> executeRewardGuardedTx(request, admission.assignedContext()));
+        } catch (SingleWriterSqliteEngine.QueueFullException ex) {
+            return OperationResult.error(FuguErrorCode.QUEUE_FULL);
+        } catch (ControlPlane.StaleEpochException ex) {
+            return OperationResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        } catch (RuntimeException ex) {
+            if (ex instanceof SingleWriterSqliteEngine.QueueFullException
+                    || ex.getCause() instanceof SingleWriterSqliteEngine.QueueFullException) {
+                return OperationResult.error(FuguErrorCode.QUEUE_FULL);
+            }
+            if (ex instanceof ControlPlane.StaleEpochException
+                    || ex.getCause() instanceof ControlPlane.StaleEpochException) {
+                return OperationResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * B-302 R5-B7 restore-baseline guard inside the writer TX: an already-stored operation
+     * replays without new issuance (existing rights are preserved even if the baseline moved),
+     * while a genuinely new {@code minion_reward} issuance requires the claim-proof restore
+     * ledger to verify against the caller's expected generation/minimum in this same TX.
+     */
+    private OperationResult executeRewardGuardedTx(GuardedRewardRequest request, ControlContext assigned)
             throws SQLException {
         controlPlane.fenceStaleOrThrow(assigned);
-        if (request.sourceAmount().amountMinor() < 0) {
-            return OperationResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        RewardOperationRequest reward = request.reward();
+        String payloadHash = rewardPayloadHash(reward);
+        try (PreparedStatement existing = engine.connection().prepareStatement(
+                """
+                SELECT o.operation_id, o.status, o.payload_hash, e.entitlement_id
+                FROM operations o
+                LEFT JOIN entitlements e ON e.operation_id = o.operation_id
+                WHERE o.idempotency_key = ?
+                """)) {
+            existing.setString(1, reward.idempotencyKey().value());
+            try (ResultSet rs = existing.executeQuery()) {
+                if (rs.next()) {
+                    if (!payloadHash.equals(rs.getString("payload_hash"))) {
+                        return OperationResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+                    }
+                    return OperationResult.ok(
+                            new OperationId(rs.getString("operation_id")),
+                            OperationStatus.parseExact(OperationStatus.NAMESPACE, 1, rs.getString("status")),
+                            rs.getString("entitlement_id"),
+                            true);
+                }
+            }
         }
-        String payloadHash = CanonicalJson.encodeAndHashHex(Map.of(
+        ClaimProofJournalReader reader = claimProofJournalReader;
+        if (reader == null) {
+            return OperationResult.error(FuguErrorCode.INTERNAL);
+        }
+        long opsCount;
+        try (ResultSet rs = engine.connection().createStatement().executeQuery("SELECT COUNT(*) FROM operations")) {
+            rs.next();
+            opsCount = rs.getLong(1);
+        }
+        ClaimProofJournalReader.RestoreLedgerVerification verification;
+        try {
+            verification = reader.verifyRestoreLedgerForClaim(
+                    assigned.deploymentId().value(), MigrationRunner.MAX_SCHEMA_VERSION, opsCount);
+        } catch (RuntimeException ex) {
+            return OperationResult.error(FuguErrorCode.INTERNAL);
+        }
+        if (verification == null || !verification.ok()) {
+            return OperationResult.error(FuguErrorCode.INTERNAL);
+        }
+        if (verification.restoreLedgerGeneration() != request.expectedRestoreLedgerGeneration()
+                || opsCount < verification.minCoreOperationsCount()
+                || opsCount < request.expectedMinCoreOperationsCount()) {
+            return OperationResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+        }
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        currencyCore.insertCommittedOperation(
+                operationId, reward.idempotencyKey().value(), payloadHash, assigned, reward.playerId().value());
+        // Source amount is validated zero above: no legs are written (legacy executeReward path
+        // applies legs only for positive amounts).
+        EntitlementId entitlementId = entitlementCore.createAvailable(
+                operationId, reward.playerId(), reward.entitlementType(), reward.entitlementPayloadJson());
+        if (!entitlementListeners.isEmpty()) {
+            PlayerId recipient = reward.playerId();
+            engine.afterCommit(() -> notifyEntitlementCreated(recipient));
+        }
+        return OperationResult.ok(operationId, OperationStatus.COMMITTED, entitlementId.value(), false);
+    }
+
+    /** The legacy {@code executeReward} payload-hash formula, shared verbatim with the guarded path. */
+    private static String rewardPayloadHash(RewardOperationRequest request) {
+        return CanonicalJson.encodeAndHashHex(Map.of(
                 "amount_minor", request.sourceAmount().amountMinor(),
                 "currency_id", request.sourceAmount().currencyId().value(),
                 "entitlement_payload", request.entitlementPayloadJson(),
                 "entitlement_type", request.entitlementType(),
                 "idempotency_key", request.idempotencyKey().value(),
                 "player_id", request.playerId().value()));
+    }
+
+    private OperationResult executeRewardTx(RewardOperationRequest request, ControlContext assigned)
+            throws SQLException {
+        controlPlane.fenceStaleOrThrow(assigned);
+        if (request.sourceAmount().amountMinor() < 0) {
+            return OperationResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        String payloadHash = rewardPayloadHash(request);
         try (PreparedStatement existing = engine.connection().prepareStatement(
                 """
                 SELECT o.operation_id, o.status, o.payload_hash, e.entitlement_id
@@ -806,145 +915,35 @@ public final class OperationCoordinator implements OperationService {
         }
         EntitlementCore.LoadedEntitlement ent = snapshot.entitlements().get(0);
         String entitlementId = ent.entitlementId();
-        ClaimProofJournalReader reader = claimProofJournalReader;
-        if (reader == null) {
-            return CompletableFuture.completedFuture(
-                    OperationInspectionResult.deliveryLookupUnavailable(
-                            snapshot.operationId(), entitlementId, "claim-proof journal reader is not wired"));
-        }
-        ClaimProofJournalReader.RestoreLedgerVerification verification;
-        try {
-            verification = reader.verifyRestoreLedgerForClaim(
-                    assigned.deploymentId().value(), MigrationRunner.MAX_SCHEMA_VERSION, snapshot.operationsCount());
-        } catch (RuntimeException ex) {
-            return CompletableFuture.completedFuture(
-                    OperationInspectionResult.deliveryLookupUnavailable(
-                            snapshot.operationId(), entitlementId, "restore verification failed: " + ex.getMessage()));
-        }
-        if (verification == null || !verification.ok()) {
-            return CompletableFuture.completedFuture(
-                    OperationInspectionResult.deliveryLookupUnavailable(
-                            snapshot.operationId(), entitlementId, "restore ledger verification failed closed"));
-        }
-
-        List<AttemptRow> attempts = snapshot.attempts();
-        // Contradiction / quarantine priority before any single normal condition (design §3.1).
-        for (AttemptRow attempt : attempts) {
-            if (!contract.playerId().equals(attempt.playerId())
-                    || !entitlementId.equals(attempt.entitlementId())) {
-                return CompletableFuture.completedFuture(new OperationInspectionResult(
-                        snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.CLAIM_QUARANTINED,
-                        snapshot.operationId(), entitlementId, attempt.claimAttemptId(), "attempt player/entitlement mismatch"));
-            }
-        }
-        for (AttemptRow attempt : attempts) {
-            if (attempt.status() == ClaimStatus.QUARANTINED) {
-                return CompletableFuture.completedFuture(new OperationInspectionResult(
-                        snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.CLAIM_QUARANTINED,
-                        snapshot.operationId(), entitlementId, attempt.claimAttemptId(), null));
-            }
-        }
-
-        switch (ent.status()) {
-            case CANCELLED, EXPIRED -> {
-                return CompletableFuture.completedFuture(new OperationInspectionResult(
-                        snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.CANCELLED_OR_EXPIRED,
-                        snapshot.operationId(), entitlementId, null, null));
-            }
-            case AVAILABLE -> {
-                for (AttemptRow attempt : attempts) {
-                    if (attempt.status() == ClaimStatus.CLAIMING
-                            || attempt.status() == ClaimStatus.PENDING_RETRY
-                            || attempt.status() == ClaimStatus.DELIVERED) {
-                        return CompletableFuture.completedFuture(new OperationInspectionResult(
-                                snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.CLAIM_IN_PROGRESS,
-                                snapshot.operationId(), entitlementId, attempt.claimAttemptId(), null));
-                    }
-                    if (attempt.status() == ClaimStatus.CLAIMED) {
-                        // CLAIMED attempt but entitlement still AVAILABLE: inconsistent generations.
-                        return CompletableFuture.completedFuture(OperationInspectionResult.deliveryLookupUnavailable(
-                                snapshot.operationId(), entitlementId, "claimed attempt with AVAILABLE entitlement"));
-                    }
-                }
-                return CompletableFuture.completedFuture(new OperationInspectionResult(
-                        snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.UNCLAIMED_AVAILABLE,
-                        snapshot.operationId(), entitlementId, null, null));
-            }
-            case FULFILLED -> {
-                List<AttemptRow> claimed = attempts.stream()
-                        .filter(a -> a.status() == ClaimStatus.CLAIMED)
-                        .toList();
-                if (claimed.size() != 1) {
-                    return CompletableFuture.completedFuture(new OperationInspectionResult(
-                            snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.FULFILLED_UNPROVEN_ANOMALY,
-                            snapshot.operationId(), entitlementId,
-                            claimed.isEmpty() ? null : claimed.get(0).claimAttemptId(),
-                            "expected exactly one CLAIMED attempt"));
-                }
-                AttemptRow attempt = claimed.get(0);
-                dev.fugu.contracts.ids.ClaimAttemptId attemptId =
-                        new dev.fugu.contracts.ids.ClaimAttemptId(attempt.claimAttemptId());
-                CompletableFuture<Optional<ClaimProofJournalReader.ClaimProofRecord>> lookup;
-                try {
-                    lookup = reader.lookupProofAsync(attemptId);
-                } catch (RuntimeException ex) {
-                    return CompletableFuture.completedFuture(
-                            OperationInspectionResult.deliveryLookupUnavailable(
-                                    snapshot.operationId(), entitlementId, "journal lookup failed: " + ex.getMessage()));
-                }
-                return lookup.handle((found, error) -> {
-                    if (error != null || found == null || found.isEmpty()) {
-                        if (error != null) {
-                            return OperationInspectionResult.deliveryLookupUnavailable(
-                                    snapshot.operationId(), entitlementId, "journal lookup unavailable");
-                        }
-                        return new OperationInspectionResult(
-                                snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.FULFILLED_UNPROVEN_ANOMALY,
-                                snapshot.operationId(), entitlementId, attempt.claimAttemptId(),
-                                "claim-proof journal original missing");
-                    }
-                    ClaimProofJournalReader.ClaimProofRecord record = found.get();
-                    IntentRow intent = snapshot.intents().stream()
-                            .filter(i -> i.claimAttemptId().equals(attempt.claimAttemptId()))
-                            .findFirst().orElse(null);
-                    boolean matches = record.claimAttemptId().equals(attemptId)
-                            && record.entitlementId().value().equals(entitlementId)
-                            && record.operationId().equals(snapshot.operationId())
-                            && record.playerUuid().equals(contract.playerId())
-                            && record.payloadSha256().equals(contract.payloadSha256OrNull())
-                            && intent != null
-                            && record.saveGeneration() == intent.expectedSaveGen()
-                            && record.restoreCheckpointIdOrNull() != null
-                            && intent.restoreCheckpointId() != null
-                            && record.restoreCheckpointIdOrNull().equals(intent.restoreCheckpointId());
-                    if (!matches) {
-                        return new OperationInspectionResult(
-                                snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.FULFILLED_UNPROVEN_ANOMALY,
-                                snapshot.operationId(), entitlementId, attempt.claimAttemptId(),
-                                "claim-proof journal original mismatch");
-                    }
-                    if (record.isProvenPendingCore()) {
-                        return new OperationInspectionResult(
-                                snapshot.axis1(),
-                                OperationInspectionResult.DeliveryProofStatus.FULFILLED_AWAITING_JOURNAL_CONFIRM,
-                                snapshot.operationId(), entitlementId, attempt.claimAttemptId(), null);
-                    }
-                    if (record.isCoreConfirmed()) {
-                        return new OperationInspectionResult(
-                                snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.FULFILLED_PROVEN,
-                                snapshot.operationId(), entitlementId, attempt.claimAttemptId(), null);
-                    }
-                    return new OperationInspectionResult(
-                            snapshot.axis1(), OperationInspectionResult.DeliveryProofStatus.FULFILLED_UNPROVEN_ANOMALY,
-                            snapshot.operationId(), entitlementId, attempt.claimAttemptId(),
-                            "unknown journal stage: " + record.stage());
-                });
-            }
-            default -> {
-                return CompletableFuture.completedFuture(OperationInspectionResult.deliveryLookupUnavailable(
-                        snapshot.operationId(), entitlementId, "unknown entitlement status " + ent.status()));
-            }
-        }
+        // B-302: axis-2 composition extracted to DeliveryProofComposer (shared with
+        // EntitlementService.lookupDelivery); semantics and detail strings are unchanged.
+        List<DeliveryProofComposer.AttemptSnapshot> attempts = snapshot.attempts().stream()
+                .map(a -> new DeliveryProofComposer.AttemptSnapshot(
+                        a.claimAttemptId(), a.entitlementId(), a.playerId(), a.status()))
+                .toList();
+        List<DeliveryProofComposer.IntentSnapshot> intents = snapshot.intents().stream()
+                .map(i -> new DeliveryProofComposer.IntentSnapshot(
+                        i.claimAttemptId(), i.expectedSaveGen(), i.restoreCheckpointId(),
+                        i.datasetFingerprintSha256(), null))
+                .toList();
+        return DeliveryProofComposer.compose(
+                        contract.playerId(),
+                        contract.payloadSha256OrNull(),
+                        snapshot.operationId(),
+                        entitlementId,
+                        ent.status(),
+                        attempts,
+                        intents,
+                        snapshot.operationsCount(),
+                        assigned.deploymentId().value(),
+                        claimProofJournalReader)
+                .thenApply(outcome -> new OperationInspectionResult(
+                        snapshot.axis1(),
+                        outcome.status(),
+                        snapshot.operationId(),
+                        entitlementId,
+                        outcome.claimAttemptIdOrNull(),
+                        outcome.detailOrNull()));
     }
 
     private List<AttemptRow> loadAttemptsForEntitlement(String entitlementId) throws SQLException {

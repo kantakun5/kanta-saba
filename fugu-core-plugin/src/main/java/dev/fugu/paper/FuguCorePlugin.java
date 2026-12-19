@@ -5,6 +5,8 @@ import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.api.delivery.DeliveryService;
 import dev.fugu.api.delivery.PlayerdataSnapshotReader;
 import dev.fugu.api.delivery.WorldChunkSaveVerifier;
+import dev.fugu.api.companion.CompanionSessionService;
+import dev.fugu.api.entitlement.EntitlementClaimGuard;
 import dev.fugu.api.entitlement.EntitlementService;
 import dev.fugu.api.entitlement.MailboxItemPayloadVerifier;
 import dev.fugu.api.entitlement.MailboxPendingQuery;
@@ -26,6 +28,7 @@ import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.core.FuguCore;
 import dev.fugu.core.currency.CurrencyCore;
+import dev.fugu.core.companion.CompanionSessionCore;
 import dev.fugu.core.entitlement.EntitlementCore;
 import dev.fugu.core.operation.CoreOperationControlRegistry;
 import dev.fugu.core.operation.OperationCoordinator;
@@ -210,6 +213,7 @@ public final class FuguCorePlugin extends JavaPlugin {
     private ControlPlaneService registeredControlPlane;
     private OperationService registeredOperationService;
     private EntitlementService registeredEntitlements;
+    private CompanionSessionService registeredCompanionSessions;
     private MailboxPendingQuery registeredMailboxPendingQuery;
     private PlayerdataSaveBarrier saveBarrier;
     private ClaimEvidenceWriter claimEvidence;
@@ -317,6 +321,10 @@ public final class FuguCorePlugin extends JavaPlugin {
             // B-238 claim-proof stores: reader injected into Core before startup verification.
             initClaimProofStores();
             core.setClaimProofJournalReader(claimJournal);
+            // B-302: lookupDelivery axis-2 reads the same journal reader via EntitlementCore.
+            if (core.entitlements() instanceof EntitlementCore entitlementCore) {
+                entitlementCore.setClaimProofJournalReader(claimJournal);
+            }
             var claimVerification =
                     core.verifyRestoreLedgerOnStartup(deploymentId, initialPreOpenCoreDbSha256);
             claimLedgerOk = claimVerification.ok();
@@ -411,6 +419,10 @@ public final class FuguCorePlugin extends JavaPlugin {
                             registeredOperationService,
                             this,
                             ServicePriority.Highest);
+            // B-302: publish the Core-owned Companion session ledger before the MAINTENANCE
+            // early return so the hub HELLO writer and claim guards share one instance.
+            registeredCompanionSessions = new CompanionSessionCore();
+            EntitlementServiceRegistrar.registerCompanionSessions(this, registeredCompanionSessions);
             registeredOperationAuthorization = new CoreOperationAuthorizationService();
             getServer()
                     .getServicesManager()
@@ -1411,7 +1423,7 @@ public final class FuguCorePlugin extends JavaPlugin {
         MailboxClaimOrchestrator orchestrator = mailbox != null
                 ? mailbox
                 : new MailboxClaimOrchestrator(core.entitlements(), core.delivery());
-        return new MailboxClaimRunner<>(
+        MailboxClaimRunner<ItemStack> runner = new MailboxClaimRunner<>(
                 orchestrator,
                 core.delivery(),
                 registeredOperationAuthorization,
@@ -1422,6 +1434,21 @@ public final class FuguCorePlugin extends JavaPlugin {
                 claimRunnerWorker,
                 this::writeClaimEvidence,
                 getLogger());
+        // B-302: resolve the Bridge-registered minion_reward guard per runner creation; an
+        // absent guard fails closed for minion_reward inside the runner (general mail unaffected).
+        runner.setEntitlementClaimGuard(resolveEntitlementClaimGuard());
+        return runner;
+    }
+
+    private EntitlementClaimGuard resolveEntitlementClaimGuard() {
+        try {
+            var registration =
+                    getServer().getServicesManager().getRegistration(EntitlementClaimGuard.class);
+            return registration == null ? null : registration.getProvider();
+        } catch (RuntimeException ex) {
+            getLogger().log(Level.FINE, "entitlement claim guard lookup failed", ex);
+            return null;
+        }
     }
 
     public boolean claimsEnabled() {
@@ -2039,6 +2066,8 @@ public final class FuguCorePlugin extends JavaPlugin {
         registeredOperationService = null;
         EntitlementServiceRegistrar.unregister(this, registeredEntitlements);
         registeredEntitlements = null;
+        EntitlementServiceRegistrar.unregisterCompanionSessions(this, registeredCompanionSessions);
+        registeredCompanionSessions = null;
         PriceOracleServiceRegistrar.unregister(this, registeredPriceOracle);
         registeredPriceOracle = null;
         JobsDailyIncomeServiceRegistrar.unregister(this, registeredJobsDailyIncome);
