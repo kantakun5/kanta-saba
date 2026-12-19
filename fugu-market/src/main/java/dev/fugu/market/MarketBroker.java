@@ -1,5 +1,6 @@
 package dev.fugu.market;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.contracts.error.FuguErrorCode;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -1241,7 +1242,7 @@ public final class MarketBroker {
     private static void sendBukkitActionBar(UUID playerId, String message) {
         Player player = Bukkit.getPlayer(playerId);
         if (player != null) {
-            player.sendActionBar(Component.text(message, NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguMarket", player, Component.text(message, NamedTextColor.GOLD));
         }
     }
 

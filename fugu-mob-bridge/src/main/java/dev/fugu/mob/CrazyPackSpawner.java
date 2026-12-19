@@ -1,5 +1,6 @@
 package dev.fugu.mob;
 
+import dev.fugu.mob.actionbar.MobActionBarCompat;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -167,7 +168,7 @@ final class CrazyPackSpawner {
                                                 spawned + "体", NamedTextColor.GOLD, TextDecoration.BOLD))
                                 .append(Component.text("）", NamedTextColor.RED));
                 for (Player p : cluster.players()) {
-                    p.sendActionBar(msg);
+                    MobActionBarCompat.show("FuguMobBridge", p, msg);
                     p.sendMessage(msg);
                 }
             }
