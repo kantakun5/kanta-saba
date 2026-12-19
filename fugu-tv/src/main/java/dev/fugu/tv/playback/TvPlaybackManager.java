@@ -11,8 +11,10 @@ import dev.fugu.tv.core.protocol.TvSharedMediaView;
 import dev.fugu.tv.core.protocol.TvStateAnchorFrame;
 import dev.fugu.tv.core.protocol.TvStrictJson;
 import dev.fugu.tv.core.sync.TvSyncClock;
+import dev.fugu.tv.catalog.TvPublicHistoryStore;
 import dev.fugu.tv.config.DispatchGate;
 import dev.fugu.tv.config.LifecycleState;
+import dev.fugu.tv.config.TvPluginConfig;
 import dev.fugu.tv.db.TvDatabase;
 import dev.fugu.tv.db.TvDbWriter;
 import java.sql.SQLException;
@@ -150,6 +152,10 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
     private final ConcurrentHashMap<String, UnknownCommit> unknownCommits = new ConcurrentHashMap<>();
     /** Fired (writer thread) when a quarantined unknown outcome is later confirmed committed. */
     private volatile Consumer<String> unknownCommitConfirmedListener = tvId -> {};
+    /** Optional public-history recording (B-234b-2); null on any component disables it entirely. */
+    private volatile TvPublicHistoryStore publicHistoryStore;
+    private volatile Supplier<TvPluginConfig> publicHistoryConfigSupplier;
+    private volatile BooleanSupplier publicHistoryVerifyCompiledSupplier;
 
     public TvPlaybackManager(TvDatabase db, TvDbWriter writer) {
         this(() -> db, writer, 50, 10, null);
@@ -182,6 +188,24 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
     /** Listener fired when a quarantined COMMIT_UNKNOWN is later confirmed committed (sync broadcast). */
     public void setUnknownCommitConfirmedListener(Consumer<String> listener) {
         this.unknownCommitConfirmedListener = listener == null ? tvId -> {} : listener;
+    }
+
+    /**
+     * Wires shared public-history recording (B-234b-2, plan section 2.7). Any
+     * null component disables recording entirely (the pre-2B default); existing
+     * constructors and playback behavior are otherwise unchanged.
+     */
+    public void setPublicHistory(TvPublicHistoryStore store, Supplier<TvPluginConfig> configSupplier,
+            BooleanSupplier verifyCompiledSupplier) {
+        if (store == null || configSupplier == null || verifyCompiledSupplier == null) {
+            this.publicHistoryStore = null;
+            this.publicHistoryConfigSupplier = null;
+            this.publicHistoryVerifyCompiledSupplier = null;
+            return;
+        }
+        this.publicHistoryStore = store;
+        this.publicHistoryConfigSupplier = configSupplier;
+        this.publicHistoryVerifyCompiledSupplier = verifyCompiledSupplier;
     }
 
     /**
@@ -891,6 +915,7 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
                     Linearization.READONLY_REJECTED, "readonly_restart_check", loadSnapshotQuiet(db, tvId));
         }
         AtomicReference<TxOutcome> holder = new AtomicReference<>();
+        AtomicReference<PlaybackSnapshot> beforeHolder = new AtomicReference<>();
         TvLinearizer.Tx<TxOutcome> tx = new TvLinearizer.Tx<>() {
             @Override
             public void begin() throws Exception {
@@ -900,6 +925,7 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
             @Override
             public TxOutcome work() throws Exception {
                 PlaybackSnapshot cur = loadSnapshotDb(db, tvId);
+                beforeHolder.set(cur);
                 if (cur == null || !"ACTIVE".equals(cur.state())) {
                     throw new TvLinearizer.BusinessReject(TvRejectionCode.TV_NOT_ACTIVE, "tv-not-active");
                 }
@@ -962,6 +988,9 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
             case COMMITTED -> {
                 PlaybackSnapshot afterCommit = loadSnapshotQuiet(db, tvId);
                 cacheRefreshQuiet(db, tvId);
+                // Playback already committed: best-effort history recording on
+                // this writer thread, outside the committed transaction.
+                recordPublicHistoryQuiet(db, beforeHolder.get(), afterCommit, nowMs);
                 yield new MutationOutcome(true, true, null, Linearization.COMMITTED,
                         result.leaseInvalidatedAfterCommit(), result.detail(),
                         afterCommit, result.value() == null ? 0 : result.value().decision().consumeCount());
@@ -976,7 +1005,8 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
                 yield MutationOutcome.rejected(result.rejection(),
                         Linearization.REJECTED_BEFORE_TX, result.detail(), loadSnapshotQuiet(db, tvId));
             }
-            case COMMIT_UNKNOWN -> resolveCommitUnknown(db, tvId, opId, holder.get(), result.detail());
+            case COMMIT_UNKNOWN -> resolveCommitUnknown(db, tvId, opId, holder.get(), result.detail(),
+                    beforeHolder.get(), nowMs);
         };
     }
 
@@ -989,16 +1019,20 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
      * a later operation's readback resolves it.
      */
     private MutationOutcome resolveCommitUnknown(TvDatabase db, String tvId, String opId,
-            TxOutcome holderOutcome, String detail) {
+            TxOutcome holderOutcome, String detail, PlaybackSnapshot beforeCommit, long nowMs) {
         putUnknownCommit(tvId, opId);
         UnknownResolution resolution = resolveUnknownCommit(db, tvId, false);
         return switch (resolution) {
             case CONFIRMED_COMMITTED -> {
                 cacheRefreshQuiet(db, tvId);
+                PlaybackSnapshot afterCommit = loadSnapshotQuiet(db, tvId);
+                // Readback proved the commit: same best-effort recording as the
+                // plain committed path (still after the fact, never rolled back).
+                recordPublicHistoryQuiet(db, beforeCommit, afterCommit, nowMs);
                 int consumed = holderOutcome == null ? 0 : holderOutcome.decision().consumeCount();
                 yield new MutationOutcome(true, true, null, Linearization.COMMITTED, true,
                         "commit-unknown-readback-committed:" + detail,
-                        loadSnapshotQuiet(db, tvId), consumed);
+                        afterCommit, consumed);
             }
             case CONFIRMED_NOT_COMMITTED -> {
                 cacheRefreshQuiet(db, tvId);
@@ -1012,6 +1046,49 @@ public final class TvPlaybackManager implements TvActorSessionRegistry.EpochInva
                         detail, null, 0);
             }
         };
+    }
+
+    /**
+     * Best-effort shared public-history recording for one committed mutation
+     * (B-234b-2). Runs on the writer thread strictly after the playback
+     * transaction committed, so a failure here can never roll back or fail the
+     * playback. Records only playback-start transitions: the after snapshot is
+     * {@code PLAYING} and either the before state was not {@code PLAYING}
+     * (play/resume) or the media switched (next/auto-advance) — seek, rate,
+     * pause, stop and rejected operations never reach this (or fail the gate).
+     */
+    private void recordPublicHistoryQuiet(TvDatabase db, PlaybackSnapshot before, PlaybackSnapshot after,
+            long nowMs) {
+        try {
+            TvPublicHistoryStore store = publicHistoryStore;
+            Supplier<TvPluginConfig> configSupplier = publicHistoryConfigSupplier;
+            BooleanSupplier verifyCompiledSupplier = publicHistoryVerifyCompiledSupplier;
+            if (db == null || before == null || after == null
+                    || store == null || configSupplier == null || verifyCompiledSupplier == null) {
+                return;
+            }
+            if (after.playState() != TvStateAnchorFrame.PlayState.PLAYING || after.currentMedia() == null) {
+                return;
+            }
+            TvSharedMediaView beforeMedia = before.currentMedia();
+            boolean mediaSwitched = beforeMedia == null
+                    || beforeMedia.serviceCandidate() != after.currentMedia().serviceCandidate()
+                    || !Objects.equals(beforeMedia.normalizedId(), after.currentMedia().normalizedId());
+            if (before.playState() == TvStateAnchorFrame.PlayState.PLAYING && !mediaSwitched) {
+                return;
+            }
+            TvPluginConfig config = configSupplier.get();
+            if (config == null
+                    || !config.effectiveEnabled(TvPluginConfig.Feature.PUBLIC_HISTORY,
+                            verifyCompiledSupplier.getAsBoolean())) {
+                return;
+            }
+            // Eligibility (VERIFIED_PUBLIC && !liveHint) is rechecked by the store.
+            store.record(db, after.currentMedia(), nowMs,
+                    config.publicHistoryMaxEntries(), config.publicHistoryRetentionDays());
+        } catch (Throwable ignored) {
+            // History is best-effort: the committed playback stands regardless.
+        }
     }
 
     private PlaybackSnapshot loadSnapshotQuiet(TvDatabase db, String tvId) {

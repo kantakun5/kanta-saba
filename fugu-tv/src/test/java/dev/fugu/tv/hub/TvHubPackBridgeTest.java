@@ -14,18 +14,24 @@ import org.junit.jupiter.api.Test;
 class TvHubPackBridgeTest {
 
     @Test
-    void hubProviderSealedInWave2a() throws Exception {
-        var provider = new TvHubPanelProvider();
+    void hubProviderShowsRealViewInWave2b() throws Exception {
+        var config = dev.fugu.tv.config.TvPluginConfig.builder()
+                .feature(dev.fugu.tv.config.TvPluginConfig.Feature.PURCHASE, true)
+                .build();
+        var provider = new TvHubPanelProvider(() -> config, () -> false, () -> true, null,
+                id -> java.util.concurrent.CompletableFuture.completedFuture(true), id -> 1);
         assertEquals(Set.of("fugu_tv"), provider.supportedEntryIds());
         var view = provider.inspect(HubPanelRequest.inspect(UUID.randomUUID(), "Tester", "fugu_tv")).join();
-        assertEquals("SEALED", view.statusBadge());
+        assertEquals("OPEN", view.statusBadge());
+        assertFalse(view.metrics().isEmpty());
+        assertEquals("1/3", view.metrics().get(0).value());
+        assertEquals(3, view.sections().get(0).rows().size());
         assertTrue(view.actions().isEmpty());
-        assertTrue(view.metrics().isEmpty());
-        assertTrue(view.notice().contains("封止"), view.notice());
-        // act() is equally sealed: no state change path exists in Wave 2A.
+        // Unknown actions fall back to the inspect view; no sealed notice remains.
         var acted = provider.act(HubPanelRequest.action(UUID.randomUUID(), "Tester", "fugu_tv", "anything")).join();
-        assertEquals("SEALED", acted.statusBadge());
+        assertEquals("OPEN", acted.statusBadge());
         assertTrue(acted.actions().isEmpty());
+        assertFalse(acted.notice().contains("封止"), acted.notice());
     }
 
     static final class FakePack implements UnifiedResourcePackService {
