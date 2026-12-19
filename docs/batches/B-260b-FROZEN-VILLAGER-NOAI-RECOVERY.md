@@ -78,4 +78,4 @@
 - [x] 実クライアント `jukebox-v2` 回帰 2 回連続 PASS（各 15 steps・14 枚・`serverFuguErrorCount=0`）
 - [x] 独立パトロール 4 観点 P0=0/P1=0（A/B/C/D 全員 PASS）
 - [x] 検証記録・最終サマリ保存、計画書 CLOSED PASS 化（`docs/audits/2026-12-19-B-260b-verification.md`）
-- [ ] main 統合（merge リース・check-main-clean・統合記録）
+- [x] main 統合（merge リース・check-main-clean・統合記録: merge `47b91f3b`、[2026-12-19-B-260b-main-integration.md](../audits/2026-12-19-B-260b-main-integration.md)）
