@@ -19,6 +19,8 @@ import java.util.function.BooleanSupplier;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.api.skill.LifeSkillService.ActivityRecordResult;
 import dev.fugu.api.skill.LifeSkillService.ActivityRecordStatus;
+import dev.fugu.api.skill.LifeSkillService.AttributedActivityRequest;
+import dev.fugu.api.skill.LifeSkillService.AttributedActivityResult;
 import dev.fugu.api.skill.LifeSkillService.BackfillRequest;
 import dev.fugu.api.skill.LifeSkillService.BranchOutcome;
 import dev.fugu.api.skill.LifeSkillService.BranchState;
@@ -293,6 +295,202 @@ public final class LifeActivityService implements LifeSkillService {
             }
             return pendingUnknown(event.requestedBranches(), canon, "TEMPORARY_QUERY_UNAVAILABLE");
         }
+    }
+
+    // ---- recordAttributedActivity (B-302 R4-F/R5-F: authority-side attribution-day check) ----
+
+    /**
+     * Strict attributed recording, {@code JOB_XP} only. Entry validation (source registration,
+     * payload shape, the {@code fugu_minions} (actionKey, job) allow-list) rejects without any
+     * write. Inside the single SQLite transaction the decision order is fixed: (1) an existing
+     * quarantined parent answers with the existing quarantine shape, (2) temporary outage /
+     * clock regression / maintenance (new parents only) answer {@code TEMPORARILY_BLOCKED}
+     * without writes, (3) an existing parent under the same canonical id follows the existing
+     * duplicate/conflict judgement and duplicate answers carry the saved parent's {@code
+     * day_key}, (4) only when the parent is absent and {@code (source, operationId)} does not
+     * collide with a different parent is the accepted day computed — a mismatch with {@code
+     * attributionDayKey} returns {@code DAY_MISMATCH} with every related table (parent /
+     * reservations / claims / clock / journal) untouched, (5) on a day match the existing
+     * freeze-and-claim path runs in the same transaction ({@code JOB_XP} only, existing
+     * {@code xpBps} main/sub multipliers applied exactly once) and answers {@code CONFIRMED}
+     * with the accepted day. The existing {@link #recordActivity} path is unchanged.
+     */
+    @Override
+    public AttributedActivityResult recordAttributedActivity(AttributedActivityRequest request) {
+        Objects.requireNonNull(request, "request");
+        String canon = request.parentId().canonicalString();
+        if (!registry.isRegistered(request.sourceId(), request.parentId())) {
+            return attributedRejected(canon, null, "SOURCE_NOT_REGISTERED");
+        }
+        String rejection = attributedValidationRejection(request);
+        if (rejection != null) {
+            return attributedRejected(canon, null, rejection);
+        }
+        LifeActivityEvent event = new LifeActivityEvent(
+                request.sourceId(), request.operationId(), request.parentId(),
+                Set.of(RewardBranch.JOB_XP), request.playerId(), request.job(),
+                request.actionKey(), request.count(), request.completedAt(),
+                request.evidenceVersion(), request.evidenceDigest());
+        try {
+            return engine.execute(conn -> recordAttributedInTx(conn, event, request));
+        } catch (OutcomeUnknownException e) {
+            return new AttributedActivityResult(
+                    AttributedActivityResult.Status.LOOKUP_UNAVAILABLE,
+                    "LOCAL_COMMIT_OUTCOME_UNKNOWN", canon, null,
+                    outcomes(Set.of(RewardBranch.JOB_XP),
+                            branch -> new BranchOutcome(branch, BranchState.PENDING_OUTCOME_UNKNOWN, null)));
+        } catch (Exception e) {
+            if (isUniqueViolation(e)) {
+                quarantineParentBestEffort(canon, request.sourceId(), request.operationId());
+                String savedDay = null;
+                try {
+                    savedDay = engine.read(conn -> {
+                        ParentRow saved = loadParent(conn, canon);
+                        return saved == null ? null : saved.dayKey();
+                    }).get();
+                } catch (Exception ignored) {
+                    // The conflict-shaped result still reports the quarantine outcome.
+                }
+                return toAttributed(conflictResult(Set.of(RewardBranch.JOB_XP), canon), savedDay);
+            }
+            return new AttributedActivityResult(
+                    AttributedActivityResult.Status.LOOKUP_UNAVAILABLE,
+                    "TEMPORARY_QUERY_UNAVAILABLE", canon, null,
+                    outcomes(Set.of(RewardBranch.JOB_XP),
+                            branch -> new BranchOutcome(branch, BranchState.PENDING_OUTCOME_UNKNOWN, null)));
+        }
+    }
+
+    private String attributedValidationRejection(AttributedActivityRequest request) {
+        if (request.evidenceVersion() < 1
+                || request.count() < 1
+                || request.count() > 500
+                || !isHex64(request.evidenceDigest())
+                || !isDayKey(request.attributionDayKey())) {
+            return "INVALID_EVENT_PAYLOAD";
+        }
+        var pricing = pricingTable.find(request.actionKey());
+        if (pricing.isEmpty() || request.count() > pricing.get().maxCount()) {
+            return "INVALID_EVENT_PAYLOAD";
+        }
+        if (LifeMinionPricing.SOURCE_ID.equals(request.sourceId())
+                && !LifeMinionPricing.isAllowed(request.actionKey(), request.job())) {
+            return "INVALID_EVENT_PAYLOAD";
+        }
+        if (!pricing.get().eligibleBranches().contains(RewardBranch.JOB_XP)) {
+            return "BRANCH_NOT_ELIGIBLE";
+        }
+        return null;
+    }
+
+    private static boolean isDayKey(String value) {
+        if (value == null || value.length() != 10
+                || value.charAt(4) != '-' || value.charAt(7) != '-') {
+            return false;
+        }
+        for (int i = 0; i < 10; i++) {
+            if (i == 4 || i == 7) {
+                continue;
+            }
+            char c = value.charAt(i);
+            if (c < '0' || c > '9') {
+                return false;
+            }
+        }
+        int month = Integer.parseInt(value.substring(5, 7));
+        int day = Integer.parseInt(value.substring(8, 10));
+        return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+    }
+
+    private AttributedActivityResult attributedRejected(String canon, String acceptedDayKey,
+                                                          String reasonCode) {
+        return new AttributedActivityResult(
+                AttributedActivityResult.Status.REJECTED, reasonCode, canon, acceptedDayKey,
+                outcomes(Set.of(RewardBranch.JOB_XP),
+                        branch -> new BranchOutcome(branch, BranchState.PENDING_NOT_APPLIED, null)));
+    }
+
+    private AttributedActivityResult toAttributed(ActivityRecordResult internal,
+                                                    String acceptedDayKey) {
+        AttributedActivityResult.Status status = switch (internal.status()) {
+            case ACCEPTED -> AttributedActivityResult.Status.CONFIRMED;
+            case DUPLICATE -> AttributedActivityResult.Status.DUPLICATE;
+            case DUPLICATE_CROSS_SOURCE -> AttributedActivityResult.Status.DUPLICATE_CROSS_SOURCE;
+            case REJECTED -> AttributedActivityResult.Status.REJECTED;
+            case TEMPORARILY_BLOCKED -> AttributedActivityResult.Status.TEMPORARILY_BLOCKED;
+            case PENDING_OUTCOME_UNKNOWN -> AttributedActivityResult.Status.LOOKUP_UNAVAILABLE;
+            case UNKNOWN_QUARANTINED -> AttributedActivityResult.Status.UNKNOWN_QUARANTINED;
+            case QUARANTINED_CONFLICT -> AttributedActivityResult.Status.QUARANTINED_CONFLICT;
+            case UNCONNECTED -> AttributedActivityResult.Status.UNSUPPORTED;
+            case MIXED_PARTIAL_BRANCHES -> AttributedActivityResult.Status.REJECTED;
+        };
+        return new AttributedActivityResult(status, internal.reasonCode(),
+                internal.canonicalParentId(), acceptedDayKey, internal.branchOutcomes());
+    }
+
+    private AttributedActivityResult recordAttributedInTx(Connection conn, LifeActivityEvent event,
+                                                            AttributedActivityRequest request)
+            throws Exception {
+        String canon = event.parentId().canonicalString();
+        String player = event.playerId().toString();
+        Instant acceptedAt = clock.now();
+        long acceptedMs = acceptedAt.toEpochMilli();
+        String acceptedDay = LifeClock.dayKey(acceptedAt);
+        ParentRow parent = loadParent(conn, canon);
+
+        // (1) Existing quarantined parent: existing quarantine answer, no writes.
+        if (parent != null && !parent.parentStatus().equals("ACTIVE")) {
+            ActivityRecordStatus status = ActivityRecordStatus.valueOf(parent.parentStatus());
+            BranchState branchState = BranchState.valueOf(parent.parentStatus());
+            return toAttributed(new ActivityRecordResult(status, "ALREADY_QUARANTINED", canon,
+                    outcomes(event.requestedBranches(),
+                            branch -> new BranchOutcome(branch, branchState, null))), parent.dayKey());
+        }
+        // (2) Temporary outage / clock regression / maintenance gates: no writes.
+        if (temporaryUnavailable) {
+            return new AttributedActivityResult(
+                    AttributedActivityResult.Status.TEMPORARILY_BLOCKED,
+                    "TEMPORARY_QUERY_UNAVAILABLE", canon, null,
+                    outcomes(event.requestedBranches(),
+                            branch -> new BranchOutcome(branch, BranchState.PENDING_NOT_APPLIED, null)));
+        }
+        if (LifeDatabase.isClockRegressed(conn, acceptedMs, acceptedDay)) {
+            return new AttributedActivityResult(
+                    AttributedActivityResult.Status.TEMPORARILY_BLOCKED,
+                    "CLOCK_REGRESSION_BLOCKED", canon, null,
+                    outcomes(event.requestedBranches(),
+                            branch -> new BranchOutcome(branch, BranchState.PENDING_NOT_APPLIED, null)));
+        }
+        if (parent == null && maintenance.getAsBoolean()) {
+            return new AttributedActivityResult(
+                    AttributedActivityResult.Status.TEMPORARILY_BLOCKED,
+                    "CORE_MAINTENANCE_BLOCKED", canon, null,
+                    outcomes(event.requestedBranches(),
+                            branch -> new BranchOutcome(branch, BranchState.PENDING_NOT_APPLIED, null)));
+        }
+        // (3) Existing parent under the same canonical id: existing duplicate/conflict judgement.
+        if (parent != null) {
+            return toAttributed(existingParent(conn, event, parent, canon), parent.dayKey());
+        }
+        // (source, operationId) already bound to a different parent: existing conflict quarantine.
+        ParentRow bySourceOp = loadParentBySourceOp(conn, event.sourceId(), event.operationId());
+        if (bySourceOp != null) {
+            quarantineParent(conn, bySourceOp, clock.diagnosticNowMs());
+            return toAttributed(conflictResult(event.requestedBranches(), canon), null);
+        }
+        // (4) Attribution-day check before any write of any kind.
+        if (!acceptedDay.equals(request.attributionDayKey())) {
+            return new AttributedActivityResult(
+                    AttributedActivityResult.Status.DAY_MISMATCH,
+                    "DAY_MISMATCH", canon, acceptedDay,
+                    outcomes(event.requestedBranches(),
+                            branch -> new BranchOutcome(branch, BranchState.PENDING_NOT_APPLIED, null)));
+        }
+        // (5) Day match: existing freeze-and-claim path in this same transaction.
+        ActivityRecordResult created =
+                createParent(conn, event, null, acceptedMs, acceptedDay, canon, player);
+        String accepted = created.status() == ActivityRecordStatus.ACCEPTED ? acceptedDay : null;
+        return toAttributed(created, accepted);
     }
 
     /**

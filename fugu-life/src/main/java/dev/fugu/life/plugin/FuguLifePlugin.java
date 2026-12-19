@@ -13,6 +13,7 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import dev.fugu.api.life.LifeActivityAcceptanceQuery;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.LifeAnglerGuard;
 import dev.fugu.life.activity.LifeArchitectGuard;
@@ -62,6 +63,7 @@ public final class FuguLifePlugin extends JavaPlugin {
 
     private LifeCompanionUiService service;
     private LifeSkillService lifeSkillServiceProvider;
+    private LifeActivityAcceptanceQuery lifeActivityAcceptanceQueryProvider;
     private LifeCompanionBridge bridge;
     private LifeCommandExecutor commandExecutor;
     private LifeAdminCommandExecutor adminCommandExecutor;
@@ -74,7 +76,8 @@ public final class FuguLifePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        if (service != null || lifeSkillServiceProvider != null || bridge != null || runtime != null
+        if (service != null || lifeSkillServiceProvider != null
+                || lifeActivityAcceptanceQueryProvider != null || bridge != null || runtime != null
                 || payoutDispatcher != null
                 || placedBlockStore != null || explorerListener != null) {
             getLogger().warning("FuguLife は既に有効化されています（二重 onEnable を無視します）");
@@ -141,6 +144,16 @@ public final class FuguLifePlugin extends JavaPlugin {
         } catch (RuntimeException ex) {
             lifeSkillServiceProvider = null;
             getLogger().log(Level.WARNING, "FuguLife LifeSkillService の登録に失敗しました（FuguFishing SPI 接続は無効）", ex);
+        }
+        // B-302 R5-F: publish the read-only acceptance inquiry with the same lifetime so
+        // attributed recordings (fugu_minions JOB_XP) can be reconciled by (source, operation).
+        try {
+            lifeActivityAcceptanceQueryProvider = service.acceptanceQuery();
+            getServer().getServicesManager().register(LifeActivityAcceptanceQuery.class,
+                    lifeActivityAcceptanceQueryProvider, this, ServicePriority.Normal);
+        } catch (RuntimeException ex) {
+            lifeActivityAcceptanceQueryProvider = null;
+            getLogger().log(Level.WARNING, "FuguLife LifeActivityAcceptanceQuery の登録に失敗しました（受理照会は無効）", ex);
         }
         bridge = new LifeCompanionBridge(this, service, runtime);
         commandExecutor = new LifeCommandExecutor(this, service, bridge, runtime);
@@ -253,6 +266,15 @@ public final class FuguLifePlugin extends JavaPlugin {
                 getLogger().log(Level.FINE, "life skill service unregister skipped", ex);
             }
             lifeSkillServiceProvider = null;
+        }
+        if (lifeActivityAcceptanceQueryProvider != null) {
+            try {
+                getServer().getServicesManager().unregister(LifeActivityAcceptanceQuery.class,
+                        lifeActivityAcceptanceQueryProvider);
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.FINE, "life activity acceptance query unregister skipped", ex);
+            }
+            lifeActivityAcceptanceQueryProvider = null;
         }
         if (explorerListener != null) {
             try {

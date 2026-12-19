@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import dev.fugu.api.combat.LifeRuneXpSpi;
+import dev.fugu.api.life.LifeActivityAcceptanceQuery;
 import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.ActionPricingTable;
 import dev.fugu.life.activity.LifeActivityService;
@@ -28,6 +29,8 @@ import dev.fugu.life.activity.LifeBossProcessingPricing;
 import dev.fugu.life.activity.LifeContainerPricing;
 import dev.fugu.life.activity.LifeFishingPricing;
 import dev.fugu.life.activity.LifeHarvestRules;
+import dev.fugu.life.activity.LifeActivityAcceptanceQueryImpl;
+import dev.fugu.life.activity.LifeMinionPricing;
 import dev.fugu.life.activity.LifeMiningPricing;
 import dev.fugu.life.activity.LifeMiningRules;
 import dev.fugu.life.activity.LifeOtherJobsPricing;
@@ -321,6 +324,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
     private final Runnable onOutboxChanged;
     private final ActionPricingTable productionPricing;
     private final LifeActivityService activityService;
+    private final LifeActivityAcceptanceQueryImpl acceptanceQuery;
     private volatile LifeSkillService externalSkillServiceProvider;
     private final QuestClaimService questClaimService;
     private final ConsentService consentService;
@@ -358,6 +362,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
         LifeOtherJobsPricing.registerInto(this.productionPricing);
         LifeBossProcessingPricing.registerInto(this.productionPricing);
         LifeFishingPricing.registerInto(this.productionPricing);
+        LifeMinionPricing.registerInto(this.productionPricing);
         RegisteredSourceRegistry registry = new RegisteredSourceRegistry();
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "mined_block", 3));
@@ -389,10 +394,13 @@ public final class LifeCompanionUiService implements AutoCloseable {
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "boss_processing", 3));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("explorer", "chunk", 3));
+        registry.register("fugu_minions",
+                new RegisteredSourceRegistry.AllowedParentSpec("minion", "xp", 3));
         QuestSetIntegrityEvaluator.CatalogResolver catalogResolver =
                 version -> version == 1 ? Optional.of(productionCatalog()) : Optional.empty();
         this.activityService = new LifeActivityService(this.engine, registry, this.productionPricing,
                 this.clock, catalogResolver, () -> false);
+        this.acceptanceQuery = new LifeActivityAcceptanceQueryImpl(this.engine);
         this.questClaimService = new QuestClaimService(this.engine, this.clock, catalogResolver,
                 () -> false);
         final LifeSingleWriterSqliteEngine engineRef = this.engine;
@@ -450,6 +458,15 @@ public final class LifeCompanionUiService implements AutoCloseable {
     /** Typed activity service (verification admin conduit, e.g. {@code /lifeadmin}). */
     public LifeActivityService activityService() {
         return activityService;
+    }
+
+    /**
+     * Read-only acceptance inquiry over the same engine (B-302 R5-F), registered with the Bukkit
+     * {@code ServicesManager} by {@code FuguLifePlugin} for the provider's lifetime so attributed
+     * recordings can be reconciled by {@code (sourceId, operationId)}.
+     */
+    public LifeActivityAcceptanceQuery acceptanceQuery() {
+        return acceptanceQuery;
     }
 
     public boolean verificationFixture() {
@@ -2302,6 +2319,29 @@ public final class LifeCompanionUiService implements AutoCloseable {
         return result;
     }
 
+    /**
+     * Records one strict attributed activity (B-302 R4-F/R5-F, currently the {@code fugu_minions}
+     * JOB_XP-only path) through the shared {@link LifeActivityService}. Only a {@code CONFIRMED}
+     * result fires the outbox-change callback; duplicates and every non-confirming outcome
+     * (day mismatch, rejection, temporary block, quarantine) fire neither the callback nor any
+     * rune grant, because the attributed path is JOB_XP-only by contract.
+     */
+    public LifeSkillService.AttributedActivityResult recordAttributedExternalActivity(
+            LifeSkillService.AttributedActivityRequest request) {
+        requireOpen();
+        Objects.requireNonNull(request, "request");
+        LifeSkillService.AttributedActivityResult result =
+                activityService.recordAttributedActivity(request);
+        if (result.status() == LifeSkillService.AttributedActivityResult.Status.CONFIRMED) {
+            try {
+                onOutboxChanged.run();
+            } catch (RuntimeException failure) {
+                // Post-commit notification: the activity grant already landed.
+            }
+        }
+        return result;
+    }
+
     /** {@link LifeSkillService} provider handed to other plugins (Slice 4). */
     private final class ExternalSkillServiceProvider implements LifeSkillService {
 
@@ -2340,6 +2380,12 @@ public final class LifeCompanionUiService implements AutoCloseable {
         public LifeSkillService.ActivityRecordResult backfillReservedBranches(
                 LifeSkillService.BackfillRequest request) {
             return backfillExternalBranches(request);
+        }
+
+        @Override
+        public LifeSkillService.AttributedActivityResult recordAttributedActivity(
+                LifeSkillService.AttributedActivityRequest request) {
+            return recordAttributedExternalActivity(request);
         }
     }
 

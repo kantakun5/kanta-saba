@@ -383,6 +383,102 @@ public interface LifeSkillService {
     }
 
     /**
+     * Strict attributed-activity request (B-302 R4-F/R5-F): like {@link LifeActivityEvent} but the
+     * caller additionally fixes the {@code attributionDayKey} (the Tokyo 02:00 business day the
+     * activity belongs to). The provider must accept only inside the single transaction that also
+     * grants the XP, and only when its own accepted day equals {@code attributionDayKey}; a
+     * delayed resend landing on another day is refused with {@code DAY_MISMATCH} and writes
+     * nothing. {@code requestedBranches} is fixed to {@code {JOB_XP}} by this API (there is no
+     * branch field). Structural fields are non-null, but semantic validity ({@code count} in
+     * {@code 1..500}, {@code evidenceVersion >= 1}, 64-char lowercase hex {@code evidenceDigest},
+     * day-key format, source registration and the source's (actionKey, job) allow-list) is the
+     * service layer's decision: implementations report it as {@code REJECTED} instead of the
+     * carrier rejecting construction, mirroring {@link LifeActivityEvent}.
+     */
+    record AttributedActivityRequest(
+            String sourceId,
+            String operationId,
+            CanonicalParentId parentId,
+            UUID playerId,
+            LifeJobKey job,
+            String actionKey,
+            int count,
+            Instant completedAt,
+            int evidenceVersion,
+            String evidenceDigest,
+            String attributionDayKey) {
+        public AttributedActivityRequest {
+            Objects.requireNonNull(sourceId, "sourceId");
+            Objects.requireNonNull(operationId, "operationId");
+            Objects.requireNonNull(parentId, "parentId");
+            Objects.requireNonNull(playerId, "playerId");
+            Objects.requireNonNull(job, "job");
+            Objects.requireNonNull(actionKey, "actionKey");
+            Objects.requireNonNull(completedAt, "completedAt");
+            Objects.requireNonNull(evidenceDigest, "evidenceDigest");
+            Objects.requireNonNull(attributionDayKey, "attributionDayKey");
+        }
+    }
+
+    /**
+     * Result of {@link #recordAttributedActivity}. This is a separate type from {@link
+     * ActivityRecordResult} so the closed 20-code {@link ActivityRecordResult#REASON_CODES} set
+     * stays unchanged: the day-mismatch outcome is expressed by {@link Status#DAY_MISMATCH}. For
+     * {@code CONFIRMED} and duplicate outcomes {@code acceptedDayKey} is the day the provider
+     * durably accepted the parent (the saved parent's {@code day_key} for duplicates); for
+     * {@code DAY_MISMATCH} it is the provider-side accepted day computed at decision time (which
+     * differs from the requested attribution day; nothing was accepted or written); it is {@code
+     * null} when no parent was accepted under the requested canonical parent (rejections,
+     * temporary blocks, lookup failures).
+     */
+    record AttributedActivityResult(
+            Status status,
+            String reasonCode,
+            String canonicalParentId,
+            String acceptedDayKey,
+            Map<RewardBranch, BranchOutcome> branchOutcomes) {
+
+        /** Top-level outcome of a strict attributed recording. */
+        public enum Status {
+            CONFIRMED,
+            DUPLICATE,
+            DUPLICATE_CROSS_SOURCE,
+            DAY_MISMATCH,
+            REJECTED,
+            TEMPORARILY_BLOCKED,
+            LOOKUP_UNAVAILABLE,
+            PENDING_OUTCOME_UNKNOWN,
+            QUARANTINED_CONFLICT,
+            UNKNOWN_QUARANTINED,
+            UNSUPPORTED
+        }
+
+        public AttributedActivityResult {
+            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(reasonCode, "reasonCode");
+            Objects.requireNonNull(canonicalParentId, "canonicalParentId");
+            branchOutcomes = Map.copyOf(Objects.requireNonNull(branchOutcomes, "branchOutcomes"));
+            if (reasonCode.isEmpty()) {
+                throw new IllegalArgumentException("reasonCode must be non-empty");
+            }
+            if (canonicalParentId.isEmpty()
+                    || canonicalParentId.length() > CanonicalParentId.MAX_CANONICAL_LENGTH) {
+                throw new IllegalArgumentException(
+                        "canonicalParentId length must be 1..326: " + canonicalParentId.length());
+            }
+            if (acceptedDayKey != null && acceptedDayKey.isEmpty()) {
+                throw new IllegalArgumentException("acceptedDayKey must be non-empty when present");
+            }
+            for (Map.Entry<RewardBranch, BranchOutcome> entry : branchOutcomes.entrySet()) {
+                if (entry.getKey() != entry.getValue().branch()) {
+                    throw new IllegalArgumentException(
+                            "branchOutcomes key must equal outcome branch: " + entry.getKey());
+                }
+            }
+        }
+    }
+
+    /**
      * Backfill carrier request. As with {@link LifeActivityEvent}, semantic validity (source
      * permission, empty {@code missingBranches}, evidence digest match) is decided by the service
      * layer and reported as an {@link ActivityRecordResult}.
@@ -474,6 +570,29 @@ public interface LifeSkillService {
                 ActivityRecordStatus.UNCONNECTED,
                 "SOURCE_NOT_REGISTERED",
                 request.parentId().canonicalString(),
+                outcomes);
+    }
+
+    /**
+     * Records an attributed activity with an authority-side attribution-day check (B-302
+     * R4-F/R5-F). The default implementation (used by {@link #NOOP} and any provider that has not
+     * implemented the strict path) applies nothing and reports {@link
+     * AttributedActivityResult.Status#UNSUPPORTED}; callers must treat {@code UNSUPPORTED} as
+     * unconfirmed and stop granting. Implementations must decide acceptance, the accepted-day
+     * comparison and the XP grant in one transaction, must write nothing at all on {@code
+     * DAY_MISMATCH}, and must return the saved parent's accepted day for duplicate outcomes.
+     */
+    default AttributedActivityResult recordAttributedActivity(AttributedActivityRequest request) {
+        Objects.requireNonNull(request, "request");
+        EnumMap<RewardBranch, BranchOutcome> outcomes = new EnumMap<>(RewardBranch.class);
+        outcomes.put(
+                RewardBranch.JOB_XP,
+                new BranchOutcome(RewardBranch.JOB_XP, BranchState.PENDING_NOT_APPLIED, null));
+        return new AttributedActivityResult(
+                AttributedActivityResult.Status.UNSUPPORTED,
+                "UNSUPPORTED",
+                request.parentId().canonicalString(),
+                null,
                 outcomes);
     }
 }
