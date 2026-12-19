@@ -19,9 +19,9 @@ class JukeboxKeybindDefaultsTest {
         assertNotEquals(GLFW.GLFW_KEY_P, JukeboxClientMod.DEFAULT_PLAY_PAUSE_KEY);
         assertNotEquals(GLFW.GLFW_KEY_O, JukeboxClientMod.DEFAULT_PLAY_PAUSE_KEY);
 
+        // B-288 removed the U clipboard-upload binding (Ctrl+V in chat instead).
         List<Integer> otherKeys =
                 List.of(
-                        GLFW.GLFW_KEY_U,
                         GLFW.GLFW_KEY_J,
                         GLFW.GLFW_KEY_SEMICOLON,
                         GLFW.GLFW_KEY_APOSTROPHE,

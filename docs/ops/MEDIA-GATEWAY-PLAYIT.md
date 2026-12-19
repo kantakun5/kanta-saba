@@ -51,7 +51,7 @@ public-gateway-url: "http://公開ホスト:公開ポート"
 
 パスもユーザー情報も付けない。`public-gateway-url` はクリック表示と Companion のアップロード先に使う。Paper 自身の import / read-token / token / meta は `control-base-url` に送る。**secret は `public-gateway-url` に送らない。**
 
-B-095 以降、アップロード（ファイルは既定キー J、クリップボードは U）の送り先は、入室時に `fugu:media_config` v2 でこの URL と短命 grant を Companion へ渡す。B-108 以降、Companion は grant を `/v1/token` に送って 1 回限りの upload token を得る。grant が無い旧クライアントは upload できない（fail closed）。
+B-095 以降、アップロード（ファイルは既定キー J、クリップボード画像はチャット入力欄で Ctrl+V。旧 U キーは B-288 で廃止）の送り先は、入室時に `fugu:media_config` v2 でこの URL と短命 grant を Companion へ渡す。B-108 以降、Companion は grant を `/v1/token` に送って 1 回限りの upload token を得る。grant が無い旧クライアントは upload できない（fail closed）。
 
 サーバーから URL が来ないとき（MediaBridge 無し、旧サーバー、単独ワールド）は `media.properties` の `gateway=` を使う:
 
