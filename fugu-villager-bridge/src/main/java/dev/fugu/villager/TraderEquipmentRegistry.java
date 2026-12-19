@@ -21,7 +21,7 @@ import org.bukkit.event.server.ServiceUnregisterEvent;
 /**
  * Live {@link TraderEquipmentProvider} registry (B-238 design §3.2).
  *
- * <p>Resolves the six allowlisted provider plugins (Lounge/Fishing/Market → {@code blocks},
+ * <p>Resolves the seven allowlisted provider plugins (Lounge/Fishing/Market/TV → {@code blocks},
  * Potions → {@code potion}, Cooking → {@code food}, Combat → {@code weapons}) through the Bukkit
  * {@code ServicesManager} only — no module ever depends on another provider module directly.
  * Provider epochs mirror the Core-owned {@code CoreOperationControlRegistry} algorithm (first
@@ -31,7 +31,7 @@ import org.bukkit.event.server.ServiceUnregisterEvent;
  */
 public final class TraderEquipmentRegistry implements Listener {
 
-    /** Fixed six-provider allowlist: providerId -> owning traderId (design §3.2). */
+    /** Fixed seven-provider allowlist: providerId -> owning traderId (design §3.2, B-234b-2 TV). */
     public static final Map<String, String> PROVIDER_TRADER_ALLOWLIST =
             Map.of(
                     "fugu-lounge", "blocks",
@@ -39,7 +39,8 @@ public final class TraderEquipmentRegistry implements Listener {
                     "fugu-market", "blocks",
                     "fugu-potions", "potion",
                     "fugu-cooking", "food",
-                    "fugu-combat", "weapons");
+                    "fugu-combat", "weapons",
+                    "fugu-tv", "blocks");
 
     /** Expected Bukkit plugin names per providerId (identity check at registration). */
     private static final Map<String, String> PROVIDER_PLUGIN_NAMES =
@@ -49,7 +50,8 @@ public final class TraderEquipmentRegistry implements Listener {
                     "fugu-market", "FuguMarket",
                     "fugu-potions", "FuguPotions",
                     "fugu-cooking", "FuguCooking",
-                    "fugu-combat", "FuguCombat");
+                    "fugu-combat", "FuguCombat",
+                    "fugu-tv", "FuguTv");
 
     public record ProviderSnapshot(
             TraderEquipmentProvider provider,
@@ -358,7 +360,7 @@ public final class TraderEquipmentRegistry implements Listener {
         return List.copyOf(out);
     }
 
-    /** Canonical display names for the 21 equipment SKUs (design §2.1); fallback humanizes. */
+    /** Canonical display names for the 24 equipment SKUs (design §2.1); fallback humanizes. */
     public static String equipmentDisplayName(String stableKey) {
         if (stableKey == null || stableKey.isBlank()) {
             return "";
@@ -385,6 +387,9 @@ public final class TraderEquipmentRegistry implements Listener {
             case "EQ:fugu-cooking:cafe_counter" -> "喫茶・スイーツ台";
             case "EQ:fugu-cooking:smoker_hearth" -> "囲炉裏・燻製器";
             case "EQ:fugu-combat:training_dummy" -> "訓練かかし";
+            case "EQ:fugu-tv:tv_small_1x1" -> "Fugu TV 1x1";
+            case "EQ:fugu-tv:tv_wide_3x2" -> "Fugu TV 3x2";
+            case "EQ:fugu-tv:tv_theater_4x3" -> "Fugu TV 4x3";
             default -> {
                 int colon = stableKey.lastIndexOf(':');
                 String token = colon >= 0 ? stableKey.substring(colon + 1) : stableKey;

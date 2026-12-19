@@ -55,9 +55,10 @@ import org.bukkit.block.Container;
  * in every provider plugin reach quotes/orders through {@code fugu-core-api} alone.
  *
  * <p>Invariants held here: a quote mints {@code reserved_order_id} before the unit item is built
- * (training-dummy origin {@code "order:"+orderId} is baked into the verified payload, so quote
- * and order payload hashes are byte-identical for all 21 SKUs); Phase B consumes the quote and
- * inserts the order in one SQLite transaction; Phase C re-verifies unlock/eligibility/ownership
+ * (training-dummy and Fugu TV origins {@code "order:"+orderId} are baked into the verified
+ * payload, so quote and order payload hashes are byte-identical for all 24 SKUs); Phase B
+ * consumes the quote and inserts the order in one SQLite transaction; Phase C re-verifies
+ * unlock/eligibility/ownership
  * and mints {@code CHARGE_NEW_PURCHASE}; Phase D durably fixes {@code CORE_IN_FLIGHT} before the
  * Core 1-TX submission and never rolls back; Phase E recovery claims only
  * {@code SUBMITTING_PREFLIGHT/CORE_IN_FLIGHT/RECONCILING} rows and never touches
@@ -66,6 +67,12 @@ import org.bukkit.block.Container;
 public final class EquipmentOrderCoordinator implements TraderEquipmentService, AutoCloseable {
 
     public static final String TRAINING_DUMMY_STABLE_KEY = "EQ:fugu-combat:training_dummy";
+    /** Fugu TV stable keys (B-234b-2 §2.3): order origin is passed, but no purchase-time cap applies. */
+    public static final Set<String> TV_STABLE_KEYS =
+            Set.of(
+                    "EQ:fugu-tv:tv_small_1x1",
+                    "EQ:fugu-tv:tv_wide_3x2",
+                    "EQ:fugu-tv:tv_theater_4x3");
     public static final int MAX_DUMMIES_PER_PLAYER = 2;
     public static final long QUOTE_TTL_MS = 60_000L;
     public static final long CHARGE_TOKEN_TTL_MS = 30_000L;
@@ -156,6 +163,11 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
 
     public long ownerEpoch() {
         return ownerEpoch;
+    }
+
+    /** Strict TV stable-key check (known 3 keys only; no prefix guessing). */
+    public static boolean isTvStableKey(String stableKey) {
+        return stableKey != null && TV_STABLE_KEYS.contains(stableKey);
     }
 
     // -------------------------------------------------------------------------------------------------
@@ -299,6 +311,7 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
                     viewEpoch);
         }
         boolean dummy = TRAINING_DUMMY_STABLE_KEY.equals(req.stableKey());
+        boolean tv = isTvStableKey(req.stableKey());
         if (dummy) {
             Set<String> union = dummyUnionOrNull(req.playerId(), req.controlContext());
             if (union == null || union.size() + 1 > MAX_DUMMIES_PER_PLAYER) {
@@ -308,7 +321,9 @@ public final class EquipmentOrderCoordinator implements TraderEquipmentService, 
         }
 
         String reservedOrderId = UUID.randomUUID().toString();
-        String originId = dummy ? "order:" + reservedOrderId : "";
+        // TV shares the dummy's order-bound origin (placement token derivation), but unlike the
+        // dummy it has no purchase-time ownership-union cap: the 3-TV limit applies at placement.
+        String originId = (dummy || tv) ? "order:" + reservedOrderId : "";
         byte[] unitBytes;
         try {
             unitBytes =

@@ -3,7 +3,7 @@ version: "${version}"
 main: dev.fugu.tv.FuguTvPlugin
 api-version: "1.21"
 authors: [Fugu]
-description: Fugu TV Wave 2A core (playback sync foundation, furniture protection, verify purchase gate)
+description: Fugu TV Wave 2B core (playback sync foundation, furniture protection, general sale via blocks trader, verify purchase gate)
 depend: [FuguCore]
 softdepend: [FuguVillagerBridge, FuguCommandHub]
 

@@ -37,6 +37,7 @@ softdepend:
   - FuguCooking
   - FuguMap
   - FuguLife
+  - FuguTv
 commands:
   menu:
     description: Open the Fugu command hub GUI
