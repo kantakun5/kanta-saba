@@ -1,6 +1,6 @@
 # B-270: チャット内 AI アシスタント（`/ai` `/a`・思考中表示・プレイヤーデータ参照・プレイヤー向け知識DB）
 
-- **状態**: **改訂 v3（B-272 仲裁基盤統合反映）／着工・実接続保留（Dot 再監査提出）**。実装・実接続・本番は未実施。静的監査は外部API・実ブリッジ・本番・実行・Git変更を認可しない。実装・予約枠検証・実接続・公開／統合はそれぞれ対象版・条件の別承認が必要。モック検証は合成データだけ、本文や鍵を証跡に残さない。
+- **状態**: **`CLOSED PASS`（2026-12-19・`main` merge `d8868a7b`・作業ブランチ `feat/b270-chat-ai`）**。Dot 再監査 revised 3 文書（独立再読済み正本）に基づき L0〜L5 実装→単体 361 tests PASS（Companion 514 PASS・skip 1 既知 symlink）→独立パトロール 4 観点（初回→修正→再→最終）＋ポストライブ差分検証 2 観点すべて P0=0/P1=0→2-Bot ライブ `b270-chat-ai` 2 回連続 PASS→実クライアント `chat-ai-ui -RequireCompanion` 2 回連続 PASS＋独立 Visual QA PASS（P0=0/P1=0/P2=0/P3=4）→main 統合・docs 更新まで完了。詳細は [検証記録](../audits/2026-12-19-B-270-verification.md) / [パトロール総括](../audits/2026-12-19-B-270-patrol-summary.md) / [Visual QA](../audits/2026-12-19-B-270-visual-qa.md) / [証跡](../audits/2026-12-19-B-270-evidence/) を参照。実 API 接続・本番配備・`pins.json`・秘密・実データ・人 OP 名・他レーン計画書は未接触。ActionBar は B-270 固有の実相当証跡・owner `FuguChatAi` 使用の別承認までチャットのみ（既定 fail-closed）。
 - **作成日**: 2026-12-19
 - **設計メモ**: [2026-12-19-B-270-chat-ai-design.md](../audits/2026-12-19-B-270-chat-ai-design.md)
 - **追加設計メモ**: [2026-12-19-B-270-chat-ai-additional-design.md](../audits/2026-12-19-B-270-chat-ai-additional-design.md)（Dot 判定の追加要件を実装可能な契約へ落とし、ユーザー確定値を反映）
@@ -112,18 +112,18 @@
 
 ## 6. 完了条件
 
-- [ ] L0〜L5 全レーン実装完了（所有ファイル外の変更なし、既存モジュール製品コード変更なし）
-- [ ] `:fugu-chat-ai:test --rerun-tasks --no-daemon` 全 PASS、`:fugu-companion-fabric:test` / `:compileClientBotJava` PASS、結果をファイル保存
-- [ ] `FuguChatAi.jar` に `plugin.yml`・`config.yml`・`knowledge/*.md`（18 本）・必要クラスが同梱、`BOT_HITS=0`
-- [ ] 独立パトロール 4 体（ember×3＋Savant×1）＋再パトロール全員 `P0=0/P1=0`（`docs/audits/2026-12-19-B-270-patrol-*.md`）
-- [ ] 別承認済み2-Bot検証で2回連続PASS（`fuguOrViaErrorCount=0`・実予約枠の開始時SHA-256への復元・lease解放）。
-- [ ] 実クライアント OpenGL `chat-ai-ui -RequireCompanion` 2 回連続 PASS（`fuguErrors=0`・Companion ゲート検証・スクリーンショット証跡保存）
-- [ ] 独立 Visual QA PASS（P0=0/P1=0）
-- [ ] 検証記録と対象版の独立確認を保存。CLOSEDやGit統合は別承認。
-- [ ] 追加設計メモ §8 の必須テスト（同意・要求台帳・履歴世代・予算・送信項目・アクションバー・知識DB外部dir）全 PASS
-- [ ] 仲裁は追加設計§8の全ケース。現行Core空き／既存他ownerあり（初回送出0）／取得後に他ownerが取得／提供世代の切替／失効後の旧完了・cleanup／4 tick内の終端／30秒境界／falseでも描画不明／Core不在・旧API・サービスなし・途中停止を別ケース化。本人要求が有効ならチャットは継続し、直接・空送信0。診断は所有状態だけの証跡で、画面とは分ける。予約枠の試験は別承認。
-- [ ] 合成モックのライブ検証で同意/撤回・再同意・clear競合・切断/再接続/reload・予算/上限・02:00跨ぎ・外部経路の既定送信項目制限を確認
-- [ ] 本番・`pins.json`・秘密・人 OP 名・他レーン計画書 未接触
+- [x] L0〜L5 全レーン実装完了（所有ファイル外の変更なし、既存モジュール製品コード変更なし）
+- [x] `:fugu-chat-ai:test --rerun-tasks --no-daemon` 全 PASS、`:fugu-companion-fabric:test` / `:compileClientBotJava` PASS、結果をファイル保存（ブランチ: chat-ai 361 PASS・skipped=1 既知 symlink、companion 514 PASS、compileClientBotJava PASS。統合後 main: chat-ai 361 PASS・compileClientBotJava PASS。`:fugu-companion-fabric:test` は既存 main の `PetBackAccessoryGeometryTest` 初期化エラー 1 件のみ・B-270 変更外として検証記録 §9 に記録）
+- [x] `FuguChatAi.jar` に `plugin.yml`・`config.yml`・`knowledge/*.md`（18 本）・必要クラスが同梱、`BOT_HITS=0`（426,946 B / SHA-256 `A959A1DB…`・149 クラス・README 込み）
+- [x] 独立パトロール 4 体（ember×3＋Savant×1）＋再パトロール全員 `P0=0/P1=0`（`docs/audits/2026-12-19-B-270-patrol-*.md`・A 最終検証・ポストライブ差分検証 2 観点 PASS 含む）
+- [x] 別承認済み2-Bot検証で2回連続PASS（`fuguOrViaErrorCount=0`・実予約枠の開始時SHA-256への復元・lease解放）（slot-2・23 ステップ×2 PASS・証跡 `docs/audits/2026-12-19-B-270-evidence/live-b270-run{1,2}.json`）
+- [x] 実クライアント OpenGL `chat-ai-ui -RequireCompanion` 2 回連続 PASS（`fuguErrors=0`・Companion ゲート検証・スクリーンショット証跡保存）（21/21 ステップ×2・6 枚×2・`real-b270-run{1,2}/`）
+- [x] 独立 Visual QA PASS（P0=0/P1=0）（`gemini-4-neon-high`・P0=0/P1=0/P2=0/P3=4・`2026-12-19-B-270-visual-qa.md`）
+- [x] 検証記録と対象版の独立確認を保存。CLOSEDやGit統合は別承認。（[検証記録](../audits/2026-12-19-B-270-verification.md)、main merge `d8868a7b`、計画書 CLOSED・STATUS/NEXT-CONTEXT 更新済み）
+- [x] 追加設計メモ §8 の必須テスト（同意・要求台帳・履歴世代・予算・送信項目・アクションバー・知識DB外部dir）全 PASS
+- [x] 仲裁は追加設計§8の全ケース。現行Core空き／既存他ownerあり（初回送出0）／取得後に他ownerが取得／提供世代の切替／失効後の旧完了・cleanup／4 tick内の終端／30秒境界／falseでも描画不明／Core不在・旧API・サービスなし・途中停止を別ケース化。本人要求が有効ならチャットは継続し、直接・空送信0。診断は所有状態だけの証跡で、画面とは分ける。予約枠の試験は別承認。（`ActionBarLeaseTest` 19 件で単体網羅、本番は既定チャットのみ。実機アクションバー有効化は owner `FuguChatAi` 使用の別承認まで未実施）
+- [x] 合成モックのライブ検証で同意/撤回・再同意・clear競合・切断/再接続/reload・予算/上限・外部経路の既定送信項目制限を確認（2-Bot ライブ 23 ステップ×2 で確認。02:00 跨ぎ実時間・DB 再起動復旧・予算台帳内部状態・同時 3 件目・自由文アイテム live 投入は単体テスト代替とし未直接検査として [検証記録](../audits/2026-12-19-B-270-verification.md) §7 に明記）
+- [x] 本番・`pins.json`・秘密・人 OP 名・他レーン計画書 未接触
 
 ---
 

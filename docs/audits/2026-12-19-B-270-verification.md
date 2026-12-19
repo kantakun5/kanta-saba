@@ -1,7 +1,7 @@
 # B-270 検証記録（チャット内 AI アシスタント `fugu-chat-ai`）
 
 - 作成: 2026-12-19
-- 結果: **実装・単体テスト・JAR 検証・独立パトロール（初回 4 観点→修正→再 4 観点→A 最終検証）・ポストライブ差分検証 2 観点・2-Bot ライブ 2 回連続 PASS・実クライアント OpenGL 2 回連続 PASS・独立 Visual QA PASS まで完了。main 統合・計画書 CLOSED・`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` 更新は統合コミットで実施（別承認済み）。**
+- 結果: **実装・単体テスト・JAR 検証・独立パトロール（初回 4 観点→修正→再 4 観点→A 最終検証）・ポストライブ差分検証 2 観点・2-Bot ライブ 2 回連続 PASS・実クライアント OpenGL 2 回連続 PASS・独立 Visual QA PASS まで完了。main 統合済み（merge commit `d8868a7b`）・計画書 CLOSED・`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` 更新済み（別承認済み）。**
 - ブランチ / worktree: `feat/b270-chat-ai` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b270-chat-ai`
 - レーン: `ses_d743adcafffej0wUBxywdtZ6Ff`（B-270 登録、統合後に `lane-done`）
 - 正本（変更なし・Dot 再監査 revised 値と一致を各パトロールが SHA-256 実測確認）:
@@ -107,3 +107,13 @@
 - 証跡: `docs/audits/2026-12-19-B-270-evidence/`（ライブ Run1/Run2 JSON＋PNG、実クライアント Run1/Run2 report/summary＋18 PNG）
 - Visual QA: `docs/audits/2026-12-19-B-270-visual-qa.md`
 - ライブ/実クライアント生ログ（gitignore 領域）: `distribution/spikes/evidence/live-test/20261219-180458-slot-2-p7056-b270-chat-ai*`・`20261219-181847-slot-2-p52056-b270-chat-ai*`、`distribution/spikes/evidence/real-client/20261219-183619-slot-2-p27968-chat-ai-ui/`・`20261219-183821-slot-2-p49504-chat-ai-ui/`
+
+## 9. main 統合・統合後確認（2026-12-19）
+
+- `merge` リソース取得（lease `lease-9f71340f23c7`）後、非破壊 `git merge-tree --write-tree main HEAD` で競合なしを確認。main の事前状態は `6e8aa427`、未コミットは他セッションの未追跡 3 件（`distribution/spikes/cooking-models/__pycache__/`・`docs/audits/2026-12-19-commander-session-analysis.md`・`docs/audits/2026-12-19-jinarashi-recheck/`）のみで、これらには触れず保持した。`check-main-clean` はこれら未追跡 3 件により clean=false だったが、追跡ファイルの変更・競合はなかった。
+- **main merge commit: `d8868a7b18a44d40a538d555e3954f57be11991d`**（parents `6e8aa427` ＋ `2e98bb7a`、`merge --no-ff feat/b270-chat-ai`）。コンフリクトなし。merge 後に未追跡 3 件がそのまま残存することを確認。
+- 統合後確認（main worktree `C:\Users\12100f\Desktop\じさく`）:
+  - `:fugu-chat-ai:test`: **BUILD SUCCESSFUL（361 tests PASS / skipped=1 既知 symlink）**
+  - `:fugu-companion-fabric:compileClientBotJava`: **BUILD SUCCESSFUL**
+  - `:fugu-companion-fabric:test`: **失敗 1 件（initializationError）** — `PetBackAccessoryGeometryTest$WindingCheckingVertexConsumer` が `com/mojang/blaze3d/vertex/VertexConsumer` を解決できない。当該テストは **pre-merge main `6e8aa427` に既存**（`git log` で B-208/B-183 由来 `322d9101` 等、B-270 merge `d8868a7b` の変更ファイルに含まれない）。B-270 ブランチ（統合前）では companion-fabric 514 tests PASS を確認済み。B-270 変更外の既存 main 事象として記録し、他モジュール製品コードは保護のため本バッチでは未修正。
+- 統合後ドキュメント更新（本書・計画書 CLOSED 化・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`）は main の docs コミットで実施。merge リソースは統合完了後に解放。
