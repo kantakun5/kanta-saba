@@ -202,6 +202,11 @@ public final class LifeClientNetworking {
         return sendWire(LifeClientState.get().buildMilestoneClaim(jobId, milestoneLevel));
     }
 
+    /** B-283 weekly-trial action: 0=deliver boss item, 1=select JOB_XP, 2=claim. */
+    public static boolean sendWeeklyTrialAction(int jobId, int action) {
+        return sendWire(LifeClientState.get().buildWeeklyTrialAction(jobId, action));
+    }
+
     public static boolean sendToggleSetting(int settingKey, int desiredValue) {
         return sendWire(LifeClientState.get().buildToggleSetting(settingKey, desiredValue));
     }
