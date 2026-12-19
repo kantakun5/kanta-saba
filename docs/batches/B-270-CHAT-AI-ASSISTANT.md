@@ -1,8 +1,11 @@
 # B-270: チャット内 AI アシスタント（`/ai` `/a`・思考中表示・プレイヤーデータ参照・プレイヤー向け知識DB）
 
-- **状態**: 静的監査修正版・着工保留。静的監査は外部API・実ブリッジ・本番・実行・Git変更を認可しない。実装・予約枠検証・実接続・公開／統合はそれぞれ対象版・条件の別承認が必要。モック検証は合成データだけ、本文や鍵を証跡に残さない。
+- **状態**: **追加設計確定版・着工保留（Dot 再監査待ち・実装未着手）**。静的監査は外部API・実ブリッジ・本番・実行・Git変更を認可しない。実装・予約枠検証・実接続・公開／統合はそれぞれ対象版・条件の別承認が必要。モック検証は合成データだけ、本文や鍵を証跡に残さない。
 - **作成日**: 2026-12-19
 - **設計メモ**: [2026-12-19-B-270-chat-ai-design.md](../audits/2026-12-19-B-270-chat-ai-design.md)
+- **追加設計メモ**: [2026-12-19-B-270-chat-ai-additional-design.md](../audits/2026-12-19-B-270-chat-ai-additional-design.md)（Dot 判定の追加要件を実装可能な契約へ落とし、ユーザー確定値を反映）
+- **Dot 監査（初回）**: 受付ID `f653253197b04feb54eccd311e0d51f857879f75dfab8b61168233e93538d9b8`／判定「文書修正・独立再読済み／着工・実接続保留」／[判定票](../audits/2026-12-19-B-270-dot-audit.md)
+- **改訂履歴（追加設計 v2）**: 2026-12-19、Dot 判定の追加要件（同意・要求台帳・履歴世代・予算台帳・アクションバー所有権・外部経路の分離）を [追加設計メモ](../audits/2026-12-19-B-270-chat-ai-additional-design.md) へ具体化し、ユーザー回答（同意UI=チャット内クリックボタン／同意90日・nonce300秒／履歴保持365日／ローカル全体上限500回・入力500万・出力50万トークン/日／外部は個人データも送る設計（既定OFF・別承認＋項目別同意）／アクションバーは期限付き30秒・空で消さない）を反映。Dot 再監査へ提出する。
 - **対象モジュール**: 新設 `fugu-chat-ai`、`fugu-companion-fabric`（`src/clientBot` 検証シナリオのみ）、`distribution`（scripts・live-test シナリオ/overlays）、`settings.gradle.kts`、`docs/player/`（新設）、`docs/audits/`（記録）
 - **保護（厳守）**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway/playit/DB、`secrets/`・`*.secret`・`ai-worker/`、他レーンの計画書（B-260/B-257/B-251/B-245b/B-234b/B-266 等）、`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`（作業ブランチでは編集しない）、既存モジュールの製品コードは一切触らない。検証ボットは `fugubot1`〜`fugubot3` のみ（人 OP 名・本番 DB 非接触）。
 - **レーン**: 新規 worktree 隔離＋`fugu-coord.ps1 lane-register`（modules=`fugu-chat-ai,fugu-companion-fabric,distribution,docs`）。`fugu-companion-fabric` は B-260 レーンと重複するため、**`src/clientBot` 配下の新規ファイル 1 本と `real-client-test.ps1` の追記のみ**に限定する。
@@ -111,11 +114,48 @@
 - [ ] 実クライアント OpenGL `chat-ai-ui -RequireCompanion` 2 回連続 PASS（`fuguErrors=0`・Companion ゲート検証・スクリーンショット証跡保存）
 - [ ] 独立 Visual QA PASS（P0=0/P1=0）
 - [ ] 検証記録と対象版の独立確認を保存。CLOSEDやGit統合は別承認。
+- [ ] 追加設計メモ §8 の必須テスト（同意・要求台帳・履歴世代・予算・送信項目・アクションバー・知識DB外部dir）全 PASS
+- [ ] 合成モックのライブ検証で同意/撤回・再同意・clear競合・切断/再接続/reload・予算/上限・02:00跨ぎ・外部経路の既定送信項目制限を確認
 - [ ] 本番・`pins.json`・秘密・人 OP 名・他レーン計画書 未接触
 
 ---
 
-## 7. 実装チャットへの依頼文
+## 7. 追加設計（Dot 判定の追加要件・確定 2026-12-19）
+
+詳細契約は [追加設計メモ](../audits/2026-12-19-B-270-chat-ai-additional-design.md) を正本とする。主要点:
+
+### 7.1 同意（チャット内クリックボタン）
+- 同意は送信ポリシー単位（`policy_hash`＝provider/scope/destination/model/送信項目/保持条件/ポリシー版/文面版）。同意有効期限 **90 日**、同意ボタン nonce **300 秒**。
+- `/ai <質問>` で有効同意が無ければ**データ取得・送信を一切行わず**、本人だけに送信先・モデル・項目・保持・撤回方法＋`[同意する]/[拒否]/[撤回]/[同意を確認]` ボタンを表示（`ClickEvent` は本人実行コマンド `/ai consent grant|deny <nonce>`・`/ai consent revoke`）。
+- 同意後の質問自動再送はしない。経路・送信先・モデル・項目・保持条件・ポリシー版の変更で再同意。送信直前・表示直前に再照合し、撤回・変更で旧要求を失効。
+- 追加コマンド: `/ai consent [grant|deny|revoke]`、`/ai history [件数]`（確定済みローカル履歴の表示・モデル送信なし・回数非消費）。
+
+### 7.2 送信項目の分離
+- `local_verified`（`local.allow-verified-local: true`・既定 false）: 同意済みなら型付き許可リストの本人データ・直近履歴20行＋関連5・人格を送信。
+- `external`（`sarashina.external-enabled: false` 既定）: 既定は質問文＋公開知識DBのみ。**個人データも送る設計**（`sarashina.personal-data: false` 既定・別承認＋項目別同意＋予算/単価設定時のみ型付き最小項目）。いずれも履歴・人格・正確な座標/名前/UUID・自由文/NBT は送らない。
+- プレイヤーデータは型付き許可リストで射影（所持金・生活職・受理時当日のLife依頼3枠・戦闘職/Jobsハンター・Jobs・RPG集計・MC進捗数・図鑑/レイド/ハント集計・Material名＋数量集計）。名前・UUID・座標・自由文・NBT・Lore・本は送らない。Life依頼は受理時当日セットの正規状態（ACTIVE=進行可／COMPLETED=受取案内のみ／CLAIMED=受取済み／CLAIMING・UNKNOWN_PENDING・QUARANTINED・隔離=案内のみ／未確認=断定しない）。
+
+### 7.3 要求台帳・履歴世代・原子確定
+- 追加テーブル: `chat_requests`, `chat_history_state`, `chat_consents`, `chat_budget_ledger`, `chat_budget_reservations`（`chat_messages` に `request_id`＋UNIQUE）。
+- 受理時に `request_id`・`day_key`（東京02:00受理日固定）・`login_generation`・`history_generation`・`config_generation` を固定。
+- 送信直前に世代・同意・経路許可・予算を再照合し、予算を永続予約（`RESERVED`）してから送信。
+- 成功は単一直列 DB の **1 TX** で 要求COMMITTED・履歴ペア追加・100ターン剪定・利用回数+1・予算CONFIRMED を確定→TX成功後に同一ログイン世代の本人へ表示。失敗/取消は履歴・成功回数なし、予算は確定的失敗のみ RELEASED、不明は UNKNOWN_PENDING で解放せず再送なし。
+- `/ai clear` は 1 TX で全削除＋`history_generation+1`、完了後に通知。旧世代の保存・検索・表示を拒否。起動時復旧で ACCEPTED/SENT→UNKNOWN、RESERVED→UNKNOWN_PENDING（再課金・再送なし）。
+- 切断後は自動転送せず、確定済み回答は `/ai history` で本人が確認。履歴保持 **365 日**・最大100ターン/200行。
+
+### 7.4 予算台帳
+- `budget.enabled: false` 既定。ローカル全体上限 **500 リクエスト/日・入力 500 万トークン/日・出力 50 万トークン/日**。外部は `max-cost-micros-per-day > 0`・入出力単価 > 0 が必須（未設定なら外部 OFF）。
+- 応答は `Accept-Encoding: identity`・非 identity 拒否・64 KiB 上限で読み取り。実 usage があれば実値で確定。
+
+### 7.5 アクションバー所有権
+- 共通所有権レジストリが無いため、自要求・同一ログイン世代・**最大30秒の期限付き**で 4 tick 更新。完了時は**空文字で消さず**完了表示に置換して更新停止。切断/clear/撤回/reload/無効化/期限で停止。
+
+### 7.6 知識 DB 外部ディレクトリ
+- 既定は jar 同梱 `knowledge/*.md`。`knowledge.dir` 指定時は manifest（版・SHA-256）照合、欠損/不一致/リンク/サイズ超過は同梱版へフォールバック。`knowledge.allow-external-dir: false` 既定。
+
+---
+
+## 8. 実装チャットへの依頼文
 
 （対象版への着工・対象検証の明示承認後にのみ使用）
 
