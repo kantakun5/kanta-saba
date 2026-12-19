@@ -442,7 +442,7 @@ public final class FuguLifeScreen extends Screen {
                 headerRight,
                 header.right() - 4 - hrw,
                 header.y() + 4,
-                evolved ? McUiPalette.TEXT_SELL_GREEN : McUiPalette.TEXT_MUTED,
+                McUiPalette.INK_PRIMARY,
                 false);
         if (header.height() >= 23) {
             g.text(
@@ -450,7 +450,7 @@ public final class FuguLifeScreen extends Screen {
                     trim("生活技キー：" + FuguCompanionClient.jobSkillKeyLabel(1) + " / " + FuguCompanionClient.jobSkillKeyLabel(2), Math.max(40, header.width() - 8)),
                     header.x() + 4,
                     header.y() + 15,
-                    McUiPalette.TEXT_SECONDARY,
+                    McUiPalette.INK_PRIMARY,
                     false);
         }
 
@@ -601,6 +601,9 @@ public final class FuguLifeScreen extends Screen {
             Rect xpBtn = wLayout.xpBtn();
             Rect claimBtn = wLayout.claimBtn();
             LifeScreenModel.WeeklyTrialRowView wView = i < weeklyRows.size() ? weeklyRows.get(i) : null;
+            // Stone-card backing so the INK_* row text/buttons sit on CARD_BG with
+            // AA contrast instead of directly on the WELL_BG surface.
+            McGuiChrome.drawStoneCard(g, rowRect.x(), rowRect.y(), rowRect.width(), rowRect.height(), false, wView == null, McUiPalette.ACCENT_NONE);
             int textX = rowRect.x() + 4;
             int textMaxW = Math.max(24, bossBtn.x() - textX - 4);
             int textY = rowRect.y() + Math.max(1, (rowRect.height() - 8) / 2);
@@ -988,7 +991,7 @@ public final class FuguLifeScreen extends Screen {
                             label,
                             cell.x() + Math.max(1, (cell.width() - lw) / 2),
                             colY,
-                            McUiPalette.INK_SECONDARY,
+                            McUiPalette.INK_PRIMARY,
                             false);
                 }
             }
@@ -1013,9 +1016,7 @@ public final class FuguLifeScreen extends Screen {
                             codexView.titleUnlocked(), codexView.badgeUnlocked(), codexView.particleUnlocked()
                         };
                         int[] decoColors = {
-                            McUiPalette.INK_DEEP_AMBER,
-                            McUiPalette.INK_GREEN,
-                            McUiPalette.INK_BLUE
+                            McUiPalette.INK_PRIMARY, McUiPalette.INK_PRIMARY, McUiPalette.INK_PRIMARY
                         };
                         for (int d = 0; d < decoLabels.length; d++) {
                             if (!decoUnlocked[d]) {
@@ -1085,14 +1086,14 @@ public final class FuguLifeScreen extends Screen {
                     font,
                     trim(view.jobName() + " Lv" + view.milestoneLevel() + " 達成報酬", textMaxW),
                     row.x() + 4,
-                    row.y() + 3,
+                    row.y() + 2,
                     McUiPalette.TEXT_PRIMARY,
                     false);
             g.text(
                     font,
                     trim(formatMinor(view.rewardMinor()) + "　" + view.statusLabel(), textMaxW),
                     row.x() + 4,
-                    row.y() + 13,
+                    Math.min(row.bottom() - 9, row.y() + Math.max(11, row.height() - 10)),
                     view.claimable() ? McUiPalette.TEXT_PRICE_GOLD : McUiPalette.TEXT_SECONDARY,
                     false);
             Rect claimBtn = new Rect(row.right() - btnW - 4, row.y() + Math.max(2, (row.height() - 16) / 2), btnW, 16);

@@ -202,7 +202,7 @@ CREATE TABLE life_mastery_collection(
 4. **実クライアント OpenGL** `life-mastery -RequireCompanion`（FuguClientBotMod 登録名）を 2 回連続 PASS（`reportPass=true`, `clientExitCode=0`, `serverFuguErrorCount=0`, Companion ゲート verified）。撮影 9 枚: タブ 2（M5/M10・極意・週次未選択/完了/受取後）、M10 `reduceMotion` 有効静止（`09-skills-m10-reduced-motion.png`・撮影後元値へ復元）、納品消費後の状態、タブ 5（達人図鑑 35 枠・解禁/装飾）。既存 `b245c-life-ui` 回帰 1 回。`slot-2` 使用時 FuguSoundboard 外部パック起因リロードや FuguMap port 8890 衝突は B-268/B-275 手順で回避・復元。
 5. **独立 Visual QA**（画像入力対応モデル・Gemini 4 Neon High 等）: 実クライアント 2 回分の画像を目視、非ネオン・デザインシステム・文字切れ/重なり/コントラスト・`F9` 低モーション方針・既存レイアウト回帰を確認し **P0/P1/P2=0**（既知 P3 は記録）。
 6. **証跡・記録**: `docs/audits/<実施日>-B-283-verification.md`、`docs/audits/<実施日>-B-283-evidence/`（live JSON・実クライアント PNG/report/summary・Visual QA 記録）、`docs/audits/<実施日>-B-283-unit-tests.txt`。計画書を `CLOSED PASS` 化。
-7. **復元・統合・片付け**: 検証スロット使用前バックアップへ SHA-256 完全復元（ファイル数・diff/missing/extra=0、外部 claim-proof 台帳も原状回復）→ coord リース解放。`fugu-coord.ps1 merge` リース取得＋`check-main-clean` 確認後、`main` 取り込み（競合解消）→ 単体再実行 → `main` へ merge。統合後のみ `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新。`lane-done`・worktree/ブランチ削除・リース全解放。本番・`pins.json`・秘密・人 OP 名未接触を確認。`FuguCore.jar` は変更しないため `platform-s0-s3.json` は原則更新不要（stage-prod が要求した場合のみ差分確認）。
+7. **復元・統合・片付け**: 検証スロット使用前バックアップへ SHA-256 完全復元（ファイル数・diff/missing/extra=0、外部 claim-proof 台帳も原状回復）→ coord リース解放。`fugu-coord.ps1 merge` リース取得＋`check-main-clean` 確認後、`main` 取り込み（競合解消）→ 単体再実行 → `main` へ merge。統合後のみ `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新。`lane-done`・worktree/ブランチ削除・リース全解放。本番・`pins.json`・秘密・人 OP 名未接触を確認。`FuguCore.jar` のソース自体は本バッチで未変更だが、main の B-272 統合で `distribution/manifests/platform-s0-s3.json` の FuguCore.jar sha256 が stale になっていたため、ステージ対象ビルド SHA-256（`e30baae2…`）へ同期し `compute-deployment-id.ps1` で deploymentId（`ba0e7485…`）を再計算した（stage-prod preflight PASS・実起動ログ deploymentId 一致を確認）。
 
 ---
 
@@ -228,3 +228,4 @@ CREATE TABLE life_mastery_collection(
 ## 7. 改訂履歴
 
 - 2026-12-19 初版作成（B-251 Wave C を B-283 として分離着手。4 テーブル・マスタリー/週次/図鑑/極意判定・wire/UI/検証手順を固定）。
+- 2026-12-19 独立パトロール・SubQ Savant 監査の指摘を反映: 週次受取 source_key を `weekly_claim:<playerUuid>:<weekKey>:<jobId>` へプレイヤー別化、週次見出し帯 `weeklyHeadingRect()`・行の 2 行表示、`COMMIT_UNKNOWN` 時は納品アイテムを返却しない（`deliveryOutcomeUnknown`）、`reduceMotion` 静止証跡（9 枚目）追加、ライブシナリオの RCON 非同期コマンドを DB/状態ポーリング化・2 回連続実行対応、`LifeBossProcessedItemsTest` の環境前提 1 skip を既知として記録。

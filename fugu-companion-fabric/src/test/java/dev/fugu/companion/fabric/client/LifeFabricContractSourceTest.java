@@ -350,6 +350,12 @@ class LifeFabricContractSourceTest {
         assertTrue(screen.contains("weeklyRowLayouts"), "weekly rows must use the layout API");
         assertTrue(screen.contains("cell.height() < 9"), "tiny codex cells must skip their symbol");
         assertTrue(screen.contains("weeklyRowText"), "weekly rows must use the two-line label helper");
+        assertTrue(
+                screen.contains("drawStoneCard(g, rowRect.x(), rowRect.y(), rowRect.width(), rowRect.height(), false, wView == null"),
+                "weekly rows must sit on a stone-card backing for AA contrast");
+        assertTrue(
+                screen.contains("Math.min(row.bottom() - 9, row.y() + Math.max(11, row.height() - 10))"),
+                "milestone line 2 must clear the card bottom border");
         assertTrue(screen.contains("rowRect.y() + 10"), "weekly line 2 must sit in the lower half of the row");
         assertTrue(screen.contains("codexCells"), "codex grid must use the layout API");
         assertTrue(screen.contains("FovClientSettings.reduceMotion"), "M10 must honour reduceMotion");

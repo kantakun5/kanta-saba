@@ -1,0 +1,275 @@
+{
+    "scenario":  "life-mastery",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T08:30:16.1393347Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "life-mastery",
+                   "scenarioClass":  "dev.fugu.companion.bot.LifeMasteryBotScenario",
+                   "fallbackToDefault":  false,
+                   "pass":  true,
+                   "passed":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "screenshotCount":  9,
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797669011277,
+                   "finishedAtMs":  1797669051820,
+                   "elapsedMs":  40543,
+                   "metrics":  {
+                                   "screenshotCount":  9,
+                                   "expectedScreenshots":  9,
+                                   "prepCommands":  10,
+                                   "reduceMotionShot":  true
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join_life_mode",
+                                     "status":  "PASS",
+                                     "detail":  "mode=life user=fugubot1",
+                                     "durationMs":  8533
+                                 },
+                                 {
+                                     "name":  "prepare_mastery_state",
+                                     "status":  "PASS",
+                                     "detail":  "user=fugubot1 commands=[lifeadmin resetmastery fugubot1, lifeadmin setlevel fugubot1 MINER 100, lifeadmin setlevel fugubot1 HARVESTER_CHEF 100, lifeadmin setlevel fugubot1 ANGLER 25, lifeadmin setmain fugubot1 MINER HARVESTER_CHEF, lifeadmin setmasteryxp fugubot1 MINER 125000, lifeadmin setmasteryxp fugubot1 HARVESTER_CHEF 250000, lifeadmin grantxp fugubot1 MINER 2000, clear fugubot1, lifeadmin giveprep fugubot1 tool 1] waitTicksEach=20",
+                                     "durationMs":  10861
+                                 },
+                                 {
+                                     "name":  "life_screen_open",
+                                     "status":  "PASS",
+                                     "detail":  "screen=FuguLifeScreen roster=7 stateVersion=13",
+                                     "durationMs":  688
+                                 },
+                                 {
+                                     "name":  "prepare_state_verified",
+                                     "status":  "PASS",
+                                     "detail":  "week=2026-12-14 mains=[0, 1] mastery=[0:M5 xp=127000 proof=0, 1:M10 xp=250000 proof=0, 2:M0 xp=0 proof=0, 3:M0 xp=0 proof=0, 4:M0 xp=0 proof=0, 5:M0 xp=0 proof=0, 6:M0 xp=0 proof=0] weekly=[0:choice=0 status=0 progress=0 eligible=true, 1:choice=0 status=0 progress=0 eligible=true] codexTotal=1/35 codex=[0:mask=0, 1:mask=8, 2:mask=0, 3:mask=0, 4:mask=0, 5:mask=0, 6:mask=0] totalProof=0",
+                                     "durationMs":  352
+                                 },
+                                 {
+                                     "name":  "life_roster",
+                                     "status":  "PASS",
+                                     "detail":  "screen=FuguLifeScreen week=2026-12-14 mains=[0, 1] mastery=[0:M5 xp=127000 proof=0, 1:M10 xp=250000 proof=0, 2:M0 xp=0 proof=0, 3:M0 xp=0 proof=0, 4:M0 xp=0 proof=0, 5:M0 xp=0 proof=0, 6:M0 xp=0 proof=0] weekly=[0:choice=0 status=0 progress=0 eligible=true, 1:choice=0 status=0 progress=0 eligible=true] codexTotal=1/35 codex=[0:mask=0, 1:mask=8, 2:mask=0, 3:mask=0, 4:mask=0, 5:mask=0, 6:mask=0] totalProof=0 screenshot=01-life-roster.png",
+                                     "durationMs":  355
+                                 },
+                                 {
+                                     "name":  "codex_before",
+                                     "status":  "PASS",
+                                     "detail":  "totalCodex=1/35 codex[1 農林料理師 mask=8 count=1] screenshot=02-codex-before.png",
+                                     "durationMs":  753
+                                 },
+                                 {
+                                     "name":  "skills_m5_miner",
+                                     "status":  "PASS",
+                                     "detail":  "mastery[0 採掘師 rank=M5 xp=127000 proof=0] passive=極意 II（M5） 鉱脈ソナー持続 2.0秒 cd=-5% weekly[0 採掘師 choice=0 status=0 progress=0 eligible=true claimable=false] weekly[1 農林料理師 choice=0 status=0 progress=0 eligible=true claimable=false] screenshot=03-skills-m5-miner.png",
+                                     "durationMs":  2100
+                                 },
+                                 {
+                                     "name":  "weekly_miner_xp_ready",
+                                     "status":  "PASS",
+                                     "detail":  "weekly[0 採掘師 choice=2 status=1 progress=2000 eligible=true claimable=true] mastery[0 採掘師 rank=M5 xp=127000 proof=0] screenshot=04-weekly-xp-ready.png",
+                                     "durationMs":  1395
+                                 },
+                                 {
+                                     "name":  "weekly_miner_claimed",
+                                     "status":  "PASS",
+                                     "detail":  "weekly[0 採掘師 choice=2 status=2 progress=2000 eligible=true claimable=false] mastery[0 採掘師 rank=M5 xp=132000 proof=1] codex[0 採掘師 mask=16 count=1] screenshot=05-weekly-claimed.png",
+                                     "durationMs":  1406
+                                 },
+                                 {
+                                     "name":  "weekly_chef_boss_delivered",
+                                     "status":  "PASS",
+                                     "detail":  "weekly[1 農林料理師 choice=1 status=1 progress=0 eligible=true claimable=true] codex[1 農林料理師 mask=12 count=2] screenshot=06-weekly-boss-delivered.png",
+                                     "durationMs":  7552
+                                 },
+                                 {
+                                     "name":  "weekly_chef_claimed",
+                                     "status":  "PASS",
+                                     "detail":  "weekly[1 農林料理師 choice=1 status=2 progress=0 eligible=true claimable=false] mastery[1 農林料理師 rank=M10 xp=250000 proof=1] codex[1 農林料理師 mask=28 count=3]",
+                                     "durationMs":  1041
+                                 },
+                                 {
+                                     "name":  "skills_m10_chef",
+                                     "status":  "PASS",
+                                     "detail":  "mastery[1 農林料理師 rank=M10 xp=250000 proof=1] passive=極意 II（M5） 料理★率 +1%pt cd=-10% ultimate=true weekly[1 農林料理師 choice=1 status=2 progress=0 eligible=true claimable=false] screenshot=07-skills-m10-chef.png",
+                                     "durationMs":  2109
+                                 },
+                                 {
+                                     "name":  "skills_m10_reduced_motion",
+                                     "status":  "PASS",
+                                     "detail":  "mastery[1 農林料理師 rank=M10 xp=250000 proof=1] reduceMotion=true original=false toggledByBot=true screenshot=09-skills-m10-reduced-motion.png",
+                                     "durationMs":  891
+                                 },
+                                 {
+                                     "name":  "codex_after",
+                                     "status":  "PASS",
+                                     "detail":  "totalCodex=4/35 totalProof=2 codex[0 採掘師 mask=16 count=1] codex[1 農林料理師 mask=28 count=3] chefTitle=true chefBadge=false chefParticle=false screenshot=08-codex-after.png",
+                                     "durationMs":  1110
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "resetmasterySent=true screenshots=9 expectedScreenshots=9",
+                                     "durationMs":  1397
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-life-roster.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\01-life-roster.png",
+                                           "bytes":  124216
+                                       },
+                                       {
+                                           "name":  "02-codex-before.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\02-codex-before.png",
+                                           "bytes":  126964
+                                       },
+                                       {
+                                           "name":  "03-skills-m5-miner.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\03-skills-m5-miner.png",
+                                           "bytes":  125933
+                                       },
+                                       {
+                                           "name":  "04-weekly-xp-ready.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\04-weekly-xp-ready.png",
+                                           "bytes":  126302
+                                       },
+                                       {
+                                           "name":  "05-weekly-claimed.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\05-weekly-claimed.png",
+                                           "bytes":  125963
+                                       },
+                                       {
+                                           "name":  "06-weekly-boss-delivered.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\06-weekly-boss-delivered.png",
+                                           "bytes":  122494
+                                       },
+                                       {
+                                           "name":  "07-skills-m10-chef.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\07-skills-m10-chef.png",
+                                           "bytes":  125391
+                                       },
+                                       {
+                                           "name":  "09-skills-m10-reduced-motion.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\09-skills-m10-reduced-motion.png",
+                                           "bytes":  125368
+                                       },
+                                       {
+                                           "name":  "08-codex-after.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b283-life-wave-c\\distribution\\spikes\\evidence\\real-client\\20261219-172941-slot-3-p47020-life-mastery\\08-codex-after.png",
+                                           "bytes":  124423
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  9,
+    "screenshots":  [
+                        {
+                            "name":  "01-life-roster.png",
+                            "bytes":  124216,
+                            "relativePath":  "01-life-roster.png"
+                        },
+                        {
+                            "name":  "02-codex-before.png",
+                            "bytes":  126964,
+                            "relativePath":  "02-codex-before.png"
+                        },
+                        {
+                            "name":  "03-skills-m5-miner.png",
+                            "bytes":  125933,
+                            "relativePath":  "03-skills-m5-miner.png"
+                        },
+                        {
+                            "name":  "04-weekly-xp-ready.png",
+                            "bytes":  126302,
+                            "relativePath":  "04-weekly-xp-ready.png"
+                        },
+                        {
+                            "name":  "05-weekly-claimed.png",
+                            "bytes":  125963,
+                            "relativePath":  "05-weekly-claimed.png"
+                        },
+                        {
+                            "name":  "06-weekly-boss-delivered.png",
+                            "bytes":  122494,
+                            "relativePath":  "06-weekly-boss-delivered.png"
+                        },
+                        {
+                            "name":  "07-skills-m10-chef.png",
+                            "bytes":  125391,
+                            "relativePath":  "07-skills-m10-chef.png"
+                        },
+                        {
+                            "name":  "08-codex-after.png",
+                            "bytes":  124423,
+                            "relativePath":  "08-codex-after.png"
+                        },
+                        {
+                            "name":  "09-skills-m10-reduced-motion.png",
+                            "bytes":  125368,
+                            "relativePath":  "09-skills-m10-reduced-motion.png"
+                        }
+                    ],
+    "logOffset":  38424,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T08:30:57.7523688Z"
+}
