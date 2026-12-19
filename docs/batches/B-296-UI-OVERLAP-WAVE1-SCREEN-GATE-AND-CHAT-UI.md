@@ -1,0 +1,156 @@
+# B-296: UI 被り改修 Wave 1 — Screen 表示中の HUD 抑止統一 ＋ チャット付随 UI の追従・排他
+
+- **状態**: `計画`（最終監査官の計画検査待ち。GO まで実装に入らない）
+- **作成日**: 2026-12-20
+- **基準 main**: `a6b52bdc`（実装着手時に最新 main へ追随）
+- **作業ブランチ / worktree**: `feat/b296-ui-overlap-wave1`（実装着手時に最新 main から作成。レーン ID は `fugu-coord.ps1 lane-register` で発行）
+- **対象モジュール**: `fugu-companion-client`, `fugu-companion-fabric`, `distribution`（検証シナリオ追加時のみ）, `docs`
+- **分析レポート**: [2026-12-20-ui-overlap-analysis.md](../audits/2026-12-20-ui-overlap-analysis.md)
+- **設計メモ**: [2026-12-20-B-296-ui-overlap-wave1-design.md](../audits/2026-12-20-B-296-ui-overlap-wave1-design.md)
+- **後続（順次計画）**: Wave 2 = `B-297`（系統 B: HUD 同士の自動回避・既定位置整理・HUD エディタ）、Wave 3 = `B-298`（系統 D: サーバー側 BossBar/Title/チャット操作行の仲裁）。概要は設計メモ §7。
+
+---
+
+## 1. ユーザー確定仕様（2026-12-20 質問ツール回答）
+
+| 論点 | 確定した仕様 |
+|---|---|
+| 困っている場面 | **全選択**: 上部中央のバー同士／右上の HUD 同士／チャット画面の重なり／画面を開くと HUD が透ける／レイド・ハント中の HUD |
+| 改修スコープ | **全部（A〜D）を順次計画**する。本バッチ B-296 では Wave 1（A: Screen 抑止 ＋ C: チャット付随 UI）を実装し、B-297（B: HUD 自動回避）・B-298（D: サーバー側表示）は順次計画書を作成する |
+| HUD 同士の重なり方針 | **自動で避ける**（重なり検出で退避・押し下げ。Jukebox 方式の一般化）。これは Wave 2（B-297）で実装 |
+| 実機の具体例 | 特になし（分析レポートの候補を基に進める） |
+
+---
+
+## 2. ゴール / 非ゴール
+
+### ゴール
+
+1. **系統 A: Screen 表示中の live HUD 抑止を共通ゲートへ統一**
+   - 新規 `FuguHudGate`（`fugu-companion-fabric` client）を追加。`screen != null`（チャット・インベントリ・チェスト・全専用 Screen・`TabOverlayScreen`・`CombatHudLayoutScreen` を含む任意の Screen）または `hud.isHidden()`（F1）または cut-in 抑止中または `externalEditorSuppressed` のとき、**live HUD を描画しない**純関数 + 薄いクライアントラッパを提供する。
+   - live HUD オーバーレイ 15 本すべてを共通ゲート経由に統一: `MoneyHudOverlay` / `SlotOddsHudOverlay` / `CombatHudOverlay` / `LifeHudOverlay` / `RaidHudOverlay` / `AshvaldBossHudOverlay` / `MarketNewsToastOverlay` / `OnboardingMiniHudOverlay` / `FirstActionToastOverlay` / `PetStatusHudOverlay` / `PetPettingHudOverlay` / `CombatStudioOverlay` / `JukeboxNowPlayingHud` / `MinimapHudOverlay` / `MapNavHudOverlay`。
+   - 既存の個別 Screen 判定（`CombatHudLayoutScreen` / `FuguMapScreen` / `JukeboxSettingsScreen` のみ除外）は共通ゲートに包含されるため整理する。
+   - `MoneyHudOverlay` / `SlotOddsHudOverlay` / `PetPettingHudOverlay` の F1（`hud.isHidden()`）無視を修正。
+   - `CombatStudioOverlay` は cut-in の描画主体なので、自身は `screen != null || hud.isHidden()` のみで停止する（cut-in フラグでは自身を止めない）。
+   - `LifeHudOverlay` に cut-in 抑止を追加して他 HUD と統一。`PetPettingHudOverlay` にも cut-in 抑止を追加。
+   - `CombatHudLayoutScreen` のプレビュー描画（Screen 自前）と Screen 内オーバーレイ（インベントリ系・Workbench・`TabOverlayScreen` 自前）は対象外・不変。
+   - Screen を閉じると live HUD が即時復帰する。
+2. **系統 C: チャット付随 UI の追従・排他・下部 HUD 帯回避**
+   - 新規 `ChatOverlayAnchor`（純ロジック）を追加。パネル下端アンカーを `min(inputTopY - 2, screenHeight - 40)`（`screenHeight - 40` はバニラのチャット履歴下端＝下部 HUD 帯の上端）とし、上端は `max(4, ...)` でクランプする。
+   - `EmojiPickerLayout`（絵文字ピッカー・絵文字オートコンプリート）と `VoiceUiLayout`（録音/プレビューパネル）に、入力欄上端を受け取ってアンカーへ追従する**新しいオーバーロード**を追加（既存シグネチャと既存テストは後方互換維持）。
+   - 描画配線（`ChatEmojiUi` / `ChatVoiceUi`）を新オーバーロードへ切り替え、複数行入力時は入力欄の上端に追従、1〜3 行時は `screenHeight - 40` でバニラ下部 HUD（ハート/XP/ホットバー）帯を避ける。
+   - **排他**: 音声パネル（録音中・プレビュー表示中）がアクティブな間は、絵文字ピッカーを開かない・絵文字オートコンプリートを描画しない。ピッカー表示中に声ボタンを押した場合は声操作を優先してピッカーを閉じる。これにより「オートコンプリート×声パネル」「ピッカー×声パネル（狭幅含む）」の重なりを構造的に排除する。
+   - **バニラ `CommandSuggestions`**: 複数行入力欄と下端固定のバニラ候補の重なりを解消するため、`CommandSuggestions.showSuggestions` の `SuggestionsList` 生成 Y を入力欄上端アンカーへ寄せる Mixin を調査・実装する（実装可否は Phase 1 で確定。困難なら既知残置として記録し、Fugu 側オートコンプリートの非重複を優先）。
+   - **任意（P3）**: 複数行時の拡張背景（`ChatInputEnhancements`）の右端を入力欄右端＋2 に制限し、右下ボタン直上の暗帯（B-288 V-2）を解消する。
+3. **テスト・証跡**
+   - 共通ゲート・アンカー・各レイアウトの単体テストを追加。既存テストは壊さない。
+   - 実クライアント OpenGL で「Screen 開放中の HUD 非表示」「チャット複数行＋ピッカー/音声パネルの非重複」「下部 HUD 帯回避」をスクリーンショット証拠付きで確認する（2 回連続 PASS・`fuguErrors=0`・Companion ゲート・SHA 復元一致）。スクリーンショットは `docs/audits/2026-12-20-B-296-evidence/` に保存。
+
+### 非ゴール
+
+- **系統 B**（HUD 同士の自動回避・既定位置整理・HUD エディタ衝突対策・右上/レイド/ハント HUD の再配置）→ `B-297`。
+- **系統 D**（サーバー側 BossBar/Title/ActionBar 仲裁拡張・チャット操作行・WelcomeGuide 割り込み・頭上表示）→ `B-298`。
+- バニラ HUD（ハート・ホットバー・XP・ポーション効果等）自体の非表示化・位置変更。
+- 新規 HUD パーツ・新規設定キー・チャット UI の見た目刷新（寸法・色・文言・ボタン配置は不変）。
+- 本番 `C:\Users\12100f\Desktop\26.2 - コピー`・`pins.json`・本番 DB・`secrets/`・人 OP 名 5 名・他レーンファイル。
+- 系統 B/D の実装。
+
+---
+
+## 3. ロックした判断（このバッチで変えないこと・契約）
+
+| 項目 | ロック内容 |
+|---|---|
+| Screen 抑止の原則 | **live HUD は任意の Screen 開放中（`client.gui.screen() != null`）に描画しない**。`ChatScreen`・インベントリ・チェスト・全専用 Screen・`TabOverlayScreen`（Alt 長押し）・`CombatHudLayoutScreen` を含む。例外は Screen 自身が描画するプレビュー/画面内オーバーレイのみ |
+| F1 | 全 live HUD が `client.gui.hud.isHidden()` を尊重する（未対応だった Money / SlotOdds / PetPetting を修正） |
+| cut-in | 既存の cut-in 一斉非表示（`CombatStudioOverlay.isCutinHidingOtherHud()`）を全 HUD に統一（LifeHud / PetPetting の漏れを修正）。`CombatStudioOverlay` 自身は cut-in フラグで停止しない |
+| 共通ゲート | 判定ロジックは純関数（`allowLiveHud(boolean screenOpen, boolean hudHidden, boolean cutinHiding, boolean externalSuppressed)`）に集約し単体テスト可能にする。既存の公開 API（`setExternalEditorSuppressed` 等）は維持 |
+| HUD の見た目・設定 | HUD の寸法・色・フォント・文言・既定座標・`HudPart` 11 種・保存キー・永続化形式は不変（系統 B で扱う） |
+| チャットアンカー | `hudTop = screenHeight - 40`（バニラチャット履歴下端・下部 HUD 帯上端）。`panelBottom = min(inputTopY - 2, hudTop)`、`panelTop = max(4, panelBottom - panelHeight)`。`inputTopY` は入力欄（`EditBox`）の現在の `getY()` |
+| 既存シグネチャ互換 | `EmojiPickerLayout` / `VoiceUiLayout` の既存メソッドは現行計算のまま残す（既存テスト・呼び出し互換）。アンカー対応は新しいオーバーロードまたは新メソッドで追加 |
+| パネル寸法 | ピッカー 164×最大190（最小118）、オートコンプリート幅・行高、録音パネル 196×34、プレビューパネル 196×46、ボタン 22×12、ギャップ等は不変。画面内に収まらない分は高さ縮小・クランプで対応 |
+| 排他 | 音声パネル（録音/プレビュー）アクティブ中は絵文字ピッカーを開かない・絵文字オートコンプリートを描画しない。ピッカー表示中に声ボタン押下時は声操作を優先してピッカーを閉じる。録音/プレビューの停止・送信・破棄ボタンは常に操作可能に保つ |
+| バニラ CommandSuggestions | 変更は Mixin で最小限（`SuggestionsList` の Y 追従）。既存のコマンド候補・プレイヤー名候補・キー操作・マウス操作の動作を変えない。実装困難なら既知残置として検証記録に明記 |
+| 拡張背景の右端 | 任意（P3）。行う場合も複数行時のみ入力欄右端＋2 に制限し、1 行時・ボタン・入力幅計算は不変 |
+| 保護対象 | 本番・`pins.json`・本番 DB/playerdata・`secrets/`・人 OP 名 5 名・他レーンファイルは未接触。検証は `fugu-coord.ps1` 予約キュー経由で `slot-2`/`slot-3` を使用 |
+
+---
+
+## 4. 手順 / レーン分割（検証 → 本番の順・本番データ非接触）
+
+### Phase 0: 計画検査（実装前）
+1. 本計画書＋設計メモを最終監査官へ提出し、`docs/audits/2026-12-20-B-296-plan-audit.md` に判定を記録。**GO（P0/P1=0）まで実装に入らない**。
+
+### Phase 1: レーン準備・前提調査
+2. `fugu-coord.ps1 status` / `check-main-clean` を確認し、最新 main から worktree `wt-b296-ui-overlap-wave1` ＋ブランチ `feat/b296-ui-overlap-wave1` を作成。
+3. `fugu-coord.ps1 lane-register -Modules fugu-companion-client,fugu-companion-fabric,distribution,docs -Batch B-296` を実行。
+4. 他レーン（B-277 `feat/b277-companion-installer`、B-287 `feat/b287-tutorial-guide`、B-295 等）の未コミット変更と対象ファイルが重複しないか確認。特に `fugu-companion-fabric` / `fugu-companion-client` は B-277・B-287 とモジュールが重なるため、ファイル単位で確認し競合時は調整する。
+5. 実装 1C 着手前に、Minecraft 26.2 クライアント JAR の `CommandSuggestions.showSuggestions` バイトコードを `javap` で確認し、`SuggestionsList` の Y を変更できる Mixin ポイント（`@ModifyVariable`/`@ModifyArg`/`@Shadow` 等）を特定して設計メモへ追記する。
+
+### Phase 2: 実装（`ember-max` 並列・ファイル非重複・依存順あり）
+
+| 担当 | 対象ファイル | 内容 | 依存 |
+|---|---|---|---|
+| **実装 1A** | `fugu-companion-fabric/src/client/java/dev/fugu/companion/fabric/client/FuguHudGate.java`（新規）／`src/test/.../client/FuguHudGateTest.java`（新規）／`MoneyHudOverlay.java`・`SlotOddsHudOverlay.java`・`CombatHudOverlay.java`・`life/LifeHudOverlay.java`・`raid/RaidHudOverlay.java`・`boss/AshvaldBossHudOverlay.java`・`MarketNewsToastOverlay.java`・`onboarding/OnboardingMiniHudOverlay.java`・`onboarding/FirstActionToastOverlay.java`・`onboarding/OnboardingRenderGuards.java`・`PetStatusHudOverlay.java`・`PetPettingHudOverlay.java`・`CombatStudioOverlay.java`・`jukebox/JukeboxNowPlayingHud.java`・`map/MinimapHudOverlay.java`・`map/MapNavHudOverlay.java` | 共通ゲート新設と全 live HUD の描画条件統一（Screen・F1・cut-in・externalEditorSuppressed）。既存個別 Screen 判定の整理、LifeHud/PetPetting の cut-in 追加、CombatStudio の Screen 停止 | なし |
+| **実装 1B** | `fugu-companion-client/src/main/java/dev/fugu/companion/client/emoji/ChatOverlayAnchor.java`（新規）／`EmojiPickerLayout.java`／`src/test/.../emoji/ChatOverlayAnchorTest.java`（新規）・`EmojiPickerLayoutTest.java`／`fugu-companion-fabric/src/main/java/dev/fugu/companion/fabric/media/VoiceUiLayout.java`／`fugu-companion-fabric/src/test/.../media/VoiceUiLayoutTest.java` | アンカー純ロジック新設。`EmojiPickerLayout` に anchored 版（ピッカー・オートコンプリート）、`VoiceUiLayout` に anchored 版 `panelRect` をオーバーロード追加。既存シグネチャ・既存テストは不変。単体テスト追加 | なし（1A と並列可） |
+| **実装 1C** | `ChatEmojiUi.java`／`voice/ChatVoiceUi.java`／`ChatInputEnhancements.java`／`mixin/ChatScreenMixin.java`／必要なら新規 `mixin/CommandSuggestionsMixin.java`＋`src/client/resources/fugu-companion.client.mixins.json`／関連テスト（`ChatInputUi` 系・`VoiceUiLayoutTest` 追加分は除く） | 1B の新 API を使った描画配線。入力欄 `getY()` をアンカーへ渡す。音声パネル優先の排他（ピッカー・オートコンプリート抑止、声ボタン押下でピッカーを閉じる）。バニラ `CommandSuggestions` の Y 追従 Mixin（Phase 1 調査に基づく。困難なら未実装理由を記録）。任意: 拡張背景の右端制限（P3） | **1B の完了後**（1A とは並列可） |
+
+- **触らないファイル**: `docs/STATUS.md` / `docs/NEXT-CONTEXT.md`（main 統合時のみ更新）、他レーンの計画書・監査ログ、`distribution/client-installer/pins.json`。
+- 実装完了後、統合してビルド＋単体テスト: `:fugu-companion-client:test :fugu-companion-fabric:test :fugu-companion-fabric:compileClientBotJava`。結果を `docs/audits/2026-12-20-B-296-unit-tests.txt` に保存（既知の `PetBackAccessoryGeometryTest` 初期化エラー 1 件は main 既存か確認し、既存ならその旨を明記）。
+- 実装担当は自己検証・自己パトロール禁止。完了報告は変更ファイル・テスト結果・未解決点のみ。
+
+### Phase 3: 独立パトロール（`ember-patrol` ×3 ＋ `subq-savant` ×1・並列・読取専用）
+- **A 班**: 共通ゲート `FuguHudGate` の真理値表、全 HUD オーバーレイの適用漏れ・二重判定・回帰（cut-in/外部抑止/Onboarding 条件の維持）。
+- **B 班**: `ChatOverlayAnchor` / `EmojiPickerLayout` / `VoiceUiLayout` の純ロジック境界（1〜最大行・低解像度・狭幅・下端クランプ・既存互換）。
+- **C 班**: 描画配線・排他・CommandSuggestions Mixin・`ChatInputEnhancements`（録音操作の維持、描画順・クリック判定、NPE/例外安全性）。
+- **D 班（Savant）**: テスト網羅性・設計メモとの整合・非ゴール混入・保護対象非接触の確認。
+- P0/P1 が 1 件でもあれば修正→差分再パトロール。P0/P1=0 になるまで先へ進まない。
+
+### Phase 4: 検証（証拠必須）
+- **実クライアント OpenGL**（`real-client-test.ps1`、`fugu-coord.ps1 reserve` → `gui-client` 取得、`slot-2`/`slot-3`）:
+  - 既存の `chat-input-ui` / `chat-voice-ui` 回帰に加え、本バッチの新シナリオ（例 `ui-overlap-wave1`）または既存シナリオ拡張で、① Menü/インベントリ/チャット/Alt TAB 開放中に live HUD が描画されないこと ② チャット 2〜4 行入力時にピッカー/音声パネル/オートコンプリートが入力欄上端に追従し重ならないこと ③ 録音/プレビューパネルが下部 HUD 帯（ハート/XP/ホットバー）と重ならないこと ④ 録音中はピッカー/オートコンプリートが抑止されること、をスクリーンショット証拠付きで確認。
+  - **2 回連続 PASS**・`fuguErrors=0`・Companion ゲート検証・使用スロット SHA 復元一致。
+  - スクリーンショットは `docs/audits/2026-12-20-B-296-evidence/` に保存（検証手順・日時と対応づけ）。
+- **Visual QA**: 画像対応モデルで主要スクリーンショットを確認（重なりゼロ・既存 UI の退行なし）。
+- 実機検証は **スクリーンショット等の証拠が揃ったものだけを「検証済み」** とし、未実施項目は検証記録に明記する。
+
+### Phase 5: 統合・片付け
+- `docs/audits/2026-12-20-B-296-verification.md` 作成、計画書を CLOSED 化。
+- merge リース取得 → `check-main-clean` → `main` へ統合 → `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新 → リース解放 → `lane-done` → worktree 片付け。
+
+---
+
+## 5. 完了条件
+
+1. **計画監査**: 最終監査官 GO（P0/P1=0）。
+2. **単体テスト**: `:fugu-companion-client:test`・`:fugu-companion-fabric:test`・`:fugu-companion-fabric:compileClientBotJava` PASS（結果を `docs/audits/2026-12-20-B-296-unit-tests.txt` に保存）。新規テストが 1A/1B/1C をカバー。
+3. **独立パトロール**: 4 班並列＋差分再確認で **P0=0 / P1=0**。
+4. **実クライアント検証**: 2 回連続 PASS・`fuguErrors=0`・Companion ゲート検証・SHA 復元一致、スクリーンショット証拠保存（`docs/audits/2026-12-20-B-296-evidence/`）。
+5. **Visual QA**: PASS（P0=0/P1=0。残 P2/P3 は検証記録に明記）。
+6. **記録**: `docs/audits/2026-12-20-B-296-verification.md` に検証結果・未検証事項・証跡パスを記載。計画書 CLOSED 化。main 統合後に STATUS/NEXT-CONTEXT 更新。
+7. 未検証・残置（例: CommandSuggestions Mixin を見送った場合）は「未検証」と明記。
+
+---
+
+## 6. 実装チャットへの依頼文
+
+### 実装 1A（共通ゲート・HUD 統一）
+- 計画書 `docs/batches/B-296-UI-OVERLAP-WAVE1-SCREEN-GATE-AND-CHAT-UI.md` と設計メモ `docs/audits/2026-12-20-B-296-ui-overlap-wave1-design.md` の §1〜§3 を読むこと。
+- 新規 `FuguHudGate.java` を作成し、`allowLiveHud(boolean screenOpen, boolean hudHidden, boolean cutinHiding, boolean externalSuppressed)` の純関数と Minecraft クライアント用ラッパを実装する。
+- 対象 live HUD 15 本すべての `extractRenderState` 冒頭を共通ゲートに統一する。既存の個別 Screen 判定・F1 判定・cut-in 判定を置換・整理し、二重判定を残さない。`CombatStudioOverlay` 自身は cut-in フラグで停止しないこと。`OnboardingRenderGuards` は既存の追加条件（レイド/ボス/市場トースト）を維持したままゲート経由にする。
+- `FuguHudGateTest` を追加し真理値表を全網羅する。既存テストを壊さない。
+- 対象外: Chat 系ファイル（1C 担当）、`fugu-companion-client`（1B 担当）。
+
+### 実装 1B（アンカー純ロジック・レイアウト拡張）
+- 計画書・設計メモ §4 を読むこと。
+- `fugu-companion-client` に `ChatOverlayAnchor` を新規作成する（`hudTop = screenHeight - 40`、`panelBottom = min(inputTopY - 2, hudTop)`、`panelTop = max(4, panelBottom - height)`）。
+- `EmojiPickerLayout` に inputTopY を受け取る anchored 版（ピッカー・オートコンプリート）をオーバーロードで追加。`VoiceUiLayout` に anchored 版 `panelRect` をオーバーロードで追加。既存メソッドの計算・既存テストは一切変えない。
+- 単体テスト（`ChatOverlayAnchorTest`、`EmojiPickerLayoutTest` 追加、`VoiceUiLayoutTest` 追加）で 1 行〜最大行、542×360 での下部 HUD 帯回避、低解像度クランプ、狭幅を検証する。
+- 対象外: fabric client の描画配線（1C 担当）、HUD オーバーレイ（1A 担当）。
+
+### 実装 1C（チャット描画配線・排他・CommandSuggestions）
+- 計画書・設計メモ §5 を読むこと。1B の成果物（anchored オーバーロード）を使って `ChatEmojiUi` / `ChatVoiceUi` を配線する。入力欄 `getY()` をアンカーに渡す。
+- 音声パネル（録音/プレビュー）アクティブ中は絵文字ピッカーを開かない・絵文字オートコンプリートを描画しない。ピッカー表示中に声ボタンを押したらピッカーを閉じて声操作を優先する。録音/プレビューの停止・送信・破棄操作を阻害しない。
+- Minecraft 26.2 の `CommandSuggestions` を `javap` で確認し、`SuggestionsList` の Y を入力欄上端アンカーへ追従させる Mixin を実装可能なら追加する（`@Mixin`・必要なら mixins.json 更新）。困難なら理由と代替を `docs/audits/2026-12-20-B-296-implementation-notes.md` に記録する。
+- 任意（P3）: `ChatInputEnhancements` の複数行拡張背景の右端を入力欄右端+2 に制限し、ボタン直上の暗帯を解消。
+- 対象外: 1A の HUD 系ファイル、1B のレイアウトファイル、サーバー側表示。
