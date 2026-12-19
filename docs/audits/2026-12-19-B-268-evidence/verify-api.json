@@ -1,8 +1,8 @@
 {
   "localCatalog": {
     "status": 200,
-    "bytes": 290992,
-    "catalogVersion": "v-45dc84d0c3f8bf23",
+    "bytes": 291233,
+    "catalogVersion": "v-f025229614e47808",
     "featureCount": 64,
     "firstId": "feat-chat-voice-messages",
     "firstIndex": 0,
@@ -51,8 +51,8 @@
   },
   "publicCatalog": {
     "status": 200,
-    "bytes": 290992,
-    "catalogVersion": "v-45dc84d0c3f8bf23",
+    "bytes": 291233,
+    "catalogVersion": "v-f025229614e47808",
     "featureCount": 64,
     "firstId": "feat-chat-voice-messages",
     "firstIndex": 0,
