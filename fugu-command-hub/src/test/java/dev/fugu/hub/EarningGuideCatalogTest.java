@@ -336,6 +336,42 @@ class EarningGuideCatalogTest {
     }
 
     @Test
+    void minionCardInMidTabMatchesB302Contract() {
+        long minionCardCount =
+                java.util.Arrays.stream(Tab.values())
+                        .flatMap(tab -> EarningGuideCatalog.cardsFor(tab).stream())
+                        .filter(card -> "minionsell".equals(card.command()))
+                        .count();
+        assertEquals(1, minionCardCount);
+
+        Card minion =
+                EarningGuideCatalog.cardsFor(Tab.MID).stream()
+                        .filter(card -> "minionsell".equals(card.command()))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(21, minion.slot());
+        assertEquals("HOPPER", minion.material());
+        assertEquals("ミニオンで自動売却＆受取・強化", minion.title());
+        assertEquals("5分ごとに自動売却", minion.tag());
+        assertEquals("FuguMinionBridge", minion.plugin());
+
+        String joined = minion.title() + " " + minion.tag() + " " + String.join(" ", minion.lines());
+        assertTrue(joined.contains("生活職7職"), "must mention all 7 life jobs: " + joined);
+        assertTrue(joined.contains("Lv10"), "must mention Lv10 milestone: " + joined);
+        assertTrue(joined.contains("Lv20"), "must mention Lv20 milestone: " + joined);
+        assertTrue(joined.contains("Lv100"), "must mention Lv100 milestone: " + joined);
+        assertTrue(joined.contains("最大10体"), "must mention the lifetime 10 cap: " + joined);
+        assertTrue(joined.contains("7種から選択"), "must mention choosing among 7 types: " + joined);
+        assertTrue(joined.contains("/menu"), "must route receive/upgrade via /menu: " + joined);
+        assertTrue(joined.contains("対応Companion＋売却権限"), "must state Companion+permission gate: " + joined);
+        assertTrue(joined.contains("5分ごと"), "must mention the 5-minute auto-sell cycle: " + joined);
+        assertTrue(joined.contains("自分で入れた"), "must warn about self-stored items being sold: " + joined);
+        assertTrue(joined.contains("保護対象外"), "must scope the warning to unprotected items: " + joined);
+        assertTrue(joined.contains("配置上限5体"), "must distinguish the 5 placement cap: " + joined);
+        assertTrue(joined.contains("/minionsell"), "must guide players to /minionsell: " + joined);
+    }
+
+    @Test
     void pluginYmlRegistersKasegiCommandWithoutForbiddenKeywords() throws Exception {
         String yml = Files.readString(Path.of("src/main/resources/plugin.yml"));
         assertTrue(yml.contains("kasegi:"));

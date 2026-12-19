@@ -1,0 +1,1391 @@
+{
+  "schemaVersion": 1,
+  "migrationId": "B-302.v1",
+  "batch": "B-302",
+  "description": "AxMinions 1.0.20-all.jar 配置へのケース固定差分マイグレーション。全上書き禁止。旧値->適用、新値->no-op、想定外->無変更中止。",
+  "jar": {
+    "file": "AxMinions-1.0.20-all.jar",
+    "sha256": "911a6ffce59d2d32ad07ad82114c841e52107bdebfc6aa76e4986576c0ac59e3"
+  },
+  "staircase": {
+    "2": 1000,
+    "3": 3000,
+    "4": 10000,
+    "5": 20000,
+    "6": 50000,
+    "7": 150000,
+    "8": 500000,
+    "9": 1000000,
+    "10": 5000000
+  },
+  "perMinionTotal": 6734000,
+  "excludedMinions": [
+    "seller"
+  ],
+  "cases": [
+    {
+      "id": "B302-MONEY-miner-2",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.2.requirements.money",
+      "minion": "miner",
+      "level": 2,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000,
+        "raw": "1000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-3",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.3.requirements.money",
+      "minion": "miner",
+      "level": 3,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 3000,
+        "raw": "3000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-4",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.4.requirements.money",
+      "minion": "miner",
+      "level": 4,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 10000,
+        "raw": "10000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-5",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.5.requirements.money",
+      "minion": "miner",
+      "level": 5,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 20000,
+        "raw": "20000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-6",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.6.requirements.money",
+      "minion": "miner",
+      "level": 6,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 50000,
+        "raw": "50000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-7",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.7.requirements.money",
+      "minion": "miner",
+      "level": 7,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 150000,
+        "raw": "150000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-8",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.8.requirements.money",
+      "minion": "miner",
+      "level": 8,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 500000,
+        "raw": "500000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-9",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.9.requirements.money",
+      "minion": "miner",
+      "level": 9,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000000,
+        "raw": "1000000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-miner-10",
+      "kind": "money",
+      "file": "minions/miner.yml",
+      "yamlPath": "upgrades.10.requirements.money",
+      "minion": "miner",
+      "level": 10,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 5000000,
+        "raw": "5000000"
+      },
+      "seedFileSha256": "22bbf1a043dd109c1ff6f8fc19377786fc95866f3fc2e0edef181f0396f0b4e3"
+    },
+    {
+      "id": "B302-MONEY-lumber-2",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.2.requirements.money",
+      "minion": "lumber",
+      "level": 2,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000,
+        "raw": "1000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-3",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.3.requirements.money",
+      "minion": "lumber",
+      "level": 3,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 3000,
+        "raw": "3000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-4",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.4.requirements.money",
+      "minion": "lumber",
+      "level": 4,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 10000,
+        "raw": "10000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-5",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.5.requirements.money",
+      "minion": "lumber",
+      "level": 5,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 20000,
+        "raw": "20000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-6",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.6.requirements.money",
+      "minion": "lumber",
+      "level": 6,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 50000,
+        "raw": "50000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-7",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.7.requirements.money",
+      "minion": "lumber",
+      "level": 7,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 150000,
+        "raw": "150000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-8",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.8.requirements.money",
+      "minion": "lumber",
+      "level": 8,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 500000,
+        "raw": "500000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-9",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.9.requirements.money",
+      "minion": "lumber",
+      "level": 9,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000000,
+        "raw": "1000000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-lumber-10",
+      "kind": "money",
+      "file": "minions/lumber.yml",
+      "yamlPath": "upgrades.10.requirements.money",
+      "minion": "lumber",
+      "level": 10,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 5000000,
+        "raw": "5000000"
+      },
+      "seedFileSha256": "5d4a5dc9dc67822c0a1530124e6d27b76e2d908f230617b9254c06d637073f5f"
+    },
+    {
+      "id": "B302-MONEY-farmer-2",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.2.requirements.money",
+      "minion": "farmer",
+      "level": 2,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000,
+        "raw": "1000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-3",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.3.requirements.money",
+      "minion": "farmer",
+      "level": 3,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 3000,
+        "raw": "3000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-4",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.4.requirements.money",
+      "minion": "farmer",
+      "level": 4,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 10000,
+        "raw": "10000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-5",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.5.requirements.money",
+      "minion": "farmer",
+      "level": 5,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 20000,
+        "raw": "20000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-6",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.6.requirements.money",
+      "minion": "farmer",
+      "level": 6,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 50000,
+        "raw": "50000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-7",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.7.requirements.money",
+      "minion": "farmer",
+      "level": 7,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 150000,
+        "raw": "150000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-8",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.8.requirements.money",
+      "minion": "farmer",
+      "level": 8,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 500000,
+        "raw": "500000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-9",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.9.requirements.money",
+      "minion": "farmer",
+      "level": 9,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000000,
+        "raw": "1000000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-farmer-10",
+      "kind": "money",
+      "file": "minions/farmer.yml",
+      "yamlPath": "upgrades.10.requirements.money",
+      "minion": "farmer",
+      "level": 10,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 5000000,
+        "raw": "5000000"
+      },
+      "seedFileSha256": "7be7be9e6fed965c53b150b1e0d32808e1a3d5b1717f246329857b89d4073944"
+    },
+    {
+      "id": "B302-MONEY-fisher-2",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.2.requirements.money",
+      "minion": "fisher",
+      "level": 2,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000,
+        "raw": "1000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-3",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.3.requirements.money",
+      "minion": "fisher",
+      "level": 3,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 3000,
+        "raw": "3000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-4",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.4.requirements.money",
+      "minion": "fisher",
+      "level": 4,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 10000,
+        "raw": "10000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-5",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.5.requirements.money",
+      "minion": "fisher",
+      "level": 5,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 20000,
+        "raw": "20000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-6",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.6.requirements.money",
+      "minion": "fisher",
+      "level": 6,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 50000,
+        "raw": "50000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-7",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.7.requirements.money",
+      "minion": "fisher",
+      "level": 7,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 150000,
+        "raw": "150000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-8",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.8.requirements.money",
+      "minion": "fisher",
+      "level": 8,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 500000,
+        "raw": "500000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-9",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.9.requirements.money",
+      "minion": "fisher",
+      "level": 9,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000000,
+        "raw": "1000000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-fisher-10",
+      "kind": "money",
+      "file": "minions/fisher.yml",
+      "yamlPath": "upgrades.10.requirements.money",
+      "minion": "fisher",
+      "level": 10,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 5000000,
+        "raw": "5000000"
+      },
+      "seedFileSha256": "51b2d9fdaef2fcd121c1d17eeb4ce322f72614f96139706edf15bc5c476a577d"
+    },
+    {
+      "id": "B302-MONEY-crafter-2",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.2.requirements.money",
+      "minion": "crafter",
+      "level": 2,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000,
+        "raw": "1000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-3",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.3.requirements.money",
+      "minion": "crafter",
+      "level": 3,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 3000,
+        "raw": "3000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-4",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.4.requirements.money",
+      "minion": "crafter",
+      "level": 4,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 10000,
+        "raw": "10000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-5",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.5.requirements.money",
+      "minion": "crafter",
+      "level": 5,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 20000,
+        "raw": "20000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-6",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.6.requirements.money",
+      "minion": "crafter",
+      "level": 6,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 50000,
+        "raw": "50000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-7",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.7.requirements.money",
+      "minion": "crafter",
+      "level": 7,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 150000,
+        "raw": "150000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-8",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.8.requirements.money",
+      "minion": "crafter",
+      "level": 8,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 500000,
+        "raw": "500000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-9",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.9.requirements.money",
+      "minion": "crafter",
+      "level": 9,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000000,
+        "raw": "1000000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-crafter-10",
+      "kind": "money",
+      "file": "minions/crafter.yml",
+      "yamlPath": "upgrades.10.requirements.money",
+      "minion": "crafter",
+      "level": 10,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 5000000,
+        "raw": "5000000"
+      },
+      "seedFileSha256": "30cffea9bfa6d93d78240b721ea7e3ab26a23fa1f7ef6df6263397e392d2a9aa"
+    },
+    {
+      "id": "B302-MONEY-collector-2",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.2.requirements.money",
+      "minion": "collector",
+      "level": 2,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000,
+        "raw": "1000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-3",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.3.requirements.money",
+      "minion": "collector",
+      "level": 3,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 3000,
+        "raw": "3000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-4",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.4.requirements.money",
+      "minion": "collector",
+      "level": 4,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 10000,
+        "raw": "10000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-5",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.5.requirements.money",
+      "minion": "collector",
+      "level": 5,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 20000,
+        "raw": "20000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-6",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.6.requirements.money",
+      "minion": "collector",
+      "level": 6,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 50000,
+        "raw": "50000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-7",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.7.requirements.money",
+      "minion": "collector",
+      "level": 7,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 150000,
+        "raw": "150000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-8",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.8.requirements.money",
+      "minion": "collector",
+      "level": 8,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 500000,
+        "raw": "500000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-9",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.9.requirements.money",
+      "minion": "collector",
+      "level": 9,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000000,
+        "raw": "1000000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-collector-10",
+      "kind": "money",
+      "file": "minions/collector.yml",
+      "yamlPath": "upgrades.10.requirements.money",
+      "minion": "collector",
+      "level": 10,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 5000000,
+        "raw": "5000000"
+      },
+      "seedFileSha256": "79c3adb006a3a6bfc202a0b2cf41c0dd506a72a17af0fdf72c29bd6413f14cc6"
+    },
+    {
+      "id": "B302-MONEY-slayer-2",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.2.requirements.money",
+      "minion": "slayer",
+      "level": 2,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000,
+        "raw": "1000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-3",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.3.requirements.money",
+      "minion": "slayer",
+      "level": 3,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 3000,
+        "raw": "3000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-4",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.4.requirements.money",
+      "minion": "slayer",
+      "level": 4,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 10000,
+        "raw": "10000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-5",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.5.requirements.money",
+      "minion": "slayer",
+      "level": 5,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 20000,
+        "raw": "20000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-6",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.6.requirements.money",
+      "minion": "slayer",
+      "level": 6,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 50000,
+        "raw": "50000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-7",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.7.requirements.money",
+      "minion": "slayer",
+      "level": 7,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 150000,
+        "raw": "150000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-8",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.8.requirements.money",
+      "minion": "slayer",
+      "level": 8,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 500000,
+        "raw": "500000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-9",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.9.requirements.money",
+      "minion": "slayer",
+      "level": 9,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 1000000,
+        "raw": "1000000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-MONEY-slayer-10",
+      "kind": "money",
+      "file": "minions/slayer.yml",
+      "yamlPath": "upgrades.10.requirements.money",
+      "minion": "slayer",
+      "level": 10,
+      "expectedOld": {
+        "type": "integer",
+        "value": 0,
+        "raw": "0"
+      },
+      "newValue": {
+        "type": "integer",
+        "value": 5000000,
+        "raw": "5000000"
+      },
+      "seedFileSha256": "e9fbeffb85b5fce0fee7ff2e1390f1670c596967bac9a7a2365ba0c6e273a334"
+    },
+    {
+      "id": "B302-PLACE-PERMISSIONS",
+      "kind": "boolean",
+      "file": "config.yml",
+      "yamlPath": "place-permissions",
+      "expectedOld": {
+        "type": "boolean",
+        "value": true,
+        "raw": "true"
+      },
+      "newValue": {
+        "type": "boolean",
+        "value": false,
+        "raw": "false"
+      },
+      "seedFileSha256": "e053e91d21bd7d379e73e9196ff0879d37bcc1540e88134e128c7f65bf6f5b24"
+    },
+    {
+      "id": "B302-HOOKS-ECONOMY",
+      "kind": "string",
+      "file": "config.yml",
+      "yamlPath": "hooks.economy",
+      "expectedOld": {
+        "type": "string",
+        "value": "Vault"
+      },
+      "newValue": {
+        "type": "string",
+        "value": "custom"
+      },
+      "seedFileSha256": "e053e91d21bd7d379e73e9196ff0879d37bcc1540e88134e128c7f65bf6f5b24"
+    },
+    {
+      "id": "B302-GUI-UPGRADE-REMOVE",
+      "kind": "remove-block",
+      "file": "config.yml",
+      "yamlPath": "gui.items.upgrade",
+      "expectedOld": {
+        "type": "block-present"
+      },
+      "newValue": {
+        "type": "block-absent"
+      },
+      "seedFileSha256": "e053e91d21bd7d379e73e9196ff0879d37bcc1540e88134e128c7f65bf6f5b24"
+    },
+    {
+      "id": "B302-MESSAGES-JA",
+      "kind": "file-seed",
+      "file": "messages.yml",
+      "yamlPath": "",
+      "expectedOld": {
+        "type": "file-sha256",
+        "sha256": "e5fd92ed002e6d5fe6c6941748b801d983830d959857b693d93c9b1f11dd0782",
+        "alsoAbsent": true
+      },
+      "newValue": {
+        "type": "file-seed",
+        "seedRelPath": "distribution/configs/axminions/messages.yml",
+        "sha256": "c5a12fad0ae46e031173b1eea7837e2f5ba78b141342f7016402895b8352e925"
+      },
+      "originalJarEntry": "messages.yml",
+      "configVersion": 9,
+      "originalKeys": [
+        "prefix",
+        "reload",
+        "place",
+        "place.success",
+        "place.limit-reached",
+        "place.minion-at-location",
+        "place.missing-permission",
+        "place.island-limit-reached",
+        "pickup",
+        "pickup.success",
+        "errors",
+        "errors.inventory-full",
+        "convert",
+        "convert.start",
+        "convert.finish",
+        "warnings",
+        "warnings.no-container",
+        "warnings.no-tool",
+        "warnings.no-water-nearby",
+        "warnings.container-full",
+        "warnings.no-charge",
+        "time",
+        "time.day",
+        "time.hour",
+        "time.minute",
+        "time.second",
+        "statistics",
+        "upgrades",
+        "upgrades.upgraded",
+        "upgrades.limit-reached",
+        "upgrades.fail",
+        "link",
+        "link.success",
+        "link.unlink",
+        "link.fail",
+        "link.start",
+        "levels",
+        "levels.1",
+        "levels.2",
+        "levels.3",
+        "levels.4",
+        "levels.5",
+        "levels.6",
+        "levels.7",
+        "levels.8",
+        "levels.9",
+        "levels.10",
+        "directions",
+        "directions.north",
+        "directions.east",
+        "directions.south",
+        "directions.west",
+        "charge",
+        "charge.charge",
+        "charge.not-enough-money",
+        "charge.not-enough-time-passed",
+        "tools",
+        "tools.wrong-tool",
+        "reset",
+        "not-on-island",
+        "slot-give",
+        "slot-receive",
+        "location-format",
+        "config-version"
+      ],
+      "originalPlaceholders": [
+        "<#33FF33>",
+        "<#66FF00>",
+        "<#AAFF00>",
+        "<#FF0000>",
+        "<#FF3333>",
+        "<#FF5500>",
+        "<#FF8800>",
+        "<#FFAA00>",
+        "<#FFAAAA>",
+        "<#FFCC00>",
+        "<#FFFF00>",
+        "</#FFAAAA>",
+        "</gradient>",
+        "</gray>",
+        "</white>",
+        "<amount>",
+        "<from>",
+        "<gradient:#00aaff:#00ccff>",
+        "<gray>",
+        "<green>",
+        "<level>",
+        "<max>",
+        "<not-ticking>",
+        "<placed>",
+        "<player>",
+        "<red>",
+        "<ticking>",
+        "<time>",
+        "<to>",
+        "<total>",
+        "<type>",
+        "<white>",
+        "<world>",
+        "<x>",
+        "<y>",
+        "<z>"
+      ]
+    }
+  ]
+}

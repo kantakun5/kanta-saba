@@ -435,6 +435,31 @@ class HubCatalogTest {
     }
 
     @Test
+    void minionsellEntryMatchesB302ManagementContract() {
+        HubCatalog.Entry minionsell = HubCatalog.byId("minionsell").orElseThrow();
+        assertEquals("economy", minionsell.categoryId());
+        assertEquals("HOPPER", minionsell.material());
+        assertEquals("ITEM", minionsell.iconKind());
+        assertEquals("ミニオン管理", minionsell.title());
+        assertEquals("一覧・自動売却・受取・強化", minionsell.summary());
+        assertEquals(
+                "全職Lv10ごとに1体受取（最大10体・配置5体まで）。5分ごとの自動売却、受取・強化は /menu から",
+                minionsell.detail());
+        assertEquals("みにおん かんり うけとり きょうか ばいきゃく minionsell", minionsell.keywords());
+        assertEquals("minionsell", minionsell.command());
+        assertEquals("/minionsell", minionsell.commandHint());
+        assertEquals("FuguMinionBridge", minionsell.plugin());
+        assertEquals("fugu.minion.sell", minionsell.permission());
+        assertTrue(minionsell.keepOpen());
+        assertFalse(minionsell.defaultPinned());
+        assertFalse(minionsell.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("economy").stream()
+                        .anyMatch(entry -> "minionsell".equals(entry.id())),
+                "minionsell must be listed in economy");
+    }
+
+    @Test
     void mainBranchEntriesKeepTheirContract() {
         HubCatalog.Entry shop = HubCatalog.byId("shop").orElseThrow();
         assertEquals("shop", shop.categoryId());
