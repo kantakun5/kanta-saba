@@ -294,6 +294,7 @@ public final class PlaybackManager {
             }
         }
         if (existing != null) {
+            System.out.println("[jb-srv-diag] startPlayback replacing existing sessionId=" + existing.sessionId() + " instanceId=" + existing.instanceId());
             nonModNotifiedBySession.remove(existing.sessionId());
             broadcastStop(existing);
         }
@@ -454,6 +455,15 @@ public final class PlaybackManager {
     }
 
     public void stopSession(UUID instanceId) {
+        {
+            StackTraceElement[] stack = new Throwable().getStackTrace();
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < Math.min(8, stack.length); i++) {
+                if (i > 0) sb.append(" <- ");
+                sb.append(stack[i].getClassName()).append('.').append(stack[i].getMethodName()).append(':').append(stack[i].getLineNumber());
+            }
+            System.out.println("[jb-srv-diag] stopSession instanceId=" + instanceId + " stack=" + sb);
+        }
         if (instanceId == null) return;
         PlaybackSession session;
         synchronized (sessionsByInstance) {
@@ -475,6 +485,7 @@ public final class PlaybackManager {
     }
 
     public void stopAllInChunk(UUID worldUuid, int chunkX, int chunkZ) {
+        System.out.println("[jb-srv-diag] stopAllInChunk head worldUuid=" + worldUuid + " chunkX=" + chunkX + " chunkZ=" + chunkZ);
         List<UUID> toStop = new ArrayList<>();
         for (PlaybackSession s : activeSessions()) {
             if (s.mode() != PlaybackSession.Mode.BACKPACK
@@ -484,6 +495,7 @@ public final class PlaybackManager {
                 toStop.add(s.instanceId());
             }
         }
+        System.out.println("[jb-srv-diag] stopAllInChunk worldUuid=" + worldUuid + " chunkX=" + chunkX + " chunkZ=" + chunkZ + " toStopCount=" + toStop.size() + " toStop=" + toStop);
         long now = System.currentTimeMillis();
         Set<UUID> stoppedOwners = new HashSet<>();
         for (UUID id : toStop) {
@@ -1015,6 +1027,7 @@ public final class PlaybackManager {
                 ownInstanceIds.add(s.instanceId());
             }
         }
+        System.out.println("[jb-srv-diag] startSyncListen listener=" + listener.getName() + " listenerUuid=" + listenerUuid + " ownInstanceIds=" + ownInstanceIds);
         for (UUID ownInstanceId : ownInstanceIds) {
             stopSession(ownInstanceId);
         }
@@ -1448,6 +1461,7 @@ public final class PlaybackManager {
     }
 
     private void broadcastStop(PlaybackSession session) {
+        System.out.println("[jb-srv-diag] broadcastStop sessionId=" + (session == null ? null : session.sessionId()) + " instanceId=" + (session == null ? null : session.instanceId()) + " ownerUuid=" + (session == null ? null : session.ownerUuid()) + " ownerName=" + (session == null ? null : session.ownerName()) + " listeners=" + (session == null ? null : session.listenersMap().keySet()));
         nonModNotifiedBySession.remove(session.sessionId());
         for (UUID pid : new ArrayList<>(session.listenersMap().keySet())) {
             Player p = lookupOnlinePlayer(pid);
@@ -1561,6 +1575,7 @@ public final class PlaybackManager {
     }
 
     private void sendSessionStop(Player recipient, PlaybackSession s) {
+        System.out.println("[jb-srv-diag] sendSessionStop recipient=" + (recipient == null ? null : recipient.getName()) + " sessionId=" + (s == null ? null : s.sessionId()) + " instanceId=" + (s == null ? null : s.instanceId()));
         JukeboxPacketSender sender = packetSender;
         if (sender == null || !hasCompletedHelloForPlayback(recipient.getUniqueId())) {
             return;

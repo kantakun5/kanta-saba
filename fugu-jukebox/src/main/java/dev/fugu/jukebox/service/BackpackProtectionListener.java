@@ -524,6 +524,7 @@ public final class BackpackProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerJoin(PlayerJoinEvent event) {
+        System.out.println("[jb-srv-diag] onPlayerJoin player=" + (event == null || event.getPlayer() == null ? null : event.getPlayer().getName()));
         Player player = event.getPlayer();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (player.isOnline()) {
@@ -535,6 +536,7 @@ public final class BackpackProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
+        System.out.println("[jb-srv-diag] onPlayerQuit player=" + (event == null || event.getPlayer() == null ? null : event.getPlayer().getName()));
         Player player = event.getPlayer();
         backpackService.moveCarriedToRecovery(player, null);
         playbackManager.onPlayerQuit(player.getUniqueId());
@@ -564,6 +566,7 @@ public final class BackpackProtectionListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onChunkUnload(ChunkUnloadEvent event) {
+        System.out.println("[jb-srv-diag] onChunkUnload world=" + (event == null || event.getWorld() == null ? null : event.getWorld().getName() + "/" + event.getWorld().getUID()) + " chunkX=" + (event == null || event.getChunk() == null ? null : event.getChunk().getX()) + " chunkZ=" + (event == null || event.getChunk() == null ? null : event.getChunk().getZ()));
         playbackManager.stopAllInChunk(
                 event.getWorld().getUID(), event.getChunk().getX(), event.getChunk().getZ()
         );
