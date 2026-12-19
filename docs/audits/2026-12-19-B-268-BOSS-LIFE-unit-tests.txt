@@ -35,3 +35,15 @@ LF 期待文字列と一致せず失敗する環境依存があったため、�
 - crafting: BossRefineCatalogTest / BossRefineCraftListenerTest / BossRefineItemsTest / BossToolLevelGateTest 等＋BossToolCrafterTest 新仕様更新
 - combat: 既存 290 件（LifeRuneListener の probe 無視を追加、既存テスト全 PASS）
 - companion-fabric: 既存 469 件（AlchemyUiBotScenario/FuguAlchemyScreen のボス霊薬証跡対応を含む）
+
+■ main 取り込み後・最終8モジュール（98a07df2・--rerun-tasks --no-daemon、b268-merge-build）
+fugu-core-api          suites= 32 tests= 207 failures=0 errors=0 skipped=0
+fugu-life              suites= 55 tests= 461 failures=0 errors=0 skipped=0
+fugu-cooking           suites= 31 tests= 317 failures=0 errors=0 skipped=0
+fugu-potions           suites= 12 tests=  94 failures=0 errors=0 skipped=0
+fugu-crafting          suites= 31 tests= 169 failures=0 errors=0 skipped=0
+fugu-combat            suites= 49 tests= 290 failures=0 errors=0 skipped=0
+fugu-companion-fabric  suites= 72 tests= 469 failures=0 errors=0 skipped=0
+fugu-fishing           suites= 17 tests=  85 failures=0 errors=0 skipped=0
+TOTAL suites=299 tests=2092 failures=0 errors=0 skipped=0
+注: main 取り込みで LifeCompanionUiService/FuguLifePlugin の LifeSkillService 登録を B-245b Slice4 の ExternalSkillServiceProvider に統合し、LifeBossProcessingActivityTest は externalSkillService() 経由で検証。

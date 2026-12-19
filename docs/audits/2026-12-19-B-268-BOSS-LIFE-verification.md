@@ -24,7 +24,7 @@ B-251 本体（Slice 1/2A/2B）から分離した残りを実装・検証した�
 | ゲート | 結果 | 内容 |
 |---|---|---|
 | 単体テスト（本体 5 モジュール） | **PASS** | `fugu-core-api` 204 / `fugu-life` 449 / `fugu-cooking` 317 / `fugu-potions` 94 / `fugu-crafting` 169 = **1,233 tests / failures 0 / errors 0**（`c343135b`、`--rerun-tasks --no-daemon`） |
-| 単体テスト（最終 7 モジュール） | **PASS** | 上記＋`fugu-life` +1（450）、`fugu-companion-fabric` 469、`fugu-combat` 290、`fugu-core-api` +3（207）等 = **1,996 tests / failures 0 / errors 0 / skipped 0**（最終ビルド） |
+| 単体テスト（最終 7 モジュール） | **PASS** | 上記＋`fugu-life` +1（450）、`fugu-companion-fabric` 469、`fugu-combat` 290、`fugu-core-api` +3（207）等 = **1,996 tests / failures 0 / errors 0 / skipped 0**（最終ビルド）。main 取り込み後は 8 モジュール **2,092 tests PASS**（`fugu-life` 461＋`fugu-fishing` 85、§8） |
 | 独立パトロール（初回 4 体: Ember×3＋SubQ Savant×1） | **PASS** | 全 4 体 **P0=0 / P1=0**（P2/P3 は非ブロッキングとして §7 に記録） |
 | 最終差分パトロール（Ember＋SubQ Savant） | **PASS** | `c343135b..0f1f37ad` 差分（RegionProbeContext・Companion 証跡・シナリオ/Admin 是正）を監査（結果は §7 末尾に追記） |
 | 2-Bot ライブテスト（`b268-boss-life-unlock`） | **PASS（2 回連続）** | `slot-3`・各 **9/9 ステップ PASS**・`fuguVia=0`・`errors=1`（既知 `FuguProposalBridge` DEVELOPMENT secret 警告のみ）。Run1 `20261219-110521` / Run2 `20261219-110653` |
@@ -149,4 +149,7 @@ B-251 本体（Slice 1/2A/2B）から分離した残りを実装・検証した�
 - **slot-2 復元**: 別途検証に使用した `slot-2` も使用前バックアップ（`D:\fugu-temp\b268-slot2-backup-20261219-1044`）へ復元、3,560 ファイル SHA-256 全一致（diff=0 / missing=0 / extra=0）。
 - **リース**: `reserve/acquire` した全リース（`lease-381720afbf66`、`lease-bfe90b5f4e94` 等）を解放。`slot-3` の次予約（B-260）を妨げない状態。
 - **保護**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 Gateway/playit、本番プレイヤーデータ、`secrets/`、人 OP 名は未接触。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチ未編集。
-- **統合**: 追記予定（最終コミット・`main` マージコミット・main docs 更新）。
+- **main 統合**: merge commit **`163b5855`**（作業ブランチ final `98a07df2`。`main` `b58228c0` 取り込み済み）。取り込み時コンフリクト解消: `LifeCompanionUiService` は `LifeBossProcessingPricing` と `LifeFishingPricing` を両方登録、`FuguLifePlugin` は B-245b Slice4 の単一 `ExternalSkillServiceProvider`（`lifeSkillServiceProvider` / `externalSkillService()`）へ統合し B-268 側の内部プロバイダ二重登録を撤去。`LifeBossProcessingActivityTest` は実 `externalSkillService()` 経由で 4 アクションの XP/コイン 0/outbox 0 を検証するよう追随。main 取り込み後 8 モジュール（core-api/life/cooking/potions/crafting/combat/companion-fabric/fishing）**2,092 tests / failures 0 / errors 0 / skipped 0** PASS。
+- **ID 衝突回避**: `main` に別内容の `B-268`（KantaLab ボイスメッセージ）が存在したため、当レーンの検証記録・証跡・単体テスト一覧を `2026-12-19-B-268-BOSS-LIFE-*` へ改名（計画書は `B-268-BOSS-LIFE-REFINING-UNLOCK-D021.md` で元から別名）。
+- **main docs 更新**: 統合後の main 側コミットで `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` へ B-268-BOSS-LIFE 完了を追記し、`B-251` の旧「未実装: 精錬/Lv10-30/D021」記述を更新。
+- **保護対象未接触**: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`pins.json`、本番 Gateway/playit、本番プレイヤーデータ、`secrets/`、人 OP 名は未接触。
