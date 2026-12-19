@@ -1,5 +1,5 @@
 B-302 migration self-test result
-Date: 2026-12-20 08:04:32 JST
+Date: 2026-12-20 08:11:09 JST
 Command: powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\test-axminions-migration.ps1
 ExitCode: 0
 PASS lines: 30

@@ -504,11 +504,15 @@ function Invoke-StageIsolatedSimplePackBuild {
 }
 
 function Get-StageManagedPatterns {
-  # B-302 FuguMinionBridge ledger names mirror FuguMinionBridgePlugin constants
-  # (upgrades/<intentId>.json + upgrades/apply-evidence.jsonl, milestones/<claimId>.json,
-  # life-xp-journal.jsonl, placement-generations.jsonl, restore-generation.json).
-  # The restore anchor default moves outside the plugin folder in the L1 fix
-  # (patrol C P1-8); its pattern below then simply matches nothing.
+  # B-302 FuguMinionBridge ledger names mirror the final FuguMinionBridgePlugin constants:
+  # upgrades/<intentId>.json + upgrades/apply-evidence.jsonl, milestones/<claimId>.json,
+  # life-xp-journal.jsonl, placement-generations.jsonl, restore-generation.json,
+  # generation-pins.json, fail-closed-economy-audit.jsonl.
+  # restore-generation.json must carry generationId + axBackupGenerationId; a missing or
+  # blank axBackupGenerationId makes RestoreCoordinator fail closed (A/B/F OFF).
+  # The restore anchor default is <serverRoot>/fugu-restore-anchor/restore-anchor.jsonl,
+  # OUTSIDE the plugins folder and outside the restore scope, so it is deliberately
+  # NOT a managed pattern here (stage snapshot/rollback must never carry it).
   return @(
     "paper.jar", "eula.txt", "server.properties", "start.bat", "start.ps1", "README.txt",
     "plugins/*.jar", "plugins/*.jar.disabled",
@@ -519,7 +523,8 @@ function Get-StageManagedPatterns {
     "plugins/FuguMinionBridge/upgrades/*.json", "plugins/FuguMinionBridge/upgrades/apply-evidence.jsonl",
     "plugins/FuguMinionBridge/milestones/*.json",
     "plugins/FuguMinionBridge/life-xp-journal.jsonl", "plugins/FuguMinionBridge/placement-generations.jsonl",
-    "plugins/FuguMinionBridge/restore-generation.json", "plugins/FuguMinionBridge/anchor/restore-anchor.jsonl",
+    "plugins/FuguMinionBridge/restore-generation.json", "plugins/FuguMinionBridge/generation-pins.json",
+    "plugins/FuguMinionBridge/fail-closed-economy-audit.jsonl",
     "plugins/QuickShop-Hikari/interaction.yml", "plugins/QuickShop-Hikari/config.yml",
     "plugins/DiscordSRV/messages.yml",
     "client-mods/FuguCompanion.jar",

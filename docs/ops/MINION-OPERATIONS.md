@@ -1,6 +1,6 @@
 # ミニオン運用 — 保留・隔離と手動解決（B-302）
 
-対象: `plugins/FuguMinionBridge/` のアップグレード意図・適用証跡、マイルストーン受取記録、生活職XP予約・観測記録、設置世代記録と復元世代マニフェスト、および復元対象外アンカー（既定パスは L1 修正でプラグイン外へ移行予定。下表参照）。
+対象: `plugins/FuguMinionBridge/` のアップグレード意図・適用証跡、マイルストーン受取記録、生活職XP予約・観測記録、設置世代記録、復元世代マニフェスト・世代ピン・監査ログ、および復元対象外アンカー（既定 `<serverRoot>/fugu-restore-anchor/restore-anchor.jsonl`、サーバー直下で plugins 外。下表参照）。
 関連: [S5-4-AXMINIONS.md](S5-4-AXMINIONS.md) / 実装契約追補（`docs/audits/2026-12-20-B-302-implementation-contract-addendum.md` R4〜R10）
 
 ## 原則
@@ -20,8 +20,10 @@
 | `milestones/<claimId>.json` | マイルストーン請求のキャッシュ・保留記録（正本はCoreの `(owner, stage)` 恒久キーと受領証明） | `DELIVERED_CONFIRMED` 相当の確定まで保持。隔離時は再発行・消費・削除なし |
 | `life-xp-journal.jsonl` | 生活職XPの単一ハッシュ連鎖ジャーナル（観測カーソル BASELINE_NO_GRANT / NO_GRANT と、予約 PENDING / CONFIRMED / HELD（DAY_MISMATCH）/ QUARANTINED を同一連鎖に記録） | 未解決予約は予約から除かず保持。観測カーソルは未解決予約と重なる間は進めない。破損時はXP連携全体を停止 |
 | `placement-generations.jsonl` | ミニオン個体・設置世代の耐久記録（ハッシュ連鎖台帳） | 世代は単調増加・再利用しない。欠落・破損時は新規処理を止める |
-| `restore-generation.json` | 復元世代マニフェスト（`generationId`。全台帳ヘッダの世代と一致必須） | 世代単位復元でのみ差し替える。欠落・不一致なら新規処理 OFF |
-| 復元対象外アンカー（`restore-anchor.jsonl`） | 不可逆操作前の `PENDING` と全正本一致後の `CONFIRMED`、最新確定高水位。設定キー `minion-overhaul.restore-anchor-file` で指定 | 欠落・読取不能・古い接頭辞（高水位未満）なら新規発行/付与/課金/適用を止め、旧権利を保持。既定パスは L1 修正（パトロールC P1-8）で `plugins/FuguMinionBridge` 外の復元対象外へ移行予定。本書執筆時点の実装既定はプラグイン内 `anchor/restore-anchor.jsonl` のため、移行後の実効既定パスは実装定数と起動時ログで確認し、プラグイン内パスを外部アンカーとして扱わないこと |
+| `restore-generation.json` | 復元世代マニフェスト（`generationId` と `axBackupGenerationId` の両方が必須。全台帳ヘッダの世代と一致必須） | 世代単位復元でのみ差し替える。`axBackupGenerationId` の欠落・空欄・世代ピンとの不一致なら外部世代ゲートで A/B/F 新規処理を fail-closed（停止し旧権利を保持） |
+| `generation-pins.json` | 外部世代ピン（Core世代・最小件数・チェックポイント、Life世代タプル、AxバックアップID の観測値を単調に固定する連鎖記録） | 破損時は外部世代ゲートで新規処理を停止。ピンと現行プローブの不一致・巻戻りは停止理由として保持し、手動でピンを緩めない |
+| `fail-closed-economy-audit.jsonl` | fail-closed Economy の耐久監査ログ（呼出しごとに player・要求額・返却値・時刻・通し番号を fsync 追記） | ネイティブ強化停止の実決定点証跡（V-02）。欠落・書込み失敗を成功根拠にしない |
+| 復元対象外アンカー `<serverRoot>/fugu-restore-anchor/restore-anchor.jsonl` | 不可逆操作前の `PENDING` と全正本一致後の `CONFIRMED`、最新確定高水位。既定はサーバー直下 `fugu-restore-anchor/`（plugins 外＝復元対象外）。設定キー `minion-overhaul.restore-anchor-file`（相対はサーバー直下基準／絶対も可）で変更可だが、plugins 内パスは拒否され overhaul 全体が OFF になる | 欠落・読取不能・古い接頭辞（高水位未満）なら新規発行/付与/課金/適用を止め、旧権利を保持。stage の退避・復元対象には含めない（台帳と一緒に巻き戻すとアンカーの意味が失われるため） |
 
 ## 手動解決の共通手順
 
@@ -60,6 +62,7 @@
 - Core / AxMinions / Life / Fugu台帳 / playerdata の世代が1つでも不一致・欠落・不明なら、**新規の発行・付与・課金・適用・受領確定をすべて止め、旧権利を保持**する。自動修復はしない。
 - 同一世代内の古い正当な接頭辞（例: 1操作前のSHAが正しい台帳）も、最新確定高水位未満なら古いものとして扱い、再開しない。
 - 解消は、全正本を同一世代で揃えた全体復元（別承認の復旧手順）によるのみ。部分復元で新しい確定を巻き戻さない。
+- `restore-generation.json` の `axBackupGenerationId` が欠落・空欄、または `generation-pins.json` の Axピンと不一致の場合も上記と同様に A/B/F を停止する（マニフェスト単体を編集して解消しない。Axバックアップ世代を含む全体復元で揃える）。
 
 ## AxMinions設定マイグレーションの運用
 
