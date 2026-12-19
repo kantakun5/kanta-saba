@@ -51,7 +51,7 @@
 
 ## 4. 検証・公開反映ゲート
 
-1. 実装はサブエージェントへ委譲（メディア生成修正と KantaLab 実装を並列、ファイル非重複）。変更前 Platform 2ファイルを `%LOCALAPPDATA%\Temp\opencode\b273-kantalab-backup\` へ退避。指揮官は検証・統合・報告。
+1. 実装はサブエージェントへ委譲（メディア生成修正と KantaLab 実装を並列、ファイル非重複）。変更前 Platform 2ファイルを `%LOCALAPPDATA%\Temp\opencode\b273-kantalab-backup\` へ退避。同バックアップは他レーン更新前の古いスナップショットであり、**丸ごと復元せず**ロールバック時も B-253 関連行のみ外科的除去する。指揮官は検証・統合・報告。
 2. 新アニメの機械検証: 960×540・VP8X ANIM・96F・7,999ms・2 MiB以下・既存3メディアSHA不変・背景一定/暗転なし。
 3. `pytest` 全件（252 passed）・`node --check lab.js` PASS。
 4. 独立 Read-Only パトロール4体（Muse Ember 1.1 Max ×3 ＋ SubQ Savant 1.4 ×1）で **P0=0 / P1=0**（指摘は修正・再確認）。
