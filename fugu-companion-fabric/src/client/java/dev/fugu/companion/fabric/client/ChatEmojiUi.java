@@ -152,7 +152,8 @@ public final class ChatEmojiUi {
             autocompleteMatches = List.of();
             return true;
         }
-        if (key == GLFW.GLFW_KEY_TAB || event.isConfirmation()) {
+        // B-288: Shift+Enter is a newline in the main input, never an autocomplete confirm.
+        if (key == GLFW.GLFW_KEY_TAB || (event.isConfirmation() && !event.hasShiftDown())) {
             Entry chosen =
                     autocompleteMatches.get(
                             Math.min(autocompleteIndex, autocompleteMatches.size() - 1));
