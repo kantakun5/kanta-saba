@@ -1,6 +1,6 @@
 # Batch B-274: 生活職・戦闘職・ボス最新版の実機アニメーション＆実機スクショ KantaLab 統合ショーケース
 
-- **状態**: `IN_PROGRESS`
+- **状態**: `CLOSED PASS`（2026-12-19 検証・独立パトロール4体 P0/P1=0・Visual QA・`main` 統合 `b022e781`・公開最終確認完了。詳細は [検証記録](../audits/2026-12-19-B-274-kantalab-verification.md)）
 - **作成日**: 2026-12-19
 - **ユーザー依頼（2026-12-19）**: 「生活職、戦闘職、ボス周りの最新版を実機アニメーションと実機スクショを組み合わせてカンタラボに反映。メイン統合が可能ならしよう。かなりたくさんあると思うけどしっかり見れるようにしておいてほしい」
 - **関連**: [B-245c-LIFE-UI-HUD-WAVE3](./B-245c-LIFE-UI-HUD-WAVE3.md) / [B-245c-VISUAL-SHOWCASE](./B-245c-VISUAL-SHOWCASE.md) / [B-241-COMBAT-VISUAL-OVERHAUL](./B-241-COMBAT-VISUAL-OVERHAUL.md) / [B-249h-MOCAP-REAL-CLIENT-KANTALAB](./B-249h-MOCAP-REAL-CLIENT-KANTALAB.md) / [B-209-ASHVALD-BOSS](./B-209-ASHVALD-BOSS.md) / [B-230-RAID-HARDENING-AND-CORE-BUGFIXES](./B-230-RAID-HARDENING-AND-CORE-BUGFIXES.md) / [B-197-BOSS-AAA-MOTIONS-VFX-AND-RED-AOE](./B-197-BOSS-AAA-MOTIONS-VFX-AND-RED-AOE.md)
@@ -100,7 +100,7 @@
 ### 3.3 テスト（`tests/test_collector.py` / `tests/test_ai_search.py`）
 - `tests/test_collector.py`:
   - 新規テストで 3 ショーケースの登録順（先頭 3 件）、play、stage、実装日、関連コマンド、件数（17/15/20）、kind 配列（アニメ→画像）、キャプション完全一致、全メディア HTTP 200・Content-Type・`nosniff`・バイト一致、公開安全・禁止語・ポート非混入を検証。
-  - 既存の全 curated 件数固定テスト（70 → 73）と先頭 feature 一覧テスト（新 3 件＋既存）を更新。実カタログは `B-269`/`B-137`/`B-138` のバッチ計画書が実リポジトリに揃っていないため従来 67 件→70 件（curated 定義 73 件は全バッチ配置時の件数）。
+  - 既存の全 curated 件数固定テスト（70 → 73）と先頭 feature 一覧テスト（新 3 件＋既存）を更新。実カタログは curated 定義 73 件に対し一部計画書未配置分を除く件数となり、作業ブランチ起点の専用 `:8014` では 70 件、`main` 統合後の公開では main 側の後続統合分を含み 71 件（いずれも新 3 件を先頭 index 0/1/2 に含む）。
 - `tests/test_ai_search.py`:
   - 新ショーケース向けの自然文クエリ（例: 生活職、生活画面、生活HUD、全6職、戦闘職、実機アニメーション、ボス、覇王アシュヴァルド、実機スクショ 等）で新 feature が上位一致し公開安全であることを検証。汎用クエリ（料理・3D・モーション等）の既存 1 位期待を壊さない。必要なら専用シノニム/抑制を最小追加。
 - 実行: `pytest -q -p no:cacheprovider` 全件、`node --check src/mc_live_hub/web/lab.js`。
@@ -116,13 +116,13 @@
 5. **実ブラウザ E2E（Chromium/Playwright・Desktop 1440×900 / Mobile 390×844）**: 先頭3カード「全17件/全15件/全20件」、各ドロワーの全サムネイル、ライトボックスの先頭→末尾移動、新規アニメーション一覧カードの読み込み、既存カード回帰、横溢れ0・壊れ画像0・コンソール/ページ/HTTPエラー0（favicon 404 は別集計）。E2E スクリーンショットと結果 JSON を `docs/audits/2026-12-19-B-274-kantalab-shots/` に保存。
 6. **独立 Visual QA（`gemini-4-neon-high`）**: 追加メディアのコンタクトシート（生活職・戦闘職・ボス）と KantaLab 実画面（Desktop/Mobile・3カード・ドロワー・ライトボックス・アニメーション一覧）を目視し **P0=0 / P1=0**。
 7. **計画・監査記録**: `docs/audits/2026-12-19-B-274-kantalab-verification.md`、パトロール記録、Visual QA 記録、計画書 `CLOSED` 化。
-8. **`main` 統合・公開反映**: merge lease 取得・統合後、共有 `mc-live-hub` の `:8002` のみ再起動（他 Platform サービス PID 不変）。公開 `https://knt5.com/progress/` のカタログ 70 件（既存 67＋新 3）・新3カード・全メディア HTTP 200/SHA 一致・実ブラウザ E2E・公開安全を確認。`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を main 側で更新し、worktree/ブランチ/レーンを片付ける。
+8. **`main` 統合・公開反映**: merge lease 取得・統合後、共有 `mc-live-hub` の `:8002` のみ再起動（他 Platform サービス PID 不変）。公開 `https://knt5.com/progress/` のカタログ 71 件（main 側の既存分＋新 3）・新3カード・全メディア HTTP 200/SHA 一致・実ブラウザ E2E・公開安全を確認。`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を main 側で更新し、worktree/ブランチ/レーンを片付ける。
 
 ## 5. 完了条件
-- [ ] 新3ショーケース登録（17/15/20 点、既存メディア・既存機能不変）
-- [ ] `pytest` 全件 PASS・`node --check lab.js` PASS
-- [ ] 独立パトロール4体 PASS（P0=0 / P1=0）
-- [ ] 専用 `:8014` API/E2E 全 PASS（52 メディア閲覧可能）
-- [ ] 独立 Visual QA PASS（P0=0 / P1=0）
-- [ ] 計画・監査・証跡コミット、`main` 統合、共有 `:8002` 再起動、公開 `https://knt5.com` 最終確認 PASS
-- [ ] `STATUS.md`/`NEXT-CONTEXT.md` 更新、レーン/worktree/ブランチ片付け
+- [x] 新3ショーケース登録（17/15/20 点、既存メディア・既存機能不変）
+- [x] `pytest` 全件 PASS・`node --check lab.js` PASS
+- [x] 独立パトロール4体 PASS（P0=0 / P1=0）
+- [x] 専用 `:8014` API/E2E 全 PASS（52 メディア閲覧可能）
+- [x] 独立 Visual QA PASS（P0=0 / P1=0）
+- [x] 計画・監査・証跡コミット、`main` 統合、共有 `:8002` 再起動、公開 `https://knt5.com` 最終確認 PASS
+- [x] `STATUS.md`/`NEXT-CONTEXT.md` 更新、レーン/worktree/ブランチ片付け

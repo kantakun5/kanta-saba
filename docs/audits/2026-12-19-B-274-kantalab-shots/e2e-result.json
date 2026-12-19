@@ -1,20 +1,17 @@
 {
-  "baseUrl": "http://127.0.0.1:8014",
-  "repoMode": "worktree-override-private-8014",
-  "startedAt": "2026-12-19T03:26:59.640Z",
+  "baseUrl": "https://knt5.com",
+  "repoMode": "main-env-after-merge",
+  "startedAt": "2026-12-19T03:49:15.805Z",
   "consoleErrors": [],
   "pageErrors": [],
   "failedRequests": [],
   "httpErrors": [],
-  "ignoredFaviconErrors": [
-    "404 http://127.0.0.1:8014/favicon.ico",
-    "Failed to load resource: the server responded with a status of 404 (Not Found)"
-  ],
+  "ignoredFaviconErrors": [],
   "checks": {
     "desktopReady": true,
     "desktop": {
       "title": "かんたラボ | knt5.com",
-      "cardCount": 70,
+      "cardCount": 71,
       "gridColumns": 2,
       "top3": [
         {
@@ -57,14 +54,14 @@
         "boss": 2
       },
       "brokenImages": [],
-      "mediaImageCount": 58,
+      "mediaImageCount": 60,
       "scrollWidth": 1440,
       "innerWidth": 1440,
       "horizontalOverflow": 0
     },
     "desktopCards": {
       "title": "かんたラボ | knt5.com",
-      "cardCount": 70,
+      "cardCount": 71,
       "gridColumns": 2,
       "top3": [
         {
@@ -107,7 +104,7 @@
         "boss": 2
       },
       "brokenImages": [],
-      "mediaImageCount": 58,
+      "mediaImageCount": 60,
       "scrollWidth": 1440,
       "innerWidth": 1440,
       "horizontalOverflow": 0
@@ -138,7 +135,7 @@
         "lightboxFirst": {
           "hidden": false,
           "hasImg": true,
-          "src": "http://127.0.0.1:8014/api/lab/media/b8bd1fe232c41f8f",
+          "src": "https://knt5.com/api/lab/media/33d473c00fe6f222",
           "imgW": 960,
           "imgH": 638,
           "caption": "生活職画面を巡る実機アニメーション。/life を開いて5タブを巡回し、メイン職の切替操作を確認できます。",
@@ -156,7 +153,7 @@
         "lightboxLast": {
           "hidden": false,
           "hasImg": true,
-          "src": "http://127.0.0.1:8014/api/lab/media/df6a6741d61593b0",
+          "src": "https://knt5.com/api/lab/media/c6ff8d91e388e11c",
           "imgW": 1084,
           "imgH": 720,
           "caption": "承認後に同意バーが消えて完了した確認者側の実機スクリーンショット。承認が伝わり、画面が通常表示へ戻ります。",
@@ -188,7 +185,7 @@
         "lightboxFirst": {
           "hidden": false,
           "hasImg": true,
-          "src": "http://127.0.0.1:8014/api/lab/media/e0c42c90813a23c2",
+          "src": "https://knt5.com/api/lab/media/a5fe2b8ca31d8039",
           "imgW": 960,
           "imgH": 540,
           "caption": "戦士コンボ＆固有3D演出の実機アニメーション：滑らかなポーズ間クロスフェードの3連撃→豪剣薙ぎ（地面範囲・斬撃軌跡・3Dヒットフラッシュ・照準ヒットマーカー＆コンボ弧・ダメージポップ・ターゲットHPバー）",
@@ -206,7 +203,7 @@
         "lightboxLast": {
           "hidden": false,
           "hasImg": true,
-          "src": "http://127.0.0.1:8014/api/lab/media/37c9482733df7f8b",
+          "src": "https://knt5.com/api/lab/media/3da20ae3a5bd755b",
           "imgW": 1280,
           "imgH": 720,
           "caption": "ハンター剣3連斬の着弾シーン：翠オーラを纏った斬撃の瞬間を捉えた代表ショット",
@@ -238,7 +235,7 @@
         "lightboxFirst": {
           "hidden": false,
           "hasImg": true,
-          "src": "http://127.0.0.1:8014/api/lab/media/5e8e3103488572e8",
+          "src": "https://knt5.com/api/lab/media/8ad2a0d06db57c42",
           "imgW": 960,
           "imgH": 540,
           "caption": "覇王アシュヴァルドが大剣を引きずって歩く重厚な移動の実機アニメーション。剣先が地面を擦る様子を確認できます。",
@@ -256,7 +253,7 @@
         "lightboxLast": {
           "hidden": false,
           "hasImg": true,
-          "src": "http://127.0.0.1:8014/api/lab/media/d84b85ccf5a111de",
+          "src": "https://knt5.com/api/lab/media/011e671c13b05bed",
           "imgW": 1084,
           "imgH": 720,
           "caption": "最新レイド回帰の実機スクリーンショット。アイアン・ウォーデンとの戦闘でボス体力バーと赤い範囲からの退避警告を確認できます。",
@@ -267,7 +264,7 @@
     "animTabClicked": true,
     "animView": {
       "headingText": "その他のモーション・動画（ペット・ボス・演出）",
-      "totalMediaCards": 196,
+      "totalMediaCards": 199,
       "matchedWantedCount": 18,
       "wantedCount": 18,
       "loadedMatches": 18,
@@ -277,7 +274,7 @@
     "mobileReady": true,
     "mobile": {
       "title": "かんたラボ | knt5.com",
-      "cardCount": 70,
+      "cardCount": 71,
       "gridColumns": 1,
       "top3": [
         {
@@ -320,14 +317,14 @@
         "boss": 2
       },
       "brokenImages": [],
-      "mediaImageCount": 58,
+      "mediaImageCount": 60,
       "scrollWidth": 390,
       "innerWidth": 390,
       "horizontalOverflow": 0
     },
     "mobileCards": {
       "title": "かんたラボ | knt5.com",
-      "cardCount": 70,
+      "cardCount": 71,
       "gridColumns": 1,
       "top3": [
         {
@@ -370,7 +367,7 @@
         "boss": 2
       },
       "brokenImages": [],
-      "mediaImageCount": 58,
+      "mediaImageCount": 60,
       "scrollWidth": 390,
       "innerWidth": 390,
       "horizontalOverflow": 0
@@ -422,8 +419,8 @@
   },
   "apiCatalog": {
     "status": 200,
-    "version": "v-10d5595f53036fbb",
-    "featureCount": 70,
+    "version": "v-3b6a70c7f80306be",
+    "featureCount": 71,
     "topFeatureIds": [
       "feat-life-jobs-real-showcase",
       "feat-six-job-real-showcase",
@@ -594,6 +591,6 @@
     }
   },
   "browser": "Chrome/159.0.8154.59",
-  "finishedAt": "2026-12-19T03:27:33.516Z",
+  "finishedAt": "2026-12-19T03:49:51.415Z",
   "ok": true
 }
