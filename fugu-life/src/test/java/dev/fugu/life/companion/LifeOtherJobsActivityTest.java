@@ -19,18 +19,26 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import dev.fugu.api.combat.LifeRuneXpSpi;
+import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.api.skill.LifeSkillService.ActivityRecordResult;
 import dev.fugu.api.skill.LifeSkillService.ActivityRecordStatus;
 import dev.fugu.api.skill.LifeSkillService.BranchState;
 import dev.fugu.api.skill.LifeSkillService.RewardBranch;
 import dev.fugu.life.core.LifeWireCodec;
+import dev.fugu.life.ledger.LedgerSqlSupport;
 import dev.fugu.life.ledger.LifeClock;
 
 /**
  * B-245b Slice 3: the ten other-jobs recording methods end-to-end through
  * the shared engine (parent job/action/count, payout outbox, job XP,
  * 30% rune XP presence/source, deterministic duplicates, quest progress,
- * and invalid-input rejection without DB writes).
+ * and invalid-input rejection without DB writes). Slice 4 additions: the
+ * vanilla fishing parent is the shared {@code fishing:cast} shape, and
+ * FuguFishing custom catches recorded through the external
+ * {@code LifeSkillService} provider (source {@code fugu_fishing}) grant
+ * the rarity-tier coin/XP with no {@code RUNE_XP} branch, bang the
+ * outbox callback only on {@code ACCEPTED}, and grant nothing on a
+ * deterministic resend.
  */
 class LifeOtherJobsActivityTest {
 
@@ -141,6 +149,44 @@ class LifeOtherJobsActivityTest {
                 + "' AND reward_branch='RUNE_XP'"));
     }
 
+    /** Slice 4: builds a FuguFishing custom-catch event (source {@code fugu_fishing}). */
+    private LifeSkillService.LifeActivityEvent fishingEvent(UUID castUuid, String actionKey,
+                                                            String speciesId, String rarity,
+                                                            Instant completedAt) {
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fishing", "cast",
+                        List.of(castUuid.toString()));
+        String evidenceDigest = LedgerSqlSupport.sha256Hex("fishing:catch:v1:" + PLAYER
+                + ":" + speciesId + ":" + rarity + ":" + castUuid);
+        return new LifeSkillService.LifeActivityEvent(
+                "fugu_fishing", "fish:" + PLAYER + ":" + castUuid, parent, NO_RUNE,
+                PLAYER, LifeSkillService.LifeJobKey.ANGLER, actionKey, 1, completedAt, 1,
+                evidenceDigest);
+    }
+
+    /**
+     * Slice 4: one external custom catch on a fresh (non-main Lv1) profile
+     * grants exactly the rarity tier's coin/XP with no RUNE_XP branch.
+     */
+    private void assertSingleExternalFishingCatch(String actionKey, String speciesId,
+                                                  String rarity, String castSuffix,
+                                                  long expectedMinor, long expectedXp)
+            throws Exception {
+        UUID castUuid = UUID.fromString("00000000-0000-4000-8000-" + castSuffix);
+        ActivityRecordResult result = service.externalSkillService().recordActivity(
+                fishingEvent(castUuid, actionKey, speciesId, rarity, T0));
+        assertAccepted(result, NO_RUNE);
+        assertEquals("fishing:cast:v1:1:36/" + castUuid, result.canonicalParentId());
+        assertParent(result, 2, actionKey, 1);
+        assertEquals(expectedXp, totalXp(PLAYER, 2));
+        assertEquals(expectedMinor, outboxValue(result, "gross_minor"));
+        assertEquals(expectedMinor, outboxValue(result, "net_minor"));
+        assertEquals(0L, outboxValue(result, "treasury_minor"));
+        assertNoRuneReservation(result);
+        assertEquals(1, outboxChanges.get());
+        assertTrue(runeCalls.isEmpty());
+    }
+
     @Test
     void cropHarvestGrantsSevenCoinsAndTenXpWithoutRune() throws Exception {
         ActivityRecordResult result = service.recordCropHarvestActivity(
@@ -246,6 +292,7 @@ class LifeOtherJobsActivityTest {
         ActivityRecordResult result = service.recordVanillaFishingActivity(
                 PLAYER, WORLD.toString(), castId, T0);
         assertAccepted(result, NO_RUNE);
+        assertEquals("fishing:cast:v1:1:36/" + castId, result.canonicalParentId());
         assertParent(result, 2, "fish_vanilla_catch", 1);
         assertEquals(18L, totalXp(PLAYER, 2));
         assertEquals(1_200L, outboxValue(result, "gross_minor"));
@@ -446,6 +493,7 @@ class LifeOtherJobsActivityTest {
         ActivityRecordResult result = service.recordVanillaFishingActivity(
                 PLAYER, WORLD.toString(), castId, T0);
         assertEquals(ActivityRecordStatus.ACCEPTED, result.status());
+        assertEquals("fishing:cast:v1:1:36/" + castId, result.canonicalParentId());
         assertEquals(BranchState.COMPLETED,
                 result.branchOutcomes().get(RewardBranch.QUEST_PROGRESS).state());
         // Main-job Lv1: 18 XP * 120% floors to 21 gained; 1200 minor * 120% = 1440.
@@ -461,6 +509,131 @@ class LifeOtherJobsActivityTest {
         assertEquals(21L, totalXp(PLAYER, 2));
         assertEquals(changesAfterFirst, outboxChanges.get());
         assertTrue(runeCalls.isEmpty());
+    }
+
+    // ---------- B-245b Slice 4: FuguFishing external custom catches ----------
+
+    @Test
+    void externalFishingCommonGrantsTwelveCoinsAndEighteenXpWithoutRune() throws Exception {
+        assertSingleExternalFishingCatch("fish_species_common", "test_common", "COMMON",
+                "000000000301", 1_200L, 18L);
+    }
+
+    @Test
+    void externalFishingUncommonGrantsFrozenTierAmounts() throws Exception {
+        assertSingleExternalFishingCatch("fish_species_uncommon", "test_uncommon", "UNCOMMON",
+                "000000000302", 2_500L, 38L);
+    }
+
+    @Test
+    void externalFishingRareGrantsFrozenTierAmounts() throws Exception {
+        assertSingleExternalFishingCatch("fish_species_rare", "test_rare", "RARE",
+                "000000000303", 5_500L, 82L);
+    }
+
+    @Test
+    void externalFishingEpicGrantsFrozenTierAmounts() throws Exception {
+        assertSingleExternalFishingCatch("fish_species_epic", "test_epic", "EPIC",
+                "000000000304", 10_000L, 150L);
+    }
+
+    @Test
+    void externalFishingLegendaryGrantsFrozenTierAmounts() throws Exception {
+        assertSingleExternalFishingCatch("fish_species_legendary", "test_legendary", "LEGENDARY",
+                "000000000305", 18_000L, 220L);
+    }
+
+    @Test
+    void externalFishingResendGrantsNothingAndQueriesDelegate() throws Exception {
+        UUID castUuid = UUID.fromString("00000000-0000-4000-8000-000000000306");
+        LifeSkillService.LifeActivityEvent event = fishingEvent(castUuid,
+                "fish_species_common", "test_common", "COMMON", T0);
+        // Queries delegate to the internal activity service (fresh Lv1 profile).
+        assertEquals(1, service.externalSkillService().getJobLevel(
+                PLAYER, LifeSkillService.LifeJobKey.ANGLER));
+        assertEquals(1, service.externalSkillService().getJobLevel(
+                PLAYER, LifeSkillService.LifeJobKey.MINER));
+        assertTrue(service.externalSkillService().getMainJobs(PLAYER).isEmpty());
+        assertTrue(!service.externalSkillService().isMainJob(
+                PLAYER, LifeSkillService.LifeJobKey.ANGLER));
+
+        ActivityRecordResult result = service.recordExternalActivity(event);
+        assertAccepted(result, NO_RUNE);
+        assertEquals("fishing:cast:v1:1:36/" + castUuid, result.canonicalParentId());
+        assertParent(result, 2, "fish_species_common", 1);
+        assertEquals(18L, totalXp(PLAYER, 2));
+        assertEquals(1_200L, outboxValue(result, "gross_minor"));
+        assertEquals(1_200L, outboxValue(result, "net_minor"));
+        assertNoRuneReservation(result);
+        assertEquals(1, outboxChanges.get());
+        assertTrue(runeCalls.isEmpty());
+        assertEquals(18L, service.externalSkillService().getProfile(PLAYER)
+                .totalXp().get(LifeSkillService.LifeJobKey.ANGLER).longValue());
+
+        // Deterministic resend through the provider: without a seeded quest
+        // set QUEST_PROGRESS stays reserved-unfinished, so the resend
+        // reports MIXED_PARTIAL_BRANCHES (still: no second grant, no new
+        // outbox callback, no rune SPI call).
+        ActivityRecordResult resend = service.externalSkillService().recordActivity(event);
+        assertEquals(ActivityRecordStatus.MIXED_PARTIAL_BRANCHES, resend.status());
+        assertEquals(result.canonicalParentId(), resend.canonicalParentId());
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
+        assertEquals(18L, totalXp(PLAYER, 2));
+        assertEquals(1, outboxChanges.get());
+        assertTrue(runeCalls.isEmpty());
+    }
+
+    @Test
+    void vanillaThenExternalSameCastGrantsOnlyOnce() throws Exception {
+        String castId = "00000000-0000-4000-8000-000000000308";
+        ActivityRecordResult vanilla = service.recordVanillaFishingActivity(
+                PLAYER, WORLD.toString(), castId, T0);
+        assertAccepted(vanilla, NO_RUNE);
+        assertEquals("fishing:cast:v1:1:36/" + castId, vanilla.canonicalParentId());
+        assertEquals(1, outboxChanges.get());
+
+        // The shared fishing:cast parent means the custom-catch recording
+        // for the same cast can never grant a second time.
+        ActivityRecordResult external = service.externalSkillService().recordActivity(
+                fishingEvent(UUID.fromString(castId), "fish_species_common",
+                        "test_common", "COMMON", T0.plusSeconds(5)));
+        assertTrue(external.status() != ActivityRecordStatus.ACCEPTED,
+                "same-cast cross-source resend must not be accepted: " + external.status());
+        assertEquals(vanilla.canonicalParentId(), external.canonicalParentId());
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
+        assertEquals(18L, totalXp(PLAYER, 2));
+        assertEquals(1, outboxChanges.get());
+        assertTrue(runeCalls.isEmpty());
+    }
+
+    @Test
+    void externalBackfillUnknownParentIsRejectedWithoutOutboxCallback() throws Exception {
+        UUID castUuid = UUID.fromString("00000000-0000-4000-8000-000000000309");
+        LifeSkillService.CanonicalParentId parent =
+                new LifeSkillService.CanonicalParentId("fishing", "cast",
+                        List.of(castUuid.toString()));
+        String digest = LedgerSqlSupport.sha256Hex("fishing:catch:v1:" + PLAYER
+                + ":unknown:COMMON:" + castUuid);
+        LifeSkillService.BackfillRequest request = new LifeSkillService.BackfillRequest(
+                "fugu_fishing", parent, Set.of(RewardBranch.QUEST_PROGRESS), PLAYER, digest);
+
+        ActivityRecordResult viaProvider =
+                service.externalSkillService().backfillReservedBranches(request);
+        assertEquals(ActivityRecordStatus.REJECTED, viaProvider.status());
+        ActivityRecordResult direct = service.backfillExternalBranches(request);
+        assertEquals(ActivityRecordStatus.REJECTED, direct.status());
+        assertEquals(0, outboxChanges.get());
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
+        assertTrue(runeCalls.isEmpty());
+
+        assertThrows(NullPointerException.class, () -> service.recordExternalActivity(null));
+        assertThrows(NullPointerException.class, () -> service.backfillExternalBranches(null));
+        assertThrows(NullPointerException.class,
+                () -> service.externalSkillService().recordActivity(null));
+        assertThrows(NullPointerException.class,
+                () -> service.externalSkillService().backfillReservedBranches(null));
     }
 
     @Test
@@ -625,8 +798,12 @@ class LifeOtherJobsActivityTest {
         String castId = "00000000-0000-4000-8000-000000000202";
         // A blank worldId fails CanonicalParentId component validation
         // (^[A-Za-z0-9._-]{1,64}$) before any DB write, in every method that
-        // takes a String worldId. recordFirstDiscoveryActivity takes a UUID
-        // world instead, so it cannot receive a blank world id.
+        // takes a String worldId and carries it in the parent; since
+        // Slice 4 the vanilla fishing parent carries only the castId, so
+        // recordVanillaFishingActivity rejects a blank worldId explicitly
+        // (it stays part of the deterministic evidence digest).
+        // recordFirstDiscoveryActivity takes a UUID world instead, so it
+        // cannot receive a blank world id.
         assertThrows(IllegalArgumentException.class, () -> service.recordCropHarvestActivity(
                 PLAYER, "WHEAT", blank, 1, 2, 3, T0));
         assertThrows(IllegalArgumentException.class, () -> service.recordLogBreakActivity(
@@ -718,5 +895,18 @@ class LifeOtherJobsActivityTest {
                 PLAYER, "WHEAT", WORLD.toString(), 1, 2, 3, T0));
         assertThrows(IllegalStateException.class, () -> service.recordFirstDiscoveryActivity(
                 PLAYER, WORLD, 0, 0, T0));
+        // Slice 4: the external SPI entry points are closed-gated too.
+        assertThrows(IllegalStateException.class, () -> service.recordExternalActivity(
+                fishingEvent(UUID.fromString("00000000-0000-4000-8000-000000000310"),
+                        "fish_species_common", "test_common", "COMMON", T0)));
+        assertThrows(IllegalStateException.class, () -> service.backfillExternalBranches(
+                new LifeSkillService.BackfillRequest("fugu_fishing",
+                        new LifeSkillService.CanonicalParentId("fishing", "cast",
+                                List.of("00000000-0000-4000-8000-000000000310")),
+                        Set.of(RewardBranch.QUEST_PROGRESS), PLAYER, "0".repeat(64))));
+        // Slice 4 patrol fix: the external SPI fails closed after close
+        // (0 = no bonus, no exception), unlike the internal Lv1 default.
+        assertEquals(0, service.externalSkillService().getJobLevel(
+                PLAYER, LifeSkillService.LifeJobKey.ANGLER));
     }
 }

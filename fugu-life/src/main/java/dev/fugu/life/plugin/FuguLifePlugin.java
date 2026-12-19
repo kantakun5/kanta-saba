@@ -10,8 +10,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.LifeAnglerGuard;
 import dev.fugu.life.activity.LifeArchitectGuard;
 import dev.fugu.life.activity.LifeExplorerRules;
@@ -21,7 +23,7 @@ import dev.fugu.life.ledger.LifeClock;
 import dev.fugu.life.payout.LifePayoutDispatcher;
 
 /**
- * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 3
+ * FuguLife plugin entry point (Wave 3 UI/HUD base + B-245b Slice 3/4
  * wiring): registers the {@code /life} / {@code /life1} / {@code /life2}
  * commands, the {@code fugu:life_c2s} incoming channel with the three
  * outgoing channels ({@code fugu:life_s2c} / {@code fugu:life_hud_s2c} /
@@ -34,7 +36,11 @@ import dev.fugu.life.payout.LifePayoutDispatcher;
  * on the bounded {@link BukkitLifePluginRuntime} executor shared by the
  * bridge, the command executor and the mining listener — the main thread
  * only captures sessions/blocks and delivers results; life-rune XP grants
- * hop back to the main thread inside {@link DynamicLifeRuneXpSpi}. Slice 3
+ * hop back to the main thread inside {@link DynamicLifeRuneXpSpi}. Slice 4
+ * additionally registers the external {@link LifeSkillService} provider
+ * with the Bukkit {@code ServicesManager} (FuguFishing SPI connection:
+ * custom-catch rewards and the sell-bonus level lookup; unregistered
+ * again on disable, failures only logged). Slice 3
  * additionally connects the smelting/brewing reward routes (furnace and
  * brewing lot listeners record real manual-claim activity through
  * {@link LifeCompanionUiService}), the five other jobs' vanilla reward
@@ -43,8 +49,8 @@ import dev.fugu.life.payout.LifePayoutDispatcher;
  * {@code LIFE_QUEST} payout commits ({@code CLAIMED} immediate reflection,
  * no {@code /life} reopen), on top of the Slice 2A miner recording, quest
  * claim, coin/treasury payout, life-rune XP return and
- * placed/furnace/brewing lot tracking; every other feature stays OFF
- * ({@code featureFlagsMask=0x00000000}).
+ * placed/furnace/brewing lot tracking; every other SPI/real-skill
+ * feature stays OFF ({@code featureFlagsMask=0x00000000}).
  * {@code onEnable} is guarded against double invocation and
  * {@code onDisable} is idempotent (retry task cancelled, dispatcher
  * reference dropped, placed-block memory stopped, channels unregistered,
@@ -55,6 +61,7 @@ import dev.fugu.life.payout.LifePayoutDispatcher;
 public final class FuguLifePlugin extends JavaPlugin {
 
     private LifeCompanionUiService service;
+    private LifeSkillService lifeSkillServiceProvider;
     private LifeCompanionBridge bridge;
     private LifeCommandExecutor commandExecutor;
     private LifePluginRuntime runtime;
@@ -121,6 +128,13 @@ public final class FuguLifePlugin extends JavaPlugin {
             return;
         }
         runtime = new BukkitLifePluginRuntime(this);
+        try {
+            lifeSkillServiceProvider = service.externalSkillService();
+            getServer().getServicesManager().register(LifeSkillService.class, lifeSkillServiceProvider, this, ServicePriority.Normal);
+        } catch (RuntimeException ex) {
+            lifeSkillServiceProvider = null;
+            getLogger().log(Level.WARNING, "FuguLife LifeSkillService の登録に失敗しました（FuguFishing SPI 接続は無効）", ex);
+        }
         bridge = new LifeCompanionBridge(this, service, runtime);
         commandExecutor = new LifeCommandExecutor(this, service, bridge, runtime);
         registerCommand("life");
@@ -169,7 +183,7 @@ public final class FuguLifePlugin extends JavaPlugin {
         // submission exists and nothing is submitted twice here.
         triggerPayoutDispatch();
         getLogger().info("FuguLife 探検家報酬の許可ワールド数=" + settings.explorerAllowedWorlds().size());
-        getLogger().info("FuguLife Wave 2 Slice 3 を有効化しました（採掘師・精錬、錬金術師のバニラ醸造、他 5 職のバニラ報酬導線、依頼受取、コイン/国庫支給、生活ルーンXP還元、CLAIMED 即時反映。外部 SPI・実スキル等は OFF）");
+        getLogger().info("FuguLife Wave 2 Slice 4 を有効化しました（採掘師・精錬、錬金術師のバニラ醸造、他 5 職のバニラ報酬導線、FuguFishing SPI 接続・LifeSkillService 登録、依頼受取、コイン/国庫支給、生活ルーンXP還元、CLAIMED 即時反映。他 SPI・実スキル等は OFF）");
     }
 
     /**
@@ -216,6 +230,14 @@ public final class FuguLifePlugin extends JavaPlugin {
                 getLogger().log(Level.FINE, "life payout retry cancel skipped", ex);
             }
             payoutRetryTask = null;
+        }
+        if (lifeSkillServiceProvider != null) {
+            try {
+                getServer().getServicesManager().unregister(LifeSkillService.class, lifeSkillServiceProvider);
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.FINE, "life skill service unregister skipped", ex);
+            }
+            lifeSkillServiceProvider = null;
         }
         if (explorerListener != null) {
             try {
