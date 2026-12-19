@@ -1,6 +1,6 @@
 # B-284: 生活職 メイン／サブ格差（非メイン作業XP×0.5・高Lv報酬メイン限定）
 
-- **状態**: `IN_PROGRESS`
+- **状態**: `CLOSED PASS`（2026-12-19 単体2,012 tests・独立パトロール4体 P0/P1=0・ライブ2回連続PASS・実クライアント/Visual QA PASS・KantaLab公開反映確認・`main` 統合 `48b6be7f`・作業ブランチ `842be5d1`。詳細 [検証記録](../audits/2026-12-19-B-284-life-main-sub-verification.md)）
 - **作成日**: 2026-12-19
 - **ユーザー要望（2026-12-19）**: 「メインで職をもってる人と片手間で何でもやって勝手にレベル上がってる人の差をつけないとまずい」「Bがいいな」「一日一回でいいよ そのまま進めて」
 - **関連**: [B-245-FUGU-LIFE-REBORN](./B-245-FUGU-LIFE-REBORN.md) / [B-245b-SLICE3-OTHER-JOBS-REWARDS](./B-245b-SLICE3-OTHER-JOBS-REWARDS.md) / [B-245c-LIFE-UI-HUD-WAVE3](./B-245c-LIFE-UI-HUD-WAVE3.md) / [B-245b-SLICE2B-CONTAINER-REWARDS](./B-245b-SLICE2B-CONTAINER-REWARDS.md)
@@ -90,10 +90,19 @@
 7. 監査ログ `docs/audits/2026-12-19-B-284-life-main-sub-verification.md` 作成、計画書 `CLOSED` 化、コミット、`main` 統合（merge lease、他レーン dirty 未接触）、`STATUS.md` / `NEXT-CONTEXT.md` は main 側で統合後更新、片付け。
 
 ## 5. 完了条件
-- [ ] 非メイン作業XP×0.5・メイン+20%・コイン不変・依頼固定XP不変が実装されテストPASS
-- [ ] Lv60/80/100マイルストーンのメイン限定判定・表示、Lv10/25/40は全職のまま
-- [ ] UI表記（メイン +20% / サブ XP 50% / メイン限定）が実機で確認可能
-- [ ] 独立パトロール4体 PASS（P0=0/P1=0）
-- [ ] ライブテスト2回連続PASS・スロット復元・Visual QA PASS
-- [ ] KantaLab生活職説明更新・公開反映確認
-- [ ] 計画書CLOSED化・監査ログ・`main`統合・STATUS/NEXT-CONTEXT更新・片付け
+- [x] 非メイン作業XP×0.5・メイン+20%・コイン不変・依頼固定XP不変が実装されテストPASS
+- [x] Lv60/80/100マイルストーンのメイン限定判定・表示、Lv10/25/40は全職のまま
+- [x] UI表記（メイン +20% / サブ XP 50% / メイン限定）が実機で確認可能
+- [x] 独立パトロール4体 PASS（P0=0/P1=0）
+- [x] ライブテスト2回連続PASS・スロット復元・Visual QA PASS
+- [x] KantaLab生活職説明更新・公開反映確認
+- [x] 計画書CLOSED化・監査ログ・`main`統合・STATUS/NEXT-CONTEXT更新・片付け
+
+## 6. 実施結果（2026-12-19）
+
+- **単体／静的**: `fugu-life-core` 129・`fugu-life` 462・`fugu-companion-client` 905・`fugu-companion-fabric` 516＝**2,012 tests / 278 suites / 失敗0**、`verifyLifeArtifacts` PASS、`compileClientBotJava` PASS、シナリオ6本 `node --check` PASS。Platform `pytest` **254 passed**・`node --check lab.js` PASS。
+- **独立パトロール**: A PASS（P2=2修正）、B PASS（P2=2修正）、C 初回P1=1（`isMainOnlyMilestoneLevel` の厳密一致）→修正→再確認PASS、D 初回P1=2（KantaLabのリロール・Lv40/60実効果の断定）→修正→再確認PASS。最終 **P0=0 / P1=0**。
+- **ライブ**: `b245b-life-slice2b`（slot-3）**2回連続PASS**（9/9ステップ・`fuguOrViaErrorCount=0`・非メイン石2XP/精錬4XP・rune1/醸造12XP・rune3、コイン600/1800と依頼固定XP・treasury=0は不変）。
+- **実クライアント**: `b245c-life-ui -RequireCompanion` PASS（`20261219-164626-slot-3-p45536-b245c-life-ui`、19/19 host＋7/7 peer、スクリーンショット12枚、`fuguErrors=0`）。`gemini-4-neon-high` Visual QAでスキル「メイン +20%」、左ドック「メイン1 +20%」、フッター「Lv60/80/100はメイン限定」を確認（P0/P1=0、既知の省略P2のみ）。
+- **KantaLab公開反映**: 共有 `:8002` を `main` 参照で再起動し、公開 `https://knt5.com/progress/` でカタログ71件・先頭3件（生活職17/戦闘職15/ボス20）・新タイトル/本文・17点・E2E `ok:true` を確認。他Platformサービス（site_hub `:8780` PID 25384/19088）は不変。
+- **スロット／保護**: slot-3を2,437ファイルSHA-256一致で完全復元（`ok=2437/diff=0/missing=0/extra=0`）、バックアップ・台帳削除、lease解放。本番・`pins.json`・秘密・人OP名・DBスキーマ未接触。残置P2は検証記録 §3。

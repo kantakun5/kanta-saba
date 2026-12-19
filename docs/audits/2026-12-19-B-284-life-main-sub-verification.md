@@ -1,7 +1,7 @@
 # B-284 検証記録: 生活職 メイン／サブ格差（非メイン作業XP×0.5・高Lv報酬メイン限定・KantaLab生活職説明更新）
 
 - **実施日**: 2026-12-19
-- **状態**: `IN_PROGRESS`（単体テスト・独立パトロール4体 P0/P1=0・ライブ2回連続PASS・実クライアントUI/Visual QA PASS・KantaLab文面更新まで完了。`main` 統合・公開確認は実施中）
+- **状態**: `CLOSED PASS`（単体テスト・独立パトロール4体 P0/P1=0・ライブ2回連続PASS・実クライアントUI/Visual QA PASS・KantaLab公開反映確認・`main` 統合 `48b6be7f`・作業ブランチ `842be5d1` まで完了）
 - **対象バッチ**: [B-284](../batches/B-284-LIFE-MAIN-SUB-DIFFERENTIATION.md)
 - **ブランチ / worktree**: `feat/b284-life-main-sub-diff` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b284-life-main-sub-diff`（起点 `main` `4146c12e`）
 - **外部反映先**: `C:\Users\12100f\Desktop\Platform\services\mc-live-hub`（KantaLab 生活職カード B-245c 文面）
@@ -138,7 +138,11 @@
 
 ## 6. `main` 統合・公開確認
 
-- 実施中（結果確定後に更新）。
+- **main 統合**: merge lease `lease-f58fe0390eda` 取得。`main`（当時 `a3577666`、他レーン未追跡2件は未接触）へ作業ブランチコミット `842be5d1` を `--no-ff` で統合 → **統合コミット `48b6be7f`**。競合なし。
+- **共有 mc-live-hub `:8002` 再起動**: `start-mc-live-hub-only.ps1 -Restart -RepoPath <main>` で `:8002` のみ再起動（新PID 35272/31976、16:52:51起動）。他Platformサービス（site_hub `:8780` PID 25384/19088）はPID・起動時刻とも不変、`.env` 未変更。
+- **公開API確認（`https://knt5.com/api/lab/catalog`）**: feature_count **71**、先頭3件 `feat-life-jobs-real-showcase:17` / `feat-six-job-real-showcase:15` / `feat-boss-latest-real-showcase:20`。生活職 feature は新タイトル「戦わずに稼ぐ全7職…」、summary/detail/specs に7職の仕事内容・メイン2枠+20%・サブ作業XP50%（コイン不変）・依頼固定XP共通・Lv60/80/100メイン限定・受取準備中・リロール準備中・Lv40/60実効果準備中を確認。sanitizer違反なし。公開E2E（`kantalab-e2e-b274.mjs --baseUrl=https://knt5.com --repoMode=main-after-B284`）**`ok:true`**：先頭3カード（全17件/全15件/全20件）、ドロワー全サムネイル17/15/20、ライトボックス全件、アニメーション一覧18本、壊れ画像0、横溢れ0、コンソール/ページ/HTTP/失敗リクエスト0。
+- **Platform**: `pytest` 254 passed（フル実行）、`node --check lab.js` PASS。B-245c 文面は他feature・他レーン・17キャプションを変更せず、バックアップとの差分は当該ブロックとテスト期待語のみ。
+- **KantaLab**: `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を main 側で更新し、計画書CLOSED化・監査ログ更新をコミット。片付け（merge lease解放・`lane-done`・worktree/ブランチ削除）を実施。
 
 ## 7. 残課題・注意
 
