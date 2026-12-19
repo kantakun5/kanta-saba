@@ -93,7 +93,7 @@
 - **実 Discord 操作**: Webhook の作成・投稿・削除、`crafthead.net` への問い合わせ、実チャンネルへの送信、実スキンアイコン表示の確認。会話 Webhook 配信（`Experiment_WebhookChatMessageDelivery` 等）は設計候補・既定 OFF のままで、今回は実装・有効化していない。新しい専用チャンネル（`#minecraft-お知らせ` 等）には値を設定していない（空のまま）。
 - **実 DiscordSRV イベント発火・実 AOF での順序検証**: `AccountLinkedEvent` の実発火、購読、AOF 追記順序は、DiscordSRV JAR のバイトコード確認と単体テストの合成で担保。実機でのイベント発火は未検証。
 - **Discord 実機・実クライアント（OpenGL）検証・2-Bot ライブテスト**: 外部 Discord 操作を伴うため未実施（UI 変更なし）。ゲーム内スクリーンショットもなし。
-- **本番配備・`main` 統合・計画書 CLOSED**: 別決裁。本ブランチにコミットした状態で停止。
+- **本番配備**: 別決裁。`main` 統合 `4c4af8f1`・計画書 CLOSED 化は 2026-12-19 完了（この記録コミットは統合後）。
 - 標準 `:test` の skipped 1（JDA 不在の `JdaEventLogSenderTest`）は専用タスクで 3 tests PASS として別途確認済み。
 
 ---
