@@ -1,6 +1,6 @@
 # B-269: Web 3D リアルタイムマップのモーション検証アニメーション撮影 ＆ KantaLab Web 3D 焦点ショーケース反映
 
-- **状態**: `実装・検証完了（main統合・公開最終確認待ち）`
+- **状態**: `CLOSED PASS`
 - **作成日**: 2026-12-19
 - **完了日**: 2026-12-19
 - **関連**: [B-242-FUGU-MAP-UNIFIED-SYSTEM.md](./B-242-FUGU-MAP-UNIFIED-SYSTEM.md) / [B-242f-MAP-WEB-UI-V2.md](./B-242f-MAP-WEB-UI-V2.md) / [B-264-KANTALAB-FUGU-MAP-SHOWCASE.md](./B-264-KANTALAB-FUGU-MAP-SHOWCASE.md) / [B-267-KANTALAB-CROPS-AND-COOKING-ANIMATIONS.md](./B-267-KANTALAB-CROPS-AND-COOKING-ANIMATIONS.md)
@@ -74,7 +74,7 @@
 3. `pytest -q` **254 passed**、`node --check lab.js`／`node --check b242-fugu-map.mjs` PASS。独立パトロール 4 体（Ember×3＋SubQ Savant×1、Read-Only・観点分割）→ **PASS（P0/P1=0）**、P2 指摘（AI 検索誤爆・検証記録・連続 PASS 証跡等）は処置済み。記録: `docs/audits/2026-12-19-B-269-kantalab-web/PATROL-RECORD.md`。
 4. KantaLab 検証は専用一時インスタンス（`127.0.0.1:8013`・worktree 参照）で実施し終了後に停止。API/4 メディア HTTP 200（WebP `image/webp`・PNG `image/png`・`nosniff`・SHA 一致・VP8X ANIM）・AI 検索（Web3D 系 1 位／複合クエリ誤爆なし）・実 Chromium E2E（B-269 カード・ドロワー4メディア・アニメーション一覧4カード・ライトボックス1→2・モバイル横溢れ0・エラー0）**PASS**。証跡: `docs/audits/2026-12-19-B-269-kantalab-web/`（`VERIFICATION.md` / `api-media-check.json` / `ai-search-check.json` / `e2e-result.json` / `kantalab-*.png`）。
 5. 独立 Visual QA（`gemini-4-neon-high`）: 3P/1P コンタクトシート・ポスター・KantaLab 実画面 9 枚を目視し **PASS（P0/P1=0）**。記録: `VISUAL-QA.md`。
-6. 次の手順で `main` 統合・共有 `:8002`／公開 `https://knt5.com` 最終確認・片付けを実施する（本計画書の CLOSED 化は最終確認後）。
+6. `main` 統合（merge commit `506d73e6`）・共有 `:8002` を通常 `.env` で再起動・公開 `https://knt5.com` API/4 メディア/実 Chromium E2E PASS を確認し、計画書を `CLOSED PASS` 化。main には他セッションの既存未コミット 5 件が残るが当方変更パスとは非重複で、これらには未接触。
 
 ---
 
@@ -88,4 +88,4 @@
 - [x] 専用一時インスタンスで API・4 メディア HTTP 200/ANIM/SHA 一致・AI 検索・実 Chromium E2E PASS
 - [x] 独立 Visual QA PASS
 - [x] 検証記録・パトロール記録・Visual QA 記録作成・保護対象非接触
-- [ ] `main` 統合・共有 `:8002`／公開 `https://knt5.com` 最終確認・計画書 CLOSED 化・片付け
+- [x] `main` 統合・共有 `:8002`／公開 `https://knt5.com` 最終確認 PASS・計画書 CLOSED 化・片付け

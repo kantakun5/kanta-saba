@@ -63,4 +63,13 @@
 - 独立 Visual QA（`gemini-4-neon-high`）: **PASS** → [VISUAL-QA.md](./VISUAL-QA.md)
 - 公開メディア安全性: 撮影時 HUD 非表示（CSSOM）、クリップ `(0,56,896,504)` のみ。公開 4 メディア・コンタクトシート・ポスターにボット名／アカウント名／チャット／デバッグ文字／URL／ポートなし（Visual QA＋サニタイザ検査）。
 - 1P 公開アニメは全 50 フレーム撮影のうち、地形が画面に収まる先頭 28 フレーム連続区間を採用（切り貼り・合成なし。理由は [README](../2026-12-19-B-269-web3d-motion-shots/README.md) に明記）。
-- 残作業: 計画書 CLOSED 化・`main` 統合・共有 `:8002`／公開 `https://knt5.com` 最終確認・lane/worktree 片付け。
+- 計画書 CLOSED 化・lane/worktree 片付けを実施。
+
+## 7. main 統合・共有／公開最終確認（2026-12-19）
+
+- `feat/b269-kantalab-web3d-motion`（`35e13805`）を `main` へマージ: merge commit `506d73e6`（競合なし）。`main` には他セッションの既存未コミット 5 件（B-260・司令メモ等、当方パスと非重複）が残るが未接触。`check-main-clean` は他セッション分のみで clean=false のまま。
+- 共有 `mc-live-hub`（:8002）を通常 `.env`（main 参照）で再起動し `/health` 200。
+- 公開 `https://knt5.com`:
+  - `/api/lab/catalog` 200・70 機能・B-269 index 4・4 メディア（animation×2 / image×2）。
+  - 公開 4 メディア HTTP 200・`nosniff`・サイズ一致（498,468 / 317,144 / 108,970 / 250,271 bytes）・WebP 2 本 RIFF ANIM ビットあり。
+  - 実 Chromium E2E **PASS**（`ok=true`・B-269 カード・4 メディア・一覧 4 カード・ライトボックス 960×540→960×540・モバイル横溢れ 0・console/page/http/failed エラー 0）。
