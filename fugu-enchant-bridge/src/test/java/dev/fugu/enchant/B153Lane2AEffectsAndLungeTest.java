@@ -29,8 +29,8 @@ final class B153Lane2AEffectsAndLungeTest {
     @Test
     void bundledConfigHasV3DefaultsAndLungeSoftCap() throws Exception {
         YamlConfiguration bundled = loadBundledConfig();
-        assertEquals(3, bundled.getInt("config-version"));
-        assertEquals(3, EnchantConfigMigration.CURRENT_VERSION);
+        assertEquals(4, bundled.getInt("config-version"));
+        assertEquals(4, EnchantConfigMigration.CURRENT_VERSION);
         assertFalse(EnchantConfigMigration.migrateIfNeeded(bundled));
 
         EnchantBridgeConfig cfg = new EnchantBridgeConfig(bundled);
@@ -69,7 +69,7 @@ final class B153Lane2AEffectsAndLungeTest {
         v1.options().copyDefaults(true);
 
         assertTrue(EnchantConfigMigration.migrateIfNeeded(v1));
-        assertEquals(3, v1.getInt("config-version"));
+        assertEquals(4, v1.getInt("config-version"));
         assertEquals(15.0, v1.getDouble("knockback-cap"), 1e-9);
         assertEquals(24, v1.getInt("frost-walker-radius-cap"));
         assertEquals(5.0, v1.getDouble("soul-speed-scalar-cap"), 1e-9);
@@ -100,7 +100,7 @@ final class B153Lane2AEffectsAndLungeTest {
         v2.options().copyDefaults(true);
 
         assertTrue(EnchantConfigMigration.migrateIfNeeded(v2));
-        assertEquals(3, v2.getInt("config-version"));
+        assertEquals(4, v2.getInt("config-version"));
         // v1->v2 step must not re-run on v2 configs
         assertEquals(0.0, v2.getDouble("knockback-cap"), 1e-9);
         // v2->v3 upgrades swift-sneak-speed-cap <= 0 -> 5.0 and sets missing v3 keys
@@ -134,7 +134,7 @@ final class B153Lane2AEffectsAndLungeTest {
         v2Custom.options().copyDefaults(true);
 
         assertTrue(EnchantConfigMigration.migrateIfNeeded(v2Custom));
-        assertEquals(3, v2Custom.getInt("config-version"));
+        assertEquals(4, v2Custom.getInt("config-version"));
         assertEquals(2.5, v2Custom.getDouble("swift-sneak-speed-cap"), 1e-9);
         assertEquals(7.5, v2Custom.getDouble("depth-strider-water-speed-cap"), 1e-9);
         assertEquals(9.0, v2Custom.getDouble("lunge-impulse-cap"), 1e-9);
@@ -143,7 +143,7 @@ final class B153Lane2AEffectsAndLungeTest {
         assertEquals(15, v2Custom.getInt("quick-charge-trident-base-ticks"));
 
         YamlConfiguration v3Zeros = new YamlConfiguration();
-        v3Zeros.set("config-version", 3);
+        v3Zeros.set("config-version", 4);
         v3Zeros.set("swift-sneak-speed-cap", 0);
         v3Zeros.set("depth-strider-water-speed-cap", 0);
         v3Zeros.set("lunge-impulse-cap", 0);

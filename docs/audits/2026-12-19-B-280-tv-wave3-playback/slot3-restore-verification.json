@@ -1,0 +1,71 @@
+{
+  "batch": "B-280-FUGU-TV-WAVE3-REAL-YOUTUBE-PLAYBACK",
+  "slot": "slot-3",
+  "target": "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+  "backupManifest": "slot3-backup-before.tsv",
+  "backupManifestSha256": "3646434cbc0b7d639dbc66b610579fa1bdc2f88c94b6ad7b0958f698840ae98c",
+  "backupFiles": 126,
+  "backupBytes": 1033901,
+  "fuguTvDirExistedBefore": false,
+  "fuguTvJarExistedBefore": false,
+  "restoreMethod": "manual restore from local temp backup after capture run (plugins/FuguTv.jar removed, plugins/FuguTv directory removed, plugins/FuguCore selected files, plugins/FuguVillagerBridge selected files, world/players, world/data, world/dimensions/minecraft/overworld/data, world/level.dat*, usercache.json, server.properties, ops.json restored) + remove newly generated region r.117.117 files",
+  "deployedFuguTvJarBeforeRun": {
+    "file": "plugins/FuguTv.jar",
+    "sha256": "328688e2cd928a8e121e30638838c12d071d954285e6f32a0df1e988ebdadae4",
+    "bytes": 607063,
+    "note": "B-280 Wave 3 URL interaction build (worktree :fugu-tv:jar); deployed into slot-3 only for the capture run and removed during restore"
+  },
+  "fixtureDb": {
+    "description": "copy of slot-2 tv clean backup with one ACTIVE row (29d77509-ad34-4b00-9f7a-e3f403f01a56) changed to THEATER_4X3/WALL/SOUTH at origin (60007,150,60010), world=world, world_uuid=00000000-0000-0000-0000-000000000000 (plugin respawn suppressed; TV model placed by RCON stage)",
+    "sha256": "fcea5e4cbe9ad27fe95cab4c05d7e3df6471527f26d27c0955da64686429a5ad",
+    "bytes": 274432,
+    "productionUsed": false
+  },
+  "standbyResourcePack": {
+    "description": "temporary local tv-showcase pack variant replacing the screen textures with the static standby texture (no animated textures/mcmeta)",
+    "sha256": "5da4175ac68ba06eaa2a2fe113a1579b2432ea63a81bb40a63b56a2e502ea02d",
+    "bytes": 27636
+  },
+  "afterRestoreSha256Mismatches": 0,
+  "restoredFiles": 126,
+  "removedNewRegionFiles": [
+    "world/dimensions/minecraft/overworld/region/r.117.117.mca",
+    "world/dimensions/minecraft/overworld/entities/r.117.117.mca",
+    "world/dimensions/minecraft/overworld/poi/r.117.117.mca"
+  ],
+  "newRegionFilesAbsentBeforeAndAfter": true,
+  "fuguTvDirExistsAfterRestore": false,
+  "fuguTvJarExistsAfterRestore": false,
+  "leftoverFfmpegOrYtDlpProcesses": 0,
+  "realClientTest": {
+    "runId": "20261219-144546-slot-3-p37408-tv-playback",
+    "pass": true,
+    "reportPass": true,
+    "clientExitCode": 0,
+    "timedOut": false,
+    "screenshotCount": 3,
+    "serverFuguErrorCount": 0,
+    "serverErrorCount": 0,
+    "companionGateVerified": true,
+    "restoreOk": true,
+    "elapsedMs": 23989,
+    "screenOpened": true,
+    "buttonClicked": true,
+    "acceptedObserved": true,
+    "playbackVerified": true,
+    "framesDecoded": 49,
+    "audioStarted": true,
+    "activeTvId": "29d77509-ad34-4b00-9f7a-e3f403f01a56",
+    "playbackStatus": "playing"
+  },
+  "realClientTestRestore": {
+    "restoreOk": true,
+    "propertiesByteMatch": true,
+    "opsJsonMatch": true,
+    "configByteMatch": true,
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a"
+  }
+}

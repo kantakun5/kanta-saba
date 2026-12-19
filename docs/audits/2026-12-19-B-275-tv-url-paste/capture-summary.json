@@ -1,0 +1,227 @@
+{
+    "scenario":  "b234b-tv-showcase",
+    "slot":  "slot-2",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort":  1124,
+    "rconPort":  25576,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T03:26:41.4761846Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "b234b-tv-showcase",
+                   "scenarioClass":  "dev.fugu.companion.bot.TvShowcaseBotScenario",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "screenshotCount":  8,
+                   "target":  "127.0.0.1:1124",
+                   "error":  null,
+                   "startedAtMs":  1797650794215,
+                   "finishedAtMs":  1797650828855,
+                   "elapsedMs":  34640,
+                   "steps":  [
+                                 {
+                                     "name":  "join_ready",
+                                     "status":  "PASS",
+                                     "detail":  "pos=(60009.0,150.0,60012.3)",
+                                     "durationMs":  9184
+                                 },
+                                 {
+                                     "name":  "showroom_rickroll",
+                                     "status":  "PASS",
+                                     "detail":  "file=01-showroom-rickroll.png",
+                                     "durationMs":  6594
+                                 },
+                                 {
+                                     "name":  "theater_rickroll",
+                                     "status":  "PASS",
+                                     "detail":  "file=02-theater-rickroll.png",
+                                     "durationMs":  4104
+                                 },
+                                 {
+                                     "name":  "wide_rickroll",
+                                     "status":  "PASS",
+                                     "detail":  "file=03-wide-rickroll.png",
+                                     "durationMs":  4095
+                                 },
+                                 {
+                                     "name":  "small_rickroll",
+                                     "status":  "PASS",
+                                     "detail":  "file=04-small-rickroll.png",
+                                     "durationMs":  4101
+                                 },
+                                 {
+                                     "name":  "inventory_tv_items",
+                                     "status":  "PASS",
+                                     "detail":  "file=05-inventory-tv-items.png",
+                                     "durationMs":  3556
+                                 },
+                                 {
+                                     "name":  "tv_command",
+                                     "status":  "PASS",
+                                     "detail":  "file=06-tv-command.png",
+                                     "durationMs":  1260
+                                 },
+                                 {
+                                     "name":  "link_paste_input",
+                                     "status":  "PASS",
+                                     "detail":  "file=07-tv-link-paste-input.png cmd=/tv play https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+                                     "durationMs":  937
+                                 },
+                                 {
+                                     "name":  "link_play_accepted",
+                                     "status":  "PASS",
+                                     "detail":  "file=08-tv-link-play-accepted.png acceptedObserved=true attempts=1 waitedTicks=1 lastTvLine=tv: accepted",
+                                     "durationMs":  450
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "screenshots=8",
+                                     "durationMs":  359
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-showroom-rickroll.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\01-showroom-rickroll.png",
+                                           "bytes":  522708
+                                       },
+                                       {
+                                           "name":  "02-theater-rickroll.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\02-theater-rickroll.png",
+                                           "bytes":  294457
+                                       },
+                                       {
+                                           "name":  "03-wide-rickroll.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\03-wide-rickroll.png",
+                                           "bytes":  220610
+                                       },
+                                       {
+                                           "name":  "04-small-rickroll.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\04-small-rickroll.png",
+                                           "bytes":  106854
+                                       },
+                                       {
+                                           "name":  "05-inventory-tv-items.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\05-inventory-tv-items.png",
+                                           "bytes":  239026
+                                       },
+                                       {
+                                           "name":  "06-tv-command.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\06-tv-command.png",
+                                           "bytes":  535397
+                                       },
+                                       {
+                                           "name":  "07-tv-link-paste-input.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\07-tv-link-paste-input.png",
+                                           "bytes":  527780
+                                       },
+                                       {
+                                           "name":  "08-tv-link-play-accepted.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b234b-tv-showcase\\distribution\\spikes\\evidence\\real-client\\20261219-122557-slot-2-p44380-b234b-tv-showcase\\08-tv-link-play-accepted.png",
+                                           "bytes":  528907
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  8,
+    "screenshots":  [
+                        {
+                            "name":  "01-showroom-rickroll.png",
+                            "bytes":  522708,
+                            "relativePath":  "01-showroom-rickroll.png"
+                        },
+                        {
+                            "name":  "02-theater-rickroll.png",
+                            "bytes":  294457,
+                            "relativePath":  "02-theater-rickroll.png"
+                        },
+                        {
+                            "name":  "03-wide-rickroll.png",
+                            "bytes":  220610,
+                            "relativePath":  "03-wide-rickroll.png"
+                        },
+                        {
+                            "name":  "04-small-rickroll.png",
+                            "bytes":  106854,
+                            "relativePath":  "04-small-rickroll.png"
+                        },
+                        {
+                            "name":  "05-inventory-tv-items.png",
+                            "bytes":  239026,
+                            "relativePath":  "05-inventory-tv-items.png"
+                        },
+                        {
+                            "name":  "06-tv-command.png",
+                            "bytes":  535397,
+                            "relativePath":  "06-tv-command.png"
+                        },
+                        {
+                            "name":  "07-tv-link-paste-input.png",
+                            "bytes":  527780,
+                            "relativePath":  "07-tv-link-paste-input.png"
+                        },
+                        {
+                            "name":  "08-tv-link-play-accepted.png",
+                            "bytes":  528907,
+                            "relativePath":  "08-tv-link-play-accepted.png"
+                        }
+                    ],
+    "logOffset":  39552,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1124",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "error":  null,
+                    "propertiesSha256After":  "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T03:27:16.6505096Z"
+}

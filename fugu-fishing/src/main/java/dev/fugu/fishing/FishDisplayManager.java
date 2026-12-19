@@ -106,6 +106,9 @@ public final class FishDisplayManager implements Listener {
     private final Map<String, SpawnedBundle> spawnedById = new ConcurrentHashMap<>();
     private final Map<UUID, Long> interactDebounceMs = new ConcurrentHashMap<>();
 
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
+
     private BukkitTask tickTask;
     private long animStep = 0L;
     private Runnable changeHook;
@@ -138,6 +141,7 @@ public final class FishDisplayManager implements Listener {
     }
 
     public void stop() {
+        loadedSuccessfully = false;
         if (tickTask != null) {
             tickTask.cancel();
             tickTask = null;
@@ -654,9 +658,24 @@ public final class FishDisplayManager implements Listener {
             for (FishingDatabase.DisplayRecord rec : database.getAllDisplays()) {
                 indexRecord(rec);
             }
+            loadedSuccessfully = true;
+            loadGeneration++;
         } catch (IOException ex) {
+            // B-243a Wave 1b-2: an IOException during load degrades the store to generation 0.
+            loadedSuccessfully = false;
+            loadGeneration = 0L;
             plugin.getLogger().log(Level.WARNING, "Failed to load fish_displays from SQLite", ex);
         }
+    }
+
+    /** Pure read (B-243a Wave 1b-2): whether the last database load succeeded. */
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    /** Pure read (B-243a Wave 1b-2): load generation; {@code 0} before any successful load or after an IOException. */
+    public long loadGeneration() {
+        return loadGeneration;
     }
 
     private void indexRecord(FishingDatabase.DisplayRecord rec) {
@@ -669,22 +688,36 @@ public final class FishDisplayManager implements Listener {
         protectionIndex.unindex(rec);
     }
 
-    private boolean isProtectedBlock(Block block) {
+    /** Pure read (B-243a Wave 1b-2): occupied display cell or its support/backing cell. */
+    public boolean isProtectedBlock(Block block) {
         if (block == null || block.getWorld() == null) {
             return false;
         }
-        FishDisplayLogic.BlockPos pos =
-                new FishDisplayLogic.BlockPos(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
-        return protectionIndex.isProtectedBlock(pos);
+        return isProtectedBlock(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
     }
 
-    private boolean isOccupiedCell(Block block) {
+    /** Pure read (B-243a Wave 1b-2): occupied display cell or its support/backing cell, by coordinates. */
+    public boolean isProtectedBlock(String world, int x, int y, int z) {
+        if (world == null) {
+            return false;
+        }
+        return protectionIndex.isProtectedBlock(new FishDisplayLogic.BlockPos(world, x, y, z));
+    }
+
+    /** Pure read (B-243a Wave 1b-2): whether the cell is an occupied aquariums/gyotaku cell. */
+    public boolean isOccupiedCell(Block block) {
         if (block == null || block.getWorld() == null) {
             return false;
         }
-        FishDisplayLogic.BlockPos pos =
-                new FishDisplayLogic.BlockPos(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
-        return protectionIndex.isOccupiedCell(pos);
+        return isOccupiedCell(block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
+    }
+
+    /** Pure read (B-243a Wave 1b-2): whether the cell is an occupied display cell, by coordinates. */
+    public boolean isOccupiedCell(String world, int x, int y, int z) {
+        if (world == null) {
+            return false;
+        }
+        return protectionIndex.isOccupiedCell(new FishDisplayLogic.BlockPos(world, x, y, z));
     }
 
     private void spawnLoadedInWorld(World world) {

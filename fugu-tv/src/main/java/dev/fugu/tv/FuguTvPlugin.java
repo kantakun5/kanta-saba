@@ -41,6 +41,7 @@ import dev.fugu.tv.furniture.TvSpatialLockIndex;
 import dev.fugu.tv.hub.TvHubPanelBridge;
 import dev.fugu.tv.hub.TvHubPanelProvider;
 import dev.fugu.tv.net.TvChannelHandler;
+import dev.fugu.tv.net.TvInteractionHandler;
 import dev.fugu.tv.net.TvSubscriptionManager;
 import dev.fugu.tv.pack.TvResourcePackBridge;
 import dev.fugu.tv.playback.TvActorSessionRegistry;
@@ -132,6 +133,7 @@ public final class FuguTvPlugin extends JavaPlugin {
     private TvActorSessionRegistry actorRegistry;
     private TvSubscriptionManager subscriptionManager;
     private TvChannelHandler channelHandler;
+    private TvInteractionHandler interactionHandler;
     private TvCommand tvCommand;
     private TvHubPanelProvider hubPanelProvider;
     private Runnable hubUnregister;
@@ -270,6 +272,9 @@ public final class FuguTvPlugin extends JavaPlugin {
             }
         });
         channelHandler = new TvChannelHandler(this, subscriptionManager);
+        // B-280: right-click TV interaction channels (separate from the 7 TvChannelHandler channels).
+        interactionHandler = new TvInteractionHandler(this, playbackManager, subscriptionManager, gate,
+                () -> startupPhase.get() == StartupRecoveryPhase.READY_NORMAL);
         tvCommand = TvCommand.fromPlugin(this, playbackManager, subscriptionManager, actorRegistry, catalogService);
         bindVerifyComponentsReflectively();
         resourcePackBridge = TvResourcePackBridge.fromBukkit();
@@ -283,6 +288,7 @@ public final class FuguTvPlugin extends JavaPlugin {
         // Registered only at READY_NORMAL (in finishStartup, below).
         Bukkit.getPluginManager().registerEvents(subscriptionManager, this);
         channelHandler.registerChannels();
+        interactionHandler.registerChannels();
         PluginCommand tv = getCommand("tv");
         if (tv != null) {
             tv.setExecutor(tvCommand);
@@ -904,6 +910,13 @@ public final class FuguTvPlugin extends JavaPlugin {
         try {
             if (channelHandler != null) {
                 channelHandler.unregisterChannels();
+            }
+        } catch (Throwable ignored) {
+            // best-effort during shutdown
+        }
+        try {
+            if (interactionHandler != null) {
+                interactionHandler.unregisterChannels();
             }
         } catch (Throwable ignored) {
             // best-effort during shutdown

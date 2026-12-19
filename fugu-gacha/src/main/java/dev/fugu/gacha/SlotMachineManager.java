@@ -263,6 +263,92 @@ public final class SlotMachineManager {
         return liveByBlock(block) != null;
     }
 
+    /** Pure read (B-243a Wave 1b-2): backing store for QoL queries. */
+    public SlotMachineStore store() {
+        return store;
+    }
+
+    /**
+     * Pure coordinate comparison (B-243a section 1.4 row 6, no world access): the seat cell,
+     * every recorded cabinet block, the seat support cell ({@code seat y-1}), and the 3D screen
+     * space above the cabinet ({@code machine y+1}, plus the cell above any recorded JUKEBOX
+     * block).
+     */
+    public boolean isProtectedOrSupport(UUID worldId, int x, int y, int z) {
+        if (worldId == null || store == null) {
+            return false;
+        }
+        for (SlotMachineStore.Record record : store.all()) {
+            if (record == null || !worldId.equals(record.worldId())) {
+                continue;
+            }
+            if (x == record.seatX() && y == record.seatY() && z == record.seatZ()) {
+                return true;
+            }
+            if (x == record.seatX() && y == record.seatY() - 1 && z == record.seatZ()) {
+                return true;
+            }
+            BlockFace facing = SlotMachineStore.facingOf(record);
+            int machineX = record.seatX() + facing.getModX();
+            int machineZ = record.seatZ() + facing.getModZ();
+            if (x == machineX && y == record.seatY() + 1 && z == machineZ) {
+                return true;
+            }
+            if (record.blocks() != null) {
+                for (SlotMachineStore.PlacedBlock block : record.blocks()) {
+                    if (block == null) {
+                        continue;
+                    }
+                    if (block.x() == x && block.y() == y && block.z() == z) {
+                        return true;
+                    }
+                    if ("JUKEBOX".equals(block.material())
+                            && block.x() == x
+                            && block.y() + 1 == y
+                            && block.z() == z) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Pure read (B-243a Wave 1b-2): whether the entity carries the slot-machine PDC tag naming
+     * a machine present in the store. Reads the entity PDC only; never mutates manager state.
+     */
+    public boolean isSlotMachineEntity(Entity entity) {
+        if (entity == null || store == null) {
+            return false;
+        }
+        String id;
+        try {
+            id =
+                    entity.getPersistentDataContainer()
+                            .get(
+                                    new org.bukkit.NamespacedKey("fugugacha", "slot_machine"),
+                                    org.bukkit.persistence.PersistentDataType.STRING);
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        UUID machineId;
+        try {
+            machineId = UUID.fromString(id.trim());
+        } catch (RuntimeException ex) {
+            return false;
+        }
+        for (SlotMachineStore.Record record : store.all()) {
+            if (machineId.equals(record.id())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public Live liveByBlock(Block block) {
         if (block == null) {
             return null;

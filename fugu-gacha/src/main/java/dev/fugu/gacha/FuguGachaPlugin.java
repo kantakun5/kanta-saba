@@ -26,6 +26,9 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private BlackjackService blackjackService;
     private SlotService slotService;
     private SlotMachineManager slotMachineManager;
+    private SlotMachineStore slotMachineStore;
+    private GachaQolQueryBridge qolBridge;
+    private long qolRegistrationGeneration;
     private CasinoWagerBook casinoWagers;
     private CasinoStatsStore casinoStats;
     private CrashService crashService;
@@ -290,8 +293,10 @@ public final class FuguGachaPlugin extends JavaPlugin {
         coinflipService.setEventSink(casinoBridge);
         casinoBridge.start();
         SlotMachineStore slotStore = new SlotMachineStore(getDataFolder(), getLogger());
+        slotMachineStore = slotStore;
         slotMachineManager = new SlotMachineManager(this, slotService, slotStore);
         slotMachineManager.start();
+        registerQolSpi();
         ticketUpgradeRecipeKey = GachaTicketCraftListener.registerUpgradeRecipe(this);
         ticketDowngradeRecipeKey = GachaTicketCraftListener.registerDowngradeRecipe(this);
         getServer()
@@ -412,8 +417,46 @@ public final class FuguGachaPlugin extends JavaPlugin {
                                 + ")");
     }
 
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        if (slotMachineManager == null || slotMachineStore == null) {
+            return;
+        }
+        try {
+            qolBridge =
+                    new GachaQolQueryBridge(
+                            slotMachineManager, slotMachineStore, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            getLogger().warning("QoL SPI registration unavailable: " + ex.getMessage());
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (qolBridge == null) {
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; nothing left to unregister.
+        } finally {
+            qolBridge = null;
+        }
+    }
+
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         shuttingDown = true;
         if (hubPanelCleanup != null) {
             try {

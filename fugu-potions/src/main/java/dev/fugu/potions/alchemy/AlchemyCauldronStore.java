@@ -57,6 +57,8 @@ public final class AlchemyCauldronStore {
     private long pendingSeq;
     private long writtenSeq;
     private boolean closed;
+    private volatile boolean loadedSuccessfully;
+    private volatile long loadGeneration;
 
     public AlchemyCauldronStore(JavaPlugin plugin) {
         this(plugin.getDataFolder().toPath().resolve("alchemy-cauldrons.yml"), plugin.getLogger());
@@ -72,20 +74,27 @@ public final class AlchemyCauldronStore {
         });
     }
 
+    public boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
     public void load() {
         synchronized (lock) {
             clearIndicesLocked();
+            boolean success = false;
             if (!Files.exists(file)) {
-                return;
-            }
+                success = true;
+            } else {
             try {
                 String raw = Files.readString(file, StandardCharsets.UTF_8);
                 YamlConfiguration yaml = new YamlConfiguration();
                 yaml.loadFromString(raw);
                 ConfigurationSection root = yaml.getConfigurationSection("cauldrons");
-                if (root == null) {
-                    return;
-                }
+                if (root != null) {
                 for (String key : root.getKeys(false)) {
                     ConfigurationSection sec = root.getConfigurationSection(key);
                     if (sec == null) {
@@ -126,9 +135,20 @@ public final class AlchemyCauldronStore {
                     }
                     indexRecordLocked(new FurnaceRecord(id, origin, facing, owner, placedAt));
                 }
+                }
+                success = true;
             } catch (Exception ex) {
                 logger.log(Level.WARNING, "Failed to load alchemy-cauldrons.yml; backing up corrupt file", ex);
                 AlchemyProgressStore.backupCorruptFile(file, logger);
+                success = false;
+            }
+            }
+            if (success) {
+                loadedSuccessfully = true;
+                loadGeneration++;
+            } else {
+                loadedSuccessfully = false;
+                loadGeneration = 0L;
             }
         }
     }
@@ -202,6 +222,10 @@ public final class AlchemyCauldronStore {
     public FurnaceRecord put(String world, int x, int y, int z, Facing facing, UUID ownerUuid) {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(facing, "facing");
+        if (!loadedSuccessfully) {
+            logger.warning("Alchemy cauldron put suppressed: store degraded (strict load failed)");
+            return null;
+        }
         String id = UUID.randomUUID().toString();
         FurnaceRecord rec = new FurnaceRecord(
                 id,
@@ -217,6 +241,10 @@ public final class AlchemyCauldronStore {
         Objects.requireNonNull(record, "record");
         Objects.requireNonNull(record.origin(), "origin");
         Objects.requireNonNull(record.facing(), "facing");
+        if (!loadedSuccessfully) {
+            logger.warning("Alchemy cauldron put suppressed: store degraded (strict load failed)");
+            return;
+        }
         long seq;
         String yamlText;
         synchronized (lock) {
@@ -232,7 +260,10 @@ public final class AlchemyCauldronStore {
     }
 
     public FurnaceRecord removeById(String id) {
-        if (id == null || id.isBlank()) {
+        if (id == null || id.isBlank() || !loadedSuccessfully) {
+            if (id != null && !id.isBlank() && !loadedSuccessfully) {
+                logger.warning("Alchemy cauldron remove suppressed: store degraded (strict load failed)");
+            }
             return null;
         }
         FurnaceRecord removed;
@@ -252,6 +283,10 @@ public final class AlchemyCauldronStore {
     }
 
     public void saveSync() {
+        if (!loadedSuccessfully) {
+            logger.warning("Alchemy cauldron save suppressed: store degraded (strict load failed)");
+            return;
+        }
         long seq;
         String yamlText;
         synchronized (lock) {

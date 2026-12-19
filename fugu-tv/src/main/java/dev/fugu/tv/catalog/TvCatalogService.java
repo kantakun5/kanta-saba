@@ -1,6 +1,7 @@
 package dev.fugu.tv.catalog;
 
 import dev.fugu.tv.core.media.TvMediaReference;
+import dev.fugu.tv.core.media.TvMediaUrlParser;
 import dev.fugu.tv.core.protocol.TvQueueAction;
 import dev.fugu.tv.core.protocol.TvRejectionCode;
 import dev.fugu.tv.core.protocol.TvSharedMediaView;
@@ -25,8 +26,18 @@ import java.util.function.LongSupplier;
  *   <li>{@code YOUTUBE} / {@code NICO_NICO} structured ids are classified
  *       {@code UNVERIFIED} / {@code UNKNOWN} / {@code durationSec=0} (never a
  *       known duration, never seekable, never auto-advance eligible).</li>
- *   <li>Malformed ids (including any {@code "://"} raw URL) are
- *       {@link TvRejectionCode#INVALID_FRAME}.</li>
+ *   <li>Pasted HTTPS YouTube / NicoNico URLs (any source containing
+ *       {@code "://"}) are parsed with the pure {@link TvMediaUrlParser}
+ *       (no DNS / HTTP access) and, when the parser yields a
+ *       {@code YOUTUBE} / {@code NICO_NICO} candidate with a valid structured
+ *       id, accepted as {@code UNVERIFIED} / {@code UNKNOWN} /
+ *       {@code durationSec=0} with the parser's {@code liveHint} preserved.
+ *       Only the normalized video id is stored — the raw pasted URL is never
+ *       kept in the view, title or response. Every other {@code "://"}
+ *       source ({@code http}, unknown host, non-443 port, userinfo, invalid
+ *       id, or an external direct MP4/WebM link) is
+ *       {@link TvRejectionCode#INVALID_FRAME}; external direct-media links
+ *       stay unregistered local media under the existing policy.</li>
  *   <li>When public history is wired and effectively enabled, {@link #homeViews}
  *       appends shared-history rows after the presets (B-234b-2).</li>
  * </ul>
@@ -220,12 +231,47 @@ public final class TvCatalogService {
         };
     }
 
-    /** Parses the command-surface source syntax: {@code youtube:<id>}, {@code nico:<id>} or a bare local id. */
+    /**
+     * Parses the command-surface source syntax: {@code youtube:<id>},
+     * {@code nico:<id>}, a bare local id, or a pasted HTTPS YouTube /
+     * NicoNico URL. A source containing {@code "://"} is parsed with
+     * {@link TvMediaUrlParser} (pure shape parsing — no DNS or HTTP access);
+     * anything the parser cannot accept as a YouTube / NicoNico video
+     * (including external direct-media links) is
+     * {@link TvRejectionCode#INVALID_FRAME}. The raw URL itself is never
+     * propagated into the accepted view.
+     */
     public Classification classifyCommandSource(String source, String titleHintOrEmpty) {
         if (source == null || source.isBlank()) {
             return Classification.rejected(TvRejectionCode.INVALID_FRAME);
         }
         String s = source.trim();
+        if (s.contains("://")) {
+            var ref = TvMediaUrlParser.parse(s);
+            if (ref.isEmpty()) {
+                return Classification.rejected(TvRejectionCode.INVALID_FRAME);
+            }
+            var parsed = ref.get();
+            var candidate = parsed.serviceCandidate();
+            if (candidate != TvMediaReference.ServiceCandidate.YOUTUBE
+                    && candidate != TvMediaReference.ServiceCandidate.NICO_NICO) {
+                return Classification.rejected(TvRejectionCode.INVALID_FRAME);
+            }
+            try {
+                TvQueueAction.validateStructuredMediaId(candidate, parsed.normalizedId());
+            } catch (IllegalArgumentException e) {
+                return Classification.rejected(TvRejectionCode.INVALID_FRAME);
+            }
+            return Classification.accepted(new TvSharedMediaView(
+                    parsed.normalizedId(),
+                    candidate,
+                    titleHintOrEmpty == null ? "" : titleHintOrEmpty,
+                    0L,
+                    "",
+                    TvMediaReference.AccessStatus.UNVERIFIED,
+                    TvMediaReference.Seekability.UNKNOWN,
+                    parsed.liveHint()), false);
+        }
         if (s.startsWith("youtube:")) {
             return classify(TvMediaReference.ServiceCandidate.YOUTUBE, s.substring("youtube:".length()), titleHintOrEmpty);
         }

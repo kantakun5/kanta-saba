@@ -1,0 +1,4 @@
+﻿fugu-tv-core tests=160 failures=0 errors=0 skipped=0
+fugu-tv tests=319 failures=0 errors=0 skipped=0
+fugu-companion-fabric tests=499 failures=0 errors=0 skipped=0
+total tests=978 failures=0

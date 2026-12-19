@@ -187,6 +187,30 @@ final class WarriorSkillExecutor {
         return 0.60;
     }
 
+    /** Pure read (B-243a QoL bridge): an unexpired counter stance is active. No removal. */
+    public boolean hasActiveCounter(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        CounterState state = counters.get(playerId);
+        return state != null && System.currentTimeMillis() < state.untilMs();
+    }
+
+    /**
+     * Pure read (B-243a QoL bridge): guard reflection (T3) would trigger on damage.
+     * Mirrors {@code onGuardDamaged}: active guard whose item unique tier is at least 3.
+     */
+    public boolean hasActiveGuardReflect(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        GuardState state = guards.get(playerId);
+        return state != null
+                && System.currentTimeMillis() < state.untilMs()
+                && state.item() != null
+                && state.item().uniqueTier() >= 3;
+    }
+
     double warcryDamageBonusPercent(Player player) {
         if (player == null) {
             return 0.0;

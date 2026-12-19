@@ -22,7 +22,9 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityCombustByEntityEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerFishEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -49,6 +51,47 @@ public final class RangedEnchantListener implements Listener {
         this.config = config;
         this.plugin = plugin;
         this.keyFlameFireTicks = new NamespacedKey(plugin, "flame_fire_ticks");
+    }
+
+    /**
+     * Records consumed bow/crossbow/fishing-rod right-clicks into the shared input history so
+     * same-tick consumers (e.g. BetterMending) can exclude this input. Recording only — this
+     * handler never cancels or alters the event.
+     */
+    @EventHandler(priority = EventPriority.NORMAL, ignoreCancelled = true)
+    public void onInteractClaim(PlayerInteractEvent event) {
+        if (!config.enabled() || event.getHand() != EquipmentSlot.HAND) {
+            return;
+        }
+        Action action = event.getAction();
+        if (action != Action.RIGHT_CLICK_AIR && action != Action.RIGHT_CLICK_BLOCK) {
+            return;
+        }
+        ItemStack main = event.getPlayer().getInventory().getItemInMainHand();
+        if (main == null
+                || (main.getType() != Material.BOW
+                        && main.getType() != Material.CROSSBOW
+                        && main.getType() != Material.FISHING_ROD)) {
+            return;
+        }
+        try {
+            long tick = org.bukkit.Bukkit.getCurrentTick();
+            if (action == Action.RIGHT_CLICK_BLOCK && event.getClickedBlock() != null) {
+                EnchantInputClaimAdapter.claimRightClickBlock(
+                        event.getPlayer().getUniqueId(),
+                        tick,
+                        event.getClickedBlock().getWorld().getUID(),
+                        event.getClickedBlock().getX(),
+                        event.getClickedBlock().getY(),
+                        event.getClickedBlock().getZ(),
+                        "FuguEnchantBridge");
+            } else {
+                EnchantInputClaimAdapter.claimRightClickAir(
+                        event.getPlayer().getUniqueId(), tick, "FuguEnchantBridge");
+            }
+        } catch (LinkageError ignored) {
+            // core-api unavailable: history recording is best-effort
+        }
     }
 
     @EventHandler

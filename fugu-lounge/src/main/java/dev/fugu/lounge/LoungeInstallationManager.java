@@ -132,6 +132,7 @@ public final class LoungeInstallationManager {
     private final Map<String, PendingQuote> pendingQuotes = new ConcurrentHashMap<>();
     private final Map<UUID, java.util.concurrent.atomic.AtomicLong> viewEpochs = new ConcurrentHashMap<>();
     private volatile boolean dbLoadedSuccessfully;
+    private volatile long loadGeneration;
     private volatile boolean shuttingDown;
 
     public void setPurchaseBlockedCheck(Predicate<UUID> check) {
@@ -439,6 +440,11 @@ public final class LoungeInstallationManager {
         return dbLoadedSuccessfully;
     }
 
+    /** B-243a QoL bridge: successful DB load generation (0 until the first successful load). */
+    public long loadGeneration() {
+        return loadGeneration;
+    }
+
     public void loadAll() {
         installationsById.clear();
         blockIndex.clear();
@@ -449,6 +455,7 @@ public final class LoungeInstallationManager {
                 indexInstallation(rec);
             }
             dbLoadedSuccessfully = true;
+            loadGeneration++;
             for (World world : Bukkit.getWorlds()) {
                 spawnLoadedWorldInstallations(world);
             }
