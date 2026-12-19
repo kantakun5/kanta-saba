@@ -2,6 +2,7 @@
 
 作成: 2026-12-20 / 指揮官（分析時点の main: `13a2f10f`）
 状態: 静的文書監査・着工保留。現行B-302の静的差分監査案（HEAD c578e62bf6479a41b6d6e9a95cee0a8663d51a0c）。OpenCodeの正式受付は未着。文書だけを修正する。着工、実行、テストスロット起動、配備、外部接続、本番、統合、CLOSEDは承認しない。
+追補: [2026-12-20-B-302-implementation-contract-addendum.md](2026-12-20-B-302-implementation-contract-addendum.md)（監査返却・パトロール D・追加ユーザー確認への実装契約回答。未確認条件が解消するまで機能 OFF・着工不可）。
 
 ---
 

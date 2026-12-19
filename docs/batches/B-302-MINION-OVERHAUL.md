@@ -7,6 +7,7 @@
 - **レーンID**: `ses_d700898dcffe3XdyhsvHUArn4E`
 - **対象モジュール**: `fugu-minion-bridge`, `fugu-life`, `fugu-command-hub`, `fugu-companion-fabric`（`src/clientBot` 検証シナリオのみ）, `distribution`, `docs`
 - **設計メモ / 分析**: [2026-12-20-minion-overhaul-analysis-and-design.md](../audits/2026-12-20-minion-overhaul-analysis-and-design.md)
+- **実装契約追補**: [2026-12-20-B-302-implementation-contract-addendum.md](../audits/2026-12-20-B-302-implementation-contract-addendum.md)（監査返却 `blocked`・パトロール D・追加ユーザー確認への回答。個体 ID/世代、DB 読戻し、Core メール発行＋引渡し証明、XP 予約/帰属日、設定差分適用、検証マトリクス）
 - **保護対象**: 本番 `26.2 - コピー`・`distribution/client-installer/pins.json`・本番 DB/playerdata・`secrets/`・`ai-worker/`・人 OP 名 5 名は不接触（非出力）。他レーン（B-287/B-257/B-277/B-286/B-268e/B-269/B-271 等）の変更を削除・上書きしない。作業ブランチでは `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を編集しない。
 
 ---
