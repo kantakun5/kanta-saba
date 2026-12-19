@@ -52,6 +52,16 @@ export async function run(ctx) {
     await hunt.rcon("effect give fugubot2 minecraft:instant_health 1 10 true");
   }
 
+  // hunt-obs.tpBoss assumes the overworld 18000 arena; the colosseum world uses
+  // its own coordinates, so teleport relative to the boss without the ARENA check.
+  async function tpNearBoss(bot, dx, dz) {
+    const reply = await hunt.rcon(
+      `execute at @e[tag=fugu_hunt_boss,limit=1] run tp ${bot.username} ~${dx} ~ ~${dz}`
+    );
+    await ctx.sleep(500);
+    ctx.note(`${bot.username} tpNear boss reply=${reply}`);
+  }
+
   // Collect every parsed line until pred(all) holds (pred sees the full buffer).
   // Needed when one hit must produce two different lines (gain + incoming).
   async function collectUntil(ms, pred) {
@@ -169,8 +179,8 @@ export async function run(ctx) {
       // fugubot1 (the /damage attacker) stays nearest so the boss faces it:
       // hits then land from the front and cannot pick up the Nikillum beam
       // back-attack x2 deepening.
-      await hunt.tpBoss(bot1, 4, 0);
-      await hunt.tpBoss(bot2, 18, 0);
+      await tpNearBoss(bot1, 4, 0);
+      await tpNearBoss(bot2, 18, 0);
       await hunt.heal(bot1, false);
       await hunt.heal(bot2, false);
       await hunt.rcon("effect give fugubot1 minecraft:resistance 300 1 true");
