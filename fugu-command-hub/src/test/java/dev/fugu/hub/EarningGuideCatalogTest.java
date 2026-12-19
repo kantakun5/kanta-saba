@@ -138,6 +138,13 @@ class EarningGuideCatalogTest {
         assertTrue(joined.contains("/matome"), joined);
         assertTrue(joined.contains("/fugu claim"), joined);
         assertTrue(joined.contains("/fugushop sales"), joined);
+        // B-287 adventure guide card.
+        assertTrue(joined.contains("冒険ガイド：次の一歩"), joined);
+        assertTrue(joined.contains("/guide"), joined);
+        assertTrue(
+                walk.stream()
+                        .anyMatch(
+                                c -> "guide".equals(c.command()) && "FuguPlayerUx".equals(c.plugin())));
         // Every WALK card must point at a real command (no invented ones).
         assertTrue(
                 walk.stream()
@@ -150,7 +157,8 @@ class EarningGuideCatalogTest {
                                                         "deathkeep",
                                                         "mirror",
                                                         "kasegi",
-                                                        "matome")
+                                                        "matome",
+                                                        "guide")
                                                 .contains(c.command())),
                 commands);
         // Forbidden spoiler words stay out (also covered generically by the all-tabs test).
@@ -158,6 +166,28 @@ class EarningGuideCatalogTest {
         assertFalse(joined.contains("3D回転"), joined);
         assertFalse(joined.contains("ドラッグ"), joined);
         assertFalse(joined.toLowerCase().contains("sarashina"), joined);
+    }
+
+    @Test
+    void walkTabHasAdventureGuideCardInAnUnusedSlot() {
+        List<Card> walk = EarningGuideCatalog.cardsFor(Tab.WALK);
+        assertEquals(8, walk.size());
+        Card guide =
+                walk.stream().filter(c -> "guide".equals(c.command())).findFirst().orElseThrow();
+        assertEquals(37, guide.slot());
+        assertEquals("COMPASS", guide.material());
+        assertEquals("冒険ガイド：次の一歩", guide.title());
+        assertEquals("チュートリアル", guide.tag());
+        assertEquals("FuguPlayerUx", guide.plugin());
+        String lines = String.join(" ", guide.lines());
+        assertTrue(lines.contains("7章で基本操作〜やり込みを案内"), lines);
+        assertTrue(lines.contains("各ステップ達成で実績報酬（コイン＋チケット）"), lines);
+        assertTrue(lines.contains("次の一歩は /guide で確認"), lines);
+        // No slot collisions across the WALK tab.
+        Set<Integer> slots = new HashSet<>();
+        for (Card card : walk) {
+            assertTrue(slots.add(card.slot()), "duplicate WALK slot " + card.slot());
+        }
     }
 
     @Test

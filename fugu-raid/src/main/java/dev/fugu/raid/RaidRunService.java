@@ -1,5 +1,7 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.guide.AdventureGuideSignals;
+import dev.fugu.api.guide.AdventureGuideSteps;
 import dev.fugu.raid.RaidMailboxFallback.DeliveryOutcome;
 import dev.fugu.raid.RaidRecoveryReconciler.PutResult;
 import dev.fugu.raid.RaidRecoveryReconciler.ReconcileResult;
@@ -1632,6 +1634,13 @@ public final class RaidRunService {
         }
         if (entryBillingService == null) {
             if (enterActiveRun(player)) {
+                try {
+                    AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH4_RAID_ENTER);
+                } catch (Throwable ignored) {
+                    // guide is optional; never affect the primary action (non-empty: RaidEmptyCatchGuardTest)
+                    plugin.getLogger()
+                            .log(Level.FINE, "adventure guide CH4_RAID_ENTER markStep skipped", ignored);
+                }
                 long rem = session.remainingSeconds();
                 player.sendMessage(
                         "§aレイドランに参加しました！runId="
@@ -1730,6 +1739,16 @@ public final class RaidRunService {
                     }
                     if (enterActiveRun(player)) {
                         entryBillingService.recordJoinedPlayerEntered(uuid, player.getName(), effectiveTier);
+                        try {
+                            AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH4_RAID_ENTER);
+                        } catch (Throwable ignored) {
+                            // guide is optional; never affect the primary action (non-empty: RaidEmptyCatchGuardTest)
+                            plugin.getLogger()
+                                    .log(
+                                            Level.FINE,
+                                            "adventure guide CH4_RAID_ENTER markStep skipped",
+                                            ignored);
+                        }
                         long rem = session.remainingSeconds();
                         player.sendMessage(
                                 "§aレイドランに参加しました！runId="
@@ -2021,6 +2040,13 @@ public final class RaidRunService {
                 if (enterActiveRun(player, world)) {
                     entered++;
                     enteredIds.add(uuid);
+                    try {
+                        AdventureGuideSignals.markStep(player, AdventureGuideSteps.CH4_RAID_ENTER);
+                    } catch (Throwable ignored) {
+                        // guide is optional; never affect the primary action (non-empty: RaidEmptyCatchGuardTest)
+                        plugin.getLogger()
+                                .log(Level.FINE, "adventure guide CH4_RAID_ENTER markStep skipped", ignored);
+                    }
                     player.sendMessage(
                             "§aレイドラン開始！runId="
                                     + session.runId()

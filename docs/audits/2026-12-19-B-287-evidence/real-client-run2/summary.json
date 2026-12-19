@@ -1,0 +1,306 @@
+{
+    "scenario":  "adventure-guide-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  300,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T12:33:24.1984304Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "adventure-guide-ui",
+                   "pass":  true,
+                   "reportPass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797683599808,
+                   "finishedAtMs":  1797683614825,
+                   "elapsedMs":  15017,
+                   "fuguErrors":  0,
+                   "metrics":  {
+                                   "guideChestOk":  true,
+                                   "guideChestDetailOk":  true,
+                                   "guideUiOk":  true,
+                                   "guideUiChapter2Ok":  true,
+                                   "guideUiScrollOk":  false,
+                                   "guideUiScrollVerified":  false,
+                                   "guideScrollSkipped":  true,
+                                   "guideScrollBefore":  0,
+                                   "guideScrollFinalChapter":  6,
+                                   "menuOk":  true,
+                                   "kasegiOk":  true,
+                                   "advancementsOk":  false,
+                                   "advancementsSkipped":  true,
+                                   "menuKasegiAdvancementsVisualQaOnly":  true,
+                                   "guideInitialChapter":  2,
+                                   "guideSelectedChapter":  1,
+                                   "guideCompletedSteps":  16,
+                                   "guideScrollAfter":  0,
+                                   "fuguErrors":  0
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "join",
+                                     "status":  "PASS",
+                                     "detail":  "user=fugubot1",
+                                     "durationMs":  5123
+                                 },
+                                 {
+                                     "name":  "guide_chest_open",
+                                     "status":  "PASS",
+                                     "detail":  "screen=container",
+                                     "durationMs":  147
+                                 },
+                                 {
+                                     "name":  "guide_chest",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=01-guide-chest.png screen=ContainerScreen",
+                                     "durationMs":  305
+                                 },
+                                 {
+                                     "name":  "guide_chest_detail_click",
+                                     "status":  "PASS",
+                                     "detail":  "slot=10 chapter=ch1 title=冒険ガイド",
+                                     "durationMs":  142
+                                 },
+                                 {
+                                     "name":  "guide_chest_detail_open",
+                                     "status":  "PASS",
+                                     "detail":  "title=冒険ガイド 第1章 はじめの一歩",
+                                     "durationMs":  200
+                                 },
+                                 {
+                                     "name":  "guide_chest_detail",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=01b-guide-chest-detail.png screen=ContainerScreen",
+                                     "durationMs":  457
+                                 },
+                                 {
+                                     "name":  "guide_chest_detail_back_click",
+                                     "status":  "PASS",
+                                     "detail":  "slot=26 title=冒険ガイド 第1章 はじめの一歩",
+                                     "durationMs":  151
+                                 },
+                                 {
+                                     "name":  "guide_chest_back_open",
+                                     "status":  "PASS",
+                                     "detail":  "title=冒険ガイド",
+                                     "durationMs":  200
+                                 },
+                                 {
+                                     "name":  "guide_ui_open",
+                                     "status":  "PASS",
+                                     "detail":  "chapters=7 completedSteps=16 initialChapter=2",
+                                     "durationMs":  542
+                                 },
+                                 {
+                                     "name":  "guide_ui_initial",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=02-guide-ui-ch1.png screen=AdventureGuideScreen",
+                                     "durationMs":  602
+                                 },
+                                 {
+                                     "name":  "guide_ui_select_ch2",
+                                     "status":  "PASS",
+                                     "detail":  "selectedChapter=1",
+                                     "durationMs":  148
+                                 },
+                                 {
+                                     "name":  "guide_ui_chapter2",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=03-guide-ui-ch2.png screen=AdventureGuideScreen",
+                                     "durationMs":  505
+                                 },
+                                 {
+                                     "name":  "guide_ui_scroll_retry",
+                                     "status":  "NOTE",
+                                     "detail":  "no offset change on chapter=1 offsetBefore=0 offsetAfter=0; retrying chapter=6",
+                                     "durationMs":  145
+                                 },
+                                 {
+                                     "name":  "guide_ui_scroll_skip",
+                                     "status":  "SKIP",
+                                     "detail":  "scrollNotNeeded: offset unchanged offsetBefore=0 offsetAfter=0 chapter=6 (content fits viewport)",
+                                     "durationMs":  301
+                                 },
+                                 {
+                                     "name":  "guide_ui_after_scroll_screenshot",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=04-guide-ui-scrolled.png screen=AdventureGuideScreen",
+                                     "durationMs":  500
+                                 },
+                                 {
+                                     "name":  "menu_open",
+                                     "status":  "PASS",
+                                     "detail":  "screen=HubMenuScreen tab=settings command=menu settings",
+                                     "durationMs":  559
+                                 },
+                                 {
+                                     "name":  "menu",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=05-menu.png screen=HubMenuScreen",
+                                     "durationMs":  452
+                                 },
+                                 {
+                                     "name":  "kasegi_open",
+                                     "status":  "PASS",
+                                     "detail":  "screen=ContainerScreen",
+                                     "durationMs":  550
+                                 },
+                                 {
+                                     "name":  "kasegi",
+                                     "status":  "PASS",
+                                     "detail":  "screenshot=06-kasegi.png screen=ContainerScreen",
+                                     "durationMs":  435
+                                 },
+                                 {
+                                     "name":  "advancements_skip",
+                                     "status":  "PASS",
+                                     "detail":  "screen never became AdvancementsScreen",
+                                     "durationMs":  3453
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-guide-chest.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b287-tutorial-guide\\distribution\\spikes\\evidence\\real-client\\20261219-213251-slot-3-p13512-adventure-guide-ui\\01-guide-chest.png",
+                                           "bytes":  239790
+                                       },
+                                       {
+                                           "name":  "01b-guide-chest-detail.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b287-tutorial-guide\\distribution\\spikes\\evidence\\real-client\\20261219-213251-slot-3-p13512-adventure-guide-ui\\01b-guide-chest-detail.png",
+                                           "bytes":  237911
+                                       },
+                                       {
+                                           "name":  "02-guide-ui-ch1.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b287-tutorial-guide\\distribution\\spikes\\evidence\\real-client\\20261219-213251-slot-3-p13512-adventure-guide-ui\\02-guide-ui-ch1.png",
+                                           "bytes":  194435
+                                       },
+                                       {
+                                           "name":  "03-guide-ui-ch2.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b287-tutorial-guide\\distribution\\spikes\\evidence\\real-client\\20261219-213251-slot-3-p13512-adventure-guide-ui\\03-guide-ui-ch2.png",
+                                           "bytes":  190631
+                                       },
+                                       {
+                                           "name":  "04-guide-ui-scrolled.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b287-tutorial-guide\\distribution\\spikes\\evidence\\real-client\\20261219-213251-slot-3-p13512-adventure-guide-ui\\04-guide-ui-scrolled.png",
+                                           "bytes":  186937
+                                       },
+                                       {
+                                           "name":  "05-menu.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b287-tutorial-guide\\distribution\\spikes\\evidence\\real-client\\20261219-213251-slot-3-p13512-adventure-guide-ui\\05-menu.png",
+                                           "bytes":  172610
+                                       },
+                                       {
+                                           "name":  "06-kasegi.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b287-tutorial-guide\\distribution\\spikes\\evidence\\real-client\\20261219-213251-slot-3-p13512-adventure-guide-ui\\06-kasegi.png",
+                                           "bytes":  208417
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  7,
+    "screenshots":  [
+                        {
+                            "name":  "01b-guide-chest-detail.png",
+                            "bytes":  237911,
+                            "relativePath":  "01b-guide-chest-detail.png"
+                        },
+                        {
+                            "name":  "01-guide-chest.png",
+                            "bytes":  239790,
+                            "relativePath":  "01-guide-chest.png"
+                        },
+                        {
+                            "name":  "02-guide-ui-ch1.png",
+                            "bytes":  194435,
+                            "relativePath":  "02-guide-ui-ch1.png"
+                        },
+                        {
+                            "name":  "03-guide-ui-ch2.png",
+                            "bytes":  190631,
+                            "relativePath":  "03-guide-ui-ch2.png"
+                        },
+                        {
+                            "name":  "04-guide-ui-scrolled.png",
+                            "bytes":  186937,
+                            "relativePath":  "04-guide-ui-scrolled.png"
+                        },
+                        {
+                            "name":  "05-menu.png",
+                            "bytes":  172610,
+                            "relativePath":  "05-menu.png"
+                        },
+                        {
+                            "name":  "06-kasegi.png",
+                            "bytes":  208417,
+                            "relativePath":  "06-kasegi.png"
+                        }
+                    ],
+    "logOffset":  38657,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b279AuctionGachaEvidence":  {
+                                     "screenshots":  "",
+                                     "ok":  false,
+                                     "reportStepHits":  "",
+                                     "note":  "",
+                                     "attempted":  false,
+                                     "missingCuts":  ""
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T12:33:40.4645142Z"
+}

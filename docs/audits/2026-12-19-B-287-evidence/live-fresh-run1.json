@@ -1,0 +1,227 @@
+{
+  "scenario": "b287-adventure-guide",
+  "startedAt": "2026-12-19T12:16:54.104Z",
+  "finishedAt": "2026-12-19T12:24:57.895Z",
+  "durationMs": 483791,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "setup: registration log, mode detect, join bots, arena, funds",
+      "pass": true,
+      "durationMs": 2680,
+      "detail": "joined fugubot1/fugubot2; arena ready; freshMode=true"
+    },
+    {
+      "name": "initial /guide status + /guide GUI/help/ui smoke + B-239 snapshot",
+      "pass": true,
+      "durationMs": 37541,
+      "detail": "initial total=0 expected=0 next=ch1/menu snapshotMask=0"
+    },
+    {
+      "name": "ch1: menu ack + kasegi (reward accounting) + combat_mode + goal",
+      "pass": true,
+      "durationMs": 86039,
+      "detail": "ch1 complete (menu=yml kasegi=yml combat=yml)"
+    },
+    {
+      "name": "ch2: loginreward + daily + achievements GUI + goal",
+      "pass": true,
+      "durationMs": 44028,
+      "detail": "ch2 complete (login/daily/achievements GUI steps detected)"
+    },
+    {
+      "name": "idempotency: re-run menu ack + kasegi + toggle grants nothing new",
+      "pass": true,
+      "durationMs": 88057,
+      "detail": "re-runs are no-ops (no new guide rewards, balance/progress unchanged)"
+    },
+    {
+      "name": "attempt ch3/life (mining ACCEPTED)",
+      "pass": true,
+      "durationMs": 17836,
+      "detail": "life: timeout waiting for life stone block visible"
+    },
+    {
+      "name": "attempt ch3/fish (real catch)",
+      "pass": true,
+      "durationMs": 25679,
+      "detail": "fish: real catch cast1: bite, total 1->2 fish 0->1 (verified via yml since attempt mark)"
+    },
+    {
+      "name": "attempt ch3/cook (cutting_board fugu_sashimi)",
+      "pass": true,
+      "durationMs": 10008,
+      "detail": "cook: timeout waiting for cutting_board placed"
+    },
+    {
+      "name": "attempt ch4/combat_skill",
+      "pass": true,
+      "durationMs": 15162,
+      "detail": "combat_skill: /class hunter + /fuguskill 1 (ravager target placed) (verified via yml since attempt mark)"
+    },
+    {
+      "name": "attempt ch4/hunt_hit + ch7/hunt_defeat (nikillum)",
+      "pass": true,
+      "durationMs": 12356,
+      "detail": "hunt_hit=REACHED hunt_defeat=REACHED"
+    },
+    {
+      "name": "attempt ch4/raid_enter (tier1)",
+      "pass": true,
+      "durationMs": 20568,
+      "detail": "raid: action ran (sent /raid start tier1 287287 (900C tier1, funded at setup)) but guide step not detected (yml / reward-log since attempt mark) within 12s"
+    },
+    {
+      "name": "attempt ch5/shop (sell bones)",
+      "pass": true,
+      "durationMs": 16986,
+      "detail": "shop: timeout waiting for shop sell chat"
+    },
+    {
+      "name": "attempt ch5/auction (list diamond, then cancel)",
+      "pass": true,
+      "durationMs": 13449,
+      "detail": "auction: diamond listed via /auction sell 1 (verified via yml since attempt mark)"
+    },
+    {
+      "name": "attempt ch5/market (kabu buy 100)",
+      "pass": true,
+      "durationMs": 9651,
+      "detail": "market: /kabu buy USDJPY 100 at admin fx 150 (verify overlay: no cooldown/blackout) (verified via yml since attempt mark)"
+    },
+    {
+      "name": "attempt ch6/gacha (common ticket open)",
+      "pass": true,
+      "durationMs": 35965,
+      "detail": "gacha: action threw (timeout waiting for gacha open10 common x1) but step verified via yml since attempt mark"
+    },
+    {
+      "name": "attempt ch6/lounge (cointoss duel 100)",
+      "pass": true,
+      "durationMs": 3380,
+      "detail": "lounge: challenge=([Lounge] fugubot2 にコイントス挑戦状を送信しました (1本勝負 (BO1) / 100 コイン / あなた: 表・30秒有効)) finish=([Lounge] コイントス開始！ fugubot1(表) vs fugubot2(裏) [1本勝負 (BO1) / 100 コイン]) wager=100 duel (verified via yml since attempt mark)"
+    },
+    {
+      "name": "attempt ch6/jukebox (/jb ui)",
+      "pass": true,
+      "durationMs": 8656,
+      "detail": "jukebox: /jb ui opened window (inventoryStart=54) (verified via yml since attempt mark)"
+    },
+    {
+      "name": "attempt ch7/forge (classic GUI win)",
+      "pass": true,
+      "durationMs": 17270,
+      "detail": "forge: classic forge completed: [鍛造] ✔ 錬成成功! ダメージ増加 Lv.7 (verified via yml since attempt mark)"
+    },
+    {
+      "name": "attempt ch7/pet (allay contract + feed treat)",
+      "pass": true,
+      "durationMs": 14788,
+      "detail": "pet: allay contract chat (契約しました) not observed after 3 sneak-use attempts"
+    },
+    {
+      "name": "final summary: progress, goals, vanilla-reward sanity, threshold",
+      "pass": true,
+      "durationMs": 2503,
+      "detail": "reached=16/21 optional=10/15 unreached=[ch3/cook,ch3/life,ch4/raid_enter,ch5/shop,ch7/pet]"
+    }
+  ],
+  "notes": [
+    "mode=auto freshMode=true guideYml exists=false entry=false stepsAtStart=0 regLog=B-287 guide advancements registered=29 total=29",
+    "funds: bot1 grant=職業収入 50000 コインを fugubot1 に通します bot2 grant=職業収入 20000 コインを fugubot2 に通します",
+    "onboarding snapshot received (independent of guide): {\"flags\":50,\"stepsMask\":0,\"rewardState\":0,\"pendingToast\":255}",
+    "onboarding.yml exists=true",
+    "initial /guide status lines=[[冒険ガイド] 進捗 0/21 | 第1章 はじめの一歩: 0/3（未着手） | 第2章 暮らしと稼ぎ: 0/3（未着手） | 第3章 生活職: 0/3（未着手） | 第4章 戦闘と冒険: 0/3（未着手） | 第5章 お金と取引: 0/3（未着手） | 第6章 遊びと社交: 0/3（未着手） | 第7章 拡張・やり込み: 0/3（未着手） | [冒険ガイド] 次の一歩: 第1章 はじめの一歩「ふぐメニューを開く」 | ヒント: Hキー または /menu | コマンド: /menu]",
+    "/guide window inventoryStart=54 slots=90",
+    "/guide ui on non-MOD bot: guide_s2c frames 0->1 (chat fallback acceptable here; Companion screen is covered by adventure-guide-ui)",
+    "bot2 initial /guide status total=0 next= (independent progress; note only)",
+    "ch1/menu reached via yml",
+    "claim after kasegi: 郵便を 6 件受け取りました claimStatus=CLAIMED saveObserved=true",
+    "kasegi reward accounting: balance 692019.28->692319.28 deltaMinor=30000 expectedMinorFromLog=30000 guideMinorFromLog=30000 kasegiRewardLine=found",
+    "ticket-ish items (name/lore contains ガチャ) in inventory after claim: 0 (primary ticket evidence is the reward log line + CLAIMED claim above)",
+    "ch1/combat_mode reached via yml",
+    "ch1 goal granted: achievement reward ok player=fugubot1 advancement=fugu:guide/ch1/goal minor=30000 ticket=COMMONx1 replay=false",
+    "after ch1 status total=3 next= ymlSteps=3 ymlGoals=[ch1/goal] raw=fugubot2 was slain by イカれ Zombie ❤ 30/30 | イカれの群れが近づいてくる…（4体） | アイテムは保管中です — /deathkeep で再開 /deathcoords で座標 | fugubot1 was slain by ❤ 19/20 | 死亡地点: Overworld 3.5 62.0 2.5 — マップで案内 | [冒険ガイド] 進捗 3/21 | 第1章 はじめの一歩: 3/3（完了）...",
+    "/loginreward window inventoryStart=54 title={\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"st...",
+    "ch2/login reached via yml",
+    "/daily window inventoryStart=54 title={\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"st...",
+    "ch2/daily reached via yml",
+    "/achievements window inventoryStart=27 title={\"type\":\"compound\",\"value\":{\"bold\":{\"type\":\"byte\",\"value\":1},\"color\":{\"type\":\"string\",\"value\":\"gold\"},\"text\":{\"type\":\"st...",
+    "/achievements GUI slots contain 冒険ガイド: true (note only)",
+    "ch2/achievements reached via yml",
+    "ch2 goal granted: achievement reward ok player=fugubot1 advancement=fugu:guide/ch2/goal minor=30000 ticket=COMMONx1 replay=false",
+    "after ch2 status total=6 next= raw=fugubot2 was slain by イカれ Drowned ❤ 30/30 using [イカれ剣] | [冒険ガイド] 進捗 6/21 | 第1章 はじめの一歩: 3/3（完了） ✓ | 第2章 暮らしと稼ぎ: 3/3（完了） ✓ | 第3章 生活職: 0/3（未着手） | 第4章 戦闘と冒険: 0/3（未着手） | 第5章 お金と取引: 0/3（未着手） | 第6章 遊びと社交: 0/3（未着手） | 第7章 拡張・やり込み...",
+    "idempotency: balance 694119.28->694119.28 deltaMinor=0 bot1AchievementRewardMinorInWindow=0 bot1GuideRewardMinorInWindow=0 guideRewardLinesAnyReplay=0 ymlSteps 6->6 statusTotal 6->6",
+    "attempt ch3/life: UNREACHED (life: timeout waiting for life stone block visible)",
+    "attempt ch3/fish: REACHED (fish: real catch cast1: bite, total 1->2 fish 0->1 (verified via yml since attempt mark))",
+    "attempt ch3/cook: UNREACHED (cook: timeout waiting for cutting_board placed)",
+    "attempt ch4/combat_skill: REACHED (combat_skill: /class hunter + /fuguskill 1 (ravager target placed) (verified via yml since attempt mark))",
+    "hunt start reply: [Hunt] ニッキルム が現れた（Rcon / HP 580） [Hunt] のこぎり・回転はさみ。横に歩く。職スキルが正解 [Hunt] 70%でビーム、40%でビームからのこ。採取はレイド技 [Hunt] 開始 encounter=48af7b8c3fee45b9adebe5f7 kit=nikillum hp=...",
+    "attempt ch4/hunt_hit: REACHED (RCON player_attack 0.5 on nikillum (verified via yml))",
+    "attempt ch7/hunt_defeat: REACHED (RCON player_attack 99999 on nikillum (verified via yml))",
+    "attempt ch4/raid_enter: UNREACHED (raid: action ran (sent /raid start tier1 287287 (900C tier1, funded at setup)) but guide step not detected (yml / reward-log since attempt mark) within 12s)",
+    "attempt ch5/shop: UNREACHED (shop: timeout waiting for shop sell chat)",
+    "attempt ch5/auction: REACHED (auction: diamond listed via /auction sell 1 (verified via yml since attempt mark))",
+    "kabu admin fx: 検証用の値段を入れた ドル円 150",
+    "attempt ch5/market: REACHED (market: /kabu buy USDJPY 100 at admin fx 150 (verify overlay: no cooldown/blackout) (verified via yml since attempt mark))",
+    "attempt ch6/gacha: REACHED (gacha: action threw (timeout waiting for gacha open10 common x1) but step verified via yml since attempt mark)",
+    "attempt ch6/lounge: REACHED (lounge: challenge=([Lounge] fugubot2 にコイントス挑戦状を送信しました (1本勝負 (BO1) / 100 コイン / あなた: 表・30秒有効)) finish=([Lounge] コイントス開始！ fugubot1(表) vs fugubot2(裏) [1本勝負 (BO1) / 100 コイン]) wager=100 duel (verified via y...)",
+    "attempt ch6/jukebox: REACHED (jukebox: /jb ui opened window (inventoryStart=54) (verified via yml since attempt mark))",
+    "attempt ch7/forge: REACHED (forge: classic forge completed: [鍛造] ✔ 錬成成功! ダメージ増加 Lv.7 (verified via yml since attempt mark))",
+    "attempt ch7/pet: UNREACHED (pet: allay contract chat (契約しました) not observed after 3 sneak-use attempts)",
+    "final ch1/menu: REACHED (mandatory step verified inline)",
+    "final ch1/kasegi: REACHED (mandatory step verified inline)",
+    "final ch1/combat_mode: REACHED (mandatory step verified inline)",
+    "final ch2/login: REACHED (mandatory step verified inline)",
+    "final ch2/daily: REACHED (mandatory step verified inline)",
+    "final ch2/achievements: REACHED (mandatory step verified inline)",
+    "final ch3/cook: UNREACHED (UNREACHED: cook: timeout waiting for cutting_board placed)",
+    "final ch3/fish: REACHED (REACHED: fish: real catch cast1: bite, total 1->2 fish 0->1 (verified via yml since attempt mark))",
+    "final ch3/life: UNREACHED (UNREACHED: life: timeout waiting for life stone block visible)",
+    "final ch4/combat_skill: REACHED (REACHED: combat_skill: /class hunter + /fuguskill 1 (ravager target placed) (verified via yml since attempt mark))",
+    "final ch4/hunt_hit: REACHED (REACHED: RCON player_attack 0.5 on nikillum (verified via yml))",
+    "final ch4/raid_enter: UNREACHED (UNREACHED: raid: action ran (sent /raid start tier1 287287 (900C tier1, funded at setup)) but guide step not detected (yml / reward-log since attempt mark) within 12s)",
+    "final ch5/shop: UNREACHED (UNREACHED: shop: timeout waiting for shop sell chat)",
+    "final ch5/auction: REACHED (REACHED: auction: diamond listed via /auction sell 1 (verified via yml since attempt mark))",
+    "final ch5/market: REACHED (REACHED: market: /kabu buy USDJPY 100 at admin fx 150 (verify overlay: no cooldown/blackout) (verified via yml since attempt mark))",
+    "final ch6/gacha: REACHED (REACHED: gacha: action threw (timeout waiting for gacha open10 common x1) but step verified via yml since attempt mark)",
+    "final ch6/lounge: REACHED (REACHED: lounge: challenge=([Lounge] fugubot2 にコイントス挑戦状を送信しました (1本勝負 (BO1) / 100 コイン / あなた: 表・30秒有効)) finish=([Lounge] コイントス開始！ fugubot1(表) vs fugubot2(裏) [1本勝負 (BO1) / 100 コイン]) wager=100 duel (verified via yml since attempt mark))",
+    "final ch6/jukebox: REACHED (REACHED: jukebox: /jb ui opened window (inventoryStart=54) (verified via yml since attempt mark))",
+    "final ch7/hunt_defeat: REACHED (REACHED: RCON player_attack 99999 on nikillum (verified via yml))",
+    "final ch7/forge: REACHED (REACHED: forge: classic forge completed: [鍛造] ✔ 錬成成功! ダメージ増加 Lv.7 (verified via yml since attempt mark))",
+    "final ch7/pet: UNREACHED (UNREACHED: pet: allay contract chat (契約しました) not observed after 3 sneak-use attempts)",
+    "final status total=16 next= ymlSteps=16 ymlGoals=[ch1/goal,ch2/goal,ch6/goal] reached=16/21 optionalReached=10/15 unreached=[ch3/cook,ch3/life,ch4/raid_enter,ch5/shop,ch7/pet] vanillaRewardLines=0 guideRewardSample=achievement reward ok player=fugubot1 advancement=fugu:guide/ch1/menu minor=30000 ticket=COMMONx1 replay=false | achievement reward ok player=fugubot1 advancement=fugu:guide/ch1/kasegi minor=30000 ticket=COMMONx1 replay=false | achievement reward ok player=fugubot1 advancement=fugu:guide/ch1/combat_mode minor=30000 ticket=COMMONx1 replay=false guideYml=C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3\\plugins\\FuguPlayerUx\\guide.yml onboardingSnapshots=2 guideS2cFrames=1",
+    "final /guide status raw=[冒険ガイド] 進捗 16/21 | 第1章 はじめの一歩: 3/3（完了） ✓ | 第2章 暮らしと稼ぎ: 3/3（完了） ✓ | 第3章 生活職: 1/3（進行中） | 第4章 戦闘と冒険: 2/3（進行中） | 第5章 お金と取引: 2/3（進行中） | 第6章 遊びと社交: 3/3（完了） ✓ | 第7章 拡張・やり込み: 2/3（進行中） | [冒険ガイド] 次の一歩: 第3章 生活職「料理を1品作る」 | ヒント: /cook（例: ふぐ刺し。魚＋だし昆布・まな板） | コマンド: /cook",
+    "B-287 attempts summary: ch3/cook=UNREACHED ch3/fish=REACHED ch3/life=UNREACHED ch4/combat_skill=REACHED ch4/hunt_hit=REACHED ch4/raid_enter=UNREACHED ch5/shop=UNREACHED ch5/auction=REACHED ch5/market=REACHED ch6/gacha=REACHED ch6/lounge=REACHED ch6/jukebox=REACHED ch7/hunt_defeat=REACHED ch7/forge=REACHED ch7/pet=UNREACHED"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[21:16:52] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-0c018d1af363",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b287-adventure-guide",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

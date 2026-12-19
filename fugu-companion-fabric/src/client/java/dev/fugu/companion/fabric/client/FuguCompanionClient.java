@@ -51,6 +51,7 @@ import dev.fugu.companion.fabric.client.lounge.LoungeNetworking;
 import dev.fugu.companion.fabric.client.hub.HubClientMod;
 import dev.fugu.companion.fabric.client.onboarding.FirstActionToastOverlay;
 import dev.fugu.companion.fabric.client.onboarding.OnboardingMiniHudOverlay;
+import dev.fugu.companion.fabric.client.guide.GuideNetworking;
 import dev.fugu.companion.fabric.client.onboarding.OnboardingNetworking;
 import dev.fugu.companion.fabric.client.quickaction.QuickActionNetworking;
 import dev.fugu.companion.fabric.client.jukebox.JukeboxClientMod;
@@ -161,6 +162,7 @@ public final class FuguCompanionClient implements ClientModInitializer {
         HuntLobbyNetworking.register();
         RaidUiNetworking.register();
         OnboardingNetworking.register();
+        GuideNetworking.register();
         QuickActionNetworking.register();
         WorkbenchNetworking.register();
         TabNetworking.register();
