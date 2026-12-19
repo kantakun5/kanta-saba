@@ -316,6 +316,45 @@ test('RCON mspt: 装飾コードを除去し 5s/1m/5m 形式に整形し、tps �
   assert.deepEqual(state.server.rcon, { enabled: true, ok: true, error: null });
 });
 
+test('RCON mspt: 実機 Paper 26.2 形式（Server tick times）をラベル付き 1 行に整形する', async (t) => {
+  const dir = makeTarget(t);
+  const baseProps = {
+    'enable-rcon': 'true', 'rcon.port': '25576', 'rcon.password': SECRET,
+  };
+  const factoryWithMspt = (msptResp) => () => ({
+    async connect() {},
+    async command(cmd) {
+      if (cmd === 'list') return 'There are 0 of a max of 20 players online:';
+      if (cmd === 'tps') return 'TPS from last 1m, 5m, 15m: 20.0, 20.0, 20.0';
+      if (cmd === 'mspt') return msptResp;
+      throw new Error(`unknown command ${cmd}`);
+    },
+    close() {},
+  });
+
+  // 実機フィクスチャ: § 色コード・改行・色コード除去後に残る先頭 "? " ノイズを含む。
+  const real = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: baseProps,
+    rconFactory: factoryWithMspt('§6Server tick times (avg/min/max) from last §f5s§7, §f10s§7, §f1m§7:\n§f? 0.6/0.1/2.3, §f0.7/0.1/2.3§7, §f0.7/0.1/7.5\n'),
+    lockCheck: async () => false,
+  });
+  const realState = await real.collect();
+  assert.equal(realState.mspt, '5s 0.6/0.1/2.3 / 10s 0.7/0.1/2.3 / 1m 0.7/0.1/7.5');
+  assert.ok(!realState.mspt.includes('§'));
+  assert.ok(!realState.mspt.includes('?'));
+
+  // 数値 3 組が取れない場合は従来フォールバック（改行を 1 スペースへ）で返す。
+  const partial = createStateCollector({
+    target: { slot: 'slot-2', path: dir },
+    serverProps: baseProps,
+    rconFactory: factoryWithMspt('§6Server tick times (avg/min/max) from last §f5s§7, §f10s§7, §f1m§7:\n§f0.6/0.1/2.3, §f0.7/0.1/2.3\n'),
+    lockCheck: async () => false,
+  });
+  const partialState = await partial.collect();
+  assert.equal(partialState.mspt, 'Server tick times (avg/min/max) from last 5s, 10s, 1m: 0.6/0.1/2.3, 0.7/0.1/2.3');
+});
+
 test('RCON mspt: 形式不明応答は装飾除去＋trim＋200 字上限で返し、秘密はマスクする', async (t) => {
   const dir = makeTarget(t);
   const baseProps = {

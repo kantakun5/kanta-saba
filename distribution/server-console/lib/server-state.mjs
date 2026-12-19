@@ -125,15 +125,37 @@ function formatMsptResponse(text) {
     return null;
   }
   const stripped = text.replace(/§./g, '');
-  const trimmed = stripped.trim();
-  if (trimmed === '') {
+  const collapsed = stripped.replace(/\s+/g, ' ').trim();
+  if (collapsed === '') {
     return null;
   }
   // 未知コマンド応答（Paper/Brigadier 形式）は値ではないので null に倒す。
-  if (/unknown(?: or incomplete)? command/i.test(trimmed)) {
+  if (/unknown(?: or incomplete)? command/i.test(collapsed)) {
     return null;
   }
-  const match = stripped.match(/MSPT from last 5s, 1m, 5m:\s*(.+)/);
+  // 実機 Paper 26.2 形式: "Server tick times (avg/min/max) from last 5s, 10s, 1m:" の後の
+  // avg/min/max 3 組（"/" 区切り・カンマ区切り）を、原文ラベル付き 1 行に整形する。
+  // 色コード除去後に先頭へ残る "? " 等のノイズは数値開始位置まで読み飛ばす。
+  const tickMatch = collapsed.match(/Server tick times \(avg\/min\/max\) from last ([^:]+):\s*(.*)$/);
+  if (tickMatch) {
+    const labels = tickMatch[1].split(',').map((v) => v.trim()).filter((v) => v !== '');
+    const rest = tickMatch[2].trim().replace(/^[^\d-]+/, '');
+    const groups = rest
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v !== '');
+    const isTriplet = (g) => {
+      const parts = g.split('/').map((p) => p.trim());
+      return parts.length === 3 && parts.every((p) => /^-?\d+(?:\.\d+)?$/.test(p));
+    };
+    if (labels.length === 3 && groups.length === 3 && groups.every(isTriplet)) {
+      const formatted = groups
+        .map((g, i) => `${labels[i]} ${g.split('/').map((p) => p.trim()).join('/')}`)
+        .join(' / ');
+      return formatted.slice(0, 200);
+    }
+  }
+  const match = collapsed.match(/MSPT from last 5s, 1m, 5m:\s*(.+)/);
   if (match) {
     const values = match[1]
       .split(',')
@@ -146,7 +168,7 @@ function formatMsptResponse(text) {
       return `5s ${values[0]} / 1m ${values[1]} / 5m ${values[2]}`.slice(0, 200);
     }
   }
-  return trimmed.slice(0, 200);
+  return collapsed.slice(0, 200);
 }
 
 // ---- session.lock 実仕様ヘルパ（start-all.ps1 Test-ServerWorldLocked / infra-common Assert-FuguTargetServerStopped と同義）----
