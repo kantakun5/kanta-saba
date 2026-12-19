@@ -63,7 +63,7 @@ Slice 3 までで 5 職のバニラ行動報酬導線を実装した。本スラ
   - `LifeSkillService` を `Bukkit.getServicesManager().getRegistration(LifeSkillService.class)` から都度解決（`FuguLife` 不在/無効/例外は no-op・FINE 握り潰し。`FishingLifeBridge` はサービス供給関数と非同期実行エグゼキュータを注入可能にする）。
   - `recordCustomCatch(UUID playerId, UUID castId, String speciesId, FishRarity rarity, Instant completedAt)`:
     - `LifeActivityEvent` を構築: `sourceId="fugu_fishing"`, `operationId="fish:"+playerId+":"+castId`, parent `fishing:cast` [castId], branches `{COIN_PAYOUT, JOB_XP, QUEST_PROGRESS}`, `playerId`, job `ANGLER`, `actionKey=FishingLifeBridge.actionKeyFor(rarity)`（`fish_species_common` 等）, `count=1`, `completedAt=Instant.now()`, `evidenceVersion=1`, `evidenceDigest=lowercase sha256 hex("fishing:catch:v1:"+playerId+":"+speciesId+":"+rarity+":"+castId)`（いずれか null は no-op）。
-    - メインスレッドの SQLite 待機を避けるため、非同期エグゼキュータ（既定: Bukkit async scheduler）へ投入し、`LifeSkillService.recordActivity` を呼ぶ。結果が `ACCEPTED`/`DUPLICATE` 以外なら FINE ログ（fail-closed、釣り本体は成功継続）。provider 不在時は何もしない。
+    - メインスレッドの SQLite 待機を避けるため、非同期エグゼキュータ（既定: Bukkit async scheduler）へ投入し、`LifeSkillService.recordActivity` を呼ぶ。結果が `ACCEPTED`/`DUPLICATE`/`DUPLICATE_CROSS_SOURCE` 以外なら FINE ログ（fail-closed、釣り本体は成功継続。DUPLICATE 系は無言許容）。provider 不在時は何もしない。
     - `deliverCaughtFish` の成功後（カスタム魚アイテム付与・fishing.db 記録後）に 1 回だけ呼ぶ（castId 非 null 時のみ）。同一 castId の再送は parent 決定的重複で追加付与なし。
 - `FuguFishingPlugin`: `FishingLifeBridge` を生成し `FishingGameplayService` へ注入（既存コンストラクタ互換維持）。起動ログに Life 接続状態（provider 検出有無）を INFO で簡潔に出す。`plugin.yml` に `softdepend: [FuguLife]` を追加（無くても ServicesManager 解決は動くが、ロード順の明示と任意依存の意思表示。必須依存ではない）。説明を Slice 4 内容へ更新。
 
@@ -144,6 +144,6 @@ Slice 3 までで 5 職のバニラ行動報酬導線を実装した。本スラ
   - 両 Run 共通: 実釣り cast で `fish_species_common`（12C/18XP、COIN/JOB、RUNE なし、専用優先で `fish_vanilla_catch` 0 件）、`LIFE_PAY gross=net=1200 minor CONFIRMED`・`treasury_minor=0`、ANGLER XP +18、`fish_dex` +1、claim-proof は専用台帳パスのため各 Run 前にベースライン復元＋claim-proofs クリーン化を実施。
   - Run1 売却: `/fish sell all` 1 匹 合計 59C（base 57 + bonus 2、Lv1 bonusBps=500）、監査 SOLD/BULK、reserved/daily=5900 minor、残高 +59C、fishItems 2→1。
   - Run2 売却: 同 86C（base 82 + bonus 4）、監査 SOLD/BULK、reserved/daily=8600 minor、残高 +86C、fishItems 2→1。
-- **独立パトロール（ember×3＋subq-savant×1）**: 初回 C FAIL（P1: 一括返却の部分失敗）→修正→再パトロール 4 班 PASS（D は既存回帰シナリオの追随不足 P1 を指摘→シナリオ修正）→最終 4 班 **全 PASS（P0=0 / P1=0）**。残置 P2 は監査ログ §4 に記録。
+- **独立パトロール（ember×3＋subq-savant×1）**: 初回 C FAIL（P1: 一括返却の部分失敗）→修正→再パトロール A/B/C PASS・D FAIL（P1: 既存回帰シナリオ 2 本の追随不足）→シナリオ修正→最終 4 班 **全 PASS（P0=0 / P1=0）**＋シナリオ修正差分の最終 D 再確認 PASS（P0=0/P1=0）。残置 P2 は監査ログ §4 に記録。
 - **検証スロット復元**: `slot-2` **3,562 ファイル SHA-256 一致（ok=3562 / diff=0 / missing=0 / extra=0）**、ベースラインの claim-proofs 復元、一時バックアップ・マニフェスト・専用外部台帳削除、lease 解放、`slot-2` FREE 確認。`slot-1`・本番未使用。
 - **ドキュメント**: 詳細・証跡は [監査ログ](../audits/2026-12-19-B-245b-slice4-verification.md) と [証跡ディレクトリ](../audits/2026-12-19-B-245b-slice4-evidence/)（`live-test-run1.json` / `live-test-run2.json`）。`main` 統合後に `docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を更新。

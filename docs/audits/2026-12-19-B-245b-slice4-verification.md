@@ -24,7 +24,7 @@
 | `:fugu-fishing:test` | **PASS** | **85 テスト / failures=0 / errors=0 / skipped=0**（17 クラス。既存＋新規） |
 | `:fugu-life:verifyLifeArtifacts` | **PASS** | `verdict: PASS failures=0` |
 | 2-Bot ライブテスト（`b245b-life-slice4-fishing`・`slot-2`） | **PASS（2 回連続）** | Run1 `20261219-111525-slot-2-p30204-b245b-life-slice4-fishing` / Run2 `20261219-111819-slot-2-p34404-b245b-life-slice4-fishing`。各 `pass=true`・4/4 ステップ・`fuguOrViaErrorCount=0`・`newErrorCount=1`（`FuguProposalBridge` DEVELOPMENT secret 警告のみ） |
-| 独立パトロール（ember×3＋subq-savant×1） | **PASS** | 初回: A PASS / B PASS / C FAIL（P1=1: 一括返却の部分失敗）/ D PASS → P1・P2 修正 → 再パトロール 4 班 PASS（D は既存回帰シナリオ指摘のため P1 修正後再確認）→ 最終 4 班 PASS（A/B/C/D すべて P0=0/P1=0。残置 P2 は §4） |
+| 独立パトロール（ember×3＋subq-savant×1） | **PASS** | 初回: A PASS / B PASS / C FAIL（P1=1: 一括返却の部分失敗）/ D PASS → P1・P2 修正 → 再パトロール: A/B/C PASS・D FAIL（P1=3: 既存回帰シナリオ 2 本の追随不足）→ シナリオ修正 → 最終 4 班 PASS（A/B/C/D すべて P0=0/P1=0）＋最終 D シナリオ修正差分再確認 PASS（P0=0/P1=0）。残置 P2 は §4 |
 | 検証スロット復元（`slot-2`） | **PASS** | **3,562 ファイル SHA-256 一致（ok=3562 / diff=0 / missing=0 / extra=0）**。claim-proofs ベースライン復元、一時バックアップ・マニフェスト・専用外部台帳削除、lease `lease-a9c40fc0025a` 解放、`slot-2` FREE 確認 |
 | 保護対象 | **未接触** | 本番、`pins.json`、本番 Gateway/playit、本番プレイヤーデータ、凍結 3 文書、秘密情報、人 OP 名。検証ボットは `fugubot1`/`fugubot2` のみ、`slot-1`/本番未使用。`docs/STATUS.md`/`docs/NEXT-CONTEXT.md` は作業ブランチでは未編集 |
 
@@ -134,7 +134,8 @@
   - A: **PASS**（P0=0/P1=0/P2=2）— FuguLife 側の仕様・外部失敗時 0・ライブ証跡 2 Run の整合を確認。P2 は計画書/監査ログのクローズ作業（本記録で解消）と Step1 `lifeSpi=` 断言が false も許容する点（両 Run 実測 true、Step2 親記録を主証拠とする設計）。
   - B: **PASS**（P0=0/P1=0/P2=5）— ボーナス式・自己採捕限定・未接続/失敗時 0%・castId 伝播・監査・上限を確認。Run1/Run2 の監査算術（57+2=59 / 82+4=86、floor 計算、reserved/daily/balance 一致）を確認。P2 は FAILED 未使用、items_json slot、メインスレッド同期読み、部分スタック復元テスト不足、activeCasts 陳腐化（軽微）。
   - C: **PASS**（P0=0/P1=0/P2=5）— P1 修正の回帰なし、PREPARED→終端・COMMIT_UNKNOWN fail-closed・v1→v2 migration・asset-registry/b221a/INFRA 更新・ライブ Step3 断言を確認。P2 は FAILED 未使用、items_json slot、監査経路の LinkageError 捕捉漏れ、v1 migration fixture の既存行保持未検証、証跡 detail に items_json 検証の明示なし。
-  - D（1 回目）: **PASS**（P0=0/P1=0/P2=23〔既存 16＋追記 7〕）— 仕様・ライブ証跡の真正性（原本 SHA-256 一致）・クロスプラグイン整合・保護対象を確認。追記 P2 はシナリオ finally 掃除範囲・SPI javadoc と失敗時 0 の乖離・`now=null` 時 NPE・overflow fallback の不一致・魚 lore の基本額表記・B-221 計画書の旧 v1 表記等。シナリオ修正後の差分再確認を実施中。
+  - D（1 回目）: **PASS**（P0=0/P1=0/P2=23〔既存 16＋追記 7〕）— 仕様・ライブ証跡の真正性（原本 SHA-256 一致）・クロスプラグイン整合・保護対象を確認。追記 P2 はシナリオ finally 掃除範囲・SPI javadoc と失敗時 0 の乖離・`now=null` 時 NPE・overflow fallback の不一致・魚 lore の基本額表記・B-221 計画書の旧 v1 表記等。
+  - D 差分再確認（シナリオ修正・docs 追記後）: **PASS**（P0=0/P1=0/P2=5〔新規のみ〕）— `b184-fishing.mjs` の `uv < 2`＋`fish_sell_audit` 必須が v2 と整合し売却上限断言も維持、`b245b-life-slice3.mjs` の起動ログ緩和・二経路検証（既存 species 親を baseline へ追加、新規親 1 件検出、vanilla 1200/18 または Slice 4 表、他キー FAIL）が構文・変数・分岐とも整合することを確認。`INFRASTRUCTURE-MASTER-PLAN.md` 追記と計画書/監査ログの実装確定表記も整合。新規 P2 は旧コメント表記と狭いフレーク可能性（§4）。
 
 ---
 
@@ -162,7 +163,9 @@
 20. **魚アイテム lore の査定額**: 釣獲時点の基本額表示のまま（売却画面の実額とはボーナス分異なる。計画で任意対応とした範囲）。
 21. **`LifeActivityService.getJobLevelOrZero` の割込み**: `InterruptedException` 捕捉時にスレッド割込みフラグを復元しない（`get()` 経由の例外を `Exception` 一括捕捉）。
 22. **B-221 バッチ計画書の旧表記**: `docs/batches/B-221-IMPL-INFRA-FOUNDATION.md:106` に `user_version=1` が残る（履歴バッチ計画。現行運用の `INFRASTRUCTURE-MASTER-PLAN.md` は v2 へ更新済み）。
-23. **既存回帰シナリオの修正は構文確認のみ**: `b184-fishing.mjs`（v2＋`fish_sell_audit` 必須）と `b245b-life-slice3.mjs`（起動ログ緩和＋専用優先二経路検証）は `node --check` PASS まで確認。本スライスで両シナリオのライブ再実行は行っていない（最終 D 差分再確認を別途実施）。シナリオ finally の掃除 fill は `ARENA_FILL.z1=50010` までで水槽南壁 `z=50011` を含まないが、外側のスロット完全復元が正本。
+23. **既存回帰シナリオの修正は構文確認のみ**: `b184-fishing.mjs`（v2＋`fish_sell_audit` 必須）と `b245b-life-slice3.mjs`（起動ログ緩和＋専用優先二経路検証）は `node --check` PASS と最終 D 差分再確認 PASS まで確認。本スライスで両シナリオのライブ再実行は行っていない。シナリオ finally の掃除 fill は `ARENA_FILL.z1=50010` までで水槽南壁 `z=50011` を含まないが、外側のスロット完全復元が正本。
+24. **既存回帰シナリオの旧表記・狭いフレーク**: `b184-fishing.mjs` 冒頭コメントに「schema v1」が残る。`b245b-life-slice3.mjs` の Step 3 見出し・冒頭コメントはバニラ限定の旧文言のまま。同 Step 3 の新規親 1 件検出は、RARE+ ミニゲームの遅延配送と次キャスト成功が重なると新規親 2 件で誤 FAIL し得る（狭いタイミング窓。スライス 4 の対象外）。
+25. **計画書/監査ログのクローズ順序**: 計画書・監査ログの `CLOSED PASS` 化と最終 D 再確認結果の反映は `main` 統合後 docs コミットで実施（本項更新時点で最終 D 再確認 PASS・`slot-2` 復元完了）。
 
 ---
 
