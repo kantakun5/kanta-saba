@@ -220,6 +220,11 @@ public final class FishingEquipmentProvider implements TraderEquipmentProvider {
     /** Phase A quote through the common facade; fail-closed when any required service is absent. */
     public static CompletableFuture<TraderEquipmentService.EquipmentQuoteResult> createQuoteAsync(
             UUID playerId, String stableKey, long viewEpoch) {
+        // B-257: no quote is issued from a raid/protected (or unresolvable) world.
+        if (!FishingBoundaryGuard.isAllowed(FishingBoundaryGuard.evaluateById(playerId))) {
+            return CompletableFuture.completedFuture(
+                    rejectedQuote(EquipmentRejectReason.PURCHASES_DISABLED, viewEpoch));
+        }
         TraderEquipmentService service = loadEquipmentService();
         Optional<ControlContext> control = loadControlContext();
         OptionalLong epoch = loadConnectionEpoch(playerId);
@@ -252,6 +257,12 @@ public final class FishingEquipmentProvider implements TraderEquipmentProvider {
             long expectedPriceMinor,
             long catalogGeneration,
             long viewEpoch) {
+        // B-257 confirm-time re-check: evaluated at commit invocation with the current world,
+        // so a screen opened on the surface cannot commit after moving into a raid.
+        if (!FishingBoundaryGuard.isAllowed(FishingBoundaryGuard.evaluateById(playerId))) {
+            return CompletableFuture.completedFuture(
+                    rejectedPurchase(EquipmentRejectReason.PURCHASES_DISABLED));
+        }
         TraderEquipmentService service = loadEquipmentService();
         Optional<ControlContext> control = loadControlContext();
         OptionalLong epoch = loadConnectionEpoch(playerId);

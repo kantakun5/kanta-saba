@@ -60,6 +60,10 @@ public final class BagCommand implements CommandExecutor, TabCompleter {
             sender.sendMessage("§cプレイヤーが見つかりません");
             return true;
         }
+        if (BagBoundaryRules.shouldDenyNewOperation(target)) {
+            sender.sendMessage("§c対象がレイド中のためバッグを渡せません");
+            return true;
+        }
         BagRarity rarity = BagRarity.parse(args[2]).orElse(null);
         if (rarity == null) {
             sender.sendMessage("§cレアリティが不正です");

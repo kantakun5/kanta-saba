@@ -378,6 +378,9 @@ class JobSkillCastNetPityTest {
 
         private final Column defaultColumn;
         private final Map<Long, Column> columns = new HashMap<>();
+        // Strong reference: Paper Location only weakly references its world, so a fresh
+        // proxy per call could be GC-unloaded ("World unloaded") before getWorld() resolves.
+        private World world;
 
         FakeWorld(Column defaultColumn) {
             this.defaultColumn = defaultColumn;
@@ -396,8 +399,12 @@ class JobSkillCastNetPityTest {
         }
 
         World world() {
-            return (World)
-                    Proxy.newProxyInstance(
+            if (world != null) {
+                return world;
+            }
+            world =
+                    (World)
+                            Proxy.newProxyInstance(
                             JobSkillCastNetPityTest.class.getClassLoader(),
                             new Class<?>[] {World.class},
                             (proxy, method, args) -> {
@@ -448,6 +455,7 @@ class JobSkillCastNetPityTest {
                                     }
                                 }
                             });
+            return world;
         }
 
         private Column columnAt(int x, int z) {

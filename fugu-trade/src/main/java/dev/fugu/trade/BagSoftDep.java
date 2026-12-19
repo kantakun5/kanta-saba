@@ -21,6 +21,9 @@ final class BagSoftDep {
     private BagSoftDep() {}
 
     static boolean available() {
+        if (Bukkit.getServer() == null) {
+            return false;
+        }
         Plugin plugin = Bukkit.getPluginManager().getPlugin("FuguBags");
         return plugin != null && plugin.isEnabled();
     }
@@ -30,7 +33,7 @@ final class BagSoftDep {
     }
 
     static boolean hasBagPdc(ItemStack stack) {
-        if (stack == null || stack.getType().isAir() || !stack.hasItemMeta()) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
             return false;
         }
         ItemMeta meta = stack.getItemMeta();
@@ -59,7 +62,7 @@ final class BagSoftDep {
     }
 
     static boolean containerHasContents(ItemStack stack) {
-        if (stack == null || stack.getType().isAir()) {
+        if (stack == null || isAir(stack.getType())) {
             return false;
         }
         if (stack.hasItemMeta()) {
@@ -70,13 +73,13 @@ final class BagSoftDep {
             if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
                 if (blockMeta.getBlockState() instanceof org.bukkit.block.Container container) {
                     for (ItemStack inner : container.getInventory().getContents()) {
-                        if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
                             return true;
                         }
                     }
                 } else if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
                     for (ItemStack inner : holder.getInventory().getContents()) {
-                        if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
                             return true;
                         }
                     }
@@ -88,13 +91,13 @@ final class BagSoftDep {
                 ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
                 if (contents != null) {
                     for (ItemStack inner : contents.contents()) {
-                        if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
                             return true;
                         }
                     }
                 }
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Ignore stacks or test doubles without Paper data components.
         }
         try {
@@ -102,13 +105,13 @@ final class BagSoftDep {
                 BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
                 if (bundle != null) {
                     for (ItemStack inner : bundle.contents()) {
-                        if (inner != null && !inner.getType().isAir() && inner.getAmount() > 0) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
                             return true;
                         }
                     }
                 }
             }
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Ignore stacks or test doubles without Paper data components.
         }
         return false;

@@ -211,7 +211,7 @@ public final class FishDisplayManager implements Listener {
             return new ActionOutcome(false, "ワールドが見つかりません", null);
         }
         if (FishDisplayLogic.isForbiddenWorld(world.getName())) {
-            return new ActionOutcome(false, "レイドワールドでは水槽・魚拓を設置できません", null);
+            return new ActionOutcome(false, "レイド・保護区域では水槽・魚拓を設置できません", null);
         }
         if (displaysOf(ownerUuid).size() >= config.maxDisplaysPerPlayer()) {
             return new ActionOutcome(
@@ -288,6 +288,12 @@ public final class FishDisplayManager implements Listener {
         if (!adminBypass && (actor == null || !rec.ownerUuid().equals(actor.getUniqueId()))) {
             return new ActionOutcome(false, "この展示は他のプレイヤーの所有物です", null);
         }
+        // B-257: judged at confirm time with the actor's current world; rejection keeps the
+        // record, its fish and ownership untouched (no delete, no hand-over).
+        ActionOutcome boundaryReject = boundaryRejectionFor(actor, rec);
+        if (boundaryReject != null) {
+            return boundaryReject;
+        }
         try {
             database.deleteDisplay(rec.id());
         } catch (IOException ex) {
@@ -319,6 +325,10 @@ public final class FishDisplayManager implements Listener {
         }
         if (actor == null || !rec.ownerUuid().equals(actor.getUniqueId())) {
             return new ActionOutcome(false, "この展示は他のプレイヤーの所有物です", null);
+        }
+        ActionOutcome boundaryReject = boundaryRejectionFor(actor, rec);
+        if (boundaryReject != null) {
+            return boundaryReject;
         }
         if (!FishDisplayLogic.canAddFish(rec.kind(), rec.fishList(), config.maxFishPerAquarium())) {
             int cap = rec.kind() == DisplayKitKind.AQUARIUM ? config.maxFishPerAquarium() : 1;
@@ -360,6 +370,10 @@ public final class FishDisplayManager implements Listener {
         if (actor == null || !rec.ownerUuid().equals(actor.getUniqueId())) {
             return new ActionOutcome(false, "この展示は他のプレイヤーの所有物です", null);
         }
+        ActionOutcome boundaryReject = boundaryRejectionFor(actor, rec);
+        if (boundaryReject != null) {
+            return boundaryReject;
+        }
         if (rec.fishList().isEmpty()) {
             return new ActionOutcome(false, rec.kind().jaName() + " にはまだ魚が入っていません", rec);
         }
@@ -390,6 +404,24 @@ public final class FishDisplayManager implements Listener {
         notifyChanged();
         String fishName = FishCatalog.find(popped.fishId()).map(FishSpecies::jaName).orElse(popped.fishId());
         return new ActionOutcome(true, fishName + " を取り出しました", next);
+    }
+
+    /**
+     * B-257 boundary for display mutations: the actor's current world must be allowed, and a
+     * display recorded in a forbidden world stays preserved. Unknown verdicts fail closed.
+     */
+    private ActionOutcome boundaryRejectionFor(Player actor, FishingDatabase.DisplayRecord rec) {
+        FishingBoundaryGuard.Verdict actorVerdict = FishingBoundaryGuard.evaluate(actor);
+        if (!FishingBoundaryGuard.isAllowed(actorVerdict)) {
+            return new ActionOutcome(
+                    false, FishingBoundaryGuard.messageFor(actorVerdict), rec);
+        }
+        if (rec != null
+                && !FishingBoundaryGuard.isAllowed(
+                        FishingBoundaryGuard.evaluateWorldName(rec.world()))) {
+            return new ActionOutcome(false, FishingBoundaryGuard.MESSAGE_FORBIDDEN, rec);
+        }
+        return null;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)

@@ -555,6 +555,82 @@ class TradeLogicTest {
     }
 
     @Test
+    void b257DepositAndFinalRecheckRejectBossResidueAndBindingCurse() {
+        // Deposit-time judgement (the same helper tryPlace delegates to).
+        ItemStack boss = stackWithMeta(Material.PAPER,
+                pdcContainerOf("fugu_bosslife:residue_id", "nikillum_blade_residue"));
+        assertEquals("ボス残滓は取引できません", TradeService.offerRejectReason(boss));
+        ItemStack binding = stackWithMeta(Material.PAPER,
+                pdcContainerOf("fugu:enchant_true_binding_curse", 1));
+        assertEquals(TradeService.rejectBindingMessage(), TradeService.offerRejectReason(binding));
+        // Plain item passes the same judgement.
+        assertNull(TradeService.offerRejectReason(
+                stackWithMeta(Material.PAPER, pdcContainerOf("fugu:some_key", "x"))));
+
+        UUID left = UUID.randomUUID();
+        UUID right = UUID.randomUUID();
+        TradeSession session = new TradeSession(UUID.randomUUID(), left, "Left", right, "Right");
+        assertNull(TradeService.firstBannedOfferReason(session), "empty session passes");
+
+        // State change after deposit: a plain item is swapped for a banned one escrow-side.
+        session.swapSlot(left, 0, stackWithMeta(Material.PAPER, pdcContainerOf("fugu:some_key", "x")));
+        assertNull(TradeService.firstBannedOfferReason(session), "plain escrowed item may settle");
+        session.swapSlot(left, 0, boss);
+        assertEquals("ボス残滓は取引できません", TradeService.firstBannedOfferReason(session));
+
+        // Rejection preserves ownership: the escrowed item is still held exactly once,
+        // and taking it back twice yields it only the first time (no double return).
+        assertEquals(1, session.itemCount(left));
+        List<ItemStack> returned = session.takeAll(left);
+        assertEquals(1, returned.size());
+        assertTrue(session.takeAll(left).isEmpty(), "second takeAll must not return anything again");
+        assertNull(TradeService.firstBannedOfferReason(session), "banned item removed: trade may proceed");
+
+        // Binding curse appearing in escrow is likewise caught at final confirmation.
+        session.swapSlot(right, 0, binding);
+        assertEquals(TradeService.rejectBindingMessage(), TradeService.firstBannedOfferReason(session));
+        assertEquals(1, session.itemCount(right), "partner escrow preserved after final rejection");
+    }
+
+    @Test
+    void b257UndecidableItemStateFailsClosed() {
+        ItemStack throwing = new ItemStack() {
+            @Override
+            public Material getType() {
+                return Material.PAPER;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return true;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                throw new IllegalStateException("meta unavailable");
+            }
+
+            @Override
+            public ItemStack clone() {
+                return this;
+            }
+        };
+        assertEquals(TradeItemRules.UNDECIDABLE_REASON, TradeService.offerRejectReason(throwing));
+        assertEquals(TradeItemRules.UNDECIDABLE_REASON,
+                TradeService.firstBannedOfferReason((java.util.List<ItemStack>) null));
+        assertEquals(TradeItemRules.UNDECIDABLE_REASON,
+                TradeService.firstBannedOfferReason((TradeSession) null));
+        // Empty/air entries are skipped, not treated as undecidable.
+        assertNull(TradeService.firstBannedOfferReason(
+                java.util.Arrays.asList(null, stackWithMeta(Material.AIR, null))));
+    }
+
+    @Test
     void sourcesDoNotImportSqlite() throws Exception {
         Path root = Path.of("src/main/java");
         assertTrue(Files.isDirectory(root), root.toAbsolutePath().toString());

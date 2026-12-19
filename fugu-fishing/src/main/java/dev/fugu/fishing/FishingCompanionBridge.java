@@ -21,6 +21,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -142,6 +143,12 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
         if (player == null || !player.isOnline()) {
             return;
         }
+        // B-257 acceptance check (fail-closed); confirm-time checks run again on every action.
+        FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(player);
+        if (!FishingBoundaryGuard.isAllowed(verdict)) {
+            player.sendMessage(Component.text("§c" + FishingBoundaryGuard.messageFor(verdict)));
+            return;
+        }
         if (isCompanionCapable(player)) {
             openTerminal(player, tab, null);
         } else {
@@ -151,6 +158,11 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
 
     public void openTerminal(Player player, String tab, String selectFishId) {
         if (player == null || !player.isOnline()) {
+            return;
+        }
+        FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(player);
+        if (!FishingBoundaryGuard.isAllowed(verdict)) {
+            player.sendMessage(Component.text("§c" + FishingBoundaryGuard.messageFor(verdict)));
             return;
         }
         SessionState st = sessions.computeIfAbsent(player.getUniqueId(), k -> new SessionState());
@@ -251,6 +263,18 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
             }
             return;
         }
+        // B-257 confirm-time re-check for mutating actions: uses the player's current world,
+        // so a screen left open after moving into a raid/protected world cannot confirm.
+        // The gameplay service re-checks again before any inventory/economy mutation.
+        if (isMutatingAction(action.type())) {
+            FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(player);
+            if (!FishingBoundaryGuard.isAllowed(verdict)) {
+                st.notice = FishingBoundaryGuard.messageFor(verdict);
+                st.noticeTone = FishingSnapshot.TONE_WARN;
+                schedulePush(playerId, st);
+                return;
+            }
+        }
         switch (action.type()) {
             case FishingAction.SELECT_TAB -> {
                 st.tab = FishingSnapshot.normalizeTab(action.arg());
@@ -324,6 +348,18 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
         }
     }
 
+    /** Mutating (economy/state-changing) Companion actions subject to the B-257 boundary. */
+    static boolean isMutatingAction(String type) {
+        return FishingAction.SELL_SLOT.equals(type)
+                || FishingAction.SELL_ALL.equals(type)
+                || FishingAction.BUY_ITEM.equals(type)
+                || FishingAction.BUY_EQUIPMENT.equals(type)
+                || FishingAction.CLAIM_MILESTONE.equals(type)
+                || FishingAction.VOTE_TOURNEY.equals(type)
+                || FishingAction.TOGGLE_MINIGAME.equals(type)
+                || FishingAction.OPEN_CLASSIC.equals(type);
+    }
+
     private static void bumpViewEpoch(SessionState st) {
         st.viewEpoch++;
         st.equipmentQuotes.clear();
@@ -348,6 +384,17 @@ public final class FishingCompanionBridge implements Listener, PluginMessageList
             }
             if (!player.hasPermission("fugu.villager.buy")) {
                 st.notice = "設備購入の権限がありません";
+                st.noticeTone = FishingSnapshot.TONE_WARN;
+                schedulePush(playerId, st);
+                return;
+            }
+            // B-257 confirm-time re-check immediately before the async commit is invoked;
+            // the provider re-checks once more inside commitPurchaseAsync. Once a commit has
+            // been accepted by the facade, its completion notice is preserved as-is (no
+            // double compensation/refund here).
+            FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(player);
+            if (!FishingBoundaryGuard.isAllowed(verdict)) {
+                st.notice = FishingBoundaryGuard.messageFor(verdict);
                 st.noticeTone = FishingSnapshot.TONE_WARN;
                 schedulePush(playerId, st);
                 return;

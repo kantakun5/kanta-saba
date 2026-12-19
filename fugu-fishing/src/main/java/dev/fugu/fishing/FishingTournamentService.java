@@ -375,6 +375,12 @@ public final class FishingTournamentService implements Listener {
 
     public synchronized VoteOutcome voteToStart(Player player) {
         Objects.requireNonNull(player, "player");
+        // B-257: checked before any vote/cooldown state changes; unknown fails closed.
+        FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(player);
+        if (!FishingBoundaryGuard.isAllowed(verdict)) {
+            return new VoteOutcome(
+                    false, false, FishingBoundaryGuard.messageFor(verdict), activeVotes.size(), voteNeeded(onlineCount()));
+        }
         if (activeSession != null) {
             return new VoteOutcome(false, false, "現在すでに大会が開催中です", 0, 0);
         }

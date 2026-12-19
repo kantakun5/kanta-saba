@@ -11,6 +11,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
@@ -73,6 +74,19 @@ public final class BagInteractListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         closeIfOpen(event.getPlayer());
+    }
+
+    /**
+     * A bag view opened in the normal world must not survive into the raid boundary: close it
+     * (contents untouched, {@code onClose} releases the open lock) so no delayed click can
+     * mutate the bag from inside the raid.
+     */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onChangedWorld(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        if (player != null && BagBoundaryRules.shouldDenyNewOperation(player)) {
+            closeIfOpen(player);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST)

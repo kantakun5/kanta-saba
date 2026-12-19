@@ -2,7 +2,6 @@ package dev.fugu.bags;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -34,6 +33,13 @@ public final class BagGuiListener implements Listener {
         event.setCancelled(true);
         BagInstance instance = bags.store().get(holder.instanceId());
         if (instance == null || !instance.isOwnedBy(player.getUniqueId(), top)) {
+            player.closeInventory();
+            return;
+        }
+        // Re-validate the current position before applying any deposit/withdraw: a view opened
+        // in the normal world must not mutate bag contents after the player entered the raid.
+        if (BagBoundaryRules.shouldDenyNewOperation(player)) {
+            player.sendMessage(Component.text(BagBoundaryRules.RAID_DENIED, NamedTextColor.RED));
             player.closeInventory();
             return;
         }
@@ -133,7 +139,7 @@ public final class BagGuiListener implements Listener {
             player.sendMessage(Component.text("入りません（満杯または非対応）", NamedTextColor.RED));
             return;
         }
-        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 1.2f);
+        PlayerFit.playPickupSound(player, 0.4f, 1.2f);
     }
 
     private void withdraw(Player player, BagInstance instance, int slot, boolean shift) {
@@ -143,22 +149,35 @@ public final class BagGuiListener implements Listener {
         }
         ItemStack proto = bagSlot.prototype();
         int vanilla = BagMath.vanillaStackSize(proto.getMaxStackSize());
-        long requested = vanilla;
-        if (shift) {
-            requested = Math.min(bagSlot.count(), PlayerFit.countRoom(player.getInventory(), proto));
-            if (requested <= 0L) {
-                player.sendMessage(Component.text("インベントリに空きがありません", NamedTextColor.RED));
-                return;
-            }
+        long room = PlayerFit.countRoom(player.getInventory(), proto);
+        long requested =
+                BagBoundaryRules.cappedWithdrawRequest(bagSlot.count(), vanilla, shift, room);
+        if (requested <= 0L) {
+            player.sendMessage(Component.text("インベントリに空きがありません", NamedTextColor.RED));
+            return;
         }
+        long beforeCount = bagSlot.count();
         var stacks = instance.takeVanilla(slot, requested);
         if (stacks.isEmpty()) {
             return;
         }
+        long unplaced = 0L;
         for (ItemStack stack : stacks) {
-            PlayerFit.giveOrDrop(player, stack);
+            for (ItemStack leftover : PlayerFit.give(player, stack)) {
+                long accepted = instance.deposit(leftover);
+                long remain = leftover.getAmount() - accepted;
+                if (remain > 0L) {
+                    unplaced += remain;
+                }
+            }
         }
-        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.4f, 0.8f);
+        if (unplaced > 0L) {
+            // Overflow that neither the inventory nor a redeposit could place (e.g. legacy
+            // items the bag now refuses) goes back into the same slot, capped at its pre-take
+            // count: nothing is dropped at the player's feet and nothing is lost or duplicated.
+            bagSlot.add(unplaced, beforeCount);
+        }
+        PlayerFit.playPickupSound(player, 0.4f, 0.8f);
     }
 
     private static void denyCurse(Player player) {

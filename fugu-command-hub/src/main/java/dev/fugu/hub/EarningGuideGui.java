@@ -38,8 +38,27 @@ public final class EarningGuideGui {
     }
 
     public void open(Player player, Tab initialTab) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        HubSecurity.BoundaryDecision boundary =
+                HubSecurity.decideBoundary(HubSecurity.worldNameOf(player));
+        if (boundary != HubSecurity.BoundaryDecision.ALLOW) {
+            player.sendMessage(
+                    Component.text(
+                            boundary == HubSecurity.BoundaryDecision.DENY_RAID
+                                    ? HubSecurity.GUIDE_RAID_DENIED
+                                    : HubSecurity.UNKNOWN_WORLD_DENIED,
+                            NamedTextColor.RED));
+            return;
+        }
+        if (!player.hasPermission("fugu.guide.use")) {
+            player.sendMessage(
+                    Component.text("権限がありません (fugu.guide.use)", NamedTextColor.RED));
+            return;
+        }
         Tab tab = initialTab == null ? Tab.WALK : initialTab;
-        Holder holder = new Holder(tab);
+        Holder holder = new Holder(tab, HubSecurity.worldNameOf(player));
         Inventory inv = Bukkit.createInventory(holder, 54, TITLE);
         holder.inventory = inv;
         fill(inv, tab);
@@ -47,7 +66,20 @@ public final class EarningGuideGui {
     }
 
     public void switchTab(Player player, Holder holder, Tab tab) {
-        if (holder == null || holder.inventory == null || tab == null) {
+        if (player == null || holder == null || holder.inventory == null || tab == null) {
+            return;
+        }
+        String currentWorld = HubSecurity.worldNameOf(player);
+        HubSecurity.BoundaryDecision boundary = HubSecurity.decideBoundary(currentWorld);
+        if (boundary != HubSecurity.BoundaryDecision.ALLOW
+                || (holder.worldName != null && !holder.worldName.equals(currentWorld))) {
+            player.closeInventory();
+            player.sendMessage(
+                    Component.text(
+                            boundary == HubSecurity.BoundaryDecision.DENY_RAID
+                                    ? HubSecurity.GUIDE_RAID_DENIED
+                                    : "世界を移動したため画面を閉じました",
+                            NamedTextColor.RED));
             return;
         }
         holder.activeTab = tab;
@@ -181,9 +213,19 @@ public final class EarningGuideGui {
     public static final class Holder implements InventoryHolder {
         private Inventory inventory;
         private Tab activeTab;
+        private final String worldName;
 
         Holder(Tab activeTab) {
+            this(activeTab, null);
+        }
+
+        Holder(Tab activeTab, String worldName) {
             this.activeTab = activeTab;
+            this.worldName = worldName;
+        }
+
+        public String worldName() {
+            return worldName;
         }
 
         public Tab activeTab() {

@@ -25,13 +25,16 @@ public final class FuguCommandHubPlugin extends JavaPlugin {
 
         HubGui gui = new HubGui(this, dashboard);
         EarningGuideGui guideGui = new EarningGuideGui(this);
-        getServer().getPluginManager().registerEvents(new HubGuiListener(gui), this);
-        getServer().getPluginManager().registerEvents(new EarningGuideGuiListener(guideGui, gui), this);
 
         panelService = new HubPanelService(this, historyStore);
         hubChannel = new HubChannelHandler(this, dashboard, panelService);
         hubChannel.register();
         getServer().getPluginManager().registerEvents(hubChannel, this);
+
+        getServer().getPluginManager().registerEvents(new HubGuiListener(gui), this);
+        getServer()
+                .getPluginManager()
+                .registerEvents(new EarningGuideGuiListener(guideGui, gui, hubChannel), this);
 
         PluginCommand menu = getCommand("menu");
         if (menu != null) {

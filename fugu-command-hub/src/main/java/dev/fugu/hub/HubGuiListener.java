@@ -9,8 +9,10 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 
 public final class HubGuiListener implements Listener {
+    private static final String STALE_SCREEN_DENIED = "世界を移動したため画面を閉じました";
     private final HubGui gui;
 
     public HubGuiListener(HubGui gui) {
@@ -27,6 +29,19 @@ public final class HubGuiListener implements Listener {
         }
         event.setCancelled(true);
         if (!player.hasPermission("fugu.hub.use")) {
+            return;
+        }
+        String currentWorld = HubSecurity.worldNameOf(player);
+        HubSecurity.BoundaryDecision boundary = HubSecurity.decideBoundary(currentWorld);
+        if (boundary != HubSecurity.BoundaryDecision.ALLOW) {
+            player.closeInventory();
+            player.sendMessage(
+                    Component.text(HubSecurity.denyMessage(boundary), NamedTextColor.RED));
+            return;
+        }
+        if (holder.worldName() != null && !holder.worldName().equals(currentWorld)) {
+            player.closeInventory();
+            player.sendMessage(Component.text(STALE_SCREEN_DENIED, NamedTextColor.RED));
             return;
         }
         if (event.getClickedInventory() == null
@@ -147,6 +162,20 @@ public final class HubGuiListener implements Listener {
         }
         if (claim) {
             dashboard.invalidateBalance(player.getUniqueId());
+        }
+    }
+
+    @EventHandler
+    public void onChangedWorld(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        try {
+            Object holder =
+                    player.getOpenInventory().getTopInventory().getHolder();
+            if (holder instanceof HubGui.Holder) {
+                player.closeInventory();
+            }
+        } catch (RuntimeException ignored) {
+            // No open inventory during the transition: nothing to close.
         }
     }
 

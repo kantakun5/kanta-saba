@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -480,6 +481,181 @@ class AuctionHouseTest {
         assertEquals(seller, live.lotForTest().sellerId);
         assertEquals(10_000L, live.lotForTest().minMinor);
         assertNull(plainHand.get(), "listed plain item must leave the hand");
+    }
+
+    @Test
+    void b257RejectListingFailClosedAndStateChangeRejudgement() {
+        // Decidable states behave exactly as before.
+        assertNull(AuctionHouseItemInspector.rejectListingFailClosed(
+                fakeSerializableStack(Material.DIAMOND, 1)));
+        assertEquals(
+                "レイド未脱出アイテムは出品できません",
+                AuctionHouseItemInspector.rejectListingFailClosed(fakeStackWithPdc(
+                        Material.PAPER, 1,
+                        Map.of(NamespacedKey.fromString("fugu_raid:raid_loot"), (byte) 1))));
+        // Same item re-judged after a state change: allowed before, banned after.
+        assertNull(AuctionHouseItemInspector.rejectListingParts(
+                "PAPER", 1, false, false, false, Map.of(), fakePdc(Map.of())));
+        assertNotNull(AuctionHouseItemInspector.rejectListingParts(
+                "PAPER", 1, false, false, false, Map.of(),
+                fakePdc(Map.of(NamespacedKey.fromString("fugu_raid:raid_loot"), (byte) 1))));
+
+        // Undecidable state fails closed instead of throwing or passing.
+        ItemStack throwing = new ItemStack() {
+            @Override
+            public Material getType() {
+                return Material.PAPER;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return true;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                throw new IllegalStateException("meta unavailable");
+            }
+        };
+        assertEquals(
+                AuctionHouseItemInspector.UNDECIDABLE_REASON,
+                AuctionHouseItemInspector.rejectListingFailClosed(throwing));
+    }
+
+    /** Plain on first judgement, banned on clone() — simulates a state change before final confirmation. */
+    private static ItemStack stateChangingStack() {
+        return new ItemStack() {
+            @Override
+            public Material getType() {
+                return Material.DIAMOND;
+            }
+
+            @Override
+            public int getAmount() {
+                return 1;
+            }
+
+            @Override
+            public boolean hasItemMeta() {
+                return false;
+            }
+
+            @Override
+            public ItemMeta getItemMeta() {
+                return null;
+            }
+
+            @Override
+            public ItemStack clone() {
+                return fakeStackWithPdc(
+                        Material.PAPER, 1,
+                        Map.of(NamespacedKey.fromString("fugu_raid:raid_loot"), (byte) 1));
+            }
+        };
+    }
+
+    private AuctionService newLiveService(Logger logger) {
+        FakeCurrency currency = new FakeCurrency();
+        AuctionEconomy economy =
+                new AuctionEconomy(
+                        logger, "fugu_coin", 50, TREASURY, () -> Optional.of(currency), () -> Optional.of(CTX));
+        return new AuctionService(
+                null,
+                economy,
+                new AuctionStore(temp.toFile(), logger),
+                new AuctionPendingStore(temp.toFile(), logger),
+                2, 2, 120_000L, 120_000L, 10_000L, 15_000L, 500L, 1_000_000_000L,
+                logger, () -> true, Runnable::run, Runnable::run);
+    }
+
+    @Test
+    void b257LiveSellFinalGateRejectsStateChangedItemAndKeepsHand() {
+        Logger logger = Logger.getLogger("AuctionB257LiveTest");
+        AuctionService live = newLiveService(logger);
+        live.setRecoveredForTest(true);
+        UUID seller = UUID.randomUUID();
+
+        List<String> msgs = new ArrayList<>();
+        AtomicReference<ItemStack> hand = new AtomicReference<>(stateChangingStack());
+        ItemStack original = hand.get();
+        live.sell(fakePlayerWithHand(seller, "Seller", hand, msgs), "100");
+
+        assertTrue(
+                msgs.stream().anyMatch(m -> m.contains("レイド未脱出アイテムは出品できません")),
+                msgs.toString());
+        assertNull(live.lotForTest(), "state-changed banned item must not be listed");
+        assertSame(original, hand.get(), "rejected item must stay in hand (no escrow, no return)");
+    }
+
+    @Test
+    void b257HousePostListingFinalGateRejectsStateChangedItemAndKeepsHand() throws Exception {
+        Logger logger = Logger.getLogger("AuctionB257HouseTest");
+        FakeCurrency currency = new FakeCurrency();
+        AuctionEconomy economy =
+                new AuctionEconomy(
+                        logger, "fugu_coin", 50, TREASURY, () -> Optional.of(currency), () -> Optional.of(CTX));
+        AuctionPendingStore pending = new AuctionPendingStore(temp.toFile(), logger);
+        UUID seller = UUID.randomUUID();
+        try (AuctionHouseStore store = new AuctionHouseStore(temp.resolve("b257-house.db"))) {
+            AuctionHouseService house =
+                    new AuctionHouseService(
+                            economy, store, pending, AuctionHouseService.Config.defaults(),
+                            logger, () -> true, Runnable::run);
+
+            List<String> msgs = new ArrayList<>();
+            AtomicReference<ItemStack> hand = new AtomicReference<>(stateChangingStack());
+            ItemStack original = hand.get();
+            Player player = fakePlayerWithHand(seller, "Seller", hand, msgs);
+            assertFalse(house.postListing(player, 10_000L, 0L, 24));
+            assertTrue(
+                    msgs.stream().anyMatch(m -> m.contains("レイド未脱出アイテムは出品できません")),
+                    msgs.toString());
+            assertEquals(0, store.countActiveTotal(), "banned snapshot must not be inserted");
+            assertSame(original, hand.get(), "rejected item must stay in hand");
+
+            // Normal item still lists through the same final gate.
+            List<String> okMsgs = new ArrayList<>();
+            AtomicReference<ItemStack> okHand =
+                    new AtomicReference<>(fakeSerializableStack(Material.DIAMOND, 1));
+            Player okPlayer = fakePlayerWithHand(seller, "Seller", okHand, okMsgs);
+            assertTrue(house.postListing(okPlayer, 10_000L, 0L, 24), okMsgs.toString());
+            assertEquals(1, store.countActiveTotal());
+            assertNull(okHand.get(), "listed item leaves the hand exactly once");
+        }
+    }
+
+    @Test
+    void b257StartBiddingFailsClosedOnUndecodableEscrowedItem() {
+        Logger logger = Logger.getLogger("AuctionB257StartBiddingTest");
+        AuctionService live = newLiveService(logger);
+        live.setRecoveredForTest(true);
+        UUID seller = UUID.randomUUID();
+        AuctionLot lot = new AuctionLot();
+        lot.id = UUID.randomUUID();
+        lot.sellerId = seller;
+        lot.sellerName = "Seller";
+        // Undecodable in the unit harness: the final re-judgement must fail closed,
+        // bidding must never open, and the lot must be preserved for retry.
+        lot.itemBytes = "FAKE:DIAMOND:1".getBytes(StandardCharsets.UTF_8);
+        lot.minMinor = 10_000L;
+        lot.phase = AuctionLot.Phase.ANNOUNCE;
+        lot.announceEndsAtMs = 1L;
+        live.setLotForTest(lot);
+
+        live.tick();
+        assertNotNull(live.lotForTest(), "undecidable escrow must be preserved, not dropped");
+        assertEquals(AuctionLot.Phase.ANNOUNCE, live.lotForTest().phase, "bidding must not open");
+        assertFalse(live.busyForTest());
+
+        // A second tick retries the same fail-closed path: still no bidding, still one lot.
+        live.tick();
+        assertEquals(AuctionLot.Phase.ANNOUNCE, live.lotForTest().phase);
+        assertFalse(live.lotForTest().itemDelivered, "no return may be recorded twice");
     }
 
     @Test

@@ -10,7 +10,6 @@ import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.state.CoreLocalState;
 import java.math.BigDecimal;
-import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -44,13 +43,11 @@ public final class HubDashboardService implements Listener {
 
     private final ConcurrentHashMap<UUID, Integer> mailboxCounts = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> mailboxFetchedAt = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, Long> mailboxGeneration = new ConcurrentHashMap<>();
-    private final Set<UUID> mailboxLoading = ConcurrentHashMap.newKeySet();
+    private final DashboardFetchRegistry mailboxRegistry = new DashboardFetchRegistry();
 
     private final ConcurrentHashMap<UUID, Balance> balances = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<UUID, Long> balanceFetchedAt = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<UUID, Long> balanceGeneration = new ConcurrentHashMap<>();
-    private final Set<UUID> balanceLoading = ConcurrentHashMap.newKeySet();
+    private final DashboardFetchRegistry balanceRegistry = new DashboardFetchRegistry();
 
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -83,8 +80,9 @@ public final class HubDashboardService implements Listener {
         }
         UUID playerId = player.getUniqueId();
         long now = System.currentTimeMillis();
-        requestMailbox(playerId, now, onUpdate);
-        requestBalance(playerId, now, onUpdate);
+        String worldName = HubSecurity.worldNameOf(player);
+        requestMailbox(playerId, worldName, now, onUpdate);
+        requestBalance(playerId, worldName, now, onUpdate);
 
         Balance balance = balances.get(playerId);
         Day day = currentDay();
@@ -98,15 +96,19 @@ public final class HubDashboardService implements Listener {
                 worldName(player));
     }
 
-    private void requestMailbox(UUID playerId, long now, Runnable onUpdate) {
+    private void requestMailbox(UUID playerId, String worldName, long now, Runnable onUpdate) {
         Long fetched = mailboxFetchedAt.get(playerId);
         if (fetched != null && now - fetched <= TTL_MS) {
             return;
         }
-        if (plugin == null || closed.get() || !mailboxLoading.add(playerId)) {
+        if (plugin == null || closed.get()) {
             return;
         }
-        long generation = mailboxGeneration.getOrDefault(playerId, 0L);
+        DashboardFetchRegistry.Registration registration =
+                mailboxRegistry.register(playerId, worldName, onUpdate, now);
+        if (!registration.started()) {
+            return;
+        }
         try {
             Bukkit.getScheduler()
                     .runTaskAsynchronously(
@@ -115,15 +117,19 @@ public final class HubDashboardService implements Listener {
                                 int count = fetchMailbox(playerId);
                                 runMain(
                                         () -> {
-                                            mailboxLoading.remove(playerId);
+                                            DashboardFetchRegistry.Completion completion =
+                                                    mailboxRegistry.complete(
+                                                            registration.flight(),
+                                                            playerId,
+                                                            System.currentTimeMillis());
                                             if (closed.get()) {
+                                                settleDropped(completion.waiters());
                                                 return;
                                             }
-                                            if (mailboxGeneration.getOrDefault(playerId, 0L)
-                                                    != generation) {
-                                                // A claim or quit invalidated this fetch while it
-                                                // was in flight; discard the stale count.
-                                                fire(onUpdate);
+                                            if (!completion.applied()) {
+                                                // Invalidated, quit, or timed out while in
+                                                // flight: waiters were released without firing
+                                                // and the stale count must not be cached.
                                                 return;
                                             }
                                             mailboxFetchedAt.put(
@@ -131,23 +137,27 @@ public final class HubDashboardService implements Listener {
                                             if (count >= 0) {
                                                 mailboxCounts.put(playerId, count);
                                             }
-                                            fire(onUpdate);
+                                            fireWaiters(completion.waiters(), playerId);
                                         });
                             });
         } catch (RuntimeException ex) {
-            mailboxLoading.remove(playerId);
+            mailboxRegistry.abandon(registration.flight(), playerId);
         }
     }
 
-    private void requestBalance(UUID playerId, long now, Runnable onUpdate) {
+    private void requestBalance(UUID playerId, String worldName, long now, Runnable onUpdate) {
         Long fetched = balanceFetchedAt.get(playerId);
         if (fetched != null && now - fetched <= TTL_MS) {
             return;
         }
-        if (plugin == null || closed.get() || !balanceLoading.add(playerId)) {
+        if (plugin == null || closed.get()) {
             return;
         }
-        long generation = balanceGeneration.getOrDefault(playerId, 0L);
+        DashboardFetchRegistry.Registration registration =
+                balanceRegistry.register(playerId, worldName, onUpdate, now);
+        if (!registration.started()) {
+            return;
+        }
         try {
             Bukkit.getScheduler()
                     .runTaskAsynchronously(
@@ -156,13 +166,16 @@ public final class HubDashboardService implements Listener {
                                 Long minor = fetchBalance(playerId);
                                 runMain(
                                         () -> {
-                                            balanceLoading.remove(playerId);
+                                            DashboardFetchRegistry.Completion completion =
+                                                    balanceRegistry.complete(
+                                                            registration.flight(),
+                                                            playerId,
+                                                            System.currentTimeMillis());
                                             if (closed.get()) {
+                                                settleDropped(completion.waiters());
                                                 return;
                                             }
-                                            if (balanceGeneration.getOrDefault(playerId, 0L)
-                                                    != generation) {
-                                                fire(onUpdate);
+                                            if (!completion.applied()) {
                                                 return;
                                             }
                                             long completedAt = System.currentTimeMillis();
@@ -171,12 +184,45 @@ public final class HubDashboardService implements Listener {
                                                 balances.put(
                                                         playerId, new Balance(minor, completedAt));
                                             }
-                                            fire(onUpdate);
+                                            fireWaiters(completion.waiters(), playerId);
                                         });
                             });
         } catch (RuntimeException ex) {
-            balanceLoading.remove(playerId);
+            balanceRegistry.abandon(registration.flight(), playerId);
         }
+    }
+
+    private static void settleDropped(java.util.List<DashboardFetchRegistry.Waiter> waiters) {
+        for (DashboardFetchRegistry.Waiter waiter : waiters) {
+            waiter.trySettle();
+        }
+    }
+
+    /**
+     * Fires each coalesced subscriber at most once, and only when the player is still online in
+     * the world captured at registration (never replay a stale result after a boundary switch).
+     */
+    private void fireWaiters(java.util.List<DashboardFetchRegistry.Waiter> waiters, UUID playerId) {
+        for (DashboardFetchRegistry.Waiter waiter : waiters) {
+            if (!waiter.trySettle()) {
+                continue;
+            }
+            if (!isWaiterCurrent(waiter, playerId)) {
+                continue;
+            }
+            fire(waiter.callback());
+        }
+    }
+
+    private static boolean isWaiterCurrent(DashboardFetchRegistry.Waiter waiter, UUID playerId) {
+        Player live = Bukkit.getPlayer(playerId);
+        if (live == null || !live.isOnline()) {
+            return false;
+        }
+        String currentWorld = HubSecurity.worldNameOf(live);
+        return currentWorld != null
+                && currentWorld.equals(waiter.worldName())
+                && HubSecurity.decideBoundary(currentWorld) == HubSecurity.BoundaryDecision.ALLOW;
     }
 
     private int fetchMailbox(UUID playerId) {
@@ -320,7 +366,7 @@ public final class HubDashboardService implements Listener {
         }
         mailboxCounts.remove(playerId);
         mailboxFetchedAt.remove(playerId);
-        mailboxGeneration.merge(playerId, 1L, Long::sum);
+        mailboxRegistry.invalidate(playerId);
     }
 
     /**
@@ -332,7 +378,7 @@ public final class HubDashboardService implements Listener {
             return;
         }
         balanceFetchedAt.remove(playerId);
-        balanceGeneration.merge(playerId, 1L, Long::sum);
+        balanceRegistry.invalidate(playerId);
     }
 
     /**
@@ -344,9 +390,9 @@ public final class HubDashboardService implements Listener {
             return;
         }
         mailboxFetchedAt.remove(playerId);
-        mailboxGeneration.merge(playerId, 1L, Long::sum);
+        mailboxRegistry.invalidate(playerId);
         balanceFetchedAt.remove(playerId);
-        balanceGeneration.merge(playerId, 1L, Long::sum);
+        balanceRegistry.invalidate(playerId);
     }
 
     void seedCacheForTest(UUID playerId, int pending, long balanceMinor, long fetchedAtMs) {
@@ -370,11 +416,11 @@ public final class HubDashboardService implements Listener {
     }
 
     long mailboxGeneration(UUID playerId) {
-        return playerId == null ? 0L : mailboxGeneration.getOrDefault(playerId, 0L);
+        return playerId == null ? 0L : mailboxRegistry.generationOf(playerId);
     }
 
     long balanceGeneration(UUID playerId) {
-        return playerId == null ? 0L : balanceGeneration.getOrDefault(playerId, 0L);
+        return playerId == null ? 0L : balanceRegistry.generationOf(playerId);
     }
 
     public void clear(UUID playerId) {
@@ -383,23 +429,19 @@ public final class HubDashboardService implements Listener {
         }
         mailboxCounts.remove(playerId);
         mailboxFetchedAt.remove(playerId);
-        mailboxGeneration.merge(playerId, 1L, Long::sum);
-        mailboxLoading.remove(playerId);
+        mailboxRegistry.clear(playerId);
         balances.remove(playerId);
         balanceFetchedAt.remove(playerId);
-        balanceGeneration.merge(playerId, 1L, Long::sum);
-        balanceLoading.remove(playerId);
+        balanceRegistry.clear(playerId);
     }
 
     public void shutdown() {
         closed.set(true);
         mailboxCounts.clear();
         mailboxFetchedAt.clear();
-        mailboxGeneration.clear();
-        mailboxLoading.clear();
+        mailboxRegistry.clearAll();
         balances.clear();
         balanceFetchedAt.clear();
-        balanceGeneration.clear();
-        balanceLoading.clear();
+        balanceRegistry.clearAll();
     }
 }

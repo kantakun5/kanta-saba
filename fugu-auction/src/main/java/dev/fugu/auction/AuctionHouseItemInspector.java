@@ -268,6 +268,23 @@ public final class AuctionHouseItemInspector {
         return Category.OTHER;
     }
 
+    /** B-257 (fail-closed): a listing whose item state cannot be judged is refused. */
+    public static final String UNDECIDABLE_REASON = "アイテムの状態を確認できないため出品できません";
+
+    /**
+     * B-257: {@link #rejectListing(ItemStack)} wrapped fail-closed. Any judgement
+     * failure (broken meta/PDC access, registry errors) yields
+     * {@link #UNDECIDABLE_REASON} so a new listing / final confirmation is refused
+     * instead of letting an unjudgeable item through.
+     */
+    public static String rejectListingFailClosed(ItemStack stack) {
+        try {
+            return rejectListing(stack);
+        } catch (RuntimeException | LinkageError ex) {
+            return UNDECIDABLE_REASON;
+        }
+    }
+
     public static String rejectListing(ItemStack stack) {
         if (stack == null || AuctionTexts.isAir(stack.getType()) || stack.getAmount() <= 0) {
             return "手に出品するアイテムがありません";

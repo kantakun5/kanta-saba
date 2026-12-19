@@ -15,7 +15,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.plugin.Plugin;
 
 /**
  * Inline companion panel provider for {@code deathcoords}, {@code rtp}, and {@code mirror}.
@@ -363,7 +362,10 @@ public final class PlayerUxHubPanelProvider implements HubPanelProvider {
                     runtime.executeRtp(playerId);
                     snap = runtime.captureRtp(playerId);
                     refreshDashboard = true;
-                    notice = "ランダムTPを実行しました";
+                    // Charge + teleport settle asynchronously in RtpService; only claim
+                    // initiation here. The post-teleport success notice is sent after the
+                    // move is confirmed.
+                    notice = "ランダムTPを開始しました";
                     noticeTone = HubPanelView.TONE_OK;
                 }
             } else if ("refresh".equals(request.actionId())) {
@@ -755,59 +757,11 @@ public final class PlayerUxHubPanelProvider implements HubPanelProvider {
     }
 
     /**
-     * Fail-closed raid guard: blocks RTP / Magic Mirror when the player is in the raid world or
-     * is an active FuguRaid participant.
+     * Fail-closed boundary guard: blocks RTP / Magic Mirror in the raid world, the hunt arena,
+     * or when the player is an active FuguRaid participant. Unknown players/worlds are blocked.
      */
     static boolean isRaidBlocked(Player player) {
-        if (player == null) {
-            return false;
-        }
-        String worldName = player.getWorld() == null ? null : player.getWorld().getName();
-        String raidWorld = "fugu_raid";
-        if (Bukkit.getServer() == null) {
-            return raidWorld.equals(worldName);
-        }
-        Plugin raidPlugin;
-        try {
-            var pm = Bukkit.getPluginManager();
-            raidPlugin = pm == null ? null : pm.getPlugin("FuguRaid");
-        } catch (Throwable ex) {
-            return raidWorld.equals(worldName);
-        }
-        if (raidPlugin == null || !raidPlugin.isEnabled()) {
-            return raidWorld.equals(worldName);
-        }
-        try {
-            var config = raidPlugin.getConfig();
-            if (config != null) {
-                String configured = config.getString("raid.world", "fugu_raid");
-                if (configured != null && !configured.isBlank()) {
-                    raidWorld = configured;
-                }
-            }
-        } catch (Throwable ex) {
-            return true;
-        }
-        if (raidWorld.equals(worldName)) {
-            return true;
-        }
-        UUID playerId = player.getUniqueId();
-        if (playerId == null) {
-            return true;
-        }
-        try {
-            Object active =
-                    raidPlugin
-                            .getClass()
-                            .getMethod("isActiveRaidParticipant", UUID.class)
-                            .invoke(raidPlugin, playerId);
-            if (!(active instanceof Boolean result)) {
-                return true;
-            }
-            return result;
-        } catch (Throwable ex) {
-            return true;
-        }
+        return BoundaryWorldGuard.isBoundaryBlocked(player);
     }
 
     private static final class BukkitRuntimePort implements RuntimePort {

@@ -12,6 +12,7 @@ public final class MirrorService {
         REFUND_OFFLINE,
         REFUND_DEAD,
         REFUND_COMBAT,
+        REFUND_BOUNDARY,
         REFUND_MOVED,
         REFUND_NO_HOME,
         TELEPORT
@@ -21,6 +22,10 @@ public final class MirrorService {
 
     public static void run(FuguPlayerUxPlugin plugin, Player player) {
         if (player == null || !player.isOnline() || player.isDead()) {
+            return;
+        }
+        if (BoundaryWorldGuard.isBoundaryBlocked(player)) {
+            player.sendMessage(BoundaryWorldGuard.MIRROR_DENIED);
             return;
         }
         UUID playerId = player.getUniqueId();
@@ -57,6 +62,11 @@ public final class MirrorService {
     private static void onCastComplete(FuguPlayerUxPlugin plugin, UUID playerId, Location start) {
         Player live = Bukkit.getPlayer(playerId);
         if (live == null || !live.isOnline() || live.isDead()) {
+            plugin.mirrorCooldownUntil().remove(playerId);
+            return;
+        }
+        if (BoundaryWorldGuard.isBoundaryBlocked(live)) {
+            live.sendMessage(BoundaryWorldGuard.MIRROR_DENIED);
             plugin.mirrorCooldownUntil().remove(playerId);
             return;
         }
@@ -111,11 +121,15 @@ public final class MirrorService {
         boolean online = live != null && live.isOnline();
         boolean dead = online && live.isDead();
         boolean combat = plugin.inCombat(playerId);
+        boolean boundaryBlocked = online && BoundaryWorldGuard.isBoundaryBlocked(live);
         boolean moved = online && movedDuringCast(live.getLocation(), start);
-        Location dest = (chargeOk && online && !dead && !combat && !moved) ? resolveHome(live) : null;
+        Location dest =
+                (chargeOk && online && !dead && !combat && !boundaryBlocked && !moved)
+                        ? resolveHome(live)
+                        : null;
         boolean hasHome = dest != null && dest.getWorld() != null;
         PostChargeOutcome outcome =
-                decidePostCharge(chargeOk, online, dead, combat, moved, hasHome);
+                decidePostCharge(chargeOk, online, dead, combat, boundaryBlocked, moved, hasHome);
         switch (outcome) {
             case FAILED_CHARGE -> {
                 plugin.mirrorCooldownUntil().remove(playerId);
@@ -131,7 +145,7 @@ public final class MirrorService {
                 plugin.economy()
                         .refundSinkAsync(playerId, cost, "mirror_refund", "refund-" + idemSuffix);
             }
-            case REFUND_DEAD, REFUND_COMBAT, REFUND_MOVED, REFUND_NO_HOME -> {
+            case REFUND_DEAD, REFUND_COMBAT, REFUND_BOUNDARY, REFUND_MOVED, REFUND_NO_HOME -> {
                 plugin.mirrorCooldownUntil().remove(playerId);
                 if (cost > 0L) {
                     plugin.economy()
@@ -178,6 +192,17 @@ public final class MirrorService {
             boolean inCombat,
             boolean moved,
             boolean hasHome) {
+        return decidePostCharge(chargeOk, online, dead, inCombat, false, moved, hasHome);
+    }
+
+    static PostChargeOutcome decidePostCharge(
+            boolean chargeOk,
+            boolean online,
+            boolean dead,
+            boolean inCombat,
+            boolean boundaryBlocked,
+            boolean moved,
+            boolean hasHome) {
         if (!chargeOk) {
             return PostChargeOutcome.FAILED_CHARGE;
         }
@@ -189,6 +214,9 @@ public final class MirrorService {
         }
         if (inCombat) {
             return PostChargeOutcome.REFUND_COMBAT;
+        }
+        if (boundaryBlocked) {
+            return PostChargeOutcome.REFUND_BOUNDARY;
         }
         if (moved) {
             return PostChargeOutcome.REFUND_MOVED;
@@ -203,6 +231,7 @@ public final class MirrorService {
         return switch (outcome) {
             case REFUND_DEAD -> "死亡中のため魔法の鏡を中止し全額返金しました";
             case REFUND_COMBAT -> "戦闘突入のため魔法の鏡を中止し全額返金しました";
+            case REFUND_BOUNDARY -> "レイド／コロシアムへ移動したため魔法の鏡を中止し全額返金しました";
             case REFUND_MOVED -> "移動したため魔法の鏡を中止し全額返金しました";
             case REFUND_NO_HOME -> "帰還先が見つからないため全額返金しました";
             default -> "魔法の鏡を中止し全額返金しました";

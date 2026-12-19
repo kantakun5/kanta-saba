@@ -27,6 +27,14 @@ public final class BagGui {
     }
 
     public boolean openInventory(Player player, Inventory inv) {
+        if (player == null || inv == null) {
+            return false;
+        }
+        // Re-validate right before the view is shown (B-257 §2: entrance and just-before-reflect).
+        if (BagBoundaryRules.shouldDenyNewOperation(player)) {
+            player.sendMessage("§c" + BagBoundaryRules.RAID_DENIED);
+            return false;
+        }
         player.openInventory(inv);
         return player.isOnline() && inv.equals(player.getOpenInventory().getTopInventory());
     }

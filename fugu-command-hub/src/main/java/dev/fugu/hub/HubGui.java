@@ -53,15 +53,18 @@ public final class HubGui {
         if (player == null || !player.isOnline()) {
             return;
         }
-        if (HubSecurity.isRaidWorldName(player.getWorld().getName())) {
-            player.sendMessage(Component.text(HubSecurity.RAID_DENIED, NamedTextColor.RED));
+        HubSecurity.BoundaryDecision boundary =
+                HubSecurity.decideBoundary(HubSecurity.worldNameOf(player));
+        if (boundary != HubSecurity.BoundaryDecision.ALLOW) {
+            player.sendMessage(
+                    Component.text(HubSecurity.denyMessage(boundary), NamedTextColor.RED));
             return;
         }
         String active = normalizeTab(tab);
         if (HubCatalog.isOpCategory(active) && !hasVisibleOpEntries(player)) {
             active = HubCatalog.HOME;
         }
-        Holder holder = new Holder(active);
+        Holder holder = new Holder(active, HubSecurity.worldNameOf(player));
         Inventory inventory = Bukkit.createInventory(holder, 54, TITLE);
         holder.inventory = inventory;
         fill(player, inventory);
@@ -73,7 +76,19 @@ public final class HubGui {
             return;
         }
         Inventory top = player.getOpenInventory().getTopInventory();
-        if (top.getHolder() instanceof Holder) {
+        if (top.getHolder() instanceof Holder holder) {
+            String currentWorld = HubSecurity.worldNameOf(player);
+            boolean stale =
+                    HubSecurity.decideBoundary(currentWorld) != HubSecurity.BoundaryDecision.ALLOW
+                            || (holder.worldName() != null
+                                    && !holder.worldName().equals(currentWorld));
+            if (stale) {
+                player.closeInventory();
+                return;
+            }
+            if (holder.worldName() == null) {
+                holder.worldName(currentWorld);
+            }
             fill(player, top);
         }
     }
@@ -488,12 +503,26 @@ public final class HubGui {
     public static final class Holder implements InventoryHolder {
         private Inventory inventory;
         private String activeTab;
+        private String worldName;
         private int page;
         private boolean retryScheduled;
 
         public Holder(String activeTab) {
+            this(activeTab, null);
+        }
+
+        public Holder(String activeTab, String worldName) {
             this.activeTab = HubGui.normalizeTab(activeTab);
+            this.worldName = worldName;
             this.page = 0;
+        }
+
+        public String worldName() {
+            return worldName;
+        }
+
+        void worldName(String worldName) {
+            this.worldName = worldName;
         }
 
         public String activeTab() {

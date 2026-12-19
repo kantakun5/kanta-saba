@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import net.kyori.adventure.text.Component;
@@ -280,7 +281,8 @@ public final class FishingGameplayService {
                     slot,
                     new BukkitSellInventoryAdapter(player),
                     Instant.now(),
-                    () -> player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.35f));
+                    () -> player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.35f),
+                    () -> FishingBoundaryGuard.evaluate(player));
         } finally {
             inFlightPlayers.remove(playerId);
         }
@@ -300,7 +302,8 @@ public final class FishingGameplayService {
                     player.getName(),
                     new BukkitSellInventoryAdapter(player),
                     Instant.now(),
-                    () -> player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.4f));
+                    () -> player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.4f),
+                    () -> FishingBoundaryGuard.evaluate(player));
         } finally {
             inFlightPlayers.remove(playerId);
         }
@@ -313,8 +316,24 @@ public final class FishingGameplayService {
             SellInventoryAdapter<T> inv,
             Instant now,
             Runnable onSuccessEffect) {
+        return executeSellSlot(
+                playerId, playerName, slot, inv, now, onSuccessEffect, () -> FishingBoundaryGuard.Verdict.ALLOWED);
+    }
+
+    <T> OpResult executeSellSlot(
+            UUID playerId,
+            String playerName,
+            int slot,
+            SellInventoryAdapter<T> inv,
+            Instant now,
+            Runnable onSuccessEffect,
+            Supplier<FishingBoundaryGuard.Verdict> boundaryGuard) {
         if (playerId == null || inv == null || slot < 0 || slot >= 36) {
             return OpResult.warn("売却対象のスロットが無効です");
+        }
+        OpResult boundaryReject = boundaryRejection(boundaryGuard);
+        if (boundaryReject != null) {
+            return boundaryReject;
         }
         SellSlotItem<T> entry = inv.readSlot(slot);
         if (entry == null) {
@@ -329,6 +348,11 @@ public final class FishingGameplayService {
         }
 
         T backup = inv.cloneStack(entry.rawStack());
+        // B-257 confirm-time re-check (current world, not open-time): no mutation has happened yet.
+        OpResult confirmReject = boundaryRejection(boundaryGuard);
+        if (confirmReject != null) {
+            return confirmReject;
+        }
         // Remove fish from inventory BEFORE posting CurrencyService credit (fail-closed anti-dupe).
         inv.clearSlot(slot);
 
@@ -382,8 +406,23 @@ public final class FishingGameplayService {
             SellInventoryAdapter<T> inv,
             Instant now,
             Runnable onSuccessEffect) {
+        return executeSellAll(
+                playerId, playerName, inv, now, onSuccessEffect, () -> FishingBoundaryGuard.Verdict.ALLOWED);
+    }
+
+    <T> OpResult executeSellAll(
+            UUID playerId,
+            String playerName,
+            SellInventoryAdapter<T> inv,
+            Instant now,
+            Runnable onSuccessEffect,
+            Supplier<FishingBoundaryGuard.Verdict> boundaryGuard) {
         if (playerId == null || inv == null) {
             return OpResult.warn("売却対象が無効です");
+        }
+        OpResult boundaryReject = boundaryRejection(boundaryGuard);
+        if (boundaryReject != null) {
+            return boundaryReject;
         }
         List<SellSlotItem<T>> slots = inv.listFishSlots();
         if (slots.isEmpty()) {
@@ -435,6 +474,11 @@ public final class FishingGameplayService {
             return OpResult.warn("本日の売却上限 (" + FishingRodHelper.formatCoins(config.dailySellLimitCoins()) + " コイン) に達しているため売却できません");
         }
 
+        // B-257 confirm-time re-check before any removal/credit (screen may have stayed open).
+        OpResult confirmReject = boundaryRejection(boundaryGuard);
+        if (confirmReject != null) {
+            return confirmReject;
+        }
         // Remove all selected items BEFORE posting the single batched CurrencyService credit.
         for (RemovedBatchSlot<T> item : planned) {
             if (item.takenAmount() >= item.originalAmount()) {
@@ -516,6 +560,12 @@ public final class FishingGameplayService {
                     item.jaName()
                             + " は建築士『トビ』解放後の共通購入から購入できます（釣り具店からの直接購入は終了しました）");
         }
+        // B-257: confirm-time boundary check before any charge (unknown world fails closed).
+        OpResult boundaryReject =
+                boundaryRejection(() -> FishingBoundaryGuard.evaluate(player));
+        if (boundaryReject != null) {
+            return boundaryReject;
+        }
         long priceMinor = config.coinsToMinor(item.priceCoins());
         FishingEconomy.PayResult pay =
                 economy.chargeSink(
@@ -555,6 +605,13 @@ public final class FishingGameplayService {
                             dev.fugu.api.trader.EquipmentRejectReason.PURCHASES_DISABLED,
                             "PURCHASES_DISABLED"));
         }
+        // B-257 acceptance check; the provider re-checks again immediately before commit.
+        if (!FishingBoundaryGuard.isAllowed(FishingBoundaryGuard.evaluate(player))) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            dev.fugu.api.trader.EquipmentRejectReason.PURCHASES_DISABLED,
+                            "PURCHASES_DISABLED"));
+        }
         Optional<DisplayKitKind> kind = FishingEquipmentProvider.kindFromItemId(itemId);
         if (kind.isEmpty()) {
             return java.util.concurrent.CompletableFuture.completedFuture(
@@ -585,6 +642,12 @@ public final class FishingGameplayService {
         long rewardCoins = config.milestoneRewardCoins(milestoneCount);
         if (rewardCoins <= 0L) {
             return OpResult.warn("無効なマイルストーンです: " + milestoneCount);
+        }
+        // B-257: check before the milestone is marked claimed, so rejection consumes nothing.
+        OpResult boundaryReject =
+                boundaryRejection(() -> FishingBoundaryGuard.evaluate(player));
+        if (boundaryReject != null) {
+            return boundaryReject;
         }
         try {
             int discovered = database.countDiscoveredSpecies(player.getUniqueId());
@@ -684,6 +747,20 @@ public final class FishingGameplayService {
         } catch (IOException ex) {
             return new FishingDatabase.PlayerPrefs(playerUuid, config.minigameDefaultEnabled(), false, false, null);
         }
+    }
+
+    /** Returns a rejection result unless the current boundary verdict is ALLOWED (fail-closed). */
+    static OpResult boundaryRejection(Supplier<FishingBoundaryGuard.Verdict> boundaryGuard) {
+        FishingBoundaryGuard.Verdict verdict;
+        try {
+            verdict = boundaryGuard == null ? null : boundaryGuard.get();
+        } catch (RuntimeException | LinkageError ex) {
+            verdict = null;
+        }
+        verdict = FishingBoundaryGuard.orUnknown(verdict);
+        return FishingBoundaryGuard.isAllowed(verdict)
+                ? null
+                : OpResult.warn(FishingBoundaryGuard.messageFor(verdict));
     }
 
     private OpResult mapSellFailure(FishingEconomy.SellOutcome outcome) {

@@ -47,6 +47,13 @@ public final class BagService implements BagQueryService, BagCurseSpi {
     }
 
     public boolean openHeld(Player player) {
+        if (player == null) {
+            return false;
+        }
+        if (BagBoundaryRules.shouldDenyNewOperation(player)) {
+            player.sendMessage("§c" + BagBoundaryRules.RAID_DENIED);
+            return false;
+        }
         ItemStack held = player.getInventory().getItemInMainHand();
         if (!BagItems.isBag(held)) {
             held = findFirstBag(player);
@@ -60,6 +67,10 @@ public final class BagService implements BagQueryService, BagCurseSpi {
 
     public boolean open(Player player, ItemStack bagItem) {
         if (player == null || !player.isOnline() || player.isDead()) {
+            return false;
+        }
+        if (BagBoundaryRules.shouldDenyNewOperation(player)) {
+            player.sendMessage("§c" + BagBoundaryRules.RAID_DENIED);
             return false;
         }
         BagInstance instance = resolve(bagItem);
@@ -320,6 +331,9 @@ public final class BagService implements BagQueryService, BagCurseSpi {
             return 0L;
         }
         if (BagItems.cannotDeposit(incoming)) {
+            return 0L;
+        }
+        if (BagBoundaryRules.shouldDenyNewOperation(player)) {
             return 0L;
         }
         if (player.getOpenInventory().getTopInventory().getHolder() instanceof BagGui.Holder) {

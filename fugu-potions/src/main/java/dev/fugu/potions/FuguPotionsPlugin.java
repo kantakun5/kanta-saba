@@ -22,6 +22,7 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 public final class FuguPotionsPlugin extends JavaPlugin {
     private PotionService service;
@@ -34,6 +35,7 @@ public final class FuguPotionsPlugin extends JavaPlugin {
     private PotionResourcePackService resourcePackService;
     private NamespacedKey cauldronRecipeKey;
     private PotionEquipmentProvider equipmentProvider;
+    private BukkitTask tickTask;
 
     @Override
     public void onEnable() {
@@ -62,7 +64,10 @@ public final class FuguPotionsPlugin extends JavaPlugin {
             getCommand("fugupotion").setExecutor(command);
             getCommand("fugupotion").setTabCompleter(command);
         }
-        getServer().getScheduler().runTaskTimer(this, service::tick, 10L, 10L);
+        if (tickTask != null) {
+            tickTask.cancel();
+        }
+        tickTask = getServer().getScheduler().runTaskTimer(this, service::tick, 10L, 10L);
 
         initAlchemy(items, tuning);
         getLogger().info("FuguPotions enabled mixes=" + brews.registered() + " kinds=" + catalog.kinds().size());
@@ -70,6 +75,13 @@ public final class FuguPotionsPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // B-257 (G5-M34-05/B222-D163): 停止・再有効化時に旧タスクを残さない。
+        // 保持していない定期/遅延タスク（tick・リソースパック再送・飽和度反映等）も一括解除する。
+        if (tickTask != null) {
+            tickTask.cancel();
+            tickTask = null;
+        }
+        getServer().getScheduler().cancelTasks(this);
         if (cauldronRecipeKey != null) {
             try {
                 Bukkit.removeRecipe(cauldronRecipeKey);

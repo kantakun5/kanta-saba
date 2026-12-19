@@ -98,11 +98,9 @@ public final class FishDisplayLogic {
 
     private FishDisplayLogic() {}
 
+    /** Forbidden = raid/protected world, or unknown (fail-closed; B-257). */
     public static boolean isForbiddenWorld(String worldName) {
-        if (worldName == null || worldName.isBlank()) {
-            return true;
-        }
-        return worldName.trim().toLowerCase(Locale.ROOT).startsWith("fugu_raid");
+        return !FishingBoundaryGuard.isAllowed(FishingBoundaryGuard.evaluateWorldName(worldName));
     }
 
     public static float gyotakuScale(double sizeCm) {

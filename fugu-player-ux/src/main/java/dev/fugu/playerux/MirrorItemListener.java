@@ -76,6 +76,10 @@ public final class MirrorItemListener implements Listener {
             player.sendMessage(Component.text("権限がありません (fugu.mirror.use)", NamedTextColor.RED));
             return;
         }
+        if (BoundaryWorldGuard.isBoundaryBlocked(player)) {
+            player.sendMessage(Component.text(BoundaryWorldGuard.MIRROR_DENIED, NamedTextColor.RED));
+            return;
+        }
         MirrorService.run(plugin, player);
     }
 

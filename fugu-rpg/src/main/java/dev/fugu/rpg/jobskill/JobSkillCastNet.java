@@ -4,8 +4,10 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import dev.fugu.rpg.hunt.HuntColosseumService;
 import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -32,7 +34,20 @@ public final class JobSkillCastNet {
     private JobSkillCastNet() {}
 
     public static void throwNet(Player caster, boolean hunt) {
+        if (caster == null) {
+            return;
+        }
+        // B-257 (B222-D123): raid worlds are always denied; the Hunt colosseum is a
+        // protected area for the normal cast but remains the designed arena for hunt casts.
+        if (isCastNetBlocked(caster.getLocation(), hunt)) {
+            caster.sendMessage("§c[JobSkill] レイド・保護区域では投網を使用できません");
+            return;
+        }
         Location center = aim(caster);
+        if (isCastNetBlocked(center, hunt)) {
+            caster.sendMessage("§c[JobSkill] レイド・保護区域では投網を使用できません");
+            return;
+        }
         World world = center.getWorld();
         world.playSound(center, Sound.ENTITY_FISHING_BOBBER_SPLASH, 1.0f, 0.8f);
         world.spawnParticle(org.bukkit.Particle.BUBBLE, center.clone().add(0, 0.4, 0), 40, 1.6, 0.4, 1.6, 0.02);
@@ -42,17 +57,7 @@ public final class JobSkillCastNet {
             // cast start from the aim() landing point, then hand FuguGacha one
             // fish-net:<castBatchUuid>:<fishIndex>:<itemUuid> dedup identity per caught fish.
             boolean openWater = isOpenWaterAt(center);
-            int water = 0;
-            Block base = center.getBlock();
-            for (int dx = -RADIUS; dx <= RADIUS; dx++) {
-                for (int dz = -RADIUS; dz <= RADIUS; dz++) {
-                    for (int dy = -2; dy <= 1; dy++) {
-                        if (base.getRelative(dx, dy, dz).isLiquid()) {
-                            water++;
-                        }
-                    }
-                }
-            }
+            int water = countWaterBlocks(center.getBlock());
             int fish = water <= 0 ? 0 : Math.min(MAX_FISH, Math.max(2, water / 8));
             Material drop = fishType(center);
             UUID castBatchUuid = UUID.randomUUID();
@@ -98,6 +103,53 @@ public final class JobSkillCastNet {
 
     public static void throwNet(Player caster) {
         throwNet(caster, false);
+    }
+
+    /**
+     * Counts only {@link Material#WATER} blocks in the cast cube (B-257 / B222-D123):
+     * lava and other liquids never count as water, so a lava pool yields no fish.
+     * A null {@code base} counts as zero (fail-closed).
+     */
+    static int countWaterBlocks(Block base) {
+        if (base == null) {
+            return 0;
+        }
+        int water = 0;
+        for (int dx = -RADIUS; dx <= RADIUS; dx++) {
+            for (int dz = -RADIUS; dz <= RADIUS; dz++) {
+                for (int dy = -2; dy <= 1; dy++) {
+                    Block relative = base.getRelative(dx, dy, dz);
+                    if (relative != null && relative.getType() == Material.WATER) {
+                        water++;
+                    }
+                }
+            }
+        }
+        return water;
+    }
+
+    /**
+     * Fail-closed boundary check (B-257): a null location/world/name is blocked, as is any
+     * {@code fugu_raid*} world. The Hunt colosseum ({@code fugu_hunt_arena}) is protected for
+     * normal casts; hunt casts keep working there because it is their designed arena.
+     */
+    static boolean isCastNetBlocked(Location location, boolean hunt) {
+        if (location == null || location.getWorld() == null) {
+            return true;
+        }
+        String worldName = location.getWorld().getName();
+        if (worldName == null || worldName.isBlank()) {
+            return true;
+        }
+        String normalized = worldName.toLowerCase(Locale.ROOT);
+        if (normalized.startsWith("fugu_raid")) {
+            return true;
+        }
+        return !hunt
+                && (HuntColosseumService.isColosseumWorldName(
+                                normalized, HuntColosseumService.DEFAULT_WORLD_NAME)
+                        || normalized.contains("hunt_arena")
+                        || normalized.contains("colosseum"));
     }
 
     private static Location aim(Player caster) {

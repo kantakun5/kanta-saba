@@ -64,6 +64,7 @@ public final class GuiUtil {
 
     /** Close the chest first, then run the command on the next tick so nested GUIs can open. */
     public static void runCommand(JavaPlugin plugin, Player player, String commandLine) {
+        String expectedWorld = HubSecurity.worldNameOf(player);
         player.closeInventory();
         plugin.getServer()
                 .getScheduler()
@@ -71,6 +72,18 @@ public final class GuiUtil {
                         plugin,
                         () -> {
                             if (!player.isOnline()) {
+                                return;
+                            }
+                            String currentWorld = HubSecurity.worldNameOf(player);
+                            if (HubSecurity.decideBoundary(currentWorld)
+                                    != HubSecurity.BoundaryDecision.ALLOW) {
+                                player.sendMessage(
+                                        Component.text(
+                                                HubSecurity.RAID_OPERATION_DENIED,
+                                                NamedTextColor.RED));
+                                return;
+                            }
+                            if (expectedWorld == null || !expectedWorld.equals(currentWorld)) {
                                 return;
                             }
                             player.performCommand(commandLine);

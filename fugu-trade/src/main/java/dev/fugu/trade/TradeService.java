@@ -627,10 +627,53 @@ final class TradeService {
         if (TradeSession.isEmpty(incoming)) {
             return null;
         }
-        if (TradeEnchantInspector.hasBindingCurse(incoming)) {
-            return rejectBindingMessage();
+        return offerRejectReason(incoming);
+    }
+
+    /**
+     * B-257: the single existing ban judgement (binding curse, boss residue, filled
+     * bag / filled container) shared by deposit and final confirmation. Fail-closed:
+     * if the item state cannot be judged at all, the deposit/settle is refused with
+     * {@link TradeItemRules#UNDECIDABLE_REASON} instead of letting the item through.
+     */
+    static String offerRejectReason(ItemStack stack) {
+        try {
+            if (TradeEnchantInspector.hasBindingCurse(stack)) {
+                return rejectBindingMessage();
+            }
+            return BagSoftDep.rejectReason(stack);
+        } catch (RuntimeException | LinkageError ex) {
+            return TradeItemRules.UNDECIDABLE_REASON;
         }
-        return BagSoftDep.rejectReason(incoming);
+    }
+
+    /** First banned item reason across a side's escrowed offers, or {@code null} when all pass. */
+    static String firstBannedOfferReason(List<ItemStack> items) {
+        if (items == null) {
+            return TradeItemRules.UNDECIDABLE_REASON;
+        }
+        for (ItemStack stack : items) {
+            if (TradeSession.isEmpty(stack)) {
+                continue;
+            }
+            String reason = offerRejectReason(stack);
+            if (reason != null) {
+                return reason;
+            }
+        }
+        return null;
+    }
+
+    /** Re-checks both sides' escrowed items in a session (B-257 final-confirmation gate). */
+    static String firstBannedOfferReason(TradeSession session) {
+        if (session == null) {
+            return TradeItemRules.UNDECIDABLE_REASON;
+        }
+        String left = firstBannedOfferReason(session.itemsPresent(session.leftId()));
+        if (left != null) {
+            return left;
+        }
+        return firstBannedOfferReason(session.itemsPresent(session.rightId()));
     }
 
     static String rejectBindingMessage() {
@@ -700,6 +743,14 @@ final class TradeService {
             player.sendMessage("何も出していません");
             return;
         }
+        // B-257: re-run the existing ban judgement on the escrowed items before any
+        // confirm/final is recorded, so a state change since deposit cannot settle.
+        String banned = firstBannedOfferReason(session);
+        if (banned != null) {
+            player.sendMessage(
+                    "取引を確定できません: " + banned + "（該当アイテムを取り除くかキャンセルしてください）");
+            return;
+        }
         long myCoins = session.coins(player.getUniqueId());
         if (myCoins > 0) {
             Optional<Long> bal = economy.balanceMinor(player.getUniqueId());
@@ -758,6 +809,22 @@ final class TradeService {
     }
 
     private void beginSettle(TradeSession session) {
+        // B-257 final gate: re-check the same items once more immediately before any
+        // hold/capture. On rejection the escrowed items stay with their owners in the
+        // session (nothing is taken/returned here), so no double return or loss can
+        // occur; the owner may remove the item or cancel from OFFERING.
+        String banned = firstBannedOfferReason(session);
+        if (banned != null) {
+            session.resetConfirms();
+            persistence.save(session);
+            messageBoth(
+                    session,
+                    "取引を確定できません: "
+                            + banned
+                            + "（アイテムは提示したまま。取り除くかキャンセルしてください）");
+            refresh(session);
+            return;
+        }
         Optional<ControlContext> ctxOpt = economy.activeContext();
         if (ctxOpt.isEmpty() || economy.currency().isEmpty()) {
             session.resetConfirms();

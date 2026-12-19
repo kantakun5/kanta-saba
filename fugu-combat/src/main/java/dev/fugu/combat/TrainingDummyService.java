@@ -560,6 +560,68 @@ public final class TrainingDummyService implements Listener {
     }
 
     /**
+     * B-257 (B222-D184): protected dummy-placement worlds ({@code fugu_raid*} raid instances and
+     * the hunt arena, matching the restricted-world convention used by other Fugu modules).
+     * Unknown/blank world names fail closed ({@code true}) so an unverifiable spawn location is
+     * never treated as ground.
+     */
+    static boolean isProtectedDummyWorld(String worldName) {
+        if (worldName == null || worldName.isBlank()) {
+            return true;
+        }
+        String normalized = worldName.trim().toLowerCase(Locale.ROOT);
+        return normalized.startsWith("fugu_raid") || normalized.equals("fugu_hunt_arena");
+    }
+
+    /**
+     * Boundary gate for dummy placement: the player and the spawn location must be in the same,
+     * known, non-protected world. Checked at event entry and again immediately before spawn /
+     * consumption (B-257 §2).
+     */
+    static boolean isDummyPlacementAllowed(String playerWorldName, String spawnWorldName) {
+        if (playerWorldName == null || spawnWorldName == null) {
+            return false;
+        }
+        if (!playerWorldName.equals(spawnWorldName)) {
+            return false;
+        }
+        return !isProtectedDummyWorld(spawnWorldName);
+    }
+
+    /**
+     * Exactly-once compensation guard for one placement attempt (B-257/B222-D184): the held
+     * dummy item may be returned only after its consumption was confirmed, and at most once.
+     * An attempt that never consumed returns nothing (no duplicate-item exploit).
+     */
+    static final class DummyPlacementConsumption {
+        private boolean consumed;
+        private boolean compensated;
+
+        void markConsumed() {
+            consumed = true;
+        }
+
+        boolean isConsumed() {
+            return consumed;
+        }
+
+        boolean isCompensated() {
+            return compensated;
+        }
+
+        boolean compensateOnce(Runnable returnItem) {
+            if (!consumed || compensated) {
+                return false;
+            }
+            compensated = true;
+            if (returnItem != null) {
+                returnItem.run();
+            }
+            return true;
+        }
+    }
+
+    /**
      * Placement (B-238 design §2.1): the ledger {@code PLACING} row is inserted on the async
      * worker first (backfill gate + pending/cap checks enforced there), then the stand is
      * spawned on the main thread and the held item is consumed in <em>all</em> game modes
@@ -598,6 +660,18 @@ public final class TrainingDummyService implements Listener {
                         .add(0.5, 0.0, 0.5);
         spawnLoc.setYaw((player.getLocation().getYaw() + 180.0f) % 360.0f);
         spawnLoc.setPitch(0.0f);
+
+        // B-257 (B222-D184): boundary check FIRST, before any ledger row, spawn or item
+        // consumption. Protected worlds (fugu_raid* / hunt arena) and unknown/cross-world
+        // spawns are refused here; the async path re-checks again immediately before the
+        // consumption point so a world change in between cannot slip through.
+        String spawnWorldName = spawnLoc.getWorld() == null ? null : spawnLoc.getWorld().getName();
+        String playerWorldName =
+                player.getWorld() == null ? null : player.getWorld().getName();
+        if (!isDummyPlacementAllowed(playerWorldName, spawnWorldName)) {
+            player.sendMessage("§c保護区域では訓練かかしを設置できません");
+            return;
+        }
 
         String itemOrigin = dummyOriginId(stack);
         int handSlot = event.getHand() == EquipmentSlot.OFF_HAND ? 40 : player.getInventory().getHeldItemSlot();
@@ -661,10 +735,37 @@ public final class TrainingDummyService implements Listener {
                                                 }
                                                 return;
                                             }
-                                            ArmorStand stand =
-                                                    spawnDummyStand(spawnLoc, ownerId, originFinal, snapshotFinal);
-                                            consumeOneFromHand(now, hand);
-                                            placementInFlightOwners.remove(ownerId);
+                                            // B-257 (B222-D184): re-validate the boundary immediately
+                                            // before spawn/consumption. The player may have changed
+                                            // world while the ledger row was being created; nothing
+                                            // has been consumed yet, so abort without compensating
+                                            // (never return an unconsumed item).
+                                            String nowWorldName =
+                                                    now.getWorld() == null ? null : now.getWorld().getName();
+                                            String spawnWorldNameNow =
+                                                    spawnLoc.getWorld() == null
+                                                            ? null
+                                                            : spawnLoc.getWorld().getName();
+                                            if (!isDummyPlacementAllowed(nowWorldName, spawnWorldNameNow)) {
+                                                placementStore.deletePlacingAsync(provisionalId, ownerId);
+                                                placementInFlightOwners.remove(ownerId);
+                                                now.sendMessage("§c保護区域では訓練かかしを設置できません");
+                                                return;
+                                            }
+                                            ItemStack consumedTemplate = handNow.clone();
+                                            consumedTemplate.setAmount(1);
+                                            DummyPlacementConsumption consumption =
+                                                    new DummyPlacementConsumption();
+                                            ArmorStand stand = null;
+                                            boolean inFlightReleased = false;
+                                            try {
+                                                stand =
+                                                        spawnDummyStand(
+                                                                spawnLoc, ownerId, originFinal, snapshotFinal);
+                                                consumeOneFromHand(now, hand);
+                                                consumption.markConsumed();
+                                                placementInFlightOwners.remove(ownerId);
+                                                inFlightReleased = true;
                                             now.playSound(spawnLoc, Sound.ENTITY_ARMOR_STAND_PLACE, 1.0f, 1.0f);
                                             now.sendMessage(
                                                     "§a訓練かかしを設置しました（シフト左でモード切替 / シフト右で回収）");
@@ -719,6 +820,75 @@ public final class TrainingDummyService implements Listener {
                                                         worldFolderPath(spawnWorld),
                                                         spawnLoc.getBlockX() >> 4,
                                                         spawnLoc.getBlockZ() >> 4);
+                                            }
+                                            } catch (RuntimeException ex) {
+                                                // B-257 (B222-D184): an unexpected interruption after the
+                                                // spawn/consumption point unwinds exactly once: remove the
+                                                // stand, return the consumed item a single time, and drop
+                                                // the PLACING row. If consumption never happened, nothing
+                                                // is returned (no duplication). saveData/world.save failures
+                                                // above do NOT reach this catch: they keep the B-238
+                                                // PLACING-held semantics and are not compensated here.
+                                                if (!inFlightReleased) {
+                                                    placementInFlightOwners.remove(ownerId);
+                                                }
+                                                final ArmorStand spawnedStand = stand;
+                                                boolean compensated =
+                                                        consumption.compensateOnce(
+                                                                () -> {
+                                                                    if (spawnedStand != null) {
+                                                                        try {
+                                                                            if (spawnedStand.isValid()) {
+                                                                                spawnedStand.remove();
+                                                                            }
+                                                                        } catch (RuntimeException ignored) {
+                                                                            // Best-effort unwind only.
+                                                                        }
+                                                                    }
+                                                                    try {
+                                                                        now.getInventory()
+                                                                                .addItem(consumedTemplate.clone());
+                                                                    } catch (RuntimeException addEx) {
+                                                                        if (plugin != null) {
+                                                                            plugin.getLogger()
+                                                                                    .warning(
+                                                                                            "training dummy compensation addItem failed (origin="
+                                                                                                    + originFinal
+                                                                                                    + "): "
+                                                                                                    + addEx.getMessage());
+                                                                        }
+                                                                    }
+                                                                });
+                                                if (!compensated && spawnedStand != null) {
+                                                    try {
+                                                        if (spawnedStand.isValid()) {
+                                                            spawnedStand.remove();
+                                                        }
+                                                    } catch (RuntimeException ignored) {
+                                                        // Best-effort unwind only.
+                                                    }
+                                                }
+                                                placementStore.deletePlacingAsync(provisionalId, ownerId);
+                                                if (plugin != null) {
+                                                    plugin.getLogger()
+                                                            .warning(
+                                                                    "training dummy placement interrupted (origin="
+                                                                            + originFinal
+                                                                            + ", consumed="
+                                                                            + consumption.isConsumed()
+                                                                            + ", compensatedOnce="
+                                                                            + compensated
+                                                                            + "): "
+                                                                            + ex.getMessage());
+                                                }
+                                                try {
+                                                    now.sendMessage(
+                                                            compensated
+                                                                    ? "§c設置に失敗したため訓練かかしを返却しました"
+                                                                    : "§c訓練かかしの設置に失敗しました");
+                                                } catch (RuntimeException ignored) {
+                                                    // Player already unreachable; nothing more to compensate.
+                                                }
                                             }
                                         }));
     }

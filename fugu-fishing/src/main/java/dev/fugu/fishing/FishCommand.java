@@ -68,6 +68,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
                 sendHelp(sender);
                 return true;
             }
+            if (denyIfBoundary(sender, player)) {
+                return true;
+            }
             companionBridge.openUi(player, FishingSnapshot.TAB_DEX);
             return true;
         }
@@ -84,8 +87,16 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         switch (sub) {
-            case "dex" -> companionBridge.openUi(player, FishingSnapshot.TAB_DEX);
+            case "dex" -> {
+                if (denyIfBoundary(player, player)) {
+                    return true;
+                }
+                companionBridge.openUi(player, FishingSnapshot.TAB_DEX);
+            }
             case "sell" -> {
+                if (denyIfBoundary(player, player)) {
+                    return true;
+                }
                 if (args.length >= 2 && "all".equalsIgnoreCase(args[1])) {
                     var res = gameplayService.sellAll(player);
                     player.sendMessage(Component.text((res.ok() ? "§a" : "§e") + res.message()));
@@ -93,16 +104,32 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
                     companionBridge.openUi(player, FishingSnapshot.TAB_MARKET);
                 }
             }
-            case "shop" -> companionBridge.openUi(player, FishingSnapshot.TAB_SHOP);
+            case "shop" -> {
+                if (denyIfBoundary(player, player)) {
+                    return true;
+                }
+                companionBridge.openUi(player, FishingSnapshot.TAB_SHOP);
+            }
             case "rank" -> {
+                if (denyIfBoundary(player, player)) {
+                    return true;
+                }
                 printWorldRecords(player);
                 companionBridge.openUi(player, FishingSnapshot.TAB_RECORDS);
             }
             case "tourney" -> handleTourney(player, args);
             case "display", "tanks" -> handleDisplay(player, args);
-            case "classic" -> chestGui.open(player, FishingSnapshot.TAB_DEX);
+            case "classic" -> {
+                if (denyIfBoundary(player, player)) {
+                    return true;
+                }
+                chestGui.open(player, FishingSnapshot.TAB_DEX);
+            }
             case "toggle" -> {
                 if (args.length >= 2 && "minigame".equalsIgnoreCase(args[1])) {
+                    if (denyIfBoundary(player, player)) {
+                        return true;
+                    }
                     boolean next = gameplayService.toggleMinigame(player.getUniqueId(), null);
                     player.sendMessage(Component.text("§b引き上げミニゲームを §f" + (next ? "ON" : "OFF") + " §bにしました"));
                 } else {
@@ -114,10 +141,26 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    /**
+     * B-257: sends the Japanese boundary message to {@code recipient} and returns true when
+     * {@code subject}'s current world is forbidden or unresolvable (fail-closed).
+     */
+    private boolean denyIfBoundary(CommandSender recipient, Player subject) {
+        FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(subject);
+        if (FishingBoundaryGuard.isAllowed(verdict)) {
+            return false;
+        }
+        recipient.sendMessage(Component.text("§c" + FishingBoundaryGuard.messageFor(verdict)));
+        return true;
+    }
+
     private void handleTourney(Player player, String[] args) {
         if (args.length >= 2) {
             String op = args[1].toLowerCase(Locale.ROOT);
             if ("vote".equals(op)) {
+                if (denyIfBoundary(player, player)) {
+                    return;
+                }
                 var res = tourneyService.voteToStart(player);
                 player.sendMessage(Component.text((res.accepted() ? "§a" : "§e") + res.message()));
                 return;
@@ -137,6 +180,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
                 return;
             }
         }
+        if (denyIfBoundary(player, player)) {
+            return;
+        }
         companionBridge.openUi(player, FishingSnapshot.TAB_TOURNEY);
     }
 
@@ -155,10 +201,16 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
                 return;
             }
             if ("remove".equals(op) && args.length >= 3) {
+                if (denyIfBoundary(player, player)) {
+                    return;
+                }
                 var res = displayManager.removeDisplay(args[2], player, player.hasPermission("fugu.fishing.admin"));
                 player.sendMessage(Component.text((res.success() ? "§a" : "§c") + res.message()));
                 return;
             }
+        }
+        if (denyIfBoundary(player, player)) {
+            return;
         }
         companionBridge.openUi(player, FishingSnapshot.TAB_TANKS);
     }
@@ -205,6 +257,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
             case "give" -> handleAdminGive(sender, args);
             case "catch" -> handleAdminCatch(sender, args);
             case "starttourney" -> {
+                if (sender instanceof Player sp && denyIfBoundary(sender, sp)) {
+                    return true;
+                }
                 FishingTournamentService.Mode mode =
                         args.length >= 3 ? FishingTournamentService.Mode.parse(args[2]).orElse(null) : null;
                 Integer sec = args.length >= 4 ? parseIntOrNull(args[3]) : null;
@@ -212,6 +267,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(Component.text("§a釣り大会を開始しました"));
             }
             case "endtourney" -> {
+                if (sender instanceof Player sp && denyIfBoundary(sender, sp)) {
+                    return true;
+                }
                 tourneyService.endTournament(false);
                 sender.sendMessage(Component.text("§a釣り大会を終了・精算しました"));
             }
@@ -221,6 +279,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
                     sender.sendMessage(Component.text("§c対象プレイヤーが見つかりません"));
                     return true;
                 }
+                if (denyIfBoundary(sender, target)) {
+                    return true;
+                }
                 var spot = naburaService.spawnNear(target.getLocation());
                 sender.sendMessage(Component.text(
                         String.format(Locale.US, "§bナブラを生成しました @ %s (%.1f, %.1f, %.1f)",
@@ -228,6 +289,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
             }
             case "placedisplay" -> handleAdminPlaceDisplay(sender, args);
             case "resetdaily" -> {
+                if (sender instanceof Player sp && denyIfBoundary(sender, sp)) {
+                    return true;
+                }
                 if (args.length < 3) {
                     sender.sendMessage(Component.text("§c使い方: /fish admin resetdaily <player>"));
                     return true;
@@ -257,6 +321,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
         Player target = Bukkit.getPlayerExact(args[2]);
         if (target == null || !target.isOnline()) {
             sender.sendMessage(Component.text("§c対象プレイヤーが見つかりません: " + args[2]));
+            return;
+        }
+        if (denyIfBoundary(sender, target)) {
             return;
         }
         String itemId = args[3];
@@ -314,6 +381,9 @@ public final class FishCommand implements CommandExecutor, TabCompleter {
         Player target = Bukkit.getPlayerExact(args[2]);
         if (target == null || !target.isOnline()) {
             sender.sendMessage(Component.text("§c対象プレイヤーが見つかりません: " + args[2]));
+            return;
+        }
+        if (denyIfBoundary(sender, target)) {
             return;
         }
         String specArg = args.length >= 4 ? args[3] : "";

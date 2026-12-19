@@ -10,6 +10,9 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 /** Name-based bans for nested containers. Filled vs empty is a separate flag (bags live in yaml). */
 public final class TradeItemRules {
+    /** B-257 (fail-closed): judgement itself failed, so a new deposit / final settle is refused. */
+    public static final String UNDECIDABLE_REASON = "アイテムの状態を確認できないため取引できません";
+
     private TradeItemRules() {}
 
     public static boolean isShulkerOrBundleName(String materialName) {

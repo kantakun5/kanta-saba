@@ -423,7 +423,10 @@ public final class FuguCombatPlugin extends JavaPlugin {
         CombatTabServiceRegistrar.unregister(this, tabSource);
         tabSource = null;
         if (store != null) {
-            store.saveAll();
+            // B-257 (B222-D025): final flush, then seal so delayed flush tasks racing shutdown
+            // cannot replace players.yml afterwards; a blocked (unreadable/rejected) load still
+            // preserves the original file at shutdown.
+            store.close();
         }
     }
 

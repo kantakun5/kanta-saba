@@ -1199,6 +1199,9 @@ public final class PetRpgService implements Listener {
         if (owner == null || petId == null) {
             return new ActionResult(false, "ペットが見つかりません");
         }
+        if (BoundaryWorldGuard.isBoundaryBlocked(owner)) {
+            return new ActionResult(false, BoundaryWorldGuard.PET_CALL_DENIED);
+        }
         PetRecord record = ownedRecord(owner.getUniqueId(), petId);
         if (record == null) {
             return new ActionResult(false, "対象のペットが見つかりません");
@@ -1391,6 +1394,9 @@ public final class PetRpgService implements Listener {
     public ActionResult revivePet(Player owner, UUID petId) {
         if (owner == null || petId == null) {
             return new ActionResult(false, "ペットが見つかりません");
+        }
+        if (BoundaryWorldGuard.isBoundaryBlocked(owner)) {
+            return new ActionResult(false, BoundaryWorldGuard.PET_REVIVE_DENIED);
         }
         if (!settings.soulSanctuaryEnabled()) {
             return new ActionResult(false, "魂の控え蘇生は現在無効です");
@@ -2872,11 +2878,89 @@ public final class PetRpgService implements Listener {
         }
     }
 
+    /**
+     * Raid settlement/self-drop PDC keys that must never be auto-collected: collecting them
+     * directly would bypass the raid pickup guard that stamps or rejects the drop.
+     */
+    private static final Set<String> AUTO_COLLECT_BLOCKED_PDC_KEYS =
+            Set.of(
+                    "fugu_raid:raid_loot",
+                    "fugu_raid:raid_run_id",
+                    "fugu_raid:raid_drop_owner",
+                    "fugu_raid:raid_drop_run_id");
+
+    /**
+     * Pure auto-collect decision (B-257 / G5-M18-03). Null key sets mean "ownership/protection
+     * could not be confirmed" and fail closed; an empty set means a plain vanilla drop.
+     */
+    static boolean isAutoCollectAllowed(
+            String worldName,
+            UUID ownerId,
+            UUID itemOwnerId,
+            UUID itemThrowerId,
+            boolean canPlayerPickup,
+            int pickupDelay,
+            Set<String> stackPdcKeys,
+            Set<String> entityPdcKeys) {
+        if (ownerId == null || BoundaryWorldGuard.isProtectedWorldName(worldName)) {
+            return false;
+        }
+        if (!canPlayerPickup || pickupDelay > 15) {
+            return false;
+        }
+        if (itemOwnerId != null && !ownerId.equals(itemOwnerId)) {
+            return false;
+        }
+        if (itemThrowerId != null && !ownerId.equals(itemThrowerId)) {
+            return false;
+        }
+        if (stackPdcKeys == null || entityPdcKeys == null) {
+            return false;
+        }
+        for (String key : stackPdcKeys) {
+            if (AUTO_COLLECT_BLOCKED_PDC_KEYS.contains(key)) {
+                return false;
+            }
+        }
+        for (String key : entityPdcKeys) {
+            if (AUTO_COLLECT_BLOCKED_PDC_KEYS.contains(key)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Set<String> pdcKeyStrings(org.bukkit.persistence.PersistentDataContainer pdc) {
+        if (pdc == null) {
+            return null;
+        }
+        try {
+            Set<String> keys = new HashSet<>();
+            for (NamespacedKey key : pdc.getKeys()) {
+                if (key != null) {
+                    keys.add(key.toString());
+                }
+            }
+            return keys;
+        } catch (RuntimeException ex) {
+            return null;
+        }
+    }
+
     private void collectDropsForOwner(Player owner, LivingEntity allay, double radius) {
-        if (radius <= 0.0d
+        if (owner == null
+                || allay == null
+                || radius <= 0.0d
                 || owner.isDead()
-                || owner.getGameMode() == GameMode.SPECTATOR
-                || !owner.getWorld().equals(allay.getWorld())) {
+                || owner.getGameMode() == GameMode.SPECTATOR) {
+            return;
+        }
+        if (BoundaryWorldGuard.isBoundaryBlocked(owner)) {
+            return;
+        }
+        String ownerWorld = BoundaryWorldGuard.worldNameOf(owner);
+        String allayWorld = allay.getWorld() == null ? null : allay.getWorld().getName();
+        if (ownerWorld == null || !ownerWorld.equals(allayWorld)) {
             return;
         }
         if (owner.getLocation().distanceSquared(allay.getLocation()) > 1024.0d) {
@@ -2886,15 +2970,27 @@ public final class PetRpgService implements Listener {
             if (!(entity instanceof Item item) || !item.isValid() || item.isDead()) {
                 continue;
             }
-            if (!item.canPlayerPickup() || item.getPickupDelay() > 15) {
-                continue;
-            }
-            UUID itemOwner = item.getOwner();
-            if (itemOwner != null && !owner.getUniqueId().equals(itemOwner)) {
-                continue;
-            }
             ItemStack stack = item.getItemStack();
             if (stack == null || stack.isEmpty() || PetGearFox.isVisual(stack, keys.visual)) {
+                continue;
+            }
+            Set<String> stackPdcKeys =
+                    stack.hasItemMeta()
+                            ? pdcKeyStrings(
+                                    stack.getItemMeta() == null
+                                            ? null
+                                            : stack.getItemMeta().getPersistentDataContainer())
+                            : Set.of();
+            Set<String> entityPdcKeys = pdcKeyStrings(item.getPersistentDataContainer());
+            if (!isAutoCollectAllowed(
+                    ownerWorld,
+                    owner.getUniqueId(),
+                    item.getOwner(),
+                    item.getThrower(),
+                    item.canPlayerPickup(),
+                    item.getPickupDelay(),
+                    stackPdcKeys,
+                    entityPdcKeys)) {
                 continue;
             }
             Map<Integer, ItemStack> left = owner.getInventory().addItem(stack.clone());

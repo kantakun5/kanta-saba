@@ -75,6 +75,10 @@ public final class RtpItemListener implements Listener {
             player.sendMessage(Component.text("権限がありません (fugu.rtp.use)", NamedTextColor.RED));
             return;
         }
+        if (BoundaryWorldGuard.isBoundaryBlocked(player)) {
+            player.sendMessage(Component.text(BoundaryWorldGuard.RTP_DENIED, NamedTextColor.RED));
+            return;
+        }
         RtpService.run(plugin, player);
     }
 

@@ -10,6 +10,8 @@ import org.bukkit.command.TabCompleter;
 import org.bukkit.entity.Player;
 
 final class CraftLevelCommand implements CommandExecutor, TabCompleter {
+    /** Mirrors {@code plugin.yml} ({@code fugucrafting.use}, default true = prior behaviour). */
+    static final String PERMISSION = "fugucrafting.use";
     private static final List<String> SUBCOMMANDS = List.of("gui", "reroll", "text", "help");
 
     private final CraftTables tables;
@@ -22,8 +24,24 @@ final class CraftLevelCommand implements CommandExecutor, TabCompleter {
         this.craftGui = craftGui;
     }
 
+    /** Fail-closed permission check (B-257 / B222-D260): unjudgeable permission denies. */
+    static boolean hasCraftPermission(Player player) {
+        if (player == null) {
+            return false;
+        }
+        try {
+            return player.hasPermission(PERMISSION);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (sender instanceof Player player && !hasCraftPermission(player)) {
+            player.sendMessage("§c[作業台熟練度] このコマンドを使う権限がありません");
+            return true;
+        }
         String sub = args.length >= 1 ? args[0].toLowerCase(Locale.ROOT) : "";
         if ("help".equals(sub)) {
             for (String line : CraftTexts.help()) {

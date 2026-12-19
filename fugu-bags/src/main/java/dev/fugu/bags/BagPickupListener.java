@@ -1,6 +1,5 @@
 package dev.fugu.bags;
 
-import org.bukkit.Sound;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -25,6 +24,11 @@ public final class BagPickupListener implements Listener {
         if (!(event.getEntity() instanceof Player player)) {
             return;
         }
+        // No auto-suction into bags inside the raid boundary (B-257 §2): the pickup itself is
+        // left to the normal path instead of being cancelled, and bag contents stay unchanged.
+        if (BagBoundaryRules.shouldDenyNewOperation(player)) {
+            return;
+        }
         Item entity = event.getItem();
         ItemStack stack = entity.getItemStack();
         // BagItems.cannotDeposit checks bags, nested containers, and BagCurseRules.hasBindingOrVanishingCurse.
@@ -46,6 +50,6 @@ public final class BagPickupListener implements Listener {
             entity.setPickupDelay(2);
         }
         bags.refreshCarriedShells(player);
-        player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP, 0.25f, 1.4f);
+        PlayerFit.playPickupSound(player, 0.25f, 1.4f);
     }
 }

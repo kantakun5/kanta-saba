@@ -131,6 +131,11 @@ public final class FishingListener implements Listener {
         if (player == null || !player.hasPermission("fugu.fishing.use")) {
             return;
         }
+        // B-257: no custom catch (and no bait consumption) from a raid/protected world.
+        // The vanilla catch itself is left untouched (MONITOR listener never cancels).
+        if (!FishingBoundaryGuard.isAllowed(FishingBoundaryGuard.evaluate(player))) {
+            return;
+        }
         if (pullMinigameService.isActive(player.getUniqueId())) {
             player.sendActionBar(Component.text("§e引き上げミニゲーム進行中のため追加魚は見送られました"));
             return;

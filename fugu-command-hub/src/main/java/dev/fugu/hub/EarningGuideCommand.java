@@ -31,6 +31,18 @@ public final class EarningGuideCommand implements CommandExecutor, TabCompleter 
             sendTextSummary(sender, args.length > 0 ? Tab.parse(args[0]) : Tab.WALK);
             return true;
         }
+        HubSecurity.BoundaryDecision boundary =
+                HubSecurity.decideBoundary(HubSecurity.worldNameOf(player));
+        if (boundary != HubSecurity.BoundaryDecision.ALLOW) {
+            player.closeInventory();
+            player.sendMessage(
+                    Component.text(
+                            boundary == HubSecurity.BoundaryDecision.DENY_RAID
+                                    ? HubSecurity.GUIDE_RAID_DENIED
+                                    : HubSecurity.UNKNOWN_WORLD_DENIED,
+                            NamedTextColor.RED));
+            return true;
+        }
         if (args.length > 0 && "text".equalsIgnoreCase(args[0])) {
             Tab tab = args.length > 1 ? Tab.parse(args[1]) : Tab.WALK;
             sendTextSummary(player, tab);

@@ -1,8 +1,10 @@
 package dev.fugu.crafting;
 
+import java.util.Locale;
 import java.util.Objects;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -35,6 +37,9 @@ final class CraftGuiListener implements Listener {
         }
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player)) {
+            return;
+        }
+        if (rejectIfRaidWorld(player)) {
             return;
         }
         if (!isActionClick(event.getClick().name())) {
@@ -79,7 +84,50 @@ final class CraftGuiListener implements Listener {
     public void onDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof CraftGuiHolder) {
             event.setCancelled(true);
+            if (event.getWhoClicked() instanceof Player player) {
+                rejectIfRaidWorld(player);
+            }
         }
+    }
+
+    /**
+     * Fail-closed raid boundary (B-257 / B222-D260): a GUI opened before entering
+     * {@code fugu_raid*} must not stay operable there. Sends the reason in Japanese and
+     * closes the inventory; returns {@code true} when the click/drag was rejected.
+     */
+    static boolean rejectIfRaidWorld(Player player) {
+        if (player == null) {
+            return true;
+        }
+        Location location;
+        try {
+            location = player.getLocation();
+        } catch (RuntimeException ignored) {
+            location = null;
+        }
+        if (!isBlockedLocation(location)) {
+            return false;
+        }
+        player.sendMessage(
+                Component.text(
+                        "レイド内では作業台熟練度GUIを操作できません", NamedTextColor.RED));
+        player.closeInventory();
+        return true;
+    }
+
+    /** Fail-closed: null location/world/name counts as blocked (cannot judge = deny). */
+    static boolean isBlockedLocation(Location location) {
+        if (location == null || location.getWorld() == null) {
+            return true;
+        }
+        return isRaidWorldName(location.getWorld().getName());
+    }
+
+    static boolean isRaidWorldName(String worldName) {
+        if (worldName == null || worldName.isBlank()) {
+            return true;
+        }
+        return worldName.toLowerCase(Locale.ROOT).startsWith("fugu_raid");
     }
 
     @EventHandler

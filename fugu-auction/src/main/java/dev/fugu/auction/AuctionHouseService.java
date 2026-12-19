@@ -304,7 +304,8 @@ public final class AuctionHouseService {
             return false;
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
-        String reject = AuctionHouseItemInspector.rejectListing(hand);
+        // B-257: fail-closed when the item state cannot be judged at all.
+        String reject = AuctionHouseItemInspector.rejectListingFailClosed(hand);
         if (reject != null) {
             tell(player, reject);
             return false;
@@ -373,6 +374,15 @@ public final class AuctionHouseService {
                         AuctionHouseStore.STATUS_ACTIVE,
                         0L);
 
+        // B-257 final gate: re-run the same ban judgement on the exact snapshot that
+        // will be inserted, before the hand is cleared. On rejection (or undecidable
+        // state) nothing is listed and the item simply stays in hand — no escrow
+        // return is needed, so a double return cannot occur.
+        String finalReject = AuctionHouseItemInspector.rejectListingFailClosed(taken);
+        if (finalReject != null) {
+            tell(player, finalReject);
+            return false;
+        }
         player.getInventory().setItemInMainHand(null);
         try {
             store.insertListing(listing);

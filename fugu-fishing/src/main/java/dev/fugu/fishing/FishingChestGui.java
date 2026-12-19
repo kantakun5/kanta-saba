@@ -137,6 +137,12 @@ public final class FishingChestGui implements Listener {
         if (player == null || !player.isOnline()) {
             return;
         }
+        // B-257 acceptance check (fail-closed); clicks re-check at confirm time.
+        FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(player);
+        if (!FishingBoundaryGuard.isAllowed(verdict)) {
+            player.sendMessage(plain(FishingBoundaryGuard.messageFor(verdict), NamedTextColor.RED));
+            return;
+        }
         String normTab = FishingSnapshot.normalizeTab(initialTab);
         Holder holder = new Holder(player.getUniqueId(), normTab);
         Inventory inv = Bukkit.createInventory(holder, SIZE, titleFor(normTab));
@@ -553,11 +559,17 @@ public final class FishingChestGui implements Listener {
             case SLOT_TAB_TOURNEY -> switchTab(player, holder, FishingSnapshot.TAB_TOURNEY);
             case SLOT_TAB_TANKS -> switchTab(player, holder, FishingSnapshot.TAB_TANKS);
             case SLOT_MINIGAME_TOGGLE -> {
+                if (isBoundaryDenied(player)) {
+                    return;
+                }
                 boolean next = gameplayService.toggleMinigame(player.getUniqueId(), null);
                 player.sendMessage(plain("引き上げミニゲームを " + (next ? "ON" : "OFF") + " にしました", NamedTextColor.AQUA));
                 fill(player, holder);
             }
             case SLOT_COMPANION_SWITCH -> {
+                if (isBoundaryDenied(player)) {
+                    return;
+                }
                 if (companionBridge != null
                         && player.getListeningPluginChannels().contains(FishingWireCodec.S2C_CHANNEL)) {
                     gameplayService.setClassicUi(player.getUniqueId(), false);
@@ -578,6 +590,16 @@ public final class FishingChestGui implements Listener {
             }
             default -> handleBodyClick(player, holder, raw, event.getCurrentItem(), click);
         }
+    }
+
+    /** Sends the Japanese boundary message and returns true when the action must be denied. */
+    private boolean isBoundaryDenied(Player player) {
+        FishingBoundaryGuard.Verdict verdict = FishingBoundaryGuard.evaluate(player);
+        if (FishingBoundaryGuard.isAllowed(verdict)) {
+            return false;
+        }
+        player.sendMessage(plain(FishingBoundaryGuard.messageFor(verdict), NamedTextColor.RED));
+        return true;
     }
 
     private void switchTab(Player player, Holder holder, String targetTab) {
@@ -608,6 +630,12 @@ public final class FishingChestGui implements Listener {
         String kind = pdc.get(actionKindKey, PersistentDataType.STRING);
         String arg = pdc.get(actionArgKey, PersistentDataType.STRING);
         if (kind == null) {
+            return;
+        }
+        // B-257 confirm-time re-check: every tagged body action is mutating (sell/buy/claim/
+        // vote/remove), so it is judged with the player's current world even if this GUI was
+        // opened on the surface and stayed open. The services re-check again before mutating.
+        if (isBoundaryDenied(player)) {
             return;
         }
         switch (kind) {
@@ -657,6 +685,9 @@ public final class FishingChestGui implements Listener {
 
     /** B-238: equipment kits purchase only via the common facade (Fail-Closed, Core mail). */
     private void handleEquipmentBuy(Player player, Holder holder, String itemId) {
+        if (isBoundaryDenied(player)) {
+            return;
+        }
         if (!player.hasPermission("fugu.villager.buy")) {
             player.sendMessage(plain("設備購入の権限がありません", NamedTextColor.RED));
             return;

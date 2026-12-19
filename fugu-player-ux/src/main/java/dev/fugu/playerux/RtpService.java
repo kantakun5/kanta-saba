@@ -12,6 +12,7 @@ public final class RtpService {
         REFUND_OFFLINE,
         REFUND_DEAD,
         REFUND_COMBAT,
+        REFUND_BOUNDARY,
         REFUND_WRONG_WORLD,
         REFUND_NO_SAFE_SPOT,
         TELEPORT
@@ -21,6 +22,10 @@ public final class RtpService {
 
     public static void run(FuguPlayerUxPlugin plugin, Player player) {
         if (player == null || !player.isOnline() || player.isDead()) {
+            return;
+        }
+        if (BoundaryWorldGuard.isBoundaryBlocked(player)) {
+            player.sendMessage(BoundaryWorldGuard.RTP_DENIED);
             return;
         }
         UUID playerId = player.getUniqueId();
@@ -113,12 +118,14 @@ public final class RtpService {
         boolean combat = plugin.inCombat(playerId);
         boolean normalWorld =
                 online && live.getWorld().getEnvironment() == World.Environment.NORMAL;
+        boolean boundaryBlocked = online && BoundaryWorldGuard.isBoundaryBlocked(live);
         Location target = null;
-        if (chargeOk && online && !dead && !combat && normalWorld) {
+        if (chargeOk && online && !dead && !combat && !boundaryBlocked && normalWorld) {
             target = verifyOrResearchSafeDest(live.getWorld(), initialDest, minR, maxR, attempts);
         }
         PostChargeOutcome outcome =
-                decidePostCharge(chargeOk, online, dead, combat, normalWorld, target != null);
+                decidePostCharge(
+                        chargeOk, online, dead, combat, boundaryBlocked, normalWorld, target != null);
         switch (outcome) {
             case FAILED_CHARGE -> {
                 plugin.rtpCooldownUntil().remove(playerId);
@@ -134,7 +141,8 @@ public final class RtpService {
                 plugin.economy()
                         .refundSinkAsync(playerId, cost, "rtp_refund", "refund-" + idemSuffix);
             }
-            case REFUND_DEAD, REFUND_COMBAT, REFUND_WRONG_WORLD, REFUND_NO_SAFE_SPOT -> {
+            case REFUND_DEAD, REFUND_COMBAT, REFUND_BOUNDARY, REFUND_WRONG_WORLD,
+                    REFUND_NO_SAFE_SPOT -> {
                 plugin.rtpCooldownUntil().remove(playerId);
                 if (cost > 0L) {
                     plugin.economy()
@@ -186,6 +194,18 @@ public final class RtpService {
             boolean inCombat,
             boolean normalWorld,
             boolean hasSafeDestination) {
+        return decidePostCharge(
+                chargeOk, online, dead, inCombat, false, normalWorld, hasSafeDestination);
+    }
+
+    static PostChargeOutcome decidePostCharge(
+            boolean chargeOk,
+            boolean online,
+            boolean dead,
+            boolean inCombat,
+            boolean boundaryBlocked,
+            boolean normalWorld,
+            boolean hasSafeDestination) {
         if (!chargeOk) {
             return PostChargeOutcome.FAILED_CHARGE;
         }
@@ -197,6 +217,9 @@ public final class RtpService {
         }
         if (inCombat) {
             return PostChargeOutcome.REFUND_COMBAT;
+        }
+        if (boundaryBlocked) {
+            return PostChargeOutcome.REFUND_BOUNDARY;
         }
         if (!normalWorld) {
             return PostChargeOutcome.REFUND_WRONG_WORLD;
@@ -211,6 +234,7 @@ public final class RtpService {
         return switch (outcome) {
             case REFUND_DEAD -> "死亡中のため RTP を中止し全額返金しました";
             case REFUND_COMBAT -> "戦闘突入のため RTP を中止し全額返金しました";
+            case REFUND_BOUNDARY -> "レイド／コロシアムへ移動したため RTP を中止し全額返金しました";
             case REFUND_WRONG_WORLD -> "オーバーワールド外へ移動したため RTP を中止し全額返金しました";
             case REFUND_NO_SAFE_SPOT -> "安全な地点の確保に失敗したため全額返金しました";
             default -> "RTP を中止し全額返金しました";

@@ -1,20 +1,31 @@
 package dev.fugu.hub;
 
 import dev.fugu.hub.EarningGuideCatalog.Tab;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 
 /** Handles clicks and prevents item theft inside {@link EarningGuideGui}. */
 public final class EarningGuideGuiListener implements Listener {
+    private static final String STALE_SCREEN_DENIED = "世界を移動したため画面を閉じました";
+
     private final EarningGuideGui gui;
     private final HubGui hubGui;
+    private final HubChannelHandler hubChannel;
 
     public EarningGuideGuiListener(EarningGuideGui gui, HubGui hubGui) {
+        this(gui, hubGui, null);
+    }
+
+    public EarningGuideGuiListener(EarningGuideGui gui, HubGui hubGui, HubChannelHandler hubChannel) {
         this.gui = gui;
         this.hubGui = hubGui;
+        this.hubChannel = hubChannel;
     }
 
     @EventHandler
@@ -26,6 +37,29 @@ public final class EarningGuideGuiListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        String currentWorld = HubSecurity.worldNameOf(player);
+        HubSecurity.BoundaryDecision boundary = HubSecurity.decideBoundary(currentWorld);
+        if (boundary != HubSecurity.BoundaryDecision.ALLOW) {
+            player.closeInventory();
+            player.sendMessage(
+                    Component.text(
+                            boundary == HubSecurity.BoundaryDecision.DENY_RAID
+                                    ? HubSecurity.GUIDE_RAID_DENIED
+                                    : HubSecurity.UNKNOWN_WORLD_DENIED,
+                            NamedTextColor.RED));
+            return;
+        }
+        if (!player.hasPermission("fugu.guide.use")) {
+            player.closeInventory();
+            player.sendMessage(
+                    Component.text("権限がありません (fugu.guide.use)", NamedTextColor.RED));
+            return;
+        }
+        if (holder.worldName() != null && !holder.worldName().equals(currentWorld)) {
+            player.closeInventory();
+            player.sendMessage(Component.text(STALE_SCREEN_DENIED, NamedTextColor.RED));
+            return;
+        }
         if (event.getClickedInventory() == null
                 || event.getClickedInventory() != event.getView().getTopInventory()) {
             return;
@@ -46,7 +80,17 @@ public final class EarningGuideGuiListener implements Listener {
                         .runTask(
                                 gui.plugin(),
                                 () -> {
-                                    if (player.isOnline()) {
+                                    if (!player.isOnline()
+                                            || !player.hasPermission("fugu.hub.use")
+                                            || HubSecurity.decideBoundary(
+                                                            HubSecurity.worldNameOf(player))
+                                                    != HubSecurity.BoundaryDecision.ALLOW) {
+                                        return;
+                                    }
+                                    if (hubChannel != null
+                                            && hubChannel.isHubClient(player.getUniqueId())) {
+                                        hubChannel.sendOpenMenu(player, HubCatalog.HOME);
+                                    } else {
                                         hubGui.open(player);
                                     }
                                 });
@@ -63,6 +107,19 @@ public final class EarningGuideGuiListener implements Listener {
             if (!cmd.isBlank()) {
                 GuiUtil.runCommand(gui.plugin(), player, cmd);
             }
+        }
+    }
+
+    @EventHandler
+    public void onChangedWorld(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        try {
+            Object holder = player.getOpenInventory().getTopInventory().getHolder();
+            if (holder instanceof EarningGuideGui.Holder) {
+                player.closeInventory();
+            }
+        } catch (RuntimeException ignored) {
+            // No open inventory during the transition: nothing to close.
         }
     }
 

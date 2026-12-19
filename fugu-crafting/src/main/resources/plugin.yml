@@ -10,3 +10,8 @@ commands:
   craftlevel:
     description: Show your workbench level
     usage: /craftlevel [gui|reroll|text|help]
+    permission: fugucrafting.use
+permissions:
+  fugucrafting.use:
+    description: Use /craftlevel (workbench level, GUI and reroll)
+    default: true

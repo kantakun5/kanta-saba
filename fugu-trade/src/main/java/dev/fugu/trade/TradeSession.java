@@ -3,6 +3,7 @@ package dev.fugu.trade;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 
 /** In-memory trade session. Items in offer slots are escrowed (removed from player inventory). */
@@ -786,6 +787,15 @@ public final class TradeSession {
     }
 
     static boolean isEmpty(ItemStack stack) {
-        return stack == null || stack.getType().isAir() || stack.getAmount() <= 0;
+        if (stack == null || stack.getAmount() <= 0) {
+            return true;
+        }
+        // Enum identity instead of Material#isAir(): same three air materials, but
+        // avoids a registry lookup on this hot judgement path (B-257).
+        Material type = stack.getType();
+        return type == null
+                || type == Material.AIR
+                || type == Material.CAVE_AIR
+                || type == Material.VOID_AIR;
     }
 }

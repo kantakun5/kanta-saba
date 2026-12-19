@@ -82,7 +82,7 @@ final class PotionListener implements Listener {
         if (!dealt && !taken) {
             return;
         }
-        boolean boss = BossSignals.isHuntBoss(event.getEntity());
+        boolean boss = isBossVictim(event.getEntity());
         event.setDamage(service.scaleDamage(event.getDamage(), dealt, boss, taken));
     }
 
@@ -220,6 +220,15 @@ final class PotionListener implements Listener {
     @EventHandler
     public void onTickEnd(ServerTickEndEvent event) {
         service.slipTick();
+    }
+
+    /**
+     * B-257 (G5-M34-05/B222-D163): 与ダメ増のボス上限（1.2）の対象はハントのみでなく
+     * 同一モジュールのボス契約 {@link BossSignals#isAnyBoss}（レイドボス/ミニボス/柱・
+     * バニラ4大ボス含む）に合わせる。王殺し霊薬の厳格判定（BossPrepTarget）は別契約。
+     */
+    static boolean isBossVictim(Entity entity) {
+        return BossSignals.isAnyBoss(entity);
     }
 
     private static Player playerAttacker(Entity damager) {

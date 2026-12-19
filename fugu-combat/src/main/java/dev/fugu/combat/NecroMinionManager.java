@@ -7,11 +7,14 @@ import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.ElementType;
 import dev.fugu.combat.core.WeaponPowerMath;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
@@ -38,6 +41,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
+import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
@@ -168,6 +173,12 @@ public final class NecroMinionManager implements Listener {
             double hpMultiplier,
             double attackMultiplier) {
         if (owner == null || !owner.isOnline() || loc == null || loc.getWorld() == null) {
+            return null;
+        }
+        // B-257 (B222-D182): never spawn a minion into a world other than the owner's current
+        // world (e.g. a session must not smuggle minions into fugu_raid). Unknown owner world
+        // is fail-closed. The caller simply gets no minion; nothing is spawned or tracked.
+        if (!canSpawnMinionInWorld(owner.getWorld(), loc.getWorld())) {
             return null;
         }
         UUID ownerId = owner.getUniqueId();
@@ -327,7 +338,10 @@ public final class NecroMinionManager implements Listener {
         }
         preferredTargetByOwner.put(owner.getUniqueId(), target.getUniqueId());
         for (LivingEntity minion : activeMinions(owner.getUniqueId())) {
-            if (minion instanceof Mob mob && !(target instanceof ArmorStand)) {
+            // B-257 (B222-D182): a minion in another world must not be aimed across worlds.
+            if (minion instanceof Mob mob
+                    && !(target instanceof ArmorStand)
+                    && isSameWorldForFollow(minion.getWorld(), target.getWorld())) {
                 mob.setTarget(target);
             }
         }
@@ -513,6 +527,77 @@ public final class NecroMinionManager implements Listener {
         }
     }
 
+    /**
+     * B-257 (B222-D182): when chunks (re)load, minions that are tagged but no longer tracked
+     * (e.g. their tracking entry was dropped while the chunk was unloaded, or the owner changed
+     * world) are orphans: remove them before they can linger as unkillable, non-expiring
+     * leftovers. Tracked minions are untouched.
+     */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEntitiesLoad(EntitiesLoadEvent event) {
+        if (event == null || event.getEntities() == null) {
+            return;
+        }
+        removeOrphanMinions(event.getEntities(), entityId -> byEntityId.containsKey(entityId));
+    }
+
+    /**
+     * B-257 (B222-D182): cross-world follow is forbidden. The moment the owner changes world
+     * (to {@code fugu_raid} or anywhere else), all of the owner's minions retreat (despawn)
+     * instead of being teleported after the owner. The periodic tick applies the same rule as
+     * a safety net for any path that bypasses this event.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        if (event == null || event.getPlayer() == null) {
+            return;
+        }
+        despawnAll(event.getPlayer().getUniqueId());
+    }
+
+    /** Fail-closed world identity for follow/spawn decisions: both worlds must be known and equal. */
+    static boolean isSameWorldForFollow(World first, World second) {
+        return first != null && second != null && first.equals(second);
+    }
+
+    /** True when a minion must retreat because its world differs from (or cannot be matched to) the owner's. */
+    static boolean shouldDespawnForCrossWorld(World minionWorld, World ownerWorld) {
+        return !isSameWorldForFollow(minionWorld, ownerWorld);
+    }
+
+    /** Spawn is allowed only in the owner's own current world; unknown worlds fail closed. */
+    static boolean canSpawnMinionInWorld(World ownerWorld, World spawnWorld) {
+        return isSameWorldForFollow(ownerWorld, spawnWorld);
+    }
+
+    /** An orphan is a tagged minion entity that this manager no longer tracks. */
+    static boolean isOrphanMinion(Entity entity, Predicate<UUID> isTracked) {
+        if (entity == null || isTracked == null) {
+            return false;
+        }
+        Set<String> tags = entity.getScoreboardTags();
+        if (tags == null || !tags.contains(TAG_MINION)) {
+            return false;
+        }
+        UUID entityId = entity.getUniqueId();
+        return entityId == null || !isTracked.test(entityId);
+    }
+
+    /** Removes every orphan minion in {@code entities}; returns how many were removed. */
+    static int removeOrphanMinions(Collection<? extends Entity> entities, Predicate<UUID> isTracked) {
+        if (entities == null) {
+            return 0;
+        }
+        int removed = 0;
+        for (Entity entity : entities) {
+            if (isOrphanMinion(entity, isTracked)) {
+                entity.remove();
+                removed++;
+            }
+        }
+        return removed;
+    }
+
     private void tick() {
         long now = System.currentTimeMillis();
         for (MinionEntry entry : new ArrayList<>(byEntityId.values())) {
@@ -541,8 +626,12 @@ public final class NecroMinionManager implements Listener {
                         Particle.SNOWFLAKE, mob.getLocation().add(0, 1.1, 0), 4, 0.35, 0.4, 0.35, 0.01);
             }
             World ownerWorld = owner.getWorld();
-            if (!mob.getWorld().equals(ownerWorld)) {
-                mob.teleport(owner.getLocation().add(1.0, 0.0, 1.0));
+            if (shouldDespawnForCrossWorld(mob.getWorld(), ownerWorld)) {
+                // B-257 (B222-D182): retreat instead of the previous unrestricted cross-world
+                // follow-teleport (which could drag minions into fugu_raid / safe worlds).
+                // despawnMinion also drops tracking; if the entity's chunk is currently
+                // unloaded, onEntitiesLoad removes the persisted leftover when it reloads.
+                despawnMinion(entry.entityId());
                 continue;
             }
 

@@ -173,7 +173,7 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
             switch (action) {
                 case ACT_OPEN_GUI -> {
                     if (inForbiddenWorld) {
-                        notice = "レイドワールドでは釣り手帳を開けません";
+                        notice = "レイド・保護区域では釣り手帳を開けません";
                         noticeTone = HubPanelView.TONE_WARN;
                     } else if (runtime.openFishingUi(playerId)) {
                         notice = "釣り手帳を開きました";
@@ -185,7 +185,7 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
                 }
                 case ACT_OPEN_CLASSIC -> {
                     if (inForbiddenWorld) {
-                        notice = "レイドワールドではチェストUIを開けません";
+                        notice = "レイド・保護区域ではチェストUIを開けません";
                         noticeTone = HubPanelView.TONE_WARN;
                     } else if (runtime.openClassicGui(playerId)) {
                         notice = "54枠チェストUIを開きました";
@@ -197,7 +197,7 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
                 }
                 case ACT_SELL_ALL -> {
                     if (inForbiddenWorld) {
-                        notice = "レイドワールドでは魚を売却できません";
+                        notice = "レイド・保護区域では魚を売却できません";
                         noticeTone = HubPanelView.TONE_WARN;
                     } else {
                         var res = runtime.sellAll(playerId);
@@ -207,13 +207,18 @@ public final class FishingHubPanelProvider implements HubPanelProvider, Listener
                     }
                 }
                 case ACT_VOTE_TOURNEY -> {
-                    var vote = runtime.voteTourney(playerId);
-                    notice = vote.message();
-                    noticeTone = vote.accepted() ? HubPanelView.TONE_OK : HubPanelView.TONE_WARN;
+                    if (inForbiddenWorld) {
+                        notice = "レイド・保護区域では大会に投票できません";
+                        noticeTone = HubPanelView.TONE_WARN;
+                    } else {
+                        var vote = runtime.voteTourney(playerId);
+                        notice = vote.message();
+                        noticeTone = vote.accepted() ? HubPanelView.TONE_OK : HubPanelView.TONE_WARN;
+                    }
                 }
                 case ACT_OPEN_TOURNEY -> {
                     if (inForbiddenWorld) {
-                        notice = "レイドワールドでは大会画面を開けません";
+                        notice = "レイド・保護区域では大会画面を開けません";
                         noticeTone = HubPanelView.TONE_WARN;
                     } else if (runtime.openFishingTourney(playerId)) {
                         notice = "大会順位を開きました";

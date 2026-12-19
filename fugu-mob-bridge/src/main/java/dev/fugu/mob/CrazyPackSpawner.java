@@ -3,6 +3,7 @@ package dev.fugu.mob;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.entity.EntityType;
 import org.bukkit.entity.LivingEntity;
@@ -86,7 +88,7 @@ final class CrazyPackSpawner {
 
     /** Spawns a tracked crazy pack near {@code target} for testing (/loot spawnpack). */
     String spawnPackNear(Player target, int size) {
-        if (target == null || !target.isOnline()) {
+        if (target == null || !target.isOnline() || isExcludedWorld(target.getWorld())) {
             return null;
         }
         World world = target.getWorld();
@@ -103,6 +105,9 @@ final class CrazyPackSpawner {
             Location spot = new Location(world, x, Math.max(base.getY(), iy), z);
             if (spot.getY() - base.getY() > 16) {
                 spot.setY(base.getY());
+            }
+            if (!isAllowedSpawnLocation(spot)) {
+                continue;
             }
             EntityType type = pickType(world, rng);
             var entity = world.spawnEntity(spot, type, CreatureSpawnEvent.SpawnReason.CUSTOM);
@@ -133,6 +138,9 @@ final class CrazyPackSpawner {
             }
             GameMode mode = player.getGameMode();
             if (mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+                continue;
+            }
+            if (isExcludedWorld(player.getWorld())) {
                 continue;
             }
             candidates.add(player);
@@ -186,7 +194,7 @@ final class CrazyPackSpawner {
     private int spawnPack(Cluster cluster, MobBridgeConfig.PackSpawnConfig pack) {
         Location center = cluster.center();
         World world = center.getWorld();
-        if (world == null) {
+        if (world == null || isExcludedWorld(world)) {
             return 0;
         }
         ThreadLocalRandom rng = ThreadLocalRandom.current();
@@ -226,6 +234,86 @@ final class CrazyPackSpawner {
         return type;
     }
 
+    /**
+     * Fail-closed world exclusion (B-257 / B222-D118): raid, Hunt colosseum, lounge and casino
+     * worlds never receive crazy packs. A null/blank name is excluded (cannot judge = deny).
+     */
+    static boolean isExcludedWorldName(String worldName) {
+        if (worldName == null || worldName.isBlank()) {
+            return true;
+        }
+        String normalized = worldName.toLowerCase(Locale.ROOT);
+        return normalized.startsWith("fugu_raid")
+                || normalized.equals("fugu_hunt_arena")
+                || normalized.contains("hunt_arena")
+                || normalized.contains("colosseum")
+                || normalized.contains("lounge")
+                || normalized.contains("casino");
+    }
+
+    static boolean isExcludedWorld(World world) {
+        return world == null || isExcludedWorldName(world.getName());
+    }
+
+    /**
+     * Pure spawn-spot predicate (B-257): the floor must be solid and non-liquid, feet and head
+     * must be air (never water/lava surfaces), block light must be {@code <= 0} so lit,
+     * spawn-suppressed bases are respected, and the Nether bedrock ceiling (feet at
+     * {@code y >= 128}) is rejected. A null environment denies the spot (fail-closed).
+     * Classification is passed in as booleans so the predicate stays unit-testable without a
+     * live registry ({@code Material.isSolid()} needs one on Paper 26.2).
+     */
+    static boolean isAllowedSpawnSpot(
+            String worldName,
+            World.Environment environment,
+            int spotY,
+            boolean floorSolidNonLiquid,
+            boolean feetAir,
+            boolean headAir,
+            int blockLight) {
+        if (environment == null) {
+            return false;
+        }
+        if (isExcludedWorldName(worldName)) {
+            return false;
+        }
+        if (environment == World.Environment.NETHER && spotY >= 128) {
+            return false;
+        }
+        if (!floorSolidNonLiquid) {
+            return false;
+        }
+        if (!feetAir || !headAir) {
+            return false;
+        }
+        return blockLight <= 0;
+    }
+
+    private static boolean isAir(Material type) {
+        return type == Material.AIR || type == Material.CAVE_AIR || type == Material.VOID_AIR;
+    }
+
+    private static boolean isAllowedSpawnLocation(Location spot) {
+        if (spot == null || spot.getWorld() == null) {
+            return false;
+        }
+        World world = spot.getWorld();
+        Material floor = spot.clone().add(0, -1, 0).getBlock().getType();
+        boolean floorSolidNonLiquid =
+                floor.isSolid() && floor != Material.WATER && floor != Material.LAVA;
+        boolean feetAir = isAir(spot.getBlock().getType());
+        boolean headAir = isAir(spot.clone().add(0, 1, 0).getBlock().getType());
+        int blockLight = spot.getBlock().getLightFromBlocks();
+        return isAllowedSpawnSpot(
+                world.getName(),
+                world.getEnvironment(),
+                spot.getBlockY(),
+                floorSolidNonLiquid,
+                feetAir,
+                headAir,
+                blockLight);
+    }
+
     private static Location findSpawnSpot(
             Location center, MobBridgeConfig.PackSpawnConfig pack, ThreadLocalRandom rng) {
         World world = center.getWorld();
@@ -246,6 +334,9 @@ final class CrazyPackSpawner {
                 continue;
             }
             Location spot = new Location(world, x + 0.5, iy, z + 0.5);
+            if (!isAllowedSpawnLocation(spot)) {
+                continue;
+            }
             boolean tooClose = false;
             for (Player p : Bukkit.getOnlinePlayers()) {
                 if (p.getWorld() != world) {

@@ -388,7 +388,8 @@ final class AuctionService {
         }
         // Same common guard as AuctionHouseService.postListing (bags/containers, binding curse,
         // blocked PDC incl. boss residue) so live listings cannot bypass item bans.
-        String reject = AuctionHouseItemInspector.rejectListing(hand);
+        // B-257: fail-closed when the item state cannot be judged at all.
+        String reject = AuctionHouseItemInspector.rejectListingFailClosed(hand);
         if (reject != null) {
             tell(player, reject);
             return;
@@ -399,12 +400,27 @@ final class AuctionService {
             return;
         }
         ItemStack taken = hand.clone();
+        // B-257 final gate: re-run the same ban judgement on the exact snapshot that
+        // will be escrowed, before the hand is cleared. On rejection (or undecidable
+        // state) nothing is listed and the item simply stays in hand.
+        String finalReject = AuctionHouseItemInspector.rejectListingFailClosed(taken);
+        if (finalReject != null) {
+            tell(player, finalReject);
+            return;
+        }
+        byte[] takenBytes;
+        try {
+            takenBytes = taken.serializeAsBytes();
+        } catch (RuntimeException | LinkageError ex) {
+            tell(player, AuctionHouseItemInspector.UNDECIDABLE_REASON);
+            return;
+        }
         player.getInventory().setItemInMainHand(null);
         AuctionLot created = new AuctionLot();
         created.id = UUID.randomUUID();
         created.sellerId = player.getUniqueId();
         created.sellerName = player.getName();
-        created.itemBytes = taken.serializeAsBytes();
+        created.itemBytes = takenBytes;
         created.itemLabel = taken.getType().name().toLowerCase(java.util.Locale.ROOT) + " x" + taken.getAmount();
         created.minMinor = minor;
         created.phase = AuctionLot.Phase.ANNOUNCE;
@@ -627,7 +643,72 @@ final class AuctionService {
         }
     }
 
+    /**
+     * B-257: re-runs the existing listing ban judgement on the escrowed item bytes.
+     * Undecodable bytes or a judgement failure fail closed with
+     * {@link AuctionHouseItemInspector#UNDECIDABLE_REASON}; {@code null} means allowed.
+     */
+    private String escrowBanReason() {
+        AuctionLot current = lot;
+        if (current == null || current.itemBytes == null || current.itemBytes.length == 0) {
+            return AuctionHouseItemInspector.UNDECIDABLE_REASON;
+        }
+        try {
+            ItemStack decoded = decodeItem(current.itemBytes);
+            if (decoded == null) {
+                return AuctionHouseItemInspector.UNDECIDABLE_REASON;
+            }
+            return AuctionHouseItemInspector.rejectListingFailClosed(decoded);
+        } catch (RuntimeException | LinkageError ex) {
+            return AuctionHouseItemInspector.UNDECIDABLE_REASON;
+        }
+    }
+
+    /**
+     * B-257: the escrowed item became banned/undecidable before bidding started, so
+     * bidding never opens and the item returns to the seller exactly once. The
+     * {@code itemDelivered} flag plus clearing the lot guard against a second return;
+     * if the return itself cannot be persisted the lot stays for the next tick retry.
+     */
+    private void abortBannedBeforeBidding(String reason) {
+        AuctionLot current = lot;
+        if (current == null || current.itemDelivered) {
+            return;
+        }
+        UUID sellerId = current.sellerId;
+        UUID lotId = current.id;
+        byte[] item = current.itemBytes;
+        String sellerName = current.sellerName == null ? "" : current.sellerName;
+        tell(sellerId, reason + "（出品できませんでした）");
+        boolean returned;
+        try {
+            returned = give(sellerId, item, false);
+        } catch (RuntimeException | LinkageError ex) {
+            returned = false;
+        }
+        if (!returned) {
+            logger.warning("auction banned-item return deferred lot=" + lotId);
+            return;
+        }
+        current.itemDelivered = true;
+        store.save(current);
+        logger.info("auction return lot=" + lotId + " reason=banned-before-bidding");
+        resetHighAnnounce();
+        clearBar();
+        store.clear();
+        lot = null;
+        publish();
+        broadcast(AuctionTexts.cancelled(sellerName));
+    }
+
     private void startBidding(long now) {
+        // B-257 final gate: the item state may have changed since sell(); never open
+        // bidding for a banned or undecidable escrowed item.
+        String ban = escrowBanReason();
+        if (ban != null) {
+            abortBannedBeforeBidding(ban);
+            return;
+        }
         lot.phase = AuctionLot.Phase.BIDDING;
         lot.bidEndsAtMs = now + bidMs;
         bidStartedAtMs = now;
@@ -1018,6 +1099,19 @@ final class AuctionService {
             return;
         }
         ControlContext ctx = ctxOpt.get();
+        // B-257 final gate: re-judge the escrowed item immediately before any money
+        // capture or winner delivery. A banned/undecidable item is never settled:
+        // bootCancel releases every hold back to the bidders and returns the item
+        // to the seller exactly once (itemDelivered guard + lot clear).
+        String ban = escrowBanReason();
+        if (ban != null) {
+            UUID lotId = lot.id;
+            tell(lot.sellerId, ban + "（出品できませんでした）");
+            logger.warning("auction settle aborted banned item lot=" + lotId);
+            busy = false;
+            bootCancel(ctx);
+            return;
+        }
         if (lot.standing == null || !lot.standing.hasNetHold()) {
             finishReturn(lot.sellerId, lot.itemBytes, lot.id, "no-bid");
             return;
