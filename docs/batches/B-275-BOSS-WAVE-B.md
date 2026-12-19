@@ -94,8 +94,8 @@
 | ボス | 固有深化の実装契約 |
 |---|---|
 | **ニッキルム** | ① ビーム照射中（`beam` の詠唱〜照射終了まで）に背面からの攻撃は体勢蓄積 ×2（ボスの水平向きと攻撃者方向の内積 < 0 を背面と判定。既存の `flatDir` 基準）。② 鋸刃の「帯電」中（`slash` / `combo` の詠唱〜解決までの間、`HuntKitKind` の既存のこぎり技名に対応）に雷属性ヒットが入ると通常の弱点蓄積 (+4) に **追加 +4**（1 帯電期間につき 1 回まで、フラグで管理）。帯電開始時は既存 `warnNear` の文言へ「帯電」を明示し、`hudHint` に帯電中表示を追加してよい。 |
-| **チョガス** | ① 雄叫びデバフ（Slowness/Weakness 80t）は既存の醸造解除（`HuntBossKit.cleanse`）に加え、プリースト浄化（`PriestSkillExecutor` の `cleanseDebuffs`）で解除・王殺しの浄化（`BossPrepService.Kind.POTION_CLEANSE` の状態異常短縮）で短縮可能であることをテストで固定する。雄叫び由来デバフには識別メタデータ（例: `fugu_chogath_roar_until`）を付与し、既存の CC 短縮パイプライン（`CombatDamageListener.onPotionEffect` → `BossPrepDamageMath.statusDurationFactor`）と二重短縮しないことを固定。② 棘（`spikes`）の着弾後に棘の残る床 3 箇所（円 r=2.0m、4.0 秒持続、0.5 秒ごとに 1.5 ダメージ）を生成し、生成中は既存 `HuntGroundAoE` の警告表示（予兆）を出す。ソロでも横移動で回避可能な配置にする。 |
-| **イグニスレックス** | ① 炎竜ブレス掃射（`flameSweep`）の着弾後に溶岩床 3 箇所（円 r=2.2m、8.0 秒、0.5 秒ごとに 2.0 ダメージ＋着火 20t）を生成する。プレイヤーが氷属性スキルでイグニスレックスへ命中した時、そのプレイヤーから 4.5m 以内の最も近い有効な溶岩床 1 箇所を冷却し、10.0 秒間「安全床」（ダメージなし・既存警告色の緑系/既存パレットの安全表示）へ変える。冷却済み床は再燃しない。純 Java の床管理クラス（`HuntIgnisLavaField` 等）で単体テスト固定。② メテオストンプ（`meteorStomp`）の各着弾点は二段予兆（第 1 段: 外環＋進行、第 2 段: 着弾 10t 前の内側確定リング）を既存 `HuntGroundAoE` / `HuntTelegraph` 表示で明示する。ダメージ・遅延・範囲数値は不変。 |
+| **チョガス** | ① 雄叫びデバフ（Slowness/Weakness 80t）は既存の醸造解除（`HuntBossKit.cleanse`）に加え、プリースト浄化（`PriestSkillExecutor` の `cleanseDebuffs`）で解除・王殺しの浄化（`BossPrepService.Kind.POTION_CLEANSE` の状態異常短縮）で短縮可能であることをテストで固定する。既存の CC 短縮パイプライン（`CombatDamageListener.onPotionEffect` → `BossPrepDamageMath.statusDurationFactor`）と二重短縮しないことを固定する（専用メタデータは付与しない：既存浄化・王殺しの浄化は同パイプラインで完結し、未使用マーカーを残さない）。② 棘（`spikes`）の着弾後に棘の残る床 3 箇所（円 r=2.0m、4.0 秒持続、0.5 秒ごとに 1.5 ダメージ）を生成し、生成中は既存 `HuntGroundAoE` の警告表示（予兆）を出す。ソロでも横移動で回避可能な配置にする。 |
+| **イグニスレックス** | ① 炎竜ブレス掃射（`flameSweep`）の着弾後に溶岩床 3 箇所（円 r=2.2m、8.0 秒、0.5 秒ごとに 2.0 ダメージ＋着火 20t）を生成する。プレイヤーが氷属性スキルでイグニスレックスへ命中した時、そのプレイヤーから 4.5m 以内の最も近い有効な溶岩床 1 箇所を冷却し、10.0 秒間「安全床」（ダメージなし・既存警告色の緑系/既存パレットの安全表示）へ変える。冷却済み床は再燃しない。純 Java の床管理クラス（`HuntIgnisLavaField` 等）で単体テスト固定。② メテオストンプ（`meteorStomp`）の各着弾点は二段予兆（第 1 段: 既存外環＋進行、第 2 段: 着弾 10t 前からの内側確定リング）を明示する。内側リングは `HuntGroundAoE` の表示枠（全体 160）を追加消費しないパーティクル円形表示で行う。ダメージ・遅延・範囲数値は不変。 |
 | **グラキエス** | ① 氷牢拘束（`cryoPrison`）の各囚われプレイヤーに氷殻耐久（既定 20、既存人数補正なし・ソロ可）を付与。耐久減少は (a) 囚われた本人または仲間の炎属性スキルがボスへ命中 1 回につき −10、(b) 囚われたプレイヤーへの他プレイヤーの攻撃は氷殻が肩代わりしてダメージを 0 にし（イベントキャンセル・ノックバックなし）、1 ヒットにつき −5（PvP 無効環境で攻撃イベントが発火しない場合の代替として、他プレイヤーが囚われたプレイヤーを右クリックで −5、同一対象への連打は 0.5 秒 CD）。耐久 0 で即座に氷牢解除（freeze/slow 除去・氷破片演出）。② 既存の氷牢予兆・ダメージ・freeze/slow は耐久 0 まで維持。③ 弱点アイコン表示（§2.6）。 |
 | **アシュヴァルド** | §2.4 のとおり可視化専用。10 技・2 形態・既存体勢崩し・既存パリィ/ヒット判定は不変。弱点は `NATURE` 表示。 |
 | **アイアン・ウォーデン** | 一定間隔（既定 12.0 秒、初回は出現 6 秒後）で「鉄壁構え」を 4.0 秒間発動（警告表示＋既存 `CLIP_SLAM` 以外の専用演出は既存 FX の再利用）。構え中は **正面 120° 以内からの被ダメージ −50%**（既存 `currentDamageMultiplier` とは独立に `onEntityDamage` で適用）。背面（残り 240°）からのヒットまたは弱点（雷）ヒットでシールド進行（1 ヒットにつき既定 +20、弱点は 2 倍 +40）し、100 到達でシールドブレイク＝短い崩し窓 2.0 秒（被ダメ 1.5 倍・共通ゲージとは別枠として既存の崩し窓と同じ扱い、重複なし）。ソロはボスの背後へ回り込めば進行可能。構え中も通常の体勢ゲージ蓄積は行うが、シールドブレイク中は重複して発動しない。 |
@@ -165,7 +165,8 @@
 8. **レイド ジャスト回避**: `CombatModeService.tryHandleDodgeInvulnerability` の just-dodge 成立時に、イベントの攻撃元エンティティを解決して `BossStanceSignals.emitJustDodge(playerId, sourceId)`。レイド側は `sourceId == activeBossUuid` のとき +12（ボス技の `target.damage(...)` は `source = boss` のため一致）。ハント側は §3.3-4 の既存経路のみ。
 9. **共有 `BossStanceRegistry` の公開**: 両モジュールはボス出現/状態変化/崩し開始・終了/ロック終了/ティック（最低 0.25 秒間隔）で `BossStanceView` を publish し、ボス討伐・停止・消失・プラグイン無効化で `remove` する。`CombatTargetTracker.resolveSnapshot` は `BossStanceRegistry.find(target.getUniqueId())` を読み、`TargetSnapshot` の任意フィールドを構築する（非ボス・登録なしは省略）。
 10. **タイマー精度**: 崩し 3.0 秒・ロック 20 秒・各深化の窓は単調クロック（`System.nanoTime()` または注入 Clock）で判定。クライアントはサーバー送信の残り時間のみ表示。
-11. **テスト容易性**: 崩し状態機械・9 ボス深化の判定（背面内積、帯電、溶岩床冷却、氷牢耐久、鉄壁角度、詠唱中断累積、反撃窓）は Bukkit 非依存または軽量モックで単体テスト可能な純 Java クラスへ切り出す。
+11. **非同期コールバックのメインスレッド化**: `CombatCompanionBridge.pushImmediate` をメインスレッド安全にし、SQLite 単一ライタ等の非同期完了コールバック（ダミーショップ unlock/quote 等）から呼ばれても `resolveSnapshot` が Paper の AsyncCatcher に違反しないようにする（非メインスレッド時はスケジューラでメインスレッドへホップ）。
+12. **テスト容易性**: 崩し状態機械・9 ボス深化の判定（背面内積、帯電、溶岩床冷却、氷牢耐久、鉄壁角度、詠唱中断累積、反撃窓）は Bukkit 非依存または軽量モックで単体テスト可能な純 Java クラスへ切り出す。
 
 ---
 
@@ -180,7 +181,7 @@
   - アシュヴァルド既存 `AshvaldStanceTracker` 全テスト・既存 10 技/2 形態テストの不変、可視化写像テスト、共通蓄積が付与されないこと。
   - `BossPrepService` 既存テスト・Chogath 雄叫びとの相互作用（POTION_CLEANSE 短縮・Priest 浄化・BREWER cleanse）。
   - `CombatProtocolCodec` JSON の後方互換（任意フィールド省略/付与・旧 7 引数・クライアント欠落時デフォルト）、`CombatTargetTracker` のレジストリ読み取り、`CombatHudOverlay` 描画テスト（弱点あり/なし・崩し中・F9 低モーション・矩形互換）。
-  - レイド `RaidUiWireCodec`/クライアント `RaidUiProtocolCodec` の任意フィールド後方互換、`HuntLobbyCompanionBridge` の v1 形式不変（Golden 既存テスト無修正 PASS）、`HuntGui` lore。
+  - レイド `RaidUiWireCodec`/クライアント `RaidUiProtocolCodec` の任意フィールド後方互換、`HuntLobbyCompanionBridge` の v1 形式不変（ワイヤ形式・末尾契約は無修正、`HuntLobbyCodecTest` は仕様上有意な弱点 lore 行 +1 分のみ最小更新）、`HuntGui` lore。
   - 既存回帰テスト全件 PASS（可能な限り既存期待値は無修正）。
 
 ### 4.2 独立パトロール（4 体並列・新規セッション・Read-Only・自己検証禁止）
