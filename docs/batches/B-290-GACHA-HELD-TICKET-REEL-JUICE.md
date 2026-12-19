@@ -106,3 +106,8 @@
 - **未検証**: 音の聴感・画面フラッシュ/実花火の見え方・実クライアント目視（ユーザー最終確認）。実クライアント Visual QA は未実施。
 - **保護**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は未接触。
 - **main 統合**: merge `948eb93f`（2026-12-19、基準 main `506eb048` へ `--no-ff`。対象ファイル重複なし。main 取り込み後 `:fugu-gacha:test` PASS）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新済み。
+
+## 7. Fix-1（`Particle.FLASH` データ不足の修正・2026-12-19）
+- **不具合**: Fix-5 後の画面フラッシュ追加で `World.spawnParticle(Particle.FLASH, location, count, 0,0,0,0)` をデータなしで呼んだため、Paper 26.2 で `missing required data class org.bukkit.Color` の `RuntimeException` が発生。legendary 開封のフェイク昇格 tick（44）で例外→`GachaReelGui` の catch が `finishReveal` を即実行し、3リール最終停止（59 tick目）前に結果表示へフォールバックしていた（ライブシナリオはフォールバックでも PASS していたため見逃し。Paper ログの WARN で検知）。`revealHeldTicket` の FLASH も同例外で、花火・ファンファーレ・ActionBar の一部が実行されない可能性があった。
+- **修正**: `Particle.FLASH` のスポーンに `org.bukkit.Color.fromRGB(0xFFF8E0)` の data を渡すオーバーロードへ変更（count=1）。`revealHeldTicket` と `heldFakeout(upgraded=true)` の全箇所を try/catch で隔離し、FLASH 失敗時も本演出を継続。
+- **検証**: `:fugu-gacha:test` **53 suites / 399 tests PASS**、slot-2 再配備、`b290-held-ticket-reel` **2 回連続 PASS**（legendary 最終停止 2990ms/2999ms、Paper ログに `gacha reel tick failed` なし）。main 統合。

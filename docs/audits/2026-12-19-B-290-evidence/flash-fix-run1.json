@@ -1,0 +1,72 @@
+{
+  "scenario": "b290-held-ticket-reel",
+  "startedAt": "2026-12-19T12:30:27.181Z",
+  "finishedAt": "2026-12-19T12:30:41.257Z",
+  "durationMs": 14076,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "FuguGacha稼働確認",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "FuguGacha enabled"
+    },
+    {
+      "name": "参加＆サバイバル準備",
+      "pass": true,
+      "durationMs": 1633,
+      "detail": "joined fugubot1 survival clear ok"
+    },
+    {
+      "name": "common手持ち開封（3リール停止順・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 3304,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | reelStop item=752ms enchant=1373ms level=2122ms claim=2122ms | bossbarSpinning=true fakeout=false | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (diamond)"
+    },
+    {
+      "name": "common手持ち開封（スピン中断→/gacha resume再開・受け取る）",
+      "pass": true,
+      "durationMs": 4363,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | aborted during spin (bossbarBeforeClose=true clearedAfterAbort=true) | resumed reelStop item=885ms enchant=1511ms level=2265ms claim=2265ms | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (granite)"
+    },
+    {
+      "name": "legendary手持ち開封（高レア演出・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 4141,
+      "detail": "give=レジェンダリー×1 を fugubot1 に付与\n | reelStop item=879ms enchant=1501ms level=2999ms claim=2999ms | bossbarSpinning=true fakeout=true | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (blue_stained_glass_pane)"
+    }
+  ],
+  "notes": [
+    "音・画面フラッシュ等の演出は Mineflayer では未検証（ユーザー実機確認）"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[21:30:25] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+    "coordLeaseId": "lease-e647122b3df4",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b290-held-ticket-reel",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391"
+  }
+}
