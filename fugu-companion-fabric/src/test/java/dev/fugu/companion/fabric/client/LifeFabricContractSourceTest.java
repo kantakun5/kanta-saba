@@ -356,7 +356,8 @@ class LifeFabricContractSourceTest {
         assertTrue(
                 screen.contains("Math.min(row.bottom() - 9, row.y() + Math.max(11, row.height() - 10))"),
                 "milestone line 2 must clear the card bottom border");
-        assertTrue(screen.contains("rowRect.y() + 10"), "weekly line 2 must sit in the lower half of the row");
+        assertTrue(screen.contains("rowRect.y() + 2"), "weekly line 1 must clear the card top border");
+        assertTrue(screen.contains("rowRect.y() + 11"), "weekly line 2 must sit in the lower half of the row");
         assertTrue(screen.contains("codexCells"), "codex grid must use the layout API");
         assertTrue(screen.contains("FovClientSettings.reduceMotion"), "M10 must honour reduceMotion");
         assertTrue(screen.contains("称号『究極』"), "M10 ultimate title must be shown");

@@ -262,6 +262,8 @@ class LifeUiLayoutMathTest {
         assertEquals(244, layout.contentRect().height());
 
         var skills = layout.skills();
+        assertTrue(skills.weeklyWell().height() >= 60, "weeklyH=" + skills.weeklyWell().height());
+        assertTrue(skills.activeWell().height() >= 36, "activeH=" + skills.activeWell().height());
         Rect heading = skills.weeklyHeadingRect();
         assertTrue(skills.weeklyWell().containsRect(heading), String.valueOf(heading));
         assertTrue(heading.width() >= 240, "heading width=" + heading.width());
@@ -272,7 +274,8 @@ class LifeUiLayoutMathTest {
         for (var weekly : skills.weeklyRowLayouts()) {
             assertTrue(skills.weeklyWell().containsRect(weekly.row()), String.valueOf(weekly.row()));
             assertFalse(heading.intersects(weekly.row()), "heading vs row " + weekly.row());
-            assertTrue(weekly.row().height() >= 15, "row height=" + weekly.row().height());
+            assertTrue(weekly.row().height() >= 21, "row height=" + weekly.row().height());
+            assertTrue(weekly.row().height() <= 22, "row height=" + weekly.row().height());
             assertTrue(weekly.row().containsRect(weekly.bossBtn()), String.valueOf(weekly.bossBtn()));
             assertTrue(weekly.row().containsRect(weekly.xpBtn()), String.valueOf(weekly.xpBtn()));
             assertTrue(weekly.row().containsRect(weekly.claimBtn()), String.valueOf(weekly.claimBtn()));

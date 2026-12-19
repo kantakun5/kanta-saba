@@ -611,7 +611,7 @@ public final class LifeUiLayoutMath {
         int avail = Math.max(10, h - gap * 4);
         int headerH = clamp(h * 11 / 100, 18, 34);
         int masteryH = clamp(h * 20 / 100, 30, 55);
-        int weeklyH = clamp(h * 22 / 100, 32, 62);
+        int weeklyH = clamp(h * 25 / 100, 34, 66);
         int passiveH = clamp(h * 16 / 100, 24, 44);
         int activeMin = Math.min(36, Math.max(8, avail / 5));
         int budget = Math.max(20, avail - activeMin);

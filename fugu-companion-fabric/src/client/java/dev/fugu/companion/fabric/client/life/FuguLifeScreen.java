@@ -640,14 +640,14 @@ public final class FuguLifeScreen extends Screen {
                         font,
                         trim(weeklyText.jobLine(), textMaxW),
                         textX,
-                        rowRect.y() + 1,
+                        rowRect.y() + 2,
                         McUiPalette.INK_PRIMARY,
                         false);
                 g.text(
                         font,
                         trim(weeklyText.statusLine(), textMaxW),
                         textX,
-                        rowRect.y() + 10,
+                        rowRect.y() + 11,
                         statusColor,
                         false);
             } else {
