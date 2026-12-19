@@ -157,6 +157,8 @@ export async function run(ctx) {
         10_000
       );
       ctx.note(`join: ${join1} / ${join2}`);
+      await hunt.rcon("execute in fugu_hunt_arena run kill @e[tag=fugu_hunt_boss]");
+      await hunt.rcon("execute in fugu_hunt_arena run kill @e[tag=fugu_hunt_add]");
       await hunt.heal(bot1, false);
       await hunt.heal(bot2, false);
       await hunt.rcon("effect give fugubot1 minecraft:resistance 600 4 true");
@@ -169,7 +171,8 @@ export async function run(ctx) {
 
     await ctx.step("start nikillum", async () => {
       await hunt.rcon("hunt stop");
-      await hunt.rcon("kill @e[tag=fugu_hunt_add]");
+      await hunt.rcon("execute in fugu_hunt_arena run kill @e[tag=fugu_hunt_boss]");
+      await hunt.rcon("execute in fugu_hunt_arena run kill @e[tag=fugu_hunt_add]");
       const reply = await hunt.rcon("hunt start nikillum");
       if (!reply.includes("開始 encounter=") || !reply.includes("kit=nikillum")) {
         hunt.noteResult("FAIL", "startup", `unexpected start reply: ${reply}`);
@@ -330,7 +333,8 @@ export async function run(ctx) {
       ctx.note(`hunt stop: ${err.message}`);
     }
     try {
-      await hunt.rcon("kill @e[tag=fugu_hunt_add]");
+      await hunt.rcon("execute in fugu_hunt_arena run kill @e[tag=fugu_hunt_boss]");
+      await hunt.rcon("execute in fugu_hunt_arena run kill @e[tag=fugu_hunt_add]");
     } catch (err) {
       ctx.note(`kill adds: ${err.message}`);
     }
