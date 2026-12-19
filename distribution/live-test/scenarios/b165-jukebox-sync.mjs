@@ -2085,10 +2085,12 @@ export async function run(ctx) {
           return parseRotationPitch(rot);
         }
         // NoAI lifecycle (B-260 rev.4/5): a named villager is frozen (NoAI=1b) only
-        // while headbang applies and released (0b) when it stops. An unset NoAI tag
-        // on an existing entity ("has no data tag" / "Found no elements") means AI
-        // on (false); a missing entity ("Found no entities" ...) or any other
-        // uninterpretable reply must fail verification instead of reading as false.
+        // while headbang applies and released when it stops. Paper 26.2 writes the
+        // NoAI tag only while isNoAi() is true, so an AI-on entity has no NoAI tag:
+        // 1b = frozen / tag absent = AI on (false). For an existing entity the
+        // absent-tag replies are "Can't get NoAI; tag doesn't exist", "has no data
+        // tag" and "Found no elements"; a missing entity ("Found no entities" ...)
+        // or any other uninterpretable reply must fail instead of reading as false.
         async function readNoAIWithReply(tag) {
           const reply = await rcon(overworld(`data get entity @e[tag=${tag},limit=1] NoAI`));
           const text = String(reply ?? "");
@@ -2097,7 +2099,7 @@ export async function run(ctx) {
               `failed to read NoAI for tag=${tag} (entity not found): ${clip(text, 200)}`
             );
           }
-          if (/has no data|no data tag|found no elements/i.test(text)) {
+          if (/has no data|no data tag|found no elements|tag doesn't exist/i.test(text)) {
             return { value: false, reply: text };
           }
           const matches = [...text.matchAll(/\b([01])b\b/g)];
@@ -2106,19 +2108,32 @@ export async function run(ctx) {
           }
           throw new Error(`failed to parse NoAI reply for tag=${tag}: ${clip(text, 200)}`);
         }
-        async function readNoAI(tag) {
-          return (await readNoAIWithReply(tag)).value;
-        }
         async function waitForNoAI(tag, expected, label) {
           let last = null;
+          let lastReply = null;
+          let lastError = null;
           for (let attempt = 0; attempt < 20; attempt += 1) {
-            last = await readNoAI(tag);
-            if (last === expected) return last;
+            try {
+              const observed = await readNoAIWithReply(tag);
+              last = observed.value;
+              lastReply = observed.reply;
+              lastError = null;
+              if (last === expected) return last;
+            } catch (err) {
+              // Entity-not-found, unparseable replies and transient RCON errors are
+              // retried for ~3s (fail-safe: still throws below if never resolved).
+              lastError = err;
+            }
             await ctx.sleep(150);
           }
+          const detailParts = [];
+          if (last !== null) detailParts.push(`last=${last}`);
+          if (lastReply) detailParts.push(`last reply: ${clip(String(lastReply), 200)}`);
+          if (lastError) detailParts.push(`last error: ${lastError.message}`);
+          const detail = detailParts.length ? detailParts.join("; ") : "no observation";
           throw new Error(
-            `${label}: NoAI for tag=${tag} did not become ${expected} (${expected ? "1b" : "0b"}) ` +
-              `within ~3s (last=${last})`
+            `${label}: NoAI for tag=${tag} did not become ${expected} ` +
+              `(${expected ? "1b (frozen)" : "tag absent (AI on/false)"}) within ~3s (${detail})`
           );
         }
         async function readPigHealth() {
@@ -2240,26 +2255,12 @@ export async function run(ctx) {
 
           // NoAI lifecycle, phase A (default ON, before any /jb headbang off):
           // the named villager must be frozen (1b) while headbang applies, the
-          // unnamed villager keeps its summoned NoAI:1b, and the pig stays 0b.
-          const namedNoAIA = await readNoAIWithReply(NAMED_VIL_TAG);
-          if (!namedNoAIA.value) {
-            throw new Error(
-              `named villager NoAI expected true (1b, frozen) with headbang default ON, got false (reply: ${clip(namedNoAIA.reply, 200)})`
-            );
-          }
-          const unnamedNoAIA = await readNoAIWithReply(VIL_TAG);
-          if (!unnamedNoAIA.value) {
-            throw new Error(
-              `unnamed villager NoAI expected true (1b, unchanged) with headbang default ON, got false (reply: ${clip(unnamedNoAIA.reply, 200)})`
-            );
-          }
-          const pigNoAIA = await readNoAIWithReply(PIG_TAG);
-          if (pigNoAIA.value) {
-            throw new Error(
-              `pig NoAI expected false (0b, never frozen) with headbang default ON, got true (reply: ${clip(pigNoAIA.reply, 200)})`
-            );
-          }
-          noaiOnNote = `NoAI ON: namedVillager=${namedNoAIA.value} unnamedVillager=${unnamedNoAIA.value} pig=${pigNoAIA.value}`;
+          // unnamed villager keeps its summoned NoAI:1b, and the pig stays AI-on
+          // (NoAI tag absent = false). Poll via waitForNoAI so transient reads retry.
+          const namedNoAIA = await waitForNoAI(NAMED_VIL_TAG, true, "phase A default ON (named villager NoAI)");
+          const unnamedNoAIA = await waitForNoAI(VIL_TAG, true, "phase A default ON (unnamed villager NoAI)");
+          const pigNoAIA = await waitForNoAI(PIG_TAG, false, "phase A default ON (pig NoAI)");
+          noaiOnNote = `NoAI ON: namedVillager=${namedNoAIA} unnamedVillager=${unnamedNoAIA} pig=${pigNoAIA}`;
           ctx.note(noaiOnNote);
 
           const shotHb = await capture(bots[BOT1], "b165-headbang");
@@ -2287,16 +2288,12 @@ export async function run(ctx) {
             );
           }
 
-          // NoAI lifecycle after OFF: the named villager must be released (0b)
-          // once the service tick stops applying headbang; the pig stays 0b.
+          // NoAI lifecycle after OFF: the named villager must be released (NoAI
+          // tag absent = AI on/false) once the service tick stops applying
+          // headbang; the pig stays AI-on (tag absent).
           const namedNoAIOff = await waitForNoAI(NAMED_VIL_TAG, false, "headbang off (NoAI release)");
-          const pigNoAIOffObserved = await readNoAIWithReply(PIG_TAG);
-          if (pigNoAIOffObserved.value) {
-            throw new Error(
-              `pig NoAI expected false (0b) after /jb headbang off, got true (reply: ${clip(pigNoAIOffObserved.reply, 200)})`
-            );
-          }
-          noaiOffNote = `NoAI OFF: namedVillager=${namedNoAIOff} pig=${pigNoAIOffObserved.value}`;
+          const pigNoAIOff = await waitForNoAI(PIG_TAG, false, "headbang off (pig NoAI)");
+          noaiOffNote = `NoAI OFF: namedVillager=${namedNoAIOff} pig=${pigNoAIOff}`;
           ctx.note(noaiOffNote);
 
           // ON resume.
@@ -2320,15 +2317,10 @@ export async function run(ctx) {
           assertPigFallYHealth(pigHealthLast, "phase C (resumed ON)");
 
           // NoAI lifecycle after re-ON: the named villager must be re-frozen
-          // (1b); the pig stays 0b.
+          // (1b); the pig stays AI-on (NoAI tag absent = false).
           const namedNoAIReOn = await waitForNoAI(NAMED_VIL_TAG, true, "headbang on (NoAI re-freeze)");
-          const pigNoAIReOnObserved = await readNoAIWithReply(PIG_TAG);
-          if (pigNoAIReOnObserved.value) {
-            throw new Error(
-              `pig NoAI expected false (0b) after /jb headbang on, got true (reply: ${clip(pigNoAIReOnObserved.reply, 200)})`
-            );
-          }
-          noaiReOnNote = `NoAI re-ON: namedVillager=${namedNoAIReOn} pig=${pigNoAIReOnObserved.value}`;
+          const pigNoAIReOn = await waitForNoAI(PIG_TAG, false, "headbang on (pig NoAI)");
+          noaiReOnNote = `NoAI re-ON: namedVillager=${namedNoAIReOn} pig=${pigNoAIReOn}`;
           ctx.note(noaiReOnNote);
           ctx.note(
             `fallDistance rationale: plugin sets velocityY=0.18 only and never writes fallDistance; observed max gate ${HEADBANG_MAX_FALL_DISTANCE} applies (no zero assumption for normal play)`
@@ -2365,17 +2357,13 @@ export async function run(ctx) {
           }
 
           // NoAI lifecycle, phase D (unknown arg must not change the setting):
-          // headbang is still ON, so the named villager stays frozen (1b) and
-          // the pig stays 0b.
-          const namedNoAID = await readNoAI(NAMED_VIL_TAG);
-          if (!namedNoAID) {
-            throw new Error("named villager NoAI expected true (1b, still frozen) in phase D, got false");
-          }
-          const pigNoAID = await readNoAI(PIG_TAG);
-          if (pigNoAID) {
-            throw new Error("pig NoAI expected false (0b) in phase D, got true");
-          }
-          noaiFinalNote = `NoAI final (phase D): namedVillager=${namedNoAID} pig=${pigNoAID}`;
+          // headbang is still ON, so the named villager stays frozen (1b), the
+          // unnamed villager keeps its summoned NoAI:1b unchanged, and the pig
+          // stays AI-on (NoAI tag absent = false).
+          const namedNoAID = await waitForNoAI(NAMED_VIL_TAG, true, "phase D (named villager NoAI)");
+          const unnamedNoAID = await waitForNoAI(VIL_TAG, true, "phase D (unnamed villager NoAI unchanged)");
+          const pigNoAID = await waitForNoAI(PIG_TAG, false, "phase D (pig NoAI)");
+          noaiFinalNote = `NoAI final (phase D): namedVillager=${namedNoAID} unnamedVillager=${unnamedNoAID} pig=${pigNoAID}`;
           ctx.note(noaiFinalNote);
 
           const minPigA = Math.min(...pitches.pigA);
