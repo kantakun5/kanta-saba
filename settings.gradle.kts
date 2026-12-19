@@ -70,8 +70,10 @@ include(
     "fugu-cooking",
     "fugu-map",
     "fugu-map-gateway",
+    "fugu-qol",
     "fugu-tv",
     "fugu-life-core",
     "fugu-life",
     "fugu-blocks",
+    "fugu-chat-ai",
 )

@@ -11,6 +11,7 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import dev.fugu.api.combat.BossPrepService;
 import dev.fugu.companion.bridge.CompanionFovService;
+import dev.fugu.potions.actionbar.PotionsActionBarCompat;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.Location;
@@ -91,6 +92,12 @@ public final class PotionService {
 
     public boolean active(Player player, PotionKind kind) {
         return player != null && logic.has(player.getUniqueId(), kind, System.currentTimeMillis());
+    }
+
+    /** Pure read for the QoL guard bridge (no {@code dev.fugu.api.qol.*} exposure). */
+    public boolean isDashWindActive(UUID playerId) {
+        return playerId != null
+                && logic.has(playerId, PotionKind.DASH_WIND, System.currentTimeMillis());
     }
 
     public boolean canGrow(Player player) {
@@ -437,7 +444,7 @@ public final class PotionService {
             resetFov(player);
         }
         if (tell) {
-            player.sendActionBar(PotionFeedback.actionBar(expired.kind(), PotionTexts.expired(expired.kind())));
+            PotionsActionBarCompat.show("FuguPotions", player, PotionFeedback.actionBar(expired.kind(), PotionTexts.expired(expired.kind())));
         }
     }
 

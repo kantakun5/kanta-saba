@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.CooldownMath;
@@ -215,7 +216,7 @@ final class MageSkillExecutor {
             burstLoc.getWorld().spawnParticle(Particle.SMALL_FLAME, burstLoc, 10, 0.45, 0.35, 0.45, 0.05);
             burstLoc.getWorld().spawnParticle(Particle.LAVA, burstLoc, 5, 0.35, 0.3, 0.35, 0.06);
         }
-        player.sendActionBar(Component.text(comboEnhanced ? "魔導貫通閃（連携）！" : "魔導貫通弾！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(comboEnhanced ? "魔導貫通閃（連携）！" : "魔導貫通弾！", NamedTextColor.AQUA));
         return new SkillService.HeavyAttackOutcome(hits, hitAny);
     }
 
@@ -270,7 +271,7 @@ final class MageSkillExecutor {
                             },
                             delay);
         }
-        player.sendActionBar(Component.text(evolved ? "爆炎流星球！" : "紅蓮火球！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "爆炎流星球！" : "紅蓮火球！", NamedTextColor.GOLD));
         return true;
     }
 
@@ -318,7 +319,7 @@ final class MageSkillExecutor {
                             },
                             delay);
         }
-        player.sendActionBar(Component.text(evolved ? "絶対零度界！" : "氷結ノヴァ！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "絶対零度界！" : "氷結ノヴァ！", NamedTextColor.AQUA));
         return true;
     }
 
@@ -339,7 +340,7 @@ final class MageSkillExecutor {
         }
         spawnRing(center, radius, Particle.END_ROD, 22);
         center.getWorld().playSound(center, Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 1.4f);
-        player.sendActionBar(Component.text(evolved ? "星穹の大聖域！" : "聖域の結界！", NamedTextColor.GREEN));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "星穹の大聖域！" : "聖域の結界！", NamedTextColor.GREEN));
         return true;
     }
 
@@ -349,7 +350,7 @@ final class MageSkillExecutor {
         double range = 22.0 + skills.effectiveSkillRange(player, stats);
         LivingEntity current = skills.raycastEntity(player, range);
         if (current == null) {
-            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("対象がいません", NamedTextColor.RED));
             return false;
         }
         int maxBounces = (evolved ? 6 : 4) + (tier >= 1 ? 1 : 0);
@@ -400,7 +401,7 @@ final class MageSkillExecutor {
                             0.08);
         }
         player.playSound(player.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.65f, 1.5f);
-        player.sendActionBar(Component.text(evolved ? "天雷六連鎖！" : "連鎖雷撃！", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "天雷六連鎖！" : "連鎖雷撃！", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -444,7 +445,7 @@ final class MageSkillExecutor {
             }
             dest.getWorld().spawnParticle(Particle.ELECTRIC_SPARK, dest.clone().add(0, 1, 0), 22, 0.9, 0.5, 0.9, 0.06);
         }
-        player.sendActionBar(Component.text(evolved ? "次元跳躍！" : "空間転移！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "次元跳躍！" : "空間転移！", NamedTextColor.AQUA));
         return true;
     }
 
@@ -495,7 +496,7 @@ final class MageSkillExecutor {
                             },
                             i * step);
         }
-        player.sendActionBar(Component.text(evolved ? "星屑五連弾！" : "魔力追尾弾！", NamedTextColor.LIGHT_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "星屑五連弾！" : "魔力追尾弾！", NamedTextColor.LIGHT_PURPLE));
         return true;
     }
 
@@ -536,7 +537,7 @@ final class MageSkillExecutor {
                             },
                             delay);
         }
-        player.sendActionBar(Component.text(evolved ? "深淵ブラックホール！" : "重力崩壊！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "深淵ブラックホール！" : "重力崩壊！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -622,7 +623,7 @@ final class MageSkillExecutor {
                             },
                             i * step);
         }
-        player.sendActionBar(Component.text(evolved ? "創世・星辰大崩壊！" : "星墜・メテオストーム！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "創世・星辰大崩壊！" : "星墜・メテオストーム！", NamedTextColor.GOLD));
         return true;
     }
 

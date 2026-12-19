@@ -1,5 +1,6 @@
 package dev.fugu.combat.core;
 
+import dev.fugu.api.combat.BossElement;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -192,6 +193,13 @@ public final class CombatProtocolCodec {
         }
     }
 
+    /**
+     * ターゲット情報（B-275 §2.6 で任意フィールドを追加）。
+     *
+     * <p>末尾 6 フィールド（弱点・体勢）は任意拡張で、既存 7 引数構築は overload として残す。
+     * JSON 出力は弱点が非空または体勢上限が正値のときだけ任意キーを付与し、それ以外は
+     * 従来 JSON と完全一致させる（旧クライアント互換）。</p>
+     */
     public record TargetSnapshot(
             boolean active,
             String name,
@@ -199,12 +207,26 @@ public final class CombatProtocolCodec {
             double maxHp,
             double dist,
             boolean boss,
-            List<String> debuffs) {
+            List<String> debuffs,
+            String weakness,
+            double stance,
+            double stanceMax,
+            boolean stanceBroken,
+            long staggerRemainMs,
+            long stanceLockedMs) {
+        /** 体勢上限の正規化上限（0..1000）。 */
+        public static final double MAX_STANCE_MAX = 1000.0;
+
         public TargetSnapshot {
             name = name == null ? "" : name;
             hp = Double.isFinite(hp) ? Math.max(0.0, hp) : 0.0;
             maxHp = Double.isFinite(maxHp) ? Math.max(0.0, maxHp) : 0.0;
             dist = Double.isFinite(dist) ? Math.max(0.0, dist) : 0.0;
+            weakness = normalizeWeakness(weakness);
+            stanceMax = sanitizeStanceMax(stanceMax);
+            stance = sanitizeStance(stance, stanceMax);
+            staggerRemainMs = Math.max(0L, staggerRemainMs);
+            stanceLockedMs = Math.max(0L, stanceLockedMs);
             if (debuffs == null || debuffs.isEmpty()) {
                 debuffs = List.of();
             } else {
@@ -221,8 +243,38 @@ public final class CombatProtocolCodec {
             }
         }
 
+        /** 既存 7 引数構築（体勢任意フィールドは既定値）。 */
+        public TargetSnapshot(
+                boolean active,
+                String name,
+                double hp,
+                double maxHp,
+                double dist,
+                boolean boss,
+                List<String> debuffs) {
+            this(active, name, hp, maxHp, dist, boss, debuffs, "", 0.0, 0.0, false, 0L, 0L);
+        }
+
         public static TargetSnapshot inactive() {
             return new TargetSnapshot(false, "", 0.0, 0.0, 0.0, false, List.of());
+        }
+
+        private static String normalizeWeakness(String weakness) {
+            return BossElement.parse(weakness).map(BossElement::id).orElse("");
+        }
+
+        private static double sanitizeStanceMax(double stanceMax) {
+            if (!Double.isFinite(stanceMax) || stanceMax <= 0.0) {
+                return 0.0;
+            }
+            return Math.min(stanceMax, MAX_STANCE_MAX);
+        }
+
+        private static double sanitizeStance(double stance, double stanceMax) {
+            if (!Double.isFinite(stance) || stance <= 0.0 || stanceMax <= 0.0) {
+                return 0.0;
+            }
+            return Math.min(stance, stanceMax);
         }
     }
 
@@ -652,7 +704,18 @@ public final class CombatProtocolCodec {
             }
             appendEscapedString(sb, nonNull(debuffs.get(i)));
         }
-        sb.append("]}");
+        sb.append(']');
+        // B-275 §2.6: 弱点/体勢の任意キーは情報があるときだけ付与する（省略時は従来 JSON と完全一致）。
+        if (!t.weakness().isEmpty() || t.stanceMax() > 0.0) {
+            sb.append(',');
+            field(sb, "weakness", t.weakness()).append(',');
+            field(sb, "stance", t.stance()).append(',');
+            field(sb, "stanceMax", t.stanceMax()).append(',');
+            field(sb, "stanceBroken", t.stanceBroken()).append(',');
+            field(sb, "staggerRemainMs", t.staggerRemainMs()).append(',');
+            field(sb, "stanceLockedMs", t.stanceLockedMs());
+        }
+        sb.append('}');
     }
 
     private static void appendPeer(StringBuilder sb, PeerActorState p) {

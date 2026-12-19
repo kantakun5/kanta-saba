@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.protect.RegionProbeContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -110,6 +111,11 @@ public final class GachaChestListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
+        // B-279 A-4 (CB131): synthetic probe placements are not real player placements —
+        // never stamp the placed-chest mark for them.
+        if (RegionProbeContext.isProbing()) {
+            return;
+        }
         Block block = event.getBlockPlaced();
         if (!isChestMaterial(block)) {
             return;

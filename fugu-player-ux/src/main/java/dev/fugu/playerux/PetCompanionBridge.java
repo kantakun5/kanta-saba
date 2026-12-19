@@ -1,5 +1,6 @@
 package dev.fugu.playerux;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.playerux.PetWireCodec.BackAccessoryEntry;
 import dev.fugu.playerux.PetWireCodec.GearSlotEntry;
 import dev.fugu.playerux.PetWireCodec.HudPetEntry;
@@ -616,7 +617,7 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                         res = rpgService.performPetting(player, prev.petEntityId, washi, false);
                     }
                     if (res.success()) {
-                        player.sendActionBar(PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.LIGHT_PURPLE));
+                        ActionBarOutbox.show("FuguPlayerUx", player, PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.LIGHT_PURPLE));
                     }
                 }
                 syncPetWeaponVisual(prev.petEntityId);
@@ -673,7 +674,7 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                     ? rpgService.performPetting(player, petId, false, true)
                     : rpgService.performWildOrMountPetting(player, living, false, true);
             if (res.success()) {
-                player.sendActionBar(PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.LIGHT_PURPLE));
+                ActionBarOutbox.show("FuguPlayerUx", player, PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.LIGHT_PURPLE));
             }
             return;
         }
@@ -694,7 +695,7 @@ public final class PetCompanionBridge implements Listener, PluginMessageListener
                     ? rpgService.performPetting(player, petId, true, false)
                     : rpgService.performWildOrMountPetting(player, living, true, false);
             if (res.success()) {
-                player.sendActionBar(PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.GOLD));
+                ActionBarOutbox.show("FuguPlayerUx", player, PetGearTexts.plain(res.message(), net.kyori.adventure.text.format.NamedTextColor.GOLD));
             }
             ActiveEmote climax =
                     new ActiveEmote(

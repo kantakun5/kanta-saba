@@ -214,6 +214,100 @@ public final class CurrencyCore implements CurrencyService {
         });
     }
 
+    /**
+     * B-279 (design §3.6): read-only sink-charge lookup by idempotency key. Runs a SELECT-only
+     * task on the serialized writer and never writes, creates an operation, calls {@code
+     * replayIfPresent}/{@code applySinkChargeLegs}, or moves a balance. Unlike {@code
+     * mapAsyncFailure} (which rethrows), every engine/lookup failure here is fail-closed {@link
+     * ChargeLookupResult.Status#ERROR} so callers keep their frozen/unknown handling instead of
+     * receiving an exceptional future.
+     */
+    @Override
+    public CompletableFuture<ChargeLookupResult> lookupSinkChargeAsync(ChargeLookupRequest request) {
+        Objects.requireNonNull(request, "request");
+        // currencyId is required (Fix-5 §4.5): ChargeLookupRequest already rejects null/blank,
+        // so this is a defensive fail-closed guard for any future implementation.
+        if (request.currencyId() == null || request.currencyId().isBlank()) {
+            return CompletableFuture.completedFuture(ChargeLookupResult.error());
+        }
+        if (request.amountMinor() <= 0) {
+            return CompletableFuture.completedFuture(ChargeLookupResult.error());
+        }
+        return engine.submit(() -> lookupSinkChargeTx(request)).handle((result, error) -> {
+            if (error == null && result != null) {
+                return result;
+            }
+            return ChargeLookupResult.error();
+        });
+    }
+
+    /**
+     * Read-only lookup inside the current writer TX (B-279 §3.6 / Fix-5 §4.5). {@code currencyId}
+     * is required: only the explicit {@code request.currencyId()} is used (single candidate, no
+     * derivation from the stored postings, the request {@code sinkAccountId}, or {@link
+     * #FIXTURE_CURRENCY}). The payload hash is recomputed with exactly the {@link
+     * #postSinkChargeTx} formula {@code "sink"|key|playerId|currencyId|amountMinor|reason}
+     * (SHA-256 via {@code Sha256.hexOfUtf8}) and compared to the stored {@code
+     * operations.payload_hash}; {@code FOUND} is returned only on an exact match. A hash mismatch
+     * (including a different currency), a player mismatch, or any other payload mismatch returns
+     * {@code PAYLOAD_MISMATCH}. {@code sinkAccountId} itself is ignored here, mirroring {@code
+     * postSinkChargeTx} which always charges {@code system:sink}. SELECT-only: no write, no balance
+     * change, and no new operation.
+     */
+    private ChargeLookupResult lookupSinkChargeTx(ChargeLookupRequest request) throws SQLException {
+        if (request.currencyId() == null || request.currencyId().isBlank()) {
+            return ChargeLookupResult.error();
+        }
+        String reason = request.reason() == null ? "" : request.reason();
+        String operationId;
+        String statusText;
+        String storedHash;
+        String storedPlayerId;
+        try (PreparedStatement ps = engine.connection()
+                .prepareStatement(
+                        "SELECT operation_id, status, payload_hash, player_id FROM operations"
+                                + " WHERE idempotency_key = ?")) {
+            ps.setString(1, request.idempotencyKey().value());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return ChargeLookupResult.notFound();
+                }
+                operationId = rs.getString("operation_id");
+                statusText = rs.getString("status");
+                storedHash = rs.getString("payload_hash");
+                storedPlayerId = rs.getString("player_id");
+            }
+        }
+        if (storedPlayerId != null && !storedPlayerId.equals(request.playerId().value())) {
+            return ChargeLookupResult.payloadMismatch();
+        }
+        // currencyId is required and explicit only (Fix-5 §4.5): recompute with this single
+        // value. A different currency therefore yields PAYLOAD_MISMATCH, never a fallback to
+        // the stored postings / sinkAccountId / FIXTURE_CURRENCY.
+        String recomputed =
+                Sha256.hexOfUtf8(
+                        "sink|"
+                                + request.idempotencyKey().value()
+                                + "|"
+                                + request.playerId().value()
+                                + "|"
+                                + request.currencyId()
+                                + "|"
+                                + request.amountMinor()
+                                + "|"
+                                + reason);
+        if (!recomputed.equals(storedHash)) {
+            return ChargeLookupResult.payloadMismatch();
+        }
+        OperationStatus status;
+        try {
+            status = OperationStatus.valueOf(statusText);
+        } catch (RuntimeException ex) {
+            return ChargeLookupResult.error();
+        }
+        return ChargeLookupResult.found(new OperationId(operationId), status);
+    }
+
     @Override
     public PostingResult holdFunds(HoldRequest request) {
         return runSync(() -> holdFundsTx(request));

@@ -296,6 +296,11 @@ public final class NecroMinionManager implements Listener {
         return activeMinions(ownerId).size();
     }
 
+    /** Pure read (B-243a QoL bridge): the owner currently has at least one active minion. */
+    public boolean hasActiveMinions(UUID ownerId) {
+        return ownerId != null && !activeMinions(ownerId).isEmpty();
+    }
+
     public List<LivingEntity> activeMinions(UUID ownerId) {
         if (ownerId == null) {
             return List.of();

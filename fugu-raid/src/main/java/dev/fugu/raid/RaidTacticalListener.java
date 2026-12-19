@@ -1,6 +1,7 @@
 package dev.fugu.raid;
 
 import dev.fugu.raid.RaidGimmickService.BlockPos;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -260,7 +261,7 @@ public final class RaidTacticalListener implements Listener {
         long cdUntil = medkitCooldownUntilNanos.getOrDefault(player.getUniqueId(), 0L);
         if (now < cdUntil) {
             long remSec = Math.max(1L, ((cdUntil - now) + 999_999_999L) / 1_000_000_000L);
-            player.sendActionBar(Component.text("応急回復キット CD: " + remSec + "秒", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("応急回復キット CD: " + remSec + "秒", NamedTextColor.YELLOW));
             return;
         }
         if (!consumeOneFromHand(player, hand, RaidTacticalItems.KIND_MEDKIT)) {
@@ -293,7 +294,7 @@ public final class RaidTacticalListener implements Listener {
                         Level.FINE, "Medkit particle/sound failed for player " + player.getUniqueId(), ex);
             }
         }
-        player.sendActionBar(Component.text("応急処置完了！HP +8.0 / 状態異常解除", NamedTextColor.GREEN));
+        RaidActionBarCompat.show("FuguRaid", player, Component.text("応急処置完了！HP +8.0 / 状態異常解除", NamedTextColor.GREEN));
     }
 
     private void useExtractFlare(Player player, EquipmentSlot hand) {
@@ -313,7 +314,7 @@ public final class RaidTacticalListener implements Listener {
         long cdUntil = smokeCooldownUntilNanos.getOrDefault(playerId, 0L);
         if (now < cdUntil) {
             long remSec = Math.max(1L, ((cdUntil - now) + 999_999_999L) / 1_000_000_000L);
-            player.sendActionBar(Component.text("スモークボム CD: " + remSec + "秒", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("スモークボム CD: " + remSec + "秒", NamedTextColor.YELLOW));
             return;
         }
         if (!consumeOneFromHand(player, hand, RaidTacticalItems.KIND_SMOKE_BOMB)) {
@@ -352,7 +353,7 @@ public final class RaidTacticalListener implements Listener {
                 }
             }
         }
-        player.sendActionBar(Component.text("煙幕展開！8秒間 透明化＋移動速度II＆タゲ解除", NamedTextColor.GRAY));
+        RaidActionBarCompat.show("FuguRaid", player, Component.text("煙幕展開！8秒間 透明化＋移動速度II＆タゲ解除", NamedTextColor.GRAY));
     }
 
     private void useSonarCompass(Player player, EquipmentSlot hand) {
@@ -361,7 +362,7 @@ public final class RaidTacticalListener implements Listener {
         long cdUntil = sonarCooldownUntilNanos.getOrDefault(playerId, 0L);
         if (now < cdUntil) {
             long remSec = Math.max(1L, ((cdUntil - now) + 999_999_999L) / 1_000_000_000L);
-            player.sendActionBar(Component.text("探知ソナー CD: " + remSec + "秒", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("探知ソナー CD: " + remSec + "秒", NamedTextColor.YELLOW));
             return;
         }
         PlayerInventory inv = player.getInventory();
@@ -379,7 +380,7 @@ public final class RaidTacticalListener implements Listener {
         int floor = origin != null ? worldService.floorAtX(origin.getX()) : 0;
         SonarTarget target = findNearestSonarTarget(world, origin, floor);
         if (target == null) {
-            player.sendActionBar(Component.text("同階層に探知可能な目標が見つかりませんでした", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("同階層に探知可能な目標が見つかりませんでした", NamedTextColor.YELLOW));
             return;
         }
 
@@ -395,7 +396,7 @@ public final class RaidTacticalListener implements Listener {
                 spent.setAmount(1);
                 RaidTacticalItems.updateSonarUses(spent, remainingUses);
                 if (!hasStorageCapacityFor(inv, spent)) {
-                    player.sendActionBar(
+                    RaidActionBarCompat.show("FuguRaid", player,
                             Component.text("インベントリの空き枠が不足しているため使用できません", NamedTextColor.YELLOW));
                     return;
                 }
@@ -449,7 +450,7 @@ public final class RaidTacticalListener implements Listener {
                 logTacticalFailure(Level.FINE, "Sonar completion sound failed", ex);
             }
         }
-        player.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", player,
                 Component.text(
                         "[探知ソナー] " + target.label() + ": " + dir + " " + distMeters + "m (残り" + remainingUses + "回)",
                         NamedTextColor.AQUA));
@@ -457,7 +458,7 @@ public final class RaidTacticalListener implements Listener {
 
     private void useReviveSyringe(Player player, EquipmentSlot hand, Player preferredTarget) {
         if (downedService == null) {
-            player.sendActionBar(Component.text("蘇生対象が見つかりません", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("蘇生対象が見つかりません", NamedTextColor.YELLOW));
             return;
         }
         Location rescuerLoc = player.getLocation();
@@ -499,7 +500,7 @@ public final class RaidTacticalListener implements Listener {
             }
         }
         if (chosenDowned == null) {
-            player.sendActionBar(Component.text("4m以内にダウン中の味方がいません", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("4m以内にダウン中の味方がいません", NamedTextColor.YELLOW));
             return;
         }
         PlayerInventory inv = player.getInventory();

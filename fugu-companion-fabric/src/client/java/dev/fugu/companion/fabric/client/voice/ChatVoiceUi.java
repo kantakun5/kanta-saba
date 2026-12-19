@@ -9,6 +9,7 @@ import dev.fugu.companion.client.voice.VoiceOggEncoder;
 import dev.fugu.companion.client.voice.VoiceSessionModel;
 import dev.fugu.companion.client.voice.VoiceTime;
 import dev.fugu.companion.fabric.client.ChatEmojiUi;
+import dev.fugu.companion.fabric.client.ChatInputIcons;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
 import dev.fugu.companion.fabric.media.UploadMessages;
@@ -315,10 +316,8 @@ public final class ChatVoiceUi {
         int outline = (active || hovered) ? McUiPalette.CARD_OUTLINE_HOVER : McUiPalette.CARD_OUTLINE;
         g.fill(button.x(), button.y(), button.right(), button.bottom(), bg);
         g.outline(button.x(), button.y(), button.width(), button.height(), outline);
-        String label = "声";
-        int tx = button.x() + Math.max(1, (button.width() - font.width(label)) / 2);
-        int ty = button.y() + Math.max(1, (button.height() - 8) / 2);
-        g.text(font, label, tx, ty, McUiPalette.TEXT_PRIMARY, false);
+        ChatInputIcons.drawMic(
+                g, button.x(), button.y(), button.width(), button.height(), McUiPalette.TEXT_PRIMARY);
         if (hovered && SESSION.isIdle()) {
             g.setComponentTooltipForNextFrame(
                     font,

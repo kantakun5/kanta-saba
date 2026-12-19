@@ -17,6 +17,7 @@ import dev.fugu.lounge.darts.DartSession.State;
 import dev.fugu.lounge.db.LoungeDatabase;
 import dev.fugu.lounge.db.LoungeDatabase.InstallationRecord;
 import dev.fugu.lounge.economy.WagerEscrowCoordinator;
+import dev.fugu.lounge.actionbar.LoungeActionBarCompat;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
@@ -547,7 +548,7 @@ public final class DartManager {
             return false;
         }
         if (!isPlayerWithinRange(player, session)) {
-            player.sendActionBar(Component.text("ダーツボードから8m以内で操作してください", NamedTextColor.RED));
+            LoungeActionBarCompat.show("FuguLounge", player, Component.text("ダーツボードから8m以内で操作してください", NamedTextColor.RED));
             return false;
         }
         Long prevTick = lastClickTick.get(playerId);
@@ -566,7 +567,7 @@ public final class DartManager {
         if (session.state() == State.TIMING) {
             if (!leftClick && player.isSneaking()) {
                 session.setState(State.AIMING);
-                player.sendActionBar(Component.text("タイミングをキャンセルしました", NamedTextColor.YELLOW));
+                LoungeActionBarCompat.show("FuguLounge", player, Component.text("タイミングをキャンセルしました", NamedTextColor.YELLOW));
                 return true;
             }
             double angle = ThreadLocalRandom.current().nextDouble(Math.PI * 2.0);
@@ -804,7 +805,7 @@ public final class DartManager {
         Player active = Bukkit.getPlayer(activeId);
         if (active != null && active.isOnline() && session.rules() != null) {
             int score = session.rules().score(session.rules().activePlayerIndex());
-            active.sendActionBar(
+            LoungeActionBarCompat.show("FuguLounge", active,
                     DartboardVisuals.renderTimingBarComponent(cursor, session.rules().dartInTurn() + 1, score));
         }
         if (tt % 10 == 0) {
@@ -911,7 +912,6 @@ public final class DartManager {
                     eye.getX() + 0.14 * rec.facing().rightX(),
                     eye.getY() - 0.10,
                     eye.getZ() + 0.14 * rec.facing().rightZ());
-            shooter.sendActionBar(Component.empty());
         } else {
             Vec3 wallFront = LoungeGeometry.dartWallFaceCenter(rec.origin(), rec.facing());
             start = new Vec3(

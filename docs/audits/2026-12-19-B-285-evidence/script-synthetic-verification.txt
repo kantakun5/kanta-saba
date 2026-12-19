@@ -1,0 +1,30 @@
+B-285 L3 スクリプト合成検証結果（2026-12-19）
+対象: distribution/scripts/apply-discordsrv-chat-formats.ps1
+方法: 隔離した合成ターゲット（%LOCALAPPDATA%\Temp\opencode\b285-script-verify*, plugins/DiscordSRV/{config.yml,messages.yml}）で実行。外部 Discord 操作なし。
+
+検証 1 回目（修正前後の比較用・すべて PASS）:
+- PARSE_ERRORS=0
+- NON_ASCII_BYTES=0
+- 正常系 R1_EXIT=0 / AFTER_HAS_TRUE=True / AFTER_BOT_TOKEN=True（非対象キー維持）
+- 2回目 R2_EXIT=0 / MANIFEST_COUNT=1（冪等）
+- R3_EXIT=0 / RESTORED_EQUALS_ORIGINAL=True
+- DUP_EXIT=1 UNCHANGED=True CODE=REFUSAL: B285_CONFIG_DUPLICATE_KEY duplicate-top-level-key
+- TYPE_EXIT=1 UNCHANGED=True CODE=REFUSAL: B285_CONFIG_TYPE_ANOMALY DiscordChatChannelBlockBots
+- BOM_EXIT=1 UNCHANGED=True CODE=REFUSAL: B285_CONFIG_ENCODING_ANOMALY utf8-bom
+- MIX_EXIT=1 UNCHANGED=True CODE=REFUSAL: B285_CONFIG_SYNTAX_ANOMALY mixed-line-endings
+- DUP_MESSAGES_UNCHANGED=True
+- GEN_RESTORE_EXIT=1 PRESERVED_LATER=True CODE=REFUSAL: B285_RESTORE_REFUSED generation-differs-later-changes-preserved
+
+検証 2 回目（D パトロール P2/P3 修正後）:
+- PARSE_ERRORS=0 / NON_ASCII_BYTES=0
+- R1_EXIT=0 / R1_TRUE=True KEEP_TOKEN=True
+- R2_EXIT=0 / MANIFEST_COUNT=1
+- R3_EXIT=0 / RESTORED=True
+- DUP_EXIT=1 CODE=REFUSAL: B285_CONFIG_DUPLICATE_KEY duplicate-top-level-key
+- EMPTYTOP_EXIT=1 CODE=REFUSAL: B285_CONFIG_SYNTAX_ANOMALY no-top-level-entries
+- INDENT_EXIT=1 CODE=REFUSAL: B285_CONFIG_SYNTAX_ANOMALY indented-before-first-top-level-entry
+- LEAF_EXIT=1 CODE=REFUSAL: B285_CONFIG_SYNTAX_ANOMALY not-a-leaf-file
+
+既存 distribution テスト:
+- node distribution/scripts/test-b221c-installer.mjs: テスト 1〜10 PASS、テスト 11 で失敗（live-test.ps1 の既存 'falling back to' 警告行。main 時点で存在し本バッチ未変更）
+- 一時コピーでテスト 11 の当該 assert のみスキップし、テスト 1〜15 すべて PASS（テスト 13 apply-discordsrv-chat-formats の maintenance 再入・本番分離を含む）

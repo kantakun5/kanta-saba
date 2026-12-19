@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -1328,6 +1329,30 @@ public final class SlotService {
         }
     }
 
+    /**
+     * B-285: typed read of the slot-announce destination. A non-String config value (for
+     * example an unquoted number) yields INVALID — never a silent fall back to the legacy
+     * DiscordSRV channel — because {@code getString(key, "")} would mask it as empty.
+     */
+    static DiscordSrvRelay.AnnounceConfig announceConfigOf(ConfigurationSection config) {
+        return DiscordSrvRelay.readAnnounceConfig(config);
+    }
+
+    /** B-289: typed read of the minimum coin multiplier for public slot shouts. */
+    static long announceMinMultOf(ConfigurationSection config) {
+        return SlotAnnounce.readMinMult(config);
+    }
+
+    /**
+     * B-289: immutable pair read once per settlement from a single config reference, so the
+     * Discord destination and the minimum multiplier always come from the same config generation.
+     */
+    record AnnounceSettings(DiscordSrvRelay.AnnounceConfig discord, long minMult) {}
+
+    static AnnounceSettings announceSettingsOf(ConfigurationSection config) {
+        return new AnnounceSettings(announceConfigOf(config), announceMinMultOf(config));
+    }
+
     /** Legs 4a+4b (and leg 5) done: present only on current generation to the live same screen. */
     private void presentLedgerSettled(
             Player player, PendingSpin pending, GachaLedgerDb.SlotSpinRow row, long confirmedJp) {
@@ -1340,8 +1365,16 @@ public final class SlotService {
         long payout = result.coinWin()
                 ? SlotMath.cashPayoutMinor(result.profitMultiplier(), pending.stakeMinor)
                 : 0L;
+        AnnounceSettings announceSettings = announceSettingsOf(plugin.getConfig());
         SlotAnnounce.afterSettle(
-                plugin, online.getName(), result, pending.stakeMinor, payout, scale);
+                plugin,
+                online.getName(),
+                result,
+                pending.stakeMinor,
+                payout,
+                scale,
+                announceSettings.discord(),
+                announceSettings.minMult());
         SlotMath.Symbol[] r = result.reels();
         companionViews.put(
                 pending.playerId,

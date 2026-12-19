@@ -1,0 +1,113 @@
+{
+  "tokenRedirectStatus": 302,
+  "hasHttpOnly": true,
+  "stateStatus": 200,
+  "stateLatencyMs": 18.1,
+  "stateCalls": [
+    {
+      "status": 200,
+      "ms": 1109.7,
+      "systemSampledAt": null,
+      "stale": null
+    },
+    {
+      "status": 200,
+      "ms": 17.9,
+      "systemSampledAt": null,
+      "stale": null
+    },
+    {
+      "status": 200,
+      "ms": 19.2,
+      "systemSampledAt": "2026-12-19T20:07:09.182Z",
+      "stale": false
+    }
+  ],
+  "server": {
+    "running": true,
+    "portListening": true,
+    "sessionLock": true,
+    "pid": 25432,
+    "rcon": {
+      "enabled": true,
+      "ok": true,
+      "error": null
+    }
+  },
+  "players": {
+    "online": 0,
+    "max": 20,
+    "names": []
+  },
+  "tps": "1m 20.1 / 5m 20.1 / 15m 20.1",
+  "mspt": "5s 1.1/0.2/6.7 / 10s 1.1/0.2/6.7 / 1m 1.5/0.2/34.5",
+  "system": {
+    "sampledAt": "2026-12-19T20:07:09.182Z",
+    "stale": false,
+    "errorCode": null,
+    "uptimeSeconds": 195428,
+    "cpu": {
+      "model": "AMD Ryzen 7 9800X3D 8-Core Processor",
+      "cores": 16,
+      "usagePercent": 0,
+      "perCore": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "memory": {
+      "totalBytes": 33396535296,
+      "usedBytes": 23139721216,
+      "freeBytes": 10256814080,
+      "usedPercent": 69.3,
+      "committedBytes": 27663015936,
+      "commitLimitBytes": 50576404480,
+      "percentCommitted": 54,
+      "availableMBytes": 9739,
+      "cacheBytes": 902311936,
+      "pagesPerSec": 2024,
+      "pageReadsPerSec": 2024,
+      "pageWritesPerSec": 0
+    },
+    "disk": {
+      "readBytesPerSec": 14096483,
+      "writeBytesPerSec": 841344,
+      "serverRootFreeBytes": 21290856448,
+      "serverRootTotalBytes": 373438803968,
+      "serverRootUsedPercent": 94.3
+    },
+    "network": {
+      "rxBytesPerSec": 76229,
+      "txBytesPerSec": 20642
+    },
+    "process": {
+      "pid": 25432,
+      "workingSetBytes": 2750828544,
+      "privateBytes": 2801172480,
+      "cpuPercent": 0
+    },
+    "temps": {
+      "available": true,
+      "source": "librehardwaremonitor-http",
+      "cpuC": 61.4,
+      "cpuPackageC": 61.4,
+      "gpuC": null,
+      "motherboardC": 39,
+      "errorCode": null
+    }
+  }
+}

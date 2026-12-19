@@ -239,6 +239,7 @@ public final class TridentEnchantBridgeListener implements Listener {
         if (!canRiptide(player)) {
             return;
         }
+        claimRiptideInteract(event);
         // Own the launch so soft scales (vanilla Riptide caps ~Lv3).
         event.setCancelled(true);
         Vector dir = player.getLocation().getDirection();
@@ -249,6 +250,28 @@ public final class TridentEnchantBridgeListener implements Listener {
         double strength = config.riptideStrength(soft);
         player.setVelocity(dir.multiply(strength));
         player.setFallDistance(0);
+    }
+
+    /** Records the consumed riptide right-click in the shared input history (LinkageError-isolated). */
+    private void claimRiptideInteract(PlayerInteractEvent event) {
+        try {
+            long tick = org.bukkit.Bukkit.getCurrentTick();
+            if (event.getAction() == Action.RIGHT_CLICK_BLOCK && event.getClickedBlock() != null) {
+                EnchantInputClaimAdapter.claimRightClickBlock(
+                        event.getPlayer().getUniqueId(),
+                        tick,
+                        event.getClickedBlock().getWorld().getUID(),
+                        event.getClickedBlock().getX(),
+                        event.getClickedBlock().getY(),
+                        event.getClickedBlock().getZ(),
+                        "FuguEnchantBridge");
+            } else {
+                EnchantInputClaimAdapter.claimRightClickAir(
+                        event.getPlayer().getUniqueId(), tick, "FuguEnchantBridge");
+            }
+        } catch (LinkageError ignored) {
+            // core-api unavailable: history recording is best-effort
+        }
     }
 
     private static boolean canRiptide(Player player) {

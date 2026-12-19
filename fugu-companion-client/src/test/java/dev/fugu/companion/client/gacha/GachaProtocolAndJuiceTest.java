@@ -3,6 +3,11 @@ package dev.fugu.companion.client.gacha;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.fugu.companion.client.gacha.GachaJuiceEngine.Phase;
+import dev.fugu.companion.client.gacha.GachaLayoutMath.Layout;
+import dev.fugu.companion.client.gacha.GachaLayoutMath.Rect;
+import dev.fugu.companion.client.gacha.GachaSnapshot.BandHint;
+import dev.fugu.companion.client.gacha.GachaSnapshot.CodexEntry;
+import dev.fugu.companion.client.gacha.GachaSnapshot.HistoryEntry;
 import dev.fugu.companion.client.gacha.GachaSnapshot.PullOutcome;
 import dev.fugu.companion.client.gacha.GachaSnapshot.TicketStock;
 import java.nio.ByteBuffer;
@@ -345,6 +350,126 @@ class GachaProtocolAndJuiceTest {
         assertEquals(0xFF5CC8FF, GachaSnapshot.tierColorArgb("RARE"));
         assertEquals(0xFF55E070, GachaSnapshot.tierColorArgb("UNCOMMON"));
         assertEquals(0xFFD4D8E0, GachaSnapshot.tierColorArgb("COMMON"));
+    }
+
+    @Test
+    void b279TailRoundTripsHistoryCodexBalanceAndBandHints() {
+        GachaSnapshot orig =
+                new GachaSnapshot(
+                                true, 77L, 3L, 0L, 2, 10_000L, 10_000L, 10, 50, 1, 5, 0,
+                                false, false, allElevenRarities(), "EPIC", "IDLE", "EPIC",
+                                false, false, false, List.of(), List.of(), false, 0L, 0L, 0L, "")
+                        .withB279Tail(
+                                true,
+                                List.of(
+                                        new HistoryEntry(
+                                                "EPIC", "ダイヤのツルハシ", "効率強化", 231, "EPIC",
+                                                "TICKET", 1734000000000L, true, false, false, ""),
+                                        new HistoryEntry(
+                                                "GOKUJO", "", "", 0, "GOKUJO", "GOKUJO",
+                                                1734000060000L, false, false, false, "豪華景品A")),
+                                List.of(
+                                        new CodexEntry(
+                                                "EPIC", "エピック", 70, 150, 151, 280, 3, "", false),
+                                        new CodexEntry(
+                                                "GOKUJO", "豪華景品A", 0, 0, 0, 0, 0,
+                                                "gokujo-a", true)),
+                                false,
+                                2048,
+                                List.of(
+                                        new BandHint("EPIC", 70, 150, 151, 280),
+                                        new BandHint("COMMON", 1, 9, 10, 10)))
+                        .withSelectionEcho("sel-req-0001");
+
+        byte[] wire = GachaProtocolCodec.encodeSnapshotS2C(orig);
+        String json = new String(wire, 5, wire.length - 5, StandardCharsets.UTF_8);
+        // B-279 keys are appended after rerollFullCostMinor, in contract order.
+        int iHistoryPresent = json.indexOf("\"historyPresent\":true");
+        int iHistory = json.indexOf("\"history\":[");
+        int iCodex = json.indexOf("\"codex\":[");
+        int iBalanceOk = json.indexOf("\"balanceOk\":false");
+        int iMaxLevel = json.indexOf("\"enchantMaxLevel\":2048");
+        int iBandHints = json.indexOf("\"bandHints\":[");
+        int iSelectionEcho = json.indexOf("\"selectionEchoRequestId\":\"sel-req-0001\"");
+        assertTrue(iHistoryPresent > json.indexOf("\"rerollFullCostMinor\":"));
+        assertTrue(iHistoryPresent < iHistory && iHistory < iCodex && iCodex < iBalanceOk
+                && iBalanceOk < iMaxLevel && iMaxLevel < iBandHints && iBandHints < iSelectionEcho, json);
+        assertTrue(json.endsWith(",\"selectionEchoRequestId\":\"sel-req-0001\"}"), json);
+
+        GachaSnapshot decoded = GachaProtocolCodec.decodeSnapshotS2C(wire);
+        assertEquals(orig, decoded);
+        assertTrue(decoded.historyPresent());
+        assertEquals(2, decoded.history().size());
+        assertEquals("効率強化", decoded.history().get(0).enchantNameJa());
+        assertEquals(231, decoded.history().get(0).enchantLevel());
+        assertTrue(decoded.history().get(0).upside());
+        assertEquals("豪華景品A", decoded.history().get(1).gokujoPrizeName());
+        assertEquals(2, decoded.codex().size());
+        assertEquals(3, decoded.codex().get(0).ownedCount());
+        assertTrue(decoded.codex().get(1).won());
+        assertEquals("gokujo-a", decoded.codex().get(1).gokujoPrizeId());
+        assertFalse(decoded.balanceOk());
+        assertEquals(2048, decoded.enchantMaxLevel());
+        assertEquals(2, decoded.bandHints().size());
+        assertEquals(new BandHint("EPIC", 70, 150, 151, 280), decoded.bandHints().get(0));
+        assertEquals("sel-req-0001", decoded.selectionEchoRequestId());
+        assertFalse(decoded.hasLegacyB279TailDefaults());
+    }
+
+    @Test
+    void legacyConstructedSnapshotCarriesB279OldServerDefaults() {
+        GachaSnapshot legacy =
+                new GachaSnapshot(
+                        true, 5L, 1L, 50_000L, 2, 10_000L, 10_000L, 10, 90, 1, 5, 0, false, false,
+                        allElevenRarities(), "RARE", "IDLE", "RARE", false, false, false,
+                        List.of(), List.of(), false, 0L, 0L, 0L, "テスト通知");
+        assertFalse(legacy.historyPresent());
+        assertTrue(legacy.history().isEmpty());
+        assertTrue(legacy.codex().isEmpty());
+        assertTrue(legacy.balanceOk());
+        assertEquals(0, legacy.enchantMaxLevel());
+        assertTrue(legacy.bandHints().isEmpty());
+        assertEquals("", legacy.selectionEchoRequestId());
+        assertTrue(legacy.hasLegacyB279TailDefaults());
+
+        GachaSnapshot decoded = GachaProtocolCodec.decodeSnapshotS2C(
+                GachaProtocolCodec.encodeSnapshotS2C(legacy));
+        assertEquals(legacy, decoded);
+    }
+
+    @Test
+    void tabRectNDivisionPreservesLegacyTwoTabRects() {
+        Layout layout = GachaLayoutMath.compute(896, 512, true);
+        // Legacy 2-tab geometry (pinned by FuguGachaLayoutTest) is unchanged.
+        assertEquals(new Rect(layout.rx(), layout.tabY(), 138, 14), layout.gachaTabRect());
+        assertEquals(new Rect(layout.rx() + 142, layout.tabY(), 138, 14), layout.dropPityTabRect());
+        assertEquals(layout.gachaTabRect(), layout.tabRect(0, 2));
+        assertEquals(layout.dropPityTabRect(), layout.tabRect(1, 2));
+
+        // 3-tab row: contiguous with TAB_GAP, no overlap, last tab ends exactly at rx+rw.
+        java.util.List<Rect> tabs = layout.tabRects(3);
+        assertEquals(3, tabs.size());
+        assertEquals(layout.rx(), tabs.get(0).x());
+        assertEquals(layout.rx() + layout.rw(), tabs.get(2).right());
+        assertEquals(GachaLayoutMath.TAB_GAP, tabs.get(1).x() - tabs.get(0).right());
+        assertEquals(GachaLayoutMath.TAB_GAP, tabs.get(2).x() - tabs.get(1).right());
+        assertEquals(0, tabs.get(0).overlapArea(tabs.get(1)));
+        assertEquals(0, tabs.get(1).overlapArea(tabs.get(2)));
+        assertEquals(tabs.get(2), layout.historyTabRect());
+        assertEquals(tabs.get(2), layout.tabRect(2, 3));
+        for (Rect tab : tabs) {
+            assertEquals(layout.tabY(), tab.y());
+            assertEquals(GachaLayoutMath.TAB_H, tab.h());
+        }
+
+        Layout compact = GachaLayoutMath.compute(360, 226, true);
+        java.util.List<Rect> compactTabs = compact.tabRects(3);
+        assertEquals(compact.rx() + compact.rw(), compactTabs.get(2).right());
+        assertEquals(compact.gachaTabRect(), compact.tabRect(0, 2));
+
+        assertThrows(IllegalArgumentException.class, () -> layout.tabRect(0, 0));
+        assertThrows(IllegalArgumentException.class, () -> layout.tabRect(2, 2));
+        assertThrows(IllegalArgumentException.class, () -> layout.tabRect(-1, 3));
     }
 
     private static byte[] frameRaw(int magic, int version, String json) {

@@ -1,0 +1,6 @@
+B-291 単体テスト（:fugu-gacha:cleanTest :fugu-gacha:test --no-daemon）
+- 実行日: 2026-12-19
+- worktree: wt-b291-held-ticket-clarity（基準 main feeaa9bd）
+- 結果: BUILD SUCCESSFUL / suites=53 / tests=405 / failures=0 / errors=0 / skipped=0
+- 主な更新: GachaReelCeremonyTest（新タイムライン 44/54/60・停止 10/21/32・finishTick 43/53/59・3段階文言/色・結果タイトル/チャット1行・両立時「天井発動・上振れ！」・全Rarity fireworkRgb/isEpicOrAbove・上限/拒否ケース）、GachaFxTest（heldFakeout 削除・null安全維持）
+- 生ログ: `docs/audits/2026-12-19-B-291-unit-tests.txt`

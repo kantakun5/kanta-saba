@@ -43,6 +43,26 @@ class LifeSkillCatalogTest {
     }
 
     @Test
+    void effectiveCooldownAppliesMasteryReductionOnly() {
+        // rank 0 leaves both forms unchanged
+        assertEquals(45_000L, LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(false, 0));
+        assertEquals(10_000L, LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(true, 0));
+        // rank 5 = -5%, rank 10 = -10% (floor), normal and evolved independently
+        assertEquals(42_750L, LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(false, 5));
+        assertEquals(9_500L, LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(true, 5));
+        assertEquals(40_500L, LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(false, 10));
+        assertEquals(9_000L, LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(true, 10));
+        assertEquals(81_000L, LifeSkillCatalog.VEIN_OVERDRIVE.effectiveCooldownMs(false, 10));
+        assertEquals(40_500L, LifeSkillCatalog.VEIN_OVERDRIVE.effectiveCooldownMs(true, 10));
+        // floor behaviour on steps the catalog documents (500ms at rank 1 -> 495)
+        assertEquals(495L, LifeSkillCatalog.ARCHITECT_WAND.effectiveCooldownMs(false, 1));
+        assertThrows(IllegalArgumentException.class,
+                () -> LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(false, -1));
+        assertThrows(IllegalArgumentException.class,
+                () -> LifeSkillCatalog.ORE_SONAR.effectiveCooldownMs(true, 11));
+    }
+
+    @Test
     void slot2UnlocksAtLv25AndEvolutionNeedsLv40Main() {
         assertTrue(LifeSkillCatalog.bySkillId(1).isUnlockedAt(25));
         assertFalse(LifeSkillCatalog.bySkillId(1).isUnlockedAt(24));

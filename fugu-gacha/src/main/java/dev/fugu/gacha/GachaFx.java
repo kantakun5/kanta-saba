@@ -1,14 +1,19 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.time.Duration;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -122,14 +127,16 @@ public final class GachaFx {
     }
 
     private static int fanfareBeats(GachaTicketItems.Rarity rarity) {
+        return GachaReelCeremony.fanfareBeats(rarity);
+    }
+
+    private static boolean isLegendaryOrAbove(GachaTicketItems.Rarity rarity) {
+        if (rarity == null) {
+            return false;
+        }
         return switch (rarity) {
-            case EPIC -> 3;
-            case ULTIMATE -> 4;
-            case LEGENDARY -> 5;
-            case GODLIKE -> 6;
-            case MORIMORI -> 8;
-            case GOKUJO -> 10;
-            default -> 2;
+            case LEGENDARY, GODLIKE, MORIMORI, GOKUJO -> true;
+            default -> false;
         };
     }
 
@@ -182,10 +189,37 @@ public final class GachaFx {
                 Sound.sound(Key.key("minecraft:ui.button.click"), Sound.Source.MASTER, 0.35f, 1.6f));
     }
 
+    /** Spin tick with a pitch that rises toward the end of the ceremony (B-290). */
+    public static void tickSpin(Player player, int tick, int totalTicks) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        float progress = GachaReelCeremony.progress(Math.max(0, tick), Math.max(1, totalTicks));
+        playSound(player, "minecraft:ui.button.click", 0.35f, 1.35f + progress * 0.65f);
+    }
+
     public static void stopReel(Player player, int reelIndex) {
         float pitch = 0.9f + 0.15f * reelIndex;
         player.playSound(
                 Sound.sound(Key.key("minecraft:block.note_block.chime"), Sound.Source.MASTER, 0.7f, pitch));
+    }
+
+    /** Reel stop with a small particle puff; dramatic (final/最高峰) stops chime a little harder. */
+    public static void stopReel(Player player, int reelIndex, boolean dramatic) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        stopReel(player, reelIndex);
+        Location at = player.getLocation().add(0, 1.0, 0);
+        player.getWorld()
+                .spawnParticle(
+                        Particle.CRIT, at, dramatic ? 10 : 6, 0.4, 0.45, 0.4, 0.04);
+        if (dramatic) {
+            player.getWorld()
+                    .spawnParticle(
+                            Particle.ENCHANT, at, 8, 0.5, 0.55, 0.5, 0.06);
+            playSound(player, "minecraft:block.amethyst_block.chime", 0.6f, 1.3f);
+        }
     }
 
     public static void reveal(Player player, boolean upside) {
@@ -199,6 +233,178 @@ public final class GachaFx {
         } else {
             player.playSound(
                     Sound.sound(Key.key("minecraft:entity.experience_orb.pickup"), Sound.Source.MASTER, 0.6f, 1.2f));
+        }
+    }
+
+    /**
+     * Level-tease cue (B-292): a rising amethyst chime, a low note-block bass and a small
+     * END_ROD puff while the level bottle floats before {@code Lv.<level>} is revealed.
+     * Decorative only — failures are swallowed so the titles/chat always continue.
+     * No-op when the player is null/offline (rarity is accepted for symmetry and unused).
+     */
+    public static void heldLevelTease(Player player, GachaTicketItems.Rarity rarity) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        try {
+            playSound(player, "minecraft:block.amethyst_block.chime", 0.65f, 1.05f);
+            playSound(player, "minecraft:block.note_block.bass", 0.5f, 0.7f);
+            Location at = player.getLocation().add(0, 1, 0);
+            player.getWorld()
+                    .spawnParticle(Particle.END_ROD, at, 8, 0.4, 0.5, 0.4, 0.03);
+        } catch (RuntimeException ignored) {
+            // Decorative only; the level titles/chat flow must continue regardless.
+        }
+    }
+
+    /**
+     * Held-ticket reveal celebration (B-291): rarity title/subtitle, rising fanfare,
+     * particles, real fireworks on Epic+, an action-bar summary, and one durable result
+     * chat line. No-op when the player/session/plugin is missing or the player is offline.
+     */
+    public static void revealHeldTicket(
+            Player player, GachaSessionStore.Session session, JavaPlugin plugin) {
+        if (player == null || session == null || plugin == null || !player.isOnline()) {
+            return;
+        }
+        GachaTicketItems.Rarity rarity =
+                GachaTicketItems.Rarity.parse(session.ticketRarity())
+                        .orElse(GachaTicketItems.Rarity.DIRT);
+        boolean upside = session.upside();
+        boolean pityForced = session.pityForced();
+        boolean epic = isEpicOrAbove(rarity);
+        PlainTextComponentSerializer plain = PlainTextComponentSerializer.plainText();
+        String itemName = plain.serialize(GachaJaNames.materialFromName(session.materialName()));
+        String enchantName = plain.serialize(GachaPullService.enchantComponent(session));
+        String subtitle =
+                GachaReelCeremony.resultSubtitle(
+                        itemName, enchantName, session.level(), session.freeSpin());
+        NamedTextColor color =
+                GachaReelCeremony.resultTitleColor(rarity, upside, pityForced);
+        // Chat record first: it must survive even if title display fails.
+        player.sendMessage(
+                Component.text(
+                        GachaReelCeremony.resultChatLine(
+                                rarity,
+                                upside,
+                                pityForced,
+                                itemName,
+                                enchantName,
+                                session.level(),
+                                session.freeSpin()),
+                        color));
+        try {
+            player.showTitle(
+                    Title.title(
+                            Component.text(
+                                    GachaReelCeremony.resultTitle(rarity, upside, pityForced), color),
+                            Component.text(subtitle, NamedTextColor.WHITE),
+                            Title.Times.times(
+                                    Duration.ofMillis(250), Duration.ofMillis(1900), Duration.ofMillis(500))));
+        } catch (RuntimeException ignored) {
+            // Title is decorative; the chat line above is the durable record.
+        }
+
+        if (epic) {
+            playSound(player, "minecraft:entity.player.levelup", 0.9f, 1.1f);
+            playSound(player, "minecraft:ui.toast.challenge_complete", 0.9f, 1.0f);
+            playSound(player, "minecraft:entity.firework_rocket.launch", 0.7f, 1.0f);
+        } else if (upside || pityForced) {
+            playSound(player, "minecraft:entity.player.levelup", 0.8f, 1.15f);
+            playSound(player, "minecraft:ui.toast.challenge_complete", 0.8f, 1.1f);
+        } else {
+            playSound(player, "minecraft:entity.experience_orb.pickup", 0.7f, 1.2f);
+        }
+        if (isLegendaryOrAbove(rarity)) {
+            playSound(player, "minecraft:entity.ender_dragon.growl", 0.3f, 1.4f);
+        }
+
+        int burst = GachaReelCeremony.particleBurst(rarity, upside, pityForced);
+        burstParticles(player, rarity, burst);
+        Location at = player.getLocation().add(0, 1.0, 0);
+        if (epic) {
+            player.getWorld().spawnParticle(Particle.END_ROD, at, 16, 0.55, 0.65, 0.55, 0.03);
+            player.getWorld()
+                    .spawnParticle(Particle.FIREWORK, at, Math.max(8, burst / 3), 0.45, 0.55, 0.45, 0.05);
+        }
+        if (isLegendaryOrAbove(rarity)) {
+            player.getWorld()
+                    .spawnParticle(Particle.TOTEM_OF_UNDYING, at, 24, 0.6, 0.7, 0.6, 0.08);
+        }
+        int fireworks = GachaReelCeremony.fireworkCount(rarity);
+        for (int i = 0; i < fireworks; i++) {
+            int index = i;
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (!player.isOnline()) {
+                                    return;
+                                }
+                                spawnHeldFirework(player, rarity, index);
+                            },
+                            index * 8L);
+        }
+
+        int beats = GachaReelCeremony.fanfareBeats(rarity, upside);
+        for (int i = 1; i <= beats; i++) {
+            int step = i;
+            Bukkit.getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (!player.isOnline()) {
+                                    return;
+                                }
+                                fanfareBeat(player, rarity, step, beats);
+                            },
+                            step * 4L);
+        }
+
+        String summary =
+                "✦ "
+                        + GachaReelCeremony.rarityLabelPlain(rarity)
+                        + " "
+                        + itemName
+                        + " "
+                        + enchantName
+                        + " Lv."
+                        + session.level();
+        if (summary.length() > 48) {
+            summary = summary.substring(0, 47) + "…";
+        }
+        ActionBarOutbox.show("FuguGacha", player, Component.text(summary, color));
+    }
+
+    private static void spawnHeldFirework(
+            Player player, GachaTicketItems.Rarity rarity, int index) {
+        try {
+            double[] ox = {0.0, 0.9, -0.9};
+            double[] oz = {0.0, 0.5, -0.5};
+            int slot = Math.floorMod(index, 3);
+            Location at =
+                    player.getLocation().clone().add(ox[slot], 1.8 + slot * 0.25, oz[slot]);
+            Color primary = Color.fromRGB(GachaReelCeremony.fireworkRgb(rarity));
+            player.getWorld()
+                    .spawn(
+                            at,
+                            Firework.class,
+                            fw -> {
+                                fw.setPersistent(false);
+                                var meta = fw.getFireworkMeta();
+                                meta.addEffect(
+                                        FireworkEffect.builder()
+                                                .with(FireworkEffect.Type.BALL_LARGE)
+                                                .withColor(primary)
+                                                .withFade(Color.WHITE)
+                                                .trail(true)
+                                                .flicker(true)
+                                                .build());
+                                meta.setPower(0);
+                                fw.setFireworkMeta(meta);
+                            });
+        } catch (RuntimeException ignored) {
+            // Safe fallback in headless/mock worlds.
         }
     }
 

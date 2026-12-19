@@ -1,0 +1,78 @@
+{
+  "checked_at": "2026-12-19",
+  "endpoint": "/api/lab/ai-search",
+  "queries": [
+    {
+      "query": "Web3D",
+      "expected_top": "feat-fugumap-web3d-realtime-motion",
+      "status": 200,
+      "top_ids": [
+        "feat-fugumap-web3d-realtime-motion",
+        "feat-fugumap-minimap-and-realtime-web"
+      ],
+      "matches_expectation": true
+    },
+    {
+      "query": "3Dアバター",
+      "expected_top": "feat-fugumap-web3d-realtime-motion",
+      "status": 200,
+      "top_ids": [
+        "feat-fugumap-web3d-realtime-motion",
+        "feat-fugumap-minimap-and-realtime-web"
+      ],
+      "matches_expectation": true
+    },
+    {
+      "query": "1P視点",
+      "expected_top": "feat-fugumap-web3d-realtime-motion",
+      "status": 200,
+      "top_ids": [
+        "feat-fugumap-web3d-realtime-motion",
+        "feat-pet-front-cradle-carry",
+        "feat-fugumap-minimap-and-realtime-web"
+      ],
+      "matches_expectation": true
+    },
+    {
+      "query": "歩行アニメーション",
+      "expected_top": "feat-fugumap-web3d-realtime-motion",
+      "status": 200,
+      "top_ids": [
+        "feat-fugumap-web3d-realtime-motion",
+        "feat-combat-job-identity-and-feel"
+      ],
+      "matches_expectation": true
+    },
+    {
+      "query": "ペット 3Dモデル",
+      "expected_top": "feat-pet-",
+      "status": 200,
+      "top_ids": [
+        "feat-pet-front-cradle-carry",
+        "feat-pet-back-accessory-and-aquarium"
+      ],
+      "matches_expectation": true
+    },
+    {
+      "query": "一人称視点 ペット",
+      "expected_top": "feat-pet-",
+      "status": 200,
+      "top_ids": [
+        "feat-pet-front-cradle-carry",
+        "feat-pet-build-awakening-and-petting"
+      ],
+      "matches_expectation": true
+    },
+    {
+      "query": "料理 3Dモデル",
+      "expected_top": "feat-gourmet-cooking-",
+      "status": 200,
+      "top_ids": [
+        "feat-gourmet-cooking-and-ai-3d",
+        "feat-cooking-expanded-ingredients-and-crops"
+      ],
+      "matches_expectation": true
+    }
+  ],
+  "all_ok": true
+}

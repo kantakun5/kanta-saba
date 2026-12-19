@@ -1,0 +1,6 @@
+B-292 単体テスト（:fugu-gacha:cleanTest :fugu-gacha:test --no-daemon）
+- 実行日: 2026-12-19
+- worktree: wt-b292-floating-reveal（基準 main 409ba3a6）
+- 結果: BUILD SUCCESSFUL / suites=53 / tests=409 / failures=0 / errors=0 / skipped=0
+- 主な更新: GachaReelCeremonyTest（新Timeline 44/54/60・item8/enchant17/tease26/level34・38・44/finish43・53・59、溜め・Lv表示区間、ボブ純関数、コマンド定数、既存文言/色/上限/拒否ケース）、GachaFxTest（heldLevelTease null安全）
+- 生ログ: `docs/audits/2026-12-19-B-292-unit-tests.txt`

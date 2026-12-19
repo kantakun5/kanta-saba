@@ -1,0 +1,168 @@
+# じならし再検証 FIXED / PARTIAL / UNVERIFIED 一覧（自動生成）
+
+- 現行 main HEAD `c627cacf` / 監査基準 `c3898bb5`
+- 各行の詳細根拠は `batches/<BID>.md` を参照。
+
+## FIXED（71件）
+- **CB01**（P1・戦闘・高）「消失」と「撃破」が同じ精算関数に入る — `P1-C-01` — FIXED / 高 / fugu-rpg/src/main/java/dev/fugu/rpg/hunt/HuntService.java:1058-1108,1129-1142 / 0407258c(B-251)で bossTickAction 追加・消失時 stop へ変更
+- **CB169**（P1・戦闘・高）投網からガチャへの抽選依頼で、開水域が常に真 — `P1-C-06` — FIXED / 高 / JobSkillCastNet.java:44,71-72,146-177 / FuguGachaPlugin.java:459-481 / 9c38bc2e (B-248)
+- **CB215**（P1・戦闘・高）請求済み・未入場の一覧が処理中断を越えて残らない — `P1-C-07` — FIXED / 高 / `RaidEntryBillingService.java:388,481-482,1221-1226,1444-1445,1958-1987,2018-2050` / B-230 で課金ジャーナル（`raid-entry-billing-journal.tsv`）を新設
+- **CB220**（P1・戦闘・高）途中参加の取消後、返金済みの旧決済と新しい試行を区別しない — `P1-C-07` — FIXED / 高 / `RaidEntryBillingService.java:192-209,1698-1709,1750-1762`、`RaidRunService.java:1497-1509` / B-230 で試行seq＋新冪等キー導入、未確定試行は新規課金を保持
+- **CB272**（P1・戦闘・高）開始中止後も、まだ依頼していなかった入場料を順に請求する — `P1-C-10` — FIXED / 高 / fugu-raid/.../raid/RaidEntryBillingService.java:652-682,1413-1422,1446-1462,1384-1402 / あり（B-230: 3ee15c8b/a35e56b7。試行ジャーナル＋取消意図の恒常化）
+- **CB273**（P1・戦闘・中）郵便の成否不明と保留票の保存失敗が重なると、手元に同じ品を残す — `P1-C-10` — FIXED / 中 / fugu-raid/.../raid/RaidRunService.java:2687-2717,3225-3227,3372-3382,3932-3935 / あり（B-230: WAL先行保存・不明フラグ付き保留・保存失敗時は精算中止）
+- **CB275**（P1・戦闘・高）鑑定品を先に消し、振込拒否を受けた場合でも停止中は復旧の控えが残らない — `P1-C-10` — FIXED / 高 / fugu-raid/.../raid/RaidArtifactExchangeService.java:347-402,446-459,799-805,951-965 / あり（B-230: RaidExchangeJournal WAL新設851行＋起動時replay）
+- **CB276**（P1・戦闘・高）明示的な換金拒否後にも、返却に失敗した現物の控えを失う — `P1-C-10` — FIXED / 高 / fugu-raid/.../raid/RaidArtifactExchangeService.java:347-374,1354-1361,1376-1397 / あり（同上。拒否時返却はジャーナル保持＋HELD、地面返却なし）
+- **CB279**（P1・戦闘・高）持ち帰った設置可能な鑑定品に、地上での誤使用を止める保護が見当たらない — `P1-C-10` — FIXED / 高 / fugu-raid/.../raid/RaidExtractedItemGuardListener.java:158-185,279-293 / FuguRaidPlugin.java:135 / あり（B-230: 地上ワールド向け保護リスナー新設851行＋登録）
+- **CB556**（P1・戦闘・高）本人通知の例外が支払いの結論を変え得る — `P1-C-13` — FIXED / 高 / RaidRunService.java:1596-1603,1673-1682、fugu-raid/src/main/java/dev/fugu/raid/RaidEntryBillingService.java:1554-1580 / B-230で課金WAL化されrefundDirectに状態ガード追加
+- **CB83**（P1・戦闘・中）単体ドロップだけが当選内容を保留できない — `P1-C-04` — FIXED / 中 / fugu-mob-bridge/src/main/java/dev/fugu/mob/CrazyMobDropListener.java:209-215,288-295; fugu-gacha/src/main/java/dev/fugu/gacha/GachaDropPityService.java:56-85 / あり（B-248 9c38bc2e）
+- **EC03**（P1・経済・高）郵便の現物保存後に止まると同じ試行で再配布し得る — `P1-E-01` — FIXED / 高 / MailboxClaimRunner.java:631; MailboxClaimRunner.java:650-664; MailboxClaimRunner.java:667-743; DeliveryCore.java:98-105; DeliveryCore.java:157-188 / あり（86e05d2e B-238 Wave Cで全面改訂＋証跡ジャーナル新規）
+- **EC169**（P1・経済・中）持ち物を戻せたか確認できないまま、未配布として記録し再受取に進み得る — `P1-E-08` — FIXED / 中 / fugu-core-plugin/src/main/java/dev/fugu/paper/claim/MailboxClaimRunner.java:38-55,622-664,667-742,760-788,926-965 / 86e05d2e(B-238)でMailboxClaimRunner/DeliveryCoreを大規模再書込み
+- **EC191**（P1・経済・高）壁掛けボードの支払後、引渡しや返金の前に止まると購入が再開されない — `P1-E-09` — FIXED / 高 / MarketBoardManager.java:473-476,817-828 / EquipmentOrderCoordinator.java:541-542,586-596,836-898 / 86e05d2e(B-238)で購入経路を置換
+- **EC192**（P1・経済・高）購入者が離席して返金に切り替わると、Coreの一時停止で返金を打ち切る — `P1-E-09` — FIXED / 高 / MarketBoardManager.java:473-476,798-803 / EquipmentOrderCoordinator.java:582-584,759-763 / OperationCoordinator.java:250-272 / 86e05d2e(B-238)で返金経路自体を廃止
+- **EC383**（P1・経済・中）読込失敗で空の設定が返った場合、6冊とも次の通常停止で同じ原本へ保存する — `P1-E-12` — FIXED / 中 / FuguGachaPlugin.java:87-105,385-398 / GachaLedgerYamlMigration.java:50-85 / GachaLedgerDb.java:1335-1342 / B-248 (`9c38bc2e`) で厳密読込・fail-closed・各帳簿の保存ガードを追加
+- **EC43**（P1・経済・高）売却失敗時の返却郵便が不明でも地面へ戻す — `P1-E-04` — FIXED / 高 / TraderSellService.java:1472-1489,1607-1713,2281-2320,2903-2943 / B-238（86e05d2e）で売却系を全面再実装。地面落下フォールバックは削除され、abort fence＋検証済み返却/郵便＋MANUAL_REVIEW保留に置換
+- **EC446**（P1・経済・高）コインで買った券・公式画面で引いた景品を、本人の保存確認なしで渡し終える — `P1-E-13` — FIXED / 高 / fugu-gacha/.../GachaPullService.java:744-771,898-901,923-929,951,977-1011,1038-1042,1928-1942,2916-2928; GachaDeliveryProof.java:50-81,103-105 / B-248で配達権利+保存検証を追加
+- **EC71**（P1・経済・高）クラシックの景品を渡す前に再開記録を消す — `P1-E-05` — FIXED / 高 / GachaPullService.java:3614-3672,1664-1715 / あり（9c38bc2e、削除+権利生成の同一TX化）
+- **EC74**（P1・経済・中）郵便登録の応答が遅いと同じ景品が二つの受取先に残る — `P1-E-05` — FIXED / 中 / GachaPullService.java:1407-1419,1439-1443 / FuguGachaPlugin.java:67-73 / あり（9c38bc2e、Core郵便経路の廃止・権利一本化）
+- **EC75**（P1・経済・中）ローカル未受取の保存失敗と途中配布に受領証がない — `P1-E-05` — FIXED / 中 / GachaPullService.java:1530-1555,812-1085 / GachaPendingStore.java:82-85 / あり（9c38bc2e、旧Pending経路は無呼出となり台帳受取証明が置換）
+- **LLO01**（P1・生活・高）個数を増やす対象が生成時の出所で区別されない — `P1-L-15` — FIXED / 高 / fugu-enchant-bridge/src/main/java/dev/fugu/enchant/LootingEnchantListener.java:66-87、LootingNativeLootPolicy.java:422-496 / B-248でリスナ再書し新設（9c38bc2e等）
+- **LM02**（P1・生活・高）チェスト変更と売却の確定が揃わない — `P1-L-01` — FIXED / 高 / fugu-minion-bridge/.../MinionBatchRunner.java:552-615,620-646、SellJournal.java:59-77,141-211 / B-238（86e05d2e）で台帳v2化。移動前記録・保存証明・再開時照合を実装
+- **LM14**（P1・生活・高）取り出し失敗時の戻し処理で、1件の例外が残りの返却を中断し得る — `P1-L-15` — FIXED / 高 / fugu-minion-bridge/src/main/java/dev/fugu/minion/MinionBatchRunner.java:597-605,1062-1089 / B-238（86e05d2e）で大幅再書
+- **PL02**（P1・基盤・高）追加物の不足を検知する前に本体とACTIVEを書き換える — `P1-P-01` — FIXED / 高 / `stage-prod-26.2.ps1:1179-1192,1995-2029,2097-2099`、`lib/infra-common.ps1:2122` / あり（B-221 W2。Step0-4契約でACTIVE化が最後尾に移動）
+- **PL12**（P1・基盤・高）復元の事前確認が通った後、JAR交換後に初めて制御情報を読んで止まる — `P1-P-01` — FIXED / 高 / `rollback-26.2.ps1:283,329-345,350,491-500`、`lib/infra-common.ps1:792-794,1637-1647,1878` / あり（B-221 W2。配置前にInspect分類とepoch予約で現在JSON/DBを読む）
+- **PL167**（P1・基盤・高）別枠の更新案内なのに、従うと1番の環境を更新する — `P1-P-03` — FIXED / 高 / `distribution/scripts/stage-prod-26.2.ps1:5,325-327,1012,1965` / 既定Targetがslot-1パスからautoへ変更、slot-1フォールバック廃止、生成例に-Target明示
+- **PL402**（P1・基盤・中）再配備の控えが中断時の混在状態でも、復元時の既定候補になる — `P1-P-07` — 中 / `stage-prod-26.2.ps1:1091-1111,1180,1219-1221` / `rollback-26.2.ps1:131-132,158-200,291-316` / あり（B-221-W1/W2: `b86a1b9d`,`9e80a291`。stage/rollback/infra-commonを大幅改修）
+- **CB264**（P2・戦闘・高）通貨の小数桁を変えると、品の鑑定額と換金・戦績の換算がずれる — `P23-C-15` — FIXED / 高 / RaidConfig.java:316-330,355-358 / RaidArtifactExchangeService.java:279-303 / B-230で正規単位(100)固定+Core照合ゲート新設
+- **CB278**（P2・戦闘・中）換金失敗時の返却先を現在地で決めるため、別ランの戦利品扱いになり得る — `P23-C-15` — FIXED / 中 / RaidArtifactExchangeService.java:1069-1116,1404-1442 / B-230でジャーナル返却（郵便/回収保留）に置換。地上ドロップは旧経路のみ
+- **CB281**（P2・戦闘・高）首領の封印書を時間切れ時に残すかどうかが、保管場所で違う — `P23-C-16` — FIXED / 高 / A/RaidRunService.java:3303-3313,3367、A/RaidRecoveryReconciler.java:540-545,561-569 / あり（B-230で時間切れ精算を再編）
+- **CB306**（P2・戦闘・高）死亡通知なしに消えた柱の識別子が、軽減条件に残る — `P23-C-17` — FIXED / 高 / RaidBossService.java:734-761（reconcilePillars/onPillarDisappeared）、768・2042-2067 / あり（B-230 `3ee15c8b` で自己修復＋EntityRemove処理を追加）
+- **CB308**（P2・戦闘・高）体力を縮めた敵の被ダメージは防御計算前に縮めるため、最終値が比例する保証がない — `P23-C-17` — FIXED / 高 / RaidBossService.java:1870-1883,1892-1902、RaidMobService.java:1311-1335、RaidEncounterService.java:1431-1456 / あり（B-230 `3ee15c8b` で防御後最終値への換算へ変更）
+- **CB309**（P2・戦闘・高）第2段階の大技「炉心開放」は予告時に弱点化し、着弾時の「4秒間」と一致しない — `P23-C-17` — FIXED / 高 / RaidBossService.java:1182-1183,1203（着弾時にのみ過熱設定）、2298・2305 / あり（B-230 `3ee15c8b` で予告開始時の設定を削除し着弾時設定へ移動）
+- **CB315**（P2・戦闘・高）右クリックと案内した鍵を、予備脱出の範囲確認で自動消費 — `P23-C-18` — FIXED / 高 / R/RaidGimmickService.java:545-552,559-566,864-871、R/RaidRunService.java:2584-2596 / あり（B-230で自動消費を廃止）
+- **CB319**（P2・戦闘・高）本抽出は防衛戦と案内するが、通常設定の抽出位置は増援の攻撃対象外 — `P23-C-18` — FIXED / 高 / R/RaidRunService.java:4762-4764,4917-4943、R/RaidMobService.java:1033-1040,1124-1126,1211,1231 / あり（B-230 §3.2で安全区域リリース追加）
+- **CB34**（P2・戦闘・高）かかしの「一人二体」が再起動直後は読み込み済みの範囲でしか数えられない — `P23-C-02` — FIXED / 高 / fugu-combat/.../combat/TrainingDummyPlacementStore.java:264-287 / あり（B-238）
+- **CB473**（P2・戦闘・高）第2段階に入ったときに何が強くなるか — `P23-C-28` — FIXED / 高 / RaidBossService.java:1304-1319 / 3ee15c8b（B-230）でTitan Phase2×1.15をスキル側へ追加、B197試験へ検証追加
+- **CB503**（P2・戦闘・高）満杯のとき、回収が本人への返却ではなく地面への放出で終わる — `P23-C-30` — FIXED / 高 / fugu-combat/src/main/java/dev/fugu/combat/TrainingDummyService.java:1522-1525,1547-1552,1568-1576,1582-1601 / あり（B-238 86e05d2e）
+- **EC110**（P2・経済・高）古い演出や画面の終了通知で、次の回の精算が早く始まる余地がある — `P23-E-05` — FIXED / 高 / SlotService.java:246-255,766-780,1418-1425,1500-1502 / B-248台帳精算への書き換えで解消
+- **EC118**（P2・経済・高）日次台帳の部分読込を完全な記録として使う — `P23-E-06` — FIXED / 高 / CasinoWagerBook.java:32-102 / GachaLedgerYamlMigration.java:566 / あり（B-248、厳格読込）
+- **EC120**（P2・経済・高）一回の処理で過去全日分を書き直し、Coreの書込み担当まで待たせる — `P23-E-06` — FIXED / 高 / GachaLedgerDb.java:437,3487-3506,3724-3761 / CasinoWagerBook.java:197-201 / あり（B-248、台帳TX化）
+- **EC172**（P2・経済・中）64件の郵便受取で全一覧を繰り返し読み、保存前後のファイルも毎件読み直す — `P23-E-08` — FIXED / 中 / MailboxClaimRunner.java:260-264,285-331,646-655 / あり（B-238再実装）
+- **EC268**（P2・経済・高）常設と実況で出品対象の扱いが分かれている — `P23-E-15` — FIXED / 高 / AuctionService.java:388-391 / AuctionHouseService.java:306-307 / AuctionHouseItemInspector.java:318-320,342-350 / あり（B-251 系。AuctionService/BagSoftDep/AuctionHouseItemInspector）
+- **EC391**（P2・経済・高）10連開封は天井記録を全員分で最大11回書き直す — `P23-E-22` — FIXED / 高 / GachaPityStore.java:53-64 / GachaLedgerDb.java:2665-2678 / GachaPullService.java:4243 / あり（9c38bc2e B-248台帳権威）
+- **EC392**（P2・経済・高）券を1件購入するたびに過去の全日分を保存し、表示だけでも日別の記憶が増える — `P23-E-22` — FIXED / 高 / GachaTicketShopStore.java:34-55 / GachaPullService.java:1924-1937 / GachaLedgerDb.java:4979-4994 / あり（9c38bc2e B-248台帳権威）
+- **EC77**（P2・経済・高）購入券の交付は完了しても日次購入数が前の値に戻り得る — `P23-E-03` — FIXED / 高 / GachaPullService.java:1921-1942、GachaLedgerDb.java:4071-4077,4094-4106 / B-248台帳単一TX化
+- **EC79**（P2・経済・高）極上の受取番号が重複したとき、以前の記録を置き換える — `P23-E-03` — FIXED / 高 / GokujoWinStore.java:54-72、GachaLedgerDb.java:4997-5017 / B-248台帳化（本番経路）
+- **EC80**（P2・経済・高）停止時は複数のスレッドから同じ結果ファイルを更新し得る — `P23-E-03` — FIXED / 高 / GachaPullService.java:1345-1368,4407-4412、GachaLedgerDb.java:718,4115,4220 / B-248台帳化＋dbLock直列化（本番経路）
+- **EC82**（P2・経済・高）宝箱を初めて開くたび、全員分の過去の処理済み一覧を同期保存する — `P23-E-04` — FIXED / 高 / GachaChestListener.java:191, GachaLedgerDb.java:2026-2055, FuguGachaPlugin.java:246-247 / あり（9c38bc2e B-248 台帳化）
+- **EC88**（P2・経済・高）公式画面は単発後の再抽選を予告するが、通常の単発では結果を直接交付する — `P23-E-04` — FIXED / 高 / GachaPullService.java:2543-2591,2899-2912, GachaCompanionBridge.java:815-819 / あり（9c38bc2e B-248 Companionセッション）
+- **EC91**（P2・経済・中）同じ単発でも無料分の受取条件が画面によって違う — `P23-E-04` — FIXED / 中 / GachaPullService.java:3573-3610,1628-1659 / あり（9c38bc2e B-248 台帳確定TX）
+- **LG159**（P2・指揮・中）受付記録を作れなくても、自動で再照会すると伝える — `P23-K-11` — FIXED / 中 / LoungeClaimService.java:189-202; LoungeInstallationManager.java:1325-1369 / あり（86e05d2e B-238。旧購入経路無効化・新案内へ置換）
+- **LKI03**（P2・生活・高）釣り56種と料理35種でIDが一致するのは17種。39種は警告や署名で「新鮮な魚」になる — `P23-L-09` — FIXED / 高 / fugu-cooking/.../catalog/FishBonusLogic.java:141-148,174-176; fugu-fishing-core/.../FishCoreCatalog.java:24 / B-252（707e3d44）共有カタログ化＋B-255（04336195）67種化
+- **LKI04**（P2・生活・高）星海のクジラと黄金カンタフィッシュの生息域を料理側は地上と判断 — `P23-L-09` — FIXED / 高 / fugu-fishing-core/.../FishCoreCatalog.java:107-110; fugu-cooking/.../catalog/FishBonusLogic.java:150-159,258-262 / B-252で両種に{OVERWORLD,END}タグ＋END優先解決
+- **LLO03**（P2・生活・高）討伐で経験値を0にした後、装備効果が新たな経験値を作る — `P23-L-21` — FIXED / 高 / fugu-rpg/.../hunt/HuntListener.java:175-182、fugu-enchant-bridge/.../enchant/LootingNativeLootPolicy.java:184,329-330,449-452,483-485 / B-248（9c38bc2e）でLootingを新規LootingNativeLootPolicy経由に置換
+- **LM05**（P2・生活・高）価格用の売買ログは入金と一対一でない — `P23-L-01` — FIXED / 高 / fugu-minion-bridge/.../MinionBatchRunner.java:843-906、MinionTradeLog.java:33-55、fugu-core-paper/.../ItemTradeLogCore.java:67-100 / B-238系で耐久・冪等なtrade logが追加された
+- **PL07**（P2・基盤・高）新規検証先の起動ポートと待機先が違う — `P23-P-01` — FIXED / 高 / `distribution/scripts/start-all.ps1:62-66,598`、`stage-prod-26.2.ps1:1901-1911` / start-all変更: 待機ポートをserver.propertiesから取得
+- **PL09**（P2・基盤・高）パック生成に失敗しても以前のZIPが再配布される — `P23-P-01` — FIXED / 高 / `stage-prod-26.2.ps1:464-472,1051-1055,1686-1704`、`build-unified-resourcepack.ps1:33-35,92-94,156,172-174` / パック生成へ終了コード検査・隔離出力・旧ZIP削除・ハッシュ一致を追加
+- **PL17**（P2・基盤・高）移行履歴の欠番を最大バージョンだけでは識別できない — `P23-P-01` — FIXED / 高 / `fugu-core-paper/.../migration/MigrationRunner.java:62-66,89-123` / 変更あり: 説明一致＋連番1..currentの検証を追加
+- **PL189**（P2・基盤・高）ダウンロード省略で、同じ依存ファイルの情報が2つの内容を示し得る — `P23-P-12` — FIXED / 高 / distribution/scripts/build-client-installer.ps1:409-413 / あり（9e80a291 B-221cでAssert-Sha256を無条件化）
+- **PL404**（P2・基盤・高）自動で検証枠を選べない場合に1番の枠を固定で選ぶ — `P23-P-26` — FIXED / 高 / 配備:5,325-327,980-1012 / stage変更（9e80a291でslot-1フォールバック廃止）
+- **PL409**（P2・基盤・中）退避時に存在しなかった商人定義が、旧プラグインへ戻した後も正本になる — `P23-P-26` — FIXED / 中 / 配備:507,554-569,1634-1642,1997-1999、復元:377-382,417-438,501-513 / stage/rollback変更（B-221 W2 9e80a291でchange-set+隔離追加）
+- **PL522**（P2・基盤・高）ミニマップの現在地と地形の中心が一致しない可能性 — `P23-P-34` — FIXED / 高 / MinimapHudOverlay.java:232-245 / あり（aaf5e2dc。11引数→13引数化）
+- **TV04**（P2・指揮・高）時計を戻した後、通常の位置補正が長く抑えられる — `P23-K-02` — FIXED / 高 / TvSyncClock.java:710,851-858 / abc9b6f7で後退時にhard-seek基点も破棄
+- **TV05**（P2・指揮・高）URL由来のLiveヒントと、シークできるかの区別が消える — `P23-K-02` — FIXED / 高 / TvSharedMediaView.java:19-27,41-47 / TvSyncClock.java:869-872,796-797 / abc9b6f7でliveHint独立保持
+- **CB240**（P3・戦闘・高）終わったランの配送回数が稼働中ずっと残る — `P23-C-13` — FIXED / 高 / fugu-raid/src/main/java/dev/fugu/raid/RaidRunService.java:95,4606-4607 / あり（B-230）: 終了処理で deliveredExtractSlotSeq を他表と共にクリア
+- **EC374**（P3・経済・高）郵便の簡易APIは、今回の試行番号を発行する前に保存確認の結果を受け取る — `P23-E-21` — FIXED / 高 / DeliveryService.java:31-46,DeliveryCore.java:98-111 / B-238で同期簡易API閉鎖
+- **LKI05**（P3・生活・高）ドリアの推奨魚カツオは現行の釣りで入手できない — `P23-L-09` — FIXED / 高 / fugu-cooking/.../catalog/DishCatalog.java:137-139 / B-252で推奨魚katsuo→suzukiに差替
+- **PL190**（P3・基盤・高）Windows用ZIPには前の版のMODまで入り得る — `P23-P-12` — FIXED / 高 / distribution/scripts/build-client-installer.ps1:211-222,360-362,596 / あり（9e80a291で未参照jarの掃除を追加）
+- **PL330**（P3・基盤・高）2Dの座標欄は地形にかかわらずY=64を実測値のように出す — `P23-P-22` — FIXED / 高 / fugu-map-gateway/src/main/resources/web/assets/app.js:527-533,1417-1419,1426-1428 / B-242i W1で2D座標表示からYを除外
+
+## PARTIAL（86件）
+- **CB165**（P1・戦闘・中）それぞれ有限でも、操作全体の上限にならない — `P1-C-06` — PARTIAL / 中 / JobSkillVeinListener.java:48,52-54,73-95 / ToolEnchantListener.java:215,221 / BulkMiningGuard.java:93-107,133-154 / 7a136a0c (B-245b BulkMiningGuard導入、MiningReentryGuard削除)
+- **CB213**（P1・戦闘・中）決済待ちの離脱・準備解除を反映しないまま出撃へ進む — `P1-C-07` — PARTIAL / 中 / `RaidRunService.java:1070-1074,1115-1127,1341-1344,1380-1409,1722-1743` / B-230（`3ee15c8b` 等）で決済前候補登録＋決済後再検証を追加
+- **CB214**（P1・戦闘・中）返金結果が未確認のまま精算情報を外し、返金済みと案内 — `P1-C-07` — PARTIAL / 中 / `RaidEntryBillingService.java:98-101,954-982,1399-1400,1460-1462,1504-1508`、`RaidRunService.java:1405` / B-230 で返金債務を永続化・再試行化。完了前案内は残存
+- **CB237**（P1・戦闘・中）郵便が成立していても、再起動後に直接返却へ切り替わり得る — `P1-C-08` — PARTIAL / 中 / RaidMailboxFallback.java:204-291 / RaidRecoveryReconciler.java:302-350 / RaidRunService.java:4311-4332 / あり（B-230 §3.3 FileMailWal新設・配線 FuguRaidPlugin.java:55-60）
+- **CB249**（P1・戦闘・高）精算途中に例外が出ても受取済み・終了済みになり得る — `P1-C-09` — PARTIAL / 高 / RaidRunService.java:2746,2770-2777,2801-2808 / 同:1805-1808,2156-2160,2284-2287 / 同:2963-2972 / あり（3e3b378c、タイムアウト経路のみ）
+- **CB307**（P1・戦闘・高）途中で首領を見失うと、更新を止めるだけで討伐続行・再開の処理がない — `P1-C-11` — PARTIAL / 高 / RaidBossService.java:2070-2075,2129-2144,2183-2196,900-908 / RaidRunService.java:4661 / RaidBossService・RaidRunServiceは変更あり（B-230、B-251等）。一時アンロード→再読込再開は追加されたが恒久消失時の精算・再開はない
+- **CB33**（P1・戦闘・高）訓練かかしを消した後で保存状態の復元に失敗すると、普通品で回収完了になる — `P1-C-02` — PARTIAL / 高 / fugu-combat/.../TrainingDummyService.java:1522-1552,1554-1597,1601,1640-1674,2686-2701 / B-238 で台帳方式に大幅変更（TrainingDummyService +2177行、TrainingDummyPlacementStore 新設942行、commit 86e05d2e）
+- **CB435**（P1・戦闘・中）途中参加の見積と、実際に参加するラン — `P1-C-12` — PARTIAL / 中 / fugu-raid/.../raid/RaidRunService.java:1467-1496,1554-1591,1605-1615 / B-230で同一パーティ限定・ラン不一致時返金を追加
+- **EC04**（P1・経済・高）DB応答のタイムアウト後に権利だけが消し込まれ得る — `P1-E-01` — PARTIAL / 高 / MailboxClaimRunner.java:52-53; MailboxClaimRunner.java:926-966; MailboxClaimRunner.java:1083-1087; DeliveryCore.java:530; DeliveryCore.java:606-608; MailboxClaimRunner.java:342-348 / あり（86e05d2e。SingleWriterSqliteEngine.java自体は不変）
+- **EC106**（P1・経済・高）管理用の試験設定が有効な間、試験以外の残高を扱う抽選にも適用 — `P1-E-06` — PARTIAL / 高 / SlotService.java:426,679-693, SlotMath.java:167-168,216-243, SlotSettlementPolicy.java:31-34, GachaDropPityService.java:365-368 / 9c38bc2e（B-248）で天井除外のみ追加。SlotLuck/SlotMath無変更
+- **EC127**（P1・経済・高）追加配当を送金する前に、積立から差し引いて受取済みの戦績にする — `P1-E-07` — PARTIAL / 高 / CasinoStatsStore.java:490-575（Slot用claimは耐久行ありだが統計は送金前加算:541-558）/ BlackjackService.java:1006、RouletteService.java:367、CrashService.java:462（旧claimJackpotSliceのまま） / B-248（9c38bc2e）でSlot系のみ変更。他3ゲーム差分なし
+- **EC129**（P1・経済・高）一時的に読めない戦績・追加配当積立をゼロ扱いで更新（個人口座ではない） — `P1-E-07` — PARTIAL / 高 / CasinoStatsStore.java:184-187,195-198（例外時EMPTY/0不変）、recordRoundBySpinId:368,382も同フォールバック使用。緩和はclaimJackpotBySpinIdの差分加算:548-551のみ / B-248でBySpinId系追加。フォールバック自体は未変更
+- **EC132**（P1・経済・高）停止処理へ引き継がれたスロットは追加配当と戦績更新を飛ばす — `P1-E-07` — PARTIAL / 高 / SlotService.java:278-313（停止時は精算せず台帳に残す）、GachaLedgerDb.java:1676-1731（戦績再駆動）、1771-1778（JP未開始は凍結のみ） / B-248で台帳復旧を追加。JP開始処理はなし
+- **EC137**（P1・経済・高）元金返却後に基本配当の送金が失敗すると、仮押え一覧からは復旧できない — `P1-E-07` — PARTIAL / 高 / SlotService.java:697-712,853-892,930-939（Slotは未払額を台帳記録し凍結）、BlackjackService.java:1020-1045、RouletteService.java:384-408、CrashService.java:480-503（旧release→transfer） / Slot/GachaLedgerDbはB-248。CurrencyCoreはB-238（hold/settle無関係）。他ゲーム差分なし
+- **EC37**（P1・経済・高）売買の現物と日次枠が、非同期決済をまたいで取り残される — `P1-E-04` — PARTIAL / 高 / 売却: TraderSellService.java:232-245,2068-2147,2619-2647 / 購入: VillagerPurchaseService.java:133-197,358,387,551,580,1355-1414, TraderStateCore.java:522-534 / 売却は B-238（86e05d2e）で耐久注文＋起動時回復を実装。購入（固定/ポーション/調理器具/Companionまとめ買い）は従来の非永続予約のまま
+- **EC382**（P1・経済・中）未変換の保留品を件数には含め、次の預入や一部回収で消す — `P1-E-12` — PARTIAL / 中 / GachaPendingStore.java:32-45,47-79,93-105 / GachaPullService.java:1534-1555 / B-248 (`9c38bc2e`) で台帳化。削除経路は塞がれたが旧クラスの変換落としと件数表示の YAML 依存が残存
+- **EC439**（P1・経済・高）村人への売却・村人からの購入が完了しても、現物が保存された証拠が残らない — `P1-E-13` — PARTIAL / 高 / fugu-villager-bridge/.../TraderSellService.java:83-86,232-237,283-326,2485-2558(売却解消); VillagerPurchaseService.java:260,468,662,839,990,1058,1076-1086,1485(購入未解消) / B-238/B-251で売却側を耐久化(購入の通常品は不変)
+- **EC69**（P1・経済・中）コイン引落しから抽選・購入・再抽選の記録までを再開できない — `P1-E-05` — PARTIAL / 中 / GachaPullService.java:256-292,403-446 / GachaLedgerDb.java:1492-1527 / あり（9c38bc2e B-248でGachaLedgerDb新規・課金Write-Ahead化）
+- **EC70**（P1・経済・中）停止時に引き受けた精算作業が、未処理のまま捨てられる — `P1-E-05` — PARTIAL / 中 / GachaPullService.java:153-159,1345-1368,4407-4413 / GachaLedgerDb.java:814-847 / shutdown機構は不変、台帳永続化のみ追加
+- **EC73**（P1・経済・中）チケットを先にまとめて消費し、途中までの開封数を復旧できない — `P1-E-05` — PARTIAL / 中 / GachaPullService.java:567-622,2549-2626 / GachaLedgerDb.java:1480-1483,4218-4264 / あり（9c38bc2e、消費予約+検証+一括TX化）
+- **EC78**（P1・経済・中）極上の当選記録を保存できない場合、券は消費済みで照合番号が残らない — `P1-E-05` — PARTIAL / 中 / GachaPullService.java:2309-2328,2475-2521 / GachaLedgerDb.java:4254-4256 / あり（9c38bc2e、当選行を消費履行TX内へ移動。ただしCompanion側残存）
+- **LF03**（P1・生活・高）店の課金と購入品の受け渡しを後で結べない — `P1-L-04` — PARTIAL / 高 / FishingGameplayService.java:511-536 / FishingChestGui.java:631-638,658-666 / FishingCompanionBridge.java:338-367 / あり（B-238 86e05d2e。表示キットのみ共通購入・メール経路へ、餌は旧経路のまま）
+- **LF06**（P1・生活・高）画面やコマンドから呼んだ取引がサーバーの主処理を止める — `P1-L-04` — PARTIAL / 高 / FishingEconomy.java:199,527相当のjoin（FishingGameplayService.java:527,605） / FishingChestGui.java:614-638 / FishingCompanionBridge.java:276-297,423 / あり（B-238。設備購入のみ非同期化、売却・餌購入・図鑑報酬は同期joinのまま）
+- **LG02**（P1・指揮・高）受取を終えた記録が、プレイヤー保存より先に確定する — `P1-K-01` — PARTIAL / 高 / LoungeInstallationManager.java:243-271 / LoungeClaimService.java:353-372,317-322 / PURCHASE自動配送のみ無効化、PICKUP配送は不変
+- **LG158**（P1・指揮・高）前の家具注文の引落し結果を確認中でも、同じ家具を新規注文として受け付ける — `P1-K-06` — PARTIAL / 高 / fugu-lounge/.../LoungeInstallationManager.java:1209-1271,1317-1354,1504-1505 / fugu-villager-bridge/.../EquipmentOrderCoordinator.java:412-455 / あり（B-238 commit 86e05d2e で2段階購入へ置換）
+- **LG20**（P1・指揮・中）管理者が設定を再読込すると、閲覧中の「準備中」から有料操作に移る余地 — `P1-K-03` — PARTIAL / 中 / LoungeMenuGui.java:1131–1141,1793–1798 / LoungeInstallationManager.java:1173–1195,1263–1271 / 押下処理がB-238の見積→確認方式へ変更
+- **LM01**（P1・生活・高）カスタム品が素材として売却判定に入る — `P1-L-01` — PARTIAL / 高 / fugu-minion-bridge/.../MinionStackRules.java:77-99、fugu-core-api/.../trader/EquipmentProtectionPolicy.java:30,33,84,104-115 / B-238（86e05d2e）で共有ポリシー新設し展示具・錬金炉は保護。魚・餌・魂結晶は未保護のまま
+- **LM04**（P1・生活・高）拒否理由に応じた精算の再開手段が足りない — `P1-L-01` — PARTIAL / 高 / MinionBatchRunner.java:170,210-214,758-790,1026-1029、FuguMinionBridgePlugin.java:65-89,136-153,155-160 / B-238で一時失敗はHOLD・理由コード付き隔離に分離。ただしAxMinions不在時の遮断と隔離後の再開手段なしは不変
+- **LTR01**（P1・生活・中）旧画面で釣果・餌・展示キットの値下がりを確認できないまま、闇市が素材額で引き取る — `P1-L-12` — PARTIAL / 中 / `TraderSellService.java:355–392,444` / `TraderEnchantments.java:147–156` / `EquipmentProtectionPolicy.java:30,84` / B-238で設備保護を追加。展示キットは売却不可、魚・餌は残存
+- **PL01**（P1・基盤・中）ロールバック後に旧版と新規JARが混在する — `P1-P-01` — PARTIAL / 中 / `rollback-26.2.ps1:429-438,502-513,567`、`stage-prod-26.2.ps1:554-569,1215,1997-1999` / あり（B-221 W2 `9e80a291`。前回change-setのcreatedを隔離する方式に変更）
+- **PL03**（P1・基盤・高）先行した制御JSONの番号と配備IDを別の出所から合成する — `P1-P-01` — PARTIAL / 高 / `controller-set-desired.ps1:258-274,295,374-382`、`lib/infra-common.ps1:1877-1886` / あり（B-221 W2。管理対象はHWM予約に移行。bare synthetic経路は旧合成ロジックのまま）
+- **PL15**（P1・基盤・高）Core構築が途中失敗するとDB書込スレッドと接続が閉じられない — `P1-P-01` — PARTIAL / 高 / `FuguCore.java:81-93,94-117`、`FuguCorePlugin.java:290,2023-2025`、`SingleWriterSqliteEngine.java:38-54`（不変） / あり（migration失敗時のみengine.close追加。migration後の初期化失敗は未保護）
+- **PL204**（P1・基盤・中）処理中に確保期限が切れても、複製・配備は書込みを続けられる — `P1-P-05` — PARTIAL / 中 / verify-slots-init.ps1:386-387,437-447 / stage-prod-26.2.ps1:989-990,1082 / fugu-coord.ps1:387,405 / B-221のop.lockで管理対象への重なりは遮断。期限の再確認・延長は未追加
+- **PL218**（P1・基盤・中）試験の途中でも確保期限が切れると、次の試験が前のPaperを止めに行く — `P1-P-06` — PARTIAL / 中 / `fugu-coord.ps1:386-412,688-691`、`live-test.ps1:1524,1531-1532,566-567,1701-1714,1811,1834-1842`、`real-client-test.ps1:1902,1914-1915`、`lib/infra-common.ps1:582-585` / fugu-coord.ps1不変。infra-common.ps1新規追加と両試験へのop.lockゲート追加で同一ターゲット生存中は緩和、KeepServer時残存
+- **PL403**（P1・基盤・高）復元が同じ検証枠の配備・検証と重なり得る — `P1-P-07` — 高 / `rollback-26.2.ps1:278-282,350,490-500,562-565` / `lib/infra-common.ps1:567-585` / `stage-prod-26.2.ps1:984-1009,1082` / あり（B-221-W1/W2。op.lock新設。ただしrollbackのcoord確保はなし）
+- **CB16**（P2・戦闘・高）表示用の短い遭遇 ID が報酬の重複判定にも使われる　P2・条件付き候補 — `P23-C-01` — PARTIAL / 高 / R/hunt/HuntService.java:548,1099-1100 / M/koma/KomaBattleManager.java:49-52 / あり（0407258c: 遭遇ID 8桁→24桁）
+- **CB219**（P2・戦闘・高）非同期の入場結果からプレイヤー参照・通知へ直接進む — `P23-C-12` — PARTIAL / 高 / RaidRunService.java:594-614,1090,1593 / RaidEntryBillingService.java:1494-1505,1864-1870 / あり（B-230で呼出側はメイン化、課金側の直接通知は残存）
+- **CB238**（P2・戦闘・-）何を待っているのか、実際に今回受け取れたのかが伝わらない — `P23-C-13` — PARTIAL / 中〜高 / fugu-raid/src/main/java/dev/fugu/raid/RaidRecoveryReconciler.java:243-251,329-331 / あり（B-230）: 未知・破損の件数分離と通知は追加、再確認計上と保存失敗の空き不足表示は残存
+- **CB245**（P2・戦闘・高）物品がないときは帰還地点の保存失敗を無視する — `P23-C-14` — PARTIAL / 高 / RaidRunService.java:3371-3383 / 1781-1784, 2118-2122, 2265-2268, 2741-2744 / timeout経路はfail-closed化、他経路は不変
+- **CB252**（P2・戦闘・高）開始中に管理終了しても、同じ世代の施工が続いて試験用の完了処理に進める — `P23-C-14` — PARTIAL / 高 / RaidRunService.java:741-757 / 1697-1714, 2882-2919; RaidWorldService.java:702-719, 1239-1263 / 全員離脱時abortは施工取消を追加、管理終了経路は不変
+- **CB261**（P2・戦闘・高）時間切れの成績・ランキング・称号が実際の抽選結果に連動しない — `P23-C-15` — PARTIAL / 高 / RaidRunService.java:3396-3415 / :3633-3647 / B-230でオフライン・quit捕捉+封印書は枠別実額化。オンライン時間切れは平均式のまま
+- **CB277**（P2・戦闘・高）換金拒否時、返却待ちでも「返却しました」と案内 — `P23-C-15` — PARTIAL / 高 / RaidArtifactExchangeService.java:934-944 / RaidExchangeJournal.java:69-74 / B-230でHELD/RETURNED分離。ただし保留扱いも「返却しました」になる
+- **CB320**（P2・戦闘・高）抽出中断後も防衛警報と増援の段階が残り、別の人の警報とも共有 — `P23-C-18` — PARTIAL / 高 / R/RaidRunService.java:128-141,176-179,4766-4779,4803-4815、R/RaidMobService.java:794-800 / あり（段階はattempt単位、警報期限は共有のまま）
+- **CB37**（P2・戦闘・中）配置できたことを確定する前に旧個体・アイテムを消費する — `P23-C-02` — PARTIAL / 中 / fugu-combat/.../combat/TrainingDummyService.java:634-666,671-722、fugu-combat/.../combat/NecroMinionManager.java:178-182 / あり（一部）
+- **EC117**（P2・経済・中）仮押え前の中断で、成立していない利用分まで日次枠を消費する — `P23-E-06` — PARTIAL / 中 / CasinoWagerGate.java:200-213 / GachaLedgerDb.java:1538-1548,3494-3496 / あり（B-248 `9c38bc2e`、新規GachaLedgerDb・台帳束縛）
+- **EC119**（P2・経済・中）日次台帳の保存失敗を受付側が区別できない — `P23-E-06` — PARTIAL / 中 / GachaLedgerDb.java:3508-3516 / CasinoWagerGate.java:276,292,304,315 / CasinoWagerBook.java:219-227 / あり（B-248、台帳TX化）
+- **EC121**（P2・経済・中）精算失敗を回収したとき、日次枠を戻す根拠が先に消えている — `P23-E-06` — PARTIAL / 中 / SlotService.java:947-984 / CoinflipService.java:334 / BlackjackService.java:983-989 / スロットのみ変更（B-248）、他ゲーム不変
+- **EC130**（P2・経済・中）通貨の精算後に戦績や積立を書けなくても、後から埋め直せない — `P23-E-06` — PARTIAL / 中 / SlotService.java:1067-1082 / GachaLedgerDb.java:1676-1708 / CasinoStatsStore.java:289-292 / スロットのみ変更（B-248）、他ゲーム不変
+- **EC133**（P2・経済・中）停止時に送金を待っても、その後の積立・戦績の更新完了までは待てない — `P23-E-06` — PARTIAL / 中 / RouletteService.java:112-120,420-433 / SlotService.java:278-307 / FuguGachaPlugin.java:333-404 / スロット・プラグイン変更（B-248）、他サービス不変
+- **EC141**（P2・経済・高）公式スロット画面が精算失敗後も回転中のままになり、再度操作できない — `P23-E-07` — PARTIAL / 高 / SlotService.java:138-154,772,835-844,930-939,1346-1351、FuguCasinoScreen.java:1562-1564,1703-1710,2150-2153 / SlotService.java のみ変更（B-248 `9c38bc2e`）、他は不変
+- **EC193**（P2・経済・高）購入・撤去した有料ボードを、持ち物が満杯だと足元に落とす — `P23-E-10` — PARTIAL / 高 / MarketBoardManager.java:784-789,884-889（購入は郵便のみ・commit前満杯拒否） / MarketBoardManager.java:1310-1313,2357-2365（撤去はgiveOrDropで足元ドロップ） / 86e05d2e (B-238) で購入経路変更。撤去側ロジック不変
+- **EC283**（P2・経済・中）不在中の売上通知を、画面へ送る前に既読にする — `P23-E-16` — PARTIAL / 中 / ShopNotifier.java:97-102 / ReturnDigestService.java:144,151-156 / OnboardingBukkitBridge.java:243-252 / あり（一部: 6h+ダイジェスト経路のみ）
+- **EC310**（P2・経済・中）同じ店の複数個体がいると、地図の案内先が最後の更新だけで決まる — `P23-E-17` — PARTIAL / 中 / TraderSpawnService.java:82-94,194-221; TraderLocationListener.java:56,81; TraderLocationStore.java:68,140-175 / 権限ゲート追加。Store自体はコメントのみ
+- **EC338**（P2・経済・中）郵便を一部受け取った後、残数照会の例外で完了件数まで伝わらない — `P23-E-19` — PARTIAL / 中 / MailboxClaimRunner.java:285-330; FuguCorePlugin.java:2819-2838,2881-2893 / B-238でバッチ化。チャット経路は解消、パネル案内に残件あり
+- **EC377**（P2・経済・中）一時DBの隔離結果を実環境の確認に使う一方、正常系は廃止された項目を待つ — `P23-E-21` — PARTIAL / 中 / verify-phase-a-claim-path.ps1:98-112,PhaseAClaimOrchestrationEvidenceTest.java:82-89 / 書換えあり。隔離の単一項目は不変
+- **EC387**（P2・経済・高）保守前に保存した抽選結果を、新しい稼働世代と照合できない — `P23-E-22` — PARTIAL / 高 / GachaSessionStore.java:29-46,202-210 / GachaPullService.java:1613-1615,3553-3571 / あり（9c38bc2e B-248。Companion経路のみlegacyロック）
+- **EC397**（P2・経済・高）無料追加分の確率が数値として不成立のとき、開封方式で判断が分かれる — `P23-E-22` — PARTIAL / 高 / GachaPullService.java:1299,1632,3033,3580,3728-3729,4006,4212-4222 / あり（9c38bc2e B-248。生存経路の判定は統一、範囲検証なし）
+- **EC40**（P2・経済・高）Companionの購入だけは表示時の商品と最終価格を突き合わせない — `P23-E-01` — PARTIAL / 高 / ShopCompanionBridge.java:737-750,397-404,785-790; VillagerPurchaseService.java:1319-1325 / あり（v2解決・legacy制限を追加）
+- **EC416**（P2・経済・中）隔離された郵便にも、同じ操作で受け取り直すよう案内する — `P23-E-23` — PARTIAL / 中 / fugu-core-plugin/.../MailboxClaimRunner.java:555-558,507-508,602,945-958, hub/CoreHubPanelProvider.java:1554-1559 / 大規模作り替え（B-238）。隔離後案内の一部が残存
+- **EC45**（P2・経済・高）建材店の購入一覧1回で、取引状態だけでも165回のDB応答待ちが生じる — `P23-E-02` — PARTIAL / 高 / ShopCompanionBridge.java:1316-1317,1642-1652 / TraderCatalog.java:344,364,401,775,780 / TraderStateCore.java:48,84,148 / 解放一覧のみ非同期化（TraderStateCore.java:223,518-525）。残りは同期submitAndJoinのまま
+- **EC68**（P2・経済・高）コイン抽選の事前エラーで公式画面が「抽選中」のままになる — `P23-E-03` — PARTIAL / 高 / fugu-gacha/.../GachaPullService.java:2712-2734,2869-2881、GachaCompanionBridge.java:477-483 / 大幅変更あり（例外経路のみ通知される）
+- **EC76**（P2・経済・高）天井カウンターと開封結果の保存が独立し、どちらかだけ進む — `P23-E-03` — PARTIAL / 高 / GachaPullService.java:2107-2120,4262-4268、GachaLedgerDb.java:4053-4079,4239-4248 / B-248台帳単一TX化（無料スピン経路は分離のまま）
+- **EC81**（P2・経済・中）宝箱の初回印を先に保存し、未抽選と抽選済みを判別できない — `P23-E-04` — PARTIAL / 中 / GachaChestListener.java:190-199, GachaLedgerDb.java:124-137 / あり（9c38bc2e B-248 台帳化。ただし非天井経路は印→抽選順のまま）
+- **EC89**（P2・経済・高）天井後の再抽選で主帯に変わっても「上振れ！」と通知する — `P23-E-04` — PARTIAL / 高 / GachaSessionStore.java:82-90, GachaReelGui.java:225-228,285-295 / あり（Companion結果のみ緩和。ReelGuiは不変）
+- **EC92**（P2・経済・高）再抽選料金に0を受け付けて表示するが、決済側は0を拒否する — `P23-E-04` — PARTIAL / 高 / GachaPullService.java:3827-3848, GachaRerollCosts.java:27-29,77 / あり（0円決済分岐を追加。負額クランプは不変）
+- **LCS06**（P2・生活・高）通常画面は支払い依頼の手前で例外が起きると「購入処理中」が解除されない — `P23-L-07` — PARTIAL / 高 / `gui/CookingGui.java:1290-1303,930-940,1324-1332`、`economy/CookingEconomy.java:537` / GUI/Economy変更あり（1b8b796bで種・器具経路にtry-catch追加）
+- **LCS17**（P2・生活・中）0Cの器具は料理店で無料、マロンの売り場では非掲載 — `P23-L-23` — PARTIAL / 中 / fugu-cooking/.../CookingEquipmentProvider.java:95-97,126-129 / gui/CookingGui.java:991-1005,1325-1328 / CookingSoftDep.java:52-58 / あり（B-238共通購入で無料経路は消えたが表示・0許容は残る）
+- **LEM06**（P2・生活・中）採掘1操作の配布・追跡・通知の総量を見積もる根拠が足りない — `P23-L-18` — PARTIAL / 中 / ToolEnchantListener.java:244-255,480-547, BulkMiningGuard.java:163-180 / 変更あり（BulkMiningGuard新設）。破壊試行のみリース予算化
+- **LG160**（P2・指揮・中）配送が重なったときも、受取結果の読込失敗時も「インベントリ満杯」 — `P23-K-11` — PARTIAL / 中 / LoungeInstallationManager.java:992-1003; LoungeClaimService.java:74-76,292-294,349-350 / あり（86e05d2e B-238。購入側解消、撤去側は不変）
+- **LM06**（P2・生活・中）依存プラグイン停止・未ロード時の箱の実体が未確認 — `P23-L-01` — PARTIAL / 中 / MinionBatchRunner.java:540-551,1148-1153,1183-1201、FuguMinionBridgePlugin.java:65 / chunk/Container確認が追加されたが依存プラグイン有効状態の確認は残る
+- **NAV01**（P2・UI・中）参加時に「次はどこを見るか」がつながっていない — `P23-U-03` — PARTIAL / 中 / fugu-player-ux/src/main/java/dev/fugu/playerux/onboarding/OnboardingBukkitBridge.java:110-128,406-409、ReturnDigestService.java:102-148 / あり（B-239 ef7aa87c でオンボーディング/復帰ダイジェスト追加）
+- **PL157**（P2・基盤・高）個別パックで必須の素材が欠けても、統合パックの生成検査を通る組合せがある — `P23-P-11` — PARTIAL / 高 / distribution/scripts/build-unified-resourcepack.ps1:127-138、stage-prod-26.2.ps1:464-472,1704 / 個別パック失敗はstage中断するようになったが、統合の必須検査は代表4件のまま
+- **PL159**（P2・基盤・-）サーバー側とゲートウェイ側で、同名ZIPの世代がずれ得る — `P23-P-11` — PARTIAL / 中〜高 / stage-prod-26.2.ps1:1686-1693,1805-1814、build-unified-resourcepack.ps1:179-188 / 同一実行内では同一ZIP+sha256 manifestを共有。Next/S9の独立指定は残存
+- **PL193**（P2・基盤・中）同じ版名で配布内容だけを替えると、取得済みの人に更新が見えない — `P23-P-12` — PARTIAL / 中 / distribution/scripts/build-client-installer.ps1:229-287,394-397,496,531,549 / あり（9e80a291で同版再生成を拒否。packVersionは不変）
+- **PL407**（P2・基盤・中）Coreの設定を初期化した後、プラグインの復元だけでは初期化前の設定に戻らない — `P23-P-26` — PARTIAL / 中 / 配備:1230-1240,243-266、復元:48-65,429-438,490-500 / stage/rollback変更（B-221系 9e80a291）も、上書きと許可リストは該当部分不変
+- **PL408**（P2・基盤・中）S5の再配備は初回用の設定を既存のミニオン設定へ上書きする — `P23-P-26` — PARTIAL / 中 / 配備:1396-1416,510、復元:48-65 / stage変更もS5-4シード処理自体は基準と同一文
+- **PL511**（P2・基盤・高）画面が低いと、未参加でも空の8人分を空けて「招待承諾」が画面の下に出る — `P23-P-33` — PARTIAL / 高 / 画面:302-308,459,474-482,1465-1466 / 画面変更あり（行数キャップ追加、操作欄位置は不変）
+- **CB218**（P3・戦闘・高）参加が決まる前にロビーが閉じ、失敗時も戻らない — `P23-C-12` — PARTIAL / 高 / RaidCompanionBridge.java:354-369,381-411,431-435 / RaidLobbyGuiListener.java:144-145,158-159 / あり（B-230でCompanion側は修正、チェストGUI側は残存）
+- **CB441**（P3・戦闘・中）現在の可否と、全員準備完了を区別する — `P23-C-26` — PARTIAL / 中 / RaidLobbyGui.java:195 / FuguRaidScreen.java:513-514,871-888 / RaidRunSession.java:60-64 / 旧画面の参加者範囲の注記のみ改善、状態区別は残存
+- **CB462**（P3・戦闘・中）仕掛けを片付けた後も台座だけ残る — `P23-C-27` — PARTIAL / 中 / RaidGimmickService.java:422,1041-1043,277-278 / 3ee15c8b のY変更で通常床ケースは緩和。空気下分岐は残存
+- **CB496**（P3・戦闘・中）終了したランの配送連番と返金識別子を保持し続ける — `P23-C-29` — PARTIAL / 中 / fugu-raid/.../RaidRunService.java:696-702,4598-4607; RaidEntryBillingService.java:372-376,989-994,2150-2179 / あり（B-230系）
+- **CB573**（P3・戦闘・中）同梱設定だけでは通常出撃で難度別の値を優先する範囲が分からない — `P23-C-33` — PARTIAL / 中 / config.yml:5-23,10-12 / RaidConfig.java:53-69,83-94,106-127,155-167 / RaidWorldService.java:284-285,616-622 / B-230で同梱設定から死蔵キーを除去し階数・制限時間をtier駆動化。ただし module.size の扱いと設定ファイル内注記・採用値の起動時提示は未整備
+- **EC340**（P3・経済・中）一部受取後の再表示に失敗すると「残り0件は保留」と案内する — `P23-E-19` — PARTIAL / 中 / CoreHubPanelProvider.java:718-753,1530-1539 / asyncStarted分岐追加も残数0の置換は残存
+- **LCS15**（P3・生活・高）チェスト店は、解放条件を購入クリックまで示さない — `P23-L-23` — PARTIAL / 高 / fugu-cooking/.../gui/CookingGui.java:713,991-1005,1311-1332 / あり（B-238で条件文がクリック前には出たが本人状態は渡らない）
+- **LU09**（P3・生活・高）端末の「最小通貨単位」という項目名にコイン数が入る — `P23-L-03` — PARTIAL / 高 / fugu-fishing/src/main/java/dev/fugu/fishing/FishingWireCodec.java:86-92; FishingCompanionBridge.java:637,661,675,734,797-799; FishingTerminalScreen.java:351,541,928,957-959,1926-1928 / あり（B-238でショップ価格のみminor化）
+- **TV07**（P3・指揮・高）空の一覧だけ、ページ分割に成功してから符号化で失敗する — `P23-K-04` — PARTIAL / 高 / TvQueuePageFrame.java:20-21,42-45、TvHomePageFrame.java:22-33,50-53 / 識別子等に上限追加。空ページ時短絡は存続し shelfTitle は無制限
+
+## UNVERIFIED（1件）
+- **LG52**（P2・指揮・中）探索者の補正が説明どおり近道だけのものか、協力戦にも効くものか — `P23-K-06` — UNVERIFIED / 中 / LifeGameModels.java:121-122、FuguLifeGameScreen.java:354、LifeGameEngine.java:891-892,1055-1056 / なし

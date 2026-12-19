@@ -26,12 +26,13 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
     private final GachaResourcePackService resourcePackService;
     private final GachaMenuGui menuGui;
     private final GachaCompanionBridge gachaBridge;
+    private final GachaReelGui reelGui;
 
     public GachaCommand(
             GachaPullService pullService,
             GachaResourcePackService resourcePackService,
             GachaMenuGui menuGui) {
-        this(pullService, resourcePackService, menuGui, null);
+        this(pullService, resourcePackService, menuGui, null, null);
     }
 
     public GachaCommand(
@@ -39,10 +40,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             GachaResourcePackService resourcePackService,
             GachaMenuGui menuGui,
             GachaCompanionBridge gachaBridge) {
+        this(pullService, resourcePackService, menuGui, gachaBridge, null);
+    }
+
+    public GachaCommand(
+            GachaPullService pullService,
+            GachaResourcePackService resourcePackService,
+            GachaMenuGui menuGui,
+            GachaCompanionBridge gachaBridge,
+            GachaReelGui reelGui) {
         this.pullService = pullService;
         this.resourcePackService = resourcePackService;
         this.menuGui = menuGui;
         this.gachaBridge = gachaBridge;
+        this.reelGui = reelGui;
     }
 
     @Override
@@ -60,7 +71,7 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 }
             } else {
                 sender.sendMessage(
-                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|accept|reroll|ticket|pity|gokujo|resourcepack");
             }
             return true;
         }
@@ -144,6 +155,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 pullService.resume(player);
                 yield true;
             }
+            case "accept" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("§cプレイヤーのみ実行できます");
+                    yield true;
+                }
+                yield handleAccept(player, args);
+            }
+            case "reroll" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("§cプレイヤーのみ実行できます");
+                    yield true;
+                }
+                yield handleReroll(player, args);
+            }
             case "pity" -> {
                 if (args.length >= 2 && "drop".equalsIgnoreCase(args[1])) {
                     yield pityDrop(sender, args);
@@ -156,10 +181,48 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             case "resourcepack", "pack" -> resourcePack(sender, args);
             default -> {
                 sender.sendMessage(
-                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|accept|reroll|ticket|pity|gokujo|resourcepack");
                 yield true;
             }
         };
+    }
+
+    private boolean handleAccept(Player player, String[] args) {
+        if (args == null || args.length != 1) {
+            player.sendMessage("使い方: /gacha accept");
+            return true;
+        }
+        if (reelGui == null) {
+            player.sendMessage("§c利用できません（ガチャ演出が無効です）");
+            return true;
+        }
+        reelGui.accept(player);
+        return true;
+    }
+
+    private boolean handleReroll(Player player, String[] args) {
+        if (args == null || args.length > 2) {
+            player.sendMessage("/gacha reroll [full|item|enchant|level|cancel]");
+            return true;
+        }
+        if (reelGui == null) {
+            player.sendMessage("§c利用できません（ガチャ演出が無効です）");
+            return true;
+        }
+        if (args.length <= 1) {
+            reelGui.showRerollMenu(player);
+            return true;
+        }
+        String sub = args[1].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "full" -> reelGui.selectReroll(player, GachaRerollMode.FULL);
+            case "item" -> reelGui.selectReroll(player, GachaRerollMode.ITEM);
+            case "enchant" -> reelGui.selectReroll(player, GachaRerollMode.ENCHANT);
+            case "level" -> reelGui.selectReroll(player, GachaRerollMode.LEVEL);
+            case "cancel", "やめる" -> reelGui.cancelReroll(player);
+            default -> player.sendMessage("/gacha reroll [full|item|enchant|level|cancel]");
+        }
+        return true;
     }
 
     private boolean open10(CommandSender sender, String[] args) {
@@ -916,7 +979,7 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
 
     private boolean adminLedger(CommandSender sender, String[] args, GachaLedgerDb db) {
         if (args.length < 3) {
-            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin ledger resume-delivery|reconcile-unknown ...");
+            rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "usage: admin ledger resume-delivery|reconcile-unknown|discard-corrupt-session ...");
             return true;
         }
         String sub = args[2].toLowerCase(Locale.ROOT);
@@ -1000,11 +1063,107 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 rconOk(sender, "ledger resume-delivery " + deliveryId);
                 return true;
             }
+            case "discard-corrupt-session" -> {
+                sender.sendMessage(
+                        executeDiscardCorruptSession(
+                                isAdmin(sender),
+                                () -> db,
+                                uuid ->
+                                        pullService != null
+                                                && pullService.sessions() != null
+                                                && pullService.sessions().isCorruptSession(uuid),
+                                () -> {
+                                    if (pullService != null && pullService.sessions() != null) {
+                                        pullService.sessions().refreshCorruptSessions();
+                                    }
+                                },
+                                sender.getName(),
+                                args,
+                                Bukkit.getLogger()));
+                return true;
+            }
             default -> {
                 rconErr(sender, GachaRconResponse.INVALID_STATE_OR_CAS, "unknown ledger subcommand: " + sub);
                 return true;
             }
         }
+    }
+
+    /**
+     * {@code /gacha admin ledger discard-corrupt-session <player|uuid> <evidence>} (B-279 A-5,
+     * design §3.1, Fix-5): never deletes anything. After the same permission/usage/evidence/
+     * target/ledger/corrupt checks, a verified corrupt session is refused with {@code ERR
+     * INVALID_STATE_OR_CAS} and the original row plus related ledger rows are preserved
+     * untouched. Strict one-line RCON response.
+     * Package-private and ledger-injected so unit tests can drive it without Bukkit.
+     *
+     * <p>Check order: permission -&gt; usage -&gt; {@code ERR EMPTY_EVIDENCE} for a missing/blank
+     * evidence note -&gt; target resolution -&gt; ledger availability -&gt; corrupt-session gate
+     * (B-02: a session that is not actually corrupt is {@code ERR INVALID_STATE_OR_CAS} and is
+     * never deleted; {@code corruptChecker} is the session store's {@code isCorruptSession})
+     * -&gt; Fix-5 refusal ({@code ERR INVALID_STATE_OR_CAS corrupt session deletion disabled}),
+     * with no DB change and no session-store refresh.
+     */
+    static String executeDiscardCorruptSession(
+            boolean admin,
+            java.util.function.Supplier<GachaLedgerDb> ledgerSupplier,
+            java.util.function.Predicate<UUID> corruptChecker,
+            Runnable refreshAction,
+            String actorName,
+            String[] args,
+            java.util.logging.Logger logger) {
+        if (!admin) {
+            return GachaRconResponse.err(GachaRconResponse.PERMISSION_DENIED, "fugu.gacha.admin required");
+        }
+        if (args == null || args.length < 4) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_STATE_OR_CAS,
+                    "usage: admin ledger discard-corrupt-session <player|uuid> <evidence>");
+        }
+        String evidence = joinTail(args, 4);
+        if (evidence.isEmpty()) {
+            return GachaRconResponse.err(GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+        }
+        Optional<java.util.UUID> target = resolveTargetUuid(args[3]);
+        if (target.isEmpty()) {
+            return GachaRconResponse.err(GachaRconResponse.UNKNOWN_PLAYER, "unknown player: " + args[3]);
+        }
+        GachaLedgerDb db = ledgerSupplier == null ? null : ledgerSupplier.get();
+        if (db == null) {
+            return GachaRconResponse.err(GachaRconResponse.LEDGER_FROZEN, "ledger unavailable");
+        }
+        // B-02: only a session the store actually failed to rebuild may be discarded; a healthy
+        // session (charged / unrevealed) must never be deleted by mistake.
+        boolean corrupt;
+        try {
+            corrupt = corruptChecker != null && corruptChecker.test(target.get());
+        } catch (RuntimeException ex) {
+            if (logger != null) {
+                logger.log(
+                        java.util.logging.Level.WARNING,
+                        "gacha corrupt-session check failed player=" + target.get(),
+                        ex);
+            }
+            corrupt = false;
+        }
+        if (!corrupt) {
+            return GachaRconResponse.err(
+                    GachaRconResponse.INVALID_STATE_OR_CAS, "not a corrupt session: " + target.get());
+        }
+        // Fix-5 (A-5): even a verified corrupt session is never deleted here. The original row
+        // and all related payment/ticket/prize/delivery ledger rows are preserved untouched
+        // (no DB write, no session-store refresh); recovery is an offline procedure requiring
+        // rights verification and separate approval.
+        if (logger != null) {
+            logger.warning(
+                    "gacha corrupt-session deletion refused (original preserved) player="
+                            + target.get()
+                            + " actor="
+                            + actorName);
+        }
+        return GachaRconResponse.err(
+                GachaRconResponse.INVALID_STATE_OR_CAS,
+                "corrupt session deletion disabled: original row and rights preserved");
     }
 
     private boolean pity(CommandSender sender, String[] args) {
@@ -1142,6 +1301,8 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             "buy",
                             "claim",
                             "resume",
+                            "accept",
+                            "reroll",
                             "ticket",
                             "pity",
                             "admin",
@@ -1157,6 +1318,9 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             .map(r -> r.name().toLowerCase(Locale.ROOT))
                             .toList(),
                     args[1]);
+        }
+        if (args.length == 2 && "reroll".equalsIgnoreCase(args[0])) {
+            return filter(List.of("full", "item", "enchant", "level", "cancel"), args[1]);
         }
         if (args.length == 2 && "gokujo".equalsIgnoreCase(args[0])) {
             return filter(List.of("list", "fulfill", "odds"), args[1]);
@@ -1175,6 +1339,10 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length == 2 && "admin".equalsIgnoreCase(args[0])) {
             return filter(List.of("payments", "casino", "ledger"), args[1]);
+        }
+        if (args.length == 3 && "admin".equalsIgnoreCase(args[0]) && "ledger".equalsIgnoreCase(args[1])) {
+            return filter(
+                    List.of("reconcile-unknown", "resume-delivery", "discard-corrupt-session"), args[2]);
         }
         if (args.length == 3 && "pity".equalsIgnoreCase(args[0]) && "drop".equalsIgnoreCase(args[1])) {
             return filter(List.of("get", "set", "reset"), args[2]);

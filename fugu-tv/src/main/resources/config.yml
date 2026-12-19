@@ -1,9 +1,14 @@
 currency-id: "fugu_coin"
 currency-scale: 2
 
-# Physical seals (Wave 2A): general JAR forces all 7 OFF regardless of these values.
-# Verify JAR forces 6 OFF; only purchase.verify-harness-enabled may be effective
-# (and only with a VALID VerifyEphemeralPurchaseGate in phase=main).
+# Feature gates (Wave 2B): in the general JAR, purchase.enabled and
+# public-history.enabled follow this config (both default false below);
+# purchase.verify-harness-enabled is verify-JAR-only. The remaining four
+# features (external-catalog, admin issue-commands, admin no-return-remove,
+# auto-refund-on-delivery-failure) stay physically sealed OFF in both JARs.
+# In the verify JAR only purchase.verify-harness-enabled may be effective
+# (and only with a VALID VerifyEphemeralPurchaseGate in phase=main);
+# purchase.enabled and public-history.enabled stay OFF there.
 purchase:
   enabled: false
   verify-harness-enabled: false

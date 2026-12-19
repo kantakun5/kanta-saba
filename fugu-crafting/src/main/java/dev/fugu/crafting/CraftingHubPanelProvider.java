@@ -388,7 +388,8 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
                     noticeTone,
                     refreshDashboard);
         }
-        return buildView(count, tables, tab, notice, noticeTone, bossToolsEnabled);
+        boolean bossUnlocked = BossProcessingAccess.isBlacksmithUnlocked(playerId);
+        return buildView(count, tables, tab, notice, noticeTone, bossToolsEnabled, bossUnlocked);
     }
 
     private GearItem resolveSelectedGear(UUID playerId, List<GearItem> eligible) {
@@ -705,6 +706,18 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
             String notice,
             String noticeTone,
             boolean bossToolsEnabled) {
+        // Player 文脈が取れない純表示用の互換シグネチャ（解禁状態は buildCurrentView 側で絞る）。
+        return buildView(craftCount, tables, tab, notice, noticeTone, bossToolsEnabled, true);
+    }
+
+    static HubPanelView buildView(
+            int craftCount,
+            CraftTables tables,
+            Tab tab,
+            String notice,
+            String noticeTone,
+            boolean bossToolsEnabled,
+            boolean bossToolsUnlocked) {
         if (tab == Tab.REROLL) {
             return buildRerollView(
                     craftCount,
@@ -803,7 +816,7 @@ public final class CraftingHubPanelProvider implements HubPanelProvider, Listene
                                 rarityTone(rarity)));
             }
             sections.add(new HubPanelView.Section("レアリティ確率・枠数", rarityRows));
-            if (bossToolsEnabled) {
+            if (bossToolsEnabled && bossToolsUnlocked) {
                 List<HubPanelView.Row> bossRows = new ArrayList<>();
                 for (BossToolCatalog.Definition definition : BossToolCatalog.all()) {
                     bossRows.add(

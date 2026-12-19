@@ -1,0 +1,82 @@
+{
+  "scenario": "ai-price",
+  "startedAt": "2026-12-19T18:06:04.140Z",
+  "finishedAt": "2026-12-19T18:07:05.747Z",
+  "durationMs": 61607,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "worker health jev",
+      "pass": true,
+      "durationMs": 243,
+      "detail": "{\"ok\":true,\"service\":\"EconomyProposalWorker\",\"mode\":\"jev\",\"model\":\"jev-1.13.0\",\"input_tokens\":0,\"output_tokens\":0}"
+    },
+    {
+      "name": "prices before",
+      "pass": true,
+      "durationMs": 112,
+      "detail": "Price Oracle (1434)\n  minecraft:acacia_boat=7.2 v0 prop=seed\n  minecraft:acacia_button=1.44 v0 prop=seed\n  minecraft:acacia_chest_boat=20.56 v1 prop=5553195f-d46e-44ef-9691-9a5cdfc30692\n  minecraft:acacia_door=2.88 v0 prop=seed\n  minecraft:acacia_fence=2.4 v0 prop=seed\n  minecraft:acacia_fence_gate=5.76 v0 prop=seed\n  minecraft:acacia_hanging_sign=10.2 v1 prop=9ef77a98-75d8-468b-bad4-cb9c2012c24c\n  minecraft:acacia_leaves=0.3 v0 prop=seed\n  minecraft:acacia_log=4.0 v0 prop=seed\n  minecraft:acaci"
+    },
+    {
+      "name": "first pull applies",
+      "pass": true,
+      "durationMs": 216,
+      "detail": "aggregate → worker pull…\n | 相場価格更新 v1 by=auto:ingest proposalId=6718417b-b5ef-49cc-9e43-0c57447ac50e — minecraft:acacia_shelf"
+    },
+    {
+      "name": "prices after",
+      "pass": true,
+      "durationMs": 109,
+      "detail": "Price Oracle (1434)\n  minecraft:acacia_boat=7.2 v0 prop=seed\n  minecraft:acacia_button=1.44 v0 prop=seed\n  minecraft:acacia_chest_boat=20.56 v1 prop=5553195f-d46e-44ef-9691-9a5cdfc30692\n  minecraft:acacia_door=2.88 v0 prop=seed\n  minecraft:acacia_fence=2.4 v0 prop=seed\n  minecraft:acacia_fence_gate=5.76 v0 prop=seed\n  minecraft:acacia_hanging_sign=10.2 v1 prop=9ef77a98-75d8-468b-bad4-cb9c2012c24c\n  minecraft:acacia_leaves=0.3 v0 prop=seed\n  minecraft:acacia_log=4.0 v0 prop=seed\n  minecraft:acaci"
+    },
+    {
+      "name": "proposal is jev",
+      "pass": true,
+      "durationMs": 217,
+      "detail": "id=6718417b-b5ef-49cc-9e43-0c57447ac50e status=APPLIED period=live-2026-12-19\n  obs gini=0.5388\n  obs player_count=3.0\n  obs total_supply_minor=9.2924467E7\n  obs source_volume_minor=1.08520569E8\n  obs sink_volume_minor=1.347E7\n  obs imbalance_ratio=8.0565\n  obs basket_index=1.0\n  minecraft:acacia_shelf 10.0→10.2 risk=low\n  warnings=jev-1.13.0\n  apply=minecraft:acacia_shelf:10.0->10.2\n（S10-3: dual "
+    },
+    {
+      "name": "second pull cooldown",
+      "pass": true,
+      "durationMs": 60091,
+      "detail": "id=c0ab64e2-5ba0-4348-86f8-f9fe93b586f3 status=APPLY_FAILED period=live-2026-12-19\n  obs gini=0.5388\n  obs player_count=3.0\n  obs total_supply_minor=9.2924467E7\n  obs source_volume_minor=1.08520569E8\n  obs sink_volume_minor=1.347E7\n  obs imbalance_ratio=8.0565\n  obs basket_index=1.0\n  minecraft:acacia_shelf 10.2→10.4 risk=low\n  warnings=jev-1.13.0\n  apply=COOLDOWN minecraft:acacia_shelf waitSec=86"
+    }
+  ],
+  "notes": [
+    "worker pid=23412 jar=FuguEconomyProposalWorker-0.1.0-S11.jar",
+    "move minecraft:acacia_shelf from 10 v0",
+    "minecraft:acacia_shelf 10 -> 10.2",
+    "id=6718417b-b5ef-49cc-9e43-0c57447ac50e status=APPLIED period=live-2026-12-19\n  obs gini=0.5388\n  obs player_count=3.0\n  obs total_supply_minor=9.2924467E7\n  obs source_volume_minor=1.08520569E8\n  obs sink_volume_minor=1.347E7\n  obs imbalance_ratio=8.0565\n  obs basket_index=1.0\n  minecraft:acacia_shelf 10.0→10.2 risk=low\n  warnings=jev-1.13.0\n  apply=minecraft:acacia_shelf:10.0->10.2\n（S10-3: dual ",
+    "{\"ok\":true,\"service\":\"EconomyProposalWorker\",\"mode\":\"jev\",\"model\":\"jev-1.13.0\",\"input_tokens\":3760,\"output_tokens\":136}"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[03:06:02] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "b6304f30f80d7a12acf3dfb2b350b9cf0b2504431bb84f6d8811eb657eb6c159",
+    "coordLeaseId": "lease-a70f5f618c75",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "ai-price",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "b6304f30f80d7a12acf3dfb2b350b9cf0b2504431bb84f6d8811eb657eb6c159"
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "scenario": "b290-held-ticket-reel",
+  "startedAt": "2026-12-19T12:01:11.906Z",
+  "finishedAt": "2026-12-19T12:01:25.531Z",
+  "durationMs": 13625,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "FuguGacha稼働確認",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "FuguGacha enabled"
+    },
+    {
+      "name": "参加＆サバイバル準備",
+      "pass": true,
+      "durationMs": 1762,
+      "detail": "joined fugubot1 survival clear ok"
+    },
+    {
+      "name": "common手持ち開封（3リール停止順・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 3353,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | reelStop item=879ms enchant=1378ms level=2129ms claim=2129ms | bossbarSpinning=true fakeout=false | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (chorus_plant)"
+    },
+    {
+      "name": "common手持ち開封（スピン中断→/gacha resume再開・受け取る）",
+      "pass": true,
+      "durationMs": 4318,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | aborted during spin (bossbarBeforeClose=true clearedAfterAbort=true) | resumed reelStop item=866ms enchant=1493ms level=2241ms claim=2241ms | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (deepslate_brick_stairs)"
+    },
+    {
+      "name": "legendary手持ち開封（高レア演出・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 3375,
+      "detail": "give=レジェンダリー×1 を fugubot1 に付与\n | reelStop item=874ms enchant=1498ms level=2244ms claim=2244ms | bossbarSpinning=true fakeout=true | ticketsAfter=0 itemsAfter=1 itemsBeforeClaim=0 papersBeforeClaim=0 papersAfter=0 (white_carpet)"
+    }
+  ],
+  "notes": [
+    "音・画面フラッシュ等の演出は Mineflayer では未検証（ユーザー実機確認）"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 2,
+  "fuguOrViaErrorCount": 1,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:01:05] [Server thread/ERROR]: [FuguCore] claim-proof restore ledger verification failed closed: core operations regressed below ledger minimum (db-only rollback suspected) — claim/confirm/prune/link stay OFF until an administrator repairs the ledger"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[21:01:10] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+    "coordLeaseId": "lease-8a97e193bc50",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b290-held-ticket-reel",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391"
+  }
+}

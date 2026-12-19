@@ -1,0 +1,418 @@
+{
+  "schema": "b234b-fugu-tv/scenario-result/v1",
+  "pass": true,
+  "mode": "general",
+  "stage": "general-off",
+  "bootLabelOrPhase": "general-off",
+  "label": "general-off",
+  "outerRunId": "b234b2-g3-20261219a",
+  "launchNonce": "19ae5fe2d985bbc7ab321533ac7307954edea6e9e1485bc838271e26ea4097b1",
+  "expectedBootInstanceId": "67cedb3d-28b7-4bc2-8c78-77d14b2c95b0",
+  "deploymentId": "tv-b234b2-g3-20261219a-general-off",
+  "paperPid": 31600,
+  "isolationMode": "A",
+  "startedAtEpochMs": 1797640533385,
+  "finishedAtEpochMs": 1797640547317,
+  "budgetMs": 60000,
+  "budgetRemainingMs": 46068,
+  "steps": [
+    {
+      "name": "connect-rcon",
+      "ok": true,
+      "startedAtEpochMs": 1797640535713,
+      "finishedAtEpochMs": 1797640538976
+    },
+    {
+      "name": "general-admin-status",
+      "ok": true,
+      "startedAtEpochMs": 1797640538977,
+      "detail": {
+        "bootInstanceId": "67cedb3d-28b7-4bc2-8c78-77d14b2c95b0",
+        "launchNonce": "19ae5fe2d985bbc7ab321533ac7307954edea6e9e1485bc838271e26ea4097b1",
+        "releaseChannel": "wave2a-general",
+        "verifyHarnessCompiled": "false",
+        "dbMode": "rw_normal",
+        "features": {
+          "purchase.enabled": "false",
+          "purchase.verify-harness-enabled": "false",
+          "external-catalog.enabled": "false",
+          "public-history.enabled": "false",
+          "admin.issue-commands-enabled": "false",
+          "admin.no-return-remove-enabled": "false",
+          "purchase.auto-refund-on-delivery-failure": "false"
+        },
+        "persistedCasReservations": {
+          "charge": "0",
+          "delivery": "0",
+          "pickupDelivery": "0",
+          "fund": "0"
+        },
+        "bootApiInvocations": {
+          "charge": "0",
+          "fund": "0",
+          "rewardMail": "0",
+          "refund": "0"
+        },
+        "classification": [
+          {
+            "table": "tv_furniture_ops",
+            "uOld": 0,
+            "iClassified": 0,
+            "tClean": 0
+          },
+          {
+            "table": "tv_orders",
+            "uOld": 0,
+            "iClassified": 0,
+            "tClean": 0
+          }
+        ],
+        "coreRuntimeFlags": {
+          "login-reward-enabled": "false",
+          "online-bonus-enabled": "false",
+          "server-day-enabled": "false",
+          "achievement-rewards-enabled": "false",
+          "daily-challenge-enabled": "false",
+          "phase-a-auto-verify": "false",
+          "unified-resource-pack.enabled": "false",
+          "companion-hud-enabled": "false",
+          "currency-id": "fugu_coin",
+          "currency-scale": "2"
+        },
+        "rawLines": [
+          "tv admin status: bootInstanceId=67cedb3d-28b7-4bc2-8c78-77d14b2c95b0 launchNonce=19ae5fe2d985bbc7ab321533ac7307954edea6e9e1485bc838271e26ea4097b1 releaseChannel=wave2a-general verifyHarnessCompiled=false dbMode=rw_normal startupRecoveryPhase=READY_NORMAL shutdownPhase=RUNNING shutdownWinner=NONE unresolvedCoreCallsRemaining=0 trackedActiveOpsRemaining=0",
+          "tv admin status features={purchase.enabled=false, purchase.verify-harness-enabled=false, external-catalog.enabled=false, public-history.enabled=false, admin.issue-commands-enabled=false, admin.no-return-remove-enabled=false, purchase.auto-refund-on-delivery-failure=false}",
+          "tv admin status persistedCasReservations={charge=0, delivery=0, pickupDelivery=0, fund=0} bootApiInvocations=BootApiInvocations[charge=0, fund=0, rewardMail=0, refund=0]",
+          "tv admin status classification table=tv_furniture_ops uOld=0 iClassified=0 tClean=0",
+          "tv admin status classification table=tv_orders uOld=0 iClassified=0 tClean=0",
+          "tv admin status coreRuntimeConfigFlags.login-reward-enabled=false",
+          "tv admin status coreRuntimeConfigFlags.online-bonus-enabled=false",
+          "tv admin status coreRuntimeConfigFlags.server-day-enabled=false",
+          "tv admin status coreRuntimeConfigFlags.achievement-rewards-enabled=false",
+          "tv admin status coreRuntimeConfigFlags.daily-challenge-enabled=false",
+          "tv admin status coreRuntimeConfigFlags.phase-a-auto-verify=false",
+          "tv admin status coreRuntimeConfigFlags.unified-resource-pack.enabled=false",
+          "tv admin status coreRuntimeConfigFlags.companion-hud-enabled=false",
+          "tv admin status coreRuntimeConfigFlags.currency-id=fugu_coin currency-scale=2"
+        ],
+        "hasFullOutput": true
+      },
+      "finishedAtEpochMs": 1797640539090
+    },
+    {
+      "name": "general-join-fugubot1",
+      "ok": true,
+      "startedAtEpochMs": 1797640539090,
+      "detail": {
+        "username": "fugubot1",
+        "socketSessionId": 2,
+        "role": "bot1"
+      },
+      "finishedAtEpochMs": 1797640544906
+    },
+    {
+      "name": "general-verify-unavailable",
+      "ok": true,
+      "startedAtEpochMs": 1797640544906,
+      "detail": {
+        "refusalLine": "tv verify: unavailable in this JAR"
+      },
+      "finishedAtEpochMs": 1797640545538
+    },
+    {
+      "name": "general-nonop-denials",
+      "ok": true,
+      "startedAtEpochMs": 1797640545538,
+      "detail": {
+        "statusDenied": true,
+        "prepareShutdownConsoleOnly": true
+      },
+      "finishedAtEpochMs": 1797640547243
+    }
+  ],
+  "failures": [],
+  "unexpectedDisconnect": null,
+  "socketSessions": [
+    {
+      "socketSessionId": 1,
+      "role": "rcon",
+      "host": "127.0.0.1",
+      "port": 25578,
+      "localAddress": "127.0.0.1",
+      "localPort": 58187,
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 25578,
+      "connectStartedAtEpochMs": 1797640538973,
+      "monitorAttachedAtEpochMs": 1797640538974,
+      "connectedAtEpochMs": 1797640538975,
+      "closedAtEpochMs": 1797640547245,
+      "plannedClose": true,
+      "regated": false,
+      "unexpectedClose": false
+    },
+    {
+      "socketSessionId": 2,
+      "role": "bot1",
+      "host": "127.0.0.1",
+      "port": 1126,
+      "localAddress": "127.0.0.1",
+      "localPort": 63175,
+      "remoteAddress": "127.0.0.1",
+      "remotePort": 1126,
+      "connectStartedAtEpochMs": 1797640543422,
+      "monitorAttachedAtEpochMs": 1797640543423,
+      "connectedAtEpochMs": 1797640543730,
+      "closedAtEpochMs": 1797640547245,
+      "plannedClose": true,
+      "regated": false,
+      "unexpectedClose": false
+    }
+  ],
+  "ownershipGates": [
+    {
+      "port": 25578,
+      "role": "rcon",
+      "atEpochMs": 1797640538973,
+      "ok": true,
+      "reasons": [],
+      "mode": "verify-socket-ownership",
+      "freshnessMs": 17,
+      "freshnessLimitMs": 2000,
+      "owningProcess": 31600,
+      "expectedProcess": 31600,
+      "localAddress": "127.0.0.1",
+      "wildcardCount": 0,
+      "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\general-off",
+      "errors": [],
+      "observedAtEpochMs": 1797640538875,
+      "raw": {
+        "ok": true,
+        "mode": "verify-socket-ownership",
+        "port": 25578,
+        "freshnessMs": 17,
+        "freshnessLimitMs": 2000,
+        "owningProcess": 31600,
+        "expectedProcess": 31600,
+        "localAddress": "127.0.0.1",
+        "wildcardCount": 0,
+        "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\general-off",
+        "errors": [],
+        "checkedAtEpochMs": 1797640538892,
+        "expectedBootInstanceId": "67cedb3d-28b7-4bc2-8c78-77d14b2c95b0",
+        "launchNonce": "19ae5fe2d985bbc7ab321533ac7307954edea6e9e1485bc838271e26ea4097b1",
+        "deploymentId": "tv-b234b2-g3-20261219a-general-off",
+        "expectedJavaExe": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "expectedNodeExe": "C:\\Program Files\\nodejs\\node.exe",
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "creationDate": "12/19/2026 09:35:14",
+        "observedAtEpochMs": 1797640538875,
+        "stageRealPathMatch": true,
+        "expectedPaperPid": 31600
+      }
+    },
+    {
+      "port": 1126,
+      "role": "bot",
+      "atEpochMs": 1797640542952,
+      "ok": true,
+      "reasons": [],
+      "mode": "verify-socket-ownership",
+      "freshnessMs": 14,
+      "freshnessLimitMs": 2000,
+      "owningProcess": 31600,
+      "expectedProcess": 31600,
+      "localAddress": "127.0.0.1",
+      "wildcardCount": 0,
+      "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\general-off",
+      "errors": [],
+      "observedAtEpochMs": 1797640542558,
+      "raw": {
+        "ok": true,
+        "mode": "verify-socket-ownership",
+        "port": 1126,
+        "freshnessMs": 14,
+        "freshnessLimitMs": 2000,
+        "owningProcess": 31600,
+        "expectedProcess": 31600,
+        "localAddress": "127.0.0.1",
+        "wildcardCount": 0,
+        "stageRealPath": "C:\\Users\\12100f\\AppData\\Local\\fugu-tv-verify-ephemeral\\run-b234b2-g3-20261219a\\general-off",
+        "errors": [],
+        "checkedAtEpochMs": 1797640542572,
+        "expectedBootInstanceId": "67cedb3d-28b7-4bc2-8c78-77d14b2c95b0",
+        "launchNonce": "19ae5fe2d985bbc7ab321533ac7307954edea6e9e1485bc838271e26ea4097b1",
+        "deploymentId": "tv-b234b2-g3-20261219a-general-off",
+        "expectedJavaExe": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "expectedNodeExe": "C:\\Program Files\\nodejs\\node.exe",
+        "executablePath": "C:\\fugu-work\\tools\\jdk-25\\bin\\java.exe",
+        "creationDate": "12/19/2026 09:35:14",
+        "observedAtEpochMs": 1797640542558,
+        "stageRealPathMatch": true,
+        "expectedPaperPid": 31600
+      }
+    }
+  ],
+  "wireDecodes": [],
+  "expectationTable": {
+    "expected": {
+      "purchases": 4,
+      "returns": 32,
+      "issued": 36,
+      "consumed": 35,
+      "unspent": 1,
+      "installed": 3,
+      "mailboxAvailable": 0,
+      "balanceMinorAtScale2": 0,
+      "fullRefusals": 1,
+      "firstThreeMajor": 50000,
+      "additionalMajor": 5000,
+      "fundMajor": 55000,
+      "fundMinorAtScale2": 5500000,
+      "totalSpendMajor": 55000,
+      "scale2": 2
+    },
+    "observed": {
+      "purchases": 0,
+      "returns": 0,
+      "issued": 0,
+      "consumed": 0,
+      "unspent": 0,
+      "installed": null,
+      "mailboxAvailable": null,
+      "fullRefusals": 0
+    }
+  },
+  "measurements": {
+    "adminStatus": {
+      "bootInstanceId": "67cedb3d-28b7-4bc2-8c78-77d14b2c95b0",
+      "launchNonce": "19ae5fe2d985bbc7ab321533ac7307954edea6e9e1485bc838271e26ea4097b1",
+      "releaseChannel": "wave2a-general",
+      "verifyHarnessCompiled": "false",
+      "dbMode": "rw_normal",
+      "features": {
+        "purchase.enabled": "false",
+        "purchase.verify-harness-enabled": "false",
+        "external-catalog.enabled": "false",
+        "public-history.enabled": "false",
+        "admin.issue-commands-enabled": "false",
+        "admin.no-return-remove-enabled": "false",
+        "purchase.auto-refund-on-delivery-failure": "false"
+      },
+      "persistedCasReservations": {
+        "charge": "0",
+        "delivery": "0",
+        "pickupDelivery": "0",
+        "fund": "0"
+      },
+      "bootApiInvocations": {
+        "charge": "0",
+        "fund": "0",
+        "rewardMail": "0",
+        "refund": "0"
+      },
+      "classification": [
+        {
+          "table": "tv_furniture_ops",
+          "uOld": 0,
+          "iClassified": 0,
+          "tClean": 0
+        },
+        {
+          "table": "tv_orders",
+          "uOld": 0,
+          "iClassified": 0,
+          "tClean": 0
+        }
+      ],
+      "coreRuntimeFlags": {
+        "login-reward-enabled": "false",
+        "online-bonus-enabled": "false",
+        "server-day-enabled": "false",
+        "achievement-rewards-enabled": "false",
+        "daily-challenge-enabled": "false",
+        "phase-a-auto-verify": "false",
+        "unified-resource-pack.enabled": "false",
+        "companion-hud-enabled": "false",
+        "currency-id": "fugu_coin",
+        "currency-scale": "2"
+      },
+      "rawLines": [
+        "tv admin status: bootInstanceId=67cedb3d-28b7-4bc2-8c78-77d14b2c95b0 launchNonce=19ae5fe2d985bbc7ab321533ac7307954edea6e9e1485bc838271e26ea4097b1 releaseChannel=wave2a-general verifyHarnessCompiled=false dbMode=rw_normal startupRecoveryPhase=READY_NORMAL shutdownPhase=RUNNING shutdownWinner=NONE unresolvedCoreCallsRemaining=0 trackedActiveOpsRemaining=0",
+        "tv admin status features={purchase.enabled=false, purchase.verify-harness-enabled=false, external-catalog.enabled=false, public-history.enabled=false, admin.issue-commands-enabled=false, admin.no-return-remove-enabled=false, purchase.auto-refund-on-delivery-failure=false}",
+        "tv admin status persistedCasReservations={charge=0, delivery=0, pickupDelivery=0, fund=0} bootApiInvocations=BootApiInvocations[charge=0, fund=0, rewardMail=0, refund=0]",
+        "tv admin status classification table=tv_furniture_ops uOld=0 iClassified=0 tClean=0",
+        "tv admin status classification table=tv_orders uOld=0 iClassified=0 tClean=0",
+        "tv admin status coreRuntimeConfigFlags.login-reward-enabled=false",
+        "tv admin status coreRuntimeConfigFlags.online-bonus-enabled=false",
+        "tv admin status coreRuntimeConfigFlags.server-day-enabled=false",
+        "tv admin status coreRuntimeConfigFlags.achievement-rewards-enabled=false",
+        "tv admin status coreRuntimeConfigFlags.daily-challenge-enabled=false",
+        "tv admin status coreRuntimeConfigFlags.phase-a-auto-verify=false",
+        "tv admin status coreRuntimeConfigFlags.unified-resource-pack.enabled=false",
+        "tv admin status coreRuntimeConfigFlags.companion-hud-enabled=false",
+        "tv admin status coreRuntimeConfigFlags.currency-id=fugu_coin currency-scale=2"
+      ],
+      "hasFullOutput": true
+    },
+    "expectedFeatures": {
+      "purchase.enabled": "false",
+      "purchase.verify-harness-enabled": "false",
+      "external-catalog.enabled": "false",
+      "public-history.enabled": "false",
+      "admin.issue-commands-enabled": "false",
+      "admin.no-return-remove-enabled": "false",
+      "purchase.auto-refund-on-delivery-failure": "false"
+    },
+    "featuresEffective": {
+      "purchase.enabled": "false",
+      "purchase.verify-harness-enabled": "false",
+      "external-catalog.enabled": "false",
+      "public-history.enabled": "false",
+      "admin.issue-commands-enabled": "false",
+      "admin.no-return-remove-enabled": "false",
+      "purchase.auto-refund-on-delivery-failure": "false"
+    },
+    "externalFetches": null,
+    "publicHistoryEntries": null,
+    "externalFetchesObservation": "unobserved: no fetch measurement channel; EXTERNAL_CATALOG asserted sealed OFF",
+    "publicHistoryObservation": "unobserved: no public-history read channel; PUBLIC_HISTORY asserted OFF",
+    "general": {
+      "dbMode": "rw_normal",
+      "featuresEffective": {
+        "purchase.enabled": "false",
+        "purchase.verify-harness-enabled": "false",
+        "external-catalog.enabled": "false",
+        "public-history.enabled": "false",
+        "admin.issue-commands-enabled": "false",
+        "admin.no-return-remove-enabled": "false",
+        "purchase.auto-refund-on-delivery-failure": "false"
+      },
+      "expectedFeatures": {
+        "purchase.enabled": "false",
+        "purchase.verify-harness-enabled": "false",
+        "external-catalog.enabled": "false",
+        "public-history.enabled": "false",
+        "admin.issue-commands-enabled": "false",
+        "admin.no-return-remove-enabled": "false",
+        "purchase.auto-refund-on-delivery-failure": "false"
+      },
+      "externalFetches": null,
+      "publicHistoryEntries": null,
+      "externalFetchesObservation": "unobserved: no fetch measurement channel; EXTERNAL_CATALOG asserted sealed OFF",
+      "publicHistoryObservation": "unobserved: no public-history read channel; PUBLIC_HISTORY asserted OFF"
+    }
+  },
+  "cleanup": {
+    "notes": [
+      "bot quit requested: fugubot1 session=2",
+      "rcon socket destroy requested (planned)",
+      "session 1 (rcon) closedAtEpochMs=1797640547245",
+      "session 2 (bot1) closedAtEpochMs=1797640547245"
+    ],
+    "unclosedSocketSessionIds": [],
+    "budgetElapsedMs": 13932,
+    "budgetRemainingMs": 46068,
+    "budgetExceeded": false,
+    "atEpochMs": 1797640547317
+  }
+}

@@ -1,0 +1,948 @@
+{
+  "baseUrl": "http://127.0.0.1:8013",
+  "repoMode": "unspecified",
+  "startedAt": "2026-12-19T03:15:31.694Z",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "checks": {
+    "desktopReady": true,
+    "desktop": {
+      "title": "かんたラボ | knt5.com",
+      "ready": "complete",
+      "cardCount": 70,
+      "firstCardTitle": "生活職の最新版ショーケース！全7職の生活画面を実機アニメーション3本＋実機スクリーンショット14枚で公開（/life・/menu）",
+      "firstCardText": "▶ アニメ全17件生活・便利テスト公開中実装 2026-12-19生活職の最新版ショーケース！全7職の生活画面を実機アニメーション3本＋実機スクリーンショット14枚で公開（/life・/menu）採掘師・農林料理師・漁師・鍛冶職人・錬金術師・建築士・探検家の全7職がそろった生活職の最新画面を、実機アニメーション3本＋実機スクリーンショット14枚（計17点）で一挙公開！/life の5タブ巡回、依頼達成・依頼受取の即時反映、生活HUD/VFX、HUD配置エディタ、ペア同意フローまで、実際の動きと画面のまま確認できます。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardIndex": 4,
+      "fuguCardTitle": "Fugu Map Web 3Dリアルタイムマップ：動くプレイヤーを3Dで同期＆1P/3P視点・モーション検証アニメーション",
+      "fuguCardText": "▶ アニメ全4件生活・便利テスト公開中実装 2026-12-19Fugu Map Web 3Dリアルタイムマップ：動くプレイヤーを3Dで同期＆1P/3P視点・モーション検証アニメーションDiscordメンバー限定のWeb 3Dリアルタイムマップで、動くプレイヤーを3Dで同期する新しい見た目が登場！プレイヤーが3Dスキンモデルで歩き回り、手足の振りや向きまでリアルタイムに反映されます。1P視点・3P視点でカメラ追従しながら周囲の地形や建造物を立体的に確認できる、モーション検証アニメーション2本も公開中です。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardImgCount": 1,
+      "fuguCardBrokenImages": [],
+      "mediaImageCount": 58,
+      "brokenImages": [],
+      "mediaImages": [
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b97a68aab04930db",
+          "w": 960,
+          "h": 638,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/7199dd5fcd55e199",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/05c4afb3b3005299",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/16a911dd5b5472e6",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/3d97fb1c6cb30684",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/498e1e0247d0c599",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/f694a5da7730d145",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b1fbdb3e6631a9d5",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/56bc344aed05ed8d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/d618e54672b77d62",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/fc0ecb1e8407a712",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/2c66339dce824d66",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/0e171b131d92c2e3",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c41c2cbe9a7027f7",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/810375f298a68df7",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/0e0342512fbd22b8",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a567a200615e56a8",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/91da4953298efdbf",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c36c366d76873b3f",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b043ab81160f4a9b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c38d81958903f973",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/9c79d49445ca331b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/20b668088ef25e50",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/33401bf68066200c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/6295d3e13727dc1c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/32a552331ad1c3df",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/f792a03d0115bebb",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/94918b82d438361d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a2094e741b8e300b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/9437e45e1bde697a",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/6fc857537a5b07bc",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/57c3265d242b76d2",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/d92753d382d9dddd",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/3c5057a1013cf908",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/d9a1d7112445b14e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b9ba9db11fd5e08e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c2cecb62ddc2dc55",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/f4d02c1ad05789e0",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c2cecb62ddc2dc55",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/63c4430337e3efc4",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c726e6ab13c14a64",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/facc0677e7e4a492",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/18d6dbde2d2fda30",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/3b0250976d8e3c0b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/2ed083fecede715a",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/afd4270c06355796",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a63d3f2a32a73c25",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/132d6c0086503c11",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/5f16caef2b08c747",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/109d684928fe817f",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/11936b40a29f1c94",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/8d0e4da0c6a1a133",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/4759ca262b4d00de",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a13ec97f3b3a9056",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/1fdb4ca6e108baa1",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/bbade30f6a81cf36",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/77eb35b64cebcaf0",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/1f0c221d20a03fad",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        }
+      ],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "horizontalOverflow": 0,
+      "textHasSeedShop": true,
+      "textHasDaily": true,
+      "textHasGuide": true,
+      "drawerHidden": true,
+      "lightboxHidden": true
+    },
+    "drawerOpened": true,
+    "drawerReady": true,
+    "drawer": {
+      "hidden": false,
+      "title": "Fugu Map Web 3Dリアルタイムマップ：動くプレイヤーを3Dで同期＆1P/3P視点・モーション検証アニメーション",
+      "text": "生活・便利\nテスト公開中\n実装 2026-12-19\nFugu Map Web 3Dリアルタイムマップ：動くプレイヤーを3Dで同期＆1P/3P視点・モーション検証アニメーション\n✕\n実機プレイ・スクリーンショット（全4件）\n▶ アニメ\nクリックで拡大\n\nWeb 3Dマップの3P視点アニメーション。プレイヤーの歩行・旋回・手足の動きが3Dモデルに反映され、カメラも後ろから追従します。\n\n▶\n▶\nいま作っている内容\n\nブラウザで開くWeb 3Dリアルタイムマップ（Discordメンバー限定）では、プレイヤーが3Dプレイヤーモデルとして表示され、移動に合わせて歩行・旋回・手足の振り・本体や頭の向きが滑らかに追従します。Web3D表示では、対象プレイヤーを選ぶと一人称視点（1P視点）／三人称視点（3P視点）でカメラ追従でき、視点の向き・高さも同期します。3P視点ではプレイヤーの背後から周囲の景色も一緒に確認できます。歩行アニメーションとして、3P視点の歩行・旋回とカメラ追従、1P視点の移動と視点同期の検証アニメーション2本を掲載しています。周囲の地形・建造物は立体的に表示され、回転・拡大縮小で自由に見られます。Overworld／ネザー／エンドのワールド切替、3D／2D切替、パーティ連携にも対応し、視点閲覧はパーティや公開設定に応じて切り替わります。非公開化・権限喪失時は即時解除されるため、見られてよい相手にだけ今の様子を共有できます。\n\n楽しみ！ 0\nここ気になる 0\nいま決まっていること\nWeb 3Dリアルタイムマップ（Discordメンバー限定）：ブラウザで開く立体マップで、プレイヤーは3Dアバター（3Dスキンモデル）として表示され、リアルタイム3Dでのモーション同期で移動・歩行・旋回・手足の振り・本体や頭の向きが滑らかに反映されます\n1P視点・3P視点の視点追従：一人称視点（1P視点）／三人称視点（3P視点）で選んだプレイヤーをカメラ追従でき、視点の向き・高さも同期。3P視点ではプレイヤーの背後から周囲の景色も一緒に確認できます\n立体的な地形・建造物表示：周囲の地形や建",
+      "imageCount": 5,
+      "images": [
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/16a911dd5b5472e6",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/16a911dd5b5472e6",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/264bcb085b45cd92",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/161f22de24528aa1",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/d1ed16e2fed8f675",
+          "w": 900,
+          "h": 664,
+          "complete": true
+        }
+      ],
+      "brokenImages": []
+    },
+    "lightboxOpened": true,
+    "lightbox": {
+      "hidden": false,
+      "hasImg": true,
+      "imgW": 960,
+      "imgH": 540,
+      "caption": "Web 3Dマップの3P視点アニメーション。プレイヤーの歩行・旋回・手足の動きが3Dモデルに反映され、カメラも後ろから追従します。"
+    },
+    "lightboxNextClicked": true,
+    "lightboxSecond": {
+      "hidden": false,
+      "hasImg": true,
+      "imgW": 960,
+      "imgH": 540,
+      "caption": "Web 3Dマップの1P視点アニメーション。自分の目線で地形や建造物の中を進み、向きや上下の視点も同期します。"
+    },
+    "animTabClicked": true,
+    "galleryReady": true,
+    "motionGallery": {
+      "totalCards": 198,
+      "ourCards": 4,
+      "titles": [
+        "Web 3Dマップの3P視点アニメーション。プレイヤーの歩行・旋回・手足の動きが3Dモデルに反映され、カメラも後ろから追従します。",
+        "Web 3Dマップの1P視点アニメーション。自分の目線で地形や建造物の中を進み、向きや上下の視点も同期します。",
+        "3P視点の静止画。プレイヤーの3Dスキンと周囲の地形・建造物を立体的に確認できます。",
+        "Web 3Dマップの地形表示。立体的な地形や建造物を自由に回転・拡大縮小して確認できます。"
+      ],
+      "badges": [
+        "▶ アニメ",
+        "▶ アニメ",
+        "3D演出",
+        "3D演出"
+      ],
+      "imgCount": 4,
+      "brokenImages": [],
+      "sectionText": "その他のモーション・動画（ペット・ボス・演出）\n\n動物・ペットのなでなでアニメーションや、3Dボス・戦闘演出のプレビューをまとめて見られます。押すと拡大表示できます。\n\n198件のメディア\n▶ アニメ\n生活・便利\nアニメ\n生活職画面を巡る実機アニメーション。/life を開いて5タブを巡回し、メイン職2枠を切り替える流れを確認できます。\n\n生活職の最新版ショーケース！全7職の生活画面を実機アニメーション3本＋実機スクリーンショット14枚で公開（/life・/menu）\n\n拡大で見る\n機能の詳細 →\n▶ アニメ\n生活・便利\nアニメ\nワールド内の生活HUDと依頼完了VFXの実機アニメーション。HU"
+    },
+    "mobileReady": true,
+    "mobile": {
+      "title": "かんたラボ | knt5.com",
+      "ready": "complete",
+      "cardCount": 70,
+      "firstCardTitle": "生活職の最新版ショーケース！全7職の生活画面を実機アニメーション3本＋実機スクリーンショット14枚で公開（/life・/menu）",
+      "firstCardText": "▶ アニメ全17件生活・便利テスト公開中実装 2026-12-19生活職の最新版ショーケース！全7職の生活画面を実機アニメーション3本＋実機スクリーンショット14枚で公開（/life・/menu）採掘師・農林料理師・漁師・鍛冶職人・錬金術師・建築士・探検家の全7職がそろった生活職の最新画面を、実機アニメーション3本＋実機スクリーンショット14枚（計17点）で一挙公開！/life の5タブ巡回、依頼達成・依頼受取の即時反映、生活HUD/VFX、HUD配置エディタ、ペア同意フローまで、実際の動きと画面のまま確認できます。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardIndex": 4,
+      "fuguCardTitle": "Fugu Map Web 3Dリアルタイムマップ：動くプレイヤーを3Dで同期＆1P/3P視点・モーション検証アニメーション",
+      "fuguCardText": "▶ アニメ全4件生活・便利テスト公開中実装 2026-12-19Fugu Map Web 3Dリアルタイムマップ：動くプレイヤーを3Dで同期＆1P/3P視点・モーション検証アニメーションDiscordメンバー限定のWeb 3Dリアルタイムマップで、動くプレイヤーを3Dで同期する新しい見た目が登場！プレイヤーが3Dスキンモデルで歩き回り、手足の振りや向きまでリアルタイムに反映されます。1P視点・3P視点でカメラ追従しながら周囲の地形や建造物を立体的に確認できる、モーション検証アニメーション2本も公開中です。楽しみ！ 0ここ気になる 0詳細 →",
+      "fuguCardImgCount": 1,
+      "fuguCardBrokenImages": [],
+      "mediaImageCount": 58,
+      "brokenImages": [],
+      "mediaImages": [
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b97a68aab04930db",
+          "w": 960,
+          "h": 638,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/7199dd5fcd55e199",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/05c4afb3b3005299",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/16a911dd5b5472e6",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/3d97fb1c6cb30684",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/498e1e0247d0c599",
+          "w": 1084,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/f694a5da7730d145",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b1fbdb3e6631a9d5",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/56bc344aed05ed8d",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/d618e54672b77d62",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/fc0ecb1e8407a712",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/2c66339dce824d66",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/0e171b131d92c2e3",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c41c2cbe9a7027f7",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/810375f298a68df7",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/0e0342512fbd22b8",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a567a200615e56a8",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/91da4953298efdbf",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c36c366d76873b3f",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b043ab81160f4a9b",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c38d81958903f973",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/9c79d49445ca331b",
+          "w": 768,
+          "h": 432,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/20b668088ef25e50",
+          "w": 1440,
+          "h": 900,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/33401bf68066200c",
+          "w": 854,
+          "h": 480,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/6295d3e13727dc1c",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/32a552331ad1c3df",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/f792a03d0115bebb",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/94918b82d438361d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a2094e741b8e300b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/9437e45e1bde697a",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/6fc857537a5b07bc",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/57c3265d242b76d2",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/d92753d382d9dddd",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/3c5057a1013cf908",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/d9a1d7112445b14e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/b9ba9db11fd5e08e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c2cecb62ddc2dc55",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/f4d02c1ad05789e0",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c2cecb62ddc2dc55",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/63c4430337e3efc4",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/c726e6ab13c14a64",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/facc0677e7e4a492",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/18d6dbde2d2fda30",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/3b0250976d8e3c0b",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/2ed083fecede715a",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/afd4270c06355796",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a63d3f2a32a73c25",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/132d6c0086503c11",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/5f16caef2b08c747",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/109d684928fe817f",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/11936b40a29f1c94",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/8d0e4da0c6a1a133",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/4759ca262b4d00de",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/a13ec97f3b3a9056",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/1fdb4ca6e108baa1",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/bbade30f6a81cf36",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/77eb35b64cebcaf0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "http://127.0.0.1:8013/api/lab/media/1f0c221d20a03fad",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        }
+      ],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390,
+      "bodyScrollWidth": 390,
+      "horizontalOverflow": 0,
+      "textHasSeedShop": true,
+      "textHasDaily": true,
+      "textHasGuide": true,
+      "drawerHidden": true,
+      "lightboxHidden": true
+    },
+    "apiCatalog": {
+      "status": 200,
+      "topId": "feat-life-jobs-real-showcase",
+      "topTitle": "生活職の最新版ショーケース！全7職の生活画面を実機アニメーション3本＋実機スクリーンショット14枚で公開（/life・/menu）",
+      "fuguIndex": 4,
+      "fuguTitle": "Fugu Map Web 3Dリアルタイムマップ：動くプレイヤーを3Dで同期＆1P/3P視点・モーション検証アニメーション",
+      "fuguDate": "2026-12-19",
+      "fuguShots": 4,
+      "fuguShotKinds": [
+        "animation",
+        "animation",
+        "image",
+        "image"
+      ],
+      "fuguCaptions": [
+        "Web 3Dマップの3P視点アニメーション。プレイヤーの歩行・旋回・手足の動きが3Dモデルに反映され、カメラも後ろから追従します。",
+        "Web 3Dマップの1P視点アニメーション。自分の目線で地形や建造物の中を進み、向きや上下の視点も同期します。",
+        "3P視点の静止画。プレイヤーの3Dスキンと周囲の地形・建造物を立体的に確認できます。",
+        "Web 3Dマップの地形表示。立体的な地形や建造物を自由に回転・拡大縮小して確認できます。"
+      ],
+      "fuguRelated": [
+        "/map",
+        "/party",
+        "/coords",
+        "/menu"
+      ],
+      "mapCmd": "/map <pin|nav|event|status>",
+      "partyCmd": "/party <create|invite|accept|leave|kick|transfer|disband|info|help>",
+      "featureIds": [
+        "feat-life-jobs-real-showcase",
+        "feat-boss-latest-real-showcase",
+        "feat-raid-boundary-protection",
+        "feat-raid-foundation-repair",
+        "feat-fugumap-web3d-realtime-motion",
+        "feat-fugutv-three-size-showcase",
+        "feat-chat-voice-messages",
+        "feat-fugumap-minimap-and-realtime-web",
+        "feat-onboarding-and-quick-action",
+        "feat-cooking-ingredient-gathering-flow",
+        "feat-cooking-expanded-ingredients-and-crops",
+        "feat-six-job-mocap-motion-reel",
+        "feat-gourmet-cooking-and-ai-3d",
+        "feat-combat-job-identity-and-feel",
+        "feat-tab-overhaul-and-pay",
+        "feat-companion-required-gate",
+        "feat-workbench-companion-panel",
+        "feat-menu-inline-panels-and-craft-reroll",
+        "feat-lounge-3d-chinchiro-duel",
+        "feat-lounge-3d-cointoss-duel",
+        "feat-lounge-3d-blackjack-table",
+        "feat-lounge-3d-roulette-world-direct",
+        "feat-alchemy-3d-furnace-and-potions",
+        "feat-enchant-forge-anvil-tug",
+        "feat-jukebox-search-and-subscriptions",
+        "feat-jukebox-hud-customizer-and-sub-import",
+        "feat-pet-front-cradle-carry",
+        "feat-combat-v2-motions-and-vfx",
+        "feat-animal-and-mount-petting-34",
+        "feat-pet-build-awakening-and-petting",
+        "feat-boss-aaa-motions-vfx-red-aoe",
+        "feat-boss-3d-models-and-hunt-overhaul",
+        "feat-lounge-3d-roulette-table",
+        "feat-lounge-cards-and-poker-ui",
+        "feat-fishing-zukan-tank-tourney",
+        "feat-lounge-billiards-and-darts",
+        "feat-jukebox-menu-hub-sync-panel",
+        "feat-jukebox-stone-ui-and-sync-listen",
+        "feat-auction-gacha-stone-ui",
+        "feat-gacha-reborn-ten-pull-and-casino",
+        "feat-econ-affix-auction-signshop",
+        "feat-tax-treasury-and-signshop-ux",
+        "feat-pet-back-accessory-and-aquarium",
+        "feat-koma-battle-ui-and-mob-drops",
+        "feat-market-perks-ranking-earnings",
+        "feat-raid-abyss-events-and-tactics",
+        "feat-discord-chat-and-server-emoji",
+        "feat-pet-reborn-rpg-and-ui",
+        "feat-enchant-2048-overhaul",
+        "feat-casino-reborn-ui",
+        "feat-casino-reborn-core",
+        "feat-trader-persona-deep-and-kasegi",
+        "feat-market-realtime-boards",
+        "feat-craft-affix-v2-reroll-gui",
+        "feat-raid-dungeon-decor-overhaul",
+        "feat-raid-reborn",
+        "feat-market-terminal-and-news-toast",
+        "feat-market-signals-dividends-limits-news",
+        "feat-traders-v2-and-ai-haggle",
+        "feat-shop-ui-mc-redesign",
+        "feat-jukebox-music",
+        "feat-vanilla-and-companion",
+        "feat-deathkeep-pet-enchant",
+        "feat-modular-raid",
+        "feat-blackmarket-sell",
+        "feat-trader-sell-tab",
+        "feat-trader-progression",
+        "feat-hunter-skills",
+        "feat-fixed-traders",
+        "feat-soundboard"
+      ],
+      "version": "v-94aae20f463c32a3"
+    }
+  },
+  "browser": "Chrome/159.0.8154.59",
+  "ignoredFaviconErrors": [
+    "404 http://127.0.0.1:8013/favicon.ico",
+    "Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "finishedAt": "2026-12-19T03:15:46.873Z",
+  "ok": true
+}

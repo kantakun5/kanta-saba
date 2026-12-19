@@ -1044,6 +1044,20 @@ public final class HubCatalog {
                             "fugumap.use",
                             true,
                             false),
+                    new Entry(
+                            "fugu_tv",
+                            "social",
+                            "POLISHED_BLACKSTONE_SLAB",
+                            "ITEM",
+                            "Fugu TV",
+                            "3 サイズのテレビ家具を購入・設置",
+                            "建築士トビから 1×1（5,000C）・3×2（15,000C）・4×3（30,000C）の TV 家具を購入し、設置・回収できます",
+                            "てれび tv ふぃぎゅあ かぐ 5,000 15,000 30,000 そうち かいしゅう",
+                            "tv",
+                            "FuguTv",
+                            "fugu.tv.use",
+                            true,
+                            false),
                     // ---------------------------------------------------------------- settings
                     new Entry(
                             "hud",

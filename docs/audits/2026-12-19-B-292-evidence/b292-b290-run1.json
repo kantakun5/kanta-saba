@@ -1,0 +1,78 @@
+{
+  "scenario": "b290-held-ticket-reel",
+  "startedAt": "2026-12-19T14:14:07.466Z",
+  "finishedAt": "2026-12-19T14:14:28.006Z",
+  "durationMs": 20540,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "FuguGacha稼働確認",
+      "pass": true,
+      "durationMs": 1,
+      "detail": "FuguGacha enabled"
+    },
+    {
+      "name": "参加＆サバイバル準備",
+      "pass": true,
+      "durationMs": 2133,
+      "detail": "joined fugubot1 survival clear ok"
+    },
+    {
+      "name": "common手持ち開封（チェストUIなし・結果チャット＋受け取る/再選ボタン・/gacha accept・景品確認）",
+      "pass": true,
+      "durationMs": 3622,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | resultMs=2264 acceptBtnMs=2265 result=[✦ コモン 開封！ ／ 歪んだキノコ付きの棒 ／ 突進 Lv.6] acceptBtn=[操作: [ 受け取る ]  [ 再抽選 ]] waitMessageAccept=[操作: [ 受け取る ]  [ 再抽選 ]] hasRerollButton=true | noChestWindow=true currentWindow=null | bossbarSpinning=true stageBar=true bossbarCleared=true bossTitles=[✦ ガチャ抽選中… | ① アイテム確定 | ② エンチャント確定 | ③ レベル抽選中… | ③ レベル確定] | itemDisplay=true | ticketsAfter=0 itemsAfter=1 itemsBeforeAccept=0 papersBeforeAccept=0 papersAfter=0 inventoryChanged=true sigBefore"
+    },
+    {
+      "name": "common再抽選（/gacha rerollメニュー・/gacha reroll full・再選ボタンなし・受け取る）",
+      "pass": true,
+      "durationMs": 5964,
+      "detail": "grant(fugujobs grant fugubot1 20000)=職業収入 20000 コインを fugubot1 に通します\n | give=コモン×1 を fugubot1 に付与\n | first resultMs=2213 acceptBtnMs=2214 acceptBtn=[操作: [ 受け取る ]  [ 再抽選 ]] hasRerollButton=true | menu=[再抽選する項目を選択（この開封で1回のみ） | [ 全部 ] [ アイテム ] [ エンチャ ] [ レベル ] [ やめる ] | 費用: 全部 7000.00 coin ／ アイテム 3000.00 coin ／ エンチャ 2000.00 coin ／ レベル 2000.00 coin] | rerolled resultMs=2185 acceptBtnMs=2185 result=[✦ コモン 開封！ ／ 野花 ／ ダメージ軽減 Lv.7] acceptBtn=[操作: [ 受け取る ]] hasRerollButton=false | noChestWindow=true curre"
+    },
+    {
+      "name": "legendary手持ち開封（レジェンダリー結果・約2.95秒（2800ms以上）・受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 4302,
+      "detail": "give=レジェンダリー×1 を fugubot1 に付与\n | resultMs=3033 acceptBtnMs=3033 result=[✦ レジェンダリー 開封！ ／ サクラの棚 ／ ダメージ軽減 Lv.629] acceptBtn=[操作: [ 受け取る ]  [ 再抽選 ]] waitMessageAccept=[操作: [ 受け取る ]  [ 再抽選 ]] hasRerollButton=true | noChestWindow=true currentWindow=null | bossbarSpinning=true stageBar=true bossbarCleared=true bossTitles=[✦ ガチャ抽選中… | ① アイテム確定 | ② エンチャント確定 | ③ レベル抽選中… | ③ レベル確定] | itemDisplay=true | ticketsAfter=0 itemsAfter=1 itemsBeforeAccept=0 papersBeforeAccept=0 papersAfter=0 inventoryChanged=true "
+    },
+    {
+      "name": "/gacha resume再開（スピン中resume・結果＋受け取る・景品確認）",
+      "pass": true,
+      "durationMs": 3680,
+      "detail": "give=コモン×1 を fugubot1 に付与\n | resumeSentAfterMs=102 (one /gacha resume during spin) | resumeBossBarRestarted=true resumeCreatedDelta=1 resumeRefused=false resumeChatFrom=24 bossBarCreatedBeforeResume=1 bossBarCreatedAfterResume=2 (resume後にボスバー新規作成を観測し拒否文言なし = 再開の裏付け) | resultMs=2303 acceptBtnMs=2303 result=[✦ コモン 開封！ ／ スカルクヴェイン ／ 射撃ダメージ増加 Lv.4] acceptBtn=[操作: [ 受け取る ]  [ 再抽選 ]] waitMessageAccept=[操作: [ 受け取る ]  [ 再抽選 ]] | noChestWindow=true currentWindow=null | bossbarSpinning=true stageBar=true b"
+    }
+  ],
+  "notes": [
+    "大きな文字3段階開示・浮遊ItemDisplay・音等の演出は Mineflayer では観測しない（結果チャット＋受け取るボタン＋ボスバー観測＋受取で判定・ユーザー実機確認）"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[23:14:02] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "lease-863290bbc804",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b290-held-ticket-reel",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

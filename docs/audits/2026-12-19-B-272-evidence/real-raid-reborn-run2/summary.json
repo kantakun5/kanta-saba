@@ -1,0 +1,261 @@
+{
+    "scenario":  "raid-reborn",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  180,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T04:38:25.6086900Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "raid-reborn",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797655099695,
+                   "finishedAtMs":  1797655147395,
+                   "elapsedMs":  47700,
+                   "metrics":  {
+                                   "zeroOverlapVerified":  true,
+                                   "screenshotsCount":  10
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "menu_with_raid",
+                                     "status":  "PASS",
+                                     "detail":  "slot32=レイド開始",
+                                     "durationMs":  7903
+                                 },
+                                 {
+                                     "name":  "raid_lobby_gui",
+                                     "status":  "PASS",
+                                     "detail":  "slot42=レイド開始",
+                                     "durationMs":  401
+                                 },
+                                 {
+                                     "name":  "raid_hud_entrance",
+                                     "status":  "PASS",
+                                     "detail":  "tier=1 floorCount=2 mapCells=12",
+                                     "durationMs":  3492
+                                 },
+                                 {
+                                     "name":  "raid_lift_charging",
+                                     "status":  "PASS",
+                                     "detail":  "extractState=3 remMs=1927",
+                                     "durationMs":  14458
+                                 },
+                                 {
+                                     "name":  "raid_boss_arena_hud",
+                                     "status":  "PASS",
+                                     "detail":  "boss=施設監督機「アイアン・ウォーデン」 hp=2000/2000 zeroOverlap=true",
+                                     "durationMs":  15646
+                                 },
+                                 {
+                                     "name":  "raid_hud_cleared_on_exit",
+                                     "status":  "PASS",
+                                     "detail":  "hudActive=false returned to overworld",
+                                     "durationMs":  246
+                                 },
+                                 {
+                                     "name":  "raid_stats_gui",
+                                     "status":  "PASS",
+                                     "detail":  "slot13=あなたの通算戦績",
+                                     "durationMs":  555
+                                 },
+                                 {
+                                     "name":  "raid_items_gallery_31",
+                                     "status":  "PASS",
+                                     "detail":  "slot41=深淵特異点の核 slot52=レイド鍵 (Tier 4)",
+                                     "durationMs":  496
+                                 },
+                                 {
+                                     "name":  "raid_items_tooltip",
+                                     "status":  "PASS",
+                                     "detail":  "slot41=深淵特異点の核",
+                                     "durationMs":  214
+                                 },
+                                 {
+                                     "name":  "raid_items_hand_singularity",
+                                     "status":  "PASS",
+                                     "detail":  "held=深淵特異点の核",
+                                     "durationMs":  2136
+                                 },
+                                 {
+                                     "name":  "raid_items_hand_medkit",
+                                     "status":  "PASS",
+                                     "detail":  "held=応急回復キット",
+                                     "durationMs":  1802
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "raid ended, cooldown reset, hotbar.0 restored",
+                                     "durationMs":  351
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-menu-with-raid.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\01-menu-with-raid.png",
+                                           "bytes":  217245
+                                       },
+                                       {
+                                           "name":  "02-raid-lobby-gui.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\02-raid-lobby-gui.png",
+                                           "bytes":  207307
+                                       },
+                                       {
+                                           "name":  "03-raid-hud-entrance.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\03-raid-hud-entrance.png",
+                                           "bytes":  653607
+                                       },
+                                       {
+                                           "name":  "04-raid-lift-charging.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\04-raid-lift-charging.png",
+                                           "bytes":  507528
+                                       },
+                                       {
+                                           "name":  "05-raid-boss-arena-hud.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\05-raid-boss-arena-hud.png",
+                                           "bytes":  1063997
+                                       },
+                                       {
+                                           "name":  "06-raid-stats-gui.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\06-raid-stats-gui.png",
+                                           "bytes":  199065
+                                       },
+                                       {
+                                           "name":  "07-raid-items-gallery-31.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\07-raid-items-gallery-31.png",
+                                           "bytes":  181646
+                                       },
+                                       {
+                                           "name":  "08-raid-items-tooltip.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\08-raid-items-tooltip.png",
+                                           "bytes":  188512
+                                       },
+                                       {
+                                           "name":  "09-raid-items-hand-singularity.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\09-raid-items-hand-singularity.png",
+                                           "bytes":  260828
+                                       },
+                                       {
+                                           "name":  "10-raid-items-hand-medkit.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133727-slot-3-p37988-raid-reborn\\10-raid-items-hand-medkit.png",
+                                           "bytes":  239140
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  10,
+    "screenshots":  [
+                        {
+                            "name":  "01-menu-with-raid.png",
+                            "bytes":  217245,
+                            "relativePath":  "01-menu-with-raid.png"
+                        },
+                        {
+                            "name":  "02-raid-lobby-gui.png",
+                            "bytes":  207307,
+                            "relativePath":  "02-raid-lobby-gui.png"
+                        },
+                        {
+                            "name":  "03-raid-hud-entrance.png",
+                            "bytes":  653607,
+                            "relativePath":  "03-raid-hud-entrance.png"
+                        },
+                        {
+                            "name":  "04-raid-lift-charging.png",
+                            "bytes":  507528,
+                            "relativePath":  "04-raid-lift-charging.png"
+                        },
+                        {
+                            "name":  "05-raid-boss-arena-hud.png",
+                            "bytes":  1063997,
+                            "relativePath":  "05-raid-boss-arena-hud.png"
+                        },
+                        {
+                            "name":  "06-raid-stats-gui.png",
+                            "bytes":  199065,
+                            "relativePath":  "06-raid-stats-gui.png"
+                        },
+                        {
+                            "name":  "07-raid-items-gallery-31.png",
+                            "bytes":  181646,
+                            "relativePath":  "07-raid-items-gallery-31.png"
+                        },
+                        {
+                            "name":  "08-raid-items-tooltip.png",
+                            "bytes":  188512,
+                            "relativePath":  "08-raid-items-tooltip.png"
+                        },
+                        {
+                            "name":  "09-raid-items-hand-singularity.png",
+                            "bytes":  260828,
+                            "relativePath":  "09-raid-items-hand-singularity.png"
+                        },
+                        {
+                            "name":  "10-raid-items-hand-medkit.png",
+                            "bytes":  239140,
+                            "relativePath":  "10-raid-items-hand-medkit.png"
+                        }
+                    ],
+    "logOffset":  39346,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T04:39:12.6578152Z"
+}

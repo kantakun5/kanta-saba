@@ -1,6 +1,8 @@
 package dev.fugu.gacha;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -23,10 +25,59 @@ import org.bukkit.inventory.EquipmentSlot;
 
 /** World cabinet clicks, sit, and block protection. */
 public final class SlotMachineListener implements Listener {
+    /**
+     * B-279 A-1 (EC105): probe supplied by the plugin wiring (S2) reporting whether the player
+     * has an unsettled gacha session or a pull/reroll/finalize in flight
+     * ({@code GachaPullService.isBusyFor}). Defaults to never-busy before wiring.
+     */
+    public interface GachaBusyProbe {
+        boolean isGachaBusy(UUID playerId);
+    }
+
     private final SlotMachineManager manager;
+    private volatile GachaBusyProbe gachaBusyProbe = playerId -> false;
 
     public SlotMachineListener(SlotMachineManager manager) {
         this.manager = manager;
+    }
+
+    /** B-279 A-1 wiring (called by FuguGachaPlugin via S2): {@code pullService::isBusyFor}. */
+    public void setGachaBusyProbe(GachaBusyProbe probe) {
+        this.gachaBusyProbe = probe == null ? playerId -> false : probe;
+    }
+
+    /** B-279 Fix-1 (A-05 testability): currently installed probe, visible to unit tests. */
+    GachaBusyProbe gachaBusyProbe() {
+        return gachaBusyProbe;
+    }
+
+    /**
+     * B-279 A-1: true while the player occupies a cabinet, is physically seated on one (GSit),
+     * or is spinning it. Consumed by {@code GachaTicketListener} through its
+     * {@code SlotBusyProbe} (wired by S2).
+     */
+    public boolean isSlotBusy(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        Player player = Bukkit.getPlayer(playerId);
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        SlotMachineManager.Live live = manager.liveForSeated(player);
+        if (live != null) {
+            return true;
+        }
+        return manager.sitBridge.isSitting(player);
+    }
+
+    /** B-279 A-1: reject slot operation while gacha is mid-flight; true when rejected. */
+    private boolean rejectIfGachaBusy(Player player) {
+        if (player == null || !gachaBusyProbe.isGachaBusy(player.getUniqueId())) {
+            return false;
+        }
+        player.sendMessage("§cガチャの開封中はスロットを操作できません");
+        return true;
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
@@ -44,6 +95,12 @@ public final class SlotMachineListener implements Listener {
             live = manager.liveForSeated(player);
         }
         if (live == null) {
+            return;
+        }
+        if (rejectIfGachaBusy(player)) {
+            if (block != null) {
+                event.setCancelled(true);
+            }
             return;
         }
         boolean seatClick = isSeat(live, block);
@@ -71,6 +128,9 @@ public final class SlotMachineListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (rejectIfGachaBusy(event.getPlayer())) {
+            return;
+        }
         manager.handleLeftClick(event.getPlayer(), live);
     }
 
@@ -81,6 +141,9 @@ public final class SlotMachineListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (rejectIfGachaBusy(event.getPlayer())) {
+            return;
+        }
         manager.handleLeftClick(event.getPlayer(), live);
     }
 
@@ -94,6 +157,9 @@ public final class SlotMachineListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (rejectIfGachaBusy(event.getPlayer())) {
+            return;
+        }
         manager.handleRightClick(event.getPlayer(), live, true);
     }
 
@@ -107,6 +173,9 @@ public final class SlotMachineListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        if (rejectIfGachaBusy(player)) {
+            return;
+        }
         manager.handleLeftClick(player, live);
     }
 

@@ -1,0 +1,17 @@
+﻿B-289 merged-main local verification
+main_sha=df2cdc482e2efd09e02af252c11454f4cd942e3c
+branch_merge_commit=d0b4dae61f09db0a5973e9f0c47bca2ed5d70a8b
+command=.\gradlew.bat :fugu-gacha:cleanTest :fugu-gacha:test :fugu-gacha:jar --no-daemon --console=plain
+exit_code=0
+test_suites=52
+tests=377
+failures=0
+errors=0
+skipped=0
+slot_announce_test_tests=20
+slot_announce_test_failures=0
+slot_announce_test_errors=0
+slot_announce_test_skipped=0
+jar=FuguGacha-0.1.0-S7.jar
+jar_bytes=1169528
+jar_sha256=1258E0FD23A8193B5BB7512E95C563D1962D96F93180A7BB0E334E37F3CAACEF

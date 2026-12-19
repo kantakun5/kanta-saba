@@ -9,13 +9,16 @@ import java.nio.file.Path;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import dev.fugu.api.skill.LifeSkillService.LifeJobKey;
 import dev.fugu.life.core.LifeHudSyncState;
 import dev.fugu.life.core.LifeStatePageAssembler;
 import dev.fugu.life.core.LifeVfxSyncState;
@@ -85,7 +88,7 @@ class LifeCompanionUiServiceTest {
         assertEquals(1L, page.stateVersion());
         assertEquals(0, page.pageIndex());
         assertEquals(1, page.pageCount());
-        assertEquals(List.of(1, 2, 3, 5, 6),
+        assertEquals(List.of(1, 2, 3, 5, 6, 7, 8, 9),
                 page.entries().stream().map(LifeWireCodec.SectionEntry::sectionKind).toList());
 
         LifeWireCodec.ProfileHeader header =
@@ -133,6 +136,29 @@ class LifeCompanionUiServiceTest {
         assertFalse(settings.autoConsentDeny());
         assertEquals(-1, settings.pinnedQuestSlot());
         assertEquals(0L, settings.featureFlagsMask());
+
+        // B-283 sections: mastery zero-filled 7 rows, no weekly trials (no mains),
+        // empty codex masks; week key is the Monday of the business week.
+        LifeWireCodec.MasteryList mastery =
+                (LifeWireCodec.MasteryList) page.entries().get(5).payload();
+        assertEquals(7, mastery.rows().size());
+        for (int i = 0; i < 7; i++) {
+            assertEquals(i, mastery.rows().get(i).jobId());
+            assertEquals(0L, mastery.rows().get(i).masteryXp());
+            assertEquals(0, mastery.rows().get(i).masteryRank());
+            assertEquals(0, mastery.rows().get(i).proofCount());
+        }
+        LifeWireCodec.WeeklyTrialList trials =
+                (LifeWireCodec.WeeklyTrialList) page.entries().get(6).payload();
+        assertEquals("2026-12-07", trials.weekKey());
+        assertTrue(trials.rows().isEmpty(), trials.rows().toString());
+        LifeWireCodec.CodexList codex =
+                (LifeWireCodec.CodexList) page.entries().get(7).payload();
+        assertEquals(7, codex.rows().size());
+        for (int i = 0; i < 7; i++) {
+            assertEquals(i, codex.rows().get(i).jobId());
+            assertEquals(0, codex.rows().get(i).slotMask());
+        }
 
         String player = PLAYER.toString();
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_profiles WHERE player_uuid='"
@@ -349,6 +375,47 @@ class LifeCompanionUiServiceTest {
     }
 
     @Test
+    void milestoneStatusMainOnlyLevelsLockedForNonMainJobs() throws Exception {
+        service.onPlayerSession(PLAYER, WORLD);
+        assertTrue(service.openUi(PLAYER).success());
+        // Job 0 (MINER) reached Lv100 as a non-main; job 1 (HARVESTER_CHEF) is the main to Lv100.
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.MINER, 100));
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.HARVESTER_CHEF, 100));
+        service.engine().execute(conn -> {
+            try (Statement st = conn.createStatement()) {
+                st.executeUpdate("UPDATE life_profiles SET main_job_0=1 WHERE player_uuid='"
+                        + PLAYER + "'");
+            }
+            return null;
+        });
+
+        LifeWireCodec.StatePage page = (LifeWireCodec.StatePage) LifeWireCodec.decode(
+                service.encodeStatePages(PLAYER).get(0));
+        LifeWireCodec.MilestoneList milestones =
+                (LifeWireCodec.MilestoneList) page.entries().get(3).payload();
+        assertEquals(42, milestones.rows().size());
+        Map<String, Integer> statusByJobLevel = new HashMap<>();
+        for (LifeWireCodec.MilestoneRow row : milestones.rows()) {
+            statusByJobLevel.put(row.jobId() + ":" + row.milestoneLevel(), row.milestoneStatus());
+        }
+        // Non-main reached Lv100: Lv10/25/40 claimable (1), Lv60/80/100 locked (0) under B-284.
+        assertEquals(1, statusByJobLevel.get("0:10"));
+        assertEquals(1, statusByJobLevel.get("0:25"));
+        assertEquals(1, statusByJobLevel.get("0:40"));
+        assertEquals(0, statusByJobLevel.get("0:60"));
+        assertEquals(0, statusByJobLevel.get("0:80"));
+        assertEquals(0, statusByJobLevel.get("0:100"));
+        // Main reached Lv100: every milestone level claimable (1).
+        for (int level : new int[] {10, 25, 40, 60, 80, 100}) {
+            assertEquals(1, statusByJobLevel.get("1:" + level), "main milestone level=" + level);
+        }
+        // Unreached job (Lv1): every milestone still locked (0).
+        for (int level : new int[] {10, 25, 40, 60, 80, 100}) {
+            assertEquals(0, statusByJobLevel.get("2:" + level), "unreached milestone level=" + level);
+        }
+    }
+
+    @Test
     void sessionAndWorldGenerationsFollowLifecycle() {
         assertEquals(new SessionGens(PLAYER, WORLD, 1L, 1L),
                 service.onPlayerSession(PLAYER, WORLD));
@@ -363,5 +430,103 @@ class LifeCompanionUiServiceTest {
         assertEquals(2L, reset.sessionGen());
         assertEquals(1L, reset.worldTransitionGen());
         assertEquals(reset, service.findSession(PLAYER).orElseThrow());
+    }
+
+    private LifeWireCodec.StatePage currentPage() throws Exception {
+        List<byte[]> pages = service.encodeStatePages(PLAYER);
+        assertEquals(1, pages.size());
+        return (LifeWireCodec.StatePage) LifeWireCodec.decode(pages.get(0));
+    }
+
+    private static LifeWireCodec.WeeklyTrialList trialsOf(LifeWireCodec.StatePage page) {
+        for (LifeWireCodec.SectionEntry entry : page.entries()) {
+            if (entry.sectionKind() == 8) {
+                return (LifeWireCodec.WeeklyTrialList) entry.payload();
+            }
+        }
+        throw new AssertionError("no weekly trial section");
+    }
+
+    private static LifeWireCodec.CodexList codexOf(LifeWireCodec.StatePage page) {
+        for (LifeWireCodec.SectionEntry entry : page.entries()) {
+            if (entry.sectionKind() == 9) {
+                return (LifeWireCodec.CodexList) entry.payload();
+            }
+        }
+        throw new AssertionError("no codex section");
+    }
+
+    @Test
+    void weeklySectionShowsVirtualLv100MainRowsAndPersistedRowsSorted() throws Exception {
+        service.onPlayerSession(PLAYER, WORLD);
+        assertTrue(service.openUi(PLAYER).success());
+        // Unsorted input is normalised; BLACKSMITH stays Lv1, MINER becomes Lv100.
+        assertTrue(service.adminSetMainJobs(PLAYER,
+                List.of(LifeJobKey.BLACKSMITH, LifeJobKey.MINER)));
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.MINER, 100));
+
+        LifeWireCodec.WeeklyTrialList trials = trialsOf(currentPage());
+        assertEquals("2026-12-07", trials.weekKey());
+        assertEquals(1, trials.rows().size());
+        LifeWireCodec.WeeklyTrialRow virtual = trials.rows().get(0);
+        assertEquals(0, virtual.jobId());
+        assertEquals(0, virtual.choice());
+        assertEquals(0, virtual.status());
+        assertEquals(0, virtual.progressXp());
+        assertTrue(virtual.eligible());
+
+        // A persisted (former-main style) trial is merged job-id ascending with
+        // eligibility recomputed from the current mains/levels (BLACKSMITH Lv1 -> false).
+        String player = PLAYER.toString();
+        service.engine().execute(conn -> {
+            try (java.sql.PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO life_weekly_trials(player_uuid, week_key, job_id, choice, status, "
+                            + "delivered_kind, progress_xp, chosen_at_ms, completed_at_ms, claimed_at_ms) "
+                            + "VALUES(?,?,?, 'JOB_XP', 'ACTIVE', NULL, 100, ?, NULL, NULL)")) {
+                ps.setString(1, player);
+                ps.setString(2, "2026-12-07");
+                ps.setInt(3, 3);
+                ps.setLong(4, T0.toEpochMilli());
+                ps.executeUpdate();
+            }
+            dev.fugu.life.mastery.LifeMasteryRepository.ensureCollectionSlot(
+                    conn, player, 0, 1, T0.toEpochMilli());
+            return null;
+        });
+        LifeWireCodec.StatePage page = currentPage();
+        trials = trialsOf(page);
+        assertEquals(2, trials.rows().size());
+        assertEquals(0, trials.rows().get(0).jobId());
+        LifeWireCodec.WeeklyTrialRow persisted = trials.rows().get(1);
+        assertEquals(3, persisted.jobId());
+        assertEquals(2, persisted.choice());
+        assertEquals(0, persisted.status());
+        assertEquals(100, persisted.progressXp());
+        assertFalse(persisted.eligible());
+
+        LifeWireCodec.CodexList codex = codexOf(page);
+        assertEquals(1 << 1, codex.rows().get(0).slotMask());
+        assertEquals(0, codex.rows().get(3).slotMask());
+    }
+
+    @Test
+    void adminGrantMasteryXpRequiresLv100AndWritesOneLedgerRow() throws Exception {
+        service.onPlayerSession(PLAYER, WORLD);
+        assertTrue(service.openUi(PLAYER).success());
+        // Lv1: rejected without any mastery/ledger writes (grantxp Lv100 gate).
+        assertFalse(service.adminGrantMasteryXp(PLAYER, LifeJobKey.MINER, 500L));
+        assertFalse(service.adminGrantMasteryXp(PLAYER, LifeJobKey.MINER, 0L));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.MINER, 100));
+        assertTrue(service.adminGrantMasteryXp(PLAYER, LifeJobKey.MINER, 500L));
+        assertEquals(500L, queryLong("SELECT mastery_xp FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE player_uuid='" + PLAYER + "' AND entry_kind='JOB_XP' "
+                + "AND earned_job_xp=500 AND mastery_xp_delta=500"));
     }
 }

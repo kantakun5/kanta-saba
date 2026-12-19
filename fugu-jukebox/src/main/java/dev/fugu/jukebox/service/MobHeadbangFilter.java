@@ -90,10 +90,29 @@ public final class MobHeadbangFilter {
     public record SessionCandidates(String sessionId, List<MobCandidate> candidates) {
     }
 
+    /**
+     * Relaxation options (B-260). {@code DEFAULT} is the strict legacy
+     * behaviour (no relaxation); a null options reference passed to any
+     * static method here is normalized to {@code DEFAULT} at method entry.
+     * Group ON/OFF is deliberately not part of this record; see
+     * {@link #isGroupEnabled(MobCandidate, Set)}.
+     */
+    public record EligibilityOptions(boolean allowTamedPets, boolean allowNamedVillagers) {
+        public static final EligibilityOptions DEFAULT = new EligibilityOptions(false, false);
+    }
+
     private MobHeadbangFilter() {
     }
 
+    /** Legacy strict entry point: delegates to {@link #isEligible(MobCandidate, EligibilityOptions)} with DEFAULT. */
     public static boolean isEligible(MobCandidate c) {
+        return isEligible(c, EligibilityOptions.DEFAULT);
+    }
+
+    public static boolean isEligible(MobCandidate c, EligibilityOptions options) {
+        if (options == null) {
+            options = EligibilityOptions.DEFAULT;
+        }
         if (c == null || c.entityId() == null) {
             return false;
         }
@@ -108,9 +127,16 @@ public final class MobHeadbangFilter {
                 || c.insideVehicle()
                 || c.hasPassengers()
                 || c.sleeping()
-                || c.tamed()
-                || c.sittingTameable()
-                || c.villagerOrTraderWithCustomName()) {
+                || c.sittingTameable()) {
+            return false;
+        }
+        // Relaxable conditions (B-260): only these two may be lifted by options.
+        // Sitting, PDC tokens, scoreboard tags, and denied entity types above/below
+        // still take precedence when the relaxation is enabled.
+        if (c.tamed() && !options.allowTamedPets()) {
+            return false;
+        }
+        if (c.villagerOrTraderWithCustomName() && !options.allowNamedVillagers()) {
             return false;
         }
         if (c.entityTypeName() != null) {
@@ -168,9 +194,29 @@ public final class MobHeadbangFilter {
     }
 
     /**
+     * Group gate for 20Hz revalidation (B-260): {@code c == null} is false,
+     * a null {@code enabledGroups} means all 8 groups are enabled (legacy
+     * compatibility), and an empty set disables every candidate
+     * (fail-closed). Unknown types classify as DEFAULT.
+     */
+    public static boolean isGroupEnabled(MobCandidate c, Set<MobHeadbangChoreography.MobGroup> enabledGroups) {
+        if (c == null) {
+            return false;
+        }
+        if (enabledGroups == null) {
+            return true;
+        }
+        if (enabledGroups.isEmpty()) {
+            return false;
+        }
+        return enabledGroups.contains(MobHeadbangChoreography.classify(c.entityTypeName()));
+    }
+
+    /**
      * Selects eligible mob UUIDs per session enforcing nearest-first ordering,
      * per-session cap (32), global tick cap (64), per-tick scanned-entity cap (256),
      * and deduplication across overlapping sessions (JB-11 / JB-29).
+     * Legacy overload: delegates with DEFAULT options and all groups enabled.
      */
     public static Map<String, List<UUID>> selectForTick(
             List<SessionCandidates> sessions,
@@ -178,6 +224,29 @@ public final class MobHeadbangFilter {
             int globalTickCap,
             int maxScannedEntitiesPerTick
     ) {
+        return selectForTick(sessions, perSessionCap, globalTickCap, maxScannedEntitiesPerTick,
+                EligibilityOptions.DEFAULT, null);
+    }
+
+    /**
+     * Full overload (B-260): applies {@link EligibilityOptions} and the
+     * group ON/OFF gate. Null options normalize to DEFAULT; a null
+     * {@code enabledGroups} enables all 8 groups, an empty set excludes all
+     * candidates. Scan counting happens after deduplication and before both
+     * eligibility and group checks, so group-excluded candidates still
+     * consume the scan budget. Distance ties keep input order (stable sort).
+     */
+    public static Map<String, List<UUID>> selectForTick(
+            List<SessionCandidates> sessions,
+            int perSessionCap,
+            int globalTickCap,
+            int maxScannedEntitiesPerTick,
+            EligibilityOptions options,
+            Set<MobHeadbangChoreography.MobGroup> enabledGroups
+    ) {
+        if (options == null) {
+            options = EligibilityOptions.DEFAULT;
+        }
         Objects.requireNonNull(sessions, "sessions");
         int sCap = Math.max(1, perSessionCap);
         int gCap = Math.max(1, globalTickCap);
@@ -207,7 +276,7 @@ public final class MobHeadbangFilter {
                     continue;
                 }
                 scannedCount++;
-                if (isEligible(c)) {
+                if (isEligible(c, options) && isGroupEnabled(c, enabledGroups)) {
                     eligible.add(c);
                 }
             }

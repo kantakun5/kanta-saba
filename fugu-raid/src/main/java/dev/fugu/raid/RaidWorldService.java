@@ -664,6 +664,11 @@ public final class RaidWorldService {
         return teleportToRaidEntrance(player, entranceLocation(world));
     }
 
+    /** Pure read: whether a return location is currently saved for {@code uuid} (nothing consumed). */
+    public boolean hasReturnLocation(UUID uuid) {
+        return uuid != null && lifecycle.getReturn(uuid) != null;
+    }
+
     public Location peekReturnOrDefault(UUID uuid) {
         Location back = lifecycle.getReturn(uuid);
         if (back != null && back.getWorld() != null && !isRaidWorld(back.getWorld())) {

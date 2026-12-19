@@ -1,8 +1,11 @@
 package dev.fugu.rpg;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -12,10 +15,32 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
 
-/** D-065 attack spoke ATK01–11 unlocks. */
+/**
+ * D-065 attack spoke ATK01–11 unlocks.
+ *
+ * <p>B-243a strict YAML contract (section 1.4): absent file or the canonical empty form ({@code
+ * players: {}}) loads successfully
+ * with an incremented {@code loadGeneration}. A 0-byte / blank file, duplicate YAML keys,
+ * unknown top-level keys, non-UUID player keys, non-string list elements, and any node id
+ * outside {@code ATK01..ATK11} fail the whole load: the running map is left untouched (fully
+ * staged first), {@code loadedSuccessfully=false} and {@code loadGeneration=0}, and while
+ * degraded {@code save()} is suppressed and {@code tryUnlock} refuses. Successful loads swap
+ * the staged map in atomically under synchronization and bump {@code loadGeneration}; saves
+ * write the canonical empty form and replace the file atomically via a {@code .tmp} file.
+ * Recovery: repair or move aside the corrupt YAML and reload/restart until {@code
+ * loadedSuccessfully=true} and {@code loadGeneration > 0}.
+ *
+ * <p>{@code loadedSuccessfully} starts {@code false} (generation {@code 0}); the first
+ * mutating entry point ({@code tryUnlock}/{@code save}) lazily attempts one {@code load()} so
+ * bootstrap/test usage that never called {@code load()} still works, after which the strict
+ * success/failure state above applies. {@code save()} reports IO failure by returning {@code
+ * false} (and logging), never by silently pretending success; {@code tryUnlock} then rolls
+ * back its in-memory change and returns a failure message.
+ */
 public final class AttackTreeService {
     public record Node(String id, String name, String effect, int costSp, String requires) {}
 
@@ -33,50 +58,195 @@ public final class AttackTreeService {
                     new Node("ATK10", "夜刃", "夜与ダメ+5〜10%", 3, "ATK09"),
                     new Node("ATK11", "アンデッド特効", "アンデッド+10%", 3, "ATK09"));
 
+    private static final Set<String> VALID_NODE_IDS =
+            Set.of(
+                    "ATK01", "ATK02", "ATK03", "ATK04", "ATK05", "ATK06",
+                    "ATK07", "ATK08", "ATK09", "ATK10", "ATK11");
+
     private final Path file;
     private final Logger logger;
-    private final Map<UUID, Set<String>> unlocked = new LinkedHashMap<>();
+    /** Guarded by {@code synchronized} methods; swapped atomically on successful load. */
+    private Map<UUID, Set<String>> unlocked = new LinkedHashMap<>();
+    private volatile boolean loadedSuccessfully = false;
+    private volatile long loadGeneration = 0L;
+    private volatile boolean loadAttempted = false;
 
     public AttackTreeService(Path file, Logger logger) {
         this.file = file;
         this.logger = logger;
     }
 
-    public synchronized void load() {
-        unlocked.clear();
-        if (!Files.isRegularFile(file)) {
-            return;
-        }
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file.toFile());
-        ConfigurationSection sec = yaml.getConfigurationSection("players");
-        if (sec == null) {
-            return;
-        }
-        for (String key : sec.getKeys(false)) {
-            try {
-                UUID id = UUID.fromString(key);
-                unlocked.put(id, new LinkedHashSet<>(sec.getStringList(key)));
-            } catch (IllegalArgumentException ignored) {
-                // skip
-            }
+    public synchronized boolean isLoadedSuccessfully() {
+        return loadedSuccessfully;
+    }
+
+    public synchronized long loadGeneration() {
+        return loadGeneration;
+    }
+
+    /** One-time lazy load for entry points used before an explicit {@code load()}. */
+    private void ensureLoaded() {
+        if (!loadAttempted) {
+            load();
         }
     }
 
-    public synchronized void save() {
+    public synchronized void load() {
+        loadAttempted = true;
+        Map<UUID, Set<String>> staging = new LinkedHashMap<>();
+        try {
+            if (!Files.isRegularFile(file)) {
+                unlocked = staging;
+                loadedSuccessfully = true;
+                loadGeneration++;
+                return;
+            }
+            String raw = Files.readString(file, StandardCharsets.UTF_8);
+            if (raw.isEmpty() || raw.isBlank()) {
+                throw new IllegalArgumentException("attack-tree.yml is empty or blank");
+            }
+            Object parsed = strictYamlLoad(raw);
+            if (parsed == null) {
+                throw new IllegalArgumentException("attack-tree.yml root is empty");
+            }
+            if (!(parsed instanceof Map<?, ?> rootRaw)) {
+                throw new IllegalArgumentException("attack-tree.yml root must be a mapping");
+            }
+            Map<String, Object> root = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : rootRaw.entrySet()) {
+                if (!(entry.getKey() instanceof String key)) {
+                    throw new IllegalArgumentException("top-level key must be a string: " + entry.getKey());
+                }
+                root.put(key, entry.getValue());
+            }
+            for (String key : root.keySet()) {
+                if (!"players".equals(key)) {
+                    throw new IllegalArgumentException("unknown top-level key: " + key);
+                }
+            }
+            if (root.isEmpty()) {
+                throw new IllegalArgumentException("attack-tree.yml root {} is not the canonical empty form");
+            }
+            {
+                Object playersObj = root.get("players");
+                if (playersObj == null) {
+                    throw new IllegalArgumentException("players value is null");
+                }
+                if (!(playersObj instanceof Map<?, ?> playersRaw)) {
+                    throw new IllegalArgumentException("players must be a mapping");
+                }
+                for (Map.Entry<?, ?> entry : playersRaw.entrySet()) {
+                    if (!(entry.getKey() instanceof String key)) {
+                        throw new IllegalArgumentException("players key must be a string: " + entry.getKey());
+                    }
+                    UUID id;
+                    try {
+                        id = UUID.fromString(key);
+                    } catch (IllegalArgumentException ex) {
+                        throw new IllegalArgumentException("invalid player uuid key: " + key, ex);
+                    }
+                    if (!(entry.getValue() instanceof List<?> nodesRaw)) {
+                        throw new IllegalArgumentException("players." + key + " must be a list");
+                    }
+                    Set<String> nodes = new LinkedHashSet<>();
+                    for (Object element : nodesRaw) {
+                        if (!(element instanceof String nodeId)) {
+                            throw new IllegalArgumentException("players." + key + " elements must be strings");
+                        }
+                        if (!VALID_NODE_IDS.contains(nodeId)) {
+                            throw new IllegalArgumentException("invalid node id: " + nodeId);
+                        }
+                        nodes.add(nodeId);
+                    }
+                    if (staging.containsKey(id)) {
+                        throw new IllegalArgumentException(
+                                "duplicate player uuid key (case-insensitive): " + key);
+                    }
+                    staging.put(id, nodes);
+                }
+            }
+        } catch (Exception ex) {
+            loadedSuccessfully = false;
+            loadGeneration = 0L;
+            if (logger != null) {
+                logger.log(
+                        Level.WARNING,
+                        "attack-tree.yml strict load failed (store degraded, writes suppressed): "
+                                + ex.getMessage());
+            }
+            return;
+        }
+        unlocked = staging;
+        loadedSuccessfully = true;
+        loadGeneration++;
+    }
+
+    private static Object strictYamlLoad(String raw) {
+        LoaderOptions options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        try {
+            return new Yaml(options).load(raw);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException(
+                    "YAML parse failed (duplicate keys rejected): " + ex.getMessage(), ex);
+        }
+    }
+
+    /**
+     * Persists atomically via {@code .tmp}. Returns {@code false} (with a warning log) when the
+     * store is degraded or the IO fails; callers that mutate first must roll back on {@code
+     * false} instead of pretending the change was saved.
+     */
+    public synchronized boolean save() {
+        ensureLoaded();
+        if (!loadedSuccessfully) {
+            if (logger != null) {
+                logger.warning("attack-tree.yml save suppressed: store degraded (strict load failed)");
+            }
+            return false;
+        }
         YamlConfiguration yaml = new YamlConfiguration();
+        if (unlocked.isEmpty()) {
+            yaml.set("players", new LinkedHashMap<>());
+        }
         for (Map.Entry<UUID, Set<String>> e : unlocked.entrySet()) {
             yaml.set("players." + e.getKey(), List.copyOf(e.getValue()));
         }
         try {
-            Files.createDirectories(file.getParent());
-            yaml.save(file.toFile());
+            if (file.getParent() != null) {
+                Files.createDirectories(file.getParent());
+            }
+            Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+            yaml.save(temp.toFile());
+            try {
+                Files.move(
+                        temp,
+                        file,
+                        StandardCopyOption.REPLACE_EXISTING,
+                        StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
         } catch (IOException ex) {
-            logger.log(Level.WARNING, "attack tree save failed", ex);
+            if (logger != null) {
+                logger.log(Level.WARNING, "attack tree save failed", ex);
+            }
+            return false;
         }
     }
 
     public synchronized Set<String> unlocked(UUID playerId) {
         return Collections.unmodifiableSet(unlocked.getOrDefault(playerId, Set.of()));
+    }
+
+    /** Pure read (B-243a QoL bridge): whether the player owns the directional-reach nodes. */
+    public synchronized boolean hasDirectionalReach(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        Set<String> have = unlocked.getOrDefault(playerId, Set.of());
+        return have.contains("ATK06") || have.contains("ATK07");
     }
 
     /**
@@ -152,11 +322,16 @@ public final class AttackTreeService {
     }
 
     public synchronized String tryUnlock(UUID playerId, String nodeId, SkillPointService sp) {
+        ensureLoaded();
+        if (!loadedSuccessfully) {
+            return "ストア破損縮退中のため解放できません";
+        }
         Node node =
                 NODES.stream().filter(n -> n.id().equalsIgnoreCase(nodeId)).findFirst().orElse(null);
         if (node == null) {
             return "不明なノード";
         }
+        boolean existed = unlocked.containsKey(playerId);
         Set<String> have = unlocked.computeIfAbsent(playerId, id -> new LinkedHashSet<>());
         if (have.contains(node.id())) {
             return "既に解放済み";
@@ -169,7 +344,13 @@ public final class AttackTreeService {
             return "SP不足 (have=" + available + " need=" + node.costSp() + ")";
         }
         have.add(node.id());
-        save();
+        if (!save()) {
+            have.remove(node.id());
+            if (!existed && have.isEmpty()) {
+                unlocked.remove(playerId);
+            }
+            return "保存に失敗したため解放を取り消しました";
+        }
         return "OK:" + node.id();
     }
 }

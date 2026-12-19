@@ -1,5 +1,6 @@
 package dev.fugu.enchant.forge;
 
+import dev.fugu.enchant.EnchantInputClaimAdapter;
 import java.util.Objects;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -90,10 +91,27 @@ public final class ForgeAnvilListener implements Listener {
         if (event.getHand() != EquipmentSlot.HAND || !player.isSneaking()) {
             return;
         }
+        claimRightClickBlock(event, clicked);
         event.setCancelled(true);
         boolean useClassic =
                 service.prefersClassic(player.getUniqueId()) || !companionBridge.supportsCompanion(player);
         service.openAtAnvil(player, clicked, useClassic);
+    }
+
+    /** Records this consumed right-click in the shared input history (LinkageError-isolated). */
+    private void claimRightClickBlock(PlayerInteractEvent event, Block clicked) {
+        try {
+            EnchantInputClaimAdapter.claimRightClickBlock(
+                    event.getPlayer().getUniqueId(),
+                    org.bukkit.Bukkit.getCurrentTick(),
+                    clicked.getWorld().getUID(),
+                    clicked.getX(),
+                    clicked.getY(),
+                    clicked.getZ(),
+                    "FuguEnchantBridge");
+        } catch (LinkageError ignored) {
+            // core-api unavailable: history recording is best-effort
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

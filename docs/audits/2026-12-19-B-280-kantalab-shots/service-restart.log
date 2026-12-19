@@ -1,0 +1,13 @@
+﻿== stop ==
+
+Service       PID Action 
+-------       --- ------ 
+mc-live-hub 35272 STOPPED
+
+
+
+== start ==
+pid=41536 healthy=True mode=worktree-override
+
+== run pid metadata ==
+{ "port": 8002, "started_at": "2026-12-19T17:11:19.8090618+09:00", "service": "mc-live-hub", "pid": 41536, "command_markers": [ "mc_live_hub.main:app", "8002" ], "executable": "C:\\Users\\12100f\\Desktop\\Platform\\.venv\\Scripts\\python.exe" }

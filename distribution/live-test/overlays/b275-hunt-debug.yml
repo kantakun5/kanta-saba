@@ -1,0 +1,4 @@
+# B-275 Wave B: swapped onto plugins/FuguRpg/config.yml for the b275-boss-wave-b scenario only.
+# The harness restores the original file byte-for-byte afterwards.
+# Stance defaults stay untouched (+2/+4/+12/+12/+25, 3s break, 20s lock) — only debug logging is on.
+hunt.debug-log: true

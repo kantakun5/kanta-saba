@@ -1,0 +1,387 @@
+{
+    "scenario":  "b245c-life-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  420,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-19T07:47:24.5469573Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "b245c-life-ui",
+                   "scenarioClass":  "dev.fugu.companion.bot.LifeUiBotScenario",
+                   "fallbackToDefault":  false,
+                   "pass":  true,
+                   "passed":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "peerReady":  true,
+                   "peerJoined":  true,
+                   "peerReadySkipped":  false,
+                   "peerUser":  "fugubot2",
+                   "consentDoneSeen":  true,
+                   "hudLayoutSkipped":  false,
+                   "hudLayoutCaptured":  true,
+                   "screenshotCount":  10,
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797666438891,
+                   "finishedAtMs":  1797666464679,
+                   "elapsedMs":  25788,
+                   "steps":  [
+                                 {
+                                     "name":  "join_life_mode",
+                                     "status":  "PASS",
+                                     "detail":  "mode=life companionSnapshotReady=true",
+                                     "durationMs":  11039
+                                 },
+                                 {
+                                     "name":  "peer_ready_flag",
+                                     "status":  "PASS",
+                                     "detail":  "peer=fugubot2 flag=host-ready.flag",
+                                     "durationMs":  351
+                                 },
+                                 {
+                                     "name":  "life_screen_open",
+                                     "status":  "PASS",
+                                     "detail":  "screen=FuguLifeScreen roster=7 stateVersion=1",
+                                     "durationMs":  707
+                                 },
+                                 {
+                                     "name":  "life_tab_roster",
+                                     "status":  "PASS",
+                                     "detail":  "label=生活職一覧 roster=7 jobs=[採掘師(Lv1), 農林料理師(Lv1), 漁師(Lv1), 鍛冶職人(Lv1), 錬金術師(Lv1), 建築士(Lv1), 探検家(Lv1)] mains=[] stateVersion=1",
+                                     "durationMs":  602
+                                 },
+                                 {
+                                     "name":  "main_job_toggle_crown",
+                                     "status":  "PASS",
+                                     "detail":  "job=0(採掘師) mainsBefore=[] mainsAfter=[0] versionBefore=1 versionAfter=2 feedbackBefore=\u0027\u0027 feedbackAfter=\u0027メイン切替を送信しました\u0027 actionBefore=\u0027\u0027 actionAfter=\u0027OK\u0027 screenStill=FuguLifeScreen",
+                                     "durationMs":  698
+                                 },
+                                 {
+                                     "name":  "life_tab_skills",
+                                     "status":  "PASS",
+                                     "detail":  "label=スキル＆熟練 selectedJob=0(採掘師) skillSlots=[slot1:ord0:unlocked=true, slot2:ord0:unlocked=false]",
+                                     "durationMs":  651
+                                 },
+                                 {
+                                     "name":  "life_tab_quests",
+                                     "status":  "PASS",
+                                     "detail":  "label=ギルド依頼 quests=3 rows=[slot0:初級/建築士/0/10/進行中, slot1:中級/錬金術師/0/5/進行中, slot2:熟練/採掘師/0/3/進行中]",
+                                     "durationMs":  647
+                                 },
+                                 {
+                                     "name":  "life_tab_economy",
+                                     "status":  "PASS",
+                                     "detail":  "label=収支・税・国庫 grossMinor=0 taxMinor=0 netMinor=0 taxTier=0% freeSwitchUsedToday=true hasPendingSwitch=false",
+                                     "durationMs":  653
+                                 },
+                                 {
+                                     "name":  "life_tab_milestones",
+                                     "status":  "PASS",
+                                     "detail":  "label=実績＆マルチ特典 milestones=42 rows=[採掘師Lv10:ロック中, 採掘師Lv25:ロック中, 採掘師Lv40:ロック中, 採掘師Lv60:ロック中, 採掘師Lv80:ロック中, 採掘師Lv100:ロック中]",
+                                     "durationMs":  642
+                                 },
+                                 {
+                                     "name":  "direct_command_button",
+                                     "status":  "PASS",
+                                     "detail":  "job=MINER cmd=/shop screenAfter=TraderShopScreen",
+                                     "durationMs":  1054
+                                 },
+                                 {
+                                     "name":  "life_reopen_after_direct",
+                                     "status":  "PASS",
+                                     "detail":  "screen=FuguLifeScreen roster=7 stateVersion=2",
+                                     "durationMs":  601
+                                 },
+                                 {
+                                     "name":  "esc_close",
+                                     "status":  "PASS",
+                                     "detail":  "method=keyPressedKeyEvent=true screenAfter=null",
+                                     "durationMs":  550
+                                 },
+                                 {
+                                     "name":  "esc_reopen_same_version",
+                                     "status":  "PASS",
+                                     "detail":  "screen=FuguLifeScreen roster=7 stateVersion=2 escMethod=keyPressedKeyEvent=true",
+                                     "durationMs":  901
+                                 },
+                                 {
+                                     "name":  "life_vfx_hud_overlay",
+                                     "status":  "PASS",
+                                     "detail":  "sonar=true sonarPoints=5 wand=true wandCells=3 hudOpen=true screen=null(world) clearedChat=true settleTicks=3",
+                                     "durationMs":  642
+                                 },
+                                 {
+                                     "name":  "hud_layout_life_hud",
+                                     "status":  "PASS",
+                                     "detail":  "parts=11 selectedPart=LIFE_HUD(生活HUD) method=partButtonWidget rect=ScreenRect[x=8, y=314, width=170, height=39]",
+                                     "durationMs":  957
+                                 },
+                                 {
+                                     "name":  "peer_consent_approve",
+                                     "status":  "PASS",
+                                     "detail":  "flag=life-peer-consent-done.flag peerReportPass=true casterConsent=entries=1 [state=2 job=0 slot=1 localCaster=true localBeneficiary=false consentId=con-verify-1] peerReadySkipped=false",
+                                     "durationMs":  2452
+                                 },
+                                 {
+                                     "name":  "consent_caster_status",
+                                     "status":  "PASS",
+                                     "detail":  "screen=FuguLifeScreen casterConsent=entries=1 [state=2 job=0 slot=1 localCaster=true localBeneficiary=false consentId=con-verify-1] lastAction=\u0027OK\u0027",
+                                     "durationMs":  1055
+                                 },
+                                 {
+                                     "name":  "back_to_menu",
+                                     "status":  "PASS",
+                                     "detail":  "screen=HubMenuScreen method=backButtonWidget serverSupported=true",
+                                     "durationMs":  691
+                                 },
+                                 {
+                                     "name":  "cleanup",
+                                     "status":  "PASS",
+                                     "detail":  "screenshots=10 hudLayoutSkipped=false hudLayoutCaptured=true peerReadySkipped=false consentDoneSeen=true",
+                                     "durationMs":  895
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-life-tab-jobs.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\01-life-tab-jobs.png",
+                                           "bytes":  88675
+                                       },
+                                       {
+                                           "name":  "02-life-tab-skills.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\02-life-tab-skills.png",
+                                           "bytes":  84747
+                                       },
+                                       {
+                                           "name":  "03-life-tab-quests.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\03-life-tab-quests.png",
+                                           "bytes":  83399
+                                       },
+                                       {
+                                           "name":  "04-life-tab-economy.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\04-life-tab-economy.png",
+                                           "bytes":  82204
+                                       },
+                                       {
+                                           "name":  "05-life-tab-milestones.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\05-life-tab-milestones.png",
+                                           "bytes":  85194
+                                       },
+                                       {
+                                           "name":  "06-life-reopen.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\06-life-reopen.png",
+                                           "bytes":  84347
+                                       },
+                                       {
+                                           "name":  "07-life-hud-vfx.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\07-life-hud-vfx.png",
+                                           "bytes":  78717
+                                       },
+                                       {
+                                           "name":  "08-life-hud-layout.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\08-life-hud-layout.png",
+                                           "bytes":  116131
+                                       },
+                                       {
+                                           "name":  "09-life-consent-caster.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\09-life-consent-caster.png",
+                                           "bytes":  89023
+                                       },
+                                       {
+                                           "name":  "10-life-back-to-menu.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\10-life-back-to-menu.png",
+                                           "bytes":  163179
+                                       }
+                                   ]
+               },
+    "peerReportFound":  true,
+    "peerReportPass":  true,
+    "peerReportError":  null,
+    "peerReport":  {
+                       "scenario":  "b245c-life-peer",
+                       "scenarioClass":  "dev.fugu.companion.bot.LifePeerBotScenario",
+                       "user":  "fugubot2",
+                       "pass":  true,
+                       "approved":  true,
+                       "consentStateAfter":  1,
+                       "consentId":  "con-verify-1",
+                       "doneFlagWritten":  true,
+                       "error":  null,
+                       "elapsedMs":  43856,
+                       "steps":  [
+                                     {
+                                         "name":  "peer_join_life_mode",
+                                         "status":  "PASS",
+                                         "detail":  "mode=life user=fugubot2",
+                                         "durationMs":  6501
+                                     },
+                                     {
+                                         "name":  "peer_ready_flag",
+                                         "status":  "PASS",
+                                         "detail":  "flag=host-ready.flag",
+                                         "durationMs":  106
+                                     },
+                                     {
+                                         "name":  "consent_prompt_received",
+                                         "status":  "PASS",
+                                         "detail":  "state=1 job=0 slot=1 consentId=con-verify-1",
+                                         "durationMs":  35287
+                                     },
+                                     {
+                                         "name":  "consent_prompt_screen",
+                                         "status":  "PASS",
+                                         "detail":  "screen=FuguLifeScreen consentId=con-verify-1 job=0 slot=1 approveBar=beneficiary",
+                                         "durationMs":  556
+                                     },
+                                     {
+                                         "name":  "consent_approved_response",
+                                         "status":  "PASS",
+                                         "detail":  "actionResult=CONFIRMED(1) reasonCode=CONSENT_APPROVED requestId=b3eabcce-8d39-4be2-a839-e696640c8ec9 consentStateAfter=1 consentId=con-verify-1 lastAction=\u0027CONSENT_APPROVED\u0027 note=beneficiary-entry-remains-PENDING-consentStatusIsCasterOnly",
+                                         "durationMs":  596
+                                     },
+                                     {
+                                         "name":  "consent_approved_screen",
+                                         "status":  "PASS",
+                                         "detail":  "screen=FuguLifeScreen actionResult=CONFIRMED(1)/CONSENT_APPROVED consentStateAfter=1 consentId=con-verify-1 lastAction=\u0027CONSENT_APPROVED\u0027 locallyResolvedBarHidden=true",
+                                         "durationMs":  551
+                                     },
+                                     {
+                                         "name":  "peer_consent_done_flag",
+                                         "status":  "PASS",
+                                         "detail":  "flag=life-peer-consent-done.flag consentId=con-verify-1",
+                                         "durationMs":  257
+                                     }
+                                 ],
+                       "screenshots":  [
+                                           {
+                                               "name":  "peer-01-consent-prompt.png",
+                                               "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\peer-01-consent-prompt.png",
+                                               "bytes":  82985
+                                           },
+                                           {
+                                               "name":  "peer-02-consent-approved.png",
+                                               "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b284-life-main-sub-diff\\distribution\\spikes\\evidence\\real-client\\20261219-164626-slot-3-p45536-b245c-life-ui\\peer-02-consent-approved.png",
+                                               "bytes":  79904
+                                           }
+                                       ]
+                   },
+    "screenshotCount":  12,
+    "screenshots":  [
+                        {
+                            "name":  "01-life-tab-jobs.png",
+                            "bytes":  88675,
+                            "relativePath":  "01-life-tab-jobs.png"
+                        },
+                        {
+                            "name":  "02-life-tab-skills.png",
+                            "bytes":  84747,
+                            "relativePath":  "02-life-tab-skills.png"
+                        },
+                        {
+                            "name":  "03-life-tab-quests.png",
+                            "bytes":  83399,
+                            "relativePath":  "03-life-tab-quests.png"
+                        },
+                        {
+                            "name":  "04-life-tab-economy.png",
+                            "bytes":  82204,
+                            "relativePath":  "04-life-tab-economy.png"
+                        },
+                        {
+                            "name":  "05-life-tab-milestones.png",
+                            "bytes":  85194,
+                            "relativePath":  "05-life-tab-milestones.png"
+                        },
+                        {
+                            "name":  "06-life-reopen.png",
+                            "bytes":  84347,
+                            "relativePath":  "06-life-reopen.png"
+                        },
+                        {
+                            "name":  "07-life-hud-vfx.png",
+                            "bytes":  78717,
+                            "relativePath":  "07-life-hud-vfx.png"
+                        },
+                        {
+                            "name":  "08-life-hud-layout.png",
+                            "bytes":  116131,
+                            "relativePath":  "08-life-hud-layout.png"
+                        },
+                        {
+                            "name":  "09-life-consent-caster.png",
+                            "bytes":  89023,
+                            "relativePath":  "09-life-consent-caster.png"
+                        },
+                        {
+                            "name":  "10-life-back-to-menu.png",
+                            "bytes":  163179,
+                            "relativePath":  "10-life-back-to-menu.png"
+                        },
+                        {
+                            "name":  "peer-01-consent-prompt.png",
+                            "bytes":  82985,
+                            "relativePath":  "peer-01-consent-prompt.png"
+                        },
+                        {
+                            "name":  "peer-02-consent-approved.png",
+                            "bytes":  79904,
+                            "relativePath":  "peer-02-consent-approved.png"
+                        }
+                    ],
+    "logOffset":  39748,
+    "serverErrorCount":  0,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  true,
+    "companionGateVerified":  true,
+    "companionGateNote":  "gateEnabled=True configureAccepted=True legacyFailOpen=False",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "error":  null,
+                    "propertiesSha256After":  "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-19T07:47:50.0259329Z"
+}

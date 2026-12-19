@@ -80,8 +80,8 @@ class LifeMiningActivityTest {
                 result.branchOutcomes().get(RewardBranch.JOB_XP).state());
         assertEquals(BranchState.COMPLETED,
                 result.branchOutcomes().get(RewardBranch.COIN_PAYOUT).state());
-        // Non-main stone: 4 XP exactly, no rune branch (LifeRuneListener owns mining rune XP).
-        assertEquals(4L, queryLong("SELECT total_xp FROM life_job_progress "
+        // Non-main stone (B-284): base 4 XP halved to 2 XP, no rune branch (LifeRuneListener owns mining rune XP).
+        assertEquals(2L, queryLong("SELECT total_xp FROM life_job_progress "
                 + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
                 + "WHERE player_uuid='" + PLAYER + "' AND payout_kind='LIFE_PAY'"));
@@ -103,7 +103,8 @@ class LifeMiningActivityTest {
         assertEquals(ActivityRecordStatus.ACCEPTED, result.status());
         assertEquals(4_000L, queryLong("SELECT gross_minor FROM life_payout_outbox "
                 + "WHERE player_uuid='" + PLAYER + "' AND payout_kind='LIFE_PAY'"));
-        assertEquals(45L, queryLong("SELECT total_xp FROM life_job_progress "
+        // Non-main (B-284): base 45 XP halved, floored to 22 (5,000 remainder carries).
+        assertEquals(22L, queryLong("SELECT total_xp FROM life_job_progress "
                 + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
     }
 

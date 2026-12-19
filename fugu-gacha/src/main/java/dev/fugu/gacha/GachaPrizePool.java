@@ -33,6 +33,12 @@ public final class GachaPrizePool {
     public static final NamespacedKey GACHA_PRIZE_KEY =
             NamespacedKey.fromString("fugu:gacha_prize");
     public static final int VANILLA_ENCHANT_STORE_CAP = 255;
+    /**
+     * B-279 D-4 (EC393): recorded on every new {@code gacha_sessions} row. Rows whose recorded
+     * version differs are not rebuilt from column data (their {@code prize_bytes}, when present,
+     * still load as-is).
+     */
+    public static final int POOL_VERSION = 2;
     private static final String TRUE_PREFIX = "enchant_true_";
 
     private final List<Material> items;
@@ -111,8 +117,10 @@ public final class GachaPrizePool {
         int safeLevel = Math.max(1, level);
         ItemStack stack = new ItemStack(material, 1);
         ItemMeta meta = stack.getItemMeta();
-        // Keep enchantKey for lookup; enchantLabel stays the key path for session/logs.
-        String enchantKey = enchant.getKey().getKey();
+        // B-279 D-4 (EC395): enchantKey is the canonical namespace:path form for exact lookup;
+        // enchantLabel stays the bare key path for session/logs/display.
+        String enchantKey = enchant.getKey().toString();
+        String enchantLabel = enchant.getKey().getKey();
         if (meta != null) {
             // Paper/vanilla clamp stored enchant levels to 255 — keep glow via capped store,
             // put the real gacha level in PDC for Bridge + display.
@@ -145,7 +153,7 @@ public final class GachaPrizePool {
                                     .decoration(TextDecoration.ITALIC, false)));
             stack.setItemMeta(meta);
         }
-        return new Prize(stack, material.name(), enchantKey, safeLevel, enchantKey);
+        return new Prize(stack, material.name(), enchantLabel, safeLevel, enchantKey);
     }
 
     static boolean includeItem(Material material) {
@@ -194,6 +202,56 @@ public final class GachaPrizePool {
         } else {
             meta.addEnchant(enchant, storeLevel, true);
         }
+    }
+
+    /**
+     * B-279 D-4 (EC395): canonical {@code namespace:path} form for exact enchant-key matching.
+     * Bare legacy keys map to {@code minecraft:<key>} only (never to other namespaces). Returns
+     * {@code null} for blank/invalid input. Pure string logic (no registry access) so it is
+     * unit-testable without a server.
+     */
+    public static String normalizeEnchantKey(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String trimmed = raw.trim().toLowerCase(Locale.ROOT);
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        String namespace;
+        String path;
+        int colon = trimmed.indexOf(':');
+        if (colon < 0) {
+            namespace = "minecraft";
+            path = trimmed;
+        } else {
+            namespace = trimmed.substring(0, colon);
+            path = trimmed.substring(colon + 1);
+        }
+        if (!isValidKeyPart(namespace, false) || !isValidKeyPart(path, true)) {
+            return null;
+        }
+        return namespace + ":" + path;
+    }
+
+    private static boolean isValidKeyPart(String part, boolean allowSlash) {
+        if (part.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < part.length(); i++) {
+            char c = part.charAt(i);
+            boolean ok =
+                    (c >= 'a' && c <= 'z')
+                            || (c >= '0' && c <= '9')
+                            || c == '.'
+                            || c == '_'
+                            || c == '-'
+                            || (allowSlash && c == '/');
+            if (!ok) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static String perEnchantKeyName(String rawKey) {

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.companion.fabric.client.ChatInputIconsTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-19T02:50:35.684Z" hostname="DESKTOP-JNV844T" time="0.011">
+  <properties/>
+  <testcase name="faceRowsNormalizesIndexByModulo()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.002"/>
+  <testcase name="micAndFacesMatchGoldenRows()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.0"/>
+  <testcase name="emojiButtonFaceIndexHookStartsInRange()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.001"/>
+  <testcase name="micAndFacesAre8x8HashDotOnlyAndNotEmpty()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.001"/>
+  <testcase name="pickFaceIndexStaysInRangeIsDeterministicAndCoversAllFaces()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.001"/>
+  <testcase name="rowsAreDefensiveCopies()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.0"/>
+  <testcase name="pickFaceIndexWithNullRandomReturnsZero()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.0"/>
+  <testcase name="emojiButtonDrawsRandomFacePickedOnChatInit()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.001"/>
+  <testcase name="fiveFacesAreAllDistinct()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.0"/>
+  <testcase name="voiceButtonDrawsMicIconAndNoKanjiLabelRemains()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.001"/>
+  <testcase name="clampFaceIndexClampsNegativeOverflowAndKeepsNormalValues()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.0"/>
+  <testcase name="drawGuardsAreNoOps()" classname="dev.fugu.companion.fabric.client.ChatInputIconsTest" time="0.002"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

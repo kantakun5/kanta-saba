@@ -1,24 +1,34 @@
 package dev.fugu.cooking.station;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.qol.BlockPosKey;
+import dev.fugu.api.qol.HandKind;
+import dev.fugu.api.qol.InteractActionKind;
+import dev.fugu.api.qol.InteractInputClaimService;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
 import dev.fugu.cooking.ai.AiVesselType;
 import dev.fugu.cooking.ai.CookingAiClient;
 import dev.fugu.cooking.ai.FallbackRecipeGenerator;
+import dev.fugu.cooking.catalog.BossDishUnlock;
+import dev.fugu.cooking.catalog.BossResidueTokens;
 import dev.fugu.cooking.catalog.BuffSpec;
 import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
+import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.QualityLogic;
 import dev.fugu.cooking.catalog.RecipeMatcher;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
+import dev.fugu.cooking.core.BossCookXpRecorder;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRegionGuard;
 import dev.fugu.cooking.db.CookingDatabase.PlacedSkilletRow;
 import dev.fugu.cooking.items.CookingItems;
 import dev.fugu.cooking.items.ItemTokenResolver;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,6 +38,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
@@ -58,6 +69,7 @@ import org.bukkit.event.player.PlayerToggleSneakEvent;
 import org.bukkit.event.world.EntitiesLoadEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.Plugin;
 
 /**
  * Unified listener routing cauldron/skillet interactions, drops, upward mouse-pitch flicks,
@@ -83,6 +95,74 @@ public final class StationListener implements Listener {
         this(cauldronManager, skilletManager, null);
     }
 
+    // ---- B-243a QoL input-consumption claims (caller-side LinkageError isolation) ----
+    // Every right-click branch below that cancels the event records its consumption through
+    // InteractInputClaimService.shared() so other consumers can defer in the same tick.
+
+    private void claimAirInput(PlayerInteractEvent event) {
+        try {
+            if (event.getPlayer() == null) {
+                return;
+            }
+            InteractActionKind kind =
+                    event.getAction() == Action.LEFT_CLICK_AIR
+                            ? InteractActionKind.LEFT_CLICK_AIR
+                            : InteractActionKind.RIGHT_CLICK_AIR;
+            InteractInputClaimService.shared()
+                    .claimAirInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            kind,
+                            "FuguCooking");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private void claimBlockInput(PlayerInteractEvent event) {
+        try {
+            Block clicked = event.getClickedBlock();
+            if (clicked == null || clicked.getWorld() == null || event.getPlayer() == null) {
+                claimAirInput(event);
+                return;
+            }
+            InteractActionKind kind =
+                    event.getAction() == Action.LEFT_CLICK_BLOCK
+                            ? InteractActionKind.LEFT_CLICK_BLOCK
+                            : InteractActionKind.RIGHT_CLICK_BLOCK;
+            InteractInputClaimService.shared()
+                    .claimBlockInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            kind,
+                            new BlockPosKey(
+                                    clicked.getWorld().getUID(), clicked.getX(), clicked.getY(), clicked.getZ()),
+                            "FuguCooking");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private void claimEntityInput(PlayerInteractEntityEvent event) {
+        try {
+            if (event.getRightClicked() == null || event.getPlayer() == null) {
+                return;
+            }
+            InteractInputClaimService.shared()
+                    .claimEntityInteract(
+                            event.getPlayer().getUniqueId(),
+                            Bukkit.getCurrentTick(),
+                            handKind(event.getHand()),
+                            event.getRightClicked().getUniqueId(),
+                            "FuguCooking");
+        } catch (LinkageError | RuntimeException ignored) {
+        }
+    }
+
+    private static HandKind handKind(EquipmentSlot hand) {
+        return hand == EquipmentSlot.OFF_HAND ? HandKind.OFF_HAND : HandKind.MAIN_HAND;
+    }
+
     @EventHandler(priority = EventPriority.HIGH)
     public void onRightClickAir(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_AIR || event.getHand() != EquipmentSlot.HAND) {
@@ -91,14 +171,17 @@ public final class StationListener implements Listener {
         Player player = event.getPlayer();
         if (cauldronManager.handleMinigameAirClick(player)) {
             event.setCancelled(true);
+            claimAirInput(event);
             return;
         }
         if (skilletManager.handleMinigameAirClick(player)) {
             event.setCancelled(true);
+            claimAirInput(event);
             return;
         }
         if (kitchenStationManager != null && kitchenStationManager.handleMinigameAirClick(player)) {
             event.setCancelled(true);
+            claimAirInput(event);
         }
     }
 
@@ -179,6 +262,7 @@ public final class StationListener implements Listener {
             }
             if (utensilOpt.isPresent() && utensilOpt.get() != UtensilType.IRON_SKILLET) {
                 event.setCancelled(true);
+                claimBlockInput(event);
                 kitchenStationManager.placeStation(player, clicked, utensilOpt.get(), utensilHand);
                 return;
             }
@@ -191,11 +275,13 @@ public final class StationListener implements Listener {
             if (kitchenRow.isPresent()) {
                 if (hand != EquipmentSlot.HAND) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     return;
                 }
                 boolean smoker = kitchenStationManager.hasSmokerJob(kitchenRow.get().id());
                 if (!player.isSneaking() || smoker) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     ItemStack main = player.getInventory().getItemInMainHand();
                     ItemStack off = player.getInventory().getItemInOffHand();
                     if (!main.getType().isAir()) {
@@ -219,6 +305,7 @@ public final class StationListener implements Listener {
                 if (cauldronManager.isCookingCauldron(clicked)
                         && !(cauldronManager.isIdleEmptyPot(clicked) && ItemTokenResolver.isCauldronFluidTool(event.getItem()))) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                 }
                 return;
             }
@@ -239,6 +326,7 @@ public final class StationListener implements Listener {
             }
             if (cauldronManager.handleRightClick(player, clicked, effectiveItem, effectiveHand)) {
                 event.setCancelled(true);
+                claimBlockInput(event);
             }
             return;
         }
@@ -249,6 +337,7 @@ public final class StationListener implements Listener {
             if (hand != EquipmentSlot.HAND) {
                 if (skillet.isPresent() || CookingItems.isIronSkillet(event.getItem())) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                 }
                 return;
             }
@@ -257,11 +346,13 @@ public final class StationListener implements Listener {
             if (skillet.isEmpty()) {
                 if (CookingItems.isIronSkillet(main)) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     skilletManager.placeSkillet(player, clicked, EquipmentSlot.HAND);
                     return;
                 }
                 if (main.getType().isAir() && CookingItems.isIronSkillet(off)) {
                     event.setCancelled(true);
+                    claimBlockInput(event);
                     skilletManager.placeSkillet(player, clicked, EquipmentSlot.OFF_HAND);
                     return;
                 }
@@ -269,6 +360,7 @@ public final class StationListener implements Listener {
             }
             if (!player.isSneaking()) {
                 event.setCancelled(true);
+                claimBlockInput(event);
                 if (!main.getType().isAir()) {
                     skilletManager.handleInteract(player, skillet.get().id(), main, EquipmentSlot.HAND);
                 } else if (!off.getType().isAir() && ItemTokenResolver.resolve(off).isPresent()) {
@@ -288,6 +380,7 @@ public final class StationListener implements Listener {
                 Optional<String> stationIdOpt = kitchenStationManager.resolveStationId(event.getRightClicked());
                 if (stationIdOpt.isPresent()) {
                     event.setCancelled(true);
+                    claimEntityInput(event);
                     if (event.getHand() != EquipmentSlot.HAND) {
                         return;
                     }
@@ -311,6 +404,7 @@ public final class StationListener implements Listener {
             return;
         }
         event.setCancelled(true);
+        claimEntityInput(event);
         if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
@@ -386,7 +480,7 @@ public final class StationListener implements Listener {
         boolean clearedKitchen = kitchenStationManager != null
                 && kitchenStationManager.clearPendingFishGuard(player);
         if (clearedCauldron || clearedSkillet || clearedKitchen) {
-            player.sendActionBar(Component.text("希少魚の調理をキャンセルしました", NamedTextColor.YELLOW));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("希少魚の調理をキャンセルしました", NamedTextColor.YELLOW));
         }
     }
 
@@ -434,7 +528,7 @@ public final class StationListener implements Listener {
         if (block.getType() == Material.WATER_CAULDRON) {
             if (!cauldronManager.canPlayerBreak(player, block)) {
                 event.setCancelled(true);
-                player.sendActionBar(Component.text("他プレイヤーが調理中の大釜は破壊できません", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーが調理中の大釜は破壊できません", NamedTextColor.RED));
             }
             return;
         }
@@ -442,19 +536,19 @@ public final class StationListener implements Listener {
                 && kitchenStationManager.findStationAt(block.getWorld(), block.getX(), block.getY(), block.getZ()).isPresent()
                 && !kitchenStationManager.canPlayerBreak(player, block)) {
             event.setCancelled(true);
-            player.sendActionBar(Component.text("他プレイヤーの調理器具が乗ったブロックは破壊できません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーの調理器具が乗ったブロックは破壊できません", NamedTextColor.RED));
             return;
         }
         if (isCampfireType(block.getType())) {
             if (!skilletManager.canPlayerBreak(player, block)) {
                 event.setCancelled(true);
-                player.sendActionBar(Component.text("他プレイヤーの鉄フライパンが乗った焚き火は破壊できません", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーの鉄フライパンが乗った焚き火は破壊できません", NamedTextColor.RED));
                 return;
             }
             Block above = block.getRelative(BlockFace.UP);
             if (above.getType() == Material.WATER_CAULDRON && !cauldronManager.canPlayerBreak(player, above)) {
                 event.setCancelled(true);
-                player.sendActionBar(Component.text("他プレイヤーが調理中の大釜下の焚き火は破壊できません", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーが調理中の大釜下の焚き火は破壊できません", NamedTextColor.RED));
             }
         }
     }
@@ -574,8 +668,54 @@ public final class StationListener implements Listener {
         if (player == null) {
             return;
         }
-        player.sendActionBar(Component.text(
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
                 "ボス料理は現在無効です（boss-dishes.enabled: false）: " + ingredientName,
+                NamedTextColor.RED));
+    }
+
+    /**
+     * B-268: レベル不足で精錬残滓の投入/調理を拒否するフィードバック。
+     * 例:「精錬・灰燼の残滓 は農林料理師 Lv30 で解禁」。
+     */
+    static void sendBossDishLockedWarning(Player player, IngredientToken token, int harvesterLevel) {
+        if (player == null || token == null) {
+            return;
+        }
+        int required = BossDishUnlock.requiredLevelForToken(token);
+        String message = BossDishUnlock.lockedMessage(required);
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
+                token.japaneseName() + " は" + (message.isEmpty() ? "現在解禁されていません" : message),
+                NamedTextColor.RED));
+    }
+
+    /**
+     * B-268: 調理開始/燻製開始・回収の拒否フィードバック。
+     * ゲートOFFは既存文言、レベル不足は解禁文言、それ以外（素材違い/器具違いで
+     * 解禁済みボス料理に一致しない）は「素材は保持されます」を明示する。
+     */
+    static void sendRefinedResidueStartBlockedWarning(
+            Player player,
+            Collection<? extends IngredientToken> tokens,
+            boolean bossDishesEnabled,
+            int harvesterLevel) {
+        if (player == null) {
+            return;
+        }
+        if (!bossDishesEnabled) {
+            sendBossDishGateOffWarning(player,
+                    BossResidueTokens.firstRefinedResidueToken(tokens)
+                            .map(IngredientToken::japaneseName).orElse(""));
+            return;
+        }
+        Optional<IngredientToken> blocked = BossResidueTokens.firstBlockedForLevel(
+                tokens, bossDishesEnabled, harvesterLevel);
+        if (blocked.isPresent()) {
+            sendBossDishLockedWarning(player, blocked.get(), harvesterLevel);
+            return;
+        }
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
+                "精錬残滓は解禁済みのボス料理に一致するときだけ使えます"
+                        + "（必要素材と器具を確認してください。素材は保持されます）",
                 NamedTextColor.RED));
     }
 
@@ -601,9 +741,60 @@ public final class StationListener implements Listener {
             int minigameSuccesses,
             boolean soulCampfire,
             int rankLevel) {
-        deliverCookedResult(
+        completeCookingOutcome(null,
+                config, callback, player, station, fxLoc, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel);
+    }
+
+    /** B-268: plugin-aware overload（完成確定時のボス料理XP非同期記録用）。 */
+    static void completeCookingOutcome(
+            Plugin plugin,
+            CookingConfig config,
+            CookCompletionCallback callback,
+            Player player,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel) {
+        deliverCookedResult(plugin,
                 config, callback, player, station, fxLoc, match, fishEval, aiFuture,
                 minigameSuccesses, soulCampfire, rankLevel, false);
+    }
+
+    /**
+     * B-268: 完成が確定したボス料理について料理人（{@code effectiveChefUuid}）へ
+     * 40 XP/品（count=1）を非同期記録する。対象外・例外時は調理結果を壊さない。
+     */
+    private static void recordBossCookXp(
+            Plugin plugin, boolean bossDishesEnabled, CookedDish dish,
+            UUID chefUuid, Player collector, Location fxLoc) {
+        try {
+            if (dish == null || dish.standardDish() == null) {
+                return;
+            }
+            UUID effectiveChefUuid = chefUuid != null ? chefUuid
+                    : (collector != null ? collector.getUniqueId() : null);
+            if (effectiveChefUuid == null) {
+                return;
+            }
+            String worldId = fxLoc != null && fxLoc.getWorld() != null
+                    ? fxLoc.getWorld().getName()
+                    : (collector != null && collector.getWorld() != null
+                            ? collector.getWorld().getName() : "world");
+            BossCookXpRecorder.recordAsync(
+                    plugin,
+                    plugin != null ? plugin.getLogger() : null,
+                    dish.standardDish(),
+                    bossDishesEnabled,
+                    effectiveChefUuid,
+                    worldId);
+        } catch (Throwable ignored) {
+            // XP記録失敗は調理結果を壊さない（recordAsync内でも握る）。
+        }
     }
 
     /**
@@ -820,7 +1011,7 @@ public final class StationListener implements Listener {
         if (collector != null) {
             String name = dish.standardDish() != null ? dish.standardDish().displayName() : dish.aiRecord().displayName();
             String starGlyphs = "★".repeat(dish.stars());
-            collector.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", collector, Component.text(
                     "完成！ " + name + " [" + starGlyphs + "]",
                     dish.stars() >= 3 ? NamedTextColor.GOLD : (dish.bizarre() ? NamedTextColor.DARK_PURPLE : NamedTextColor.GREEN)));
         }
@@ -840,6 +1031,22 @@ public final class StationListener implements Listener {
             Location fxLoc,
             Function<CookedDish, Boolean> outboxCommit,
             Runnable afterCommit) {
+        return deliverCookedResultWithOutbox(null, null,
+                dish, callback, chefUuid, chefName, collector, fxLoc, outboxCommit, afterCommit);
+    }
+
+    /** B-268: plugin/config-aware overload（燻製の完成確定時のみボス料理XPを記録する）。 */
+    public static boolean deliverCookedResultWithOutbox(
+            Plugin plugin,
+            CookingConfig config,
+            CookedDish dish,
+            CookCompletionCallback callback,
+            UUID chefUuid,
+            String chefName,
+            Player collector,
+            Location fxLoc,
+            Function<CookedDish, Boolean> outboxCommit,
+            Runnable afterCommit) {
         if (dish == null || outboxCommit == null) {
             return false;
         }
@@ -851,7 +1058,7 @@ public final class StationListener implements Listener {
         }
         if (!committed) {
             if (collector != null) {
-                collector.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", collector, Component.text(
                         "回収の保存処理に失敗しました。燻製は保持されています（もう一度お試しください）", NamedTextColor.RED));
             }
             return false;
@@ -864,6 +1071,8 @@ public final class StationListener implements Listener {
         }
         playCompletionFeedback(fxLoc, dish, collector);
         fireCookComplete(callback, dish, chefUuid, chefName, collector);
+        recordBossCookXp(plugin, config != null && config.bossDishesEnabled(),
+                dish, chefUuid, collector, fxLoc);
         return true;
     }
 
@@ -881,7 +1090,27 @@ public final class StationListener implements Listener {
             boolean soulCampfire,
             int rankLevel,
             boolean forceThreeStarsFromStation) {
-        deliverCookedResult(
+        deliverCookedResult(null,
+                config, callback, player, station, fxLoc, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation);
+    }
+
+    /** B-268: plugin-aware overload (player is both chef and collector). */
+    static void deliverCookedResult(
+            Plugin plugin,
+            CookingConfig config,
+            CookCompletionCallback callback,
+            Player player,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation) {
+        deliverCookedResult(plugin,
                 config, callback,
                 player == null ? null : player.getUniqueId(),
                 player == null ? null : player.getName(),
@@ -905,6 +1134,29 @@ public final class StationListener implements Listener {
             boolean soulCampfire,
             int rankLevel,
             boolean forceThreeStarsFromStation) {
+        deliverCookedResult(null,
+                config, callback, chefUuid, chefName, collector,
+                station, fxLoc, match, fishEval, aiFuture,
+                minigameSuccesses, soulCampfire, rankLevel, forceThreeStarsFromStation);
+    }
+
+    /** B-268: plugin-aware chef/collector-separated overload。 */
+    static void deliverCookedResult(
+            Plugin plugin,
+            CookingConfig config,
+            CookCompletionCallback callback,
+            UUID chefUuid,
+            String chefName,
+            Player collector,
+            DishStation station,
+            Location fxLoc,
+            RecipeMatcher.MatchResult match,
+            FishBonusLogic.FishEvaluation fishEval,
+            CompletableFuture<AiRecipeRecord> aiFuture,
+            int minigameSuccesses,
+            boolean soulCampfire,
+            int rankLevel,
+            boolean forceThreeStarsFromStation) {
         if (match == null || collector == null) {
             return;
         }
@@ -914,5 +1166,7 @@ public final class StationListener implements Listener {
         giveOrDrop(collector, dish.resultItem());
         playCompletionFeedback(fxLoc, dish, collector);
         fireCookComplete(callback, dish, chefUuid, chefName, collector);
+        recordBossCookXp(plugin, config != null && config.bossDishesEnabled(),
+                dish, chefUuid, collector, fxLoc);
     }
 }

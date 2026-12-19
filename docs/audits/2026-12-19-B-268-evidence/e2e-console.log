@@ -1,0 +1,63 @@
+{
+  "ok": true,
+  "firstCardTitle": "チャットでボイスメッセージ！最大30秒を録音してそのまま送信・Discord連携にも対応（声ボタン）",
+  "cardCount": 64,
+  "badge": "全4枚",
+  "desktopImgs": 1,
+  "desktopOverflow": 0,
+  "overlay": {
+    "wrapClass": "feature-thumb-wrap is-voice-chat",
+    "badgeTop": 9,
+    "galleryClass": "drawer-section drawer-gallery is-voice-chat",
+    "hintTopOffset": 11
+  },
+  "drawerBroken": 0,
+  "specs": {
+    "liCount": 4,
+    "has30": true,
+    "has7d": true
+  },
+  "lbShots": [
+    {
+      "counter": "画像 1 / 4",
+      "complete": true,
+      "w": 1084
+    },
+    {
+      "counter": "画像 2 / 4",
+      "complete": true,
+      "w": 1084
+    },
+    {
+      "counter": "画像 3 / 4",
+      "complete": true,
+      "w": 1084
+    },
+    {
+      "counter": "画像 4 / 4",
+      "complete": true,
+      "w": 1084
+    }
+  ],
+  "ratesDesktop": {
+    "rows": 2,
+    "names": [
+      "ボイスメッセージ録音・送信 最大30秒 (/media)",
+      "ボイスメッセージ再生 クリックした本人だけ (/media)"
+    ]
+  },
+  "ratesMobile": {
+    "rows": 2,
+    "names": [
+      "ボイスメッセージ録音・送信 最大30秒 (/media)",
+      "ボイスメッセージ再生 クリックした本人だけ (/media)"
+    ]
+  },
+  "mobileOverflow": 0,
+  "mobileBroken": 0,
+  "consoleErrors": 0,
+  "pageErrors": 0,
+  "failed": 0,
+  "httpErrors": 0,
+  "ignoredFavicon": 0
+}

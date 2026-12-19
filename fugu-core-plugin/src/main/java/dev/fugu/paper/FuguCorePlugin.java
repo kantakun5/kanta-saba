@@ -115,6 +115,13 @@ import dev.fugu.paper.tab.TabCommand;
 import dev.fugu.paper.tab.TabCompanionChannelHandler;
 import dev.fugu.paper.tab.TabCoreServices;
 import dev.fugu.paper.tab.TabDirectoryListener;
+import dev.fugu.paper.actionbar.ActionBarConnectionTracker;
+import dev.fugu.paper.actionbar.ActionBarQuitListener;
+import dev.fugu.paper.actionbar.ActionBarServiceRegistrar;
+import dev.fugu.paper.actionbar.ActionBarStatusCommand;
+import dev.fugu.paper.actionbar.PaperActionBarService;
+import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.actionbar.ActionBarService;
 import dev.fugu.paper.ticket.GachaTicketRarity;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -236,6 +243,12 @@ public final class FuguCorePlugin extends JavaPlugin {
     private PlayerdataSnapshotReader registeredPlayerdataReader;
     private WorldChunkSaveVerifier registeredWorldChunkVerifier;
     private MailboxItemPayloadVerifier registeredItemVerifier;
+    // B-272 action-bar arbitration (canonical service published only after listener/tracker ready).
+    private PaperActionBarService actionBarService;
+    private ActionBarService registeredActionBarService;
+    private ActionBarConnectionTracker actionBarTracker;
+    private ActionBarQuitListener actionBarQuitListener;
+    private long actionBarEnableGeneration;
     private PrincipalHandle coreClaimPrincipal;
     private boolean claimLedgerOk;
     private String deploymentIdValue;
@@ -448,6 +461,52 @@ public final class FuguCorePlugin extends JavaPlugin {
                     .registerEvents(
                             new TabDirectoryListener(core.playerDirectory(), getLogger()),
                             this);
+
+            // B-272: prepare connection generations + quit listener BEFORE publishing the
+            // canonical arbiter. A startup failure leaves the service unpublished (fail-closed);
+            // the rest of FuguCore keeps running and /fugu actionbar reports unavailable.
+            try {
+                long generation = ++actionBarEnableGeneration;
+                actionBarTracker = new ActionBarConnectionTracker(generation);
+                actionBarService = new PaperActionBarService(actionBarTracker, generation);
+                actionBarQuitListener =
+                        new ActionBarQuitListener(actionBarTracker, actionBarService);
+                getServer()
+                        .getPluginManager()
+                        .registerEvents(actionBarQuitListener, this);
+                for (Player online : getServer().getOnlinePlayers()) {
+                    actionBarTracker.onJoin(online.getUniqueId(), online);
+                }
+                if (ActionBarServiceRegistrar.register(this, actionBarService)) {
+                    registeredActionBarService = actionBarService;
+                }
+            } catch (RuntimeException | LinkageError ex) {
+                getLogger()
+                        .log(
+                                Level.SEVERE,
+                                "ActionBar arbiter failed to start; actionbar service unpublished (fail-closed)",
+                                ex);
+                if (actionBarQuitListener != null) {
+                    try {
+                        org.bukkit.event.HandlerList.unregisterAll(actionBarQuitListener);
+                    } catch (RuntimeException | LinkageError cleanupEx) {
+                        getLogger()
+                                .log(Level.WARNING, "ActionBar quit listener cleanup failed", cleanupEx);
+                    }
+                }
+                if (actionBarService != null) {
+                    try {
+                        actionBarService.invalidate();
+                    } catch (RuntimeException | LinkageError cleanupEx) {
+                        getLogger()
+                                .log(Level.WARNING, "ActionBar service cleanup failed", cleanupEx);
+                    }
+                }
+                actionBarService = null;
+                registeredActionBarService = null;
+                actionBarTracker = null;
+                actionBarQuitListener = null;
+            }
 
             if (!economyActive) {
                 getLogger()
@@ -1872,6 +1931,28 @@ public final class FuguCorePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        // B-272 teardown first, in contract order: stop accepting -> invalidate all leases and
+        // generations -> unregister only our own registration -> drop listener/tracker state.
+        // The existing teardown order below is unchanged. A failure here must not skip the
+        // existing teardown below, so the whole block is isolated.
+        try {
+            if (actionBarService != null) {
+                actionBarService.invalidate();
+            }
+            if (actionBarTracker != null) {
+                actionBarTracker.invalidateAll();
+            }
+            ActionBarServiceRegistrar.unregister(this, registeredActionBarService);
+            registeredActionBarService = null;
+            if (actionBarQuitListener != null) {
+                org.bukkit.event.HandlerList.unregisterAll(actionBarQuitListener);
+                actionBarQuitListener = null;
+            }
+            actionBarService = null;
+            actionBarTracker = null;
+        } catch (RuntimeException | LinkageError ex) {
+            getLogger().log(Level.WARNING, "ActionBar teardown failed; continuing disable", ex);
+        }
         getServer().getServicesManager().unregister(UnifiedResourcePackService.class, unifiedResourcePackHost);
         if (unifiedResourcePackHost != null) {
             unifiedResourcePackHost.stop();
@@ -2049,13 +2130,13 @@ public final class FuguCorePlugin extends JavaPlugin {
                 return true;
             }
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab|actionbar>");
             return true;
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (sub.equals("help")) {
             sender.sendMessage(
-                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab>");
+                    "/fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|tab|actionbar>");
             return true;
         }
         if (!economyActive
@@ -2063,8 +2144,10 @@ public final class FuguCorePlugin extends JavaPlugin {
                 && !sub.equals("selftest")
                 && !sub.equals("core")
                 && !sub.equals("reload")
-                && !sub.equals("tab")) {
-            sender.sendMessage("FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status works.");
+                && !sub.equals("tab")
+                && !sub.equals("actionbar")) {
+            sender.sendMessage(
+                    "FuguCore is MAINTENANCE (controller not ACTIVE). Only /fugu status, selftest, core, reload, tab, and actionbar work in MAINTENANCE.");
             return true;
         }
         boolean admin = sender.hasPermission("fugu.admin") || sender.isOp();
@@ -2245,9 +2328,16 @@ public final class FuguCorePlugin extends JavaPlugin {
                 }
                 yield true;
             }
+            case "actionbar" -> {
+                yield ActionBarStatusCommand.handle(
+                        sender,
+                        args,
+                        player -> ActionBarOutbox.status(player),
+                        this::resolveOnlinePlayer);
+            }
             default -> {
                 sender.sendMessage(
-                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack|reload|tab>");
+                        "不明なサブコマンド。 /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack|reload|tab|actionbar>");
                 yield true;
             }
         };

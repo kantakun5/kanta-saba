@@ -1,5 +1,6 @@
 package dev.fugu.cooking.core;
 
+import dev.fugu.api.protect.RegionProbeContext;
 import java.util.Locale;
 import org.bukkit.Bukkit;
 import org.bukkit.block.Block;
@@ -58,6 +59,7 @@ public final class CookingRegionGuard {
         }
         EquipmentSlot safeHand = hand == null ? EquipmentSlot.HAND : hand;
         PROBING.set(Boolean.TRUE);
+        RegionProbeContext.enter();
         try {
             BlockPlaceEvent event = new BlockPlaceEvent(
                     targetBlock,
@@ -72,6 +74,7 @@ public final class CookingRegionGuard {
         } catch (RuntimeException ignored) {
             return false;
         } finally {
+            RegionProbeContext.exit();
             PROBING.remove();
         }
     }

@@ -1,5 +1,7 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.api.skill.BossProcessingRewards;
+import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.potions.BossPotionSpecs;
 import dev.fugu.potions.PotionKind;
 import dev.fugu.potions.PotionTexts;
@@ -7,6 +9,7 @@ import dev.fugu.potions.alchemy.AlchemyCauldronStore.FurnaceRecord;
 import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.BlockPos;
 import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.Facing;
 import dev.fugu.potions.alchemy.AlchemyFurnaceGeometry.Vec3;
+import dev.fugu.potions.actionbar.PotionsActionBarCompat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -14,9 +17,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -114,6 +119,13 @@ public final class AlchemyCauldronManager {
 
     public record UiActionResult(boolean success, String notice) {}
 
+    /** Placement probe seam (B222-D021). The default delegates to {@link AlchemyRegionGuard}. */
+    @FunctionalInterface
+    interface FurnacePlacementProbe {
+        boolean canPlaceFootprint(
+                Player player, List<Block> footprintBlocks, Block supportBlock, ItemStack itemInHand, EquipmentSlot hand);
+    }
+
     private final AlchemyHost host;
     private final JavaPlugin plugin;
     private final AlchemyProgressStore progressStore;
@@ -125,6 +137,8 @@ public final class AlchemyCauldronManager {
     private final Map<UUID, Long> itemCooldowns = new HashMap<>();
     private final Map<UUID, Long> stirClickCooldowns = new HashMap<>();
     private final Map<UUID, PendingRemoval> pendingRemovals = new HashMap<>();
+    private FurnacePlacementProbe furnacePlacementProbe = AlchemyRegionGuard::canPlaceAll;
+    private Function<UUID, Integer> alchemistLevelResolver = AlchemyCauldronManager::resolveAlchemistLevel;
     private Consumer<Player> openCompanionUiCallback;
     private BukkitTask tickTask;
     private long serverTickCounter;
@@ -142,6 +156,132 @@ public final class AlchemyCauldronManager {
 
     public void setOpenCompanionUiCallback(Consumer<Player> callback) {
         this.openCompanionUiCallback = callback;
+    }
+
+    /** Test seam: replaces the footprint protection probe; {@code null} restores the region guard. */
+    void setFurnacePlacementProbeForTest(FurnacePlacementProbe probe) {
+        this.furnacePlacementProbe = probe == null ? AlchemyRegionGuard::canPlaceAll : probe;
+    }
+
+    /** Test seam: replaces ALCHEMIST level resolution; {@code null} restores the ServicesManager lookup. */
+    void setAlchemistLevelResolverForTest(Function<UUID, Integer> resolver) {
+        this.alchemistLevelResolver = resolver == null ? AlchemyCauldronManager::resolveAlchemistLevel : resolver;
+    }
+
+    /** Loads the life-skill SPI dynamically; {@code null} when unregistered or Bukkit is absent (fail-closed). */
+    static LifeSkillService loadLifeSkillService() {
+        try {
+            return Bukkit.getServicesManager().load(LifeSkillService.class);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** ALCHEMIST level via the life-skill SPI; unregistered/null/error all resolve to Lv1 (fail-closed). */
+    static int resolveAlchemistLevel(UUID playerUuid) {
+        if (playerUuid == null) {
+            return 1;
+        }
+        LifeSkillService service = loadLifeSkillService();
+        if (service == null) {
+            return 1;
+        }
+        try {
+            return Math.max(1, service.getJobLevel(playerUuid, LifeSkillService.LifeJobKey.ALCHEMIST));
+        } catch (Throwable ignored) {
+            return 1;
+        }
+    }
+
+    int alchemistLevel(UUID playerUuid) {
+        if (playerUuid == null) {
+            return 1;
+        }
+        try {
+            Integer level = alchemistLevelResolver.apply(playerUuid);
+            return level == null ? 1 : Math.max(1, level);
+        } catch (RuntimeException ignored) {
+            return 1;
+        }
+    }
+
+    boolean canInsertRefinedResidue(UUID playerUuid, String refinedId) {
+        return BossPotionUnlock.isUnlockedForRefinedId(refinedId, alchemistLevel(playerUuid));
+    }
+
+    /**
+     * Unlock-lock message when a matched boss potion exceeds the player's ALCHEMIST level,
+     * or {@code null} when the match is not a locked boss potion.
+     */
+    static String bossUnlockLockMessage(AlchemyRecipeCatalog.PotMatch match, int alchemistLevel) {
+        if (match == null || match.outcome() != AlchemyRecipeCatalog.MatchOutcome.FUGU) {
+            return null;
+        }
+        PotionKind kind = match.fuguKind();
+        if (kind == null || !kind.isBossPrep()) {
+            return null;
+        }
+        int required = BossPotionUnlock.requiredLevelForKind(kind);
+        return alchemistLevel >= required ? null : BossPotionUnlock.unlockMessage(required);
+    }
+
+    /**
+     * Records confirmed boss-brew XP (55 XP/bottle, JOB_XP only, 0 coins) off the main thread.
+     * Failures are logged only and never block brewing. A {@code null} plugin runs the record
+     * inline (headless tests only; production always passes the plugin instance).
+     */
+    static void recordBossBrewXp(JavaPlugin plugin, UUID playerUuid, String worldId, PotionKind kind, int producedCount) {
+        if (!BossPotionUnlock.shouldRecordBrewXp(
+                AlchemyRecipeCatalog.isBossPotionsEnabled(), kind, producedCount)) {
+            return;
+        }
+        tryDispatchBossBrewXp(plugin, loadLifeSkillService(), playerUuid, worldId, producedCount);
+    }
+
+    static boolean tryDispatchBossBrewXp(
+            JavaPlugin plugin, LifeSkillService service, UUID playerUuid, String worldId, int producedCount) {
+        if (service == null
+                || playerUuid == null
+                || worldId == null
+                || worldId.isBlank()
+                || producedCount < 1
+                || producedCount > 3) {
+            return false;
+        }
+        Runnable task = () -> {
+            try {
+                BossProcessingRewards.record(
+                        service,
+                        BossProcessingRewards.ACTION_BOSS_BREW,
+                        playerUuid,
+                        worldId,
+                        producedCount,
+                        Instant.now());
+            } catch (Throwable failure) {
+                if (plugin != null) {
+                    try {
+                        plugin.getLogger().warning("ボス霊薬の生活職XP記録に失敗しました: " + failure.getMessage());
+                    } catch (Throwable ignored) {
+                        // ログ出力の失敗で進行を止めない。
+                    }
+                }
+            }
+        };
+        if (plugin == null) {
+            task.run();
+            return true;
+        }
+        try {
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, task);
+            return true;
+        } catch (Throwable failure) {
+            try {
+                plugin.getLogger().warning("ボス霊薬の生活職XP記録の予約に失敗しました: " + failure.getMessage());
+            } catch (Throwable ignored) {
+                // ログ出力の失敗で進行を止めない。
+            }
+            return false;
+        }
     }
 
     public int maxFurnacesPerPlayer() {
@@ -185,6 +325,8 @@ public final class AlchemyCauldronManager {
 
     public void start() {
         shuttingDown = false;
+        // Load state is propagated from AlchemyCauldronStore via the delegating getters
+        // below; a corrupt store stays degraded (false / generation 0) and fail-closed.
         cleanupOrphanDisplaysInLoadedWorlds();
         for (World world : plugin.getServer().getWorlds()) {
             reconcileLoadedWorld(world);
@@ -318,6 +460,47 @@ public final class AlchemyCauldronManager {
                 block.getWorld().getName(), block.getX(), block.getY(), block.getZ()) != null;
     }
 
+    /** Pure read for the QoL bridge: 2x2x3 protected space, footprint, or support floor cell. */
+    public boolean isAlchemyBlockOrSupport(UUID worldId, int x, int y, int z) {
+        if (worldId == null) {
+            return false;
+        }
+        World world = plugin.getServer().getWorld(worldId);
+        if (world == null) {
+            return false;
+        }
+        String worldName = world.getName();
+        return cauldronStore.findByProtectedBlock(worldName, x, y, z) != null
+                || cauldronStore.findByFootprint(worldName, x, y, z) != null;
+    }
+
+    /** Pure read for the QoL bridge: alchemy furnace display/interaction entities. */
+    public boolean isProtectedEntity(Entity entity) {
+        return AlchemyFurnaceVisuals.isFurnaceEntity(entity);
+    }
+
+    /** Pure read for the QoL bridge: the player is currently stirring a brew. */
+    public boolean isPlayerBrewing(UUID playerId) {
+        if (playerId == null) {
+            return false;
+        }
+        for (AlchemyPotState pot : pots.values()) {
+            if (pot.isStirring() && playerId.equals(pot.ownerUuid())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Delegates to the cauldron store result (no unconditional success in {@code start()}). */
+    public boolean isLoadedSuccessfully() {
+        return cauldronStore.isLoadedSuccessfully();
+    }
+
+    public long loadGeneration() {
+        return cauldronStore.loadGeneration();
+    }
+
     public boolean tryPlaceFurnace(
             Player player, Block clickedBlock, BlockFace clickedFace, EquipmentSlot hand) {
         if (player == null || clickedBlock == null || clickedFace == null) {
@@ -334,8 +517,12 @@ public final class AlchemyCauldronManager {
             player.sendMessage(host.chatComponent("レイド内では禁断の錬金炉を設置できません"));
             return true;
         }
+        if (AlchemyRegionGuard.isForbiddenWorld(world == null ? null : world.getName())) {
+            player.sendMessage(host.chatComponent("ハントコロシアムでは禁断の錬金炉を設置できません"));
+            return true;
+        }
         if (clickedFace != BlockFace.UP) {
-            player.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                     "禁断の錬金炉は平らな床の上面を右クリックして設置してください", NamedTextColor.YELLOW));
             return true;
         }
@@ -362,16 +549,35 @@ public final class AlchemyCauldronManager {
             lastError = err;
         }
         if (validOrigin == null) {
-            player.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                     lastError == null ? "2×2×2 の設置空間が確保できません" : lastError, NamedTextColor.RED));
             return true;
         }
 
-        for (BlockPos bp : AlchemyFurnaceGeometry.footprint(validOrigin, facing)) {
-            world.getBlockAt(bp.x(), bp.y(), bp.z()).setType(Material.BARRIER, false);
+        List<BlockPos> footprint = AlchemyFurnaceGeometry.footprint(validOrigin, facing);
+        List<Block> footprintBlocks = new ArrayList<>(footprint.size());
+        for (BlockPos bp : footprint) {
+            footprintBlocks.add(world.getBlockAt(bp.x(), bp.y(), bp.z()));
+        }
+        if (!placeFurnaceFootprintBarriers(player, footprintBlocks, clickedBlock, held, hand)) {
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
+                    "この場所には禁断の錬金炉を設置できません", NamedTextColor.RED));
+            return true;
         }
         FurnaceRecord rec = cauldronStore.put(
                 world.getName(), validOrigin.x(), validOrigin.y(), validOrigin.z(), facing, player.getUniqueId());
+        if (rec == null) {
+            // Store degraded (strict load failed): revert the footprint blocks just placed.
+            for (BlockPos bp : AlchemyFurnaceGeometry.footprint(validOrigin, facing)) {
+                Block placed = world.getBlockAt(bp.x(), bp.y(), bp.z());
+                if (placed.getType() == Material.BARRIER) {
+                    placed.setType(Material.AIR, false);
+                }
+            }
+            player.sendActionBar(Component.text(
+                    "錬金炉データが破損縮退中のため設置できません", NamedTextColor.RED));
+            return true;
+        }
         AlchemyFurnaceVisuals visuals = new AlchemyFurnaceVisuals(rec);
         visualsById.put(rec.id(), visuals);
         visuals.spawnAll(world, AlchemyFurnaceVisuals.DEFAULT_LIQUID_RGB, null);
@@ -386,9 +592,25 @@ public final class AlchemyCauldronManager {
         world.spawnParticle(Particle.DRAGON_BREATH, fx, 12, 0.3, 0.2, 0.3, 0.01, 1.0f);
         world.playSound(fx, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.25f);
         world.playSound(fx, Sound.BLOCK_ANVIL_PLACE, 0.45f, 0.85f);
-        player.sendActionBar(Component.text(
+        PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                 "2×2「禁断の錬金炉」を設置しました！（" + (owned + 1) + "/" + maxLimit + "基）",
                 NamedTextColor.LIGHT_PURPLE));
+        return true;
+    }
+
+    /**
+     * Probes every footprint block first (B222-D021); only when all are allowed are the BARRIER
+     * blocks written. Package-private so the all-or-nothing gate is testable headlessly (the full
+     * {@link #tryPlaceFurnace} path needs a live Bukkit server for space validation).
+     */
+    boolean placeFurnaceFootprintBarriers(
+            Player player, List<Block> footprintBlocks, Block supportBlock, ItemStack itemInHand, EquipmentSlot hand) {
+        if (!furnacePlacementProbe.canPlaceFootprint(player, footprintBlocks, supportBlock, itemInHand, hand)) {
+            return false;
+        }
+        for (Block block : footprintBlocks) {
+            block.setType(Material.BARRIER, false);
+        }
         return true;
     }
 
@@ -442,7 +664,7 @@ public final class AlchemyCauldronManager {
             if (player.getUniqueId().equals(existingPot.ownerUuid()) && !existingPot.isAutoStir()) {
                 registerStirClick(player, rec, existingPot);
             } else {
-                player.sendActionBar(Component.text("現在かき混ぜ中です…", NamedTextColor.LIGHT_PURPLE));
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text("現在かき混ぜ中です…", NamedTextColor.LIGHT_PURPLE));
             }
             return true;
         }
@@ -459,7 +681,7 @@ public final class AlchemyCauldronManager {
         }
 
         if (held != null && held.getType() == Material.WATER_BUCKET) {
-            player.sendActionBar(Component.text("禁断の錬金炉は魔導の霊液を満たしており水補充不要です", NamedTextColor.LIGHT_PURPLE));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("禁断の錬金炉は魔導の霊液を満たしており水補充不要です", NamedTextColor.LIGHT_PURPLE));
             return true;
         }
 
@@ -468,28 +690,28 @@ public final class AlchemyCauldronManager {
                 || held.getType() == Material.BLAZE_ROD;
         if (isStirTool) {
             if (existingPot == null || existingPot.isEmpty()) {
-                player.sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                         "素材を投げ込む（Q）か手持ちで右クリック投入 → 空き手/棒で攪拌！",
                         NamedTextColor.LIGHT_PURPLE));
                 return true;
             }
             if (!isOwnerOrFree(existingPot, player)) {
-                player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
                 return true;
             }
             UiActionResult stirRes = startStirring(player, world, rec, existingPot);
             if (!stirRes.success()) {
-                player.sendActionBar(Component.text(stirRes.notice(), NamedTextColor.YELLOW));
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text(stirRes.notice(), NamedTextColor.YELLOW));
             }
             return true;
         }
 
         if (held.getType() == Material.GLASS_BOTTLE) {
             if (existingPot != null && !existingPot.isEmpty()) {
-                player.sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                         "空の手か棒で右クリックしてかき混ぜよう（瓶は所持品から自動使用）", NamedTextColor.YELLOW));
             } else {
-                player.sendActionBar(Component.text("素材を投げ込む（Q）か手持ちで右クリック投入しよう", NamedTextColor.YELLOW));
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text("素材を投げ込む（Q）か手持ちで右クリック投入しよう", NamedTextColor.YELLOW));
             }
             return true;
         }
@@ -562,7 +784,7 @@ public final class AlchemyCauldronManager {
         }
         AlchemyPotState pot = pots.get(rec.id());
         if (pot != null && pot.isStirring()) {
-            player.sendActionBar(Component.text("かき混ぜ中は回収・撤去できません", NamedTextColor.YELLOW));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("かき混ぜ中は回収・撤去できません", NamedTextColor.YELLOW));
             return true;
         }
 
@@ -570,7 +792,7 @@ public final class AlchemyCauldronManager {
         boolean isFurnaceOwner = rec.ownerUuid() != null && rec.ownerUuid().equals(player.getUniqueId());
         if (pot != null && !pot.isEmpty()) {
             if (!isOwnerOrFree(pot, player) && !isAdmin && !isFurnaceOwner) {
-                player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
                 return true;
             }
             pots.remove(rec.id());
@@ -579,14 +801,14 @@ public final class AlchemyCauldronManager {
             UUID recipientUuid = resolveRefundRecipientUuid(pot.ownerUuid(), player.getUniqueId());
             Player recipient = recipientUuid == null ? null : plugin.getServer().getPlayer(recipientUuid);
             refundAndClearPot(rec, pot, recipient, !isOwnPot, false);
-            player.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                     isOwnPot ? "錬金炉の素材をすべて取り出しました" : "投入者の元へ素材を返却しました",
                     NamedTextColor.YELLOW));
             return true;
         }
 
         if (!isFurnaceOwner && !isAdmin && rec.ownerUuid() != null) {
-            player.sendActionBar(Component.text("この錬金炉は設置者または管理者のみ撤去できます", NamedTextColor.RED));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("この錬金炉は設置者または管理者のみ撤去できます", NamedTextColor.RED));
             return true;
         }
         long nowMs = System.currentTimeMillis();
@@ -594,7 +816,7 @@ public final class AlchemyCauldronManager {
         if (pending == null || !pending.furnaceId().equals(rec.id()) || nowMs > pending.expiresAtMs()) {
             pendingRemovals.put(player.getUniqueId(), new PendingRemoval(rec.id(), nowMs + REMOVE_CONFIRM_WINDOW_MS));
             player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.0f);
-            player.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                     "もう一度 Shift+左クリック（5秒以内）で「禁断の錬金炉」を撤去します", NamedTextColor.GOLD));
             return true;
         }
@@ -640,7 +862,7 @@ public final class AlchemyCauldronManager {
             giveOrDrop(actor, host.createCauldronItem(1), actor.getLocation());
         }
         if (actor != null && actor.isOnline()) {
-            actor.sendActionBar(Component.text("禁断の錬金炉を撤去しました", NamedTextColor.GREEN));
+            PotionsActionBarCompat.show("FuguPotions", actor, Component.text("禁断の錬金炉を撤去しました", NamedTextColor.GREEN));
         }
     }
 
@@ -1035,7 +1257,7 @@ public final class AlchemyCauldronManager {
             completePot(owner, world, rec, pot, minigame.isPerfect());
             return;
         }
-        owner.sendActionBar(minigame.renderActionBarComponent());
+        PotionsActionBarCompat.show("FuguPotions", owner, minigame.renderActionBarComponent());
     }
 
     private void registerStirClick(Player player, FurnaceRecord rec, AlchemyPotState pot) {
@@ -1059,19 +1281,19 @@ public final class AlchemyCauldronManager {
             case PERFECT -> {
                 player.playSound(fxLoc, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 1.65f);
                 player.getWorld().spawnParticle(Particle.END_ROD, fxLoc, 8, 0.2, 0.1, 0.2, 0.03);
-                player.sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                         "★ PERFECT! (" + res.hits() + "/" + AlchemyStirMinigame.REQUIRED_HITS + ")",
                         NamedTextColor.AQUA));
             }
             case GOOD -> {
                 player.playSound(fxLoc, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.3f);
-                player.sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                         "◎ GOOD! (" + res.hits() + "/" + AlchemyStirMinigame.REQUIRED_HITS + ")",
                         NamedTextColor.GREEN));
             }
             case MISS -> {
                 player.playSound(fxLoc, Sound.BLOCK_NOTE_BLOCK_BASS, 0.55f, 0.75f);
-                player.sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                         "× MISS (" + res.hits() + "/" + AlchemyStirMinigame.REQUIRED_HITS + ")",
                         NamedTextColor.RED));
             }
@@ -1104,6 +1326,11 @@ public final class AlchemyCauldronManager {
         }
         if (match.outcome() == AlchemyRecipeCatalog.MatchOutcome.FUGU && !host.isKindEnabled(match.fuguKind())) {
             return new UiActionResult(false, "このポーションは現在無効です");
+        }
+        String unlockLock = bossUnlockLockMessage(match, alchemistLevel(player.getUniqueId()));
+        if (unlockLock != null) {
+            // レベル未満: 攪拌を開始せず、投入済み素材はそのまま保持する（消費しない）。
+            return new UiActionResult(false, unlockLock);
         }
 
         int outputCount;
@@ -1141,12 +1368,19 @@ public final class AlchemyCauldronManager {
         if (match.outcome() != AlchemyRecipeCatalog.MatchOutcome.FUGU
                 && match.outcome() != AlchemyRecipeCatalog.MatchOutcome.VANILLA) {
             refundAndClearPot(rec, pot, player, true, false);
-            player.sendActionBar(Component.text("レシピが成立しませんでした（素材返却）", NamedTextColor.RED));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("レシピが成立しませんでした（素材返却）", NamedTextColor.RED));
             return;
         }
         if (match.outcome() == AlchemyRecipeCatalog.MatchOutcome.FUGU && !host.isKindEnabled(match.fuguKind())) {
             refundAndClearPot(rec, pot, player, true, false);
-            player.sendActionBar(Component.text("このポーションは現在無効です（素材返却）", NamedTextColor.RED));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("このポーションは現在無効です（素材返却）", NamedTextColor.RED));
+            return;
+        }
+        String unlockLock = bossUnlockLockMessage(match, alchemistLevel(player.getUniqueId()));
+        if (unlockLock != null) {
+            // レベル未満では完成させず素材を返却する（生成も瓶消費も行わない）。
+            refundAndClearPot(rec, pot, player, true, false);
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(unlockLock + "（素材返却）", NamedTextColor.RED));
             return;
         }
 
@@ -1184,8 +1418,11 @@ public final class AlchemyCauldronManager {
             }
             world.playSound(fxLoc, Sound.BLOCK_BREWING_STAND_BREW, 1.0f, concentrated ? 1.35f : 1.05f);
             String title = (concentrated ? "§6★ [濃縮] " : "§d") + PotionTexts.name(kind) + " ×" + outputCount;
-            player.sendActionBar(Component.text("錬成完了: " + title));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("錬成完了: " + title));
             recordBrewDiscovery(player, kind, concentrated, perfectStir);
+            if (kind.isBossPrep()) {
+                recordBossBrewXp(plugin, player.getUniqueId(), world.getName(), kind, outputCount);
+            }
         } else {
             for (int i = 0; i < outputCount; i++) {
                 giveOrDrop(player, createVanillaPotion(match.vanillaType(), match.vanillaForm()), fxLoc);
@@ -1202,7 +1439,7 @@ public final class AlchemyCauldronManager {
             AlchemyProgressStore.BrewProgressResult res =
                     progressStore.recordVanillaBrew(player.getUniqueId(), perfectStir);
             String perfectTag = perfectStir ? " §6★PERFECT (+ボーナスXP)" : "";
-            player.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                     "醸造完了: " + match.previewNameJa() + " ×" + outputCount + perfectTag,
                     perfectStir ? NamedTextColor.GOLD : NamedTextColor.AQUA));
             if (res.newLevel() > res.oldLevel()) {
@@ -1253,19 +1490,26 @@ public final class AlchemyCauldronManager {
             return false;
         }
         if (host.kindOf(held) != null || host.isAlchemyCauldronItem(held)) {
-            player.sendActionBar(Component.text("このアイテムは錬金炉に投入できません", NamedTextColor.RED));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("このアイテムは錬金炉に投入できません", NamedTextColor.RED));
             return true;
         }
         AlchemyPotState pot = pots.computeIfAbsent(rec.id(), ignored -> new AlchemyPotState());
         if (!isOwnerOrFree(pot, player)) {
-            player.sendActionBar(Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text("他のプレイヤーが使用中の錬金炉です", NamedTextColor.RED));
             cleanupPotIfIdle(rec.id(), pot);
             return true;
         }
         String refinedId = AlchemyRecipeCatalog.isBossPotionsEnabled() ? BossPotionSpecs.refinedIdOf(held) : null;
+        if (refinedId != null && !canInsertRefinedResidue(player.getUniqueId(), refinedId)) {
+            PotionsActionBarCompat.show("FuguPotions", player, Component.text(
+                    BossPotionUnlock.unlockMessage(BossPotionUnlock.requiredLevelForRefinedId(refinedId)),
+                    NamedTextColor.RED));
+            cleanupPotIfIdle(rec.id(), pot);
+            return true;
+        }
         if (refinedId == null && isVanillaPotionBottle(held)) {
             if (!isPlainVanillaPotionBottle(held)) {
-                player.sendActionBar(Component.text("カスタム・特殊ポーションは投入できません", NamedTextColor.RED));
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text("カスタム・特殊ポーションは投入できません", NamedTextColor.RED));
                 cleanupPotIfIdle(rec.id(), pot);
                 return true;
             }
@@ -1273,7 +1517,7 @@ public final class AlchemyCauldronManager {
             PotionType type = meta != null && meta.hasBasePotionType() ? meta.getBasePotionType() : PotionType.WATER;
             AlchemyRecipeCatalog.VanillaForm form = formOf(held.getType());
             if (!pot.canAddBaseBottle(type, form)) {
-                player.sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text(
                         "ベース瓶は同じ種類で最大" + AlchemyPotState.MAX_BASE_BOTTLES + "本までです", NamedTextColor.RED));
                 cleanupPotIfIdle(rec.id(), pot);
                 return true;
@@ -1297,7 +1541,7 @@ public final class AlchemyCauldronManager {
             matKey = BossPotionSpecs.refinedIngredientKey(refinedId);
         } else {
             if (!isPlainAlchemyIngredient(held)) {
-                player.sendActionBar(Component.text("エンチャント品・カスタム品・装備・容器は投入できません", NamedTextColor.RED));
+                PotionsActionBarCompat.show("FuguPotions", player, Component.text("エンチャント品・カスタム品・装備・容器は投入できません", NamedTextColor.RED));
                 cleanupPotIfIdle(rec.id(), pot);
                 return true;
             }
@@ -1328,7 +1572,7 @@ public final class AlchemyCauldronManager {
     private boolean canInsertIngredient(AlchemyPotState pot, String matKey, Player actor) {
         if (!pot.canAddIngredient()) {
             if (actor != null) {
-                actor.sendActionBar(Component.text(
+                PotionsActionBarCompat.show("FuguPotions", actor, Component.text(
                         "錬金炉がいっぱいです（素材最大" + AlchemyPotState.MAX_INGREDIENTS + "個）", NamedTextColor.RED));
             }
             return false;
@@ -1338,7 +1582,7 @@ public final class AlchemyCauldronManager {
         AlchemyRecipeCatalog.PotMatch after = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), candidate);
         if (after.outcome() == AlchemyRecipeCatalog.MatchOutcome.BLOCKED_FUGU_MODIFIER) {
             if (actor != null) {
-                actor.sendActionBar(Component.text("Fuguポーションにバニラ強化は混ぜられません", NamedTextColor.RED));
+                PotionsActionBarCompat.show("FuguPotions", actor, Component.text("Fuguポーションにバニラ強化は混ぜられません", NamedTextColor.RED));
             }
             return false;
         }
@@ -1359,7 +1603,7 @@ public final class AlchemyCauldronManager {
         if (actor != null && actor.isOnline()) {
             AlchemyRecipeCatalog.PotMatch match = AlchemyRecipeCatalog.matchPot(pot.baseSpec(), pot.ingredients());
             String preview = match.previewNameJa().isEmpty() ? "待機中" : match.previewNameJa();
-            actor.sendActionBar(Component.text(
+            PotionsActionBarCompat.show("FuguPotions", actor, Component.text(
                     "投入 (" + pot.ingredientCount() + "/" + AlchemyPotState.MAX_INGREDIENTS + ") 予定: " + preview,
                     NamedTextColor.AQUA));
         }
@@ -1420,6 +1664,11 @@ public final class AlchemyCauldronManager {
         String droppedRefinedId = AlchemyRecipeCatalog.isBossPotionsEnabled()
                 ? BossPotionSpecs.refinedIdOf(stack)
                 : null;
+        if (droppedRefinedId != null && !canInsertRefinedResidue(throwerUuid, droppedRefinedId)) {
+            // 未解禁の精錬残滓は吸収せず（消費しない）。ドロップへの通知は連打防止のため行わない。
+            cleanupPotIfIdle(rec.id(), pot);
+            return false;
+        }
         if (droppedRefinedId == null && isVanillaPotionBottle(stack)) {
             if (!isPlainVanillaPotionBottle(stack) || !pot.canAddBaseBottle(
                     stack.getItemMeta() instanceof PotionMeta pm && pm.hasBasePotionType()

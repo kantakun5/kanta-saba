@@ -10,6 +10,7 @@ import dev.fugu.jukebox.core.model.PlayerJukeboxSettings;
 import dev.fugu.jukebox.core.model.TrackMeta;
 import dev.fugu.jukebox.core.policy.EqPolicy;
 import dev.fugu.jukebox.core.policy.VolumeSyncModel;
+import dev.fugu.jukebox.config.JukeboxConfig;
 import dev.fugu.jukebox.cover.CoverArtService;
 import dev.fugu.jukebox.core.ingest.CatalogSearchModels;
 import dev.fugu.jukebox.ingest.CatalogSearchService;
@@ -35,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -377,18 +379,212 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    /** Resolved meaning of the second /jb headbang argument (extra arguments are ignored). */
+    enum HeadbangAction { TOGGLE, ON, OFF, STATUS, USAGE }
+
+    /** Primitive beat snapshot for status display; intentionally independent of the service BeatView type. */
+    record HeadbangBeatView(float bpm, boolean hype) {
+    }
+
+    /**
+     * Dependencies used by the headbang command. The production instance delegates to the plugin;
+     * tests supply a fake so on/off/status/unknown dispatch is verifiable without a Bukkit server.
+     */
+    interface HeadbangDeps {
+        PlayerJukeboxSettings settings(UUID playerId);
+
+        void updateSettings(UUID playerId, PlayerJukeboxSettings updated);
+
+        void sendSettingsSync(Player player);
+
+        JukeboxConfig config();
+
+        Optional<PlaybackSession> findByOwner(UUID ownerId);
+
+        HeadbangBeatView latestBeat(String sessionId);
+    }
+
+    static HeadbangAction resolveHeadbangAction(String[] args) {
+        if (args == null || args.length < 2 || args[1] == null) {
+            return HeadbangAction.TOGGLE;
+        }
+        if ("status".equalsIgnoreCase(args[1])) {
+            return HeadbangAction.STATUS;
+        }
+        if ("on".equalsIgnoreCase(args[1]) || "true".equalsIgnoreCase(args[1])) {
+            return HeadbangAction.ON;
+        }
+        if ("off".equalsIgnoreCase(args[1]) || "false".equalsIgnoreCase(args[1])) {
+            return HeadbangAction.OFF;
+        }
+        return HeadbangAction.USAGE;
+    }
+
     private boolean handleHeadbang(Player player, String[] args) {
-        PlayerJukeboxSettings cur = plugin.libraryStore().getSettings(player.getUniqueId());
-        boolean next = args.length >= 2
-                ? ("on".equalsIgnoreCase(args[1]) || "true".equalsIgnoreCase(args[1]))
-                : !cur.mobHeadbangEnabled();
+        return handleHeadbang(player, args, pluginHeadbangDeps());
+    }
+
+    boolean handleHeadbang(Player player, String[] args, HeadbangDeps deps) {
+        Objects.requireNonNull(deps, "deps");
+        UUID uid = player.getUniqueId();
+        PlayerJukeboxSettings cur = deps.settings(uid);
+        if (cur == null) {
+            cur = PlayerJukeboxSettings.defaults();
+        }
+        HeadbangAction action = resolveHeadbangAction(args);
+        if (action == HeadbangAction.STATUS) {
+            sendHeadbangStatus(player, cur, deps);
+            return true;
+        }
+        if (action == HeadbangAction.USAGE) {
+            msg(player, "使い方: /jb headbang [on|off|status]", NamedTextColor.GOLD);
+            return true;
+        }
+        boolean next = switch (action) {
+            case ON -> true;
+            case OFF -> false;
+            default -> !cur.mobHeadbangEnabled();
+        };
         PlayerJukeboxSettings updated = new PlayerJukeboxSettings(
                 cur.ownVolume(), cur.othersVolume(), cur.volumeRevision(), cur.eq(), next, cur.allowSyncListen()
         );
-        plugin.libraryStore().updateSettings(player.getUniqueId(), updated);
-        plugin.channelHandler().sendSettingsSync(player, 0L);
+        deps.updateSettings(uid, updated);
+        deps.sendSettingsSync(player);
         msg(player, "モブヘドバンを " + (next ? "ON" : "OFF") + " にしました", NamedTextColor.GREEN);
         return true;
+    }
+
+    private HeadbangDeps pluginHeadbangDeps() {
+        return new HeadbangDeps() {
+            @Override
+            public PlayerJukeboxSettings settings(UUID playerId) {
+                return plugin.libraryStore().getSettings(playerId);
+            }
+
+            @Override
+            public void updateSettings(UUID playerId, PlayerJukeboxSettings updated) {
+                plugin.libraryStore().updateSettings(playerId, updated);
+            }
+
+            @Override
+            public void sendSettingsSync(Player player) {
+                plugin.channelHandler().sendSettingsSync(player, 0L);
+            }
+
+            @Override
+            public JukeboxConfig config() {
+                return plugin.jukeboxConfig();
+            }
+
+            @Override
+            public Optional<PlaybackSession> findByOwner(UUID ownerId) {
+                PlaybackManager pm = plugin.playbackManager();
+                return pm == null ? Optional.empty() : pm.findByOwner(ownerId);
+            }
+
+            @Override
+            public HeadbangBeatView latestBeat(String sessionId) {
+                if (plugin.headbangService() == null) {
+                    return null;
+                }
+                var beat = plugin.headbangService().latestBeatForSession(sessionId);
+                return beat == null ? null : new HeadbangBeatView(beat.bpm(), beat.hype());
+            }
+        };
+    }
+
+    private void sendHeadbangStatus(Player player, PlayerJukeboxSettings cur, HeadbangDeps deps) {
+        JukeboxConfig cfg = deps.config();
+        boolean enabled = cur.mobHeadbangEnabled();
+        boolean playing = false;
+        String trackTitle = "";
+        float bpm = 120.0f;
+        boolean hype = false;
+        if (enabled) {
+            Optional<PlaybackSession> sessionOpt = deps.findByOwner(player.getUniqueId());
+            if (sessionOpt != null && sessionOpt.isPresent() && !sessionOpt.get().paused()) {
+                HeadbangBeatView beat = deps.latestBeat(sessionOpt.get().sessionId());
+                if (beat != null) {
+                    playing = true;
+                    String title = sessionOpt.get().displayTitle();
+                    trackTitle = title == null ? "" : title;
+                    bpm = beat.bpm();
+                    hype = beat.hype();
+                }
+            }
+        }
+        List<String> lines = formatHeadbangStatus(
+                enabled,
+                cfg == null ? 24.0 : cfg.mobHeadbangRadius(),
+                cfg == null ? 32 : cfg.mobHeadbangMaxPerSession(),
+                cfg == null ? 64 : cfg.mobHeadbangGlobalTickCap(),
+                cfg == null || cfg.mobHeadbangAllowTamedPets(),
+                cfg == null || cfg.mobHeadbangAllowNamedVillagers(),
+                cfg == null ? null : cfg.mobHeadbangGroups(),
+                cfg == null ? 0.62 : cfg.mobHeadbangHypeThreshold(),
+                cfg == null ? 90 : cfg.mobHeadbangPhaseSpreadMs(),
+                playing, trackTitle, bpm, hype
+        );
+        for (int i = 0; i < lines.size(); i++) {
+            msg(player, lines.get(i), i == 0 ? NamedTextColor.AQUA : NamedTextColor.GRAY);
+        }
+    }
+
+    static List<String> formatHeadbangStatus(
+            boolean enabled,
+            double radiusMeters,
+            int maxPerSession,
+            int globalTickCap,
+            boolean allowTamedPets,
+            boolean allowNamedVillagers,
+            Map<String, Boolean> groups,
+            double hypeThreshold,
+            int phaseSpreadMs,
+            boolean playing,
+            String trackTitle,
+            float bpm,
+            boolean hype
+    ) {
+        List<String> lines = new ArrayList<>();
+        lines.add("モブヘドバン: " + (enabled ? "ON" : "OFF"));
+        lines.add("対象: 半径" + radiusMeters + "m / per-session上限 " + maxPerSession
+                + " / global上限 " + globalTickCap + "/tick");
+        lines.add("テイム済みペット参加: " + (allowTamedPets ? "許可" : "不可")
+                + " / 名前付き村人・行商人参加: " + (allowNamedVillagers ? "許可" : "不可")
+                + "（座り・保護PDC/タグ付き商人NPCなどは許可設定でも除外）");
+        lines.add("グループ: 四足=" + groupOnOff(groups, "quad")
+                + " 人型=" + groupOnOff(groups, "humanoid")
+                + " 節足=" + groupOnOff(groups, "arthropod")
+                + " 小型=" + groupOnOff(groups, "small")
+                + " スライム=" + groupOnOff(groups, "slime")
+                + " 浮遊=" + groupOnOff(groups, "floating")
+                + " 重量級=" + groupOnOff(groups, "heavy")
+                + " その他=" + groupOnOff(groups, "default"));
+        lines.add("盛り上がり閾値: " + hypeThreshold + " / 位相ずれ幅: " + phaseSpreadMs + "ms");
+        if (playing) {
+            lines.add("再生中: " + (trackTitle == null ? "" : trackTitle)
+                    + " / BPM " + formatBpm(bpm)
+                    + " / 盛り上がり: " + (hype ? "ON" : "OFF"));
+        }
+        return List.copyOf(lines);
+    }
+
+    private static String groupOnOff(Map<String, Boolean> groups, String key) {
+        if (groups == null) {
+            return "ON";
+        }
+        Boolean value = groups.get(key);
+        return value == null || value ? "ON" : "OFF";
+    }
+
+    private static String formatBpm(float bpm) {
+        if (!Float.isFinite(bpm)) {
+            return "120";
+        }
+        if (bpm == Math.rint(bpm)) {
+            return String.valueOf((long) bpm);
+        }
+        return String.valueOf(bpm);
     }
 
     private boolean handleCover(Player player, String[] args) {
@@ -698,7 +894,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
                 case "album" -> filterPrefix(List.of("create", "rename", "delete", "add", "remove", "reorder", "play", "list"), args[1]);
                 case "eq" -> filterPrefix(List.of("list", "select", "set", "reset", "others", "bypass"), args[1]);
                 case "volume", "vol" -> filterPrefix(List.of("own", "others"), args[1]);
-                case "headbang", "hb" -> filterPrefix(List.of("on", "off"), args[1]);
+                case "headbang", "hb" -> filterPrefix(List.of("on", "off", "status"), args[1]);
                 case "cover" -> filterPrefix(List.of("refetch"), args[1]);
                 case "admin" -> filterPrefix(List.of("cancel", "cleanup", "recover"), args[1]);
                 case "grab", "listen" -> filterPrefix(onlinePlayerNamesSupplier.get(), args[1]);
@@ -748,7 +944,7 @@ public final class JukeboxCommand implements CommandExecutor, TabCompleter {
         msg(sender, "/jb add <url> [playlist] (YT/Spotify/Apple) | search [yt] <曲名> | play <id|曲名>", NamedTextColor.AQUA);
         msg(sender, "/jb album <create|rename|delete|add|remove|reorder|play|list>", NamedTextColor.GRAY);
         msg(sender, "/jb eq <list|select|set|reset|others|bypass> | volume <own|others> <0..100>", NamedTextColor.GRAY);
-        msg(sender, "/jb backpack | headbang [on|off] | cover refetch <id> [query] | grab [player] | ui [library|album|eq|sync|discover] | fallback | status", NamedTextColor.GRAY);
+        msg(sender, "/jb backpack | headbang [on|off|status] | cover refetch <id> [query] | grab [player] | ui [library|album|eq|sync|discover] | fallback | status", NamedTextColor.GRAY);
         msg(sender, "/jb listen <player> | /jb unlisten | /jb sync <player|off|allow|deny|status>", NamedTextColor.GRAY);
     }
 

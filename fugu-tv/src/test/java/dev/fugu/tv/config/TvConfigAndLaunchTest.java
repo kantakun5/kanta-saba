@@ -18,8 +18,8 @@ class TvConfigAndLaunchTest {
     Path temp;
 
     @Test
-    void physicalSealsGeneralAllOffVerifyOnlyHarness() {
-        TvPluginConfig cfg = TvPluginConfig.builder()
+    void wave2bMatrixGeneralPurchaseAndPublicHistoryVerifyOnlyHarness() {
+        TvPluginConfig allOn = TvPluginConfig.builder()
                 .feature(TvPluginConfig.Feature.PURCHASE, true)
                 .feature(TvPluginConfig.Feature.VERIFY_HARNESS, true)
                 .feature(TvPluginConfig.Feature.EXTERNAL_CATALOG, true)
@@ -28,13 +28,74 @@ class TvConfigAndLaunchTest {
                 .feature(TvPluginConfig.Feature.ADMIN_NO_RETURN, true)
                 .feature(TvPluginConfig.Feature.AUTO_REFUND, true)
                 .build();
+        // General JAR: PURCHASE and PUBLIC_HISTORY follow config; the other five stay OFF.
+        assertTrue(allOn.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, false));
+        assertTrue(allOn.effectiveEnabled(TvPluginConfig.Feature.PUBLIC_HISTORY, false));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.VERIFY_HARNESS, false));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.EXTERNAL_CATALOG, false));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.ADMIN_ISSUE, false));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.ADMIN_NO_RETURN, false));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.AUTO_REFUND, false));
+        assertFalse(allOn.isPhysicallySealedOff(TvPluginConfig.Feature.PURCHASE, false));
+        assertTrue(allOn.isPhysicallySealedOff(TvPluginConfig.Feature.AUTO_REFUND, false));
+        // Verify JAR: only VERIFY_HARNESS follows config; the other six stay OFF.
+        assertTrue(allOn.effectiveEnabled(TvPluginConfig.Feature.VERIFY_HARNESS, true));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, true));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.PUBLIC_HISTORY, true));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.EXTERNAL_CATALOG, true));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.ADMIN_ISSUE, true));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.ADMIN_NO_RETURN, true));
+        assertFalse(allOn.effectiveEnabled(TvPluginConfig.Feature.AUTO_REFUND, true));
+
+        // Raw config OFF stays OFF in the JAR that would otherwise follow it.
+        TvPluginConfig allOff = TvPluginConfig.builder().build();
         for (TvPluginConfig.Feature f : TvPluginConfig.Feature.values()) {
-            assertFalse(cfg.effectiveEnabled(f, false), f.name());
-            assertTrue(cfg.isPhysicallySealedOff(f, false), f.name());
+            assertFalse(allOff.effectiveEnabled(f, false), f.name());
+            assertFalse(allOff.effectiveEnabled(f, true), f.name());
+            assertTrue(allOff.isPhysicallySealedOff(f, false), f.name());
+            assertTrue(allOff.isPhysicallySealedOff(f, true), f.name());
         }
-        assertTrue(cfg.effectiveEnabled(TvPluginConfig.Feature.VERIFY_HARNESS, true));
-        assertFalse(cfg.effectiveEnabled(TvPluginConfig.Feature.PURCHASE, true));
-        assertFalse(cfg.effectiveEnabled(TvPluginConfig.Feature.AUTO_REFUND, true));
+        // Raw accessors are unchanged by the matrix.
+        assertTrue(allOn.rawEnabled(TvPluginConfig.Feature.PURCHASE));
+        assertTrue(allOn.verifyHarnessConfigEnabled());
+        assertFalse(allOff.verifyHarnessConfigEnabled());
+    }
+
+    @Test
+    void publicHistorySettingsReadAndFallback() {
+        TvPluginConfig defaults = TvPluginConfig.builder().build();
+        assertEquals(50, defaults.publicHistoryMaxEntries());
+        assertEquals(30, defaults.publicHistoryRetentionDays());
+
+        TvPluginConfig custom = TvPluginConfig.builder()
+                .publicHistoryMaxEntries(7).publicHistoryRetentionDays(9).build();
+        assertEquals(7, custom.publicHistoryMaxEntries());
+        assertEquals(9, custom.publicHistoryRetentionDays());
+
+        TvPluginConfig nonPositive = TvPluginConfig.builder()
+                .publicHistoryMaxEntries(0).publicHistoryRetentionDays(-3).build();
+        assertEquals(50, nonPositive.publicHistoryMaxEntries());
+        assertEquals(30, nonPositive.publicHistoryRetentionDays());
+
+        // File read: present values win, missing keys and non-positive values fall back.
+        var fromFile = TvPluginConfig.fromFileConfiguration(
+                new org.bukkit.configuration.file.YamlConfiguration());
+        assertEquals(50, fromFile.publicHistoryMaxEntries());
+        assertEquals(30, fromFile.publicHistoryRetentionDays());
+
+        var yaml = new org.bukkit.configuration.file.YamlConfiguration();
+        yaml.set("public-history.max-entries", 12);
+        yaml.set("public-history.retention-days", 0);
+        var read = TvPluginConfig.fromFileConfiguration(yaml);
+        assertEquals(12, read.publicHistoryMaxEntries());
+        assertEquals(30, read.publicHistoryRetentionDays());
+
+        var yamlNegative = new org.bukkit.configuration.file.YamlConfiguration();
+        yamlNegative.set("public-history.max-entries", -1);
+        yamlNegative.set("public-history.retention-days", 45);
+        var readNegative = TvPluginConfig.fromFileConfiguration(yamlNegative);
+        assertEquals(50, readNegative.publicHistoryMaxEntries());
+        assertEquals(45, readNegative.publicHistoryRetentionDays());
     }
 
     @Test

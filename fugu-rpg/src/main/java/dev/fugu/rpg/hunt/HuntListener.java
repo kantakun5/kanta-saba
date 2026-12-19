@@ -1,5 +1,6 @@
 package dev.fugu.rpg.hunt;
 
+import dev.fugu.api.combat.BossHitContext;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Sound;
@@ -13,6 +14,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -48,6 +50,7 @@ public final class HuntListener implements Listener {
         }
         double m = hunt.incomingBossMultiplier();
         if (m != 1.0d) {
+            hunt.debug("stance incoming multiplier=" + m);
             event.setDamage(event.getDamage() * m);
         }
     }
@@ -170,6 +173,44 @@ public final class HuntListener implements Listener {
             return;
         }
         hunt.onDamage(attacker.getUniqueId(), victim.getUniqueId(), event.getFinalDamage());
+        // B-275: 非 Ashvald の共通体勢蓄積（Ashvald は仮想 HP 経路のみで二重計上しない）。
+        // 0ダメージ（最終ダメージ0）ヒットでは蓄積しない（レイド側 MONITOR と整合）。
+        if (event.getFinalDamage() > 0.0d) {
+            hunt.onBossStanceHit(attacker, victim, BossHitContext.current());
+        }
+    }
+
+    /**
+     * グラキエス氷牢の肩代わり: 囚われたプレイヤーへの他プレイヤーの攻撃は氷殻が受け、
+     * ダメージ・ノックバックなしで耐久を減らす（PvP 無効時は下の右クリック経路が代替）。
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPrisonShellDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player target)) {
+            return;
+        }
+        Player attacker = resolvePlayer(event);
+        if (attacker == null || attacker.equals(target)) {
+            return;
+        }
+        if (hunt.absorbPrisonShellHit(attacker, target)) {
+            event.setCancelled(true);
+            event.setDamage(0.0d);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onPrisonInteract(PlayerInteractEntityEvent event) {
+        if (!(event.getRightClicked() instanceof Player target)) {
+            return;
+        }
+        Player attacker = event.getPlayer();
+        if (attacker == null || attacker.equals(target)) {
+            return;
+        }
+        if (hunt.interactPrisonShell(attacker, target)) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

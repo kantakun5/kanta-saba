@@ -1,0 +1,7 @@
+B-292 slot-3 Paper log check
+115.log.gz first=[22:20:47] [ FuguGachaEnabled=1 warnings=0
+121.log.gz first=[23:44:50] [ FuguGachaEnabled=1 warnings=0
+122.log.gz first=[23:45:56] [ FuguGachaEnabled=1 warnings=0
+123.log.gz first=[23:46:44] [ FuguGachaEnabled=1 warnings=0
+115 = b290 run1 (20261219-231339 PASS), 121 = b290 run2 (20261219-234448 PASS), 122 = b175 run1 (20261219-234555 PASS), 123 = b175 run2 (20261219-234643 PASS)
+latest.log = b248 environment retry startup fail-closed after gacha-ledger reset attempt; DB restored from %LOCALAPPDATA%\Temp\opencode\b292-gacha-ledger-backup-slot-3

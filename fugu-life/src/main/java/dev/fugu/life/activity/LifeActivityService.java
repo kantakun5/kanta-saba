@@ -34,6 +34,7 @@ import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 import dev.fugu.life.db.LifeSingleWriterSqliteEngine.OutcomeUnknownException;
 import dev.fugu.life.ledger.LedgerSqlSupport;
 import dev.fugu.life.ledger.LifeClock;
+import dev.fugu.life.mastery.LifeMasteryRepository;
 import dev.fugu.life.ledger.RequestJournalService;
 import dev.fugu.life.quest.QuestSetIntegrityEvaluator;
 import dev.fugu.life.quest.QuestSetRepository;
@@ -58,6 +59,14 @@ import dev.fugu.life.quest.QuestPayloadJson;
  */
 public final class LifeActivityService implements LifeSkillService {
 
+    /**
+     * Frozen parent snapshot. {@code mainBps} is the frozen <b>coin</b> multiplier only
+     * (main 12,000 / non-main 10,000 bps, persisted as {@code life_activity_parents.main_bps}).
+     * Work XP is calculated separately via {@code LifePayoutCalculator.xpBps(isMain)}
+     * (main 12,000 / non-main 5,000 bps under B-284); never reuse {@code ParentRow.mainBps}
+     * or {@code main_bps} to recompute XP or apply the non-main halving a second time --
+     * the frozen branch reservations are authoritative for XP.
+     */
     private record ParentRow(
             String canonicalParentId, String sourceId, String operationId, String playerUuid,
             int jobId, String actionKey, int count, int evidenceVersion, String evidenceDigest,
@@ -119,13 +128,23 @@ public final class LifeActivityService implements LifeSkillService {
 
     @Override
     public int getJobLevel(UUID playerId, LifeJobKey job) {
+        int level = getJobLevelOrZero(playerId, job);
+        return level == 0 ? 1 : level;
+    }
+
+    /**
+     * Fail-closed variant for external SPI providers: returns 0 on DB
+     * failure/close (callers treat 0 as "no bonus"), 1 for an
+     * uninitialised player, and the stored level on success.
+     */
+    public int getJobLevelOrZero(UUID playerId, LifeJobKey job) {
         Objects.requireNonNull(playerId, "playerId");
         Objects.requireNonNull(job, "job");
         try {
             JobRow row = engine.read(conn -> loadJob(conn, playerId.toString(), job.stableId())).get();
             return row == null ? 1 : row.level();
         } catch (Exception e) {
-            return 1;
+            return 0;
         }
     }
 
@@ -171,6 +190,64 @@ public final class LifeActivityService implements LifeSkillService {
             }).get();
         } catch (Exception e) {
             return LifeSkillService.NOOP.getProfile(playerId);
+        }
+    }
+
+    /**
+     * Verification-only admin operation (B-268 live-test conduit): sets one
+     * job's level exactly, aligning {@code total_xp} with the start of that
+     * level so later XP application stays consistent with the stored level.
+     * Runs through the single-writer engine; returns {@code false} on any
+     * failure instead of throwing.
+     */
+    public boolean adminSetJobLevel(UUID playerId, LifeJobKey job, int level) {
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(job, "job");
+        LifeXpCurve.requireLevel(level);
+        String player = playerId.toString();
+        int jobId = job.stableId();
+        long totalXp = LifeXpCurve.cumulativeXpToLevel(level);
+        try {
+            engine.execute(conn -> {
+                long now = clock.diagnosticNowMs();
+                ensureProfile(conn, player, now);
+                ensureJob(conn, player, jobId);
+                JobRow old = loadJob(conn, player, jobId);
+                int slot1 = old == null ? 0 : old.slot1SkillOrd();
+                int slot2 = old == null ? 0 : old.slot2SkillOrd();
+                long skillVer = old == null ? 0L : old.skillAssignVersion();
+                int oldLevel = old == null ? 1 : old.level();
+                if (level >= 25) {
+                    if (slot1 == slot2) {
+                        slot1 = 0;
+                        slot2 = 1;
+                    }
+                    if ((oldLevel < 25 && level >= 25) || (oldLevel < 40 && level >= 40)) {
+                        skillVer++;
+                    }
+                } else {
+                    slot1 = 0;
+                    slot2 = 0;
+                }
+                try (PreparedStatement ps = conn.prepareStatement(
+                        "UPDATE life_job_progress SET level=?, xp_in_level=0, total_xp=?, xp_carry_rem=0, "
+                                + "slot1_skill_ord=?, slot2_skill_ord=?, skill_assign_version=? "
+                                + "WHERE player_uuid=? AND job_id=?")) {
+                    ps.setInt(1, level);
+                    ps.setLong(2, totalXp);
+                    ps.setInt(3, slot1);
+                    ps.setInt(4, slot2);
+                    ps.setLong(5, skillVer);
+                    ps.setString(6, player);
+                    ps.setInt(7, jobId);
+                    ps.executeUpdate();
+                }
+                incrementProfileState(conn, player, now);
+                return Boolean.TRUE;
+            });
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -468,6 +545,9 @@ public final class LifeActivityService implements LifeSkillService {
         JobRow job = loadJob(conn, player, event.job().stableId());
         boolean isMain = (profile.mainJob0() != null && profile.mainJob0() == event.job().stableId())
                 || (profile.mainJob1() != null && profile.mainJob1() == event.job().stableId());
+        // B-284: persisted main_bps is the frozen COIN multiplier only (main 12,000 /
+        // non-main 10,000). Work XP in calculateWorkEvent uses xpBps(isMain) separately
+        // (non-main 5,000); never derive or recompute XP from mainBps/main_bps.
         int mainBps = isMain ? 12_000 : 10_000;
         LifePayoutCalculator.WorkEventResult calc = LifePayoutCalculator.calculateWorkEvent(
                 pricing.unitBaseMinor(), pricing.unitBaseXp(), event.count(), pricing.maxCount(),
@@ -932,6 +1012,17 @@ public final class LifeActivityService implements LifeSkillService {
                     ps.setString(8, parent.playerUuid());
                     ps.setInt(9, parent.jobId());
                     ps.executeUpdate();
+                }
+                // B-283: only the post-Lv100 overflow (or the full gain at Lv100)
+                // feeds mastery, in this same transaction (no new coin outbox).
+                long cutoff = LifeXpCurve.TOTAL_XP_LV1_TO_LV100;
+                long earned = Math.max(0L,
+                        result.totalXp() - Math.max(job.totalXp(), cutoff));
+                if (earned > 0L) {
+                    LifeMasteryRepository.creditJobXp(conn, parent.playerUuid(), parent.jobId(),
+                            earned,
+                            LifePayoutCalculator.weekKey(Instant.ofEpochMilli(parent.acceptedAtMs())),
+                            parent.canonicalParentId(), parent.acceptedAtMs());
                 }
                 yield new ClaimedBranch("job_xp:" + canon, false);
             }

@@ -1,5 +1,6 @@
 package dev.fugu.auction;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.contracts.control.ControlContext;
 import java.util.ArrayDeque;
@@ -1637,7 +1638,7 @@ final class AuctionService {
                 && lot.currentHighMinor() > 0L) {
             Player leader = Bukkit.getPlayer(lot.standing.playerId);
             if (leader != null && leader.isOnline()) {
-                leader.sendActionBar(
+                ActionBarOutbox.show("FuguAuction", leader,
                         AuctionTexts.actionLead(AuctionLogic.formatBidCoins(lot.currentHighMinor(), scale)));
             }
         }

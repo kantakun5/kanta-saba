@@ -1,5 +1,6 @@
 package dev.fugu.fishing;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -186,7 +187,7 @@ public final class NaburaService {
                                 lava,
                                 now + config.naburaDurationSec() * 1000L);
                 spots.add(spot);
-                player.sendActionBar(Component.text("§b◆ 近くに魚群ナブラが発生しました！ (Rare以上+10% / 待ち時間-25%)"));
+                ActionBarOutbox.show("FuguFishing", player, Component.text("§b◆ 近くに魚群ナブラが発生しました！ (Rare以上+10% / 待ち時間-25%)"));
             }
         }
     }

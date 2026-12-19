@@ -97,8 +97,8 @@ class LifeContainerActivityTest {
         assertEquals(0L, queryLong("SELECT job_id FROM life_activity_parents"));
         assertEquals("miner_smelt", queryString("SELECT action_key FROM life_activity_parents"));
         assertEquals(1L, queryLong("SELECT count FROM life_activity_parents"));
-        // Non-main MINER Lv1: 8 XP exactly (no mains set without openUi).
-        assertEquals(8L, queryLong("SELECT total_xp FROM life_job_progress "
+        // Non-main MINER Lv1 (B-284): base 8 XP halved to 4 XP (no mains set without openUi); coin unchanged.
+        assertEquals(4L, queryLong("SELECT total_xp FROM life_job_progress "
                 + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
                 + "WHERE player_uuid='" + PLAYER + "' AND payout_kind='LIFE_PAY'"));
@@ -111,14 +111,15 @@ class LifeContainerActivityTest {
                 result.branchOutcomes().get(RewardBranch.COIN_PAYOUT).state());
         assertEquals(BranchState.COMPLETED,
                 result.branchOutcomes().get(RewardBranch.RUNE_XP).state());
-        assertEquals(2L, queryLong(
+        // Rune reserve follows gained XP: 4 * 30 / 100 floors to 1.
+        assertEquals(1L, queryLong(
                 "SELECT reserved_rune_xp FROM life_activity_branch_reservations "
                         + "WHERE reward_branch='RUNE_XP'"));
         assertEquals(1, outboxChanges.get());
         assertEquals(1, runeCalls.size());
         RuneCall call = runeCalls.get(0);
         assertEquals(PLAYER, call.playerId());
-        assertEquals(2L, call.baseXp());
+        assertEquals(1L, call.baseXp());
         assertEquals("life_smelt", call.sourceKey());
         assertTrue(call.operationId().startsWith("smelt:" + PLAYER + ":"),
                 call.operationId());
@@ -131,7 +132,8 @@ class LifeContainerActivityTest {
         assertEquals(ActivityRecordStatus.ACCEPTED, result.status());
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_activity_parents"));
         assertEquals(10L, queryLong("SELECT count FROM life_activity_parents"));
-        assertEquals(80L, queryLong("SELECT total_xp FROM life_job_progress "
+        // Non-main (B-284): base 80 XP halved to 40 XP; coin 6000 unchanged.
+        assertEquals(40L, queryLong("SELECT total_xp FROM life_job_progress "
                 + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
                 + "WHERE player_uuid='" + PLAYER + "' AND payout_kind='LIFE_PAY'"));
@@ -140,7 +142,8 @@ class LifeContainerActivityTest {
         assertEquals(0L, queryLong(outboxSql("treasury_minor")));
         assertEquals(1, outboxChanges.get());
         assertEquals(1, runeCalls.size());
-        assertEquals(24L, runeCalls.get(0).baseXp());
+        // Rune follows gained XP: 40 * 30 / 100 = 12.
+        assertEquals(12L, runeCalls.get(0).baseXp());
         assertEquals("life_smelt", runeCalls.get(0).sourceKey());
     }
 
@@ -153,7 +156,8 @@ class LifeContainerActivityTest {
         assertEquals(4L, queryLong("SELECT job_id FROM life_activity_parents"));
         assertEquals("alch_brew", queryString("SELECT action_key FROM life_activity_parents"));
         assertEquals(1L, queryLong("SELECT count FROM life_activity_parents"));
-        assertEquals(24L, queryLong("SELECT total_xp FROM life_job_progress "
+        // Non-main (B-284): base 24 XP halved to 12 XP; coin 1800 unchanged.
+        assertEquals(12L, queryLong("SELECT total_xp FROM life_job_progress "
                 + "WHERE player_uuid='" + PLAYER + "' AND job_id=4"));
         assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_payout_outbox "
                 + "WHERE player_uuid='" + PLAYER + "' AND payout_kind='LIFE_PAY'"));
@@ -170,8 +174,8 @@ class LifeContainerActivityTest {
         assertEquals(1, runeCalls.size());
         RuneCall call = runeCalls.get(0);
         assertEquals(PLAYER, call.playerId());
-        // 24 * 30 / 100 = 7 (floored).
-        assertEquals(7L, call.baseXp());
+        // Rune follows gained XP: 12 * 30 / 100 = 3 (floored).
+        assertEquals(3L, call.baseXp());
         assertEquals("life_brew", call.sourceKey());
         assertTrue(call.operationId().startsWith("brew:" + PLAYER + ":"),
                 call.operationId());

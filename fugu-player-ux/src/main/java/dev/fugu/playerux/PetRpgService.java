@@ -1,6 +1,7 @@
 package dev.fugu.playerux;
 
 import com.destroystokyo.paper.event.entity.EntityAddToWorldEvent;
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -1722,7 +1723,7 @@ public final class PetRpgService implements Listener {
                         vanillaPetTapLastPet.remove(player.getUniqueId());
                         ActionResult res = performWildOrMountPetting(player, clickedLiving, false, true);
                         if (res.success()) {
-                            player.sendActionBar(PetGearTexts.plain(res.message(), NamedTextColor.LIGHT_PURPLE));
+                            ActionBarOutbox.show("FuguPlayerUx", player, PetGearTexts.plain(res.message(), NamedTextColor.LIGHT_PURPLE));
                         }
                     } else {
                         vanillaPetTapLastAt.put(player.getUniqueId(), now);

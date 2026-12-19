@@ -344,6 +344,7 @@ public final class CombatProtocolCodec {
             }
             debuffs = parsed;
         }
+        // B-275 §2.6: 弱点・体勢は任意キー（旧 JSON・欠落時は既定値へフォールバック）。
         return new TargetSnapshot(
                 asBoolean(m.get("active"), false),
                 asString(m.get("name")),
@@ -351,7 +352,13 @@ public final class CombatProtocolCodec {
                 asDouble(m.get("maxHp"), 0.0),
                 asDouble(m.get("dist"), 0.0),
                 asBoolean(m.get("boss"), false),
-                debuffs);
+                debuffs,
+                asString(m.get("weakness")),
+                asDouble(m.get("stance"), 0.0),
+                asDouble(m.get("stanceMax"), 0.0),
+                asBoolean(m.get("stanceBroken"), false),
+                asLong(m.get("staggerRemainMs"), 0L),
+                asLong(m.get("stanceLockedMs"), 0L));
     }
 
     private static List<PeerActorState> toPeers(Object rawPeers) {

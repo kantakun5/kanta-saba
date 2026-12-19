@@ -159,11 +159,29 @@ public final class RecipeMatcher {
     }
 
     /**
+     * レガシー（ゲートのみ）照合。後方互換のためゲートON時はレベル要件を適用せず
+     * ボス料理4種すべてを候補にする。レベルを適用する通常経路は
+     * {@link #match(DishStation, List, boolean, int)} を使うこと。
+     *
      * @param bossDishesEnabled {@code boss-dishes.enabled}（既定 OFF）。ON のときのみ
      *        B-251 ボス料理 4 種を照合対象に含める。OFF のときボス料理の食材集合は
      *        従来どおり {@link MatchKind#AI_CUSTOM} に倒れる（定番 40 種とは衝突しない）。
      */
     public static MatchResult match(DishStation station, List<IngredientToken> rawTokens, boolean bossDishesEnabled) {
+        return match(station, rawTokens, bossDishesEnabled,
+                bossDishesEnabled ? BossDishUnlock.ADVANCED_LEVEL : 1);
+    }
+
+    /**
+     * B-268: ゲート+生活職レベル付き照合。ロックされたボス料理は候補に含めない
+     * （ゲートON・Lv10 では基本2種のみ、Lv30 で4種、Lv&lt;10 では候補なし）。
+     * 精錬残滓を含む入力がロック中/一致しない場合はここでは {@link MatchKind#AI_CUSTOM}
+     * へ倒れるため、ステーション側は調理開始前に
+     * {@link BossResidueTokens#isRefinedStartBlocked} で開始を拒否し食材を保持すること
+     * （精錬残滓がAI創作で消費されないようにする）。
+     */
+    public static MatchResult match(
+            DishStation station, List<IngredientToken> rawTokens, boolean bossDishesEnabled, int harvesterLevel) {
         Objects.requireNonNull(station, "station");
         List<IngredientToken> mains = new ArrayList<>();
         List<SeasoningType> seasonings = new ArrayList<>();
@@ -196,7 +214,7 @@ public final class RecipeMatcher {
         // P1-1: standard dishes require a strict preferred-station match. A multiset
         // match on any other station is an AI custom recipe, never STANDARD_DISH.
         DishDefinition bestMatch = null;
-        for (DishDefinition candidate : DishCatalog.visibleDishes(bossDishesEnabled)) {
+        for (DishDefinition candidate : DishCatalog.visibleDishes(bossDishesEnabled, harvesterLevel)) {
             if (candidate.preferredStation() != station) {
                 continue;
             }

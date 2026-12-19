@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "scenario": "b243a-q22-claim",
+  "startedAt": "2026-12-19T04:26:01.978Z",
+  "updatedAt": "2026-12-19T04:26:13.908Z",
+  "evidencePath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\03-live-q22-restart-claim.json",
+  "order": [
+    "ATTEST-OWNERSHIP",
+    "Q22-RESTART-CLAIM"
+  ],
+  "cases": {
+    "ATTEST-OWNERSHIP": {
+      "id": "ATTEST-OWNERSHIP",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:26:02.202Z",
+      "expectedCommon": {
+        "pid": 12132,
+        "process_start_ms": 1797654348968,
+        "os_process_start_ms": 1797654348931,
+        "profile": "F-ON",
+        "server_dir_hash": "f9e09593cc607f0e66fa74933fb7cdfde6742db6d48525345d9c270b4255a112"
+      },
+      "enchant": {
+        "boot_id": "b378352d-19ea-4236-8d5b-92c6320e6f01",
+        "boot_gen": 2,
+        "pid": 12132,
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      },
+      "qol": {
+        "boot_id": "97938365-1e97-4c05-8d49-13d862581b2e",
+        "boot_gen": 2,
+        "pid": 12132,
+        "db_health": "healthy",
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      }
+    },
+    "Q22-RESTART-CLAIM": {
+      "id": "Q22-RESTART-CLAIM",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:26:13.905Z",
+      "claimId": "88ff2954-2e61-49ce-bb71-5917e2363e30",
+      "listLines": [
+        "[チャンクローダー] 設置中: 0 基",
+        "[受取待ち] 返却: 1 件",
+        "88ff2954-2e61-49ce-bb71-5917e2363e30 status=PENDING_CLAIM (claim: /chunkloader claim 88ff2954-2e61-49ce-bb71-5917e2363e30)"
+      ],
+      "nonOwner": {
+        "bot": "fugubot2",
+        "before": 0,
+        "after": 0,
+        "messages": [
+          "この返却は他のプレイヤーのものです。受取できません。"
+        ]
+      },
+      "owner": {
+        "bot": "fugubot1",
+        "before": 0,
+        "after": 1,
+        "afterDup": 1,
+        "claimMessages": [
+          "チャンクローダー本体 (無燃料) を受け取りました。"
+        ],
+        "duplicateMessages": [
+          "この返却は現在受け取り可能な状態ではありません。"
+        ]
+      }
+    }
+  }
+}

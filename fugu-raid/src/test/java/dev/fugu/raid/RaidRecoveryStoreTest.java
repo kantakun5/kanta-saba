@@ -248,6 +248,59 @@ final class RaidRecoveryStoreTest {
         assertTrue(store.isDegraded());
         assertEquals(RaidRecoveryStore.LoadStatus.UNREADABLE_DEGRADED, store.lastLoadReport().status());
         assertArrayEquals(invalid, Files.readAllBytes(file));
+    }
+
+    @Test
+    void zeroByteFileIsCorruptQuarantinedAndResetsGeneration(@TempDir Path tempDir) throws IOException {
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
+        assertTrue(store.load().isEmpty());
+        assertEquals(1L, store.loadGeneration());
+        assertFalse(store.isDegraded(), "missing-file load explicitly clears degraded state");
+
+        Files.write(file, new byte[0]);
+        assertTrue(store.load().isEmpty());
+        assertFalse(store.loadedSuccessfully(), "0-byte truncated file must not be a success");
+        assertEquals(0L, store.loadGeneration());
+        assertNotNull(store.lastQuarantinedPath(), "0-byte file must be quarantined");
+        assertFalse(Files.exists(file));
+    }
+
+    @Test
+    void whitespaceOnlyFileIsEmptyNormal(@TempDir Path tempDir) throws IOException {
+        // Merged semantics: whitespace-only content is main's EMPTY_NORMAL (B-230
+        // classification); only a zero-length file remains corrupt-quarantined above.
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        Files.writeString(file, "  \n\t ", StandardCharsets.UTF_8);
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER);
+
+        assertTrue(store.load().isEmpty());
+        assertTrue(store.loadedSuccessfully(), "whitespace-only file loads as a normal empty store");
+        assertEquals(1L, store.loadGeneration());
+        assertFalse(store.isDegraded());
+        assertEquals(RaidRecoveryStore.LoadStatus.EMPTY_NORMAL, store.lastLoadReport().status());
+        assertNull(store.lastQuarantinedPath());
+        assertTrue(Files.exists(file));
+    }
+
+    @Test
+    void quarantineFailureEntersDegradedModeAndRefusesEverySave(@TempDir Path tempDir)
+            throws IOException {
+        Path file = tempDir.resolve("pending-recoveries.yml");
+        byte[] corrupt = ":: not yaml ::".getBytes(StandardCharsets.UTF_8);
+        Files.write(file, corrupt);
+
+        RecoveryFileOps ops = RecoveryFileOps.normal();
+        ops.failMove = true;
+        RaidRecoveryStore store = new RaidRecoveryStore(file, LOGGER, ops);
+
+        assertTrue(store.load().isEmpty());
+        assertTrue(store.isDegraded(), "failed quarantine must force read-only degraded mode");
+        assertNull(store.lastQuarantinedPath());
+        assertTrue(Files.exists(file), "the original file must be left untouched");
+        assertArrayEquals(corrupt, Files.readAllBytes(file));
+
+        assertFalse(store.save(Map.of(PLAYER, entry(PLAYER))));
         assertFalse(store.save(Map.of()));
     }
 

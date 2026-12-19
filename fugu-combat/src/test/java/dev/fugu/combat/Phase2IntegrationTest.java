@@ -49,7 +49,7 @@ final class Phase2IntegrationTest {
                                     case "getUniqueId" -> id;
                                     case "isOnline" -> online.get();
                                     case "isDead" -> dead.get();
-                                    case "sendActionBar", "sendMessage" -> null;
+                                    case "sendMessage" -> null;
                                     case "equals" -> proxy == args[0];
                                     case "hashCode" -> id.hashCode();
                                     case "toString" -> "StubPlayer[" + id + "]";
