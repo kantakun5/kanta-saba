@@ -196,12 +196,13 @@ public final class GachaFishingOdds {
         return 0;
     }
 
-    private static boolean matchesKey(String enchantKey, String storedKey) {
-        if (enchantKey.equalsIgnoreCase(storedKey)) {
-            return true;
-        }
-        int colon = enchantKey.indexOf(':');
-        String bare = colon >= 0 ? enchantKey.substring(colon + 1) : enchantKey;
-        return bare.equalsIgnoreCase(storedKey);
+    /**
+     * B-279 D-4 (EC395): canonical-key exact equality. A bare stored key matches only the
+     * {@code minecraft:} enchant of the same path (no cross-namespace tail matching).
+     */
+    static boolean matchesKey(String enchantKey, String storedKey) {
+        String expected = GachaPrizePool.normalizeEnchantKey(enchantKey);
+        String stored = GachaPrizePool.normalizeEnchantKey(storedKey);
+        return expected != null && expected.equals(stored);
     }
 }

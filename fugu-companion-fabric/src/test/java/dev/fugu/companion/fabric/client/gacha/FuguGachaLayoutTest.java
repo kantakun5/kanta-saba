@@ -350,4 +350,223 @@ class FuguGachaLayoutTest {
             assertTrue(cx2 + textW / 2 <= l.safeRect().right());
         }
     }
+
+    // ---- B-279: third (history/codex) tab + history/codex pager geometry ----
+
+    @Test
+    void threeTabRowMatchesDesignAtBothSizes() {
+        // Compact 360x226: rw=212 -> baseW=(212-8)/3=68 for all three tabs.
+        Layout c = GachaLayoutMath.compute(360, 226, true);
+        List<Rect> tabs3c = c.tabRects(3);
+        assertEquals(3, tabs3c.size());
+        assertRect("cTab0", tabs3c.get(0), c.rx(), c.panelY() + 23, 68, 14);
+        assertRect("cTab1", tabs3c.get(1), c.rx() + 72, c.panelY() + 23, 68, 14);
+        assertRect("cTab2", tabs3c.get(2), c.rx() + 144, c.panelY() + 23, 68, 14);
+        assertEquals(tabs3c.get(2), c.historyTabRect());
+        assertEquals(2, c.stageY() - tabs3c.get(2).bottom());
+
+        // Max 448x256 (logical 896x512): rw=280 -> baseW=90, last tab takes the remainder (92).
+        Layout m = GachaLayoutMath.compute(896, 512, true);
+        List<Rect> tabs3m = m.tabRects(3);
+        assertRect("mTab0", tabs3m.get(0), m.rx(), m.panelY() + 24, 90, 14);
+        assertRect("mTab1", tabs3m.get(1), m.rx() + 94, m.panelY() + 24, 90, 14);
+        assertRect("mTab2", tabs3m.get(2), m.rx() + 188, m.panelY() + 24, 92, 14);
+        assertEquals(tabs3m.get(2), m.historyTabRect());
+        assertEquals(2, m.stageY() - tabs3m.get(2).bottom());
+
+        assertNoOverlaps("tabs3compact", tabs3c);
+        assertNoOverlaps("tabs3max", tabs3m);
+    }
+
+    @Test
+    void twoTabRowIsUnchangedFromLegacy() {
+        // Wave 0 contract: tabRect(i, 2) is byte-identical to the legacy 2-tab rects, so the
+        // pre-B-279 layout (old servers, historyPresent=false) keeps its exact geometry.
+        for (int[] size : new int[][] {{360, 226}, {896, 512}}) {
+            Layout l = GachaLayoutMath.compute(size[0], size[1], true);
+            assertEquals(List.of(l.gachaTabRect(), l.dropPityTabRect()), l.tabRects(2));
+            assertEquals(l.gachaTabRect(), l.tabRect(0, 2));
+            assertEquals(l.dropPityTabRect(), l.tabRect(1, 2));
+        }
+    }
+
+    @Test
+    void threeTabCatalogNeverOverlaps() {
+        for (int[] size : new int[][] {{360, 226}, {896, 512}}) {
+            Layout l = GachaLayoutMath.compute(size[0], size[1], true);
+            for (boolean four : new boolean[] {true, false}) {
+                for (boolean activeSession : new boolean[] {true, false}) {
+                    List<Rect> all = new ArrayList<>(l.tabRects(3));
+                    all.addAll(l.primaryRects(activeSession));
+                    all.addAll(l.rerollRects(four));
+                    all.add(l.noticeRect());
+                    assertNoOverlaps("3tab size=" + size[0] + " four=" + four, all);
+                    for (Rect t : l.tabRects(3)) {
+                        assertEquals(0, t.overlapArea(l.stageRect()), "tab vs stage " + t);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void historyCodexPagerGeometryFitsStage() {
+        // C-08: stride / rows-top / footer-Y come from the same GachaLayoutMath helpers the
+        // screen calls (no test-local re-derivation), so a screen-side formula change cannot
+        // silently diverge from this geometry check. Header toggle boxes stay at stageY+4
+        // (36x12); footer pager boxes are 42 wide x HISTORY_CODEX_FOOTER_H.
+        for (int[] size : new int[][] {{360, 226}, {896, 512}}) {
+            Layout l = GachaLayoutMath.compute(size[0], size[1], true);
+            Rect safe = l.safeRect();
+            int footerY = GachaLayoutMath.historyCodexFooterY(l.stageY(), l.stageH());
+            Rect prev =
+                    new Rect(
+                            l.stageX() + 6,
+                            footerY,
+                            42,
+                            GachaLayoutMath.HISTORY_CODEX_FOOTER_H);
+            Rect next =
+                    new Rect(
+                            l.stageX() + l.stageW() - 6 - 42,
+                            footerY,
+                            42,
+                            GachaLayoutMath.HISTORY_CODEX_FOOTER_H);
+            Rect historyToggle =
+                    new Rect(l.stageX() + l.stageW() - 6 - 74, l.stageY() + 4, 36, 12);
+            Rect codexToggle = new Rect(l.stageX() + l.stageW() - 6 - 36, l.stageY() + 4, 36, 12);
+            assertAllInside("pager", safe, List.of(prev, next, historyToggle, codexToggle));
+            assertNoOverlaps("pagerButtons", List.of(prev, next, historyToggle, codexToggle));
+
+            int stride = GachaLayoutMath.historyCodexStride(l.stageH());
+            int rowsTop = GachaLayoutMath.historyCodexRowsY(l.stageY());
+            int rowsBottom = rowsTop + GachaLayoutMath.HISTORY_CODEX_PAGE_SIZE * stride;
+            assertTrue(
+                    rowsBottom <= footerY,
+                    "10 rows overflow the footer pager: bottom=" + rowsBottom + " footer=" + footerY);
+            assertTrue(
+                    rowsTop >= historyToggle.bottom() + 2,
+                    "rows must start below the header toggles");
+            if (size[0] == 360) {
+                // Compact stage (124px): 10 rows at stride 9 fill exactly to the pager.
+                assertEquals(9, stride);
+                assertEquals(footerY, rowsBottom);
+            }
+        }
+    }
+
+    // ---- B-279 Visual QA Fix-4: history/codex row columns + footer shadow band ----
+
+    /** Pessimistic MC-like measurer shared by the Fix-4 budget assertions (see PureLogicTest). */
+    private static int mcWidth(String s) {
+        int w = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == ' ') {
+                w += 4;
+            } else if (c == '★' || c == '✦' || c == '…') {
+                w += 9;
+            } else if (c > 127) {
+                w += 8;
+            } else if (c == 'i' || c == 'I' || c == 'l' || c == '.' || c == '!' || c == ':' || c == '|') {
+                w += 3;
+            } else if (c == 'M' || c == 'W') {
+                w += 9;
+            } else if (c == '-' || c == '/' || c == '[' || c == ']' || c == '(' || c == ')') {
+                w += 4;
+            } else {
+                w += 6;
+            }
+        }
+        return w;
+    }
+
+    @Test
+    void historyRowColumnsReserveBadgeAndDateAtBothSizes() {
+        // Fix-4 P1-1: badge (left, after the 3px tier ribbon) and date (right edge) are fixed
+        // columns; the center budget is what remains between them, so neither can be truncated.
+        for (int[] size : new int[][] {{360, 226}, {896, 512}, {448, 256}}) {
+            Layout l = GachaLayoutMath.compute(size[0], size[1], true);
+            int innerX = l.stageX() + 6;
+            int innerW = l.stageW() - 12;
+            int badgeW = mcWidth("[チケ]");
+            int dateW = mcWidth("12/19 12:00");
+            int centerMax = GachaLayoutMath.historyCenterMaxWidth(innerW, badgeW, dateW);
+
+            assertEquals(5, GachaLayoutMath.historyRowBadgeXOffset(), "ribbon 3 + gap 2");
+            assertEquals(
+                    innerW
+                            - 5
+                            - badgeW
+                            - GachaLayoutMath.HISTORY_ROW_CENTER_GAP
+                            - GachaLayoutMath.HISTORY_ROW_DATE_GAP
+                            - dateW,
+                    centerMax,
+                    "center budget at " + size[0]);
+            // Column geometry: ribbon | badge | center | date never overlap and stay in innerW.
+            int badgeX = innerX + GachaLayoutMath.historyRowBadgeXOffset();
+            int centerX = badgeX + badgeW + GachaLayoutMath.HISTORY_ROW_CENTER_GAP;
+            int centerRight = centerX + centerMax;
+            int dateX = innerX + innerW - dateW;
+            assertTrue(badgeX >= innerX + GachaLayoutMath.HISTORY_ROW_RIBBON_W, "badge after ribbon");
+            assertTrue(centerRight + GachaLayoutMath.HISTORY_ROW_DATE_GAP <= dateX, "center/date gap");
+            assertEquals(innerX + innerW, dateX + dateW, "date flush with right inner edge");
+            assertTrue(centerMax > 0, "center budget must stay positive");
+        }
+        // Exact budgets with the pessimistic measurer: 360px -> 105, max stage -> 173.
+        Layout c = GachaLayoutMath.compute(360, 226, true);
+        assertEquals(
+                105,
+                GachaLayoutMath.historyCenterMaxWidth(
+                        c.stageW() - 12, mcWidth("[チケ]"), mcWidth("12/19 12:00")));
+        Layout m = GachaLayoutMath.compute(896, 512, true);
+        assertEquals(
+                173,
+                GachaLayoutMath.historyCenterMaxWidth(
+                        m.stageW() - 12, mcWidth("[チケ]"), mcWidth("12/19 12:00")));
+    }
+
+    @Test
+    void codexLeftBudgetReservesRibbonAndRightColumn() {
+        // Fix-4 P1-2: left label budget = inner width minus ribbon offset (5) minus the
+        // compressed right column reserve (text width + 6px gap).
+        assertEquals(5, GachaLayoutMath.CODEX_ROW_TEXT_OFFSET);
+        assertEquals(175, GachaLayoutMath.codexLeftMaxWidth(200, mcWidth("0回")));
+        assertEquals(169, GachaLayoutMath.codexLeftMaxWidth(200, mcWidth("12回")));
+        assertEquals(243, GachaLayoutMath.codexLeftMaxWidth(268, mcWidth("0回")));
+        assertEquals(195, GachaLayoutMath.codexLeftMaxWidth(200, 0));
+        assertTrue(
+                GachaLayoutMath.codexLeftMaxWidth(200, mcWidth("300回"))
+                        < GachaLayoutMath.codexLeftMaxWidth(200, mcWidth("0回")),
+                "wider right column shrinks the left budget");
+    }
+
+    @Test
+    void stageFloorShadowRectCrossesFooterTop() {
+        // Fix-4 P2-4: McGuiChrome's pedestal floor shadow sits 2px above/below the history/codex
+        // footer Y (stageY+stageH-16), which is the stray dark band in the QA shots. The screen
+        // repaints exactly this rect on the history/codex tab; pin its geometry here.
+        for (int[] size : new int[][] {{360, 226}, {896, 512}}) {
+            Layout l = GachaLayoutMath.compute(size[0], size[1], true);
+            Rect shadow =
+                    GachaLayoutMath.stageFloorShadowRect(
+                            l.stageX(), l.stageY(), l.stageW(), l.stageH());
+            int footerY = GachaLayoutMath.historyCodexFooterY(l.stageY(), l.stageH());
+            int rx = Math.max(10, l.stageW() / 4);
+            assertEquals(l.stageX() + l.stageW() / 2 - rx, shadow.x(), "shadow centered");
+            assertEquals(rx * 2, shadow.w(), "shadow width");
+            assertEquals(footerY - 2, shadow.y(), "shadow top 2px above footer");
+            assertEquals(footerY + 2, shadow.bottom(), "shadow bottom 2px into footer band");
+            assertTrue(l.stageRect().contains(shadow), "shadow inside stage");
+            Rect footer =
+                    new Rect(
+                            l.stageX() + 6,
+                            footerY,
+                            42,
+                            GachaLayoutMath.HISTORY_CODEX_FOOTER_H);
+            assertTrue(shadow.overlapArea(footer) >= 0, "shadow/footer relation is well-defined");
+            assertTrue(
+                    shadow.y() < footerY && shadow.bottom() > footerY,
+                    "shadow band straddles the footer top (the QA dark band)");
+        }
+    }
 }

@@ -183,6 +183,39 @@ export async function run(ctx) {
       },
       30_000
     );
+
+    // B-279 D1 最小追記（既存ステップ・合否は不変）: A-3 まとめて開封 lore の動的化。
+    // 所持チケットがある状態で slot 19 の文言に対象券種と所持数が含まれることだけを見る
+    // （厳密な lore 文言は S1 の単体テストが正本。ここでは「対象」「5」の包含のみ）。
+    await ctx.step(
+      "verify B-279 A-3: /gacha slot 19 lore shows dynamic open10 target (ticket held)",
+      async () => {
+        await ctx.rcon.command(`clear ${BOT}`);
+        await ctx.sleep(400);
+        await ctx.rcon.command(`gacha ticket give common 5 ${BOT}`);
+        await ctx.sleep(600);
+        const menuP = waitWindow((t) => t.includes("ガチャ"));
+        bot.chat("/gacha");
+        const menuWin = await menuP;
+        if (menuWin.inventoryStart !== 27) {
+          throw new Error(`expected 27-slot /gacha menu, got ${menuWin.inventoryStart}`);
+        }
+        const s19 = slotText(menuWin.slots[19]);
+        if (!s19.includes("まとめて開封")) {
+          throw new Error(`expected まとめて開封 at /gacha slot 19, got: ${slotText(menuWin.slots[19])}`);
+        }
+        if (!s19.includes("対象") || !s19.includes("5")) {
+          throw new Error(
+            `expected dynamic open10 lore (対象 + held count 5) at slot 19, got: ${s19.slice(0, 300)}`
+          );
+        }
+        bot.closeWindow(menuWin);
+        await ctx.sleep(300);
+        await ctx.rcon.command(`clear ${BOT}`);
+        return "slot19 lore dynamic target ok";
+      },
+      30_000
+    );
   } finally {
     if (bot) {
       try {

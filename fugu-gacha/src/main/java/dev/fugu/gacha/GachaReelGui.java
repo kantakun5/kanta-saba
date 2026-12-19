@@ -222,8 +222,10 @@ public final class GachaReelGui {
             latest = session.withRevealed(true);
         }
         paintReveal(holder.inventory, latest, player);
-        GachaFx.reveal(player, latest.upside() || latest.pityForced());
-        if (latest.upside() || latest.pityForced()) {
+        // B-279 B-10 (EC89): the "上振れ" fanfare/notification follows the actual upside roll
+        // only — a pity-forced result is not an upside.
+        GachaFx.reveal(player, latest.upside());
+        if (latest.upside()) {
             player.sendMessage("§6✦ 上振れ！");
         }
     }
