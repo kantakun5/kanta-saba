@@ -10,8 +10,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 import org.bukkit.Bukkit;
 import org.bukkit.command.PluginCommand;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import dev.fugu.api.skill.LifeSkillService;
 import dev.fugu.life.activity.LifeAnglerGuard;
 import dev.fugu.life.activity.LifeArchitectGuard;
 import dev.fugu.life.activity.LifeExplorerRules;
@@ -55,6 +57,7 @@ import dev.fugu.life.payout.LifePayoutDispatcher;
 public final class FuguLifePlugin extends JavaPlugin {
 
     private LifeCompanionUiService service;
+    private LifeSkillService lifeSkillService;
     private LifeCompanionBridge bridge;
     private LifeCommandExecutor commandExecutor;
     private LifePluginRuntime runtime;
@@ -66,7 +69,8 @@ public final class FuguLifePlugin extends JavaPlugin {
 
     @Override
     public void onEnable() {
-        if (service != null || bridge != null || runtime != null || payoutDispatcher != null
+        if (service != null || lifeSkillService != null || bridge != null || runtime != null
+                || payoutDispatcher != null
                 || placedBlockStore != null || explorerListener != null) {
             getLogger().warning("FuguLife は既に有効化されています（二重 onEnable を無視します）");
             return;
@@ -119,6 +123,18 @@ public final class FuguLifePlugin extends JavaPlugin {
             service = null;
             getServer().getPluginManager().disablePlugin(this);
             return;
+        }
+        // B-268: publish the life-skill SPI so other plugins can resolve job
+        // levels and record XP-only activities (boss processing) through one
+        // provider. The double-onEnable guard above keeps this single-shot;
+        // a registration failure must never fail plugin enable (callers fall
+        // back to LifeSkillService.NOOP).
+        lifeSkillService = service.lifeSkillService();
+        try {
+            getServer().getServicesManager().register(LifeSkillService.class, service.lifeSkillService(), this, ServicePriority.Normal);
+        } catch (RuntimeException ex) {
+            getLogger().log(Level.WARNING, "LifeSkillService の登録に失敗しました", ex);
+            lifeSkillService = null;
         }
         runtime = new BukkitLifePluginRuntime(this);
         bridge = new LifeCompanionBridge(this, service, runtime);
@@ -249,6 +265,15 @@ public final class FuguLifePlugin extends JavaPlugin {
                 getLogger().log(Level.FINE, "life db runtime shutdown skipped", ex);
             }
             runtime = null;
+        }
+        LifeSkillService existing = lifeSkillService;
+        if (existing != null) {
+            try {
+                getServer().getServicesManager().unregister(LifeSkillService.class, existing);
+            } catch (RuntimeException ex) {
+                getLogger().log(Level.FINE, "life skill service unregister skipped", ex);
+            }
+            lifeSkillService = null;
         }
         if (service != null) {
             try {

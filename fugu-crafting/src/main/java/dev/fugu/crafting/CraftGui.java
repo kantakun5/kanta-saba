@@ -206,7 +206,7 @@ final class CraftGui {
         fillBackground(inv);
         switch (holder.view()) {
             case MAIN -> renderMain(player, holder, inv);
-            case CATALOG -> renderCatalog(inv);
+            case CATALOG -> renderCatalog(player, inv);
             case ODDS -> renderOdds(player, inv);
         }
     }
@@ -287,7 +287,7 @@ final class CraftGui {
                 button(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED, List.of("メニューを閉じる")));
     }
 
-    private void renderCatalog(Inventory inv) {
+    private void renderCatalog(Player player, Inventory inv) {
         inv.setItem(
                 HEADER_SLOT,
                 button(
@@ -319,7 +319,9 @@ final class CraftGui {
                             NamedTextColor.AQUA,
                             lore));
         }
-        if (bossToolsEnabled) {
+        boolean bossUnlocked =
+                player != null && BossProcessingAccess.isBlacksmithUnlocked(player.getUniqueId());
+        if (!bossToolSlots(bossToolsEnabled, bossUnlocked).isEmpty()) {
             inv.setItem(
                     BOSS_TOOL_LABEL_SLOT,
                     button(
@@ -362,7 +364,12 @@ final class CraftGui {
     }
 
     static List<Integer> bossToolSlots(boolean enabled) {
-        return enabled
+        // Player 文脈が取れない純表示用の互換シグネチャ（解禁状態は画面を開く Player 側で絞る）。
+        return bossToolSlots(enabled, true);
+    }
+
+    static List<Integer> bossToolSlots(boolean enabled, boolean unlocked) {
+        return enabled && unlocked
                 ? List.of(BOSS_TOOL_LABEL_SLOT, BOSS_WHETSTONE_SLOT, BOSS_REINFORCE_SLOT)
                 : List.of();
     }

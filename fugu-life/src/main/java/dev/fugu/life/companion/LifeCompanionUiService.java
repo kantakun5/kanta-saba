@@ -24,6 +24,7 @@ import dev.fugu.life.activity.ActionPricingTable;
 import dev.fugu.life.activity.LifeActivityService;
 import dev.fugu.life.activity.LifeArchitectRules;
 import dev.fugu.life.activity.LifeBlacksmithRules;
+import dev.fugu.life.activity.LifeBossProcessingPricing;
 import dev.fugu.life.activity.LifeContainerPricing;
 import dev.fugu.life.activity.LifeHarvestRules;
 import dev.fugu.life.activity.LifeMiningPricing;
@@ -315,6 +316,7 @@ public final class LifeCompanionUiService implements AutoCloseable {
         this.productionPricing = LifeMiningPricing.productionTable();
         LifeContainerPricing.registerInto(this.productionPricing);
         LifeOtherJobsPricing.registerInto(this.productionPricing);
+        LifeBossProcessingPricing.registerInto(this.productionPricing);
         RegisteredSourceRegistry registry = new RegisteredSourceRegistry();
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "mined_block", 3));
@@ -340,6 +342,8 @@ public final class LifeCompanionUiService implements AutoCloseable {
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "loot_chest", 3));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "brush_relic", 3));
+        registry.register("fugu_life",
+                new RegisteredSourceRegistry.AllowedParentSpec("fugu_life", "boss_processing", 3));
         registry.register("fugu_life",
                 new RegisteredSourceRegistry.AllowedParentSpec("explorer", "chunk", 3));
         QuestSetIntegrityEvaluator.CatalogResolver catalogResolver =
@@ -387,6 +391,17 @@ public final class LifeCompanionUiService implements AutoCloseable {
 
     public LifeSingleWriterSqliteEngine engine() {
         return engine;
+    }
+
+    /**
+     * The shared-engine {@link LifeSkillService} ({@code activityService})
+     * backing every activity recording in this service. B-268 registers this
+     * instance in the Bukkit {@code ServicesManager} so other plugins can
+     * resolve life levels / record XP-only boss-processing activities
+     * through the SPI; tests use it to drive {@code BossProcessingRewards}.
+     */
+    public LifeSkillService lifeSkillService() {
+        return activityService;
     }
 
     public boolean verificationFixture() {

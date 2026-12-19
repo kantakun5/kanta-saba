@@ -10,6 +10,7 @@ public final class FuguCraftingPlugin extends JavaPlugin {
     private WorkbenchCompanionSync workbenchSync;
     private Runnable hubPanelCleanup;
     private List<NamespacedKey> bossRecipeKeys = List.of();
+    private List<NamespacedKey> bossRefineRecipeKeys = List.of();
 
     @Override
     public void onEnable() {
@@ -41,7 +42,10 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new CraftGuiListener(items, rerollService, craftGui), this);
         getServer().getPluginManager().registerEvents(new BossToolCraftListener(this, bossTools), this);
         getServer().getPluginManager().registerEvents(new BossToolUseListener(this, bossTools), this);
+        getServer().getPluginManager().registerEvents(new BossRefineCraftListener(this), this);
         bossRecipeKeys = BossToolRecipes.register(this, bossTools);
+        // 精錬は config ゲートなしで常時登録（MINER Lv1 から利用可能）。
+        bossRefineRecipeKeys = BossRefineRecipes.register(this);
         hubPanelCleanup =
                 registerHubPanel(
                         tables, rerollConfig, items, progress, economy, rerollService, craftGui, bossTools.enabled());
@@ -58,6 +62,8 @@ public final class FuguCraftingPlugin extends JavaPlugin {
     public void onDisable() {
         BossToolRecipes.unregister(bossRecipeKeys);
         bossRecipeKeys = List.of();
+        BossRefineRecipes.unregister(bossRefineRecipeKeys);
+        bossRefineRecipeKeys = List.of();
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();

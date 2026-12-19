@@ -9,6 +9,7 @@ import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.RecipeMatcher;
 import dev.fugu.cooking.catalog.UtensilType;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
 import dev.fugu.cooking.core.CookingRegionGuard;
@@ -712,6 +713,12 @@ public final class KitchenStationManager {
                 StationListener.sendBossDishGateOffWarning(player, resolved.token().japaneseName());
                 return true;
             }
+            // B-268: ゲートONでもレベル不足の精錬残滓は投入・消費しない。
+            int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), harvesterLevel)) {
+                StationListener.sendBossDishLockedWarning(player, resolved.token(), harvesterLevel);
+                return true;
+            }
             if (CookingPotState.requiresFishGuard(resolved)) {
                 if (!runtime.state.consumeValidPendingFishConfirm(player.getUniqueId(), resolved.token(), nowMs)) {
                     ItemStack snap = held == null ? null : held.clone();
@@ -1098,15 +1105,25 @@ public final class KitchenStationManager {
                     runtime.pendingSmokerFish, runtime.pendingSmokerAiFuture, runtime.pendingSmokerRank, nowMs);
             return;
         }
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(runtime.station(), runtime.state.tokens(), config.bossDishesEnabled());
-        FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
-                runtime.state.fishInputs(), match.dish().orElse(null));
         // P2-4 + R2-P2-1: completion rank and AI generation/discovery/quota
         // always belong to the job starter (persisted job owner/rank), never to
         // a proxy collector (e.g. an OP). The collector only receives the dish.
         SmokerAttribution attribution = resolveSmokerAttribution(
                 runtime.smokerJob, player.getUniqueId(), player.getName(), runtime.rankLevel);
         int rankLevel = attribution.rankLevel();
+        // B-268: 精錬残滓を含む燻製は、料理人（ジョブ開始者）のレベルで解禁済み
+        // ボス料理へ一致するときのみ回収する（AI生成で消費させない。ジョブは保持）。
+        int chefLevel = BossDishLevels.harvesterChefLevel(attribution.chefUuid());
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(
+                runtime.station(), runtime.state.tokens(), config.bossDishesEnabled(), chefLevel);
+        if (BossResidueTokens.isRefinedStartBlocked(
+                runtime.state.tokens(), config.bossDishesEnabled(), chefLevel, match)) {
+            StationListener.sendRefinedResidueStartBlockedWarning(
+                    player, runtime.state.tokens(), config.bossDishesEnabled(), chefLevel);
+            return;
+        }
+        FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
+                runtime.state.fishInputs(), match.dish().orElse(null));
         if (match.isAiCustom()) {
             AiRecipeRequest req = AiRecipeRequest.from(runtime.station(), runtime.state.tokens(), fishEval);
             runtime.pendingSmokerAiFuture = aiRecipeService.getOrGenerateAsync(
@@ -1154,6 +1171,20 @@ public final class KitchenStationManager {
         String collectorName = player != null ? player.getName() : "";
         SmokerAttribution attribution = resolveSmokerAttribution(job, collectorUuid, collectorName, rankLevel);
 
+        // B-268: 精錬残滓を含む燻製の完成品は、料理人（ジョブ開始者）のレベルで
+        // 解禁済みボス料理へ一致するときのみ作る（ジョブは保持し再試行表示を止める）。
+        if (match != null && BossResidueTokens.containsRefinedResidue(match.mainIngredients())) {
+            int chefLevel = BossDishLevels.harvesterChefLevel(attribution.chefUuid());
+            if (BossResidueTokens.isRefinedStartBlocked(
+                    match.mainIngredients(), config.bossDishesEnabled(), chefLevel, match)) {
+                StationListener.sendRefinedResidueStartBlockedWarning(
+                        player, match.mainIngredients(), config.bossDishesEnabled(), chefLevel);
+                runtime.pendingSmokerAiFuture = null;
+                runtime.pendingSmokerMatch = null;
+                return;
+            }
+        }
+
         // R2-P1-2 transactional outbox: the finished dish is committed to
         // pending_deliveries in the SAME transaction that deletes the job,
         // BEFORE any memory clear/feedback/callback. A crash between commit
@@ -1166,6 +1197,7 @@ public final class KitchenStationManager {
         Location fxLoc = stationTopLocation(world, runtime.row);
         AtomicReference<List<Long>> committedIds = new AtomicReference<>(List.of());
         boolean delivered = StationListener.deliverCookedResultWithOutbox(
+                plugin, config,
                 dish, callback, attribution.chefUuid(), attribution.chefName(), player, fxLoc,
                 cooked -> {
                     CookingDatabase.OutboxEntry resultEntry =
@@ -1251,12 +1283,23 @@ public final class KitchenStationManager {
                             .map(t -> t.japaneseName()).orElse(""));
             return;
         }
+        // B-268: 精錬残滓を含む場合は解禁済みボス料理への一致が必須（AI創作で消費させない）。
+        // 判定プレイヤーは食材の投入者（state.ownerUuid）、無ければ開始プレイヤー。
+        UUID chefUuidForLevel = resolveIngredientRefundOwner(runtime.state.ownerUuid(), player.getUniqueId());
+        int harvesterLevel = BossDishLevels.harvesterChefLevel(chefUuidForLevel);
+        DishStation station = runtime.station();
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(
+                station, runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+        if (BossResidueTokens.isRefinedStartBlocked(
+                runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel, match)) {
+            StationListener.sendRefinedResidueStartBlockedWarning(
+                    player, runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+            return;
+        }
         if (runtime.utensil == UtensilType.SMOKER_HEARTH) {
             startSmokerJob(player, runtime, world, nowMs);
             return;
         }
-        DishStation station = runtime.station();
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(station, runtime.state.tokens(), config.bossDishesEnabled());
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;
@@ -1383,6 +1426,7 @@ public final class KitchenStationManager {
 
         Location fxLoc = stationTopLocation(world, runtime.row);
         StationListener.deliverCookedResult(
+                plugin,
                 config, callback, player, runtime.station(), fxLoc,
                 match, fishEval, aiFuture, successes, false, rankLevel, false);
     }

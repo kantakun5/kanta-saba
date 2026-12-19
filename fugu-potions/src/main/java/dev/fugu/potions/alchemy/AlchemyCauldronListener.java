@@ -101,6 +101,9 @@ public final class AlchemyCauldronListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
+        if (AlchemyRegionGuard.isProbing()) {
+            return;
+        }
         if (host.isAlchemyCauldronItem(event.getItemInHand())) {
             event.setCancelled(true);
             return;
