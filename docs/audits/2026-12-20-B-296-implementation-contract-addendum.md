@@ -1,13 +1,13 @@
 # B-296 指揮官追補（実装契約）— 改訂仕様の未定義事項・パトロール指摘の確定（2026-12-20）
 
 - 作成: 2026-12-20（指揮官セッション）
-- 位置づけ: Dot 監査改訂版（受付 `68cb0fb8…`）の各文書冒頭「B-296 改訂仕様・着工ゲート（Wave 1 の正本）」を補完する**実装契約**。改訂仕様と本追補が優先し、後段の旧稿は §9 の有効/無効に従う。
+- 位置づけ: 専用音声画面に分ける方針を補足する候補契約。04:21再提出 5197da4d（HEAD 82f1d5324e340af7c4b6f7d3c17e1e281e082315）の静的文書監査版。本人の専用音声画面の選択を反映。他の数値・運用記載は提出側の設計案で、実測や別承認を代替しない。今回の文書返却は着工、コード変更、試験・検証スロット起動、実マイク・実送信、外部接続、統合・本番、CLOSEDの承認ではない。
 - パトロール記録: [2026-12-20-B-296-plan-patrol-4.md](2026-12-20-B-296-plan-patrol-4.md)（A: NO-GO / B: CONDITIONAL GO / C: CONDITIONAL / D: CONDITIONAL の P0×4・P1×22 を反映）
 - 対象モジュール: `fugu-companion-client`, `fugu-companion-fabric`, `distribution`, `docs`（A/C のみ。B-297/B-298 は実装しない）
 
 ---
 
-## 1. ユーザー確定仕様（2026-12-20 質問ツール回答）
+## 1. 本人選択と提出側の設計案
 
 | 論点 | 確定内容 |
 |---|---|
@@ -15,7 +15,7 @@
 | 送信成功後 | **元のチャットへ復帰**（音声画面を閉じ、遷移前の下書きを復元、音声データ消去） |
 | 送信不明時 | **再確認 → 保留して閉じる可**（「状態を再確認」で 送信済み→復帰／未送信→再送可／依然不明→未送信の可能性を表示したまま二段確認で「保留して閉じる」。自動再送・破棄なし） |
 | サポート最小論理寸法 | **320×240 下限・縦積み**（縦配置＋スクロール＋フォーカス可視化で操作可。それ未満は新規録音開始不可、戻る・破棄確認・保留クローズ等の出口は常に可） |
-| 検証単位・実サーバー定義 | **寸法巡回 1 Run × 2 連続 PASS**（最小付近・542×360・640×360 を 1 Run 内で巡回）。**検証スロット（slot-2/slot-3）は通常の実装検証として可**。本番/外部公開サーバー・実マイク・実投稿・Discord/API・実 MediaGateway 送信は別承認 |
+| 検証案 | 同一の候補JAR・HEADと比較可能な設定で寸法巡回を2 Run連続。slot-2/slot-3は承認後の隔離候補で、起動の許可ではない。実マイク、実投稿、実サーバー、外部接続は別承認 |
 
 ---
 
@@ -27,7 +27,7 @@
 | `IDLE`（待機） | 「録音を押して開始」・経過 0:00 | 録音開始（寸法 320×240 以上かつ保留中セッションなしの時のみ有効） | 元チャットへ復帰（下書き復元） |
 | `STARTING`（録音開始待ち） | 「準備中…」 | 取消（操作世代を進めハンドル解放） | 取消と同義（IDLE へ） |
 | `RECORDING`（録音中） | 録音中 m:ss・波形/経過 | 停止／戻る（停止して同じ画面で ENCODING→PREVIEW） | 停止して PREVIEW へ（未送信データ保持） |
-| `ENCODING`（変換中） | 「変換中…」 | なし（完了待ち） | 不可（完了後に状態遷移） |
+| ENCODING（変換中） | 「変換中…」 | 完了待ち。期限超過は理由表示・安全な保留退出・明示取消の選択へ | 期限前は理由を表示、期限超過では保留退出可 |
 | `PREVIEW`（未送信プレビュー） | 波形/長さ | 試聴／再録音（旧未送信を明示破棄して STARTING）／音声を送信／破棄 | 破棄確認 `DISCARD_CONFIRM` へ |
 | `PREVIEW_PLAYING`（試聴中） | 「試聴中」 | 試聴停止／送信／破棄 | 試聴停止→`DISCARD_CONFIRM` |
 | `SENDING`（送信中） | 「送信中…」 | なし（二重送信・破棄・閉じる禁止） | **拒否（画面内に留まる）** |
@@ -38,7 +38,7 @@
 | `HOLD_CONFIRM`（保留クローズ確認） | 「未送信の可能性がある音声を保留して閉じますか？」 | 保留して閉じる→元チャットへ／やめる→`SEND_UNKNOWN` へ | やめる（`SEND_UNKNOWN` へ） |
 
 - **補助フラグ** `layoutInsufficient`（論理寸法が 320×240 未満）。状態ではなく、許可操作・表示を絞る。
-- **保留セッション**: `HOLD_CONFIRM` で「保留して閉じる」を選んだ場合、音声セッションは破棄も送信もせずクライアントメモリに `SEND_UNKNOWN` のまま保持し、次に「声」ボタンを押したとき `SEND_UNKNOWN` で画面を開く（自動再送・破棄なし）。切断/強制終了時は保留も破棄（メモリのみ）。
+- 保留して閉じると同一接続・world内で音声を保持する。次回は当該操作の確認済み状態から明示的に開く（不明ならSEND_UNKNOWN、確実な未送信ならPREVIEW）。切断等ではローカル保持のみ終了し、遠隔結果の確定・取消にはしない。
 
 ### 2.2 主要遷移
 | 現在 | 事象 | 次状態 | 動作 |
@@ -51,7 +51,7 @@
 | `RECORDING` | 320×240 未満へリサイズ | `ENCODING`→`PREVIEW`（録音だけ停止） | 送信・破棄しない。寸法復帰で操作を戻す |
 | `PREVIEW` | 送信 | `SENDING` | 送信ポートへ。二重送信不可 |
 | `SENDING` | 成功 | 画面を閉じて元チャットへ復帰 | 音声データ消去。下書き復元。履歴通知は送信結果 1 行のみ |
-| `SENDING` | 明示失敗 | `SEND_FAILED` | 未送信のままプレビュー表示。再送可（回数制限なし・同一データ） |
+| SENDING | 当該操作に対する権威ある未送信確定、または確実な送信前失敗 | SEND_FAILED | 明示操作による再試行のみ。送出後の不明・タイムアウト・相反証拠はSEND_UNKNOWN |
 | `SENDING` | 結果不明 | `SEND_UNKNOWN` | 自動再送しない。確認操作待ち |
 | `SEND_UNKNOWN` | 状態を再確認 | `SEND_RECHECKING` → 送信済み: 成功と同じ復帰／未送信: `PREVIEW`／依然不明: `SEND_UNKNOWN` | 結果は `VoiceSendPort.query` の戻り（SENT / NOT_SENT / UNKNOWN） |
 | `SEND_UNKNOWN` | 破棄 | 不可 | 送信済みと断定できない破棄は禁止 |
@@ -60,7 +60,7 @@
 | `DISCARD_CONFIRM` | 破棄する | 元チャットへ復帰 | 音声データ破棄。下書き復元 |
 | `STARTING` | 戻る/Esc | `IDLE` | 操作世代を進め、取得済みハンドルを解放 |
 | 全状態 | 切断／強制終了 | 画面終端 | マイク停止・旧完了無効化・送信しない。保留も破棄。接続世代加算 |
-| 全状態 | world 変更／別画面遷移（メニュー等） | 画面を閉じ終端 | 旧完了無効化。復帰・再送しない（保留があれば保持のまま次回再表示） |
+| 全状態 | world変更／別画面遷移 | 画面を閉じ終端 | 旧完了から画面を開かず、復元・再送しない。world変更は旧保留を終了、同じworldの別画面では保留の所有権だけ維持し、次の利用者操作まで画面を開かない |
 | `IDLE`/`PREVIEW` 等 | リサイズ | 同状態 | 送信・破棄しない。レイアウト再計算のみ（`init` で状態を触らない） |
 
 - 音声の有効性条件: 録音フレーム > 0 かつ Ogg/Opus 生成成功。Ogg でなく PCM のみの状態は PREVIEW にしない。
@@ -73,12 +73,12 @@
 - **スナップショット** `VoiceDraftSnapshot(value, cursor, highlightPos, multilineScrollLine)`:
   - `value` は生文字列（改行含む）、`cursor` は `EditBox.getCursorPosition()`、`highlight` は `MultilineChatAccessor.fugu$highlightPos()`、縦スクロールは `EditBox` の `fugu$multilineScrollLine`（accessor 追加）。
   - 入口クリック時（`ChatVoiceUi.onMouseClicked(ChatScreen, MouseButtonEvent, doubleClick, EditBox input)` に input を追加して取得）に記録。
-- **世代キー**（pending token に保持）: `connectionGen`（JOIN/DISCONNECT/LEVEL で加算・`FuguCompanionClient` の既存フック `:203,240-317,318-368`）、`worldKey`（次元・レベル名/ハッシュ）、`screenInstanceId`（専用画面ごとの一意 ID）、`opGen`（操作世代。開始/停止/送信/再確認/破棄/遷移で加算。既存 `SEND_SEQ`/`CAPTURE_GEN` に `opGen` を追加）。
-- **正常復帰条件**: 同一接続世代・同一 world・pending token 未消費・復帰先が元の `ChatScreen` でない新規チャット（`ChatScreen` は再生成される）。`ChatVoiceUi.onChatInit`（mixin 順: emoji→multiline→voice の最後）で token を 1 回だけ消費し復元。
+- 音声操作は接続世代・world・専用画面ID・操作世代/送信操作IDで照合。入力復帰は別の使い切りトークンに起点・指定した復帰先・接続世代・worldを記録し、音声操作世代の更新だけで無効にしない。
+- **正常復帰条件**: チャット復帰トークンと音声操作世代を分離する。正常な同一接続・同一worldで、起点の専用画面から明示作成した復帰先チャット1個だけに一度だけ復元する。RETURN_TO_CHAT、SENT_RETURN、HOLD_CLOSE、DISCARD_CLOSE がその条件で戻る場合に限る。切断・world変更・別画面・宛先または世代不一致では復元しない。他画面や遅い結果は復帰を起こさない。
 - **復元手順**: `setValue` の raw 設定＋`onValueChange`（既存 `ChatInputEnhancements:178-181` パターン）→ `setCursorPosition(cursor)` → `setHighlightPos(highlight)` → 縦スクロールを clamp → `ChatEmojiUi.onChatEdited(input)`（候補再計算・レイアウト同期）→ 入力欄へフォーカス。
 - **復元失敗時**: 条件不成立（切断・world 変更・別画面経由・古い非同期完了）は復元せず通常チャット表示。旧画面・旧操作を復活させない。
 - **復帰後の最終状態**: ピッカーは閉じたまま、検索語クリア、候補は現在の本文から再計算、履歴位置 `historyPos` はリセット（受容）。
-- **切断時の下書き**: vanilla `ChatScreen.removed()` は `exitReason=INTERRUPTED` で `ChatComponent.discardDraft` を実行する。切断を挟むと下書きは復元されない（仕様として明記）。遷移 one-shot フラグ時は `ChatVoiceUi.onChatRemoved` → `discardAll` をスキップ（試聴停止は維持）。新画面 `init()` で非 IDLE なら防御的に破棄。
+- **切断時の下書き**: 旧接続の下書きは復元しない。意図した画面遷移では不要な破棄を抑止。初回initの防御破棄は§12.1で所有者がいないクリップにだけ適用し、resizeには適用しない。
 - **遷移 one-shot**: `setScreen` 前にフラグを立て、`try/finally` で解除。`removed()` 連鎖で音声セッションを破棄しない。
 
 ---
@@ -99,7 +99,7 @@
 ## 5. 送信ポート・状態導出（PB-05/09・PD-07）
 
 - 専用画面の依存ポート: `VoiceRecorderPort`（開始/停止/discard、既存 `VoiceRecorder` アダプタ）、`VoiceSendPort`（`send(payload, callback)`・`query(operationId)` 戻り値 SENT/NOT_SENT/UNKNOWN・`cancelDiscard` 等）、`Clock`（確認タイマー）。
-  - 本番実装だけが既存の MediaGateway アップロードと `/media voice` 送信を呼ぶ。
+  - 本番アダプタ候補は既存経路のみ。画面・接続・world・操作世代を送出直前に確認し、新規照会API、自動送信は追加しない。今回は実際に呼ばない。
   - テスト実装は意図を記録し、ラッチ遅延・OK/FAIL/UNKNOWN/クエリ結果を返す。
 - 状態導出は純関数 `VoiceMessageScreenModel.resolve(SessionSignals)`（`SESSION`・`SENDING`・`ENCODING`・`pendingConfirm`・`timedOut`・`layoutInsufficient` から UI 状態を決定）。
 - 既存の `VoiceUiLayout` のボタン/入力幅部（声ボタンの位置・`chatInputWidth`）は維持。旧パネル幾何・同一画面排他は削除（PB-12）。旧 `ChatVoiceUiBotScenario` は B-261 回帰専用として温存し、B-296 の合格根拠にしない。
@@ -114,7 +114,7 @@
   - 収まる場合は高さを `availableHeight` にクランプし、表示可能行数 `min(4, (利用可能グリッド高 - 4) / 22)` に切捨て。表示できた行のみクリック/選択可。
 - **オートコンプリート** `EmojiPickerLayout.autocompleteLayoutAnchored(sw, sh, matchCount, inputTopY)`:
   - 行数 = `min(6, matchCount, floor((availableHeight - 6) / 16))`。0 行なら無効（非描画・キー非消費）。選択 index も切捨て後の行数に限定。
-- **バニラ優先**: `ChatScreen.commandSuggestions.isVisible()`（`ChatScreenMixin` に accessor 追加）が true のとき Fugu オートコンプリートは描画・操作・キー消費を一切しない。ピッカーは手動パレットとして独立、no-fit 時のみ無効。
+- **バニラ優先**: 可視のバニラ候補があるときFugu候補は描画・入力とも無効。手動ピッカーはバニラ候補の領域・操作を奪わない場合だけ操作可、競合/不明なら抑止。詳細は§12.3。
 - **単一解決状態**: `resolveEmojiState(screen, input)` → 無効／ピッカー有効（可視行数）／候補有効（可視行数）／バニラ優先。`ChatEmojiUi` の描画・キー・マウス・スクロールの全経路で同じ関数の結果を使う。
 - **キー所有権**: 候補無効（0 行・no-fit）時は Enter/Tab/↑↓/Esc/スクロールを消費しない。バニラ候補有効時は Up/Down を含め Fugu 候補はキーを消費しない（PC-05 は「含める」を採用。複数行行移動はバニラ優先を崩さない）。ピッカー無効時の Esc はバニラ/通常へ渡す。
 - **Y 調整はチャット画面のみ**。固定下端 40 は契約上の固定線（画面高−40）であり、追加 HUD を含む実占有境界とは区別する（「sh-40 基準で非重複」を合格条件にしない）。
@@ -126,11 +126,11 @@
 - **対象 live HUD 15 本**: `MoneyHudOverlay` / `SlotOddsHudOverlay` / `CombatHudOverlay` / `LifeHudOverlay` / `RaidHudOverlay` / `AshvaldBossHudOverlay` / `MarketNewsToastOverlay` / `OnboardingMiniHudOverlay` / `FirstActionToastOverlay` / `PetStatusHudOverlay` / `PetPettingHudOverlay` / `CombatStudioOverlay` / `JukeboxNowPlayingHud` / `MinimapHudOverlay` / `MapNavHudOverlay`。
 - **`FuguHudGate.allowLiveHud(screenOpen, hudHidden, cutinHiding, externalSuppressed)`**（純関数）＋クライアントラッパ。`externalSuppressed` は既存フラグを持つ 4 本（Minimap/MapNav/Raid/PetStatus）のみ渡す。
 - **例外・既存責務の保持**:
-  - `CombatStudioOverlay` 自身は `screen != null || hud.isHidden()` のみで停止し、cut-in フラグでは停止しない（Screen 中も自身の cut-in/バッジは現行どおり描画。進行は `CombatMotionRuntime.tick` 側）。`replaceElement` ラッパは既存の `!hasOpenScreen` 条件を維持。
+  - CombatStudioはcut-in主体の例外。F1の非表示で止め、通常Screen中も自身の進行・描画を維持する。進行はCombatStudioController.tick、置換ラッパは既存条件を維持（§12.4）。
   - `OnboardingRenderGuards` の追加条件（raid/boss/market）、`FuguMapScreen`/`CombatHudLayoutScreen`/`JukeboxSettingsScreen` の既存条件は保持（描画条件の重複整理のみ。`resetSessionState`・preview 経路・`setExternalEditorSuppressed` API は削除しない）。
   - `PetPettingHudOverlay` は `render()`（CROSSHAIR 後 attach）に Game ゲートを適用（`extractRenderState` 前提の文言を修正）。
 - **状態更新の分離（描画早期 return に巻き込まない）**:
-  - `MoneyHudOverlay`: `hud.tick()` を `END_CLIENT_TICK`（`FuguCompanionClient` 既存 tick フック）へ移設し `extractRenderState` から削除（二重実行防止）。残高の stale 判定・`BalanceDeltaAnimator` の期限/待ち行列上限を Screen 開閉に関わらず進める。復帰時に古い増減を**再トリガーしない**（消費済み・期限切れは表示しない）。
+  - MoneyHudOverlayのlive状態はL3の専用tick（FuguHudStateTicker）で一度だけ更新し描画入口から外す。Screen開閉で期限を止めず、期限切れや消費済みの増減を復帰時に再発火しない。
   - `CombatHudOverlay`: 遷移記録（`recordCooldownTransition`）・`resetSessionState`・target/debuff 追跡を tick 側へ分離（`advanceLiveState`）。ready 音は「遷移を消費した時点で抑止が解除されている場合のみ。復帰時に旧遷移で鳴らさない」。preview は前進させない。
   - `MapNavHudOverlay`: 到着処理一式（cancel 送信・到着フラグ消費）と不活時 reset を `MapClientMod.onClientTick` へ移設。到着確定時、Screen 中なら画面内 toast は抑制し復帰時に再表示しない（到着処理は二重実行しない）。preview=true は処理しない。
   - `JukeboxNowPlayingHud`: `lastFrameNanos` 更新をゲート前へ移動（または dt 0.25 秒 clamp）で復帰時 dt 肥大を防止。
@@ -145,14 +145,14 @@
 - **新規シナリオ** `ui-overlap-wave1`（`UiOverlapWave1BotScenario.java`、`FuguClientBotMod` 分岐、`real-client-test.ps1` 登録・Timeout 600 秒）。既存 `chat-voice-ui`（`ChatVoiceUiBotScenario`）は B-261 回帰専用で温存し、B-296 の合格根拠にしない。
 - **依存ポート注入**: 専用音声画面の Recorder/SendPort/Clock をテスト実装に差し替え（ラッチ遅延・OK/FAIL/UNKNOWN/クエリ SENT/NOT_SENT/UNKNOWN）。テスト時は `MediaUploadClient` 生成 0・`/media voice` 送信 0 をカウンタで report に記録。
 - **寸法巡回（1 Run 内）**: `window.setWindowed`＋`screen.resize` で **320×240 付近（最小）・542×360・640×360** を巡回（GUI scale 2 等、report に実測を記録）。**同一候補 JAR（SHA-256）・同一 HEAD で 2 Run 連続 PASS**。
-- **report/証跡**: `report.json` に window 生寸法・`guiScale`・論理寸法・options スナップショット・`hudSettingsHash`・候補 JAR SHA-256・ブランチ HEAD・実行時刻・HUD プローブ snapshot・寸法/状態ごとの実効座標と入力結果を含める。証跡: `docs/audits/2026-12-20-B-296-evidence/real-client-run1/`・`real-client-run2/`（report.json・summary.json・スクショ・logs）＋ `unit-tests.log` ＋ `visual-qa.md`。
+- **証跡**: 承認後の合成データのみ、不要な識別子や機密を除く。summary.jsonは隔離先・HEAD・配置JAR SHA・設定の要約・開始終了、report.jsonは同一run ID、実効寸法・GUI倍率・HUDプローブ・入力/描画の観測結果。スクリーンショットとログをrun IDで結び付ける。実行していなければ未検証。
 - **シナリオ PASS 条件**: 全寸法・全プローブ・全ボタンで 描画矩形＝ヒット矩形＝フォーカス矩形、中心クリックで期待動作、外側クリック不発、キー（Enter/Space/Tab/Shift+Tab/矢印/Esc/ホイール）一致、`fuguErrors=0`、Companion ゲート検証、SHA 復元一致。不一致は FAIL。
 - **検証項目**:
-  - HUD 対: 画面なし→チャット→インベントリ→`/menu`→Alt TAB（`TabOverlayController.openOverlayForBot`）→HUD エディタ→閉じて復帰。全 15 本プローブで allowed→blocked→allowed。F1 は Phase 1 で `KeyboardHandler.keyPress` の `javap` 可否を確認し、可能なら実キー・不可なら `hud.toggle()` と限界記録。cut-in 主体は `/combat studio play hunter_ult` 等で `CombatStudioOverlay` のみ許可継続・他 HUD 停止。外部抑止フラグ、編集プレビュー。
+  - HUDは対象の活性化を確かめ、通常live対象ごとに可視→抑止→復帰を描画観測と別にプローブで確認。常時抑止・例外（CombatStudio主体）などの分類と不適用理由を記録。F1は実キーを検証できた場合のみPASS、内部toggleは代替範囲を示し実キー未検証とする。
   - 長時間開閉: 25 秒以上（ジャックポット 20 秒包含）開画面を保持し、`StateS2C.encode()` 注入の残高増減・`MapClientState.applyStateFrame` の到着ナビ・CD 遷移を各 1 回発生→復帰後に再表示・再音・到着二重処理がないこと。
-  - 音声専用画面: 長文下書き＋選択復帰、開始待ち中（Recorder ラッチ）の戻る／サイズ変更、古い完了（世代不一致）、停止・試聴・再録音・送信・破棄・保留、二重操作、送信失敗→再送、送信不明→再確認（送信済み/未送信/依然不明）→保留して閉じる→再オープン、切断/world 変更/別画面終端、Enter/Tab/Esc/スクロール、実効座標一致、320×240 付近・542×360・640×360。復帰後、元の本文・カーソル・選択が復元され、ピッカーは閉じ候補再計算。
+  - 音声はfakeで、閉じ方ごとの下書き復帰、録音・変換・アップロード遅延、保留中の遅いNOT_SENTと再オープン、重複・別操作結果、境界寸法と実入力を確認。外部通信・実投稿なし。
   - 絵文字候補: 1 行/複数行/最大行で追従、no-fit 全体無効＋フォーカス復元、行切捨て、バニラ候補有効時の Fugu 非描画・非消費、不可視候補の Enter/Tab 非消費、スクロール/クリック所有権。
-- **未実施・別承認**: 実マイク録音・実聴感、実投稿・Discord/API・実 MediaGateway 送信、本番サーバー・`pins.json`・本番 DB・人 OP 名。検証スロット（slot-2/slot-3）のローカル実クライアント検証は通常の実装検証として実施可。
+- **未実施・別承認**: 検証スロットの起動、実クライアント、実マイク、実投稿、実MediaGateway/Discord/API、本番。予定や候補という記載は実行許可ではない。
 
 ---
 
@@ -164,14 +164,14 @@
 
 ---
 
-## 10. 実装レーン（旧 Phase 2 を置換・L0 完了＝Dot 再監査 GO 後）
+## 10. 実装レーン候補（文書監査と別承認後）
 
 | レーン | モジュール／対象ファイル | 内容 | 依存 |
 |---|---|---|---|
 | **L0 追補・計画改訂・再監査** | `docs/batches/B-296-*`、`docs/audits/2026-12-20-B-296-*` | 本追補・計画書/設計メモの追記・Dot 再監査 | なし（完了済み・再監査待ち） |
 | **L1 音声画面 純ロジック** | `fugu-companion-client/.../client/voice/VoiceMessageScreenModel.java`（新規）、`VoiceMessageScreenLayout.java`（新規）＋テスト | 状態機械・resolve・ボタン構成・320×240 判定・縦積み・スクロール・フォーカス順 | L0 |
 | **L2 チャットアンカー** | `fugu-companion-client/.../client/emoji/ChatOverlayAnchor.java`（新規）、`EmojiPickerLayout.java`＋テスト | アンカー式・fits・可視行切捨て・無効契約 | L0 |
-| **L3 HUD ゲート・状態分離** | `fugu-companion-fabric/src/client/.../FuguHudGate.java`（新規・プローブ）、live HUD 15 本、`OnboardingRenderGuards`、`FuguCompanionClient` tick 移設、`MapClientMod`、`CompanionHudState`/`BalanceDeltaAnimator`＋テスト | 共通ゲート・F1/cut-in/外部抑止・状態更新分離 | L0 |
+| **L3 HUD ゲート・状態分離** | 新規 FuguHudGate・FuguHudStateTicker、対象HUD、OnboardingRenderGuards、MapClientMod、CompanionHudState/BalanceDeltaAnimator＋テスト | 共通描画ゲートとlive状態更新分離。FuguCompanionClient.javaは変更しない | L0 |
 | **L4 音声専用画面・チャット配線** | `fugu-companion-fabric/src/client/.../voice/VoiceMessageScreen.java`（新規）、`ChatVoiceUi`、`ChatEmojiUi`、`ChatInputEnhancements`、`ChatScreenMixin`、`ChatScreen` input accessor、`FuguCompanionClient`（接続世代・画面閉鎖）、`VoicePlaybackService`、`mixins.json`＋テスト | 遷移・所有権・復元・描画/キー/マウス配線・接続世代 | L1, L2（L3 と並列可） |
 | **L5 ClientBot 検証** | `fugu-companion-fabric/src/clientBot/.../UiOverlapWave1BotScenario.java`（新規）、`FuguClientBotMod.java`、`distribution/scripts/real-client-test.ps1` | ローカル模擬・寸法巡回・プローブ・スクショ・report/PASS 条件 | L3/L4 のポート契約（L1/L2 純ロジック） |
 | **L6 証跡・記録** | `docs/audits/2026-12-20-B-296-*` | 検証記録・Visual QA・証跡整理・未実施明記 | L5 |
@@ -181,42 +181,42 @@
 
 ## 11. 完了条件（追補反映）
 
-1. Dot 再監査（`-Resubmit`）で GO（P0/P1=0）。
+1. 文書静的監査の判定と、承認された個別パス・着工の別確認を記録。
 2. L1〜L4 単体テスト PASS・`compileClientBotJava` PASS、`docs/audits/2026-12-20-B-296-unit-tests.txt` 保存（既知 `PetBackAccessoryGeometryTest` は main 既存確認）。
 3. 独立パトロール 4 班（実装後）P0/P1=0。
 4. `ui-overlap-wave1` 実クライアント 2 Run 連続 PASS（同一候補 JAR・寸法巡回 1 Run 内）・`fuguErrors=0`・Companion ゲート・SHA 復元一致・証跡保存（`docs/audits/2026-12-20-B-296-evidence/`・UTF-8・report.json/summary/screenshots/logs）・Visual QA PASS。
-5. 未検証（実マイク・実投稿・外部送信・本番）を検証記録に明記。計画書 CLOSED 化・main 統合（merge リース）後 STATUS/NEXT-CONTEXT 更新。
+5. 未試験を明記。統合・CLOSEDは証跡と対象を別々に確認し、別承認。文書返却だけで更新・統合しない。
 
 ---
 
 ## 12. 再パトロール（2 巡目）指摘の確定 — 本節は §1〜§11 に優先する
 
-対象: 2 巡目パトロール（A: RA-01〜08 / B: RB-01〜11 / C: RC-01〜09 / D: RD-01〜10）。すべて P0 なし・P1 計 13 件を以下で確定する。
+P1は表のA 3・B 6・C 3・D 2の合計14件（班別延べ）。旧集計13件に対応する重複控除の根拠は示されないため、14件とする。
 
 ### 12.1 音声専用画面のタイムアウト・状態・保留（RA-01/02/04/05/06/08・RB-01/02/03/06/11）
 
-- **タイムアウト（RA-01）**: 既存 `ChatVoiceUi` の確認窓（送信中確認 5 秒・遅延確認 60 秒）を `Clock` ポートで再利用する。SENDING は期限超過で自動的に `SEND_UNKNOWN` へ遷移。`SEND_RECHECKING` も同じ確認窓で期限超過なら `SEND_UNKNOWN` に戻す。SENDING 中の Esc/戻る拒否時は画面内に理由（「送信中は閉じられません」）を表示し無言拒否にしない。
-- **保留セッション `heldUnknown`（RA-02・RB-03）**: `pendingConfirm` とは別の独立フラグとして保持し、確認 watch 失効後も `SEND_UNKNOWN` として扱う。送信ハンドラ・破棄ハンドラは `heldUnknown` または送信不明中は拒否する（watch 失効による PREVIEW 格下げ・二重 publish を禁止）。クリア条件: ①再確認で SENT 確定→復帰時に消去、②NOT_SENT 確定→`PREVIEW` へ移行（以後は破棄または再送成功で消去）、③切断/強制終了で消去、④world 変更で破棄。保留保持中の late 確認成立時は保留状態を更新し（SENT なら消去、NOT_SENT なら次回 `PREVIEW` で開く）、チャット側に戻っていても次回「声」ボタンでその状態から再開する。
-- **閉鎖理由付き close 要求（RB-02）**: `VoiceMessageScreen.requestClose(CloseReason)` を新設し、全終端を集約する。`CloseReason = RETURN_TO_CHAT`（正常戻る・token 消費・保留は保持）／`SENT_RETURN`（送信成功・保留消去）／`HOLD_CLOSE`（保留クローズ）／`DISCARD_CLOSE`（破棄）／`DISCONNECT`（切断・保留破棄・token 失効）／`WORLD_CHANGE`（world 変更・保留破棄・token 失効）／`OTHER_SCREEN`（別画面遷移・token 失効）。Esc・戻る・`FuguCompanionClient` の切断/レベル閉鎖（既存前例 `:261-281,341-361`）はすべてここへ集約。全終端で `VoicePlaybackService.stopPreview` を呼び試聴を停止する。pending token の失効は `RETURN_TO_CHAT`/`SENT_RETURN` 以外の終端と、画面 ID/世代不一致時。
-- **新画面 init の防御破棄（RB-01）**: **初回 init のみ**・`heldUnknown` を除外・resize 時の init は対象外（レイアウト再計算とフォーカスクランプのみ）。録音中の寸法外停止は resize/再裁定で別処理。
+- タイムアウト: アップロード待ちの処理期限と、publish直前に始まる投稿確認窓は別。5秒・遅延監視60秒は既存確認の参考値。送出結果がないSENDINGとSEND_RECHECKINGの期限超過はいずれもSEND_UNKNOWNに移り、再確認・保留閉鎖に進める。待機中に戻るを拒むなら画面内に理由を出す。失効・画面遷移・UNKNOWN移行後のアップロード完了から新規publishを始めない。既に送出済みの取消は保証しない。 変換にも独立した有限期限を設け、超過時は理由を表示。停止済みローカルデータは自動送信・破棄せず、明示取消か同じ接続・worldでの安全な保留退出を選べる。退出時は旧変換コールバックを失効させ、再開は所有権のあるデータだけを対象にする。
+- **保留セッション**: 保留クリップの所有権を状態・確認watchと分離し、同じ接続・world・同じ送信操作に限り保持。watch失効はUNKNOWN。明示の状態再確認は同一操作の確認のみで、再送・破棄・追加アップロードにはならない。遅い権威結果がSENTなら保持を終了し、NOT_SENTなら次回の明示再オープンでPREVIEWを表示しデータを保持。古い・不明・相反結果はUNKNOWN。切断・world変更・強制終了ではローカルの保持を終え、送信結果の確定や遠隔削除とは扱わない。
+- **閉鎖処理**: CloseReasonで理由を分け、全終端でマイクや試聴ハンドルを適切に停止・解放し、古い音声操作から画面を復活させない。チャット復帰トークンと音声操作世代を分離する。正常な同一接続・同一worldで、起点の専用画面から明示作成した復帰先チャット1個だけに一度だけ復元する。RETURN_TO_CHAT、SENT_RETURN、HOLD_CLOSE、DISCARD_CLOSE がその条件で戻る場合に限る。切断・world変更・別画面・宛先または世代不一致では復元しない。他画面や遅い結果は復帰を起こさない。
+- **初回init**: 所有者がいない古いクリップだけを防御破棄する。保留中のクリップと、保留中のNOT_SENT確定後のPREVIEW引継データは、所有権が有効なら破棄しない。resizeでは破棄を一切起こさない。
 - **STARTING 取消（RB-06）**: 録音開始時の generation（`startGen`）を捕捉し、取消・Esc/戻るでは ops/SEND 系世代を無効化したうえで `queueRecorderDiscardUpTo(startGen)` を実行する。既存 `cancelRecording` の流用は禁止。同一世代でないコールバックは `SESSION.start` を復活させない。
 - **PREVIEW_PLAYING（RA-04）**: 試聴開始成功→`PREVIEW_PLAYING`、失敗は `PREVIEW` のまま画面内「再生できません」。自然終了/停止→`PREVIEW`。試聴中の送信は再生停止→`SENDING`、試聴中の破棄は再生停止→`DISCARD_CONFIRM`。`DISCARD_CONFIRM` の「やめる」は再生停止後の `PREVIEW` に戻る（PLAYING に戻さない）。
 - **`layoutInsufficient` 時の許可操作（RA-05）**: 録音開始・再録音=不可／停止=可／送信・再送=不可／試聴=不可／状態を再確認=可／保留して閉じる=可／破棄確認・戻る=可。寸法復帰で元状態の操作を戻す（録音中範囲外は録音だけ停止し `PREVIEW` 維持、送信・破棄しない）。
-- **IME・画面 ID・細部（RA-06/08・RB-11）**: 入口クリック時に IME 変換中なら未確定文字列は記録せず確定済み本文のみ保存、復元時に未確定変換を持ち込まない。`screenInstanceId` は専用画面生成時に pending token へ書き戻し、非同期完了・復帰時の同一性判定に使う。アンカー式は `anchorBottom = min(input.getY() - 2, max(0, screenHeight - 40))`。↑↓はフォーカス移動（スクロールはホイール/PageUp/Down）に統一し、状態ごとの初期フォーカス index を `VoiceMessageScreenModel` に持たせる。`VoiceMessageScreen.isPauseScreen() = false` を明記。試聴中に戻る→再生停止→`DISCARD_CONFIRM`。
+- **IME・画面ID・操作**: 未確定IMEを持ち越さず、確定済み本文とカーソル・選択・スクロールを復元対象にする。音声操作のscreenInstanceId確認と復帰トークンの照合は別。アンカーを論理寸法にクランプし、↑↓はフォーカス移動、ホイール/PageUp/Downはスクロール。試聴中の戻るは再生停止→破棄確認。専用画面はpauseしない。
 
 ### 12.2 状態所有権・resolve・tick 駆動・送信ポート（RB-04/05/09/10）
 
 - **単一所有権（RB-05）**: 専用音声画面の状態正本は `VoiceMessageScreenModel.resolve(VoiceSignals)` とする。既存 `ChatVoiceUi` の静的状態（`SESSION`/`pendingConfirm*`/`ENCODING`/`SENDING`/`previewOgg` 等）はアダプタへ閉じ込め、画面ハンドラは `resolve` が許可した操作のみ実行する。信号は `session存在`・`heldUnknown`・`pendingConfirm`・`timedOut`・`sending`・`encoding`・`encodingError`・`lastSendError`・`previewOgg有無`・`playing`・`loading`・`layoutInsufficient`・世代整合 を必須とし、`PREVIEW_PLAYING`/`SEND_FAILED` も導出可能にする。
 - **tick 駆動（RB-05）**: 30 秒自動停止・確認 watch・タイムアウトは既存 `END_CLIENT_TICK` の `ChatVoiceUi.tick`（画面非依存）を維持。画面描画は参照・入力のみ。
-- **本番 `query` 意味論（RB-04）**: 本番 `VoiceSendPort.query` は既存チャット走査の再走査＝確認行あり→`SENT`／拒否行あり→`NOT_SENT`／どちらもなし・例外→`UNKNOWN`。再確認中は再確認ボタンの二重押しを無効化。
+- **送信結果判定**: SENTは当該接続・world・操作IDに紐付く権威ある完了、NOT_SENTは同一操作が受理・確定されていないことを権威側が確定した場合（または送信前の確実なローカル拒否）のみ。一般的なチャット履歴の成功/拒否行、照合キー不足、相反、期限切れ、通信失敗、旧結果はUNKNOWN。現行経路で権威結果を取得できない場合はUNKNOWNを維持し、再送・破棄は開けない。B-296で結果照会APIを追加せず、再確認で実送信・外部要求を行わない。
 - **カウンタ・fake 規約（RB-09/10）**: `MediaUploadClient` 生成カウンタはコンストラクタ、`/media voice` 送信カウンタは publish 専用 `runCommand`（既定 OFF の静的カウンタ、L4 所有）に置く。テスト時の主保証は「画面へテスト SendPort を注入し本番 SendPort を一切経由しない」こと。fake コールバックはクライアントスレッド保証（`client.execute`）。`tell()` の振り分け: 画面内表示へ置換するもの（マイク開始失敗・空録音・送信失敗・タイムアウト・拒否・再生失敗）と、履歴に残す結果通知（送信完了の 1 行）を分ける（詳細表は L4 実装時に `VoiceMessageScreenModel` の付随表として作成）。
 
 ### 12.3 絵文字候補の確定数式・2 軸解決（RA-03/08・RC-02/03/05）
 
 - **ピッカー幾何（RC-02/RA-03）**: 既存オフセット（searchBox +22、recentWell +49、gridWell +88、grid +90）を再利用する。`availableHeight = anchorBottom - 4`。`panelHeight = min(190, availableHeight)`。**無効条件は `availableHeight < 120`**（1 行時パネル下端 +114＋余白 6）。可視行数 `min(4, (panelHeight - 98) / 22)`、利用可能グリッド高 `= panelHeight - 88 - 6`。
-- **解決状態を 2 軸に分離（RA-03）**: 単一の共有解決結果 `EmojiResolution(pickerValid, pickerVisibleRows, autocompleteState, autocompleteRows)` とし、`pickerValid`（開いている・no-fit でない・可視行数）と `autocompleteState`（無効／有効＋行数／バニラ優先）を別々に導出する。ピッカーは手動パレットとして独立、バニラ優先はオートコンプリートに適用。
-- **無効化の実行主体（RC-03）**: 純判定 `resolveEmojiState` と副作用を分離し、冪等ヘルパ `applyPickerInvalidation`（searchBox 非表示・unfocus・メイン入力へフォーカス・`pickerOpen=false`）を `ChatEmojiUi` の init/リサイズ/描画入口で 1 回だけ適用する。
-- **バニラ優先の射程（RC-05）**: バニラ候補が可視（`CommandSuggestions.isVisible()`）の間は、`ChatInputEnhancements` の複数行 Up/Down を含む Fugu 側候補キー消費を一切行わない（`/` 入力中の複数行 Up/Down 無効を受容。Shift+Enter 改行・Ctrl+V は不変）。実装は Up/Down 分岐前のガード 1 箇所で行う。`ChatScreen.commandSuggestions` accessor と `isVisible()` は Phase 1 の `javap` 必須確認とする（D: RD-04）。
+- **2軸の共有解決**: 現在本文・寸法・可視候補を入力とし、ピッカーと候補の有効性/可視領域を別々に出す。手動パレットでもバニラ候補との重なり、または競合を判定できない場合は安全側で抑止。
+- **無効化**: 描画だけでなく、編集・resizeと各入力イベントの配線の入口でも最新状態を再解決。no-fit/競合時に検索フォーカスを冪等に解除して本文へ戻し、次描画まで隠れた領域が入力を取らない。
+- **単一入力所有者**: バニラ候補の領域・候補キーが優先（Enter/Tab/↑↓、該当領域のhover/scroll/click）。別の入力源が同じイベントを二重消費しない。不可視・no-fitは非消費。非競合のパレット操作、Shift+Enter、Ctrl+Vは不変。重なりと再描画前の入力を別ケースで検証。
 
 ### 12.4 HUD ゲート・状態分離の確定（RC-01/04/06/07/08/09・RD-08）
 
@@ -224,17 +224,17 @@
 - **Combat 描画側の残存副作用（RC-04）**: `renderSkillBarAt`・`renderTargetBarAt` 内の `recordCooldownTransition`・`firstSeen` 記録・空スロット tracking clear を tick 側へ移し、描画・プレビューは前進させない（live フラグで分離しプレビューは純描画）。
 - **ready 音の抑止述語（RC-06）**: 共通ゲートと同一の blocked 述語（Screen/F1/cut-in/外部抑止）で判定する。遷移は消費時点で判定し後追い再生しない。
 - **MapNav 移設（RC-07）**: `renderAt` から `handleArrival` 呼出を削除し `MapClientMod.onClientTick` 専用とする。Screen 中は cancel 送信・到着フラグ消費のみ行い toast は表示しない（復帰時再表示しない）。
-- **Money tick（RC-08）**: 20Hz（END_CLIENT_TICK）移設による pending flush の最大 50ms 遅延は許容（期限は絶対時刻基準で表示影響なし）。
-- **プローブ API（RC-09・RD-08）**: `allowLiveHud(hudId, screenOpen, hudHidden, cutinHiding, externalSuppressed)` のラッパ内単一チョークポイントで HUD ID（登録 Identifier 文字列）ごとに allowed/blocked を計数（既定 OFF・volatile 有効化・reset/snapshot）。各 HUD の描画入口先頭（他の早期 return より前）に配置する。非活性 HUD は blocked にならないため、検証の対判定は「活性な HUD を状態強制（`StateS2C` 注入・cut-in コマンド等）して実施」する。
+- **Money tick**: END_CLIENT_TICKの通常20Hzで間隔の目安は50ms。停止や負荷で延び得るため、50msを最大と断定せず絶対期限を維持し、古い表示を復帰時に再発火させない。
+- **プローブ**: 指定対象のゲート分岐にあるallow/blockの観測点をIDごとに明記し、休止状態・例外は不適用とその理由を整理。計数は描画・音・入力そのものを証明しない。対応する描画観測や操作結果を別記。
 
 ### 12.5 検証・証跡・旧シナリオ（RD-02/03/05/06/07/10）
 
-- **旧 `ChatVoiceUiBotScenario` 退役（RD-02）**: 旧パネル幾何削除に伴い `chat-voice-ui` シナリオは退役（削除）。B-261 回帰はライブ 2-Bot `b261-voice-chat` のみで担保し、`compileClientBotJava` は L5 で通す（旧シナリオの更新・削除は L5 所有）。
-- **report 生成主体（RD-03）**: `real-client-test.ps1` 側で HEAD・候補 JAR SHA-256・options・`hudSettingsHash` を計算して `summary.json` に出力し、bot へは `-Dfugu.bot.*` で渡す（候補 JAR は検証スロットに配置した JAR を指す）。Phase 1 で実装方法を確認。
+- **既存回帰の扱い**: 旧chat-voice-uiはB-261側の履歴・回帰資産として温存し、B-296の合格根拠に数えない。旧テスト削除・退役は同等範囲の確認と別承認が揃うまで行わない。B-261のライブ2-Botを今回の検証に代用せず、起動・実送信もしない。
+- 配置とロードの照合: summary.jsonに配置先・HEAD・候補JAR SHA・run ID、report.jsonに実効GameDirと実際のロード元・実測SHAを記録し結び付ける。起動引数で渡しただけの値では代替しない。不一致・不明は実機PASSとしない。
 - **CD 遷移の注入（RD-05）**: 既定 OFF のテスト用公開フックを追加するか、実スキル使用手順で遷移を起こすかを Phase 1 で確定（どちらも可、検証記録に明記）。
 - **シナリオ予算（RD-06）**: 600 秒の根拠を Phase 1 でステップ予算として見積もり、超過見込みなら HUD 対を別シナリオ `ui-overlap-hud` に分割、または `real-client-test.ps1` の当該シナリオのみ TimeoutSec を根拠付きで延長する。
 - **証跡コピー（RD-07）**: `distribution/spikes/evidence/real-client/<runId>-<Scenario>` から `docs/audits/2026-12-20-B-296-evidence/real-client-run1|2/` へ L6 がコピーする手順を完了条件に含める。
-- **最小寸法境界**: 319×240・320×240・320×239 で開始可否を確認（record.json に記録）。
+- **最小寸法境界**: report.jsonに319×240・320×239は録音開始拒否、320×240も実効操作面が成立するときに限り開始可として記録。サイズ不足でも安全な退出、録音中の停止と未送信保持を別々に確認する。
 
 ### 12.6 旧稿の一括無効（RA-07・RD-09）
 
@@ -244,7 +244,7 @@
 
 - **`FuguCompanionClient.java` は L4 の単独所有**とする。L3 は新規 `FuguHudStateTicker`（クライアント tick 登録を自前の `register()` で完結）を作成して HUD 状態更新の移設を行い、`FuguCompanionClient.java` を**編集しない**。`MapClientMod.java` は L3 の単独所有（L4 は触らない）。
 - L4 が `FuguCompanionClient.java` に接続世代・画面閉鎖・`FuguHudStateTicker.register()` 呼び出しを追加する。
-- `ChatVoiceUiBotScenario` の更新/退役は L5 所有。カウンタ・テスト用フックは L4 所有（`MediaUploadClient` コンストラクタ・publish 用 `runCommand`・テスト送信ポート注入）。
+- B-296では旧ChatVoiceUiBotScenarioの退役を要求しない。新試験のカウンタとテストポートはL4、シナリオはL5の候補。変更には対象ごとの別承認が要る。
 - 実装順: L1・L2・L3 並列 → L4（L1/L2 完了後、L3 と並列可）→ L5 → L6。Phase 1 で B-277/B-287 の worktree 差分を read-only 確認（対象: `FuguCompanionClient.java`・`mixins.json`・`FuguClientBotMod.java`・`real-client-test.ps1`・Chat/voice 系）。
 - **main 統合**は merge リース取得＋`check-main-clean` を前提とし、ユーザー指示のみで省略しない。
-- 実装着手は **Dot 再監査（`-Resubmit`）GO 後**。
+- 実装・試験・統合・CLOSEDはそれぞれ別承認。Dotの静的文書判定と、承認後に実装・試験・証跡検査を行う順序を分離する。
