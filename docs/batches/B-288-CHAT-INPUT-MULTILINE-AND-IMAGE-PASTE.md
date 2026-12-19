@@ -1,6 +1,6 @@
 # B-288: チャット入力の複数行化（Shift+Enter改行）とクリップボード画像貼り付け（Ctrl+V統合・Uキー廃止）
 
-- **状態**: **着工（2026-12-19 ユーザー承認済み）**
+- **状態**: **`CLOSED PASS`（2026-12-19・`main` merge `156351f9`・作業ブランチ `feat/b288-chat-input-enhancements`）**。ユーザー確定仕様（Shift+Enter 改行→Enter 1 通送信・行数制限なし画面内拡張・Ctrl+V 画像統合・U キー廃止）を実装し、単体 86 suites / 610 tests PASS・`compileClientBotJava` PASS・独立パトロール 4 観点（A/C 初回 P1→修正→再 PASS、B/D PASS）最終 P0=0/P1=0・実クライアント `chat-input-ui -RequireCompanion` 2 回連続 PASS・独立 Visual QA PASS（P0=0/P1=0/P2=0/P3=2）・main 統合・docs 更新まで完了。詳細は [検証記録](../audits/2026-12-19-B-288-verification.md) / [パトロール総括](../audits/2026-12-19-B-288-patrol-summary.md) / [Visual QA](../audits/2026-12-19-B-288-visual-qa.md) / [証跡](../audits/2026-12-19-B-288-evidence/) を参照。本番・`pins.json`・秘密・実データ・人 OP 名・他レーン計画書は未接触。
 - **作成日**: 2026-12-19
 - **対象モジュール**: `fugu-companion-fabric`（クライアントチャット入力・Mixin・クライアントBotシナリオ・単体テスト）、`docs`（計画・監査記録）
 - **対象外**: Paperプラグイン／サーバー側プロトコル、`fugu-companion-client` の既存クリップボード読取クラス（読取り・利用のみ）、他レーン計画書、本番配備、`distribution/client-installer/pins.json`
@@ -115,12 +115,12 @@
 
 ## 5. 完了条件
 
-- [ ] Shift+Enter で改行挿入・複数行表示（画面に収まる範囲で制限なし拡張＋カーソル行スクロール）、通常 Enter で 1 通送信（改行はバニラ正規化で空白 1 個）が実装され、既存のチャット履歴・コマンド候補・絵文字・音声・サムネイル機能を壊さない
-- [ ] Ctrl+V がチャット入力欄フォーカス中に画像クリップボードを既存アップロード経路へ統合し、テキストクリップボードでは通常貼り付けを維持する
-- [ ] U キーのアップロードキーバインド・翻訳キー・旧処理・関連テスト参照が撤去され、J キーのファイル選択は維持される
-- [ ] 単体テスト（`fugu-companion-fabric` 全件・新規 `ChatMultilineTextTest`・更新 `KeybindNoConflictTest`）と `compileClientBotJava` PASS、結果を `docs/audits/2026-12-19-B-288-unit-test.log` に保存
-- [ ] 実クライアント `chat-input-ui -RequireCompanion` 2 回連続 PASS（`reportPass=true`・`fuguErrors=0`・Companion ゲート・SHA 復元一致）、スクリーンショット証跡保存
-- [ ] 独立 Visual QA PASS（P0=0/P1=0）
-- [ ] 独立パトロール 4 体＋再パトロール全員 `P0=0/P1=0`
-- [ ] 検証記録・計画書 CLOSED 化・main 統合（別承認・`merge` リース経由）・検証枠復元・lease 解放・`lane-done`
-- [ ] 本番・`pins.json`・秘密・実データ・人 OP 名・他レーン計画書 未接触
+- [x] Shift+Enter で改行挿入・複数行表示（画面に収まる範囲で制限なし拡張＋カーソル行スクロール）、通常 Enter で 1 通送信（改行はバニラ正規化で空白 1 個）が実装され、既存のチャット履歴・コマンド候補・絵文字・音声・サムネイル機能を壊さない（コマンド/絵文字候補の矢印 cycling は複数行中は Up/Down 優先・端/単一行は従来経路、ポップアップ下端固定の重なりは既知制限として検証記録 §7 に明記）
+- [x] Ctrl+V がチャット入力欄フォーカス中に画像クリップボードを既存アップロード経路へ統合し、テキストクリップボードでは通常貼り付けを維持する
+- [x] U キーのアップロードキーバインド・翻訳キー・旧処理・関連テスト参照が撤去され、J キーのファイル選択は維持される（`docs/ops` の旧 U 表記も Ctrl+V へ更新）
+- [x] 単体テスト（`fugu-companion-fabric` 全件・新規 `ChatMultilineTextTest` 24 件・更新 `KeybindNoConflictTest`）と `compileClientBotJava` PASS、結果を `docs/audits/2026-12-19-B-288-unit-test.log` に保存（86 suites / 610 tests / failures=0）
+- [x] 実クライアント `chat-input-ui -RequireCompanion` 2 回連続 PASS（`reportPass=true`・16/16×2・`fuguErrors=0`・Companion ゲート・slot-3/slot-2 SHA 復元一致）、スクリーンショット 3 枚×2 証跡保存
+- [x] 独立 Visual QA PASS（P0=0/P1=0/P2=0/P3=2）
+- [x] 独立パトロール 4 体＋再パトロール全員 `P0=0/P1=0`（A/C 初回 P1=1 ずつ→修正→再確認 PASS、B/D PASS）
+- [x] 検証記録・計画書 CLOSED 化・main 統合（`merge` リース経由・merge `156351f9`）・検証枠復元・lease 解放・`lane-done`（main 統合後 `compileClientBotJava` PASS。`:fugu-companion-fabric:test` は既存 main の `PetBackAccessoryGeometryTest` 初期化エラー 1 件のみ・B-288 変更外）
+- [x] 本番・`pins.json`・秘密・実データ・人 OP 名・他レーン計画書 未接触

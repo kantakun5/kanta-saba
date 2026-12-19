@@ -1,7 +1,7 @@
 # B-288 検証記録（チャット複数行入力・Ctrl+V 画像貼り付け・U キー廃止）
 
 - 作成: 2026-12-19
-- 結果: **実装・単体テスト（86 suites / 610 tests PASS）・`compileClientBotJava` PASS・独立パトロール 4 観点（A/C 初回 P1→修正→再 PASS、B/D PASS）・実クライアント OpenGL `chat-input-ui -RequireCompanion` 2 回連続 PASS・独立 Visual QA PASS（P0=0/P1=0/P2=0/P3=2）まで完了。** main 統合・計画書 CLOSED 化・`docs/STATUS.md`/`NEXT-CONTEXT.md` 更新は main docs コミットで実施。
+- 結果: **実装・単体テスト（86 suites / 610 tests PASS）・`compileClientBotJava` PASS・独立パトロール 4 観点（A/C 初回 P1→修正→再 PASS、B/D PASS）・実クライアント OpenGL `chat-input-ui -RequireCompanion` 2 回連続 PASS・独立 Visual QA PASS（P0=0/P1=0/P2=0/P3=2）まで完了。main 統合済み（merge `156351f9`）・計画書 CLOSED 化・`docs/STATUS.md`/`NEXT-CONTEXT.md` 更新済み。**
 - ブランチ / worktree: `feat/b288-chat-input-enhancements` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b288-chat-input-enhancements`（基準 main `acc21ffb`）
 - レーン: `ses_d743adcafffej0wUBxywdtZ6Ff`（B-288 登録、modules=`fugu-companion-fabric,docs`）
 - 正本計画書: `docs/batches/B-288-CHAT-INPUT-MULTILINE-AND-IMAGE-PASTE.md`（SHA-256 `A1AB6C34A349378E8465AECDCD525C282F304E622025FC383F8B40FC4B5981A0`）
@@ -97,3 +97,14 @@
 - 実クライアント証跡: `docs/audits/2026-12-19-B-288-evidence/real-b288-run{1,2}/`
 - Visual QA: `docs/audits/2026-12-19-B-288-visual-qa.md`
 - 生ログ（gitignore 領域）: `distribution/spikes/evidence/real-client/20261219-195018-slot-3-p51632-chat-input-ui/`・`20261219-204349-slot-2-p34392-chat-input-ui/`
+
+## 9. main 統合・統合後確認（2026-12-19）
+
+- 作業ブランチ: コミット `4e39669b`（feat(B-288)・42 ファイル）。事前確認: main は `1a0f8f54`（B-289 等取り込み済み）まで進行、`merge-tree --write-tree` 競合なし（exit 0）、重複ファイルは B-289/B-243 系の `gacha/FuguGachaScreen.java`・`GachaNetworking.java` のみで本バッチ変更と非重複。
+- `merge` リソース取得（lease `lease-8c1a6bc40a9c`）後、main worktree `C:\Users\12100f\Desktop\じさく` へ `git merge --no-ff feat/b288-chat-input-enhancements` 実行、競合なし・clean。
+  - **main merge commit: `156351f9b8dd8e519cffc099d73e3e8a64c6bd12`**（pre-merge main `1a0f8f54`）
+- 統合後 main 確認:
+  - `:fugu-companion-fabric:compileClientBotJava`: **BUILD SUCCESSFUL**
+  - `:fugu-companion-fabric:test`: 既知の main 既存事象 `PetBackAccessoryGeometryTest$WindingCheckingVertexConsumer` の初期化エラー 1 件（`com/mojang/blaze3d/vertex/VertexConsumer` 欠落・B-270 時と同一・本バッチ変更外）で失敗。B-288 ブランチ（統合前）では 86 suites / 610 tests 全 PASS、本バッチの変更ファイルは当該テストと無関係。他モジュール製品コード保護のため本バッチでは未修正。
+  - 本ドキュメント更新・計画書 CLOSED 化・`docs/STATUS.md`/`NEXT-CONTEXT.md` 追記を main docs コミットで実施。merge リースは更新後に解放し、`lane-done` を実行。
+- 本番・`pins.json`・秘密・実データ・人 OP 名・他レーン計画書は引き続き未接触。
