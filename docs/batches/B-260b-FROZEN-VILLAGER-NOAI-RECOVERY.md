@@ -74,7 +74,7 @@
 - [x] 計画書先行コミット（本ファイル `2cbb4600`）
 - [x] 実装（`MobHeadbangService` / `FrozenVillagerRecoveryListener` / `FuguJukeboxPlugin`）
 - [x] 単体テスト追加＋`fugu-jukebox` 全テスト PASS（main 取り込み後 33 suites / 222 tests、取り込み前 30 suites / 210 tests、failures=0/errors=0/skipped=0）
-- [x] 新規ライブシナリオ 2 回連続 PASS＋証跡保存（runA/runB 各 6/6 steps、`fuguOrViaErrorCount=0`）
+- [x] 新規ライブシナリオ 2 回連続 PASS＋証跡保存（runC/runD 各 6/6 steps、`fuguOrViaErrorCount=0`）
 - [x] 実クライアント `jukebox-v2` 回帰 2 回連続 PASS（各 15 steps・14 枚・`serverFuguErrorCount=0`）
 - [x] 独立パトロール 4 観点 P0=0/P1=0（A/B/C/D 全員 PASS）
 - [x] 検証記録・最終サマリ保存、計画書 CLOSED PASS 化（`docs/audits/2026-12-19-B-260b-verification.md`）

@@ -24,7 +24,7 @@
 
 ## C（保護ルール・差分範囲）
 - 変更 8 ファイルは許可範囲（`fugu-jukebox` 本体・テスト、新規シナリオ 1 本、B-260b 計画・監査ログ）のみ。他モジュール・他バッチ・B-260 本体計画は非変更。
-- `config.yml`・`JukeboxConfig.java`・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・`pins.json` は差分 0。秘密情報・API キー・webhook・人 OP 名の混入なし。
+- `config.yml`・`JukeboxConfig.java`・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md`・`pins.json` は差分 0。秘密情報・API キー・webhook の混入なし。人 OP 名はテスト・コードで未使用（Paper 起動時の既存 Duplicate-in-database 警告に 1 件記載があったが、コミットした証跡コピーではマスク済み）。
 - 計画書先行コミット、専用 worktree/ブランチ、レーン登録、予約キュー遵守を確認。
 - P3: チェックリスト更新タイミング（本総括時点で反映済み）、ログの件数明記（JUnit サマリ追加済み）、レーン登録モジュールに `fugu-companion-fabric` を含むが差分 0、等。
 
@@ -33,3 +33,12 @@
 - `MobHeadbangFilter`・他モジュールの PDC 全走査（PetReviveShard / LootingNativeLootPolicy）への影響なし、プレイヤー手動 NoAI 不変を確認。
 - P2-1（アンロード復帰後〜非同期保存間の再凍結レース、次回ロード復帰で自己修復）、P2-2（復帰一度失敗時の再試行ギャップ、次回ロード/再起動で再試行）は残存課題へ記録。
 - P3: Fake PDC の `get` 欠落時挙動、有効化時走査のテストなし、namespace 定数とプラグイン名由来キーの二重管理、Paper 更新時のイベント順序再確認、マーカー残留個体への後付けプレイヤー NoAI 上書き、有効化走査性能・リスナー常駐。
+
+## 追加パトロール: main 取り込み差分・最終証跡整合（2026-12-19 / Ember・新規 Read-Only）
+
+対象: HEAD `4eeceee7`（main `a6d7721d` を `873084da` で取り込み済み）。判定: **PASS（P0=0 / P1=0、P2=2、P3=4）**。
+
+- **コンフリクト解消の検証**: `873084da` の `FuguJukeboxPlugin.java` で B-260b 側（`FrozenVillagerRecoveryListener` 登録、`recoverFrozenVillagersOnEnable()`、`new MobHeadbangService(..., NamespacedKey)`）と main/B-243a 側（`implements Listener`、`registerEvents(this, this)`、QoL SPI 登録/解除、`onPluginEnable`、egress logging、`enableCompleted`）の両側保持を全文・双方向 diff で確認。main 側の取りこぼし・B-260b 本体の破損なし。
+- **証跡照合**: 33 suites / 222 tests、runC/runD の `pass=true`・6/6 steps・`fuguOrViaErrorCount=0`、`jukebox-v2` attempt1/2 の `reportPass=true`・15 steps・14 枚・`serverFuguErrorCount=0`・`restoreOk=true`・CUT04 全値、JAR SHA `4F703E4F…`、slot-3 復元 SHA 3 件が記録と実ファイルで一致。attempt1/2 の `paper.stdout.log` に main 側 `egressProxy bound` / `FuguJukebox enabled mode=STANDALONE` があり、main 取り込み後ビルドの実働を確認。
+- **P2 対応**: (1) `errors=1` の帰属を `FuguProposalBridge` の DEVELOPMENT shared secret 行へ訂正、(2) 証跡ログ内の人 OP 名・UUID 2 件を `<redacted-player>` / `<redacted-uuid>` にマスクし関連記述を訂正。
+- **P3 注記**: 計画書チェックリストの runC/runD 表記を修正、パトロール A〜D は取り込み前 210 tests 時点で最終 222 tests は追加パトロールで補完、slot-2 の JAR SHA は他レーン使用後の参考履歴、未追跡 `frames-run{1,3,4}` は対象外として未収録。

@@ -27,7 +27,7 @@
   - 両 BOT を約 700m 遠方 `(35900,200,36900)` へ退避し、セレクタが空になるまで待ってチャンクアンロードを実証。BOT1 を戻して**同一 UUID**で再ロードし、NoAI タグ消滅（AI ON）＋マーカー `fugujukebox:headbang_frozen_noai` 消滅を確認。
   - ネガティブ対照: マーカーなし＋`NoAI:1b` の名前付き村人（別セル `(35232,200,36200)`）は同じアンロード/リロード後も `NoAI:1b` 維持・マーカーなし（プレイヤー設定 NoAI 不触）。
   - サイクル 2: 別個体を再召喚し、同じ復帰ゲートを再確認。
-  - Step6: `fuguOrViaErrorCount=0`（`errors=1` は WebGL スクリーンショットのページ警告のみで、Fugu/Via エラー 0）。
+  - Step6: `fuguOrViaErrorCount=0`（`newErrorCount=1` は既知の `[FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret` ERROR 行で `fuguOrVia=false`・`notable=false`。WebGL スクリーンショットの `SHOT WARN` はこれとは別行で、いずれも Fugu/Via エラー 0）。
 - 証跡の注記（runC/D ログ）: `doMobSpawning` の照会コマンドが Paper 26.2 で `Incorrect argument` となり、シナリオは gamerule を変更せず継続（`changed=false`）。ハーネス制約により、サーバー再起動・プラグイン有効化時走査・`EntitiesLoadEvent` 単独・stale 記録除去はライブ未実施（単体テストで担保、§6 残存課題）。
 - 参考（main 取り込み前のブランチ JAR `599F0A98…` でも `slot-2` で同シナリオ runA/runB 2 回連続 PASS、実クライアント `jukebox-v2` 2 回連続 PASS を確認済み）。
 
@@ -45,6 +45,7 @@
 - **slot-2**（main 取り込み前の参考 run）もバイトバックアップから復元し SHA-256 一致を確認: JAR `FD645869F5A6BEBA45884BDCCAC7C32136943FDF76A94C567EE42DE55B123383`、Jukebox config `989BD8F42C4FF07D9A1B2146B7252EDAF99D64154EB7C0472D3E2C69356D5F80`、MobBridge config `A0B251FABB767EA70F23019FCC3F787056D20FEBAE883E62A1D73EADB66EBCF8`、リース `lease-459b79c0e5aa` 解放済み。
 - `slot-1` は未接触。
 - 証跡ディレクトリ: `docs/audits/2026-12-19-B-260b-evidence/`（live・real-client・run.log を含む）ほか `docs/audits/2026-12-19-B-260b-gradle-test.log`・`2026-12-19-B-260b-junit-summary.txt`。
+- 証跡ログの秘匿処理: Paper 起動時の既存 Duplicate-in-database 警告行に含まれていた人名・UUID は、コミットした証跡コピー（`real-client/attempt1|2/paper.stdout.log`）で `<redacted-player>` / `<redacted-uuid>` にマスク済み（テスト・コードでの人 OP 名使用はなし）。
 
 ## 5. 独立パトロール（Read-Only・新規セッション 4 体）
 

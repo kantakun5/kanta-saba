@@ -99,11 +99,11 @@ Starting org.bukkit.craftbukkit.Main
 [19:48:38 INFO]: [PlaceholderAPI] Successfully registered internal expansion: vaultunlocked [2.13.1]
 [19:48:38 INFO]: [GSit] Enabling GSit v3.5.1
 [19:48:38 INFO]: [PlaceholderAPI] Successfully registered internal expansion: gsit [3.5.1]
-[19:48:38 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m ƒvƒ‰ƒOƒCƒ“‚Í³í‚É—LŒø‚É‚È‚è‚Ü‚µ‚½B[0m
-[19:48:38 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;3m PlaceholderAPI[38;5;10m ‚Æ³í‚É˜AŒg‚³‚ê‚Ü‚µ‚½I[0m
+[19:48:38 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m ï¿½vï¿½ï¿½ï¿½Oï¿½Cï¿½ï¿½ï¿½Íï¿½ï¿½ï¿½É—Lï¿½ï¿½ï¿½É‚È‚ï¿½Ü‚ï¿½ï¿½ï¿½ï¿½B[0m
+[19:48:38 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;3m PlaceholderAPI[38;5;10m ï¿½Æï¿½ï¿½ï¿½É˜Aï¿½gï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½ï¿½I[0m
 [19:48:38 INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
 [19:48:38 INFO]: [FuguCore] unified resource pack hosted on port 8365 url=http://10.69.161.88:8365/FuguUnifiedPack.zip sha1=2887e28ed4214ffd7cc7939de72538f2a93192e4
-[19:48:38 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m V‚µ‚¢ƒo[ƒWƒ‡ƒ“‚ªg—p‰Â”\‚É‚È‚è‚Ü‚µ‚½:[38;5;3m 3.9.0[38;5;10mI Œ»İg‚í‚ê‚Ä‚¢‚éƒo[ƒWƒ‡ƒ“:[38;5;3m 3.5.1[38;5;10mI ‚±‚±‚©‚çÅV”Å‚ğƒ_ƒEƒ“ƒ[ƒh:[38;5;3m https://modrinth.com/plugin/gsit[0m
+[19:48:38 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m ï¿½Vï¿½ï¿½ï¿½ï¿½ï¿½oï¿½[ï¿½Wï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½gï¿½pï¿½Â”\ï¿½É‚È‚ï¿½Ü‚ï¿½ï¿½ï¿½:[38;5;3m 3.9.0[38;5;10mï¿½I ï¿½ï¿½ï¿½İgï¿½ï¿½ï¿½Ä‚ï¿½ï¿½ï¿½oï¿½[ï¿½Wï¿½ï¿½ï¿½ï¿½:[38;5;3m 3.5.1[38;5;10mï¿½I ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ÅVï¿½Å‚ï¿½_ï¿½Eï¿½ï¿½ï¿½ï¿½ï¿½[ï¿½h:[38;5;3m https://modrinth.com/plugin/gsit[0m
 [19:48:38 INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
 [19:48:38 INFO]: [FuguCore] Companion configuration gate: required=false timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
 [19:48:38 INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
@@ -195,25 +195,25 @@ Starting org.bukkit.craftbukkit.Main
 [19:48:39 INFO]: [38;5;11mLoaded [38;5;3m16 [38;5;11mcustom color names[0m
 [19:48:39 INFO]: [38;5;5mUpdate shops items icon section and use 'ItemStack' instead[0m
 [19:48:39 INFO]: [38;5;11mLoaded [38;5;3m4 [38;5;11mshop items[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mƒnƒ“ƒ^[[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m”­Œ@Ò[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m‹™t[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mEl[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mø‘¢t[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mz•v[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m•ŠíEl[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mŒš’zm[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m’TŒŸ‰Æ[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m–Ø‚±‚è[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mƒGƒ“ƒ`ƒƒƒ“ƒ^[[0m
-[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3m”_‰Æ[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½nï¿½ï¿½ï¿½^ï¿½[[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½ï¿½ï¿½@ï¿½ï¿½[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½ï¿½ï¿½t[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½Eï¿½l[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½ï¿½ï¿½ï¿½ï¿½t[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½zï¿½v[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½ï¿½ï¿½ï¿½Eï¿½l[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½ï¿½ï¿½zï¿½m[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½Tï¿½ï¿½ï¿½ï¿½[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½Ø‚ï¿½ï¿½ï¿½[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½Gï¿½ï¿½ï¿½`ï¿½ï¿½ï¿½ï¿½ï¿½^ï¿½[[0m
+[19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 [38;5;11mquests for [38;5;3mï¿½_ï¿½ï¿½[0m
 [19:48:39 INFO]: [38;5;11mLoaded [38;5;3m12 [38;5;11mjobs[0m
 [19:48:39 INFO]: [38;5;11mLoaded [38;5;3m0 [38;5;11mboosted items[0m
 [19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 furnace [38;5;11mfor reassigning.[0m
 [19:48:39 INFO]: [38;5;11mLoaded [38;5;3m1 brewing [38;5;11mfor reassigning.[0m
 [19:48:39 INFO]: [38;5;11mStarted database save task.[0m
 [19:48:39 INFO]: [38;5;11mStarted buffered payment thread.[0m
-[19:48:39 INFO]: [38;5;9mDuplicate in database for ([38;5;15mkantatest[38;5;9m) -> ([38;5;15m71e6229c-13ac-3b5c-93ba-0612608e0536[38;5;9m) <-> ([38;5;15m9091e7a4-c1ca-44df-b9eb-88a4fff28da7[38;5;9m)[0m
+[19:48:39 INFO]: [38;5;9mDuplicate in database for ([38;5;15m<redacted-player>[38;5;9m) -> ([38;5;15m<redacted-uuid>[38;5;9m) <-> ([38;5;15m<redacted-uuid>[38;5;9m)[0m
 [19:48:39 INFO]: [38;5;11mPreloaded [38;5;3m11 [38;5;11mplayers data in [38;5;3m0.0[0m
 [19:48:39 INFO]: [38;5;11mRegistering listeners...[0m
 [19:48:39 INFO]: [38;5;11mListeners registered successfully[0m
@@ -235,7 +235,7 @@ Starting org.bukkit.craftbukkit.Main
 [19:48:40 INFO]: [TAB] [38;5;7mFound NMS implementation: me.neznamy.tab.platforms.bukkit.paper_26_2.NMSImplementationProvider[0m
 [19:48:40 INFO]: [TAB] [38;5;10mEnabled in 85ms[0m
 [19:48:40 INFO]: [FuguMediaBridge] Enabling FuguMediaBridge v0.1.0-S9
-[19:48:40 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ‚ªw“Ç‚ğŠJn‚µ‚Ü‚µ‚½ (ƒƒ\ƒbƒh”: 1 )
+[19:48:40 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Jï¿½nï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½ (ï¿½ï¿½ï¿½\ï¿½bï¿½hï¿½ï¿½: 1 )
 [19:48:40 INFO]: [FuguMediaBridge] Discord image listen attached (click-to-load, no auto display)
 [19:48:40 INFO]: [FuguMediaBridge] FuguMediaBridge enabled (B-074 click-to-load) gateway=https://media.knt5.com channel=fugu:media_offer voice-channel=fugu:voice_offer config-channel=fugu:media_config
 [19:48:40 INFO]: [FuguPlayerUx] Enabling FuguPlayerUx v0.1.0-UX
@@ -261,7 +261,7 @@ Starting org.bukkit.craftbukkit.Main
 [19:48:40 INFO]: [FuguCrafting] FuguCrafting enabled
 [19:48:40 INFO]: [FuguCombat] Enabling FuguCombat v0.1.0-COMBAT
 [19:48:40 INFO]: [FuguCombat] Registered TabDataSource (combat, class-visible=true)
-[19:48:40 INFO]: [FuguCombat] FuguCombat enabled (Combat Reborn P4, souls=100, rpgBridge=true; ©‘R—N‚«‚ÌƒCƒJ‚êƒ‚ƒu‚ğ‘S•”‹­‰»: HP+50% / —^ƒ_ƒ+20% / ˆÚ“®+10%)
+[19:48:40 INFO]: [FuguCombat] FuguCombat enabled (Combat Reborn P4, souls=100, rpgBridge=true; ï¿½ï¿½ï¿½Rï¿½Nï¿½ï¿½ï¿½ÌƒCï¿½Jï¿½êƒ‚ï¿½uï¿½ï¿½Sï¿½ï¿½ï¿½ï¿½ï¿½ï¿½: HP+50% / ï¿½^ï¿½_ï¿½ï¿½+20% / ï¿½Ú“ï¿½+10%)
 [19:48:40 INFO]: [AxMinions] Enabling AxMinions v1.0.19
 [19:48:41 INFO]: [38;5;10m[AxMinions] [38;5;196mShopGuiPlus is set in the config.yml, but it isn't installed! Setting provider to the default one![0m
 [19:48:41 INFO]: [38;5;10m[AxMinions] Hooked into Vault![0m
@@ -298,7 +298,7 @@ Starting org.bukkit.craftbukkit.Main
 [19:48:41 INFO]: [FuguTrade] FuguTrade enabled tax=0% FLOOR treasuryShare=50% windowMs=3000
 [19:48:41 INFO]: [FuguJobsBridge] Enabling FuguJobsBridge v0.1.0-S0
 [19:48:41 INFO]: [FuguJobsBridge] AxMinions seller give/place denied (S5-4 MVP)
-[19:48:41 INFO]: [FuguJobsBridge] FuguJobsBridge enabled currency=fugu_coin scale=2 reason=jobs_pay logSuccess=false flushTicks=1 reconcileTicks=5 tax=true treasuryBps=5000 (per-action SOURCE + Jobs MONEY¨0 remainder)
+[19:48:41 INFO]: [FuguJobsBridge] FuguJobsBridge enabled currency=fugu_coin scale=2 reason=jobs_pay logSuccess=false flushTicks=1 reconcileTicks=5 tax=true treasuryBps=5000 (per-action SOURCE + Jobs MONEYï¿½ï¿½0 remainder)
 [19:48:41 INFO]: [FuguMinionBridge] Enabling FuguMinionBridge v0.1.0-MINION
 [19:48:41 INFO]: [FuguMinionBridge] FuguMinionBridge enabled intervalMinutes=10 capCoins=0
 [19:48:41 INFO]: [FuguMarket] Enabling FuguMarket v0.1.0-MARKET
@@ -336,10 +336,10 @@ Starting org.bukkit.craftbukkit.Main
 [19:48:42 INFO]: [PlaceholderAPI] Placeholder expansion registration initializing...
 [19:48:42 INFO]: [38;5;3m0 placeholder hook(s) registered![0m
 [19:48:42 INFO]: [DiscordSRV] [JDA] Finished Loading!
-[19:48:42 INFO]: [DiscordSRV] ƒRƒ“ƒ\[ƒ‹ƒ`ƒƒƒlƒ‹ID‚Í–³Œø‚Å‚ ‚é‚½‚ßAƒRƒ“ƒ\[ƒ‹“]‘—‚Ís‚í‚ê‚Ü‚¹‚ñ
-[19:48:42 INFO]: [DiscordSRV] 3ƒ~ƒŠ•b‚ÅƒŠƒ“ƒN‚³‚ê‚½ƒAƒJƒEƒ“ƒg‚ğ•Û‘¶‚µ‚Ü‚µ‚½
-[19:48:42 INFO]: [DiscordSRV] LuckPerms ‚ÌÚ‘±‚ğ—LŒø‚É‚µ‚Ü‚µ‚½
-[19:48:42 INFO]: [DiscordSRV] PlaceholderAPI ‚ÌÚ‘±‚ğ—LŒø‚É‚µ‚Ü‚µ‚½
+[19:48:42 INFO]: [DiscordSRV] ï¿½Rï¿½ï¿½ï¿½\ï¿½[ï¿½ï¿½ï¿½`ï¿½ï¿½ï¿½lï¿½ï¿½IDï¿½Í–ï¿½ï¿½ï¿½ï¿½Å‚ï¿½ï¿½é‚½ï¿½ßAï¿½Rï¿½ï¿½ï¿½\ï¿½[ï¿½ï¿½ï¿½]ï¿½ï¿½ï¿½Ísï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
+[19:48:42 INFO]: [DiscordSRV] 3ï¿½~ï¿½ï¿½ï¿½bï¿½Åƒï¿½ï¿½ï¿½ï¿½Nï¿½ï¿½ï¿½ê‚½ï¿½Aï¿½Jï¿½Eï¿½ï¿½ï¿½gï¿½ï¿½Û‘ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
+[19:48:42 INFO]: [DiscordSRV] LuckPerms ï¿½ÌÚ‘ï¿½ï¿½ï¿½Lï¿½ï¿½ï¿½É‚ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
+[19:48:42 INFO]: [DiscordSRV] PlaceholderAPI ï¿½ÌÚ‘ï¿½ï¿½ï¿½Lï¿½ï¿½ï¿½É‚ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
 [19:48:42 INFO]: [BetterModel] [38;5;10mPlugin is loaded. (403 ms)[0m
 [19:48:42 INFO]: [BetterModel] [38;5;14mMinecraft version: 26.2.0, NMS version: V26_R2[0m
 [19:48:42 INFO]: [BetterModel] [38;5;14mPlatform: Paper[0m
@@ -387,14 +387,14 @@ Starting org.bukkit.craftbukkit.Main
 [19:48:43 INFO]: Thread RCON Client /127.0.0.1 shutting down
 [19:48:43 INFO]: [DiscordSRV] Cleared all pre-existing slash commands in 3/3 guilds (0 cancelled)
 [19:48:43 INFO]: [FuguDiscordHub] Attached DiscordSRV AccountLinkManager
-[19:48:43 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ‚ªw“Ç‚ğŠJn‚µ‚Ü‚µ‚½ (ƒƒ\ƒbƒh”: 1 )
+[19:48:43 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Jï¿½nï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½ (ï¿½ï¿½ï¿½\ï¿½bï¿½hï¿½ï¿½: 1 )
 [19:48:43 INFO]: [FuguDiscordHub] Identity unlink hook subscribed
 [19:48:43 INFO]: [FuguDiscordHub] Identity JDA guild-leave hook attached
-[19:48:44 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ‚ªw“Ç‚ğŠJn‚µ‚Ü‚µ‚½ (ƒƒ\ƒbƒh”: 1 )
+[19:48:44 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Jï¿½nï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½ (ï¿½ï¿½ï¿½\ï¿½bï¿½hï¿½ï¿½: 1 )
 [19:48:44 INFO]: [FuguDiscordHub] summary vc listens on DiscordGuildMessageReceivedEvent for 0 channel ids. Voice chats DiscordSRV does not emit as text-channel messages are skipped.
-[19:48:44 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ‚ªw“Ç‚ğŠJn‚µ‚Ü‚µ‚½ (ƒƒ\ƒbƒh”: 2 )
+[19:48:44 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Jï¿½nï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½ (ï¿½ï¿½ï¿½\ï¿½bï¿½hï¿½ï¿½: 2 )
 [19:48:44 INFO]: [FuguDiscordHub] emoji hook subscribed
-[19:48:44 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ‚ªw“Ç‚ğŠJn‚µ‚Ü‚µ‚½ (ƒƒ\ƒbƒh”: 3 )
+[19:48:44 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Jï¿½nï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½ (ï¿½ï¿½ï¿½\ï¿½bï¿½hï¿½ï¿½: 3 )
 [19:48:44 INFO]: [FuguDiscordHub] eventlog hook subscribed
 [19:48:44 INFO]: [FuguDiscordHub] emoji catalog count=71
 [19:48:52 INFO]: [FuguVillagerBridge] BetterModel model keys={blackmarket, weapons, raid_iron_warden, raid_arch_lich, magic, nikillum, glacies_mech, armor, blocks, raid_forge_titan, general, food, raid_void_sovereign, ores, ignis_rex, potion, chogath}
@@ -943,10 +943,10 @@ Starting org.bukkit.craftbukkit.Main
 [19:50:04 INFO]: [FuguJukebox] Disabling FuguJukebox v0.1.0-JUKEBOX
 [19:50:04 INFO]: [FuguJukebox] egressProxy closed reason=plugin_disable port=51594
 [19:50:04 INFO]: [FuguDiscordHub] Disabling FuguDiscordHub v0.1.0-S0
-[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ‚ªw“Ç‚ğI—¹‚µ‚Ü‚µ‚½
-[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ‚ªw“Ç‚ğI—¹‚µ‚Ü‚µ‚½
-[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ‚ªw“Ç‚ğI—¹‚µ‚Ü‚µ‚½
-[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ‚ªw“Ç‚ğI—¹‚µ‚Ü‚µ‚½
+[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.eventlog.DiscordSrvEventSuppressor$HookListener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Iï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
+[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.chat.DiscordSrvEmojiBridge$Listener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Iï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
+[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.summary.SummaryVoiceFeed$Listener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Iï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
+[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.discord.hub.identity.DiscordSrvUnlinkHook ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Iï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
 [19:50:04 INFO]: [FuguFishing] Disabling FuguFishing v0.1.0-FISHING
 [19:50:04 INFO]: [AxMinions] Disabling AxMinions v1.0.19
 [19:50:04 INFO]: [FuguCombat] Disabling FuguCombat v0.1.0-COMBAT
@@ -956,7 +956,7 @@ Starting org.bukkit.craftbukkit.Main
 [19:50:04 INFO]: [FuguVillagerBridge] Disabling FuguVillagerBridge v0.1.0-VILLAGER
 [19:50:04 INFO]: [FuguPlayerUx] Disabling FuguPlayerUx v0.1.0-UX
 [19:50:04 INFO]: [FuguMediaBridge] Disabling FuguMediaBridge v0.1.0-S9
-[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ‚ªw“Ç‚ğI—¹‚µ‚Ü‚µ‚½
+[19:50:04 INFO]: [DiscordSRV] API listener dev.fugu.media.bridge.DiscordSrvImageHooks$Listener ï¿½ï¿½ï¿½wï¿½Ç‚ï¿½Iï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
 [19:50:04 INFO]: [TAB] Disabling TAB v6.1.0
 [19:50:04 INFO]: [TAB] [38;5;10mDisabled in 0ms[0m
 [19:50:04 INFO]: [FuguRpg] Disabling FuguRpg v0.1.0-S8
@@ -984,7 +984,7 @@ Starting org.bukkit.craftbukkit.Main
 [19:50:04 WARN]: [FuguGacha] casino-stats: casino.db wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
 [19:50:04 INFO]: [FuguGacha] gacha-ledger wal_checkpoint(TRUNCATE): busy=0 log=0 checkpointed=0
 [19:50:04 INFO]: [DiscordSRV] Disabling DiscordSRV v1.30.5
-[19:50:04 INFO]: [DiscordSRV] 179ƒ~ƒŠ•b‚ÅƒVƒƒƒbƒgƒ_ƒEƒ“‚µ‚Ü‚µ‚½
+[19:50:04 INFO]: [DiscordSRV] 179ï¿½~ï¿½ï¿½ï¿½bï¿½ÅƒVï¿½ï¿½ï¿½bï¿½gï¿½_ï¿½Eï¿½ï¿½ï¿½ï¿½ï¿½Ü‚ï¿½ï¿½ï¿½
 [19:50:04 INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
 [19:50:04 INFO]: [FuguCore] Unregistered ActionBarService
 [19:50:04 INFO]: [FuguCore] Unregistered ServerDayQuery
@@ -1002,7 +1002,7 @@ Starting org.bukkit.craftbukkit.Main
 [19:50:04 INFO]: [FuguCore] Unregistered CurrencyService
 [19:50:04 INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
 [19:50:04 INFO]: [GSit] Disabling GSit v3.5.1
-[19:50:04 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m ƒvƒ‰ƒOƒCƒ“‚Í³í‚É–³Œø‚É‚È‚è‚Ü‚µ‚½B[0m
+[19:50:04 INFO]: [38;5;7m[[38;5;3mGSit[38;5;7m][38;5;10m ï¿½vï¿½ï¿½ï¿½Oï¿½Cï¿½ï¿½ï¿½Íï¿½ï¿½ï¿½É–ï¿½ï¿½ï¿½ï¿½É‚È‚ï¿½Ü‚ï¿½ï¿½ï¿½ï¿½B[0m
 [19:50:04 INFO]: [Vault] Disabling Vault v2.20.2
 [19:50:04 INFO]: [LuckPerms] Disabling LuckPerms v5.5.65
 [19:50:04 INFO]: [LuckPerms] Starting shutdown process...
