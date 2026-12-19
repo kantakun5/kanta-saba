@@ -1,12 +1,16 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -46,7 +50,9 @@ public final class GachaReelGui {
         Inventory inv = Bukkit.createInventory(holder, 27, TITLE);
         holder.inventory = inv;
         holder.phase = Phase.SPINNING;
-        fillSpinning(inv);
+        holder.rarity = rarityOf(session);
+        holder.timeline = timelineOf(session);
+        fillSpinning(inv, holder.rarity);
         player.openInventory(inv);
         startStaggeredReveal(player, holder, session);
     }
@@ -58,12 +64,16 @@ public final class GachaReelGui {
             open(player, session);
             return;
         }
-        cancelTasks(holder);
+        cancelTasks(player, holder);
         holder.itemStopped = false;
         holder.enchantStopped = false;
         holder.levelStopped = false;
+        holder.fakeoutStarted = false;
+        holder.fakeoutUpgraded = false;
         holder.phase = Phase.SPINNING;
-        fillSpinning(holder.inventory);
+        holder.rarity = rarityOf(session);
+        holder.timeline = timelineOf(session);
+        fillSpinning(holder.inventory, holder.rarity);
         startStaggeredReveal(player, holder, session);
     }
 
@@ -75,11 +85,11 @@ public final class GachaReelGui {
         if (session == null || session.rerollUsed() || !pullService.rerollEnabled()) {
             return;
         }
+        hideBossBar(player, holder);
         holder.phase = Phase.REROLL_PICK;
         Inventory inv = holder.inventory;
         inv.clear();
-        GachaTicketItems.Rarity rarity =
-                GachaTicketItems.Rarity.parse(session.ticketRarity()).orElse(GachaTicketItems.Rarity.DIRT);
+        GachaTicketItems.Rarity rarity = rarityOf(session);
         GachaRerollCosts costs = pullService.rerollCosts();
         inv.setItem(
                 SLOT_REROLL_FULL,
@@ -117,6 +127,7 @@ public final class GachaReelGui {
         inv.setItem(
                 SLOT_REROLL_CANCEL,
                 button(Material.BARRIER, "やめる", NamedTextColor.RED, "再抽選せず結果に戻る"));
+        fillDecor(inv, rarity);
     }
 
     public void backToReveal(Player player) {
@@ -128,12 +139,20 @@ public final class GachaReelGui {
                 || !holder.playerId.equals(session.playerId())) {
             return;
         }
+        hideBossBar(player, holder);
         holder.phase = Phase.REVEALED;
         paintReveal(holder.inventory, session, player);
     }
 
     private void startStaggeredReveal(
             Player player, Holder holder, GachaSessionStore.Session session) {
+        GachaReelCeremony.Timeline timeline =
+                holder.timeline != null ? holder.timeline : timelineOf(session);
+        holder.timeline = timeline;
+        if (holder.rarity == null) {
+            holder.rarity = rarityOf(session);
+        }
+        showOpening(player, holder);
         AtomicInteger tick = new AtomicInteger();
         BukkitTask task =
                 Bukkit.getScheduler()
@@ -141,52 +160,92 @@ public final class GachaReelGui {
                                 plugin,
                                 () -> {
                                     if (holder.phase != Phase.SPINNING) {
-                                        cancelTasks(holder);
+                                        cancelTasks(player, holder);
                                         return;
                                     }
                                     try {
                                         int t = tick.getAndIncrement();
-                                        if (t % 2 == 0) {
-                                            if (!holder.itemStopped) {
-                                                holder.inventory.setItem(
-                                                        SLOT_ITEM, spinItem(Material.CHEST, "アイテム…"));
-                                            }
-                                            if (!holder.enchantStopped) {
-                                                holder.inventory.setItem(
-                                                        SLOT_ENCHANT,
-                                                        spinItem(Material.ENCHANTED_BOOK, "エンチャント…"));
-                                            }
-                                            if (!holder.levelStopped) {
-                                                holder.inventory.setItem(
-                                                        SLOT_LEVEL,
-                                                        spinItem(Material.EXPERIENCE_BOTTLE, "レベル…"));
-                                            }
+                                        updateBarProgress(player, holder, t, timeline.totalTicks());
+                                        if (!holder.itemStopped) {
+                                            holder.inventory.setItem(
+                                                    SLOT_ITEM, spinItem(Material.CHEST, "アイテム…"));
+                                        }
+                                        if (!holder.enchantStopped) {
+                                            holder.inventory.setItem(
+                                                    SLOT_ENCHANT,
+                                                    spinItem(Material.ENCHANTED_BOOK, "エンチャント…"));
+                                        }
+                                        if (!holder.levelStopped) {
+                                            holder.inventory.setItem(
+                                                    SLOT_LEVEL,
+                                                    spinItem(Material.EXPERIENCE_BOTTLE, "レベル…"));
+                                        }
+                                        if (player.isOnline() && t % 2 == 0) {
+                                            GachaFx.tickSpin(player, t, timeline.totalTicks());
+                                        }
+                                        if (timeline.fakeoutStart() >= 0
+                                                && t >= timeline.fakeoutStart()
+                                                && !holder.fakeoutStarted) {
+                                            holder.fakeoutStarted = true;
+                                            applyFakeoutBar(holder, false);
                                             if (player.isOnline()) {
-                                                GachaFx.tickSpin(player);
+                                                GachaFx.heldFakeout(
+                                                        player, false, holder.rarity, plugin);
                                             }
                                         }
-                                        if (t == 16 && !holder.itemStopped) {
+                                        if (timeline.fakeoutUpgrade() >= 0
+                                                && t >= timeline.fakeoutUpgrade()
+                                                && !holder.fakeoutUpgraded) {
+                                            holder.fakeoutUpgraded = true;
+                                            applyFakeoutBar(holder, true);
+                                            if (player.isOnline()) {
+                                                GachaFx.heldFakeout(
+                                                        player, true, holder.rarity, plugin);
+                                            }
+                                        }
+                                        if (t >= timeline.itemStop() && !holder.itemStopped) {
                                             holder.itemStopped = true;
                                             paintItem(holder.inventory, session);
                                             if (player.isOnline()) {
-                                                GachaFx.stopReel(player, 0);
+                                                GachaFx.stopReel(player, 0, timeline.dramatic());
+                                                ActionBarOutbox.show(
+                                                        "FuguGacha",
+                                                        player,
+                                                        Component.text(
+                                                                "① アイテム確定！",
+                                                                GachaReelCeremony.titleColor(
+                                                                        holder.rarity)));
                                             }
                                         }
-                                        if (t == 26 && !holder.enchantStopped) {
+                                        if (t >= timeline.enchantStop() && !holder.enchantStopped) {
                                             holder.enchantStopped = true;
                                             paintEnchant(holder.inventory, session);
                                             if (player.isOnline()) {
-                                                GachaFx.stopReel(player, 1);
+                                                GachaFx.stopReel(player, 1, timeline.dramatic());
+                                                ActionBarOutbox.show(
+                                                        "FuguGacha",
+                                                        player,
+                                                        Component.text(
+                                                                "② エンチャント確定！",
+                                                                GachaReelCeremony.titleColor(
+                                                                        holder.rarity)));
                                             }
                                         }
-                                        if (t == 36 || t > 80) {
+                                        if (t >= timeline.levelStop() && !holder.levelStopped) {
                                             holder.levelStopped = true;
                                             paintLevel(holder.inventory, session);
                                             if (player.isOnline()) {
-                                                GachaFx.stopReel(player, 2);
+                                                GachaFx.stopReel(player, 2, timeline.dramatic());
+                                                ActionBarOutbox.show(
+                                                        "FuguGacha",
+                                                        player,
+                                                        Component.text(
+                                                                "③ レベル確定！",
+                                                                GachaReelCeremony.titleColor(
+                                                                        holder.rarity)));
                                             }
                                             finishReveal(player, holder, session);
-                                            cancelTasks(holder);
+                                            cancelTasks(player, holder);
                                         }
                                     } catch (RuntimeException ex) {
                                         plugin.getLogger()
@@ -196,7 +255,7 @@ public final class GachaReelGui {
                                         } catch (RuntimeException ignored) {
                                             holder.phase = Phase.REVEALED;
                                         }
-                                        cancelTasks(holder);
+                                        cancelTasks(player, holder);
                                     }
                                 },
                                 0L,
@@ -204,18 +263,120 @@ public final class GachaReelGui {
         holder.spinTask = task;
     }
 
-    public void abortSpinOnClose(Player player, Holder holder) {
-        if (holder == null || holder.phase != Phase.SPINNING) {
+    private void showOpening(Player player, Holder holder) {
+        if (player == null || !player.isOnline()) {
             return;
         }
-        cancelTasks(holder);
-        if (player != null && player.isOnline()) {
-            player.sendMessage("§eガチャ演出を中断しました — /gacha resume で再開できます");
+        GachaTicketItems.Rarity rarity =
+                holder.rarity != null ? holder.rarity : GachaTicketItems.Rarity.DIRT;
+        try {
+            player.showTitle(
+                    Title.title(
+                            Component.text(GachaReelCeremony.OPENING_TITLE, NamedTextColor.GOLD),
+                            Component.text(
+                                    GachaReelCeremony.openingSubtitle(
+                                            GachaReelCeremony.rarityLabelPlain(rarity)),
+                                    NamedTextColor.WHITE),
+                            Title.Times.times(
+                                    Duration.ofMillis(150),
+                                    Duration.ofMillis(700),
+                                    Duration.ofMillis(200))));
+        } catch (RuntimeException ignored) {
+            // Title is decorative; the reel itself still runs.
         }
+        hideBossBar(player, holder);
+        try {
+            BossBar bar =
+                    BossBar.bossBar(
+                            Component.text(
+                                    GachaReelCeremony.SPINNING_BAR_TEXT,
+                                    GachaReelCeremony.titleColor(rarity)),
+                            0f,
+                            GachaReelCeremony.bossBarColor(rarity),
+                            BossBar.Overlay.PROGRESS);
+            holder.bossBar = bar;
+            player.showBossBar(bar);
+        } catch (RuntimeException ignored) {
+            holder.bossBar = null;
+        }
+    }
+
+    private static void updateBarProgress(Player player, Holder holder, int tick, int totalTicks) {
+        if (player == null || holder == null || holder.bossBar == null) {
+            return;
+        }
+        try {
+            holder.bossBar.progress(GachaReelCeremony.progress(tick + 1, totalTicks));
+        } catch (RuntimeException ignored) {
+            // Boss bar is decorative; never break the reel for it.
+        }
+    }
+
+    private static void applyFakeoutBar(Holder holder, boolean upgraded) {
+        if (holder == null || holder.bossBar == null) {
+            return;
+        }
+        try {
+            if (upgraded) {
+                holder.bossBar.name(
+                        Component.text(
+                                GachaReelCeremony.FAKEOUT_UPGRADE_TITLE, NamedTextColor.GOLD));
+                holder.bossBar.color(BossBar.Color.YELLOW);
+            } else {
+                holder.bossBar.name(
+                        Component.text(
+                                GachaReelCeremony.FAKEOUT_START_TITLE,
+                                NamedTextColor.LIGHT_PURPLE));
+                holder.bossBar.color(BossBar.Color.PURPLE);
+            }
+        } catch (RuntimeException ignored) {
+            // Boss bar is decorative; never break the reel for it.
+        }
+    }
+
+    static void hideBossBar(Player player, Holder holder) {
+        if (holder == null || holder.bossBar == null) {
+            return;
+        }
+        BossBar bar = holder.bossBar;
+        holder.bossBar = null;
+        if (player == null) {
+            return;
+        }
+        try {
+            player.hideBossBar(bar);
+        } catch (RuntimeException ignored) {
+            // Offline players drop boss bars server-side anyway.
+        }
+    }
+
+    /**
+     * Close cleanup (B-290): stops the spin task, hides the boss bar, and keeps the
+     * long-standing interruption message while spinning. Safe for null/offline players.
+     */
+    public void onInventoryClosed(Player player, Holder holder) {
+        if (holder == null) {
+            return;
+        }
+        boolean spinning = holder.phase == Phase.SPINNING;
+        cancelTasks(player, holder);
+        if (spinning && player != null && player.isOnline()) {
+            player.sendMessage("§eガチャ演出を中断しました — /gacha resume で再開できます");
+            try {
+                player.clearTitle();
+            } catch (RuntimeException ignored) {
+                // Title cleanup is best-effort; the message above is the durable signal.
+            }
+        }
+    }
+
+    public void abortSpinOnClose(Player player, Holder holder) {
+        onInventoryClosed(player, holder);
     }
 
     private void finishReveal(Player player, Holder holder, GachaSessionStore.Session session) {
         holder.phase = Phase.REVEALED;
+        hideBossBar(player, holder);
         pullService.sessions().markRevealed(player.getUniqueId());
         GachaSessionStore.Session latest = pullService.sessions().get(player.getUniqueId());
         if (latest == null) {
@@ -223,8 +384,9 @@ public final class GachaReelGui {
         }
         paintReveal(holder.inventory, latest, player);
         // B-279 B-10 (EC89): the "上振れ" fanfare/notification follows the actual upside roll
-        // only — a pity-forced result is not an upside.
-        GachaFx.reveal(player, latest.upside());
+        // only — a pity-forced result is not an upside. B-290: the held-ticket celebration
+        // (title/fanfare/fireworks) replaces the single reveal tone on this path.
+        GachaFx.revealHeldTicket(player, latest, plugin);
         if (latest.upside()) {
             player.sendMessage("§6✦ 上振れ！");
         }
@@ -260,6 +422,7 @@ public final class GachaReelGui {
                     4,
                     button(Material.GOLDEN_APPLE, "無料スピン", NamedTextColor.GOLD, "チケット消費なしの幸運回"));
         }
+        fillDecor(inv, rarityOf(session));
     }
 
     private static void paintItem(Inventory inv, GachaSessionStore.Session session) {
@@ -297,19 +460,78 @@ public final class GachaReelGui {
                         NamedTextColor.GOLD));
     }
 
-    private static void fillSpinning(Inventory inv) {
+    private static void fillSpinning(Inventory inv, GachaTicketItems.Rarity rarity) {
         inv.clear();
         inv.setItem(SLOT_ITEM, spinItem(Material.CHEST, "アイテム…"));
         inv.setItem(SLOT_ENCHANT, spinItem(Material.ENCHANTED_BOOK, "エンチャント…"));
         inv.setItem(SLOT_LEVEL, spinItem(Material.EXPERIENCE_BOTTLE, "レベル…"));
         inv.setItem(SLOT_CLAIM, label(Material.CLOCK, "抽選中…", NamedTextColor.GRAY));
+        fillDecor(inv, rarity);
     }
 
-    private static void cancelTasks(Holder holder) {
+    /** Calm stained-glass panes in the blank slots (grey/brown, rarity-tinted corners). */
+    private static void fillDecor(Inventory inv, GachaTicketItems.Rarity rarity) {
+        Material corner = rarityGlass(rarity);
+        for (int slot = 0; slot < inv.getSize(); slot++) {
+            if (inv.getItem(slot) != null) {
+                continue;
+            }
+            Material pane;
+            if (slot == 0 || slot == 8 || slot == 18 || slot == 26) {
+                pane = corner;
+            } else if (slot % 4 == 0) {
+                pane = Material.BROWN_STAINED_GLASS_PANE;
+            } else {
+                pane = Material.GRAY_STAINED_GLASS_PANE;
+            }
+            inv.setItem(slot, labeled(pane, Component.text(""), NamedTextColor.DARK_GRAY));
+        }
+    }
+
+    private static Material rarityGlass(GachaTicketItems.Rarity rarity) {
+        if (rarity == null) {
+            return Material.GRAY_STAINED_GLASS_PANE;
+        }
+        return switch (rarity) {
+            case UNCOMMON, MORIMORI -> Material.GREEN_STAINED_GLASS_PANE;
+            case RARE -> Material.BLUE_STAINED_GLASS_PANE;
+            case EPIC, ULTIMATE -> Material.PURPLE_STAINED_GLASS_PANE;
+            case LEGENDARY -> Material.YELLOW_STAINED_GLASS_PANE;
+            case GODLIKE -> Material.CYAN_STAINED_GLASS_PANE;
+            case GOKUJO -> Material.RED_STAINED_GLASS_PANE;
+            default -> Material.GRAY_STAINED_GLASS_PANE;
+        };
+    }
+
+    static GachaTicketItems.Rarity rarityOf(GachaSessionStore.Session session) {
+        if (session == null) {
+            return GachaTicketItems.Rarity.DIRT;
+        }
+        return GachaTicketItems.Rarity.parse(session.ticketRarity())
+                .orElse(GachaTicketItems.Rarity.DIRT);
+    }
+
+    private static GachaReelCeremony.Timeline timelineOf(GachaSessionStore.Session session) {
+        if (session == null) {
+            return GachaReelCeremony.timelineFor(GachaTicketItems.Rarity.DIRT, false, false, false);
+        }
+        return GachaReelCeremony.timelineFor(
+                rarityOf(session), session.upside(), session.pityForced(), session.freeSpin());
+    }
+
+    private static void cancelTasks(Player player, Holder holder) {
+        if (holder == null) {
+            return;
+        }
         if (holder.spinTask != null) {
-            holder.spinTask.cancel();
+            try {
+                holder.spinTask.cancel();
+            } catch (RuntimeException ignored) {
+                // Task may already be finished; clearing below is what matters.
+            }
             holder.spinTask = null;
         }
+        hideBossBar(player, holder);
     }
 
     private static ItemStack claimButton() {
@@ -371,6 +593,11 @@ public final class GachaReelGui {
         boolean enchantStopped;
         boolean levelStopped;
         BukkitTask spinTask;
+        GachaTicketItems.Rarity rarity = GachaTicketItems.Rarity.DIRT;
+        GachaReelCeremony.Timeline timeline;
+        BossBar bossBar;
+        boolean fakeoutStarted;
+        boolean fakeoutUpgraded;
 
         Holder(UUID playerId) {
             this.playerId = playerId;

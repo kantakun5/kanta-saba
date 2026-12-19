@@ -89,12 +89,11 @@ public final class GachaReelGuiListener implements Listener {
         if (!(event.getInventory().getHolder() instanceof GachaReelGui.Holder holder)) {
             return;
         }
-        if (holder.spinTask != null) {
-            holder.spinTask.cancel();
-            holder.spinTask = null;
-        }
-        if (holder.phase == GachaReelGui.Phase.SPINNING) {
-            reelGui.abortSpinOnClose(player, holder);
+        // B-290: one cleanup path — spin task cancel, boss-bar hide (and the
+        // interruption message while SPINNING) all live in GachaReelGui.
+        boolean spinning = holder.phase == GachaReelGui.Phase.SPINNING;
+        reelGui.onInventoryClosed(player, holder);
+        if (spinning) {
             return;
         }
         if (pullService.isRerolling(player.getUniqueId())) {
