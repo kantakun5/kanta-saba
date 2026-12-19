@@ -1,6 +1,6 @@
 # B-282: Fugu サーバー運営 Web コンソール＆エラー対処（Phase 1 / MVP）
 
-- **状態**: `計画`（最終監査官 最終判定 **GO / P0=0 / P1=0**・実装着手可。検査記録: [2026-12-19-B-282-plan-audit.md](../audits/2026-12-19-B-282-plan-audit.md)）
+- **状態**: `CLOSED`（Phase 1 完了・検証 PASS。検証記録: [2026-12-19-B-282-verification.md](../audits/2026-12-19-B-282-verification.md) ／ 計画監査: [2026-12-19-B-282-plan-audit.md](../audits/2026-12-19-B-282-plan-audit.md)）
 - **作成日**: 2026-12-19
 - **作業ブランチ / worktree**: `feat/b282-server-admin-console` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b282-server-admin-console`
 - **レーン ID**: `ses_d73665bddffeP0LJEzmlILecty`
@@ -116,14 +116,20 @@
 
 ## 5. 完了条件
 
-- [ ] `distribution/server-console/` の実装（A〜D レーン）が設計メモ §3 の契約どおりに揃っている（変更系3種・所有リース制御・`backup-create`/`maintenance-checkpoint` 除外を含む）。
-- [ ] `node --test` 全 PASS（結果保存）。`node --check` 全 PASS。P0/P1 で追加したテスト（coord フィクスチャ・server-restart モック・セキュリティヘッダ・パストラバーサル）を含む。
-- [ ] 独立パトロール 4 体（ember×3＋Savant×1）で **P0=0 / P1=0**（修正→再確認含む）。
-- [ ] 検証スロット（`slot-2` または `slot-3`）で実起動・実ログ取得・読み取りアクション・変更系の acquire/release・監査記録を確認し、実ブラウザのスクリーンショット証跡（トークン非写り確認済み）を `docs/audits/` に保存。
-- [ ] 未検証事項（本番未対応・`server-restart` の実機確認有無など）を検証記録に明記。
-- [ ] 本番・`slot-1`・`pins.json`・秘密・人 OP 名・他レーンのファイル非接触。
-- [ ] `docs/audits/2026-12-19-B-282-verification.md` 作成、`docs/ops/SERVER-CONSOLE.md` 作成、計画書 CLOSED 化。
+- [x] `distribution/server-console/` の実装（A〜D レーン）が設計メモ §3 の契約どおりに揃っている（変更系3種・所有リース制御・`backup-create`/`maintenance-checkpoint` 除外を含む）。
+- [x] `node --test` 全 250 件 PASS（結果保存: [unit-tests-final.txt](../audits/2026-12-19-B-282-unit-tests-final.txt)）。`node --check` 全 PASS。P0/P1 で追加したテスト（coord フィクスチャ・server-restart モック・セキュリティヘッダ・パストラバーサル・UI 挙動）を含む。
+- [x] 独立パトロール 4 体（ember×3＋Savant×1）で最終 **P0=0 / P1=0**（修正→再確認含む。Savant 最終判定 PASS/GO）。
+- [x] 検証スロット（`slot-3` 停止中・`slot-2` Paper 稼働中）で実起動・実ログ取得・読み取りアクション・`server-restart`／`fugu-reload`・変更系の acquire/release・監査記録を確認し、実ブラウザのスクリーンショット証跡（`r2-*`・トークン非写り・コンソールエラー 0）を `docs/audits/2026-12-19-B-282-evidence/` に保存。
+- [x] 未検証事項（本番未対応・`pack-reload` 実機未実施・`SLOT_BUSY` 実機拒否未実施など）を検証記録 §6 に明記。
+- [x] 本番・`slot-1`・`pins.json`・秘密・人 OP 名・他レーンのファイル非接触。
+- [x] `docs/audits/2026-12-19-B-282-verification.md` 作成、`docs/audits/2026-12-19-B-282-visual-qa.md` 作成、`docs/ops/SERVER-CONSOLE.md` 作成、計画書 CLOSED 化。
 - [ ] `main` 統合（`acquire merge` + `check-main-clean` 経由）と `lane-done`・worktree 片付け。
+
+### 完了記録
+
+- 実装コミット: `76bd0fa3` → `bef63b23` → `b745f37c` → `b4227081` → `9ae1fbeb` → `d364c4d1` → `6473dc36`（＋検証記録・証跡）
+- 検証: 単体 250 PASS／独立パトロール最終 P0=0・P1=0／実機 `slot-3` 停止中・`slot-2` Paper 稼働中（RCON list/tps/fugu-status・server-restart 9.4 秒・fugu-reload・lease 取得/解放）／Visual QA 再判定 PASS（P0/P1 なし）
+- 詳細: [検証記録](../audits/2026-12-19-B-282-verification.md) / [Visual QA](../audits/2026-12-19-B-282-visual-qa.md) / [証跡](../audits/2026-12-19-B-282-evidence/) / [運用](../ops/SERVER-CONSOLE.md)
 
 ---
 
