@@ -1,0 +1,204 @@
+{
+  "scenario": "b248-gacha-ticket-pity",
+  "startedAt": "2026-12-19T12:05:24.871Z",
+  "finishedAt": "2026-12-19T12:10:54.663Z",
+  "durationMs": 329792,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "B248-0 プラグイン・台帳DB・非OP 2-Bot 参加と UUID 確定",
+      "pass": true,
+      "durationMs": 13807,
+      "detail": "uuid1=cb6b4337-d129-3943-88eb-75710f561fa2 uuid2=027d603b-0e5e-397e-8a16-c3ecc151901b ledger-tables ok"
+    },
+    {
+      "name": "B248-1 RCON pity drop get/set/reset ^OK 厳格検証と不正入力負対照",
+      "pass": true,
+      "durationMs": 1519,
+      "detail": "get/set/reset ^OK + ERR codes (NEGATIVE/INVALID_COUNT/INVALID_SOURCE/UNKNOWN_PLAYER) ok"
+    },
+    {
+      "name": "B248-2 CHEST: 設置箱負対照＋旧箱/強来歴（enabled の場合のみ正証拠）",
+      "pass": true,
+      "durationMs": 4840,
+      "detail": "CHEST OFF (enabled=false): placed-chest negative ok, counter stayed 9; [{\"source_id\":\"CHEST\",\"outcome_category\":\"INELIGIBLE_REJECTED\",\"count\":8,\"updated_ms\":1797681943312}]"
+    },
+    {
+      "name": "B248-3 SILK: onSilkChestProc 確率通過直後のみ計上（非発動破壊は非進行）",
+      "pass": true,
+      "durationMs": 50172,
+      "detail": "SILK grant ok bot=fugubot2 (attemptDelta=1, dug total=401)"
+    },
+    {
+      "name": "B248-4 FISHING 竿: 開水域と屋内閉水域（基礎率残存・上限50統一）の独立証拠",
+      "pass": true,
+      "durationMs": 103024,
+      "detail": "rod open-water grant ok; indoor closed-water grant at threshold=50 ok"
+    },
+    {
+      "name": "B248-5 FISHING 投網: 開水域/屋内閉水域プールの負対照（cast-net-enabled 依存）",
+      "pass": true,
+      "durationMs": 23712,
+      "detail": "cast-net open grant ok; indoor pool negative-control threshold=50 ok"
+    },
+    {
+      "name": "B248-6 CRAZY_MOB: 通常モブ非進行＋イカれモブ10体目確定（タグ付き個体）",
+      "pass": true,
+      "durationMs": 20588,
+      "detail": "normal-zombie negative ok; tagged crazy-mob 10th grant ok"
+    },
+    {
+      "name": "B248-7 SLOT: 適格35回転目3枚確定＋SlotLuck非進行＋最低賭け金拒否",
+      "pass": true,
+      "durationMs": 9515,
+      "detail": "SlotLuck/min-stake negatives ok; eligible 35th spin granted 3 (papers=3 ent3=true)"
+    },
+    {
+      "name": "B248-8 P0 B222-D011: ホッパー正対照→SlotFx発火で吸引0・地面Item0・表示残存0",
+      "pass": true,
+      "durationMs": 14681,
+      "detail": "hopper positive=1 sucked; after SlotFx groundItems=0 displays=0 hopperStill=1"
+    },
+    {
+      "name": "B248-9 P0 B222-D014: 拾得非複製（固有素材/XP独立発生）＋年齢分岐負対照（幼体）",
+      "pass": true,
+      "durationMs": 54705,
+      "detail": "adult positive ok (flesh=5); pickup non-dup ok (diamonds=1, flesh=0, confirmed=true); baby-age negative ok (xpDelta=0)"
+    },
+    {
+      "name": "B248-10 券保護: 確定消費入口で正規券を拒否し普通紙を正常受理する",
+      "pass": true,
+      "durationMs": 11482,
+      "detail": "craft-matrix ticket reject ok; plain-paper positive ok; furnace-fuel ticket reject ok"
+    },
+    {
+      "name": "B248-11 本体天井: odds文言・決定論的天井強制（pity set）・天井リロール導線",
+      "pass": true,
+      "durationMs": 15634,
+      "detail": "odds@50 ok; pity forced verified (deterministic): threshold=50 streak 49->0 consumedDelta=10+1; reroll path ok"
+    },
+    {
+      "name": "B248-12 Core/台帳/players/data 照合（整合性・3区分不変式・保存先解決）",
+      "pass": true,
+      "durationMs": 2069,
+      "detail": "integrity ok x3; invariants violations=0; levelRoot=C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2\\world; fulfilled=44"
+    },
+    {
+      "name": "B279-1 履歴記録: gacha_pull_history へ抽選結果が記録される（D-1）",
+      "pass": true,
+      "durationMs": 2281,
+      "detail": "history rows 275->285 (+10) | ✦ まとめ開封 コモン ×10連"
+    },
+    {
+      "name": "B279-2 管理復旧コマンド負対照: evidence 空の discard-corrupt-session は ERR",
+      "pass": true,
+      "durationMs": 114,
+      "detail": "ERR EMPTY_EVIDENCE evidence note required"
+    }
+  ],
+  "notes": [
+    "gacha-enabled-log: FuguGacha enabled",
+    "plugins mentions enchant/mob/rpg: ℹ Server Plugins (43):\nPaper Plugins (1):\n - FuguSoundboard\nBukkit Plugins (42):\n - AxMinions, CMILib, DiscordSRV, FuguAuction, FuguBags, FuguChatAi, FuguCombat, FuguCommandHub, FuguCooking, FuguCore\n FuguCrafting, FuguDiscordHub, FuguEnchantBridge, FuguFishing, FuguGacha, FuguHoldings, FuguJobsBridge, FuguJukebox, FuguLounge, FuguMap\n FuguMarket, FuguMediaBridge, FuguMinionBridge, FuguMobBridge, ",
+    "non-op denial probe: ERR PERMISSION_DENIED fugu.gacha.admin required",
+    "config drop-pity.chest.enabled=false threshold=10 expected CHEST=0",
+    "isolation-uuid get thresholds: {\"uuid\":\"00000000-0000-4000-8000-00000000b248\",\"CHEST\":[0,0],\"SILK\":[0,10],\"FISHING\":[0,50],\"CRAZY_MOB\":[0,10],\"SLOT\":[0,35]}",
+    "config drop-pity.chest.enabled=false",
+    "bot-placed chest attempt 0: placed=true",
+    "fuguenchant give silk pick #1 resp fugubot1: diamond_pickaxe + silk_touch Lv2048 → fugubot1\n",
+    "fuguenchant give silk pick #2 resp fugubot1: diamond_pickaxe + silk_touch Lv2048 → fugubot1\n",
+    "silk pick SelectedItem fugubot1: fugubot1 has the following entity data: {id: \"minecraft:diamond_pickaxe\", count: 1, components: {\"minecraft:lore\": [{italic: 0b...",
+    "WARNING silk_touch PDC/vanilla level not parseable from data get for fugubot1 (fuguenchant resp + arrival verified)",
+    "fuguenchant give silk pick #1 resp fugubot2: diamond_pickaxe + silk_touch Lv2048 → fugubot2\n",
+    "fuguenchant give silk pick #2 resp fugubot2: diamond_pickaxe + silk_touch Lv2048 → fugubot2\n",
+    "silk pick SelectedItem fugubot2: fugubot2 has the following entity data: {id: \"minecraft:diamond_pickaxe\", count: 1, components: {\"minecraft:lore\": [{italic: 0b...",
+    "WARNING silk_touch PDC/vanilla level not parseable from data get for fugubot2 (fuguenchant resp + arrival verified)",
+    "SILK granted bot=fugubot2 streak=0 attemptDelta=1 dug={\"fugubot1\":201,\"fugubot2\":200}",
+    "fish cast=1 bobber=1458 pos=20007.8,123.6,20013.5",
+    "fish cast=1 settledY=121.892 settledPos=20011.904,121.892,20013.500",
+    "fish cast=1 bite-trigger=y-drop velY=n/a soundName=n/a dy=-0.344",
+    "fish cast=1 bite=y-drop settledY=121.892 reeled=true caught=true",
+    "open-water rod attempt={\"attempt_id\":\"7ac0bf59-a457-41fd-a8f7-dd63aa7436aa\",\"dedup_key\":\"fish-rod:2396b12f-0655-402f-a44b-944931a5a60e\",\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"source_id\":\"FISHING\",\"sub_source\":\"ROD\",\"outcome_category\":\"PITY_HIT\",\"natural_rarities_json\":\"[]\",\"pity_triggered\":1,\"threshold_applied\":50,\"miss_streak_before\":49,\"miss_streak_after\":0,\"config_generation\":0,\"created_ms\":17976820296 counter=[0,50]",
+    "fish cast=1 bobber=1511 pos=20023.8,123.6,20013.5",
+    "fish cast=1 settledY=121.911 settledPos=20027.903,121.911,20013.500",
+    "fish cast=1 bite-trigger=y-drop velY=n/a soundName=n/a dy=-0.322",
+    "fish cast=1 bite=y-drop settledY=121.911 reeled=true caught=true",
+    "indoor rod attempt={\"attempt_id\":\"31520405-fbcb-42d6-99c8-ba23f6fa1667\",\"dedup_key\":\"fish-rod:94468d74-2e44-4710-8db0-a0e0d449b333\",\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"source_id\":\"FISHING\",\"sub_source\":\"ROD\",\"outcome_category\":\"PITY_HIT\",\"natural_rarities_json\":\"[]\",\"pity_triggered\":1,\"threshold_applied\":50,\"miss_streak_before\":49,\"miss_streak_after\":0,\"config_generation\":0,\"created_ms\":17976820962 counter=[0,50]",
+    "config drop-pity.fishing.cast-net-enabled=true effective=true",
+    "jobs join (fugubot2): Fisherman はすでに就いている職業です",
+    "jobskill use Fisherman cast (fugubot2): 釣りチケット ダート（天井確定）（1.13% / 宝釣り0・閉水域）\n[JobSkill] 投網 8尾\n[JobSkill] 発動: 投網（Fisherman）\n未受取を受け取りました\nイカれの群れが近づいてくる…（7体）",
+    "open cast-net newCAST_NET=8 hit={\"attempt_id\":\"5ed73188-2269-4447-94f5-9a905699e5be\",\"dedup_key\":\"fish-net:d2b1fbee-bd66-4723-b448-429f18a4fd92:0:d9a01bb8-4817-4b0c-b47c-5107f5484784\",\"player_uuid\":\"027d603b-0e5e-397e-8a16-c3ecc151901b\",\"source_id\":\"FISHING\",\"sub_source\":\"CAST_NET\",\"outcome_category\":\"PITY_HIT\",\"natural_rarities_j counter=[7,50]",
+    "jobs join (fugubot1): Fisherman はすでに就いている職業です",
+    "jobskill use Fisherman cast (fugubot1): 釣りチケット ダート（天井確定）（1.13% / 宝釣り0・閉水域）\n[JobSkill] 投網 8尾\n[JobSkill] 発動: 投網（Fisherman）\n未受取を受け取りました",
+    "indoor cast-net newCAST_NET=8 hit={\"attempt_id\":\"b5bf50f3-28f6-4f7e-a0cf-87a26e4e662e\",\"dedup_key\":\"fish-net:95639f2e-6095-46c3-8402-47ce7fdf8f55:0:5008a0bb-643c-46f6-9133-5bb33d81d299\",\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"source_id\":\"FISHING\",\"sub_source\":\"CAST_NET\",\"outcome_category\":\"PITY_HIT\",\"natural_rarities_j counter=[7,50]",
+    "crazy kill attempt={\"attempt_id\":\"e8d23452-f8b3-4359-ba8b-2dadc2b30f75\",\"dedup_key\":\"crazy:a7bef0a3-a409-43d8-84fa-4cc43c5117da\",\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"source_id\":\"CRAZY_MOB\",\"sub_source\":\"SINGLE\",\"outcome_category\":\"PITY_HIT\",\"natural_rarities_json\":\"[]\",\"pity_triggered\":1,\"threshold_applied\":10,\"miss_streak_before\":9,\"miss_streak_after\":0,\"config_generation\":0,\"created_ms\":1797682140 papers 0->1",
+    "slot low stake: 最低賭け金は 100.00 コインです",
+    "slot luck on: 次から リンゴ×3 を強制する（テスト）\n",
+    "luck spin row={\"spin_id\":\"c1b025c7-53e4-4f30-bed1-f27a3e9efca1\",\"hold_idem_key\":\"slot-hold:c1b025c7-53e4-4f30-bed1-f27a3e9efca1\",\"hold_op_id\":\"507ceaf9-a97f-4f38-8443-eb2ab1fa5842\",\"boot_generation\":42,\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"currency_id\":\"fugu_coin\",\"stake_minor\":10000,\"control_epoch\":25,\"business_day_key\":\"2026-12-19\",\"config_generation\":0,\"wager_reservation_id\":\"slot-wager:c1b02 counter=[10,35]",
+    "slot luck off: テスト運を解除した（本番確率）\n",
+    "pity spin row={\"spin_id\":\"b97c3d06-f0dd-4be6-8588-cd97f5051437\",\"hold_idem_key\":\"slot-hold:b97c3d06-f0dd-4be6-8588-cd97f5051437\",\"hold_op_id\":\"84d29534-5095-4453-aa9e-3229399b78b6\",\"boot_generation\":42,\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"currency_id\":\"fugu_coin\",\"stake_minor\":10000,\"control_epoch\":25,\"business_day_key\":\"2026-12-19\",\"config_generation\":0,\"wager_reservation_id\":\"slot-wager:b97c3d06-f0dd-4be6-8588-cd97f5051437\",\"slot_luck_active\":0,\"min_stake_minor\":10000,\"streak_at_start\":34,\" counter=[0,35] papers=3 ents=[{\"delivery_id\":\"49bd1930-d247-40d2-bd13-142fa2a0eeec\",\"idempotency_key\":\"b97c3d06-f0dd-4be6-8588-cd97f5051437:1\",\"attempt_id\":\"b97c3d06-f0dd-4be6-8588-cd97f5051437\",\"payment_attempt_id\":null,\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"parent_kind\":\"SLOT\",\"parent_attempt_or_session_id\":\"b9",
+    "slot luck on (B248-8): 次から リンゴ×3 を強制する（テスト）\n",
+    "slot luck off (B248-8): テスト運を解除した（本番確率）\n",
+    "natural zombie wait point: bot1=20005.5,242,20033.5 bot2=20006.5,242,20033.5 (above dark room roof: floorY=210 topY=214, waitY=topY+28, 32 blocks above floor)",
+    "natural zombie spawn detected in dark room: Test passed. Count: 1",
+    "natural zombie found: id=1783 pos=20014.3,210.0,20048.3 height=1.95",
+    "looting positive attempt 1: xp 279->284 flesh=5 killed=1",
+    "looting positive: xp 279->284 flesh=5 killed=1",
+    "natural zombie wait point: bot1=20005.5,242,20033.5 bot2=20006.5,242,20033.5 (above dark room roof: floorY=210 topY=214, waitY=topY+28, 32 blocks above floor)",
+    "natural zombie spawn detected in dark room: Test passed. Count: 3",
+    "natural zombie found: id=1924 pos=19995.6,210.0,20023.6 height=1.95",
+    "pickup attempt 0: natural adult zombie tagged=true (Test passed. Count: 1)",
+    "pickup attempt 0: taggedStillThere=true groundItemStillThere=false diamondInEquipment=true equipment=(❤ 20/20 has the following entity data: {mainhand: {id: \"minecraft:diamond\", count: 1}}) handItems=() itemOut=()",
+    "pickup confirmed nbt: drop_chances=(❤ 20/20 has the following entity data: {mainhand: 2.0f}) persist=(❤ 20/20 has the following entity data: 1b)",
+    "WARNING doMobSpawning current value unparseable, left unchanged: Incorrect argument for command\ngamerule doMobSpawning<--[HERE]",
+    "pickup zombie target: id=1924 height=1.95 pos=20002.4,210.0,20031.8 srvPos=20002.36,210.00,20031.83 dist=0.00",
+    "pickup pre-kill: equip=(❤ 20/20 has the following entity data: {mainhand: {id: \"minecraft:diamond\", count: 1}}) drop_chances=(❤ 20/20 has the following entity data: {mainhand: 2.0f})",
+    "pickup kill: confirmed=true targetAlive=false diamonds=1 flesh=0 xp 284->289",
+    "baby cow (BREEDING) tagged: Age=-23982 (Cow has the following entity data: -23982)",
+    "baby cow negative: xp 296->296 beef=0 leather=0",
+    "ticket craft: preview=firework_rocket rockets=0 papers=1 gp=1 err=none",
+    "plain craft: preview=firework_rocket rockets=3 papers=0 gp=0 err=none",
+    "furnace block: name=furnace pos=(20002, 120, 20012) botPos=(20002.5, 120, 20011.5)",
+    "furnace fuel slot rejected ticket (winType=minecraft:furnace slot1=empty err=none)",
+    "odds: /gacha odds — レベル帯（主帯90 / 上振れ10、帯内均等）\n天井: 同一チケットレアで上振れ以外が連続49回の次（50回目）は上振れ保証（レア非共有）\nエンチャ上限=2048  通貨ガチャ=コモン帯\nコモン 主帯 1-9 / 上振れ 10\nアンコモン 主帯 12-30 / 上振れ 31-45\nレア 主帯 28-58 / 上振れ 59-95\nエピック 主帯 70-150 / 上振れ 151-280\nレジェンダリー 主帯 500-1000 / 上振れ 1001-1550\nアルティメット 主帯 200-420 / 上振れ 421-700\nゴッド 主帯 1000-1550 / 上振れ ",
+    "upside threshold=50 consumedStart=246",
+    "step A open10 verified: consumedDelta=10 streakAfter10=19 summary=✦ まとめ開封 コモン ×10連",
+    "step B pity set verified: streak=49 threshold=50",
+    "pity forced verified (deterministic): threshold=50 streak 49->0 freeSpin=false consumedDelta=10+1",
+    "reroll session version 0 -> 1",
+    "playerdata cb6b4337-d129-3943-88eb-75710f561fa2: C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2\\world\\players\\data\\cb6b4337-d129-3943-88eb-75710f561fa2.dat",
+    "playerdata 027d603b-0e5e-397e-8a16-c3ecc151901b: C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2\\world\\players\\data\\027d603b-0e5e-397e-8a16-c3ecc151901b.dat",
+    "note: .dat gzip mtime prevents external byte-for-byte SHA reproduction; path/shape/invariants asserted instead",
+    "core tables=schema_history,control_contract,currencies,accounts,operations,postings,sqlite_sequence,balance_projections,entitlements,claim_attempts,holds,price_oracle_catalog,price_oracle_apply_log,login_reward_eligible,login_reward_claims,login_reward_milestones,online_bonus_state,online_bonus_day,daily_shared_assignment,daily_personal_assignment,daily_progress,daily_claims,server_day_state,item_holdings,jobs_daily_income,price_oracle_control,price_oracle_dirty,item_trade_log,trader_player_state,trader_purchase_count,trader_player_unlock,trader_global_stock,claim_attempt_intents,trader_npc_encounter_results,item_trade_log_dedup,player_directory operations=417",
+    "B279-1 history before=275 after=285 latest={\"history_id\":\"e0967e5d-d82a-4cc0-aaa3-6cadb682cc20\",\"player_uuid\":\"cb6b4337-d129-3943-88eb-75710f561fa2\",\"created_ms\":1797682252068,\"source\":\"MULTI\",\"rarity\":\"COMMON\",\"material_name\":\"ANDESITE\",\"item_name_ja\":\"安山岩\",\"enchant_key\":\"minecraft:fire_protection\",\"enchant_name_ja\":\"火炎耐性\",\"enchant_level\":7,\"tier\":\"COMMON\",\"upside\":0,\"pity\":0,\"free_spin\":0,\"gokujo_hit\":0,\"gokujo_prize_label\":\"\"}"
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[21:05:23] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391",
+    "coordLeaseId": "lease-2d46335863cc",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b248-gacha-ticket-pity",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "6dd5476b78baf447f90b59b0b8fe809c805e83b74f922bb9f522b138573eb391"
+  }
+}
