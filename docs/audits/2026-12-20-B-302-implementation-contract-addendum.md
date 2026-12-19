@@ -3,7 +3,7 @@
 - 状態: **計画・着工保留（再監査 GO 待ち）**。本文書は監査返却 `blocked` と独立パトロール D の指摘、および追加ユーザー確認への実装契約上の回答。監査 GO（P0/P1=0）まで実装・起動・検証スロット操作・配備を開始しない。
 - 日付: 2026-12-20
 - 基準: `docs/batches/B-302-MINION-OVERHAUL.md`（R3 版 `20EEC36F…`＋R5/R6 整合編集）＋ `docs/audits/2026-12-20-minion-overhaul-analysis-and-design.md`（R3 版 `BFDCF97A…`）＋本追補（R4/R5/R6 回答が優先）。食い違う場合はより厳しい側（安全側）を採る。旧 SHA `EBB7709B…`/`A851950E…` は履歴。
-- 監査受付: `3b329fbf1194f3457d2a27f8ec4e3dfe0931452c65e881bc2f0758cd03dd7242`（R2/R3 返却・`docs/audits/2026-12-20-B-302-plan-audit.md` 参照）。旧 `689d3c5b…` は履歴。再提出 `380de30b…`（R4 版）は判定待ち時点の履歴。
+- 監査履歴: 06:46版（3b329fbf）は保留案保存のみ、未返却。改番してblockedで返却した689d3c5bとは別。06:55版は照合不一致で未着手。
 - 独立パトロール: `docs/audits/2026-12-20-B-302-plan-patrol-4-{A,B,C}-r4.md` および `docs/audits/2026-12-20-B-302-plan-patrol-4-D.md`（旧版 D）。R4 版 D の指摘は本追補 R6 で解消。
 
 ---
@@ -332,9 +332,9 @@ UI補記（追補160を訂正）：操作IDの32文字上限に種類名と128bi
 - **適用順序の固定**（`recordAttributedActivity`、同一 SQLite TX 内）: (1) 既存隔離親 → 既存隔離応答（無書込み） (2) 一時不可/時計後退 → `TEMPORARILY_BLOCKED`（無書込み） (3) 親存在（同一 canonical parent）→ 既存の重複/競合判定。重複応答（ACCEPTED 既存/DUPLICATE/DUPLICATE_CROSS_SOURCE）の `acceptedDayKey` は**保存親の日 Key** を返す。競合時のみ既存隔離書込み (4) 親不在かつ (source, operationId) 競合なしの場合のみ `acceptedDay = dayKey(clock.now())` を算出し `acceptedDay != attributionDayKey` → **無書込みで `DAY_MISMATCH`**（parent/claim/clock/journal を一切書かない） (5) 一致 → 既存と同じ TX で parent/claim/clock を作成。`requestedBranches={JOB_XP}` 固定、`fugu_minions` の (actionKey, job) 許可表に不一致なら無書込み `REJECTED`。各順序を単体ケース化。
 - **配線**: `ExternalSkillServiceProvider`（`LifeCompanionUiService:2306-2344`）に `recordAttributedActivity` override を追加し `activityService` へ委譲。`FuguLifePlugin` で `LifeActivityAcceptanceQuery` を ServicesManager 登録・解除（既存 `LifeSkillService` 登録と同寿命）。旧 provider の default `UNSUPPORTED` は「未確認」として付与停止側。
 - **親仕様統一**: 全文書で `("minion","xp",3)` に統一（R4 以前の `("minion","action",3)` は無効）。`LifeCompanionUiService` の production registry に `fugu_minions`→`("minion","xp",3)` を登録。`RegisteredSourceRegistry.createDefault()` にも同登録を追加（テスト用パリティ）。
-- **単一イベントジャーナル**: 真実源は `plugins/FuguMinionBridge/life-xp/events/<eventId>.json` のみ（`life-xp-state.txt` の二重管理を廃止）。状態 PENDING / CONFIRMED / ABANDONED / QUARANTINED。確定済み日次合計・予約はイベント集合から再構築（CONFIRMED 合計＋未解決 PENDING 予約、owner×day）。起動時は未解決 PENDING を**先に全件読み**、未解決 PENDING を持つ個体（individualId）はその区間の新規イベント作成と基準前進をブロック。書込み順は `events/<eventId>.json` PENDING を fsync →（送信）→ 同じファイルを確定状態へ原子的置換。確定前に別ファイル更新を先行させない。
-- **停止からの復旧手順**（`docs/ops/MINION-OPERATIONS.md`）: 受理照会で親の有無を判別。(a) 親有り → 保存親の日 Key を採用して確定・基準前進 (b) 親無しが証明でき、対象日経過後 → 当該区間を ABANDONED・予約解放・基準前進。自動復旧はせず手動手順のみ。停止範囲は当該プレイヤーのみ（他プレイヤーは継続）。
-- **executor 堅牢性**: 観測スナップショットはメインスレッドで取得し不変オブジェクトを単一ライターの有界キューへ投入。Life 呼出しはタイムアウト付き、タスク単位で `Throwable` を捕捉しスレッド生存を保証。キュー溢れ時は当該区間を付与せず基準のみ前進（破棄ログ）。1 プレイヤーの詰まりは他プレイヤーへ波及させない（所有者単位キューまたは時分割）。
+- **イベントジャーナル**：確定済みと結果不明の全予約（隔離含む）を本人×予約日で再起動時に復元し、直列化して上限を判定。不明な個体は新規付与せず基準も前進させない。付与なしの観測は同じ正本に区別して保存。
+- **復旧**：同一本人・canonical parent・操作ID・XP枝・内容/量・予約日・世代に一致した確定受理だけ進める。親記録ありだけでは不可。同じ権威世代で未付与と旧処理終端（以後も受理されない）まで証明できる場合だけ予約を解放する。その他は隔離と水位を維持。
+- **実行基盤**：不変スナップショットと有界キューを維持。タイムアウトや飽和は非付与の根拠としない。新規付与を行わず、未解決個体の観測基準を進めない。
 - **保守ゲート**: production 配線の `maintenance` は `() -> false` 固定のため本番不発と明記し検証対象外。`completedAt` は装飾（未使用）と定義。
 - **既存互換**: `evidenceVersion` は重複判定で比較されない。倍率は受理時固定。V-6 で固定する。
 
@@ -390,7 +390,7 @@ UI補記（追補160を訂正）：操作IDの32文字上限に種類名と128bi
   3. 同じキュー内で直ちに `SELECT id, level, owner_id, type_id, location_id WHERE location_id=?` を読戻し、同一 `id`・`level == toLevel`・owner/type/location 一致を確認。不一致なら隔離（成功扱いしない・自動再適用/再課金/返金なし）。
   4. 読戻し一致後にのみ、同じキュー内で `Minion` 実体の非公開 `level` フィールド（`com.artillexstudios.axminions.minions.Minion`、ピン 1.0.20 で存在を確認）へ `toLevel` を反射設定し（以後の auto-save が toLevel を読むようにする）、メインスレッドへホップして同一オブジェクトが生存・世代一致の場合のみ公開 `updateArmour()`・`updateInventories()` を呼び表示を同期し、成功通知を出す。メインスレッドの同一性再確認が外れた場合は通知せず隔離ログ（DB は当該旧行のみ更新済み、新個体には触れない）。
   - 反射設定・SQL 接続・DataQueue のいずれかが利用不能/型不一致なら **A 機能 OFF（徴収前）**。反射・UPDATE・読戻しの往復は V-01/V-02/V-05 で隔離実測し、それまで A OFF。
-  - 既存の in-flight ロックは active 状態（PREPARED/CHARGING/COMMITTED/APPLIED_PENDING_VERIFY）のみを対象とし、終端（FAILED_DEFINITE/APPLIED_VERIFIED/QUARANTINED_*）の intent が後続操作を永久ブロックしない（隔離はファイル保持・要確認表示のみ）。
+   - 結果未確定の隔離は、同一個体・設置世代・from/toの競合操作を新規徴収前に耐久的に遮断する。元の操作が確定した、または非徴収・未適用で旧処理が終端したと証明できるまで解除しない。無関係な操作には広げない。
 - 優先関係: 本節が R4-A #4/R5-A1 の「メインスレッドで setLevel を呼ぶ」手順に優先する。
 
 ### R6-B（P2/P3 の確定）
@@ -403,9 +403,72 @@ UI補記（追補160を訂正）：操作IDの32文字上限に種類名と128bi
 7. **entitlementType**: `minion_reward`（固定文字列）。`lookupRewardByKey`・`lookupDelivery`・`EntitlementClaimGuard` はすべてこの固定値で判定する。
 8. **DAY_MISMATCH**: 新規 `recordAttributedActivity` の戻り列挙 `AttributedActivityResult.Status`（例: CONFIRMED / DUPLICATE / DAY_MISMATCH / REJECTED / TEMPORARILY_BLOCKED / LOOKUP_UNAVAILABLE）で表現し、既存 `ActivityRecordResult.REASON_CODES` 20 種の closed set は変更しない。
 9. **F の職マッピング根拠**: ユーザー確認記録（2026-12-20 質問ツール回答「アクション比例＋日次上限（推奨）」の選択肢説明: Miner→採掘師、Lumber/Farmer→農林料理師、Fisher→漁師、Crafter→鍛冶職人、Slayer→探検家、Collector なし）に基づく確定仕様。変更時は再確認。
-10. **参照更新**: 追補 §0 のパトロール一覧・監査受付・基準 SHA は冒頭を最新（R3 返却 `3b329fbf…`、R3 版 SHA、A/B/C r4 ファイル）へ更新済み。旧値は履歴。
+10. **参照更新**: 06:46版の保留案を参照。3b329fbfを返却済み・承認済みと扱わない。
 
 ### R6 検証追加（V-05/V-02 の必須ケース）
 - **裁定前保存が存在しないことの証明**: `setLevel`/`markDirty`/`saveMinion` 未呼出しのスパイ／バイトコード静的チェック＋隔離で (a) 裁定不一致時に DB 行・メモリ・装甲が不変 (b) 一致時のみ UPDATE 1 行→読戻し一致→表示更新の順に進むことを単体・隔離で確認。
 - **UPDATE CAS 失敗（0 行）・読戻し不一致・反射不能・DataQueue 停止・disable 競合**: すべて書込みなしまたは隔離（成功通知なし・再課金なし・新規個体へ無影響）。
 - 上記が V-01/V-02/V-05 で未確認の間は A 機能を開放しない。
+
+## 07:06版の静的監査による訂正（R7案・返却保留）
+本節と上の訂正がR4〜R6の旧手順に優先する。A/B/Fの新規処理は契約・実装・別承認の証拠が揃うまでOFF。既存の権利、一般郵便、売却運用、バニラの既存状態表示は維持。受取・育成は対応Companionと既存売却権限の両方が必須。費用案、XP数値・職対応は提出側記録であり、本人承認の根拠が確認できるまでは承認済みとしない。
+
+- **A 強化**（元310–315,387–393,410）：キュー外の停止保存を含む全レベル書き手と共通の排他が必要。DB・メモリ・耐久な適用証跡を同じintentに結び、現在レベルだけでは確定しない。監視・次tick再登録は補助に留め、標準操作の停止を実決定点で証明する。課金開始前と不可逆な確定直前に本人・現行Companion世代と売却権限を同一操作に紐付け再確認し、失効・不明なら進めない。既に徴収した場合は照合まで意図を保持し、再課金・自動返金・再適用しない。V-02/V-05の開放条件に停止時の永続値とロック保持を含める。
+- **B 報酬**（元321–329,402、計画80–81）：発行と実引渡しの直前に、権威記録の固定選択を正規Ax IDへ変換し、実物PDCの種別と等値を確認。許可7種でも別種・不明なら権利を保持して停止。世代と内部連鎖だけでなく、復元対象外の最新確定の高水位と各正本を照合（または基準以降の無書込みを証明）。同一世代内の古い正当な接頭辞も最新と誤認せず、不明なら新規発行・再付与を停止し旧権利を保持。V-03/V-10にそれぞれの否定条件を明記。
+- **F XP**（元278,332,335–337,361）：予約日の照合とXPの付与は同じLife処理内に維持。隔離も予約に残し、放棄や確定を証明できない間は水位保持。付与なし観測は副作用なしで同じ正本に記録する。V-07は行数だけでなく保存値（XP、時計、関連行）も比較する。
+- **UI**（元282–285,329,397）：29字の正規表現を維持し、権威側の一時表に操作種別・確認段階・対象・価格・接続／画面世代を固定。受信種別、本人、世代、確認段階が一致する未使用のものだけ一度受理。種別が違う操作や失効は副作用なし。
+- **履歴**：06:46版3b329fbfは原本と全文保留案を保存したが未返却。07:06版も未返却。実機・実害は未確認。
+
+---
+
+## R7 回答 — 07:06版 監査訂正（返却保留）への契約確定（2026-12-20）
+
+本節は R4〜R6 の旧手順に優先する。**A/B/F と新規 UI 操作は契約・実装・別承認の証拠が揃うまで既定 OFF**。既存の権利・一般郵便・売却運用・バニラの既存状態表示は維持する。
+
+### R7-0 本人確認記録（費用案・XP 数値・職対応の承認根拠）
+2026-12-20 の質問ツール回答（ユーザー本人）として以下を記録する:
+- スコープ: A〜G すべて。
+- A 支払い: 「Core台帳で確実に徴収（推奨）」→ 再確認で「上流既定の金額を設定して徴収（推奨）」＝ seller を除く 7 種 × Lv2〜10 の 63 キーを 1,000 / 3,000 / 10,000 / 20,000 / 50,000 / 150,000 / 500,000 / 1,000,000 / 5,000,000（各ミニオン計 6,734,000）へ明示設定。現行配備は全 0 円であることを提示済み。
+- A 不確定時: 「保留・隔離で保持（推奨）」＝自動返金・自動再課金・記録削除なし。
+- B 入手: 「全職コンプリート型」／「受取時に7種から選ぶ」／「`/menu` から手動受取」／配置権限は「誰でも配置可にする（推奨）」（`place-permissions: false`、配置上限既定 5 は維持）。
+- E: 「5分・全ミニオン」（対象は非 seller 全ミニオン、稼働不問、日次上限なし維持）。
+- F: 「アクション比例＋日次上限（推奨）」／上限は「base XP で 500 上限（推奨）」／付与は「自動売却と独立して付与（推奨）」。選択肢説明の職対応（Miner→採掘師、Lumber/Farmer→農林料理師、Fisher→漁師、Crafter→鍛冶職人、Slayer→探検家、Collector なし）を本人が選択。
+- 受取・育成の対象: 監査記録の本人決定（05:50 JST）「対応 Companion かつ `fugu.minion.sell` 有効。バニラ `/menu` は既存状態表示のみ」を維持。
+- D UI: 「/menu パネル拡張（推奨）」。
+（これらは提出側の設計値ではなく、上記の本人回答を根拠とする。実装・設定適用・本番・検証は別承認。）
+
+### R7-A 強化（排他・実決定点・同一 intent 結び付け・実行時再認可）
+1. **全レベル書き手との共通排他**:
+   - レベルの全書き手を列挙: `Minion.setLevel` 内部保存（Fugu は呼ばない）／Fugu の DataQueue 適用タスク／auto-save（DataQueue）／設置・撤去・reset・extraSlot（DataQueue）／`AxMinionsPlugin.disable()` の直接同期保存（キュー外）。
+   - Fugu は `plugin.yml` の `softdepend: AxMinions` により FuguMinionBridge が AxMinions より先に disable される順序を利用し、`onDisable` 冒頭で `acceptingApply=false` を設定。DataQueue 適用タスクはこのフラグと `plugin.isEnabled()`・キュー生存を毎回確認し、false なら UPDATE を行わず intent を `APPLIED_PENDING_VERIFY` で保持（再課金なし）。Ax の disable 直接保存は Fugu の適用完了後にのみ走るが、V-05 で disable 競合（Fugu/Ax 同時停止・reload）を実測し、停止中の永続値（DB level と intent 状態）とロック保持（再起動後も同一 intent が active で他操作を遮断）を確認するまで A 機能は開放しない。
+   - DB・メモリ・耐久証跡を同一 intent に結ぶ: (1) DataQueue 同一タスクで再照合→`UPDATE ... WHERE id=? AND location_id=? AND level=fromLevel`（CAS）→行数 1 確認→SELECT 読戻し（id/level/owner/type/location）一致 (2) 一致後にのみ同一タスク内で `level` 反射更新（以後の auto-save が toLevel を読む） (3) **同一タスク内で fsync 付き適用証跡**（intentId・DB 行スナップショット SHA-256・読戻し値・タスク通し番号・時刻）を台帳へ追記し、追記完了後にのみ `APPLIED_VERIFIED` とする（追記失敗は `APPLIED_UNVERIFIED_RECEIPT` で保持し、成功通知・再適用・再課金なし。証跡追記のみ再試行）。現在レベル一致だけでは成功としない。メインスレッドは同一オブジェクト・同一世代を確認して `updateArmour()`/`updateInventories()`・成功通知。
+2. **標準操作の停止を実決定点で証明**:
+   - ネイティブの実決定点は `MinionInventoryListener` の `EconomyIntegration.getBalance(player) < money`。Fugu の fail-closed `EconomyIntegration` は呼出しのたびに（プレイヤー・要求額・返却値・時刻・呼出し通し番号）を呼出し監査ログへ記録し、V-02 ではネイティブ GUI クリック時に **この実決定点へ到達して `0 < money` で失敗したこと（呼出し監査ログ）＋レベル/残高/統計/アイテム不変** を証拠化する。到達が観測できない・他プロバイダが実効・例外時は A OFF。
+   - 常駐監視・次 tick 再登録は補助（補助であることを明記）。`hooks.economy: custom`・起動時登録・`gui.items.upgrade` 非表示は補助防衛。V-02 は起動／`/axminions reload` 直後連続クリック／再起動×2／config 変更（money を 0 に戻す改変を含む）／disable 競合で実決定点到達と不変を確認し、停止時の永続値とロック保持も証拠化する。1 つでも未確認なら A OFF。
+3. **課金開始前と不可逆確定直前の実行時再認可（同一操作へ束縛）**:
+   - `PREPARED` に `playerUUID`・`companionSessionGeneration`（`CompanionSessionService` の現行世代）・権限確認結果・individualId/generation を固定。Core 送信前に「オンライン・`fugu.minion.sell` 有効・`verifyCurrent(player, sessionGeneration)` 一致・ゲーム状態/世代一致」を再確認。失効・不一致・不明なら**課金せず** `FAILED_PRECHECK`（耐久ログ）。
+   - 不可逆 UPDATE の直前に DataQueue タスク内で `PreCommitAuthorization` を実行: `Bukkit.getPlayer(uuid)` オンライン、`CompanionSessionService.verifyCurrent` が intent 束縛世代と一致、`fugu.minion.sell` 有効（スレッド安全な権限照会。隔離 V-02/V-05 で async 読み取りの安全性を実測、不能なら A OFF）。不一致・例外・不明なら UPDATE せず、既に徴収済みなら `CHARGED_HELD_AUTH` として意図を保持（再課金・自動返金・再適用なし。照合・手動手順のみ）。
+   - 既に徴収済みで確定前に失効した場合も同様に保持し、自動処理しない。
+
+### R7-B 報酬（正規 ID/実物 PDC 一致・復元対象外の高水位）
+1. **発行前と実引渡し直前の種別・実物一致**:
+   - 権威記録の表示名を明示マップで正規 Ax ID（`miner`/`lumber`/`farmer`/`fisher`/`crafter`/`collector`/`slayer`）へ変換し、`MinionTypes.valueOf(id)` で生成した実物 `ItemStack` の PDC を確認: `Keys.MINION_TYPE == 正規ID`、`Keys.LEVEL == 1`、`Keys.STATISTICS == 0`、`Keys.CHARGE == 0`。確認結果（`minion_type`, `item_sha256`）を entitlement payload に固定し、発行 intent に保存。生成物・PDC が不一致/不明なら発行しない。
+   - 実引渡し直前（Core の `minion_reward` 用検証＋`EntitlementClaimGuard` 最終段）で payload の `item_b64` を復号し、`Keys.MINION_TYPE` が payload の `minion_type`・権威記録・正規ID と完全一致し、`item_sha256` も一致することを確認。許可 7 種の別種であっても不一致なら**権利を保持して停止**（entitlement AVAILABLE のまま・claim 取消/未配置遷移・インベントリ無変更・リトライで別種を配らない）。payload 検証は Core 側の `minion_reward` 専用検証として別承認。
+2. **復元対象外の最新確定高水位と各正本の照合**:
+   - 復元対象外の外部アンカー `restore-anchor.jsonl`（追記専用・ハッシュ連鎖・fsync、バックアップ/復元セット外の管理領域）を導入。各確定イベント（発行、受取確定、アップグレード適用、XP 確定、NO_GRANT 観測）ごとに `(generationId, seq, prevHash, thisHash, store, storeHighWater)` を追記する。`storeHighWater` は Core=restore ledger generation/minOps、Fugu=各台帳 head seq/hash、Life=clock watermark 最大受理時刻＋activity 最大 seq、Ax=バックアップ世代 ID＋確認済み DB 行数/スナップショット SHA。復元ツールは全ストア停止中に世代単位復元を行った場合のみ新世代エントリを追記する。
+   - 起動時・新規発行/付与/適用の前に、各正本の最新確定値（Core は新設 read-only API、Fugu は台帳 head、Life は照会/DB 世代、Ax は probe＋バックアップ世代）が外部アンカーの高水位と一致（または基準以降の無書込みを証明）することを確認。**同一世代内の古い正当な接頭辞**（例: 1 イベント前の SHA 正しい台帳）でも seq/hash がアンカー高水位未満なら古いと判定し、新規発行・再付与・課金・付与を停止して旧権利を保持（アンカー欠落・読取不能も OFF）。
+3. **V-03/V-10 否定ケース**: 別種 PDC 混入、別 claimId での同一 (owner,stage) 再発行、古い正当接頭辞への巻戻し、外部アンカー欠落、部分復元、Core/Fugu/Life/Ax の世代不一致をそれぞれ独立ケースにし、権利保持・新規処理停止を証拠化する。
+
+### R7-F XP（同一処理内維持・隔離予約保持・NO_GRANT 記録・保存値比較）
+- 予約日の照合（`attributionDayKey`）と `JOB_XP` 付与は `recordAttributedActivity` の**同一 SQLite TX 内**で維持（R5-F の適用順序どおり）。
+- 隔離（`DAY_MISMATCH`・`QUARANTINED`・照会不能・例外）も**予約から除かず**、放棄・確定を権威側の同一世代・同一操作 ID・未受理/終端の証明で確認できるまで水位・予約を保持。自動解除・別日再送なし。
+- 付与なし観測（差分 0、上限超過切捨て、日跨ぎ曖昧、collector/seller 除外、停止中、NO_GRANT）は**副作用なしで同じ単一ジャーナル**へ `NO_GRANT` イベントとして記録（予約・XP・水位へ影響させない）。
+- V-07 は行数比較に加え、**保存値**（XP、clock watermark、関連行の値・ハッシュ）の前後一致を証拠化する。
+
+### R7-D UI（権威側一時表の固定項目と確認段階）
+- 29 文字形式 `^(up|sl|mt|cl)_[a-z2-7]{26}$` を維持（追加接頭辞なし）。
+- サーバー側一時表の各エントリに `{playerUUID, token, opType(up/sl/mt/cl), confirmationStage, target(individualId/generation/owner または milestoneStage/typeId), price(moneyMinor/currencyId または なし), connection/sessionGeneration, panelGeneration, issuedAt, expiresAt, used}` を固定保持。
+- 受信時は「token 形式・長さ・最終字未使用 2bit=0」「本人一致」「現行セッション世代・パネル世代一致」「未使用・期限内」「`actionId` の操作種別が一時表の `opType` と一致」「一時表の `confirmationStage` が現在の操作段階（選択→確認→実行）と一致」「対象・価格が表示時スナップショットと不変」をすべて確認し、一致する未使用エントリだけを一度受理（副作用前に原子的 remove）。種別違い・段階違い・失効・再利用は副作用なしで拒否。
+
+### R7 未確認（変更なし・すべて別承認後）
+- V-01〜V-15 の隔離確認、Core 新 API/フック、Ax 連携、設定適用、実機検証は未実施・未確認。契約文の整備は監査 GO ではない。実装は別承認。
