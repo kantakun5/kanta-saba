@@ -720,7 +720,13 @@ public final class MobHeadbangService {
             }
             mob.setRotation(bodyYaw, clampedPitch);
         } else {
-            float lookYawDeg = computeTargetYaw(loc.getYaw(), pose.yawOffsetDeg());
+            // B-260 plan §3.5 rev6 fallback: CUT04 attempt4 observed ON_CALM body-yaw drift
+            // 10.78deg > 5deg threshold (vanilla RandomLookAroundGoal noise also rotates yaw/body
+            // during OFF intervals), so the applied yaw amplitude is reset to 0 for re-validation
+            // and production yaw sway application requires separate approval.
+            // MobHeadbangChoreography.Pose.yawOffsetDeg() (±18 clamp) is kept computed/tested
+            // for that future approval; only this service application uses offset 0 (body yaw only).
+            float lookYawDeg = computeTargetYaw(loc.getYaw(), 0.0f);
             if (!Float.isFinite(lookYawDeg)) {
                 lookYawDeg = eye.getYaw(); // body yaw unusable: pitch only along the current eye direction
             }

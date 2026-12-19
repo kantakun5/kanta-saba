@@ -1076,7 +1076,17 @@ class MobHeadbangServiceTest {
         MobHeadbangChoreography.Pose pose = MobHeadbangChoreography.pose(
                 MobHeadbangChoreography.MobGroup.QUAD, beat, beat.posMs(), id, 0.0);
         float clampedPitch = Math.max(-40.0f, Math.min(40.0f, pose.pitchDeg()));
-        float lookYaw = MobHeadbangService.computeTargetYaw(20.0f, pose.yawOffsetDeg());
+        // yaw-zero fallback: lookAt yaw = current body yaw only (B-260 plan §3.5 rev6).
+        // The choreography pose still computes a non-trivial yaw offset, but the service
+        // must not apply it; this pins the fallback so re-adding the offset fails here.
+        float lookYaw = MobHeadbangService.computeTargetYaw(20.0f, 0.0f);
+        assertEquals(20.0f, lookYaw, 0.0f, "yaw-zero fallback: lookAt yaw is the current body yaw");
+        assertTrue(Math.abs(pose.yawOffsetDeg()) > 1.0f,
+                "fixed fixture must produce a non-trivial yaw offset, got " + pose.yawOffsetDeg());
+        float offsetTargetYaw = MobHeadbangService.computeTargetYaw(20.0f, pose.yawOffsetDeg());
+        assertTrue(Math.abs(offsetTargetYaw - lookYaw) >= 1.0f,
+                "yaw-zero fallback target must differ from the yaw-offset target by >= 1deg: "
+                        + offsetTargetYaw + " vs " + lookYaw);
         double[] expected = MobHeadbangService.lookTarget(0.5, 66.12, 0.5, lookYaw, clampedPitch);
         assertNotNull(state.lastLookAt);
         assertEquals(expected[0], state.lastLookAt[0], 1e-6);

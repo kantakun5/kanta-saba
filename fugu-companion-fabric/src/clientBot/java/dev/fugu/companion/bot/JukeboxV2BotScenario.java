@@ -112,19 +112,24 @@ public final class JukeboxV2BotScenario {
     // players stand beyond every vanilla LookAtPlayerGoal range (pig 6, wolf 8,
     // cat 10) so nearby-player head tracking cannot contaminate OFF segments or
     // the ON yaw metrics. Client (9990.5,9990.5) is ~11.7 blocks from the nearest
-    // mob (pig_a); host (10010.5,10010.5) is ~12.4 from wolf and ~13 from cat.
-    // Both stand at y150 on the existing y149 stone floor (forceloaded chunks);
-    // entities remain in tracking range. The near viewpoint is used only for
-    // the CUT04 screenshot (see CUT04_SHOT_CLIENT_TP).
+    // mob (pig_a); host (10010.5,10007.5) is 9.49 blocks from the wolf
+    // (10007.5,9998.5; distSq 90 < 100 FollowOwnerGoal start distance and < 144
+    // SitWhenOrderedToGoal owner-proximity, but > 8.0 wolf LookAtPlayerGoal) and
+    // 10.30 blocks from the cat (> 10.0 cat LookAtPlayerGoal); the nearest other
+    // mob (villager) is >= ~11.4 blocks from the host. The host is intentionally
+    // within FollowOwnerGoal range of its wolf (see the wolf summon comment):
+    // the wolf is in a 1x1 cell (halfSize=0), so it cannot wander and collapse
+    // that distance. Both stands are at y150 on the existing y149 stone floor
+    // (forceloaded chunks); entities remain in tracking range. The near
+    // viewpoint is used only for the CUT04 screenshot (see CUT04_SHOT_CLIENT_TP).
     private static final String CUT04_OBSERVE_CLIENT_POS = "9990.5 150 9990.5";
-    private static final String CUT04_OBSERVE_HOST_POS = "10010.5 150 10010.5";
+    private static final String CUT04_OBSERVE_HOST_POS = "10010.5 150 10007.5";
     private static final String CUT04_SHOT_CLIENT_TP = "9999.5 150 9996.5 facing 10002.0 150.8 9995.0";
     private static final String CUT04_HOST_ORIGINAL_TP = "10007.1 150 10002.5 facing 10004.5 150.8 10002.5";
     // Verification gates (plan B-260 section 3.8 draft values; NOT the 12/19 choreography numbers)
     private static final double CUT04_ON_PITCH_AMP_MIN = 4.0;
     private static final double CUT04_OFF_PITCH_AMP_MAX = 1.0;
     private static final double CUT04_EXCLUDED_PITCH_AMP_MAX = 4.0; // must stay strictly below
-    private static final double CUT04_BODY_DRIFT_MAX = 5.0;
     private static final double CUT04_SETTLE_BAND_DEG = 10.0;
     private static final double CUT04_HEALTH_TOLERANCE = 0.1;
     private static final double CUT04_POS_TOLERANCE = 0.5;
@@ -266,10 +271,10 @@ public final class JukeboxV2BotScenario {
     private static final long[] CUT04_PIG_A_UUID_LAST = {1187L, 10L, 15L, 30L, 80L, 135L, 152L};
     private static final long[] CUT04_PIG_B_UUID_LAST = {18L, 22L, 36L, 44L, 54L, 93L};
 
-    // F5W P1: 観測中クライアントを 18.8 blocks 離すため、接続中クライアント UUID を Owner にすると
-    // FollowOwnerGoal が狼をテレポートさせる。プラグインのテイム判定は Owner NBT で維持されるため
-    // 固定非接続 UUID を使う（Sitting:0b と併せテイム済み・非座りとして扱われる）。
-    private static final UUID CUT04_WOLF_DUMMY_OWNER = new UUID(0L, 260260L);
+    // F5X/attempt4: offline owner は SitWhenOrderedToGoal.canUse が true になり自動座り→除外・AI停止。
+    // オンラインの HOST_BOT を Owner にし、ホスト観測位置を狼距離 9.49 blocks
+    // （>LookAt 8 / <FollowOwner 10）に置くことで座り・追従・見上げを回避する
+    // （狼の Owner 設定は summonCut04Mob の wolf ケースを参照）。
 
     /**
      * B-260 replication of MobHeadbangChoreography.hash01 (SplitMix64, 53-bit).
@@ -850,7 +855,10 @@ public final class JukeboxV2BotScenario {
         }
         // Isolate observation from vanilla LookAtPlayerGoal: both players stand
         // beyond every such range during CUT04 sampling (see the CUT04_OBSERVE_*
-        // constants). The near viewpoint returns only for the CUT04 screenshot.
+        // constants; the host additionally sits 9.49 blocks from its wolf, within
+        // FollowOwnerGoal range but beyond wolf LookAtPlayerGoal, so the wolf
+        // neither sits, follows, nor looks up). The near viewpoint returns only
+        // for the CUT04 screenshot.
         sendCommand(client, "tp " + user + " " + CUT04_OBSERVE_CLIENT_POS);
         sendCommand(client, "tp " + HOST_BOT + " " + CUT04_OBSERVE_HOST_POS);
         if (client.player != null) {
@@ -1292,7 +1300,7 @@ public final class JukeboxV2BotScenario {
                     + ",PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
             case "pig_b" -> nbt = "{UUID:" + uuidNbtInts(cut04PigBUuid(cut04PigAttemptB))
                     + ",PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
-            case "wolf" -> nbt = "{Owner:" + uuidNbtInts(CUT04_WOLF_DUMMY_OWNER)
+            case "wolf" -> nbt = "{Owner:" + offlinePlayerUuidNbtInts(HOST_BOT)
                     + ",Sitting:0b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
             case "cat_excluded" -> nbt = "{Owner:" + offlineOwnerUuidNbtInts()
                     + ",Sitting:1b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
@@ -1328,7 +1336,11 @@ public final class JukeboxV2BotScenario {
     }
 
     private String offlineOwnerUuidNbtInts() {
-        UUID owner = UUID.nameUUIDFromBytes(("OfflinePlayer:" + user).getBytes(StandardCharsets.UTF_8));
+        return offlinePlayerUuidNbtInts(user);
+    }
+
+    private static String offlinePlayerUuidNbtInts(String playerName) {
+        UUID owner = UUID.nameUUIDFromBytes(("OfflinePlayer:" + playerName).getBytes(StandardCharsets.UTF_8));
         return uuidNbtInts(owner);
     }
 
@@ -1755,18 +1767,15 @@ public final class JukeboxV2BotScenario {
                     continue;
                 }
                 Cut04MobMetrics m = metrics.get(spec.mobId());
-                if (m == null || m.baselinePitchMedian == null || m.baselineYawMedian == null) {
+                if (m == null || m.baselinePitchMedian == null) {
                     allWithin = false;
                     break;
                 }
                 Cut04Sample s = cut04Samples(data, spec.mobId()).get(i);
-                // Non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell)
-                // legitimately swing head yaw, so their settle check uses pitch only
-                // (raw yaw is still recorded); 1x1-confined mobs must settle on both.
+                // バニラ RandomLookAroundGoal/徘徊は OFF 中も yaw/body を回すため
+                // （attempt4 実測）、settle は pitch のみを判定し yaw は CSV/JSON に記録のみ。
                 boolean pitchOk = Math.abs(wrap180(s.xRot() - m.baselinePitchMedian)) <= CUT04_SETTLE_BAND_DEG;
-                boolean yawOk = !spec.confined()
-                        || Math.abs(wrap180(s.yHeadRot() - m.baselineYawMedian)) <= CUT04_SETTLE_BAND_DEG;
-                if (!pitchOk || !yawOk) {
+                if (!pitchOk) {
                     allWithin = false;
                     break;
                 }
@@ -1846,13 +1855,13 @@ public final class JukeboxV2BotScenario {
         if (eval.hasSettleCalm) {
             eval.settleCalm = cut04SettledWithin40(Cut04Segment.OFF_CALM, eval.mobs);
             if (!eval.settleCalm) {
-                eval.failures.add("settle after OFF_CALM: not within baseline +/-10deg by tick 40");
+                eval.failures.add("settle after OFF_CALM: pitch not within baseline +/-10deg by tick 40");
             }
         }
         if (eval.hasSettleHype) {
             eval.settleHype = cut04SettledWithin40(Cut04Segment.OFF_HYPE, eval.mobs);
             if (!eval.settleHype) {
-                eval.failures.add("settle after OFF_HYPE: not within baseline +/-10deg by tick 40");
+                eval.failures.add("settle after OFF_HYPE: pitch not within baseline +/-10deg by tick 40");
             }
         }
 
@@ -1893,34 +1902,11 @@ public final class JukeboxV2BotScenario {
                         eval.failures.add(id + " walking ON_HYPE pitchAmp<=OFF_HYPE pitchAmp (relative)");
                     }
                 }
-                // Yaw amplitude/variance ON>OFF is gated only for 1x1-confined mobs: for
-                // non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell)
-                // AI head-yaw swings dominate the OFF segments and would flake the gate,
-                // so their yaw metrics are recorded raw only. Pitch gates above remain
-                // absolute (stationary) or relative-to-OFF (walking) as documented there.
-                if (spec.confined()) {
-                    if (m.onCalmYawAmp != null && m.offCalmYawAmp != null && !(m.onCalmYawAmp > m.offCalmYawAmp)) {
-                        eval.failures.add(id + " ON_CALM yawAmp<=OFF_CALM yawAmp");
-                    }
-                    if (m.onCalmYawVar != null && m.offCalmYawVar != null && !(m.onCalmYawVar > m.offCalmYawVar)) {
-                        eval.failures.add(id + " ON_CALM yawVar<=OFF_CALM yawVar");
-                    }
-                }
-                if (spec.confined()) {
-                    if (m.bodyDriftOnCalm != null && m.bodyDriftOnCalm > CUT04_BODY_DRIFT_MAX) {
-                        eval.failures.add(id + " bodyYaw drift ON_CALM=" + fmt4(m.bodyDriftOnCalm) + " (>5)");
-                    }
-                } else {
-                    // Non-confined mobs (wolf/villager walking, spider roaming its 3x3 cell):
-                    // body yaw also moves legitimately, so ON drift may exceed the OFF drift
-                    // by at most the 5deg gate. Raw drift values are recorded either way.
-                    if (m.bodyDriftOnCalm != null && m.bodyDriftOffCalm != null
-                            && m.bodyDriftOnCalm > m.bodyDriftOffCalm + CUT04_BODY_DRIFT_MAX) {
-                        eval.failures.add(
-                                id + " bodyYaw drift ON_CALM=" + fmt4(m.bodyDriftOnCalm)
-                                        + " exceeds OFF_CALM drift=" + fmt4(m.bodyDriftOffCalm) + " by >5 (relative)");
-                    }
-                }
+                // 通常個体の適用 yaw 振幅は 0（pitch のみ）へフォールバック済み。
+                // OFF でもバニラ AI が yaw/body を回すため yaw 振幅・分散・体ドリフトは
+                // 合否に使わず証跡として記録のみ（yaw 振幅 0 の恒久検証はプラグイン
+                // 単体テスト側で実施）。pitch ゲート（固定: ON>=4/OFF<=1/除外<4、
+                // 歩行: 相対 ON>OFF）、Pos、Health、除外、settle pitch は維持する。
                 if (spec.confined()) {
                     if (m.maxDispOnCalm != null && m.maxDispOnCalm > CUT04_POS_TOLERANCE) {
                         eval.failures.add(id + " horizontal disp ON_CALM=" + fmt4(m.maxDispOnCalm) + " (>0.5)");
@@ -2003,6 +1989,7 @@ public final class JukeboxV2BotScenario {
             StringBuilder sb = new StringBuilder(4096);
             sb.append("{\n");
             sb.append("      \"trackId\": \"").append(escapeJson(cut04TrackId())).append("\",\n");
+            sb.append("      \"yawOffsetApplied\": false,\n");
             sb.append("      \"calmCenterMs\": ").append(CUT04_CALM_CENTER_MS).append(",\n");
             sb.append("      \"hypeCenterMs\": ").append(CUT04_HYPE_CENTER_MS).append(",\n");
             sb.append("      \"calmSeekMs\": ").append(cut04CalmSeekMs()).append(",\n");
@@ -2102,7 +2089,7 @@ public final class JukeboxV2BotScenario {
                 sb.append("\"").append(escapeJson(eval.failures.get(i))).append("\"");
             }
             sb.append("],\n");
-            sb.append("      \"cellGateNote\": \"1x1-confined mobs use absolute Pos/body-drift/yaw gates; non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell up to ~1.1m) use OFF-relative Pos/body-drift, pitch-only settle, and yaw metrics recorded raw only. Stationary pitch-amplitude gates remain absolute.\",\n");
+            sb.append("      \"cellGateNote\": \"1x1-confined mobs use absolute Pos gates; non-confined mobs (walking wolf/villager, spider roaming its 3x3 cell up to ~1.1m) use OFF-relative Pos. Settle is pitch-only for all mobs. Yaw amplitude/variance and body drift are recorded raw only (yawOffsetApplied=false: applied yaw amplitude is 0, pitch only); they are not pass/fail gates. Stationary pitch-amplitude gates remain absolute.\",\n");
             sb.append("      \"framesNote\": \"FrameCaptureRecorder (only when FUGU_BOT_FRAMES_DIR is set) saves PNG frames + timing.tsv unchanged; slice frames by segment start/end epoch ms.\"\n");
             sb.append("    }");
             return sb.toString();
@@ -2120,7 +2107,8 @@ public final class JukeboxV2BotScenario {
         StringBuilder csv = new StringBuilder(65536);
         csv.append("segment,mobId,tag,tickIndex,epochMs,xRot,yHeadRot,yBodyRot,posX,posY,posZ,health\n");
         StringBuilder json = new StringBuilder(262144);
-        json.append("{\"trackId\":\"").append(escapeJson(cut04TrackId())).append("\",\"segments\":[");
+        json.append("{\"trackId\":\"").append(escapeJson(cut04TrackId()))
+                .append("\",\"yawOffsetApplied\":false,\"segments\":[");
         boolean firstSegment = true;
         for (Cut04SegmentData data : cut04Segments) {
             if (!firstSegment) {
@@ -2808,7 +2796,7 @@ public final class JukeboxV2BotScenario {
                     if (client.getConnection() != null
                             && client.getConnection().getConnection() != null
                             && client.getConnection().getConnection().isConnected()) {
-                        client.getConnection().sendCommand("tp " + HOST_BOT + " 10007.1 150 10002.5");
+                        client.getConnection().sendCommand("tp " + HOST_BOT + " " + CUT04_HOST_ORIGINAL_TP);
                     }
                 } catch (Throwable ignored) {
                 }
