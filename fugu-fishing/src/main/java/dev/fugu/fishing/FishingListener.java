@@ -1,9 +1,12 @@
 package dev.fugu.fishing;
 
 import java.util.EnumSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -41,6 +44,7 @@ public final class FishingListener implements Listener {
     private final LavaFishingService lavaFishingService;
     private final PullMinigameService pullMinigameService;
     private final FishingGameplayService gameplayService;
+    private final Map<UUID, UUID> activeCasts = new ConcurrentHashMap<>();
 
     public FishingListener(
             JavaPlugin plugin,
@@ -69,6 +73,9 @@ public final class FishingListener implements Listener {
         PlayerFishEvent.State state = event.getState();
 
         if (state == PlayerFishEvent.State.FISHING) {
+            if (hook != null) {
+                activeCasts.put(player.getUniqueId(), hook.getUniqueId());
+            }
             if (hook != null && hook.getWorld().getEnvironment() == World.Environment.NETHER) {
                 lavaFishingService.trackHook(player, hook);
             } else if (hook != null) {
@@ -80,14 +87,17 @@ public final class FishingListener implements Listener {
         if (state == PlayerFishEvent.State.REEL_IN
                 || state == PlayerFishEvent.State.IN_GROUND
                 || state == PlayerFishEvent.State.FAILED_ATTEMPT) {
+            UUID storedCastId = activeCasts.remove(player.getUniqueId());
             if (lavaFishingService.consumeBitingHook(player.getUniqueId(), hook)) {
                 Location loc = hook != null ? hook.getLocation() : player.getLocation();
-                triggerCustomCatch(player, loc, FishHabitat.NETHER_LAVA);
+                UUID castId = hook != null ? hook.getUniqueId() : storedCastId;
+                triggerCustomCatch(player, loc, FishHabitat.NETHER_LAVA, castId);
             }
             return;
         }
 
         if (state == PlayerFishEvent.State.CAUGHT_FISH) {
+            UUID storedCastId = activeCasts.remove(player.getUniqueId());
             if (!(event.getCaught() instanceof Item caughtItem)) {
                 return;
             }
@@ -96,7 +106,8 @@ public final class FishingListener implements Listener {
                 return;
             }
             Location catchLoc = hook != null ? hook.getLocation() : player.getLocation();
-            triggerCustomCatch(player, catchLoc, null);
+            UUID castId = hook != null ? hook.getUniqueId() : storedCastId;
+            triggerCustomCatch(player, catchLoc, null, castId);
         }
     }
 
@@ -125,9 +136,14 @@ public final class FishingListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void onPlayerQuit(PlayerQuitEvent event) {
         afkGuard.clear(event.getPlayer().getUniqueId());
+        activeCasts.remove(event.getPlayer().getUniqueId());
     }
 
     public void triggerCustomCatch(Player player, Location catchLoc, FishHabitat forcedHabitat) {
+        triggerCustomCatch(player, catchLoc, forcedHabitat, null);
+    }
+
+    public void triggerCustomCatch(Player player, Location catchLoc, FishHabitat forcedHabitat, UUID castId) {
         if (player == null || !player.hasPermission("fugu.fishing.use")) {
             return;
         }
@@ -172,12 +188,13 @@ public final class FishingListener implements Listener {
                     pullMinigameService.begin(
                             player,
                             rolled,
-                            gameplayService::deliverCaughtFish);
+                            (p, r, bonus, success) ->
+                                    gameplayService.deliverCaughtFish(p, r, bonus, success, castId));
             if (started) {
                 return;
             }
         }
-        gameplayService.deliverCaughtFish(player, rolled, 0.0, false);
+        gameplayService.deliverCaughtFish(player, rolled, 0.0, false, castId);
     }
 
     private void scheduleWaterNaburaCheck(Player player, FishHook hook) {

@@ -17,6 +17,15 @@
 
 ## 1. いまの到達点（2026-12-19 結論）
 
+- **KantaLab 実調理アニメーション追加（切る→炒める→盛り付け）（`B-273` CLOSED PASS・`main` 統合 `4ee33ec4`）**:
+  - B-253 feature `feat-cooking-expanded-ingredients-and-crops` に4番目のメディアとして、既存3Dモデルで「①まな板で切る→②フライパンで炒める→③盛り付けて完成」を描く960×540・96F・12fps Animated WebP（920,896 B・`AACD0B3A…7CFFEA`）を追加。既存3メディアSHA不変。summary/detail/specs/キャプションを更新し、フィード説明文に実調理アニメを明記。
+  - 検証: Platform `pytest` **252 passed**（collector 58 / ai_search 75）・`node --check lab.js` PASS、独立パトロール4体＋再確認・SubQ再確認 **P0=0/P1=0/P2=0**、Visual QA 初回FAIL（P1=3）→修正→最終 **PASS（P0=0/P1=0/P2=1/P3=1）**、専用:8013→公開 `https://knt5.com` 4メディア HTTP 200/SHA一致・E2E `ok:true`（Desktop/Mobile・ライトボックス1/4〜4/4・アニメ一覧3本）・公開AI検索13/13。本番・`pins.json`・ゲーム本体/リソースパック未接触。
+  - 残P2: 工程1終盤の豚バラ縮小位置と刃先の軽微なずれ。残P3: スクリプト最終ガード/抽出ハードコード・E2E一意src数assert等。実機クライアント目視はユーザー確認事項。詳細 [計画](batches/B-273-KANTALAB-COOKING-PROCESS-ANIMATION.md) / [検証](audits/2026-12-19-B-273-kantalab-verification.md) / [Visual QA](audits/2026-12-19-B-273-kantalab-visual-qa.md) / [パトロール](audits/2026-12-19-B-273-kantalab-patrols.md)。
+
+- **Fugu Life Wave 2 Slice 4 — Wave 2 SPI 接続第 1 弾: FuguFishing 双方向接続（`B-245b-SLICE4` CLOSED PASS・`main` 統合 `358e096f`・作業ブランチ `48a07edf`）**:
+  - `FuguLife` が `LifeSkillService` を ServicesManager 登録し、`FuguFishing` が castId 付きカスタム釣果を ANGLER 報酬（Common 12C/18XP・Uncommon 25/38・Rare 55/82・Epic 100/150・Legendary 180/220、3 枝・RUNE なし、正準親 `fishing:cast`）として非同期記録。`LifeAnglerListener` は専用優先でバニラ報酬をスキップ（未導入/無効・権限なし・非魚素材は従来どおり）。鮮魚目利き売却ボーナスは Lv1 +5%→Lv100 +20%（`500 + 1500*(clamp(lv,1,100)-1)/99` bps、自己採捕魚のみ 1 匹単位 floor、未接続/失敗時 0%、25,000C/日上限ボーナス込み、UI/決済一致）。`FishingDatabase` v2 に `fish_sell_audit` を追加（PREPARED→SOLD/RESTORED/ROLLBACK_FAILED/COMMIT_UNKNOWN、一括はスロット毎返却継続）、asset-registry/b221a/INFRASTRUCTURE-MASTER-PLAN を v2 へ更新。
+  - 検証: `fugu-life` **452 tests PASS**・`fugu-fishing` **85 tests PASS**・`verifyLifeArtifacts` PASS、独立パトロール（ember×3＋subq-savant×1 初回 C P1→修正→再パトロール D シナリオ P1→修正→最終 4 班 PASS＋D 差分再確認 PASS）全 **P0=0/P1=0**、`slot-2` 2-Bot ライブ `b245b-life-slice4-fishing` **2 回連続 PASS**（各 4/4・`fuguOrViaErrorCount=0`・`newErrorCount=1` ProposalBridge のみ。実釣り `fish_species_common` 12C/18XP・バニラ親 0、売却 Run1 59C / Run2 86C、監査 SOLD/BULK・daily/reserved/残高一致、outbox CONFIRMED/treasury=0）・`slot-2` 3,562 ファイル完全復元・lease 解放。残置 P2 は監査ログ §4。詳細 [計画](batches/B-245b-SLICE4-FISHING-SPI.md) / [検証](audits/2026-12-19-B-245b-slice4-verification.md) / [証跡](audits/2026-12-19-B-245b-slice4-evidence/)。
+
 - **追加作物の成長画像・育成/調理アニメーション KantaLab 反映（`B-267` CLOSED PASS・`main` 統合 `5e77acad`）**:
   - KantaLab に B-253 feature `feat-cooking-expanded-ingredients-and-crops` を追加し、追加作物6種（ねぎ・だいこん・キャベツ・さつまいも・大豆・にんにく）の960×540成長画像＋成長アニメーション（72F）＋かつ丼調理アニメーション（84F）を登録。アニメーション一覧先頭に2本表示、AI検索は専用シノニム分離（固有20クエリ先頭・汎用誤爆なし）。
   - 検証: `pytest` **246 passed**・`node --check lab.js` PASS、独立パトロール4体＋再確認 **P0=0/P1=0**、Visual QA 最終 **PASS（P0=0/P1=0/P2=0/P3=2）**、公開 `https://knt5.com` のカタログ/3メディア HTTP 200・SHA一致・E2E（Desktop/Mobile・ライトボックス1/3〜3/3・アニメ一覧）PASS、公開AI検索12/12。画像は内容同一で16:9再レイアウト。本番・`pins.json`・ゲーム本体・リソースパック未接触。
