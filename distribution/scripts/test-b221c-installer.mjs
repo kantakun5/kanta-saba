@@ -10,6 +10,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REAL_SCRIPTS = __dirname;
 
+const STARTER_GUIDE_NAME = 'はじめにお読みください.txt';
 const BUILD_INSTALLER = path.join(REAL_SCRIPTS, 'build-client-installer.ps1');
 const BUILD_UNIFIED = path.join(REAL_SCRIPTS, 'build-unified-resourcepack.ps1');
 const TEMP_PARENT = 'C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode';
@@ -164,10 +165,12 @@ function makeInstallerRepo(rootDir, opts = {}) {
     ['Install.bat', '@echo off\r\n'],
     ['Clean-Mods.bat', '@echo off\r\n'],
     ['Install-FuguClient.ps1', '# synthetic\n'],
+    ['FuguInstallerCore.ps1', '# synthetic core\n'],
     ['messages.ja.json', '{}\n'],
     ['LICENSES.txt', 'synthetic licenses\n'],
     ['README.txt', 'synthetic readme\n'],
-    ['README-ja.txt', 'synthetic readme ja\n']
+    ['README-ja.txt', 'synthetic readme ja\n'],
+    [STARTER_GUIDE_NAME, 'synthetic starter guide\n']
   ]) {
     writeFile(path.join(ciDir, name), content);
   }
@@ -357,17 +360,22 @@ function runTests() {
       const zipPins = JSON.parse(entries.get('pins.json').toString('utf8'));
       assert.equal(zipPins.companion.filename, fx.companionFilename);
 
-      const mrpackEntries = readZipEntries(path.join(iso, 'out', 'Fugu-0.1.0-S9.mrpack'));
+      const mrpackEntries = readZipEntries(path.join(iso, 'out', 'Fugu-1.0.6.mrpack'));
       assert.equal(sha256Buf(mrpackEntries.get(`overrides/mods/${fx.companionFilename}`)), fx.candidateSha, 'mrpack companion sha mismatch');
       const mrIndex = JSON.parse(mrpackEntries.get('modrinth.index.json').toString('utf8'));
+      assert.equal(mrIndex.versionId, '1.0.6');
       assert.equal(mrIndex.files[0].hashes.sha256, fx.fabricApiSha);
+      const mrInstallProps = mrpackEntries.get('overrides/config/fugu-companion/install.properties').toString('utf8');
+      for (const line of ['installerVersion=1.0.6', 'channelUrl=https://www.knt5.com/client/latest.json', 'pageUrl=https://www.knt5.com/fugu#install', 'updateCheck=true']) {
+        assert.ok(mrInstallProps.includes(line), `mrpack install.properties missing line: ${line}`);
+      }
 
       const latest = readJson(path.join(iso, 'site-preview', 'client', 'latest.json'));
       assert.equal(latest.installerVersion, '1.0.6');
       assert.equal(latest.sha256, zipSha, 'isolated latest sha256 must equal final zip');
       assert.equal(latest.sizeBytes, fs.statSync(zipPath).size);
       assert.ok(fs.existsSync(path.join(iso, 'site-preview', 'downloads', 'FuguClientInstaller-1.0.6.zip')), 'site-preview download zip missing');
-      assert.ok(fs.existsSync(path.join(iso, 'site-preview', 'downloads', 'Fugu-0.1.0-S9.mrpack')), 'site-preview mrpack missing');
+      assert.ok(fs.existsSync(path.join(iso, 'site-preview', 'downloads', 'Fugu-1.0.6.mrpack')), 'site-preview mrpack missing');
 
       const releases = readJson(path.join(iso, 'releases.json'));
       const rel106 = releases.find((r) => r.installerVersion === '1.0.6');
@@ -476,7 +484,14 @@ function runTests() {
         const text = read(name);
         assert.ok(text.includes('Enter-FuguOpLock'), `${name} must join the .fugu-infra gate`);
         assert.ok(text.includes('Resolve-FuguTargetIdentity'), `${name} must classify the target`);
-        assert.ok(!text.includes('falling back to'), `${name} must not fall back`);
+        // Intent: no target/slot fallback. The only tolerated fallback line
+        // is the B-239 level-name sanitize warning (falling back to world).
+        for (const line of text.split(/\r?\n/).filter((l) => l.includes('falling back to'))) {
+          assert.ok(
+            line.includes('level-name') && line.includes('falling back to world'),
+            `${name} must not fall back (only the level-name warning may): ${line.trim()}`
+          );
+        }
         assert.ok(!text.includes('Desktop\\26.2'), `${name} must not reference slot-1 directly`);
       }
 

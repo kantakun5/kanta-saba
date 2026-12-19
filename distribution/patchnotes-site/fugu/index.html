@@ -74,14 +74,15 @@
         <ol class="install-steps">
           <li>Minecraft <strong>Java 版</strong>（有料）を入れる</li>
           <li>Minecraft Launcher を一度起動し、Microsoft アカウントでログインする</li>
-          <li>上の zip を展開し、<code>Install.bat</code> をダブルクリックする</li>
+          <li>上の zip を展開し、<code>Install.bat</code> をダブルクリックする。Minecraft / ランチャーが起動中なら、終了してよいか確認が出ます</li>
           <li>ランチャーで、今まで使っていた Fabric（または <strong>Fugu</strong>）を選ぶ</li>
           <li>ホワイトリストに入っていることを確認し、マルチプレイで <code>atoms-buy.tun.ply.gg</code> に入る</li>
         </ol>
         <div class="install-warn">
-          <strong>更新するとき:</strong> <code>Install.bat</code> は起動中の Minecraft / ランチャーを強制終了してから更新します。ワールドが保存されていないと消えることがあります。
-          すでに 26.2 用 Fabric がある人は、Companion だけ更新します（キー配置・プロファイルはそのまま）。
-          ない人だけ、専用プロファイル <strong>Fugu</strong> が作られます。
+          <strong>更新するとき:</strong> Minecraft / ランチャーが起動中のときは、一覧と「未保存のワールドが消える可能性があります」という注意を表示し、終了してよいか確認します。そのまま Enter（既定）では中止され、ファイルは変更されません。終了してよい場合だけ <code>y</code> を入力してください。
+          すでに Minecraft 26.2 用かつ Fabric Loader 0.19.3 以上の Fabric がある人は、Companion だけ更新します（キー配置・プロファイル・サーバー一覧はそのまま）。条件に合う Fabric がない人だけ、専用プロファイル <strong>Fugu</strong> が作られます。専用環境を新しく作るときは、標準の <code>.minecraft/mods</code> は変更されません（警告だけ表示します）。
+          自分で追加した MOD は残ります。退避するのは Fugu Companion / Fabric API の古い jar だけです（mod id で判定し、削除せず <code>mods\_removed</code> へ退避します。すべての jar を退避するのは <code>-WipeExtras</code> を明示指定したときだけです）。同名の古い jar は中身を確認し、<code>mods\_removed</code> の世代フォルダへバックアップしてから更新します。更新に失敗した場合は元のファイルへ戻すようロールバックし、戻せない場合は控えの場所を表示します。
+          実行ログは、保存できた場合に <code>%LOCALAPPDATA%\FuguClient\logs\</code> へ保存されます。失敗したときは画面にログパスが表示されるので、そのパスをホストに伝えてください。プロファイル登録が途中で失敗しても、もう一度実行すれば同じ専用プロファイルの作成から再開します。今後のインストーラー更新では、確認してから更新する仕様になりました。
         </div>
         <div class="key-row">
           <div><kbd>R</kbd> 職スキル 1</div>
@@ -410,19 +411,19 @@
         </details>
         <details>
           <summary>Install.bat を実行しても更新されません</summary>
-          <p><code>Install.bat</code> が Minecraft とランチャーを強制終了してから更新します。止まらないときはタスクマネージャーで終了して再実行してください。</p>
+          <p><code>Install.bat</code> は、Minecraft / ランチャーが起動していると、一覧と「未保存のワールドが消える可能性があります」という注意を表示し、終了してよいか確認します。そのまま Enter（既定）や <code>n</code> では中止され、ファイルは変更されません。この場合、更新は始まりません。終了してよい場合だけ <code>y</code> を入力するか、先に Minecraft / ランチャーを自分で終了してから再実行してください。失敗したときは、画面に表示されるログパスをホストに伝えてください（実行ログは、保存できた場合に <code>%LOCALAPPDATA%\FuguClient\logs\</code> へ保存されます）。</p>
         </details>
         <details>
           <summary>Fabric が古い jar で起動に失敗します</summary>
-          <p>zip 内の <code>Clean-Mods.bat</code> を実行してください。余分な jar は削除せず <code>mods\_removed</code> へ退避します。</p>
+          <p>zip 内の <code>Clean-Mods.bat</code> を実行してください。<code>Clean-Mods.bat</code> は Fugu 専用プロファイル／専用フォルダだけを対象にし、自分で追加した MOD は残します。退避するのは Fugu Companion / Fabric API の古い jar だけです（mod id で判定し、削除せず <code>mods\_removed</code> へ退避します）。掃除するものが無ければ、ゲームは終了しません。</p>
         </details>
         <details>
           <summary>すでに Fabric を使っています。設定は消えますか？</summary>
-          <p>消えません。Companion だけ追加・更新します。キー配置・プロファイル・サーバー一覧はそのままです。</p>
+          <p>消えません。再利用できるのは Minecraft 26.2 用かつ Fabric Loader 0.19.3 以上の Fabric です。Companion だけ追加・更新し、自分で追加した MOD も残します。退避するのは Fugu Companion / Fabric API の古い jar だけです（削除せず <code>mods\_removed</code> へ退避します）。キー配置・プロファイル・サーバー一覧はそのままです。条件に合う Fabric が無い場合は専用プロファイル「Fugu」が作られます。</p>
         </details>
         <details>
           <summary>ゲーム内で更新しろと言われました</summary>
-          <p>このページから最新 zip を入れて <code>Install.bat</code> を実行してください。起動中なら Minecraft / ランチャーを止めてから更新します。</p>
+          <p>このページから最新 zip を入れて <code>Install.bat</code> を実行してください。起動中なら、終了してよいか確認が出ます。そのまま Enter（既定）では中止されるので、終了してよい場合だけ <code>y</code> を入力するか、先に Minecraft / ランチャーを終了してから実行してください。</p>
         </details>
         <details>
           <summary>ログイン報酬が入りません</summary>
@@ -439,6 +440,15 @@
         <p class="hint">プレイヤー向けの変更だけ載せています。細かい内部の話は省略しています。</p>
 
         <article class="patch-entry latest">
+          <h3>2026-12-19 — インストーラー 1.0.7（確認してから更新・公開時反映）</h3>
+          <ul>
+            <li>起動中は一覧と注意を表示し、確認してから終了します（そのまま Enter では中止され、ファイルは変更されません）</li>
+            <li>自分で追加した MOD は残し、Fugu Companion / Fabric API の古い jar だけを退避します。同名の古い jar はバックアップしてから更新し、失敗時は元へ戻すようロールバックします（戻せない場合は控えの場所を表示します）</li>
+            <li>実行ログは保存できた場合に保存し、失敗時は画面にログパスを表示します</li>
+          </ul>
+        </article>
+
+        <article class="patch-entry">
           <h3>2026-10-18 — スロットの還元率</h3>
           <ul>
             <li>コイン本線の理論還元を 98% にした。当たりは賭け金×倍率（賭け金込み）</li>
@@ -468,7 +478,7 @@
           <h3>2026-08-16 — クライアント更新</h3>
           <ul>
             <li>残高・戦闘の HUD と、装備エンチャント表示</li>
-            <li>Install.bat は起動中の Minecraft / ランチャーを強制終了してから更新する</li>
+            <li>当時は Install.bat が起動中の Minecraft / ランチャーを強制終了してから更新していた（2026-12-19 の 1.0.7 公開時に確認してから終了する仕様へ変更）</li>
             <li>古いクライアントで入ると、このサイトからの更新を案内</li>
           </ul>
         </article>

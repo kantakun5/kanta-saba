@@ -13,6 +13,18 @@
 # regardless of -SkipSiteCopy. Same-version regeneration (-NoBump or an
 # already existing -InstallerVersion) is refused before packaging with
 # VERSION_ARTIFACT_MISMATCH / BASELINE_MANIFEST_MISSING (no bypass switch).
+#
+# B-277 modes (non-isolated):
+#  - Candidate mode (-SkipSiteCopy): repository release documents
+#    (installer-manifest.json / version.json / releases.json), packwiz/**
+#    and patchnotes-site/** are never written. Artifacts and the site
+#    preview are generated under out/candidate-<releaseVer>/ only.
+#  - Publish mode (no -SkipSiteCopy): everything is generated and verified
+#    in a temporary stage first, then applied to the repository in a
+#    backup-backed transaction (latest.json last, atomic replace, full
+#    rollback on any failure, read-back verification before commit).
+# Required root templates are validated before packaging and re-verified
+# inside the finished zip (PL191).
 [CmdletBinding()]
 param(
   [switch]$SkipBuild,
@@ -30,6 +42,28 @@ $ErrorActionPreference = "Stop"
 $Root = Get-FuguRepoRoot $PSScriptRoot
 $InstallerDir = Join-Path $Root "distribution\client-installer"
 $Isolated = (-not [string]::IsNullOrWhiteSpace($OutputBaseDir))
+# B-277: non-isolated runs split into candidate mode (-SkipSiteCopy) and
+# publish mode (default). Candidate/publish staging paths are resolved
+# below once $releaseVer is known.
+$CandidateMode = (-not $Isolated) -and [bool]$SkipSiteCopy
+$PublicMode = (-not $Isolated) -and (-not [bool]$SkipSiteCopy)
+$CandidateRoot = $null
+$PublicStageRoot = $null
+# Starter-guide filename (Japanese) built from code points so this pure
+# ASCII script parses identically under PowerShell 5.1 with any BOM/code page.
+$StarterGuideName = (-join @([char]0x306F, [char]0x3058, [char]0x3081, [char]0x306B, [char]0x304A, [char]0x8AAD, [char]0x307F, [char]0x304F, [char]0x3060, [char]0x3055, [char]0x3044)) + ".txt"
+# PL191: required root templates. Any missing file fails before packaging.
+$RequiredTemplates = @(
+  "Install.bat",
+  "Clean-Mods.bat",
+  "Install-FuguClient.ps1",
+  "FuguInstallerCore.ps1",
+  "messages.ja.json",
+  "LICENSES.txt",
+  "README.txt",
+  "README-ja.txt",
+  $StarterGuideName
+)
 $IsoRoot = $null
 if ([string]::IsNullOrWhiteSpace($PinsPath)) {
   $EffectivePinsPath = Join-Path $InstallerDir "pins.json"
@@ -208,6 +242,150 @@ function Assert-ZipEntrySha256([string]$ZipPath, [string]$EntryName, [string]$Ex
   }
 }
 
+function Assert-RequiredTemplatesExist {
+  param(
+    [Parameter(Mandatory = $true)][string]$Dir,
+    [Parameter(Mandatory = $true)][string[]]$Names
+  )
+  # PL191: fail before any packaging write when a required template is absent.
+  $missing = @()
+  foreach ($name in $Names) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Dir $name) -PathType Leaf)) { $missing += $name }
+  }
+  if ($missing.Count -gt 0) {
+    throw "MISSING_REQUIRED_TEMPLATE: required installer template(s) missing under $Dir : $($missing -join ', ')"
+  }
+}
+
+function Assert-ZipRequiredEntries {
+  param(
+    [Parameter(Mandatory = $true)][string]$ZipPath,
+    [Parameter(Mandatory = $true)][string[]]$EntryNames
+  )
+  # PL191: the finished zip must contain every required template, generated
+  # document and payload file.
+  Add-Type -AssemblyName System.IO.Compression
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $present = @{}
+  $zip = [System.IO.Compression.ZipFile]::OpenRead($ZipPath)
+  try {
+    foreach ($entry in $zip.Entries) { $present[[string]$entry.FullName] = $true }
+  } finally { $zip.Dispose() }
+  $missing = @()
+  foreach ($name in $EntryNames) {
+    if (-not $present.ContainsKey($name)) { $missing += $name }
+  }
+  if ($missing.Count -gt 0) {
+    throw "ZIP_REQUIRED_ENTRY_MISSING: $ZipPath lacks required entries: $($missing -join ', ')"
+  }
+}
+
+function Copy-FileChecked([string]$Src, [string]$Dest) {
+  if (Test-Path -LiteralPath $Dest -PathType Container) {
+    throw "PUBLISH_DEST_IS_DIRECTORY: destination is a directory: $Dest"
+  }
+  $parent = Split-Path -Parent $Dest
+  if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent)) {
+    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+  }
+  [System.IO.File]::Copy($Src, $Dest, $true)
+}
+
+function Copy-FileAtomic([string]$Src, [string]$Dest) {
+  if (Test-Path -LiteralPath $Dest -PathType Container) {
+    throw "PUBLISH_DEST_IS_DIRECTORY: destination is a directory: $Dest"
+  }
+  $parent = Split-Path -Parent $Dest
+  if (-not [string]::IsNullOrEmpty($parent) -and -not (Test-Path -LiteralPath $parent)) {
+    New-Item -ItemType Directory -Force -Path $parent | Out-Null
+  }
+  $tmp = $Dest + ".tmp-" + [System.Guid]::NewGuid().ToString("N")
+  $replaceBackup = $Dest + ".bak-" + [System.Guid]::NewGuid().ToString("N")
+  try {
+    [System.IO.File]::Copy($Src, $tmp, $false)
+    if (Test-Path -LiteralPath $Dest -PathType Leaf) {
+      # File.Replace needs an explicit backup path under PowerShell 5.1
+      # (a $null third argument fails overload resolution); it is removed
+      # immediately after the atomic replace and the transaction backup
+      # remains the authoritative rollback copy.
+      [System.IO.File]::Replace($tmp, $Dest, $replaceBackup)
+    } else {
+      [System.IO.File]::Move($tmp, $Dest)
+    }
+  } finally {
+    if (Test-Path -LiteralPath $tmp -PathType Leaf) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $replaceBackup -PathType Leaf) { Remove-Item -LiteralPath $replaceBackup -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+function Invoke-PublishTransaction {
+  param(
+    [Parameter(Mandatory = $true)][array]$Operations,
+    [Parameter(Mandatory = $true)][string]$BackupRoot,
+    [scriptblock]$Verify
+  )
+  # PL194: backup-backed publish. Every destination is backed up before it
+  # is touched (records are registered before applying, so even a partial
+  # copy is rolled back). On any failure all applied files are restored
+  # from backup (newly created files are removed) and the script exits
+  # non-zero. Backups are kept only when rollback itself fails.
+  $records = @()
+  $idx = 0
+  $committed = $false
+  $rollbackOk = $false
+  try {
+    New-Item -ItemType Directory -Force -Path $BackupRoot | Out-Null
+    foreach ($op in $Operations) {
+      $dest = [string]$op.Dest
+      if (Test-Path -LiteralPath $dest -PathType Container) {
+        throw "PUBLISH_DEST_IS_DIRECTORY: destination is a directory: $dest"
+      }
+      $rec = [pscustomobject]@{ Dest = $dest; Existed = $false; BackupPath = "" }
+      if (Test-Path -LiteralPath $dest -PathType Leaf) {
+        $backupPath = Join-Path $BackupRoot ("backup-" + $idx + ".bak")
+        Copy-Item -LiteralPath $dest -Destination $backupPath -Force
+        $rec.Existed = $true
+        $rec.BackupPath = $backupPath
+      }
+      $records += $rec
+      $idx++
+      if ($op.DeleteOnly) {
+        if (Test-Path -LiteralPath $dest -PathType Leaf) { Remove-Item -LiteralPath $dest -Force }
+      } elseif ($op.Atomic) {
+        Copy-FileAtomic ([string]$op.Src) $dest
+      } else {
+        Copy-FileChecked ([string]$op.Src) $dest
+      }
+    }
+    if ($null -ne $Verify) { & $Verify }
+    $committed = $true
+  } catch {
+    $primary = $_.Exception.Message
+    $rollbackErrors = @()
+    for ($i = $records.Count - 1; $i -ge 0; $i--) {
+      $rec = $records[$i]
+      try {
+        if ($rec.Existed) {
+          Copy-FileChecked $rec.BackupPath $rec.Dest
+        } elseif (Test-Path -LiteralPath $rec.Dest -PathType Leaf) {
+          Remove-Item -LiteralPath $rec.Dest -Force
+        }
+      } catch { $rollbackErrors += "$($rec.Dest): $($_.Exception.Message)" }
+    }
+    if ($rollbackErrors.Count -eq 0) { $rollbackOk = $true }
+    if ($rollbackOk) {
+      throw "PUBLISH_FAILED_ROLLED_BACK: $primary"
+    }
+    throw "PUBLISH_FAILED_ROLLBACK_INCOMPLETE: $primary | rollback errors: $($rollbackErrors -join '; ') | backups kept at $BackupRoot"
+  } finally {
+    if (($committed -or $rollbackOk) -and (Test-Path -LiteralPath $BackupRoot)) {
+      Remove-Item -LiteralPath $BackupRoot -Recurse -Force -ErrorAction SilentlyContinue
+    } elseif (-not $committed -and -not $rollbackOk) {
+      Write-Host "Publish backups retained for manual recovery: $BackupRoot"
+    }
+  }
+}
+
 function Remove-UnreferencedModJars([string]$ModsDir, [string[]]$AllowedFileNames) {
   # B-221c: sweep every *.jar not referenced by pins.json from a mods dir.
   if (-not (Test-Path -LiteralPath $ModsDir -PathType Container)) { return }
@@ -288,7 +466,10 @@ function Assert-NotSameVersionForeign {
 
 function Bump-PatchVersion([string]$raw) {
   $core = "$raw"
-  if ($core.Contains("-")) { $core = $core.Split("-")[0] }
+  # PL196: cut at both '-' (pre-release) and '+' (build metadata), matching
+  # the client-side semver rule (1.2.3+45 -> 1.2.3 -> patch bump 1.2.4).
+  $cut = $core.IndexOfAny([char[]]@('-', '+'))
+  if ($cut -ge 0) { $core = $core.Substring(0, $cut) }
   $parts = @($core.Split("."))
   while ($parts.Count -lt 3) { $parts += "0" }
   $patch = 0
@@ -299,6 +480,10 @@ function Bump-PatchVersion([string]$raw) {
 
 if (-not (Test-Path -LiteralPath $EffectivePinsPath)) { throw "Missing $EffectivePinsPath" }
 $Pins = Read-Utf8Json $EffectivePinsPath
+
+# PL191: required templates must all exist before any packaging write
+# (no zip, generated documents or release records are produced otherwise).
+Assert-RequiredTemplatesExist -Dir $InstallerDir -Names $RequiredTemplates
 
 $VersionPath = Join-Path $InstallerDir "version.json"
 $BaselineManifestPath = Join-Path $InstallerDir "installer-manifest.json"
@@ -323,26 +508,66 @@ if ($InstallerVersion) {
 } else {
   $releaseVer = "1.0.0"
 }
+# P3-4: reject malformed versions before any staging path (in particular
+# out/candidate-<ver>/) is derived from $releaseVer or anything is written.
+if ($releaseVer -notmatch '^[0-9]+\.[0-9]+\.[0-9]+([+-][A-Za-z0-9._-]+)?$') {
+  throw "INVALID_INSTALLER_VERSION: '$releaseVer' (expected MAJOR.MINOR.PATCH with optional -suffix/+metadata)"
+}
 if (-not $Notes) { $Notes = "client v$releaseVer" }
 Write-Host "Installer version: v$releaseVer"
+
+# B-277 mode resolution (PL192/PL194). Isolated paths were set above and
+# stay unchanged. Candidate mode stages everything under
+# out/candidate-<releaseVer>/ (the only repository tree written). Publish
+# mode stages everything in a temporary directory and only touches the
+# repository through the transactional publish at the end.
+if ($CandidateMode) {
+  $CandidateRoot = Join-Path $InstallerDir ("out\candidate-" + $releaseVer)
+  $Payload = Join-Path $CandidateRoot "payload"
+  $OutDir = $CandidateRoot
+  $PackwizRoot = Join-Path $CandidateRoot "packwiz"
+  $SitePreviewRoot = Join-Path $CandidateRoot "site-preview"
+  $GeneratedManifestPath = Join-Path $CandidateRoot "installer-manifest.json"
+  $GeneratedVersionPath = Join-Path $CandidateRoot "version.json"
+  $GeneratedReleasesPath = Join-Path $CandidateRoot "releases.json"
+  $GeneratedPinsPath = Join-Path $CandidateRoot "pins.json"
+  Write-Host "CANDIDATE mode (SkipSiteCopy): artifacts under $CandidateRoot (repository release documents untouched)"
+} elseif ($PublicMode) {
+  $PublicStageRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("fugu-installer-stage-" + $releaseVer + "-" + [System.Guid]::NewGuid().ToString("N"))
+  $Payload = Join-Path $PublicStageRoot "payload"
+  $OutDir = Join-Path $PublicStageRoot "out"
+  $PackwizRoot = Join-Path $PublicStageRoot "packwiz"
+  $SitePreviewRoot = $null
+  $GeneratedManifestPath = Join-Path $PublicStageRoot "installer-manifest.json"
+  $GeneratedVersionPath = Join-Path $PublicStageRoot "version.json"
+  $GeneratedReleasesPath = Join-Path $PublicStageRoot "releases.json"
+  # Publish mode never rewrites pins.json; the effective pins file is only
+  # read (baseline) and copied into the zip staging area.
+  $GeneratedPinsPath = $EffectivePinsPath
+  Write-Host "PUBLISH mode: staging under $PublicStageRoot (repository updated transactionally at the end)"
+}
+$StageDir = Join-Path $OutDir "FuguClientInstaller"
 
 New-Item -ItemType Directory -Force -Path $Payload, (Join-Path $Payload "mods"), (Join-Path $Payload "resourcepacks"), $OutDir | Out-Null
 if ($Isolated) {
   New-Item -ItemType Directory -Force -Path (Join-Path $PackwizRoot "mods"), (Join-Path $SitePreviewRoot "client"), (Join-Path $SitePreviewRoot "downloads") | Out-Null
   Write-Host "ISOLATED OutputBaseDir=$IsoRoot TEMP=$env:TEMP GRADLE_USER_HOME=$env:GRADLE_USER_HOME FUGU_BUILD_ROOT=$env:FUGU_BUILD_ROOT (repository trees are read-only)"
+} elseif ($CandidateMode) {
+  New-Item -ItemType Directory -Force -Path (Join-Path $PackwizRoot "mods"), (Join-Path $SitePreviewRoot "client"), (Join-Path $SitePreviewRoot "downloads") | Out-Null
 }
 
 if (-not $SkipDownload) {
   Save-Url $Pins.fabricApi.url (Join-Path $Payload ("mods\" + $Pins.fabricApi.filename)) $Pins.fabricApi.sha256
   Save-Url $Pins.fabricInstaller.jarUrl (Join-Path $Payload "fabric-installer.jar") $Pins.fabricInstaller.jarSha256
   Save-Url $Pins.fabricInstaller.exeUrl (Join-Path $Payload "fabric-installer.exe") $Pins.fabricInstaller.exeSha256
-} elseif ($Isolated) {
-  # B-221c read-only baseline: copy the repository payload files into the
-  # isolation root after pins.json SHA-256 verification. Missing mandatory
-  # files or any hash mismatch fail closed; the repository is never written.
+} else {
+  # B-221c/B-277 read-only baseline: copy the repository payload files into
+  # the staging payload after pins.json SHA-256 verification. Missing
+  # mandatory files or any hash mismatch fail closed; the repository
+  # payload is never written in any mode (candidate/publish stage first).
   $repoPayload = Join-Path $InstallerDir "payload"
   $baselineJar = Join-Path $repoPayload "fabric-installer.jar"
-  if (-not (Test-Path -LiteralPath $baselineJar -PathType Leaf)) { throw "BASELINE_PAYLOAD_MISSING: $baselineJar (required with -OutputBaseDir -SkipDownload)" }
+  if (-not (Test-Path -LiteralPath $baselineJar -PathType Leaf)) { throw "BASELINE_PAYLOAD_MISSING: $baselineJar (required with -SkipDownload)" }
   Assert-Sha256 $baselineJar ([string]$Pins.fabricInstaller.jarSha256)
   Copy-Item -LiteralPath $baselineJar -Destination (Join-Path $Payload "fabric-installer.jar") -Force
   $baselineExe = Join-Path $repoPayload "fabric-installer.exe"
@@ -351,7 +576,7 @@ if (-not $SkipDownload) {
     Copy-Item -LiteralPath $baselineExe -Destination (Join-Path $Payload "fabric-installer.exe") -Force
   }
   $baselineApi = Join-Path $repoPayload ("mods\" + [string]$Pins.fabricApi.filename)
-  if (-not (Test-Path -LiteralPath $baselineApi -PathType Leaf)) { throw "BASELINE_PAYLOAD_MISSING: $baselineApi (required with -OutputBaseDir -SkipDownload)" }
+  if (-not (Test-Path -LiteralPath $baselineApi -PathType Leaf)) { throw "BASELINE_PAYLOAD_MISSING: $baselineApi (required with -SkipDownload)" }
   Assert-Sha256 $baselineApi ([string]$Pins.fabricApi.sha256)
   Copy-Item -LiteralPath $baselineApi -Destination (Join-Path $Payload ("mods\" + [string]$Pins.fabricApi.filename)) -Force
   Write-Host "Baseline payload copied read-only from $repoPayload (SHA-256 verified against pins.json)"
@@ -400,7 +625,6 @@ $compDest = Join-Path $Payload ("mods\" + $Pins.companion.filename)
 Copy-Item -LiteralPath $compSrc.FullName -Destination $compDest -Force
 $compSha = Get-Sha256 $compDest
 $compSha1 = Get-Sha1 $compDest
-$compSize = Get-FileSize $compDest
 if ($compSha -ne $candidateCompanionSha) { throw "Companion copy SHA-256 mismatch: $compDest" }
 Write-Host "Companion $($Pins.companion.filename) sha256=$compSha"
 
@@ -523,12 +747,27 @@ Assert-Sha256 (Join-Path $packwizMods ([string]$Pins.companion.filename)) $compS
 # .mrpack for Prism / Modrinth App
 $mrStage = Join-Path $OutDir "mrpack-stage"
 if (Test-Path $mrStage) { Remove-Item $mrStage -Recurse -Force }
-New-Item -ItemType Directory -Force -Path (Join-Path $mrStage "overrides\mods") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $mrStage "overrides\mods"), (Join-Path $mrStage "overrides\config\fugu-companion") | Out-Null
 Copy-Item $compDest (Join-Path $mrStage "overrides\mods\$($Pins.companion.filename)") -Force
+# PL195: ship install.properties so a fresh mrpack environment reports the
+# current installer version/channel instead of "not installed / outdated".
+$installPropsLines = @(
+  "installerVersion=$releaseVer",
+  "channelUrl=$channelUrl",
+  "pageUrl=$pageUrl",
+  "updateCheck=true"
+)
+$installPropsPath = Join-Path $mrStage "overrides\config\fugu-companion\install.properties"
+Write-Utf8NoBom $installPropsPath (($installPropsLines -join "`n") + "`n")
+$installPropsBack = [System.IO.File]::ReadAllText($installPropsPath, [System.Text.UTF8Encoding]::new($false))
+if ($installPropsBack.Contains("`r")) { throw "install.properties must use LF line endings only" }
+foreach ($line in $installPropsLines) {
+  if (-not $installPropsBack.Contains($line)) { throw "install.properties missing required line: $line" }
+}
 $mrIndex = [ordered]@{
   formatVersion = 1
   game          = "minecraft"
-  versionId     = [string]$Pins.packVersion
+  versionId     = $releaseVer
   name          = [string]$Pins.packName
   summary       = "Fugu server companion client (Fabric $($Pins.minecraft))"
   files         = @(
@@ -546,7 +785,7 @@ $mrIndex = [ordered]@{
   }
 }
 Write-Utf8NoBom (Join-Path $mrStage "modrinth.index.json") ($mrIndex | ConvertTo-Json -Depth 8)
-$mrpack = Join-Path $OutDir ("Fugu-" + $Pins.packVersion + ".mrpack")
+$mrpack = Join-Path $OutDir ("Fugu-" + $releaseVer + ".mrpack")
 Write-ZipDir $mrStage $mrpack
 Write-Host "Wrote $mrpack"
 # Type-wise verification: the companion jar inside the .mrpack must be the
@@ -562,26 +801,18 @@ $verOut = [ordered]@{
 }
 Write-Utf8NoBom $GeneratedVersionPath (($verOut | ConvertTo-Json -Depth 4) + "`n")
 
-if ($Isolated) {
-  # The effective pins.json bundled into the zip is the isolated generated
-  # copy, never the repository file copied at packaging time.
+if ($Isolated -or $CandidateMode) {
+  # The effective pins.json bundled into the zip (and shown as the
+  # candidate artifact) is the generated copy, never a repository write.
   Copy-Item -LiteralPath $EffectivePinsPath -Destination $GeneratedPinsPath -Force
 }
 
 if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
-$copyRoot = @(
-  "Install.bat",
-  "Clean-Mods.bat",
-  "Install-FuguClient.ps1",
-  "messages.ja.json",
-  "LICENSES.txt",
-  "README.txt",
-  "README-ja.txt"
-)
-foreach ($name in $copyRoot) {
+foreach ($name in $RequiredTemplates) {
   $src = Join-Path $InstallerDir $name
-  if (Test-Path -LiteralPath $src) { Copy-Item $src (Join-Path $StageDir $name) -Force }
+  if (-not (Test-Path -LiteralPath $src -PathType Leaf)) { throw "Required template missing at packaging: $src" }
+  Copy-Item -LiteralPath $src -Destination (Join-Path $StageDir $name) -Force
 }
 # Generated documents always come from their generated locations.
 Copy-Item -LiteralPath $GeneratedPinsPath -Destination (Join-Path $StageDir "pins.json") -Force
@@ -614,6 +845,17 @@ if ([string]$zipManifest.companion.sha256 -ne $compSha) { throw "installer-manif
 if ([string]$zipManifest.fabricApi.sha256 -ne [string]$Pins.fabricApi.sha256) { throw "installer-manifest.json fabricApi.sha256 mismatch (expected pins sha256)" }
 $zipVersion = Read-Utf8Json (Join-Path $StageDir "version.json")
 if ([string]$zipVersion.installerVersion -ne $releaseVer) { throw "version.json installerVersion mismatch (expected $releaseVer)" }
+# PL191: every required template, generated document and payload file must
+# be present inside the finished zip.
+$requiredZipEntries = @($RequiredTemplates) + @(
+  "installer-manifest.json",
+  "version.json",
+  "pins.json",
+  "payload/fabric-installer.jar",
+  ("payload/mods/" + [string]$Pins.fabricApi.filename),
+  ("payload/mods/" + [string]$Pins.companion.filename)
+)
+Assert-ZipRequiredEntries $zip $requiredZipEntries
 
 $history = @()
 if (Test-Path -LiteralPath $BaselineReleasesPath) {
@@ -659,9 +901,12 @@ if ($Isolated) {
   }
   Write-Utf8NoBom (Join-Path $clientDir "latest.json") (ConvertTo-JsonDocument $latestDoc)
   Write-Host "Isolated site preview generated under $SitePreviewRoot (repository patchnotes-site untouched)"
-} elseif (-not $SkipSiteCopy) {
-  $dlDir = Join-Path $Root "distribution\patchnotes-site\downloads"
-  $clientDir = Join-Path $Root "distribution\patchnotes-site\client"
+} elseif ($CandidateMode) {
+  # PL192 candidate preview: artifacts and preview live under
+  # out/candidate-<releaseVer>/ only; repository release documents,
+  # packwiz/** and patchnotes-site/** are never written.
+  $dlDir = Join-Path $SitePreviewRoot "downloads"
+  $clientDir = Join-Path $SitePreviewRoot "client"
   New-Item -ItemType Directory -Force -Path $dlDir, $clientDir | Out-Null
   Copy-Item $zip (Join-Path $dlDir $zipName) -Force
   Copy-Item $zip (Join-Path $dlDir "FuguClientInstaller.zip") -Force
@@ -669,13 +914,114 @@ if ($Isolated) {
     Copy-Item $mrpack (Join-Path $dlDir (Split-Path $mrpack -Leaf)) -Force
   }
   Write-Utf8NoBom (Join-Path $clientDir "latest.json") (ConvertTo-JsonDocument $latestDoc)
+  Write-Host "Candidate v$releaseVer generated under $CandidateRoot (repository release documents untouched)"
+} elseif ($PublicMode) {
+  # PL194 publish: all artifacts were generated and verified in the
+  # temporary stage, then applied in one backup-backed transaction with
+  # latest.json last (atomic replace). The out/ copies (versioned zip,
+  # fixed-name zip, mrpack) are transaction operations too, so a
+  # mid-publish failure rolls them back to their previous state (or
+  # removes them when they did not exist before) instead of leaving
+  # new-version artifacts behind. Any failure rolls every applied file
+  # back and exits non-zero.
+  $stagingLatestPath = Join-Path $PublicStageRoot "latest.json"
+  Write-Utf8NoBom $stagingLatestPath (ConvertTo-JsonDocument $latestDoc)
+
+  $repoOutDir = Join-Path $InstallerDir "out"
+  New-Item -ItemType Directory -Force -Path $repoOutDir | Out-Null
+
+  $repoPackwizRoot = Join-Path $Root "distribution\packwiz"
+  $siteRoot = Join-Path $Root "distribution\patchnotes-site"
+  $repoDlDir = Join-Path $siteRoot "downloads"
+  $repoClientDir = Join-Path $siteRoot "client"
+  New-Item -ItemType Directory -Force -Path $repoDlDir, $repoClientDir | Out-Null
+
+  $operations = @()
+  $operations += @{ Src = $zip; Dest = (Join-Path $repoOutDir $zipName) }
+  $operations += @{ Src = $zip; Dest = (Join-Path $repoOutDir "FuguClientInstaller.zip") }
+  $operations += @{ Src = $mrpack; Dest = (Join-Path $repoOutDir (Split-Path $mrpack -Leaf)) }
+  $operations += @{ Src = $GeneratedManifestPath; Dest = (Join-Path $InstallerDir "installer-manifest.json") }
+  $operations += @{ Src = $GeneratedVersionPath; Dest = (Join-Path $InstallerDir "version.json") }
+  $operations += @{ Src = $GeneratedReleasesPath; Dest = (Join-Path $InstallerDir "releases.json") }
+
+  $packwizStageFull = (Get-Item -LiteralPath $PackwizRoot).FullName.TrimEnd("\", "/")
+  $stagingPackwizFiles = @(Get-ChildItem -LiteralPath $PackwizRoot -Recurse -File | Sort-Object FullName)
+  $stagingRelSet = @{}
+  foreach ($stageFile in $stagingPackwizFiles) {
+    $rel = $stageFile.FullName.Substring($packwizStageFull.Length + 1).Replace("\", "/")
+    $stagingRelSet[$rel.ToLowerInvariant()] = $true
+    $operations += @{ Src = $stageFile.FullName; Dest = (Join-Path $repoPackwizRoot $rel) }
+  }
+  # P3-6: publish mode owns the whole distribution/packwiz tree. Staging
+  # files replace it, and any repository packwiz file absent from staging
+  # is deleted as part of the transaction (backed up first, restored on
+  # rollback). Do not hand-place extra files under packwiz/** expecting
+  # them to survive a publish.
+  if (Test-Path -LiteralPath $repoPackwizRoot -PathType Container) {
+    $repoPackwizFull = (Get-Item -LiteralPath $repoPackwizRoot).FullName.TrimEnd("\", "/")
+    foreach ($repoFile in @(Get-ChildItem -LiteralPath $repoPackwizRoot -Recurse -File | Sort-Object FullName)) {
+      $rel = $repoFile.FullName.Substring($repoPackwizFull.Length + 1).Replace("\", "/")
+      if (-not $stagingRelSet.ContainsKey($rel.ToLowerInvariant())) {
+        $operations += @{ Dest = $repoFile.FullName; DeleteOnly = $true }
+      }
+    }
+  }
+  $operations += @{ Src = $zip; Dest = (Join-Path $repoDlDir $zipName) }
+  $operations += @{ Src = $zip; Dest = (Join-Path $repoDlDir "FuguClientInstaller.zip") }
+  $operations += @{ Src = $mrpack; Dest = (Join-Path $repoDlDir (Split-Path $mrpack -Leaf)) }
+  $operations += @{ Src = $stagingLatestPath; Dest = (Join-Path $repoClientDir "latest.json"); Atomic = $true }
+
+  $publishVerify = {
+    $repoManifest = Read-Utf8Json (Join-Path $InstallerDir "installer-manifest.json")
+    if ([string]$repoManifest.installerVersion -ne $releaseVer) { throw "publish read-back: installer-manifest.json installerVersion mismatch (expected $releaseVer)" }
+    if ([string]$repoManifest.companion.sha256 -ne $compSha) { throw "publish read-back: installer-manifest.json companion.sha256 mismatch" }
+    if ([string]$repoManifest.fabricApi.sha256 -ne [string]$Pins.fabricApi.sha256) { throw "publish read-back: installer-manifest.json fabricApi.sha256 mismatch" }
+    $repoVersion = Read-Utf8Json (Join-Path $InstallerDir "version.json")
+    if ([string]$repoVersion.installerVersion -ne $releaseVer) { throw "publish read-back: version.json installerVersion mismatch (expected $releaseVer)" }
+    $repoReleases = @((Read-Utf8Json (Join-Path $InstallerDir "releases.json")))
+    $relEntries = @($repoReleases | Where-Object { [string]$_.installerVersion -eq $releaseVer })
+    if ($relEntries.Count -ne 1) { throw "publish read-back: releases.json must contain exactly one v$releaseVer entry (found $($relEntries.Count))" }
+    if ([string]($relEntries[0].sha256) -ne $zipSha) { throw "publish read-back: releases.json sha256 mismatch" }
+    if ([int64]($relEntries[0].sizeBytes) -ne $zipSize) { throw "publish read-back: releases.json sizeBytes mismatch" }
+    foreach ($stageFile in $stagingPackwizFiles) {
+      $rel = $stageFile.FullName.Substring($packwizStageFull.Length + 1).Replace("\", "/")
+      $repoDest = Join-Path $repoPackwizRoot $rel
+      if (-not (Test-Path -LiteralPath $repoDest -PathType Leaf)) { throw "publish read-back: packwiz file missing after publish: $rel" }
+      if ((Get-Sha256 $repoDest) -ne (Get-Sha256 $stageFile.FullName)) { throw "publish read-back: packwiz file sha256 mismatch: $rel" }
+    }
+    if ((Get-Sha256 (Join-Path $repoOutDir $zipName)) -ne $zipSha) { throw "publish read-back: out versioned zip sha256 mismatch" }
+    if ((Get-Sha256 (Join-Path $repoOutDir "FuguClientInstaller.zip")) -ne $zipSha) { throw "publish read-back: out fixed zip sha256 mismatch" }
+    if ((Get-Sha256 (Join-Path $repoOutDir (Split-Path $mrpack -Leaf))) -ne (Get-Sha256 $mrpack)) { throw "publish read-back: out mrpack sha256 mismatch" }
+    if ((Get-Sha256 (Join-Path $repoDlDir $zipName)) -ne $zipSha) { throw "publish read-back: downloads versioned zip sha256 mismatch" }
+    if ((Get-Sha256 (Join-Path $repoDlDir "FuguClientInstaller.zip")) -ne $zipSha) { throw "publish read-back: downloads fixed zip sha256 mismatch" }
+    if ((Get-Sha256 (Join-Path $repoDlDir (Split-Path $mrpack -Leaf))) -ne (Get-Sha256 $mrpack)) { throw "publish read-back: downloads mrpack sha256 mismatch" }
+    $repoLatest = Read-Utf8Json (Join-Path $repoClientDir "latest.json")
+    if ([string]$repoLatest.installerVersion -ne $releaseVer) { throw "publish read-back: latest.json installerVersion mismatch (expected $releaseVer)" }
+    if ([string]$repoLatest.sha256 -ne $zipSha) { throw "publish read-back: latest.json sha256 mismatch" }
+    if ([int64]$repoLatest.sizeBytes -ne $zipSize) { throw "publish read-back: latest.json sizeBytes mismatch" }
+    if ([string]$repoLatest.companionFilename -ne [string]$Pins.companion.filename) { throw "publish read-back: latest.json companionFilename mismatch" }
+  }
+  try {
+    Invoke-PublishTransaction -Operations $operations -BackupRoot (Join-Path $PublicStageRoot "publish-backup") -Verify $publishVerify
+  } catch {
+    # P3-1: when rollback completed, the publish stage is disposable and
+    # is removed. On incomplete rollback (or any other failure) the stage
+    # and its backups are retained as recovery evidence.
+    if ($_.Exception.Message.StartsWith("PUBLISH_FAILED_ROLLED_BACK")) {
+      Remove-Item -LiteralPath $PublicStageRoot -Recurse -Force -ErrorAction SilentlyContinue
+      Write-Host "Publish rolled back; temp stage cleaned: $PublicStageRoot"
+    } else {
+      Write-Host "Publish failed; temp stage retained for recovery: $PublicStageRoot"
+    }
+    throw
+  }
   Write-Host "Published v$releaseVer to patchnotes-site (knt5.com/fugu#install)"
 }
 
 # Final cross-check: generated release documents must describe the exact
 # final zip (version, SHA-256, size). In isolated mode the preview documents
 # are the evidence; the repository documents are never used for acceptance.
-$finalLatestPath = if ($Isolated) { Join-Path $SitePreviewRoot "client\latest.json" } elseif (-not $SkipSiteCopy) { Join-Path $Root "distribution\patchnotes-site\client\latest.json" } else { $null }
+$finalLatestPath = if ($Isolated -or $CandidateMode) { Join-Path $SitePreviewRoot "client\latest.json" } elseif ($PublicMode) { Join-Path $Root "distribution\patchnotes-site\client\latest.json" } else { $null }
 if ($finalLatestPath) {
   $finalLatest = Read-Utf8Json $finalLatestPath
   if ([string]$finalLatest.installerVersion -ne $releaseVer) { throw "latest.json installerVersion mismatch (expected $releaseVer): $finalLatestPath" }
@@ -688,4 +1034,7 @@ $finalEntry = @($finalReleases | Where-Object { [string]$_.installerVersion -eq 
 if ($null -eq $finalEntry) { throw "releases.json missing entry v${releaseVer}: $GeneratedReleasesPath" }
 if ([string]$finalEntry.sha256 -ne $zipSha) { throw "releases.json sha256 mismatch (expected $zipSha): $GeneratedReleasesPath" }
 if ([int64]$finalEntry.sizeBytes -ne $zipSize) { throw "releases.json sizeBytes mismatch (expected $zipSize): $GeneratedReleasesPath" }
+if ($PublicMode -and $PublicStageRoot -and (Test-Path -LiteralPath $PublicStageRoot)) {
+  Remove-Item -LiteralPath $PublicStageRoot -Recurse -Force
+}
 Write-Host "Players: https://www.knt5.com/fugu#install"
