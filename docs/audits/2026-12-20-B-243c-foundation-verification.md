@@ -1,6 +1,7 @@
 # B-243c 共通基盤 検証記録（2026-12-20）
 
 - **状態**: `CLOSED PASS`（2026-12-20 共通基盤完了・5分割は別セッション実行待ち）
+- **main 統合**: `5009bb88`（2026-12-20、`merge(B-243c): 外部Paperプラグイン選定31 JAR共通基盤と5分割計画を統合`）
 - **計画書**: [B-243c 共通基盤＋5分割](../batches/B-243C-EXTERNAL-PAPER-PLUGINS.md)（子計画: [B-243c-1](../batches/B-243C-1-EXTERNAL-INFRA-PLUGINS.md) / [B-243c-2](../batches/B-243C-2-EXTERNAL-VISUAL-MINING-PLUGINS.md) / [B-243c-3](../batches/B-243C-3-EXTERNAL-LOGISTICS-VEHICLE-PLUGINS.md) / [B-243c-4](../batches/B-243C-4-EXTERNAL-ADMIN-CHAT-PLUGINS.md) / [B-243c-5](../batches/B-243C-5-EXTERNAL-UPGRADE-PLUGINS.md)）
 - **ブランチ / worktree**: `feat/b243c-external-plugins` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\b243c-external-plugins`（起点 `main` `042951e7`）
 - **ユーザー方針**: 2026-12-20「5分割して各分割をセッションでわけたい」→ 本バッチは **共通基盤＋5分割計画**。実外部プラグインの投入・検証は `B-243c-1`〜`5` の各セッションで実施する。
