@@ -129,8 +129,24 @@ export async function run(ctx) {
       await hunt.rcon("op fugubot2");
       await hunt.rcon("gamemode survival fugubot1");
       await hunt.rcon("gamemode survival fugubot2");
-      await hunt.tpWorld(bot1, 18000.5, 180, 18000.5);
-      await hunt.tpWorld(bot2, 18004.5, 180, 18000.5);
+      await hunt.rcon("hunt stop");
+      // Use the dedicated colosseum world so both bots are counted as arena
+      // participants regardless of the slot's legacy stored arena location.
+      const arenaReply = await hunt.rcon("hunt arena colosseum");
+      ctx.note(`arena: ${arenaReply}`);
+      const join1 = await hunt.chat(
+        bot1,
+        "/hunt join",
+        (text) => text.includes("コロシアム") || text.includes("アリーナ") || text.includes("Hunt"),
+        10_000
+      );
+      const join2 = await hunt.chat(
+        bot2,
+        "/hunt join",
+        (text) => text.includes("コロシアム") || text.includes("アリーナ") || text.includes("Hunt"),
+        10_000
+      );
+      ctx.note(`join: ${join1} / ${join2}`);
       await hunt.heal(bot1, false);
       await hunt.heal(bot2, false);
       await hunt.rcon("effect give fugubot1 minecraft:resistance 300 1 true");
