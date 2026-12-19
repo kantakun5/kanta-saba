@@ -28,5 +28,20 @@
   "key.fugu-companion.jukebox_vol_down": "ジュークボックス音量ダウン",
   "options.fugu.jukebox.header": "ジュークボックス",
   "options.fugu-companion.jukebox_own_volume": "自分のジュークボックス",
-  "options.fugu-companion.jukebox_others_volume": "他人のジュークボックス"
+  "options.fugu-companion.jukebox_others_volume": "他人のジュークボックス",
+  "options.fugu.voice.header": "マイク入力",
+  "options.fugu-companion.microphone": "マイク: %s",
+  "options.fugu-companion.microphone.tooltip": "ボイスメッセージの録音に使うマイクを選択",
+  "options.fugu-companion.microphone.system_default": "システム既定",
+  "options.fugu-companion.microphone.unavailable": "%s（利用不可）",
+  "screen.fugu-companion.voice_input.title": "マイク入力",
+  "screen.fugu-companion.voice_input.subtitle": "ボイスメッセージの録音に使うマイクを選びます。デフォルトはシステム既定です。",
+  "screen.fugu-companion.voice_input.back": "戻る",
+  "screen.fugu-companion.voice_input.none": "ほかの入力デバイスは見つかりませんでした",
+  "screen.fugu-companion.voice_input.hint": "クリックで選択 / Esc で戻る",
+  "screen.fugu-companion.voice_input.saved": "選択を保存しました",
+  "key.category.fugu-companion.map": "Fugu マップ",
+  "key.fugu-companion.map_open": "全体マップを開く / 閉じる",
+  "key.fugu-companion.map_quick_pin": "現在地に個人ピンを即作成",
+  "key.fugu-companion.map_toggle_minimap": "ミニマップ表示の切替"
 }

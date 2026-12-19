@@ -19,7 +19,10 @@
 //      - Host /jb sync deny -> /jb listen fugubot1 rejected -> /jb sync allow ->
 //        sync succeeds -> /jb sync deny mid-sync -> immediately cancelled + TOAST.
 //   5. 10-band EQ Copy-on-Write, others EQ override/bypass/reset, dual-channel volume sync.
-//   6. Mob headbang default ON (pig nod with 0 fall damage, invulnerable villager untouched).
+//   6. Mob headbang default ON, /jb headbang status, ON/OFF pitch contrast (fall_distance
+//      <= 0.25 / Y displacement <= 0.25 / health unchanged gates), unknown-arg safety,
+//      invulnerable villager untouched, standing tamed wolf + named villager attempted,
+//      sitting cat exclusion attempted (B-260 Step 7 extension).
 //   7. Vanilla disc interrupt/resume during custom play + standalone passthrough.
 //   8. Backpack hotbar-full guard (exact "「ホットバーを開けてください」"), slot 8 equip
 //      with PDC + back ItemDisplay, unequip, and /jb admin cleanup zero-orphan check.
@@ -61,6 +64,17 @@ const FIXTURE_DURATION_MS = 180_000;
 
 const PIG_TAG = "jb_b165_pig";
 const VIL_TAG = "jb_b165_vil";
+const WOLF_TAG = "jb_b165_wolf";
+const NAMED_VIL_TAG = "jb_b165_namedvil";
+const CAT_TAG = "jb_b165_cat";
+
+// B-260 Step 7 draft gates (plan section 3.8 "案" values, re-checkable; NOT the 12/19
+// choreography numbers). fall_distance is gated on the observed maximum because the
+// plugin never writes fallDistance (safe micro-hop only sets velocityY=0.18); a normal
+// game fall value is never assumed to be 0.
+const HEADBANG_MAX_FALL_DISTANCE = 0.25;
+const HEADBANG_MAX_Y_DISPLACEMENT = 0.25;
+const HEADBANG_HEALTH_TOLERANCE = 0.1;
 
 const SPOTS = [
   [25200, 250, 26200],
@@ -170,6 +184,25 @@ function intsToUuid(reply) {
     buf.writeInt32BE(Number(match[i + 1]), i * 4);
   }
   return normalizeUuid(buf.toString("hex"));
+}
+
+function uuidToNbtInts(uuidStr) {
+  const hex = String(uuidStr || "")
+    .replace(/-/g, "")
+    .toLowerCase();
+  if (!/^[0-9a-f]{32}$/.test(hex)) return "0,0,0,0";
+  const parts = [];
+  for (let i = 0; i < 4; i += 1) {
+    parts.push(Buffer.from(hex.slice(i * 8, i * 8 + 8), "hex").readInt32BE(0));
+  }
+  return parts.join(",");
+}
+
+function parsePosY(nbtReply) {
+  const match = String(nbtReply ?? "").match(/\[([-\d.]+)d?,\s*([-\d.]+)d?,\s*([-\d.]+)d?\]/);
+  if (!match) return null;
+  const y = Number(match[2]);
+  return Number.isFinite(y) ? y : null;
 }
 
 function sha256Hex(buf) {
@@ -873,6 +906,9 @@ export async function run(ctx) {
     try {
       await rcon(overworld(`kill @e[tag=${PIG_TAG}]`));
       await rcon(overworld(`kill @e[tag=${VIL_TAG}]`));
+      await rcon(overworld(`kill @e[tag=${WOLF_TAG}]`));
+      await rcon(overworld(`kill @e[tag=${NAMED_VIL_TAG}]`));
+      await rcon(overworld(`kill @e[tag=${CAT_TAG}]`));
     } catch {
       // entities may already be gone
     }
@@ -1899,16 +1935,63 @@ export async function run(ctx) {
     );
 
     // -----------------------------------------------------------------------
-    // Step 7: Mob Headbang (Default ON + Zero Fall Damage + Villager Safe)
+    // Step 7 (B-260 extension): Mob Headbang default ON / ON-OFF contrast /
+    // /jb headbang status / unknown-arg safety / exclusions.
+    // Draft gates: pig max fall_distance <= 0.25, Y displacement <= 0.25,
+    // health unchanged within 0.1 (plan section 3.8 "案" values). Rationale: the
+    // plugin only sets velocityY=0.18 for the safe micro-hop and never writes
+    // fallDistance (MobHeadbangService.applyHeadbang), so the observed maximum is
+    // gated instead of assuming fallDistance is 0 in normal play.
+    // Standing tamed wolf / named villager / sitting cat are attempted when the
+    // harness can summon+observe them; unobservable items are deferred to unit
+    // tests and real-client CUT04 and noted below (trade GUI operation is not
+    // required in this harness).
+    // Explicitly NOT covered by this harness (deferred to unit tests / CUT04, per
+    // B-260 section 3.8): duplicate-session handling, cold-cache/missing-.viz
+    // behaviour, and normal trade / pet-behaviour contrast. Trade GUI operation is
+    // not required here.
     // -----------------------------------------------------------------------
     await ctx.step(
-      "mob headbang default on, exclusion & toggle",
+      "mob headbang default on, exclusion, status & toggle (B-260)",
       async () => {
         const st = await rcon("jb status");
         if (!/activeSessions=[1-9]/.test(st)) {
           throw new Error(`expected active playback before headbang step: ${clip(st, 200)}`);
         }
 
+        // Default-ON evidence (file): persisted BOT1 setting before any toggle in this step.
+        let defaultSettingNote = "settings-file-unreadable";
+        try {
+          const settingsPath = path.join(dataDir, "players", uuids[BOT1], "settings.json");
+          if (fs.existsSync(settingsPath)) {
+            const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+            defaultSettingNote = `mobHeadbangEnabled=${parsed.mobHeadbangEnabled}`;
+            if (parsed.mobHeadbangEnabled !== true) {
+              throw new Error(
+                `expected default mobHeadbangEnabled=true at step start, got ${parsed.mobHeadbangEnabled}`
+              );
+            }
+          }
+        } catch (err) {
+          if (String(err.message).includes("expected default")) throw err;
+          defaultSettingNote = `settings-file-unreadable (${err.message})`;
+        }
+        ctx.note(`headbang default setting at step start: ${defaultSettingNote}`);
+        ctx.note(
+          "deferred to unit tests/CUT04 (not covered by this harness): duplicate-session, cold-cache/missing-.viz, normal trade/pet-behaviour contrast"
+        );
+
+        const ownerNbt = uuidToNbtInts(uuids[BOT1]);
+        // AI ブタが中央のジュークボックス（高さ1）に自動ジャンプして Y 変位 1.000 になるフレーク（run5/runB）を防ぐ 1x1 ガラスペン。lookAt/ホップは 1x1 内でも検証可能
+        const ix = jukeboxPos.x + 2;
+        const iy = jukeboxPos.y;
+        const iz = jukeboxPos.z + 2;
+        for (const layerY of [iy, iy + 1]) {
+          await rcon(overworld(`fill ${ix - 1} ${layerY} ${iz - 1} ${ix + 1} ${layerY} ${iz - 1} minecraft:glass`));
+          await rcon(overworld(`fill ${ix - 1} ${layerY} ${iz + 1} ${ix + 1} ${layerY} ${iz + 1} minecraft:glass`));
+          await rcon(overworld(`fill ${ix - 1} ${layerY} ${iz} ${ix - 1} ${layerY} ${iz} minecraft:glass`));
+          await rcon(overworld(`fill ${ix + 1} ${layerY} ${iz} ${ix + 1} ${layerY} ${iz} minecraft:glass`));
+        }
         await rcon(
           overworld(
             `summon minecraft:pig ${jukeboxPos.x + 2.5} ${jukeboxPos.y} ${jukeboxPos.z + 2.5} {PersistenceRequired:1b,Tags:["${PIG_TAG}"]}`
@@ -1917,6 +2000,21 @@ export async function run(ctx) {
         await rcon(
           overworld(
             `summon minecraft:villager ${jukeboxPos.x - 1.5} ${jukeboxPos.y} ${jukeboxPos.z + 2.5} {Invulnerable:1b,NoAI:1b,PersistenceRequired:1b,Rotation:[0.0f,0.0f],Tags:["${VIL_TAG}"]}`
+          )
+        );
+        await rcon(
+          overworld(
+            `summon minecraft:wolf ${jukeboxPos.x + 3.5} ${jukeboxPos.y} ${jukeboxPos.z - 1.5} {Owner:[I;${ownerNbt}],Sitting:0b,PersistenceRequired:1b,Tags:["${WOLF_TAG}"]}`
+          )
+        );
+        await rcon(
+          overworld(
+            `summon minecraft:villager ${jukeboxPos.x - 2.5} ${jukeboxPos.y} ${jukeboxPos.z - 1.5} {CustomName:'{"text":"B260NamedVillager"}',CustomNameVisible:1b,PersistenceRequired:1b,Tags:["${NAMED_VIL_TAG}"]}`
+          )
+        );
+        await rcon(
+          overworld(
+            `summon minecraft:cat ${jukeboxPos.x + 0.5} ${jukeboxPos.y} ${jukeboxPos.z - 2.5} {Owner:[I;${ownerNbt}],Sitting:1b,PersistenceRequired:1b,Tags:["${CAT_TAG}"]}`
           )
         );
 
@@ -1930,80 +2028,417 @@ export async function run(ctx) {
           jukeboxPos.z + 2.0
         );
 
-        const pigPitches = [];
-        const vilPitches = [];
-        let maxPigFall = 0;
-        for (let i = 0; i < 8; i += 1) {
-          await ctx.sleep(200);
-          const pigRot = await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] Rotation`));
-          let pigFall = await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] fall_distance`));
-          let fd = parseSingleFloat(pigFall);
-          if (fd === null) {
-            pigFall = await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] FallDistance`));
-            fd = parseSingleFloat(pigFall);
+        const pitches = {
+          pigA: [],
+          pigB: [],
+          pigC: [],
+          pigD: [],
+          wolf: [],
+          namedVil: [],
+          cat: [],
+          vilInv: [],
+        };
+        let pigFallMax = 0;
+        let pigYMin = Number.POSITIVE_INFINITY;
+        let pigYMax = Number.NEGATIVE_INFINITY;
+        let pigHealthFirst = null;
+        let headbangCurrentlyOff = false;
+        let noaiOnNote = "NoAI ON: not checked";
+        let noaiOffNote = "NoAI OFF: not checked";
+        let noaiReOnNote = "NoAI re-ON: not checked";
+        let noaiFinalNote = "NoAI final: not checked";
+
+        function pitchRange(list) {
+          return list.length ? Math.max(...list) - Math.min(...list) : 0;
+        }
+        function pitchMoving(list) {
+          return list.length >= 4 && (pitchRange(list) >= 8 || Math.max(...list) >= 15);
+        }
+        function fmtPitches(list) {
+          return list.map((n) => n.toFixed(1)).join(",");
+        }
+        function readBot1HeadbangSetting() {
+          try {
+            const settingsPath = path.join(dataDir, "players", uuids[BOT1], "settings.json");
+            if (!fs.existsSync(settingsPath)) return null;
+            const parsed = JSON.parse(fs.readFileSync(settingsPath, "utf8"));
+            return typeof parsed.mobHeadbangEnabled === "boolean" ? parsed.mobHeadbangEnabled : null;
+          } catch {
+            return null;
           }
-          const vilRot = await rcon(overworld(`data get entity @e[tag=${VIL_TAG},limit=1] Rotation`));
-          const pp = parseRotationPitch(pigRot);
-          const vp = parseRotationPitch(vilRot);
-          if (pp !== null) pigPitches.push(pp);
-          if (vp !== null) vilPitches.push(vp);
-          if (fd !== null && fd > maxPigFall) maxPigFall = fd;
         }
-        const pigHealth = parseSingleFloat(
-          await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] Health`))
-        );
-
-        if (pigPitches.length < 4) {
-          throw new Error(`failed to read pig Rotation samples: ${pigPitches.length}`);
-        }
-        const minPig = Math.min(...pigPitches);
-        const maxPig = Math.max(...pigPitches);
-        if (maxPig - minPig < 8 && maxPig < 15) {
-          throw new Error(`pig did not headbang (pitches=${pigPitches.map((n) => n.toFixed(1)).join(",")})`);
-        }
-        if (maxPigFall > 0.01) {
-          throw new Error(`pig accumulated fall_distance=${maxPigFall} during headbang micro-hop`);
-        }
-        if (pigHealth !== null && pigHealth < 10) {
-          throw new Error(`pig lost health during headbang micro-hop: health=${pigHealth}`);
-        }
-
-        if (vilPitches.length < 4) {
-          throw new Error(`failed to read invulnerable villager Rotation samples: ${vilPitches.length}`);
-        }
-        if (vilPitches.some((p) => Math.abs(p) > 0.01)) {
+        // /jb headbang on|off only marks the in-memory setting dirty; the file is flushed
+        // by an async 100-tick (5s) task, so an immediate read usually still shows the old
+        // value. Poll (200ms x 35 = ~7s, covering one flush cycle with margin) until the
+        // persisted value matches, and fail verification (never silently pass) if the file
+        // stays unreadable (null) or never reaches the expected value.
+        async function waitForHeadbangSetting(expected, label) {
+          let last = null;
+          for (let attempt = 0; attempt < 35; attempt += 1) {
+            last = readBot1HeadbangSetting();
+            if (last === expected) return last;
+            await ctx.sleep(200);
+          }
+          last = readBot1HeadbangSetting();
+          if (last === null) {
+            throw new Error(
+              `${label}: settings persistence unverifiable (settings.json unreadable after ~7s polling)`
+            );
+          }
           throw new Error(
-            `invulnerable villager was touched by headbang (pitches=${vilPitches.map((n) => n.toFixed(2)).join(",")})`
+            `${label}: settings.json did not reach mobHeadbangEnabled=${expected} within ~7s (last=${last})`
           );
         }
 
-        const shotHb = await capture(bots[BOT1], "b165-headbang");
-
-        const hbOff = await playerCommand(
-          bots[BOT1],
-          "/jb headbang off",
-          (line) => line.includes("モブヘドバンを"),
-          15_000
-        );
-        if (!hbOff.includes("モブヘドバンを OFF にしました")) {
-          throw new Error(`headbang off failed: ${hbOff}`);
+        async function readPitch(tag) {
+          const rot = await rcon(overworld(`data get entity @e[tag=${tag},limit=1] Rotation`));
+          return parseRotationPitch(rot);
         }
-        const hbOn = await playerCommand(
-          bots[BOT1],
-          "/jb headbang on",
-          (line) => line.includes("モブヘドバンを"),
-          15_000
-        );
-        if (!hbOn.includes("モブヘドバンを ON にしました")) {
-          throw new Error(`headbang on failed: ${hbOn}`);
+        // NoAI lifecycle (B-260 rev.4/5): a named villager is frozen (NoAI=1b) only
+        // while headbang applies and released when it stops. Paper 26.2 writes the
+        // NoAI tag only while isNoAi() is true, so an AI-on entity has no NoAI tag:
+        // 1b = frozen / tag absent = AI on (false). For an existing entity the
+        // absent-tag replies are "Can't get NoAI; tag doesn't exist", "has no data
+        // tag" and "Found no elements"; a missing entity ("Found no entities" ...)
+        // or any other uninterpretable reply must fail instead of reading as false.
+        async function readNoAIWithReply(tag) {
+          const reply = await rcon(overworld(`data get entity @e[tag=${tag},limit=1] NoAI`));
+          const text = String(reply ?? "");
+          if (/found no entities|no entities were found|no entity was found|no entity matches/i.test(text)) {
+            throw new Error(
+              `failed to read NoAI for tag=${tag} (entity not found): ${clip(text, 200)}`
+            );
+          }
+          if (/has no data|no data tag|found no elements|tag doesn't exist/i.test(text)) {
+            return { value: false, reply: text };
+          }
+          const matches = [...text.matchAll(/\b([01])b\b/g)];
+          if (matches.length) {
+            return { value: matches[matches.length - 1][1] === "1", reply: text };
+          }
+          throw new Error(`failed to parse NoAI reply for tag=${tag}: ${clip(text, 200)}`);
+        }
+        async function waitForNoAI(tag, expected, label) {
+          let last = null;
+          let lastReply = null;
+          let lastError = null;
+          for (let attempt = 0; attempt < 20; attempt += 1) {
+            try {
+              const observed = await readNoAIWithReply(tag);
+              last = observed.value;
+              lastReply = observed.reply;
+              lastError = null;
+              if (last === expected) return last;
+            } catch (err) {
+              // Entity-not-found, unparseable replies and transient RCON errors are
+              // retried for ~3s (fail-safe: still throws below if never resolved).
+              lastError = err;
+            }
+            await ctx.sleep(150);
+          }
+          const detailParts = [];
+          if (last !== null) detailParts.push(`last=${last}`);
+          if (lastReply) detailParts.push(`last reply: ${clip(String(lastReply), 200)}`);
+          if (lastError) detailParts.push(`last error: ${lastError.message}`);
+          const detail = detailParts.length ? detailParts.join("; ") : "no observation";
+          throw new Error(
+            `${label}: NoAI for tag=${tag} did not become ${expected} ` +
+              `(${expected ? "1b (frozen)" : "tag absent (AI on/false)"}) within ~3s (${detail})`
+          );
+        }
+        async function readPigHealth() {
+          return parseSingleFloat(await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] Health`)));
+        }
+        async function pollPigFallY() {
+          let fallReply = await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] fall_distance`));
+          let fd = parseSingleFloat(fallReply);
+          if (fd === null) {
+            fallReply = await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] FallDistance`));
+            fd = parseSingleFloat(fallReply);
+          }
+          if (fd !== null && fd > pigFallMax) pigFallMax = fd;
+          const y = parsePosY(await rcon(overworld(`data get entity @e[tag=${PIG_TAG},limit=1] Pos`)));
+          if (y !== null) {
+            if (y < pigYMin) pigYMin = y;
+            if (y > pigYMax) pigYMax = y;
+          }
+        }
+        async function pollPhase(rounds, pigKey, opts = {}) {
+          const extras = Boolean(opts.extras);
+          const side = Boolean(opts.side);
+          for (let i = 0; i < rounds; i += 1) {
+            await ctx.sleep(200);
+            const pp = await readPitch(PIG_TAG);
+            if (pp !== null) pitches[pigKey].push(pp);
+            if (extras) await pollPigFallY();
+            if (side) {
+              const wp = await readPitch(WOLF_TAG);
+              if (wp !== null) pitches.wolf.push(wp);
+              const np = await readPitch(NAMED_VIL_TAG);
+              if (np !== null) pitches.namedVil.push(np);
+              const cp = await readPitch(CAT_TAG);
+              if (cp !== null) pitches.cat.push(cp);
+            }
+            const vp = await readPitch(VIL_TAG);
+            if (vp !== null) pitches.vilInv.push(vp);
+          }
+        }
+        function pigYDisplacement() {
+          return Number.isFinite(pigYMin) && Number.isFinite(pigYMax) ? pigYMax - pigYMin : 0;
+        }
+        function assertPigFallYHealth(pigHealthLast, label) {
+          if (pigFallMax > HEADBANG_MAX_FALL_DISTANCE) {
+            throw new Error(
+              `${label}: pig max fall_distance=${pigFallMax} exceeds draft gate ${HEADBANG_MAX_FALL_DISTANCE}`
+            );
+          }
+          if (pigYDisplacement() > HEADBANG_MAX_Y_DISPLACEMENT) {
+            throw new Error(
+              `${label}: pig Y displacement=${pigYDisplacement().toFixed(3)} exceeds draft gate ${HEADBANG_MAX_Y_DISPLACEMENT}`
+            );
+          }
+          if (
+            pigHealthFirst !== null &&
+            pigHealthLast !== null &&
+            Math.abs(pigHealthLast - pigHealthFirst) > HEADBANG_HEALTH_TOLERANCE
+          ) {
+            throw new Error(
+              `${label}: pig health changed ${pigHealthFirst} -> ${pigHealthLast} (tolerance ${HEADBANG_HEALTH_TOLERANCE})`
+            );
+          }
         }
 
-        await rcon(overworld(`kill @e[tag=${PIG_TAG}]`));
-        await rcon(overworld(`kill @e[tag=${VIL_TAG}]`));
+        try {
+          // Phase A: default ON (no headbang command issued in this step yet).
+          pigHealthFirst = await readPigHealth();
+          await pollPhase(10, "pigA", { extras: true, side: true });
+          const pigHealthAfterA = await readPigHealth();
 
-        return `pig pitch=[${minPig.toFixed(1)}..${maxPig.toFixed(1)}] fall=${maxPigFall}; villager untouched; ${shotHb}`;
+          if (pitches.pigA.length < 4) {
+            throw new Error(`failed to read pig Rotation samples: ${pitches.pigA.length}`);
+          }
+          if (!pitchMoving(pitches.pigA)) {
+            throw new Error(`pig did not headbang by default (pitches=${fmtPitches(pitches.pigA)})`);
+          }
+          assertPigFallYHealth(pigHealthAfterA, "phase A (default ON)");
+
+          if (pitches.vilInv.length < 4) {
+            throw new Error(`failed to read invulnerable villager Rotation samples: ${pitches.vilInv.length}`);
+          }
+          if (pitches.vilInv.some((p) => Math.abs(p) > 0.01)) {
+            throw new Error(
+              `invulnerable villager was touched by headbang (pitches=${pitches.vilInv.map((n) => n.toFixed(2)).join(",")})`
+            );
+          }
+
+          // Wolf/named-villager pitch gates deliberately use the pitch axis only: AI walking
+          // mainly varies yaw, while pitch is the headbang signal. The relative ON/OFF
+          // pitch contrast for walking mobs is provided by real-client CUT04.
+          // Sitting cat is gated differently below: its natural look-up is negative pitch.
+          ctx.note("wolf/named-villager gates use pitch axis (walking mainly varies yaw); relative contrast covered by CUT04");
+          let wolfNote = "deferred to CUT04/unit tests (wolf not observable in harness)";
+          if (pitches.wolf.length >= 4) {
+            if (!pitchMoving(pitches.wolf)) {
+              throw new Error(`standing tamed wolf did not headbang (pitches=${fmtPitches(pitches.wolf)})`);
+            }
+            wolfNote = `standing tamed wolf headbanged (pitch range=${pitchRange(pitches.wolf).toFixed(1)})`;
+          } else {
+            ctx.note(`wolf samples=${pitches.wolf.length}; ${wolfNote}`);
+          }
+          let namedVilNote = "deferred to CUT04/unit tests (named villager not observable in harness)";
+          if (pitches.namedVil.length >= 4) {
+            if (!pitchMoving(pitches.namedVil)) {
+              throw new Error(`named villager did not headbang (pitches=${fmtPitches(pitches.namedVil)})`);
+            }
+            namedVilNote = `named villager headbanged (pitch range=${pitchRange(pitches.namedVil).toFixed(1)})`;
+          } else {
+            ctx.note(`named villager samples=${pitches.namedVil.length}; ${namedVilNote}`);
+          }
+          // Sitting tamed cat: it does not move and is excluded from headbang, but
+          // Paper 26.2 Cat.registerGoals() includes LookAtPlayerGoal(Player, 10.0),
+          // so a sitting cat naturally looks up at a nearby player, with pitch
+          // down to -40 deg (default max head pitch: getMaxHeadXRot() = 40).
+          // Natural look-up is always pitch <= 0, whereas the headbang SMALL-group
+          // onBeat nod for cats is a downward (positive) pitch (26 + 14*energy,
+          // amp 1.10, clamped to +40; >= +25 even when calm). Only a positive
+          // pitch > 1 therefore counts as a headbang trace; negative pitch
+          // (incl. -40 look-up) and near-zero jitter are allowed.
+          let catNote = "deferred to CUT04/unit tests (sitting cat not observable in harness)";
+          if (pitches.cat.length >= 4) {
+            const catDown = pitches.cat.filter((p) => p > 1);
+            if (catDown.length > 0) {
+              throw new Error(
+                `sitting tamed cat was touched by headbang (downward pitches=${catDown.map((p) => p.toFixed(1)).join(",")}; all=${fmtPitches(pitches.cat)})`
+              );
+            }
+            catNote = "sitting tamed cat untouched (no downward headbang; natural look-up allowed)";
+          } else {
+            ctx.note(`sitting cat samples=${pitches.cat.length}; ${catNote}`);
+          }
+
+          // NoAI lifecycle, phase A (default ON, before any /jb headbang off):
+          // the named villager must be frozen (1b) while headbang applies, the
+          // unnamed villager keeps its summoned NoAI:1b, and the pig stays AI-on
+          // (NoAI tag absent = false). Poll via waitForNoAI so transient reads retry.
+          const namedNoAIA = await waitForNoAI(NAMED_VIL_TAG, true, "phase A default ON (named villager NoAI)");
+          const unnamedNoAIA = await waitForNoAI(VIL_TAG, true, "phase A default ON (unnamed villager NoAI)");
+          const pigNoAIA = await waitForNoAI(PIG_TAG, false, "phase A default ON (pig NoAI)");
+          noaiOnNote = `NoAI ON: namedVillager=${namedNoAIA} unnamedVillager=${unnamedNoAIA} pig=${pigNoAIA}`;
+          ctx.note(noaiOnNote);
+
+          const shotHb = await capture(bots[BOT1], "b165-headbang");
+
+          // OFF contrast.
+          const hbOff = await playerCommand(
+            bots[BOT1],
+            "/jb headbang off",
+            (line) => line.includes("モブヘドバンを"),
+            15_000
+          );
+          if (!hbOff.includes("モブヘドバンを OFF にしました")) {
+            throw new Error(`headbang off failed: ${hbOff}`);
+          }
+          headbangCurrentlyOff = true;
+          const offSetting = await waitForHeadbangSetting(false, "headbang off");
+          ctx.note(`headbang setting persisted after off: mobHeadbangEnabled=${offSetting}`);
+          await pollPhase(8, "pigB");
+          if (pitches.pigB.length < 4) {
+            throw new Error(`failed to read pig Rotation samples after headbang off: ${pitches.pigB.length}`);
+          }
+          // Pig OFF gate: during the OFF poll the pig may wander randomly to
+          // within 6 blocks of BOT1/BOT2 and look up at a nearby player.
+          // Paper 26.2 Pig.registerGoals() includes LookAtPlayerGoal(Player, 6.0f),
+          // so natural look-up is a negative pitch only (p <= 0; the pig's
+          // RandomLookAroundGoal also keeps pitch 0). The B-260 headbang
+          // QUAD-group downward nod for the pig is a positive pitch (onBeat
+          // 26 + 14*energy, amp 1.00, >= ~+26.9 even when calm, clamped to +40;
+          // offBeat sine can reach about -28.8). Only a downward positive
+          // pitch > 1 therefore counts as a "still headbanging" trace; negative
+          // natural look-up (e.g. -9..-17 seen in rev5 run3/run4) and near-zero
+          // are allowed. A pitchRange > 2 gate would false-positive on that
+          // natural look-up range.
+          const pigOffDown = pitches.pigB.filter((p) => p > 1);
+          if (pigOffDown.length > 0) {
+            throw new Error(
+              `pig did not stop headbanging after /jb headbang off (downward pitches=${pigOffDown.map((p) => p.toFixed(1)).join(",")}; all=${fmtPitches(pitches.pigB)})`
+            );
+          }
+
+          // NoAI lifecycle after OFF: the named villager must be released (NoAI
+          // tag absent = AI on/false) once the service tick stops applying
+          // headbang; the pig stays AI-on (tag absent).
+          const namedNoAIOff = await waitForNoAI(NAMED_VIL_TAG, false, "headbang off (NoAI release)");
+          const pigNoAIOff = await waitForNoAI(PIG_TAG, false, "headbang off (pig NoAI)");
+          noaiOffNote = `NoAI OFF: namedVillager=${namedNoAIOff} pig=${pigNoAIOff}`;
+          ctx.note(noaiOffNote);
+
+          // ON resume.
+          const hbOn = await playerCommand(
+            bots[BOT1],
+            "/jb headbang on",
+            (line) => line.includes("モブヘドバンを"),
+            15_000
+          );
+          if (!hbOn.includes("モブヘドバンを ON にしました")) {
+            throw new Error(`headbang on failed: ${hbOn}`);
+          }
+          headbangCurrentlyOff = false;
+          const onSetting = await waitForHeadbangSetting(true, "headbang on");
+          ctx.note(`headbang setting persisted after on: mobHeadbangEnabled=${onSetting}`);
+          await pollPhase(8, "pigC", { extras: true });
+          if (!pitchMoving(pitches.pigC)) {
+            throw new Error(`pig did not resume headbang after /jb headbang on (pitches=${fmtPitches(pitches.pigC)})`);
+          }
+          const pigHealthLast = await readPigHealth();
+          assertPigFallYHealth(pigHealthLast, "phase C (resumed ON)");
+
+          // NoAI lifecycle after re-ON: the named villager must be re-frozen
+          // (1b); the pig stays AI-on (NoAI tag absent = false).
+          const namedNoAIReOn = await waitForNoAI(NAMED_VIL_TAG, true, "headbang on (NoAI re-freeze)");
+          const pigNoAIReOn = await waitForNoAI(PIG_TAG, false, "headbang on (pig NoAI)");
+          noaiReOnNote = `NoAI re-ON: namedVillager=${namedNoAIReOn} pig=${pigNoAIReOn}`;
+          ctx.note(noaiReOnNote);
+          ctx.note(
+            `fallDistance rationale: plugin sets velocityY=0.18 only and never writes fallDistance; observed max gate ${HEADBANG_MAX_FALL_DISTANCE} applies (no zero assumption for normal play)`
+          );
+
+          // /jb headbang status output (read-only; must not change the setting).
+          const statusLines = await collectChatCommand(bots[BOT1], "/jb headbang status", 2_500);
+          const statusJoined = statusLines.join(" | ");
+          assertNoSecrets(statusJoined, "/jb headbang status output");
+          const headbangLine = statusLines.find((line) => line.includes("モブヘドバン"));
+          if (!headbangLine || !headbangLine.includes("ON") || headbangLine.includes("OFF")) {
+            throw new Error(`unexpected /jb headbang status output: ${clip(statusJoined, 300)}`);
+          }
+          ctx.note(`/jb headbang status: ${clip(statusJoined, 400)}`);
+
+          // Unknown argument: usage shown, setting unchanged (pitch still moving in phase D).
+          const bogusReply = await playerCommand(
+            bots[BOT1],
+            "/jb headbang bogus",
+            (line) => line.includes("[Jukebox]"),
+            15_000
+          );
+          if (!String(bogusReply).toLowerCase().includes("status")) {
+            throw new Error(`unknown headbang arg did not show usage containing "status": ${bogusReply}`);
+          }
+          await pollPhase(6, "pigD");
+          if (!pitchMoving(pitches.pigD)) {
+            throw new Error(`headbang setting changed by unknown arg (pitches=${fmtPitches(pitches.pigD)})`);
+          }
+          if (pitches.vilInv.some((p) => Math.abs(p) > 0.01)) {
+            throw new Error(
+              `invulnerable villager was touched by headbang in a later phase (pitches=${pitches.vilInv.map((n) => n.toFixed(2)).join(",")})`
+            );
+          }
+
+          // NoAI lifecycle, phase D (unknown arg must not change the setting):
+          // headbang is still ON, so the named villager stays frozen (1b), the
+          // unnamed villager keeps its summoned NoAI:1b unchanged, and the pig
+          // stays AI-on (NoAI tag absent = false).
+          const namedNoAID = await waitForNoAI(NAMED_VIL_TAG, true, "phase D (named villager NoAI)");
+          const unnamedNoAID = await waitForNoAI(VIL_TAG, true, "phase D (unnamed villager NoAI unchanged)");
+          const pigNoAID = await waitForNoAI(PIG_TAG, false, "phase D (pig NoAI)");
+          noaiFinalNote = `NoAI final (phase D): namedVillager=${namedNoAID} unnamedVillager=${unnamedNoAID} pig=${pigNoAID}`;
+          ctx.note(noaiFinalNote);
+
+          const minPigA = Math.min(...pitches.pigA);
+          const maxPigA = Math.max(...pitches.pigA);
+          return (
+            `default=${defaultSettingNote}; pigA=[${minPigA.toFixed(1)}..${maxPigA.toFixed(1)}] ` +
+            `fallMax=${pigFallMax} yDisp=${pigYDisplacement().toFixed(3)} health=${pigHealthFirst}->${pigHealthLast}; ` +
+            `offDown=${pitches.pigB.filter((p) => p > 1).length} (rawRange=${pitchRange(pitches.pigB).toFixed(1)}); resume+unknown-arg ok; status ok; ` +
+            `NoAI lifecycle ok (ON frozen/OFF released/re-ON frozen, unnamed unchanged, pig unchanged): ${noaiOnNote}; ${noaiOffNote}; ${noaiReOnNote}; ${noaiFinalNote}; ` +
+            `invulnerable villager untouched; ${wolfNote}; ${namedVilNote}; ${catNote}; ${shotHb}`
+          );
+        } finally {
+          if (headbangCurrentlyOff) {
+            try {
+              await playerCommand(
+                bots[BOT1],
+                "/jb headbang on",
+                (line) => line.includes("モブヘドバンを"),
+                12_000
+              );
+            } catch {
+              // best effort; outer cleanup restores backed-up settings files
+            }
+          }
+          for (const tag of [PIG_TAG, VIL_TAG, WOLF_TAG, NAMED_VIL_TAG, CAT_TAG]) {
+            try {
+              await rcon(overworld(`kill @e[tag=${tag}]`));
+            } catch {
+              // entity already gone
+            }
+          }
+          try {
+            await rcon(overworld(`fill ${ix - 1} ${iy} ${iz - 1} ${ix + 1} ${iy + 3} ${iz + 1} minecraft:air`));
+          } catch {
+            // pen already gone (best effort)
+          }
+        }
       },
-      60_000
+      240_000
     );
 
     // -----------------------------------------------------------------------

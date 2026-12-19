@@ -13,15 +13,28 @@ public final class GachaLevelBands {
     public static final int DEFAULT_MAIN_WEIGHT = 90;
     public static final int DEFAULT_UPSIDE_WEIGHT = 10;
     public static final int DEFAULT_ENCHANT_MAX = 2048;
-    public static final int DEFAULT_PITY_THRESHOLD = 90;
+    public static final int DEFAULT_PITY_THRESHOLD = 50;
 
     private final int mainWeight;
     private final int upsideWeight;
     private final int enchantMaxLevel;
 
     public GachaLevelBands(int mainWeight, int upsideWeight, int enchantMaxLevel) {
-        if (mainWeight < 0 || upsideWeight < 0 || mainWeight + upsideWeight <= 0) {
-            throw new IllegalArgumentException("weights must be non-negative and sum > 0");
+        // B-279 D-8 (EC396): both buckets must be positive (a 0 side makes the 90/10 split lie).
+        if (mainWeight <= 0 || upsideWeight <= 0) {
+            throw new IllegalArgumentException(
+                    "level-band weights must both be > 0: main=" + mainWeight + " upside=" + upsideWeight);
+        }
+        // B-279 Fix-1 (A-08): rollUpsideBucket() draws nextInt(mainWeight + upsideWeight) as an
+        // int; reject sums that would overflow at startup instead of failing on every roll.
+        if ((long) mainWeight + upsideWeight > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                    "level-band weights sum must be <= "
+                            + Integer.MAX_VALUE
+                            + ": main="
+                            + mainWeight
+                            + " upside="
+                            + upsideWeight);
         }
         if (enchantMaxLevel < 1) {
             throw new IllegalArgumentException("enchantMaxLevel must be >= 1");
@@ -34,9 +47,27 @@ public final class GachaLevelBands {
     public static GachaLevelBands fromConfig(org.bukkit.configuration.ConfigurationSection config) {
         Objects.requireNonNull(config, "config");
         return new GachaLevelBands(
-                config.getInt("level-band-main-weight", DEFAULT_MAIN_WEIGHT),
-                config.getInt("level-band-upside-weight", DEFAULT_UPSIDE_WEIGHT),
+                weightFromConfig(config, "level-band-main-weight", DEFAULT_MAIN_WEIGHT),
+                weightFromConfig(config, "level-band-upside-weight", DEFAULT_UPSIDE_WEIGHT),
                 config.getInt("enchant-max-level", DEFAULT_ENCHANT_MAX));
+    }
+
+    /** B-279 D-8: present-but-non-integer weights are rejected instead of silently defaulting. */
+    private static int weightFromConfig(
+            org.bukkit.configuration.ConfigurationSection config, String path, int defaultValue) {
+        Object raw = config.get(path);
+        if (raw == null) {
+            return defaultValue;
+        }
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(path + " must be a positive integer: " + raw);
+        }
+        double value = number.doubleValue();
+        if (!Double.isFinite(value) || value != Math.floor(value)
+                || value < Integer.MIN_VALUE || value > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(path + " must be a positive integer: " + raw);
+        }
+        return number.intValue();
     }
 
     public int enchantMaxLevel() {
@@ -121,10 +152,17 @@ public final class GachaLevelBands {
                         + "、帯内均等）");
         lines.add(
                 "§7天井: 同一チケットレアで上振れ以外が連続"
+                        + Math.max(0, pityThreshold - 1)
+                        + "回の次（"
                         + pityThreshold
-                        + "回の次は上振れ保証（レア非共有）");
+                        + "回目）は上振れ保証（レア非共有）");
         lines.add("§7エンチャ上限=" + enchantMaxLevel + "  通貨ガチャ=コモン帯");
         for (GachaTicketItems.Rarity rarity : GachaTicketItems.Rarity.values()) {
+            if (rarity == GachaTicketItems.Rarity.GOKUJO) {
+                // B-279 D-2 (EC84): gokujo is a real-prize draw with no level band.
+                // Its explanation lives only in GokujoPrizePool.oddsLines().
+                continue;
+            }
             lines.add(
                     "§f"
                             + rarity.rarityLabel()

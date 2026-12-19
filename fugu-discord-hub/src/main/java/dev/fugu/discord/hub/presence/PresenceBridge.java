@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /**
  * Short-lived Discord presence cache for TAB / status. Invisible is stored as OFFLINE (never guessed online).
@@ -52,9 +53,15 @@ public final class PresenceBridge {
 
     private final Map<UUID, Entry> byMinecraft = new ConcurrentHashMap<>();
     private final long ttlMillis;
+    private final LongSupplier clock;
 
     public PresenceBridge(long ttlMillis) {
+        this(ttlMillis, System::currentTimeMillis);
+    }
+
+    public PresenceBridge(long ttlMillis, LongSupplier clock) {
         this.ttlMillis = Math.max(5_000L, ttlMillis);
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
@@ -68,7 +75,7 @@ public final class PresenceBridge {
             Entry existing = byMinecraft.get(minecraftUuid);
             if (existing != null
                     && existing.presence() != DiscordPresence.UNKNOWN
-                    && System.currentTimeMillis() - existing.updatedAtMillis() <= ttlMillis) {
+                    && clock.getAsLong() - existing.updatedAtMillis() <= ttlMillis) {
                 // Refresh TTL of last known good status instead of wiping to unknown.
                 byMinecraft.put(
                         minecraftUuid,
@@ -76,7 +83,7 @@ public final class PresenceBridge {
                                 minecraftUuid,
                                 existing.discordId(),
                                 existing.presence(),
-                                System.currentTimeMillis()));
+                                clock.getAsLong()));
                 return;
             }
         }
@@ -89,7 +96,7 @@ public final class PresenceBridge {
         DiscordPresence safe = presence == null ? DiscordPresence.UNKNOWN : presence;
         byMinecraft.put(
                 minecraftUuid,
-                new Entry(minecraftUuid, discordId, safe, System.currentTimeMillis()));
+                new Entry(minecraftUuid, discordId, safe, clock.getAsLong()));
     }
 
     public Optional<Entry> get(UUID minecraftUuid) {
@@ -97,7 +104,7 @@ public final class PresenceBridge {
         if (entry == null) {
             return Optional.empty();
         }
-        if (System.currentTimeMillis() - entry.updatedAtMillis() > ttlMillis) {
+        if (clock.getAsLong() - entry.updatedAtMillis() > ttlMillis) {
             byMinecraft.remove(minecraftUuid, entry);
             return Optional.empty();
         }
@@ -109,7 +116,7 @@ public final class PresenceBridge {
     }
 
     public Collection<Entry> snapshot() {
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         byMinecraft
                 .entrySet()
                 .removeIf(e -> now - e.getValue().updatedAtMillis() > ttlMillis);

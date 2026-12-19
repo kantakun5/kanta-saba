@@ -202,6 +202,19 @@ public final class ShopSalesLedger {
                 sellCount, sellNetMinor, buyCount, buyGrossMinor, items.size());
     }
 
+    /** Peek: whether any unread offline trade exists for the owner. Never consumes or saves. */
+    public synchronized boolean hasUnreadOffline(UUID ownerId) {
+        if (ownerId == null || entries.isEmpty()) {
+            return false;
+        }
+        for (SaleRecord rec : entries) {
+            if (rec.unreadOffline() && ownerId.equals(rec.ownerId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public synchronized List<SaleRecord> recentForOwner(UUID ownerId, int limit) {
         if (ownerId == null || limit <= 0 || entries.isEmpty()) {
             return List.of();

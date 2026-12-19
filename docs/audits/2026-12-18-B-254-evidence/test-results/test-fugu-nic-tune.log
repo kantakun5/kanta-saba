@@ -1,0 +1,32 @@
+[RUN ] 1. SelfTest exit 0 (pure functions only)
+[PASS] 1. SelfTest exit 0 (pure functions only)
+[RUN ] 2. Audit with OutputDirectory writes JSON with required fields
+[PASS] 2. Audit with OutputDirectory writes JSON with required fields
+[RUN ] 3. Audit JSON keywords, target, exists/action, no BOM, no forbidden words
+[PASS] 3. Audit JSON keywords, target, exists/action, no BOM, no forbidden words
+[RUN ] 4. Audit twice is read-only (RegistryValue/DisplayValue unchanged)
+[PASS] 4. Audit twice is read-only (RegistryValue/DisplayValue unchanged)
+[RUN ] 5. Audit without OutputDirectory is screen-only
+[PASS] 5. Audit without OutputDirectory is screen-only
+[RUN ] 6. Negative argument cases exit 1
+[PASS] 6. Negative argument cases exit 1
+[RUN ] 7. Non-admin -Apply gate exits 1 without snapshot
+[PASS] 7. Non-admin -Apply gate exits 1 without snapshot
+[RUN ] 8. -WhatIf shows plan only (no NIC change, no files)
+[PASS] 8. -WhatIf shows plan only (no NIC change, no files)
+[RUN ] 9. Script file starts with UTF-8 BOM (EF BB BF)
+[PASS] 9. Script file starts with UTF-8 BOM (EF BB BF)
+
+=== NIC-TUNE TEST SUMMARY ===
+  [PASS] 1. SelfTest exit 0 (pure functions only)
+  [PASS] 2. Audit with OutputDirectory writes JSON with required fields
+  [PASS] 3. Audit JSON keywords, target, exists/action, no BOM, no forbidden words
+  [PASS] 4. Audit twice is read-only (RegistryValue/DisplayValue unchanged)
+  [PASS] 5. Audit without OutputDirectory is screen-only
+  [PASS] 6. Negative argument cases exit 1
+  [PASS] 7. Non-admin -Apply gate exits 1 without snapshot
+  [PASS] 8. -WhatIf shows plan only (no NIC change, no files)
+  [PASS] 9. Script file starts with UTF-8 BOM (EF BB BF)
+PASS=9 / SKIP=0 / FAIL=0
+ALL NIC-TUNE TESTS PASSED
+EXIT=0

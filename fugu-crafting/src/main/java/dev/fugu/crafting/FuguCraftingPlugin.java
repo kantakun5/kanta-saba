@@ -1,5 +1,7 @@
 package dev.fugu.crafting;
 
+import java.util.List;
+import org.bukkit.NamespacedKey;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class FuguCraftingPlugin extends JavaPlugin {
@@ -7,12 +9,15 @@ public final class FuguCraftingPlugin extends JavaPlugin {
     private WorkbenchLevelDisplay workbenchDisplay;
     private WorkbenchCompanionSync workbenchSync;
     private Runnable hubPanelCleanup;
+    private List<NamespacedKey> bossRecipeKeys = List.of();
+    private List<NamespacedKey> bossRefineRecipeKeys = List.of();
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         CraftTables tables = CraftTablesLoader.load(getConfig());
         RerollConfig rerollConfig = RerollConfig.load(getConfig());
+        BossToolConfig bossTools = BossToolConfig.load(getConfig());
         CraftKeys keys = new CraftKeys(this);
         AffixItems items = new AffixItems(this, keys);
         PlayerCraftProgress progress = new PlayerCraftProgress(keys);
@@ -21,7 +26,9 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         this.rerollService = new RerollService(this, tables, rerollConfig, items, progress, economy, roller);
         this.workbenchDisplay = new WorkbenchLevelDisplay(this, tables, progress);
         this.workbenchSync = new WorkbenchCompanionSync(this, tables, progress);
-        CraftGui craftGui = new CraftGui(this, tables, rerollConfig, items, progress, economy, rerollService);
+        CraftGui craftGui =
+                new CraftGui(
+                        this, tables, rerollConfig, items, progress, economy, rerollService, bossTools.enabled());
 
         getServer().getMessenger().registerOutgoingPluginChannel(this, WorkbenchSyncProtocol.CHANNEL);
         getServer()
@@ -33,7 +40,15 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new EffectListener(items, tables, keys), this);
         getServer().getPluginManager().registerEvents(new LoreGuardListener(this, items), this);
         getServer().getPluginManager().registerEvents(new CraftGuiListener(items, rerollService, craftGui), this);
-        hubPanelCleanup = registerHubPanel(tables, rerollConfig, items, progress, economy, rerollService, craftGui);
+        getServer().getPluginManager().registerEvents(new BossToolCraftListener(this, bossTools), this);
+        getServer().getPluginManager().registerEvents(new BossToolUseListener(this, bossTools), this);
+        getServer().getPluginManager().registerEvents(new BossRefineCraftListener(this), this);
+        bossRecipeKeys = BossToolRecipes.register(this, bossTools);
+        // 精錬は config ゲートなしで常時登録（MINER Lv1 から利用可能）。
+        bossRefineRecipeKeys = BossRefineRecipes.register(this);
+        hubPanelCleanup =
+                registerHubPanel(
+                        tables, rerollConfig, items, progress, economy, rerollService, craftGui, bossTools.enabled());
 
         CraftLevelCommand command = new CraftLevelCommand(tables, progress, craftGui);
         if (getCommand("craftlevel") != null) {
@@ -45,6 +60,10 @@ public final class FuguCraftingPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        BossToolRecipes.unregister(bossRecipeKeys);
+        bossRecipeKeys = List.of();
+        BossRefineRecipes.unregister(bossRefineRecipeKeys);
+        bossRefineRecipeKeys = List.of();
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();
@@ -75,7 +94,8 @@ public final class FuguCraftingPlugin extends JavaPlugin {
             PlayerCraftProgress progress,
             CraftEconomy economy,
             RerollService rerollService,
-            CraftGui craftGui) {
+            CraftGui craftGui,
+            boolean bossToolsEnabled) {
         if (getServer().getPluginManager().getPlugin("FuguCore") == null
                 || !isHubPanelApiPresent()) {
             getLogger().info("FuguCore HubPanelProvider not available; skipping craftlevel companion panel");
@@ -83,7 +103,15 @@ public final class FuguCraftingPlugin extends JavaPlugin {
         }
         try {
             return CraftingHubPanelBridge.register(
-                    this, tables, rerollConfig, items, progress, economy, rerollService, craftGui);
+                    this,
+                    tables,
+                    rerollConfig,
+                    items,
+                    progress,
+                    economy,
+                    rerollService,
+                    craftGui,
+                    bossToolsEnabled);
         } catch (LinkageError ex) {
             getLogger().info("FuguCore HubPanelProvider linkage unavailable; skipping craftlevel companion panel");
             return null;

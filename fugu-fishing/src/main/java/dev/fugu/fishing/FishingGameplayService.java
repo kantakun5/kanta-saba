@@ -96,6 +96,7 @@ public final class FishingGameplayService {
     private final FishingDatabase database;
     private final FishingEconomy economy;
     private final FishingTournamentService tourneyService;
+    private final FishingLifeBridge lifeBridge;
     private final Set<UUID> inFlightPlayers = ConcurrentHashMap.newKeySet();
     private Runnable playerUpdateHook;
 
@@ -110,7 +111,24 @@ public final class FishingGameplayService {
                 config,
                 database,
                 economy,
-                Objects.requireNonNull(tourneyService, "tourneyService"));
+                Objects.requireNonNull(tourneyService, "tourneyService"),
+                null);
+    }
+
+    public FishingGameplayService(
+            JavaPlugin plugin,
+            FishingConfig config,
+            FishingDatabase database,
+            FishingEconomy economy,
+            FishingTournamentService tourneyService,
+            FishingLifeBridge lifeBridge) {
+        this(
+                Objects.requireNonNull(plugin, "plugin").getLogger(),
+                config,
+                database,
+                economy,
+                tourneyService,
+                lifeBridge);
     }
 
     FishingGameplayService(
@@ -119,11 +137,22 @@ public final class FishingGameplayService {
             FishingDatabase database,
             FishingEconomy economy,
             FishingTournamentService tourneyService) {
+        this(logger, config, database, economy, tourneyService, null);
+    }
+
+    FishingGameplayService(
+            Logger logger,
+            FishingConfig config,
+            FishingDatabase database,
+            FishingEconomy economy,
+            FishingTournamentService tourneyService,
+            FishingLifeBridge lifeBridge) {
         this.logger = Objects.requireNonNull(logger, "logger");
         this.config = Objects.requireNonNull(config, "config");
         this.database = Objects.requireNonNull(database, "database");
         this.economy = Objects.requireNonNull(economy, "economy");
         this.tourneyService = tourneyService;
+        this.lifeBridge = lifeBridge;
     }
 
     public void setPlayerUpdateHook(Runnable hook) {
@@ -135,6 +164,15 @@ public final class FishingGameplayService {
             FishCatalog.RolledFish rolled,
             double sizeBonusFraction,
             boolean minigameSuccess) {
+        deliverCaughtFish(player, rolled, sizeBonusFraction, minigameSuccess, null);
+    }
+
+    public void deliverCaughtFish(
+            Player player,
+            FishCatalog.RolledFish rolled,
+            double sizeBonusFraction,
+            boolean minigameSuccess,
+            UUID castId) {
         if (player == null || !player.isOnline() || rolled == null) {
             return;
         }
@@ -238,6 +276,14 @@ public final class FishingGameplayService {
                             0.08);
         }
         notifyUpdate();
+        if (castId != null && lifeBridge != null) {
+            try {
+                lifeBridge.recordCustomCatch(
+                        player.getUniqueId(), castId, species.id(), species.rarity(), Instant.now());
+            } catch (RuntimeException | LinkageError ex) {
+                logger.log(Level.FINE, "Failed to record FuguLife fishing activity", ex);
+            }
+        }
     }
 
     public List<InventoryFishSlot> listInventoryFish(Player player) {
@@ -245,6 +291,7 @@ public final class FishingGameplayService {
         if (player == null) {
             return out;
         }
+        int bonusBps = currentSellBonusBps(player.getUniqueId());
         PlayerInventory inv = player.getInventory();
         for (int i = 0; i < 36; i++) {
             ItemStack stack = inv.getItem(i);
@@ -259,10 +306,83 @@ public final class FishingGameplayService {
             }
             FishSpecies species = speciesOpt.get();
             int amount = Math.max(1, stack.getAmount());
-            long unitPrice = FishCatalog.calculateSellCoins(species, fish.sizeCm(), fish.minigameBonus());
-            out.add(new InventoryFishSlot(i, fish, species, amount, unitPrice));
+            out.add(inventorySlotWithBonus(i, fish, species, amount, player.getUniqueId(), bonusBps));
         }
         return out;
+    }
+
+    static InventoryFishSlot inventorySlotWithBonus(
+            int slot, StoredFish fish, FishSpecies species, int amount, UUID sellerId, int bonusBps) {
+        long base = FishCatalog.calculateSellCoins(species, fish.sizeCm(), fish.minigameBonus());
+        boolean selfCaught = sellerId != null && sellerId.equals(fish.catcherUuid());
+        long unit;
+        try {
+            unit = FishingSellBonus.unitSellCoins(base, selfCaught, bonusBps);
+        } catch (ArithmeticException ex) {
+            unit = base;
+        }
+        return new InventoryFishSlot(slot, fish, species, Math.max(1, amount), unit);
+    }
+
+    private int currentSellBonusBps(UUID playerId) {
+        if (lifeBridge == null || playerId == null) {
+            return 0;
+        }
+        try {
+            return lifeBridge.sellBonusBps(playerId);
+        } catch (RuntimeException | LinkageError ex) {
+            logger.log(Level.FINE, "Failed to resolve FuguLife sell bonus bps", ex);
+            return 0;
+        }
+    }
+
+    private <T> String restoreSlotOrMark(SellInventoryAdapter<T> inv, int slot, T backup) {
+        try {
+            inv.restoreOrDrop(slot, backup);
+            return "RESTORED";
+        } catch (RuntimeException | LinkageError ex) {
+            logger.log(Level.WARNING, "Failed to restore sold fish slot " + slot, ex);
+            return "ROLLBACK_FAILED";
+        }
+    }
+
+    private <T> String restoreBatchOrMark(SellInventoryAdapter<T> inv, List<RemovedBatchSlot<T>> planned) {
+        boolean failed = false;
+        for (RemovedBatchSlot<T> item : planned) {
+            try {
+                if (item.takenAmount() >= item.originalAmount()) {
+                    inv.restoreOrDrop(item.slot(), item.originalBackup());
+                } else {
+                    SellSlotItem<T> cur = inv.readSlot(item.slot());
+                    if (cur != null && cur.amount() == item.originalAmount() - item.takenAmount()) {
+                        inv.setSlot(item.slot(), item.originalBackup());
+                    } else {
+                        inv.restoreOrDrop(item.slot(), item.takenBackup());
+                    }
+                }
+            } catch (RuntimeException | LinkageError ex) {
+                failed = true;
+                logger.log(Level.WARNING, "Failed to restore sold fish slot " + item.slot(), ex);
+            }
+        }
+        return failed ? "ROLLBACK_FAILED" : "RESTORED";
+    }
+
+    private void updateSellAuditOutcome(
+            String saleId, String status, String operationId, String errorCode, Instant now) {
+        try {
+            database.updateSellAuditOutcome(
+                    saleId, status, operationId, errorCode, now == null ? System.currentTimeMillis() : now.toEpochMilli());
+        } catch (IOException | RuntimeException ex) {
+            logger.log(
+                    Level.WARNING,
+                    "Failed to update fishing sell audit: saleId=" + saleId + ", status=" + status,
+                    ex);
+        }
+    }
+
+    private static String normalizeOperationId(String operationId) {
+        return operationId == null || operationId.isBlank() ? null : operationId;
     }
 
     public OpResult sellSlot(Player player, int slot) {
@@ -316,28 +436,86 @@ public final class FishingGameplayService {
         if (playerId == null || inv == null || slot < 0 || slot >= 36) {
             return OpResult.warn("売却対象のスロットが無効です");
         }
+        int bonusBps = currentSellBonusBps(playerId);
         SellSlotItem<T> entry = inv.readSlot(slot);
         if (entry == null) {
             return inv.isSlotEmpty(slot) ? OpResult.warn("指定スロットにカスタム魚がありません") : OpResult.warn("不明な魚種データまたはカスタム魚ではありません");
         }
         int amount = Math.max(1, entry.amount());
+        long baseUnit = Math.max(1L, entry.unitSellCoins());
+        boolean selfCaught = entry.fish() != null && playerId.equals(entry.fish().catcherUuid());
+        long bonusUnit;
+        long unitCoins;
         long totalCoins;
+        long totalBaseCoins;
+        long totalBonusCoins;
         try {
-            totalCoins = Math.multiplyExact(Math.max(1L, entry.unitSellCoins()), amount);
+            bonusUnit = FishingSellBonus.bonusCoins(baseUnit, selfCaught ? bonusBps : 0);
+            unitCoins = Math.addExact(baseUnit, bonusUnit);
+            totalCoins = Math.multiplyExact(unitCoins, amount);
+            totalBaseCoins = Math.multiplyExact(baseUnit, amount);
+            totalBonusCoins = Math.multiplyExact(bonusUnit, amount);
         } catch (ArithmeticException ex) {
             return OpResult.warn("売却額が不正です");
+        }
+
+        UUID operationKey = UUID.randomUUID();
+        String saleId = operationKey.toString();
+        long reservedMinor;
+        try {
+            reservedMinor = config.coinsToMinor(totalCoins);
+        } catch (ArithmeticException ex) {
+            logger.log(Level.WARNING, "sellSlot reserved amount overflow", ex);
+            return OpResult.warn("売却額が不正です");
+        }
+        FishingDatabase.SellAuditItem auditItem =
+                new FishingDatabase.SellAuditItem(
+                        entry.fish().fishId(),
+                        entry.species().jaName(),
+                        entry.fish().catcherUuid(),
+                        amount,
+                        entry.fish().sizeCm(),
+                        entry.fish().minigameBonus(),
+                        baseUnit,
+                        bonusUnit,
+                        unitCoins,
+                        selfCaught);
+        long auditNowMs = now == null ? System.currentTimeMillis() : now.toEpochMilli();
+        FishingDatabase.SellAuditRecord auditRecord =
+                new FishingDatabase.SellAuditRecord(
+                        saleId,
+                        playerId,
+                        playerName == null ? "" : playerName,
+                        FishingDatabase.dayKey(now),
+                        "SINGLE",
+                        "PREPARED",
+                        totalBaseCoins,
+                        bonusBps,
+                        totalBonusCoins,
+                        totalCoins,
+                        reservedMinor,
+                        null,
+                        null,
+                        FishingDatabase.encodeSellAuditItems(List.of(auditItem)),
+                        auditNowMs,
+                        auditNowMs);
+        try {
+            database.insertSellAudit(auditRecord);
+        } catch (IOException | RuntimeException ex) {
+            logger.log(Level.WARNING, "Failed to insert fishing sell audit before sellSlot", ex);
+            return OpResult.danger("売却処理中にエラーが発生しました");
         }
 
         T backup = inv.cloneStack(entry.rawStack());
         // Remove fish from inventory BEFORE posting CurrencyService credit (fail-closed anti-dupe).
         inv.clearSlot(slot);
 
-        UUID operationKey = UUID.randomUUID();
         FishingEconomy.SellOutcome outcome;
         try {
             outcome = economy.sellFishAtomic(database, operationKey, playerId, totalCoins, now);
         } catch (IOException ex) {
-            inv.restoreOrDrop(slot, backup);
+            String auditStatus = restoreSlotOrMark(inv, slot, backup);
+            updateSellAuditOutcome(saleId, auditStatus, null, "IO_EXCEPTION", now);
             logger.log(Level.WARNING, "sellSlot SQLite failure", ex);
             notifyUpdate();
             return OpResult.danger("売却処理中にエラーが発生しました");
@@ -359,12 +537,25 @@ public final class FishingGameplayService {
                                 + amount
                                 + ", totalCoins="
                                 + totalCoins);
+                updateSellAuditOutcome(
+                        saleId,
+                        "COMMIT_UNKNOWN",
+                        normalizeOperationId(outcome.operationId()),
+                        "COMMIT_UNKNOWN",
+                        now);
             } else {
-                inv.restoreOrDrop(slot, backup);
+                String auditStatus = restoreSlotOrMark(inv, slot, backup);
+                updateSellAuditOutcome(
+                        saleId,
+                        auditStatus,
+                        normalizeOperationId(outcome.operationId()),
+                        outcome.errorCode() == null ? null : outcome.errorCode().name(),
+                        now);
             }
             notifyUpdate();
             return mapSellFailure(outcome);
         }
+        updateSellAuditOutcome(saleId, "SOLD", normalizeOperationId(outcome.operationId()), null, now);
         if (onSuccessEffect != null) {
             onSuccessEffect.run();
         }
@@ -385,6 +576,7 @@ public final class FishingGameplayService {
         if (playerId == null || inv == null) {
             return OpResult.warn("売却対象が無効です");
         }
+        int bonusBps = currentSellBonusBps(playerId);
         List<SellSlotItem<T>> slots = inv.listFishSlots();
         if (slots.isEmpty()) {
             return OpResult.info("売却できるカスタム魚がインベントリにありません");
@@ -408,31 +600,92 @@ public final class FishingGameplayService {
         }
 
         List<RemovedBatchSlot<T>> planned = new ArrayList<>();
+        List<FishingDatabase.SellAuditItem> auditItems = new ArrayList<>();
         long batchTotalCoins = 0L;
+        long batchBaseTotalCoins = 0L;
+        long batchBonusTotalCoins = 0L;
         int batchFishCount = 0;
         boolean stoppedByCap = false;
-        for (SellSlotItem<T> entry : slots) {
-            int amount = Math.max(1, entry.amount());
-            long unitCoins = Math.max(1L, entry.unitSellCoins());
-            long maxFit = remainingCoins / unitCoins;
-            int takeCount = (int) Math.min(amount, maxFit);
-            if (takeCount <= 0) {
-                stoppedByCap = true;
-                continue;
+        try {
+            for (SellSlotItem<T> entry : slots) {
+                int amount = Math.max(1, entry.amount());
+                long baseUnit = Math.max(1L, entry.unitSellCoins());
+                boolean selfCaught = entry.fish() != null && playerId.equals(entry.fish().catcherUuid());
+                long bonusUnit = FishingSellBonus.bonusCoins(baseUnit, selfCaught ? bonusBps : 0);
+                long unitCoins = Math.addExact(baseUnit, bonusUnit);
+                long maxFit = remainingCoins / unitCoins;
+                int takeCount = (int) Math.min(amount, maxFit);
+                if (takeCount <= 0) {
+                    stoppedByCap = true;
+                    continue;
+                }
+                if (takeCount < amount) {
+                    stoppedByCap = true;
+                }
+                long value = Math.multiplyExact(unitCoins, takeCount);
+                long baseValue = Math.multiplyExact(baseUnit, takeCount);
+                long bonusValue = Math.multiplyExact(bonusUnit, takeCount);
+                remainingCoins -= value;
+                batchTotalCoins = Math.addExact(batchTotalCoins, value);
+                batchBaseTotalCoins = Math.addExact(batchBaseTotalCoins, baseValue);
+                batchBonusTotalCoins = Math.addExact(batchBonusTotalCoins, bonusValue);
+                batchFishCount += takeCount;
+                auditItems.add(
+                        new FishingDatabase.SellAuditItem(
+                                entry.fish().fishId(),
+                                entry.species().jaName(),
+                                entry.fish().catcherUuid(),
+                                takeCount,
+                                entry.fish().sizeCm(),
+                                entry.fish().minigameBonus(),
+                                baseUnit,
+                                bonusUnit,
+                                unitCoins,
+                                selfCaught));
+                T origBackup = inv.cloneStack(entry.rawStack());
+                T takenBackup = inv.withAmount(inv.cloneStack(entry.rawStack()), takeCount);
+                planned.add(new RemovedBatchSlot<>(entry.slot(), origBackup, takenBackup, takeCount, amount));
             }
-            if (takeCount < amount) {
-                stoppedByCap = true;
-            }
-            long value = Math.multiplyExact(unitCoins, takeCount);
-            remainingCoins -= value;
-            batchTotalCoins = Math.addExact(batchTotalCoins, value);
-            batchFishCount += takeCount;
-            T origBackup = inv.cloneStack(entry.rawStack());
-            T takenBackup = inv.withAmount(inv.cloneStack(entry.rawStack()), takeCount);
-            planned.add(new RemovedBatchSlot<>(entry.slot(), origBackup, takenBackup, takeCount, amount));
+        } catch (ArithmeticException ex) {
+            return OpResult.warn("売却額が不正です");
         }
         if (batchFishCount == 0 || planned.isEmpty()) {
             return OpResult.warn("本日の売却上限 (" + FishingRodHelper.formatCoins(config.dailySellLimitCoins()) + " コイン) に達しているため売却できません");
+        }
+
+        UUID operationKey = UUID.randomUUID();
+        String saleId = operationKey.toString();
+        long reservedMinor;
+        try {
+            reservedMinor = config.coinsToMinor(batchTotalCoins);
+        } catch (ArithmeticException ex) {
+            logger.log(Level.WARNING, "sellAll reserved amount overflow", ex);
+            return OpResult.warn("売却額が不正です");
+        }
+        long auditNowMs = now == null ? System.currentTimeMillis() : now.toEpochMilli();
+        FishingDatabase.SellAuditRecord auditRecord =
+                new FishingDatabase.SellAuditRecord(
+                        saleId,
+                        playerId,
+                        playerName == null ? "" : playerName,
+                        dayKey,
+                        "BULK",
+                        "PREPARED",
+                        batchBaseTotalCoins,
+                        bonusBps,
+                        batchBonusTotalCoins,
+                        batchTotalCoins,
+                        reservedMinor,
+                        null,
+                        null,
+                        FishingDatabase.encodeSellAuditItems(auditItems),
+                        auditNowMs,
+                        auditNowMs);
+        try {
+            database.insertSellAudit(auditRecord);
+        } catch (IOException | RuntimeException ex) {
+            logger.log(Level.WARNING, "Failed to insert fishing sell audit before sellAll", ex);
+            return OpResult.danger("売却処理中にエラーが発生しました");
         }
 
         // Remove all selected items BEFORE posting the single batched CurrencyService credit.
@@ -446,12 +699,12 @@ public final class FishingGameplayService {
             }
         }
 
-        UUID operationKey = UUID.randomUUID();
         FishingEconomy.SellOutcome outcome;
         try {
             outcome = economy.sellFishAtomic(database, operationKey, playerId, batchTotalCoins, now);
         } catch (IOException ex) {
-            restoreBatch(inv, planned);
+            String auditStatus = restoreBatchOrMark(inv, planned);
+            updateSellAuditOutcome(saleId, auditStatus, null, "IO_EXCEPTION", now);
             logger.log(Level.WARNING, "sellAll SQLite failure", ex);
             notifyUpdate();
             return OpResult.danger("売却処理中にエラーが発生しました");
@@ -471,12 +724,25 @@ public final class FishingGameplayService {
                                 + batchFishCount
                                 + ", totalCoins="
                                 + batchTotalCoins);
+                updateSellAuditOutcome(
+                        saleId,
+                        "COMMIT_UNKNOWN",
+                        normalizeOperationId(outcome.operationId()),
+                        "COMMIT_UNKNOWN",
+                        now);
             } else {
-                restoreBatch(inv, planned);
+                String auditStatus = restoreBatchOrMark(inv, planned);
+                updateSellAuditOutcome(
+                        saleId,
+                        auditStatus,
+                        normalizeOperationId(outcome.operationId()),
+                        outcome.errorCode() == null ? null : outcome.errorCode().name(),
+                        now);
             }
             notifyUpdate();
             return mapSellFailure(outcome);
         }
+        updateSellAuditOutcome(saleId, "SOLD", normalizeOperationId(outcome.operationId()), null, now);
 
         if (onSuccessEffect != null) {
             onSuccessEffect.run();
@@ -487,27 +753,20 @@ public final class FishingGameplayService {
                 batchFishCount + "匹の魚を合計 " + FishingRodHelper.formatCoins(batchTotalCoins) + " コインで売却しました" + capSuffix);
     }
 
-    private static <T> void restoreBatch(SellInventoryAdapter<T> inv, List<RemovedBatchSlot<T>> planned) {
-        for (RemovedBatchSlot<T> item : planned) {
-            if (item.takenAmount() >= item.originalAmount()) {
-                inv.restoreOrDrop(item.slot(), item.originalBackup());
-            } else {
-                SellSlotItem<T> cur = inv.readSlot(item.slot());
-                if (cur != null && cur.amount() == item.originalAmount() - item.takenAmount()) {
-                    inv.setSlot(item.slot(), item.originalBackup());
-                } else {
-                    inv.restoreOrDrop(item.slot(), item.takenBackup());
-                }
-            }
-        }
-    }
-
     public OpResult buyShopItem(Player player, String itemId) {
         Optional<FishingShopCatalog.ShopItem> opt = FishingShopCatalog.find(itemId);
         if (opt.isEmpty()) {
             return OpResult.warn("商品が見つかりません: " + itemId);
         }
         FishingShopCatalog.ShopItem item = opt.get();
+        if (item.displayKitKind() != null) {
+            // B-238: display kits are equipment. The legacy direct sink charge is abolished here;
+            // purchases go through TraderEquipmentService (common quote + /fugu claim mail) and
+            // require the blocks-trader unlock. Fail-closed: no charge, no hand-over.
+            return OpResult.warn(
+                    item.jaName()
+                            + " は建築士『トビ』解放後の共通購入から購入できます（釣り具店からの直接購入は終了しました）");
+        }
         long priceMinor = config.coinsToMinor(item.priceCoins());
         FishingEconomy.PayResult pay =
                 economy.chargeSink(
@@ -523,15 +782,54 @@ public final class FishingGameplayService {
             }
             return OpResult.danger("購入処理に失敗しました: " + pay.errorCode());
         }
-        ItemStack reward =
-                item.baitType() != null
-                        ? FishItems.createBaitItem(item.baitType(), item.bundleCount())
-                        : FishItems.createDisplayKitItem(item.displayKitKind(), item.bundleCount());
+        // Equipment kits returned above; only baits reach the legacy direct purchase.
+        ItemStack reward = FishItems.createBaitItem(item.baitType(), item.bundleCount());
         FishingRodHelper.giveOrDrop(player, reward);
         player.playSound(player.getLocation(), Sound.ENTITY_VILLAGER_YES, 0.8f, 1.15f);
         notifyUpdate();
         return OpResult.ok(
                 item.jaName() + " ×" + item.bundleCount() + " を " + FishingRodHelper.formatCoins(item.priceCoins()) + " コインで購入しました");
+    }
+
+    /**
+     * B-238 equipment purchase through the common facade (quote + commit; item arrives by Core
+     * mail). Fail-closed: unknown SKUs and absent services resolve to a rejected result with zero
+     * charge. Used by the chest GUI click path; the Companion bridge commits client-held quotes
+     * through {@link FishingEquipmentProvider#commitPurchaseAsync} directly.
+     */
+    public java.util.concurrent.CompletableFuture<
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult>
+            buyEquipmentCommonAsync(Player player, String itemId, long viewEpoch) {
+        if (player == null) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            dev.fugu.api.trader.EquipmentRejectReason.PURCHASES_DISABLED,
+                            "PURCHASES_DISABLED"));
+        }
+        Optional<DisplayKitKind> kind = FishingEquipmentProvider.kindFromItemId(itemId);
+        if (kind.isEmpty()) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            dev.fugu.api.trader.EquipmentRejectReason.PRICE_OR_GENERATION_MISMATCH,
+                            "PRICE_OR_GENERATION_MISMATCH"));
+        }
+        try {
+            return FishingEquipmentProvider.buyCommonAsync(player.getUniqueId(), kind.get(), viewEpoch)
+                    .handle(
+                            (result, err) ->
+                                    err == null && result != null
+                                            ? result
+                                            : dev.fugu.api.trader.TraderEquipmentService
+                                                    .EquipmentPurchaseResult.rejected(
+                                                            dev.fugu.api.trader.EquipmentRejectReason
+                                                                    .SERVER_CONTRACT_UNSUPPORTED,
+                                                            "SERVER_CONTRACT_UNSUPPORTED"));
+        } catch (RuntimeException | LinkageError ex) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                    dev.fugu.api.trader.TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                            dev.fugu.api.trader.EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED,
+                            "SERVER_CONTRACT_UNSUPPORTED"));
+        }
     }
 
     public OpResult claimMilestone(Player player, int milestoneCount) {

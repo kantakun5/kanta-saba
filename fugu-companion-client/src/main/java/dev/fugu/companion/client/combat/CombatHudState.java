@@ -1,5 +1,7 @@
 package dev.fugu.companion.client.combat;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.combat.CombatStateSnapshot.DummyShop;
 import java.util.Optional;
 
 /**
@@ -92,6 +94,30 @@ public final class CombatHudState {
         }
         long elapsed = Math.max(0L, nowMs - receivedAtMs);
         return Math.max(0L, current.dodgeCdMs() - elapsed);
+    }
+
+    /** Latest B-238 dummy shop row, when the server sent one. */
+    public synchronized Optional<DummyShop> dummyShop() {
+        return current == null ? Optional.empty() : Optional.ofNullable(current.dummyShop());
+    }
+
+    /** True when the strict v2 dummy quote guard passes against the latest snapshot. */
+    public synchronized boolean isDummyPurchasable() {
+        if (current == null || current.dummyShop() == null) {
+            return false;
+        }
+        DummyShop shop = current.dummyShop();
+        return shop.hasUsableEquipmentQuote(current.equipmentContractVersion())
+                && shop.unlocked()
+                && shop.resolveRejectReason(current.equipmentContractVersion()) == null;
+    }
+
+    /** Player-facing dummy reject reason, or {@code null} when purchasable. */
+    public synchronized EquipmentRejectReason dummyRejectReason() {
+        if (current == null || current.dummyShop() == null) {
+            return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+        }
+        return current.dummyShop().resolveRejectReason(current.equipmentContractVersion());
     }
 
     public synchronized long justDodgeRemainMs(long nowMs) {

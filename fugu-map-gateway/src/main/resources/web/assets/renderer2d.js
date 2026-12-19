@@ -18,6 +18,206 @@ function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
 }
 
+// B-242h W1 + Patrol-3 P1: place player-name labels with a hard guarantee
+// that returned label rects never overlap each other. Pure layout helper so
+// it can be unit-tested in Node; the caller supplies text widths (canvas
+// measureText in the browser, a stub in tests).
+// Algorithm:
+//  1. Sanitize inputs (null/non-finite entries or reserved rects are
+//     skipped; actors anchored far off-canvas get no label instead of a
+//     rect clamped onto the canvas edge).
+//  2. Greedily place each label at the first staggered candidate rect
+//     (vertical slots, then horizontal shifts) that overlaps neither an
+//     already-placed label nor a reserved rect, clamped inside the canvas.
+//  3. Labels with no free candidate collapse into one cluster label
+//     ("<first> ほかN名"). The cluster takes the candidate conflicting with
+//     the fewest placed labels (preferring candidates that also avoid the
+//     reserved rects); conflicting placed labels are evicted and merged
+//     into the cluster's memberKeys. So the cluster rect overlaps no
+//     remaining label by construction, on any canvas size / actor count.
+export function resolveActorLabelLayout(entries, canvasWidth, canvasHeight, dpr, measureTextWidth, reservedRects = []) {
+  const scale = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+  const fontPx = 11 * scale;
+  const labelH = 13 * scale;
+  const pad = 2 * scale;
+  const rawWidth = Number(canvasWidth);
+  const rawHeight = Number(canvasHeight);
+  const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 1;
+  const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 1;
+  // A label wider than the canvas keeps its rect inside the canvas; the
+  // (clipped) text itself is drawn centered on drawX regardless.
+  const maxRectWidth = Math.max(1, width - 2 * pad);
+
+  function sanitizeRect(r) {
+    if (!r || typeof r !== 'object') {
+      return null;
+    }
+    const x = Number(r.x);
+    const y = Number(r.y);
+    const w = Number(r.width);
+    const h = Number(r.height);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+      return null;
+    }
+    return { x, y, width: w, height: h };
+  }
+
+  const reserved = (Array.isArray(reservedRects) ? reservedRects : []).map(sanitizeRect).filter(Boolean);
+  const placedLabels = [];
+  const unresolved = [];
+
+  function rectsOverlap(a, b) {
+    return (
+      a.x < b.x + b.width + pad &&
+      a.x + a.width + pad > b.x &&
+      a.y < b.y + b.height + pad &&
+      a.y + a.height + pad > b.y
+    );
+  }
+
+  function overlapsAny(rect, list) {
+    return list.some((p) => rectsOverlap(rect, p));
+  }
+
+  function measureWidth(text) {
+    let w = NaN;
+    if (typeof measureTextWidth === 'function') {
+      try {
+        w = Number(measureTextWidth(text));
+      } catch (_err) {
+        w = NaN;
+      }
+    }
+    if (!Number.isFinite(w) || w <= 0) {
+      w = text.length * fontPx * 0.6;
+    }
+    return Math.min(w, maxRectWidth);
+  }
+
+  function clampedRect(labelWidth, centerX, baselineY) {
+    const x = clamp(centerX - labelWidth / 2, pad, Math.max(pad, width - labelWidth - pad));
+    const y = clamp(baselineY - fontPx, pad, Math.max(pad, height - labelH - pad));
+    return { x, y, width: labelWidth, height: labelH, drawX: x + labelWidth / 2, drawY: y + fontPx };
+  }
+
+  function candidateRects(labelWidth, sx, sy) {
+    const baselines = [];
+    for (let i = 0; i < 10; i++) {
+      baselines.push(sy + (18 + i * 18) * scale);
+      baselines.push(sy - (13 + i * 18) * scale);
+    }
+    const shifts = [0];
+    for (const mag of [10, 20, 30, 45, 60]) {
+      shifts.push(-mag * scale, mag * scale);
+    }
+    const rects = [];
+    for (const dx of shifts) {
+      for (const baselineY of baselines) {
+        rects.push(clampedRect(labelWidth, sx + dx, baselineY));
+      }
+    }
+    return rects;
+  }
+
+  function findPlacement(labelWidth, sx, sy) {
+    for (const rect of candidateRects(labelWidth, sx, sy)) {
+      if (!overlapsAny(rect, reserved) && !overlapsAny(rect, placedLabels)) {
+        return rect;
+      }
+    }
+    return null;
+  }
+
+  function keyOf(entry, index) {
+    return entry.key !== undefined && entry.key !== null ? entry.key : `${entry.label}#${index}`;
+  }
+
+  const offCanvasMargin = 24 * scale;
+  (Array.isArray(entries) ? entries : []).forEach((entry, index) => {
+    if (!entry || typeof entry !== 'object') {
+      return;
+    }
+    const label = entry.label === null || entry.label === undefined ? '' : String(entry.label);
+    const sx = Number(entry.sx);
+    const sy = Number(entry.sy);
+    if (!label || !Number.isFinite(sx) || !Number.isFinite(sy)) {
+      return;
+    }
+    // Actors anchored well outside the viewport get no label (their arrow /
+    // hit area is drawn by the caller); clamping them onto the edge would
+    // pile several names along the border.
+    if (sx < -offCanvasMargin || sx > width + offCanvasMargin || sy < -offCanvasMargin || sy > height + offCanvasMargin) {
+      return;
+    }
+    const labelWidth = measureWidth(label);
+    const placement = findPlacement(labelWidth, sx, sy);
+    if (placement) {
+      const key = keyOf(entry, index);
+      placedLabels.push({
+        key,
+        label,
+        sx,
+        sy,
+        ...placement,
+        cluster: false,
+        memberKeys: [key],
+      });
+    } else {
+      unresolved.push({ key: keyOf(entry, index), label, sx, sy, labelWidth });
+    }
+  });
+
+  if (unresolved.length > 0) {
+    const first = unresolved[0];
+    // Size the cluster rect for the largest possible member count
+    // (unresolved + every placed label that eviction might merge in), so
+    // the final ほかN名 text never needs a wider rect than searched for.
+    const maxMembers = unresolved.length + placedLabels.length;
+    const provisionalLabel = maxMembers > 1 ? `${first.label} ほか${maxMembers - 1}名` : first.label;
+    const clusterWidth = measureWidth(provisionalLabel);
+    const candidates = candidateRects(clusterWidth, first.sx, first.sy);
+    let chosen = null;
+    let chosenConflicts = null;
+    for (const avoidReserved of [true, false]) {
+      for (const rect of candidates) {
+        if (avoidReserved && overlapsAny(rect, reserved)) {
+          continue;
+        }
+        const conflicts = placedLabels.filter((placed) => rectsOverlap(rect, placed));
+        if (!chosen || conflicts.length < chosenConflicts.length) {
+          chosen = rect;
+          chosenConflicts = conflicts;
+          if (conflicts.length === 0) {
+            break;
+          }
+        }
+      }
+      if (chosen) {
+        break;
+      }
+    }
+    // Candidates are always generated, so `chosen` exists; evicting its
+    // conflicts guarantees the cluster overlaps no remaining label.
+    const evictedKeys = chosenConflicts.flatMap((placed) => placed.memberKeys);
+    for (const evicted of chosenConflicts) {
+      placedLabels.splice(placedLabels.indexOf(evicted), 1);
+    }
+    const memberKeys = [...unresolved.map((u) => u.key), ...evictedKeys];
+    const clusterLabel = memberKeys.length > 1 ? `${first.label} ほか${memberKeys.length - 1}名` : first.label;
+    placedLabels.push({
+      key: first.key,
+      label: clusterLabel,
+      sx: first.sx,
+      sy: first.sy,
+      ...chosen,
+      cluster: memberKeys.length > 1,
+      memberKeys,
+    });
+  }
+
+  return placedLabels;
+}
+
 export function createRenderer2D(canvas, callbacks = {}) {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -215,6 +415,8 @@ export function createRenderer2D(canvas, callbacks = {}) {
 
   function drawActors(width, height, dpr) {
     hitActors.length = 0;
+    const labelFont = `600 ${Math.round(11 * dpr)}px sans-serif`;
+    const visible = [];
     for (const actor of actors) {
       if (actor.restrictedBadge || actor.mappedWorld === false) {
         continue;
@@ -226,34 +428,63 @@ export function createRenderer2D(canvas, callbacks = {}) {
         continue;
       }
       const { sx, sy } = worldToScreen(actor.x, actor.z, width, height);
-      const approx = Boolean(actor.approximate || actor.flagBits?.approximate);
-      const inParty = Boolean(actor.inParty || actor.flagBits?.inParty);
-      const isSelf = Boolean(actor.self || actor.flagBits?.self);
+      visible.push({
+        actor,
+        sx,
+        sy,
+        approx: Boolean(actor.approximate || actor.flagBits?.approximate),
+        inParty: Boolean(actor.inParty || actor.flagBits?.inParty),
+        isSelf: Boolean(actor.self || actor.flagBits?.self),
+        label: actor.name || actor.uuid?.slice(0, 8) || 'Player',
+      });
+    }
 
-      if (approx) {
-        const r = Math.max(18 * dpr, 50 * pixelsPerBlock);
-        ctx.save();
-        const grad = ctx.createRadialGradient(sx, sy, r * 0.15, sx, sy, r);
-        grad.addColorStop(0, 'rgba(212, 162, 60, 0.28)');
-        grad.addColorStop(1, 'rgba(212, 162, 60, 0.03)');
-        ctx.fillStyle = grad;
-        ctx.strokeStyle = 'rgba(212, 162, 60, 0.55)';
-        ctx.setLineDash([5 * dpr, 4 * dpr]);
-        ctx.lineWidth = 1.5 * dpr;
-        ctx.beginPath();
-        ctx.arc(sx, sy, r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = '#f3efe8';
-        ctx.font = `${Math.round(11 * dpr)}px sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.fillText(`${actor.name || 'Player'} (約100m)`, sx, sy - r - 5 * dpr);
-        ctx.restore();
+    // Approximate-position halos first; reserve their label rects so precise
+    // name labels below never paint over them.
+    const reservedRects = [];
+    for (const entry of visible) {
+      if (!entry.approx) {
         continue;
       }
+      const { actor, sx, sy } = entry;
+      const r = Math.max(18 * dpr, 50 * pixelsPerBlock);
+      ctx.save();
+      const grad = ctx.createRadialGradient(sx, sy, r * 0.15, sx, sy, r);
+      grad.addColorStop(0, 'rgba(212, 162, 60, 0.28)');
+      grad.addColorStop(1, 'rgba(212, 162, 60, 0.03)');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = 'rgba(212, 162, 60, 0.55)';
+      ctx.setLineDash([5 * dpr, 4 * dpr]);
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#f3efe8';
+      ctx.font = `${Math.round(11 * dpr)}px sans-serif`;
+      ctx.textAlign = 'center';
+      const haloLabel = `${actor.name || entry.label || 'Player'} (約100m)`;
+      const haloBaselineY = sy - r - 5 * dpr;
+      ctx.fillText(haloLabel, sx, haloBaselineY);
+      const haloW = ctx.measureText(haloLabel).width;
+      reservedRects.push({
+        x: sx - haloW / 2,
+        y: haloBaselineY - 11 * dpr,
+        width: haloW,
+        height: 13 * dpr,
+      });
+      ctx.restore();
+    }
 
-      const fill = isSelf ? '#d4a23c' : inParty ? '#4cc348' : '#f3efe8';
+    const precise = [];
+    for (const entry of visible) {
+      if (entry.approx) {
+        continue;
+      }
+      precise.push(entry);
+      const { actor, sx, sy } = entry;
+      const fill = entry.isSelf ? '#d4a23c' : entry.inParty ? '#4cc348' : '#f3efe8';
       const yawRad = ((Number(actor.headYawDeg ?? actor.yawDeg ?? 0) + 180) * Math.PI) / 180;
       const size = 7 * dpr;
       ctx.save();
@@ -272,19 +503,55 @@ export function createRenderer2D(canvas, callbacks = {}) {
       ctx.stroke();
       ctx.restore();
 
-      ctx.save();
+      hitActors.push({ uuid: actor.uuid, sx, sy, radius: 14 * dpr });
+    }
+
+    if (precise.length === 0) {
+      return;
+    }
+
+    // B-242h W1: stagger/clamp name labels so close players stay readable
+    // (e.g. fugubot1/fugubot2 no longer merge into one smudge) and labels
+    // never clip at the canvas edge. Hit areas above are unchanged.
+    ctx.save();
+    const placedLabels = resolveActorLabelLayout(
+      precise.map((entry, i) => ({
+        key: entry.actor.uuid || `${entry.label}#${i}`,
+        label: entry.label,
+        sx: entry.sx,
+        sy: entry.sy,
+      })),
+      width,
+      height,
+      dpr,
+      (text) => {
+        ctx.font = labelFont;
+        return ctx.measureText(text).width;
+      },
+      reservedRects
+    );
+    ctx.font = labelFont;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    for (const placed of placedLabels) {
+      const labelCenterY = placed.drawY - 11 * dpr * 0.5;
+      if (Math.hypot(placed.drawX - placed.sx, labelCenterY - placed.sy) > 26 * dpr) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(243, 239, 232, 0.55)';
+        ctx.lineWidth = 1 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(placed.sx, placed.sy);
+        ctx.lineTo(placed.drawX, placed.drawY - 2 * dpr);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = '#f3efe8';
       ctx.strokeStyle = '#151311';
       ctx.lineWidth = 3 * dpr;
-      ctx.font = `600 ${Math.round(11 * dpr)}px sans-serif`;
-      ctx.textAlign = 'center';
-      const label = actor.name || actor.uuid?.slice(0, 8) || 'Player';
-      ctx.strokeText(label, sx, sy + 18 * dpr);
-      ctx.fillText(label, sx, sy + 18 * dpr);
-      ctx.restore();
-
-      hitActors.push({ uuid: actor.uuid, sx, sy, radius: 14 * dpr });
+      ctx.strokeText(placed.label, placed.drawX, placed.drawY);
+      ctx.fillText(placed.label, placed.drawX, placed.drawY);
     }
+    ctx.restore();
   }
 
   function renderFrame() {
@@ -297,7 +564,9 @@ export function createRenderer2D(canvas, callbacks = {}) {
     const height = canvas.height;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
-    ctx.fillStyle = worldName.includes('nether') ? '#201313' : worldName.includes('end') ? '#17151f' : '#141715';
+    // B-242h W2: empty/unloaded ground uses the calm dark-stone tone
+    // (#1F1E1C family) instead of a near-black hole.
+    ctx.fillStyle = worldName.includes('nether') ? '#251B19' : worldName.includes('end') ? '#1E1C26' : '#1F1E1C';
     ctx.fillRect(0, 0, width, height);
 
     drawGrid(width, height);

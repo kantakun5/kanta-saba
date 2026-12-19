@@ -1,6 +1,7 @@
 package dev.fugu.companion.bot;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.platform.Window;
 import dev.fugu.companion.client.auction.AuctionClientState;
 import dev.fugu.companion.client.auction.AuctionSnapshot;
 import dev.fugu.companion.client.combat.CombatClientSettings;
@@ -12,6 +13,8 @@ import dev.fugu.companion.fabric.client.auction.FuguAuctionScreen;
 import dev.fugu.companion.fabric.client.gacha.FuguGachaScreen;
 import dev.fugu.companion.fabric.client.gacha.GachaNetworking;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
@@ -32,6 +36,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -41,7 +46,11 @@ import org.slf4j.LoggerFactory;
  */
 public final class AuctionGachaUiBotScenario {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-client-bot");
-    private static final long HARD_TIMEOUT_MS = 180_000L;
+    // B-279 C-04: cuts 11-13 were inserted before 10 (order 01-09,11,12,13,10), so the old
+    // 180s budget could hard-timeout before the ps1 default 420s on a slow host. Keep the
+    // bot timeout comfortably below the ps1 budget instead. Fix-4 adds codex pages 12b/12c
+    // between 12 and 13 (order 01-09,11,12,12b,12c,13,10); shots 01-13 keep their meaning.
+    private static final long HARD_TIMEOUT_MS = 300_000L;
 
     private enum Phase {
         JOIN_AND_PREPARE,
@@ -61,6 +70,13 @@ public final class AuctionGachaUiBotScenario {
         GACHA_LIVE_MULTI_SHOT,
         GACHA_MYTHIC_REVEAL_SHOT,
         GACHA_BONUS_GALLERY_SHOT,
+        GACHA_DROP_PITY_LIVE_SHOT,
+        GACHA_HISTORY_DEMO_SHOT,
+        GACHA_CODEX_DEMO_SHOT,
+        GACHA_CODEX_PAGE2_DEMO_SHOT,
+        GACHA_CODEX_PAGE3_DEMO_SHOT,
+        GACHA_HISTORY_PAGE2_SHOT,
+        GACHA_NARROW_DEMO_SHOT,
         CLEANUP,
         FINISH,
         DONE
@@ -94,6 +110,19 @@ public final class AuctionGachaUiBotScenario {
     private boolean finished;
     private boolean lifeModeSent;
     private int failFlushTicks = -1;
+    // B-248 09/10 two-step state: tab switch / narrow resize each settle for one tick before the
+    // JSON dump + screenshot (09) and the dimension assertions + screenshot (10).
+    private boolean dropPityTabSwitched;
+    private boolean narrowResizeApplied;
+    // B-248 10 two-step: demo multi reveal is triggered on the settled tick, then the screenshot
+    // is taken a few ticks later so the captured frame shows the reveal (not the previous frame).
+    private boolean narrowDemoTriggered;
+    // B-279 11/12/13 two-step state: demo injection + tab/page switch each settle before the shot.
+    private boolean historyDemoSwitched;
+    private boolean codexDemoSwitched;
+    private boolean codexPage2Switched;
+    private boolean codexPage3Switched;
+    private boolean historyPage2Switched;
 
     public AuctionGachaUiBotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -174,6 +203,13 @@ public final class AuctionGachaUiBotScenario {
             case GACHA_LIVE_MULTI_SHOT -> tickGachaLiveMultiShot(client, now);
             case GACHA_MYTHIC_REVEAL_SHOT -> tickGachaMythicRevealShot(client, now);
             case GACHA_BONUS_GALLERY_SHOT -> tickGachaBonusGalleryShot(client, now);
+            case GACHA_DROP_PITY_LIVE_SHOT -> tickGachaDropPityLiveShot(client, now);
+            case GACHA_HISTORY_DEMO_SHOT -> tickGachaHistoryDemoShot(client, now);
+            case GACHA_CODEX_DEMO_SHOT -> tickGachaCodexDemoShot(client, now);
+            case GACHA_CODEX_PAGE2_DEMO_SHOT -> tickGachaCodexPage2DemoShot(client, now);
+            case GACHA_CODEX_PAGE3_DEMO_SHOT -> tickGachaCodexPage3DemoShot(client, now);
+            case GACHA_HISTORY_PAGE2_SHOT -> tickGachaHistoryPage2Shot(client, now);
+            case GACHA_NARROW_DEMO_SHOT -> tickGachaNarrowDemoShot(client, now);
             case CLEANUP -> tickCleanup(client);
             case FINISH -> tickFinish(client, now);
             case DONE -> {}
@@ -522,7 +558,434 @@ public final class AuctionGachaUiBotScenario {
         recordPass("gacha_bonus_gallery", "5x2 + free bonus gallery rendered", now);
         subTicks = 0;
         tickWait = 3;
+        phase = Phase.GACHA_DROP_PITY_LIVE_SHOT;
+    }
+
+    /**
+     * B-248 mode 09 (live): switches to the drop-pity tab, waits exactly one frame (next tick) so
+     * the switch has rendered once, then dumps the accepted real S2C snapshot to
+     * {@code 09-gacha-drop-pity-s2c.json} and photographs the tab. The JSON (playerUuid, runId,
+     * present/enabled flag, and all five routes with current streak + threshold) is correlated
+     * with the ledger dump by the verify wrapper. {@code dropPitiesPresent == false} is a hard
+     * failure after the JSON is still written for diagnosis.
+     */
+    private void tickGachaDropPityLiveShot(Minecraft client, long now) throws IOException {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        GachaSnapshot snap = GachaClientState.get().snapshot();
+        if (!dropPityTabSwitched) {
+            if (snap == null || !snap.dropPitiesPresent()) {
+                writeDropPityS2cJson(client, snap);
+                throw new IllegalStateException(
+                        "09 drop pity: dropPitiesPresent=false (playerUuid="
+                                + playerUuidOf(client)
+                                + " seq="
+                                + (snap == null ? -1 : snap.seq())
+                                + " epoch="
+                                + (snap == null ? -1 : snap.connectionEpoch())
+                                + " gen="
+                                + (snap == null ? -1 : snap.screenGen())
+                                + ")");
+            }
+            screen.showDropPityTabForTest();
+            // Park the cursor in the corner before the one-frame settle so no native tooltip
+            // is rendered over the drop-pity tab in the 09 shot.
+            parkCursorTopLeft(client);
+            dropPityTabSwitched = true;
+            tickWait = 1; // exactly one frame: JSON dump + screenshot happen on the next tick
+            return;
+        }
+        // Next tick after the tab switch: re-read the accepted snapshot, dump, then shoot.
+        if (snap == null || !snap.dropPitiesPresent()) {
+            writeDropPityS2cJson(client, snap);
+            throw new IllegalStateException(
+                    "09 drop pity: dropPitiesPresent=false after tab switch (playerUuid="
+                            + playerUuidOf(client)
+                            + " runId="
+                            + botRunId()
+                            + " seq="
+                            + (snap == null ? -1 : snap.seq())
+                            + ")");
+        }
+        writeDropPityS2cJson(client, snap);
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "09-gacha-drop-pity-live.png");
+        recordPass(
+                "gacha_drop_pity_live",
+                "present="
+                        + snap.dropPitiesPresent()
+                        + " enabled="
+                        + snap.dropPityEnabled()
+                        + " rows="
+                        + snap.dropPities().size()
+                        + " playerUuid="
+                        + playerUuidOf(client)
+                        + " runId="
+                        + botRunId()
+                        + " epoch="
+                        + snap.connectionEpoch()
+                        + " gen="
+                        + snap.screenGen(),
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_HISTORY_DEMO_SHOT;
+    }
+
+    /**
+     * B-279 mode 11 (demo history page 1, DEMO_VISUAL_ONLY): injects demo history/codex rows
+     * into the screen-local snapshot, switches to the history/codex tab on its history
+     * sub-page, settles two ticks, then photographs the first history page (10 rows).
+     */
+    private void tickGachaHistoryDemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!historyDemoSwitched) {
+            screen.triggerDemoHistoryCodexForTest();
+            screen.showHistoryTabForTest();
+            parkCursorTopLeft(client);
+            historyDemoSwitched = true;
+            tickWait = 2;
+            return;
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "11-gacha-history.png");
+        recordPass(
+                "gacha_history_demo",
+                "historyTab page=" + screen.historyPageForTest() + " (demo rows, 10/page)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_CODEX_DEMO_SHOT;
+    }
+
+    /** B-279 mode 12 (demo codex page 1): switches to the codex sub-page, settles, then shoots. */
+    private void tickGachaCodexDemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!codexDemoSwitched) {
+            screen.showCodexTabForTest();
+            parkCursorTopLeft(client);
+            codexDemoSwitched = true;
+            tickWait = 2;
+            return;
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "12-gacha-codex.png");
+        recordPass(
+                "gacha_codex_demo",
+                "codexTab page=" + screen.codexPageForTest() + " (rarity bands + gokujo + collected)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_CODEX_PAGE2_DEMO_SHOT;
+    }
+
+    /**
+     * B-279 Fix-4 mode 12b (demo codex page 2): steps the codex pager once, settles, then shoots.
+     * Fails closed when the demo data does not reach page 2 (the page index would not advance).
+     * The {@code 12b-} file is an optional visual-QA cut; {@code real-client-test.ps1} does not
+     * gate on it and shots 01-13 keep their names and meanings.
+     */
+    private void tickGachaCodexPage2DemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!codexPage2Switched) {
+            screen.showCodexTabForTest();
+            screen.nextCodexPageForTest();
+            parkCursorTopLeft(client);
+            codexPage2Switched = true;
+            tickWait = 2;
+            return;
+        }
+        if (screen.codexPageForTest() != 1) {
+            throw new IllegalStateException(
+                    "12b codex page 2: demo codex did not reach page 2 (page="
+                            + screen.codexPageForTest()
+                            + ", expected 1)");
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "12b-gacha-codex-page2.png");
+        recordPass(
+                "gacha_codex_page2_demo",
+                "codexTab page=" + screen.codexPageForTest() + " (gokujo marks + collected headings)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_CODEX_PAGE3_DEMO_SHOT;
+    }
+
+    /**
+     * B-279 Fix-4 mode 12c (demo codex page 3): resets to codex page 1, steps twice, settles,
+     * then shoots. Fails closed when the demo data does not reach page 3. Optional cut like 12b.
+     */
+    private void tickGachaCodexPage3DemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!codexPage3Switched) {
+            screen.showCodexTabForTest();
+            screen.nextCodexPageForTest();
+            screen.nextCodexPageForTest();
+            parkCursorTopLeft(client);
+            codexPage3Switched = true;
+            tickWait = 2;
+            return;
+        }
+        if (screen.codexPageForTest() != 2) {
+            throw new IllegalStateException(
+                    "12c codex page 3: demo codex did not reach page 3 (page="
+                            + screen.codexPageForTest()
+                            + ", expected 2)");
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "12c-gacha-codex-page3.png");
+        recordPass(
+                "gacha_codex_page3_demo",
+                "codexTab page=" + screen.codexPageForTest() + " (collected uniques remainder)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_HISTORY_PAGE2_SHOT;
+    }
+
+    /** B-279 mode 13 (demo history page 2): steps the history pager, settles, then shoots. */
+    private void tickGachaHistoryPage2Shot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        if (!historyPage2Switched) {
+            screen.showHistoryTabForTest();
+            screen.nextHistoryPageForTest();
+            parkCursorTopLeft(client);
+            historyPage2Switched = true;
+            tickWait = 2;
+            return;
+        }
+        parkCursorTopLeft(client);
+        captureScreenshot(client, "13-gacha-history-page2.png");
+        recordPass(
+                "gacha_history_page2_demo",
+                "historyTab page=" + screen.historyPageForTest() + " (pager stepped)",
+                now);
+        subTicks = 0;
+        tickWait = 3;
+        phase = Phase.GACHA_NARROW_DEMO_SHOT;
+    }
+
+    /**
+     * B-248 mode 10 (demo narrow layout, DEMO_VISUAL_ONLY): applies {@code setWindowed(720,452)}
+     * (only when the window is not already that size), forces {@code setGuiScale(2)} once the
+     * framebuffer is 720x452 (the normal automatic GUI-scale calculation clamps to scale 1
+     * because 452 is below its minimum logical height), and {@code resize(360,226)}, settles one
+     * tick, then asserts the real window size, the GUI scale, the GUI-scaled logical dimensions,
+     * and the screen logical size are exactly {@code 720x452 @ scale 2 == 360x226} before the
+     * demo-multi shot. A bounded settle (max 10 retries, re-applying the resize each tick)
+     * absorbs GLFW size-event latency; it still fails closed with every measured dimension if
+     * the target size never materialises. Once settled, the demo reveal is triggered (with the
+     * cursor parked in the corner so no tooltip covers the bottom buttons) and the shot is
+     * taken three ticks later, after the dimensions are re-asserted, so the captured frame
+     * shows the rendered multi reveal rather than the previous (drop-pity tab) frame.
+     */
+    private void tickGachaNarrowDemoShot(Minecraft client, long now) {
+        FuguGachaScreen screen = requireGachaScreen(client);
+        Window window = client.getWindow();
+        if (!narrowResizeApplied) {
+            if (window != null) {
+                if (window.getScreenWidth() != 720 || window.getScreenHeight() != 452) {
+                    window.setWindowed(720, 452);
+                } else if (window.getGuiScale() != 2) {
+                    window.setGuiScale(2);
+                }
+            }
+            screen.resize(360, 226);
+            narrowResizeApplied = true;
+            subTicks = 0;
+            tickWait = 1;
+            return;
+        }
+        int windowW = window == null ? -1 : window.getScreenWidth();
+        int windowH = window == null ? -1 : window.getScreenHeight();
+        int guiScale = window == null ? -1 : window.getGuiScale();
+        int guiW = window == null ? -1 : window.getGuiScaledWidth();
+        int guiH = window == null ? -1 : window.getGuiScaledHeight();
+        int logicalW = screen.logicalWidthForTest();
+        int logicalH = screen.logicalHeightForTest();
+        boolean settled =
+                windowW == 720
+                        && windowH == 452
+                        && guiScale == 2
+                        && guiW == 360
+                        && guiH == 226
+                        && logicalW == 360
+                        && logicalH == 226;
+        if (!settled) {
+            if (subTicks < 10) {
+                subTicks++;
+                if (window != null) {
+                    if (windowW != 720 || windowH != 452) {
+                        window.setWindowed(720, 452);
+                    } else if (guiScale != 2) {
+                        window.setGuiScale(2);
+                    }
+                }
+                screen.resize(360, 226);
+                tickWait = 1;
+                return;
+            }
+            throw new IllegalStateException(
+                    "Narrow demo dimensions mismatch: window="
+                            + windowW
+                            + "x"
+                            + windowH
+                            + " guiScale="
+                            + guiScale
+                            + " guiScaled="
+                            + guiW
+                            + "x"
+                            + guiH
+                            + " logical="
+                            + logicalW
+                            + "x"
+                            + logicalH
+                            + " (expected window=720x452 guiScale=2 guiScaled=360x226 logical=360x226)");
+        }
+        if (!narrowDemoTriggered) {
+            // Stage 1 (settled tick): park the cursor, start the demo reveal, then wait a few
+            // frames. Capturing in this same tick would photograph the previous frame.
+            screen.resize(360, 226);
+            parkCursorTopLeft(client);
+            screen.triggerDemoMultiRevealForTest();
+            narrowDemoTriggered = true;
+            tickWait = 3;
+            return;
+        }
+        // Stage 2 (reached tick): dimensions were re-asserted above; the reveal has rendered
+        // and no tooltip is showing, so this frame is the intended narrow-layout demo shot.
+        captureScreenshot(client, "10-gacha-narrow-layout.png");
+        recordPass(
+                "gacha_narrow_layout",
+                "window="
+                        + windowW
+                        + "x"
+                        + windowH
+                        + " guiScale="
+                        + guiScale
+                        + " guiScaled="
+                        + guiW
+                        + "x"
+                        + guiH
+                        + " logical="
+                        + logicalW
+                        + "x"
+                        + logicalH
+                        + " panelH="
+                        + (screen.layoutForTest() == null ? -1 : screen.layoutForTest().panelH()),
+                now);
+        subTicks = 0;
+        tickWait = 3;
         phase = Phase.CLEANUP;
+    }
+
+    /** Canonical B-248 drop-pity routes, always dumped in this order (09 correlation). */
+    private static final String[] DROP_PITY_SOURCES = {
+        "CHEST", "SILK", "FISHING", "CRAZY_MOB", "SLOT"
+    };
+
+    /** Logged-in player UUID for 09 ledger correlation (empty only when no player is loaded). */
+    private static String playerUuidOf(Minecraft client) {
+        return client != null && client.player != null && client.player.getUUID() != null
+                ? client.player.getUUID().toString()
+                : "";
+    }
+
+    /**
+     * Run identifier for 09 correlation: {@code fugu.bot.runId} system property, else the
+     * {@code FUGU_BOT_RUN_ID} / {@code FUGU_RUN_ID} / {@code FUGU_B248_RUN_ID} environment
+     * variables, else a fixed scenario-plus-start-time identifier unique to this bot process.
+     */
+    private String botRunId() {
+        String prop = System.getProperty("fugu.bot.runId", "").trim();
+        if (!prop.isEmpty()) {
+            return prop;
+        }
+        String env = System.getenv("FUGU_BOT_RUN_ID");
+        if (env != null && !env.isBlank()) {
+            return env.trim();
+        }
+        env = System.getenv("FUGU_RUN_ID");
+        if (env != null && !env.isBlank()) {
+            return env.trim();
+        }
+        env = System.getenv("FUGU_B248_RUN_ID");
+        if (env != null && !env.isBlank()) {
+            return env.trim();
+        }
+        return "auction-gacha-ui-" + startedAtMs;
+    }
+
+    private void writeDropPityS2cJson(Minecraft client, GachaSnapshot snap) throws IOException {
+        Path dir = resolveOutDir(client);
+        Files.createDirectories(dir);
+        Path out = dir.resolve("09-gacha-drop-pity-s2c.json");
+        StringBuilder sb = new StringBuilder(1024);
+        sb.append("{\n");
+        sb.append("  \"playerUuid\": \"").append(escapeJson(playerUuidOf(client))).append("\",\n");
+        sb.append("  \"runId\": \"").append(escapeJson(botRunId())).append("\",\n");
+        sb.append("  \"open\": ").append(snap != null && snap.open()).append(",\n");
+        sb.append("  \"seq\": ").append(snap == null ? 0 : snap.seq()).append(",\n");
+        sb.append("  \"connectionEpoch\": ")
+                .append(snap == null ? 0 : snap.connectionEpoch())
+                .append(",\n");
+        sb.append("  \"screenGen\": ").append(snap == null ? 0 : snap.screenGen()).append(",\n");
+        sb.append("  \"dropPitiesPresent\": ")
+                .append(snap != null && snap.dropPitiesPresent())
+                .append(",\n");
+        sb.append("  \"dropPityEnabled\": ")
+                .append(snap != null && snap.dropPityEnabled())
+                .append(",\n");
+        sb.append("  \"upsidePityInclusive\": ")
+                .append(snap != null && snap.upsidePityInclusive())
+                .append(",\n");
+        sb.append("  \"pityCount\": ").append(snap == null ? 0 : snap.pityCount()).append(",\n");
+        sb.append("  \"pityThreshold\": ")
+                .append(snap == null ? 0 : snap.pityThreshold())
+                .append(",\n");
+        sb.append("  \"activeSessionId\": \"")
+                .append(escapeJson(snap == null ? "" : snap.activeSessionId()))
+                .append("\",\n");
+        sb.append("  \"activeSessionVersion\": ")
+                .append(snap == null ? -1 : snap.activeSessionVersion())
+                .append(",\n");
+        sb.append("  \"rerollFullCostMinor\": ")
+                .append(snap == null ? -1 : snap.rerollFullCostMinor())
+                .append(",\n");
+        // All five canonical routes are always emitted (missStreak/threshold = -1 when the
+        // server did not present that route), so the verify wrapper can correlate per-source
+        // values against the ledger dump without guessing which rows were present.
+        sb.append("  \"dropPities\": [");
+        for (int i = 0; i < DROP_PITY_SOURCES.length; i++) {
+            String source = DROP_PITY_SOURCES[i];
+            GachaSnapshot.DropPity p = snap == null ? null : snap.dropPityFor(source);
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append("{\"source\": \"")
+                    .append(escapeJson(source))
+                    .append("\", \"missStreak\": ")
+                    .append(p == null ? -1 : p.missStreak())
+                    .append(", \"threshold\": ")
+                    .append(p == null ? -1 : p.threshold())
+                    .append('}');
+        }
+        sb.append("],\n");
+        sb.append("  \"dropPityBySource\": {");
+        for (int i = 0; i < DROP_PITY_SOURCES.length; i++) {
+            String source = DROP_PITY_SOURCES[i];
+            GachaSnapshot.DropPity p = snap == null ? null : snap.dropPityFor(source);
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append('"').append(escapeJson(source)).append("\": {\"missStreak\": ")
+                    .append(p == null ? -1 : p.missStreak())
+                    .append(", \"threshold\": ")
+                    .append(p == null ? -1 : p.threshold())
+                    .append('}');
+        }
+        sb.append("}\n}\n");
+        Files.writeString(out, sb.toString(), StandardCharsets.UTF_8);
     }
 
     private void tickCleanup(Minecraft client) {
@@ -570,6 +1033,83 @@ public final class AuctionGachaUiBotScenario {
                         + (client.gui.screen() == null
                                 ? "null"
                                 : client.gui.screen().getClass().getSimpleName()));
+    }
+
+    private static boolean mouseReflectionInit;
+    private static Method mouseOnMoveMethod;
+    private static Field mouseXposField;
+    private static Field mouseYposField;
+
+    /**
+     * Parks the cursor at the top-left corner (raw 4,4) so no native tooltip is rendered over
+     * the shot. Mirrors the {@code parkCursorTopLeft} helpers in the other clientBot scenarios:
+     * sets the GLFW cursor, syncs {@code MouseHandler} positions, and notifies the active screen
+     * of the new (corner) hover position.
+     */
+    private static void parkCursorTopLeft(Minecraft client) {
+        if (client == null) {
+            return;
+        }
+        Window window = client.getWindow();
+        if (window != null) {
+            try {
+                GLFW.glfwSetCursorPos(window.handle(), 4.0, 4.0);
+            } catch (Throwable ignored) {
+            }
+            updateMouseHandlerPos(client.mouseHandler, window.handle(), 4.0, 4.0);
+            Screen active = client.gui == null ? null : client.gui.screen();
+            if (active != null) {
+                double guiX = 4.0 * window.getGuiScaledWidth() / Math.max(1.0, window.getScreenWidth());
+                double guiY = 4.0 * window.getGuiScaledHeight() / Math.max(1.0, window.getScreenHeight());
+                try {
+                    active.mouseMoved(guiX, guiY);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static void updateMouseHandlerPos(
+            MouseHandler mouseHandler, long windowHandle, double rawX, double rawY) {
+        if (mouseHandler == null) {
+            return;
+        }
+        if (!mouseReflectionInit) {
+            mouseReflectionInit = true;
+            try {
+                Method m = MouseHandler.class.getDeclaredMethod("onMove", long.class, double.class, double.class);
+                m.setAccessible(true);
+                mouseOnMoveMethod = m;
+            } catch (Throwable ignored) {
+                mouseOnMoveMethod = null;
+            }
+            try {
+                Field xf = MouseHandler.class.getDeclaredField("xpos");
+                xf.setAccessible(true);
+                Field yf = MouseHandler.class.getDeclaredField("ypos");
+                yf.setAccessible(true);
+                mouseXposField = xf;
+                mouseYposField = yf;
+            } catch (Throwable ignored) {
+                mouseXposField = null;
+                mouseYposField = null;
+            }
+        }
+        if (mouseOnMoveMethod != null) {
+            try {
+                mouseOnMoveMethod.invoke(mouseHandler, windowHandle, rawX, rawY);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (Math.abs(mouseHandler.xpos() - rawX) > 0.5 || Math.abs(mouseHandler.ypos() - rawY) > 0.5) {
+            try {
+                if (mouseXposField != null && mouseYposField != null) {
+                    mouseXposField.setDouble(mouseHandler, rawX);
+                    mouseYposField.setDouble(mouseHandler, rawY);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private static void closeCurrentScreen(Minecraft client) {

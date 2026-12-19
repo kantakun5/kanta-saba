@@ -1,0 +1,1 @@
+SUPERVISOR_INNER_PROFILE profile=N-INNER-MULTI-01 outerGatesBypassed=true (inner gates are observed from outside; Paper launch is a separately approved step)

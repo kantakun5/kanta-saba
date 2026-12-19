@@ -100,7 +100,9 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
         if (task != null) {
             try {
                 task.cancel();
-            } catch (Throwable ignored) {
+            } catch (RuntimeException | LinkageError ignored) {
+                plugin.getLogger()
+                        .fine("Raid companion refresh task cancel failed: " + ignored.getMessage());
             }
         }
         if (plugin.getServer() != null) {
@@ -111,7 +113,9 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
                 plugin.getServer()
                         .getMessenger()
                         .unregisterIncomingPluginChannel(plugin, RaidUiWireCodec.C2S_CHANNEL, this);
-            } catch (Throwable ignored) {
+            } catch (RuntimeException | LinkageError ignored) {
+                plugin.getLogger()
+                        .fine("Raid companion channel unregister failed: " + ignored.getMessage());
             }
         }
         openViewers.clear();
@@ -341,18 +345,46 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
         }
     }
 
+    /**
+     * B-230 G7-M40-11 (patrol P2-1): only players who are currently viewing the UI are
+     * notified — on confirmed success their UI closes; on failure it stays open with a notice
+     * (wait-cancel remains available via {@code cancel_wait}). Players who never opened (or
+     * already closed) the UI are never force-opened by a start/join callback.
+     */
+    private void closeViewerOnConfirmed(UUID uuid, boolean confirmed, String failureNotice) {
+        if (!openViewers.contains(uuid)) {
+            return;
+        }
+        Player viewer = Bukkit.getPlayer(uuid);
+        if (viewer == null || !viewer.isOnline()) {
+            openViewers.remove(uuid);
+            return;
+        }
+        if (confirmed) {
+            openViewers.remove(uuid);
+            sendSnapshot(viewer, -1, false, "", "info");
+        } else {
+            sendSnapshot(viewer, -1, true, failureNotice, "warn");
+        }
+    }
+
     private void handleStartRun(Player player) {
         UUID uuid = player.getUniqueId();
         if (runService.isBusy()) {
-            sendSnapshot(player, -1, true, "現在別のレイドランが稼働中です。途中参加または終了をお待ちください", "warn");
+            sendSnapshot(player, -1, true, "現在別のレイドランが稼働中です。同一パーティのみ /raid join 可（ソロ開始ランは不可）。終了をお待ちください", "warn");
             return;
         }
         RaidParty party = lobbyService.partyOf(uuid);
         if (party == null) {
             RaidTier tier = lobbyService.preferredTier(uuid);
-            openViewers.remove(uuid);
-            sendSnapshot(player, -1, false, "", "info");
-            runService.startRun(player, null, tier);
+            // Do not close before validation/billing completes (B-230 G7-M40-11).
+            runService.startRun(
+                    player,
+                    null,
+                    tier,
+                    confirmed ->
+                            closeViewerOnConfirmed(
+                                    uuid, confirmed, "レイドを開始できませんでした。状態を確認してください"));
             return;
         }
         if (!party.isLeader(uuid)) {
@@ -364,22 +396,26 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
             return;
         }
         RaidTier tier = party.selectedTier();
-        for (UUID memberId : party.members()) {
-            if (openViewers.remove(memberId)) {
-                Player member = Bukkit.getPlayer(memberId);
-                if (member != null && member.isOnline()) {
-                    sendSnapshot(member, -1, false, "", "info");
-                }
-            }
-        }
-        runService.startPartyRun(party, tier, null);
+        List<UUID> memberIds = party.members();
+        runService.startPartyRun(
+                party,
+                tier,
+                null,
+                confirmed -> {
+                    for (UUID memberId : memberIds) {
+                        closeViewerOnConfirmed(
+                                memberId,
+                                confirmed,
+                                "レイドを開始できませんでした。状態を確認してください");
+                    }
+                });
     }
 
     private void handleJoinRun(Player player) {
         UUID uuid = player.getUniqueId();
         RaidRunState st = runService.state();
         if (st == RaidRunState.STARTING) {
-            sendSnapshot(player, -1, true, "レイド準備中のため途中参加できません（開始後に参加可）", "warn");
+            sendSnapshot(player, -1, true, "レイド準備中のため途中参加できません（開始後は同一パーティのみ /raid join 可）", "warn");
             return;
         }
         if (st != RaidRunState.ACTIVE) {
@@ -390,9 +426,13 @@ public final class RaidCompanionBridge implements PluginMessageListener, Listene
             sendSnapshot(player, -1, true, "このレイドランにはすでに精算済みのため再参加できません", "warn");
             return;
         }
-        openViewers.remove(uuid);
-        sendSnapshot(player, -1, false, "", "info");
-        runService.joinRun(player);
+        // B-230 G7-M40-11: validated party/capacity/billing rechecks run inside joinRun;
+        // the UI closes only when entry is actually confirmed.
+        runService.joinRun(
+                player,
+                confirmed ->
+                        closeViewerOnConfirmed(
+                                uuid, confirmed, "レイドに参加できませんでした。状態を確認してください"));
     }
 
     private void handlePartyInvite(Player player, String rawTarget) {

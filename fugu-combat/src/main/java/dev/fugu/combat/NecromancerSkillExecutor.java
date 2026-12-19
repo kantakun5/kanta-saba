@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatPlayer;
 import dev.fugu.combat.core.CombatSkills;
@@ -261,7 +262,7 @@ final class NecromancerSkillExecutor {
         if (comboEnhanced && skills.minionManager() != null) {
             skills.minionManager().healAndEmpowerMinions(player.getUniqueId(), 12.0, 6_000L);
         }
-        player.sendActionBar(Component.text(comboEnhanced ? "魂魄吸収波（連携・従者強化）！" : "魂魄波動！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(comboEnhanced ? "魂魄吸収波（連携・従者強化）！" : "魂魄波動！", NamedTextColor.DARK_PURPLE));
         return new SkillService.HeavyAttackOutcome(hits, hitAny);
     }
 
@@ -285,7 +286,7 @@ final class NecromancerSkillExecutor {
                 target.setNoDamageTicks(0);
                 skills.dealSkillDamage(player, target, base, 0.80, item, stats);
             }
-            player.sendActionBar(Component.text("氷霜の死霊守護者 召喚！", NamedTextColor.AQUA));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("氷霜の死霊守護者 召喚！", NamedTextColor.AQUA));
             return true;
         }
         int count = evolved ? 3 : 2;
@@ -299,7 +300,7 @@ final class NecromancerSkillExecutor {
             target.setNoDamageTicks(0);
             skills.dealSkillDamage(player, target, base, 0.80, item, stats);
         }
-        player.sendActionBar(Component.text(evolved ? "冥府騎士団 召喚！" : "死霊召喚！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "冥府騎士団 召喚！" : "死霊召喚！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -327,7 +328,7 @@ final class NecromancerSkillExecutor {
         }
         center.getWorld().spawnParticle(Particle.WITCH, center.clone().add(0, 1, 0), 22, radius * 0.4, 0.4, radius * 0.4, 0.04);
         center.getWorld().playSound(center, Sound.ENTITY_WITHER_AMBIENT, 0.6f, 1.3f);
-        player.sendActionBar(Component.text(evolved ? "深淵の疫病！" : "衰弱の呪印！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "深淵の疫病！" : "衰弱の呪印！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -337,7 +338,7 @@ final class NecromancerSkillExecutor {
         double range = 14.0 + (tier >= 1 ? 1.5 : 0.0) + skills.effectiveSkillRange(player, stats);
         LivingEntity primary = skills.raycastEntity(player, range);
         if (primary == null) {
-            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("対象がいません", NamedTextColor.RED));
             return false;
         }
         double base = WeaponPowerMath.weaponBase(player);
@@ -371,7 +372,7 @@ final class NecromancerSkillExecutor {
             skills.grantAbsorptionShield(player, Math.max(4.0, Math.min(10.0, totalOverheal)), 120);
         }
         player.playSound(player.getLocation(), Sound.ENTITY_PHANTOM_BITE, 0.8f, 1.4f);
-        player.sendActionBar(Component.text(evolved ? "大冥界吸収！" : "魂魄吸収！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "大冥界吸収！" : "魂魄吸収！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -396,7 +397,7 @@ final class NecromancerSkillExecutor {
                             },
                             delay);
         }
-        player.sendActionBar(Component.text(evolved ? "絶凍刈り取り！" : "氷獄の大鎌！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "絶凍刈り取り！" : "氷獄の大鎌！", NamedTextColor.AQUA));
         return true;
     }
 
@@ -507,7 +508,7 @@ final class NecromancerSkillExecutor {
                             },
                             snareTicks);
         }
-        player.sendActionBar(Component.text(evolved ? "氷骨の監獄！" : "骨の檻！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "氷骨の監獄！" : "骨の檻！", NamedTextColor.AQUA));
         return true;
     }
 
@@ -550,7 +551,7 @@ final class NecromancerSkillExecutor {
             }
         }
         if (blastCenters.isEmpty()) {
-            player.sendActionBar(Component.text("起爆できる死霊・呪印がありません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("起爆できる死霊・呪印がありません", NamedTextColor.RED));
             return false;
         }
         double radius = Math.max(1.0, (evolved ? 6.0 : 4.5) + (tier >= 1 ? 1.5 : 0.0) + skills.effectiveAoeBonus(player, stats));
@@ -582,7 +583,7 @@ final class NecromancerSkillExecutor {
                     NecroMinionManager.DEFAULT_LIFETIME_MS,
                     base);
         }
-        player.sendActionBar(Component.text(evolved ? "連鎖冥爆！" : "死霊起爆！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "連鎖冥爆！" : "死霊起爆！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -598,7 +599,7 @@ final class NecromancerSkillExecutor {
         skills.grantAbsorptionShield(player, absorb, durationTicks);
         player.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME, player.getLocation().add(0, 1, 0), 24, 0.8, 0.6, 0.8, 0.03);
         player.playSound(player.getLocation(), Sound.ENTITY_WITHER_AMBIENT, 0.7f, 1.1f);
-        player.sendActionBar(Component.text(evolved ? "不死王の外套！" : "冥府の霊衣！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "不死王の外套！" : "冥府の霊衣！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 
@@ -687,7 +688,7 @@ final class NecromancerSkillExecutor {
                                 }
                             });
         }
-        player.sendActionBar(Component.text(evolved ? "終焉・アビスロード！" : "冥界・死霊王降臨！", NamedTextColor.DARK_PURPLE));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "終焉・アビスロード！" : "冥界・死霊王降臨！", NamedTextColor.DARK_PURPLE));
         return true;
     }
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 class PresenceBridgeTest {
@@ -39,6 +40,18 @@ class PresenceBridgeTest {
                 PresenceBridge.DiscordPresence.IDLE,
                 bridge.get(mc).orElseThrow().presence());
         assertTrue(bridge.snapshot().stream().anyMatch(e -> e.minecraftUuid().equals(mc)));
+    }
+
+    @Test
+    void entryExpiresAfterTtl() {
+        AtomicLong clock = new AtomicLong(1_000_000L);
+        PresenceBridge bridge = new PresenceBridge(60_000L, clock::get);
+        UUID mc = UUID.randomUUID();
+        bridge.put(mc, "123", PresenceBridge.DiscordPresence.ONLINE);
+
+        clock.addAndGet(60_001L);
+
+        assertTrue(bridge.get(mc).isEmpty());
     }
 
     @Test

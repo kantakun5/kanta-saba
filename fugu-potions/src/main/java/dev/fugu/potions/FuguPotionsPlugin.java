@@ -7,6 +7,7 @@ import dev.fugu.potions.alchemy.AlchemyCommand;
 import dev.fugu.potions.alchemy.AlchemyCompanionBridge;
 import dev.fugu.potions.alchemy.AlchemyEconomyBridge;
 import dev.fugu.potions.alchemy.AlchemyHost;
+import dev.fugu.api.trader.TraderEquipmentProvider;
 import dev.fugu.potions.alchemy.AlchemyProgressStore;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +38,7 @@ public final class FuguPotionsPlugin extends JavaPlugin {
     private PotionResourcePackService resourcePackService;
     private NamespacedKey cauldronRecipeKey;
     private PotionsQolQueryBridge qolBridge;
+    private PotionEquipmentProvider equipmentProvider;
 
     @Override
     public void onEnable() {
@@ -48,9 +50,14 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         PotionItems items = new PotionItems(this, tuning);
         catalog = PotionCatalog.load(this, items);
         service = new PotionService(this, items, tuning);
+        service.setBossPotionsEnabled(catalog.bossPotionsEnabled());
         getServer()
                 .getServicesManager()
                 .register(PotionItemService.class, catalog, this, ServicePriority.Normal);
+        equipmentProvider = new PotionEquipmentProvider(catalog, items);
+        getServer()
+                .getServicesManager()
+                .register(TraderEquipmentProvider.class, equipmentProvider, this, ServicePriority.Normal);
         getServer().getPluginManager().registerEvents(new PotionListener(service), this);
         getServer().getPluginManager().registerEvents(new PotionBrewListener(this, items), this);
         brews = new PotionBrews(this, catalog, items);
@@ -102,6 +109,14 @@ public final class FuguPotionsPlugin extends JavaPlugin {
         if (brews != null) {
             brews.clear();
             brews = null;
+        }
+        if (equipmentProvider != null) {
+            try {
+                getServer().getServicesManager().unregister(TraderEquipmentProvider.class, equipmentProvider);
+            } catch (RuntimeException ignored) {
+                // Services may already be gone during shutdown.
+            }
+            equipmentProvider = null;
         }
         if (catalog != null) {
             getServer().getServicesManager().unregister(PotionItemService.class, catalog);

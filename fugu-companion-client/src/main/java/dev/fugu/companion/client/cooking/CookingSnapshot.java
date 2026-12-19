@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.cooking;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -23,7 +24,9 @@ public record CookingSnapshot(
         ChefConsult chefConsult,
         Studio studio,
         Shop shop,
-        Settings settings) {
+        Settings settings,
+        int equipmentContractVersion,
+        Guide guide) {
 
     public static final String TAB_CLASSIC = "classic";
     public static final String TAB_AI = "ai";
@@ -57,7 +60,9 @@ public record CookingSnapshot(
                     ChefConsult.EMPTY,
                     Studio.EMPTY,
                     Shop.EMPTY,
-                    Settings.EMPTY);
+                    Settings.EMPTY,
+                    0,
+                    Guide.EMPTY);
 
     public CookingSnapshot {
         generation = Math.max(0L, generation);
@@ -73,6 +78,83 @@ public record CookingSnapshot(
         studio = studio == null ? Studio.EMPTY : studio;
         shop = shop == null ? Shop.EMPTY : shop;
         settings = settings == null ? Settings.EMPTY : settings;
+        guide = guide == null ? Guide.EMPTY : guide;
+    }
+
+    /** Legacy (pre-B-238) construction: no equipment contract version (defaults to {@code 0}). */
+    public CookingSnapshot(
+            boolean open,
+            long generation,
+            String tab,
+            String notice,
+            String noticeTone,
+            PlayerState player,
+            DailySpecial dailySpecial,
+            ClassicDex classicDex,
+            ChefJournal chefJournal,
+            AiDex aiDex,
+            ChefConsult chefConsult,
+            Studio studio,
+            Shop shop,
+            Settings settings) {
+        this(
+                open,
+                generation,
+                tab,
+                notice,
+                noticeTone,
+                player,
+                dailySpecial,
+                classicDex,
+                chefJournal,
+                aiDex,
+                chefConsult,
+                studio,
+                shop,
+                settings,
+                0,
+                Guide.EMPTY);
+    }
+
+    /** Legacy (pre-B-262) construction: no ingredient guide (defaults to {@link Guide#EMPTY}). */
+    public CookingSnapshot(
+            boolean open,
+            long generation,
+            String tab,
+            String notice,
+            String noticeTone,
+            PlayerState player,
+            DailySpecial dailySpecial,
+            ClassicDex classicDex,
+            ChefJournal chefJournal,
+            AiDex aiDex,
+            ChefConsult chefConsult,
+            Studio studio,
+            Shop shop,
+            Settings settings,
+            int equipmentContractVersion) {
+        this(
+                open,
+                generation,
+                tab,
+                notice,
+                noticeTone,
+                player,
+                dailySpecial,
+                classicDex,
+                chefJournal,
+                aiDex,
+                chefConsult,
+                studio,
+                shop,
+                settings,
+                equipmentContractVersion,
+                Guide.EMPTY);
+    }
+
+    /** Strict B-238 guard: only {@code equipmentContractVersion == 2} enables utensil buys. */
+    public boolean hasStrictEquipmentContract() {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(equipmentContractVersion);
     }
 
     public static CookingSnapshot empty() {
@@ -136,6 +218,14 @@ public record CookingSnapshot(
 
     private static String safe(String s) {
         return s == null ? "" : s;
+    }
+
+    /** Copy preserving positions (null becomes ""), so paired lists stay index-aligned. */
+    private static List<String> copyPreservingPositions(List<String> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        return raw.stream().map(s -> s == null ? "" : s).toList();
     }
 
     private static List<String> copyStrings(List<String> raw) {
@@ -216,7 +306,8 @@ public record CookingSnapshot(
             int cookCount,
             List<String> ingredients,
             String buffsSummary,
-            String preferredFishHint) {
+            String preferredFishHint,
+            List<String> ingredientSources) {
 
         public ClassicItem {
             dishId = safe(dishId);
@@ -231,6 +322,47 @@ public record CookingSnapshot(
             ingredients = copyStrings(ingredients);
             buffsSummary = safe(buffsSummary);
             preferredFishHint = safe(preferredFishHint);
+            ingredientSources = copyPreservingPositions(ingredientSources);
+        }
+
+        /** Legacy (pre-B-262) construction: no per-ingredient source texts. */
+        public ClassicItem(
+                String dishId,
+                String name,
+                String category,
+                String station,
+                String stationName,
+                String materialId,
+                String modelId,
+                boolean discovered,
+                int bestStars,
+                int cookCount,
+                List<String> ingredients,
+                String buffsSummary,
+                String preferredFishHint) {
+            this(
+                    dishId,
+                    name,
+                    category,
+                    station,
+                    stationName,
+                    materialId,
+                    modelId,
+                    discovered,
+                    bestStars,
+                    cookCount,
+                    ingredients,
+                    buffsSummary,
+                    preferredFishHint,
+                    List.of());
+        }
+
+        /** Source text paired with {@code ingredients[index]}, or "" when absent/blank. */
+        public String ingredientSourceAt(int index) {
+            if (index < 0 || index >= ingredientSources.size()) {
+                return "";
+            }
+            return ingredientSources.get(index);
         }
     }
 
@@ -447,6 +579,13 @@ public record CookingSnapshot(
         }
     }
 
+    /**
+     * Shop row mirroring the server utensil/seasoning JSON, including the B-238 equipment
+     * binding for the five utensils ({@code equipment}, {@code itemKey}, {@code unlocked}, {@code
+     * quoteId}, {@code expectedPriceMinor}, {@code catalogGeneration}, {@code providerRegEpoch},
+     * {@code viewEpoch}, {@code traderLocationHint}, {@code lockedReason}). Seasonings keep
+     * {@code equipment=false} and the legacy purchase path.
+     */
     public record ShopItem(
             String sku,
             String kind,
@@ -458,7 +597,17 @@ public record CookingSnapshot(
             String modelId,
             boolean lockedByTrader,
             int ownedPlacedCount,
-            int maxPlacedCount) {
+            int maxPlacedCount,
+            boolean equipment,
+            String itemKey,
+            boolean unlocked,
+            String quoteId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            String traderLocationHint,
+            String lockedReason) {
 
         public ShopItem {
             sku = safe(sku);
@@ -471,19 +620,212 @@ public record CookingSnapshot(
             modelId = safe(modelId);
             ownedPlacedCount = Math.max(0, ownedPlacedCount);
             maxPlacedCount = Math.max(0, maxPlacedCount);
+            itemKey = safe(itemKey);
+            quoteId = safe(quoteId);
+            traderLocationHint = safe(traderLocationHint);
+            lockedReason = safe(lockedReason);
+        }
+
+        /** Legacy (pre-B-238) construction: a non-equipment row with no quote binding. */
+        public ShopItem(
+                String sku,
+                String kind,
+                String name,
+                String description,
+                long priceCoins,
+                long priceMinor,
+                String materialId,
+                String modelId,
+                boolean lockedByTrader,
+                int ownedPlacedCount,
+                int maxPlacedCount) {
+            this(
+                    sku,
+                    kind,
+                    name,
+                    description,
+                    priceCoins,
+                    priceMinor,
+                    materialId,
+                    modelId,
+                    lockedByTrader,
+                    ownedPlacedCount,
+                    maxPlacedCount,
+                    false,
+                    "",
+                    true,
+                    "",
+                    priceMinor,
+                    0L,
+                    0L,
+                    0L,
+                    "",
+                    "");
+        }
+
+        /** Marks this row as a B-238 equipment utensil bound to a durable quote. */
+        public ShopItem asEquipment(
+                String newItemKey,
+                boolean newUnlocked,
+                String newQuoteId,
+                long newExpectedPriceMinor,
+                long newCatalogGeneration,
+                long newProviderRegEpoch,
+                long newViewEpoch,
+                String newTraderLocationHint,
+                String newLockedReason) {
+            return new ShopItem(
+                    sku,
+                    kind,
+                    name,
+                    description,
+                    priceCoins,
+                    priceMinor,
+                    materialId,
+                    modelId,
+                    lockedByTrader,
+                    ownedPlacedCount,
+                    maxPlacedCount,
+                    true,
+                    newItemKey,
+                    newUnlocked,
+                    newQuoteId,
+                    newExpectedPriceMinor,
+                    newCatalogGeneration,
+                    newProviderRegEpoch,
+                    newViewEpoch,
+                    newTraderLocationHint,
+                    newLockedReason);
+        }
+
+        /** True only when the strict root version and this row's quote id both allow buying. */
+        public boolean hasUsableEquipmentQuote(int contractVersion) {
+            return equipment
+                    && EquipmentRejectReason.isUsableEquipmentQuote(contractVersion, quoteId);
+        }
+
+        /** Player-facing reject reason for this row, or {@code null} when purchasable. */
+        public EquipmentRejectReason resolveEquipmentRejectReason(int contractVersion) {
+            if (!equipment) {
+                return null;
+            }
+            if (!EquipmentRejectReason.isStrictEquipmentContractVersion(contractVersion)) {
+                return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+            }
+            EquipmentRejectReason parsed = EquipmentRejectReason.parseOrNull(lockedReason);
+            if (parsed != null) {
+                return parsed;
+            }
+            if (!unlocked || lockedByTrader) {
+                return EquipmentRejectReason.TRADER_LOCKED;
+            }
+            if (!EquipmentRejectReason.hasUsableQuoteId(quoteId)) {
+                return EquipmentRejectReason.QUOTE_REQUIRED_OR_EXPIRED;
+            }
+            return null;
+        }
+    }
+
+    /** B-262 daily ingredient request from Maron (3 held -> 250C + 1 random seed by default). */
+    public record DailyRequest(
+            String dayKey,
+            String ingredientId,
+            String ingredientName,
+            int requiredCount,
+            int heldCount,
+            boolean completed,
+            long rewardCoins,
+            int rewardSeedCount,
+            String sourceText,
+            String modelId,
+            String statusText) {
+
+        public static final DailyRequest EMPTY = new DailyRequest("", "", "", 0, 0, false, 0L, 0, "", "", "");
+
+        public DailyRequest {
+            dayKey = safe(dayKey);
+            ingredientId = safe(ingredientId);
+            ingredientName = safe(ingredientName);
+            requiredCount = Math.max(0, requiredCount);
+            heldCount = Math.max(0, heldCount);
+            rewardCoins = Math.max(0L, rewardCoins);
+            rewardSeedCount = Math.max(0, rewardSeedCount);
+            sourceText = safe(sourceText);
+            modelId = safe(modelId);
+            statusText = safe(statusText);
+        }
+
+        /** True when the server sent a concrete request (not the missing-field default). */
+        public boolean isPresent() {
+            return !dayKey.isBlank() || !ingredientId.isBlank() || !ingredientName.isBlank();
+        }
+
+        /** True only when an uncompleted request can be delivered right now. */
+        public boolean canDeliver() {
+            return isPresent() && !completed && requiredCount > 0 && heldCount >= requiredCount;
         }
     }
 
     public record Shop(
             boolean foodTraderUnlocked,
             String foodTraderHint,
-            List<ShopItem> items) {
+            List<ShopItem> items,
+            DailyRequest dailyRequest) {
 
-        public static final Shop EMPTY = new Shop(false, "", List.of());
+        public static final Shop EMPTY = new Shop(false, "", List.of(), DailyRequest.EMPTY);
 
         public Shop {
             foodTraderHint = safe(foodTraderHint);
             items = copyNonNull(items);
+            dailyRequest = dailyRequest == null ? DailyRequest.EMPTY : dailyRequest;
+        }
+
+        /** Legacy (pre-B-262) construction: no daily request. */
+        public Shop(boolean foodTraderUnlocked, String foodTraderHint, List<ShopItem> items) {
+            this(foodTraderUnlocked, foodTraderHint, items, DailyRequest.EMPTY);
+        }
+
+        /** Seed rows ({@code kind="seed"}) in wire order; empty for old snapshots. */
+        public List<ShopItem> seedItems() {
+            List<ShopItem> out = new java.util.ArrayList<>();
+            for (ShopItem item : items) {
+                if ("seed".equalsIgnoreCase(item.kind())) {
+                    out.add(item);
+                }
+            }
+            return List.copyOf(out);
+        }
+    }
+
+    /** One row of the 48-entry ingredient guide (12 crop seeds + 36 non-crop ingredients). */
+    public record GuideEntry(
+            String kind, String id, String name, String sourceText, String modelId, String materialId) {
+
+        public static final GuideEntry EMPTY = new GuideEntry("", "", "", "", "", "");
+
+        public GuideEntry {
+            kind = safe(kind);
+            id = safe(id);
+            name = safe(name);
+            sourceText = safe(sourceText);
+            modelId = safe(modelId);
+            materialId = safe(materialId);
+        }
+    }
+
+    /** Top-level {@code guide} section; empty-list default for old snapshots. */
+    public record Guide(List<GuideEntry> entries, int count) {
+
+        public static final Guide EMPTY = new Guide(List.of(), 0);
+
+        public Guide {
+            entries = copyNonNull(entries);
+            count = Math.max(0, count);
+        }
+
+        /** Entries-only construction; count derives from the list size. */
+        public Guide(List<GuideEntry> entries) {
+            this(entries, entries == null ? 0 : entries.size());
         }
     }
 

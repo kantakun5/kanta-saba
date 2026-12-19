@@ -1,0 +1,43 @@
+笨・splits on paragraphs, then lines, then a hard cut (2.1761ms)
+笨・builds payload_json with mentions cleared and attachments on the first message only (0.4386ms)
+笨・posts multipart payload_json and retries a 429 once (22.2972ms)
+笨・puts attachments only on the first Discord message (1.1423ms)
+笨・does not retry Discord after a second 429 (0.8569ms)
+笨・flags friends deny patterns (2.447ms)
+笨・does not flag words inside other words or lookalike paths (0.7991ms)
+笨・secret guard matches keys, webhook urls, and sk tokens only (0.3612ms)
+笨・strips a fenced Kimi reply (0.4937ms)
+笨・adds one rewrite user message after the first draft (0.5731ms)
+笨・retries Kimi once on 500, 429, and network errors (21.0648ms)
+笨・does not retry Kimi on 400 or an empty reply (0.955ms)
+笨・stops after a second 5xx (0.4923ms)
+笨・parses evidence file names (1.1947ms)
+笨・picks the newest passing candidate and skips failures (0.1622ms)
+笨・selectRuns keeps the newest pass, then an explicit run, in request order (11.8201ms)
+笨・orders shots by run then number, caps dev at 10, and indexes friends into that order (13.4059ms)
+笨・friends material omits commits and step detail (0.2302ms)
+笨・builds mechanical dev text and git log args (0.4969ms)
+笨・extracts the goal and a dated result section (1.5331ms)
+笨・extracts a plain result heading and a fullwidth status colon (0.2042ms)
+笨・leaves result empty when the plan has no result section (0.0904ms)
+笨・finds one batch file and rejects none or many (3.7963ms)
+笨・redacts secret needles and sk tokens from a record file (6.4946ms)
+笨・env secrets win over files and a BOM is trimmed (7.6556ms)
+笨・parseArgs keeps scenario and run flags in the order given (1.2823ms)
+笨・dry run without a key uses fallback text and does not need prompts (18.1723ms)
+笨・a missing prompt stops before Kimi when a key is set (5.6115ms)
+笨・Kimi failure falls back for dev and skips friends (20.2047ms)
+笨・rewrites a friends draft once and blocks it if the leak remains (9.1206ms)
+笨・accepts a rewritten friends draft (8.3301ms)
+笨・does not post or record a secret, and still posts a clean channel (8.8689ms)
+笨・posts dev and friends with attachments on the first message only (15.7296ms)
+笨・does not echo an invalid batch id (0.8467ms)
+邃ｹ tests 34
+邃ｹ suites 0
+邃ｹ pass 34
+邃ｹ fail 0
+邃ｹ cancelled 0
+邃ｹ skipped 0
+邃ｹ todo 0
+邃ｹ duration_ms 195.5871
+EXIT=0

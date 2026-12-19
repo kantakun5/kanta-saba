@@ -1075,14 +1075,15 @@ public final class CombatP6BotScenario {
         }
         if (!sentDummyCmd) {
             dummyItemsBefore = countDummyItems(player);
-            sendCommand(client, "combat dummy");
+            // B-238: /combat dummy is a paid 2-step purchase; bots use the admin grant path.
+            sendCommand(client, "combat admin dummy " + user);
             sentDummyCmd = true;
             subTicks = 0;
             return;
         }
         subTicks++;
         if (subTicks > 40 && countDummyItems(player) <= dummyItemsBefore) {
-            throw new IllegalStateException("Training dummy item not granted by /combat dummy");
+            throw new IllegalStateException("Training dummy item not granted by /combat admin dummy");
         }
     }
 

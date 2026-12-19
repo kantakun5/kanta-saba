@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "deploymentId": "82133d5680e59ff2ac4651ad00fa506f6e9ba9c45b87b4560671df3bbd01f015",
+  "deploymentId": "b7c5bced5af0fb3f3ce3fe342ee43b04fa68262b6f20545366bb664048b4c0e8",
   "clientContractId": "cc-s0-s3-v1",
   "productionPolicies": {
     "approval_policy_id": "fixture-s0-s3",
@@ -27,7 +27,7 @@
       "id": "fugu-core-plugin",
       "version": "0.1.0-S3",
       "source": "plugins/FuguCore.jar",
-      "sha256": "a96cdfa710b90818d87fb932c74d1adcba9e09ebcec42e3ce0adefc6ba27d247",
+      "sha256": "f3a31fb7e4b487fe87f6d3731c28501da5c306b9a3d0714cd6c287a1892bfc55",
       "bomParticipation": "REQUIRED_SERVER",
       "notes": "Pinned for the canonical verification fixture. Regenerate this manifest when FuguCore.jar changes."
     },

@@ -1,0 +1,20 @@
+[RUN ] 1. SelfTest exit 0
+[PASS] 1. SelfTest exit 0
+[RUN ] 2. Script BOM regression guard (EF BB BF)
+[PASS] 2. Script BOM regression guard (EF BB BF)
+[RUN ] 3. LocalRun 127.0.0.1 PASS outputs validated
+[PASS] 3. LocalRun 127.0.0.1 PASS outputs validated
+[RUN ] 4. WARN timeout path (192.0.2.1 TEST-NET-1) exit 2
+[PASS] 4. WARN timeout path (192.0.2.1 TEST-NET-1) exit 2
+[RUN ] 5. Unresolved host (nonexistent.invalid) exit 2
+[PASS] 5. Unresolved host (nonexistent.invalid) exit 2
+[RUN ] 6. Log aggregation integration (counts only, no raw lines)
+[PASS] 6. Log aggregation integration (counts only, no raw lines)
+[RUN ] 7. Invalid arguments exit 1
+[PASS] 7. Invalid arguments exit 1
+[RUN ] 8. Existing output files are refused (exit 1)
+[PASS] 8. Existing output files are refused (exit 1)
+
+邨先棡: PASS=8 FAIL=0 SKIP=0 TOTAL=8
+ALL NETWORK-SOAK TESTS PASSED
+EXIT=0

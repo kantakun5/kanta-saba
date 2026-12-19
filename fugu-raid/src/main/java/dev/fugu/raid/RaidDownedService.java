@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -7,6 +8,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
+import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -25,8 +27,12 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.util.Vector;
 import org.bukkit.plugin.IllegalPluginAccessException;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
@@ -42,6 +48,8 @@ public final class RaidDownedService implements Listener {
     public static final long DOWNED_DURATION_NANOS = 15_000_000_000L;
     public static final long REVIVE_DURATION_NANOS = 2_500_000_000L;
     public static final long SYRINGE_IMMUNITY_NANOS = 3_000_000_000L;
+    /** B-230 G7-M40-04: post-revive invulnerability for normal (crouch/click) revives. */
+    public static final long NORMAL_REVIVE_IMMUNITY_NANOS = 2_000_000_000L;
     public static final double REVIVE_RADIUS = 3.0;
     public static final double REVIVE_RADIUS_SQUARED = REVIVE_RADIUS * REVIVE_RADIUS;
     private static final long INTERACT_HOLD_WINDOW_NANOS = 800_000_000L;
@@ -98,7 +106,7 @@ public final class RaidDownedService implements Listener {
                                     TICK_PERIOD_TICKS,
                                     TICK_PERIOD_TICKS);
         } catch (IllegalPluginAccessException ignored) {
-            // Shutdown race
+            plugin.getLogger().fine("Downed tick task start skipped during shutdown: " + ignored.getMessage());
         }
     }
 
@@ -157,7 +165,7 @@ public final class RaidDownedService implements Listener {
         try {
             downed.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 1, true, true));
             downed.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 60, 0, true, true));
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock player safety
         }
         Location loc = downed.getLocation();
@@ -165,14 +173,18 @@ public final class RaidDownedService implements Listener {
             try {
                 loc.getWorld().spawnParticle(Particle.HEART, loc.clone().add(0, 1.2, 0), 16, 0.45, 0.45, 0.45, 0.02);
                 loc.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING, loc.clone().add(0, 1.0, 0), 20, 0.5, 0.5, 0.5, 0.08);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException | LinkageError ignored) {
+                plugin.getLogger().fine("Syringe revive particle effect failed: " + ignored.getMessage());
+            }
             safePlaySound(loc.getWorld(), loc, Sound.ITEM_TOTEM_USE, 0.7f, 1.45f);
         }
         java.util.function.BiConsumer<UUID, UUID> cb = this.reviveCallback;
         if (cb != null) {
             try {
                 cb.accept(rescuerId, downedId);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "Revive callback failed (syringe)", ex);
+            }
         }
         List<UUID> participants = runService != null ? runService.activeParticipants() : List.of(rescuerId, downedId);
         notifyParticipants(
@@ -209,7 +221,14 @@ public final class RaidDownedService implements Listener {
             return false;
         }
         if (downedDeadlinesNanos.containsKey(victimId)) {
-            // Already downed: prevent re-kill while downed unless wipe triggers.
+            // B-230 G7-M40-04: an already-downed player whose death recurs must still
+            // evaluate the wipe: continue while a rescuer remains standing, otherwise run
+            // the party wipe exactly once (wipe helpers clear entries before settling).
+            List<UUID> currentParticipants = runService.activeParticipants();
+            if (!hasAnyStandingAlly(currentParticipants)) {
+                wipeAllDownedAndClear();
+                return false;
+            }
             return true;
         }
 
@@ -229,7 +248,7 @@ public final class RaidDownedService implements Listener {
         }
         try {
             victim.closeInventory();
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock player safety
         }
         applyDownedEffects(victim);
@@ -351,9 +370,9 @@ public final class RaidDownedService implements Listener {
             return;
         }
         int pct = (int) Math.min(99, Math.round((elapsed * 100.0) / REVIVE_DURATION_NANOS));
-        activeRescuer.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", activeRescuer,
                 Component.text("蘇生中 (" + downedPlayer.getName() + "): " + pct + "%", NamedTextColor.GREEN));
-        downedPlayer.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", downedPlayer,
                 Component.text(activeRescuer.getName() + " が蘇生中: " + pct + "%", NamedTextColor.AQUA));
     }
 
@@ -399,9 +418,12 @@ public final class RaidDownedService implements Listener {
 
         double maxHp = resolveMaxHealth(downed);
         downed.setHealth(Math.max(2.0, Math.min(maxHp, maxHp * 0.50)));
+        // B-230 G7-M40-04: 2s damage immunity after a normal revive (syringe keeps its 3s).
+        damageImmuneUntilNanos.put(
+                downedId, nanoClock.getAsLong() + NORMAL_REVIVE_IMMUNITY_NANOS);
         try {
-            downed.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 60, 1, true, true));
-        } catch (Throwable ignored) {
+            downed.addPotionEffect(new PotionEffect(PotionEffectType.RESISTANCE, 40, 1, true, true));
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock player safety
         }
         Location loc = downed.getLocation();
@@ -413,7 +435,9 @@ public final class RaidDownedService implements Listener {
         if (cb != null) {
             try {
                 cb.accept(rescuer.getUniqueId(), downedId);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.WARNING, "Revive callback failed", ex);
+            }
         }
         notifyParticipants(
                 participants,
@@ -509,6 +533,52 @@ public final class RaidDownedService implements Listener {
         }
     }
 
+    /** B-230 G7-M40-04: downed players cannot drop items (Q). */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerDropItem(PlayerDropItemEvent event) {
+        if (isDowned(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /** B-230 G7-M40-04: downed players cannot swap main/off hand. */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerSwapHandItems(PlayerSwapHandItemsEvent event) {
+        if (isDowned(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+        }
+    }
+
+    /**
+     * B-230 G7-M40-04: suppress jumping while downed without the unsafe
+     * {@code JUMP_BOOST 128} potion (which launched players). Upward velocity and rising
+     * movement are flattened; horizontal movement is preserved.
+     */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onPlayerMove(PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (!isDowned(player.getUniqueId())) {
+            return;
+        }
+        Location from = event.getFrom();
+        Location to = event.getTo();
+        double velY = player.getVelocity() != null ? player.getVelocity().getY() : 0.0;
+        boolean rising = to != null && from != null && to.getY() > from.getY() + 1e-9;
+        if (shouldSuppressJumpVelocity(true, velY, rising)) {
+            Vector vel = player.getVelocity();
+            player.setVelocity(new Vector(vel.getX(), 0.0, vel.getZ()));
+            if (to != null && from != null && rising) {
+                Location clamped = to.clone();
+                clamped.setY(from.getY());
+                event.setTo(clamped);
+            }
+        }
+    }
+
+    static boolean shouldSuppressJumpVelocity(boolean downed, double velY, boolean rising) {
+        return downed && (velY > 0.01 || rising);
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onInventoryOpen(InventoryOpenEvent event) {
         if (event.getPlayer() instanceof Player player && isDowned(player.getUniqueId())) {
@@ -549,10 +619,11 @@ public final class RaidDownedService implements Listener {
             return;
         }
         try {
+            // B-230 G7-M40-04: no JUMP_BOOST 128 (unsafe launch); jump suppression is handled
+            // by onPlayerMove velocity flattening plus this severe slowness.
             player.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 400, 10, true, false));
-            player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, 400, 128, true, false));
             player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 400, 0, true, false));
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock/test double safety
         }
     }
@@ -563,9 +634,10 @@ public final class RaidDownedService implements Listener {
         }
         try {
             player.removePotionEffect(PotionEffectType.SLOWNESS);
+            // Legacy cleanup: removes JUMP_BOOST left by pre-B-230 downed effects.
             player.removePotionEffect(PotionEffectType.JUMP_BOOST);
             player.removePotionEffect(PotionEffectType.GLOWING);
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock/test double safety
         }
     }
@@ -586,7 +658,7 @@ public final class RaidDownedService implements Listener {
         }
         try {
             world.playSound(loc, sound, volume, pitch);
-        } catch (Throwable ignored) {
+        } catch (RuntimeException | LinkageError ignored) {
             // Mock safety
         }
     }
@@ -599,7 +671,7 @@ public final class RaidDownedService implements Listener {
         for (UUID id : participants) {
             Player p = Bukkit.getPlayer(id);
             if (p != null && p.isOnline()) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }

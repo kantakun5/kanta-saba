@@ -5,6 +5,7 @@ import dev.fugu.cooking.ai.AiRecipeService;
 import dev.fugu.cooking.ai.CookingAiClient;
 import dev.fugu.cooking.buff.CookingBuffManager;
 import dev.fugu.cooking.buff.DishConsumeListener;
+import dev.fugu.cooking.catalog.CropType;
 import dev.fugu.cooking.catalog.DishCatalog;
 import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.DishStation;
@@ -26,6 +27,7 @@ import dev.fugu.cooking.feast.FeastProtectionListener;
 import dev.fugu.cooking.api.CookingShopCatalogService;
 import dev.fugu.cooking.api.CookingShopCatalogServiceImpl;
 import dev.fugu.cooking.companion.CookingCompanionBridge;
+import dev.fugu.cooking.daily.DailyCookingRequestService;
 import dev.fugu.cooking.gui.CookingGui;
 import dev.fugu.cooking.gui.CookingTexts;
 import dev.fugu.cooking.hub.CookingHubPanelBridge;
@@ -103,6 +105,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     private CookingVisualService visualService;
     private CookingCompanionBridge companionBridge;
     private CookingQolQueryBridge qolBridge;
+    private DailyCookingRequestService dailyRequestService;
     private Runnable hubPanelUnregister;
     private final Map<UtensilType, NamespacedKey> utensilRecipeKeys = new EnumMap<>(UtensilType.class);
     private final Set<UUID> inFlightDeliveries = ConcurrentHashMap.newKeySet();
@@ -135,7 +138,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         aiClient = new CookingAiClient(config, getDataFolder().toPath(), getLogger());
         aiRecipeService = new AiRecipeService(config, database, aiClient, economy);
 
-        buffManager = new CookingBuffManager(this);
+        buffManager = new CookingBuffManager(this, () -> config.bossDishesEnabled());
         buffManager.start();
 
         cropManager = new CropManager(this, config, database);
@@ -145,6 +148,9 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         feastManager.start();
 
         cookingGui = new CookingGui(this, config, database, economy, aiRecipeService);
+        // B-262: daily ingredient request service (wired into GUI + companion below).
+        dailyRequestService = new DailyCookingRequestService(this, config, database, economy);
+        cookingGui.setDailyRequestService(dailyRequestService);
         CookCompletionCallback callback = new PluginCookCallback();
 
         cauldronManager = new CauldronCookingManager(this, config, database, aiRecipeService, callback);
@@ -164,6 +170,18 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         companionBridge = new CookingCompanionBridge(
                 this, config, database, economy, aiRecipeService, cookingGui,
                 visualService, feastManager, kitchenStationManager);
+        companionBridge.setDailyRequestService(dailyRequestService);
+        // B-262 P1-1: after the completion TX commits, hand the queued seed over immediately
+        // through the existing idempotent pending-delivery engine (row deleted on delivery).
+        dailyRequestService.setImmediateDeliverer(this::deliverPendingForPlayer);
+        dailyRequestService.setAfterChange(player -> {
+            if (cookingGui != null) {
+                cookingGui.refresh(player);
+            }
+            if (companionBridge != null) {
+                companionBridge.refreshPlayer(player);
+            }
+        });
         visualService.setVisualUpdatedListener(companionBridge::notifyVisualUpdated);
         visualService.setVisualDeletedListener(companionBridge::notifyVisualDeleted);
         visualService.setVisualKeyClearedListener((visualKey, reason) -> {
@@ -187,6 +205,21 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 new CookingShopCatalogServiceImpl(config),
                 this,
                 org.bukkit.plugin.ServicePriority.Normal);
+
+        // B-238 Wave C2b: common equipment provider (food / マロン, 5 utensils).
+        try {
+            if (Class.forName("dev.fugu.api.trader.TraderEquipmentProvider", false,
+                    FuguCookingPlugin.class.getClassLoader()) != null) {
+                Bukkit.getServicesManager().register(
+                        dev.fugu.api.trader.TraderEquipmentProvider.class,
+                        new CookingEquipmentProvider(config),
+                        this,
+                        org.bukkit.plugin.ServicePriority.Normal);
+            }
+        } catch (LinkageError | ClassNotFoundException ex) {
+            getLogger().log(Level.WARNING,
+                    "TraderEquipmentProvider linkage unavailable; skipping cooking equipment provider", ex);
+        }
 
         // B-240: /menu hub panel (isolated so a missing FuguCore cannot break enable).
         try {
@@ -291,6 +324,11 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
     /** B-240 companion bridge accessor (used by {@code /cook} routing). */
     public CookingCompanionBridge companionBridge() {
         return companionBridge;
+    }
+
+    /** B-262 daily-request service accessor. */
+    public DailyCookingRequestService dailyRequestService() {
+        return dailyRequestService;
     }
 
     /** B-240 visual service accessor (used by {@code /cook} art/admin commands). */
@@ -419,6 +457,10 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
         }
         if (cookingGui != null) {
             cookingGui.awaitPendingPurchases(1_000L);
+        }
+        if (dailyRequestService != null) {
+            dailyRequestService.awaitPendingClaims(1_000L);
+            dailyRequestService = null;
         }
         closeDatabaseQuietly();
     }
@@ -1780,6 +1822,14 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             return Optional.of(List.of(
                     CookingItems.createSeasoning(typeOpt.get(), Math.max(1, row.amount()))));
         }
+        if ("seed".equals(kind)) {
+            Optional<CropType> cropOpt = CropType.byId(rawItemId);
+            if (cropOpt.isEmpty()) {
+                return Optional.empty();
+            }
+            return Optional.of(List.of(
+                    CookingItems.createSeed(cropOpt.get(), Math.max(1, row.amount()))));
+        }
         if ("skillet".equals(kind)) {
             List<ItemStack> stacks = new ArrayList<>();
             int count = Math.max(1, row.amount());
@@ -1803,6 +1853,10 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             var seasoning = CookingItems.readSeasoningType(stack);
             if (seasoning.isPresent()) {
                 return seasoning.get().displayName();
+            }
+            var seed = CookingItems.readSeedCrop(stack);
+            if (seed.isPresent()) {
+                return seed.get().seedDisplayName();
             }
             var ingredient = CookingItems.readIngredientId(stack);
             if (ingredient.isPresent()) {
@@ -1965,6 +2019,7 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
                 case AI_CUSTOM -> handleAiComplete(
                         player, playerUuid, attributionName, outcome, beforeProfile, nowMs);
                 case AGED_CHEESE -> handleAgedCheeseComplete(player, playerUuid, beforeProfile, nowMs);
+                case CAULDRON_SUB_RECIPE -> handleCauldronSubRecipeComplete(player, playerUuid, outcome, beforeProfile, nowMs);
             }
             recordThreeStarCookForJournal(player, playerUuid, outcome, beforeProfile, nowMs);
         }
@@ -2124,6 +2179,25 @@ public final class FuguCookingPlugin extends JavaPlugin implements Listener {
             notifyRankUpIfNeeded(player, beforeProfile, afterProfile);
         } catch (SQLException ex) {
             getLogger().log(Level.WARNING, "Failed to record aged cheese cook completion", ex);
+        }
+    }
+
+    /**
+     * B-253: cauldron ingredient crafting completes like aged cheese (same XP, no dish dex
+     * registration) but is reported as an ingredient obtained.
+     */
+    private void handleCauldronSubRecipeComplete(
+            Player player, UUID playerUuid, CookCompletionCallback.CookOutcome outcome,
+            ProfileRow beforeProfile, long nowMs) {
+        long xp = 10L;
+        try {
+            ProfileRow afterProfile = database.addXpAndUpdateRank(playerUuid, xp, nowMs);
+            int count = outcome != null && outcome.resultItem() != null ? outcome.resultItem().getAmount() : 1;
+            String label = outcome != null ? outcome.displayName() : "食材";
+            CookingTexts.sendSuccess(player, label + " ×" + count + " を獲得しました！（+" + xp + " XP）");
+            notifyRankUpIfNeeded(player, beforeProfile, afterProfile);
+        } catch (SQLException ex) {
+            getLogger().log(Level.WARNING, "Failed to record cauldron sub-recipe completion", ex);
         }
     }
 

@@ -16,6 +16,7 @@ public final class FuguClientBotMod implements ClientModInitializer {
         if (scenario.isEmpty()) {
             return;
         }
+        FrameCaptureRecorder.registerIfRequested();
         String envOut = System.getenv("FUGU_BOT_OUT");
         String outDir = (envOut != null && !envOut.trim().isEmpty())
                 ? envOut.trim()
@@ -30,6 +31,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                 host,
                 port,
                 user);
+        if ("tab-overhaul-ui".equals(scenario)) {
+            TabOverhaulUiBotScenario runner =
+                    new TabOverhaulUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("b188-ui".equals(scenario)) {
             B188UiBotScenario runner =
                     new B188UiBotScenario(scenario, outDir, host, port, user);
@@ -54,9 +63,36 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("boss-wave-b".equals(scenario)) {
+            BossWaveBBotScenario runner =
+                    new BossWaveBBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("boss-models".equals(scenario)) {
             BossModelsShowcaseBotScenario runner =
                     new BossModelsShowcaseBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("chat-voice-ui".equals(scenario)) {
+            // Respect a launch -Dfugu.voice.testSource value if one was passed.
+            if (System.getProperty("fugu.voice.testSource") == null) {
+                System.setProperty("fugu.voice.testSource", "tone");
+            }
+            ChatVoiceUiBotScenario runner = new ChatVoiceUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("chat-buttons-ui".equals(scenario)) {
+            ChatButtonsUiBotScenario runner =
+                    new ChatButtonsUiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));
@@ -149,6 +185,50 @@ public final class FuguClientBotMod implements ClientModInitializer {
         if ("lounge-lifegame-peer".equals(scenario)) {
             LoungeLifeGamePeerBotScenario runner =
                     new LoungeLifeGamePeerBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("b245c-life-ui".equals(scenario)) {
+            LifeUiBotScenario runner = new LifeUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("life-mastery".equals(scenario)) {
+            LifeMasteryBotScenario runner = new LifeMasteryBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("b245b-slice1-ui".equals(scenario)) {
+            LifeSlice1UiBotScenario runner = new LifeSlice1UiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("b245c-life-peer".equals(scenario)) {
+            LifePeerBotScenario runner = new LifePeerBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("navigation-wave-d".equals(scenario)) {
+            NavigationWaveDBotScenario runner =
+                    new NavigationWaveDBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("navigation-wave-d-peer".equals(scenario)) {
+            NavigationWaveDPeerBotScenario runner =
+                    new NavigationWaveDPeerBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));
@@ -286,9 +366,47 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("b272-actionbar".equals(scenario)) {
+            ActionBarArbiterBotScenario runner =
+                    new ActionBarArbiterBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("chat-ai-ui".equals(scenario)) {
+            ChatAiUiBotScenario runner = new ChatAiUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("combat-b241".equals(scenario)) {
             CombatB241BotScenario runner =
                     new CombatB241BotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("b238-trader-ui".equals(scenario)) {
+            Trader3dCatalogUiBotScenario runner =
+                    new Trader3dCatalogUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("fugu-map-ui".equals(scenario)) {
+            MapUiBotScenario runner = new MapUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("voice-input-settings-ui".equals(scenario)) {
+            VoiceInputSettingsBotScenario runner =
+                    new VoiceInputSettingsBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));

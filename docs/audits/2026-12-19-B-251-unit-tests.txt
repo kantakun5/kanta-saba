@@ -1,0 +1,20 @@
+﻿B-251 単体テスト結果（main マージ後・最終: merge bf089b28 / 15モジュール）
+実行: --rerun-tasks --no-daemon, ログ: %LOCALAPPDATA%\Temp\opencode\b251-merge-main-tests.log
+
+fugu-core-api            suites= 30 tests= 199 failures=0 errors=0 skipped=0
+fugu-core-plugin         suites= 55 tests= 354 failures=0 errors=0 skipped=1
+fugu-auction             suites=  6 tests=  51 failures=0 errors=0 skipped=0
+fugu-combat              suites= 49 tests= 290 failures=0 errors=0 skipped=0
+fugu-cooking             suites= 29 tests= 305 failures=0 errors=0 skipped=0
+fugu-crafting            suites= 27 tests= 141 failures=0 errors=0 skipped=0
+fugu-enchant-bridge      suites= 28 tests= 200 failures=0 errors=0 skipped=0
+fugu-minion-bridge       suites= 12 tests=  68 failures=0 errors=0 skipped=0
+fugu-player-ux           suites= 29 tests= 179 failures=0 errors=0 skipped=0
+fugu-potions             suites= 10 tests=  78 failures=0 errors=0 skipped=0
+fugu-raid                suites= 59 tests= 463 failures=0 errors=0 skipped=0
+fugu-rpg                 suites= 57 tests= 335 failures=0 errors=0 skipped=0
+fugu-sign-shop           suites= 17 tests=  87 failures=0 errors=0 skipped=0
+fugu-trade               suites=  4 tests=  40 failures=0 errors=0 skipped=0
+fugu-villager-bridge     suites= 32 tests= 186 failures=0 errors=0 skipped=0
+TOTAL suites=444 tests=2976 failures=0 errors=0 skipped=1
+既知skip: PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent

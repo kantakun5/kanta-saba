@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """B-185 Fugu Cooking 3D Model, Texture, Item & Visual QA Preview Generator.
 
-Generates all 124 Minecraft 26.2 (pack_format 88) 3D item models, procedural 128x128
+Generates all 190 Minecraft 26.2 (pack_format 88) 3D item models, procedural 128x128
 pixel-art textures, items/*.json definitions, pack.mcmeta, automated validation, and
-4 software-rasterized isometric 3D preview sheets for Visual QA Gate #1.
+software-rasterized isometric 3D preview sheets for Visual QA Gate #1.
+B-253 adds 6 crops (24 stage models + 6 seeds + 6 ingredients) and 30 extra
+ingredients (+66 models total: 124 -> 190).
 """
 from __future__ import annotations
 
@@ -32,8 +34,23 @@ VALID_ANGLES = {-45.0, -22.5, 0.0, 22.5, 45.0}
 RGBA = Tuple[int, int, int, int]
 Vec3 = Tuple[float, float, float]
 
-CROPS = ["rice", "tomato", "onion", "chili", "tea_leaf", "herb"]
-EXTRA_INGS = ["wagyu_sirloin", "tonkotsu_bacon", "rock_salt", "dashi_kombu", "truffle", "aged_cheese"]
+CROPS = [
+    "rice", "tomato", "onion", "chili", "tea_leaf", "herb",
+    # B-253: new crops
+    "negi", "daikon", "cabbage", "sweet_potato", "soybean", "garlic",
+]
+EXTRA_INGS = [
+    "wagyu_sirloin", "tonkotsu_bacon", "rock_salt", "dashi_kombu", "truffle", "aged_cheese",
+    # B-253: new non-crop ingredients (meat / seafood / veggie / mushroom / fruit / dairy / spice / grain)
+    "chicken_thigh", "pork_belly", "beef_tenderloin", "lamb_chop",
+    "squid_meat", "octopus", "shrimp", "scallop", "clam", "crab",
+    "spinach", "burdock", "lotus_root", "bamboo_shoot",
+    "shiitake", "enoki", "matsutake",
+    "strawberry", "mikan", "peach",
+    "fresh_cream", "butter", "yogurt",
+    "soy_sauce", "miso", "mirin",
+    "tofu", "flour", "panko", "sesame",
+]
 SEASONINGS = ["secret_dashi", "special_spice", "gold_leaf"]
 DISHES = [
     "fugu_sashimi", "kaisendon", "unaju", "miso_soup", "grilled_salmon_set", "taimeshi",
@@ -51,6 +68,7 @@ VESSELS = [
     "dessert", "drink", "platter", "bizarre", "platter_mid", "platter_low",
 ]
 # B-185 v2 Wave 1A: 4 new stations x idle/active (8) + 10 new classic dishes (10) = 18 -> 124 total
+# B-253: 6 new crops x (4 stages + seed + ingredient) = 36 + 30 new extra ingredients = 66 -> 190 total
 NEW_STATIONS = [
     "cutting_board", "cutting_board_active",
     "stone_oven", "stone_oven_baking",
@@ -88,7 +106,7 @@ def expected_all_ids() -> List[str]:
         ids.append(s)
     for d in NEW_DISHES:
         ids.append(f"dish_{d}")
-    assert len(ids) == 124, f"Expected 124 IDs, got {len(ids)}"
+    assert len(ids) == 190, f"Expected 190 IDs, got {len(ids)}"
     return ids
 
 
@@ -915,6 +933,13 @@ CROP_PALETTES = {
     "chili":    {"stem": "#3E7532", "leaf": "#2F6628", "tip": "#5AA344", "fruit": "#D91E2A", "fruit2": "#F26419", "wet": False},
     "tea_leaf": {"stem": "#5A4630", "leaf": "#2B7A3B", "tip": "#80D65C", "fruit": "#A2EB73", "fruit2": "#1D5E2B", "wet": False},
     "herb":     {"stem": "#4A804A", "leaf": "#559960", "tip": "#88C98E", "fruit": "#9A6EDB", "fruit2": "#EFE3FF", "wet": False},
+    # B-253 new crops
+    "negi":         {"stem": "#6FBF4A", "leaf": "#3E9B35", "tip": "#8ED081", "fruit": "#EAF7D8", "fruit2": "#FFFFFF", "wet": False},
+    "daikon":       {"stem": "#5FA846", "leaf": "#3F8A34", "tip": "#7CC463", "fruit": "#F7F3E8", "fruit2": "#E6DDC8", "wet": False},
+    "cabbage":      {"stem": "#8FC97A", "leaf": "#5FAE4A", "tip": "#A8D99A", "fruit": "#BFE3A6", "fruit2": "#8FC97A", "wet": False},
+    "sweet_potato": {"stem": "#7A9A3D", "leaf": "#5C7E33", "tip": "#9AB86A", "fruit": "#9B4A63", "fruit2": "#F2A65A", "wet": False},
+    "soybean":      {"stem": "#6A9A48", "leaf": "#4E8A38", "tip": "#8FC76A", "fruit": "#9EC86B", "fruit2": "#DDE8B0", "wet": False},
+    "garlic":       {"stem": "#A8B86A", "leaf": "#7A9A4E", "tip": "#C4D48A", "fruit": "#EFE6D0", "fruit2": "#FFFFFF", "wet": False},
 }
 
 
@@ -934,13 +959,35 @@ def build_crop(crop: str, stage: int) -> ModelBuilder:
 
     if stage == 0:
         # Crop-differentiated tiny sprouts
-        if crop in ("rice", "onion"):
+        if crop in ("rice", "onion", "negi", "garlic"):
             pts = [(5.6, 5.8, 3.2), (9.8, 6.2, 2.9), (7.6, 9.8, 3.4), (7.5, 6.6, 2.7)]
             for i, (sx, sz, h) in enumerate(pts):
                 b.box(sx, 1.2, sz, sx + 0.55, 1.2 + h, sz + 0.55, leaf, rot=((sx, 1.2, sz), "z", 22.5 if i % 2 == 0 else -22.5))
         elif crop == "tea_leaf":
             b.box(7.4, 1.2, 7.4, 8.6, 3.8, 8.6, stem)
             b.box(5.8, 3.4, 7.2, 10.2, 4.1, 8.8, fruit, rot=((8, 3.7, 8), "y", 22.5))
+        elif crop == "daikon":
+            # Tiny seed leaves over a white root tip just breaking the soil
+            b.disc(8.0, 1.1, 8.0, 0.9, 0.7, fruit2)
+            for sx, sz, h in [(6.8, 7.0, 2.6), (9.2, 8.2, 2.3), (8.0, 9.4, 2.9)]:
+                b.box(sx, 1.2, sz, sx + 0.6, 1.2 + h, sz + 0.6, stem)
+                b.box(sx - 0.8, 1.2 + h - 0.4, sz, sx + 0.1, 1.2 + h, sz + 0.7, leaf, rot=((sx, 1.2 + h, sz), "z", 22.5))
+        elif crop == "cabbage":
+            # Low rosette of round baby leaves hugging the soil
+            b.disc(8.0, 1.2, 8.0, 1.6, 0.9, fruit)
+            for ang in (-45, 0, 45):
+                b.box(5.6, 1.3, 7.4, 10.4, 1.9, 8.6, leaf, rot=((8, 1.6, 8), "y", ang))
+        elif crop == "sweet_potato":
+            # Low trailing vine sprout with heart-shaped first leaves
+            b.box(4.8, 1.2, 7.6, 11.2, 1.8, 8.4, stem)
+            for vx in (5.6, 8.0, 10.2):
+                b.disc(vx, 1.6, 8.0, 1.1, 0.5, leaf)
+        elif crop == "soybean":
+            # Twin-leaf seedlings on short stems
+            for sx, sz in [(6.2, 6.4), (9.4, 7.0), (7.8, 9.6)]:
+                b.box(sx, 1.2, sz, sx + 0.55, 3.4, sz + 0.55, stem)
+                b.box(sx - 1.0, 3.2, sz - 0.3, sx + 0.2, 3.8, sz + 0.9, leaf, rot=((sx, 3.5, sz), "z", 22.5))
+                b.box(sx + 0.4, 3.2, sz - 0.3, sx + 1.6, 3.8, sz + 0.9, leaf, rot=((sx + 0.6, 3.5, sz), "z", -22.5))
         else:
             pts = [(5.8, 6.0, 2.8), (9.4, 6.6, 2.5), (7.5, 9.6, 3.0)]
             for sx, sz, h in pts:
@@ -962,6 +1009,40 @@ def build_crop(crop: str, stage: int) -> ModelBuilder:
             b.box(7.3, 1.2, 7.3, 8.7, 4.6, 8.7, stem)
             b.disc(8.0, 3.2, 8.0, 2.8, 1.8, fruit2)
             b.disc(8.0, 4.8, 8.0, 1.8, 1.2, fruit)
+        elif crop == "negi":
+            # Young negi: white bases thickening with upright green tubes
+            for sx, sz in [(5.8, 6.0), (9.8, 6.2), (7.8, 9.8)]:
+                b.disc(sx, 1.0, sz, 0.8, 1.6, fruit)
+                b.box(sx - 0.35, 2.2, sz - 0.35, sx + 0.35, 7.2, sz + 0.35, leaf)
+        elif crop == "daikon":
+            # Young daikon: leafy top growing, white shoulder emerging
+            b.disc(8.0, 1.0, 8.0, 1.5, 1.4, fruit)
+            for ang in (-45, 0, 45):
+                b.box(5.0, 2.6, 7.2, 11.0, 3.3, 8.8, leaf, rot=((8, 3.0, 8), "y", ang))
+            b.box(7.6, 2.4, 7.6, 8.4, 5.6, 8.4, stem)
+        elif crop == "cabbage":
+            # Young cabbage: loose leaf ball opening up
+            b.disc(8.0, 1.2, 8.0, 2.6, 1.6, fruit2)
+            b.disc(8.0, 2.6, 8.0, 1.9, 1.4, fruit)
+            for ang in (-22.5, 22.5):
+                b.box(4.6, 2.0, 7.3, 11.4, 2.7, 8.7, leaf, rot=((8, 2.3, 8), "y", ang))
+        elif crop == "sweet_potato":
+            # Young vine spreading over the mound, no tubers yet
+            b.box(3.8, 1.3, 7.5, 12.2, 1.9, 8.5, stem, rot=((8, 1.6, 8), "y", 22.5))
+            b.box(7.5, 1.3, 3.8, 8.5, 1.9, 12.2, stem, rot=((8, 1.6, 8), "y", -22.5))
+            for vx, vz in [(5.2, 5.4), (10.4, 5.6), (5.6, 10.4), (10.2, 10.2), (8.0, 8.0)]:
+                b.disc(vx, 1.8, vz, 1.5, 0.6, leaf)
+        elif crop == "soybean":
+            # Young soybean bush with trifoliate leaves, pods not yet formed
+            for sx, sz in [(6.0, 6.2), (9.8, 6.4), (7.8, 9.8)]:
+                b.box(sx - 0.3, 1.2, sz - 0.3, sx + 0.3, 6.2, sz + 0.3, stem)
+                b.disc(sx, 4.6, sz, 1.7, 0.6, leaf)
+                b.disc(sx, 5.6, sz, 1.2, 0.5, fruit)
+        elif crop == "garlic":
+            # Young garlic: pale bulb at soil line + flat upright leaves
+            for sx, sz in [(5.8, 6.2), (9.8, 6.4), (7.8, 9.8)]:
+                b.disc(sx, 1.0, sz, 1.0, 1.3, fruit)
+                b.box(sx - 0.5, 2.0, sz - 0.4, sx + 0.5, 7.6, sz + 0.4, leaf)
         else:
             coords = [(5.2, 5.2, 4.6), (10.0, 5.4, 4.2), (5.4, 10.0, 4.4), (9.8, 9.8, 4.8)]
             for idx, (sx, sz, h) in enumerate(coords):
@@ -1055,6 +1136,86 @@ def build_crop(crop: str, stage: int) -> ModelBuilder:
             b.box(hx - 1.5, 3.2, hz - 1.5, hx + 1.5, hh - 2.0, hz + 1.5, leaf, rot=((hx, 4.5, hz), "y", 45 if i % 2 else 0))
             if full:
                 b.box(hx - 0.9, hh - 1.6, hz - 0.9, hx + 0.9, hh + 0.8, hz + 0.9, fruit if i % 2 == 0 else fruit2)
+    elif crop == "negi":
+        # B-253 negi: thick white basal tubes topped by long hollow green stalks
+        clumps = [(5.0, 5.4), (10.6, 5.6), (5.6, 10.6), (10.4, 10.4)] if full else [(5.6, 6.0), (10.2, 6.4), (7.8, 10.2)]
+        for i, (nx, nz) in enumerate(clumps):
+            b.disc(nx, 1.0, nz, 1.35 if full else 1.0, 2.8 if full else 1.9, fruit)
+            top = 12.2 if full else 8.8
+            b.box(nx - 0.55, 2.6 if full else 2.0, nz - 0.55, nx + 0.55, top, nz + 0.55, leaf)
+            b.box(nx - 0.35, 3.4 if full else 2.6, nz - 0.35, nx + 0.35, top + (1.2 if full else 0.6), nz + 0.35, stem)
+            # Flat leaf blade fanning out mid-stalk (yaw only, keeps min_y safe)
+            b.box(nx - 2.0, 6.2 if full else 4.6, nz - 0.7, nx + 2.0, 6.9 if full else 5.2, nz + 0.7, leaf, rot=((nx, 6.5, nz), "y", 22.5 if i % 2 == 0 else -22.5))
+    elif crop == "daikon":
+        # B-253 daikon: fat white roots shouldering out of the soil, leafy tops
+        roots = [(5.4, 6.0), (10.6, 6.8), (8.0, 11.0)] if full else [(6.0, 6.6), (10.0, 7.2), (8.0, 10.6)]
+        for i, (rx, rz) in enumerate(roots):
+            r = 1.7 if full else 1.15
+            h = 2.8 if full else 1.7
+            b.disc(rx, 0.9, rz, r, h, fruit)
+            b.disc(rx, 0.9 + h - 0.4, rz, r * 0.62, 0.7, fruit2)
+            top_y = 0.9 + h + 0.3
+            b.box(rx - 0.4, top_y, rz - 0.4, rx + 0.4, top_y + (2.6 if full else 1.7), rz + 0.4, stem)
+            # Spreading serrated leaves (yaw-rotated flat blades)
+            for ang in (-45, 0, 45):
+                b.box(rx - 2.2, top_y + 1.2, rz - 0.8, rx + 2.2, top_y + 1.8, rz + 0.8, leaf, rot=((rx, top_y + 1.5, rz), "y", ang))
+            if full:
+                b.box(rx - 1.6, top_y + 2.2, rz - 0.7, rx + 1.6, top_y + 2.8, rz + 0.7, leaf, rot=((rx, top_y + 2.5, rz), "y", 22.5 if i % 2 == 0 else -22.5))
+    elif crop == "cabbage":
+        # B-253 cabbage: tight layered head, dark outer leaves to pale heart
+        b.disc(8.0, 1.1, 8.0, 5.0 if full else 4.0, 1.3, leaf)
+        b.disc(8.0, 2.0, 8.0, 4.2 if full else 3.2, 1.9, fruit2)
+        b.disc(8.0, 3.5 if full else 3.2, 8.0, 3.4 if full else 2.4, 2.6 if full else 1.8, fruit)
+        b.disc(8.0, 6.0 if full else 4.9, 8.0, 2.2 if full else 1.5, 1.0, fruit)
+        # Outer wrap leaves hugging the head sides
+        for ang in (-45, -22.5, 0, 22.5, 45):
+            b.box(4.0, 2.4, 7.2, 6.4, 3.8 if full else 3.2, 8.8, leaf, rot=((8, 2.8, 8), "y", ang))
+            b.box(9.6, 2.4, 7.2, 12.0, 3.8 if full else 3.2, 8.8, leaf, rot=((8, 2.8, 8), "y", ang))
+    elif crop == "sweet_potato":
+        # B-253 sweet potato: sprawling vine mat, purple tubers peeking out at maturity
+        b.box(3.2, 1.3, 7.4, 12.8, 1.9, 8.6, stem)
+        b.box(7.4, 1.3, 3.2, 8.6, 1.9, 12.8, stem)
+        b.box(3.2, 1.3, 7.4, 12.8, 1.9, 8.6, stem, rot=((8, 1.6, 8), "y", 45))
+        vine_pts = [(4.8, 5.2), (11.2, 5.4), (5.2, 11.2), (11.0, 11.0), (8.0, 8.0), (8.2, 4.6), (4.6, 8.2)]
+        for vx, vz in vine_pts:
+            b.disc(vx, 1.8, vz, 2.0 if full else 1.5, 0.7, leaf)
+        if full:
+            # Exposed purple-skinned tubers, one halved showing orange flesh
+            for tx, tz in [(5.0, 10.8), (11.2, 6.0), (9.8, 11.4)]:
+                b.disc(tx, 1.2, tz, 1.45, 1.25, fruit)
+            b.disc(5.0, 2.3, 10.8, 0.95, 0.45, fruit2)
+            b.box(10.4, 2.3, 5.2, 12.0, 2.7, 6.8, fruit2, rot=((11.2, 2.5, 6.0), "y", 22.5))
+        else:
+            b.disc(8.0, 1.4, 8.0, 0.9, 0.8, fruit)
+    elif crop == "soybean":
+        # B-253 soybean: bushy plants studded with small pale pods at maturity
+        bushes = [(5.2, 5.6), (10.6, 6.0), (7.9, 10.8)] if full else [(5.8, 6.2), (10.2, 6.6), (8.0, 10.4)]
+        for bx, bz in bushes:
+            top = 10.5 if full else 7.6
+            b.box(bx - 0.4, 1.2, bz - 0.4, bx + 0.4, top, bz + 0.4, stem)
+            b.disc(bx, top - 3.2, bz, 2.5 if full else 1.9, 1.7, leaf)
+            b.disc(bx, top - 1.8, bz, 1.8 if full else 1.3, 1.3, leaf)
+            # Branch arms (yaw-rotated thin boxes)
+            b.box(bx - 2.4, top - 2.6, bz - 0.35, bx + 2.4, top - 2.1, bz + 0.35, stem, rot=((bx, top - 2.3, bz), "y", 22.5))
+            b.box(bz - 2.4 + bx - bz, top - 3.4, bz - 0.35, bx + 2.4 + bx - bz, top - 2.9, bz + 0.35, stem, rot=((bx, top - 3.1, bz), "y", -22.5))
+            # Pods: small elongated boxes dotted over the canopy surface
+            pod_spots = [(-1.9, -1.2), (1.7, -1.4), (-1.5, 1.6), (1.9, 1.3), (0.0, -2.0), (-0.4, 2.1), (2.1, 0.2), (-2.2, 0.4)]
+            pod_count = len(pod_spots) if full else 4
+            for pi, (ox, oz) in enumerate(pod_spots[:pod_count]):
+                pt = fruit if full else fruit2
+                b.box(bx + ox - 0.4, top - 2.2, bz + oz - 0.4, bx + ox + 0.4, top - 0.9, bz + oz + 0.4, pt, rot=((bx + ox, top - 1.5, bz + oz), "y", 22.5 if pi % 2 == 0 else -22.5))
+    elif crop == "garlic":
+        # B-253 garlic: papery white bulbs at the soil line, tall flat pale leaves
+        clumps = [(5.2, 5.6), (10.8, 6.0), (8.0, 11.0)] if full else [(5.8, 6.2), (10.2, 6.6), (8.0, 10.4)]
+        for i, (gx, gz) in enumerate(clumps):
+            b.disc(gx, 1.0, gz, 1.55 if full else 1.1, 2.3 if full else 1.5, fruit)
+            b.disc(gx, 3.0 if full else 2.3, gz, 1.0 if full else 0.7, 0.8, fruit2)
+            top = 11.8 if full else 8.6
+            b.box(gx - 0.75, 3.0 if full else 2.4, gz - 0.35, gx + 0.75, top, gz + 0.35, leaf, rot=((gx, 4.0, gz), "y", 22.5 if i % 2 == 0 else -22.5))
+            b.box(gx - 0.3, 3.4 if full else 2.8, gz - 0.3, gx + 0.3, top + (1.3 if full else 0.7), gz + 0.3, stem)
+            if full:
+                # Curling scape tip high above the leaves (min_y stays well above 0)
+                b.box(gx - 0.9, top + 0.9, gz - 0.3, gx + 0.9, top + 1.5, gz + 0.3, stem, rot=((gx, top + 1.2, gz), "z", 45))
     return b
 
 
@@ -1065,6 +1226,13 @@ SEED_STYLES = {
     "chili":    {"pouch": "#B5824B", "pouch_d": "#875B2C", "band": "#F26419", "twine": "#332824"},
     "tea_leaf": {"pouch": "#D5DEC8", "pouch_d": "#A4B591", "band": "#2B7A3B", "twine": "#5A4630"},
     "herb":     {"pouch": "#D8D0DE", "pouch_d": "#AC9EB8", "band": "#8856C9", "twine": "#557D58"},
+    # B-253 new crops
+    "negi":         {"pouch": "#CFE8C8", "pouch_d": "#9BBE8E", "band": "#2F8A3C", "twine": "#6B4A28"},
+    "daikon":       {"pouch": "#EDE6D6", "pouch_d": "#C2B299", "band": "#7AA95C", "twine": "#8A623E"},
+    "cabbage":      {"pouch": "#CDE3B8", "pouch_d": "#9CBD86", "band": "#4E9A3D", "twine": "#6B4A28"},
+    "sweet_potato": {"pouch": "#E3C8A8", "pouch_d": "#B5936E", "band": "#9B4A63", "twine": "#7A5430"},
+    "soybean":      {"pouch": "#D8E6B8", "pouch_d": "#A9BC82", "band": "#6A9A3E", "twine": "#5C4630"},
+    "garlic":       {"pouch": "#EFEAD8", "pouch_d": "#C9BFA3", "band": "#8A6BA8", "twine": "#7A6A3E"},
 }
 
 
@@ -1099,6 +1267,37 @@ def build_seed(crop: str) -> ModelBuilder:
     elif crop == "onion":
         b.box(6.8, 1.5, 4.9, 9.2, 3.4, 5.4, emblem)
         b.box(7.5, 3.3, 4.9, 8.5, 4.3, 5.4, leaf)
+    elif crop == "negi":
+        # White stalk base with green tube tips
+        b.box(6.6, 1.5, 4.9, 9.4, 2.7, 5.4, emblem)
+        b.box(7.0, 2.6, 4.85, 7.8, 4.1, 5.45, leaf)
+        b.box(8.2, 2.6, 4.85, 9.0, 4.1, 5.45, seed_c)
+    elif crop == "daikon":
+        # Fat white root with green leaf crown
+        b.box(7.0, 1.4, 4.9, 9.0, 3.3, 5.4, emblem)
+        b.box(7.4, 3.2, 4.85, 8.6, 4.2, 5.45, leaf)
+        b.box(6.7, 1.8, 4.85, 7.4, 2.4, 5.45, seed_c)
+    elif crop == "cabbage":
+        # Round layered head
+        b.box(6.6, 1.6, 4.9, 9.4, 3.6, 5.4, emblem)
+        b.box(7.1, 2.1, 4.85, 8.9, 3.1, 5.45, seed_c)
+        b.box(7.4, 3.4, 4.85, 8.6, 4.1, 5.45, leaf)
+    elif crop == "sweet_potato":
+        # Purple tuber with an orange cut face
+        b.box(6.6, 1.7, 4.9, 9.4, 3.2, 5.4, emblem)
+        b.box(7.3, 2.0, 4.85, 8.7, 2.9, 5.45, seed_c)
+        b.box(7.5, 3.1, 4.85, 8.5, 3.9, 5.45, leaf)
+    elif crop == "soybean":
+        # Slanted green pod dotted with pale beans
+        b.box(6.6, 1.8, 4.9, 9.4, 2.9, 5.4, emblem, rot=((8.0, 2.4, 5.15), "z", 22.5))
+        b.box(7.2, 2.1, 4.85, 7.9, 2.8, 5.45, seed_c)
+        b.box(8.3, 2.6, 4.85, 9.0, 3.3, 5.45, seed_c)
+        b.box(8.6, 3.2, 4.85, 9.5, 4.0, 5.45, leaf, rot=((8.0, 2.4, 5.15), "z", 22.5))
+    elif crop == "garlic":
+        # Papery bulb with green shoot
+        b.box(6.8, 1.5, 4.9, 9.2, 3.4, 5.4, emblem)
+        b.box(7.7, 1.8, 4.85, 8.3, 3.3, 5.45, seed_c)
+        b.box(7.6, 3.3, 4.85, 8.4, 4.3, 5.45, leaf)
     else:
         b.box(6.8, 1.6, 4.9, 9.2, 3.8, 5.4, emblem)
         b.box(7.2, 2.2, 4.85, 8.8, 3.2, 5.45, leaf)
@@ -1173,6 +1372,95 @@ def build_ingredient(ing: str) -> ModelBuilder:
             b.box(6.4 + dx, 0.6, 6.0 + dz, 9.6 + dx, 2.2, 12.2 + dz, leaf, rot=((8, 1.2, 8), "y", ang))
             b.box(7.0 + dx, 1.4, 11.4 + dz, 9.0 + dx, 2.6, 13.0 + dz, flower, rot=((8, 1.8, 8), "y", ang))
         b.box(6.2, 0.0, 5.2, 9.8, 1.8, 6.4, twine)
+    # --- B-253 crop-derived ingredients (6) ---
+    elif ing == "negi":
+        white = b.mat("negi_w", lambda p: p.noise(hexc("#F2F7E4"), var=8, seed=1010))
+        green = b.mat("negi_g", lambda p: p.foliage(hexc("#3E9B35"), hexc("#256B20"), hexc("#8ED081"), seed=1011))
+        mid = b.solid("negi_m", "#7CC463", var=8, seed=1012)
+        twine = b.solid("twine", "#6B4A28", var=6, seed=1013)
+        # Bunch of 3 negi: white bases, green hollow tubes, tied band
+        for nx, nz, top in [(5.4, 7.2, 7.6), (8.0, 8.2, 8.8), (10.6, 7.2, 7.9)]:
+            b.disc(nx, 0.0, nz, 1.25, 3.4, white)
+            b.box(nx - 0.55, 3.2, nz - 0.55, nx + 0.55, top, nz + 0.55, green)
+            b.box(nx - 0.3, top - 0.4, nz - 0.3, nx + 0.3, top + 0.9, nz + 0.3, mid)
+        # Thin twine band only on the visible north face of the white bases
+        b.box(4.7, 2.2, 5.9, 11.3, 3.1, 6.5, twine)
+    elif ing == "daikon":
+        root = b.mat("daik_w", lambda p: p.noise(hexc("#F7F3E8"), var=7, seed=1020))
+        root2 = b.solid("daik_w2", "#E6DDC8", var=8, seed=1021)
+        leaf = b.mat("daik_l", lambda p: p.foliage(hexc("#3F8A34"), hexc("#245E20"), hexc("#7CC463"), seed=1022))
+        soilm = b.mat("soil", lambda p: p.soil(False, seed=1023))
+        b.disc(8.0, 0.0, 8.4, 5.2, 0.8, soilm)
+        # Long tapered white root lying sideways (thick shoulder east, tip west),
+        # leafy crown sprouting from the thick end; smaller root behind it.
+        segs = [(2.6, 1.15, 7.5, 0.95), (4.4, 1.65, 7.15, 1.25), (6.8, 1.65, 6.8, 1.55), (9.2, 1.65, 6.5, 1.85), (11.4, 1.45, 6.8, 2.15)]
+        for sx, sw, sz0, sh in segs:
+            b.box(sx, 0.7, sz0, sx + sw + 0.7, 0.7 + sh, sz0 + 2.6, root)
+        b.box(12.5, 0.7, 6.9, 13.3, 2.7, 9.3, root2)
+        # Small second root behind (north), thinner and shorter
+        b.box(4.2, 0.7, 4.6, 7.4, 2.1, 6.2, root2)
+        b.box(7.4, 0.7, 4.9, 10.2, 2.4, 6.1, root)
+        b.box(10.2, 0.7, 5.1, 11.2, 2.2, 6.0, root2)
+        # Leafy crown at the thick (east) end: three flat radiating blades
+        b.box(11.9, 2.6, 7.7, 12.7, 4.6, 8.5, leaf)
+        for ang in (-45, 0, 45):
+            b.box(10.4, 4.3, 7.5, 13.4, 4.9, 8.7, leaf, rot=((11.9, 4.6, 8.1), "y", ang))
+    elif ing == "cabbage":
+        outer = b.mat("cab_o", lambda p: p.foliage(hexc("#5FAE4A"), hexc("#3E7D30"), hexc("#A8D99A"), seed=1030))
+        midg = b.mat("cab_m", lambda p: p.foliage(hexc("#8FC97A"), hexc("#5FAE4A"), hexc("#CDEBC0"), seed=1031))
+        heart = b.solid("cab_h", "#BFE3A6", var=8, seed=1032)
+        slate = b.solid("slate", "#3A4048", var=8, seed=1033)
+        b.disc(8.0, 0.0, 8.0, 5.0, 0.7, slate)
+        # Layered round head, dark outside to pale heart on top
+        b.disc(8.0, 0.6, 8.0, 4.2, 1.6, outer)
+        b.disc(8.0, 1.9, 8.0, 3.6, 1.9, midg)
+        b.disc(8.0, 3.5, 8.0, 2.9, 2.0, heart)
+        b.disc(8.0, 5.3, 8.0, 1.9, 0.9, heart)
+        # Loose outer leaves splayed at the base
+        for ang in (-45, 0, 45):
+            b.box(3.4, 0.7, 7.2, 12.6, 1.4, 8.8, outer, rot=((8, 1.0, 8), "y", ang))
+    elif ing == "sweet_potato":
+        skin = b.mat("spk_s", lambda p: p.noise(hexc("#9B4A63"), var=14, seed=1040))
+        flesh = b.solid("spk_f", "#F2A65A", var=8, seed=1041)
+        leaf = b.mat("spk_l", lambda p: p.foliage(hexc("#5C7E33"), hexc("#3C5A20"), hexc("#9AB86A"), seed=1042))
+        soilm = b.mat("soil", lambda p: p.soil(False, seed=1043))
+        b.disc(8.0, 0.0, 8.0, 5.0, 0.7, soilm)
+        # Pile of purple tubers (overlapping discs), one halved orange
+        b.disc(6.2, 0.6, 8.6, 2.5, 2.1, skin)
+        b.disc(10.0, 0.6, 7.4, 2.3, 2.0, skin)
+        b.disc(8.2, 2.2, 9.6, 2.1, 1.8, skin)
+        b.disc(8.2, 3.8, 9.6, 1.45, 0.55, flesh)
+        b.box(11.4, 0.7, 10.4, 13.2, 2.2, 12.2, skin, rot=((12.3, 1.2, 11.3), "y", 22.5))
+        b.box(11.6, 2.1, 10.6, 13.0, 2.5, 12.0, flesh, rot=((12.3, 2.3, 11.3), "y", 22.5))
+        b.box(4.8, 2.8, 4.8, 6.8, 3.5, 6.8, leaf, rot=((5.8, 3.1, 5.8), "y", -22.5))
+    elif ing == "soybean":
+        pod = b.mat("soy_p", lambda p: p.noise(hexc("#9EC86B"), var=10, seed=1050))
+        bean = b.solid("soy_b", "#DDE8B0", var=8, seed=1051)
+        porc = b.mat("porc", lambda p: p.ceramic(hexc("#EAF2E4"), hexc("#6A9A48"), seed=1052))
+        b.disc(8.0, 0.0, 8.0, 4.8, 0.8, porc)
+        b.disc(8.0, 0.7, 8.0, 4.1, 1.5, bean)
+        # Fuzzy green pods heaped on pale beans, bean bumps on top
+        for px, pz, ang in [(5.8, 7.0, 22.5), (8.0, 9.6, -22.5), (10.2, 7.2, 45), (7.0, 5.8, -45)]:
+            b.box(px - 1.9, 2.1, pz - 0.65, px + 1.9, 3.1, pz + 0.65, pod, rot=((px, 2.6, pz), "y", ang))
+            b.box(px - 0.5, 3.0, pz - 0.4, px + 0.1, 3.5, pz + 0.4, bean, rot=((px, 3.2, pz), "y", ang))
+            b.box(px + 0.7, 3.0, pz - 0.4, px + 1.3, 3.5, pz + 0.4, bean, rot=((px, 3.2, pz), "y", ang))
+    elif ing == "garlic":
+        bulb = b.mat("gar_b", lambda p: p.noise(hexc("#EFE6D0"), var=8, seed=1060))
+        bulb2 = b.solid("gar_b2", "#FFFFFF", var=6, seed=1061)
+        shoot = b.solid("gar_s", "#7A9A4E", var=8, seed=1062)
+        woodt = b.mat("wood", lambda p: p.wood(hexc("#A87242"), hexc("#7A4E28"), seed=1063))
+        b.box(2.8, 0.0, 4.2, 13.2, 0.7, 11.8, woodt)
+        # Whole papery bulb with clove ridges + green shoot
+        b.disc(7.4, 0.7, 8.0, 2.8, 3.4, bulb)
+        b.disc(7.4, 3.9, 8.0, 1.9, 1.1, bulb2)
+        for ang in (-45, -22.5, 0, 22.5, 45):
+            b.box(7.0, 1.0, 5.4, 7.8, 3.8, 5.9, bulb2, rot=((7.4, 2.2, 8.0), "y", ang))
+        b.box(6.9, 4.9, 7.5, 7.9, 6.8, 8.5, shoot)
+        # Two loose cloves beside the bulb
+        b.disc(11.4, 0.7, 9.8, 1.25, 1.9, bulb)
+        b.box(11.0, 2.5, 9.4, 11.8, 3.4, 10.2, bulb2)
+        b.disc(4.2, 0.7, 10.6, 1.05, 1.5, bulb)
+        b.box(3.9, 2.1, 10.3, 4.5, 2.9, 10.9, bulb2)
     elif ing == "wagyu_sirloin":
         board = b.mat("board", lambda p: p.wood(hexc("#A87242"), hexc("#7A4E28"), seed=460))
         wagyu = b.mat("wagyu", lambda p: p.wagyu_raw(seed=461))
@@ -1227,6 +1515,504 @@ def build_ingredient(ing: str) -> ModelBuilder:
         b.box(3.8, 0.0, 9.2, 8.2, 4.2, 12.2, cheese, faces={"up": rind, "south": rind, "west": rind})
         # Pulled wedge
         b.box(9.2, 0.0, 9.8, 13.0, 4.0, 13.2, cheese, faces={"up": rind}, rot=((11.0, 0.0, 11.5), "y", -22.5))
+    # --- B-253 meats (4) ---
+    elif ing == "chicken_thigh":
+        board = b.mat("board", lambda p: p.wood(hexc("#C8A06A"), hexc("#9A7040"), seed=1070))
+        meat = b.mat("ckm", lambda p: p.sashimi(hexc("#F0A8A4"), hexc("#F7CFC8"), seed=1071))
+        skin = b.solid("cks", "#F5D98B", var=8, seed=1072)
+        bone = b.solid("ckb", "#FAF3E2", var=5, seed=1073)
+        b.box(2.5, 0.0, 3.8, 13.5, 0.8, 12.2, board)
+        # Plump thigh (stacked discs) with pale skin flap and protruding bone knob
+        b.disc(6.8, 0.8, 8.0, 3.3, 2.9, meat)
+        b.disc(6.4, 3.4, 8.0, 2.2, 1.2, meat)
+        # Pale skin patch draped over the visible south-west face of the thigh
+        b.box(4.9, 1.6, 10.5, 8.2, 3.4, 11.45, skin, rot=((6.5, 2.5, 11.0), "y", 22.5))
+        b.box(4.4, 2.1, 4.9, 8.0, 3.9, 6.1, skin, rot=((6.2, 3.0, 5.5), "y", 22.5))
+        b.box(9.6, 1.9, 7.2, 12.8, 3.2, 8.8, bone)
+        b.disc(13.1, 1.8, 8.0, 1.35, 1.55, bone)
+        b.box(12.4, 3.3, 7.9, 13.7, 4.1, 9.1, bone)
+    elif ing == "pork_belly":
+        board = b.mat("board", lambda p: p.wood(hexc("#8A5934"), hexc("#5C371C"), seed=1080))
+        # Raw belly: pale-pink marbled meat (diagonal sashimi stripes, unlike the
+        # deep-red horizontal bacon stripes of tonkotsu_bacon) with fat layers
+        belly = b.mat("pkb", lambda p: p.sashimi(hexc("#F0A8A4"), hexc("#FFF3EA"), seed=1081))
+        fat = b.solid("pkf", "#FBEFE6", var=5, seed=1082)
+        rind = b.solid("pkr", "#E8C8A8", var=8, seed=1083)
+        b.box(2.5, 0.0, 4.0, 13.5, 0.8, 12.0, board)
+        # Thick pale belly slab: skin strip on the visible north face, fat layer on top
+        b.box(3.4, 0.8, 5.6, 12.6, 3.9, 11.2, belly)
+        b.box(3.4, 3.9, 6.4, 12.6, 4.4, 10.4, fat)
+        b.box(3.4, 0.8, 5.0, 12.6, 1.9, 5.8, rind)
+        b.box(4.2, 0.8, 2.8, 11.8, 1.6, 4.4, belly, rot=((8, 1.0, 3.6), "x", -22.5))
+        b.box(5.0, 2.6, 5.0, 11.0, 3.0, 5.9, fat, rot=((8, 2.8, 5.4), "y", 22.5))
+    elif ing == "beef_tenderloin":
+        board = b.mat("board", lambda p: p.wood(hexc("#6E4526"), hexc("#462A14"), seed=1090))
+        lean = b.mat("btl", lambda p: p.noise(hexc("#8E2230"), var=12, seed=1091))
+        cut = b.mat("btc", lambda p: p.wagyu_raw(seed=1092))
+        fat = b.solid("btf", "#FCEAEB", var=6, seed=1093)
+        b.box(2.5, 0.0, 3.8, 13.5, 0.8, 12.2, board)
+        # Long tapered fillet lying(log-like) with marbled cut faces and fat trim
+        b.box(3.2, 0.9, 6.0, 12.8, 3.9, 10.0, lean)
+        b.box(4.0, 3.9, 6.6, 11.6, 4.8, 9.4, lean)
+        b.box(12.8, 0.9, 6.0, 13.4, 3.9, 10.0, cut)
+        b.box(2.6, 0.9, 6.0, 3.2, 3.9, 10.0, cut)
+        b.box(4.2, 4.7, 6.8, 11.4, 5.1, 7.6, fat)
+        # Two cut medallions split off the front end
+        b.disc(5.2, 0.8, 4.2, 1.5, 1.1, cut)
+        b.disc(9.6, 0.8, 4.0, 1.5, 1.1, cut)
+    elif ing == "lamb_chop":
+        board = b.mat("board", lambda p: p.wood(hexc("#A87242"), hexc("#7A4E28"), seed=1100))
+        meat = b.mat("lcm", lambda p: p.sashimi(hexc("#D95F6B"), hexc("#F2A0A8"), seed=1101))
+        fat = b.solid("lcf", "#FDF3E8", var=5, seed=1102)
+        bone = b.solid("lcb", "#FAF3E2", var=5, seed=1103)
+        b.box(2.5, 0.0, 3.8, 13.5, 0.8, 12.2, board)
+        # Round chop with white fat cap and a clean protruding rib bone
+        b.disc(6.6, 0.8, 8.0, 3.0, 2.8, meat)
+        b.disc(6.2, 3.3, 8.0, 2.1, 0.9, meat)
+        b.box(4.4, 3.0, 5.8, 8.8, 3.9, 7.4, fat, rot=((6.6, 3.4, 6.6), "y", -22.5))
+        b.box(9.2, 1.7, 7.4, 12.9, 2.7, 8.6, bone)
+        b.disc(13.2, 1.6, 8.0, 1.0, 1.2, bone)
+        b.box(10.4, 2.7, 7.6, 11.2, 3.4, 8.4, bone)
+        # Sprig garnish
+        leaf = b.solid("lcl", "#3E8A4A", var=8, seed=1104)
+        b.box(3.2, 0.8, 11.2, 6.2, 1.3, 12.4, leaf, rot=((4.7, 1.0, 11.8), "y", 22.5))
+    # --- B-253 seafood (6) ---
+    elif ing == "squid_meat":
+        slate = b.mat("slate", lambda p: p.iron(hexc("#2E323B"), hexc("#484F5E"), seed=1110))
+        mantle = b.mat("sqm", lambda p: p.sashimi(hexc("#F5EDE8"), hexc("#C9A8C4"), seed=1111))
+        tent = b.mat("sqt", lambda p: p.sashimi(hexc("#EFD8D4"), hexc("#A63D63"), seed=1112))
+        b.disc(8.0, 0.0, 8.0, 5.4, 0.8, slate)
+        # Pale mantle tube tapering to a point (east), tentacles fanned clear
+        # to the visible west end so they are not swallowed by the mantle
+        b.box(6.4, 0.8, 6.2, 11.6, 3.6, 9.8, mantle)
+        b.box(11.6, 1.4, 7.0, 13.4, 2.9, 9.0, mantle)
+        b.box(13.4, 1.9, 7.6, 14.4, 2.5, 8.4, tent)
+        spat = b.solid("sqs", "#FFF6F8", var=4, seed=1113)
+        for tx, tz, ang in [(4.4, 6.2, 22.5), (4.0, 8.0, 0), (4.4, 9.8, -22.5), (5.2, 5.4, 45)]:
+            b.box(tx - 1.9, 0.9, tz - 0.5, tx + 2.2, 2.0, tz + 0.5, tent, rot=((tx + 0.4, 1.4, tz), "y", ang))
+            b.box(tx - 1.5, 2.0, tz - 0.28, tx - 0.8, 2.4, tz + 0.28, spat, rot=((tx + 0.4, 2.2, tz), "y", ang))
+        # Purple speckle spots on the north and visible south faces of the mantle
+        for sx, sy in [(7.4, 2.2), (9.2, 1.6), (10.4, 2.6)]:
+            b.box(sx, sy, 5.7, sx + 0.7, sy + 0.7, 6.3, tent)
+            b.box(sx, sy, 9.4, sx + 0.7, sy + 0.7, 10.1, tent)
+    elif ing == "octopus":
+        # Light porcelain plate (dark slate swallowed the tentacles before)
+        porc = b.mat("porc", lambda p: p.ceramic(hexc("#F4F6F8"), hexc("#4A76A8"), seed=1120))
+        head = b.mat("och", lambda p: p.noise(hexc("#B84A74"), var=12, seed=1121))
+        head2 = b.solid("och2", "#9E3A60", var=10, seed=1122)
+        suck = b.solid("ocs", "#FBEFF5", var=5, seed=1123)
+        b.disc(8.0, 0.0, 8.0, 6.1, 0.8, porc)
+        # Long explicit tentacle arms reaching well past the head footprint
+        # (south, north, west, east + two diagonals), pale suckers near the tips
+        arms = [
+            ((7.0, 0.8, 9.6), (9.0, 2.0, 13.8)),    # south (front)
+            ((7.0, 0.8, 2.2), (9.0, 2.0, 6.4)),     # north (back)
+            ((2.2, 0.8, 7.0), (6.4, 2.0, 9.0)),     # west
+            ((9.6, 0.8, 7.0), (13.8, 2.0, 9.0)),    # east
+        ]
+        for (ax0, ay0, az0), (ax1, ay1, az1) in arms:
+            b.box(ax0, ay0, az0, ax1, ay1, az1, head)
+        b.box(10.0, 0.8, 9.8, 13.2, 1.9, 11.6, head2, rot=((10.6, 1.3, 10.4), "y", 45))
+        b.box(2.8, 0.8, 9.8, 6.0, 1.9, 11.6, head2, rot=((4.4, 1.3, 10.4), "y", -45))
+        for sx, sz in [(7.6, 12.6), (8.5, 11.6), (3.4, 8.0), (12.6, 8.0), (8.0, 3.2), (11.8, 10.8)]:
+            b.box(sx - 0.4, 2.0, sz - 0.4, sx + 0.4, 2.4, sz + 0.4, suck)
+        # Raised bulbous head above the arm roots, eyes on the visible north face
+        b.disc(8.0, 1.8, 8.0, 2.5, 3.2, head)
+        b.disc(8.0, 4.8, 8.0, 1.7, 1.1, head2)
+        eye = b.solid("oce", "#241A16", var=4, seed=1124)
+        b.box(6.7, 3.4, 5.2, 7.4, 4.2, 5.9, eye)
+        b.box(8.6, 3.4, 5.2, 9.3, 4.2, 5.9, eye)
+        # Eyes on the visible south face too (preview camera sees south/west)
+        b.box(6.7, 3.4, 10.1, 7.4, 4.2, 10.9, eye)
+        b.box(8.6, 3.4, 10.1, 9.3, 4.2, 10.9, eye)
+    elif ing == "shrimp":
+        porc = b.mat("porc", lambda p: p.ceramic(hexc("#F4F6F8"), hexc("#4A76A8"), seed=1130))
+        shell = b.mat("shs", lambda p: p.sashimi(hexc("#F07B42"), hexc("#FFD9C4"), seed=1131))
+        pale = b.solid("shp", "#FFD9C4", var=6, seed=1132)
+        dark = b.solid("shd", "#241A16", var=4, seed=1133)
+        b.plate(8.0, 0.0, 8.0, 5.6, 5.2, porc, porc)
+        # Curved segmented body (C-arc of boxes) with head, eye and tail fan
+        segs = [(4.6, 9.8, 45), (5.2, 8.0, 22.5), (6.2, 6.4, 0), (8.2, 5.4, -22.5), (10.4, 5.8, -45), (11.6, 7.4, -45)]
+        for sx, sz, ang in segs:
+            mt = shell if int(sx * 10) % 2 == 0 else pale
+            b.box(sx - 1.15, 0.9, sz - 1.0, sx + 1.15, 2.6, sz + 1.0, mt, rot=((sx, 1.7, sz), "y", ang))
+        b.box(4.2, 1.7, 10.6, 6.2, 3.1, 12.2, shell, rot=((5.2, 2.0, 11.4), "y", 45))
+        b.box(4.7, 2.9, 11.0, 5.3, 3.4, 11.6, dark)
+        # Tail fan overlapping the arc end (east-southeast, no gap)
+        b.box(11.8, 1.1, 8.4, 13.9, 2.5, 10.5, shell, rot=((12.8, 1.8, 9.4), "y", -45))
+        b.box(12.5, 1.4, 9.3, 14.3, 2.2, 10.9, pale, rot=((13.4, 1.8, 10.1), "y", -22.5))
+    elif ing == "scallop":
+        shellm = b.mat("scs", lambda p: p.ceramic(hexc("#D8C8B0"), hexc("#8A7A62"), seed=1140))
+        meat = b.solid("scm", "#FFF6E8", var=5, seed=1141)
+        roe = b.solid("scr", "#F07B32", var=8, seed=1142)
+        ridge = b.solid("scg", "#9A8A72", var=6, seed=1143)
+        # Fan shell with ridges, creamy adductor and orange roe on top
+        b.disc(7.4, 0.0, 8.6, 4.4, 0.9, shellm)
+        for ang in (-45, -22.5, 0, 22.5, 45):
+            b.box(5.2, 0.9, 7.8, 9.6, 1.3, 9.4, ridge, rot=((7.4, 1.1, 8.6), "y", ang))
+        b.disc(7.4, 1.2, 8.6, 2.7, 1.7, meat)
+        # Orange roe lump on the visible north-west top edge of the adductor
+        b.disc(5.9, 2.2, 6.9, 1.2, 1.0, roe)
+        # A second smaller scallop beside it
+        b.disc(12.2, 0.0, 11.4, 2.0, 0.7, shellm)
+        b.disc(12.2, 0.7, 11.4, 1.25, 0.9, meat)
+    elif ing == "clam":
+        shellm = b.mat("cls", lambda p: p.ceramic(hexc("#B8A890"), hexc("#6E5F4A"), seed=1150))
+        meat = b.solid("clm", "#E8C898", var=8, seed=1151)
+        sand = b.solid("sand", "#E3CFA0", var=12, seed=1152)
+        dark = b.solid("cld", "#4A3A28", var=6, seed=1153)
+        # Sandy patch with three wedge clams, meats showing on the open ones
+        b.disc(8.0, 0.0, 8.0, 5.2, 0.6, sand)
+        for cx, cz, ang, opened in [(6.0, 7.0, 22.5, True), (10.2, 6.4, -22.5, True), (8.2, 10.6, 0, False)]:
+            b.disc(cx, 0.6, cz, 2.0, 1.0, shellm, rot=((cx, 1.0, cz), "y", ang))
+            # Hinge at the north edge only, so the pale meat stays fully visible on top
+            b.box(cx - 0.9, 1.5, cz - 2.0, cx + 0.9, 2.0, cz - 1.2, dark, rot=((cx, 1.7, cz), "y", ang))
+            if opened:
+                b.disc(cx, 1.6, cz, 1.35, 0.8, meat, rot=((cx, 2.0, cz), "y", ang))
+                b.box(cx - 0.45, 2.4, cz - 0.45, cx + 0.45, 2.8, cz + 0.45, meat, rot=((cx, 2.6, cz), "y", ang))
+        for sx, sz in [(4.4, 10.8), (11.8, 10.2), (12.4, 8.0)]:
+            b.box(sx, 0.5, sz, sx + 0.8, 1.0, sz + 0.8, sand)
+    elif ing == "crab":
+        board = b.mat("board", lambda p: p.wood(hexc("#A87242"), hexc("#7A4E28"), seed=1160))
+        shellm = b.mat("cbs", lambda p: p.noise(hexc("#D94F26"), var=10, seed=1161))
+        shell2 = b.solid("cbs2", "#F07B32", var=8, seed=1162)
+        dark = b.solid("cbd", "#7A2410", var=6, seed=1163)
+        eye = b.solid("cbe", "#1E1410", var=4, seed=1164)
+        b.box(1.8, 0.0, 2.8, 14.2, 0.7, 13.2, board)
+        # Broad red carapace, big claws in front, six splayed legs, stalked eyes
+        b.disc(8.0, 0.8, 8.0, 3.4, 2.2, shellm)
+        b.disc(8.0, 2.8, 8.0, 2.4, 1.0, shell2)
+        # Six legs tipped well clear of the carapace on both flanks
+        for lz, ang in [(5.8, 22.5), (8.0, 0), (10.2, -22.5)]:
+            b.box(1.9, 0.8, lz - 0.38, 5.4, 1.55, lz + 0.38, shellm, rot=((5.0, 1.1, lz), "y", ang))
+            b.box(10.6, 0.8, lz - 0.38, 14.1, 1.55, lz + 0.38, shellm, rot=((11.0, 1.1, lz), "y", -ang))
+        # Big claws pushed wide on the visible north-west / north-east corners,
+        # pincer fingers pointing north (toward the viewer)
+        for cx, cz, ang in [(4.2, 4.6, 22.5), (11.8, 4.6, -22.5)]:
+            b.disc(cx, 0.8, cz, 1.95, 2.0, shell2)
+            b.box(cx - 0.55, 2.5, cz - 2.2, cx + 0.55, 3.3, cz - 0.6, shell2, rot=((cx, 2.8, cz), "y", ang))
+            b.box(cx - 0.38, 2.5, cz - 2.0, cx + 0.38, 3.2, cz - 0.7, dark, rot=((cx, 2.8, cz), "y", ang))
+        b.box(6.9, 3.7, 5.6, 7.5, 4.6, 6.2, eye)
+        b.box(8.5, 3.7, 5.6, 9.1, 4.6, 6.2, eye)
+    # --- B-253 vegetables (4) ---
+    elif ing == "spinach":
+        leaf = b.mat("spn_l", lambda p: p.foliage(hexc("#1E6B2E"), hexc("#12451E"), hexc("#4E9A4A"), seed=1170))
+        leaf2 = b.solid("spn_l2", "#2E8A44", var=10, seed=1171)
+        stem = b.solid("spn_s", "#BFE3A6", var=6, seed=1172)
+        twine = b.solid("spn_t", "#8A623E", var=6, seed=1173)
+        # Upright bunch: pale stems bound with twine, individual dark leaves
+        # fanning from each stem top (smaller discs so stems stay visible)
+        for sx, sz, top in [(5.8, 7.4, 7.4), (8.0, 8.2, 8.6), (10.2, 7.4, 7.7)]:
+            b.box(sx - 0.62, 0.0, sz - 0.62, sx + 0.62, top - 1.4, sz + 0.62, stem)
+            b.disc(sx, top - 1.7, sz, 1.45, 1.3, leaf)
+            b.disc(sx, top - 0.7, sz, 1.05, 0.9, leaf2)
+            for ang in (-22.5, 22.5):
+                b.box(sx - 1.9, top - 1.5, sz - 0.45, sx + 1.9, top - 0.9, sz + 0.45, leaf, rot=((sx, top - 1.2, sz), "y", ang))
+        # Thin twine strip on the visible north face only (no obscuring block)
+        b.box(4.9, 2.4, 6.1, 11.1, 3.3, 6.75, twine)
+    elif ing == "burdock":
+        root = b.mat("bdr", lambda p: p.wood(hexc("#7A5638"), hexc("#54381F"), seed=1180))
+        root2 = b.solid("bdr2", "#8A6742", var=10, seed=1181)
+        cut = b.solid("bdc", "#E8D9B8", var=6, seed=1182)
+        # Bundle of thick long brown roots lying mostly parallel, tapered
+        # tips east, pale cut ends west, one root stacked on top
+        for rz, ang, ry in [(5.9, 0, 0.0), (7.5, 22.5, 0.0), (9.1, -22.5, 0.0), (10.7, 0, 0.0)]:
+            b.box(2.2, ry, rz - 0.62, 12.6, ry + 1.25, rz + 0.62, root, rot=((7.4, ry + 0.6, rz), "y", ang))
+            b.box(12.6, ry + 0.25, rz - 0.42, 14.4, ry + 1.0, rz + 0.42, root2, rot=((7.4, ry + 0.6, rz), "y", ang))
+        b.box(3.8, 1.25, 7.2, 12.2, 2.35, 8.4, root2, rot=((8, 1.8, 7.8), "y", 22.5))
+        b.box(12.2, 1.45, 7.1, 13.8, 2.15, 8.5, cut, rot=((8, 1.8, 7.8), "y", 22.5))
+        b.disc(2.4, 0.0, 10.7, 0.62, 1.25, cut)
+        b.disc(2.4, 0.0, 5.9, 0.62, 1.25, cut)
+    elif ing == "lotus_root":
+        flesh = b.mat("ltr_f", lambda p: p.noise(hexc("#E8D9B8"), var=9, seed=1190))
+        hole = b.solid("ltr_h", "#A68A5E", var=5, seed=1191)
+        rind = b.solid("ltr_r", "#C9B183", var=8, seed=1192)
+        # Stacked slices with the signature hole pattern on each top face
+        for sx, sz, sy in [(7.2, 8.2, 0.0), (8.4, 7.4, 1.25), (7.4, 8.4, 2.5)]:
+            b.disc(sx, sy, sz, 2.7, 1.2, flesh)
+            b.disc(sx, sy + 0.15, sz, 2.85, 0.5, rind)
+            for hx, hz in [(-1.1, -1.1), (1.1, -1.1), (-1.1, 1.1), (1.1, 1.1), (0, 0), (0, -1.5)]:
+                b.box(sx + hx - 0.32, sy + 1.15, sz + hz - 0.32, sx + hx + 0.32, sy + 1.35, sz + hz + 0.32, hole)
+        # One loose slice flat beside the stack
+        b.disc(12.0, 0.0, 11.6, 1.7, 0.8, flesh)
+        for hx, hz in [(-0.7, -0.7), (0.7, -0.7), (-0.7, 0.7), (0.7, 0.7), (0, 0)]:
+            b.box(12.0 + hx - 0.25, 0.8, 11.6 + hz - 0.25, 12.0 + hx + 0.25, 1.0, 11.6 + hz + 0.25, hole)
+    elif ing == "bamboo_shoot":
+        shoot = b.mat("bsh", lambda p: p.wood(hexc("#D9B878"), hexc("#B8935A"), seed=1200))
+        band = b.solid("bshb", "#7A4E28", var=8, seed=1201)
+        tip = b.solid("bsht", "#EFE0B8", var=8, seed=1202)
+        leaf = b.solid("bshl", "#4E7A34", var=8, seed=1203)
+        # Conical shoot: stacked tapering rings with dark husk bands
+        b.disc(7.6, 0.0, 8.2, 3.3, 1.7, shoot)
+        b.disc(7.6, 1.6, 8.2, 3.45, 0.55, band)
+        b.disc(7.6, 2.1, 8.2, 2.5, 1.7, shoot)
+        b.disc(7.6, 3.7, 8.2, 2.6, 0.55, band)
+        b.disc(7.6, 4.2, 8.2, 1.7, 1.6, shoot)
+        b.disc(7.6, 5.7, 8.2, 0.95, 1.2, tip)
+        b.box(7.2, 6.7, 7.8, 8.0, 7.9, 8.6, tip)
+        # Husks peeling at the base + a small side shoot
+        for ang in (-45, 0, 45):
+            b.box(4.4, 0.0, 7.4, 6.2, 1.6, 9.0, band, rot=((7.6, 0.8, 8.2), "y", ang))
+        b.disc(12.0, 0.0, 10.8, 1.7, 3.0, shoot)
+        b.disc(12.0, 2.9, 10.8, 1.0, 1.0, tip)
+        b.box(3.2, 0.0, 11.8, 5.4, 0.6, 13.4, leaf, rot=((4.3, 0.3, 12.6), "y", 22.5))
+    # --- B-253 mushrooms (3) ---
+    elif ing == "shiitake":
+        cap = b.mat("shk_c", lambda p: p.crust(hexc("#7A4A2E"), hexc("#4E2E1C"), seed=1210))
+        gill = b.solid("shk_g", "#F0E2C8", var=6, seed=1211)
+        stem = b.solid("shk_s", "#E8D9B8", var=6, seed=1212)
+        crack = b.solid("shk_k", "#F5EAD2", var=4, seed=1213)
+        # Whole mushroom: domed brown cap with pale cracks, cream stem
+        b.box(6.4, 0.0, 7.2, 8.4, 3.0, 9.2, stem)
+        b.disc(7.4, 2.8, 8.2, 2.5, 0.9, gill)
+        b.disc(7.4, 3.4, 8.2, 3.3, 1.8, cap)
+        b.disc(7.4, 5.0, 8.2, 2.2, 0.9, cap)
+        for cx, cz in [(6.2, 7.2), (8.6, 8.0), (7.4, 9.4), (8.2, 6.8)]:
+            b.box(cx - 0.55, 5.8, cz - 0.3, cx + 0.55, 6.15, cz + 0.3, crack, rot=((cx, 6.0, cz), "y", 22.5))
+        # Second mushroom on its side showing pale gills upward
+        b.disc(12.0, 0.0, 10.8, 2.0, 1.2, gill)
+        b.disc(12.0, 1.1, 10.8, 2.3, 0.9, cap)
+        b.box(10.2, 0.0, 12.2, 11.6, 1.2, 13.4, stem, rot=((10.9, 0.6, 12.8), "y", 45))
+    elif ing == "enoki":
+        stemm = b.solid("en_s", "#FBF4E0", var=5, seed=1220)
+        capm = b.solid("en_c", "#E8C898", var=8, seed=1221)
+        band = b.solid("en_b", "#C9A66B", var=6, seed=1222)
+        # Dense cluster of thin white stems with tiny caps, kraft band at base
+        cluster = [(-1.8, -1.4), (-0.9, -1.9), (0.0, -1.7), (0.9, -1.9), (1.8, -1.4),
+                   (-1.9, -0.5), (-1.0, -0.7), (0.0, -0.6), (1.0, -0.7), (1.9, -0.5),
+                   (-1.8, 0.5), (-0.9, 0.7), (0.0, 0.6), (0.9, 0.7), (1.8, 0.5),
+                   (-1.2, 1.5), (0.0, 1.7), (1.2, 1.5)]
+        for i, (ox, oz) in enumerate(cluster):
+            sx, sz = 8.0 + ox, 8.0 + oz
+            top = 6.4 + (i % 3) * 0.9
+            b.box(sx - 0.22, 0.0, sz - 0.22, sx + 0.22, top, sz + 0.22, stemm)
+            b.disc(sx, top, sz, 0.62, 0.6, capm)
+        b.box(5.2, 0.0, 5.2, 10.8, 1.7, 10.8, band)
+        b.disc(8.0, 0.0, 8.0, 3.1, 0.5, capm)
+    elif ing == "matsutake":
+        cap = b.mat("mtk_c", lambda p: p.noise(hexc("#8A6A4A"), var=12, seed=1230))
+        cap2 = b.solid("mtk_c2", "#A68A62", var=10, seed=1231)
+        stemm = b.mat("mtk_s", lambda p: p.noise(hexc("#EFE6D2"), var=8, seed=1232))
+        skirt = b.solid("mtk_k", "#D9C8A8", var=8, seed=1233)
+        needle = b.solid("mtk_n", "#2E4A26", var=6, seed=1234)
+        # Thick-stemmed pine mushroom: heavy cap, skirt ring under the cap
+        b.disc(8.0, 0.0, 8.0, 1.9, 4.2, stemm)
+        b.disc(8.0, 4.0, 8.0, 2.5, 0.8, skirt)
+        b.disc(8.0, 4.6, 8.0, 3.5, 1.9, cap)
+        b.disc(8.0, 6.3, 8.0, 2.4, 1.1, cap2)
+        b.box(7.6, 7.3, 7.6, 8.4, 8.1, 8.4, cap2)
+        # Pine needles scattered at the base
+        for nx, nz, ang in [(4.6, 11.8, 22.5), (11.4, 12.0, -22.5), (12.2, 5.2, 45), (4.2, 5.4, -45)]:
+            b.box(nx - 1.4, 0.0, nz - 0.25, nx + 1.4, 0.45, nz + 0.25, needle, rot=((nx, 0.2, nz), "y", ang))
+    # --- B-253 fruits (3) ---
+    elif ing == "strawberry":
+        berry = b.mat("stb", lambda p: p.noise(hexc("#E8303E"), var=10, seed=1240))
+        berry2 = b.solid("stb2", "#F0546B", var=8, seed=1241)
+        seedm = b.solid("sts", "#FFE9A3", var=4, seed=1242)
+        leaf = b.mat("stl", lambda p: p.foliage(hexc("#2E8A3C"), hexc("#1D5E28"), hexc("#5CC46A"), seed=1243))
+        # Plump heart-shaped berry (tapered disc stack), seed dots, green calyx
+        b.disc(7.2, 0.2, 8.0, 2.2, 1.4, berry)
+        b.disc(7.2, 1.4, 8.0, 2.9, 2.2, berry)
+        b.disc(7.2, 3.4, 8.0, 2.3, 1.6, berry2)
+        b.disc(7.2, 4.8, 8.0, 1.2, 0.8, berry)
+        b.box(6.9, 5.5, 7.7, 7.5, 6.5, 8.3, leaf)
+        # Seed dots attached on the visible south and west faces
+        for sx, sz, sy in [(6.2, 10.3, 2.3), (8.0, 10.3, 2.3), (6.7, 9.8, 3.7), (7.9, 9.8, 3.7), (7.2, 10.6, 1.6)]:
+            b.box(sx, sy, sz, sx + 0.5, sy + 0.55, sz + 0.55, seedm)
+        for sx, sz, sy in [(4.6, 7.4, 2.8), (4.9, 8.6, 3.9)]:
+            b.box(sx, sy, sz, sx + 0.55, sy + 0.55, sz + 0.5, seedm)
+        for ang in (-22.5, 0, 22.5):
+            b.box(5.4, 6.2, 7.3, 9.0, 6.7, 8.7, leaf, rot=((7.2, 6.4, 8.0), "y", ang))
+        # Small second berry
+        b.disc(11.8, 0.2, 10.4, 1.5, 2.6, berry)
+        b.disc(11.8, 2.6, 10.4, 1.0, 0.9, berry2)
+        b.box(11.1, 3.4, 9.7, 12.5, 3.9, 11.1, leaf)
+    elif ing == "mikan":
+        peel = b.mat("mkp", lambda p: p.noise(hexc("#F07B1E"), var=10, seed=1250))
+        peel2 = b.solid("mkp2", "#F59A38", var=8, seed=1251)
+        leaf = b.solid("mkl", "#2E7D32", var=8, seed=1252)
+        stemm = b.solid("mks", "#6B4A28", var=6, seed=1253)
+        dimp = b.solid("mkd", "#C25E10", var=6, seed=1254)
+        # Round orange with dimpled top, stem and a single leaf
+        b.disc(7.4, 0.2, 8.2, 3.3, 3.4, peel)
+        b.disc(7.4, 3.4, 8.2, 2.2, 1.2, peel2)
+        b.disc(7.4, 4.5, 8.2, 1.0, 0.5, dimp)
+        b.box(7.1, 4.8, 7.9, 7.7, 5.8, 8.5, stemm)
+        b.box(7.4, 5.6, 8.4, 10.2, 6.2, 9.6, leaf, rot=((8.8, 5.9, 9.0), "y", -22.5))
+        # Segment groove hints on the north and visible south faces
+        b.box(7.15, 1.2, 4.35, 7.65, 3.6, 5.2, dimp)
+        b.box(7.15, 1.2, 11.1, 7.65, 3.6, 11.95, dimp)
+        # Small second mikan
+        b.disc(12.2, 0.2, 10.8, 2.0, 2.2, peel2)
+        b.box(12.0, 2.3, 10.6, 12.5, 3.0, 11.1, leaf)
+    elif ing == "peach":
+        skin = b.mat("pch", lambda p: p.sashimi(hexc("#F59A8A"), hexc("#F7C8B8"), seed=1260))
+        skin2 = b.solid("pch2", "#F7B8A0", var=8, seed=1261)
+        cleft = b.solid("pcc", "#D95F6B", var=6, seed=1262)
+        leaf = b.solid("pcl", "#2E8A44", var=8, seed=1263)
+        stemm = b.solid("pcs", "#6B4A28", var=6, seed=1264)
+        # Blushing round peach with a deep front cleft and leaf
+        b.disc(7.4, 0.2, 8.2, 3.3, 3.4, skin)
+        b.disc(7.4, 3.4, 8.2, 2.2, 1.2, skin2)
+        b.box(7.15, 0.9, 4.35, 7.65, 4.4, 5.2, cleft)
+        b.box(7.15, 0.9, 11.05, 7.65, 4.4, 11.9, cleft)
+        b.box(7.1, 4.5, 7.9, 7.7, 5.4, 8.5, stemm)
+        b.box(7.4, 5.2, 8.4, 10.2, 5.8, 9.6, leaf, rot=((8.8, 5.5, 9.0), "y", -22.5))
+        b.disc(12.2, 0.2, 10.8, 2.0, 2.2, skin2)
+        b.box(12.0, 2.3, 10.6, 12.5, 2.9, 11.1, leaf)
+    # --- B-253 dairy (3) ---
+    elif ing == "fresh_cream":
+        carton = b.mat("crtn", lambda p: p.ceramic(hexc("#F2F8FC"), hexc("#7FB2D9"), seed=1270))
+        band = b.solid("crtb", "#E88AA0", var=6, seed=1271)
+        topm = b.solid("crtt", "#FFFFFF", var=4, seed=1272)
+        cap = b.solid("crtcap", "#3E7FC4", var=6, seed=1273)
+        drop = b.solid("crtd", "#FFFDF7", var=4, seed=1274)
+        # Cream carton: tall gabled pack with pink band, blue cap and a cream drop
+        b.box(5.0, 0.0, 5.2, 11.0, 6.6, 10.8, carton)
+        b.box(5.4, 6.6, 6.0, 10.6, 8.2, 10.0, topm, rot=((8, 7.4, 8), "z", 22.5))
+        b.box(5.0, 2.2, 4.75, 11.0, 4.4, 5.45, band)
+        b.box(5.0, 2.2, 10.45, 11.0, 4.4, 11.15, band)
+        b.box(7.4, 8.0, 7.4, 8.6, 9.0, 8.6, cap)
+        b.box(6.2, 4.6, 4.7, 7.4, 5.9, 5.45, drop)
+        b.box(5.9, 5.9, 4.7, 6.5, 6.5, 5.45, drop)
+        b.box(6.2, 4.6, 10.6, 7.4, 5.9, 11.3, drop)
+        # Small poured cream puddle beside the carton
+        b.disc(12.4, 0.0, 11.2, 1.6, 0.45, drop)
+    elif ing == "butter":
+        porc = b.mat("porc", lambda p: p.ceramic(hexc("#F4F6F8"), hexc("#4A76A8"), seed=1280))
+        butt = b.mat("but", lambda p: p.noise(hexc("#FFE169"), var=7, seed=1281))
+        butt2 = b.solid("but2", "#FFF0A8", var=5, seed=1282)
+        paper = b.solid("butp", "#FBF7EC", var=5, seed=1283)
+        b.plate(8.0, 0.0, 8.0, 5.6, 5.0, porc, porc)
+        # Butter brick on greaseproof paper with a cut slice tipped against it
+        b.box(3.8, 0.5, 5.4, 12.2, 1.1, 10.6, paper)
+        b.box(4.4, 1.1, 5.8, 11.2, 4.4, 10.2, butt)
+        b.box(4.4, 4.4, 5.8, 11.2, 5.0, 10.2, butt2)
+        b.box(11.2, 1.1, 6.2, 12.8, 4.2, 9.8, butt, rot=((12.0, 1.4, 8.0), "y", 22.5))
+        b.box(11.4, 4.2, 6.4, 12.6, 4.7, 9.6, butt2, rot=((12.0, 4.4, 8.0), "y", 22.5))
+        # A curled shaving on top (high pivot, min_y safe)
+        b.box(7.2, 5.6, 7.2, 8.8, 6.3, 8.8, butt2, rot=((8, 5.9, 8), "z", 45))
+    elif ing == "yogurt":
+        cupm = b.mat("yogc", lambda p: p.ceramic(hexc("#F4F8FC"), hexc("#8AA8C9"), seed=1290))
+        lid = b.mat("yogl", lambda p: p.glass_grad(hexc("#D8DCE8"), hexc("#F2F4FA"), alpha=230, seed=1291))
+        band = b.solid("yogb", "#F28AB2", var=6, seed=1292)
+        spoon = b.solid("yogs", "#C9CED9", var=5, seed=1293)
+        berry = b.solid("yogbr", "#D6244F", var=8, seed=1294)
+        # Foil-lidded cup with pink band, spoon resting across the lid, berry on top
+        b.disc(7.6, 0.0, 8.4, 3.2, 3.6, cupm)
+        b.disc(7.6, 3.4, 8.4, 3.45, 0.7, lid)
+        b.box(5.2, 1.6, 4.7, 10.0, 2.8, 5.6, band)
+        b.box(6.0, 1.6, 11.1, 9.2, 2.8, 11.85, band)
+        b.box(5.4, 4.3, 6.4, 11.6, 4.9, 7.4, spoon, rot=((8.5, 4.6, 6.9), "y", -22.5))
+        b.box(11.2, 4.5, 5.8, 12.3, 5.1, 6.9, spoon, rot=((11.8, 4.8, 6.4), "y", -22.5))
+        b.box(6.6, 4.1, 9.4, 7.6, 5.1, 10.4, berry)
+        b.box(6.8, 5.1, 9.6, 7.4, 5.6, 10.2, lid)
+    # --- B-253 seasonings / soy products (3) ---
+    elif ing == "soy_sauce":
+        glassm = b.mat("sys_g", lambda p: p.glass_grad(hexc("#5E2E0E"), hexc("#2E1404"), alpha=245, seed=1300))
+        label = b.mat("sys_l", lambda p: p.ceramic(hexc("#F5ECD8"), hexc("#B52222"), seed=1301))
+        cap = b.solid("sys_c", "#B52222", var=6, seed=1302)
+        # Square soy-sauce bottle: dark glass, cream/red label, red cap
+        b.box(5.2, 0.0, 5.2, 10.8, 6.4, 10.8, glassm)
+        b.box(6.2, 6.4, 6.2, 9.8, 7.8, 9.8, glassm)
+        b.box(7.2, 7.8, 7.2, 8.8, 9.2, 8.8, glassm)
+        b.disc(8.0, 9.2, 8.0, 1.25, 1.2, cap)
+        # Label panels protruding clear of the north and visible south faces
+        b.box(5.9, 1.8, 4.65, 10.1, 5.2, 5.5, label)
+        b.box(5.9, 3.2, 4.55, 10.1, 3.9, 5.45, cap)
+        b.box(5.9, 1.8, 10.45, 10.1, 5.2, 11.3, label)
+        b.box(5.9, 3.2, 10.4, 10.1, 3.9, 11.25, cap)
+    elif ing == "miso":
+        tub = b.mat("mst", lambda p: p.wood(hexc("#8A5A30"), hexc("#5C371A"), seed=1310))
+        tub2 = b.solid("mst2", "#6B4220", var=8, seed=1311)
+        paste = b.mat("msp", lambda p: p.broth(hexc("#D9A05A"), hexc("#F0C078"), 255, seed=1312))
+        peak = b.solid("mspk", "#EBC088", var=6, seed=1313)
+        # Wooden tub heaped with light tan miso paste (contrasts the dark tub),
+        # a wooden spoon stuck in the paste, lid leaning beside the tub
+        b.disc(7.6, 0.0, 8.2, 4.3, 2.9, tub)
+        b.disc(7.6, 2.7, 8.2, 4.5, 0.65, tub2)
+        b.disc(7.6, 3.3, 8.2, 3.6, 1.0, paste)
+        b.disc(7.0, 4.2, 8.4, 2.0, 0.8, peak)
+        b.disc(6.0, 4.9, 7.6, 0.9, 0.5, paste)
+        b.box(9.9, 4.0, 5.9, 11.1, 5.1, 7.1, tub2)
+        b.box(10.2, 5.0, 6.2, 11.0, 8.2, 6.9, tub, rot=((10.6, 5.2, 6.5), "z", -22.5))
+        b.disc(12.4, 0.0, 11.6, 1.9, 0.55, tub)
+        b.box(11.8, 0.5, 11.0, 12.1, 1.3, 12.2, tub2)
+    elif ing == "mirin":
+        glassm = b.mat("mir_g", lambda p: p.glass_grad(hexc("#F2B43A"), hexc("#C97E16"), alpha=235, seed=1320))
+        label = b.mat("mir_l", lambda p: p.ceramic(hexc("#FDF6E2"), hexc("#2E7D5E"), seed=1321))
+        cap = b.solid("mir_c", "#D9A836", var=6, seed=1322)
+        # Small golden mirin bottle: amber glass, cream/green label, gold cap
+        b.disc(8.0, 0.0, 8.2, 2.6, 5.2, glassm)
+        b.disc(8.0, 5.2, 8.2, 1.7, 1.7, glassm)
+        b.box(7.1, 6.8, 7.3, 8.9, 8.6, 9.1, glassm)
+        b.box(6.9, 8.6, 7.1, 9.1, 9.6, 9.3, cap)
+        b.box(6.1, 1.6, 5.0, 9.9, 4.6, 5.9, label)
+        b.box(6.1, 2.8, 4.9, 9.9, 3.4, 5.85, cap)
+        b.box(6.3, 1.6, 10.3, 9.7, 4.6, 11.1, label)
+        b.box(6.3, 2.8, 10.25, 9.7, 3.4, 11.05, cap)
+    # --- B-253 grains / soy products (4) ---
+    elif ing == "tofu":
+        tray = b.mat("tft", lambda p: p.wood(hexc("#7A4E28"), hexc("#4E3016"), seed=1330))
+        water = b.solid("tfw", "#9AC8D9", var=4, seed=1331)
+        tofu = b.mat("tff", lambda p: p.noise(hexc("#FFF8EC"), var=5, seed=1332))
+        tofu2 = b.solid("tff2", "#F7F0DC", var=4, seed=1333)
+        # White tofu block (plus a cut cube) resting in a water-filled wooden tray
+        b.box(3.0, 0.0, 4.6, 13.0, 1.2, 11.4, tray)
+        b.box(3.6, 1.2, 5.2, 12.4, 1.8, 10.8, water)
+        b.box(5.6, 1.8, 5.8, 11.0, 5.2, 10.2, tofu)
+        b.box(5.6, 5.2, 5.8, 11.0, 5.7, 10.2, tofu2)
+        b.box(7.6, 2.2, 10.2, 9.8, 4.4, 12.4, tofu, rot=((8.7, 2.6, 11.3), "y", 22.5))
+        b.box(4.2, 1.8, 10.4, 5.6, 3.4, 11.8, tofu2)
+    elif ing == "flour":
+        sack = b.mat("fls", lambda p: p.wood(hexc("#C4A878"), hexc("#9A7A4E"), seed=1340))
+        rope = b.solid("flr", "#7A5430", var=6, seed=1341)
+        powder = b.mat("flp", lambda p: p.noise(hexc("#FFFFFF"), var=6, seed=1342))
+        wheat = b.solid("flw", "#E8B84A", var=8, seed=1343)
+        # Flour sack mounded with white powder, wheat-ear emblem on the front
+        b.box(4.6, 0.0, 5.0, 11.4, 4.8, 11.0, sack)
+        b.box(5.2, 4.8, 5.6, 10.8, 6.0, 10.4, sack)
+        b.box(4.9, 4.2, 5.3, 11.1, 5.0, 10.7, rope)
+        b.disc(8.0, 5.6, 8.0, 3.1, 1.6, powder)
+        b.disc(8.0, 6.9, 8.0, 1.8, 0.9, powder)
+        # Wheat emblem: stalk + grain chevrons on the visible north face
+        b.box(7.8, 1.2, 4.55, 8.2, 3.8, 5.25, wheat)
+        for wy in (1.6, 2.3, 3.0):
+            b.box(7.0, wy, 4.5, 7.8, wy + 0.5, 5.2, wheat, rot=((7.8, wy + 0.25, 4.85), "z", 22.5))
+            b.box(8.2, wy, 4.5, 9.0, wy + 0.5, 5.2, wheat, rot=((8.2, wy + 0.25, 4.85), "z", -22.5))
+        # Same emblem on the visible south face
+        b.box(7.8, 1.2, 10.85, 8.2, 3.8, 11.55, wheat)
+        for wy in (1.6, 2.3, 3.0):
+            b.box(7.0, wy, 10.8, 7.8, wy + 0.5, 11.5, wheat, rot=((7.8, wy + 0.25, 11.15), "z", 22.5))
+            b.box(8.2, wy, 10.8, 9.0, wy + 0.5, 11.5, wheat, rot=((8.2, wy + 0.25, 11.15), "z", -22.5))
+        # Spilled flour dusting in front
+        b.disc(8.0, 0.0, 3.4, 2.4, 0.4, powder)
+        b.box(6.4, 0.3, 2.2, 7.2, 0.7, 3.0, powder, rot=((6.8, 0.5, 2.6), "y", 22.5))
+    elif ing == "panko":
+        porc = b.mat("porc", lambda p: p.ceramic(hexc("#F4F2ED"), hexc("#4E7096"), seed=1350))
+        crumb = b.mat("pkk", lambda p: p.crust(hexc("#EAD9AE"), hexc("#FFF3D0"), seed=1351))
+        crumb2 = b.solid("pkk2", "#F5E8C4", var=10, seed=1352)
+        # Shallow dish heaped with coarse pale breadcrumbs, crumbs scattered
+        b.bowl(8.0, 0.0, 8.0, 5.4, 3.2, porc, porc, crumb, 2.6)
+        b.disc(8.0, 2.5, 8.0, 3.4, 1.3, crumb)
+        b.disc(8.0, 3.7, 8.0, 2.1, 0.9, crumb2)
+        for cx, cz, ang in [(4.2, 11.6, 22.5), (12.0, 11.8, -22.5), (12.6, 5.6, 45), (3.6, 5.2, -45), (8.2, 12.8, 0)]:
+            b.box(cx, 0.0, cz, cx + 0.85, 0.55, cz + 0.7, crumb, rot=((cx + 0.4, 0.3, cz + 0.35), "y", ang))
+    elif ing == "sesame":
+        porc = b.mat("porc", lambda p: p.ceramic(hexc("#3A2E28"), hexc("#C99A5E"), seed=1360))
+        seedm = b.mat("ses", lambda p: p.noise(hexc("#D9C49A"), var=22, seed=1361))
+        dark = b.solid("sesd", "#3A3026", var=6, seed=1362)
+        light = b.solid("sesl", "#F5EAD0", var=5, seed=1363)
+        # Tiny dark dish with a speckled sesame heap and a small second pile
+        b.plate(8.0, 0.0, 8.0, 4.6, 4.2, porc, porc)
+        b.disc(8.0, 0.6, 8.0, 3.0, 1.5, seedm)
+        b.disc(8.0, 2.0, 8.0, 1.9, 0.8, seedm)
+        for sx, sz, sy in [(7.0, 7.0, 2.7), (8.8, 7.4, 2.8), (7.6, 8.8, 2.8), (9.2, 8.8, 2.6), (8.0, 8.0, 3.0)]:
+            b.box(sx, sy, sz, sx + 0.45, sy + 0.35, sz + 0.45, dark)
+        for sx, sz, sy in [(7.8, 7.6, 2.9), (8.6, 8.2, 2.9), (7.2, 8.2, 2.7)]:
+            b.box(sx, sy, sz, sx + 0.4, sy + 0.3, sz + 0.4, light)
+        b.disc(12.4, 0.0, 11.6, 1.5, 0.8, seedm)
+        b.box(12.1, 0.8, 11.3, 12.6, 1.1, 11.8, dark)
     return b
 
 
@@ -2341,7 +3127,7 @@ def generate_preview_sheets() -> List[Path]:
 # ---------------------------------------------------------------------------
 
 def self_check(all_ids: Sequence[str]) -> None:
-    assert len(all_ids) == 124, f"Expected 124 IDs, got {len(all_ids)}"
+    assert len(all_ids) == 190, f"Expected 190 IDs, got {len(all_ids)}"
     mcmeta = json.loads((PACK_ROOT / "pack.mcmeta").read_text(encoding="utf-8"))
     assert mcmeta["pack"]["min_format"] == 88 and mcmeta["pack"]["max_format"] == 88
     total_elems = 0
@@ -2388,7 +3174,7 @@ def self_check(all_ids: Sequence[str]) -> None:
         if mid in ("iron_skillet", "iron_skillet_toss", "ing_truffle"):
             print(f"  [min_y check] {mid}: rotated min_y = {model_min_y:.4f}")
         total_elems += len(mj["elements"])
-    print(f"SELF-CHECK PASS: {len(all_ids)}/124 models, {total_elems} total 3D elements, all bounds/rotations/min_y>=0/UVs/textures valid.")
+    print(f"SELF-CHECK PASS: {len(all_ids)}/190 models, {total_elems} total 3D elements, all bounds/rotations/min_y>=0/UVs/textures valid.")
 
 
 def main() -> None:

@@ -7,9 +7,10 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 
 /**
- * Immutable definition of one custom fish species in the 35-species FuguFishing catalog.
+ * Immutable definition of one custom fish species in the 67-species FuguFishing catalog.
  */
 public final class FishSpecies {
     public record SpawnRule(Set<FishHabitat> habitats, TimeWindow timeWindow, WeatherReq weatherReq) {
@@ -38,6 +39,7 @@ public final class FishSpecies {
     private final double densityFactor;
     private final long basePriceCoins;
     private final boolean deepSea;
+    private final boolean customTexture;
     private final String flavorNote;
 
     public FishSpecies(
@@ -51,6 +53,34 @@ public final class FishSpecies {
             double densityFactor,
             long basePriceCoins,
             boolean deepSea,
+            String flavorNote) {
+        this(
+                id,
+                jaName,
+                rarity,
+                material,
+                spawnRules,
+                minCm,
+                maxCm,
+                densityFactor,
+                basePriceCoins,
+                deepSea,
+                false,
+                flavorNote);
+    }
+
+    public FishSpecies(
+            String id,
+            String jaName,
+            FishRarity rarity,
+            Material material,
+            List<SpawnRule> spawnRules,
+            double minCm,
+            double maxCm,
+            double densityFactor,
+            long basePriceCoins,
+            boolean deepSea,
+            boolean customTexture,
             String flavorNote) {
         this.id = Objects.requireNonNull(id, "id");
         this.jaName = Objects.requireNonNull(jaName, "jaName");
@@ -70,6 +100,7 @@ public final class FishSpecies {
         this.densityFactor = densityFactor;
         this.basePriceCoins = basePriceCoins;
         this.deepSea = deepSea;
+        this.customTexture = customTexture;
         this.flavorNote = flavorNote == null ? "" : flavorNote;
     }
 
@@ -133,6 +164,14 @@ public final class FishSpecies {
         return deepSea;
     }
 
+    public boolean hasCustomTexture() {
+        return customTexture;
+    }
+
+    public NamespacedKey itemModelKey() {
+        return customTexture ? new NamespacedKey("fugu_fishing", "fish_" + id) : null;
+    }
+
     public String flavorNote() {
         return flavorNote;
     }
@@ -167,19 +206,31 @@ public final class FishSpecies {
     }
 
     public String timeAndWeatherHintJa() {
-        SpawnRule first = spawnRules.get(0);
         if (spawnRules.size() > 1) {
-            return "エンド常時 / 海・夜・雨";
+            return spawnRules.stream()
+                    .map(
+                            rule -> {
+                                String habitats =
+                                        rule.habitats().stream()
+                                                .map(FishHabitat::jaLabel)
+                                                .collect(Collectors.joining("・"));
+                                return habitats + " " + timeAndWeatherLabel(rule);
+                            })
+                    .collect(Collectors.joining(" / "));
         }
-        String time = first.timeWindow().jaLabel();
-        String weather = first.weatherReq().jaLabel();
-        if (first.timeWindow() == TimeWindow.ANY && first.weatherReq() == WeatherReq.ANY) {
+        return timeAndWeatherLabel(spawnRules.get(0));
+    }
+
+    private static String timeAndWeatherLabel(SpawnRule rule) {
+        String time = rule.timeWindow().jaLabel();
+        String weather = rule.weatherReq().jaLabel();
+        if (rule.timeWindow() == TimeWindow.ANY && rule.weatherReq() == WeatherReq.ANY) {
             return "常時";
         }
-        if (first.weatherReq() == WeatherReq.ANY) {
+        if (rule.weatherReq() == WeatherReq.ANY) {
             return time;
         }
-        if (first.timeWindow() == TimeWindow.ANY) {
+        if (rule.timeWindow() == TimeWindow.ANY) {
             return weather;
         }
         return time + "・" + weather;

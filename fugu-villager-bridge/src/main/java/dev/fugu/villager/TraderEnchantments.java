@@ -1,6 +1,11 @@
 package dev.fugu.villager;
 
+import dev.fugu.api.item.BossResidueCatalog;
+import dev.fugu.api.trader.EquipmentProtectionPolicy;
 import dev.fugu.contracts.enchant.EnchantBridgeContract;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BundleContents;
+import io.papermc.paper.datacomponent.item.ItemContainerContents;
 import io.papermc.paper.persistence.PersistentDataContainerView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -24,7 +29,8 @@ import org.bukkit.persistence.PersistentDataType;
  * Enchant level totals and custom PDC appraisal/guards for blackmarket buyback. Supports vanilla
  * enchants, stored book enchants, per-enchant {@code fugu:enchant_true_<name>} keys, legacy {@code
  * fugu:enchant_true_level}/{@code fugu:enchant_true_key}, and extracted {@code fugu_raid}
- * appraised artifacts while rejecting unextracted raid loot, sealed skill scrolls, and raid keys.
+ * appraised artifacts while rejecting unextracted raid loot, sealed skill scrolls, raid keys, and
+ * boss residue ({@code fugu_bosslife} namespace, B-251).
  * Gacha prizes ({@code fugu:gacha_prize}) and trader-bought items ({@code fugu:trader_bought})
  * receive zero enchant bonus.
  */
@@ -51,6 +57,7 @@ final class TraderEnchantments {
                             + EnchantBridgeContract.TRADER_BOUGHT_KEY);
 
     private static final String COOKING_NAMESPACE = "fugu_cooking";
+    private static final String BOSS_LIFE_NAMESPACE = BossResidueCatalog.PDC_NAMESPACE;
     private static final NamespacedKey FUGU_POTION_KIND = NamespacedKey.fromString("fugupotions:kind");
     private static final NamespacedKey FUGU_ALCHEMY_CAULDRON =
             NamespacedKey.fromString("fugu_potions:alchemy_cauldron");
@@ -142,6 +149,11 @@ final class TraderEnchantments {
         if (pdc == null) {
             return false;
         }
+        // B-238 §7.1: shared EquipmentProtectionPolicy (Table A equipment identity incl.
+        // malformed fail-closed, Table B legacy protected keys) ORs with the incumbent checks.
+        if (isEquipmentProtectedPdc(pdc)) {
+            return true;
+        }
         if (FUGU_POTION_KIND != null && pdc.has(FUGU_POTION_KIND)) {
             return true;
         }
@@ -172,7 +184,100 @@ final class TraderEnchantments {
         if (hasCookingPdc(pdc)) {
             return true;
         }
+        if (hasBossLifePdc(pdc)) {
+            return true;
+        }
         return !bagServiceAvailable && FUGU_BAG_INSTANCE != null && pdc.has(FUGU_BAG_INSTANCE);
+    }
+
+    /** EquipmentProtectionPolicy check over a typed PDC snapshot (fail-closed conversion). */
+    static boolean isEquipmentProtectedPdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        Map<String, Object> snapshot = pdcSnapshot(pdc);
+        return EquipmentProtectionPolicy.isProtected(snapshot);
+    }
+
+    static boolean isEquipmentProtected(ItemStack stack) {
+        if (stack == null || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && isEquipmentProtectedPdc(meta.getPersistentDataContainer());
+    }
+
+    /**
+     * Converts a PDC view to the policy's {@code "<namespace>:<key>" -> typed value} snapshot.
+     * Type-mismatched reads are tolerated (a wrong-typed equipment key still counts as present,
+     * which the policy then treats as malformed/protected).
+     */
+    static Map<String, Object> pdcSnapshot(PersistentDataContainerView pdc) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        if (pdc == null) {
+            return out;
+        }
+        Set<NamespacedKey> keys;
+        try {
+            keys = pdc.getKeys();
+        } catch (RuntimeException ex) {
+            return out;
+        }
+        if (keys == null) {
+            return out;
+        }
+        for (NamespacedKey key : keys) {
+            if (key == null) {
+                continue;
+            }
+            Object value = readTyped(pdc, key);
+            out.put(key.toString(), value);
+        }
+        return out;
+    }
+
+    private static Object readTyped(PersistentDataContainerView pdc, NamespacedKey key) {
+        Object value = tryGet(pdc, key, PersistentDataType.STRING);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.BYTE);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.INTEGER);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.LONG);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.DOUBLE);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.FLOAT);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.SHORT);
+        if (value != null) {
+            return value;
+        }
+        value = tryGet(pdc, key, PersistentDataType.BOOLEAN);
+        return value;
+    }
+
+    private static Object tryGet(
+            PersistentDataContainerView pdc,
+            NamespacedKey key,
+            PersistentDataType<?, ?> type) {
+        try {
+            return pdc.get(key, type);
+        } catch (RuntimeException ex) {
+            return null;
+        }
     }
 
     private static boolean hasCookingPdc(PersistentDataContainerView pdc) {
@@ -185,6 +290,31 @@ final class TraderEnchantments {
         }
         for (NamespacedKey key : keys) {
             if (key != null && COOKING_NAMESPACE.equalsIgnoreCase(key.getNamespace())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean hasBossLifePdc(ItemStack stack) {
+        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+            return false;
+        }
+        ItemMeta meta = stack.getItemMeta();
+        return meta != null && hasBossLifePdc(meta.getPersistentDataContainer());
+    }
+
+    // B-251: boss residue is unsellable; protect by namespace so refined/future items are covered.
+    static boolean hasBossLifePdc(PersistentDataContainerView pdc) {
+        if (pdc == null) {
+            return false;
+        }
+        Set<NamespacedKey> keys = pdc.getKeys();
+        if (keys == null) {
+            return false;
+        }
+        for (NamespacedKey key : keys) {
+            if (key != null && BOSS_LIFE_NAMESPACE.equals(key.getNamespace())) {
                 return true;
             }
         }
@@ -618,20 +748,52 @@ final class TraderEnchantments {
     }
 
     static boolean isNonEmptyContainer(ItemStack stack) {
-        if (stack == null || isAir(stack.getType()) || !stack.hasItemMeta()) {
+        if (stack == null || isAir(stack.getType())) {
             return false;
         }
-        ItemMeta meta = stack.getItemMeta();
-        if (meta instanceof BundleMeta bundle) {
-            return bundle.hasItems();
+        if (stack.hasItemMeta()) {
+            ItemMeta meta = stack.getItemMeta();
+            if (meta instanceof BundleMeta bundle && bundle.hasItems()) {
+                return true;
+            }
+            if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
+                if (blockMeta.getBlockState() instanceof Container container && hasAnyItem(container)) {
+                    return true;
+                }
+                if (blockMeta.getBlockState() instanceof InventoryHolder holder && hasAnyItem(holder)) {
+                    return true;
+                }
+            }
         }
-        if (meta instanceof BlockStateMeta blockMeta && blockMeta.hasBlockState()) {
-            if (blockMeta.getBlockState() instanceof Container container) {
-                return hasAnyItem(container);
+        try {
+            if (stack.hasData(DataComponentTypes.CONTAINER)) {
+                ItemContainerContents contents = stack.getData(DataComponentTypes.CONTAINER);
+                if (contents != null) {
+                    for (ItemStack inner : contents.contents()) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
             }
-            if (blockMeta.getBlockState() instanceof InventoryHolder holder) {
-                return hasAnyItem(holder);
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
+        }
+        try {
+            if (stack.hasData(DataComponentTypes.BUNDLE_CONTENTS)) {
+                BundleContents bundle = stack.getData(DataComponentTypes.BUNDLE_CONTENTS);
+                if (bundle != null) {
+                    for (ItemStack inner : bundle.contents()) {
+                        if (inner != null && !isAir(inner.getType()) && inner.getAmount() > 0) {
+                            return true;
+                        }
+                    }
+                }
             }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Ignore stacks or test doubles without Paper data components
+            // (DataComponentTypes also fails to initialise without a server registry).
         }
         return false;
     }

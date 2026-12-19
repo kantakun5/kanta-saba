@@ -1,9 +1,17 @@
 package dev.fugu.minion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.operation.ExpectedOperationContract;
+import dev.fugu.api.operation.OperationContractHashes;
+import dev.fugu.api.operation.OperationInspectionResult.OperationLedgerStatus;
+import dev.fugu.contracts.codec.Sha256;
 import java.lang.reflect.Proxy;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.bukkit.Location;
@@ -54,6 +62,139 @@ class MinionBatchRunnerTest {
         assertEquals(MinionBatchRunner.chestKey(rightSide, rightLoc), MinionBatchRunner.chestKey(missingLeft, leftLoc));
         assertEquals(MinionBatchRunner.chestKey(rightSide, rightLoc), MinionBatchRunner.chestKey(nullLocSide, leftLoc));
         assertEquals(MinionBatchRunner.chestKey(null, leftLoc), MinionBatchRunner.chestKey(bothMissing, leftLoc));
+    }
+
+    private static SellJournal.Pending pending(SellJournal.State state, String proofId) {
+        return new SellJournal.Pending(
+                "minion-sell-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                UUID.fromString("22222222-2222-2222-2222-222222222222"),
+                "2026-10-11",
+                160L,
+                "fugu_coin",
+                List.of(new SellJournal.Sale("minecraft:diamond", 2, 160L)),
+                state,
+                proofId,
+                "world",
+                0,
+                0,
+                "5,64,5",
+                List.of(
+                        new SellJournal.SlotEvidence(
+                                0, "minecraft:diamond", 5, "a".repeat(64), "b".repeat(64))),
+                "NONE");
+    }
+
+    @Test
+    void classifyRecovery_coversDesignRecoveryTable() {
+        var confirmed = pending(SellJournal.State.REMOVED_CONFIRMED, "c".repeat(64));
+        var paid = pending(SellJournal.State.PAID_PENDING_CLEANUP, "c".repeat(64));
+        var preparing = pending(SellJournal.State.PREPARING, SellJournal.NO_PROOF);
+        var unverified = pending(SellJournal.State.REMOVED_UNVERIFIED, SellJournal.NO_PROOF);
+        var quarantined = pending(SellJournal.State.QUARANTINED, SellJournal.NO_PROOF);
+
+        // Never auto-drive unproven states.
+        for (var p : List.of(preparing, unverified, quarantined)) {
+            assertEquals(
+                    MinionBatchRunner.RecoveryAction.SKIP_NOT_DRIVABLE,
+                    MinionBatchRunner.classifyRecovery(
+                            p, OperationLedgerStatus.COMMITTED_VERIFIED, true, false));
+        }
+        // Committed + disk proof -> cleanup; committed without proof -> quarantine.
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.CLEANUP_AFTER_PAYMENT,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.COMMITTED_VERIFIED, true, false));
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.CLEANUP_AFTER_PAYMENT,
+                MinionBatchRunner.classifyRecovery(paid, OperationLedgerStatus.COMMITTED_VERIFIED, true, false));
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.QUARANTINE,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.COMMITTED_VERIFIED, false, false));
+        // Absent: originals intact -> tombstone; removal proven -> resend; neither -> quarantine.
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.ABORT_THEN_DELETE,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.ABSENT_STILL_POSSIBLE, false, true));
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.RESEND_PAYMENT,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.ABSENT_STILL_POSSIBLE, true, false));
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.QUARANTINE,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.ABSENT_STILL_POSSIBLE, false, false));
+        // Fenced: items intact -> terminal delete; removed -> quarantine.
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.DELETE_FENCED_WITH_ITEMS_PRESENT,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.ABORTED_FENCED, false, true));
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.QUARANTINE,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.ABORTED_FENCED, true, false));
+        // Contradiction quarantines; lookup failure / unknown holds for retry.
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.QUARANTINE,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.CONTRADICTORY_OR_CORRUPT, true, false));
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.HOLD,
+                MinionBatchRunner.classifyRecovery(confirmed, OperationLedgerStatus.LOOKUP_UNAVAILABLE, true, false));
+        assertEquals(
+                MinionBatchRunner.RecoveryAction.HOLD,
+                MinionBatchRunner.classifyRecovery(confirmed, null, true, false));
+    }
+
+    @Test
+    void minionContract_matchesCoreMinionSellSourceHash() {
+        var p = pending(SellJournal.State.REMOVED_CONFIRMED, "c".repeat(64));
+        ExpectedOperationContract contract = MinionBatchRunner.minionContract(p);
+        assertEquals(ExpectedOperationContract.Kind.MINION_SELL_SOURCE, contract.kind());
+        assertEquals(
+                OperationContractHashes.minionSellSourceHash(
+                        p.operationId(), p.owner().toString(), "fugu_coin", 160L),
+                contract.expectedPayloadHash());
+        assertEquals(OperationContractHashes.abortHash(contract), contract.expectedAbortHash());
+        assertTrue(OperationContractHashes.isMinionSellIdempotencyKey(p.operationId()));
+    }
+
+    @Test
+    void slotFingerprint_matchesCanonicalTupleVector() {
+        String emptyCustomSha = Sha256.hexOfUtf8("");
+        String expectedEmpty =
+                Sha256.hexOfUtf8(
+                        "{\"amount\":0,\"board_instrument\":\"\",\"board_size\":\"\","
+                                + "\"claim_attempt_id\":\"\",\"custom_pdc_sha256\":\""
+                                + emptyCustomSha
+                                + "\",\"dummy_origin_id\":\"\",\"material\":\"\",\"slot\":3,"
+                                + "\"trader_equipment\":\"\"}");
+        assertEquals(expectedEmpty, MinionBatchRunner.emptySlotFingerprint(3));
+
+        String customSha = Sha256.hexOfUtf8("fugu:claim_attempt_id=claim-x\n");
+        String expectedDiamond =
+                Sha256.hexOfUtf8(
+                        "{\"amount\":2,\"board_instrument\":\"\",\"board_size\":\"\","
+                                + "\"claim_attempt_id\":\"claim-x\",\"custom_pdc_sha256\":\""
+                                + customSha
+                                + "\",\"dummy_origin_id\":\"\",\"material\":\"minecraft:diamond\","
+                                + "\"slot\":0,\"trader_equipment\":\"\"}");
+        assertEquals(
+                expectedDiamond,
+                MinionBatchRunner.slotFingerprintHex(
+                        0, "minecraft:diamond", 2, "claim-x", "", "", "", "", customSha));
+    }
+
+    @Test
+    void canonicalFingerprintsString_isSlotSorted() {
+        assertEquals(
+                "0=aaa;2=bbb;10=ccc",
+                MinionBatchRunner.canonicalFingerprintsString(Map.of(10, "ccc", 2, "bbb", 0, "aaa")));
+        assertEquals("", MinionBatchRunner.canonicalFingerprintsString(Map.of()));
+    }
+
+    @Test
+    void saveProofIdAndChestPos_helpers() {
+        assertTrue(MinionBatchRunner.isSaveProofId("c".repeat(64)));
+        assertFalse(MinionBatchRunner.isSaveProofId(SellJournal.NO_PROOF));
+        assertFalse(MinionBatchRunner.isSaveProofId("c".repeat(63)));
+        assertFalse(MinionBatchRunner.isSaveProofId(null));
+
+        World world = worldProxy(UUID.fromString("33333333-3333-3333-3333-333333333333"));
+        assertEquals("5,64,5", MinionBatchRunner.chestPosOf(new Location(world, 5.9, 64.0, 5.2)));
+        assertEquals("-1,64,-1", MinionBatchRunner.chestPosOf(new Location(world, -0.1, 64.0, -0.1)));
     }
 
     private static World worldProxy(UUID uid) {

@@ -1,22 +1,29 @@
 package dev.fugu.cooking.companion;
 
+import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.api.trader.TraderStateService;
+import dev.fugu.cooking.CookingEquipmentProvider;
 import dev.fugu.cooking.ai.AiChefSuggestion;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiVesselType;
 import dev.fugu.cooking.ai.AiRecipeService;
 import dev.fugu.cooking.catalog.BuffSpec;
+import dev.fugu.cooking.catalog.CropType;
 import dev.fugu.cooking.catalog.DishCatalog;
 import dev.fugu.cooking.catalog.DishCategory;
 import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.DishStation;
+import dev.fugu.cooking.catalog.IngredientGuideCatalog;
 import dev.fugu.cooking.catalog.IngredientToken;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.ChefJournalMilestone;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingRank;
+import dev.fugu.cooking.core.DailyCookingRequest;
 import dev.fugu.cooking.core.DailySpecial;
+import dev.fugu.cooking.daily.DailyCookingRequestService;
 import dev.fugu.cooking.db.CookingDatabase;
 import dev.fugu.cooking.db.CookingDatabase.DishVisualRow;
 import dev.fugu.cooking.db.CookingDatabase.PlacedFeastRow;
@@ -81,6 +88,9 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
 
     static final Set<String> TABS = Set.of("classic", "ai", "consult", "studio", "shop", "settings");
 
+    /** Trader-unlock cache TTL: verdicts older than this are re-resolved on the next snapshot. */
+    static final long FOOD_UNLOCK_CACHE_TTL_MS = 5_000L;
+
     static final class SessionState {
         String tab = "classic";
         String categoryFilter = "";
@@ -101,6 +111,50 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         long lastActionMs = 0L;
         int visualRequestTokens = VISUAL_REQUEST_BURST;
         long visualRequestLastRefillMs = 0L;
+        // B-238 equipment state: null foodUnlockedCache = not yet resolved (fail-closed display).
+        // The verdict is cached for a short TTL only; fetch failures/absent services leave it
+        // null so the next snapshot retries instead of pinning a permanent locked verdict.
+        long viewEpoch = 1L;
+        Boolean foodUnlockedCache = null;
+        long foodUnlockedFetchedAtMs = 0L;
+        boolean foodUnlockPending = false;
+        final Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes =
+                new ConcurrentHashMap<>();
+        final Set<String> pendingEquipmentQuotes = ConcurrentHashMap.newKeySet();
+    }
+
+    private static void bumpViewEpoch(SessionState st) {
+        st.viewEpoch++;
+        st.equipmentQuotes.clear();
+    }
+
+    /** Drops the cached food-trader unlock verdict (screen OPEN) so the next snapshot re-resolves it. */
+    static void resetFoodUnlockCache(SessionState st) {
+        if (st != null) {
+            st.foodUnlockedCache = null;
+            st.foodUnlockedFetchedAtMs = 0L;
+        }
+    }
+
+    /** True when no verdict is cached or the cached verdict exceeded the TTL. */
+    static boolean isFoodUnlockCacheStale(SessionState st, long nowMs) {
+        return st == null
+                || st.foodUnlockedCache == null
+                || (st.foodUnlockedFetchedAtMs > 0L
+                        && nowMs - st.foodUnlockedFetchedAtMs > FOOD_UNLOCK_CACHE_TTL_MS);
+    }
+
+    /** Strict v2 equipment purchase shape carried by a {@code SHOP_BUY} message (design §6.1). */
+    static boolean isStrictEquipmentPurchaseRequest(Map<String, Object> msg) {
+        if (msg == null) {
+            return false;
+        }
+        return CookingWireCodec.isStrictEquipmentPurchase(
+                MiniJson.getInt(msg, "contractVersion", 0),
+                MiniJson.getString(msg, "itemKey", ""),
+                MiniJson.getString(msg, "quoteId", ""),
+                MiniJson.getString(msg, "orderOpId", ""),
+                MiniJson.getLong(msg, "expectedPriceMinor", 0L));
     }
 
     static final class UploadSession {
@@ -144,6 +198,7 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
     private final Set<UUID> helloReceived = ConcurrentHashMap.newKeySet();
     private final Map<UUID, UploadSession> uploads = new ConcurrentHashMap<>();
     private final Set<UUID> inFlightPurchases = ConcurrentHashMap.newKeySet();
+    private DailyCookingRequestService dailyRequestService;
     private final AtomicLong generationCounter = new AtomicLong(1L);
     private volatile BukkitTask purgeTask;
 
@@ -166,6 +221,19 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         this.visualService = Objects.requireNonNull(visualService, "visualService");
         this.feastManager = feastManager;
         this.kitchenStationManager = kitchenStationManager;
+    }
+
+    /** Test-only lightweight constructor (B-262 contract tests): plugin/economy/visual wiring stays null. */
+    CookingCompanionBridge(CookingConfig config, CookingDatabase database) {
+        this.plugin = null;
+        this.config = config == null ? CookingConfig.defaults() : config;
+        this.database = Objects.requireNonNull(database, "database");
+        this.economy = null;
+        this.aiRecipeService = null;
+        this.cookingGui = null;
+        this.visualService = null;
+        this.feastManager = null;
+        this.kitchenStationManager = null;
     }
 
     public void start() {
@@ -191,6 +259,22 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         uploads.clear();
     }
 
+    /** Wired by the plugin after construction (B-262 daily-request delegation). */
+    public void setDailyRequestService(DailyCookingRequestService dailyRequestService) {
+        this.dailyRequestService = dailyRequestService;
+    }
+
+    /** Pushes a fresh snapshot to {@code player} when a session exists (daily-request refresh hook). */
+    public void refreshPlayer(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        SessionState st = sessions.get(player.getUniqueId());
+        if (st != null) {
+            pushSnapshot(player, st);
+        }
+    }
+
     public boolean hasHello(Player player) {
         return player != null && helloReceived.contains(player.getUniqueId());
     }
@@ -213,6 +297,8 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         }
         SessionState st = sessions.computeIfAbsent(player.getUniqueId(), k -> new SessionState());
         st.open = true;
+        bumpViewEpoch(st);
+        resetFoodUnlockCache(st);
         st.tab = normalizeTab(tab);
         st.notice = "";
         st.noticeTone = "info";
@@ -364,6 +450,29 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         return true;
     }
 
+    /**
+     * B-251: Companion図鑑（classic dex）へ出す料理一覧。
+     * {@code boss-dishes.enabled} OFF時は定番40種のみ、ON時はボス料理を含む44種。
+     * {@link #classicDexSection} のゲート判定はこの純ロジックに集約する。
+     */
+    static List<DishDefinition> classicDexDishes(boolean bossDishesEnabled) {
+        return DishCatalog.visibleDishes(bossDishesEnabled);
+    }
+
+    /**
+     * B-268: ゲート+対象プレイヤーの農林料理師レベルで絞るCompanion図鑑一覧。
+     * ゲートOFF=40種、ON+Lv&lt;10=40種、Lv10=42種、Lv30=44種。
+     * 既存 {@link #classicDexDishes(boolean)} は互換維持。
+     */
+    static List<DishDefinition> classicDexDishes(boolean bossDishesEnabled, int harvesterLevel) {
+        return DishCatalog.visibleDishes(bossDishesEnabled, harvesterLevel);
+    }
+
+    /** UUIDプレイヤーのレベルで解決する図鑑一覧（サービス未登録時はLv1でfail-closed）。 */
+    static List<DishDefinition> classicDexDishesForPlayer(boolean bossDishesEnabled, UUID playerId) {
+        return classicDexDishes(bossDishesEnabled, BossDishLevels.harvesterChefLevel(playerId));
+    }
+
     static String normalizeClassicFilter(String raw) {
         if (raw == null) {
             return "";
@@ -434,6 +543,8 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
                 case "HELLO" -> helloReceived.add(uuid);
                 case "OPEN" -> {
                     st.open = true;
+                    bumpViewEpoch(st);
+                    resetFoodUnlockCache(st);
                     st.tab = normalizeTab(MiniJson.getString(msg, "tab", st.tab));
                     pushSnapshot(player, st);
                 }
@@ -1028,12 +1139,103 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
                 break;
             }
         }
+        if (dailyRequestService != null) {
+            dailyRequestService.awaitPendingClaims(Math.max(0L, timeoutMs));
+        }
+    }
+
+    /** B-262: {@code sku="daily_request"} delegates to the daily-request service (never a purchase charge). */
+    private void handleDailyRequestBuy(Player player, SessionState st) {
+        if (dailyRequestService == null) {
+            notice(st, "デイリー依頼サービスが利用できません", "warn");
+            pushSnapshot(player, st);
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        dailyRequestService.claim(player, outcome -> {
+            SessionState cur = sessions.get(uuid);
+            if (cur == null) {
+                cur = st;
+            }
+            notice(cur, outcome.message(), outcome.success() ? "ok" : "warn");
+            if (!player.isOnline()) {
+                return;
+            }
+            if (outcome.success()) {
+                player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.25f);
+            }
+            pushSnapshot(player, cur);
+        });
+    }
+
+    /** B-262: {@code sku="seed:<cropId>"} buys one seed after a fail-closed trader-unlock check. */
+    private void handleSeedBuy(Player player, SessionState st, String cropId, UUID uuid, UUID nonce) {
+        Optional<CropType> cropOpt = CropType.byId(cropId == null ? "" : cropId);
+        if (cropOpt.isEmpty()) {
+            notice(st, "不明な種です", "warn");
+            pushSnapshot(player, st);
+            return;
+        }
+        CropType crop = cropOpt.get();
+        if (!tryStartPurchase(inFlightPurchases, uuid)) {
+            notice(st, "購入処理中です。完了までお待ちください。", "warn");
+            pushSnapshot(player, st);
+            return;
+        }
+        Runnable proceed = () -> {
+            notice(st, "購入処理中...", "info");
+            pushSnapshot(player, st);
+            try {
+                economy.chargeSeedAsync(uuid, crop, nonce).whenComplete((res, err) ->
+                        completePurchase(player, st, uuid, nonce, "seed", crop.id(),
+                                res, err, config.seedCoins(), crop.seedDisplayName(),
+                                () -> CookingItems.createSeed(crop, 1)));
+            } catch (RuntimeException | LinkageError ex) {
+                inFlightPurchases.remove(uuid);
+                notice(st, "購入処理に失敗しました (ERROR)", "warn");
+                pushSnapshot(player, st);
+            }
+        };
+        Runnable locked = () -> {
+            inFlightPurchases.remove(uuid);
+            notice(st, "種の購入には食料品商『マロン』の解放が必要です。街のマロンに話しかけて解放してください", "warn");
+            pushSnapshot(player, st);
+        };
+        if (!config.requireFoodTraderUnlock()) {
+            proceed.run();
+            return;
+        }
+        CookingEquipmentProvider.isFoodTraderUnlockedAsync(uuid).whenComplete((unlocked, err) -> {
+            if (!plugin.isEnabled()) {
+                inFlightPurchases.remove(uuid);
+                return;
+            }
+            try {
+                plugin.getServer().getScheduler().runTask(plugin, () -> {
+                    if (DailyCookingRequestService.canPurchaseSeed(config, err == null ? unlocked : null)) {
+                        proceed.run();
+                    } else {
+                        locked.run();
+                    }
+                });
+            } catch (RuntimeException ex) {
+                inFlightPurchases.remove(uuid);
+            }
+        });
     }
 
     private void handleShopBuy(Player player, SessionState st, Map<String, Object> msg) {
         String sku = MiniJson.getString(msg, "sku", "").strip().toLowerCase(Locale.ROOT);
         UUID uuid = player.getUniqueId();
         UUID nonce = UUID.randomUUID();
+        if ("daily_request".equals(sku)) {
+            handleDailyRequestBuy(player, st);
+            return;
+        }
+        if (sku.startsWith("seed:")) {
+            handleSeedBuy(player, st, sku.substring("seed:".length()), uuid, nonce);
+            return;
+        }
         if (sku.startsWith("seasoning:")) {
             Optional<SeasoningType> typeOpt = SeasoningType.byId(sku);
             if (typeOpt.isEmpty()) {
@@ -1063,23 +1265,26 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
             return;
         }
         String utensilId = sku.startsWith("utensil:") ? sku.substring("utensil:".length()) : sku;
-        Optional<UtensilType> utensilOpt = UtensilType.byId(utensilId);
+        Optional<UtensilType> utensilOpt = CookingEquipmentProvider.utensilFromItemId(utensilId);
         if (utensilOpt.isEmpty()) {
             notice(st, "不明な調理器具です", "warn");
             pushSnapshot(player, st);
             return;
         }
         UtensilType type = utensilOpt.get();
-        CookingShopUnlockGate.GateResult gate = CookingShopUnlockGate.checkWithLookup(
-                config.requireFoodTraderUnlock(), true, this::resolveTraderService, uuid);
-        if (gate == CookingShopUnlockGate.GateResult.LOCKED) {
-            notice(st, CookingShopUnlockGate.LOCKED_MESSAGE, "warn");
-            CookingTexts.sendWarn(player, CookingShopUnlockGate.LOCKED_MESSAGE);
+        // B-238: utensils are equipment. Legacy SHOP_BUY framing (no strict v2 binding) is
+        // rejected at zero charge and never reaches any economy path; the legacy direct
+        // utensil charge is removed from this surface entirely.
+        String itemKey = MiniJson.getString(msg, "itemKey", "");
+        if (!isStrictEquipmentPurchaseRequest(msg)
+                || !CookingEquipmentProvider.stableKeyFor(type).equals(itemKey)) {
+            notice(st, CookingEquipmentProvider.rejectMessage(
+                    dev.fugu.api.trader.EquipmentRejectReason.CONTRACT_VERSION_MISMATCH), "warn");
             pushSnapshot(player, st);
             return;
         }
-        if (gate == CookingShopUnlockGate.GateResult.DENIED_ERROR) {
-            notice(st, "解放状態の確認に失敗しました（購入は中止されました）", "warn");
+        if (!player.hasPermission("fugu.villager.buy")) {
+            notice(st, "設備購入の権限がありません", "warn");
             pushSnapshot(player, st);
             return;
         }
@@ -1088,18 +1293,164 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
             pushSnapshot(player, st);
             return;
         }
-        long coins = config.utensilPriceCoins(type);
         notice(st, "購入処理中...", "info");
         pushSnapshot(player, st);
         try {
-            economy.chargeUtensilAsync(uuid, type, nonce).whenComplete((res, err) ->
-                    completePurchase(player, st, uuid, nonce, "utensil", type.id(),
-                            res, err, coins, type.displayName(),
-                            () -> CookingItems.createUtensil(type, 1)));
+            CookingEquipmentProvider.commitPurchaseAsync(
+                            uuid,
+                            MiniJson.getString(msg, "quoteId", ""),
+                            MiniJson.getString(msg, "orderOpId", ""),
+                            MiniJson.getLong(msg, "expectedPriceMinor", 0L),
+                            MiniJson.getLong(msg, "catalogGeneration", 0L),
+                            MiniJson.getLong(msg, "viewEpoch", 0L),
+                            "cooking")
+                    .whenComplete((result, err) ->
+                            completeEquipmentPurchase(player, st, uuid, type, result, err));
+        } catch (RuntimeException | LinkageError ex) {
+            inFlightPurchases.remove(uuid);
+            notice(st, "購入処理に失敗しました (SERVER_CONTRACT_UNSUPPORTED)", "warn");
+            pushSnapshot(player, st);
+        }
+    }
+
+    /**
+     * Common-purchase completion: the entitlement is durable Core mail, so no local pending
+     * delivery is queued and nothing is handed over directly (claim via {@code /fugu claim}).
+     */
+    private void completeEquipmentPurchase(
+            Player player, SessionState st, UUID uuid, UtensilType type,
+            TraderEquipmentService.EquipmentPurchaseResult result, Throwable err) {
+        if (!plugin.isEnabled()) {
+            inFlightPurchases.remove(uuid);
+            return;
+        }
+        try {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                try {
+                    SessionState cur = sessions.get(uuid);
+                    if (cur == null) {
+                        cur = st;
+                    }
+                    cur.equipmentQuotes.remove(CookingEquipmentProvider.stableKeyFor(type));
+                    if (err == null && result != null && result.ok()) {
+                        notice(cur, "「" + type.displayName() + "」の購入が確定しました。`/fugu claim` で受け取れます", "ok");
+                        if (player.isOnline()) {
+                            player.playSound(player.getLocation(), org.bukkit.Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.25f);
+                        }
+                    } else if (player.isOnline()) {
+                        dev.fugu.api.trader.EquipmentRejectReason reason =
+                                result != null && result.rejectReasonOrNull() != null
+                                        ? result.rejectReasonOrNull()
+                                        : dev.fugu.api.trader.EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+                        notice(cur, CookingEquipmentProvider.rejectMessage(reason), "warn");
+                    }
+                    if (player.isOnline()) {
+                        pushSnapshot(player, cur);
+                    }
+                } finally {
+                    inFlightPurchases.remove(uuid);
+                }
+            });
         } catch (RuntimeException ex) {
             inFlightPurchases.remove(uuid);
-            notice(st, "購入処理に失敗しました (ERROR)", "warn");
-            pushSnapshot(player, st);
+        }
+    }
+
+    /**
+     * Resolves the food-trader unlock (async, fail-closed) and issues durable equipment quotes
+     * for the snapshot. Completions schedule a fresh push so the client converges on shop items
+     * carrying non-blank {@code quoteId}s when purchasable.
+     */
+    private void ensureEquipmentState(Player player, SessionState st) {
+        if (player == null || st == null) {
+            return;
+        }
+        UUID uuid = player.getUniqueId();
+        if (isFoodUnlockCacheStale(st, System.currentTimeMillis())) {
+            if (st.foodUnlockPending) {
+                return;
+            }
+            // Resolve through the state service directly so an absent service / failed fetch
+            // stays distinguishable from a genuine locked verdict: failures leave the cache
+            // null for the next snapshot retry instead of pinning Boolean.FALSE.
+            TraderStateService stateService = CookingEquipmentProvider.loadTraderStateService();
+            if (stateService == null) {
+                st.foodUnlockedCache = null;
+                return;
+            }
+            java.util.concurrent.CompletableFuture<Boolean> future;
+            try {
+                future =
+                        stateService.isUnlockedAsync(
+                                new dev.fugu.contracts.ids.PlayerId(uuid.toString()),
+                                CookingEquipmentProvider.TRADER_ID);
+            } catch (RuntimeException | LinkageError ex) {
+                st.foodUnlockedCache = null;
+                return;
+            }
+            if (future == null) {
+                st.foodUnlockedCache = null;
+                return;
+            }
+            st.foodUnlockPending = true;
+            future.whenComplete((unlocked, err) -> {
+                        if (!plugin.isEnabled()) {
+                            st.foodUnlockPending = false;
+                            return;
+                        }
+                        try {
+                            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                                st.foodUnlockPending = false;
+                                if (err == null && unlocked != null) {
+                                    st.foodUnlockedCache = unlocked;
+                                    st.foodUnlockedFetchedAtMs = System.currentTimeMillis();
+                                } else {
+                                    st.foodUnlockedCache = null;
+                                    st.foodUnlockedFetchedAtMs = 0L;
+                                }
+                                if (st.open && sessions.get(uuid) == st) {
+                                    pushSnapshot(player, st);
+                                }
+                            });
+                        } catch (RuntimeException ex) {
+                            st.foodUnlockPending = false;
+                            st.foodUnlockedCache = null;
+                        }
+                    });
+            return;
+        }
+        if (!st.foodUnlockedCache) {
+            return;
+        }
+        for (UtensilType type : UtensilType.values()) {
+            String stableKey = CookingEquipmentProvider.stableKeyFor(type);
+            if (st.equipmentQuotes.containsKey(stableKey)) {
+                continue;
+            }
+            if (!st.pendingEquipmentQuotes.add(stableKey)) {
+                continue;
+            }
+            long viewEpoch = st.viewEpoch;
+            CookingEquipmentProvider.createQuoteAsync(uuid, stableKey, "cooking", viewEpoch)
+                    .whenComplete((result, err) -> {
+                        if (!plugin.isEnabled()) {
+                            st.pendingEquipmentQuotes.remove(stableKey);
+                            return;
+                        }
+                        try {
+                            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                                st.pendingEquipmentQuotes.remove(stableKey);
+                                if (result != null && st.viewEpoch == viewEpoch) {
+                                    st.equipmentQuotes.put(stableKey, result);
+                                }
+                                if (st.open && sessions.get(uuid) == st) {
+                                    pushSnapshot(player, st);
+                                }
+                            });
+                        } catch (RuntimeException ex) {
+                            st.pendingEquipmentQuotes.remove(stableKey);
+                        }
+                    });
         }
     }
 
@@ -1241,6 +1592,7 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
             return;
         }
         try {
+            ensureEquipmentState(player, st);
             Map<String, Object> snapshot = buildSnapshot(player, st);
             sendJson(player, snapshot);
         } catch (RuntimeException ex) {
@@ -1323,13 +1675,14 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         }
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("kind", "SNAPSHOT");
+        root.put("equipmentContractVersion", (long) CookingWireCodec.EQUIPMENT_CONTRACT_VERSION);
         root.put("open", st.open);
         root.put("generation", generationCounter.getAndIncrement());
         root.put("tab", st.tab);
         root.put("notice", st.notice == null ? "" : st.notice);
         root.put("noticeTone", st.noticeTone == null ? "info" : st.noticeTone);
 
-        boolean foodUnlocked = isFoodTraderUnlocked(uuid);
+        boolean foodUnlocked = st.foodUnlockedCache != null && st.foodUnlockedCache;
         root.put("player", playerSection(player, profile, foodUnlocked));
         root.put("dailySpecial", dailySpecialSection(player, profile));
         root.put("classicDex", classicDexSection(player, st));
@@ -1337,7 +1690,8 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         root.put("aiDex", aiDexSection(player, st));
         root.put("chefConsult", chefConsultSection(player, st));
         root.put("studio", studioSection(player, st));
-        root.put("shop", shopSection(player, foodUnlocked));
+        root.put("shop", shopSection(player, st, foodUnlocked));
+        root.put("guide", guideSection());
         root.put("settings", settingsSection(player, uuid));
         return root;
     }
@@ -1373,7 +1727,9 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
 
     private Map<String, Object> classicDexSection(Player player, SessionState st) {
         UUID uuid = player.getUniqueId();
-        List<DishDefinition> all = DishCatalog.allDishes();
+        // B-251/B-268: boss-dishes.enabled（既定OFF）のときはボス料理をCompanion図鑑にも出さない。
+        // ゲートON時は対象プレイヤーの農林料理師レベルで絞る。
+        List<DishDefinition> all = classicDexDishesForPlayer(config.bossDishesEnabled(), uuid);
         String filter = st.categoryFilter == null ? "" : st.categoryFilter.strip();
         List<DishDefinition> filtered = new ArrayList<>();
         for (DishDefinition d : all) {
@@ -1423,7 +1779,14 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
                 ingredients.add(t.japaneseName());
             }
             item.put("ingredients", ingredients);
+            List<Object> ingredientSources = new ArrayList<>();
+            for (String source : ingredientSourceTexts(d.ingredients())) {
+                ingredientSources.add(source);
+            }
+            item.put("ingredientSources", ingredientSources);
             item.put("buffsSummary", CookingTexts.formatBuffsSummary(d.buffs(), d.satiety()));
+            item.put("bossDish", d.isBossDish());
+            item.put("bossPrepSummary", dev.fugu.cooking.buff.BossDishPrepApplier.formatBossPrep(d.bossPrep()));
             item.put("preferredFishHint", String.join(", ", d.preferredFishIds()));
             items.add(item);
         }
@@ -1690,7 +2053,7 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
         return m;
     }
 
-    private Map<String, Object> shopSection(Player player, boolean foodUnlocked) {
+    Map<String, Object> shopSection(Player player, SessionState st, boolean foodUnlocked) {
         List<Object> items = new ArrayList<>();
         for (SeasoningType type : SeasoningType.values()) {
             long coins = seasoningPrice(type);
@@ -1706,38 +2069,191 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
             item.put("lockedByTrader", false);
             item.put("ownedPlacedCount", 0L);
             item.put("maxPlacedCount", 0L);
+            item.put("equipment", false);
+            item.put("itemKey", "");
+            item.put("unlocked", true);
+            item.put("quoteId", "");
+            item.put("expectedPriceMinor", config.toMinor(coins));
+            item.put("catalogGeneration", 0L);
+            item.put("providerRegEpoch", 0L);
+            item.put("viewEpoch", st.viewEpoch);
+            item.put("traderLocationHint", "");
+            item.put("lockedReason", "");
             items.add(item);
+        }
+        for (CropType crop : CropType.values()) {
+            items.add(seedShopItem(crop, config, foodUnlocked, st.viewEpoch));
         }
         List<PlacedStationRow> stations = List.of();
         try {
             stations = database.listPlacedStationsByOwner(player.getUniqueId());
         } catch (SQLException ignored) {
         }
+        CookingEquipmentProvider equipment = new CookingEquipmentProvider(config);
         for (UtensilType type : UtensilType.values()) {
             long coins = config.utensilPriceCoins(type);
+            long priceMinor = equipment.priceMinorFor(type);
             long owned = stations.stream()
                     .filter(s -> type.station().name().equalsIgnoreCase(s.stationType()))
                     .count();
+            String stableKey = CookingEquipmentProvider.stableKeyFor(type);
+            TraderEquipmentService.EquipmentQuoteResult quote = st.equipmentQuotes.get(stableKey);
+            String lockedReason;
+            String quoteId = "";
+            long expectedPriceMinor = priceMinor;
+            long catalogGeneration = 0L;
+            long providerRegEpoch = 0L;
+            long viewEpoch = st.viewEpoch;
+            if (!foodUnlocked) {
+                lockedReason = dev.fugu.api.trader.EquipmentRejectReason.TRADER_LOCKED.name();
+            } else if (quote != null && quote.ok()) {
+                quoteId = quote.quoteIdOrNull() == null ? "" : quote.quoteIdOrNull();
+                expectedPriceMinor = quote.priceMinor();
+                catalogGeneration = quote.catalogGeneration();
+                providerRegEpoch = quote.providerRegEpoch();
+                viewEpoch = quote.viewEpoch();
+                lockedReason = "";
+            } else if (quote != null && quote.rejectReasonOrNull() != null) {
+                lockedReason = quote.rejectReasonOrNull().name();
+            } else {
+                lockedReason =
+                        dev.fugu.api.trader.EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED.name();
+            }
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("sku", "utensil:" + type.id());
             item.put("kind", "utensil");
             item.put("name", type.displayName());
             item.put("description", "対応器具: " + type.station().displayName());
             item.put("priceCoins", coins);
-            item.put("priceMinor", config.toMinor(coins));
+            item.put("priceMinor", priceMinor);
             item.put("materialId", utensilMaterial(type).name());
             item.put("modelId", type.idleModelId());
-            item.put("lockedByTrader", config.requireFoodTraderUnlock() && !foodUnlocked);
+            item.put("lockedByTrader", !foodUnlocked);
             item.put("ownedPlacedCount", owned);
             item.put("maxPlacedCount", (long) config.maxStationsPerTypePerPlayer());
+            item.put("equipment", true);
+            item.put("itemKey", stableKey);
+            item.put("unlocked", foodUnlocked);
+            item.put("quoteId", quoteId);
+            item.put("expectedPriceMinor", expectedPriceMinor);
+            item.put("catalogGeneration", catalogGeneration);
+            item.put("providerRegEpoch", providerRegEpoch);
+            item.put("viewEpoch", viewEpoch);
+            item.put("traderLocationHint", foodUnlocked ? "" : "街の食料品商『マロン』に話しかけて解放");
+            item.put("lockedReason", lockedReason);
             items.add(item);
         }
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("equipmentContractVersion", (long) CookingWireCodec.EQUIPMENT_CONTRACT_VERSION);
         m.put("foodTraderUnlocked", foodUnlocked);
-        m.put("foodTraderHint", foodUnlocked || !config.requireFoodTraderUnlock()
-                ? "" : CookingShopUnlockGate.LOCKED_MESSAGE);
+        m.put("foodTraderHint", foodUnlocked ? "" : CookingShopUnlockGate.LOCKED_MESSAGE);
         m.put("items", items);
+        m.put("dailyRequest", dailyRequestSection(player));
         return m;
+    }
+
+    /** B-262 one seed shop row ({@code sku="seed:<cropId>"}); existing seasoning/utensil rows unchanged. */
+    static Map<String, Object> seedShopItem(
+            CropType crop, CookingConfig config, boolean foodUnlocked, long viewEpoch) {
+        long coins = config.seedCoins();
+        boolean gated = config.requireFoodTraderUnlock();
+        boolean seedUnlocked = !gated || foodUnlocked;
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("sku", "seed:" + crop.id());
+        item.put("kind", "seed");
+        item.put("name", crop.seedDisplayName());
+        item.put("description", crop.displayName() + "の種 / " + coins + "C / "
+                + (gated ? "マロン解放後に購入可能" : "いつでも購入可能"));
+        item.put("priceCoins", coins);
+        item.put("priceMinor", config.toMinor(coins));
+        item.put("materialId", "WHEAT_SEEDS");
+        item.put("modelId", "seed_" + crop.id());
+        item.put("lockedByTrader", !seedUnlocked);
+        item.put("ownedPlacedCount", 0L);
+        item.put("maxPlacedCount", 0L);
+        item.put("equipment", false);
+        item.put("itemKey", "");
+        item.put("unlocked", seedUnlocked);
+        item.put("quoteId", "");
+        item.put("expectedPriceMinor", config.toMinor(coins));
+        item.put("catalogGeneration", 0L);
+        item.put("providerRegEpoch", 0L);
+        item.put("viewEpoch", viewEpoch);
+        item.put("traderLocationHint", seedUnlocked ? "" : "街の食料品商『マロン』に話しかけて解放");
+        item.put("lockedReason", seedUnlocked ? "" : "TRADER_LOCKED");
+        return item;
+    }
+
+    /** B-262 today's daily-request card for the shop snapshot. */
+    private Map<String, Object> dailyRequestSection(Player player) {
+        DailyCookingRequest request = DailyCookingRequest.forToday(config);
+        int held = DailyCookingRequestService.countHeld(player, request.ingredient());
+        boolean completed = false;
+        try {
+            completed = database.findDailyRequestClaim(request.dayKey(), player.getUniqueId())
+                    .map(CookingDatabase.DailyRequestClaimRow::completed)
+                    .orElse(false);
+        } catch (SQLException ignored) {
+        }
+        return dailyRequestSection(request, held, completed);
+    }
+
+    static Map<String, Object> dailyRequestSection(
+            DailyCookingRequest request, int heldCount, boolean completed) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("dayKey", request.dayKey());
+        m.put("ingredientId", request.ingredientId());
+        m.put("ingredientName", request.ingredientName());
+        m.put("requiredCount", (long) request.requiredCount());
+        m.put("heldCount", (long) Math.max(0, heldCount));
+        m.put("completed", completed);
+        m.put("rewardCoins", request.rewardCoins());
+        m.put("rewardSeedCount", (long) request.rewardSeedCount());
+        m.put("sourceText", IngredientGuideCatalog.ingredientSourceText(request.ingredient()));
+        m.put("modelId", request.ingredient().modelId());
+        m.put("statusText", DailyCookingRequestService.statusText(
+                heldCount, request.requiredCount(), completed));
+        return m;
+    }
+
+    /** B-262 root guide section: 48 entries (12 crops + 36 ingredients) in catalog order. */
+    static Map<String, Object> guideSection() {
+        List<Object> entries = new ArrayList<>();
+        for (IngredientGuideCatalog.GuideEntry entry : IngredientGuideCatalog.guideEntries()) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            boolean crop = entry.crop();
+            item.put("kind", crop ? "crop" : "ingredient");
+            item.put("id", entry.id());
+            item.put("name", entry.displayName());
+            if (crop) {
+                CropType cropType = CropType.byId(entry.id()).orElse(null);
+                item.put("sourceText", IngredientGuideCatalog.seedSourceText(cropType));
+                item.put("modelId", "seed_" + entry.id());
+                item.put("materialId", "WHEAT_SEEDS");
+            } else {
+                dev.fugu.cooking.catalog.IngredientId ing =
+                        dev.fugu.cooking.catalog.IngredientId.byId(entry.id()).orElse(null);
+                item.put("sourceText", IngredientGuideCatalog.ingredientSourceText(ing));
+                item.put("modelId", "ing_" + entry.id());
+                item.put("materialId", "PAPER");
+            }
+            entries.add(item);
+        }
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("entries", entries);
+        m.put("count", (long) entries.size());
+        return m;
+    }
+
+    /** Parallel per-ingredient sourcing texts for {@code classicDex} items (same order as ingredients). */
+    static List<String> ingredientSourceTexts(List<IngredientToken> tokens) {
+        List<String> out = new ArrayList<>();
+        if (tokens != null) {
+            for (IngredientToken token : tokens) {
+                out.add(IngredientGuideCatalog.tokenSourceText(token));
+            }
+        }
+        return List.copyOf(out);
     }
 
     private Map<String, Object> settingsSection(Player player, UUID uuid) {
@@ -1798,32 +2314,6 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
     }
 
     // ----- helpers -----
-
-    private TraderStateService resolveTraderService() {
-        Plugin villager = Bukkit.getPluginManager().getPlugin("FuguVillagerBridge");
-        if (villager == null || !villager.isEnabled()) {
-            return null;
-        }
-        return Bukkit.getServicesManager().load(TraderStateService.class);
-    }
-
-    private boolean isFoodTraderUnlocked(UUID uuid) {
-        if (!config.requireFoodTraderUnlock()) {
-            return true;
-        }
-        try {
-            TraderStateService service = resolveTraderService();
-            if (service == null) {
-                return true;
-            }
-            return service.isUnlocked(
-                    new dev.fugu.contracts.ids.PlayerId(uuid.toString()),
-                    CookingShopUnlockGate.FOOD_TRADER_ID);
-        } catch (RuntimeException | LinkageError ex) {
-            plugin.getLogger().log(Level.WARNING, "food trader unlock check failed (fail-closed snapshot=false)", ex);
-            return false;
-        }
-    }
 
     private String resolveDishNameForCombo(String comboHash) {
         String key = CookingItems.normalizeAiVisualKey(comboHash);
@@ -1902,7 +2392,7 @@ public final class CookingCompanionBridge implements Listener, PluginMessageList
             case JAPANESE_SEAFOOD -> Material.COOKED_SALMON;
             case EXPLORATION_WORK -> Material.BREAD;
             case SWEETS_DRINKS -> Material.PUMPKIN_PIE;
-            case HEARTY_MEAT, FEAST_PLATTER -> Material.COOKED_BEEF;
+            case HEARTY_MEAT, FEAST_PLATTER, BOSS_FEAST -> Material.COOKED_BEEF;
         };
     }
 

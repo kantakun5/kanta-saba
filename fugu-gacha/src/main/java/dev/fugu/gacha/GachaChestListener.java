@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.protect.RegionProbeContext;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -25,26 +26,96 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Chest ticket injector (D-030).
+ * Chest ticket injector (D-030) + B-248 CHEST pity (design 5.1).
  *
- * <p>Player-placed chests are PDC-tagged and skipped. All other chests roll once per player.
+ * <p>Player-placed chests are PDC-tagged and skipped. All other chests roll once per player for
+ * the existing natural probabilities. The pity path (default OFF) additionally requires an
+ * independently proven natural-generation stamp ({@code ChunkPopulateEvent} candidate stamp on a
+ * non-placed chest) plus the ledger canonical claim insert; unstamped legacy chests are counted
+ * as {@code PROVENANCE_UNVERIFIED_SKIPPED} and never advance the pity streak.
  */
 public final class GachaChestListener implements Listener {
     static final String PLACED_KEY_NAME = "player_placed_chest";
+    static final String PROVENANCE_KEY_NAME = "natural_chest_provenance";
 
     private final GachaPullService pullService;
     private final GachaChestClaimStore claims;
     private final NamespacedKey placedKey;
+    private final NamespacedKey legacyPlacedKey = NamespacedKey.fromString("fugu:player_placed_chest");
+    private final NamespacedKey provenanceKey;
+    private volatile GachaLedgerDb ledger;
+    private volatile GachaDropPityService dropPityService;
+    private volatile GachaDropPityPolicy policy;
 
     public GachaChestListener(
             JavaPlugin plugin, GachaPullService pullService, GachaChestClaimStore claims) {
         this.pullService = pullService;
         this.claims = claims;
         this.placedKey = new NamespacedKey(plugin, PLACED_KEY_NAME);
+        this.provenanceKey = new NamespacedKey(plugin, PROVENANCE_KEY_NAME);
+    }
+
+    /** B-248 wiring: ledger + policy + pity service (null-safe; natural rolls always preserved). */
+    public void bindLedger(
+            GachaLedgerDb ledgerDb, GachaDropPityService pityService, GachaDropPityPolicy policy) {
+        this.ledger = ledgerDb;
+        this.dropPityService = pityService;
+        this.policy = policy;
+    }
+
+    @org.bukkit.event.EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onChunkPopulate(org.bukkit.event.world.ChunkPopulateEvent event) {
+        if (event.getChunk() == null) {
+            return;
+        }
+        for (org.bukkit.block.BlockState state : event.getChunk().getTileEntities()) {
+            if (state instanceof org.bukkit.block.Chest chest
+                    && isNaturalLootChest(chest)
+                    && !isPlacedMarked(chest)) {
+                // Candidate stamp only: coordinate-bound string (worldUuid:x,y,z:uuid).
+                chest.getPersistentDataContainer()
+                        .set(
+                                provenanceKey,
+                                org.bukkit.persistence.PersistentDataType.STRING,
+                                provenanceStamp(chest.getBlock()));
+                chest.update();
+            }
+        }
+    }
+
+    static boolean isNaturalLootChest(org.bukkit.block.Chest chest) {
+        if (chest == null || chest.getLootTable() == null) {
+            return false;
+        }
+        org.bukkit.NamespacedKey key = chest.getLootTable().getKey();
+        return key != null && key.toString().startsWith("minecraft:chests/");
+    }
+
+    static String provenanceStamp(Block block) {
+        return block.getWorld().getUID()
+                + ":"
+                + block.getX()
+                + ":"
+                + block.getY()
+                + ":"
+                + block.getZ()
+                + ":"
+                + java.util.UUID.randomUUID();
+    }
+
+    private boolean isPlacedMarked(org.bukkit.block.Chest chest) {
+        var pdc = chest.getPersistentDataContainer();
+        return pdc.has(placedKey, PersistentDataType.BYTE)
+                || (legacyPlacedKey != null && pdc.has(legacyPlacedKey, PersistentDataType.BYTE));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
+        // B-279 A-4 (CB131): synthetic probe placements are not real player placements —
+        // never stamp the placed-chest mark for them.
+        if (RegionProbeContext.isProbing()) {
+            return;
+        }
         Block block = event.getBlockPlaced();
         if (!isChestMaterial(block)) {
             return;
@@ -69,26 +140,220 @@ public final class GachaChestListener implements Listener {
             return;
         }
         if (isPlayerPlaced(blocks)) {
-            return;
-        }
-        if (!claims.tryClaim(player.getUniqueId(), blocks.toArray(Block[]::new))) {
+            if (ledger != null && ledger.isOpen()) {
+                ledger.incrementMetric(GachaDropPitySource.CHEST, "INELIGIBLE_REJECTED");
+            }
             return;
         }
         boolean endChest =
                 blocks.get(0).getWorld().getEnvironment() == org.bukkit.World.Environment.THE_END
                         || blocks.get(0).getWorld().getEnvironment()
                                 == org.bukkit.World.Environment.NETHER;
+        boolean ledgerPath =
+                ledger != null && ledger.isOpen() && !ledger.isFailClosed();
+        String attemptId = java.util.UUID.randomUUID().toString();
+        boolean worldAllowed =
+                policy == null || policy.chestWorldAllowed(blocks.get(0).getWorld().getName());
+        if (ledgerPath) {
+            boolean pityEnabled =
+                    policy != null && policy.chestEnabled() && dropPityService != null;
+            if (pityEnabled && !worldAllowed) {
+                ledger.incrementMetric(GachaDropPitySource.CHEST, "INELIGIBLE_REJECTED");
+            }
+            if (pityEnabled && worldAllowed && isProvenanceVerified(blocks)) {
+                // Claim insert + pity evaluation in ONE ledger transaction.
+                List<String> natural = rollChestNaturals(endChest);
+                GachaLedgerDb.DropPityEvaluation eval;
+                try {
+                    eval =
+                            ledger.inTransaction(
+                                    conn -> {
+                                        ledger.tryInsertChestClaimsTx(
+                                                conn, chestClaimRows(player, blocks, attemptId));
+                                        return dropPityService.evaluateChestTx(
+                                                conn, player.getUniqueId(), "chest:" + attemptId, endChest,
+                                                natural);
+                                    });
+                } catch (RuntimeException ex) {
+                    pluginLogger().log(java.util.logging.Level.WARNING, "chest pity TX failed", ex);
+                    return;
+                }
+                player.sendMessage(chestRollMessage(blocks, endChest));
+                for (String raw : eval.grantedRarities()) {
+                    GachaTicketItems.Rarity rarity = GachaTicketItems.Rarity.parse(raw).orElse(null);
+                    if (rarity != null) {
+                        pullService.deliverTicket(player, rarity, 1);
+                        player.sendMessage(
+                                "§e宝箱チケット§r " + GachaJaNames.ticketRarity(rarity)
+                                        + (eval.pityTriggered() ? "（天井確定）" : ""));
+                    }
+                }
+                if (eval.pityTriggered()) {
+                    player.sendMessage("§e宝箱天井§r 10個目で確定チケット！");
+                }
+                return;
+            }
+            // Ledger claim is the once-per-player gate in ledger mode (both halves atomically).
+            if (!tryInsertLedgerClaims(player, blocks, attemptId)) {
+                return;
+            }
+            player.sendMessage(chestRollMessage(blocks, endChest));
+            if (pityEnabled && worldAllowed) {
+                // Old/unverifiable chest: natural roll only, pity does not advance.
+                ledger.incrementMetric(GachaDropPitySource.CHEST, "PROVENANCE_UNVERIFIED_SKIPPED");
+            }
+            rollTickets(player, endChest);
+            return;
+        }
+        if (ledger != null) {
+            // Ledger bound but unavailable: fail closed (no YAML claim fallback rolls).
+            return;
+        }
+        if (!claims.tryClaim(player.getUniqueId(), blocks.toArray(Block[]::new))) {
+            return;
+        }
         // Visible so misses are not mistaken for "not rolling"
-        player.sendMessage(
-                "§7[ガチャ] 宝箱抽選 "
-                        + (endChest ? "エンド／ネザー" : "オーバーワールド")
-                        + " @"
-                        + blocks.get(0).getX()
-                        + ","
-                        + blocks.get(0).getY()
-                        + ","
-                        + blocks.get(0).getZ());
+        player.sendMessage(chestRollMessage(blocks, endChest));
         rollTickets(player, endChest);
+    }
+
+    private static String chestRollMessage(List<Block> blocks, boolean endChest) {
+        return "§7[ガチャ] 宝箱抽選 "
+                + (endChest ? "エンド／ネザー" : "オーバーワールド")
+                + " @"
+                + blocks.get(0).getX()
+                + ","
+                + blocks.get(0).getY()
+                + ","
+                + blocks.get(0).getZ();
+    }
+
+    boolean isProvenanceVerified(List<Block> blocks) {
+        if (blocks == null || blocks.isEmpty()) {
+            return false;
+        }
+        for (Block block : blocks) {
+            if (!(block.getState() instanceof TileState tile)
+                    || tile.getPersistentDataContainer().has(placedKey, PersistentDataType.BYTE)
+                    || (legacyPlacedKey != null
+                            && tile.getPersistentDataContainer()
+                                    .has(legacyPlacedKey, PersistentDataType.BYTE))) {
+                return false;
+            }
+            String stamp =
+                    tile.getPersistentDataContainer()
+                            .get(provenanceKey, PersistentDataType.STRING);
+            if (stamp == null || !stampMatchesCoordinate(stamp, block)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean stampMatchesCoordinate(String stamp, Block block) {
+        if (stamp == null || block == null || block.getWorld() == null) {
+            return false;
+        }
+        String[] parts = stamp.split(":", -1);
+        if (parts.length != 5) {
+            return false;
+        }
+        try {
+            return parts[0].equalsIgnoreCase(block.getWorld().getUID().toString())
+                    && Integer.parseInt(parts[1]) == block.getX()
+                    && Integer.parseInt(parts[2]) == block.getY()
+                    && Integer.parseInt(parts[3]) == block.getZ()
+                    && java.util.UUID.fromString(parts[4]) != null;
+        } catch (RuntimeException ex) {
+            return false;
+        }
+    }
+
+    private List<GachaLedgerDb.ChestClaimRow> chestClaimRows(
+            Player player, List<Block> blocks, String attemptId) {
+        Block min =
+                blocks.stream()
+                        .min(
+                                java.util.Comparator.comparingInt(Block::getX)
+                                        .thenComparingInt(Block::getY)
+                                        .thenComparingInt(Block::getZ))
+                        .orElse(blocks.get(0));
+        String canonical =
+                min.getWorld().getUID() + ":" + min.getX() + "," + min.getY() + "," + min.getZ();
+        List<GachaLedgerDb.ChestClaimRow> rows = new ArrayList<>();
+        for (Block block : blocks) {
+            rows.add(
+                    new GachaLedgerDb.ChestClaimRow(
+                            player.getUniqueId(), block.getWorld().getUID(), block.getX(),
+                            block.getY(), block.getZ(), canonical, attemptId,
+                            "chunk-populate-candidate", 0L));
+        }
+        return rows;
+    }
+
+    private List<String> rollChestNaturals(boolean endChest) {
+        List<String> natural = new ArrayList<>();
+        for (GachaTicketItems.Rarity rarity : GachaTicketItems.Rarity.values()) {
+            if (!rarity.chestLoot()) {
+                continue;
+            }
+            double chancePct = chance(rarity, endChest);
+            if (ThreadLocalRandom.current().nextDouble() * 100.0 < chancePct) {
+                natural.add(rarity.name());
+            }
+        }
+        return natural;
+    }
+
+    private java.util.logging.Logger pluginLogger() {
+        return pullService == null
+                ? java.util.logging.Logger.getLogger("FuguGacha")
+                : org.bukkit.Bukkit.getLogger();
+    }
+
+    private boolean tryInsertLedgerClaims(Player player, List<Block> blocks, String attemptId) {
+        Block min = blocks.stream()
+                .min(java.util.Comparator.comparingInt(Block::getX)
+                        .thenComparingInt(Block::getY)
+                        .thenComparingInt(Block::getZ))
+                .orElse(blocks.get(0));
+        String canonical =
+                min.getWorld().getUID() + ":" + min.getX() + "," + min.getY() + "," + min.getZ();
+        List<GachaLedgerDb.ChestClaimRow> rows = new ArrayList<>();
+        for (Block block : blocks) {
+            rows.add(
+                    new GachaLedgerDb.ChestClaimRow(
+                            player.getUniqueId(), block.getWorld().getUID(),
+                            block.getX(), block.getY(), block.getZ(),
+                            canonical, attemptId, "chunk-populate-candidate", 0L));
+        }
+        return ledger.tryInsertChestClaims(rows);
+    }
+
+    private void rollTicketsWithPity(Player player, boolean endChest, String attemptId) {
+        List<String> natural = new ArrayList<>();
+        for (GachaTicketItems.Rarity rarity : GachaTicketItems.Rarity.values()) {
+            if (!rarity.chestLoot()) {
+                continue;
+            }
+            double chancePct = chance(rarity, endChest);
+            if (ThreadLocalRandom.current().nextDouble() * 100.0 < chancePct) {
+                natural.add(rarity.name());
+            }
+        }
+        GachaLedgerDb.DropPityEvaluation eval =
+                dropPityService.evaluateChest(player, "chest:" + attemptId, endChest, natural);
+        for (String raw : eval.grantedRarities()) {
+            GachaTicketItems.Rarity rarity = GachaTicketItems.Rarity.parse(raw).orElse(null);
+            if (rarity != null) {
+                player.sendMessage(
+                        "§e宝箱チケット§r " + GachaJaNames.ticketRarity(rarity)
+                                + (eval.pityTriggered() ? "（天井確定）" : ""));
+            }
+        }
+        if (eval.pityTriggered()) {
+            player.sendMessage("§e宝箱天井§r 10個目で確定チケット！");
+        }
     }
 
     /**
@@ -132,7 +397,10 @@ public final class GachaChestListener implements Listener {
     boolean isPlayerPlaced(List<Block> blocks) {
         for (Block block : blocks) {
             if (block.getState() instanceof TileState tile
-                    && tile.getPersistentDataContainer().has(placedKey, PersistentDataType.BYTE)) {
+                    && (tile.getPersistentDataContainer().has(placedKey, PersistentDataType.BYTE)
+                            || (legacyPlacedKey != null
+                                    && tile.getPersistentDataContainer()
+                                            .has(legacyPlacedKey, PersistentDataType.BYTE)))) {
                 return true;
             }
         }

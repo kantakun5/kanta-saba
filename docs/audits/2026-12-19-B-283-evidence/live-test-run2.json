@@ -1,0 +1,143 @@
+{
+  "scenario": "b283-life-mastery",
+  "startedAt": "2026-12-19T07:57:09.744Z",
+  "finishedAt": "2026-12-19T07:57:47.447Z",
+  "durationMs": 37703,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. スキーマ/初期状態（23+4テーブル・6トリガ・DDL不変・両ボットmasteryゼロ）",
+      "pass": true,
+      "durationMs": 9411,
+      "detail": "tables=27 present triggers=6 unchanged DDL ok; both bots mastery all-zero week=2026-12-14"
+    },
+    {
+      "name": "2. Lv100後の1:1蓄積（非メイン精錬 base8 → mastery8・コインなし）",
+      "pass": true,
+      "durationMs": 4603,
+      "detail": "non-main refine: MINER total_xp=340915+8 mastery_xp=8 rank=0 ledger=1(JOB_XP 8/8/0) outbox delta=0"
+    },
+    {
+      "name": "3. メイン職でも1:1（status totalXp差分=Δ が mastery増分・台帳と一致）",
+      "pass": true,
+      "durationMs": 4348,
+      "detail": "main refine: totalXp +9 == mastery +9 == ledger earned/delta 9/9; outbox delta=0"
+    },
+    {
+      "name": "4. マスタリー境界/adminシード（rank境界・slot3解禁・台帳不変）",
+      "pass": true,
+      "durationMs": 2564,
+      "detail": "boundaries 24999/25000/50000/125000/200000/250000 -> ranks 0/1/2/5/8/10; slot3 unlocked at M8; ledger unchanged"
+    },
+    {
+      "name": "5. grantxp検証（上限delta0・admin台帳1件・Lv未満拒否）",
+      "pass": true,
+      "durationMs": 4182,
+      "detail": "grantxp MINER 2000: admin_grant ledger earned=2000 delta=0 (cap), week match, trials=none; BLACKSMITH Lv1 rejected, ledger unchanged"
+    },
+    {
+      "name": "6. giveprep PDC（tool/potion/dish の本番PDC目印）",
+      "pass": true,
+      "durationMs": 3411,
+      "detail": "giveprep tool/potion/dish: tool_id/kind/dish_id PDC + boss_prep_item=1(byte) all present with base materials"
+    },
+    {
+      "name": "7. /life動作＋setmain二職（MINER,HARVESTER_CHEF昇順）",
+      "pass": true,
+      "durationMs": 4522,
+      "detail": "/life ok on both bots (no error chat); setmain MINER,HARVESTER_CHEF -> main_job_0=0 main_job_1=1"
+    },
+    {
+      "name": "8. リセット/非破壊（4新テーブル0行・既存テーブル/トリガ残存）",
+      "pass": true,
+      "durationMs": 2007,
+      "detail": "resetmastery both bots: 4 new tables 0 rows; 27 tables + 6 triggers intact; existing MINER progress untouched"
+    }
+  ],
+  "notes": [
+    "original mains: fugubot1=[MINER,HARVESTER_CHEF] fugubot2=[]",
+    "resetmastery fugubot1 rcon(async): ",
+    "resetmastery fugubot2 rcon(async): ",
+    "setlevel fugubot1 MINER 1: ",
+    "setlevel fugubot1 HARVESTER_CHEF 1: ",
+    "setlevel fugubot1 ANGLER 1: ",
+    "setlevel fugubot1 BLACKSMITH 1: ",
+    "setlevel fugubot1 ALCHEMIST 1: ",
+    "setlevel fugubot1 ARCHITECT 1: ",
+    "setlevel fugubot1 EXPLORER 1: ",
+    "step1 init fugubot1: resetmastery + all 7 jobs setlevel=1 (lv=1 xp=0)",
+    "setlevel fugubot2 MINER 1: ",
+    "setlevel fugubot2 HARVESTER_CHEF 1: ",
+    "setlevel fugubot2 ANGLER 1: ",
+    "setlevel fugubot2 BLACKSMITH 1: ",
+    "setlevel fugubot2 ALCHEMIST 1: ",
+    "setlevel fugubot2 ARCHITECT 1: ",
+    "setlevel fugubot2 EXPLORER 1: ",
+    "step1 init fugubot2: resetmastery + all 7 jobs setlevel=1 (lv=1 xp=0)",
+    "fugubot1 mastery initial: week=2026-12-14 trials=none",
+    "fugubot2 mastery initial: week=2026-12-14 trials=none",
+    "setlevel fugubot1 MINER 100: ",
+    "setlevel fugubot1 ANGLER 25: ",
+    "setmain fugubot1 ANGLER rcon(async): ",
+    "setmain fugubot1 MINER rcon(async): ",
+    "setmasteryxp fugubot1 MINER 24999 rcon(async): ",
+    "setmasteryxp MINER xp=24999 rank=0 ok (ledger rows=2)",
+    "setmasteryxp fugubot1 MINER 25000 rcon(async): ",
+    "setmasteryxp MINER xp=25000 rank=1 ok (ledger rows=2)",
+    "setmasteryxp fugubot1 MINER 50000 rcon(async): ",
+    "setmasteryxp MINER xp=50000 rank=2 ok (ledger rows=2)",
+    "setmasteryxp fugubot1 MINER 125000 rcon(async): ",
+    "setmasteryxp MINER xp=125000 rank=5 ok (ledger rows=2)",
+    "setmasteryxp fugubot1 MINER 200000 rcon(async): ",
+    "setmasteryxp MINER xp=200000 rank=8 ok (ledger rows=2)",
+    "setmasteryxp fugubot1 MINER 250000 rcon(async): ",
+    "setmasteryxp MINER xp=250000 rank=10 ok (ledger rows=2)",
+    "grantxp MINER 2000 rcon(async): ",
+    "setlevel fugubot1 BLACKSMITH 1: ",
+    "grantxp BLACKSMITH(Lv1) rcon(async): lifeadmin grantxp 拒否 player=fugubot1 job=BLACKSMITH xp=2000 Lv100 が必要です\n",
+    "giveprep tool: lifeadmin giveprep player=fugubot1 kind=tool count=1 付与しました\n",
+    "giveprep potion: lifeadmin giveprep player=fugubot1 kind=potion count=1 付与しました\n",
+    "giveprep dish: lifeadmin giveprep player=fugubot1 kind=dish count=1 付与しました\n",
+    "giveprep tool ok: undefined; last=iron_ingot:fugubot1 has the following entity data: \"boss_whetstone\" | potion:Found no elements matching Inventory[{id:\"minecraft:potion\"}].components.\"minecraft:custom_data\".PublicBukkitValues.\"fugu_b",
+    "giveprep potion ok: undefined; last=iron_ingot:Found no elements matching Inventory[{id:\"minecraft:iron_ingot\"}].components.\"minecraft:custom_data\".PublicBukkitValues.\"fugupotions:kind\" | potion:fugubot1 has the following entity data: \"",
+    "giveprep dish ok: undefined; last=iron_ingot:Found no elements matching Inventory[{id:\"minecraft:iron_ingot\"}].components.\"minecraft:custom_data\".PublicBukkitValues.\"fugu_cooking:dish_id\" | potion:Found no elements matching Inventory[",
+    "fugubot1 /life chat(0): (no chat)",
+    "fugubot2 /life chat(0): (no chat)",
+    "setlevel fugubot1 HARVESTER_CHEF 25: ",
+    "setmain fugubot1 MINER HARVESTER_CHEF rcon(async): ",
+    "resetmastery fugubot1 rcon(async): ",
+    "resetmastery fugubot2 rcon(async): ",
+    "resetmastery fugubot1 rcon(async): ",
+    "resetmastery fugubot2 rcon(async): "
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[16:57:08] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b283-life-mastery",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324"
+  }
+}

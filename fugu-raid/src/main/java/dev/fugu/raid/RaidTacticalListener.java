@@ -1,12 +1,14 @@
 package dev.fugu.raid;
 
 import dev.fugu.raid.RaidGimmickService.BlockPos;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
+import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
@@ -259,7 +261,7 @@ public final class RaidTacticalListener implements Listener {
         long cdUntil = medkitCooldownUntilNanos.getOrDefault(player.getUniqueId(), 0L);
         if (now < cdUntil) {
             long remSec = Math.max(1L, ((cdUntil - now) + 999_999_999L) / 1_000_000_000L);
-            player.sendActionBar(Component.text("応急回復キット CD: " + remSec + "秒", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("応急回復キット CD: " + remSec + "秒", NamedTextColor.YELLOW));
             return;
         }
         if (!consumeOneFromHand(player, hand, RaidTacticalItems.KIND_MEDKIT)) {
@@ -276,17 +278,23 @@ public final class RaidTacticalListener implements Listener {
             player.removePotionEffect(PotionEffectType.POISON);
             player.removePotionEffect(PotionEffectType.WITHER);
             player.removePotionEffect(PotionEffectType.SLOWNESS);
-        } catch (Throwable ignored) {
-            // Mock safety
+        } catch (RuntimeException | LinkageError ex) {
+            logTacticalFailure(
+                    Level.WARNING,
+                    "Failed removing potion effects after medkit use for player " + player.getUniqueId(),
+                    ex);
         }
         Location loc = player.getLocation();
         if (loc != null && loc.getWorld() != null && Bukkit.getServer() != null) {
             try {
                 loc.getWorld().spawnParticle(Particle.HEART, loc.clone().add(0, 1.2, 0), 8, 0.3, 0.3, 0.3, 0.02);
                 loc.getWorld().playSound(loc, Sound.ITEM_HONEY_BOTTLE_DRINK, 0.8f, 1.2f);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException | LinkageError ex) {
+                logTacticalFailure(
+                        Level.FINE, "Medkit particle/sound failed for player " + player.getUniqueId(), ex);
+            }
         }
-        player.sendActionBar(Component.text("応急処置完了！HP +8.0 / 状態異常解除", NamedTextColor.GREEN));
+        RaidActionBarCompat.show("FuguRaid", player, Component.text("応急処置完了！HP +8.0 / 状態異常解除", NamedTextColor.GREEN));
     }
 
     private void useExtractFlare(Player player, EquipmentSlot hand) {
@@ -306,7 +314,7 @@ public final class RaidTacticalListener implements Listener {
         long cdUntil = smokeCooldownUntilNanos.getOrDefault(playerId, 0L);
         if (now < cdUntil) {
             long remSec = Math.max(1L, ((cdUntil - now) + 999_999_999L) / 1_000_000_000L);
-            player.sendActionBar(Component.text("スモークボム CD: " + remSec + "秒", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("スモークボム CD: " + remSec + "秒", NamedTextColor.YELLOW));
             return;
         }
         if (!consumeOneFromHand(player, hand, RaidTacticalItems.KIND_SMOKE_BOMB)) {
@@ -318,8 +326,11 @@ public final class RaidTacticalListener implements Listener {
         try {
             player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, 160, 0, true, false));
             player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 160, 1, true, true));
-        } catch (Throwable ignored) {
-            // Mock safety
+        } catch (RuntimeException | LinkageError ex) {
+            logTacticalFailure(
+                    Level.WARNING,
+                    "Failed applying smoke bomb potion effects for player " + playerId,
+                    ex);
         }
         Location loc = player.getLocation();
         if (loc != null) {
@@ -336,10 +347,13 @@ public final class RaidTacticalListener implements Listener {
                 try {
                     loc.getWorld().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, loc.clone().add(0, 0.8, 0), 28, 1.4, 0.6, 1.4, 0.03);
                     loc.getWorld().playSound(loc, Sound.ENTITY_GENERIC_EXTINGUISH_FIRE, 0.9f, 0.9f);
-                } catch (Throwable ignored) {}
+                } catch (RuntimeException | LinkageError ex) {
+                    logTacticalFailure(
+                            Level.FINE, "Smoke bomb particle/sound failed for player " + playerId, ex);
+                }
             }
         }
-        player.sendActionBar(Component.text("煙幕展開！8秒間 透明化＋移動速度II＆タゲ解除", NamedTextColor.GRAY));
+        RaidActionBarCompat.show("FuguRaid", player, Component.text("煙幕展開！8秒間 透明化＋移動速度II＆タゲ解除", NamedTextColor.GRAY));
     }
 
     private void useSonarCompass(Player player, EquipmentSlot hand) {
@@ -348,7 +362,7 @@ public final class RaidTacticalListener implements Listener {
         long cdUntil = sonarCooldownUntilNanos.getOrDefault(playerId, 0L);
         if (now < cdUntil) {
             long remSec = Math.max(1L, ((cdUntil - now) + 999_999_999L) / 1_000_000_000L);
-            player.sendActionBar(Component.text("探知ソナー CD: " + remSec + "秒", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("探知ソナー CD: " + remSec + "秒", NamedTextColor.YELLOW));
             return;
         }
         PlayerInventory inv = player.getInventory();
@@ -366,7 +380,7 @@ public final class RaidTacticalListener implements Listener {
         int floor = origin != null ? worldService.floorAtX(origin.getX()) : 0;
         SonarTarget target = findNearestSonarTarget(world, origin, floor);
         if (target == null) {
-            player.sendActionBar(Component.text("同階層に探知可能な目標が見つかりませんでした", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("同階層に探知可能な目標が見つかりませんでした", NamedTextColor.YELLOW));
             return;
         }
 
@@ -382,7 +396,7 @@ public final class RaidTacticalListener implements Listener {
                 spent.setAmount(1);
                 RaidTacticalItems.updateSonarUses(spent, remainingUses);
                 if (!hasStorageCapacityFor(inv, spent)) {
-                    player.sendActionBar(
+                    RaidActionBarCompat.show("FuguRaid", player,
                             Component.text("インベントリの空き枠が不足しているため使用できません", NamedTextColor.YELLOW));
                     return;
                 }
@@ -398,7 +412,18 @@ public final class RaidTacticalListener implements Listener {
                         if (extra != null && !extra.getType().isAir()) {
                             try {
                                 world.dropItemNaturally(origin, extra);
-                            } catch (Throwable ignored) {}
+                            } catch (RuntimeException | LinkageError ex) {
+                                logTacticalFailure(
+                                        Level.WARNING,
+                                        "Failed dropping sonar leftover item for player "
+                                                + player.getName()
+                                                + " (type="
+                                                + extra.getType()
+                                                + ", amount="
+                                                + extra.getAmount()
+                                                + ")",
+                                        ex);
+                            }
                         }
                     }
                 }
@@ -421,9 +446,11 @@ public final class RaidTacticalListener implements Listener {
         if (world != null && Bukkit.getServer() != null) {
             try {
                 world.playSound(origin, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.35f);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException | LinkageError ex) {
+                logTacticalFailure(Level.FINE, "Sonar completion sound failed", ex);
+            }
         }
-        player.sendActionBar(
+        RaidActionBarCompat.show("FuguRaid", player,
                 Component.text(
                         "[探知ソナー] " + target.label() + ": " + dir + " " + distMeters + "m (残り" + remainingUses + "回)",
                         NamedTextColor.AQUA));
@@ -431,7 +458,7 @@ public final class RaidTacticalListener implements Listener {
 
     private void useReviveSyringe(Player player, EquipmentSlot hand, Player preferredTarget) {
         if (downedService == null) {
-            player.sendActionBar(Component.text("蘇生対象が見つかりません", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("蘇生対象が見つかりません", NamedTextColor.YELLOW));
             return;
         }
         Location rescuerLoc = player.getLocation();
@@ -473,7 +500,7 @@ public final class RaidTacticalListener implements Listener {
             }
         }
         if (chosenDowned == null) {
-            player.sendActionBar(Component.text("4m以内にダウン中の味方がいません", NamedTextColor.YELLOW));
+            RaidActionBarCompat.show("FuguRaid", player, Component.text("4m以内にダウン中の味方がいません", NamedTextColor.YELLOW));
             return;
         }
         PlayerInventory inv = player.getInventory();
@@ -604,6 +631,22 @@ public final class RaidTacticalListener implements Listener {
         return dx * dx + dz * dz;
     }
 
+    /**
+     * B-230 G7-M40-10: tactical failures must not be swallowed silently. Major paths (potion
+     * effects, leftover item drops) log at WARNING; cosmetic particle/sound paths log at FINE.
+     * Logging itself is best-effort so headless test doubles without a logger stay safe.
+     */
+    private static void logTacticalFailure(Level level, String context, Throwable ex) {
+        try {
+            java.util.logging.Logger logger = Bukkit.getLogger();
+            if (logger != null) {
+                logger.log(level, context, ex);
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+            // Logging unavailable (headless mock); the caller already handled the failure.
+        }
+    }
+
     private static void spawnSonarTrail(World world, Location origin, Location target) {
         if (world == null || origin == null || target == null || Bukkit.getServer() == null) {
             return;
@@ -620,7 +663,9 @@ public final class RaidTacticalListener implements Listener {
             Location pt = origin.clone().add(dir.getX() * d, 1.15, dir.getZ() * d);
             try {
                 world.spawnParticle(Particle.END_ROD, pt, 2, 0.05, 0.05, 0.05, 0.0);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException | LinkageError ex) {
+                logTacticalFailure(Level.FINE, "Sonar trail particle failed", ex);
+            }
         }
     }
 

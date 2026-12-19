@@ -1,5 +1,6 @@
 package dev.fugu.combat.core;
 
+import dev.fugu.api.combat.BossElement;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -9,8 +10,11 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -52,8 +56,64 @@ public final class CombatProtocolCodec {
                     "OPEN:CLASS",
                     "OPEN:MACRO",
                     "MIGRATE_PAPER",
-                    "AUTO_EQUIP",
-                    "GIVE_DUMMY");
+                    "AUTO_EQUIP");
+
+    /**
+     * B-238 equipment purchase action (design §6.1): {@code
+     * BUY_DUMMY:v2:<quoteId>:<orderOpId>:<expectedPriceMinor>:<catalogGeneration>:<viewEpoch>}.
+     * The legacy {@code GIVE_DUMMY} free-grant action is intentionally not valid anymore.
+     */
+    public static final Pattern BUY_DUMMY_PATTERN =
+            Pattern.compile(
+                    "^BUY_DUMMY:v2:([a-zA-Z0-9_-]{8,48}):([a-zA-Z0-9_-]{8,48}):([1-9][0-9]{0,9}):([0-9]{1,18}):([0-9]{1,18})$");
+
+    public record BuyDummyAction(
+            String quoteId, String orderOpId, long expectedPriceMinor, long catalogGeneration, long viewEpoch) {}
+
+    public static Optional<BuyDummyAction> parseBuyDummyAction(String action) {
+        if (action == null) {
+            return Optional.empty();
+        }
+        Matcher matcher = BUY_DUMMY_PATTERN.matcher(action);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(
+                    new BuyDummyAction(
+                            matcher.group(1),
+                            matcher.group(2),
+                            Long.parseLong(matcher.group(3)),
+                            Long.parseLong(matcher.group(4)),
+                            Long.parseLong(matcher.group(5))));
+        } catch (NumberFormatException ex) {
+            return Optional.empty();
+        }
+    }
+
+    public static String encodeBuyDummyAction(
+            String quoteId,
+            String orderOpId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long viewEpoch) {
+        String action =
+                "BUY_DUMMY:v2:"
+                        + quoteId
+                        + ":"
+                        + orderOpId
+                        + ":"
+                        + expectedPriceMinor
+                        + ":"
+                        + catalogGeneration
+                        + ":"
+                        + viewEpoch;
+        if (action.getBytes(StandardCharsets.UTF_8).length > MAX_C2S_ACTION_BYTES
+                || parseBuyDummyAction(action).isEmpty()) {
+            throw new IllegalArgumentException("invalid BUY_DUMMY action");
+        }
+        return action;
+    }
 
     private CombatProtocolCodec() {}
 
@@ -99,6 +159,47 @@ public final class CombatProtocolCodec {
         }
     }
 
+    /**
+     * B-238 training-dummy shop row (design §6.1). {@code quoteId} stays empty until a durable
+     * quote exists; the client must keep the purchase action disabled while it is empty.
+     */
+    public record DummyShop(
+            boolean enabled,
+            boolean unlocked,
+            String itemKey,
+            String optionArg,
+            long priceMinor,
+            String quoteId,
+            long catalogGeneration,
+            long providerRegEpoch,
+            long viewEpoch,
+            int placedCount,
+            int maxPlaced,
+            int ownedCount,
+            int maxOwned,
+            boolean eligible,
+            String reason,
+            String traderLocationHint) {
+        public DummyShop {
+            itemKey = itemKey == null ? "" : itemKey;
+            optionArg = optionArg == null ? "" : optionArg;
+            quoteId = quoteId == null ? "" : quoteId;
+            reason = reason == null ? "" : reason;
+            traderLocationHint = traderLocationHint == null ? "" : traderLocationHint;
+        }
+
+        public static DummyShop disabled() {
+            return new DummyShop(false, false, "", "", 0L, "", 0L, 0L, 0L, 0, 2, 0, 2, false, "", "");
+        }
+    }
+
+    /**
+     * ターゲット情報（B-275 §2.6 で任意フィールドを追加）。
+     *
+     * <p>末尾 6 フィールド（弱点・体勢）は任意拡張で、既存 7 引数構築は overload として残す。
+     * JSON 出力は弱点が非空または体勢上限が正値のときだけ任意キーを付与し、それ以外は
+     * 従来 JSON と完全一致させる（旧クライアント互換）。</p>
+     */
     public record TargetSnapshot(
             boolean active,
             String name,
@@ -106,12 +207,26 @@ public final class CombatProtocolCodec {
             double maxHp,
             double dist,
             boolean boss,
-            List<String> debuffs) {
+            List<String> debuffs,
+            String weakness,
+            double stance,
+            double stanceMax,
+            boolean stanceBroken,
+            long staggerRemainMs,
+            long stanceLockedMs) {
+        /** 体勢上限の正規化上限（0..1000）。 */
+        public static final double MAX_STANCE_MAX = 1000.0;
+
         public TargetSnapshot {
             name = name == null ? "" : name;
             hp = Double.isFinite(hp) ? Math.max(0.0, hp) : 0.0;
             maxHp = Double.isFinite(maxHp) ? Math.max(0.0, maxHp) : 0.0;
             dist = Double.isFinite(dist) ? Math.max(0.0, dist) : 0.0;
+            weakness = normalizeWeakness(weakness);
+            stanceMax = sanitizeStanceMax(stanceMax);
+            stance = sanitizeStance(stance, stanceMax);
+            staggerRemainMs = Math.max(0L, staggerRemainMs);
+            stanceLockedMs = Math.max(0L, stanceLockedMs);
             if (debuffs == null || debuffs.isEmpty()) {
                 debuffs = List.of();
             } else {
@@ -128,8 +243,38 @@ public final class CombatProtocolCodec {
             }
         }
 
+        /** 既存 7 引数構築（体勢任意フィールドは既定値）。 */
+        public TargetSnapshot(
+                boolean active,
+                String name,
+                double hp,
+                double maxHp,
+                double dist,
+                boolean boss,
+                List<String> debuffs) {
+            this(active, name, hp, maxHp, dist, boss, debuffs, "", 0.0, 0.0, false, 0L, 0L);
+        }
+
         public static TargetSnapshot inactive() {
             return new TargetSnapshot(false, "", 0.0, 0.0, 0.0, false, List.of());
+        }
+
+        private static String normalizeWeakness(String weakness) {
+            return BossElement.parse(weakness).map(BossElement::id).orElse("");
+        }
+
+        private static double sanitizeStanceMax(double stanceMax) {
+            if (!Double.isFinite(stanceMax) || stanceMax <= 0.0) {
+                return 0.0;
+            }
+            return Math.min(stanceMax, MAX_STANCE_MAX);
+        }
+
+        private static double sanitizeStance(double stance, double stanceMax) {
+            if (!Double.isFinite(stance) || stance <= 0.0 || stanceMax <= 0.0) {
+                return 0.0;
+            }
+            return Math.min(stance, stanceMax);
         }
     }
 
@@ -164,7 +309,9 @@ public final class CombatProtocolCodec {
             DummySnapshot dummy,
             String notice,
             TargetSnapshot target,
-            List<PeerActorState> peers) {
+            List<PeerActorState> peers,
+            int equipmentContractVersion,
+            DummyShop dummyShop) {
         public StateSnapshot {
             target = target == null ? TargetSnapshot.inactive() : target;
             if (peers == null || peers.isEmpty()) {
@@ -230,10 +377,67 @@ public final class CombatProtocolCodec {
                     TargetSnapshot.inactive(),
                     List.of());
         }
+
+        /**
+         * Pre-B-238 extended construction (with target/peers). Kept source-compatible for
+         * out-of-scope callers: equipment fields default to {@code 0} / {@code null}.
+         */
+        public StateSnapshot(
+                int v,
+                String job,
+                String jobDisplay,
+                String weaponIcon,
+                String mode,
+                int souls,
+                int soulCap,
+                int comboIndex,
+                long comboRemainMs,
+                long comboMaxMs,
+                int proofs,
+                int passivePoints,
+                long dodgeCdMs,
+                long dodgeMaxMs,
+                long justDodgeMs,
+                List<SlotState> slots,
+                int storageCount,
+                int paperSkillsCount,
+                StatsSnapshot stats,
+                DummySnapshot dummy,
+                String notice,
+                TargetSnapshot target,
+                List<PeerActorState> peers) {
+            this(
+                    v,
+                    job,
+                    jobDisplay,
+                    weaponIcon,
+                    mode,
+                    souls,
+                    soulCap,
+                    comboIndex,
+                    comboRemainMs,
+                    comboMaxMs,
+                    proofs,
+                    passivePoints,
+                    dodgeCdMs,
+                    dodgeMaxMs,
+                    justDodgeMs,
+                    slots,
+                    storageCount,
+                    paperSkillsCount,
+                    stats,
+                    dummy,
+                    notice,
+                    target,
+                    peers,
+                    0,
+                    null);
+        }
     }
 
     public static boolean isValidAction(String action) {
-        return action != null && ALLOWED_ACTIONS.contains(action);
+        return action != null
+                && (ALLOWED_ACTIONS.contains(action) || BUY_DUMMY_PATTERN.matcher(action).matches());
     }
 
     public static byte[] encodeStateS2C(StateSnapshot state) {
@@ -290,7 +494,9 @@ public final class CombatProtocolCodec {
                 state.dummy(),
                 notice,
                 state.target(),
-                peers);
+                peers,
+                state.equipmentContractVersion(),
+                state.dummyShop());
     }
 
     public static String decodeStateJsonS2C(byte[] payload) {
@@ -357,6 +563,7 @@ public final class CombatProtocolCodec {
         StringBuilder sb = new StringBuilder(1024);
         sb.append('{');
         field(sb, "v", s.v()).append(',');
+        field(sb, "equipmentContractVersion", s.equipmentContractVersion()).append(',');
         field(sb, "job", nonNull(s.job())).append(',');
         field(sb, "jobDisplay", nonNull(s.jobDisplay())).append(',');
         field(sb, "weaponIcon", nonNull(s.weaponIcon())).append(',');
@@ -402,6 +609,12 @@ public final class CombatProtocolCodec {
             appendPeer(sb, peers.get(i));
         }
         sb.append(']');
+        sb.append(",\"dummyShop\":");
+        if (s.dummyShop() == null) {
+            sb.append("null");
+        } else {
+            appendDummyShop(sb, s.dummyShop());
+        }
         sb.append('}');
         return sb.toString();
     }
@@ -453,6 +666,27 @@ public final class CombatProtocolCodec {
         sb.append('}');
     }
 
+    private static void appendDummyShop(StringBuilder sb, DummyShop shop) {
+        sb.append('{');
+        field(sb, "enabled", shop.enabled()).append(',');
+        field(sb, "unlocked", shop.unlocked()).append(',');
+        field(sb, "itemKey", nonNull(shop.itemKey())).append(',');
+        field(sb, "optionArg", nonNull(shop.optionArg())).append(',');
+        field(sb, "priceMinor", shop.priceMinor()).append(',');
+        field(sb, "quoteId", nonNull(shop.quoteId())).append(',');
+        field(sb, "catalogGeneration", shop.catalogGeneration()).append(',');
+        field(sb, "providerRegEpoch", shop.providerRegEpoch()).append(',');
+        field(sb, "viewEpoch", shop.viewEpoch()).append(',');
+        field(sb, "placedCount", shop.placedCount()).append(',');
+        field(sb, "maxPlaced", shop.maxPlaced()).append(',');
+        field(sb, "ownedCount", shop.ownedCount()).append(',');
+        field(sb, "maxOwned", shop.maxOwned()).append(',');
+        field(sb, "eligible", shop.eligible()).append(',');
+        field(sb, "reason", nonNull(shop.reason())).append(',');
+        field(sb, "traderLocationHint", nonNull(shop.traderLocationHint()));
+        sb.append('}');
+    }
+
     private static void appendTarget(StringBuilder sb, TargetSnapshot t) {
         sb.append('{');
         field(sb, "active", t.active()).append(',');
@@ -470,7 +704,18 @@ public final class CombatProtocolCodec {
             }
             appendEscapedString(sb, nonNull(debuffs.get(i)));
         }
-        sb.append("]}");
+        sb.append(']');
+        // B-275 §2.6: 弱点/体勢の任意キーは情報があるときだけ付与する（省略時は従来 JSON と完全一致）。
+        if (!t.weakness().isEmpty() || t.stanceMax() > 0.0) {
+            sb.append(',');
+            field(sb, "weakness", t.weakness()).append(',');
+            field(sb, "stance", t.stance()).append(',');
+            field(sb, "stanceMax", t.stanceMax()).append(',');
+            field(sb, "stanceBroken", t.stanceBroken()).append(',');
+            field(sb, "staggerRemainMs", t.staggerRemainMs()).append(',');
+            field(sb, "stanceLockedMs", t.stanceLockedMs());
+        }
+        sb.append('}');
     }
 
     private static void appendPeer(StringBuilder sb, PeerActorState p) {

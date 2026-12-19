@@ -92,6 +92,33 @@ public final class DiscordSrvImageHooks {
             boolean webhook = message.isWebhookMessage();
             SelfPostTracker selfPosts = plugin.selfPosts();
             boolean recentSelfCaption = webhook && selfPosts != null && selfPosts.hasRecentCaption(content);
+            // B-261 voice inbound shares this single subscription (no second subscribe).
+            // Runs before the image early-return so voice-only messages are handled too.
+            try {
+                VoiceInbound voiceInbound = plugin.voiceInbound();
+                if (voiceInbound != null && plugin.isEnabled()) {
+                    String channelKey = "discord";
+                    try {
+                        if (event.getChannel() != null && event.getChannel().getId() != null) {
+                            channelKey = event.getChannel().getId();
+                        }
+                    } catch (RuntimeException ignored) {
+                        // fall back to the shared bucket key
+                    }
+                    voiceInbound.handle(
+                            author,
+                            channelKey,
+                            views,
+                            webhook,
+                            content,
+                            linked,
+                            selfPosts == null ? null : selfPosts::isRecentUrl,
+                            recentSelfCaption,
+                            System.currentTimeMillis());
+                }
+            } catch (RuntimeException ex) {
+                plugin.getLogger().warning("discord voice listen: " + ex.getClass().getSimpleName());
+            }
             List<DiscordAttachmentFilter.View> accepted =
                     DiscordAttachmentFilter.select(
                             views,

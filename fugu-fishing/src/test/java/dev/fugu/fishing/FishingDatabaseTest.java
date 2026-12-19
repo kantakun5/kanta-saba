@@ -29,7 +29,8 @@ class FishingDatabaseTest {
         Path dbPath = tempDir.resolve("fishing.db");
         try (FishingDatabase db = new FishingDatabase(dbPath)) {
             assertTrue(db.integrityCheck());
-            assertEquals("1", db.readSchemaMeta("schema_version"));
+            assertEquals(2, FishingDatabase.SCHEMA_VERSION);
+            assertEquals("2", db.readSchemaMeta("schema_version"));
         }
 
         try (Connection raw = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
@@ -41,12 +42,12 @@ class FishingDatabaseTest {
             int tableCount = 0;
             try (ResultSet rs =
                     st.executeQuery(
-                            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('schema_meta','fish_dex','world_records','fish_displays','tourney_history','player_daily_sell','player_prefs','dex_milestones')")) {
+                            "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('schema_meta','fish_dex','world_records','fish_displays','tourney_history','player_daily_sell','player_prefs','dex_milestones','fish_sell_audit')")) {
                 while (rs.next()) {
                     tableCount++;
                 }
             }
-            assertEquals(8, tableCount);
+            assertEquals(9, tableCount);
         }
     }
 
@@ -148,5 +149,159 @@ class FishingDatabaseTest {
             assertTrue(id > 0L);
             assertEquals(1, db.listRecentTourneys(10).size());
         }
+    }
+
+    @Test
+    void encodeSellAuditItemsEscapesNullsAndCountsItems() {
+        UUID catcher = UUID.fromString("66666666-6666-6666-6666-666666666666");
+        String trickyName = "大\"マグロ\"\\特大\n行\t尾";
+        List<FishingDatabase.SellAuditItem> items =
+                List.of(
+                        new FishingDatabase.SellAuditItem(
+                                "kuromaguro", trickyName, catcher, 2, 110.5, true, 1000L, 124L, 1124L, true),
+                        new FishingDatabase.SellAuditItem(
+                                null, null, null, 0, 24.25, false, 0L, 0L, 0L, false),
+                        new FishingDatabase.SellAuditItem(
+                                "funa", "フナ", catcher, 1, Double.NaN, false, 50L, 0L, 50L, false));
+
+        String json = FishingDatabase.encodeSellAuditItems(items);
+
+        assertTrue(json.startsWith("["));
+        assertTrue(json.endsWith("]"));
+        assertEquals(3, json.split("\"fishId\":", -1).length - 1);
+        assertTrue(json.contains("\"fishId\":\"kuromaguro\""));
+        assertTrue(json.contains("\"jaName\":\"大\\\"マグロ\\\"\\\\特大\\n行\\t尾\""));
+        assertTrue(json.contains("\"catcherUuid\":\"" + catcher + "\""));
+        assertTrue(json.contains("\"catcherUuid\":null"));
+        assertTrue(json.contains("\"fishId\":null"));
+        assertTrue(json.contains("\"jaName\":null"));
+        assertTrue(json.contains("\"amount\":2"));
+        assertTrue(json.contains("\"sizeCm\":110.5"));
+        assertTrue(json.contains("\"sizeCm\":0.0"));
+        assertFalse(json.contains("NaN"));
+        assertFalse(json.contains("Infinity"));
+        assertTrue(json.contains("\"minigameBonus\":true"));
+        assertTrue(json.contains("\"minigameBonus\":false"));
+        assertTrue(json.contains("\"baseUnitCoins\":1000"));
+        assertTrue(json.contains("\"bonusUnitCoins\":124"));
+        assertTrue(json.contains("\"unitSellCoins\":1124"));
+        assertTrue(json.contains("\"selfCaught\":true"));
+        assertTrue(json.contains("\"selfCaught\":false"));
+        assertEquals("[]", FishingDatabase.encodeSellAuditItems(List.of()));
+        assertEquals("[]", FishingDatabase.encodeSellAuditItems(null));
+    }
+
+    @Test
+    void sellAuditInsertGetAndUpdateOutcomeRoundTrip() throws Exception {
+        String saleId = "77777777-7777-7777-7777-777777777777";
+        FishingDatabase.SellAuditRecord record = sampleSellAuditRecord(saleId, "PREPARED", 1000L, 1000L);
+        try (FishingDatabase db = new FishingDatabase(tempDir.resolve("fishing.db"))) {
+            assertTrue(db.getSellAudit(saleId).isEmpty());
+
+            db.insertSellAudit(record);
+            FishingDatabase.SellAuditRecord loaded = db.getSellAudit(saleId).orElseThrow();
+            assertEquals(record, loaded);
+            assertEquals("PREPARED", loaded.status());
+            assertEquals(null, loaded.operationId());
+            assertEquals(null, loaded.errorCode());
+            assertEquals(1000L, loaded.createdAtMs());
+            assertEquals(1000L, loaded.updatedAtMs());
+
+            db.updateSellAuditOutcome(saleId, "SOLD", "op-123", null, 2000L);
+            FishingDatabase.SellAuditRecord sold = db.getSellAudit(saleId).orElseThrow();
+            assertEquals("SOLD", sold.status());
+            assertEquals("op-123", sold.operationId());
+            assertEquals(null, sold.errorCode());
+            assertEquals(2000L, sold.updatedAtMs());
+            assertEquals(record.saleId(), sold.saleId());
+            assertEquals(record.playerUuid(), sold.playerUuid());
+            assertEquals(record.playerName(), sold.playerName());
+            assertEquals(record.dayKey(), sold.dayKey());
+            assertEquals(record.mode(), sold.mode());
+            assertEquals(record.totalBaseCoins(), sold.totalBaseCoins());
+            assertEquals(record.bonusBps(), sold.bonusBps());
+            assertEquals(record.totalBonusCoins(), sold.totalBonusCoins());
+            assertEquals(record.totalCoins(), sold.totalCoins());
+            assertEquals(record.reservedMinor(), sold.reservedMinor());
+            assertEquals(record.itemsJson(), sold.itemsJson());
+            assertEquals(record.createdAtMs(), sold.createdAtMs());
+
+            db.updateSellAuditOutcome(saleId, "COMMIT_UNKNOWN", "op-123", "ERR_COMMIT", 3000L);
+            FishingDatabase.SellAuditRecord unknown = db.getSellAudit(saleId).orElseThrow();
+            assertEquals("COMMIT_UNKNOWN", unknown.status());
+            assertEquals("op-123", unknown.operationId());
+            assertEquals("ERR_COMMIT", unknown.errorCode());
+            assertEquals(3000L, unknown.updatedAtMs());
+
+            db.updateSellAuditOutcome("missing-sale", "SOLD", "op-x", null, 4000L);
+            assertTrue(db.getSellAudit("missing-sale").isEmpty());
+        }
+    }
+
+    @Test
+    void migratesV1DatabaseToV2CreatingSellAuditTable() throws Exception {
+        Path dbPath = tempDir.resolve("v1-fishing.db");
+        try (Connection raw = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
+                Statement st = raw.createStatement()) {
+            st.execute("CREATE TABLE schema_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
+            st.execute("INSERT INTO schema_meta(key, value) VALUES ('schema_version', '1')");
+            st.execute("PRAGMA user_version = 1");
+        }
+
+        String saleId = "88888888-8888-8888-8888-888888888888";
+        FishingDatabase.SellAuditRecord record = sampleSellAuditRecord(saleId, "PREPARED", 1000L, 1000L);
+        try (FishingDatabase db = new FishingDatabase(dbPath)) {
+            assertTrue(db.integrityCheck());
+            assertEquals("2", db.readSchemaMeta("schema_version"));
+            db.insertSellAudit(record);
+            assertEquals(record, db.getSellAudit(saleId).orElseThrow());
+        }
+
+        try (Connection raw = DriverManager.getConnection("jdbc:sqlite:" + dbPath);
+                Statement st = raw.createStatement()) {
+            try (ResultSet rs = st.executeQuery("PRAGMA user_version")) {
+                assertTrue(rs.next());
+                assertEquals(2, rs.getInt(1));
+            }
+            try (ResultSet rs =
+                    st.executeQuery(
+                            "SELECT name FROM sqlite_master WHERE type='table' AND name='fish_sell_audit'")) {
+                assertTrue(rs.next());
+                assertEquals("fish_sell_audit", rs.getString(1));
+            }
+        }
+
+        try (FishingDatabase db = new FishingDatabase(dbPath)) {
+            assertEquals("2", db.readSchemaMeta("schema_version"));
+            assertEquals(record, db.getSellAudit(saleId).orElseThrow());
+        }
+    }
+
+    private static FishingDatabase.SellAuditRecord sampleSellAuditRecord(
+            String saleId, String status, long createdAtMs, long updatedAtMs) {
+        UUID player = UUID.fromString("44444444-4444-4444-4444-444444444444");
+        String itemsJson =
+                FishingDatabase.encodeSellAuditItems(
+                        List.of(
+                                new FishingDatabase.SellAuditItem(
+                                        "kuromaguro", "クロマグロ", player, 2, 110.5, true, 1000L, 125L, 1125L,
+                                        true)));
+        return new FishingDatabase.SellAuditRecord(
+                saleId,
+                player,
+                "Tester",
+                "2026-12-19",
+                "BULK",
+                status,
+                2000L,
+                500,
+                250L,
+                2250L,
+                225_000L,
+                null,
+                null,
+                itemsJson,
+                createdAtMs,
+                updatedAtMs);
     }
 }

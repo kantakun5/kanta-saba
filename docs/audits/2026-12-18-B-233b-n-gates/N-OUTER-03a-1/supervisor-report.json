@@ -1,0 +1,21 @@
+{
+    "primaryHaltCode":  "GATE_OUTER_ANCHOR_STATE_3",
+    "observedReasons":  [
+                            "HALT-WAL-CORRUPT-OR-MIRROR-MISMATCH",
+                            "Step1a:MIRROR_UNREADABLE:mirror is not a valid entry: expected \u0027\"\u0027 at 1"
+                        ],
+    "unobservableChecks":  [
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 1b)",
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 2a/2b/2c)",
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 3)",
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4a)",
+                               "UNOBSERVABLE_DUE_TO_PREREQUISITE_FAILURE(Step 4b/4c)"
+                           ],
+    "priorPassedGates":  [
+                             "O1",
+                             "O2",
+                             "O3",
+                             "O4"
+                         ],
+    "paperLaunched":  false
+}

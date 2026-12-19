@@ -1,0 +1,738 @@
+{
+  "baseUrl": "https://knt5.com",
+  "repoMode": "main-env-after-merge",
+  "startedAt": "2026-12-18T18:47:49.456Z",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": [],
+  "httpErrors": [],
+  "checks": {
+    "desktopReady": true,
+    "desktop": {
+      "title": "かんたラボ | knt5.com",
+      "ready": "complete",
+      "cardCount": 60,
+      "firstCardTitle": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+      "firstCardText": "全2枚生活・便利テスト公開中実装 2026-12-19料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）全12作物の種を100C/個で購入できる種ショップと、食料品商マロンのデイリー食材依頼が登場！食材ガイド48件で入手先もすぐ分かるので、作ってみたい料理から逆算して材料を集められます。楽しみ！ 0ここ気になる 0詳細 →",
+      "mediaImageCount": 51,
+      "brokenImages": [],
+      "mediaImages": [
+        {
+          "src": "https://knt5.com/api/lab/media/55ddb997033099c0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/ec25f8280b8c76cf",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/3bb31f273bccf2a7",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a5fe2b8ca31d8039",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f7520f509ea8991b",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/edb3fb0c0a80bd1c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1ce8b34690a9f82e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/40ed5ce86c5d477d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/53ca33f76f65c76e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/57ecdb7760dc4156",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/d6c2f94f2aae3363",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8df14f8c2e5049d3",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/dc1b46b1cb08aed8",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e4ee677c133ccd26",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4797a812d0ae7ab5",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/ce6b030ae933bffc",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e8eb10bae0189338",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8e0fba638a5fd9ae",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/2a6c01e660e5d3e8",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/86d18e5b26b6b702",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4aa9fb25273f67b1",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/49ce2f06b9ca49b4",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b7ab87f3a677fa06",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/6c1239793ebe18e0",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e1f70e405e26ec2d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8e9daebd6aac0601",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/9310c36e94c30f59",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1aea3ed3e8e33b90",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/79f739a45a2ea8a8",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4c3210efff127047",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/79f739a45a2ea8a8",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4431ea10f86c7f75",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/461b11a94414f643",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/9e684c9db638f9a1",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/57af7fbb1c357064",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/066ef5f641895935",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/5b53cd8482e775ee",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/815010ad11d92565",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4e31d1a917e7960c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/74e1e5add46c2589",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/3e1e2f651aa13f03",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/9b00c2b53dd3b8fe",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a11e6d5a39a1292e",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/243bed3eaeaa9faf",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/445a0e4ffe637e07",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/59d00660004502f3",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/38eb2a218ecb818d",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/645de6d28e14738c",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/792a5c38b5c814b6",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/0434525afa1d12bc",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/adaf9ad419cb36e9",
+          "w": 0,
+          "h": 0,
+          "complete": false
+        }
+      ],
+      "scrollWidth": 1440,
+      "clientWidth": 1440,
+      "innerWidth": 1440,
+      "bodyScrollWidth": 1440,
+      "horizontalOverflow": 0,
+      "textHasSeedShop": true,
+      "textHasDaily": true,
+      "textHasGuide": true,
+      "drawerHidden": true,
+      "lightboxHidden": true
+    },
+    "drawerOpened": true,
+    "drawerReady": true,
+    "drawer": {
+      "hidden": false,
+      "title": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+      "text": "生活・便利\nテスト公開中\n実装 2026-12-19\n料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）\n✕\n実機スクリーンショット（2枚）\nクリックで拡大\n\n料理専用6タブ画面のショップタブ（既存画面）。今回のアップデートでショップタブ内に「種・デイリー」「食材ガイド」サブビューを追加し、全12作物の種100C購入・本日のマロン依頼・食材ガイドを利用可能。\n\nいま作っている内容\n\n料理に必要な材料を集める導線が整いました。全12作物の種は食料品商マロン解放後に100C/個で購入でき、購入上限なしです。販売は種のみで食材・魚は販売しないため、既存の種ドロップ率と収穫返却は不変です。マロンのデイリー食材依頼は1日1件・02:00 JST更新で、非作物36種から日替わり1種（前日と同じ食材は回避）・全プレイヤー共通です。対象の食材を3個納品すると250C＋おまかせ種1個がもらえ、1日1回までで完了後は同日再納品不可、失敗・所持不足時は消費なしで安心です。食材ガイド48件（作物12＋非作物36）を収録し、/cook guide [1-3] と /cook daily で確認できます。既存6タブは増やさず、レシピ詳細・ツールチップに入手先表示も追加しました。ショップタブ内サブビュー（調味料・器具／種・デイリー／食材ガイド）や、チェストGUIの種ショップ・本日の依頼カードからもそのまま手続きできます。\n\n楽しみ！ 0\nここ気になる 0\nいま決まっていること\n種ショップ：全12作物の種を100C/個で販売（食料品商マロン解放後・購入上限なし）。販売は種のみで食材・魚は販売せず、既存の種ドロップ率と収穫返却は不変\nマロンのデイリー食材依頼：1日1件・02:00 JST更新、非作物36種から日替わり1種（前日と同じ食材は回避）・全プレイヤー共通。3個納品で250C＋おまかせ種1個、1日1回で完了後は同日再納品不可、失敗・所持不足時は消費なし\n食材ガイド48件（作物12＋非作物36）：/cook guide [1-3] と /co",
+      "imageCount": 3,
+      "images": [
+        {
+          "src": "https://knt5.com/api/lab/media/55ddb997033099c0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/55ddb997033099c0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/96d2c43a040cc5f3",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        }
+      ],
+      "brokenImages": []
+    },
+    "lightboxOpened": true,
+    "lightbox": {
+      "hidden": false,
+      "hasImg": true,
+      "imgW": 1280,
+      "imgH": 720,
+      "caption": "料理専用6タブ画面のショップタブ（既存画面）。今回のアップデートでショップタブ内に「種・デイリー」「食材ガイド」サブビューを追加し、全12作物の種100C購入・本日のマロン依頼・食材ガイドを利用可能。"
+    },
+    "lightboxNextClicked": true,
+    "lightboxSecond": {
+      "hidden": false,
+      "hasImg": true,
+      "imgW": 1280,
+      "imgH": 720,
+      "caption": "定番料理図鑑（既存画面）。今回のアップデートでレシピ詳細・ツールチップに食材の入手先表示を追加し、/cook guide [1-3] で48件の食材ガイドも確認可能。"
+    },
+    "mobileReady": true,
+    "mobile": {
+      "title": "かんたラボ | knt5.com",
+      "ready": "complete",
+      "cardCount": 60,
+      "firstCardTitle": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+      "firstCardText": "全2枚生活・便利テスト公開中実装 2026-12-19料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）全12作物の種を100C/個で購入できる種ショップと、食料品商マロンのデイリー食材依頼が登場！食材ガイド48件で入手先もすぐ分かるので、作ってみたい料理から逆算して材料を集められます。楽しみ！ 0ここ気になる 0詳細 →",
+      "mediaImageCount": 51,
+      "brokenImages": [],
+      "mediaImages": [
+        {
+          "src": "https://knt5.com/api/lab/media/55ddb997033099c0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/ec25f8280b8c76cf",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/3bb31f273bccf2a7",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a5fe2b8ca31d8039",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/f7520f509ea8991b",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/edb3fb0c0a80bd1c",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1ce8b34690a9f82e",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/40ed5ce86c5d477d",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/53ca33f76f65c76e",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/57ecdb7760dc4156",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/d6c2f94f2aae3363",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8df14f8c2e5049d3",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/dc1b46b1cb08aed8",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e4ee677c133ccd26",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4797a812d0ae7ab5",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/ce6b030ae933bffc",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e8eb10bae0189338",
+          "w": 768,
+          "h": 432,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8e0fba638a5fd9ae",
+          "w": 1440,
+          "h": 900,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/2a6c01e660e5d3e8",
+          "w": 854,
+          "h": 480,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/86d18e5b26b6b702",
+          "w": 960,
+          "h": 540,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4aa9fb25273f67b1",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/49ce2f06b9ca49b4",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/b7ab87f3a677fa06",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/6c1239793ebe18e0",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/e1f70e405e26ec2d",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/8e9daebd6aac0601",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/9310c36e94c30f59",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/1aea3ed3e8e33b90",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/79f739a45a2ea8a8",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4c3210efff127047",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/79f739a45a2ea8a8",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4431ea10f86c7f75",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/461b11a94414f643",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/9e684c9db638f9a1",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/57af7fbb1c357064",
+          "w": 512,
+          "h": 512,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/066ef5f641895935",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/5b53cd8482e775ee",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/815010ad11d92565",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/4e31d1a917e7960c",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/74e1e5add46c2589",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/3e1e2f651aa13f03",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/9b00c2b53dd3b8fe",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/a11e6d5a39a1292e",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/243bed3eaeaa9faf",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/445a0e4ffe637e07",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/59d00660004502f3",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/38eb2a218ecb818d",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/645de6d28e14738c",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/792a5c38b5c814b6",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/0434525afa1d12bc",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        },
+        {
+          "src": "https://knt5.com/api/lab/media/adaf9ad419cb36e9",
+          "w": 1280,
+          "h": 720,
+          "complete": true
+        }
+      ],
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "innerWidth": 390,
+      "bodyScrollWidth": 390,
+      "horizontalOverflow": 0,
+      "textHasSeedShop": true,
+      "textHasDaily": true,
+      "textHasGuide": true,
+      "drawerHidden": true,
+      "lightboxHidden": true
+    },
+    "apiCatalog": {
+      "status": 200,
+      "topId": "feat-cooking-ingredient-gathering-flow",
+      "topTitle": "料理の材料集めがもっと気軽に！全12種の種ショップ＆マロンの日替わり食材依頼＆食材ガイド48件（/cook）",
+      "topShots": 2,
+      "topShotKinds": [
+        "image",
+        "image"
+      ],
+      "cookUsage": "/cook [dex|ai|chef|studio|shop|rank|feast|recipes|guide [1-3]|daily|toggle|art|classic|help]",
+      "cookDesc": "グルメ料理の専用6タブ画面を開く（定番40種図鑑＆シェフ手帳・AI創作図鑑＆3D見た目・AIシェフ相談・見た目スタジオ・料理ショップ・食卓＆器具管理・全12種の種を100Cで購入できる種ショップ（マロン解放後）・3個納品で250C＋おまかせ種1個の本日のデイリー食材依頼・/cook guide 1〜3の食材ガイド・/cook classic で54枠チェスト切替）",
+      "rateIds": [
+        "rate-cooking-seed-shop",
+        "rate-cooking-daily-request"
+      ],
+      "version": "v-6ba401c76a51a9d2"
+    }
+  },
+  "browser": "Chrome/159.0.8154.59",
+  "ignoredFaviconErrors": [
+    "502 https://knt5.com/favicon.ico",
+    "Failed to load resource: the server responded with a status of 502 ()",
+    "502 https://knt5.com/favicon.ico",
+    "Failed to load resource: the server responded with a status of 502 ()"
+  ],
+  "finishedAt": "2026-12-18T18:48:02.345Z",
+  "ok": true
+}

@@ -32,6 +32,10 @@ public final class PotionTexts {
             case FEATHER_STEP -> "氷上疾走の霊薬";
             case DOUBLE_XP -> "知恵の霊薬";
             case MYSTERY_BREW -> "禁断の闇鍋ポーション";
+            case BOSS_SLAYER_GUARD -> "王殺しの守り";
+            case BOSS_SLAYER_FOCUS -> "王殺しの集中";
+            case BOSS_SLAYER_PURGE -> "王殺しの浄化";
+            case ABYSS_ELIXIR -> "深淵の霊薬";
         };
     }
 
@@ -65,6 +69,10 @@ public final class PotionTexts {
             case FEATHER_STEP -> "水面を走ると2秒だけ安全な一時氷床を展開";
             case DOUBLE_XP -> "経験値オーブの獲得量が1.5倍（上限+" + use.doubleXpExtraCap() + "）";
             case MYSTERY_BREW -> "他22種からランダムに2つの効果が同時発動";
+            case BOSS_SLAYER_GUARD -> "ボスからの被ダメージ -8%（対ボス限定）";
+            case BOSS_SLAYER_FOCUS -> "ボスへの与ダメージ +5%（対ボス限定）";
+            case BOSS_SLAYER_PURGE -> "ボスの状態異常時間 -30%（対ボス限定）";
+            case ABYSS_ELIXIR -> "ボスからの被ダメージ -6%／ボスへの与ダメージ +3%（対ボス限定）";
         };
     }
 
@@ -99,6 +107,8 @@ public final class PotionTexts {
             case FEATHER_STEP -> seconds + "秒・元が水源のみ一時変換（レイド無効）";
             case DOUBLE_XP -> seconds + "秒・1オーブあたり最大+" + use.doubleXpExtraCap() + "まで";
             case MYSTERY_BREW -> seconds + "秒・何が起きるかはお楽しみ";
+            case BOSS_SLAYER_GUARD, BOSS_SLAYER_FOCUS, BOSS_SLAYER_PURGE, ABYSS_ELIXIR ->
+                    seconds + "秒・王殺し系は同時に1本のみ";
         };
     }
 
@@ -127,6 +137,10 @@ public final class PotionTexts {
             case FEATHER_STEP -> 0x74B9FF;
             case DOUBLE_XP -> 0x2E86DE;
             case MYSTERY_BREW -> 0x6C2DC7;
+            case BOSS_SLAYER_GUARD -> 0x7A5C2E;
+            case BOSS_SLAYER_FOCUS -> 0xB03A2E;
+            case BOSS_SLAYER_PURGE -> 0x3E7CB1;
+            case ABYSS_ELIXIR -> 0x3B2A5E;
         };
     }
 
@@ -155,6 +169,10 @@ public final class PotionTexts {
             case FEATHER_STEP -> "氷上疾走";
             case DOUBLE_XP -> "知恵";
             case MYSTERY_BREW -> "禁断の闇鍋";
+            case BOSS_SLAYER_GUARD -> "王殺しの守り";
+            case BOSS_SLAYER_FOCUS -> "王殺しの集中";
+            case BOSS_SLAYER_PURGE -> "王殺しの浄化";
+            case ABYSS_ELIXIR -> "深淵";
         };
     }
 
@@ -187,6 +205,10 @@ public final class PotionTexts {
             case FEATHER_STEP -> "氷上疾走になった（" + seconds + "秒）";
             case DOUBLE_XP -> "知恵の霊薬が発動した（" + seconds + "秒）";
             case MYSTERY_BREW -> "禁断の闇鍋が弾けた（" + seconds + "秒）";
+            case BOSS_SLAYER_GUARD -> "王殺しの守りが発動した（" + seconds + "秒）";
+            case BOSS_SLAYER_FOCUS -> "王殺しの集中が発動した（" + seconds + "秒）";
+            case BOSS_SLAYER_PURGE -> "王殺しの浄化が発動した（" + seconds + "秒）";
+            case ABYSS_ELIXIR -> "深淵の霊薬が発動した（" + seconds + "秒）";
         };
     }
 
@@ -214,6 +236,10 @@ public final class PotionTexts {
             case FEATHER_STEP -> "氷上疾走が切れた";
             case DOUBLE_XP -> "知恵の霊薬が切れた";
             case MYSTERY_BREW -> "禁断の闇鍋が落ち着いた";
+            case BOSS_SLAYER_GUARD -> "王殺しの守りが切れた";
+            case BOSS_SLAYER_FOCUS -> "王殺しの集中が切れた";
+            case BOSS_SLAYER_PURGE -> "王殺しの浄化が切れた";
+            case ABYSS_ELIXIR -> "深淵の霊薬が切れた";
         };
     }
 
@@ -246,6 +272,10 @@ public final class PotionTexts {
             case FEATHER_STEP -> "氷上疾走：かけ直し（" + seconds + "秒）";
             case DOUBLE_XP -> "知恵：かけ直し（" + seconds + "秒）";
             case MYSTERY_BREW -> "禁断の闇鍋：かけ直し（" + seconds + "秒）";
+            case BOSS_SLAYER_GUARD -> "王殺しの守り：かけ直し（" + seconds + "秒）";
+            case BOSS_SLAYER_FOCUS -> "王殺しの集中：かけ直し（" + seconds + "秒）";
+            case BOSS_SLAYER_PURGE -> "王殺しの浄化：かけ直し（" + seconds + "秒）";
+            case ABYSS_ELIXIR -> "深淵の霊薬：かけ直し（" + seconds + "秒）";
         };
     }
 
@@ -277,7 +307,11 @@ public final class PotionTexts {
                     TITAN_REACH,
                     FEATHER_STEP,
                     DOUBLE_XP,
-                    MYSTERY_BREW -> drank(applied, seconds);
+                    MYSTERY_BREW,
+                    BOSS_SLAYER_GUARD,
+                    BOSS_SLAYER_FOCUS,
+                    BOSS_SLAYER_PURGE,
+                    ABYSS_ELIXIR -> drank(applied, seconds);
         };
     }
 
@@ -331,8 +365,12 @@ public final class PotionTexts {
     }
 
     public static String unknownKind() {
+        // 王殺し霊薬は解禁ゲート配下のため、通常の一覧には出さない（従来 23 種のみ列挙）。
         StringBuilder ids = new StringBuilder();
         for (PotionKind kind : PotionKind.values()) {
+            if (kind.isBossPrep()) {
+                continue;
+            }
             if (!ids.isEmpty()) {
                 ids.append(", ");
             }

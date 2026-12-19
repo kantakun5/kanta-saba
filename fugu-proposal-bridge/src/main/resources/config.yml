@@ -1,7 +1,11 @@
 worker-base-url: "http://127.0.0.1:8788"
 # Keep false; the worker secret must not cross a public tunnel.
 allow-remote-worker: false
-shared-secret: "dev-only-change-me"
+# Production: keep the inline secret blank and point shared-secret-file at a one-line
+# secret file inside the server root (for example "ai-worker/proposal-secret.txt").
+# The external file wins over the inline value; BOM/CRLF are normalized. Do not commit it.
+shared-secret: ""
+shared-secret-file: "ai-worker/proposal-secret.txt"
 # Verify servers may set this true while using the dev secret. Production must keep false.
 allow-dev-secret: false
 # Set true on production; a dev secret is then refused even with allow-dev-secret.

@@ -1,5 +1,6 @@
 package dev.fugu.cooking.ai;
 
+import dev.fugu.cooking.catalog.BossDishUnlock;
 import dev.fugu.cooking.catalog.DishCatalog;
 import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.DishStation;
@@ -167,7 +168,18 @@ public final class CookingAiClient implements AutoCloseable {
         }
     }
 
+    /** レガシー（ゲートのみ）相談。互換のためゲートON時はレベル要件を適用しない。 */
     public CompletableFuture<Optional<AiChefSuggestion>> suggestChefAsync(List<IngredientToken> heldTokens) {
+        return suggestChefAsync(heldTokens,
+                config.bossDishesEnabled() ? BossDishUnlock.ADVANCED_LEVEL : 1);
+    }
+
+    /**
+     * B-268: レベル付き相談。ロック済みボス料理の {@code target_dish_id} は
+     * {@link #parseChefSuggestion(String, boolean, int)} で受理しない。
+     */
+    public CompletableFuture<Optional<AiChefSuggestion>> suggestChefAsync(
+            List<IngredientToken> heldTokens, int harvesterLevel) {
         if (!config.aiEnabled() || heldTokens == null || heldTokens.isEmpty()) {
             return CompletableFuture.completedFuture(Optional.empty());
         }
@@ -200,7 +212,8 @@ public final class CookingAiClient implements AutoCloseable {
                                 + " latencyMs=" + elapsedMs(started));
                         return Optional.empty();
                     }
-                    return parseChefSuggestion(extractMessageContent(result.body()));
+                    return parseChefSuggestion(
+                            extractMessageContent(result.body()), config.bossDishesEnabled(), harvesterLevel);
                 } catch (InterruptedException ex) {
                     Thread.currentThread().interrupt();
                     return Optional.empty();
@@ -456,7 +469,31 @@ public final class CookingAiClient implements AutoCloseable {
         }
     }
 
+    /** ゲートOFF互換の旧シグネチャ（ボス料理の target は受理しない）。 */
     public static Optional<AiChefSuggestion> parseChefSuggestion(String rawContent) {
+        return parseChefSuggestion(rawContent, false);
+    }
+
+    /**
+     * @param bossDishesEnabled ゲートOFF時はボス料理の {@code target_dish_id} を受理しない
+     *        （提案自体は title/advice のみで成立させる）。
+     *        レガシー互換: ゲートON時はレベル要件を適用しない。
+     */
+    public static Optional<AiChefSuggestion> parseChefSuggestion(
+            String rawContent, boolean bossDishesEnabled) {
+        return parseChefSuggestion(rawContent, bossDishesEnabled,
+                bossDishesEnabled ? BossDishUnlock.ADVANCED_LEVEL : 1);
+    }
+
+    /**
+     * B-268: ゲート+レベル付き受理。レベル不足のボス料理の {@code target_dish_id} は
+     * 空文字へ落とし、提案（title/advice）自体は成立させる。
+     *
+     * @param bossDishesEnabled {@code boss-dishes.enabled}
+     * @param harvesterLevel 対象プレイヤーの農林料理師レベル
+     */
+    public static Optional<AiChefSuggestion> parseChefSuggestion(
+            String rawContent, boolean bossDishesEnabled, int harvesterLevel) {
         if (rawContent == null || rawContent.isBlank()) {
             return Optional.empty();
         }
@@ -478,7 +515,10 @@ public final class CookingAiClient implements AutoCloseable {
                 return Optional.empty();
             }
             String targetDishId = map.get("target_dish_id") instanceof String d
-                    ? DishCatalog.byId(d).map(DishDefinition::id).orElse("")
+                    ? DishCatalog.byId(d)
+                            .filter(def -> DishCatalog.isVisibleOnGate(def, bossDishesEnabled, harvesterLevel))
+                            .map(DishDefinition::id)
+                            .orElse("")
                     : "";
             return Optional.of(new AiChefSuggestion(title, advice, List.of(), targetDishId, true));
         } catch (RuntimeException ex) {

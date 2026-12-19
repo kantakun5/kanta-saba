@@ -1,7 +1,9 @@
 package dev.fugu.raid;
 
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -143,6 +145,15 @@ public final class RaidMobService implements Listener {
     private volatile boolean glassCannonMutatorActive;
     private volatile long alarmActiveUntilNanos;
     private volatile List<SafeZoneBox> safeZones = List.of();
+    /** Safe-zone box -> owning cell (parallel to {@link #safeZones}); used for per-EXIT release. */
+    private volatile Map<SafeZoneBox, RaidCell> safeZoneCells = Map.of();
+    /**
+     * B-230 §3.2: primary-extraction attempts by EXIT cell. While a cell has at least one
+     * attempt, mob targeting/damage/intruder-return protection for that EXIT cell only is
+     * suspended; other safe zones (and PvP, handled elsewhere) are unaffected.
+     */
+    private final Map<RaidCell, java.util.Set<UUID>> primaryExtractAttemptsByCell =
+            new ConcurrentHashMap<>();
     private volatile int plannedCount;
     private volatile boolean dropsAllowed;
     private volatile BukkitTask safeZoneTask;
@@ -419,6 +430,18 @@ public final class RaidMobService implements Listener {
 
         List<SafeZoneBox> computedZones = computeSafeZones(layout, plan);
         this.safeZones = computedZones;
+        // Parallel box->cell mapping in the same filtered-cell order as computeSafeZones.
+        Map<SafeZoneBox, RaidCell> zoneCells = new LinkedHashMap<>();
+        List<RaidCell> safeCells = new ArrayList<>();
+        for (RaidCell cell : layout.cells()) {
+            if (isSafeRoomType(layout.type(cell))) {
+                safeCells.add(cell);
+            }
+        }
+        for (int i = 0; i < Math.min(computedZones.size(), safeCells.size()); i++) {
+            zoneCells.put(computedZones.get(i), safeCells.get(i));
+        }
+        this.safeZoneCells = zoneCells;
         this.activeWorld = world;
         this.activeSpawnRunId = runId;
         this.activeTier = tier;
@@ -821,6 +844,9 @@ public final class RaidMobService implements Listener {
                         * (bloodMoonMutatorActive ? RaidMutator.BLOOD_MOON_ATK_MULTIPLIER : 1.0)
                         * bonusAttackMultiplier;
         boolean applySpeed = frenzyMutatorActive;
+        if (this.activeWorld == null) {
+            this.activeWorld = world;
+        }
         acquireChunkTicket(world, Math.floorDiv(spawnLoc.getBlockX(), 16), Math.floorDiv(spawnLoc.getBlockZ(), 16));
         try {
             LivingEntity spawned =
@@ -836,7 +862,7 @@ public final class RaidMobService implements Listener {
                             });
             if (spawned != null && spawned.isValid() && !spawned.isDead()) {
                 trackedMobs.add(spawned.getUniqueId());
-                if (!isInSafeZone(spawnLoc)) {
+                if (!isProtectedFromMobs(spawnLoc)) {
                     homeLocations.put(spawned.getUniqueId(), spawnLoc.clone());
                 }
             }
@@ -853,12 +879,13 @@ public final class RaidMobService implements Listener {
         }
         try {
             entity.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999_999, 0, true, false));
-        } catch (Throwable ignored) {
-            // Mock safety
+        } catch (RuntimeException | LinkageError ignored) {
+            // Mock safety: frenzy speed is best-effort only.
         }
     }
 
     private void clearRoleTracking() {
+        clearPrimaryExtractSafeZoneReleases();
         homeLocations.clear();
         trackedMobs.clear();
         paidMobUuids.clear();
@@ -955,13 +982,13 @@ public final class RaidMobService implements Listener {
                         && (isAnyOwnedHostile(currentTarget)
                                 || RaidEncounterService.isOwnedPeddler(currentTarget)
                                 || (currentTarget instanceof Player tp
-                                        && (isInSafeZone(tp.getLocation())
+                                        && (isProtectedFromMobs(tp.getLocation())
                                                 || (downedService != null && downedService.isDowned(tp.getUniqueId()))
                                                 || (smokeStealthPredicate != null && smokeStealthPredicate.test(tp.getUniqueId())))))) {
                     mob.setTarget(null);
                 }
             }
-            if (isInSafeZone(entity.getLocation())) {
+            if (isProtectedFromMobs(entity.getLocation())) {
                 if (entity instanceof Mob mob) {
                     mob.setTarget(null);
                 }
@@ -995,11 +1022,162 @@ public final class RaidMobService implements Listener {
         return isInSafeZoneCoords(safeZones, blockX, blockY, blockZ);
     }
 
+    // ------------------------------------------------------------------
+    // B-230 §3.2: per-EXIT primary-extraction safe-zone release (mobs only)
+    // ------------------------------------------------------------------
+
+    /**
+     * Records an active primary-extraction attempt by {@code playerId} at {@code point}.
+     * Idempotent per player/point: repeated ticks do not inflate the reference count.
+     * Secondary points never release protection.
+     */
+    public void acquirePrimaryExtractSafeZoneRelease(RaidExtractPoint point, UUID playerId) {
+        if (point == null || point.isSecondary() || playerId == null || point.cell() == null) {
+            return;
+        }
+        primaryExtractAttemptsByCell
+                .computeIfAbsent(point.cell(), ignored -> ConcurrentHashMap.newKeySet())
+                .add(playerId);
+    }
+
+    /** Releases one player's attempt at {@code point}; the EXIT re-protects at zero attempts. */
+    public void releasePrimaryExtractSafeZoneRelease(RaidExtractPoint point, UUID playerId) {
+        if (point == null || playerId == null || point.cell() == null) {
+            return;
+        }
+        java.util.Set<UUID> attempts = primaryExtractAttemptsByCell.get(point.cell());
+        if (attempts != null) {
+            attempts.remove(playerId);
+            if (attempts.isEmpty()) {
+                primaryExtractAttemptsByCell.remove(point.cell(), attempts);
+            }
+        }
+    }
+
+    /** Releases every attempt by {@code playerId} (leave/death/quit paths where point is unknown). */
+    public void releasePrimaryExtractSafeZoneRelease(UUID playerId) {
+        if (playerId == null) {
+            return;
+        }
+        for (RaidCell cell : List.copyOf(primaryExtractAttemptsByCell.keySet())) {
+            java.util.Set<UUID> attempts = primaryExtractAttemptsByCell.get(cell);
+            if (attempts != null) {
+                attempts.remove(playerId);
+                if (attempts.isEmpty()) {
+                    primaryExtractAttemptsByCell.remove(cell, attempts);
+                }
+            }
+        }
+    }
+
+    public boolean isExitSafeZoneReleased(RaidExtractPoint point) {
+        if (point == null || point.cell() == null) {
+            return false;
+        }
+        java.util.Set<UUID> attempts = primaryExtractAttemptsByCell.get(point.cell());
+        return attempts != null && !attempts.isEmpty();
+    }
+
+    public boolean isExitSafeZoneReleasedForCell(RaidCell cell) {
+        if (cell == null) {
+            return false;
+        }
+        java.util.Set<UUID> attempts = primaryExtractAttemptsByCell.get(cell);
+        return attempts != null && !attempts.isEmpty();
+    }
+
+    public int primaryExtractAttemptCount(RaidCell cell) {
+        if (cell == null) {
+            return 0;
+        }
+        java.util.Set<UUID> attempts = primaryExtractAttemptsByCell.get(cell);
+        return attempts == null ? 0 : attempts.size();
+    }
+
+    public void clearPrimaryExtractSafeZoneReleases() {
+        primaryExtractAttemptsByCell.clear();
+    }
+
+    /** True when {@code location} lies in a safe-zone box whose EXIT cell is currently released. */
+    public boolean isInReleasedPrimaryExitZone(Location location) {
+        if (location == null || primaryExtractAttemptsByCell.isEmpty()) {
+            return false;
+        }
+        int bx = location.getBlockX();
+        int by = location.getBlockY();
+        int bz = location.getBlockZ();
+        for (SafeZoneBox box : safeZones) {
+            if (box.contains(bx, by, bz)) {
+                RaidCell cell = safeZoneCells.get(box);
+                if (cell != null && isExitSafeZoneReleasedForCell(cell)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Mob-protection predicate: inside a safe zone AND not in a released EXIT cell. Used only
+     * for raid-mob targeting, mob-inflicted damage and intruder return; the generic
+     * {@link #isInSafeZone(Location)} semantics (other callers) are unchanged.
+     */
+    public boolean isProtectedFromMobs(Location location) {
+        return isInSafeZone(location) && !isInReleasedPrimaryExitZone(location);
+    }
+
+    /** Removes one tracked owned mob (if present) and clears all of its tracking entries. */
+    public boolean removeTrackedMob(UUID mobUuid) {
+        if (mobUuid == null) {
+            return false;
+        }
+        boolean removed = false;
+        World world = resolveRaidWorld(activeWorld);
+        if (world != null) {
+            try {
+                Entity found = null;
+                java.util.Collection<Entity> entities = world.getEntities();
+                if (entities != null) {
+                    for (Entity candidate : entities) {
+                        if (mobUuid.equals(candidate.getUniqueId())) {
+                            found = candidate;
+                            break;
+                        }
+                    }
+                }
+                if (found == null) {
+                    found = world.getEntity(mobUuid);
+                }
+                if (found != null && isOwnedRaidMob(found) && found.isValid() && !found.isDead()) {
+                    found.remove();
+                    removed = true;
+                }
+            } catch (RuntimeException ex) {
+                plugin.getLogger()
+                        .log(Level.FINE, "Failed removing tracked raid mob " + mobUuid, ex);
+            }
+        }
+        untrackMob(mobUuid);
+        return removed;
+    }
+
+    private void untrackMob(UUID mobUuid) {
+        trackedMobs.remove(mobUuid);
+        homeLocations.remove(mobUuid);
+        paidMobUuids.remove(mobUuid);
+        alarmEngagedAtNanos.remove(mobUuid);
+        alarmTriggeredMobs.remove(mobUuid);
+        casterCooldownUntilNanos.remove(mobUuid);
+        lastPlayerAttackerByMob.remove(mobUuid);
+    }
+
     public void shutdown(World world) {
         stopNewDrops();
         stopSafeZoneTask();
         purgeOwnedEntities(world, false);
         safeZones = List.of();
+        safeZoneCells = Map.of();
+        clearPrimaryExtractSafeZoneReleases();
         activeWorld = null;
         plannedCount = 0;
     }
@@ -1031,7 +1209,7 @@ public final class RaidMobService implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (victim instanceof Player && isInSafeZone(victim.getLocation())) {
+        if (victim instanceof Player && isProtectedFromMobs(victim.getLocation())) {
             event.setCancelled(true);
         }
     }
@@ -1051,7 +1229,7 @@ public final class RaidMobService implements Listener {
             return;
         }
         if (target instanceof Player playerTarget) {
-            if (isInSafeZone(playerTarget.getLocation())
+            if (isProtectedFromMobs(playerTarget.getLocation())
                     || (downedService != null && downedService.isDowned(playerTarget.getUniqueId()))
                     || (smokeStealthPredicate != null && smokeStealthPredicate.test(playerTarget.getUniqueId()))) {
                 event.setCancelled(true);
@@ -1116,6 +1294,11 @@ public final class RaidMobService implements Listener {
         }
     }
 
+    /**
+     * B-230 G7-M40-07 (mob side): virtual-HP conversion uses the post-armor FINAL damage
+     * (same contract as {@link RaidBossService#onEntityDamage}), so armor reduction is not
+     * cancelled by scaling. The lethal blow is judged on the virtual amount.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamage(EntityDamageEvent event) {
         Entity victim = event.getEntity();
@@ -1126,29 +1309,31 @@ public final class RaidMobService implements Listener {
         if (tags != null && tags.contains(RaidBossService.RAID_BOSS_TAG)) {
             return;
         }
-        double rawDamage = event.getDamage();
-        if (glassCannonMutatorActive) {
-            rawDamage *= RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER;
-        }
-        PersistentDataContainer pdc = victim.getPersistentDataContainer();
-        Double scale = pdc != null ? pdc.get(MOB_HP_SCALE_KEY, PersistentDataType.DOUBLE) : null;
-        if (scale == null || !Double.isFinite(scale) || scale <= 0.0 || scale >= 1.0) {
-            if (glassCannonMutatorActive) {
-                event.setDamage(rawDamage);
-            }
+        double finalDamage = event.getFinalDamage();
+        if (!Double.isFinite(finalDamage) || finalDamage <= 0.0) {
             return;
         }
-        double scaledDamage = rawDamage * scale;
-        double absorption =
-                Double.isFinite(living.getAbsorptionAmount())
-                        ? Math.max(0.0, living.getAbsorptionAmount())
-                        : 0.0;
-        double remPhys = Math.max(0.0, living.getHealth()) + absorption;
-        double remVirtual = remPhys / scale;
-        if (rawDamage >= remVirtual - 1e-4) {
-            scaledDamage = Math.max(scaledDamage, remPhys + 1.0);
+        double multiplier =
+                glassCannonMutatorActive ? RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER : 1.0;
+        PersistentDataContainer pdc = victim.getPersistentDataContainer();
+        Double scale = pdc != null ? pdc.get(MOB_HP_SCALE_KEY, PersistentDataType.DOUBLE) : null;
+        boolean scaled = scale != null && Double.isFinite(scale) && scale > 0.0 && scale < 1.0;
+        double virtualDamage = finalDamage * multiplier;
+        double desiredFinal = scaled ? virtualDamage * scale : virtualDamage;
+        if (scaled) {
+            double absorption =
+                    Double.isFinite(living.getAbsorptionAmount())
+                            ? Math.max(0.0, living.getAbsorptionAmount())
+                            : 0.0;
+            double remPhys = Math.max(0.0, living.getHealth()) + absorption;
+            double remVirtual = remPhys / scale;
+            if (virtualDamage >= remVirtual - 1e-4) {
+                desiredFinal = Math.max(desiredFinal, remPhys + 1.0);
+            }
         }
-        event.setDamage(scaledDamage);
+        if (Math.abs(desiredFinal - finalDamage) > 1e-12) {
+            RaidBossService.applyDesiredFinalDamage(event, desiredFinal);
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -1194,7 +1379,7 @@ public final class RaidMobService implements Listener {
         }
         if (isOwnedRaidMob(attacker)
                 && victim instanceof Player playerVictim
-                && !isInSafeZone(playerVictim.getLocation())) {
+                && !isProtectedFromMobs(playerVictim.getLocation())) {
             RaidMobArchetype attackerType = mobArchetype(attacker);
             if (attackerType != null && attackerType.role() == RaidMobRole.CASTER) {
                 applyCasterDebuff(playerVictim, attackerType);
@@ -1574,7 +1759,7 @@ public final class RaidMobService implements Listener {
                         && !targetPlayer.isDead()
                         && targetPlayer.getWorld() != null
                         && world.equals(targetPlayer.getWorld())
-                        && !isInSafeZone(targetPlayer.getLocation())
+                        && !isProtectedFromMobs(targetPlayer.getLocation())
                         && targetPlayer.getLocation().distanceSquared(entity.getLocation()) <= 100.0) {
                     casterCooldownUntilNanos.put(mobId, now + CASTER_PULSE_COOLDOWN_NANOS);
                     applyCasterDebuff(targetPlayer, archetype);
@@ -1605,10 +1790,12 @@ public final class RaidMobService implements Listener {
             }
             double offsetX = (i == 0 ? 1.5 : -1.5);
             Location spawnLoc = loc.clone().add(offsetX, 0.0, 0.0);
-            if (isInSafeZone(spawnLoc)) {
+            // B-230 patrol P2-4: use the mob-protection predicate so reinforcements are not
+            // bounced out of an EXIT cell whose protection is released for primary extraction.
+            if (isProtectedFromMobs(spawnLoc)) {
                 spawnLoc = loc.clone();
             }
-            if (isInSafeZone(spawnLoc)) {
+            if (isProtectedFromMobs(spawnLoc)) {
                 continue;
             }
             try {
@@ -1628,7 +1815,9 @@ public final class RaidMobService implements Listener {
                                             spawned.addPotionEffect(
                                                     new PotionEffect(
                                                             PotionEffectType.SPEED, 999_999, 0, true, false));
-                                        } catch (Throwable ignored) {}
+                                        } catch (RuntimeException | LinkageError ignored) {
+                                            // Best-effort frenzy speed on reinforcement spawn.
+                                        }
                                     }
                                 });
                 if (summoned != null && summoned.isValid() && !summoned.isDead()) {
@@ -1645,7 +1834,7 @@ public final class RaidMobService implements Listener {
             alarmActiveUntilNanos = nowNanos + ALARM_BANNER_DURATION_NANOS;
             for (Player player : world.getPlayers()) {
                 if (player != null && player.isOnline()) {
-                    player.sendActionBar(Component.text("[警報] 斥候が増援を要請！", NamedTextColor.RED));
+                    RaidActionBarCompat.show("FuguRaid", player, Component.text("[警報] 斥候が増援を要請！", NamedTextColor.RED));
                 }
             }
         }
@@ -1678,8 +1867,8 @@ public final class RaidMobService implements Listener {
             if (casterType == RaidMobArchetype.ABYSS_VOID_STALKER) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, 40, 0, true, true));
             }
-        } catch (Throwable ignored) {
-            // Mocked player/registry safety
+        } catch (RuntimeException | LinkageError ignored) {
+            // Mocked player/registry safety: caster debuff is best-effort only.
         }
     }
 

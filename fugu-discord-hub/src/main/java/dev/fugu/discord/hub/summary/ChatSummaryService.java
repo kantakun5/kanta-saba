@@ -112,6 +112,25 @@ public final class ChatSummaryService {
                 });
     }
 
+    /**
+     * Whether {@link #auto(UUID, Long)} would send for this player, without any side effects:
+     * no model call, no sent-summary recording, and no rate-limit or cache mutation (B-239
+     * {@code ChatSummaryProbe} backing).
+     */
+    public boolean hasPendingAuto(UUID playerId, Long lastQuit) {
+        if (playerId == null || !available()) {
+            return false;
+        }
+        if (lastQuit != null && sent != null && sent.already(playerId, lastQuit)) {
+            return false;
+        }
+        long now = clock.getAsLong();
+        long range = rangeStart(lastQuit);
+        List<ChatLog.Line> rows = materials(range, now);
+        return ChatSummaryGate.decide(lastQuit, now, limits.offlineMs(), rows.size(), limits.minMessages())
+                == ChatSummaryGate.Auto.SEND;
+    }
+
     public Manual manual(UUID playerId) {
         return manual(playerId, null);
     }

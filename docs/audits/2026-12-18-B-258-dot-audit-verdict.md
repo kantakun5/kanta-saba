@@ -1,0 +1,17 @@
+# B-258 静的設計監査
+ 
+受付: 19c3ffd01f8837f74587420663d74b907f776bea7e7fdc28ee670baf6bfdd325
+提出HEAD: 406f80f992b95308fec5d8c70f64b714a973bf0d
+判定: 文書修正・独立再読済み / 着工保留
+コード・実機・本番の作業なし。実装・検証・CLOSED は別判定。
+
+## 修正と再確認
+- 本人決定：新モードは対応Companion必須。未対応は課金前に拒否し、既存SANDBOXの入場を変更しない。
+- 本人決定：対象の戦利品係数は既存値の1.30倍。+0.30加算は不採用、換金単価・確定封印書・PVE/SANDBOXは対象外。
+- 固定名簿・開始予約・確定支払の保全、PvP保護復帰、旧版互換・受入条件、先行バッチと着工ゲートを照合。
+- 5名体制で監査。別担当が最終3本・適用境界を照合し、文書上の返却を妨げる指摘を解消。
+
+## 保全・全文修正版
+- [docs/batches/B-258-RAID-PVPVE-PVE-MATCHMAKING-NAMETAG.md](revised/docs/batches/B-258-RAID-PVPVE-PVE-MATCHMAKING-NAMETAG.md) 原本 SHA-256: C2F3AC67066FB509F85D3F9CB6344C00F4A3DF4639F5A7D67FCAB4CD4299E128 / 修正 SHA-256: 79794EC625AF2E7D55E003789C8B4B8CA08A2760C2A3F7161A707E07BD759F0B
+- [docs/audits/2026-12-18-raid-pvpve-redesign.md](revised/docs/audits/2026-12-18-raid-pvpve-redesign.md) 原本 SHA-256: 19E9DC22EB4223EA873B85FA0AF763488205265C93506E9FBC69EC33ED7BA0DE / 修正 SHA-256: 9DD52959176C97B29003587580E680E94B43319EE4155DC761092E571CBA13D2
+- [docs/audits/2026-12-18-raid-deep-analysis.md](revised/docs/audits/2026-12-18-raid-deep-analysis.md) 原本 SHA-256: EA39BFDA88AC73889A3FC005DA0FA90B32A71A9C54557DB6AB4CEB8512544BA1 / 修正 SHA-256: E8916A6B1A5AC88431E3DF415E8E793E5A75807E132E9508E4B12D5AA9A6B40C

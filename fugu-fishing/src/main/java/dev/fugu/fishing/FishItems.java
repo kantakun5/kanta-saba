@@ -35,6 +35,16 @@ public final class FishItems {
 
     private FishItems() {}
 
+    public static void applyFishItemModel(ItemMeta meta, FishSpecies species) {
+        if (meta == null || species == null) {
+            return;
+        }
+        NamespacedKey itemModelKey = species.itemModelKey();
+        if (itemModelKey != null) {
+            meta.setItemModel(itemModelKey);
+        }
+    }
+
     public static void writeFishPdc(PersistentDataContainer pdc, StoredFish fish) {
         Objects.requireNonNull(pdc, "pdc");
         Objects.requireNonNull(fish, "fish");
@@ -160,6 +170,7 @@ public final class FishItems {
                                 .decoration(TextDecoration.ITALIC, false));
             }
             meta.lore(lore);
+            applyFishItemModel(meta, species);
             writeFishPdc(meta.getPersistentDataContainer(), fish);
             stack.setItemMeta(meta);
         }

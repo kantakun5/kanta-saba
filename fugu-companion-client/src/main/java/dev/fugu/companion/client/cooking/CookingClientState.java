@@ -1,5 +1,8 @@
 package dev.fugu.companion.client.cooking;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
+import dev.fugu.companion.client.cooking.CookingSnapshot.ShopItem;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -116,6 +119,28 @@ public final class CookingClientState {
         }
         applyPacketLocked(packet, System.currentTimeMillis());
         return packet;
+    }
+
+    /** Strict B-238 guard on the latest snapshot root ({@code equipmentContractVersion == 2}). */
+    public boolean hasStrictEquipmentContract() {
+        return snapshot.get().hasStrictEquipmentContract();
+    }
+
+    /** True when the given utensil row may be bought against the latest snapshot root. */
+    public boolean isEquipmentPurchasable(ShopItem item) {
+        CookingSnapshot current = snapshot.get();
+        return item != null
+                && item.equipment()
+                && item.hasUsableEquipmentQuote(current.equipmentContractVersion())
+                && item.resolveEquipmentRejectReason(current.equipmentContractVersion()) == null;
+    }
+
+    /** Player-facing reject reason for a shop row, or {@code null} when purchasable. */
+    public EquipmentRejectReason equipmentRejectReason(ShopItem item) {
+        if (item == null) {
+            return EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED;
+        }
+        return item.resolveEquipmentRejectReason(snapshot.get().equipmentContractVersion());
     }
 
     public synchronized CookingSnapshot applySnapshot(CookingSnapshot incoming) {

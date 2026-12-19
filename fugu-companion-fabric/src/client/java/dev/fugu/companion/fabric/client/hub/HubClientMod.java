@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory;
 /** Client lifecycle, keybinding, handshake retry, and screen coordinator for {@code /menu}. */
 public final class HubClientMod {
     private static final Logger LOG = LoggerFactory.getLogger("fugu-hub");
-    public static final int DEFAULT_HUB_MENU_KEY = GLFW.GLFW_KEY_M;
+    public static final int DEFAULT_HUB_MENU_KEY = GLFW.GLFW_KEY_H;
     private static final int HELLO_MAX_RETRIES = 12;
     private static final int HELLO_RETRY_INTERVAL_TICKS = 10;
     private static final long OPEN_DEBOUNCE_MS = 250L;
@@ -55,11 +55,37 @@ public final class HubClientMod {
                                 DEFAULT_HUB_MENU_KEY,
                                 KeyMapping.Category.MISC));
 
-        LOG.info("Fugu Hub client module initialized (key=M, pins={})", pinFile);
+        LOG.info("Fugu Hub client module initialized (key=H, pins={})", pinFile);
     }
 
     public static HubMenuState state() {
         return STATE;
+    }
+
+    /** The registered hub-menu key mapping, or {@code null} before {@link #init()}. */
+    public static KeyMapping hubMenuKey() {
+        return hubMenuKey;
+    }
+
+    /** True when a hub-menu key is currently bound to something. */
+    public static boolean isHubMenuKeyBound() {
+        return hubMenuKey != null && !hubMenuKey.isUnbound();
+    }
+
+    /**
+     * Display label of the hub-menu key for guide/mini-HUD text: the player's actual
+     * binding via {@link KeyMapping#getTranslatedKeyMessage()}, {@code "未割当"} when
+     * unbound, and the {@code H} default before registration.
+     */
+    public static String hubMenuKeyLabel() {
+        if (hubMenuKey == null) {
+            return "H";
+        }
+        if (hubMenuKey.isUnbound()) {
+            return "未割当";
+        }
+        String label = hubMenuKey.getTranslatedKeyMessage().getString();
+        return label == null || label.isBlank() ? "H" : label.trim();
     }
 
     public static void onPlayJoin(Minecraft client) {

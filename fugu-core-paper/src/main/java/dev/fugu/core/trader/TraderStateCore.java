@@ -1,24 +1,44 @@
 package dev.fugu.core.trader;
 
+import dev.fugu.api.operation.PrincipalHandle;
 import dev.fugu.api.trader.TraderStateService;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import dev.fugu.core.economy.ItemTradeLogCore;
+import dev.fugu.core.operation.CoreOperationControlRegistry;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 /** SQLite-backed trader reputation, delivery completion, and daily purchase counters. */
 public final class TraderStateCore implements TraderStateService {
+    /** Only this plugin's registered principal may commit a face-to-face unlock (design §3.1). */
+    private static final String UNLOCK_OWNER_PLUGIN = "FuguVillagerBridge";
     private final SingleWriterSqliteEngine engine;
+    private final CoreOperationControlRegistry registry;
 
     public TraderStateCore(SingleWriterSqliteEngine engine) {
+        this(engine, new CoreOperationControlRegistry());
+    }
+
+    public TraderStateCore(SingleWriterSqliteEngine engine, CoreOperationControlRegistry registry) {
         this.engine = Objects.requireNonNull(engine, "engine");
+        this.registry = registry == null ? new CoreOperationControlRegistry() : registry;
+    }
+
+    public CoreOperationControlRegistry registry() {
+        return registry;
     }
 
     @Override
@@ -182,6 +202,202 @@ public final class TraderStateCore implements TraderStateService {
                             periodId, playerId.value(), traderId, itemKey, nowUtc);
                     return null;
                 });
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    // B-238 async shop-view / encounter-unlock API (design §3.6, §5.2)
+    // ---------------------------------------------------------------------------------------------
+
+    @Override
+    public CompletableFuture<ShopViewSnapshot> loadShopViewSnapshotAsync(
+            PlayerId playerId,
+            String periodKey,
+            Set<String> traderIds,
+            Map<String, Set<String>> itemKeysByTrader,
+            long requestSeq,
+            long catalogGeneration) {
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(periodKey, "periodKey");
+        Set<String> traders = traderIds == null ? Set.of() : Set.copyOf(traderIds);
+        Map<String, Set<String>> itemsByTrader = itemKeysByTrader == null ? Map.of() : Map.copyOf(itemKeysByTrader);
+        return engine.submit(() -> loadShopViewLocked(playerId, periodKey, traders, itemsByTrader, requestSeq, catalogGeneration));
+    }
+
+    private ShopViewSnapshot loadShopViewLocked(
+            PlayerId playerId, String periodKey, Set<String> traderIds,
+            Map<String, Set<String>> itemKeysByTrader, long requestSeq, long catalogGeneration) throws Exception {
+        String pid = playerId.value();
+        Set<String> unlocked = unlockedTradersLocked(pid);
+        Map<String, State> stateByTrader = new LinkedHashMap<>();
+        for (String traderId : traderIds) {
+            stateByTrader.put(traderId, getLocked(pid, traderId));
+        }
+        Map<String, Integer> purchased = new LinkedHashMap<>();
+        Map<String, Integer> globalUsed = new LinkedHashMap<>();
+        for (String traderId : traderIds) {
+            for (String itemKey : itemKeysByTrader.getOrDefault(traderId, Set.of())) {
+                purchased.put(traderId + "|" + itemKey, purchasedLocked(periodKey, pid, traderId, itemKey));
+                globalUsed.put(traderId + "|" + itemKey, globalUsedLocked(periodKey, traderId, itemKey));
+            }
+        }
+        return new ShopViewSnapshot(
+                playerId, periodKey, requestSeq, catalogGeneration, unlocked, stateByTrader, purchased, globalUsed);
+    }
+
+    @Override
+    public CompletableFuture<Boolean> isUnlockedAsync(PlayerId playerId, String traderId) {
+        Objects.requireNonNull(playerId, "playerId");
+        Objects.requireNonNull(traderId, "traderId");
+        return engine.submit(() -> isUnlockedLocked(playerId.value(), traderId));
+    }
+
+    /**
+     * Legacy no-handle entry point (kept binary/source compatible for {@code FuguVillagerBridge}):
+     * fails closed unless a {@code FuguVillagerBridge} principal is currently registered, so an
+     * unregistered or revoked bridge can never commit an unlock through the old signature.
+     */
+    @Override
+    public CompletableFuture<UnlockTraderResult> unlockTraderAsync(UnlockTraderRequest req) {
+        Objects.requireNonNull(req, "req");
+        if (!registry.hasRegisteredPrincipalOwner(UNLOCK_OWNER_PLUGIN)) {
+            return CompletableFuture.failedFuture(new SecurityException(
+                    "unlockTraderAsync requires a registered " + UNLOCK_OWNER_PLUGIN + " principal"));
+        }
+        return engine.submit(() -> unlockTraderAsyncLocked(req));
+    }
+
+    /**
+     * Principal-verified entry point: the handle must be a live registered principal owned by
+     * {@code FuguVillagerBridge} (reference-identity check in the registry), verified before the
+     * single Core TX is queued. Invalid handles complete exceptionally with {@link SecurityException}.
+     */
+    @Override
+    public CompletableFuture<UnlockTraderResult> unlockTraderAsync(
+            PrincipalHandle principal, UnlockTraderRequest req) {
+        Objects.requireNonNull(req, "req");
+        try {
+            // isPrincipalOwner re-verifies the handle by reference identity (throws
+            // SecurityException for null/unknown/revoked handles) and then the strict owner rule.
+            if (!registry.isPrincipalOwner(principal, UNLOCK_OWNER_PLUGIN)) {
+                throw new SecurityException(
+                        "unlockTraderAsync requires the " + UNLOCK_OWNER_PLUGIN + " principal");
+            }
+        } catch (SecurityException ex) {
+            return CompletableFuture.failedFuture(ex);
+        }
+        return engine.submit(() -> unlockTraderAsyncLocked(req));
+    }
+
+    /**
+     * Single Core TX (design §3.6): existing encounter result wins (same fingerprint replays the first
+     * outcome, different fingerprint conflicts), connection-epoch and NPC-authority mirror are
+     * re-verified at TX begin, unlock-row change count separates NEWLY from ALREADY, and the V15
+     * encounter result is appended in the same transaction.
+     */
+    private UnlockTraderResult unlockTraderAsyncLocked(UnlockTraderRequest req) throws Exception {
+        Connection c = engine.connection();
+        EncounterCoreResult existing = loadEncounterResultLocked(c, req.encounterId());
+        if (existing != null) {
+            if (!existing.requestFingerprintSha256().equals(req.requestFingerprintSha256())) {
+                return UnlockTraderResult.conflict(req.encounterId());
+            }
+            return UnlockTraderResult.ok(req.encounterId(), existing.outcome());
+        }
+        boolean stale = false;
+        OptionalLong currentEpoch = registry.currentConnectionEpoch(req.playerId().value());
+        if (currentEpoch.isEmpty() || currentEpoch.getAsLong() != req.connectionEpoch()) {
+            stale = true;
+        }
+        Optional<TraderStateService.CoreNpcAuthority> authority = registry.npcAuthority(req.traderId());
+        if (authority.isEmpty()
+                || !authority.get().active()
+                || !authority.get().npcEntityUuid().equals(req.npcEntityUuid())
+                || authority.get().regGen() != req.npcRegGen()) {
+            stale = true;
+        }
+        EncounterOutcome outcome;
+        String now = ItemTradeLogCore.formatUtcMillis(Instant.now());
+        if (stale) {
+            outcome = EncounterOutcome.REJECTED_STALE_PRECONDITION;
+        } else {
+            int changed;
+            try (PreparedStatement ps = c.prepareStatement(
+                    """
+                    INSERT INTO trader_player_unlock(player_id, trader_id, unlocked_at_utc)
+                    VALUES (?, ?, ?)
+                    ON CONFLICT(player_id, trader_id) DO NOTHING
+                    """)) {
+                ps.setString(1, req.playerId().value());
+                ps.setString(2, req.traderId());
+                ps.setString(3, now);
+                changed = ps.executeUpdate();
+            }
+            outcome = changed > 0 ? EncounterOutcome.NEWLY_UNLOCKED : EncounterOutcome.ALREADY_UNLOCKED;
+        }
+        recordNpcEncounterResultLocked(c, req, outcome, now);
+        return UnlockTraderResult.ok(req.encounterId(), outcome);
+    }
+
+    private void recordNpcEncounterResultLocked(
+            Connection c, UnlockTraderRequest req, EncounterOutcome outcome, String now) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                """
+                INSERT INTO trader_npc_encounter_results(
+                  encounter_id, player_id, trader_id, npc_entity_uuid, npc_reg_gen,
+                  connection_epoch, request_fingerprint_sha256, outcome, recorded_at_utc)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """)) {
+            ps.setString(1, req.encounterId());
+            ps.setString(2, req.playerId().value());
+            ps.setString(3, req.traderId());
+            ps.setString(4, req.npcEntityUuid());
+            ps.setLong(5, req.npcRegGen());
+            ps.setLong(6, req.connectionEpoch());
+            ps.setString(7, req.requestFingerprintSha256());
+            ps.setString(8, outcome.name());
+            ps.setString(9, now);
+            ps.executeUpdate();
+        }
+    }
+
+    @Override
+    public CompletableFuture<Optional<EncounterCoreResult>> findEncounterResultAsync(
+            String encounterId, String expectedRequestFingerprintSha256) {
+        Objects.requireNonNull(encounterId, "encounterId");
+        Objects.requireNonNull(expectedRequestFingerprintSha256, "expectedRequestFingerprintSha256");
+        return engine.submit(() -> {
+            EncounterCoreResult found = loadEncounterResultLocked(engine.connection(), encounterId);
+            if (found == null || !found.requestFingerprintSha256().equals(expectedRequestFingerprintSha256)) {
+                return Optional.empty();
+            }
+            return Optional.of(found);
+        });
+    }
+
+    private EncounterCoreResult loadEncounterResultLocked(Connection c, String encounterId) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(
+                """
+                SELECT encounter_id, player_id, trader_id, npc_entity_uuid, npc_reg_gen,
+                       connection_epoch, request_fingerprint_sha256, outcome, recorded_at_utc
+                FROM trader_npc_encounter_results WHERE encounter_id = ?
+                """)) {
+            ps.setString(1, encounterId);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new EncounterCoreResult(
+                        rs.getString(1),
+                        rs.getString(2),
+                        rs.getString(3),
+                        rs.getString(4),
+                        rs.getLong(5),
+                        rs.getLong(6),
+                        rs.getString(7),
+                        EncounterOutcome.valueOf(rs.getString(8)),
+                        rs.getString(9));
+            }
+        }
     }
 
     private State getLocked(String playerId, String traderId) throws Exception {

@@ -1,0 +1,1 @@
+Inspection DB copies (p3-final-blocks.db / p3-final-fugu-core.db) intentionally remain in the isolated WorkDir and are not copied into evidence.

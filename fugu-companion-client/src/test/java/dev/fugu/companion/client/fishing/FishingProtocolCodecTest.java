@@ -119,7 +119,7 @@ class FishingProtocolCodecTest {
                         7_200L,
                         25_000L,
                         18,
-                        35,
+                        67,
                         124,
                         true,
                         false,
@@ -190,6 +190,20 @@ class FishingProtocolCodecTest {
         assertEquals(TourneyState.EMPTY, normalized.tourney());
         assertTrue(normalized.dexEntries().isEmpty());
         assertNull(normalized.selectedFish());
+    }
+
+    @Test
+    void missingTotalSpeciesDefaultsTo67() {
+        byte[] json = "{}".getBytes(StandardCharsets.UTF_8);
+        ByteBuffer buf = ByteBuffer.allocate(FishingProtocolCodec.HEADER_BYTES + json.length);
+        buf.putInt(FishingProtocolCodec.MAGIC_S2C);
+        buf.put((byte) FishingProtocolCodec.PROTOCOL_VERSION);
+        buf.put(json);
+
+        FishingSnapshot decoded = FishingProtocolCodec.decodeSnapshotS2C(buf.array());
+
+        assertEquals(67, decoded.totalSpecies());
+        assertEquals(FishingSnapshot.EMPTY.totalSpecies(), decoded.totalSpecies());
     }
 
     @Test

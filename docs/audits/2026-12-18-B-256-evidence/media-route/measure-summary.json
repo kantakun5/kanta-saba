@@ -1,0 +1,44 @@
+{
+    "timestamp":  "2026-12-18T22:32:15+09:00",
+    "host":  "DESKTOP-JNV844T",
+    "tests":  {
+                  "health_cloudflare":  "code=200;total=0.132321;ttfb=0.129914",
+                  "health_playit":  "curl: (28) Failed to connect to practically-terrier.tun.ply.gg:58136 after 21255 ms: Could not connect to server code=000;total=21.255569;ttfb=21.255566",
+                  "pack_cloudflare":  [
+                                          {
+                                              "run":  1,
+                                              "curlExit":  0,
+                                              "raw":  "code=200;total=0.859352;ttfb=0.264298;speed=17829045;size=15321212"
+                                          },
+                                          {
+                                              "run":  2,
+                                              "curlExit":  0,
+                                              "raw":  "code=200;total=1.027103;ttfb=0.158061;speed=14916991;size=15321212"
+                                          }
+                                      ],
+                  "pack_playit":  [
+                                      {
+                                          "run":  1,
+                                          "curlExit":  28,
+                                          "raw":  "curl: (28) Failed to connect to practically-terrier.tun.ply.gg:58136 after 21070 ms: Could not connect to server code=000;total=21.070250;ttfb=21.070245;speed=0;size=0"
+                                      },
+                                      {
+                                          "run":  2,
+                                          "curlExit":  28,
+                                          "raw":  "curl: (28) Failed to connect to practically-terrier.tun.ply.gg:58136 after 21046 ms: Could not connect to server code=000;total=21.046230;ttfb=21.046227;speed=0;size=0"
+                                      }
+                                  ],
+                  "range_cloudflare":  "code=206;total=0.069031;size=1024",
+                  "range_playit":  "curl: (28) Failed to connect to practically-terrier.tun.ply.gg:58136 after 21047 ms: Could not connect to server code=000;total=21.047747;size=0",
+                  "boundary":  {
+                                   "root":  "code=404;total=0.127451",
+                                   "v1_inspect":  "code=404;total=0.162114",
+                                   "assets_meta":  "code=404;total=0.136984",
+                                   "pack_extra":  "code=404;total=0.137139",
+                                   "jukebox_isolated":  "code=401;total=0.119529",
+                                   "emoji_catalog_get":  "code=404;total=0.169090",
+                                   "bad_pack_name":  "code=404;total=0.227700"
+                               },
+                  "token_post_unauth":  "code=401;total=0.099104"
+              }
+}

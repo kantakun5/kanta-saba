@@ -16,8 +16,8 @@ OpenCode で **Fugu Platform**（Minecraft 26.2 Paper＋Fabric Companion 44 モ�
 - **計画書先行（毎回必須）**: 実装・改修前に必ず `docs/batches/` へ計画書を書いてから着手し、完了後 `CLOSED` 化する。
 - **数値・仕様は毎回ユーザー確認**: 値段・確率・税率・上限・倍率・時間・新機能優先度・外部サービス追加・友達に見える仕様変更は勝手に決めず、「いまの値 / 案 / 理由」を並べて確認する。
 - **品質ゲート＆証拠規律**: 触ったモジュールの単体テスト全実行（既知環境依存 2 件: `PlayerdataPathsTest.liveWorldFolderUsesModernLayoutWhenPresent`、`PhaseAClaimOrchestrationEvidenceTest.writesClaimedAndNosaveEvidence`）、ライブテスト 2 回連続 PASS、独立パトロール合格を完了基準とする。**ゲーム内検証はスクリーンショットや実測ログ等の証拠付きのみ「検証済み」**とし、推測を完了扱いにしない。実クライアントの手触り・最終目視合格はユーザー担当（[VISUAL-CHECKS.md](docs/ops/VISUAL-CHECKS.md) / [USER-REAL-CLIENT-TEST-CHECKLIST.md](docs/ops/USER-REAL-CLIENT-TEST-CHECKLIST.md)）。
-- **実装係の運用（既定モデル: `meta/muse-ember-1.1#max`）**: 実装作業は指揮官が直接書かず、原則 `meta/muse-ember-1.1#max`（Muse Ember 1.1 / max）をファイル非重複の並列サブエージェントとして委譲する（自己検証禁止・検証は独立パトロール担当）。
-- **パトロールの運用（既定モデル: `meta/muse-ember-1.1#max` × 並列 3 体）**: 独立パトロールは原則 `meta/muse-ember-1.1#max`（Muse Ember 1.1 / max）を観点・対象モジュール／ファイル単位に 3 分割し、**並列 3 体（新規セッション・Read-Only・自己検証禁止）**で稼働させる。1 体のパトロールにリポジトリ全体や複数バッチをまとめて任せず、確認範囲は変更ファイルと関連する設計書の節に限定する（毎回の全走査は禁止）。実機／ブラウザのスクリーンショット目視 Visual QA のみ画像入力対応モデル（例: `harness_bus_call_agy` の `gemini-4-neon`）を併用する。
+- **実装係の運用（既定モデル: `opencode-go/muse-ember-1.1#max`）**: 実装作業は指揮官が直接書かず、原則 `opencode-go/muse-ember-1.1#max`（Muse Ember 1.1 / max）をファイル非重複の並列サブエージェントとして委譲する（自己検証禁止・検証は独立パトロール担当）。
+- **パトロールの運用（既定モデル: `opencode-go/muse-ember-1.1#max` × 3 ＋ `opencode-go/subq-savant-1.4-free#max` × 1 ＝ 並列 4 体）**: 独立パトロールは原則 `opencode-go/muse-ember-1.1#max`（Muse Ember 1.1 / max）× 3 体＋`opencode-go/subq-savant-1.4-free#max`（SubQ Savant 1.4 / max）× 1 体の**異種混成・並列 4 体（新規セッション・Read-Only・自己検証禁止）**を観点・対象モジュール／ファイル単位に分割して稼働させる（異種モデルを 1 体混ぜることで見落としの系統誤差を抑える）。1 体のパトロールにリポジトリ全体や複数バッチをまとめて任せず、確認範囲は変更ファイルと関連する設計書の節に限定する（毎回の全走査は禁止）。実機／ブラウザのスクリーンショット目視 Visual QA のみ画像入力対応モデル（例: `harness_bus_call_agy` の `gemini-4-neon`）を併用する。
 
 ## 安全・保護ルール（絶対厳守）
 

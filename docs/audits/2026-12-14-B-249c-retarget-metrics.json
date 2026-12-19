@@ -1,0 +1,2857 @@
+{
+  "batch": "B-249c",
+  "description": "Assassin main 16-clip Mixamo retarget manifest (B-249c Wave 1). Extends the B-249a/B-249b deterministic Blender 4.5.17 LTS CLI pipeline with one-hand DAGGER profiles (one_hand_swing, one_hand_combo, one_hand_flurry, one_hand_dash, one_hand_jump_slam, one_hand_throw, one_hand_utility, one_hand_ult_combo, one_hand_ult_flurry). Every candidate FBX in the local 34-file set was probe-measured in Blender (right/left hand speed profiles, grip distance, foot lift, hip drift, hand-axis-vs-forearm alignment); windows and exact warp anchors below place tip-speed peaks inside each clip's existing hitbox windows, valleys between multi-stage windows, and follow-throughs on calm settles. Non-keyframe metadata is sourced from the immutable B-249c pre-mocap backup (20261214-pre-mocap/client). Identities finalized to match the effective per-clip gate/override values after tuning.",
+  "pass": true,
+  "backupDir": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b249c-mocap-assassin-backup\\20261214-pre-mocap\\client",
+  "manifest": "distribution/combat-studio/mocap-retarget/assassin_full_manifest.json",
+  "clips": [
+    {
+      "clipId": "assassin_basic_1",
+      "fbx": "Standing_Melee_Attack_Horizontal.fbx",
+      "mirror": false,
+      "window": [
+        15,
+        35
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 3
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 6
+        },
+        {
+          "srcFrame": 29,
+          "dstFrame": 10
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 14
+        }
+      ],
+      "bladeAxisSigned": "+Y",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 15,
+      "gripDistWindowMax": 1.413,
+      "forearmRxMin": {
+        "rightForearm": -38.542,
+        "leftForearm": -22.8
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 50.689,
+        "leftShin": 64.857
+      },
+      "rootPosMaxAbs": 0.184,
+      "rootPosHorizRadialMax": 0.1842,
+      "profile": "one_hand_swing",
+      "isOneHand": true,
+      "bladeAxisMode": "anatomical",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 38.7,
+      "maxLimbEulerStepDeg": 38.7,
+      "maxWeaponEulerStepDeg": 61.25,
+      "maxLimbSo3StepDeg": 40.74,
+      "maxWeaponSo3StepDeg": 35.27,
+      "f0WeaponSo3FromRestDeg": 105.49,
+      "f0LimbSo3FromRestDeg": 22.8,
+      "maxLinearVsSlerpDevDeg": 3.903,
+      "bodyRxRange": [
+        -9.43,
+        10.25
+      ],
+      "bodyRzMaxAbs": 9.4,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 60.075,
+      "headRyRunAtLeast60": 1,
+      "headClampPinnedMaxRun": 1,
+      "legRyMaxAbs": 64.74,
+      "kneecapZMin": 0.2295,
+      "kneecapAdvanceMinHitbox": 0.2141,
+      "kneecapZFrontRootMinHitbox": 0.2295,
+      "kneecapZMinFrontAction": 0.032,
+      "allFramesGroundedMaxAbsMinFootY": 0.0012,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 2.4164,
+      "tipSpeedWindupMax": 1.1803,
+      "tipSpeedRecoveryMax": 1.4793,
+      "globalTipSpeedPeakFrame": 9.5,
+      "tipSpeedOutsideHitboxMax": 1.2934,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.849,
+      "tipSpeedWindupRatio": 0.6279,
+      "tipSpeedF1Max": 0.4095,
+      "tipSpeedF1Ratio": 0.3029,
+      "tipSpeedPerHitboxHalfMax": [
+        1.352
+      ],
+      "tipSpeedHitboxHalfMax": 1.352,
+      "tipSpeedRecoverySettleHalfMax": 0.8517,
+      "tipSpeedRecoverySettleRatio": 0.6299,
+      "tipWorldYMax": 1.1618,
+      "tipWorldYPeakFrame": 9.0,
+      "f0WristBodyZ": 0.2871,
+      "wristBodyZMinWindupHitbox": 0.0612,
+      "leftWristBodyZMinWindupHitbox": -0.1805,
+      "hitboxWristBodyZMin": 0.1127,
+      "hitboxTipRootZMax": 1.457,
+      "hitboxTipRootZMean": 1.0078,
+      "hitboxTipWorldZMax": 1.9414,
+      "hitboxTipWorldZMean": 0.2422,
+      "bladeUpForearmDotMaxHitbox": -0.9504,
+      "bladeUpForearmDotMaxAllFrames": -0.0805,
+      "bladeUpForearmDotMax": -0.9504,
+      "outputWristDistHitboxMax": 1.71,
+      "outputLeftWristToBladeLineMax": 1.4301,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.2,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.8825,
+      "hitboxEdgeDotMean": 0.9563,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "58405e8d6a7751eb6b6032b7882f3802981bc681172596a458dadb84d87874d2",
+      "sha256Studio": "58405e8d6a7751eb6b6032b7882f3802981bc681172596a458dadb84d87874d2",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -65.67,
+      "peakHandSpeedMps": 9.883,
+      "eulerRoundtripMaxErr": 0.41217127,
+      "steerMaxDevDeg": 30.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 22,
+      "keyframeCount": 23,
+      "recStart": 10,
+      "leadInFrames": 9,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_basic_2",
+      "fbx": "Standing_Melee_Attack_Downward.fbx",
+      "mirror": false,
+      "window": [
+        13,
+        33
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 13,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 5
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 8
+        },
+        {
+          "srcFrame": 26,
+          "dstFrame": 11
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 15
+        }
+      ],
+      "bladeAxisSigned": "+Y",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 13,
+      "gripDistWindowMax": 1.34,
+      "forearmRxMin": {
+        "rightForearm": -63.366,
+        "leftForearm": -48.569
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 52.272,
+        "leftShin": 46.722
+      },
+      "rootPosMaxAbs": 0.115,
+      "rootPosHorizRadialMax": 0.0612,
+      "profile": "one_hand_swing",
+      "isOneHand": true,
+      "bladeAxisMode": "anatomical",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 34.77,
+      "maxLimbEulerStepDeg": 34.77,
+      "maxWeaponEulerStepDeg": 50.74,
+      "maxLimbSo3StepDeg": 42.43,
+      "maxWeaponSo3StepDeg": 33.94,
+      "f0WeaponSo3FromRestDeg": 105.2,
+      "f0LimbSo3FromRestDeg": 25.2,
+      "maxLinearVsSlerpDevDeg": 2.089,
+      "bodyRxRange": [
+        0,
+        20.57
+      ],
+      "bodyRzMaxAbs": 9.3,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 30.388,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 76.16,
+      "kneecapZMin": 0.2113,
+      "kneecapAdvanceMinHitbox": 0.2113,
+      "kneecapZFrontRootMinHitbox": 0.1649,
+      "kneecapZMinFrontAction": 0.0283,
+      "allFramesGroundedMaxAbsMinFootY": 0.0017,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 2.0406,
+      "tipSpeedWindupMax": 1.592,
+      "tipSpeedRecoveryMax": 1.4693,
+      "globalTipSpeedPeakFrame": 11.5,
+      "tipSpeedOutsideHitboxMax": 0.8705,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.8705,
+      "tipSpeedWindupRatio": 0.6226,
+      "tipSpeedF1Max": 0.5403,
+      "tipSpeedF1Ratio": 0.3865,
+      "tipSpeedPerHitboxHalfMax": [
+        1.3981
+      ],
+      "tipSpeedHitboxHalfMax": 1.3981,
+      "tipSpeedRecoverySettleHalfMax": 0.8591,
+      "tipSpeedRecoverySettleRatio": 0.6145,
+      "tipWorldYMax": 2.1314,
+      "tipWorldYPeakFrame": 8.0,
+      "f0WristBodyZ": 0.325,
+      "wristBodyZMinWindupHitbox": 0.2898,
+      "leftWristBodyZMinWindupHitbox": 0.0259,
+      "hitboxWristBodyZMin": 0.2898,
+      "hitboxTipRootZMax": 1.6584,
+      "hitboxTipRootZMean": 1.2876,
+      "hitboxTipWorldZMax": 1.6581,
+      "hitboxTipWorldZMean": 1.2894,
+      "bladeUpForearmDotMaxHitbox": -0.8071,
+      "bladeUpForearmDotMaxAllFrames": -0.0602,
+      "bladeUpForearmDotMax": -0.8071,
+      "outputWristDistHitboxMax": 1.4357,
+      "outputLeftWristToBladeLineMax": 1.1799,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.9301,
+      "hitboxEdgeDotMean": 0.9596,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "99395ec6dc85076b8d95f1069021545eeeebd67d8560583008915b5dfea43817",
+      "sha256Studio": "99395ec6dc85076b8d95f1069021545eeeebd67d8560583008915b5dfea43817",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -44.06,
+      "peakHandSpeedMps": 7.91,
+      "eulerRoundtripMaxErr": 0.24353699,
+      "steerMaxDevDeg": 28.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 22,
+      "keyframeCount": 23,
+      "recStart": 14,
+      "leadInFrames": 10,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_basic_3",
+      "fbx": "Standing_Melee_Combo_Attack_Ver._2.fbx",
+      "mirror": false,
+      "window": [
+        19,
+        57
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 19,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 5
+        },
+        {
+          "srcFrame": 29,
+          "dstFrame": 10
+        },
+        {
+          "srcFrame": 39,
+          "dstFrame": 15
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 17
+        },
+        {
+          "srcFrame": 52,
+          "dstFrame": 20
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 23
+        }
+      ],
+      "bladeAxisSigned": "+Y",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 29,
+      "gripDistWindowMax": 1.395,
+      "forearmRxMin": {
+        "rightForearm": -70.903,
+        "leftForearm": -72.316
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 64.407,
+        "leftShin": 66.56
+      },
+      "rootPosMaxAbs": 0.329,
+      "rootPosHorizRadialMax": 0.351,
+      "profile": "one_hand_combo",
+      "isOneHand": true,
+      "bladeAxisMode": "anatomical",
+      "allowTurnedYawRef": true,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 46.62,
+      "maxLimbEulerStepDeg": 46.62,
+      "maxWeaponEulerStepDeg": 60.71,
+      "maxLimbSo3StepDeg": 48.32,
+      "maxWeaponSo3StepDeg": 62.25,
+      "f0WeaponSo3FromRestDeg": 105.49,
+      "f0LimbSo3FromRestDeg": 24.0,
+      "maxLinearVsSlerpDevDeg": 4.03,
+      "bodyRxRange": [
+        0,
+        9.6
+      ],
+      "bodyRzMaxAbs": 10.58,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 56.03,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 77.5,
+      "kneecapZMin": 0.1874,
+      "kneecapAdvanceMinHitbox": 0.1591,
+      "kneecapZFrontRootMinHitbox": 0.1407,
+      "kneecapZMinFrontAction": 0.0323,
+      "allFramesGroundedMaxAbsMinFootY": 0.0036,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 2.5695,
+      "tipSpeedWindupMax": 1.6176,
+      "tipSpeedRecoveryMax": 0.9584,
+      "globalTipSpeedPeakFrame": 17.5,
+      "tipSpeedOutsideHitboxMax": 1.07,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 1.07,
+      "tipSpeedWindupRatio": 0.593,
+      "tipSpeedF1Max": 0.4267,
+      "tipSpeedF1Ratio": 0.2365,
+      "tipSpeedPerHitboxHalfMax": [
+        1.1779,
+        1.8044
+      ],
+      "tipSpeedHitboxHalfMax": 1.8044,
+      "tipSpeedRecoverySettleHalfMax": 0.5048,
+      "tipSpeedRecoverySettleRatio": 0.4286,
+      "tipSpeedPerHitboxMax": [
+        1.1779,
+        1.8044
+      ],
+      "tipSpeedValleysBetweenHitboxes": [
+        {
+          "betweenHitboxes": [
+            0,
+            1
+          ],
+          "valleyFrame": 14.5,
+          "valleySpeed": 0.0756,
+          "adjacentPeakMin": 1.1779,
+          "valleyRatioToAdjacentMin": 0.0642
+        }
+      ],
+      "tipSpeedValleyMaxRatio": 0.0642,
+      "tipWorldYMax": 1.1755,
+      "tipWorldYPeakFrame": 6.5,
+      "f0WristBodyZ": 0.3018,
+      "wristBodyZMinWindupHitbox": 0.1745,
+      "leftWristBodyZMinWindupHitbox": -0.2544,
+      "hitboxWristBodyZMin": 0.1878,
+      "hitboxTipRootZMax": 1.5582,
+      "hitboxTipRootZMean": 1.0713,
+      "hitboxTipWorldZMax": 1.9019,
+      "hitboxTipWorldZMean": 0.7173,
+      "bladeUpForearmDotMaxHitbox": -0.4632,
+      "bladeUpForearmDotMaxAllFrames": -0.0805,
+      "bladeUpForearmDotMax": -0.4632,
+      "outputWristDistHitboxMax": 1.5584,
+      "outputLeftWristToBladeLineMax": 1.2472,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.7257,
+      "hitboxEdgeDotMean": 0.9294,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "39a0ce88423028ae906aec9c69cc934f59bfc1821589d455ae56b4e529816d9f",
+      "sha256Studio": "39a0ce88423028ae906aec9c69cc934f59bfc1821589d455ae56b4e529816d9f",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": 29.37,
+      "peakHandSpeedMps": 8.796,
+      "eulerRoundtripMaxErr": 0.37492827,
+      "steerMaxDevDeg": 26.997,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 30,
+      "keyframeCount": 31,
+      "recStart": 23,
+      "leadInFrames": 11,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_heavy",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "mirror": false,
+      "window": [
+        28,
+        48
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 11
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 16
+        },
+        {
+          "srcFrame": 48,
+          "dstFrame": 21
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "+Y",
+      "yawRefSrcFrame": 28,
+      "gripDistWindowMax": 0.21,
+      "forearmRxMin": {
+        "rightForearm": -107.331,
+        "leftForearm": -84.209
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 71.941,
+        "leftShin": 93.042
+      },
+      "rootPosMaxAbs": 0.45,
+      "rootPosHorizRadialMax": 0.4933,
+      "profile": "one_hand_dash",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.85,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 25.75,
+      "maxLimbEulerStepDeg": 25.75,
+      "maxWeaponEulerStepDeg": 28.1,
+      "maxLimbSo3StepDeg": 26.51,
+      "maxWeaponSo3StepDeg": 29.34,
+      "f0WeaponSo3FromRestDeg": 105.34,
+      "f0LimbSo3FromRestDeg": 22.8,
+      "maxLinearVsSlerpDevDeg": 0.724,
+      "bodyRxRange": [
+        0,
+        19.78
+      ],
+      "bodyRzMaxAbs": 1.87,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 38.333,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 54.9,
+      "kneecapZMin": 0.2073,
+      "kneecapAdvanceMinHitbox": 0.1918,
+      "kneecapZFrontRootMinHitbox": 0.2073,
+      "kneecapZMinFrontAction": 0.032,
+      "allFramesGroundedMaxAbsMinFootY": 0.0016,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 0.8877,
+      "tipSpeedWindupMax": 0.7052,
+      "tipSpeedRecoveryMax": 0.4099,
+      "globalTipSpeedPeakFrame": 15.5,
+      "tipSpeedOutsideHitboxMax": 0.3703,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.3703,
+      "tipSpeedWindupRatio": 0.7781,
+      "tipSpeedF1Max": 0.199,
+      "tipSpeedF1Ratio": 0.4181,
+      "tipSpeedPerHitboxHalfMax": [
+        0.4759
+      ],
+      "tipSpeedHitboxHalfMax": 0.4759,
+      "tipSpeedRecoverySettleHalfMax": 0.2124,
+      "tipSpeedRecoverySettleRatio": 0.4464,
+      "tipWorldYMax": 2.0865,
+      "tipWorldYPeakFrame": 16.0,
+      "f0WristBodyZ": 0.2862,
+      "wristBodyZMinWindupHitbox": 0.0814,
+      "leftWristBodyZMinWindupHitbox": 0.1937,
+      "hitboxWristBodyZMin": 0.0814,
+      "hitboxTipRootZMax": 0.9758,
+      "hitboxTipRootZMean": 0.2153,
+      "hitboxTipWorldZMax": 1.2027,
+      "hitboxTipWorldZMean": 0.1416,
+      "bladeUpForearmDotMaxHitbox": 0.2996,
+      "bladeUpForearmDotMaxAllFrames": 0.2996,
+      "bladeUpForearmDotMax": 0.2996,
+      "outputWristDistHitboxMax": 0.4782,
+      "outputLeftWristToBladeLineMax": 0.3806,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.1,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.822,
+      "hitboxEdgeDotMean": 0.9228,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "0f9b55a1e99011145c12bbfb173bfe825237d4c804f1692b75e14cf3d5c1df20",
+      "sha256Studio": "0f9b55a1e99011145c12bbfb173bfe825237d4c804f1692b75e14cf3d5c1df20",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": 2.75,
+      "peakHandSpeedMps": 3.807,
+      "eulerRoundtripMaxErr": 0.24500632,
+      "steerMaxDevDeg": 16.083,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 32,
+      "keyframeCount": 33,
+      "recStart": 21,
+      "leadInFrames": 12,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_heavy_combo",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "mirror": false,
+      "window": [
+        28,
+        79
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 28,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 14
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 20
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 23
+        },
+        {
+          "srcFrame": 67,
+          "dstFrame": 25
+        },
+        {
+          "srcFrame": 79,
+          "dstFrame": 32
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "+Z",
+      "yawRefSrcFrame": 28,
+      "gripDistWindowMax": 0.215,
+      "forearmRxMin": {
+        "rightForearm": -101.945,
+        "leftForearm": -90.451
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 118.329,
+        "leftShin": 122.946
+      },
+      "rootPosMaxAbs": 0.548,
+      "rootPosHorizRadialMax": 0.5485,
+      "profile": "one_hand_combo",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 46.58,
+      "maxLimbEulerStepDeg": 46.58,
+      "maxWeaponEulerStepDeg": 51.66,
+      "maxLimbSo3StepDeg": 46.58,
+      "maxWeaponSo3StepDeg": 55.5,
+      "f0WeaponSo3FromRestDeg": 105.34,
+      "f0LimbSo3FromRestDeg": 22.8,
+      "maxLinearVsSlerpDevDeg": 2.902,
+      "bodyRxRange": [
+        -5.28,
+        6
+      ],
+      "bodyRzMaxAbs": 3.63,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 52.834,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 84.52,
+      "kneecapZMin": 0.1964,
+      "kneecapAdvanceMinHitbox": 0.1358,
+      "kneecapZFrontRootMinHitbox": 0.1964,
+      "kneecapZMinFrontAction": 0.032,
+      "allFramesGroundedMaxAbsMinFootY": 0.0141,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 1.9102,
+      "tipSpeedWindupMax": 1.1775,
+      "tipSpeedRecoveryMax": 1.1386,
+      "globalTipSpeedPeakFrame": 24.5,
+      "tipSpeedOutsideHitboxMax": 1.0524,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.646,
+      "tipSpeedWindupRatio": 0.496,
+      "tipSpeedF1Max": 0.3811,
+      "tipSpeedF1Ratio": 0.2926,
+      "tipSpeedPerHitboxHalfMax": [
+        1.1684,
+        1.3024
+      ],
+      "tipSpeedHitboxHalfMax": 1.3024,
+      "tipSpeedRecoverySettleHalfMax": 0.6402,
+      "tipSpeedRecoverySettleRatio": 0.5479,
+      "tipSpeedPerHitboxMax": [
+        1.1684,
+        1.3024
+      ],
+      "tipSpeedValleysBetweenHitboxes": [
+        {
+          "betweenHitboxes": [
+            0,
+            1
+          ],
+          "valleyFrame": 20.5,
+          "valleySpeed": 0.2624,
+          "adjacentPeakMin": 1.1684,
+          "valleyRatioToAdjacentMin": 0.2246
+        }
+      ],
+      "tipSpeedValleyMaxRatio": 0.2246,
+      "tipWorldYMax": 2.3313,
+      "tipWorldYPeakFrame": 5.0,
+      "f0WristBodyZ": 0.2862,
+      "wristBodyZMinWindupHitbox": 0.0282,
+      "leftWristBodyZMinWindupHitbox": 0.1822,
+      "hitboxWristBodyZMin": 0.0479,
+      "hitboxTipRootZMax": 1.1564,
+      "hitboxTipRootZMean": 0.0561,
+      "hitboxTipWorldZMax": 1.6938,
+      "hitboxTipWorldZMean": 0.4147,
+      "bladeUpForearmDotMaxHitbox": -0.1395,
+      "bladeUpForearmDotMaxAllFrames": -0.0805,
+      "bladeUpForearmDotMax": -0.1395,
+      "outputWristDistHitboxMax": 0.5275,
+      "outputLeftWristToBladeLineMax": 0.4622,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.7633,
+      "hitboxEdgeDotMean": 0.9346,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "a81b06549206ddf2494e297cc94b06cbbbdfa02ec67e8e5e3a5b16ba5ead13d1",
+      "sha256Studio": "a81b06549206ddf2494e297cc94b06cbbbdfa02ec67e8e5e3a5b16ba5ead13d1",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -2.85,
+      "peakHandSpeedMps": 6.169,
+      "eulerRoundtripMaxErr": 0.36065239,
+      "steerMaxDevDeg": 30.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 38,
+      "keyframeCount": 39,
+      "recStart": 24,
+      "leadInFrames": 12,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_dash_attack",
+      "fbx": "Great_Sword_Slash_5.fbx",
+      "mirror": true,
+      "window": [
+        6,
+        25
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 9,
+          "dstFrame": 8
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 17
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 22
+        }
+      ],
+      "bladeAxisSigned": "-Z",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 6,
+      "gripDistWindowMax": 0.206,
+      "forearmRxMin": {
+        "rightForearm": -104.904,
+        "leftForearm": -114
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 110.803,
+        "leftShin": 101.235
+      },
+      "rootPosMaxAbs": 0.333,
+      "rootPosHorizRadialMax": 0.3248,
+      "profile": "one_hand_dash",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.85,
+      "f0MaxAbsEuler": 50,
+      "f0RootRyAbs": 10,
+      "maxEulerStepDeg": 36.6,
+      "maxLimbEulerStepDeg": 36.6,
+      "maxWeaponEulerStepDeg": 21.42,
+      "maxLimbSo3StepDeg": 35.64,
+      "maxWeaponSo3StepDeg": 23.42,
+      "f0WeaponSo3FromRestDeg": 12.8,
+      "f0LimbSo3FromRestDeg": 50.0,
+      "maxLinearVsSlerpDevDeg": 2.62,
+      "bodyRxRange": [
+        0,
+        27.29
+      ],
+      "bodyRzMaxAbs": 12.29,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 46.621,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 78.29,
+      "kneecapZMin": 0.1895,
+      "kneecapAdvanceMinHitbox": 0.1895,
+      "kneecapZFrontRootMinHitbox": 0.1488,
+      "kneecapZMinFrontAction": 0.0624,
+      "allFramesGroundedMaxAbsMinFootY": 0.0125,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 1.0416,
+      "tipSpeedWindupMax": 0.6235,
+      "tipSpeedRecoveryMax": 0.807,
+      "globalTipSpeedPeakFrame": 19.5,
+      "tipSpeedOutsideHitboxMax": 0.4223,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.3351,
+      "tipSpeedWindupRatio": 0.5223,
+      "tipSpeedF1Max": 0.1098,
+      "tipSpeedF1Ratio": 0.1712,
+      "tipSpeedPerHitboxHalfMax": [
+        0.6416
+      ],
+      "tipSpeedHitboxHalfMax": 0.6416,
+      "tipSpeedRecoverySettleHalfMax": 0.4223,
+      "tipSpeedRecoverySettleRatio": 0.6582,
+      "tipWorldYMax": 2.2912,
+      "tipWorldYPeakFrame": 11.5,
+      "f0WristBodyZ": 0.1413,
+      "wristBodyZMinWindupHitbox": 0.0989,
+      "leftWristBodyZMinWindupHitbox": 0.1557,
+      "hitboxWristBodyZMin": 0.0989,
+      "hitboxTipRootZMax": 1.1347,
+      "hitboxTipRootZMean": 0.7371,
+      "hitboxTipWorldZMax": 0.868,
+      "hitboxTipWorldZMean": 0.376,
+      "bladeUpForearmDotMaxHitbox": 0.1464,
+      "bladeUpForearmDotMaxAllFrames": 0.1464,
+      "bladeUpForearmDotMax": 0.1464,
+      "outputWristDistHitboxMax": 0.576,
+      "outputLeftWristToBladeLineMax": 0.4608,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.8704,
+      "hitboxEdgeDotMean": 0.9394,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "939a6161e25e54f43f8bfdfbe0f0d94f0cb9020c435fe243f6f965983a3cfea0",
+      "sha256Studio": "939a6161e25e54f43f8bfdfbe0f0d94f0cb9020c435fe243f6f965983a3cfea0",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -29.56,
+      "peakHandSpeedMps": 7.662,
+      "eulerRoundtripMaxErr": 0.2999486,
+      "steerMaxDevDeg": 18.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 34,
+      "keyframeCount": 35,
+      "recStart": 22,
+      "leadInFrames": 11,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_plunge",
+      "fbx": "Great_Sword_Jump_Attack.fbx",
+      "mirror": false,
+      "window": [
+        15,
+        40
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 7
+        },
+        {
+          "srcFrame": 24,
+          "dstFrame": 14
+        },
+        {
+          "srcFrame": 25,
+          "dstFrame": 16
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 23
+        },
+        {
+          "srcFrame": 36,
+          "dstFrame": 33
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 44
+        }
+      ],
+      "bladeAxisSigned": "-Z",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 24,
+      "gripDistWindowMax": 0.224,
+      "forearmRxMin": {
+        "rightForearm": -98.112,
+        "leftForearm": -78.517
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 105.171,
+        "leftShin": 81.063
+      },
+      "rootPosMaxAbs": 0.502,
+      "rootPosHorizRadialMax": 0.5483,
+      "profile": "one_hand_jump_slam",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 88.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 20.8,
+      "maxLimbEulerStepDeg": 20.8,
+      "maxWeaponEulerStepDeg": 22.74,
+      "maxLimbSo3StepDeg": 20.1,
+      "maxWeaponSo3StepDeg": 22.74,
+      "f0WeaponSo3FromRestDeg": 7.8,
+      "f0LimbSo3FromRestDeg": 91.34,
+      "maxLinearVsSlerpDevDeg": 0.582,
+      "bodyRxRange": [
+        -11.39,
+        14.44
+      ],
+      "bodyRzMaxAbs": 22.23,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 50.807,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 45.43,
+      "kneecapZMin": 0.2764,
+      "kneecapAdvanceMinHitbox": 0.2065,
+      "kneecapZFrontRootMinHitbox": 0.2541,
+      "kneecapZMinFrontAction": 0.0995,
+      "allFramesGroundedMaxAbsMinFootY": 0.0097,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "minFootYAllFrames": -0.0036,
+      "jumpF0FootY": -0.0002,
+      "jumpMaxFootY": 0.3228,
+      "jumpMaxFootYFrame": 14.0,
+      "jumpTakeoffLastGroundedFrame": 7.5,
+      "jumpLandingFirstGroundedFrame": 20.0,
+      "jumpPreTakeoffMaxAbsFootY": 0.0097,
+      "jumpPostLandingMaxAbsFootY": 0.0036,
+      "tipSpeedHitboxMax": 0.9562,
+      "tipSpeedWindupMax": 0.44,
+      "tipSpeedRecoveryMax": 0.3734,
+      "globalTipSpeedPeakFrame": 21.5,
+      "tipSpeedOutsideHitboxMax": 0.3558,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.2291,
+      "tipSpeedWindupRatio": 0.4603,
+      "tipSpeedF1Max": 0.0999,
+      "tipSpeedF1Ratio": 0.2008,
+      "tipSpeedPerHitboxHalfMax": [
+        0.4977
+      ],
+      "tipSpeedHitboxHalfMax": 0.4977,
+      "tipSpeedRecoverySettleHalfMax": 0.214,
+      "tipSpeedRecoverySettleRatio": 0.4299,
+      "tipWorldYMax": 2.3864,
+      "tipWorldYPeakFrame": 19.0,
+      "f0WristBodyZ": 0.3941,
+      "wristBodyZMinWindupHitbox": 0.1095,
+      "leftWristBodyZMinWindupHitbox": 0.1133,
+      "hitboxWristBodyZMin": 0.1121,
+      "hitboxTipRootZMax": 1.0147,
+      "hitboxTipRootZMean": 0.6343,
+      "hitboxTipWorldZMax": 1.5166,
+      "hitboxTipWorldZMean": 1.2996,
+      "bladeUpForearmDotMaxHitbox": 0.1889,
+      "bladeUpForearmDotMaxAllFrames": 0.1889,
+      "bladeUpForearmDotMax": 0.1889,
+      "outputWristDistHitboxMax": 0.5456,
+      "outputLeftWristToBladeLineMax": 0.2718,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.8751,
+      "hitboxEdgeDotMean": 0.9554,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "f994b62242d49153368bd8c0444245ead9cd99bfd647a76f77f41be6877a41bf",
+      "sha256Studio": "f994b62242d49153368bd8c0444245ead9cd99bfd647a76f77f41be6877a41bf",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -68.61,
+      "peakHandSpeedMps": 6.986,
+      "eulerRoundtripMaxErr": 0.38831735,
+      "steerMaxDevDeg": 28.244,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 44,
+      "keyframeCount": 45,
+      "recStart": 24,
+      "leadInFrames": 16,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_cull",
+      "fbx": "Heavy_Weapon_Swing.fbx",
+      "mirror": false,
+      "window": [
+        68,
+        104
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 68,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 74,
+          "dstFrame": 20
+        },
+        {
+          "srcFrame": 78,
+          "dstFrame": 23
+        },
+        {
+          "srcFrame": 88,
+          "dstFrame": 31
+        },
+        {
+          "srcFrame": 104,
+          "dstFrame": 38
+        }
+      ],
+      "bladeAxisSigned": "-Z",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 68,
+      "gripDistWindowMax": 0.305,
+      "forearmRxMin": {
+        "rightForearm": -111.393,
+        "leftForearm": -65.781
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 52.439,
+        "leftShin": 61.004
+      },
+      "rootPosMaxAbs": 0.139,
+      "rootPosHorizRadialMax": 0.1027,
+      "profile": "one_hand_swing",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 20.47,
+      "maxLimbEulerStepDeg": 20.47,
+      "maxWeaponEulerStepDeg": 12.45,
+      "maxLimbSo3StepDeg": 20.47,
+      "maxWeaponSo3StepDeg": 16.8,
+      "f0WeaponSo3FromRestDeg": 104.58,
+      "f0LimbSo3FromRestDeg": 24.0,
+      "maxLinearVsSlerpDevDeg": 0.698,
+      "bodyRxRange": [
+        0,
+        34.9
+      ],
+      "bodyRzMaxAbs": 18.82,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 58.607,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 63.3,
+      "kneecapZMin": 0.2206,
+      "kneecapAdvanceMinHitbox": 0.2206,
+      "kneecapZFrontRootMinHitbox": 0.2175,
+      "kneecapZMinFrontAction": 0.032,
+      "allFramesGroundedMaxAbsMinFootY": 0.0023,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 0.782,
+      "tipSpeedWindupMax": 0.3397,
+      "tipSpeedRecoveryMax": 0.5274,
+      "globalTipSpeedPeakFrame": 24.5,
+      "tipSpeedOutsideHitboxMax": 0.275,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.1712,
+      "tipSpeedWindupRatio": 0.381,
+      "tipSpeedF1Max": 0.0755,
+      "tipSpeedF1Ratio": 0.1681,
+      "tipSpeedPerHitboxHalfMax": [
+        0.4493
+      ],
+      "tipSpeedHitboxHalfMax": 0.4493,
+      "tipSpeedRecoverySettleHalfMax": 0.275,
+      "tipSpeedRecoverySettleRatio": 0.612,
+      "tipWorldYMax": 1.286,
+      "tipWorldYPeakFrame": 20.0,
+      "f0WristBodyZ": 0.2907,
+      "wristBodyZMinWindupHitbox": 0.1702,
+      "leftWristBodyZMinWindupHitbox": 0.162,
+      "hitboxWristBodyZMin": 0.1734,
+      "hitboxTipRootZMax": 0.739,
+      "hitboxTipRootZMean": 0.6634,
+      "hitboxTipWorldZMax": 1.5567,
+      "hitboxTipWorldZMean": 1.4462,
+      "bladeUpForearmDotMaxHitbox": 0.248,
+      "bladeUpForearmDotMaxAllFrames": 0.248,
+      "bladeUpForearmDotMax": 0.248,
+      "outputWristDistHitboxMax": 0.569,
+      "outputLeftWristToBladeLineMax": 0.2775,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.8779,
+      "hitboxEdgeDotMean": 0.9603,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "d88bdb34675dd205e70d5844e8869307fb7cae1bfc30c3dd1e5944bf8d514104",
+      "sha256Studio": "d88bdb34675dd205e70d5844e8869307fb7cae1bfc30c3dd1e5944bf8d514104",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -86.24,
+      "peakHandSpeedMps": 5.603,
+      "eulerRoundtripMaxErr": 0.3908628,
+      "steerMaxDevDeg": 28.633,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 40,
+      "keyframeCount": 41,
+      "recStart": 25,
+      "leadInFrames": 18,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_flurry",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "mirror": false,
+      "window": [
+        10,
+        85
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 17,
+          "dstFrame": 8
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 11
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 13
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 18
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 22
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 30
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 38
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 41
+        },
+        {
+          "srcFrame": 77,
+          "dstFrame": 44
+        },
+        {
+          "srcFrame": 85,
+          "dstFrame": 46
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "+Y",
+      "yawRefSrcFrame": 10,
+      "gripDistWindowMax": 0.231,
+      "forearmRxMin": {
+        "rightForearm": -83.126,
+        "leftForearm": -102.83
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 125,
+        "leftShin": 119.385
+      },
+      "rootPosMaxAbs": 0.473,
+      "rootPosHorizRadialMax": 0.5481,
+      "profile": "one_hand_flurry",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 36.92,
+      "maxLimbEulerStepDeg": 36.92,
+      "maxWeaponEulerStepDeg": 39.34,
+      "maxLimbSo3StepDeg": 32.62,
+      "maxWeaponSo3StepDeg": 42.85,
+      "f0WeaponSo3FromRestDeg": 105.34,
+      "f0LimbSo3FromRestDeg": 24.0,
+      "maxLinearVsSlerpDevDeg": 2.186,
+      "bodyRxRange": [
+        0,
+        56.57
+      ],
+      "bodyRzMaxAbs": 52.22,
+      "bodyRxCap": 62.0,
+      "bodyRzCap": 58.0,
+      "headRyMaxAbs": 58.394,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 62.79,
+      "kneecapZMin": 0.2576,
+      "kneecapAdvanceMinHitbox": 0.2295,
+      "kneecapZFrontRootMinHitbox": 0.2245,
+      "kneecapZMinFrontAction": 0.0314,
+      "allFramesGroundedMaxAbsMinFootY": 0.0089,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 1.9808,
+      "tipSpeedWindupMax": 0.6992,
+      "tipSpeedRecoveryMax": 0.4532,
+      "globalTipSpeedPeakFrame": 14.5,
+      "tipSpeedOutsideHitboxMax": 0.7379,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.3707,
+      "tipSpeedWindupRatio": 0.3379,
+      "tipSpeedF1Max": 0.1481,
+      "tipSpeedF1Ratio": 0.135,
+      "tipSpeedPerHitboxHalfMax": [
+        1.097,
+        0.6339,
+        0.4862
+      ],
+      "tipSpeedHitboxHalfMax": 1.097,
+      "tipSpeedRecoverySettleHalfMax": 0.2283,
+      "tipSpeedRecoverySettleRatio": 0.4696,
+      "tipSpeedPerHitboxMax": [
+        1.097,
+        0.6339,
+        0.4862
+      ],
+      "tipSpeedValleysBetweenHitboxes": [
+        {
+          "betweenHitboxes": [
+            0,
+            1
+          ],
+          "valleyFrame": 18.5,
+          "valleySpeed": 0.3781,
+          "adjacentPeakMin": 0.6339,
+          "valleyRatioToAdjacentMin": 0.5965
+        },
+        {
+          "betweenHitboxes": [
+            1,
+            2
+          ],
+          "valleyFrame": 28.5,
+          "valleySpeed": 0.0299,
+          "adjacentPeakMin": 0.4862,
+          "valleyRatioToAdjacentMin": 0.0616
+        }
+      ],
+      "tipSpeedValleyMaxRatio": 0.5965,
+      "tipWorldYMax": 1.9499,
+      "tipWorldYPeakFrame": 37.0,
+      "f0WristBodyZ": 0.2907,
+      "wristBodyZMinWindupHitbox": 0.1441,
+      "leftWristBodyZMinWindupHitbox": 0.2552,
+      "hitboxWristBodyZMin": 0.1441,
+      "hitboxTipRootZMax": 1.7783,
+      "hitboxTipRootZMean": 0.7825,
+      "hitboxTipWorldZMax": 1.7699,
+      "hitboxTipWorldZMean": 0.2098,
+      "bladeUpForearmDotMaxHitbox": 0.2309,
+      "bladeUpForearmDotMaxAllFrames": 0.2309,
+      "bladeUpForearmDotMax": 0.2309,
+      "outputWristDistHitboxMax": 0.68,
+      "outputLeftWristToBladeLineMax": 0.5336,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.0,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.746,
+      "hitboxEdgeDotMean": 0.9351,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "53e018bba2fff05c25a6e683e2738b05af46c3f413c110e6949ef9d13e93d93b",
+      "sha256Studio": "53e018bba2fff05c25a6e683e2738b05af46c3f413c110e6949ef9d13e93d93b",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -36.36,
+      "peakHandSpeedMps": 7.835,
+      "eulerRoundtripMaxErr": 0.19553135,
+      "steerMaxDevDeg": 17.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 46,
+      "keyframeCount": 47,
+      "recStart": 34,
+      "leadInFrames": 14,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_shadow_step",
+      "fbx": "Standing_Melee_Attack_360_Low.fbx",
+      "mirror": false,
+      "window": [
+        15,
+        42
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 15,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 7
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 13
+        },
+        {
+          "srcFrame": 32,
+          "dstFrame": 16
+        },
+        {
+          "srcFrame": 38,
+          "dstFrame": 19
+        },
+        {
+          "srcFrame": 42,
+          "dstFrame": 21
+        }
+      ],
+      "bladeAxisSigned": "+Y",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 28,
+      "gripDistWindowMax": 1.327,
+      "forearmRxMin": {
+        "rightForearm": -87.248,
+        "leftForearm": -68.237
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 99.735,
+        "leftShin": 72.462
+      },
+      "rootPosMaxAbs": 0.191,
+      "rootPosHorizRadialMax": 0.1192,
+      "profile": "one_hand_dash",
+      "isOneHand": true,
+      "bladeAxisMode": "anatomical",
+      "allowTurnedYawRef": true,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.85,
+      "f0MaxAbsEuler": 105.6,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 34.9,
+      "maxLimbEulerStepDeg": 34.9,
+      "maxWeaponEulerStepDeg": 39.68,
+      "maxLimbSo3StepDeg": 34.9,
+      "maxWeaponSo3StepDeg": 50.57,
+      "f0WeaponSo3FromRestDeg": 106.84,
+      "f0LimbSo3FromRestDeg": 25.2,
+      "maxLinearVsSlerpDevDeg": 1.046,
+      "bodyRxRange": [
+        -3.06,
+        39.14
+      ],
+      "bodyRzMaxAbs": 12.11,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 43.671,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 27.33,
+      "kneecapZMin": 0.2872,
+      "kneecapAdvanceMinHitbox": 0.1945,
+      "kneecapZFrontRootMinHitbox": 0.2872,
+      "kneecapZMinFrontAction": 0.0398,
+      "allFramesGroundedMaxAbsMinFootY": 0.0045,
+      "groundedKeyframesMaxAbsMinFootY": 0.0004,
+      "tipSpeedHitboxMax": 2.2582,
+      "tipSpeedWindupMax": 1.002,
+      "tipSpeedRecoveryMax": 0.6255,
+      "globalTipSpeedPeakFrame": 14.5,
+      "tipSpeedOutsideHitboxMax": 0.8038,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.5766,
+      "tipSpeedWindupRatio": 0.4576,
+      "tipSpeedF1Max": 0.1934,
+      "tipSpeedF1Ratio": 0.1535,
+      "tipSpeedPerHitboxHalfMax": [
+        1.2599
+      ],
+      "tipSpeedHitboxHalfMax": 1.2599,
+      "tipSpeedRecoverySettleHalfMax": 0.3203,
+      "tipSpeedRecoverySettleRatio": 0.2543,
+      "tipWorldYMax": 2.0186,
+      "tipWorldYPeakFrame": 9.0,
+      "f0WristBodyZ": 0.2849,
+      "wristBodyZMinWindupHitbox": 0.2597,
+      "leftWristBodyZMinWindupHitbox": -0.009,
+      "hitboxWristBodyZMin": 0.2597,
+      "hitboxTipRootZMax": 1.6387,
+      "hitboxTipRootZMean": 0.5362,
+      "hitboxTipWorldZMax": 1.5167,
+      "hitboxTipWorldZMean": 0.2151,
+      "bladeUpForearmDotMaxHitbox": -0.7592,
+      "bladeUpForearmDotMaxAllFrames": -0.0958,
+      "bladeUpForearmDotMax": -0.7592,
+      "outputWristDistHitboxMax": 1.558,
+      "outputLeftWristToBladeLineMax": 1.0567,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": -0.5,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.9083,
+      "hitboxEdgeDotMean": 0.9595,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "4aaf64cbdf109de1597e03f1ad3d2458e345ba580a0f9d6be66c2263ee0f4b61",
+      "sha256Studio": "4aaf64cbdf109de1597e03f1ad3d2458e345ba580a0f9d6be66c2263ee0f4b61",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": 75.11,
+      "peakHandSpeedMps": 7.179,
+      "eulerRoundtripMaxErr": 0.26969961,
+      "steerMaxDevDeg": 29.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 30,
+      "keyframeCount": 31,
+      "recStart": 15,
+      "leadInFrames": 10,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_shuriken",
+      "fbx": "Standing_Melee_Attack_Downward.fbx",
+      "mirror": false,
+      "window": [
+        13,
+        33
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 13,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 18,
+          "dstFrame": 5
+        },
+        {
+          "srcFrame": 21,
+          "dstFrame": 7
+        },
+        {
+          "srcFrame": 26,
+          "dstFrame": 14
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 20
+        }
+      ],
+      "bladeAxisSigned": "+Y",
+      "edgeAxisSigned": "-X",
+      "yawRefSrcFrame": 13,
+      "gripDistWindowMax": 1.34,
+      "forearmRxMin": {
+        "rightForearm": -64.23,
+        "leftForearm": -48.599
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 52.442,
+        "leftShin": 46.718
+      },
+      "rootPosMaxAbs": 0.097,
+      "rootPosHorizRadialMax": 0.0617,
+      "profile": "one_hand_throw",
+      "isOneHand": true,
+      "bladeAxisMode": "anatomical",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": true,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 43.07,
+      "maxLimbEulerStepDeg": 43.07,
+      "maxWeaponEulerStepDeg": 55.32,
+      "maxLimbSo3StepDeg": 40.76,
+      "maxWeaponSo3StepDeg": 24.48,
+      "f0WeaponSo3FromRestDeg": 105.07,
+      "f0LimbSo3FromRestDeg": 24.0,
+      "maxLinearVsSlerpDevDeg": 3.254,
+      "bodyRxRange": [
+        0,
+        11.04
+      ],
+      "bodyRzMaxAbs": 3.38,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 30.56,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 64.15,
+      "kneecapZMin": 0.202,
+      "kneecapAdvanceMinHitbox": 0.202,
+      "kneecapZFrontRootMinHitbox": 0.1643,
+      "kneecapZMinFrontAction": 0.0232,
+      "allFramesGroundedMaxAbsMinFootY": 0.0009,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 1.6265,
+      "tipSpeedWindupMax": 1.2836,
+      "tipSpeedRecoveryMax": 0.77,
+      "globalTipSpeedPeakFrame": 14.5,
+      "throwRightWristPeakFrame": 14.0,
+      "throwRightWristHitboxMax": 0.289,
+      "tipSpeedOutsideHitboxMax": 0.7065,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.7065,
+      "tipSpeedWindupRatio": 0.6512,
+      "tipSpeedF1Max": 0.342,
+      "tipSpeedF1Ratio": 0.3153,
+      "tipSpeedPerHitboxHalfMax": [
+        1.0849
+      ],
+      "tipSpeedHitboxHalfMax": 1.0849,
+      "tipSpeedRecoverySettleHalfMax": 0.4391,
+      "tipSpeedRecoverySettleRatio": 0.4047,
+      "tipWorldYMax": 2.0981,
+      "tipWorldYPeakFrame": 12.0,
+      "f0WristBodyZ": 0.2907,
+      "wristBodyZMinWindupHitbox": 0.2907,
+      "leftWristBodyZMinWindupHitbox": -0.0033,
+      "hitboxWristBodyZMin": 0.2915,
+      "hitboxTipRootZMax": 1.5699,
+      "hitboxTipRootZMean": 1.1872,
+      "hitboxTipWorldZMax": 1.6911,
+      "hitboxTipWorldZMean": 0.7752,
+      "bladeUpForearmDotMaxHitbox": -0.7413,
+      "bladeUpForearmDotMaxAllFrames": -0.0602,
+      "bladeUpForearmDotMax": -0.7413,
+      "outputWristDistHitboxMax": 1.4448,
+      "outputLeftWristToBladeLineMax": 1.1811,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.8488,
+      "hitboxEdgeDotMean": 0.9235,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "21b23f18839078b8f1d60f7a063d19f9251202566e8342f7c4e864548d2dcab6",
+      "sha256Studio": "21b23f18839078b8f1d60f7a063d19f9251202566e8342f7c4e864548d2dcab6",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -44.06,
+      "peakHandSpeedMps": 8.041,
+      "eulerRoundtripMaxErr": 0.39892854,
+      "steerMaxDevDeg": 30.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 28,
+      "keyframeCount": 29,
+      "recStart": 14,
+      "leadInFrames": 13,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_smoke",
+      "fbx": "Roar.fbx",
+      "mirror": false,
+      "window": [
+        18,
+        34
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 18,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 22,
+          "dstFrame": 9
+        },
+        {
+          "srcFrame": 27,
+          "dstFrame": 19
+        },
+        {
+          "srcFrame": 30,
+          "dstFrame": 20
+        },
+        {
+          "srcFrame": 34,
+          "dstFrame": 26
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "+Z",
+      "yawRefSrcFrame": 18,
+      "gripDistWindowMax": 0.822,
+      "forearmRxMin": {
+        "rightForearm": -61.703,
+        "leftForearm": -87.171
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 60.075,
+        "leftShin": 99.391
+      },
+      "rootPosMaxAbs": 0.45,
+      "rootPosHorizRadialMax": 0.4502,
+      "profile": "one_hand_utility",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": true,
+      "tipSpeedRatioExempt": true,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 12.26,
+      "maxLimbEulerStepDeg": 12.26,
+      "maxWeaponEulerStepDeg": 8.9,
+      "maxLimbSo3StepDeg": 11.88,
+      "maxWeaponSo3StepDeg": 10.48,
+      "f0WeaponSo3FromRestDeg": 105.34,
+      "f0LimbSo3FromRestDeg": 24.0,
+      "maxLinearVsSlerpDevDeg": 0.476,
+      "bodyRxRange": [
+        -20.62,
+        7.23
+      ],
+      "bodyRzMaxAbs": 15.29,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 31.801,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 84.56,
+      "kneecapZMin": 0.2997,
+      "kneecapAdvanceMinHitbox": 0.1977,
+      "kneecapZFrontRootMinHitbox": 0.2997,
+      "kneecapZMinFrontAction": 0.032,
+      "allFramesGroundedMaxAbsMinFootY": 0.0007,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 0.351,
+      "tipSpeedWindupMax": 0.1943,
+      "tipSpeedRecoveryMax": 0.4841,
+      "globalTipSpeedPeakFrame": 23.5,
+      "utilityActionPeakFrame": 19.5,
+      "utilityActionHitboxMax": 0.1981,
+      "utilityActionWindupMax": 0.1369,
+      "utilityActionRecoveryMax": 0.2593,
+      "tipSpeedOutsideHitboxMax": 0.2515,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.1022,
+      "tipSpeedWindupRatio": 0.5767,
+      "tipSpeedF1Max": 0.0947,
+      "tipSpeedF1Ratio": 0.5345,
+      "tipSpeedPerHitboxHalfMax": [
+        0.1771
+      ],
+      "tipSpeedHitboxHalfMax": 0.1771,
+      "tipSpeedRecoverySettleHalfMax": 0.2515,
+      "tipSpeedRecoverySettleRatio": 1.42,
+      "tipWorldYMax": 1.8148,
+      "tipWorldYPeakFrame": 26.0,
+      "f0WristBodyZ": 0.29,
+      "wristBodyZMinWindupHitbox": 0.139,
+      "leftWristBodyZMinWindupHitbox": 0.2146,
+      "hitboxWristBodyZMin": 0.2272,
+      "hitboxTipRootZMax": 0.4374,
+      "hitboxTipRootZMean": 0.174,
+      "hitboxTipWorldZMax": 0.6977,
+      "hitboxTipWorldZMean": 0.471,
+      "bladeUpForearmDotMaxHitbox": 0.1638,
+      "bladeUpForearmDotMaxAllFrames": 0.2069,
+      "bladeUpForearmDotMax": 0.1638,
+      "outputWristDistHitboxMax": 0.9784,
+      "outputLeftWristToBladeLineMax": 0.507,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.8937,
+      "hitboxEdgeDotMean": 0.9055,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "b4af68da8a815d16fe7632834a9c592c4b6649f6c23f012bbf8ab19f40354df7",
+      "sha256Studio": "b4af68da8a815d16fe7632834a9c592c4b6649f6c23f012bbf8ab19f40354df7",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -18.63,
+      "peakHandSpeedMps": 3.268,
+      "eulerRoundtripMaxErr": 0.32278805,
+      "steerMaxDevDeg": 19.83,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 34,
+      "keyframeCount": 35,
+      "recStart": 22,
+      "leadInFrames": 12,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_venom",
+      "fbx": "Great_Sword_Slash_2.fbx",
+      "mirror": false,
+      "window": [
+        16,
+        28
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 16,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 20,
+          "dstFrame": 15
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 17
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 21
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "-Z",
+      "yawRefSrcFrame": 28,
+      "gripDistWindowMax": 0.21,
+      "forearmRxMin": {
+        "rightForearm": -81.414,
+        "leftForearm": -87.373
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 87.899,
+        "leftShin": 67.317
+      },
+      "rootPosMaxAbs": 0.292,
+      "rootPosHorizRadialMax": 0.2922,
+      "profile": "one_hand_swing",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 20.72,
+      "maxLimbEulerStepDeg": 20.72,
+      "maxWeaponEulerStepDeg": 19.09,
+      "maxLimbSo3StepDeg": 20.72,
+      "maxWeaponSo3StepDeg": 20.75,
+      "f0WeaponSo3FromRestDeg": 105.34,
+      "f0LimbSo3FromRestDeg": 25.2,
+      "maxLinearVsSlerpDevDeg": 0.457,
+      "bodyRxRange": [
+        -17.1,
+        13.56
+      ],
+      "bodyRzMaxAbs": 19.27,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 42.26,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 83.48,
+      "kneecapZMin": 0.1975,
+      "kneecapAdvanceMinHitbox": 0.1319,
+      "kneecapZFrontRootMinHitbox": 0.1975,
+      "kneecapZMinFrontAction": 0.032,
+      "allFramesGroundedMaxAbsMinFootY": 0.0017,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 0.8324,
+      "tipSpeedWindupMax": 0.578,
+      "tipSpeedRecoveryMax": 0.5828,
+      "globalTipSpeedPeakFrame": 17.5,
+      "tipSpeedOutsideHitboxMax": 0.3549,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.2988,
+      "tipSpeedWindupRatio": 0.6271,
+      "tipSpeedF1Max": 0.0444,
+      "tipSpeedF1Ratio": 0.0932,
+      "tipSpeedPerHitboxHalfMax": [
+        0.4765
+      ],
+      "tipSpeedHitboxHalfMax": 0.4765,
+      "tipSpeedRecoverySettleHalfMax": 0.2946,
+      "tipSpeedRecoverySettleRatio": 0.6183,
+      "tipWorldYMax": 2.4872,
+      "tipWorldYPeakFrame": 20.0,
+      "f0WristBodyZ": 0.3038,
+      "wristBodyZMinWindupHitbox": 0.3038,
+      "leftWristBodyZMinWindupHitbox": 0.2569,
+      "hitboxWristBodyZMin": 0.3084,
+      "hitboxTipRootZMax": 0.5513,
+      "hitboxTipRootZMean": 0.3867,
+      "hitboxTipWorldZMax": 0.6446,
+      "hitboxTipWorldZMean": 0.1418,
+      "bladeUpForearmDotMaxHitbox": -0.0014,
+      "bladeUpForearmDotMaxAllFrames": 0.0352,
+      "bladeUpForearmDotMax": -0.0014,
+      "outputWristDistHitboxMax": 0.3911,
+      "outputLeftWristToBladeLineMax": 0.3715,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.05,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.9496,
+      "hitboxEdgeDotMean": 0.9779,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "5789594e48040772f1948d735415118230ec01dab9a37a3bdbd2d7342322aee6",
+      "sha256Studio": "5789594e48040772f1948d735415118230ec01dab9a37a3bdbd2d7342322aee6",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": 2.75,
+      "peakHandSpeedMps": 5.776,
+      "eulerRoundtripMaxErr": 0.25849399,
+      "steerMaxDevDeg": 18.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 32,
+      "keyframeCount": 33,
+      "recStart": 21,
+      "leadInFrames": 12,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_detonate",
+      "fbx": "Mutant_Roaring.fbx",
+      "mirror": false,
+      "window": [
+        42,
+        56
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 42,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 47,
+          "dstFrame": 20
+        },
+        {
+          "srcFrame": 52,
+          "dstFrame": 24
+        },
+        {
+          "srcFrame": 56,
+          "dstFrame": 26
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "+Y",
+      "yawRefSrcFrame": 42,
+      "gripDistWindowMax": 1.13,
+      "forearmRxMin": {
+        "rightForearm": -114.271,
+        "leftForearm": -89.062
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 74.705,
+        "leftShin": 50.988
+      },
+      "rootPosMaxAbs": 0.175,
+      "rootPosHorizRadialMax": 0.1379,
+      "profile": "one_hand_utility",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": true,
+      "tipSpeedRatioExempt": true,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 11.77,
+      "maxLimbEulerStepDeg": 11.77,
+      "maxWeaponEulerStepDeg": 27.51,
+      "maxLimbSo3StepDeg": 11.77,
+      "maxWeaponSo3StepDeg": 30.02,
+      "f0WeaponSo3FromRestDeg": 105.34,
+      "f0LimbSo3FromRestDeg": 24.0,
+      "maxLinearVsSlerpDevDeg": 0.71,
+      "bodyRxRange": [
+        -0.88,
+        27.05
+      ],
+      "bodyRzMaxAbs": 9.69,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 18.843,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 44.14,
+      "kneecapZMin": 0.2756,
+      "kneecapAdvanceMinHitbox": 0.2213,
+      "kneecapZFrontRootMinHitbox": 0.2756,
+      "kneecapZMinFrontAction": 0.032,
+      "allFramesGroundedMaxAbsMinFootY": 0.0015,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 0.5601,
+      "tipSpeedWindupMax": 0.3795,
+      "tipSpeedRecoveryMax": 0.3513,
+      "globalTipSpeedPeakFrame": 20.5,
+      "utilityActionPeakFrame": 20.5,
+      "utilityActionHitboxMax": 0.193,
+      "utilityActionWindupMax": 0.1474,
+      "utilityActionRecoveryMax": 0.271,
+      "tipSpeedOutsideHitboxMax": 0.1943,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.1943,
+      "tipSpeedWindupRatio": 0.6508,
+      "tipSpeedF1Max": 0.0947,
+      "tipSpeedF1Ratio": 0.3173,
+      "tipSpeedPerHitboxHalfMax": [
+        0.2986
+      ],
+      "tipSpeedHitboxHalfMax": 0.2986,
+      "tipSpeedRecoverySettleHalfMax": 0.1938,
+      "tipSpeedRecoverySettleRatio": 0.6492,
+      "tipWorldYMax": 1.8577,
+      "tipWorldYPeakFrame": 21.0,
+      "f0WristBodyZ": 0.29,
+      "wristBodyZMinWindupHitbox": 0.229,
+      "leftWristBodyZMinWindupHitbox": 0.1489,
+      "hitboxWristBodyZMin": 0.229,
+      "hitboxTipRootZMax": 0.7094,
+      "hitboxTipRootZMean": 0.1224,
+      "hitboxTipWorldZMax": 0.8068,
+      "hitboxTipWorldZMean": 0.1771,
+      "bladeUpForearmDotMaxHitbox": 0.1807,
+      "bladeUpForearmDotMaxAllFrames": 0.1816,
+      "bladeUpForearmDotMax": 0.1807,
+      "outputWristDistHitboxMax": 1.3807,
+      "outputLeftWristToBladeLineMax": 1.1678,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.1,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.828,
+      "hitboxEdgeDotMean": 0.9192,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "74d032119f32b325ed9c4a634ff2b71c813dd6b923338f1e421e08e37d189914",
+      "sha256Studio": "74d032119f32b325ed9c4a634ff2b71c813dd6b923338f1e421e08e37d189914",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": 23.57,
+      "peakHandSpeedMps": 2.758,
+      "eulerRoundtripMaxErr": 0.40150742,
+      "steerMaxDevDeg": 27.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 38,
+      "keyframeCount": 39,
+      "recStart": 26,
+      "leadInFrames": 14,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_ult",
+      "fbx": "Two_Hand_Sword_Combo.fbx",
+      "mirror": false,
+      "window": [
+        6,
+        57
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 6,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 10,
+          "dstFrame": 16
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 29
+        },
+        {
+          "srcFrame": 28,
+          "dstFrame": 38
+        },
+        {
+          "srcFrame": 35,
+          "dstFrame": 43
+        },
+        {
+          "srcFrame": 40,
+          "dstFrame": 48
+        },
+        {
+          "srcFrame": 57,
+          "dstFrame": 61
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "+Z",
+      "yawRefSrcFrame": 40,
+      "gripDistWindowMax": 0.215,
+      "forearmRxMin": {
+        "rightForearm": -111.104,
+        "leftForearm": -81.648
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 104.184,
+        "leftShin": 102.421
+      },
+      "rootPosMaxAbs": 0.415,
+      "rootPosHorizRadialMax": 0.5484,
+      "profile": "one_hand_ult_combo",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 104.4,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 37.4,
+      "maxLimbEulerStepDeg": 37.4,
+      "maxWeaponEulerStepDeg": 37.34,
+      "maxLimbSo3StepDeg": 37.4,
+      "maxWeaponSo3StepDeg": 41.07,
+      "f0WeaponSo3FromRestDeg": 105.34,
+      "f0LimbSo3FromRestDeg": 24.0,
+      "maxLinearVsSlerpDevDeg": 1.35,
+      "bodyRxRange": [
+        -2.6,
+        6.83
+      ],
+      "bodyRzMaxAbs": 5.65,
+      "bodyRxCap": 55.0,
+      "bodyRzCap": 35.0,
+      "headRyMaxAbs": 51.113,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 80.75,
+      "kneecapZMin": 0.2575,
+      "kneecapAdvanceMinHitbox": 0.1812,
+      "kneecapZFrontRootMinHitbox": 0.232,
+      "kneecapZMinFrontAction": 0.0289,
+      "allFramesGroundedMaxAbsMinFootY": 0.0037,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 1.7443,
+      "tipSpeedWindupMax": 0.2637,
+      "tipSpeedRecoveryMax": 0.9044,
+      "globalTipSpeedPeakFrame": 48.5,
+      "tipSpeedOutsideHitboxMax": 0.5921,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.134,
+      "tipSpeedWindupRatio": 0.1263,
+      "tipSpeedF1Max": 0.0877,
+      "tipSpeedF1Ratio": 0.0827,
+      "tipSpeedPerHitboxHalfMax": [
+        0.8072,
+        1.0612
+      ],
+      "tipSpeedHitboxHalfMax": 1.0612,
+      "tipSpeedRecoverySettleHalfMax": 0.4666,
+      "tipSpeedRecoverySettleRatio": 0.578,
+      "tipSpeedPerHitboxMax": [
+        0.8072,
+        1.0612
+      ],
+      "tipSpeedValleysBetweenHitboxes": [
+        {
+          "betweenHitboxes": [
+            0,
+            1
+          ],
+          "valleyFrame": 37.5,
+          "valleySpeed": 0.0872,
+          "adjacentPeakMin": 0.8072,
+          "valleyRatioToAdjacentMin": 0.108
+        }
+      ],
+      "tipSpeedValleyMaxRatio": 0.108,
+      "tipWorldYMax": 2.3969,
+      "tipWorldYPeakFrame": 33.0,
+      "f0WristBodyZ": 0.29,
+      "wristBodyZMinWindupHitbox": 0.0055,
+      "leftWristBodyZMinWindupHitbox": 0.0081,
+      "hitboxWristBodyZMin": 0.0903,
+      "hitboxTipRootZMax": 1.2602,
+      "hitboxTipRootZMean": 0.4635,
+      "hitboxTipWorldZMax": 1.8112,
+      "hitboxTipWorldZMean": 0.5642,
+      "bladeUpForearmDotMaxHitbox": -0.0804,
+      "bladeUpForearmDotMaxAllFrames": 0.1485,
+      "bladeUpForearmDotMax": -0.0804,
+      "outputWristDistHitboxMax": 0.4604,
+      "outputLeftWristToBladeLineMax": 0.389,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": 0.25,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.9405,
+      "hitboxEdgeDotMean": 0.9735,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "762a9548de8a8ac67edf16222e3c0ed3f401d0543451ec58e6468a8b727f554c",
+      "sha256Studio": "762a9548de8a8ac67edf16222e3c0ed3f401d0543451ec58e6468a8b727f554c",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": 43.69,
+      "peakHandSpeedMps": 6.806,
+      "eulerRoundtripMaxErr": 0.51481958,
+      "steerMaxDevDeg": 30.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 70,
+      "keyframeCount": 71,
+      "recStart": 53,
+      "leadInFrames": 24,
+      "overheadSlam": false
+    },
+    {
+      "clipId": "assassin_ult_evolved",
+      "fbx": "Great_Sword_Slash_4.fbx",
+      "mirror": false,
+      "window": [
+        10,
+        85
+      ],
+      "peakAnchorsRefined": [
+        {
+          "srcFrame": 10,
+          "dstFrame": 0
+        },
+        {
+          "srcFrame": 19,
+          "dstFrame": 22
+        },
+        {
+          "srcFrame": 23,
+          "dstFrame": 32
+        },
+        {
+          "srcFrame": 33,
+          "dstFrame": 38
+        },
+        {
+          "srcFrame": 44,
+          "dstFrame": 42
+        },
+        {
+          "srcFrame": 51,
+          "dstFrame": 46
+        },
+        {
+          "srcFrame": 59,
+          "dstFrame": 48
+        },
+        {
+          "srcFrame": 62,
+          "dstFrame": 52
+        },
+        {
+          "srcFrame": 77,
+          "dstFrame": 59
+        },
+        {
+          "srcFrame": 85,
+          "dstFrame": 66
+        }
+      ],
+      "bladeAxisSigned": "+X",
+      "edgeAxisSigned": "+Y",
+      "yawRefSrcFrame": 10,
+      "gripDistWindowMax": 0.231,
+      "forearmRxMin": {
+        "rightForearm": -102.187,
+        "leftForearm": -105.942
+      },
+      "forearmRxMax": {
+        "rightForearm": 0,
+        "leftForearm": 0
+      },
+      "shinRxMin": {
+        "rightShin": 0,
+        "leftShin": 0
+      },
+      "shinRxMax": {
+        "rightShin": 125,
+        "leftShin": 125
+      },
+      "rootPosMaxAbs": 0.474,
+      "rootPosHorizRadialMax": 0.5485,
+      "profile": "one_hand_ult_flurry",
+      "isOneHand": true,
+      "bladeAxisMode": "grip",
+      "allowTurnedYawRef": false,
+      "gripBladeLineExemptOneHand": true,
+      "edgeDotExempt": false,
+      "tipSpeedRatioExempt": false,
+      "rootPosCap": 0.55,
+      "f0MaxAbsEuler": 40,
+      "f0RootRyAbs": 0,
+      "maxEulerStepDeg": 48.17,
+      "maxLimbEulerStepDeg": 48.17,
+      "maxWeaponEulerStepDeg": 49.14,
+      "maxLimbSo3StepDeg": 48.3,
+      "maxWeaponSo3StepDeg": 50.86,
+      "f0WeaponSo3FromRestDeg": 14.13,
+      "f0LimbSo3FromRestDeg": 40.0,
+      "maxLinearVsSlerpDevDeg": 3.023,
+      "bodyRxRange": [
+        0,
+        55.77
+      ],
+      "bodyRzMaxAbs": 52.76,
+      "bodyRxCap": 58.0,
+      "bodyRzCap": 55.0,
+      "headRyMaxAbs": 58.329,
+      "headRyRunAtLeast60": 0,
+      "headClampPinnedMaxRun": 0,
+      "legRyMaxAbs": 63.72,
+      "kneecapZMin": 0.1961,
+      "kneecapAdvanceMinHitbox": 0.1488,
+      "kneecapZFrontRootMinHitbox": 0.1961,
+      "kneecapZMinFrontAction": 0.0447,
+      "allFramesGroundedMaxAbsMinFootY": 0.0113,
+      "groundedKeyframesMaxAbsMinFootY": 0.0005,
+      "tipSpeedHitboxMax": 1.8445,
+      "tipSpeedWindupMax": 0.234,
+      "tipSpeedRecoveryMax": 0.3492,
+      "globalTipSpeedPeakFrame": 47.5,
+      "tipSpeedOutsideHitboxMax": 0.922,
+      "windupRatioMax": 0.78,
+      "recoveryRatioMax": 0.68,
+      "tipSpeedWindupHalfMax": 0.1741,
+      "tipSpeedWindupRatio": 0.1674,
+      "tipSpeedF1Max": 0.0697,
+      "tipSpeedF1Ratio": 0.067,
+      "tipSpeedPerHitboxHalfMax": [
+        1.0106,
+        1.0397,
+        0.4343
+      ],
+      "tipSpeedHitboxHalfMax": 1.0397,
+      "tipSpeedRecoverySettleHalfMax": 0.2013,
+      "tipSpeedRecoverySettleRatio": 0.4636,
+      "tipSpeedPerHitboxMax": [
+        1.0106,
+        1.0397,
+        0.4343
+      ],
+      "tipSpeedValleysBetweenHitboxes": [
+        {
+          "betweenHitboxes": [
+            0,
+            1
+          ],
+          "valleyFrame": 38.5,
+          "valleySpeed": 0.3513,
+          "adjacentPeakMin": 1.0106,
+          "valleyRatioToAdjacentMin": 0.3476
+        },
+        {
+          "betweenHitboxes": [
+            1,
+            2
+          ],
+          "valleyFrame": 51.5,
+          "valleySpeed": 0.3544,
+          "adjacentPeakMin": 0.4343,
+          "valleyRatioToAdjacentMin": 0.8162
+        }
+      ],
+      "tipSpeedValleyMaxRatio": 0.8162,
+      "tipWorldYMax": 2.1996,
+      "tipWorldYPeakFrame": 14.5,
+      "f0WristBodyZ": 0.3614,
+      "wristBodyZMinWindupHitbox": 0.1242,
+      "leftWristBodyZMinWindupHitbox": 0.0864,
+      "hitboxWristBodyZMin": 0.1242,
+      "hitboxTipRootZMax": 1.4752,
+      "hitboxTipRootZMean": 0.6294,
+      "hitboxTipWorldZMax": 1.6988,
+      "hitboxTipWorldZMean": 0.0281,
+      "bladeUpForearmDotMaxHitbox": 0.2312,
+      "bladeUpForearmDotMaxAllFrames": 0.2312,
+      "bladeUpForearmDotMax": 0.2312,
+      "outputWristDistHitboxMax": 0.5742,
+      "outputLeftWristToBladeLineMax": 0.3702,
+      "wristZFloor": 0.0,
+      "tipZMeanMin": -0.1,
+      "gripOutCap": 0.58,
+      "bladeLineCap": 0.38,
+      "hitboxEdgeDotMin": 0.7207,
+      "hitboxEdgeDotMean": 0.9226,
+      "nonKeyframeIdenticalToBackup": true,
+      "sha256Client": "cd560ad33a522334685fc5a4aa3227a18ecd55e8722f5a4518c982b952fee30f",
+      "sha256Studio": "cd560ad33a522334685fc5a4aa3227a18ecd55e8722f5a4518c982b952fee30f",
+      "sha256Match": true,
+      "pass": true,
+      "heightM": 1.692,
+      "scale": 1.0638,
+      "nativeFps": 30.0,
+      "restBasisBlender": {
+        "x": [
+          1.0,
+          -0.0,
+          0.0001
+        ],
+        "y": [
+          -0.0001,
+          0.0057,
+          1.0
+        ],
+        "z": [
+          -0.0,
+          -1.0,
+          0.0057
+        ]
+      },
+      "yaw0Deg": -36.36,
+      "peakHandSpeedMps": 7.839,
+      "eulerRoundtripMaxErr": 0.49363142,
+      "steerMaxDevDeg": 30.0,
+      "reconMedian": {
+        "rightForearm": 1.0,
+        "leftForearm": 1.0,
+        "rightShin": 1.0,
+        "leftShin": 1.0
+      },
+      "totalFrames": 78,
+      "keyframeCount": 79,
+      "recStart": 57,
+      "leadInFrames": 24,
+      "overheadSlam": false
+    }
+  ]
+}

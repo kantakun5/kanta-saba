@@ -2,6 +2,7 @@ package dev.fugu.villager;
 
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
 import dev.fugu.contracts.ids.AccountId;
@@ -61,6 +62,8 @@ public final class VillagerPurchaseService {
             tryFuguPotionOffer(player, holder, offer);
         } else if (VillagerTradeGui.KIND_FUGU_COOKING.equals(offer.kind())) {
             tryFuguCookingOffer(player, holder, offer);
+        } else if (VillagerTradeGui.KIND_EQUIPMENT.equals(offer.kind())) {
+            tryEquipmentOffer(player, holder, offer);
         } else if (VillagerTradeGui.KIND_BARTER.equals(offer.kind())) {
             tryBarter(player, holder, offer);
         } else {
@@ -324,6 +327,19 @@ public final class VillagerPurchaseService {
                 player.sendMessage("インベントリに空きがありません");
                 return;
             }
+            if (PotionSoftDep.isAlchemyCauldronKind(kindId)) {
+                // B-238: alchemy furnace is equipment — coordinator quote/commit + Core mail only.
+                async =
+                        buyEquipmentClassic(
+                                player,
+                                holder,
+                                def,
+                                "fugu-potions",
+                                "EQ:fugu-potions:alchemy_cauldron",
+                                PotionSoftDep.displayName(kindId),
+                                "");
+                return;
+            }
             Optional<ActiveEco> eco = economy();
             if (eco.isEmpty()) {
                 player.sendMessage("経済が ACTIVE ではありません");
@@ -501,6 +517,20 @@ public final class VillagerPurchaseService {
             }
             if (!InventoryFit.canFit(player.getInventory(), probe)) {
                 player.sendMessage("インベントリに空きがありません");
+                return;
+            }
+            if (CookingSoftDep.isEquipmentUtensil(utensilId)) {
+                // B-238: utensils are equipment — coordinator quote/commit + Core mail only
+                // (no direct charge, no direct delivery, fail-closed without a provider).
+                async =
+                        buyEquipmentClassic(
+                                player,
+                                holder,
+                                def,
+                                "fugu-cooking",
+                                CookingSoftDep.equipmentStableKey(utensilId),
+                                CookingSoftDep.displayName(utensilId),
+                                "");
                 return;
             }
             Optional<ActiveEco> eco = economy();
@@ -1203,10 +1233,15 @@ public final class VillagerPurchaseService {
                 def.includeFuguPotions() && PotionSoftDep.available()
                         ? PotionSoftDep.pricedKinds()
                         : List.of();
+        // Dedup: utensils supplied by the registry are represented once as equipment entries
+        // (handled by itemKey in ShopCompanionBridge), never in this legacy cooking section.
+        TraderEquipmentRegistry registry = plugin.equipmentRegistry();
         List<String> cooking =
-                def.includeFuguCooking() && CookingSoftDep.available()
-                        ? CookingSoftDep.utensilIds()
-                        : List.of();
+                TraderEquipmentRegistry.displayedCookingUtensils(
+                        def.includeFuguCooking(),
+                        CookingSoftDep.available(),
+                        CookingSoftDep.available() ? CookingSoftDep.utensilIds() : List.of(),
+                        registry == null ? List.of() : registry.offersForTrader(def.id()));
         if (index < 0 || index >= items.size() + potions.size() + cooking.size()) {
             if (onDone != null) {
                 onDone.accept(new CompanionBuyResult(false, "商品が見つかりません", "", 0L));
@@ -1294,6 +1329,21 @@ public final class VillagerPurchaseService {
             }
             if (!InventoryFit.canFit(player.getInventory(), fitProbe, qty)) {
                 finishBuy(onDone, false, "インベントリに空きがありません", itemName, 0L);
+                return;
+            }
+            if (isCooking && CookingSoftDep.isEquipmentUtensil(cookingUtensilId)) {
+                if (qty != 1) {
+                    finishBuy(onDone, false, "設備は1個ずつ購入してください", itemName, 0L);
+                    return;
+                }
+                async =
+                        buyEquipmentCompanion(
+                                player,
+                                def,
+                                "fugu-cooking",
+                                CookingSoftDep.equipmentStableKey(cookingUtensilId),
+                                itemName,
+                                onDone);
                 return;
             }
             Optional<ActiveEco> eco = economy();
@@ -1496,6 +1546,288 @@ public final class VillagerPurchaseService {
         if (onDone != null) {
             onDone.accept(new CompanionBuyResult(ok, msg, itemName, priceMinor));
         }
+    }
+
+    /**
+     * Classic-GUI equipment purchase (B-238 aggregation): re-resolves the registry offer,
+     * pre-checks price/inventory fit, then runs the coordinator two-step quote→commit→mail
+     * flow at the fixed list price with quantity 1.
+     */
+    private void tryEquipmentOffer(
+            Player player, TraderGuiHolder holder, VillagerTradeGui.OfferMeta offer) {
+        if (inFlight.putIfAbsent(player.getUniqueId(), Boolean.TRUE) != null) {
+            player.sendMessage("購入処理中です…");
+            return;
+        }
+        boolean async = false;
+        try {
+            TraderDefinition def = plugin.traders().get(offer.traderId()).orElse(null);
+            String stableKey = offer.itemKey();
+            String providerId = offer.equipmentProviderId();
+            TraderEquipmentRegistry registry = plugin.equipmentRegistry();
+            var registryOffer =
+                    def == null || registry == null || providerId == null
+                            ? null
+                            : registry.findOffer(providerId, stableKey).orElse(null);
+            if (def == null
+                    || stableKey == null
+                    || !stableKey.startsWith("EQ:")
+                    || providerId == null
+                    || !providerId.equals(offer.source())
+                    || registryOffer == null) {
+                player.sendMessage("この設備は現在購入できません");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            if (offer.priceMinor() > 0L && offer.priceMinor() != registryOffer.priceMinor()) {
+                player.sendMessage("価格が更新されました");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            Material probeMaterial = null;
+            try {
+                String rawMaterial = registryOffer.materialKey();
+                int colon = rawMaterial == null ? -1 : rawMaterial.indexOf(':');
+                String enumName =
+                        (colon >= 0 ? rawMaterial.substring(colon + 1) : rawMaterial)
+                                .toUpperCase(java.util.Locale.ROOT);
+                probeMaterial = Material.matchMaterial(enumName);
+            } catch (RuntimeException ignored) {
+                probeMaterial = null;
+            }
+            ItemStack probe =
+                    probeMaterial == null || probeMaterial.isAir()
+                            ? null
+                            : new ItemStack(probeMaterial);
+            if (probe == null) {
+                player.sendMessage("この設備は現在購入できません");
+                plugin.tradeGui().refresh(player, holder);
+                return;
+            }
+            if (!InventoryFit.canFit(player.getInventory(), probe)) {
+                player.sendMessage("インベントリに空きがありません");
+                return;
+            }
+            async =
+                    buyEquipmentClassic(
+                            player,
+                            holder,
+                            def,
+                            providerId,
+                            stableKey,
+                            TraderEquipmentRegistry.equipmentDisplayName(stableKey),
+                            offer.equipmentOptionArg() == null ? "" : offer.equipmentOptionArg());
+        } catch (RuntimeException ex) {
+            async = false;
+            plugin.getLogger().log(Level.WARNING, "equipment purchase failed", ex);
+            player.sendMessage("購入処理に失敗しました");
+        } finally {
+            if (!async) {
+                inFlight.remove(player.getUniqueId());
+            }
+        }
+    }
+
+    /**
+     * B-238 two-step equipment purchase for the classic GUI: durable quote, then commit with the
+     * quote id as the stable client request id. Returns {@code true} when the async chain owns
+     * the in-flight slot (the finish handler releases it on the main thread).
+     */
+    private boolean buyEquipmentClassic(
+            Player player,
+            TraderGuiHolder holder,
+            TraderDefinition def,
+            String providerId,
+            String stableKey,
+            String displayName,
+            String optionArg) {
+        EquipmentOrderCoordinator coordinator = plugin.equipmentCoordinator();
+        var ctxOpt = plugin.activeControlContext();
+        var epochOpt = plugin.currentConnectionEpoch(player.getUniqueId());
+        if (coordinator == null || ctxOpt.isEmpty() || epochOpt.isEmpty()) {
+            player.sendMessage("この設備は現在購入できません");
+            if (holder != null) {
+                plugin.tradeGui().refresh(player, holder);
+            }
+            return false;
+        }
+        ControlContext ctx = ctxOpt.get();
+        long connectionEpoch = epochOpt.getAsLong();
+        UUID playerUuid = player.getUniqueId();
+        java.util.concurrent.atomic.AtomicLong quotedPrice = new java.util.concurrent.atomic.AtomicLong();
+        coordinator
+                .createEquipmentQuoteAsync(
+                        new TraderEquipmentService.EquipmentQuoteRequest(
+                                playerUuid,
+                                providerId,
+                                stableKey,
+                                optionArg == null ? "" : optionArg,
+                                "classic",
+                                connectionEpoch,
+                                0L,
+                                ctx))
+                .thenCompose(
+                        quote -> {
+                            if (quote == null || !quote.ok()) {
+                                return java.util.concurrent.CompletableFuture.completedFuture(
+                                        TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                                                quote != null && quote.rejectReasonOrNull() != null
+                                                        ? quote.rejectReasonOrNull()
+                                                        : dev.fugu.api.trader.EquipmentRejectReason
+                                                                .QUOTE_REQUIRED_OR_EXPIRED,
+                                                "QUOTE_REJECTED"));
+                            }
+                            quotedPrice.set(quote.priceMinor());
+                            return coordinator.commitEquipmentPurchaseAsync(
+                                    new TraderEquipmentService.EquipmentPurchaseRequest(
+                                            playerUuid,
+                                            quote.quoteIdOrNull(),
+                                            quote.quoteIdOrNull(),
+                                            optionArg == null ? "" : optionArg,
+                                            "classic",
+                                            quote.priceMinor(),
+                                            quote.catalogGeneration(),
+                                            quote.viewEpoch(),
+                                            connectionEpoch,
+                                            ctx));
+                        })
+                .whenComplete(
+                        (result, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    try {
+                                                        if (!player.isOnline()) {
+                                                            return;
+                                                        }
+                                                        if (error == null
+                                                                && result != null
+                                                                && result.ok()) {
+                                                            plugin.traders()
+                                                                    .addReputation(player, def.id(), 1);
+                                                            recordDailyProgress(
+                                                                    player, quotedPrice.get());
+                                                            player.sendMessage(
+                                                                    "購入完了 "
+                                                                            + displayName
+                                                                            + " は郵便で届きます（/fugu claim）");
+                                                            player.playSound(
+                                                                    player.getLocation(),
+                                                                    Sound.ENTITY_EXPERIENCE_ORB_PICKUP,
+                                                                    0.6f,
+                                                                    1.2f);
+                                                        } else {
+                                                            String code =
+                                                                    error != null || result == null
+                                                                            ? "RECONCILING"
+                                                                            : result.rejectReasonOrNull()
+                                                                                    + " / "
+                                                                                    + result.outcomeCode();
+                                                            player.sendMessage(
+                                                                    "購入できませんでした (" + code + ")");
+                                                        }
+                                                        if (holder != null) {
+                                                            plugin.tradeGui().refresh(player, holder);
+                                                        }
+                                                    } finally {
+                                                        inFlight.remove(playerUuid);
+                                                    }
+                                                }));
+        return true;
+    }
+
+    /** Companion twin of {@link #buyEquipmentClassic} reporting through the buy callback. */
+    private boolean buyEquipmentCompanion(
+            Player player,
+            TraderDefinition def,
+            String providerId,
+            String stableKey,
+            String itemName,
+            Consumer<CompanionBuyResult> onDone) {
+        EquipmentOrderCoordinator coordinator = plugin.equipmentCoordinator();
+        var ctxOpt = plugin.activeControlContext();
+        var epochOpt = plugin.currentConnectionEpoch(player.getUniqueId());
+        if (coordinator == null || ctxOpt.isEmpty() || epochOpt.isEmpty()) {
+            finishBuy(onDone, false, "この設備は現在購入できません", itemName, 0L);
+            return false;
+        }
+        ControlContext ctx = ctxOpt.get();
+        long connectionEpoch = epochOpt.getAsLong();
+        UUID playerUuid = player.getUniqueId();
+        java.util.concurrent.atomic.AtomicLong quotedPrice = new java.util.concurrent.atomic.AtomicLong();
+        coordinator
+                .createEquipmentQuoteAsync(
+                        new TraderEquipmentService.EquipmentQuoteRequest(
+                                playerUuid, providerId, stableKey, "", "shop", connectionEpoch, 0L, ctx))
+                .thenCompose(
+                        quote -> {
+                            if (quote == null || !quote.ok()) {
+                                return java.util.concurrent.CompletableFuture.completedFuture(
+                                        TraderEquipmentService.EquipmentPurchaseResult.rejected(
+                                                quote != null && quote.rejectReasonOrNull() != null
+                                                        ? quote.rejectReasonOrNull()
+                                                        : dev.fugu.api.trader.EquipmentRejectReason
+                                                                .QUOTE_REQUIRED_OR_EXPIRED,
+                                                "QUOTE_REJECTED"));
+                            }
+                            quotedPrice.set(quote.priceMinor());
+                            return coordinator.commitEquipmentPurchaseAsync(
+                                    new TraderEquipmentService.EquipmentPurchaseRequest(
+                                            playerUuid,
+                                            quote.quoteIdOrNull(),
+                                            quote.quoteIdOrNull(),
+                                            "",
+                                            "shop",
+                                            quote.priceMinor(),
+                                            quote.catalogGeneration(),
+                                            quote.viewEpoch(),
+                                            connectionEpoch,
+                                            ctx));
+                        })
+                .whenComplete(
+                        (result, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    try {
+                                                        if (error == null
+                                                                && result != null
+                                                                && result.ok()) {
+                                                            if (player.isOnline()) {
+                                                                plugin.traders()
+                                                                        .addReputation(player, def.id(), 1);
+                                                                recordDailyProgress(
+                                                                        player, quotedPrice.get());
+                                                            }
+                                                            finishBuy(
+                                                                    onDone,
+                                                                    true,
+                                                                    "購入完了 "
+                                                                            + itemName
+                                                                            + " は郵便で届きます（/fugu claim）",
+                                                                    itemName,
+                                                                    quotedPrice.get());
+                                                        } else {
+                                                            String code =
+                                                                    error != null || result == null
+                                                                            ? "RECONCILING"
+                                                                            : result.rejectReasonOrNull()
+                                                                                    + " / "
+                                                                                    + result.outcomeCode();
+                                                            finishBuy(
+                                                                    onDone,
+                                                                    false,
+                                                                    "購入できませんでした (" + code + ")",
+                                                                    itemName,
+                                                                    0L);
+                                                        }
+                                                    } finally {
+                                                        inFlight.remove(playerUuid);
+                                                    }
+                                                }));
+        return true;
     }
 
     private Optional<ActiveEco> economy() {

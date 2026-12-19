@@ -63,7 +63,7 @@ function assertVerify(serverHome) {
   if (
     serverHome.includes("コピー") ||
     serverHome.includes("26.2 - ") ||
-    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder))
+    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder) || /^b238-ephemeral(?:-[a-z0-9]+)+$/i.test(folder))
   ) {
     throw new Error(`refusing server path ${serverHome}`);
   }
@@ -1500,6 +1500,8 @@ export async function run(ctx) {
     // shop tab: 10=secret_dashi 12=special_spice 14=gold_leaf 16=iron_skillet 19=cutting_board
     //           21=stone_oven 23=cafe_counter(400C) 25=smoker_hearth; rank tab header at slot 4.
     await ctx.step("9. /cook 54枠GUI保護・ショップSINK(調味料+喫茶台)・シェフ手帳4軸・再読込復元・残留0", async () => {
+      // B-238 fixture: utensils are food-trader (Marron) equipment delivered by Core mail.
+      ctx.note("unlock food -> " + (await rcon(`fuguvillager unlock ${BOT1} food b238-live-test-fixture`)));
       await rcon(`fugu grant ${BOT1} 10000`);
       await rcon(`clear ${BOT1}`);
       await ctx.sleep(250);
@@ -1543,10 +1545,18 @@ export async function run(ctx) {
       await waitMessageSince(
         bots[BOT1],
         utensilBuyMark,
-        (l) => l.includes("喫茶・スイーツ台") && l.includes("購入しました"),
+        (l) => l.includes("喫茶・スイーツ台") && (l.includes("購入しました") || l.includes("購入が確定しました")),
         "cafe_counter shop purchase"
       );
       await closeWindowSafe(bots[BOT1]);
+      // B-238: equipment settlement arrives by Core mail; claim before the PDC read-back.
+      await chatCmd(
+        bots[BOT1],
+        "/fugu claim",
+        (l) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(l),
+        "cafe_counter claim",
+        10_000
+      ).catch((e) => ctx.note(`claim wait: ${e.message}`));
       await waitItem(bots[BOT1], "paper", 1, 5_000);
       const utensilInv = await readItemPdcKey(BOT1, "paper", "fugu_cooking:utensil_id");
       if (!utensilInv.includes("cafe_counter")) {

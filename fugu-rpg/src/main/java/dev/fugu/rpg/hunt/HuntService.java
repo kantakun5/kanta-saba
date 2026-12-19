@@ -1,5 +1,8 @@
 package dev.fugu.rpg.hunt;
 
+import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossStanceRegistry;
+import dev.fugu.api.combat.BossStanceTuning;
 import dev.fugu.contracts.ids.CurrencyId;
 import dev.fugu.rpg.jobskill.EncounterGate;
 import dev.fugu.rpg.jobskill.JobSkillModes;
@@ -15,6 +18,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Consumer;
+import java.util.logging.Level;
 import java.util.random.RandomGenerator;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -38,6 +43,7 @@ public final class HuntService {
     private final HuntStateStore store;
     private final HuntSpawner spawner;
     private final HuntRewards rewards;
+    private final HuntResidueService residueService;
     private final HuntColosseumService colosseum;
     private final EncounterGate encounterGate;
     private final JobSkillModes jobSkillModes;
@@ -66,6 +72,11 @@ public final class HuntService {
                         plugin.getLogger(),
                         new CurrencyId(plugin.getConfig().getString("hunt.currency-id", "fugu_coin")),
                         plugin.getConfig().getInt("hunt.currency-scale", 2));
+        this.residueService = new HuntResidueService(plugin);
+    }
+
+    public HuntResidueService residueService() {
+        return residueService;
     }
 
     public HuntColosseumService colosseum() {
@@ -293,6 +304,19 @@ public final class HuntService {
     }
 
     public void onPlayerJoin(Player player) {
+        if (player != null) {
+            // B-251: 残滓の保留（満杯/オフライン時）を次回ログイン時に配布する。
+            // 失敗してもログイン後処理（コロシアム帰還等）を止めない。
+            runResidueHookSafely(
+                    () -> residueService.deliverPending(player),
+                    ex ->
+                            plugin.getLogger()
+                                    .log(
+                                            Level.WARNING,
+                                            "hunt residue pending delivery failed player="
+                                                    + player.getUniqueId(),
+                                            ex));
+        }
         if (player == null || !colosseum.isColosseumWorld(player.getWorld()) || active != null) {
             return;
         }
@@ -524,7 +548,7 @@ public final class HuntService {
                         scaledHp,
                         kitKind.initialAdds(configuredInitialAdds),
                         kitKind);
-        String id = UUID.randomUUID().toString().substring(0, 8);
+        String id = newEncounterId();
         List<UUID> adds = new ArrayList<>(spawned.addIds());
         HuntVirtualHealthPool virtualHealth =
                 kitKind.usesVirtualHealthPool() ? new HuntVirtualHealthPool(scaledHp) : null;
@@ -545,6 +569,7 @@ public final class HuntService {
                         virtualHealth,
                         companionBridge,
                         encounterGate::members);
+        kit.applyStanceTuning(stanceTuningFromConfig(plugin.getConfig()));
         active = new Active(id, spawned.bossId(), adds, System.currentTimeMillis(), kit, virtualHealth, companionBridge);
         stats.clear();
         long now = System.currentTimeMillis();
@@ -563,8 +588,13 @@ public final class HuntService {
             cage.ensure(arena.get(), arenaRadius(), arenaHeight());
         }
         clearStrays(arena.get());
-        HuntFx.overture(arena.get());
-        HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+        if (kitKind == HuntKitKind.ASHVALD) {
+            HuntFx.ashvaldOverture(arena.get());
+            HuntFx.ashvaldCagePulse(arena.get(), arenaRadius(), arenaHeight());
+        } else {
+            HuntFx.overture(arena.get());
+            HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+        }
         Bukkit.broadcast(
                 Component.text(
                         "[Hunt] " + kitKind.displayName() + " が現れた（" + reason + " / HP " + Math.round(scaledHp) + "）",
@@ -664,9 +694,17 @@ public final class HuntService {
         quenchHuntMobs();
         Optional<Location> arena = store.arena();
         if (arena.isPresent() && (cagePulse++ % 5) == 0) {
-            HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+            if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+                HuntFx.ashvaldCagePulse(arena.get(), arenaRadius(), arenaHeight());
+            } else {
+                HuntFx.cagePulse(arena.get(), arenaRadius(), arenaHeight());
+            }
         }
         containBoss();
+        if (!enc.dying) {
+            // B-275: 体勢ビューを 2 tick 間隔で公開する（崩し/ロック残り時間の供給元）。
+            enc.kit.publishStanceView();
+        }
         if (enc.companionBridge != null) {
             Entity entity = Bukkit.getEntity(enc.bossId);
             if (entity instanceof LivingEntity living && living.isValid()) {
@@ -692,6 +730,7 @@ public final class HuntService {
             active.companionBridge.sendClear(encounterGate.members());
         }
         active.kit.shutdown();
+        BossStanceRegistry.remove(active.bossId);
         HuntGroundAoE.clearAll();
         HuntFx.clearAll();
         cleanupMobs();
@@ -703,6 +742,33 @@ public final class HuntService {
         ensureStage();
         Bukkit.broadcast(Component.text("[Hunt] 終了（" + reason + "）", NamedTextColor.YELLOW));
         return PREFIX + "停止した";
+    }
+
+    /** OP専用デバッグ（{@code /hunt force-move}）: 進行中の Ashvald に指定技を即座に発動させる。 */
+    public String forceAshvaldMove(String moveName) {
+        Active enc = active;
+        if (enc == null || enc.kit == null || enc.kit.kind() != HuntKitKind.ASHVALD) {
+            return PREFIX + "§c進行中のAshvald戦闘がないため技を強制発動できない";
+        }
+        if (moveName == null || moveName.isBlank()) {
+            return PREFIX + "§e/hunt force-move <move_name>（例: MOLTEN_JUDGMENT）";
+        }
+        String normalized =
+                moveName.trim().toUpperCase(Locale.ROOT).replace('-', '_').replace(' ', '_');
+        HuntAshvaldMove move;
+        try {
+            move = HuntAshvaldMove.valueOf(normalized);
+        } catch (IllegalArgumentException e) {
+            return PREFIX + "§c不明な技: " + moveName + "（大文字・アンダースコア表記の技名を指定）";
+        }
+        Entity bossEntity = Bukkit.getEntity(enc.bossId);
+        if (!(bossEntity instanceof LivingEntity boss) || !boss.isValid() || boss.isDead()) {
+            return PREFIX + "§cボスが見つからないため技を強制発動できない";
+        }
+        if (!enc.kit.forceAshvaldMove(boss, move)) {
+            return PREFIX + "§c技を強制発動できなかった: " + move.name();
+        }
+        return PREFIX + "§a技を強制発動した: " + move.name() + "（" + enc.kit.ashvaldPhaseLabel() + "）";
     }
 
     public String vote(Player player) {
@@ -797,6 +863,93 @@ public final class HuntService {
     public double incomingBossMultiplier() {
         Active enc = active;
         return enc == null ? 1.0d : enc.kit.incomingMultiplier();
+    }
+
+    public boolean isAshvaldStaggered() {
+        Active enc = active;
+        return enc != null && enc.kit.isAshvaldStaggered();
+    }
+
+    /** B-241 just-dodge parry routed to the Ashvald stance tracker. */
+    public void onPlayerParriedBoss(Player player, LivingEntity bossDamager) {
+        Active enc = active;
+        if (enc == null || player == null) {
+            return;
+        }
+        if (bossDamager != null && !enc.bossId.equals(bossDamager.getUniqueId())) {
+            return;
+        }
+        if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+            enc.kit.onPlayerJustDodgedAshvald(player);
+        } else {
+            // B-275: 非 Ashvald は共通体勢へ +12（既存 dedup により 1 回避 1 回）。
+            enc.kit.onPlayerJustDodged(player);
+        }
+    }
+
+    /** B-275 {@code hunt.stance.*} のチューニング（未設定はコア既定）。 */
+    static BossStanceTuning stanceTuningFromConfig(org.bukkit.configuration.file.FileConfiguration config) {
+        return HuntStanceMath.tuningFromConfig(config);
+    }
+
+    /**
+     * 非 Ashvald ボスへのヒット蓄積入口（§3.3-3）。{@code HuntListener.onDamage} から
+     * {@code onDamage} の後に 1 回だけ呼ばれる。Ashvald は仮想 HP 経路のみ（二重計上防止）。
+     */
+    public void onBossStanceHit(Player attacker, LivingEntity boss, BossElement element) {
+        Active enc = active;
+        if (enc == null || attacker == null || boss == null) {
+            return;
+        }
+        if (!enc.bossId.equals(boss.getUniqueId())) {
+            return;
+        }
+        if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+            return;
+        }
+        enc.kit.onBossStanceHit(attacker, boss, element);
+    }
+
+    /** カウンターシグナル入口: ソースがアクティブボスと一致したときのみ共通体勢へ +12。 */
+    public void onBossCounter(UUID playerId, UUID sourceEntityId) {
+        Active enc = active;
+        if (enc == null || sourceEntityId == null || !enc.bossId.equals(sourceEntityId)) {
+            return;
+        }
+        if (enc.kit.kind() == HuntKitKind.ASHVALD) {
+            return;
+        }
+        enc.kit.onStanceCounter();
+    }
+
+    /** グラキエス氷牢への他プレイヤー攻撃の肩代わり委譲。適用したら true。 */
+    public boolean absorbPrisonShellHit(Player attacker, Player target) {
+        Active enc = active;
+        if (enc == null || attacker == null || target == null) {
+            return false;
+        }
+        return enc.kit.onPrisonShellHit(target.getUniqueId(), attacker.getUniqueId());
+    }
+
+    /** グラキエス氷牢への右クリック委譲。適用したら true。 */
+    public boolean interactPrisonShell(Player attacker, Player target) {
+        Active enc = active;
+        if (enc == null || attacker == null || target == null) {
+            return false;
+        }
+        return enc.kit.onPrisonInteractHit(target.getUniqueId(), attacker.getUniqueId());
+    }
+
+    /** Applies hit stance damage for a boss hit that was already scaled by {@link #incomingBossMultiplier()}. */
+    public void onBossDamagedForStance(Player attacker, LivingEntity boss, double appliedDamage) {
+        Active enc = active;
+        if (enc == null || attacker == null || boss == null || appliedDamage <= 0.0d) {
+            return;
+        }
+        if (!enc.bossId.equals(boss.getUniqueId())) {
+            return;
+        }
+        enc.kit.onAshvaldDamaged(attacker, appliedDamage);
     }
 
     public boolean hasVirtualHealthPool(Entity entity) {
@@ -969,6 +1122,58 @@ public final class HuntService {
         HuntDebug.line(plugin, message);
     }
 
+    /** B222-D016 用のボス実体判定。未解決＝報酬なし中断、死亡確認済みのみ撃破精算。 */
+    enum BossTickAction {
+        CONTINUE,
+        SETTLE_DEFEAT,
+        ABORT_NO_REWARD
+    }
+
+    /**
+     * 残滓フック（精算時付与・ログイン時配布）を例外から隔離する（P1-2）。
+     * フックが {@link Throwable} を投げても呼び出し側へ伝播させず {@code onError} で記録だけを行い、
+     * 精算の後始末・ログイン後処理が必ず継続できるようにする。成功時は {@code true}。
+     */
+    static boolean runResidueHookSafely(Runnable hook, Consumer<Throwable> onError) {
+        try {
+            hook.run();
+            return true;
+        } catch (Throwable ex) {
+            if (onError != null) {
+                try {
+                    onError.accept(ex);
+                } catch (Throwable ignored) {
+                    // 記録側の失敗で本処理を止めない。
+                }
+            }
+            return false;
+        }
+    }
+
+    /**
+     * shutdown の後始末を {@code try/finally} 相当で実行する（P2-3）。
+     * 前段（kit.shutdown 等）が例外を投げても {@code flush} を必ず実行し、例外はそのまま伝播させる。
+     */
+    static void runShutdownWithFlush(Runnable cleanup, Runnable flush) {
+        try {
+            cleanup.run();
+        } finally {
+            flush.run();
+        }
+    }
+
+    /** encounter ID は衝突耐性のためハイフンなし24hexで生成する（P2-5）。 */
+    static String newEncounterId() {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, 24);
+    }
+
+    static BossTickAction bossTickAction(boolean bossResolved, boolean bossDead) {
+        if (!bossResolved) {
+            return BossTickAction.ABORT_NO_REWARD;
+        }
+        return bossDead ? BossTickAction.SETTLE_DEFEAT : BossTickAction.CONTINUE;
+    }
+
     private void tick() {
         long now = System.currentTimeMillis();
         expireVote(now);
@@ -989,8 +1194,17 @@ public final class HuntService {
             return;
         }
         Entity boss = Bukkit.getEntity(enc.bossId);
-        if (!(boss instanceof LivingEntity living) || living.isDead()) {
-            settleAndFinish("消失");
+        // B222-D016: ボス実体が解決できない（null＝チャンク未ロード/撤去）は討伐扱いにせず
+        // 報酬なしで中断する。実体が存在し isDead の場合のみ正当な撃破として精算する。
+        LivingEntity living =
+                boss instanceof LivingEntity le && le.isValid() ? le : null;
+        BossTickAction action = bossTickAction(living != null, living != null && living.isDead());
+        if (action == BossTickAction.ABORT_NO_REWARD) {
+            stop("消失");
+            return;
+        }
+        if (action == BossTickAction.SETTLE_DEFEAT) {
+            settleAndFinish("撃破");
             return;
         }
         enc.kit.tick(living, now);
@@ -1229,6 +1443,24 @@ public final class HuntService {
                                     enc.kit.kind(),
                                     enc.dying,
                                     result.eligible()));
+            // B-251 Slice 1: 討伐成功時のみハント残滓を付与する（時間切れ・消失中断・leave では呼ばれない）。
+            // P1-2: 付与の例外で後始末（activeクリア/BossBar/HUD/ゲート解除/モブ掃除）が止まらないよう隔離する。
+            runResidueHookSafely(
+                    () ->
+                            residueService.grantOnDefeat(
+                                    enc.id,
+                                    enc.kit.kind().id(),
+                                    result.eligible(),
+                                    result.damageMvp(),
+                                    result.supportMvp()),
+                    ex ->
+                            plugin.getLogger()
+                                    .log(
+                                            Level.WARNING,
+                                            "hunt residue grant failed encounter="
+                                                    + enc.id
+                                                    + " (settle continues)",
+                                            ex));
         }
         List<UUID> returnCandidates = new ArrayList<>(encounterGate.members());
         for (UUID id : stats.keySet()) {
@@ -1240,6 +1472,7 @@ public final class HuntService {
             enc.companionBridge.sendClear(encounterGate.members());
         }
         enc.kit.shutdown();
+        BossStanceRegistry.remove(enc.bossId);
         HuntGroundAoE.clearAll();
         HuntFx.clearAll();
         cleanupMobs();
@@ -1428,26 +1661,32 @@ public final class HuntService {
     }
 
     public void shutdown() {
-        if (tickTask >= 0) {
-            Bukkit.getScheduler().cancelTask(tickTask);
-            tickTask = -1;
-        }
-        stopGuardTicker();
-        if (active != null) {
-            if (active.companionBridge != null) {
-                active.companionBridge.sendClear(encounterGate.members());
-            }
-            active.kit.shutdown();
-            cleanupMobs();
-            clearBar();
-            clearHud();
-            active = null;
-            encounterGate.clear();
-        }
-        HuntGroundAoE.clearAll();
-        HuntFx.clearAll();
-        HuntGroundAoE.sweepAllLoadedWorlds();
-        HuntFx.sweepAllLoadedWorlds();
+        // P2-3: 前段の後始末が例外を投げても残滓ストアのflushを必ず実行する（順序は従来どおり）。
+        runShutdownWithFlush(
+                () -> {
+                    if (tickTask >= 0) {
+                        Bukkit.getScheduler().cancelTask(tickTask);
+                        tickTask = -1;
+                    }
+                    stopGuardTicker();
+                    if (active != null) {
+                        if (active.companionBridge != null) {
+                            active.companionBridge.sendClear(encounterGate.members());
+                        }
+                        active.kit.shutdown();
+                        BossStanceRegistry.remove(active.bossId);
+                        cleanupMobs();
+                        clearBar();
+                        clearHud();
+                        active = null;
+                        encounterGate.clear();
+                    }
+                    HuntGroundAoE.clearAll();
+                    HuntFx.clearAll();
+                    HuntGroundAoE.sweepAllLoadedWorlds();
+                    HuntFx.sweepAllLoadedWorlds();
+                },
+                () -> residueService.flush());
     }
 
     private long afkMs() {

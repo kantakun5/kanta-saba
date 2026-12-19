@@ -1,0 +1,710 @@
+{
+  "schema": "b233b-p2-verification-report/v1",
+  "caseId": "P2-09-BREAK-R04",
+  "runId": "run-20261218-p2-09-final",
+  "runExecutionId": "runexec-run-20261218-p2-09-final",
+  "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+  "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+  "checks": [
+    {
+      "id": "outputs-inside-workdir",
+      "passed": true,
+      "detail": "report/evidence outputs resolve inside the work dir and are not symlinks",
+      "observed": {
+        "outputEscapedWorkDir": false,
+        "outputIsSymlink": false
+      }
+    },
+    {
+      "id": "inputs-exist-and-json-valid",
+      "passed": true,
+      "detail": "every required input exists as a regular non-symlink file (source image dir as directory) and every JSON input strict-parses; case id is one of the 11 P2 cases",
+      "observed": {
+        "path1": "BASELINE-EXISTING-ANCHOR",
+        "ok1": true,
+        "path2": "seeded-baseline-b1-manifest.json",
+        "ok2": true,
+        "path3": "base-manifest.json",
+        "ok3": true,
+        "path4": "run-init-manifest.json",
+        "ok4": true,
+        "path5": "p2-tools.json",
+        "ok5": true,
+        "path6": "effective-config.json",
+        "ok6": true,
+        "path7": "runtime-observations.json",
+        "ok7": true,
+        "path8": "probe/result-p2cmd-1.json",
+        "ok8": true,
+        "path9": "logs/paper.out.log",
+        "ok9": true,
+        "path10": "logs/latest.log",
+        "ok10": true,
+        "path11": "layer1-before.json",
+        "ok11": true,
+        "path12": "layer1-after.json",
+        "ok12": true,
+        "path13": "p1-preflight-proof.json",
+        "ok13": true,
+        "path14": "wire/hold-report.json",
+        "ok14": true,
+        "caseIdKnown": true,
+        "jsonParseFailureCount": 0,
+        "jsonParseFailures": ""
+      }
+    },
+    {
+      "id": "source-manifest-identity-and-files",
+      "passed": true,
+      "detail": "sealed source manifest schema/profile/configProfileId/sealedRestoreSetId/runExecutionId bind this run; every manifest file exists non-symlink with exact size and SHA-256 (read-only)",
+      "observed": {
+        "schema": "b233b-seeded-baseline-b1-manifest/v1",
+        "expectedSchema": "b233b-seeded-baseline-b1-manifest/v1",
+        "profile": "BASELINE-EXISTING-ANCHOR",
+        "expectedProfile": "BASELINE-EXISTING-ANCHOR",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "sourceRunExecutionId": "runexec-run-20261216-b1-01",
+        "initRunExecutionId": "runexec-run-20261218-p2-09-final",
+        "manifestSha256": "119b53bf6ef9eb5e46683dfeb31db9ccd0f736816b3c318a210e03a25b7edc00",
+        "fileCount": 81,
+        "verifiedFileCount": 81,
+        "missingCount": 0,
+        "sizeMismatchCount": 0,
+        "shaMismatchCount": 0,
+        "unsafePathCount": 0,
+        "malformedEntryCount": 0,
+        "symlinkFileCount": 0
+      }
+    },
+    {
+      "id": "layer1-config-profile",
+      "passed": true,
+      "detail": "16 artifacts recompute (ordinal name:sha256) to the pinned configProfileId 2117a089...; unified-resource-pack pinned false",
+      "observed": {
+        "schema": "b233b-layer1-base-manifest/v1",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "recomputedConfigProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "artifactCount": 16,
+        "duplicateNames": false,
+        "unifiedResourcePackEnabled": "false",
+        "baseManifestSha256": "731eabe5f957b3ad9910c33a4f508672da6bb6abdacaea78571c6f25323eeb60"
+      }
+    },
+    {
+      "id": "p1-proof",
+      "passed": true,
+      "detail": "WorkDir p1-preflight-proof.json has the pinned SHA-256 46b086fa..., matching configProfileId, and passed/allPassed true",
+      "observed": {
+        "schema": "b233b-p1-preflight-proof/v1",
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "passed": "true",
+        "allPassed": "true",
+        "result": "PASS",
+        "proofFileSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2",
+        "expectedProofFileSha256": "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2"
+      }
+    },
+    {
+      "id": "layer2-init-manifest",
+      "passed": true,
+      "detail": "profile P2, EXISTING_HISTORY, fresh runExecutionId=runexec-<runId> distinct from the sealed source, sealed id inherited unchanged, configProfileId pinned, evidenceClass LIVE_HELLO_RUNTIME_FAULT_INJECTION",
+      "observed": {
+        "schema": "b233b-layer2-run-init-manifest/v1",
+        "profile": "P2",
+        "initMode": "EXISTING_HISTORY",
+        "runExecutionId": "runexec-run-20261218-p2-09-final",
+        "derivedRunId": "run-20261218-p2-09-final",
+        "runExecutionIdFormOk": true,
+        "differsFromSourceRunExecutionId": true,
+        "sealedRestoreSetId": "sealed-8ef40dd34703eb74d42a2910f7834f03",
+        "sealedEqualsSource": true,
+        "configProfileId": "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+        "evidenceClass": "LIVE_HELLO_RUNTIME_FAULT_INJECTION",
+        "initManifestSha256": "3cb525a27b432d843844b8a43926cf754943578a79df8d92fbbcd0110a75de19"
+      }
+    },
+    {
+      "id": "layer1-snapshots",
+      "passed": true,
+      "detail": "layer1 before/after snapshots are schema-valid, file lists (path/size/sha256) are completely identical, and every entry still matches the live file on disk (templates unchanged; N01 live FuguBlocks config before==after)",
+      "observed": {
+        "beforeSchema": "b233b-gate-layer1-snapshot/v1",
+        "afterSchema": "b233b-gate-layer1-snapshot/v1",
+        "schemasEqual": true,
+        "beforeFileCount": 20,
+        "afterFileCount": 20,
+        "mapsIdentical": true,
+        "diskCheckedCount": 20,
+        "diskMismatchCount": 0,
+        "beforeSha256": "6807865677d2ef09ca792aa2f9d9b28176859b238eefac57fac741cf28e89e81",
+        "afterSha256": "6807865677d2ef09ca792aa2f9d9b28176859b238eefac57fac741cf28e89e81"
+      }
+    },
+    {
+      "id": "layer1-base-consistency",
+      "passed": true,
+      "detail": "all 16 base-manifest artifact SHA pins are present in the layer1 snapshot (path-matched when inside the work dir)",
+      "observed": {
+        "artifactChecked": 16,
+        "artifactMismatchCount": 0
+      }
+    },
+    {
+      "id": "runtime-observations",
+      "passed": true,
+      "detail": "Paper launched and cleanly stopped (exit 0), all owned processes stopped, ports freed, no non-loopback/forbidden/unexpected listeners, Paper listened only on its loopback game port, resource pack not listening, unified pack disabled, egress 0, worker/gateway/mock-AI never started",
+      "observed": {
+        "runExecutionIdMatches": true,
+        "paperLaunched": "true",
+        "paperCleanStop": "true",
+        "allOwnedProcessesStopped": "true",
+        "portsFreed": "true",
+        "nonLoopbackEmpty": true,
+        "forbiddenEmpty": true,
+        "unexpectedEmpty": true,
+        "paperListeningPorts": "[32489]",
+        "expectedPaperPort": "32489",
+        "resourcePackListening": "false",
+        "unifiedResourcePackConfigEnabled": "false",
+        "externalEgressConnections": "0",
+        "processEntryCount": 2,
+        "workerGatewayMockStarted": false,
+        "sharedGateway8787Accesses": "0",
+        "realAi28895Accesses": "0",
+        "authlibLoopbackPinned": "true"
+      }
+    },
+    {
+      "id": "effective-config",
+      "passed": true,
+      "detail": "effective-config records the standard layer-2 settings: advertiseChunkSplit=false, maxPlayers=1, whitelist of 1",
+      "observed": {
+        "advertiseChunkSplit": "false",
+        "expectedAdvertiseChunkSplit": false,
+        "maxPlayers": "1",
+        "expectedMaxPlayers": 1,
+        "whitelistCount": "1"
+      }
+    },
+    {
+      "id": "live-server-config",
+      "passed": true,
+      "detail": "live plugins/FuguBlocks/config.yml advertise-chunk-split, live server.properties max-players/online-mode/white-list, and whitelist.json membership all match the case layer-2 expectation (template file itself unchanged per layer1 snapshots)",
+      "observed": {
+        "liveAdvertiseChunkSplit": "false",
+        "serverMaxPlayers": "1",
+        "onlineMode": "false",
+        "whiteList": "true",
+        "whitelistNames": "[fugubot1]"
+      }
+    },
+    {
+      "id": "paper-log-startup",
+      "passed": true,
+      "detail": "Paper logs show FuguCore/FuguBlocks enabling, [FuguBlocks] enabled: gates 1..7 passed=[1..7] mapSpiRegistered=false, [FuguBlocksP2Probe] FUGU_P2_PROBE_READY case=<case>, and Paper Done; no startup HALTED or fatal plugin-enable error (injected runtime HALTED lines, if any, are not startup-gate failures)",
+      "observed": {
+        "fuguCoreEnabling": true,
+        "fuguBlocksEnabling": true,
+        "gatesPassedLine": true,
+        "probeReadyLine": true,
+        "paperDone": true,
+        "startupHaltedPresent": false,
+        "fatalPluginErrorPresent": false,
+        "haltedLineCount": 0,
+        "paperOutSha256": "34b05d2feb2239e2304b2972ec6389eba1db42d362229356ce785b028192cad9",
+        "paperLatestSha256": "59c574ed3143e53a37c7bac332d12f7d8889e29c913286a516e175b1f318dc18"
+      }
+    },
+    {
+      "id": "wire-hold",
+      "passed": true,
+      "detail": "hold wire report: completed with Core CONFIGURATION hello (challenge received/sent, mode configuration-challenge-response), play entered, FBA1 client_hello sent, server_hello received, caps include v1_base+v1_studio_v2, errors empty, secret-free",
+      "observed": {
+        "username": "fugubot1",
+        "negotiatedCaps": [
+          "v1_base",
+          "v1_studio_v2",
+          "v1_token_grant"
+        ],
+        "subFailures": "",
+        "classifiedHoldPresent": true,
+        "notes": ""
+      }
+    },
+    {
+      "id": "probe-result",
+      "passed": true,
+      "detail": "probe result schema/caseId/runExecutionId bind this run, ok=true, error empty, every plan-required case check id is present and passed (case-specific disk facts are independently re-derived in the case check, never taken from probe PASS words)",
+      "observed": {
+        "schema": "b233b-p2-probe-result/v1",
+        "caseId": "P2-09-BREAK-R04",
+        "runExecutionIdMatches": true,
+        "runExecutionIdPresent": true,
+        "ok": "true",
+        "errorEmpty": true,
+        "checkCount": 19,
+        "failedCheckCount": 0,
+        "failedCheckIds": "",
+        "checkIds": "break_skip_terminates_at_boundary1,break_second_attempt_rejected,break_boundary1_pending_for_survival_drop,boundary3_cannot_start_before_boundary2_observed,break_boundary2_submitted_to_observed,break_boundary3_denied_post_boundary_zero_effects_only,break_boundary3_fired,break_boundary3_unknown_partial_no_replay,entry2_close_pending_after_drop_unknown_keeps_old_fence,entry2_second_close_rejected,entry2_unconfirmed_anchor_rejected_no_writes,entry2_confirmed_close_succeeds_after_rejection,logical_d...",
+        "requiredCheckIds": "break_skip_terminates_at_boundary1,break_second_attempt_rejected,break_boundary1_pending_for_survival_drop,boundary3_cannot_start_before_boundary2_observed,break_boundary2_submitted_to_observed,break_boundary3_denied_post_boundary_zero_effects_only,break_boundary3_fired,break_boundary3_unknown_partial_no_replay,entry2_close_pending_after_drop_unknown_keeps_old_fence,entry2_second_close_rejected,entry2_unconfirmed_anchor_rejected_no_writes,entry2_confirmed_close_succeeds_after_rejection,logical_d...",
+        "missingRequiredCheckIds": "",
+        "commandId": "p2cmd-1",
+        "commandIdMatchesFile": true
+      }
+    },
+    {
+      "id": "p2-tools-sha",
+      "passed": true,
+      "detail": "every p2-tools.json tool entry resolves inside the work dir as a non-symlink file whose SHA-256 exactly matches the recorded value",
+      "observed": {
+        "entryCount": 53,
+        "checkedFileCount": 53,
+        "matchedCount": 53,
+        "subFailures": "",
+        "tools": [
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Assembly.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Assembly.class",
+            "sha256": "9937f6af8a951b6f6201bfb34c2d649f4b905f941eeeab64e6db5741f3af944e",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Conn.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Conn.class",
+            "sha256": "e9bef7d761374c9163f5fd11a1a20c005ff5effe642b5e53b8848b8d6b26b1ef",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$DeltaRecord.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$DeltaRecord.class",
+            "sha256": "cdf92c953e67841182dfda71eea274c13cfc88f379016ca62b2cefc3bf183c67",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Json.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Json.class",
+            "sha256": "1427f383ccc144ea5a177d177903489b5f5499ccebf72f6d31092bcacbec9c23",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Packet.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Packet.class",
+            "sha256": "9a30d46d6fa26ec22cb0badce0d6e1fa9746c9bc9b42878a893232df0dcf3734",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PacketBuilder.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PacketBuilder.class",
+            "sha256": "3cc627938b53ca55c1a75a71cd385c5738727509b6ae503424d525adf0f2f5fd",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$ParsedArgs.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$ParsedArgs.class",
+            "sha256": "327a12ab070c974b57f4d4396f9009c93721efe376627759d978cb7e3f9a6016",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PendingBuffer.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$PendingBuffer.class",
+            "sha256": "0227c0f557559162459479a27a42a29513c9b4888fbd6fdc42ac69ba195dd936",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Reader.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$Reader.class",
+            "sha256": "c32ea5455a18fb4a54b9d4e301dcdd422f0c5988fb52c80dd7d6b65aef302a6e",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$SnapshotTuple.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient$SnapshotTuple.class",
+            "sha256": "0eb76a93789ac12b87253d7115505a079a29531ed2ff6629820b13797fbc3225",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient.class",
+            "path": "tools/p2-client-classes/dev/fugu/blocks/harness/p2client/P2LiveWireClient.class",
+            "sha256": "685235d56e77b67f3c203749ed107b0c6205179ab27c595a6003d7d2fb578bc5",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport$ClassifierFixture.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport$ClassifierFixture.class",
+            "sha256": "b874d6ba299d8506d4d28d38e93c8a2cb439e5617beadb9e0585fa6b7047dd92",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/AnchorSupport.class",
+            "sha256": "c95533789ba5d98553059c5563858d49d843cf023dfddfd110273c12bdb2a9ae",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/DbFixtures.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/DbFixtures.class",
+            "sha256": "ad5922bbf48737f0f1fa80597c170eb34ca934e567f5ddf80cadf998339a57f7",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$NbtBytes.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$NbtBytes.class",
+            "sha256": "04de26bf314a908577c93c047bdc46e454e81c7f221e71907e500620a0385af5",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$ParsedBlock.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures$ParsedBlock.class",
+            "sha256": "715f11b1b1fce1f629ef69c4030908c9985320871fc782a7b1a4c49601bfb627",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/NbtFixtures.class",
+            "sha256": "72ed7a932a9bab1f473380431053dc776d6b78463b97fde093b33eb78f317473",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$CheckBody.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$CheckBody.class",
+            "sha256": "24c095dd3742f1a0e57264f740ce24069a486cb3c5967bb2df7ff604bc416039",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$Obs.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$Obs.class",
+            "sha256": "74eaa36ed4589dc3dcec5f74276fe153a2e325f77b1816828f5da7448c5a86e5",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$SqlAttempt.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier$SqlAttempt.class",
+            "sha256": "2f350e920ed3c011f6531a7ed664395e3bc83900d34b1808ea042068cc2af734",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/P2ContractVerifier.class",
+            "sha256": "9c043d2706850493220fa378255f5eceb16552ab098ec2e9461e2ce454f42d40",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$ReceiptEntry.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$ReceiptEntry.class",
+            "sha256": "f523ba5c5c9564b7463c0259825243e66bee0d29b0be909c253336c2d71ec981",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$SaveHolder.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave$SaveHolder.class",
+            "sha256": "3bcc093a7a2b73da538da022b1d0c89de8efede04a1bc48a7aa7485df86e0f1a",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave.class",
+            "path": "tools/p2-contract-classes/dev/fugu/blocks/harness/p2/contract/Place16AndSave.class",
+            "sha256": "1d877eef080d7d3bd9641b93b101a5c0d69754c7771725ab6053f9a70dd29061",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesAnchor.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesAnchor.class",
+            "sha256": "78f6094cf637ed92edda3d797b2cc341d14a27176f613a003af7738aca258138",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesChunk.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesChunk.class",
+            "sha256": "8fa33762416ef91d31eb4a7fa8031cf62024500fd78aa735d28558cfbf76c3fa",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesGate.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesGate.class",
+            "sha256": "e592316140e4d9da1cabb3053170b6108d86991301d63e2a3e380cc61b293a68",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1.class",
+            "sha256": "eaf2ce22848ac47ca2cabbe1abdf3ed53c00c3ea7cad6cb82857dcbe09c40f9f",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1ClassifyCase.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical$1ClassifyCase.class",
+            "sha256": "864521d16ba585e7601d28408b8f771432320fae6228b02021c115bb3d9e4173",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPhysical.class",
+            "sha256": "d28dca771318fcd3991fb23dd016965f1be178edb6391ea9a172e2d2243fb023",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer$1Online.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer$1Online.class",
+            "sha256": "4b124652d2cc02e747701d51f7400cc0dfd769b3da455fde9e7506522a9b9e86",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/CasesPlayer.class",
+            "sha256": "00fa44a1567499151a3882b8a76ae325452d61761815a92b288984a590bc34d8",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/P2ProbePlugin.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/P2ProbePlugin.class",
+            "sha256": "aebc0a13892a19a3c62c9751e9cd7b90549f1d033c5a26cc5d72c20b808cfb26",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks$Check.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks$Check.class",
+            "sha256": "b0e3e4124eec5d5aeb9b3c2480c65777c6e6e36656b9d94b8be372726b2c34a7",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Checks.class",
+            "sha256": "bc4221f32c0df259496416562469f5e338b4439f9e2b3244fecef348c07a577b",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Json.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Json.class",
+            "sha256": "e6aa35c03cba7b7dc0a5f150df49c9623d9002b81de8602c62a550e81c91e4ba",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Live.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$Live.class",
+            "sha256": "1d8b97fec60478a66d0a8069686ab9e2971bab1abcd3ec2d2f135fe2343796e1",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$NbtWriter.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$NbtWriter.class",
+            "sha256": "5017f9ada3e8dc3caed8f9423757f40913fbea9994d9dace90ae07d839f5bf8b",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$PlacedRef.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$PlacedRef.class",
+            "sha256": "6a34b2f6136546474ab5a4b25141bb1f29a0aede1845f52f5929b3b6c6329cc4",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$WorldInfo.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport$WorldInfo.class",
+            "sha256": "a6da824f85dff9ce7ae24ad76b58f5a316c56e216d926d1519956b8cafdf1219",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport.class",
+            "path": "tools/p2-probe-classes/dev/fugu/blocks/harness/p2probe/ProbeSupport.class",
+            "sha256": "e64f4d53b7bcd5796d1b5572604be4ae80dff7ee547dcbad1f062e6886b89a47",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-probe-classes/plugin.yml",
+            "path": "tools/p2-probe-classes/plugin.yml",
+            "sha256": "d8000ddb6436b98026d5cfec36dcea7a5b4ba3b2d040b9a5ff76415c78de370d",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$JsonException.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$JsonException.class",
+            "sha256": "793a6d677670916862726461a77788725f2c3d93ac25b65b5ba021fac6ffcd9f",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$Parser.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson$Parser.class",
+            "sha256": "4d38fb07ef8e16eedcf5afe191a7ab3ccde326d1a5fa73bc5bb147941c4e57ce",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/MiniJson.class",
+            "sha256": "e02180324df6d53e7e386bc081e3cef528179b78f8d7145ac2b56f179ddb4ed1",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$CheckRec.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$CheckRec.class",
+            "sha256": "c26ec64442f19b66dd7d71bf3d84f182bc58aa97dcc58bfac7b1bc5f43f427a6",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$DbWork.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$DbWork.class",
+            "sha256": "73b305510ee8e21db1f7605524c680b0362abeb6321c0b9fcac04c62a27c4c64",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$RowMapper.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$RowMapper.class",
+            "sha256": "9911f738c03a20730e082dc8e2f14792f566facf28743e77eaafa7a2b0bcb604",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$Section.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$Section.class",
+            "sha256": "109e742aaaec480997375a19927bdaeb803aede664eeb2b56008eb54cc863877",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$SourceFileEnt.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$SourceFileEnt.class",
+            "sha256": "401d0b1ee9483e60f11f2c5f67568bee82752b91b5c09a8ff35b8226c0a793a0",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$UsageException.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier$UsageException.class",
+            "sha256": "e4acc5169632697c6760b6fc40f09a8aef52a8ca09fa64cc77cd112336c8c70d",
+            "matched": true
+          },
+          {
+            "name": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier.class",
+            "path": "tools/p2-verifier-classes/dev/fugu/blocks/harness/p2/P2EvidenceVerifier.class",
+            "sha256": "c10efc36450a49e09da0a58dd140811b516ea6c8136f36a3d896296fa88ec91e",
+            "matched": true
+          },
+          {
+            "name": "runtime/FuguBlocksP2Probe-0.1.0-p2.jar",
+            "path": "runtime/FuguBlocksP2Probe-0.1.0-p2.jar",
+            "sha256": "e33943a0d58351c599e2fec4a41684b4a079e6e1dd6b96d80dd090a4fe41b8d7",
+            "matched": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "db-schema-and-checkpoints",
+      "passed": true,
+      "detail": "live blocks.db (opened via throwaway copy, originals untouched) is schema-valid (24 tables/32 indexes/2 triggers, schema_meta pinned, integrity_check ok); WAL is contiguous with the strict 28-key entry set and every WAL checkpoint equals its DB row on all 24 stored columns; DB is at most one local-commit checkpoint ahead of WAL in anchor-fault cases",
+      "observed": {
+        "liveDbPath": "blocks-db/blocks.db",
+        "liveDbSha256": "5565e0c4cdc6cee75e9b9351a31bdf7f9f924792d433fcdf7c4fef818c6b94e4",
+        "liveDbSize": 495616,
+        "tableCount": 24,
+        "indexCount": 32,
+        "triggerCount": 2,
+        "schemaMetaVersion": 1,
+        "schemaMetaSha256": "f4b41fd64e14cf327d2185cb59cb11adb75d7895d07892d884c3a974117bc799",
+        "integrityCheck": "ok",
+        "walEntryCount": 1,
+        "dbCheckpointCount": 1,
+        "walDbPrefixMismatches": 0,
+        "extraDbCheckpointsBeyondWal": 0,
+        "subFailures": ""
+      }
+    },
+    {
+      "id": "anchor-common",
+      "passed": true,
+      "detail": "external-anchor WAL has >=1 contiguous line, mirror external-anchor.json equals the final WAL line on all main fields, and every referenced snapshot present on disk hash/identity-matches its WAL reference (orphans, if any, are accounted in the case check)",
+      "observed": {
+        "anchorDir": "external-anchor",
+        "walSha256": "31674a300ea0636bdb89cb7eb41612903ddbb8496b3f5bd80413bb82c848dd5f",
+        "mirrorSha256": "31674a300ea0636bdb89cb7eb41612903ddbb8496b3f5bd80413bb82c848dd5f",
+        "walLineCount": 1,
+        "lastAnchorSeq": 1,
+        "mirrorEqualsLastWal": true,
+        "referencedSnapshotBases": "[1]",
+        "missingReferencedSnapshots": "[]",
+        "onDiskSnapshotSeqs": "[1]",
+        "orphanSnapshotSeqs": "[]",
+        "snapshotShaProblemCount": 0,
+        "snapshotParsedIdentityOkCount": 1,
+        "subFailures": ""
+      }
+    },
+    {
+      "id": "case-disk-P2-09-BREAK-R04",
+      "passed": true,
+      "detail": "case-specific independent disk facts re-derived from the live blocks.db copy, external anchor files and Paper logs all hold (probe/wire PASS words were not trusted)",
+      "observed": {
+        "dropStatuses": {
+          "OBSERVED": 7,
+          "SKIP": 1,
+          "SUBMITTED": 1,
+          "UNKNOWN": 3
+        },
+        "breakAuditStatuses": {
+          "ABORTED_NO_REPLAY_PRE_EXEC": 3,
+          "BOUNDARY_RESERVED": 1,
+          "DENIED_POST_BOUNDARY": 2,
+          "EXECUTING": 1,
+          "FIRED": 1,
+          "NOT_ELIGIBLE_PRE_BOUNDARY": 1,
+          "PENDING": 1,
+          "UNKNOWN_PARTIAL_OR_UNPROVED_NO_REPLAY": 2
+        },
+        "activeBrkFenceRetained": true,
+        "retainedDropFence": true,
+        "brkReconcileFencePresent": true,
+        "deletedDefsCount": 1,
+        "liveTableCounts": {
+          "schema_meta": 1,
+          "player_asset_generations": 1,
+          "player_asset_gen_reservations": 13,
+          "world_texture_assets": 1,
+          "block_defs": 7,
+          "block_scripts": 0,
+          "block_drafts": 0,
+          "generation_requests": 0,
+          "draft_assets": 0,
+          "placed_blocks": 1,
+          "chunk_sync_meta": 9,
+          "placed_block_intents": 25,
+          "intent_cells": 25,
+          "cell_reservations": 0,
+          "drop_ledger": 12,
+          "break_script_audit": 12,
+          "active_redstone_pulses": 0,
+          "block_quotes": 0,
+          "block_orders": 0,
+          "block_order_events": 0,
+          "operation_fences": 53,
+          "asset_attempts": 0,
+          "world_asset_uses": 0,
+          "integrity_checkpoints": 1
+        },
+        "subFailures": ""
+      }
+    },
+    {
+      "id": "secrets-no-leak",
+      "passed": true,
+      "detail": "no Bearer/Authorization/api-key/webhook/sk-token shapes and no live config secret value appears in any scanned JSON or paper log; secret-bearing config/secret files were excluded from scanning and are represented by SHA-256 only",
+      "observed": {
+        "scannedFileCount": 15,
+        "scannedFiles": "seeded-baseline-b1-manifest.json,base-manifest.json,run-init-manifest.json,p1-preflight-proof.json,p2-tools.json,effective-config.json,runtime-observations.json,probe/result-p2cmd-1.json,layer1-before.json,layer1-after.json,wire/hold-report.json,logs/paper.out.log,logs/latest.log,external-anchor/external-anchor.wal.jsonl,external-anchor/external-anchor.json",
+        "excludedByDesign": "plugins/FuguCore/config.yml, plugins/FuguBlocks/config.yml, runtime/*.secret",
+        "liveSecretValueCountCheckedInternally": 5,
+        "credentialShapeInTree": false
+      }
+    },
+    {
+      "id": "source-image-unchanged-final",
+      "passed": true,
+      "detail": "sealed source manifest and every manifest-listed file are byte-identical after all verification (read-only; extra non-manifest sidecars are not judged here)",
+      "observed": {
+        "manifestShaUnchanged": true,
+        "reverifiedFileCount": 81,
+        "sourceFileCount": 81,
+        "problemCount": 0
+      }
+    }
+  ],
+  "passed": true,
+  "allPassed": true,
+  "checkCount": 20,
+  "failedCount": 0
+}

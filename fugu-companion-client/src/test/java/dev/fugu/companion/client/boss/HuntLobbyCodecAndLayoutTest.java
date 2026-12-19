@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class HuntLobbyCodecAndLayoutTest {
@@ -137,8 +139,38 @@ class HuntLobbyCodecAndLayoutTest {
     }
 
     @Test
+    void layoutUsesRoomy1Point0fHeightsAt640x360AndCompactHeightsAt427x240() {
+        assertEquals(480, HuntLobbyLayoutMath.MAX_PANEL_WIDTH);
+        assertEquals(284, HuntLobbyLayoutMath.MAX_PANEL_HEIGHT);
+
+        // GUI Scale 2 (640x360): full spec allocation — header 22 / status 26 / cards 76 /
+        // detail 110 / buttons 22 (all tall enough for unscaled 1.0f text).
+        HuntLobbyLayoutMath.LobbyLayout roomy = HuntLobbyLayoutMath.compute(640, 360, 5, false);
+        assertEquals(480, roomy.panel().width());
+        assertEquals(284, roomy.panel().height());
+        assertEquals(22, roomy.header().height());
+        assertEquals(26, roomy.statusBar().height());
+        assertEquals(76, roomy.bossCards().get(0).height());
+        assertTrue(roomy.bossCards().get(0).height() >= 68 && roomy.bossCards().get(0).height() <= 76);
+        assertTrue(
+                roomy.detailWell().height() >= 104 && roomy.detailWell().height() <= 122,
+                "detail well height at 640x360: " + roomy.detailWell().height());
+        assertEquals(22, roomy.btnStart().height());
+
+        // GUI Scale 3 (427x240): panel shrinks inside the viewport, every region still
+        // tall enough for 1.0f text (font 9px) and inside the panel.
+        HuntLobbyLayoutMath.LobbyLayout compact = HuntLobbyLayoutMath.compute(427, 240, 5, false);
+        assertTrue(compact.panel().width() <= 427 && compact.panel().height() <= 240);
+        assertTrue(compact.header().height() >= 18 && compact.header().height() <= 22);
+        assertTrue(compact.statusBar().height() >= 22 && compact.statusBar().height() <= 26);
+        assertTrue(compact.bossCards().get(0).height() >= 56 && compact.bossCards().get(0).height() <= 68);
+        assertTrue(compact.detailWell().height() >= 64, "detail well at 427x240: " + compact.detailWell());
+        assertTrue(compact.btnStart().height() >= 18 && compact.btnStart().height() <= 22);
+    }
+
+    @Test
     void layoutFitsWithinViewportWithoutOverlapAcrossResolutions() {
-        int[][] sizes = {{427, 240}, {640, 360}, {854, 480}};
+        int[][] sizes = {{427, 240}, {640, 360}, {854, 480}, {960, 540}};
         boolean[] adminFlags = {false, true};
 
         for (int[] size : sizes) {
@@ -203,5 +235,135 @@ class HuntLobbyCodecAndLayoutTest {
                 }
             }
         }
+    }
+
+    @Test
+    void statusCompactionFitsNarrowBarAndDropsVerboseArenaWording() {
+        List<String> raw =
+                List.of(
+                        "状態: 待機中",
+                        "必要 1人（アリーナ参加者）",
+                        "アリーナ参加者 1人",
+                        "オンライン 1人",
+                        "アリーナ 専用コロシアム（自動生成）",
+                        "選択中のボス: 灰燼の覇王・アシュヴァルド",
+                        "目安HP(1人): 10,000（人数補正 +45%/人）");
+        List<String> compacted =
+                raw.stream().map(HuntLobbyLayoutMath::compactStatusLine).toList();
+        assertEquals(
+                List.of(
+                        "待機中",
+                        "必要1人",
+                        "参加者1人",
+                        "オンライン1人",
+                        "専用アリーナ",
+                        "選択中: アシュヴァルド",
+                        "目安HP(1人): 10,000（人数補正 +45%/人）"),
+                compacted);
+
+        String line1 = String.join(" / ", compacted.subList(0, 6));
+        // 427x240 (GUI scale 3): status text budget is 389px at unscaled 1.0f.
+        assertTrue(
+                HuntLobbyLayoutMath.estimateTextWidthPx(line1) <= 389,
+                "status line1 width at 427px: " + HuntLobbyLayoutMath.estimateTextWidthPx(line1));
+        assertTrue(HuntLobbyLayoutMath.estimateTextWidthPx(compacted.get(6)) <= 389);
+        assertFalse(line1.contains("自動生成"));
+        assertFalse(line1.contains("…"));
+
+        assertEquals("アリーナ", HuntLobbyLayoutMath.compactStatusLine("アリーナ my_world 100,64,-200"));
+        assertEquals(
+                "選択中: イグニスレックス",
+                HuntLobbyLayoutMath.compactStatusLine("選択中のボス: 紅蓮竜帝・イグニスレックス"));
+        assertEquals("オンライン12人", HuntLobbyLayoutMath.compactStatusLine("オンライン 12人"));
+        assertEquals("", HuntLobbyLayoutMath.compactStatusLine(null));
+    }
+
+    @Test
+    void ashvaldGuideCompactionFitsNarrowColumnWithoutLosingMechanics() {
+        List<String> raw =
+                List.of(
+                        "・灰燼の大振り / 地引き突進: 溜めディレイ二連薙ぎと14m突進斬り上げ",
+                        "・偽装硬直 / 灰の落雷: 片膝の罠から360°逆襲＆同一座標の時間差二次爆発",
+                        "・溶鉄覚醒〔55%〕: 大剣を突き立て無敵点火、第2形態へ移行",
+                        "・天墜滅砕 / 処刑三連〔第2形態〕: 急降下→外周衝撃波＆超ディレイ三連＋溶鉄裂波");
+        List<String> compacted =
+                raw.stream().map(HuntLobbyLayoutMath::compactGuideLine).toList();
+        for (String line : compacted) {
+            assertFalse(line.contains("…"), line);
+            // 427x240 right guide column budget is 218px at 1.0f; keep estimator margin.
+            assertTrue(
+                    HuntLobbyLayoutMath.estimateTextWidthPx(line) <= 205,
+                    line + " width=" + HuntLobbyLayoutMath.estimateTextWidthPx(line));
+        }
+        assertTrue(compacted.get(0).contains("灰燼の大振り"));
+        assertTrue(compacted.get(0).contains("地引き突進"));
+        assertTrue(compacted.get(0).contains("二連"));
+        assertTrue(compacted.get(0).contains("14m"));
+        assertTrue(compacted.get(1).contains("偽装硬直"));
+        assertTrue(compacted.get(1).contains("灰の落雷"));
+        assertTrue(compacted.get(1).contains("360°"));
+        assertTrue(compacted.get(1).contains("再爆発"));
+        assertTrue(compacted.get(1).contains("時間差"));
+        assertTrue(compacted.get(2).contains("溶鉄覚醒"));
+        assertTrue(compacted.get(2).contains("55%"));
+        assertTrue(compacted.get(2).contains("第2形態"));
+        assertTrue(compacted.get(3).contains("天墜滅砕"));
+        assertTrue(compacted.get(3).contains("処刑三連"));
+        assertTrue(compacted.get(3).contains("遅い三撃目"));
+        assertTrue(compacted.get(3).contains("外周"));
+        assertTrue(compacted.get(3).contains("衝撃波"));
+    }
+
+    @Test
+    void otherBossGuideCompactionKeepsCountermeasureAndPassesThroughPlainLines() {
+        assertEquals(
+                "・のこぎり: 横歩きで回避",
+                HuntLobbyLayoutMath.compactGuideLine("・のこぎり: 前方扇状の2連斬撃（横歩きで回避）"));
+        assertEquals(
+                "・氷牢拘束: 円の外へ・醸造で解除",
+                HuntLobbyLayoutMath.compactGuideLine("・氷牢拘束: 足元凍結＋鈍足（円の外へ / 醸造で解除）"));
+        // No parenthesised countermeasure: unchanged (screen shows it verbatim when it
+        // fits and offers the same text on hover otherwise — no silent information loss).
+        String plain = "・ブリザードリング〔70%〕: 外周吹雪・ボス近傍の内側が安全地帯";
+        assertEquals(plain, HuntLobbyLayoutMath.compactGuideLine(plain));
+        assertTrue(
+                HuntLobbyLayoutMath.estimateTextWidthPx("・のこぎり: 横歩きで回避") <= 205);
+        assertTrue(
+                HuntLobbyLayoutMath.estimateTextWidthPx("・氷牢拘束: 円の外へ・醸造で解除") <= 205);
+        assertEquals("", HuntLobbyLayoutMath.compactGuideLine(null));
+    }
+
+    @Test
+    void weaknessGuideLinesKeepElementNameWhenCompacted() {
+        // P1-1（パトロール3）: サーバー生成の弱点行（HuntKitKind.weaknessLoreLine 相当）を
+        // 圧縮しても元素名を含む「弱点: <元素>」が必ず残ること（5 ボス分）。
+        Map<String, String> cases = new LinkedHashMap<>();
+        cases.put("・弱点: 雷（弱点命中で体勢蓄積×2）", "・弱点: 雷（蓄積×2）");
+        cases.put("・弱点: 光（弱点命中で体勢蓄積×2）", "・弱点: 光（蓄積×2）");
+        cases.put("・弱点: 氷（弱点命中で体勢蓄積×2）", "・弱点: 氷（蓄積×2）");
+        cases.put("・弱点: 炎（弱点命中で体勢蓄積×2）", "・弱点: 炎（蓄積×2）");
+        // アシュヴァルド（可視化専用）は常時圧縮されても元素が残る
+        cases.put("・弱点: 自然（弱点表示のみ・既存体勢は不変）", "・弱点: 自然");
+
+        for (Map.Entry<String, String> e : cases.entrySet()) {
+            String compacted = HuntLobbyLayoutMath.compactGuideLine(e.getKey());
+            assertEquals(e.getValue(), compacted, e.getKey());
+            assertTrue(compacted.contains("弱点: "), compacted);
+            assertTrue(
+                    HuntLobbyLayoutMath.estimateTextWidthPx(compacted) <= 205,
+                    compacted + " width=" + HuntLobbyLayoutMath.estimateTextWidthPx(compacted));
+        }
+        // 括弧なしの弱点行もそのまま残る
+        assertEquals("・弱点: 雷", HuntLobbyLayoutMath.compactGuideLine("・弱点: 雷"));
+    }
+
+    @Test
+    void narrow427DetailWellStaysWideEnoughForTwoColumnGuide() {
+        HuntLobbyLayoutMath.LobbyLayout layout = HuntLobbyLayoutMath.compute(427, 240, 5, false);
+        // Screen switches to two columns at detail width >= 250; the 427px panel keeps
+        // a ~399px detail well, leaving the ~218px right-column budget asserted above.
+        assertTrue(layout.detailWell().width() >= 390, "detail well at 427x240: " + layout.detailWell());
+        assertTrue(layout.statusBar().width() >= 390, "status bar at 427x240: " + layout.statusBar());
+        assertEquals(5, layout.bossCards().size());
     }
 }

@@ -211,14 +211,17 @@ public final class CookingLayoutMath {
         int headerX = menuBackBtn.right() + 3;
         Rect leftHeader = new Rect(headerX, lyTop, Math.max(24, lx + lw - headerX), topRowH);
 
-        int inspectorMinH = sh >= 260 ? 56 : 40;
+        int inspectorMinH = sh >= 260 ? 56 : 52;
         int stageMinH = 44;
         int availBelowTop = Math.max(stageMinH + inspectorMinH + sectionGap, lBottom - (lyTop + topRowH + sectionGap));
-        int stageH = clamp((int) Math.round(availBelowTop * 0.58), stageMinH, Math.max(stageMinH, availBelowTop - inspectorMinH - sectionGap));
+        // B-262: give the parchment inspector a larger share (0.52 vs 0.58) and a higher cap
+        // (+34 vs +24) so the classic-detail lines (station/ingredients/sources/buff/balance)
+        // fit at 442x256 (86px) and 360x226 (82px) instead of being pushed off the card.
+        int stageH = clamp((int) Math.round(availBelowTop * 0.52), stageMinH, Math.max(stageMinH, availBelowTop - inspectorMinH - sectionGap));
         int stageY = lyTop + topRowH + sectionGap;
         Rect stageRect = new Rect(lx, stageY, lw, stageH);
         int inspectorY = stageRect.bottom() + sectionGap;
-        int inspectorH = Math.max(20, Math.min(inspectorMinH + 24, lBottom - inspectorY));
+        int inspectorH = Math.max(20, Math.min(inspectorMinH + 34, lBottom - inspectorY));
         Rect inspectorRect = new Rect(lx, inspectorY, lw, inspectorH);
 
         // Right tray: wood header -> content well (pills + 5x4 grid) -> footer pager -> notice bar.

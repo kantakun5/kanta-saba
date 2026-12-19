@@ -1,0 +1,41 @@
+{
+  "scenario": "raid-reborn",
+  "pass": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797654951319,
+  "finishedAtMs": 1797654997612,
+  "elapsedMs": 46293,
+  "metrics": {
+    "zeroOverlapVerified": true,
+    "screenshotsCount": 10
+  },
+  "steps": [
+    { "name": "menu_with_raid", "status": "PASS", "detail": "slot32=レイド開始", "durationMs": 7456 },
+    { "name": "raid_lobby_gui", "status": "PASS", "detail": "slot42=レイド開始", "durationMs": 396 },
+    { "name": "raid_hud_entrance", "status": "PASS", "detail": "tier=1 floorCount=2 mapCells=12", "durationMs": 3001 },
+    { "name": "raid_lift_charging", "status": "PASS", "detail": "extractState=3 remMs=1946", "durationMs": 13988 },
+    { "name": "raid_boss_arena_hud", "status": "PASS", "detail": "boss=施設監督機「アイアン・ウォーデン」 hp=2000/2000 zeroOverlap=true", "durationMs": 15656 },
+    { "name": "raid_hud_cleared_on_exit", "status": "PASS", "detail": "hudActive=false returned to overworld", "durationMs": 247 },
+    { "name": "raid_stats_gui", "status": "PASS", "detail": "slot13=あなたの通算戦績", "durationMs": 553 },
+    { "name": "raid_items_gallery_31", "status": "PASS", "detail": "slot41=深淵特異点の核 slot52=レイド鍵 (Tier 4)", "durationMs": 497 },
+    { "name": "raid_items_tooltip", "status": "PASS", "detail": "slot41=深淵特異点の核", "durationMs": 212 },
+    { "name": "raid_items_hand_singularity", "status": "PASS", "detail": "held=深淵特異点の核", "durationMs": 2146 },
+    { "name": "raid_items_hand_medkit", "status": "PASS", "detail": "held=応急回復キット", "durationMs": 1792 },
+    { "name": "cleanup", "status": "PASS", "detail": "raid ended, cooldown reset, hotbar.0 restored", "durationMs": 349 }
+  ],
+  "screenshots": [
+    { "name": "01-menu-with-raid.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\01-menu-with-raid.png", "bytes": 216242 },
+    { "name": "02-raid-lobby-gui.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\02-raid-lobby-gui.png", "bytes": 197643 },
+    { "name": "03-raid-hud-entrance.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\03-raid-hud-entrance.png", "bytes": 653933 },
+    { "name": "04-raid-lift-charging.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\04-raid-lift-charging.png", "bytes": 534278 },
+    { "name": "05-raid-boss-arena-hud.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\05-raid-boss-arena-hud.png", "bytes": 710559 },
+    { "name": "06-raid-stats-gui.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\06-raid-stats-gui.png", "bytes": 198825 },
+    { "name": "07-raid-items-gallery-31.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\07-raid-items-gallery-31.png", "bytes": 181802 },
+    { "name": "08-raid-items-tooltip.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\08-raid-items-tooltip.png", "bytes": 189045 },
+    { "name": "09-raid-items-hand-singularity.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\09-raid-items-hand-singularity.png", "bytes": 258552 },
+    { "name": "10-raid-items-hand-medkit.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b272-actionbar-arbiter\\distribution\\spikes\\evidence\\real-client\\20261219-133508-slot-3-p14788-raid-reborn\\10-raid-items-hand-medkit.png", "bytes": 238584 }
+  ]
+}

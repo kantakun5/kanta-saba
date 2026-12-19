@@ -1,0 +1,180 @@
+Starting org.bukkit.craftbukkit.Main
+[15:06:31 INFO]: [bootstrap] Running Java 25 (OpenJDK 64-Bit Server VM 25.0.4+7-LTS; Eclipse Adoptium Temurin-25.0.4+7) on Windows 11 10.0 (amd64)
+[15:06:31 INFO]: [bootstrap] Loading Paper 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) for Minecraft 26.2
+[15:06:31 INFO]: [PluginInitializerManager] Initializing plugins...
+[15:06:31 INFO]: [PluginInitializerManager] Initialized 4 plugins
+[15:06:31 INFO]: [PluginInitializerManager] Bukkit plugins (4):
+ - FuguBlocks (0.1.0-BLOCKS), FuguBlocksPreflightProbe (0.1.0-PREFLIGHT), FuguCore (0.1.0-S3), Vault (2.20.2)
+[15:06:31 WARN]: [oshi.driver.windows.perfmon.PerfmonDisabled] Invalid registry value type detected for PerfOS counters. Should be REG_DWORD. Ignoring: HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PerfOS\Performance\Disable Performance Counters.
+[15:06:33 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[15:06:33 INFO]: Environment: Environment[sessionHost=http://127.0.0.1:1, servicesHost=http://127.0.0.1:1, profilesHost=http://127.0.0.1:1, name=properties]
+[15:06:33 ERROR]: Failed to request yggdrasil public key
+com.mojang.authlib.exceptions.MinecraftClientException: Failed to read from http://127.0.0.1:1/publickeys due to Connection refused: getsockopt
+	at com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:151) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.getWithEtag(MinecraftClient.java:81) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.get(MinecraftClient.java:65) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo.fetch(YggdrasilServicesKeyInfo.java:114) ~[authlib-9.0.75.jar:?]
+	at com.mojang.authlib.yggdrasil.YggdrasilServicesKeyInfo$1.run(YggdrasilServicesKeyInfo.java:89) ~[authlib-9.0.75.jar:?]
+	at java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]
+	at java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]
+	at java.base/java.util.concurrent.ScheduledThreadPoolExecutor$ScheduledFutureTask.run(ScheduledThreadPoolExecutor.java:309) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]
+	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]
+Caused by: java.net.ConnectException: Connection refused: getsockopt
+	at java.base/sun.nio.ch.Net.pollConnect(Native Method) ~[?:?]
+	at java.base/sun.nio.ch.Net.pollConnectNow(Net.java:639) ~[?:?]
+	at java.base/sun.nio.ch.NioSocketImpl.timedFinishConnect(NioSocketImpl.java:543) ~[?:?]
+	at java.base/sun.nio.ch.NioSocketImpl.connect(NioSocketImpl.java:594) ~[?:?]
+	at java.base/java.net.Socket.connect(Socket.java:659) ~[?:?]
+	at java.base/sun.net.NetworkClient.doConnect(NetworkClient.java:161) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:516) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.openServer(HttpClient.java:604) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.<init>(HttpClient.java:276) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.New(HttpClient.java:380) ~[?:?]
+	at java.base/sun.net.www.http.HttpClient.New(HttpClient.java:393) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getNewHttpClient(HttpURLConnection.java:1030) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect0(HttpURLConnection.java:1008) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.plainConnect(HttpURLConnection.java:899) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.connect(HttpURLConnection.java:872) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1377) ~[?:?]
+	at java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]
+	at java.base/java.net.HttpURLConnection.getResponseCode(HttpURLConnection.java:493) ~[?:?]
+	at com.mojang.authlib.minecraft.client.MinecraftClient.readServiceResponse(MinecraftClient.java:130) ~[authlib-9.0.75.jar:?]
+	... 10 more
+[15:06:33 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 176.4ms
+[15:06:34 INFO]: Loaded 1585 recipes
+[15:06:34 INFO]: Loaded 1688 advancements
+[15:06:34 INFO]: Starting minecraft server version 26.2
+[15:06:34 INFO]: Loading properties
+[15:06:34 INFO]: This server is running Paper version 26.2-87-main@a95ae8d (2026-07-28T22:11:27Z) (Implementing API version 26.2.build.87-stable)
+[15:06:34 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[15:06:34 INFO]: Server Ping Player Sample Count: 12
+[15:06:34 INFO]: Using 4 threads for Netty based IO
+[15:06:34 INFO]: [MoonriseCommon] Paper is using 4 worker threads, 1 I/O threads
+[15:06:34 INFO]: Default game type: SURVIVAL
+[15:06:34 INFO]: Generating keypair
+[15:06:34 INFO]: Starting Minecraft server on 127.0.0.1:32916
+[15:06:34 INFO]: Paper: Using Java compression from Velocity.
+[15:06:34 INFO]: Paper: Using Java cipher from Velocity.
+[15:06:34 INFO]: [Vault] Loading server plugin Vault v2.20.2
+[15:06:34 INFO]: [FuguCore] Loading server plugin FuguCore v0.1.0-S3
+[15:06:34 INFO]: [FuguBlocksPreflightProbe] Loading server plugin FuguBlocksPreflightProbe v0.1.0-PREFLIGHT
+[15:06:34 INFO]: [FuguBlocks] Loading server plugin FuguBlocks v0.1.0-BLOCKS
+[15:06:34 INFO]: [Vault] Enabling Vault v2.20.2
+[15:06:34 INFO]: [Vault] Enabled Version 2.20.2
+[15:06:34 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[15:06:34 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[15:06:34 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[15:06:34 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[15:06:34 INFO]: Preparing level "world"
+[15:06:35 INFO]: Loading 0 persistent chunks for level 'minecraft:overworld'...
+[15:06:35 INFO]: Prepared spawn area in 1 ms
+[15:06:35 INFO]: Loading 0 persistent chunks for level 'minecraft:the_nether'...
+[15:06:35 INFO]: Prepared spawn area in 2 ms
+[15:06:35 INFO]: Loading 0 persistent chunks for level 'minecraft:the_end'...
+[15:06:35 INFO]: Prepared spawn area in 1 ms
+[15:06:35 INFO]: Done preparing level "world" (0.238s)
+[15:06:35 INFO]: [FuguCore] Enabling FuguCore v0.1.0-S3
+[15:06:35 INFO]: [FuguCore] unified resource pack hosting disabled
+[15:06:35 INFO]: [FuguCore] Controller boot: controller snapshot ACTIVE
+[15:06:35 INFO]: [FuguCore] Companion configuration gate: required=true timeoutMs=8000 modVersion=0.1.0 contract=cc-s0-s3-v1 features=[hud]
+[15:06:35 INFO]: [FuguCore] Companion FOV service registered channel=fugu:fov_s2c
+[15:06:35 INFO]: [FuguCore] Registered FuguCore as Vault Economy provider (priority=Highest, sync writes fail-closed)
+[15:06:35 INFO]: [FuguCore] Registered CurrencyService (priority=Highest) for Bridge async posting
+[15:06:35 INFO]: [FuguCore] Registered AnonymousAggregateService
+[15:06:35 INFO]: [FuguCore] Registered CashTopService
+[15:06:35 INFO]: [FuguCore] Registered PriceOracleService
+[15:06:35 INFO]: [FuguCore] Registered ItemTradeLogService
+[15:06:35 INFO]: [FuguCore] Registered ItemHoldingsService
+[15:06:35 INFO]: [FuguCore] Registered JobsDailyIncomeService
+[15:06:35 INFO]: [FuguCore] Registered TraderStateService
+[15:06:35 INFO]: [FuguCore] Registered ControlPlaneService (priority=Highest) for Bridge context
+[15:06:35 INFO]: [FuguCore] Registered OperationService (priority=Highest) for Bridge reward grants
+[15:06:35 INFO]: [FuguCore] Registered DailyChallengeProgressService
+[15:06:35 INFO]: [FuguCore] Achievement rewards enabled coverAll=true overrides=10
+[15:06:35 INFO]: [FuguCore] Companion HUD balance cache ms=5000
+[15:06:35 INFO]: [FuguCore] Companion HUD publisher enabled intervalTicks=5 sidebar=false
+[15:06:35 INFO]: [FuguCore] server-day session start day=1 difficultyPct=+0% (no cap)
+[15:06:35 INFO]: [FuguCore] Registered ServerDayQuery for bridges
+[15:06:35 INFO]: [FuguCore] FuguCore enabled db=plugins\FuguCore\fugu-core.db state=ACTIVE deployment=deploy-s3-paper-26.2-87 epoch=1 companionRequired=true currencyScale=2
+[15:06:35 INFO]: [FuguBlocksPreflightProbe] Enabling FuguBlocksPreflightProbe v0.1.0-PREFLIGHT
+[15:06:35 INFO]: [FuguBlocksPreflightProbe] FuguBlocksPreflightProbe: baseline mode scheduling report (30 ticks)
+[15:06:35 INFO]: [FuguBlocks] Enabling FuguBlocks v0.1.0-BLOCKS
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=1
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=2
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=3
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=4
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=5
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=6
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks gate] GATE_PASSED rank=7
+[15:06:35 INFO]: [FuguBlocks] [FuguBlocks] enabled: gates 1..7 passed=[1, 2, 3, 4, 5, 6, 7] mapSpiRegistered=false
+[15:06:35 INFO]: [spark] The spark profiler will not be enabled because it is currently disabled in the configuration.
+[15:06:35 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[15:06:35 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[15:06:35 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[15:06:35 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[15:06:35 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[15:06:35 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[15:06:35 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[15:06:35 INFO]: Running delayed init tasks
+[15:06:35 INFO]: Done (4.506s)! For help, type "help"
+[15:06:37 INFO]: [FuguBlocksPreflightProbe] baseline-probe-report.json written: completed=true
+[15:06:38 INFO]: UUID of player fugubot1 is cb6b4337-d129-3943-88eb-75710f561fa2
+[15:06:38 INFO]: [FuguCore] CONFIGURE accept profile=cb6b4337-d129-3943-88eb-75710f561fa2 mod=0.1.0 contract=cc-s0-s3-v1 mode=challenge
+[15:06:39 INFO]: [FuguCore] login-reward hint player=cb6b4337-d129-3943-88eb-75710f561fa2 period=2026-12-16 pending=1
+[15:06:39 INFO]: [38;5;11mfugubot1 joined the game[0m
+[15:06:39 INFO]: fugubot1[/127.0.0.1:50638] logged in with entity id 25 at ([minecraft:overworld]-0.5, 80.0, -0.5)
+[15:06:39 WARN]: [FuguBlocks] [FuguBlocks anchor] Windows directory fsync unavailable (C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261216-b2-01\SEEDED-STORED-DRAFT-SNAPSHOT\external-anchor); file fsync + atomic rename carry durability on this platform
+[15:06:48 INFO]: fugubot1 lost connection: Disconnected
+[15:06:48 INFO]: [38;5;11mfugubot1 left the game[0m
+[15:06:49 INFO]: Stopping the server
+[15:06:49 INFO]: Stopping server
+[15:06:49 INFO]: [FuguBlocks] Disabling FuguBlocks v0.1.0-BLOCKS
+[15:06:49 INFO]: [FuguBlocksPreflightProbe] Disabling FuguBlocksPreflightProbe v0.1.0-PREFLIGHT
+[15:06:49 INFO]: [FuguCore] Disabling FuguCore v0.1.0-S3
+[15:06:49 INFO]: [FuguCore] Unregistered ServerDayQuery
+[15:06:49 INFO]: [FuguCore] Unregistered DailyChallengeProgressService
+[15:06:49 INFO]: [FuguCore] Unregistered ControlPlaneService
+[15:06:49 INFO]: [FuguCore] Unregistered OperationService
+[15:06:49 INFO]: [FuguCore] Unregistered PriceOracleService
+[15:06:49 INFO]: [FuguCore] Unregistered JobsDailyIncomeService
+[15:06:49 INFO]: [FuguCore] Unregistered TraderStateService
+[15:06:49 INFO]: [FuguCore] Unregistered ItemHoldingsService
+[15:06:49 INFO]: [FuguCore] Unregistered ItemTradeLogService
+[15:06:49 INFO]: [FuguCore] Unregistered CashTopService
+[15:06:49 INFO]: [FuguCore] Unregistered AnonymousAggregateService
+[15:06:49 INFO]: [FuguCore] Unregistered CurrencyService
+[15:06:49 INFO]: [FuguCore] Unregistered FuguCore Vault Economy provider
+[15:06:49 INFO]: [Vault] Disabling Vault v2.20.2
+[15:06:49 INFO]: Saving players
+[15:06:49 INFO]: Saving worlds
+[15:06:49 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[15:06:49 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:overworld'
+[15:06:49 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:overworld'
+[15:06:49 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:overworld'
+[15:06:49 INFO]: [ChunkHolderManager] Saved 1089 block chunks, 121 entity chunks, 1 poi chunks in world 'minecraft:overworld' in 0.27s
+[15:06:49 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:overworld'
+[15:06:49 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:overworld'
+[15:06:49 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_nether
+[15:06:49 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_nether'
+[15:06:49 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_nether'
+[15:06:49 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_nether'
+[15:06:49 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_nether' in 0.00s
+[15:06:49 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_nether'
+[15:06:49 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_nether'
+[15:06:49 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:the_end
+[15:06:49 INFO]: [ChunkHolderManager] Waiting 60s for chunk system to halt for world 'minecraft:the_end'
+[15:06:49 INFO]: [ChunkHolderManager] Halted chunk system for world 'minecraft:the_end'
+[15:06:49 INFO]: [ChunkHolderManager] Saving all chunkholders for world 'minecraft:the_end'
+[15:06:49 INFO]: [ChunkHolderManager] Saved 0 block chunks, 0 entity chunks, 0 poi chunks in world 'minecraft:the_end' in 0.00s
+[15:06:49 INFO]: [ChunkHolderManager] Waiting 60s for chunk I/O to halt for world 'minecraft:the_end'
+[15:06:49 INFO]: [ChunkHolderManager] Halted I/O scheduler for world 'minecraft:the_end'
+[15:06:49 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[15:06:49 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[15:06:49 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[15:06:49 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[15:06:49 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[15:06:49 INFO]: All RegionFile I/O tasks to complete
+[15:06:49 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+[15:06:49 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

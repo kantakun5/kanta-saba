@@ -24,6 +24,8 @@ public final class MediaCommand implements CommandExecutor {
     private final GatewayClient client;
     private final AssetRegistry assets;
     private final ImageShowCommands images;
+    private final VoiceShowCommands voiceShows;
+    private final VoicePublishService voicePublish;
     private final ConcurrentHashMap<String, CompletableFuture<Boolean>> pendingCompletes =
             new ConcurrentHashMap<>();
     private final Set<String> activeDiscordWaits = ConcurrentHashMap.newKeySet();
@@ -33,13 +35,15 @@ public final class MediaCommand implements CommandExecutor {
         this.client = client;
         this.assets = assets;
         this.images = new ImageShowCommands(plugin, client);
+        this.voiceShows = new VoiceShowCommands(plugin, client);
+        this.voicePublish = new VoicePublishService(plugin, client, assets);
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
             sender.sendMessage(
-                    "/media <status|token|session|complete|info|discord|forget|inbound|show>");
+                    "/media <status|token|session|complete|info|discord|forget|inbound|show|voice>");
             return true;
         }
         String sub = args[0].toLowerCase();
@@ -52,9 +56,10 @@ public final class MediaCommand implements CommandExecutor {
             case "forget", "delete" -> forget(sender, args);
             case "inbound" -> inbound(sender, args);
             case "show" -> show(sender, args);
+            case "voice" -> voice(sender, args);
             default ->
                     sender.sendMessage(
-                            "/media <status|token|session|complete|info|discord|forget|inbound|show>");
+                            "/media <status|token|session|complete|info|discord|forget|inbound|show|voice>");
         }
         return true;
     }
@@ -505,6 +510,23 @@ public final class MediaCommand implements CommandExecutor {
             return;
         }
         images.show(player, args[1]);
+    }
+
+    private void voice(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("players only");
+            return;
+        }
+        if (args.length < 2) {
+            sender.sendMessage("/media voice <assetId>");
+            return;
+        }
+        // /media voice show <assetId> is the click-to-play path; /media voice <assetId> publishes.
+        if (args.length >= 3 && "show".equalsIgnoreCase(args[1])) {
+            voiceShows.show(player, args[2]);
+            return;
+        }
+        voicePublish.publish(player, args[1]);
     }
 
     private void forget(CommandSender sender, String[] args) {

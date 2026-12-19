@@ -2,8 +2,10 @@ package dev.fugu.discord.hub;
 
 import dev.fugu.api.map.FuguIdentityLookupService;
 import dev.fugu.api.map.MapChatBridgeSpi;
+import dev.fugu.api.onboarding.ChatSummaryProbe;
 import dev.fugu.api.summary.LifeKind;
 import dev.fugu.api.summary.PlayerLifeLog;
+import dev.fugu.api.tab.TabDataSource;
 import dev.fugu.companion.protocol.NoticeS2C;
 import dev.fugu.discord.hub.catchup.CatchUpStub;
 import dev.fugu.discord.hub.chat.BidirectionalChatBridge;
@@ -39,8 +41,12 @@ import dev.fugu.discord.hub.link.LinkEnforcementPolicy;
 import dev.fugu.discord.hub.link.LinkGraceKickListener;
 import dev.fugu.discord.hub.link.RequiredLinkJoinListener;
 import dev.fugu.discord.hub.presence.DiscordSrvPresenceLookup;
+import dev.fugu.discord.hub.presence.DiscordSrvVoiceLookup;
 import dev.fugu.discord.hub.presence.FuguDiscordExpansion;
 import dev.fugu.discord.hub.presence.PresenceBridge;
+import dev.fugu.discord.hub.presence.PresencePrivacyStore;
+import dev.fugu.discord.hub.presence.PresenceViewService;
+import dev.fugu.discord.hub.presence.VoiceStateTracker;
 import dev.fugu.discord.hub.summary.AbsenceTracker;
 import dev.fugu.discord.hub.summary.AdvancementLifeListener;
 import dev.fugu.discord.hub.summary.ChatLog;
@@ -129,6 +135,12 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
     private LinkGraceKickListener graceKickListener;
     private PresenceBridge presenceBridge;
     private DiscordSrvPresenceLookup presenceLookup;
+    private PresencePrivacyStore presencePrivacy;
+    private VoiceStateTracker voiceTracker;
+    private DiscordSrvVoiceLookup voiceLookup;
+    private PresenceViewService presenceViewService;
+    private boolean voiceStateEnabled;
+    private long presenceTtlMillis;
     private CatchUpStub catchUpStub;
     private boolean linkRequired;
     private int graceSeconds;
@@ -180,9 +192,43 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         chatSound.load();
         usernameResolver = new DiscordUsernameResolver(getLogger());
         usernameResolver.setLookup(this::lookupDiscordUsername);
-        presenceBridge =
-                new PresenceBridge(getConfig().getLong("presence-ttl-seconds", 120L) * 1000L);
+        presenceTtlMillis =
+                Math.max(5_000L, getConfig().getLong("presence-ttl-seconds", 120L) * 1000L);
+        presenceBridge = new PresenceBridge(presenceTtlMillis);
         presenceLookup = new DiscordSrvPresenceLookup(getLogger());
+        presencePrivacy =
+                new PresencePrivacyStore(
+                        getDataFolder()
+                                .toPath()
+                                .resolve(
+                                        getConfig()
+                                                .getString(
+                                                        "presence-privacy-file",
+                                                        "presence-privacy.yml")),
+                        getLogger());
+        voiceStateEnabled = getConfig().getBoolean("voice-state-enabled", true);
+        voiceTracker = new VoiceStateTracker(presenceTtlMillis);
+        voiceLookup = new DiscordSrvVoiceLookup(getLogger());
+        presenceViewService =
+                new PresenceViewService(
+                        presenceBridge,
+                        voiceTracker,
+                        presencePrivacy,
+                        voiceStateEnabled,
+                        presenceTtlMillis,
+                        System::currentTimeMillis);
+        getServer()
+                .getServicesManager()
+                .register(TabDataSource.class, presenceViewService, this, ServicePriority.Normal);
+        getLogger()
+                .info(
+                        "TAB presence provider="
+                                + PresenceViewService.PROVIDER_ID
+                                + " voice="
+                                + (voiceStateEnabled ? "on" : "off")
+                                + " hidden="
+                                + presencePrivacy.hiddenCount()
+                                + (presencePrivacy.isCorrupt() ? " privacy=corrupt" : ""));
         catchUpStub =
                 new CatchUpStub(
                         chatBridge,
@@ -821,12 +867,20 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         }
         List<PlayerDiscordLink> snapshot = new ArrayList<>();
         for (Player player : Bukkit.getOnlinePlayers()) {
-            src.discordId(player.getUniqueId())
+            UUID minecraftUuid = player.getUniqueId();
+            if (presencePrivacy != null && !presencePrivacy.isPublic(minecraftUuid)) {
+                // Opted out: do not collect, and drop anything already cached.
+                presenceBridge.clear(minecraftUuid);
+                if (voiceTracker != null) {
+                    voiceTracker.clear(minecraftUuid);
+                }
+                continue;
+            }
+            src.discordId(minecraftUuid)
                     .ifPresent(
                             discordId ->
                                     snapshot.add(
-                                            new PlayerDiscordLink(
-                                                    player.getUniqueId(), discordId)));
+                                            new PlayerDiscordLink(minecraftUuid, discordId)));
         }
         if (snapshot.isEmpty()) {
             return;
@@ -834,6 +888,13 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
         runAsync(
                 () -> {
                     for (PlayerDiscordLink link : snapshot) {
+                        if (presencePrivacy != null && !presencePrivacy.isPublic(link.playerId())) {
+                            presenceBridge.clear(link.playerId());
+                            if (voiceTracker != null) {
+                                voiceTracker.clear(link.playerId());
+                            }
+                            continue;
+                        }
                         PresenceBridge.DiscordPresence presence =
                                 presenceLookup
                                         .lookup(link.discordId())
@@ -841,6 +902,12 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                         .orElse(PresenceBridge.DiscordPresence.UNKNOWN);
                         presenceBridge.putObserved(
                                 link.playerId(), link.discordId(), presence);
+                        if (voiceStateEnabled && voiceTracker != null && voiceLookup != null) {
+                            voiceTracker.putObserved(
+                                    link.playerId(),
+                                    VoiceStateTracker.fromProbe(
+                                            voiceLookup.lookup(link.discordId())));
+                        }
                     }
                 });
     }
@@ -946,6 +1013,12 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (presenceViewService != null) {
+            getServer()
+                    .getServicesManager()
+                    .unregister(TabDataSource.class, presenceViewService);
+            presenceViewService = null;
+        }
         // Unpublish the map chat SPI and drop its listeners before shutting anything else down.
         if (mapChatBridge != null) {
             try {
@@ -1080,6 +1153,9 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             summaryCoordinator.matome(sender);
             return true;
         }
+        if (command.getName().equalsIgnoreCase("discordstatus")) {
+            return handleDiscordStatus(sender, args);
+        }
         if (!command.getName().equalsIgnoreCase("fugudiscord")
                 && !command.getName().equalsIgnoreCase("chatsound")) {
             return false;
@@ -1147,6 +1223,13 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                                             .map(e -> e.presence().name())
                                             .orElse("UNKNOWN"));
                 }
+                if (presencePrivacy != null) {
+                    sender.sendMessage(
+                            "presencePublic="
+                                    + presencePrivacy.isPublic(player.getUniqueId())
+                                    + " voice="
+                                    + (voiceStateEnabled ? "on" : "off"));
+                }
             }
             return true;
         }
@@ -1194,12 +1277,24 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
             }
             int n = 0;
             for (PresenceBridge.Entry e : presenceBridge.snapshot()) {
+                if (presencePrivacy != null && !presencePrivacy.isPublic(e.minecraftUuid())) {
+                    sender.sendMessage(e.minecraftUuid() + " discord=hidden presence=HIDDEN");
+                    n++;
+                    continue;
+                }
                 sender.sendMessage(
                         e.minecraftUuid()
                                 + " discord="
                                 + e.maskedDiscordId()
                                 + " "
-                                + e.presence());
+                                + e.presence()
+                                + " vc="
+                                + (voiceTracker == null
+                                        ? "UNKNOWN"
+                                        : voiceTracker
+                                                .get(e.minecraftUuid())
+                                                .map(v -> v.state().name())
+                                                .orElse("UNKNOWN")));
                 n++;
             }
             if (n == 0) {
@@ -1434,6 +1529,19 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
                         this::runAsync);
         summaryCoordinator = new SummaryCoordinator(this, absenceTracker, service, summaryLimits);
         getServer().getPluginManager().registerEvents(summaryCoordinator, this);
+        // B-239 probe: peek at the automatic-summary conditions only; never generate or record.
+        ChatSummaryProbe summaryProbe =
+                playerId -> {
+                    try {
+                        return playerId != null
+                                && service.hasPendingAuto(playerId, absenceTracker.lastQuit(playerId));
+                    } catch (RuntimeException ignored) {
+                        return false;
+                    }
+                };
+        getServer()
+                .getServicesManager()
+                .register(ChatSummaryProbe.class, summaryProbe, this, ServicePriority.Normal);
         summaryModel();
     }
 
@@ -2135,6 +2243,52 @@ public final class FuguDiscordHubPlugin extends JavaPlugin {
 
     public PresenceBridge presenceBridge() {
         return presenceBridge;
+    }
+
+    public PresencePrivacyStore presencePrivacy() {
+        return presencePrivacy;
+    }
+
+    public VoiceStateTracker voiceTracker() {
+        return voiceTracker;
+    }
+
+    private boolean handleDiscordStatus(
+            org.bukkit.command.CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(HubTexts.PLAYERS_ONLY);
+            return true;
+        }
+        if (presencePrivacy == null) {
+            sender.sendMessage(HubTexts.PRESENCE_UNAVAILABLE);
+            return true;
+        }
+        String sub = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
+        UUID minecraftUuid = player.getUniqueId();
+        switch (sub) {
+            case "toggle" -> {
+                boolean nextPublic = !presencePrivacy.isPublic(minecraftUuid);
+                if (!presencePrivacy.setPublic(minecraftUuid, nextPublic)) {
+                    sender.sendMessage(HubTexts.PRESENCE_SAVE_FAILED);
+                    return true;
+                }
+                if (!nextPublic) {
+                    // Drop collected values immediately; the next poll will skip this player.
+                    presenceBridge.clear(minecraftUuid);
+                    if (voiceTracker != null) {
+                        voiceTracker.clear(minecraftUuid);
+                    }
+                }
+                sender.sendMessage(HubTexts.presenceVisibility(nextPublic));
+            }
+            case "status" ->
+                    sender.sendMessage(
+                            HubTexts.presenceStatus(
+                                    presencePrivacy.isPublic(minecraftUuid),
+                                    presencePrivacy.isCorrupt()));
+            default -> sender.sendMessage(HubTexts.PRESENCE_USAGE);
+        }
+        return true;
     }
 
     public EventLogService eventLogService() {

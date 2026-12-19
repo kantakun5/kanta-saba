@@ -14,7 +14,8 @@ if (-not (Test-Path (Join-Path $Src "pack.mcmeta"))) {
   throw "Missing pack at $Src"
 }
 
-$Crops = @("rice", "tomato", "onion", "chili", "tea_leaf", "herb")
+# B-253: +6 crops (negi/daikon/cabbage/sweet_potato/soybean/garlic) -> 12 crops total
+$Crops = @("rice", "tomato", "onion", "chili", "tea_leaf", "herb", "negi", "daikon", "cabbage", "sweet_potato", "soybean", "garlic")
 $Dishes = @(
   "fugu_sashimi", "kaisendon", "unaju", "miso_soup", "grilled_salmon_set", "taimeshi",
   "fugu_ramen", "lava_steak", "cheeseburger", "katsudon", "secret_curry", "yakitori_platter",
@@ -24,7 +25,18 @@ $Dishes = @(
 )
 $Feasts = @("demon_king_feast", "fugu_nabe_party", "roast_beef_platter", "seafood_funamori", "celebration_cake", "starlight_tea_set")
 $Vessels = @("bowl", "ramen", "skillet_plate", "donabe", "funamori", "dessert", "drink", "platter", "bizarre", "platter_mid", "platter_low")
-$ExtraIngs = @("wagyu_sirloin", "tonkotsu_bacon", "rock_salt", "dashi_kombu", "truffle", "aged_cheese")
+# B-253: +30 non-crop ingredients -> 36 extra ingredients total
+$ExtraIngs = @(
+  "wagyu_sirloin", "tonkotsu_bacon", "rock_salt", "dashi_kombu", "truffle", "aged_cheese",
+  "chicken_thigh", "pork_belly", "beef_tenderloin", "lamb_chop",
+  "squid_meat", "octopus", "shrimp", "scallop", "clam", "crab",
+  "spinach", "burdock", "lotus_root", "bamboo_shoot",
+  "shiitake", "enoki", "matsutake",
+  "strawberry", "mikan", "peach",
+  "fresh_cream", "butter", "yogurt",
+  "soy_sauce", "miso", "mirin",
+  "tofu", "flour", "panko", "sesame"
+)
 $Seasonings = @("secret_dashi", "special_spice", "gold_leaf")
 # B-185 v2 Wave 1A: 4 new stations x idle/active (8) + 10 new classic dishes (prefixed dish_) = 18
 $NewStations = @(
@@ -57,8 +69,8 @@ foreach ($v in $Vessels) { $RequiredIds.Add("vessel_${v}") }
 foreach ($s in $NewStations) { $RequiredIds.Add($s) }
 foreach ($d in $NewDishes) { $RequiredIds.Add("dish_${d}") }
 
-if ($RequiredIds.Count -ne 124) {
-  throw "Internal error: expected 124 required IDs, got $($RequiredIds.Count)"
+if ($RequiredIds.Count -ne 190) {
+  throw "Internal error: expected 190 required IDs, got $($RequiredIds.Count)"
 }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -108,7 +120,7 @@ try {
     $stream.Dispose()
   }
 
-  # Sanity: every entry must use forward slashes only and all 124 models must exist
+  # Sanity: every entry must use forward slashes only and all 190 models must exist
   $check = [System.IO.Compression.ZipFile]::OpenRead($TmpZip)
   try {
     $bad = @($check.Entries | Where-Object { $_.FullName.Contains('\') } | Select-Object -ExpandProperty FullName)
@@ -149,7 +161,7 @@ try {
   }
 
   $hash = (Get-FileHash $Zip -Algorithm SHA1).Hash.ToLower()
-  Write-Host "Built $Zip (Entries=$entryCount, Models=124, Backslashes=0, SHA1=$hash)"
+  Write-Host "Built $Zip (Entries=$entryCount, Models=190, Backslashes=0, SHA1=$hash)"
 } finally {
   if (Test-Path -LiteralPath $TmpZip) {
     Remove-Item -LiteralPath $TmpZip -Force -ErrorAction SilentlyContinue

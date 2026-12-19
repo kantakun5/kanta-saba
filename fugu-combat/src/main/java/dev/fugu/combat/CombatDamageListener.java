@@ -9,6 +9,9 @@ import dev.fugu.combat.core.DamageMath;
 import dev.fugu.combat.core.RuneEffectAggregator.RuneModifiers;
 import dev.fugu.combat.CombatMotionBroadcaster.BasicAttackVariant;
 import dev.fugu.combat.core.WeaponPowerMath;
+import dev.fugu.combat.prep.BossPrepDamageMath;
+import dev.fugu.combat.prep.BossPrepServiceImpl;
+import dev.fugu.combat.prep.BossPrepTarget;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -87,6 +90,7 @@ public final class CombatDamageListener implements Listener {
     private CombatTreeService treeService;
     private SoulService souls;
     private CombatTargetTracker targetTracker;
+    private BossPrepServiceImpl bossPrep;
 
     public CombatDamageListener(
             CombatConfig config,
@@ -127,6 +131,20 @@ public final class CombatDamageListener implements Listener {
 
     public void setTargetTracker(CombatTargetTracker targetTracker) {
         this.targetTracker = targetTracker;
+    }
+
+    public void setBossPrepService(BossPrepServiceImpl bossPrep) {
+        this.bossPrep = bossPrep;
+    }
+
+    /** B-251: 対ボス与ダメ倍率（厳格ボス判定時のみ・非ボスは 1.0 で既存計算不変）。 */
+    private double bossPrepOutgoingMultiplier(Player player, LivingEntity victim) {
+        if (bossPrep == null || player == null || !BossPrepTarget.isBossEntity(victim)) {
+            return 1.0;
+        }
+        bossPrep.noteBossCombat(player.getUniqueId(), victim.getUniqueId());
+        return BossPrepDamageMath.outgoingMultiplier(
+                bossPrep.snapshot(player.getUniqueId()), true);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
@@ -226,7 +244,13 @@ public final class CombatDamageListener implements Listener {
             } else if (event.isCritical() && mods != null && Math.abs(mods.critDamagePct()) > 1.0e-6) {
                 globalScale *= Math.max(0.50, 1.0 + mods.critDamagePct() / 100.0);
             }
-            double finalDamage = event.getDamage() * mastery * debuffScale * lifeScale * globalScale;
+            double finalDamage =
+                    event.getDamage()
+                            * mastery
+                            * debuffScale
+                            * lifeScale
+                            * globalScale
+                            * bossPrepOutgoingMultiplier(player, victim);
             if (Math.abs(finalDamage - event.getDamage()) > 1.0e-6) {
                 event.setDamage(finalDamage);
             }
@@ -323,7 +347,14 @@ public final class CombatDamageListener implements Listener {
         } else if (event.isCritical() && mods != null && Math.abs(mods.critDamagePct()) > 1.0e-6) {
             multiplier *= Math.max(0.50, 1.0 + mods.critDamagePct() / 100.0);
         }
-        double finalHitDamage = event.getDamage() * multiplier * mastery * debuffScale * negDmgScale * lifeScale;
+        double finalHitDamage =
+                event.getDamage()
+                        * multiplier
+                        * mastery
+                        * debuffScale
+                        * negDmgScale
+                        * lifeScale
+                        * bossPrepOutgoingMultiplier(player, victim);
         event.setDamage(finalHitDamage);
         applyBasicLifesteal(player, mods, finalHitDamage, isDummy);
         if (hasJob && souls != null && !isDummy) {
@@ -593,10 +624,20 @@ public final class CombatDamageListener implements Listener {
                         statsCc
                                 + vanguardCc
                                 + (mods == null ? 0 : mods.ccResistPct()));
-        if (resist <= 0) {
+        // B-251: 直近 10 秒以内にボスと戦闘中のプレイヤーに限り、状態異常時間の
+        // 対ボス補正（最も強い 1 つ）を既存 CC 耐性と合成する。非ボス戦では 1.0 で不変。
+        double bossStatusMultiplier = 1.0;
+        if (bossPrep != null && bossPrep.isBossCombatRecent(player.getUniqueId())) {
+            bossStatusMultiplier =
+                    bossPrep.snapshot(player.getUniqueId()).statusDurationMultiplier();
+        }
+        double durationFactor =
+                BossPrepDamageMath.statusDurationFactor(resist, bossStatusMultiplier);
+        if (durationFactor >= 1.0) {
             return;
         }
-        int reducedTicks = Math.max(1, (int) Math.round(effect.getDuration() * (1.0 - resist / 100.0)));
+        int reducedTicks =
+                BossPrepDamageMath.scaledDurationTicks(effect.getDuration(), durationFactor);
         if (reducedTicks >= effect.getDuration()) {
             return;
         }

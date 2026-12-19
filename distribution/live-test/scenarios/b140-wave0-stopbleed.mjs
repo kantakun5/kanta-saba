@@ -390,22 +390,45 @@ export async function run(ctx) {
       150_000
     );
 
-    // 3. 無料訓練かかしの /shop sell 売却拒否 (P1-2)
+    // 3. 管理配布訓練かかしの /shop sell 売却拒否 (P1-2 / B-238 admin grant)
     await ctx.step(
       "訓練かかしの/shop sell売却拒否",
       async () => {
         await rcon(`clear ${BOT1}`);
         await until("bot1 cleared", () => countItem(bot1, "armor_stand") === 0, 10_000);
 
-        const dummyReply = await command(
-          bot1,
-          "/combat dummy",
-          (t) => t.includes("訓練かかし")
-        );
-        if (!dummyReply.includes("入手しました")) {
-          throw new Error(`/combat dummy failed: ${dummyReply}`);
+        // B-238 fixture: /combat dummy is a paid two-step purchase; fixtures use the
+        // RCON admin grant instead (free distribution, fugu.combat.admin console path).
+        await rcon("combat admin dummy-backfill-scan");
+        // B-238: dummy-backfill-scan walks unloaded chunks asynchronously, so
+        // an immediate `combat admin dummy` is fail-closed until the scan
+        // completes. Retry the grant for up to 45s (2s arrival wait per try);
+        // only an explicit refusal in the sync reply aborts immediately.
+        const dummyDeadline = Date.now() + 45_000;
+        let dummyGranted = false;
+        while (Date.now() < dummyDeadline && !dummyGranted) {
+          if (countItem(bot1, "armor_stand") >= 1) {
+            dummyGranted = true;
+            break;
+          }
+          const dummyReply = await rcon(`combat admin dummy ${BOT1}`);
+          ctx.note(`admin dummy -> ${dummyReply}`);
+          // grantAdminDummyIfWithinLimit is async: the sync RCON reply is "" while
+          // the ownership count -> main-thread grant is in flight, so only an
+          // explicit refusal is an error; await the item arrival itself below.
+          if (/できません|失敗|見つかりません|上限|OPのみ/.test(dummyReply)) {
+            throw new Error(`admin dummy grant failed: ${dummyReply}`);
+          }
+          try {
+            await until("training dummy in inventory", () => countItem(bot1, "armor_stand") >= 1, 2_000);
+            dummyGranted = true;
+          } catch {
+            // Scan still in flight (fail-closed, no item): retry the grant.
+          }
         }
-        await until("training dummy in inventory", () => countItem(bot1, "armor_stand") === 1, 10_000);
+        if (!dummyGranted) {
+          throw new Error("training dummy in inventory timed out after 45s of combat admin dummy retries");
+        }
         const beforeBal = await balanceOf(bot1);
 
         const unlockReply = await rcon(`fuguvillager unlock ${BOT1} blackmarket`);

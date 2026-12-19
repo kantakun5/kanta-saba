@@ -49,3 +49,7 @@ pet-rpg:
   bond-max-hp-bonus: 1.50
   bond-max-atk-bonus: 1.00
   bond-max-speed-bonus: 0.20
+onboarding:
+  enabled: true
+  return-digest-offline-hours: 6
+  return-digest-delay-ticks: 40

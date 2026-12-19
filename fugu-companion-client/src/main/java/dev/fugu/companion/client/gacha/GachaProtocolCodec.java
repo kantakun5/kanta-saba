@@ -1,5 +1,9 @@
 package dev.fugu.companion.client.gacha;
 
+import dev.fugu.companion.client.gacha.GachaSnapshot.BandHint;
+import dev.fugu.companion.client.gacha.GachaSnapshot.CodexEntry;
+import dev.fugu.companion.client.gacha.GachaSnapshot.DropPity;
+import dev.fugu.companion.client.gacha.GachaSnapshot.HistoryEntry;
 import dev.fugu.companion.client.gacha.GachaSnapshot.PullOutcome;
 import dev.fugu.companion.client.gacha.GachaSnapshot.TicketStock;
 import java.nio.ByteBuffer;
@@ -30,8 +34,36 @@ public final class GachaProtocolCodec {
     public static final int HEADER_BYTES = 5;
     public static final int MAX_S2C_BYTES = 262_144;
     public static final int MAX_C2S_BYTES = 4_096;
+    public static final int MAX_DROP_PITIES = GachaSnapshot.MAX_DROP_PITIES;
+    public static final int MAX_HISTORY_ENTRIES = GachaSnapshot.MAX_HISTORY_ENTRIES;
+    public static final int MAX_CODEX_ENTRIES = GachaSnapshot.MAX_CODEX_ENTRIES;
+    public static final int MAX_BAND_HINTS = GachaSnapshot.MAX_BAND_HINTS;
+    public static final int MAX_CLIENT_CAPS_CHARS = 128;
+
+    /** Capability token a new client always sends in {@code clientCaps} (design contract 6). */
+    public static final String CLIENT_CAP_REROLL_V1 = "companion_reroll_v1";
+
+    /** Closed set of valid drop-pity source ids (mirrors server {@code GachaDropPitySource}). */
+    public static final java.util.Set<String> VALID_DROP_PITY_SOURCES =
+            java.util.Set.of("CHEST", "SILK", "FISHING", "CRAZY_MOB", "SLOT");
 
     private GachaProtocolCodec() {}
+
+    public static boolean hasClientCap(String clientCaps, String cap) {
+        if (clientCaps == null || clientCaps.isBlank() || cap == null || cap.isBlank()) {
+            return false;
+        }
+        for (String token : clientCaps.split("[,;\\s]+")) {
+            if (token.equalsIgnoreCase(cap.trim())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static boolean isValidRequestId(String requestId) {
+        return requestId != null && requestId.matches("[A-Za-z0-9_-]{8,64}");
+    }
 
     public static byte[] encodeSnapshotS2C(GachaSnapshot s) {
         Objects.requireNonNull(s, "snapshot");
@@ -97,45 +129,307 @@ public final class GachaProtocolCodec {
         appendField(sb, "rerollEnchantCostMinor", s.rerollEnchantCostMinor(), false);
         appendField(sb, "rerollLevelCostMinor", s.rerollLevelCostMinor(), false);
         appendField(sb, "notice", s.notice(), false);
+        // B-248 v1 tail (old clients ignore unknown keys; byte-identical to server encoder).
+        appendField(sb, "upsidePityInclusive", s.upsidePityInclusive(), false);
+        appendField(sb, "dropPitiesPresent", s.dropPitiesPresent(), false);
+        appendField(sb, "dropPityEnabled", s.dropPityEnabled(), false);
+        sb.append(",\"dropPities\":[");
+        for (int i = 0; i < s.dropPities().size(); i++) {
+            if (i > 0) sb.append(',');
+            DropPity p = s.dropPities().get(i);
+            sb.append('{');
+            appendField(sb, "source", p.source(), true);
+            appendField(sb, "missStreak", p.missStreak(), false);
+            appendField(sb, "threshold", p.threshold(), false);
+            sb.append('}');
+        }
+        sb.append(']');
+        appendField(sb, "connectionEpoch", s.connectionEpoch(), false);
+        appendField(sb, "screenGen", s.screenGen(), false);
+        appendField(sb, "lastAckRequestId", s.lastAckRequestId(), false);
+        appendField(sb, "lastAckStatus", s.lastAckStatus(), false);
+        appendField(sb, "activeSessionId", s.activeSessionId(), false);
+        appendField(sb, "activeSessionVersion", s.activeSessionVersion(), false);
+        appendField(sb, "rerollFullCostMinor", s.rerollFullCostMinor(), false);
+        // B-279 v1 tail (byte-identical to server encoder; old clients ignore unknown keys).
+        appendField(sb, "historyPresent", s.historyPresent(), false);
+        sb.append(",\"history\":[");
+        for (int i = 0; i < s.history().size(); i++) {
+            if (i > 0) sb.append(',');
+            HistoryEntry h = s.history().get(i);
+            sb.append('{');
+            appendField(sb, "rarity", h.rarity(), true);
+            appendField(sb, "itemNameJa", h.itemNameJa(), false);
+            appendField(sb, "enchantNameJa", h.enchantNameJa(), false);
+            appendField(sb, "enchantLevel", h.enchantLevel(), false);
+            appendField(sb, "tier", h.tier(), false);
+            appendField(sb, "source", h.source(), false);
+            appendField(sb, "createdMs", h.createdMs(), false);
+            appendField(sb, "upside", h.upside(), false);
+            appendField(sb, "pity", h.pity(), false);
+            appendField(sb, "freeSpin", h.freeSpin(), false);
+            appendField(sb, "gokujoPrizeName", h.gokujoPrizeName(), false);
+            sb.append('}');
+        }
+        sb.append(']');
+        sb.append(",\"codex\":[");
+        for (int i = 0; i < s.codex().size(); i++) {
+            if (i > 0) sb.append(',');
+            CodexEntry c = s.codex().get(i);
+            sb.append('{');
+            appendField(sb, "rarity", c.rarity(), true);
+            appendField(sb, "labelJa", c.labelJa(), false);
+            appendField(sb, "mainMin", c.mainMin(), false);
+            appendField(sb, "mainMax", c.mainMax(), false);
+            appendField(sb, "upsideMin", c.upsideMin(), false);
+            appendField(sb, "upsideMax", c.upsideMax(), false);
+            appendField(sb, "ownedCount", c.ownedCount(), false);
+            appendField(sb, "gokujoPrizeId", c.gokujoPrizeId(), false);
+            appendField(sb, "won", c.won(), false);
+            sb.append('}');
+        }
+        sb.append(']');
+        appendField(sb, "balanceOk", s.balanceOk(), false);
+        appendField(sb, "enchantMaxLevel", s.enchantMaxLevel(), false);
+        sb.append(",\"bandHints\":[");
+        for (int i = 0; i < s.bandHints().size(); i++) {
+            if (i > 0) sb.append(',');
+            BandHint b = s.bandHints().get(i);
+            sb.append('{');
+            appendField(sb, "rarity", b.rarity(), true);
+            appendField(sb, "mainMin", b.mainMin(), false);
+            appendField(sb, "mainMax", b.mainMax(), false);
+            appendField(sb, "upsideMin", b.upsideMin(), false);
+            appendField(sb, "upsideMax", b.upsideMax(), false);
+            sb.append('}');
+        }
+        sb.append(']');
         sb.append('}');
         return frame(MAGIC_S2C, sb.toString(), MAX_S2C_BYTES, "gacha_s2c");
     }
 
     public static GachaSnapshot decodeSnapshotS2C(byte[] payload) {
         Map<?, ?> map = parseFrameObject(payload, MAGIC_S2C, MAX_S2C_BYTES, "gacha_s2c");
+        requireCoreFields(map);
         List<TicketStock> tickets = parseTickets(map.get("tickets"));
         List<String> reelStrip =
                 parseStringList(map.get("reelStripMaterials"), GachaSnapshot.MAX_REEL_STRIP, 64);
         List<PullOutcome> outcomes = parseOutcomes(map.get("outcomes"));
-        return new GachaSnapshot(
-                asBoolean(map.get("open"), false),
-                asLong(map.get("seq"), 0L),
-                asLong(map.get("eventId"), 0L),
-                asLong(map.get("balanceMinor"), 0L),
-                asInt(map.get("scale"), 2),
-                asLong(map.get("pullCostMinor"), 0L),
-                asLong(map.get("ticketCostMinor"), 0L),
-                asInt(map.get("pityCount"), 0),
-                asInt(map.get("pityThreshold"), GachaSnapshot.DEFAULT_PITY_THRESHOLD),
-                asInt(map.get("dailyBought"), 0),
-                asInt(map.get("dailyCap"), GachaSnapshot.DEFAULT_DAILY_CAP),
-                asInt(map.get("pendingCount"), 0),
-                asBoolean(map.get("hasResumeSession"), false),
-                asBoolean(map.get("inFlight"), false),
-                tickets,
-                asString(map.get("selectedRarity")),
-                asString(map.get("animPhase")),
-                asString(map.get("showcaseTier")),
-                asBoolean(map.get("fakeoutUpgrade"), false),
-                asBoolean(map.get("pityTriggered"), false),
-                asBoolean(map.get("freeSpinTriggered"), false),
-                reelStrip,
-                outcomes,
-                asBoolean(map.get("canReroll"), false),
-                asLong(map.get("rerollItemCostMinor"), 0L),
-                asLong(map.get("rerollEnchantCostMinor"), 0L),
-                asLong(map.get("rerollLevelCostMinor"), 0L),
-                asString(map.get("notice")));
+        GachaSnapshot snapshot =
+                new GachaSnapshot(
+                        asBoolean(map.get("open"), false),
+                        asLong(map.get("seq"), 0L),
+                        asLong(map.get("eventId"), 0L),
+                        asLong(map.get("balanceMinor"), 0L),
+                        asInt(map.get("scale"), 2),
+                        asLong(map.get("pullCostMinor"), 0L),
+                        asLong(map.get("ticketCostMinor"), 0L),
+                        asInt(map.get("pityCount"), 0),
+                        asInt(map.get("pityThreshold"), GachaSnapshot.DEFAULT_PITY_THRESHOLD),
+                        asInt(map.get("dailyBought"), 0),
+                        asInt(map.get("dailyCap"), GachaSnapshot.DEFAULT_DAILY_CAP),
+                        asInt(map.get("pendingCount"), 0),
+                        asBoolean(map.get("hasResumeSession"), false),
+                        asBoolean(map.get("inFlight"), false),
+                        tickets,
+                        asString(map.get("selectedRarity")),
+                        asString(map.get("animPhase")),
+                        asString(map.get("showcaseTier")),
+                        asBoolean(map.get("fakeoutUpgrade"), false),
+                        asBoolean(map.get("pityTriggered"), false),
+                        asBoolean(map.get("freeSpinTriggered"), false),
+                        reelStrip,
+                        outcomes,
+                        asBoolean(map.get("canReroll"), false),
+                        asLong(map.get("rerollItemCostMinor"), 0L),
+                        asLong(map.get("rerollEnchantCostMinor"), 0L),
+                        asLong(map.get("rerollLevelCostMinor"), 0L),
+                        asString(map.get("notice")),
+                        asBoolean(map.get("upsidePityInclusive"), false),
+                        asBoolean(map.get("dropPitiesPresent"), false),
+                        asBoolean(map.get("dropPityEnabled"), false),
+                        parseDropPities(map.get("dropPities")),
+                        asLong(map.get("connectionEpoch"), 0L),
+                        asLong(map.get("screenGen"), 0L),
+                        asString(map.get("lastAckRequestId")),
+                        asString(map.get("lastAckStatus")),
+                        asString(map.get("activeSessionId")),
+                        asLong(map.get("activeSessionVersion"), -1L),
+                        rerollFullCostOrThrow(map.get("rerollFullCostMinor")),
+                        asBoolean(map.get("historyPresent"), false),
+                        parseHistory(map.get("history")),
+                        parseCodex(map.get("codex")),
+                        asBoolean(map.get("balanceOk"), true),
+                        enchantMaxLevelOrThrow(map.get("enchantMaxLevel")),
+                        parseBandHints(map.get("bandHints")));
+        validateCoreRanges(snapshot);
+        if (!snapshot.hasConsistentActiveSessionSentinel()) {
+            throw new IllegalArgumentException("activeSessionId/activeSessionVersion sentinel mismatch");
+        }
+        return snapshot;
+    }
+
+    /**
+     * Mandatory core fields (design contract 6): absent or mistyped core items discard the whole
+     * snapshot. Tail fields may be absent on old servers and take their defaults instead.
+     */
+    private static void requireCoreFields(Map<?, ?> map) {
+        String[] required = {
+            "seq", "scale", "pullCostMinor", "ticketCostMinor", "pityThreshold", "canReroll",
+            "rerollItemCostMinor", "rerollEnchantCostMinor", "rerollLevelCostMinor"
+        };
+        for (String key : required) {
+            if (!map.containsKey(key) || map.get(key) == null) {
+                throw new IllegalArgumentException("missing mandatory core field: " + key);
+            }
+        }
+    }
+
+    private static void validateCoreRanges(GachaSnapshot s) {
+        if (s.seq() < 0L
+                || s.scale() < 0
+                || s.pullCostMinor() < 0L
+                || s.ticketCostMinor() < 0L
+                || s.pityThreshold() < 1
+                || s.rerollItemCostMinor() < -1L
+                || s.rerollEnchantCostMinor() < -1L
+                || s.rerollLevelCostMinor() < -1L) {
+            throw new IllegalArgumentException("core field out of range: seq=" + s.seq()
+                    + " scale=" + s.scale() + " pityThreshold=" + s.pityThreshold());
+        }
+    }
+
+    private static long rerollFullCostOrThrow(Object raw) {
+        long value = asLong(raw, -1L);
+        if (value < -1L) {
+            throw new IllegalArgumentException("rerollFullCostMinor out of range: " + value);
+        }
+        return value;
+    }
+
+    /** B-279: absent on old servers (0 = unknown); a present negative value is discarded. */
+    private static int enchantMaxLevelOrThrow(Object raw) {
+        int value = asInt(raw, 0);
+        if (value < 0) {
+            throw new IllegalArgumentException("enchantMaxLevel out of range: " + value);
+        }
+        return value;
+    }
+
+    private static List<HistoryEntry> parseHistory(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("history must be array");
+        }
+        if (list.size() > MAX_HISTORY_ENTRIES) {
+            throw new IllegalArgumentException("history exceeds max " + MAX_HISTORY_ENTRIES);
+        }
+        List<HistoryEntry> out = new ArrayList<>(list.size());
+        for (Object elem : list) {
+            if (!(elem instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("history entry must be object");
+            }
+            out.add(
+                    new HistoryEntry(
+                            asString(m.get("rarity")),
+                            asString(m.get("itemNameJa")),
+                            asString(m.get("enchantNameJa")),
+                            asInt(m.get("enchantLevel"), 0),
+                            asString(m.get("tier")),
+                            asString(m.get("source")),
+                            asLong(m.get("createdMs"), 0L),
+                            asBoolean(m.get("upside"), false),
+                            asBoolean(m.get("pity"), false),
+                            asBoolean(m.get("freeSpin"), false),
+                            asString(m.get("gokujoPrizeName"))));
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<CodexEntry> parseCodex(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("codex must be array");
+        }
+        if (list.size() > MAX_CODEX_ENTRIES) {
+            throw new IllegalArgumentException("codex exceeds max " + MAX_CODEX_ENTRIES);
+        }
+        List<CodexEntry> out = new ArrayList<>(list.size());
+        for (Object elem : list) {
+            if (!(elem instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("codex entry must be object");
+            }
+            out.add(
+                    new CodexEntry(
+                            asString(m.get("rarity")),
+                            asString(m.get("labelJa")),
+                            asInt(m.get("mainMin"), 0),
+                            asInt(m.get("mainMax"), 0),
+                            asInt(m.get("upsideMin"), 0),
+                            asInt(m.get("upsideMax"), 0),
+                            asInt(m.get("ownedCount"), 0),
+                            asString(m.get("gokujoPrizeId")),
+                            asBoolean(m.get("won"), false)));
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<BandHint> parseBandHints(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("bandHints must be array");
+        }
+        if (list.size() > MAX_BAND_HINTS) {
+            throw new IllegalArgumentException("bandHints exceeds max " + MAX_BAND_HINTS);
+        }
+        List<BandHint> out = new ArrayList<>(list.size());
+        for (Object elem : list) {
+            if (!(elem instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("bandHint entry must be object");
+            }
+            out.add(
+                    new BandHint(
+                            asString(m.get("rarity")),
+                            asInt(m.get("mainMin"), 0),
+                            asInt(m.get("mainMax"), 0),
+                            asInt(m.get("upsideMin"), 0),
+                            asInt(m.get("upsideMax"), 0)));
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<DropPity> parseDropPities(Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("dropPities must be array");
+        }
+        if (list.size() > MAX_DROP_PITIES) {
+            throw new IllegalArgumentException("dropPities exceeds max " + MAX_DROP_PITIES);
+        }
+        List<DropPity> out = new ArrayList<>(list.size());
+        for (Object elem : list) {
+            if (!(elem instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("dropPity entry must be object");
+            }
+            String source = asString(m.get("source")).trim().toUpperCase(java.util.Locale.ROOT);
+            if (!source.isEmpty() && !VALID_DROP_PITY_SOURCES.contains(source)) {
+                throw new IllegalArgumentException("unknown dropPity source: " + source);
+            }
+            out.add(
+                    new DropPity(
+                            source,
+                            asInt(m.get("missStreak"), 0),
+                            asInt(m.get("threshold"), 0)));
+        }
+        return List.copyOf(out);
     }
 
     public static byte[] encodeActionC2S(GachaAction action) {
@@ -147,6 +441,13 @@ public final class GachaProtocolCodec {
         appendField(sb, "type", action.type(), true);
         appendField(sb, "rarity", action.rarity(), false);
         appendField(sb, "count", action.count(), false);
+        // B-248 v1 tail: new clients always send clientCaps; old servers ignore unknown keys.
+        appendField(sb, "clientCaps", action.clientCaps(), false);
+        appendField(sb, "screenGen", action.screenGen(), false);
+        appendField(sb, "requestId", action.requestId(), false);
+        appendField(sb, "expectedSessionId", action.expectedSessionId(), false);
+        appendField(sb, "expectedSessionVersion", action.expectedSessionVersion(), false);
+        appendField(sb, "expectedCostMinor", action.expectedCostMinor(), false);
         sb.append('}');
         return frame(MAGIC_C2S, sb.toString(), MAX_C2S_BYTES, "gacha_c2s");
     }
@@ -157,7 +458,13 @@ public final class GachaProtocolCodec {
                 new GachaAction(
                         asString(map.get("type")),
                         asString(map.get("rarity")),
-                        asInt(map.get("count"), 0));
+                        asInt(map.get("count"), 0),
+                        asString(map.get("clientCaps")),
+                        asLong(map.get("screenGen"), 0L),
+                        asString(map.get("requestId")),
+                        asString(map.get("expectedSessionId")),
+                        asLong(map.get("expectedSessionVersion"), -1L),
+                        asLong(map.get("expectedCostMinor"), -1L));
         if (!action.isValid()) {
             throw new IllegalArgumentException("invalid gacha_c2s action: " + action);
         }

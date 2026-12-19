@@ -1,6 +1,9 @@
 package dev.fugu.core.currency;
 
 import dev.fugu.api.currency.CurrencyService;
+import dev.fugu.api.operation.AuthorizedOperationToken;
+import dev.fugu.api.operation.ExpectedOperationContract;
+import dev.fugu.api.operation.OperationAuthScope;
 import dev.fugu.contracts.codec.Sha256;
 import dev.fugu.contracts.control.ControlContext;
 import dev.fugu.contracts.error.FuguErrorCode;
@@ -13,11 +16,16 @@ import dev.fugu.contracts.state.OperationStatus;
 import dev.fugu.core.control.ControlPlane;
 import dev.fugu.core.db.SingleWriterSqliteEngine;
 import dev.fugu.core.economy.ItemTradeLogCore;
+import dev.fugu.core.entitlement.EntitlementCore;
+import dev.fugu.core.operation.CoreOperationControlRegistry;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -38,11 +46,73 @@ public final class CurrencyCore implements CurrencyService {
 
     private final SingleWriterSqliteEngine engine;
     private final ControlPlane controlPlane;
+    private final CoreOperationControlRegistry registry;
+    private EntitlementCore entitlementCore;
     private final CopyOnWriteArrayList<Consumer<PlayerId>> commitListeners = new CopyOnWriteArrayList<>();
 
     public CurrencyCore(SingleWriterSqliteEngine engine, ControlPlane controlPlane) {
+        this(engine, controlPlane, new CoreOperationControlRegistry(), null);
+    }
+
+    public CurrencyCore(
+            SingleWriterSqliteEngine engine,
+            ControlPlane controlPlane,
+            CoreOperationControlRegistry registry) {
+        this(engine, controlPlane, registry, null);
+    }
+
+    public CurrencyCore(
+            SingleWriterSqliteEngine engine,
+            ControlPlane controlPlane,
+            CoreOperationControlRegistry registry,
+            EntitlementCore entitlementCore) {
         this.engine = engine;
         this.controlPlane = controlPlane;
+        this.registry = registry == null ? new CoreOperationControlRegistry() : registry;
+        this.entitlementCore = entitlementCore;
+    }
+
+    public CoreOperationControlRegistry registry() {
+        return registry;
+    }
+
+    public void setEntitlementCore(EntitlementCore entitlementCore) {
+        this.entitlementCore = entitlementCore;
+    }
+
+    /**
+     * Shares the boot-scoped {@code VerifiedItemPayload} seal secret (stored on the shared
+     * registry). Once wired, {@link #chargeAndGrantTx} re-verifies the item seal at TX begin.
+     */
+    public void setItemPayloadSealSecret(byte[] secret) {
+        registry.setItemPayloadSealSecret(secret);
+    }
+
+    /** Test-only opt-in (default false): accept unsealed payloads when no secret is wired. */
+    public void setAllowUnsealedItemPayloadForTesting(boolean allow) {
+        registry.setAllowUnsealedItemPayloadForTesting(allow);
+    }
+
+    private EntitlementCore entitlementCore() {
+        EntitlementCore core = entitlementCore;
+        if (core == null) {
+            core = new EntitlementCore(engine, controlPlane);
+            entitlementCore = core;
+        }
+        return core;
+    }
+
+    /** Balance inside the current writer TX (account ensured first). Used by {@code OperationCoordinator}. */
+    public long balanceMinorLocked(PlayerId playerId, CurrencyId currencyId) throws SQLException {
+        AccountId account = ensurePlayerAccount(playerId, currencyId);
+        return readBalance(account, currencyId);
+    }
+
+    /** Inserts a canonical REJECTED tombstone operation in the current writer TX. */
+    public void insertRejectedOperation(
+            OperationId operationId, String idempotencyKey, String payloadHash, ControlContext ctx, String playerId)
+            throws SQLException {
+        insertOperation(operationId, idempotencyKey, payloadHash, OperationStatus.REJECTED, ctx, playerId);
     }
 
     /**
@@ -144,6 +214,124 @@ public final class CurrencyCore implements CurrencyService {
         });
     }
 
+    /**
+     * B-279 (design §3.6): read-only sink-charge lookup by idempotency key. Runs a SELECT-only
+     * task on the serialized writer and never writes, creates an operation, calls {@code
+     * replayIfPresent}/{@code applySinkChargeLegs}, or moves a balance. Unlike {@code
+     * mapAsyncFailure} (which rethrows), every engine/lookup failure here is fail-closed {@link
+     * ChargeLookupResult.Status#ERROR} so callers keep their frozen/unknown handling instead of
+     * receiving an exceptional future.
+     */
+    @Override
+    public CompletableFuture<ChargeLookupResult> lookupSinkChargeAsync(ChargeLookupRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.amountMinor() <= 0) {
+            return CompletableFuture.completedFuture(ChargeLookupResult.error());
+        }
+        return engine.submit(() -> lookupSinkChargeTx(request)).handle((result, error) -> {
+            if (error == null && result != null) {
+                return result;
+            }
+            return ChargeLookupResult.error();
+        });
+    }
+
+    /**
+     * Read-only lookup inside the current writer TX (B-279 §3.6). The payload hash is recomputed
+     * with exactly the {@link #postSinkChargeTx} formula {@code
+     * "sink"|key|playerId|currencyId|amountMinor|reason} (SHA-256 via {@code Sha256.hexOfUtf8})
+     * and compared to the stored {@code operations.payload_hash}; {@code FOUND} is returned only
+     * on an exact match. When {@code ChargeLookupRequest.currencyId()} is non-empty it is used
+     * directly as the single currency candidate; when empty, the currency component is recovered
+     * read-only from the stored operation's postings (then the request {@code sinkAccountId} and
+     * {@link #FIXTURE_CURRENCY} as further candidates). A candidate counts only when it reproduces
+     * the stored hash exactly. {@code sinkAccountId} itself is otherwise ignored here, mirroring
+     * {@code postSinkChargeTx} which always charges {@code system:sink}.
+     */
+    private ChargeLookupResult lookupSinkChargeTx(ChargeLookupRequest request) throws SQLException {
+        String reason = request.reason() == null ? "" : request.reason();
+        String operationId;
+        String statusText;
+        String storedHash;
+        String storedPlayerId;
+        try (PreparedStatement ps = engine.connection()
+                .prepareStatement(
+                        "SELECT operation_id, status, payload_hash, player_id FROM operations"
+                                + " WHERE idempotency_key = ?")) {
+            ps.setString(1, request.idempotencyKey().value());
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return ChargeLookupResult.notFound();
+                }
+                operationId = rs.getString("operation_id");
+                statusText = rs.getString("status");
+                storedHash = rs.getString("payload_hash");
+                storedPlayerId = rs.getString("player_id");
+            }
+        }
+        if (storedPlayerId != null && !storedPlayerId.equals(request.playerId().value())) {
+            return ChargeLookupResult.payloadMismatch();
+        }
+        for (String currencyId : sinkChargeCurrencyCandidates(request, operationId)) {
+            String recomputed =
+                    Sha256.hexOfUtf8(
+                            "sink|"
+                                    + request.idempotencyKey().value()
+                                    + "|"
+                                    + request.playerId().value()
+                                    + "|"
+                                    + currencyId
+                                    + "|"
+                                    + request.amountMinor()
+                                    + "|"
+                                    + reason);
+            if (recomputed.equals(storedHash)) {
+                OperationStatus status;
+                try {
+                    status = OperationStatus.valueOf(statusText);
+                } catch (RuntimeException ex) {
+                    return ChargeLookupResult.error();
+                }
+                return ChargeLookupResult.found(new OperationId(operationId), status);
+            }
+        }
+        return ChargeLookupResult.payloadMismatch();
+    }
+
+    /**
+     * Candidate currency ids for hash recomputation. A non-empty explicit {@code
+     * request.currencyId()} is the single candidate; otherwise fall back to the stored postings
+     * (then the request {@code sinkAccountId} and {@link #FIXTURE_CURRENCY}).
+     */
+    private List<String> sinkChargeCurrencyCandidates(ChargeLookupRequest request, String operationId)
+            throws SQLException {
+        String explicitCurrencyId = request.currencyId();
+        if (explicitCurrencyId != null && !explicitCurrencyId.isBlank()) {
+            return List.of(explicitCurrencyId);
+        }
+        List<String> candidates = new ArrayList<>();
+        if (operationId != null) {
+            try (PreparedStatement ps = engine.connection()
+                    .prepareStatement("SELECT DISTINCT currency_id FROM postings WHERE operation_id = ?")) {
+                ps.setString(1, operationId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        addCurrencyCandidate(candidates, rs.getString(1));
+                    }
+                }
+            }
+        }
+        addCurrencyCandidate(candidates, request.sinkAccountId());
+        addCurrencyCandidate(candidates, FIXTURE_CURRENCY.value());
+        return candidates;
+    }
+
+    private static void addCurrencyCandidate(List<String> candidates, String currencyId) {
+        if (currencyId != null && !currencyId.isBlank() && !candidates.contains(currencyId)) {
+            candidates.add(currencyId);
+        }
+    }
+
     @Override
     public PostingResult holdFunds(HoldRequest request) {
         return runSync(() -> holdFundsTx(request));
@@ -240,6 +428,308 @@ public final class CurrencyCore implements CurrencyService {
             return out;
         });
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // B-238 token-bound async methods (design §3.1). The token's server-side issued record binds
+    // key/player/amount/currency (and, for charge+grant, the verified item), so a substituted
+    // amount or payload can never ride on a legitimately sealed token.
+    // ---------------------------------------------------------------------------------------------
+
+    @Override
+    public CompletableFuture<PostingResult> chargeCurrencyAsync(ChargeCurrencyRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> chargeCurrencyTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public CompletableFuture<PostingResult> sourceCurrencyAsync(SourceCurrencyRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> sourceCurrencyTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            return mapAsyncFailure(error);
+        });
+    }
+
+    @Override
+    public CompletableFuture<ChargeAndGrantResult> chargeCurrencyAndGrantEntitlementAsync(
+            ChargeAndGrantEntitlementRequest request) {
+        Objects.requireNonNull(request, "request");
+        return engine.submit(() -> chargeAndGrantTx(request)).handle((result, error) -> {
+            if (error == null) {
+                return result;
+            }
+            Throwable cause = error;
+            while (cause instanceof CompletionException && cause.getCause() != null) {
+                cause = cause.getCause();
+            }
+            if (cause instanceof SingleWriterSqliteEngine.QueueFullException) {
+                return ChargeAndGrantResult.error(FuguErrorCode.QUEUE_FULL);
+            }
+            if (cause instanceof ControlPlane.StaleEpochException) {
+                return ChargeAndGrantResult.error(FuguErrorCode.STALE_CONTROL_EPOCH);
+            }
+            if (cause instanceof RuntimeException re) {
+                throw re;
+            }
+            throw new CompletionException(cause);
+        });
+    }
+
+    public PostingResult chargeCurrencyTx(ChargeCurrencyRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        if (!request.amount().isPositive()) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        CoreOperationControlRegistry.IssuedOperationToken issued =
+                verifyIssuedChargeToken(request.authToken(), request.idempotencyKey().value(),
+                        request.playerId().value(), request.amount(), request.reason());
+        if (issued == null
+                || (issued.contract().kind() != ExpectedOperationContract.Kind.EQUIPMENT_SINK_ENTITLEMENT
+                        && issued.contract().kind() != ExpectedOperationContract.Kind.LEGACY_LOUNGE_SINK)) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        ExpectedOperationContract contract = issued.contract();
+        PostingResult existing = replayTokenOperation(contract, true);
+        if (existing != null) {
+            return existing;
+        }
+        AccountId playerAccount = ensurePlayerAccount(request.playerId(), request.amount().currencyId());
+        if (readBalance(playerAccount, request.amount().currencyId()) < request.amount().amountMinor()) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        insertOperation(operationId, contract.idempotencyKey(), contract.expectedPayloadHash(),
+                OperationStatus.COMMITTED, request.controlContext(), contract.playerId());
+        applySinkChargeLegs(operationId, request.playerId(), request.amount());
+        scheduleBalanceCommitNotification(request.playerId());
+        return PostingResult.committed(operationId, false);
+    }
+
+    public PostingResult sourceCurrencyTx(SourceCurrencyRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        if (!request.amount().isPositive()) {
+            return PostingResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        CoreOperationControlRegistry.IssuedOperationToken issued =
+                verifyIssuedChargeToken(request.authToken(), request.idempotencyKey().value(),
+                        request.playerId().value(), request.amount(), request.reason());
+        if (issued == null
+                || (issued.contract().kind() != ExpectedOperationContract.Kind.LEGACY_SOURCE_REFUND
+                        && issued.contract().kind() != ExpectedOperationContract.Kind.TRADER_SELL_SOURCE
+                        && issued.contract().kind() != ExpectedOperationContract.Kind.MINION_SELL_SOURCE)) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        ExpectedOperationContract contract = issued.contract();
+        PostingResult existing = replayTokenOperation(contract, false);
+        if (existing != null) {
+            return existing;
+        }
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        insertOperation(operationId, contract.idempotencyKey(), contract.expectedPayloadHash(),
+                OperationStatus.COMMITTED, request.controlContext(), contract.playerId());
+        applySourceRewardLegs(operationId, request.playerId(), request.amount());
+        scheduleBalanceCommitNotification(request.playerId());
+        return PostingResult.committed(operationId, false);
+    }
+
+    public ChargeAndGrantResult chargeAndGrantTx(ChargeAndGrantEntitlementRequest request) throws SQLException {
+        controlPlane.fenceStaleOrThrow(request.controlContext());
+        if (!request.amount().isPositive()) {
+            return ChargeAndGrantResult.error(FuguErrorCode.INVALID_ARGUMENT);
+        }
+        CoreOperationControlRegistry.IssuedOperationToken issued =
+                verifyIssuedChargeToken(request.authToken(), request.idempotencyKey().value(),
+                        request.playerId().value(), request.amount(), null);
+        if (!registry.verifyVerifiedItemSealGate(request.verifiedItem())) {
+            return ChargeAndGrantResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        if (issued == null
+                || issued.contract().kind() != ExpectedOperationContract.Kind.EQUIPMENT_SINK_ENTITLEMENT
+                || !request.verifiedItem().canonicalPayloadJson()
+                        .equals(issued.contract().canonicalPayloadJsonOrNull())
+                || !request.verifiedItem().payloadSha256().equals(issued.contract().payloadSha256OrNull())
+                || !request.verifiedItem().equipmentKey().equals(issued.contract().equipmentKeyOrNull())
+                || !request.verifiedItem().optionArg().equals(issued.contract().optionArgOrNull())) {
+            return ChargeAndGrantResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        ExpectedOperationContract contract = issued.contract();
+        ExistingOperation existing = loadOperationByKey(contract.idempotencyKey());
+        if (existing != null) {
+            if (!contract.playerId().equals(existing.playerId())) {
+                return ChargeAndGrantResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+            }
+            if ("COMMITTED".equals(existing.status())) {
+                if (!contract.expectedPayloadHash().equals(existing.payloadHash())
+                        || !tokenLegsMatch(existing.operationId(), contract, true)) {
+                    return ChargeAndGrantResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+                }
+                List<EntitlementCore.LoadedEntitlement> ents =
+                        entitlementCore().listByOperationId(existing.operationId());
+                if (ents.size() != 1
+                        || !ents.get(0).playerId().equals(contract.playerId())
+                        || !contract.canonicalPayloadJsonOrNull().equals(ents.get(0).payloadJson())) {
+                    return ChargeAndGrantResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+                }
+                return ChargeAndGrantResult.ok(
+                        new OperationId(existing.operationId()), ents.get(0).entitlementId(), true);
+            }
+            if ("REJECTED".equals(existing.status())
+                    && contract.expectedAbortHash().equals(existing.payloadHash())) {
+                return ChargeAndGrantResult.error(FuguErrorCode.VALIDATION_FAILED);
+            }
+            return ChargeAndGrantResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+        }
+        AccountId playerAccount = ensurePlayerAccount(request.playerId(), request.amount().currencyId());
+        OperationId operationId = new OperationId(UUID.randomUUID().toString());
+        if (readBalance(playerAccount, request.amount().currencyId()) < request.amount().amountMinor()) {
+            // Canonical tombstone in the same TX (design §3.1 step 5): zero legs, zero entitlements.
+            insertRejectedOperation(operationId, contract.idempotencyKey(), contract.expectedAbortHash(),
+                    request.controlContext(), contract.playerId());
+            return new ChargeAndGrantResult(
+                    FuguErrorCode.VALIDATION_FAILED, Optional.of(operationId), Optional.empty(), false);
+        }
+        insertOperation(operationId, contract.idempotencyKey(), contract.expectedPayloadHash(),
+                OperationStatus.COMMITTED, request.controlContext(), contract.playerId());
+        applySinkChargeLegs(operationId, request.playerId(), request.amount());
+        scheduleBalanceCommitNotification(request.playerId());
+        var entitlementId = entitlementCore().createAvailable(
+                operationId, request.playerId(), contract.entitlementTypeOrNull(),
+                contract.canonicalPayloadJsonOrNull());
+        return ChargeAndGrantResult.ok(operationId, entitlementId.value(), false);
+    }
+
+    /**
+     * Verifies a CHARGE token against the registry's issued record and, for equipment contracts, the
+     * TX-begin control state (global switch / provider / epochs). Returns {@code null} on any mismatch.
+     */
+    private CoreOperationControlRegistry.IssuedOperationToken verifyIssuedChargeToken(
+            AuthorizedOperationToken token, String idempotencyKey, String playerId, Money amount, String reasonOrNull) {
+        if (token == null || token.scope() != OperationAuthScope.CHARGE_NEW_PURCHASE) {
+            return null;
+        }
+        Optional<CoreOperationControlRegistry.IssuedOperationToken> issuedOpt = registry.issuedOperationToken(token);
+        if (issuedOpt.isEmpty() || !registry.verifyAuthorizedSeal(token)) {
+            return null;
+        }
+        CoreOperationControlRegistry.IssuedOperationToken issued = issuedOpt.get();
+        ExpectedOperationContract contract = issued.contract();
+        if (!contract.idempotencyKey().equals(idempotencyKey)
+                || !contract.playerId().equals(playerId)
+                || contract.amountMinor() != amount.amountMinor()
+                || !Objects.equals(contract.currencyIdOrNull(), amount.currencyId().value())) {
+            return null;
+        }
+        if (contract.reasonOrNull() != null && reasonOrNull != null
+                && !contract.reasonOrNull().equals(reasonOrNull)) {
+            return null;
+        }
+        if (contract.kind() == ExpectedOperationContract.Kind.EQUIPMENT_SINK_ENTITLEMENT) {
+            if (!registry.isGlobalEquipmentPurchasesEnabled()
+                    || token.expectedCoreControlEpoch() != registry.coreControlEpoch()) {
+                return null;
+            }
+            if (token.providerIdOrNull() != null
+                    && !registry.isProviderActive(token.providerIdOrNull(), token.expectedProviderEpoch())) {
+                return null;
+            }
+        }
+        return issued;
+    }
+
+    private PostingResult replayTokenOperation(ExpectedOperationContract contract, boolean sink) throws SQLException {
+        ExistingOperation existing = loadOperationByKey(contract.idempotencyKey());
+        if (existing == null) {
+            return null;
+        }
+        OperationId operationId = new OperationId(existing.operationId());
+        if (!contract.playerId().equals(existing.playerId())) {
+            return PostingResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+        }
+        if ("COMMITTED".equals(existing.status())) {
+            if (!contract.expectedPayloadHash().equals(existing.payloadHash())
+                    || !tokenLegsMatch(existing.operationId(), contract, sink)) {
+                return PostingResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+            }
+            return PostingResult.ok(operationId, OperationStatus.COMMITTED, true);
+        }
+        if ("REJECTED".equals(existing.status())
+                && contract.expectedAbortHash().equals(existing.payloadHash())) {
+            return PostingResult.error(FuguErrorCode.VALIDATION_FAILED);
+        }
+        return PostingResult.error(FuguErrorCode.IDEMPOTENCY_CONFLICT);
+    }
+
+    private boolean tokenLegsMatch(String operationId, ExpectedOperationContract contract, boolean sink)
+            throws SQLException {
+        List<String[]> rows = new ArrayList<>();
+        try (PreparedStatement ps = engine.connection()
+                .prepareStatement(
+                        """
+                        SELECT p.account_id, p.currency_id, p.amount_minor, p.leg_kind, a.currency_id
+                        FROM postings p LEFT JOIN accounts a ON a.account_id = p.account_id
+                        WHERE p.operation_id = ?
+                        """)) {
+            ps.setString(1, operationId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    if (rs.getString(1) == null || rs.getString(5) == null) {
+                        return false;
+                    }
+                    rows.add(new String[] {
+                        rs.getString(1), rs.getString(2), String.valueOf(rs.getLong(3)), rs.getString(4), rs.getString(5)
+                    });
+                }
+            }
+        }
+        String currency = contract.currencyIdOrNull();
+        String playerAccount = "player:" + contract.playerId() + ":" + currency;
+        List<String[]> expected = sink
+                ? List.of(
+                        new String[] {playerAccount, currency, String.valueOf(-contract.amountMinor()), "SINK", currency},
+                        new String[] {"system:sink", currency, String.valueOf(contract.amountMinor()), "SINK", currency})
+                : List.of(
+                        new String[] {"system:source", currency, String.valueOf(-contract.amountMinor()), "SOURCE", currency},
+                        new String[] {playerAccount, currency, String.valueOf(contract.amountMinor()), "SINK", currency});
+        if (rows.size() != expected.size()) {
+            return false;
+        }
+        for (String[] exp : expected) {
+            boolean found = false;
+            for (String[] row : rows) {
+                if (java.util.Arrays.equals(row, exp)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private ExistingOperation loadOperationByKey(String idempotencyKey) throws SQLException {
+        try (PreparedStatement ps = engine.connection()
+                .prepareStatement(
+                        "SELECT operation_id, status, payload_hash, player_id FROM operations WHERE idempotency_key = ?")) {
+            ps.setString(1, idempotencyKey);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) {
+                    return null;
+                }
+                return new ExistingOperation(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4));
+            }
+        }
+    }
+
+    private record ExistingOperation(String operationId, String status, String payloadHash, String playerId) {}
 
     private PostingResult runSync(SqlCallable<PostingResult> action) {
         try {

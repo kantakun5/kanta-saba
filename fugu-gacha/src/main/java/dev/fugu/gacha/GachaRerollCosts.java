@@ -24,9 +24,35 @@ public final class GachaRerollCosts {
     }
 
     public GachaRerollCosts(long dirtItem, long dirtEnchant, long dirtLevel, int currencyScale) {
-        this.dirtItem = Math.max(0L, dirtItem);
-        this.dirtEnchant = Math.max(0L, dirtEnchant);
-        this.dirtLevel = Math.max(0L, dirtLevel);
+        // B-279 D-3 (EC398): reject negatives / int-overflowing baselines instead of clamping.
+        // Callers cast cost() to int, so even the worst rarity FULL sum must fit an int.
+        if (dirtItem < 0L || dirtEnchant < 0L || dirtLevel < 0L) {
+            throw new IllegalArgumentException(
+                    "reroll dirt baselines must be >= 0: item=" + dirtItem
+                            + " enchant=" + dirtEnchant + " level=" + dirtLevel);
+        }
+        if (dirtItem > Integer.MAX_VALUE || dirtEnchant > Integer.MAX_VALUE
+                || dirtLevel > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                    "reroll dirt baselines must fit int range: item=" + dirtItem
+                            + " enchant=" + dirtEnchant + " level=" + dirtLevel);
+        }
+        double maxMultiplier =
+                java.util.Arrays.stream(GachaTicketItems.Rarity.values())
+                        .mapToDouble(GachaRerollCosts::multiplier)
+                        .max()
+                        .orElse(1.0);
+        long worstFull =
+                Math.multiplyExact(
+                        Math.addExact(Math.addExact(dirtItem, dirtEnchant), dirtLevel),
+                        (long) maxMultiplier);
+        if (worstFull > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException(
+                    "reroll FULL cost at max multiplier exceeds int range: " + worstFull);
+        }
+        this.dirtItem = dirtItem;
+        this.dirtEnchant = dirtEnchant;
+        this.dirtLevel = dirtLevel;
         this.currencyScale = Math.max(0, Math.min(6, currencyScale));
     }
 
@@ -40,12 +66,21 @@ public final class GachaRerollCosts {
 
     public long cost(GachaTicketItems.Rarity rarity, GachaRerollMode mode) {
         double mult = multiplier(rarity);
-        return switch (mode) {
-            case ITEM -> scale(dirtItem, mult);
-            case ENCHANT -> scale(dirtEnchant, mult);
-            case LEVEL -> scale(dirtLevel, mult);
-            case FULL -> scale(dirtItem, mult) + scale(dirtEnchant, mult) + scale(dirtLevel, mult);
-        };
+        long result =
+                switch (mode) {
+                    case ITEM -> scale(dirtItem, mult);
+                    case ENCHANT -> scale(dirtEnchant, mult);
+                    case LEVEL -> scale(dirtLevel, mult);
+                    case FULL ->
+                            Math.addExact(
+                                    Math.addExact(scale(dirtItem, mult), scale(dirtEnchant, mult)),
+                                    scale(dirtLevel, mult));
+                };
+        // B-279 D-3 (EC398): downstream (int) casts must never wrap silently.
+        if (result < 0L || result > Integer.MAX_VALUE) {
+            throw new ArithmeticException("reroll cost exceeds int range: " + result);
+        }
+        return result;
     }
 
     /** Dirt=1 → Morimori climbs with rarity (ticket value curve). */

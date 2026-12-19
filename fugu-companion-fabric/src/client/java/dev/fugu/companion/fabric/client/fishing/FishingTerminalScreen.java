@@ -1,6 +1,8 @@
 package dev.fugu.companion.fabric.client.fishing;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.fishing.FishingClientState;
+import dev.fugu.companion.client.fishing.FishingCustomModels;
 import dev.fugu.companion.client.fishing.FishingLayoutMath;
 import dev.fugu.companion.client.fishing.FishingLayoutMath.Layout;
 import dev.fugu.companion.client.fishing.FishingLayoutMath.Rect;
@@ -30,6 +32,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -476,7 +479,7 @@ public final class FishingTerminalScreen extends Screen {
         int wellSize = 24;
         McGuiChrome.drawInsetWell(g, px, pc.y() + 4, wellSize, wellSize, McUiPalette.WELL_BG);
         if (sel.discovered()) {
-            drawScaledItem(g, resolveFishStack(sel.material()), px + 2, pc.y() + 6, 1.25f);
+            drawScaledItem(g, resolveFishStack(sel.fishId(), sel.material()), px + 2, pc.y() + 6, 1.25f);
         } else {
             g.fill(px + 2, pc.y() + 6, px + wellSize - 2, pc.y() + 4 + wellSize - 2, 0xFF333338);
             int qw = font.width("?");
@@ -700,7 +703,7 @@ public final class FishingTerminalScreen extends Screen {
             Rect icon = FishingLayoutMath.slotIconRect(c);
             McGuiChrome.drawVanillaItemSlot(g, icon.x(), icon.y(), hovered && discovered, !discovered);
             if (discovered) {
-                g.item(resolveFishStack(entry.material()), icon.x() + 1, icon.y() + 1);
+                g.item(resolveFishStack(entry.fishId(), entry.material()), icon.x() + 1, icon.y() + 1);
             } else {
                 g.fill(icon.x() + 2, icon.y() + 2, icon.x() + 16, icon.y() + 16, 0xFF333338);
                 int qw = font.width("?");
@@ -759,7 +762,7 @@ public final class FishingTerminalScreen extends Screen {
                     g, strip.x(), strip.y(), strip.width(), strip.height(), strip.x() + 10, false, false);
             g.text(
                     font,
-                    trim("図鑑達成マイルストーン: 10 / 20 / 30 / 35種で報酬解放", Math.max(16, strip.width() - 12)),
+                    trim("図鑑達成マイルストーン: 10 / 20 / 30 / 35 / 45 / 56 / 67種で報酬解放", Math.max(16, strip.width() - 12)),
                     strip.x() + 6,
                     strip.y() + Math.max(1, (strip.height() - 8) / 2),
                     McUiPalette.INK_SECONDARY,
@@ -767,7 +770,9 @@ public final class FishingTerminalScreen extends Screen {
             return;
         }
         int count = milestones.size();
-        int gap = 3;
+        // B-255: 7 chips now share the strip (~38px each at nominal width); a 2px gap
+        // (was 3px for 6 chips) keeps every chip wide enough for its compact label.
+        int gap = 2;
         int totalGap = gap * (count - 1);
         int chipW = Math.max(24, (strip.width() - totalGap) / count);
         int x = strip.x();
@@ -792,17 +797,44 @@ public final class FishingTerminalScreen extends Screen {
                         m.claimed(),
                         m.claimed() ? McUiPalette.INK_GREEN : McUiPalette.ACCENT_NONE);
             }
-            String label =
+            // Seven chips share the strip (~38px each at nominal width), so full labels
+            // ellipsized and hid the reward. Pick the longest candidate that actually fits
+            // this chip (font.width <= maxLabelW): full "67種 ¥100k" when wide, otherwise
+            // compact forms ("67 ¥100k" / "67 100k" / "67種" / "67", "56種 ¥60k" /
+            // "56 ¥60k" / "56 60k", "20 受取!" / "20!", "10種✓" / "10✓") with 種/¥ dropped
+            // and finally the count alone so a long reward (100k) never truncates
+            // mid-number. The full detail stays available in the hover tooltip
+            // (buildMilestoneTooltip).
+            String reward = formatMilestoneCompact(m.rewardMinor());
+            String[] candidates =
                     m.claimed()
-                            ? (m.count() + "種 ✓")
+                            ? new String[] {m.count() + "種 ✓", m.count() + "種✓", m.count() + "✓"}
                             : (claimable
-                                    ? (m.count() + "種 受取!")
-                                    : (m.count() + "種 ¥" + formatMilestoneCompact(m.rewardMinor())));
+                                    ? new String[] {
+                                        m.count() + "種 受取!", m.count() + " 受取!", m.count() + "!"
+                                    }
+                                    : new String[] {
+                                        m.count() + "種 ¥" + reward,
+                                        m.count() + " ¥" + reward,
+                                        m.count() + " " + reward,
+                                        m.count() + "種",
+                                        String.valueOf(m.count())
+                                    });
+            int maxLabelW = Math.max(12, w - 4);
+            String label = candidates[candidates.length - 1];
+            for (String candidate : candidates) {
+                if (font.width(candidate) <= maxLabelW) {
+                    label = candidate;
+                    break;
+                }
+            }
             int col =
                     m.claimed()
                             ? McUiPalette.TEXT_ON_DISABLED
-                            : (claimable ? McUiPalette.INK_AMBER : McUiPalette.INK_PRIMARY);
-            String shown = trim(label, Math.max(10, w - 6));
+                            : (claimable
+                                    ? McUiPalette.INK_DARK_AMBER
+                                    : McUiPalette.INK_PRIMARY);
+            String shown = trim(label, maxLabelW);
             int lw = font.width(shown);
             g.text(
                     font,
@@ -861,7 +893,7 @@ public final class FishingTerminalScreen extends Screen {
 
             Rect icon = FishingLayoutMath.slotIconRect(c);
             McGuiChrome.drawVanillaItemSlot(g, icon.x(), icon.y(), hovered, false);
-            g.item(resolveFishStack(fish.material()), icon.x() + 1, icon.y() + 1);
+            g.item(resolveFishStack(fish.fishId(), fish.material()), icon.x() + 1, icon.y() + 1);
             McGuiChrome.drawVanillaItemSlotOverlay(g, icon.x(), icon.y(), hovered);
 
             g.text(
@@ -922,7 +954,16 @@ public final class FishingTerminalScreen extends Screen {
             }
             Rect c = cards.get(i);
             ShopItemEntry item = items.get(idx);
-            boolean canAfford = snapshot.balanceMinor() >= item.priceMinor();
+            // Gate 3 (patrol P1-4): bait and equipment priceMinor are both minor units now
+            // (coins * 100 server-side); compare and display in that single minor unit.
+            boolean canAfford = snapshot.balanceMinor() >= shopPriceMinor(item);
+            // B-238: equipment kits are buyable only under the strict v2 quote guard.
+            EquipmentRejectReason equipReject =
+                    item.equipment()
+                            ? item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion())
+                            : null;
+            boolean equipBlocked = equipReject != null;
+            boolean cardDisabled = !canAfford || equipBlocked;
             boolean hovered = c.contains(mouseX, mouseY);
             McGuiChrome.drawStoneCard(
                     g,
@@ -931,14 +972,14 @@ public final class FishingTerminalScreen extends Screen {
                     c.width(),
                     c.height(),
                     hovered,
-                    !canAfford,
+                    cardDisabled,
                     shopCategoryAccent(item.category()));
 
             int slotX = c.x() + 5;
             int slotY = c.y() + 5;
-            McGuiChrome.drawVanillaItemSlot(g, slotX, slotY, hovered && canAfford, !canAfford);
+            McGuiChrome.drawVanillaItemSlot(g, slotX, slotY, hovered && !cardDisabled, cardDisabled);
             g.item(resolveShopStack(item.material()), slotX + 1, slotY + 1);
-            McGuiChrome.drawVanillaItemSlotOverlay(g, slotX, slotY, hovered && canAfford);
+            McGuiChrome.drawVanillaItemSlotOverlay(g, slotX, slotY, hovered && !cardDisabled);
 
             int tx = slotX + 21;
             int tw = Math.max(20, c.right() - 4 - tx);
@@ -968,20 +1009,23 @@ public final class FishingTerminalScreen extends Screen {
                     pillY,
                     pillW,
                     11,
-                    "¥" + formatComma(item.priceMinor()),
-                    canAfford ? McUiPalette.DARK_GOLD : McUiPalette.DARK_CORAL_RED);
+                    formatShopPriceCoins(item),
+                    cardDisabled ? McUiPalette.DARK_CORAL_RED : McUiPalette.DARK_GOLD);
 
-            String hint = canAfford ? "クリック購入" : "コイン不足";
+            String hint =
+                    equipBlocked
+                            ? (equipReject == EquipmentRejectReason.TRADER_LOCKED ? "未解放" : "購入不可")
+                            : canAfford ? "クリック購入" : "コイン不足";
             int hintMaxW = Math.max(12, pillX - (c.x() + 5) - 3);
             g.text(
                     font,
                     trim(hint, hintMaxW),
                     c.x() + 5,
                     c.bottom() - 12,
-                    canAfford ? McUiPalette.INK_GREEN : McUiPalette.TEXT_DANGER,
+                    !cardDisabled ? McUiPalette.INK_GREEN : McUiPalette.TEXT_DANGER,
                     false);
 
-            clickBoxes.add(new ClickBox(c, () -> onBuyItem(item.itemId())));
+            clickBoxes.add(new ClickBox(c, () -> onBuyShopItem(item)));
             hoverTooltips.add(new TooltipBox(c, buildShopItemTooltip(item, canAfford)));
         }
     }
@@ -1015,7 +1059,7 @@ public final class FishingTerminalScreen extends Screen {
             int slotY = r.y() + Math.max(2, (r.height() - 18) / 2);
             McGuiChrome.drawVanillaItemSlot(g, slotX, slotY, hovered, !e.discovered());
             if (e.discovered() || hasRecord) {
-                g.item(resolveFishStack(e.material()), slotX + 1, slotY + 1);
+                g.item(resolveFishStack(e.fishId(), e.material()), slotX + 1, slotY + 1);
             }
             McGuiChrome.drawVanillaItemSlotOverlay(g, slotX, slotY, hovered);
 
@@ -1420,6 +1464,29 @@ public final class FishingTerminalScreen extends Screen {
         FishingNetworking.buyItem(itemId, generation());
     }
 
+    /** B-238: equipment kits use the strict v2 quote-bound purchase; bait keeps legacy BUY_ITEM. */
+    private void onBuyShopItem(ShopItemEntry item) {
+        if (item == null || transitioningOut) {
+            return;
+        }
+        if (item.equipment()) {
+            EquipmentRejectReason reject =
+                    item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion());
+            if (reject != null) {
+                localFeedback = reject.displayMessageJa();
+                localFeedbackTone = FishingSnapshot.TONE_WARN;
+                return;
+            }
+            if (!allowDebouncedAction()) {
+                return;
+            }
+            clearLocalFeedback();
+            FishingNetworking.buyEquipment(item, generation());
+            return;
+        }
+        onBuyItem(item.itemId());
+    }
+
     private void onToggleMinigame() {
         if (transitioningOut) {
             return;
@@ -1583,8 +1650,27 @@ public final class FishingTerminalScreen extends Screen {
             tip.add(Component.literal(item.description()).withStyle(ChatFormatting.WHITE));
         }
         tip.add(
-                Component.literal("価格: ¥" + formatComma(item.priceMinor()))
+                Component.literal("価格: " + formatShopPriceCoins(item))
                         .withStyle(canAfford ? ChatFormatting.GREEN : ChatFormatting.RED));
+        if (item.equipment()) {
+            // B-238 equipment kit: shared reject reason, or the mail-claim guidance.
+            EquipmentRejectReason reject =
+                    item.resolveEquipmentRejectReason(snapshot.equipmentContractVersion());
+            if (reject != null) {
+                tip.add(
+                        Component.literal(reject.displayMessageJa())
+                                .withStyle(ChatFormatting.RED));
+                if (!item.traderLocationHint().isBlank()) {
+                    tip.add(Component.literal(item.traderLocationHint()).withStyle(ChatFormatting.YELLOW));
+                }
+            } else {
+                tip.add(Component.literal("クリックで購入").withStyle(ChatFormatting.YELLOW));
+                tip.add(
+                        Component.literal("購入確定後は郵便で届きます: " + EquipmentRejectReason.CLAIM_HINT_JA)
+                                .withStyle(ChatFormatting.AQUA));
+            }
+            return tip;
+        }
         tip.add(
                 Component.literal(canAfford ? "クリックで購入" : "所持コインが不足しています")
                         .withStyle(canAfford ? ChatFormatting.YELLOW : ChatFormatting.DARK_RED));
@@ -1747,12 +1833,12 @@ public final class FishingTerminalScreen extends Screen {
 
     private static String filterTooltipLabel(String filterId) {
         return switch (filterId) {
-            case FishingSnapshot.FILTER_COMMON -> "Common (12種)";
-            case FishingSnapshot.FILTER_UNCOMMON -> "Uncommon (10種)";
-            case FishingSnapshot.FILTER_RARE -> "Rare (7種)";
-            case FishingSnapshot.FILTER_EPIC -> "Epic (4種)";
-            case FishingSnapshot.FILTER_LEGENDARY -> "Legendary (2種)";
-            default -> "全レア度 (35種)";
+            case FishingSnapshot.FILTER_COMMON -> "Common (20種)";
+            case FishingSnapshot.FILTER_UNCOMMON -> "Uncommon (19種)";
+            case FishingSnapshot.FILTER_RARE -> "Rare (14種)";
+            case FishingSnapshot.FILTER_EPIC -> "Epic (11種)";
+            case FishingSnapshot.FILTER_LEGENDARY -> "Legendary (3種)";
+            default -> "全レア度 (67種)";
         };
     }
 
@@ -1820,6 +1906,26 @@ public final class FishingTerminalScreen extends Screen {
 
     private static String formatComma(long value) {
         return NumberFormat.getIntegerInstance(Locale.US).format(Math.max(0L, value));
+    }
+
+    /**
+     * Gate 3 (patrol P1-4): unified shop price in minor units. Bait and equipment rows both
+     * carry {@code priceMinor} (coins * 100); equipment rows bind the quote price via {@code
+     * expectedPriceMinor} when present.
+     */
+    private static long shopPriceMinor(ShopItemEntry item) {
+        if (item == null) {
+            return 0L;
+        }
+        if (item.equipment() && item.expectedPriceMinor() > 0L) {
+            return item.expectedPriceMinor();
+        }
+        return Math.max(0L, item.priceMinor());
+    }
+
+    /** Displays a minor-unit shop price back in coins: {@code priceMinor / 100} C. */
+    private static String formatShopPriceCoins(ShopItemEntry item) {
+        return formatComma(shopPriceMinor(item) / 100L) + "C";
     }
 
     private static String formatCompact(long value) {
@@ -1911,8 +2017,15 @@ public final class FishingTerminalScreen extends Screen {
         return font.plainSubstrByWidth(text, limit, false) + ell;
     }
 
-    private static ItemStack resolveFishStack(String material) {
-        return resolveItemStack(material, Items.COD);
+    private static ItemStack resolveFishStack(String fishId, String material) {
+        ItemStack stack = resolveItemStack(material, Items.COD);
+        String modelPath = FishingCustomModels.modelPathForFishId(fishId);
+        if (modelPath != null) {
+            stack.set(
+                    DataComponents.ITEM_MODEL,
+                    Identifier.fromNamespaceAndPath(FishingCustomModels.MODEL_NAMESPACE, modelPath));
+        }
+        return stack;
     }
 
     private static ItemStack resolveShopStack(String material) {

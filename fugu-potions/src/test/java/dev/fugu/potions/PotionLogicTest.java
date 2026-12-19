@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 class PotionLogicTest {
     @Test
     void kindsUseThePlanDurations() {
-        assertEquals(23, PotionKind.values().length);
+        assertEquals(27, PotionKind.values().length);
+        assertEquals(23, PotionKind.legacyCount());
         assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.AMPLIFY));
         assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.LOW_GRAVITY));
         assertEquals(60_000L, PotionLogic.durationMillis(PotionKind.HIGH_GRAVITY));
@@ -41,6 +42,10 @@ class PotionLogicTest {
         assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.FEATHER_STEP));
         assertEquals(90_000L, PotionLogic.durationMillis(PotionKind.DOUBLE_XP));
         assertEquals(45_000L, PotionLogic.durationMillis(PotionKind.MYSTERY_BREW));
+        assertEquals(300_000L, PotionLogic.durationMillis(PotionKind.BOSS_SLAYER_GUARD));
+        assertEquals(300_000L, PotionLogic.durationMillis(PotionKind.BOSS_SLAYER_FOCUS));
+        assertEquals(300_000L, PotionLogic.durationMillis(PotionKind.BOSS_SLAYER_PURGE));
+        assertEquals(300_000L, PotionLogic.durationMillis(PotionKind.ABYSS_ELIXIR));
     }
 
     @Test
@@ -60,6 +65,10 @@ class PotionLogicTest {
         assertEquals(PotionKind.FEATHER_STEP, PotionKind.byId("feather_step"));
         assertEquals(PotionKind.DOUBLE_XP, PotionKind.byId("double_xp"));
         assertEquals(PotionKind.MYSTERY_BREW, PotionKind.byId("mystery_brew"));
+        assertEquals(PotionKind.BOSS_SLAYER_GUARD, PotionKind.byId("boss_slayer_guard"));
+        assertEquals(PotionKind.BOSS_SLAYER_FOCUS, PotionKind.byId("boss_slayer_focus"));
+        assertEquals(PotionKind.BOSS_SLAYER_PURGE, PotionKind.byId("boss_slayer_purge"));
+        assertEquals(PotionKind.ABYSS_ELIXIR, PotionKind.byId("abyss_elixir"));
         assertNull(PotionKind.byId("low-gravity"));
         assertNull(PotionKind.byId("nope"));
         assertNull(PotionKind.byId(null));
@@ -120,6 +129,10 @@ class PotionLogicTest {
         assertNull(PotionLogic.opposite(PotionKind.FEATHER_STEP));
         assertNull(PotionLogic.opposite(PotionKind.DOUBLE_XP));
         assertNull(PotionLogic.opposite(PotionKind.MYSTERY_BREW));
+        assertNull(PotionLogic.opposite(PotionKind.BOSS_SLAYER_GUARD));
+        assertNull(PotionLogic.opposite(PotionKind.BOSS_SLAYER_FOCUS));
+        assertNull(PotionLogic.opposite(PotionKind.BOSS_SLAYER_PURGE));
+        assertNull(PotionLogic.opposite(PotionKind.ABYSS_ELIXIR));
     }
 
     @Test
@@ -397,6 +410,10 @@ class PotionLogicTest {
         assertTrue(PotionLogic.modifiers(PotionKind.FEATHER_STEP).isEmpty());
         assertTrue(PotionLogic.modifiers(PotionKind.DOUBLE_XP).isEmpty());
         assertTrue(PotionLogic.modifiers(PotionKind.MYSTERY_BREW).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.BOSS_SLAYER_GUARD).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.BOSS_SLAYER_FOCUS).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.BOSS_SLAYER_PURGE).isEmpty());
+        assertTrue(PotionLogic.modifiers(PotionKind.ABYSS_ELIXIR).isEmpty());
         assertEquals(11, new HashSet<>(PotionLogic.allModifierKeys()).size());
     }
 

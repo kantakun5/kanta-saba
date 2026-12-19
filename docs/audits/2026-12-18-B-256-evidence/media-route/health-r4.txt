@@ -1,0 +1,1 @@
+GET https://media.knt5.com/health -> code=200;total=0.685937

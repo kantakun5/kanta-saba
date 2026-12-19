@@ -14,6 +14,7 @@ import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
 import dev.fugu.companion.client.combat.SkillIconCatalog;
 import dev.fugu.companion.fabric.client.HitFeedbackRuntime.ReticleMarkerView;
+import dev.fugu.companion.fabric.client.life.LifeClientState;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +52,7 @@ public final class CombatHudOverlay {
     static final int TARGET_DEBUFF_ROW_Y = 25;
     static final int TARGET_DEBUFF_POP_OUTLINE_H = 10;
     static final int TARGET_BAR_BASE_H = 35;
+    static final int TARGET_BAR_STANCE_BAR_H = 2;
     private static final long ACTIVE_CAST_HIGHLIGHT_MS = 450L;
     static final long CD_READY_FLASH_MS = 260L;
     static final long CD_READY_AUDIO_DEBOUNCE_MS = 80L;
@@ -135,7 +137,10 @@ public final class CombatHudOverlay {
 
             if (!snap.isCombatMode()) {
                 resetSessionState();
-                if (!(client.gui.screen() instanceof ChatScreen)) {
+                // FLH1 received: LifeHudOverlay draws instead of the legacy chip.
+                // Unreceived / cleared / disconnected: legacy chip returns.
+                if (!(client.gui.screen() instanceof ChatScreen)
+                        && !LifeClientState.get().isHudOpen()) {
                     renderLifeChip(graphics, font, sh, snap);
                 }
                 if (snap.dummy().active()) {
@@ -831,9 +836,32 @@ public final class CombatHudOverlay {
             String hpText = formatHp(hp) + " / " + formatHp(maxHp);
             g.centeredText(font, hpText, w / 2, barY + 1, CombatHudLayout.applyOpacity(0xFFF8FAFC, op));
 
+            // B-275 §2.6: 弱点・体勢ゲージ（既存矩形内・サーバー値のみ使用し残り時間は推測しない）。
+            // F9 低モーション時も点滅・脈動は行わず静止表示する。弱点も体勢も無ければ従来描画と完全同一。
+            int debuffRowX = 4;
+            boolean stanceBarDrawn = hasBossStanceInfo(safeTarget) && safeTarget.stanceMax() > 0.0;
+            if (hasBossStanceInfo(safeTarget)) {
+                if (safeTarget.stanceMax() > 0.0) {
+                    int stanceBarY = TARGET_BAR_HP_Y + TARGET_BAR_HP_H;
+                    int stanceBarH = TARGET_BAR_STANCE_BAR_H;
+                    g.fill(barX, stanceBarY, barX + barW, stanceBarY + stanceBarH, CombatHudLayout.applyOpacity(0xD8070B12, op));
+                    int stanceFillW =
+                            Math.max(0, Math.min(innerW, (int) Math.round(innerW * bossStanceRatio(safeTarget))));
+                    if (stanceFillW > 0) {
+                        g.fill(
+                                barX + 1,
+                                stanceBarY,
+                                barX + 1 + stanceFillW,
+                                stanceBarY + stanceBarH,
+                                CombatHudLayout.applyOpacity(bossStanceBarColorArgb(safeTarget), op));
+                    }
+                }
+                debuffRowX = drawBossWeaknessAndStanceChips(g, font, safeTarget, w, op);
+            }
+
             List<String> debuffs = safeTarget.debuffs();
             if (!debuffs.isEmpty()) {
-                int cx = 4;
+                int cx = debuffRowX;
                 int count = Math.min(TargetSnapshot.MAX_DEBUFFS, debuffs.size());
                 for (int i = 0; i < count; i++) {
                     String code = debuffs.get(i);
@@ -845,8 +873,11 @@ public final class CombatHudOverlay {
                         break;
                     }
                     long popElapsed = debuffAges.getOrDefault(code, Long.MAX_VALUE);
-                    boolean popping = popElapsed >= 0L && popElapsed <= DEBUFF_POP_TTL_MS;
-                    int chipY = targetDebuffChipY(popElapsed, reduceMotion);
+                    // P3-1: 体勢細バーを描く対象ではポップリフト/輪郭を止め、既存デバフ行へ固定する
+                    //（細バーとの1px重なり防止。F9時と同様に静止表示）。
+                    boolean popping =
+                            popElapsed >= 0L && popElapsed <= DEBUFF_POP_TTL_MS && !stanceBarDrawn;
+                    int chipY = targetDebuffChipYFor(popElapsed, reduceMotion, stanceBarDrawn);
                     g.fill(cx, chipY, cx + chipW, chipY + 8, CombatHudLayout.applyOpacity(0x90141B29, op));
                     CombatSkillIcons.drawDebuff(g, code, cx + 1, chipY, 8, op);
                     g.text(
@@ -876,6 +907,137 @@ public final class CombatHudOverlay {
             pose.popMatrix();
         }
         return rect;
+    }
+
+    /**
+     * 弱点チップと体勢状態チップを既存デバフ行（{@link #TARGET_DEBUFF_ROW_Y}）へ描画し、
+     * デバフチップの開始 X を返す（B-275 §2.6）。矩形サイズ・レイアウトは変えない。
+     */
+    private static int drawBossWeaknessAndStanceChips(
+            GuiGraphicsExtractor g, Font font, TargetSnapshot target, int w, float op) {
+        int cx = 4;
+        int rowY = TARGET_DEBUFF_ROW_Y;
+        String weaknessLabel = bossWeaknessLabelJa(target.weakness());
+        if (!weaknessLabel.isEmpty()) {
+            int chipW = 10 + font.width(weaknessLabel);
+            if (cx + chipW <= w - 4) {
+                int elementColor = bossElementColorArgb(target.weakness());
+                g.fill(cx, rowY, cx + chipW, rowY + 8, CombatHudLayout.applyOpacity(0x90141B29, op));
+                // 小さな元素記号（菱形）の簡易形状。色は既存パレット系の落ち着いた色のみ。
+                g.fill(cx + 3, rowY + 1, cx + 5, rowY + 2, CombatHudLayout.applyOpacity(elementColor, op));
+                g.fill(cx + 2, rowY + 2, cx + 6, rowY + 4, CombatHudLayout.applyOpacity(elementColor, op));
+                g.fill(cx + 3, rowY + 4, cx + 5, rowY + 5, CombatHudLayout.applyOpacity(elementColor, op));
+                g.text(
+                        font,
+                        weaknessLabel,
+                        cx + 8,
+                        rowY,
+                        CombatHudLayout.applyOpacity(elementColor, op),
+                        true);
+                cx += chipW + 2;
+            }
+        }
+        String statusLabel = bossStanceStatusLabel(target);
+        if (!statusLabel.isEmpty() && cx < w - 4) {
+            int chipW = 6 + font.width(statusLabel);
+            if (cx + chipW <= w - 4) {
+                int statusColor = target.stanceBroken() ? 0xFFFFD84D : 0xFFCBD5E1;
+                g.fill(cx, rowY, cx + chipW, rowY + 8, CombatHudLayout.applyOpacity(0x90141B29, op));
+                g.text(
+                        font,
+                        statusLabel,
+                        cx + 3,
+                        rowY,
+                        CombatHudLayout.applyOpacity(statusColor, op),
+                        true);
+                cx += chipW + 2;
+            }
+        }
+        return cx;
+    }
+
+    /** 弱点・体勢の追加情報があるか（無ければ従来描画と完全同一にする）。 */
+    static boolean hasBossStanceInfo(TargetSnapshot target) {
+        return target != null
+                && (!target.weakness().isBlank() || target.stanceMax() > 0.0);
+    }
+
+    /** 体勢ゲージ比率（0..1）。上限が無効なら 0。 */
+    static double bossStanceRatio(TargetSnapshot target) {
+        if (target == null || !Double.isFinite(target.stanceMax()) || target.stanceMax() <= 0.0) {
+            return 0.0;
+        }
+        double stance = Double.isFinite(target.stance()) ? target.stance() : 0.0;
+        return Math.max(0.0, Math.min(1.0, stance / target.stanceMax()));
+    }
+
+    /** 弱点ラベル（例: 「弱点 雷」）。弱点なしは空文字、未知コードはコード併記。 */
+    static String bossWeaknessLabelJa(String weakness) {
+        if (weakness == null || weakness.isBlank()) {
+            return "";
+        }
+        String code = weakness.trim().toUpperCase(Locale.ROOT);
+        String ja =
+                switch (code) {
+                    case "FIRE" -> "炎";
+                    case "ICE" -> "氷";
+                    case "LIGHTNING" -> "雷";
+                    case "NATURE" -> "自然";
+                    case "LIGHT" -> "光";
+                    case "DARK" -> "闇";
+                    default -> null;
+                };
+        return ja == null ? "弱点 " + code : "弱点 " + ja;
+    }
+
+    /** 元素別の落ち着いた表示色（非ネオン・既存パレット系）。 */
+    static int bossElementColorArgb(String weakness) {
+        if (weakness == null || weakness.isBlank()) {
+            return 0xFFCBD5E1;
+        }
+        return switch (weakness.trim().toUpperCase(Locale.ROOT)) {
+            case "FIRE" -> 0xFFB85C38;
+            case "ICE" -> 0xFF5E8FB8;
+            case "LIGHTNING" -> 0xFFD69B24;
+            case "NATURE" -> 0xFF62A84F;
+            case "LIGHT" -> 0xFFF0D98A;
+            case "DARK" -> 0xFF9A7BC0;
+            default -> 0xFFCBD5E1;
+        };
+    }
+
+    /** 体勢バーの色（崩し中は既存ボス金、ロック中は控えめな灰青、通常は元素色）。 */
+    static int bossStanceBarColorArgb(TargetSnapshot target) {
+        if (target != null && target.stanceBroken()) {
+            return 0xFFFFD84D;
+        }
+        if (target != null && target.stanceLockedMs() > 0L) {
+            return 0xFF8E9AAF;
+        }
+        return bossElementColorArgb(target == null ? "" : target.weakness());
+    }
+
+    /**
+     * 体勢状態ラベル。サーバー送信の残り時間をそのまま表示し、クライアントで推測・減算しない。
+     * 崩し中が優先され、どちらでもなければ空文字。
+     */
+    static String bossStanceStatusLabel(TargetSnapshot target) {
+        if (target == null) {
+            return "";
+        }
+        if (target.stanceBroken()) {
+            return target.staggerRemainMs() > 0L
+                    ? "崩し中 " + formatRemainSec(target.staggerRemainMs())
+                    : "崩し中";
+        }
+        if (target.stanceLockedMs() > 0L) {
+            return "体勢ロック中 " + formatRemainSec(target.stanceLockedMs());
+        }
+        return "";
+    }
+
+    private static String formatRemainSec(long remainMs) {
+        return String.format(Locale.ROOT, "%.1f", Math.max(0L, remainMs) / 1000.0) + "秒";
     }
 
     private static String formatHp(double value) {
@@ -1194,6 +1356,13 @@ public final class CombatHudOverlay {
             lastDebuffTargetKey = "";
             TARGET_DEBUFF_FIRST_SEEN_MS.clear();
         }
+    }
+
+    /**
+     * デバフチップ Y（純 Java 補助）。体勢細バー描画時はポップリフトを無効化して既存行へ固定する。
+     */
+    static int targetDebuffChipYFor(long popElapsedMs, boolean reduceMotion, boolean stanceBarDrawn) {
+        return targetDebuffChipY(popElapsedMs, reduceMotion || stanceBarDrawn);
     }
 
     static int targetDebuffChipY(long popElapsedMs, boolean reduceMotion) {

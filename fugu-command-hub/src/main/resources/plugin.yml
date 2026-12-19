@@ -35,6 +35,9 @@ softdepend:
   - GSit
   - Jobs
   - FuguCooking
+  - FuguMap
+  - FuguLife
+  - FuguTv
 commands:
   menu:
     description: Open the Fugu command hub GUI
@@ -42,8 +45,8 @@ commands:
     aliases: [hub, fmenu, cmds, commandhub]
     permission: fugu.hub.use
   kasegi:
-    description: コインの稼ぎ方ガイドを開く
-    usage: /kasegi [beginner|mid|endgame|daily|spend|text]
+    description: サーバー総合ガイド（歩き方＆稼ぎ方）を開く
+    usage: /kasegi [walk|beginner|mid|endgame|daily|spend|text]
     aliases: [guide, earn, moneyguide]
     permission: fugu.guide.use
     permission-message: "権限がありません (fugu.guide.use)"
@@ -57,7 +60,7 @@ permissions:
   fugu.hub.use:
     default: true
   fugu.guide.use:
-    description: 稼ぎ方ガイドを見る
+    description: サーバー総合ガイドを見る
     default: true
   fugu.bukka.use:
     description: 物価かごを見る

@@ -54,7 +54,6 @@ final class RaidConfigTest {
     @Test
     void defaultsMatchTheP4Design() {
         RaidConfig config = config(new TestFileConfiguration());
-        assertEquals(1200, config.runDurationSeconds());
         assertEquals(5, config.extractSeconds());
         assertEquals(3.0, config.extractRadius(), 1e-9);
         assertEquals(0.5, config.timeoutKeepRatio(), 1e-9);
@@ -64,23 +63,118 @@ final class RaidConfigTest {
     }
 
     @Test
-    void durationSecondsClampsTo30Through7200() {
+    @SuppressWarnings("deprecation")
+    void legacyDurationAndFloorAccessorsRetainedForCompatibilityButDeadInShippedConfig() {
+        // B-230 patrol P2: raid.run.duration-seconds and raid.layout.floors were removed
+        // from the shipped config.yml (run time / floor count are tier-driven now); the
+        // deprecated accessors keep their clamped legacy behaviour for compat only.
+        RaidConfig defaults = config(new TestFileConfiguration());
+        assertEquals(1200, defaults.runDurationSeconds());
+        assertEquals(3, defaults.layoutFloors());
+
         assertEquals(30, with(DURATION, 10).runDurationSeconds());
         assertEquals(30, with(DURATION, 30).runDurationSeconds());
         assertEquals(1200, with(DURATION, 1200).runDurationSeconds());
         assertEquals(7200, with(DURATION, 7200).runDurationSeconds());
         assertEquals(7200, with(DURATION, 99_999).runDurationSeconds());
         assertEquals(30, with(DURATION, -5).runDurationSeconds());
+
+        assertEquals(2, with("raid.layout.floors", 0).layoutFloors());
+        assertEquals(2, with("raid.layout.floors", 2).layoutFloors());
+        assertEquals(3, with("raid.layout.floors", 3).layoutFloors());
+        assertEquals(4, with("raid.layout.floors", 4).layoutFloors());
+        assertEquals(4, with("raid.layout.floors", 99).layoutFloors());
     }
 
     @Test
     void extractSecondsClampsTo1Through60() {
+        // Legacy accessor retained for compatibility; value itself is dead (see below).
         assertEquals(1, with(EXTRACT_SECONDS, 0).extractSeconds());
         assertEquals(1, with(EXTRACT_SECONDS, 1).extractSeconds());
         assertEquals(5, with(EXTRACT_SECONDS, 5).extractSeconds());
         assertEquals(60, with(EXTRACT_SECONDS, 60).extractSeconds());
         assertEquals(60, with(EXTRACT_SECONDS, 61).extractSeconds());
         assertEquals(1, with(EXTRACT_SECONDS, -10).extractSeconds());
+    }
+
+    @Test
+    void primaryExtractSecondsIgnoresLegacyExtractSecondsFallback() {
+        // B-230 dead-setting cleanup: primary-extract-seconds (default 15) is authoritative;
+        // raid.run.extract-seconds no longer acts as a fallback.
+        assertEquals(15, with(EXTRACT_SECONDS, 5).primaryExtractSeconds());
+        assertEquals(15, with(EXTRACT_SECONDS, 42).primaryExtractSeconds());
+        assertEquals(15, config(new TestFileConfiguration()).primaryExtractSeconds());
+
+        TestFileConfiguration both = new TestFileConfiguration();
+        both.set(EXTRACT_SECONDS, 5);
+        both.set("raid.run.primary-extract-seconds", 15);
+        assertEquals(15, config(both).primaryExtractSeconds(), "shipped-config shape stays 15s");
+
+        TestFileConfiguration primaryOnly = new TestFileConfiguration();
+        primaryOnly.set("raid.run.primary-extract-seconds", 20);
+        assertEquals(20, config(primaryOnly).primaryExtractSeconds());
+        assertEquals(1, with("raid.run.primary-extract-seconds", 0).primaryExtractSeconds());
+        assertEquals(60, with("raid.run.primary-extract-seconds", 99).primaryExtractSeconds());
+    }
+
+    @Test
+    void deadModuleKeysAreIgnored() {
+        // B-230: interior-height is ignored (per-room heights apply) and top-floor-y is unused.
+        assertEquals(
+                RaidRoomHeight.MAX_INTERIOR_HEIGHT,
+                with("raid.module.interior-height", 4).interiorHeight());
+        assertEquals(
+                RaidRoomHeight.MAX_INTERIOR_HEIGHT,
+                with("raid.module.interior-height", 20).interiorHeight());
+        assertEquals(RaidRoomHeight.MAX_INTERIOR_HEIGHT, config(new TestFileConfiguration()).interiorHeight());
+        // topFloorY retained as a deprecated legacy accessor; floors share bottomFloorY.
+        assertEquals(63, with("raid.module.bottom-floor-y", 63).bottomFloorY());
+        assertTrue(with("raid.module.top-floor-y", 200).topFloorY() >= 63 + 8);
+    }
+
+    @Test
+    void currencyScaleIsCanonicalNormalizedForNewTransactions() {
+        // Default (unset -> scale 2) and explicit canonical scale.
+        RaidConfig defaults = config(new TestFileConfiguration());
+        assertEquals(2, defaults.entryCurrencyScale());
+        assertEquals(2, defaults.configuredEntryCurrencyScale());
+        assertEquals(100L, defaults.minorPerCoin());
+        assertTrue(defaults.isEntryCurrencyScaleCanonicalConfigured());
+        assertTrue(defaults.canStartNewCurrencyTransaction(2));
+        assertFalse(defaults.canStartNewCurrencyTransaction(0));
+        assertFalse(defaults.canStartNewCurrencyTransaction(6));
+        assertFalse(
+                defaults.canStartNewCurrencyTransaction(null),
+                "unverifiable Core unit must stop new transactions");
+
+        // Non-canonical configured scale: getters normalize to canonical 2 / 100 for NEW
+        // transactions, the raw value stays available for diagnostics, and the new-transaction
+        // gate stays closed until both raid config and Core are canonical.
+        for (int scale : new int[] {0, 1, 3, 4, 6}) {
+            RaidConfig cfg = with("raid.entry.currency-scale", scale);
+            assertEquals(RaidConfig.CANONICAL_ENTRY_CURRENCY_SCALE, cfg.entryCurrencyScale(), "scale=" + scale);
+            assertEquals(RaidConfig.CANONICAL_MINOR_PER_COIN, cfg.minorPerCoin(), "scale=" + scale);
+            assertEquals(scale, cfg.configuredEntryCurrencyScale(), "scale=" + scale);
+            assertFalse(cfg.isEntryCurrencyScaleCanonicalConfigured(), "scale=" + scale);
+            assertFalse(cfg.canStartNewCurrencyTransaction(2), "scale=" + scale);
+            assertFalse(cfg.canStartNewCurrencyTransaction(null), "scale=" + scale);
+        }
+
+        // Legacy replay helper still converts by an explicit stored scale.
+        assertEquals(1L, RaidConfig.minorPerCoinForScale(0));
+        assertEquals(10L, RaidConfig.minorPerCoinForScale(1));
+        assertEquals(100L, RaidConfig.minorPerCoinForScale(2));
+        assertEquals(1_000_000L, RaidConfig.minorPerCoinForScale(6));
+        assertEquals(1_000_000L, RaidConfig.minorPerCoinForScale(99), "scale clamps to 6 in helper");
+        assertEquals(1L, RaidConfig.minorPerCoinForScale(-3), "scale clamps to 0 in helper");
+
+        assertTrue(RaidConfig.isCanonicalCurrencyScale(2));
+        assertFalse(RaidConfig.isCanonicalCurrencyScale(3));
+        assertFalse(RaidConfig.isCanonicalCurrencyScale(null));
+
+        // Canonical constants agree with the artifact catalog unit.
+        assertEquals(RaidArtifactCatalog.MINOR_PER_COIN, RaidConfig.CANONICAL_MINOR_PER_COIN);
+        assertEquals(100L, defaults.minorPerCoin());
     }
 
     @Test

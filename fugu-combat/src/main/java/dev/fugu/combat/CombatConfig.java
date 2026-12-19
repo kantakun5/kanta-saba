@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.trader.TraderEquipmentService;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -109,12 +110,52 @@ public final class CombatConfig {
         return config().getBoolean("hunt.guaranteed-boss-skill", true);
     }
 
+    /**
+     * Whether the combat job name may be published to the server-side TAB (B-134 / B-215).
+     *
+     * <p>Read once at enable and kept in memory; the TAB snapshot must not re-read YAML.
+     */
+    public boolean tabClassVisible() {
+        return config().getBoolean("tab.class-visible", true);
+    }
+
     public String currencyId() {
         return config().getString("rewards.currency-id", "fugu_coin");
     }
 
     public int currencyScale() {
         return Math.max(0, config().getInt("rewards.currency-scale", 2));
+    }
+
+    /** B-238: training-dummy equipment sales gate ({@code dummy.enabled}). */
+    public boolean dummyEnabled() {
+        return config().getBoolean("dummy.enabled", true);
+    }
+
+    /** B-238: training-dummy list price in whole coins ({@code dummy.price-coins}, default 500). */
+    public long dummyPriceCoins() {
+        return config().getLong("dummy.price-coins", 500L);
+    }
+
+    /** B-238: training-dummy list price in minor units (coins x100); 0 when non-positive. */
+    public long dummyPriceMinor() {
+        long coins = dummyPriceCoins();
+        if (coins <= 0L) {
+            return 0L;
+        }
+        try {
+            return Math.multiplyExact(coins, 100L);
+        } catch (ArithmeticException ex) {
+            return Long.MAX_VALUE;
+        }
+    }
+
+    /** B-238: dummy sales are open only when enabled and the price is within the common ceiling. */
+    public boolean dummyPurchaseEnabled() {
+        long priceMinor = dummyPriceMinor();
+        return dummyEnabled()
+                && priceMinor >= 1L
+                && priceMinor <= TraderEquipmentService.MAX_EQUIPMENT_PRICE_MINOR;
     }
 
     /** Optional virtual storage cap (0 = unlimited). */

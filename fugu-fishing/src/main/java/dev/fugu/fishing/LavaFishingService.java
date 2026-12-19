@@ -1,5 +1,6 @@
 package dev.fugu.fishing;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -150,7 +151,7 @@ public final class LavaFishingService implements Listener {
                     long waitMs = computeWaitMs(player, hLoc);
                     session.phaseDeadlineMs = now + waitMs;
                     boolean inNabura = naburaService.isInNabura(hLoc);
-                    player.sendActionBar(
+                    ActionBarOutbox.show("FuguFishing", player,
                             Component.text(
                                     inNabura
                                             ? "§6◆ 溶岩ナブラに着水！ (Rare以上+10% / 待ち時間-25%)"
@@ -175,14 +176,14 @@ public final class LavaFishingService implements Listener {
                     hook.getWorld().spawnParticle(Particle.FLAME, hLoc.clone().add(0.0, 0.2, 0.0), 14, 0.30, 0.20, 0.30, 0.04);
                     hook.getWorld().playSound(hLoc, Sound.BLOCK_LAVA_POP, 1.0f, 1.15f);
                     player.playSound(player.getLocation(), Sound.BLOCK_LAVA_POP, 0.9f, 1.35f);
-                    player.sendActionBar(Component.text("§6◆ 溶岩の魚が食いついた！今すぐ右クリックで引き上げろ！"));
+                    ActionBarOutbox.show("FuguFishing", player, Component.text("§6◆ 溶岩の魚が食いついた！今すぐ右クリックで引き上げろ！"));
                 }
             } else if (session.phase == HookPhase.LAVA_BITING) {
                 hook.getWorld().spawnParticle(Particle.FLAME, hLoc.clone().add(0.0, 0.25, 0.0), 3, 0.15, 0.10, 0.15, 0.02);
                 if (now >= session.phaseDeadlineMs) {
                     session.phase = HookPhase.LAVA_WAITING;
                     session.phaseDeadlineMs = now + computeWaitMs(player, hLoc);
-                    player.sendActionBar(Component.text("§7溶岩の魚に逃げられた…再びアタリを待っています"));
+                    ActionBarOutbox.show("FuguFishing", player, Component.text("§7溶岩の魚に逃げられた…再びアタリを待っています"));
                 }
             }
         }

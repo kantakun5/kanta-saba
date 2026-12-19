@@ -829,6 +829,523 @@ export async function run(ctx) {
     return present;
   }
 
+  // B-269: opt-in Web 3D motion capture. No-op unless
+  // FUGU_MAP_WEB3D_MOTION_DIR is set; callers also guard on the env var so
+  // the default run keeps the exact existing timing/order.
+  const WEB3D_MOTION_DIR = (process.env.FUGU_MAP_WEB3D_MOTION_DIR || "").trim();
+  const WEB3D_MOTION_CLIP = { x: 0, y: 56, width: 896, height: 504 };
+  const WEB3D_MOTION_STAGE_DEFAULT = { x: 176.5, y: 73.0, z: 173.5, yawDeg: 135, pitchDeg: 0 };
+  function parseWeb3dMotionStage(raw) {
+    const fallback = { ...WEB3D_MOTION_STAGE_DEFAULT };
+    const text = String(raw || "").trim();
+    if (!text) return fallback;
+    const parts = text.split(",").map((part) => Number(String(part).trim()));
+    if (parts.length < 3 || parts.slice(0, 3).some((value) => !Number.isFinite(value))) return fallback;
+    return {
+      x: parts[0],
+      y: parts[1],
+      z: parts[2],
+      yawDeg: Number.isFinite(parts[3]) ? parts[3] : fallback.yawDeg,
+      pitchDeg: Number.isFinite(parts[4]) ? parts[4] : fallback.pitchDeg,
+    };
+  }
+  const WEB3D_MOTION_STAGE = parseWeb3dMotionStage(process.env.FUGU_MAP_WEB3D_MOTION_STAGE);
+  const web3dMotionClips = {};
+
+  function web3dWrapDeg180(deg) {
+    let d = Number(deg) || 0;
+    while (d > 180) d -= 360;
+    while (d <= -180) d += 360;
+    return d;
+  }
+
+  function web3dYawRadToDeg(rad) {
+    return web3dWrapDeg180(-(Number(rad) || 0) * (180 / Math.PI));
+  }
+
+  function web3dPitchRadToDeg(rad) {
+    return (Number(rad) || 0) * (180 / Math.PI);
+  }
+
+  async function captureWeb3dMotionClip(page, label, durationMs, wsTrace = null) {
+    if (!WEB3D_MOTION_DIR) return null;
+    if (!bot1 || !bot1.entity?.position) {
+      throw new Error(`web3d motion capture (${label}): fugubot1 entity unavailable`);
+    }
+    const clipDir = path.join(WEB3D_MOTION_DIR, label);
+    fs.mkdirSync(clipDir, { recursive: true });
+    const originalAnchorPos = bot1.entity.position;
+    const originalAnchor = {
+      x: Number(originalAnchorPos.x),
+      y: Number(originalAnchorPos.y),
+      z: Number(originalAnchorPos.z),
+      yawRad: Number(bot1.entity.yaw || 0),
+      pitchRad: Number(bot1.entity.pitch || 0),
+    };
+    originalAnchor.yawDeg = web3dYawRadToDeg(originalAnchor.yawRad);
+    originalAnchor.pitchDeg = web3dPitchRadToDeg(originalAnchor.pitchRad);
+    // Capture anchor: replaced with the measured stage position by
+    // stageBotForCapture() below; finally restores originalAnchor instead.
+    let anchor = { ...originalAnchor };
+    let staged = false;
+    let sectionsBefore = null;
+    let sectionsAfter = null;
+    let coordsConfirmed = false;
+    let backfillWaitMs = 0;
+    const targetIntervalMs = 90;
+    const wsBinaryStart = wsTrace && typeof wsTrace.recvBinaryCount === "number" ? wsTrace.recvBinaryCount : null;
+    const framePath = (index) => path.join(clipDir, `frame-${String(index).padStart(3, "0")}.png`);
+
+    async function restoreToBestEffort(target) {
+      try {
+        bot1.setControlState("forward", false);
+      } catch {
+        // ignore
+      }
+      try {
+        bot1.setControlState("sprint", false);
+      } catch {
+        // ignore
+      }
+      try {
+        bot1.setControlState("jump", false);
+      } catch {
+        // ignore
+      }
+      try {
+        await rcon(
+          `tp ${BOT1} ${target.x.toFixed(2)} ${target.y.toFixed(2)} ${target.z.toFixed(2)} ${target.yawDeg.toFixed(1)} ${target.pitchDeg.toFixed(1)}`
+        );
+      } catch {
+        // ignore: bot1.look below still attempts to restore facing
+      }
+      try {
+        await bot1.look(target.yawRad, target.pitchRad, true);
+      } catch {
+        // ignore
+      }
+      await delay(300);
+    }
+
+    // Mid-capture restore (rcon-arc fallback restart): back to the stage anchor.
+    async function restoreAnchorBestEffort() {
+      await restoreToBestEffort(anchor);
+    }
+
+    // CSP (style-src 'self') blocks injected <style> elements, so hide the
+    // HUD via direct CSSOM inline-style manipulation instead.
+    async function hideMotionHud() {
+      try {
+        await page.evaluate(() => {
+          for (const id of ["pov-hud", "hud-banner"]) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            if (el.dataset.b269MotionPrevVisibility === undefined) {
+              el.dataset.b269MotionPrevVisibility = el.style.getPropertyValue("visibility") || "";
+              el.dataset.b269MotionPrevPriority = el.style.getPropertyPriority("visibility") || "";
+            }
+            el.style.setProperty("visibility", "hidden", "important");
+          }
+        });
+      } catch {
+        // ignore
+      }
+    }
+
+    async function restoreMotionHud() {
+      try {
+        await page.evaluate(() => {
+          for (const id of ["pov-hud", "hud-banner"]) {
+            const el = document.getElementById(id);
+            if (!el) continue;
+            const prev = el.dataset.b269MotionPrevVisibility;
+            if (prev === undefined) continue;
+            const prevPriority = el.dataset.b269MotionPrevPriority || "";
+            el.style.removeProperty("visibility");
+            if (prev) el.style.setProperty("visibility", prev, prevPriority);
+            delete el.dataset.b269MotionPrevVisibility;
+            delete el.dataset.b269MotionPrevPriority;
+          }
+        });
+      } catch {
+        // ignore
+      }
+    }
+
+    function clearFrames() {
+      try {
+        for (const name of fs.readdirSync(clipDir)) {
+          if (/^frame-\d+\.png$/.test(name)) {
+            try {
+              fs.unlinkSync(path.join(clipDir, name));
+            } catch {
+              // ignore
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    function botSnapshot() {
+      const pos = bot1.entity?.position;
+      if (!pos) return null;
+      return {
+        x: Number(pos.x),
+        y: Number(pos.y),
+        z: Number(pos.z),
+        yawRad: Number(bot1.entity.yaw || 0),
+        pitchRad: Number(bot1.entity.pitch || 0),
+      };
+    }
+
+    async function screenshotFrame(index) {
+      await page.screenshot({ path: framePath(index), type: "png", clip: WEB3D_MOTION_CLIP });
+    }
+
+    async function readRenderSections() {
+      try {
+        return await page.evaluate(() => {
+          const el = document.querySelector("#render-stats");
+          if (!el) return null;
+          const raw = el.getAttribute("data-sections");
+          if (raw === null || raw === "") return null;
+          const value = Number(raw);
+          return Number.isFinite(value) ? value : null;
+        });
+      } catch {
+        return null;
+      }
+    }
+
+    // Move fugubot1 onto the showcase stage (terrain/buildings present) and
+    // re-anchor capture coordinates there. Original position is restored in
+    // the finally block via originalAnchor.
+    async function stageBotForCapture() {
+      const stage = WEB3D_MOTION_STAGE;
+      sectionsBefore = await readRenderSections();
+      await rcon(
+        `tp ${BOT1} ${stage.x.toFixed(2)} ${stage.y.toFixed(2)} ${stage.z.toFixed(2)} ${stage.yawDeg.toFixed(1)} ${stage.pitchDeg.toFixed(1)}`
+      );
+      const arriveDeadline = Date.now() + 8_000;
+      while (Date.now() < arriveDeadline) {
+        const pos = bot1.entity?.position;
+        if (
+          pos &&
+          Math.hypot(Number(pos.x) - stage.x, Number(pos.z) - stage.z) <= 2.5 &&
+          Math.abs(Number(pos.y) - stage.y) <= 3
+        ) {
+          break;
+        }
+        await delay(200);
+      }
+      try {
+        await bot1.look((-stage.yawDeg * Math.PI) / 180, (stage.pitchDeg * Math.PI) / 180, true);
+      } catch {
+        // ignore: tp already set facing server-side
+      }
+      // data-sections>=24 alone is satisfied by stale origin (0,0) sections,
+      // so also confirm the POV camera actually focused the stage coords,
+      // then give subscribe_chunks backfill time to arrive and render.
+      const backfillStart = Date.now();
+      coordsConfirmed = false;
+      const coordsDeadline = Date.now() + 10_000;
+      while (Date.now() < coordsDeadline) {
+        try {
+          const hit = await page.evaluate((stagePos) => {
+            const el = document.querySelector("#coords-readout");
+            const text = el ? String(el.textContent || "") : "";
+            const m = text.match(/視点\s*X:\s*(-?\d+)\s+Y:\s*(-?\d+)\s+Z:\s*(-?\d+)/);
+            if (!m) return false;
+            return Math.abs(Number(m[1]) - stagePos.x) <= 8 && Math.abs(Number(m[3]) - stagePos.z) <= 8;
+          }, { x: stage.x, z: stage.z });
+          if (hit) {
+            coordsConfirmed = true;
+            break;
+          }
+        } catch {
+          // ignore: recorded only; retry until deadline
+        }
+        await delay(250);
+      }
+      await delay(1_400);
+      backfillWaitMs = Date.now() - backfillStart;
+      const sectionsDeadline = Date.now() + 20_000;
+      while (Date.now() < sectionsDeadline) {
+        sectionsAfter = await readRenderSections();
+        if (sectionsAfter !== null && sectionsAfter >= 24) break;
+        await delay(500);
+      }
+      if (sectionsAfter === null) sectionsAfter = await readRenderSections();
+      await delay(600);
+      const snap = botSnapshot();
+      if (snap) {
+        anchor = {
+          ...snap,
+          yawDeg: web3dYawRadToDeg(snap.yawRad),
+          pitchDeg: web3dPitchRadToDeg(snap.pitchRad),
+        };
+        staged = true;
+      }
+    }
+
+    try {
+      await stageBotForCapture();
+      await hideMotionHud();
+      await delay(150);
+
+      // Primary capture: actually walk/turn fugubot1 with Mineflayer.
+      const walkStart = Date.now();
+      let walkFrames = 0;
+      let pitchMinDeg = anchor.pitchDeg;
+      let pitchMaxDeg = anchor.pitchDeg;
+      const yawSweepRad = label === "1p" ? -1.8 : 2.0;
+      try {
+        try {
+          bot1.setControlState("forward", true);
+        } catch {
+          // ignore
+        }
+        try {
+          bot1.setControlState("sprint", true);
+        } catch {
+          // ignore
+        }
+        while (Date.now() - walkStart < durationMs) {
+          const frameStart = Date.now();
+          const progress = Math.min(1, (frameStart - walkStart) / durationMs);
+          const yaw = anchor.yawRad + yawSweepRad * progress;
+          const pitchRad = Math.max(
+            -1.4,
+            Math.min(1.4, anchor.pitchRad + Math.sin(progress * Math.PI * 2) * 0.15)
+          );
+          const pitchDegNow = web3dPitchRadToDeg(pitchRad);
+          pitchMinDeg = Math.min(pitchMinDeg, pitchDegNow);
+          pitchMaxDeg = Math.max(pitchMaxDeg, pitchDegNow);
+          try {
+            bot1.setControlState("jump", progress > 0.42 && progress < 0.5);
+          } catch {
+            // ignore
+          }
+          await bot1.look(yaw, pitchRad, true);
+          await screenshotFrame(walkFrames);
+          walkFrames += 1;
+          const waitMs = targetIntervalMs - (Date.now() - frameStart);
+          if (waitMs > 0 && Date.now() - walkStart < durationMs) await delay(waitMs);
+        }
+      } finally {
+        try {
+          bot1.setControlState("forward", false);
+        } catch {
+          // ignore
+        }
+        try {
+          bot1.setControlState("sprint", false);
+        } catch {
+          // ignore
+        }
+        try {
+          bot1.setControlState("jump", false);
+        } catch {
+          // ignore
+        }
+      }
+      const walkElapsedMs = Date.now() - walkStart;
+      const walkEnd = botSnapshot();
+      const walkDisplacement = walkEnd ? Math.hypot(walkEnd.x - anchor.x, walkEnd.z - anchor.z) : 0;
+
+      let method = "bot-walk";
+      let frames = walkFrames;
+      let elapsedMs = walkElapsedMs;
+      let endSnap = walkEnd;
+      let displacement = walkDisplacement;
+      let yawChangeDeg = walkEnd
+        ? web3dWrapDeg180(web3dYawRadToDeg(walkEnd.yawRad) - anchor.yawDeg)
+        : 0;
+      let pitchRangeDeg = pitchMaxDeg - pitchMinDeg;
+
+      if (walkDisplacement < 1.2) {
+        // Fallback: smooth RCON arc teleport (radius 2-2.5 blocks, ~3/4 turn).
+        clearFrames();
+        await restoreAnchorBestEffort();
+        method = "rcon-arc";
+        const radius = label === "1p" ? 2.0 : 2.35;
+        const sweepRad = Math.PI * 1.5;
+        const arcStart = Date.now();
+        let arcFrames = 0;
+        let arcPitchMinDeg = anchor.pitchDeg;
+        let arcPitchMaxDeg = anchor.pitchDeg;
+        let arcYawChangeDeg = 0;
+        let prevYawDeg = null;
+        let maxDisplacement = 0;
+        let lastArcSnap = null;
+        while (Date.now() - arcStart < durationMs) {
+          const frameStart = Date.now();
+          const progress = Math.min(1, (frameStart - arcStart) / durationMs);
+          const theta = sweepRad * progress;
+          const x = anchor.x + radius * Math.cos(theta);
+          const z = anchor.z + radius * Math.sin(theta);
+          const tx = -Math.sin(theta);
+          const tz = Math.cos(theta);
+          const yawDeg = web3dWrapDeg180(Math.atan2(-tx, tz) * (180 / Math.PI));
+          const pitchDeg = anchor.pitchDeg + Math.sin(progress * Math.PI * 2) * 8;
+          arcPitchMinDeg = Math.min(arcPitchMinDeg, pitchDeg);
+          arcPitchMaxDeg = Math.max(arcPitchMaxDeg, pitchDeg);
+          if (prevYawDeg !== null) arcYawChangeDeg += web3dWrapDeg180(yawDeg - prevYawDeg);
+          prevYawDeg = yawDeg;
+          await rcon(
+            `tp ${BOT1} ${x.toFixed(2)} ${anchor.y.toFixed(2)} ${z.toFixed(2)} ${yawDeg.toFixed(1)} ${pitchDeg.toFixed(1)}`
+          );
+          await delay(30);
+          const snap = botSnapshot();
+          if (snap) {
+            lastArcSnap = snap;
+            maxDisplacement = Math.max(maxDisplacement, Math.hypot(snap.x - anchor.x, snap.z - anchor.z));
+          }
+          await screenshotFrame(arcFrames);
+          arcFrames += 1;
+          const waitMs = targetIntervalMs - (Date.now() - frameStart);
+          if (waitMs > 0 && Date.now() - arcStart < durationMs) await delay(waitMs);
+        }
+        if (maxDisplacement < 1.2) {
+          throw new Error(
+            `web3d motion capture (${label}): rcon-arc fallback did not move fugubot1 (maxDisplacement=${maxDisplacement.toFixed(2)})`
+          );
+        }
+        frames = arcFrames;
+        elapsedMs = Date.now() - arcStart;
+        endSnap = lastArcSnap || botSnapshot();
+        displacement = endSnap ? Math.hypot(endSnap.x - anchor.x, endSnap.z - anchor.z) : maxDisplacement;
+        yawChangeDeg = arcYawChangeDeg;
+        pitchRangeDeg = arcPitchMaxDeg - arcPitchMinDeg;
+      }
+
+      const meta = {
+        label,
+        method,
+        frames,
+        elapsedMs,
+        avgFps: elapsedMs > 0 ? Number((frames / (elapsedMs / 1000)).toFixed(2)) : 0,
+        clip: { ...WEB3D_MOTION_CLIP },
+        staged,
+        stage: { ...WEB3D_MOTION_STAGE },
+        sectionsBefore,
+        sectionsAfter,
+        coordsConfirmed,
+        backfillWaitMs,
+        originalAnchor: { ...originalAnchor },
+        anchor: {
+          x: anchor.x,
+          y: anchor.y,
+          z: anchor.z,
+          yawRad: anchor.yawRad,
+          pitchRad: anchor.pitchRad,
+          yawDeg: anchor.yawDeg,
+          pitchDeg: anchor.pitchDeg,
+        },
+        end: endSnap
+          ? {
+              x: endSnap.x,
+              y: endSnap.y,
+              z: endSnap.z,
+              yawRad: endSnap.yawRad,
+              pitchRad: endSnap.pitchRad,
+              yawDeg: web3dYawRadToDeg(endSnap.yawRad),
+              pitchDeg: web3dPitchRadToDeg(endSnap.pitchRad),
+            }
+          : null,
+        displacement: Number(displacement.toFixed(3)),
+        yawChangeDeg: Number(yawChangeDeg.toFixed(1)),
+        pitchRangeDeg: Number(pitchRangeDeg.toFixed(1)),
+        wsBinaryReceived:
+          wsBinaryStart !== null && wsTrace && typeof wsTrace.recvBinaryCount === "number"
+            ? wsTrace.recvBinaryCount - wsBinaryStart
+            : null,
+        capturedAt: new Date().toISOString(),
+      };
+      web3dMotionClips[label] = meta;
+      fs.mkdirSync(WEB3D_MOTION_DIR, { recursive: true });
+      fs.writeFileSync(
+        path.join(WEB3D_MOTION_DIR, "motion-capture.json"),
+        JSON.stringify(
+          { clip: { ...WEB3D_MOTION_CLIP }, clips: web3dMotionClips, updatedAt: new Date().toISOString() },
+          null,
+          2
+        ) + "\n",
+        "utf8"
+      );
+      ctx.note(
+        `web3d motion capture ${label}: method=${method} frames=${frames} elapsedMs=${elapsedMs} avgFps=${meta.avgFps} displacement=${meta.displacement} staged=${staged} sections=${sectionsBefore}->${sectionsAfter} coordsConfirmed=${coordsConfirmed} backfillWaitMs=${backfillWaitMs}`
+      );
+      return meta;
+    } finally {
+      await restoreMotionHud();
+      await restoreToBestEffort(originalAnchor);
+    }
+  }
+
+  // B-269: pre-stage both bots in Step 1 (right after join) so the gateway
+  // has Steps 1-4 to load/generate terrain mesh around the showcase area
+  // before Step 5 opens pages. Originals are kept in run scope and are the
+  // Step 5 restore target; Step 5 staging must not overwrite them.
+  let web3dPreStageOriginal = null;
+
+  function snapshotBotForWeb3dStage(bot) {
+    const pos = bot?.entity?.position;
+    if (!pos) return null;
+    return {
+      x: Number(pos.x),
+      y: Number(pos.y),
+      z: Number(pos.z),
+      yawRad: Number(bot.entity.yaw || 0),
+      pitchRad: Number(bot.entity.pitch || 0),
+    };
+  }
+
+  async function stageBotsForWeb3dMotion() {
+    if (!WEB3D_MOTION_DIR) return;
+    if (web3dPreStageOriginal) return;
+    const orig1 = snapshotBotForWeb3dStage(bot1);
+    const orig2 = snapshotBotForWeb3dStage(bot2);
+    if (!orig1 || !orig2) return;
+    web3dPreStageOriginal = { bot1: orig1, bot2: orig2 };
+    const stage = WEB3D_MOTION_STAGE;
+    const targets = [
+      { bot: bot1, name: BOT1, x: stage.x, y: stage.y, z: stage.z },
+      { bot: bot2, name: BOT2, x: stage.x - 1.8, y: stage.y, z: stage.z + 0.6 },
+    ];
+    for (const target of targets) {
+      try {
+        await rcon(
+          `tp ${target.name} ${target.x.toFixed(2)} ${target.y.toFixed(2)} ${target.z.toFixed(2)} ${stage.yawDeg.toFixed(1)} ${stage.pitchDeg.toFixed(1)}`
+        );
+      } catch {
+        // ignore: arrival wait below still polls entity position
+      }
+      const deadline = Date.now() + 8_000;
+      while (Date.now() < deadline) {
+        const pos = target.bot.entity?.position;
+        if (
+          pos &&
+          Math.hypot(Number(pos.x) - target.x, Number(pos.z) - target.z) <= 2.5 &&
+          Math.abs(Number(pos.y) - target.y) <= 3
+        ) {
+          break;
+        }
+        await delay(200);
+      }
+      try {
+        await target.bot.look((-stage.yawDeg * Math.PI) / 180, (stage.pitchDeg * Math.PI) / 180, true);
+      } catch {
+        // ignore: tp already set facing server-side
+      }
+    }
+    ctx.note(
+      `web3d motion prestaged (step1): bot1=${stage.x},${stage.y},${stage.z} bot2=${(stage.x - 1.8).toFixed(1)},${stage.y},${(stage.z + 0.6).toFixed(1)} yawDeg=${stage.yawDeg}`
+    );
+  }
+
   try {
     await ctx.step("1. Gateway接続とFail-Closed認証ゲート", async () => {
       if (!gwToken) {
@@ -847,6 +1364,57 @@ export async function run(ctx) {
       await rcon(`minecraft:effect give ${BOT2} minecraft:resistance 300 4 true`);
       await rcon("weather clear").catch(() => {});
       await delay(1_000);
+      await stageBotsForWeb3dMotion();
+      if (WEB3D_MOTION_DIR) {
+        // Re-scan terrain around the (now online) bots: the plugin's initial
+        // mesh scan at gateway connect time ran before login and only covered
+        // spawn (0,0), so the stage chunks have no FM3D in the gateway cache.
+        let reloadReply = "";
+        let reloadError = "";
+        try {
+          reloadReply = await rcon("map reload");
+        } catch (reloadErr) {
+          reloadError = reloadErr && reloadErr.message ? reloadErr.message : String(reloadErr);
+        }
+        const fetchMapHealth = async () => {
+          try {
+            const res = await fetch(`${gwUrl}/map/health`, { signal: AbortSignal.timeout(2_000) });
+            if (!res.ok) return null;
+            return await res.json().catch(() => null);
+          } catch {
+            return null;
+          }
+        };
+        let sawDisconnect = false;
+        const disconnectDeadline = Date.now() + 4_000;
+        while (Date.now() < disconnectDeadline) {
+          const health = await fetchMapHealth();
+          if (health && health.paperConnected === false) {
+            sawDisconnect = true;
+            break;
+          }
+          await delay(250);
+        }
+        if (!sawDisconnect) await delay(400);
+        let reconnected = false;
+        const reconnectDeadline = Date.now() + 25_000;
+        while (Date.now() < reconnectDeadline) {
+          const health = await fetchMapHealth();
+          if (health && health.ok === true && health.paperConnected === true) {
+            reconnected = true;
+            break;
+          }
+          await delay(500);
+        }
+        if (!reconnected) {
+          throw new Error(
+            `web3d motion map reload: gateway paperConnected did not recover within 25s (reply=${String(reloadReply).slice(0, 120)}${reloadError ? ` error=${reloadError}` : ""})`
+          );
+        }
+        ctx.note(
+          `web3d motion map reload: reply=${String(reloadReply).slice(0, 120)}${reloadError ? ` error=${reloadError}` : ""} sawDisconnect=${sawDisconnect} reconnected=true`
+        );
+      }
 
       const uuid1 = String(bot1.player?.uuid || bot1.uuid || "").toLowerCase();
       const uuid2 = String(bot2.player?.uuid || bot2.uuid || "").toLowerCase();
@@ -1257,7 +1825,7 @@ export async function run(ctx) {
       return `branch=${branch} deathPos=${deathPos.x.toFixed(1)},${deathPos.y.toFixed(1)},${deathPos.z.toFixed(1)} recovered=${recovered} nav1=${nav1} nav2=${nav2}`;
     }, 240_000);
 
-    await ctx.step("4. 絵文字同期・双方向チャット・全経路ウィスパー", async () => {
+    await ctx.step("4. 絵文字同期・双方向チャット・全経路囁き", async () => {
       const injectEmojiReply = await rcon(`fugudiscord inject-emoji ${EMOJI_NAME} ${EMOJI_ID} false`);
       if (!injectEmojiReply.includes(EMOJI_NAME)) {
         throw new Error(`inject-emoji failed: ${injectEmojiReply.slice(0, 200)}`);
@@ -1423,6 +1991,90 @@ export async function run(ctx) {
       if (!browser) throw new Error("browser not launched (step 1 must run first)");
       await botCommand(bot1, col1, "/coords visibility public", (t) => t.includes("TAB座標表示: public"), "visibility public for POV");
 
+      // B-269 (motion capture only): stage both bots near the showcase area
+      // before opening pages so the existing data-sections>=1 waits pass on
+      // terrain-rich chunks instead of timing out in an empty far world.
+      let step5MotionOriginals = null;
+      function snapshotBotForStep5(bot) {
+        const pos = bot?.entity?.position;
+        if (!pos) return null;
+        return {
+          x: Number(pos.x),
+          y: Number(pos.y),
+          z: Number(pos.z),
+          yawRad: Number(bot.entity.yaw || 0),
+          pitchRad: Number(bot.entity.pitch || 0),
+        };
+      }
+      async function stageBotsForStep5() {
+        if (!WEB3D_MOTION_DIR) return;
+        if (web3dPreStageOriginal) return; // already staged in Step 1; keep Step 1 originals
+        const orig1 = snapshotBotForStep5(bot1);
+        const orig2 = snapshotBotForStep5(bot2);
+        if (!orig1 || !orig2) return;
+        step5MotionOriginals = { bot1: orig1, bot2: orig2 };
+        const stage = WEB3D_MOTION_STAGE;
+        const targets = [
+          { bot: bot1, name: BOT1, x: stage.x, y: stage.y, z: stage.z },
+          { bot: bot2, name: BOT2, x: stage.x - 1.8, y: stage.y, z: stage.z + 0.6 },
+        ];
+        for (const target of targets) {
+          try {
+            await rcon(
+              `tp ${target.name} ${target.x.toFixed(2)} ${target.y.toFixed(2)} ${target.z.toFixed(2)} ${stage.yawDeg.toFixed(1)} ${stage.pitchDeg.toFixed(1)}`
+            );
+          } catch {
+            // ignore: arrival wait below still polls entity position
+          }
+          const deadline = Date.now() + 8_000;
+          while (Date.now() < deadline) {
+            const pos = target.bot.entity?.position;
+            if (
+              pos &&
+              Math.hypot(Number(pos.x) - target.x, Number(pos.z) - target.z) <= 2.5 &&
+              Math.abs(Number(pos.y) - target.y) <= 3
+            ) {
+              break;
+            }
+            await delay(200);
+          }
+          try {
+            await target.bot.look((-stage.yawDeg * Math.PI) / 180, (stage.pitchDeg * Math.PI) / 180, true);
+          } catch {
+            // ignore: tp already set facing server-side
+          }
+        }
+        ctx.note(
+          `web3d motion step5 staged: bot1=${stage.x},${stage.y},${stage.z} bot2=${(stage.x - 1.8).toFixed(1)},${stage.y},${(stage.z + 0.6).toFixed(1)} yawDeg=${stage.yawDeg}`
+        );
+      }
+      async function restoreBotsForStep5() {
+        const saved = web3dPreStageOriginal || step5MotionOriginals;
+        if (!saved) return;
+        web3dPreStageOriginal = null;
+        step5MotionOriginals = null;
+        for (const [bot, name, snap] of [
+          [bot1, BOT1, saved.bot1],
+          [bot2, BOT2, saved.bot2],
+        ]) {
+          try {
+            await rcon(
+              `tp ${name} ${snap.x.toFixed(2)} ${snap.y.toFixed(2)} ${snap.z.toFixed(2)} ${web3dYawRadToDeg(snap.yawRad).toFixed(1)} ${web3dPitchRadToDeg(snap.pitchRad).toFixed(1)}`
+            );
+          } catch {
+            // ignore: look below still attempts to restore facing
+          }
+          try {
+            await bot.look(snap.yawRad, snap.pitchRad, true);
+          } catch {
+            // ignore
+          }
+        }
+        await delay(300);
+      }
+      await stageBotsForStep5();
+
+      try {
       const pageB1 = await openAuthedPage(login1, BOT1);
       const pageB2 = await openAuthedPage(login2, BOT2);
       const page1 = pageB1.page;
@@ -1476,6 +2128,28 @@ export async function run(ctx) {
           .click()
           .catch(() => {});
         await delay(1_800);
+        if (WEB3D_MOTION_DIR) {
+          // First focus click can race FMA2 actor arrival and leave the
+          // camera at the origin default (視点 X: 0 Y: 64 Z: 0); retry once.
+          const coordsAfterFocus = await page1
+            .evaluate(() => {
+              const el = document.querySelector("#coords-readout");
+              return el ? String(el.textContent || "") : "";
+            })
+            .catch(() => "");
+          const focusMatch = String(coordsAfterFocus).match(/視点\s*X:\s*(-?\d+)\s+Y:\s*(-?\d+)\s+Z:\s*(-?\d+)/);
+          const nearOriginFocus =
+            Boolean(focusMatch) && Math.abs(Number(focusMatch[1])) <= 8 && Math.abs(Number(focusMatch[3])) <= 8;
+          if (nearOriginFocus) {
+            await page1
+              .locator("#player-list li", { hasText: BOT1 })
+              .locator("button", { hasText: "注目" })
+              .first()
+              .click()
+              .catch(() => {});
+            await delay(1_200);
+          }
+        }
         const viewport3dVisible = await page1.locator("#viewport-3d").isVisible().catch(() => false);
         if (!viewport3dVisible) throw new Error("#viewport-3d is not visible on the 3D map page");
         const playerListText = await page1.locator("#player-list").textContent();
@@ -1487,18 +2161,45 @@ export async function run(ctx) {
         await page1.waitForFunction(
           () => {
             const el = document.querySelector("#render-stats");
-            return Boolean(el && /セクション:\s*[1-9]\d*/.test(el.textContent || ""));
+            const sections = el ? Number(el.getAttribute("data-sections")) : 0;
+            return Boolean(el && sections >= 1);
           },
           null,
           { timeout: 20_000 }
         );
         const renderStatsText = (await page1.locator("#render-stats").textContent()) || "";
-        const sectionMatch = String(renderStatsText).match(/セクション:\s*(\d+)/);
-        const sectionCount = sectionMatch ? Number(sectionMatch[1]) : 0;
+        const renderStatsMode05 = await page1.locator("#render-stats").getAttribute("data-mode");
+        const sectionCount = Number(await page1.locator("#render-stats").getAttribute("data-sections"));
         if (!(sectionCount >= 1)) {
-          throw new Error(`3D sections not rendered before 05 shot: render-stats=${renderStatsText}`);
+          throw new Error(
+            `3D sections not rendered before 05 shot: render-stats="${String(renderStatsText).trim()}" data-sections=${sectionCount} data-mode=${renderStatsMode05}`
+          );
         }
-        ctx.note(`05 render-stats="${String(renderStatsText).trim()}" sections=${sectionCount}`);
+        // B-242i W1/W2: 3D hint + data-mode + 視点 coords label, no developer wording.
+        const coordsText05 = (await page1.locator("#coords-readout").textContent()) || "";
+        if (renderStatsMode05 !== "3D") {
+          throw new Error(`05 render-stats data-mode must be "3D", got ${renderStatsMode05}`);
+        }
+        if (!String(renderStatsText).includes("回転")) {
+          throw new Error(`05 render-stats must show the 3D hint (回転): "${String(renderStatsText).trim()}"`);
+        }
+        if (String(renderStatsText).includes("セクション:")) {
+          throw new Error(`05 render-stats visible text must not contain セクション:: "${String(renderStatsText).trim()}"`);
+        }
+        if (!String(coordsText05).trim().startsWith("視点 ")) {
+          throw new Error(`05 coords-readout must start with "視点 " in 3D: "${String(coordsText05).trim()}"`);
+        }
+        ctx.note(
+          `05 render-stats="${String(renderStatsText).trim()}" sections=${sectionCount} data-mode=${renderStatsMode05} coords="${String(coordsText05).trim()}"`
+        );
+        // B-242j W1: info-card first line follows the mode (3D = 回転).
+        const mapGuideText05 = (await page1.locator("#map-guide-drag").textContent()) || "";
+        if (!String(mapGuideText05).includes("回転")) {
+          throw new Error(
+            `05 #map-guide-drag must show the 3D wording (回転): "${String(mapGuideText05).trim()}"`
+          );
+        }
+        ctx.note(`05 map-guide-drag="${String(mapGuideText05).trim()}" (B-242j W1)`);
         await assertComputedDisplay(page1, "#pov-hud", "none", "05 before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "none", "05 before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "05 before shot");
@@ -1750,6 +2451,53 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#viewport-3d", "none", "05c before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "not-none", "05c before shot");
         await assertComputedDisplay(page1, "#pov-hud", "none", "05c before shot");
+        // B-242h W2: 1P/3P は 2D モードでは無効化される（3D へ戻すと再有効化）。
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("05c 2D mode: all 1P/3P buttons in #player-list are disabled (B-242h W2)");
+        // B-242i W1/W2: 2D hint + data-mode=2D + カーソル coords label without Y.
+        const renderStatsText05c = (await page1.locator("#render-stats").textContent()) || "";
+        const renderStatsMode05c = await page1.locator("#render-stats").getAttribute("data-mode");
+        const coordsText05c = (await page1.locator("#coords-readout").textContent()) || "";
+        if (renderStatsMode05c !== "2D") {
+          throw new Error(`05c render-stats data-mode must be "2D", got ${renderStatsMode05c}`);
+        }
+        if (!String(renderStatsText05c).includes("移動")) {
+          throw new Error(`05c render-stats must show the 2D hint (移動): "${String(renderStatsText05c).trim()}"`);
+        }
+        if (String(renderStatsText05c).includes("セクション:")) {
+          throw new Error(`05c render-stats visible text must not contain セクション:: "${String(renderStatsText05c).trim()}"`);
+        }
+        if (!String(coordsText05c).trim().startsWith("カーソル ") || String(coordsText05c).includes("Y:")) {
+          throw new Error(
+            `05c coords-readout must start with "カーソル " and contain no Y: in 2D: "${String(coordsText05c).trim()}"`
+          );
+        }
+        ctx.note(
+          `05c render-stats="${String(renderStatsText05c).trim()}" data-mode=${renderStatsMode05c} coords="${String(coordsText05c).trim()}"`
+        );
+        // B-242j W1/W3: 2D info-card wording (移動) and data-sections reset to "0".
+        const mapGuideText05c = (await page1.locator("#map-guide-drag").textContent()) || "";
+        if (!String(mapGuideText05c).includes("移動")) {
+          throw new Error(
+            `05c #map-guide-drag must show the 2D wording (移動): "${String(mapGuideText05c).trim()}"`
+          );
+        }
+        const sections05c = await page1.locator("#render-stats").getAttribute("data-sections");
+        if (sections05c !== "0") {
+          throw new Error(`05c render-stats data-sections must be "0" in 2D, got ${sections05c}`);
+        }
+        ctx.note(
+          `05c map-guide-drag="${String(mapGuideText05c).trim()}" data-sections=${sections05c} (B-242j W1/W3)`
+        );
         await delay(600);
         const cut5c = await shot(page1, "05c-web-map-2d-overworld.png");
 
@@ -1802,10 +2550,10 @@ export async function run(ctx) {
         await assertComputedDisplay(page1, "#viewport-3d", "not-none", "05b before shot");
         await assertComputedDisplay(page1, "#viewport-2d", "none", "05b before shot");
         const netherRenderStatsText = (await page1.locator("#render-stats").textContent()) || "";
-        const netherSectionMatch = String(netherRenderStatsText).match(/セクション:\s*(\d+)/);
-        const netherSectionCount = netherSectionMatch ? Number(netherSectionMatch[1]) : 0;
+        const netherSectionCount = Number(await page1.locator("#render-stats").getAttribute("data-sections"));
+        const netherRenderStatsMode = await page1.locator("#render-stats").getAttribute("data-mode");
         ctx.note(
-          `05b render-stats="${String(netherRenderStatsText).trim()}" sections=${netherSectionCount} (nether may have 0 chunks when bots never visited; section count is informational only)`
+          `05b render-stats="${String(netherRenderStatsText).trim()}" sections=${netherSectionCount} data-mode=${netherRenderStatsMode} (nether may have 0 chunks when bots never visited; section count is informational only)`
         );
         await delay(300);
         const cut5b = await shot(page1, "05b-web-map-2d-nether.png");
@@ -1830,6 +2578,9 @@ export async function run(ctx) {
           null,
           { timeout: 15_000 }
         );
+        if (WEB3D_MOTION_DIR) {
+          await captureWeb3dMotionClip(page2, "3p", 5_200, pageB2.wsTrace);
+        }
         await page2.locator("#btn-pov-exit").click();
         await page2.waitForFunction(
           () => {
@@ -1849,6 +2600,9 @@ export async function run(ctx) {
           { timeout: 15_000 }
         );
 
+        if (WEB3D_MOTION_DIR) {
+          await captureWeb3dMotionClip(page2, "1p", 4_600, pageB2.wsTrace);
+        }
         const ws2MarkPov = ws2 ? ws2.mark() : 0;
         // pov_start フレームが Gateway へ到達する猶予を設けてから非公開化する。
         await delay(250);
@@ -1873,8 +2627,8 @@ export async function run(ctx) {
               const wsEl = document.querySelector("#ws-status");
               const hudEl = document.querySelector("#pov-hud");
               const bannerEl = document.querySelector("#hud-banner");
-              const statsText = (document.querySelector("#render-stats") || {}).textContent || "";
-              const modeMatch = String(statsText).match(/モード:\s*(3D|2D)/);
+              const statsEl = document.querySelector("#render-stats");
+              const statsMode = statsEl ? statsEl.getAttribute("data-mode") : null;
               const btn3dActive = Boolean(
                 document.querySelector("#btn-mode-3d")?.classList.contains("is-active")
               );
@@ -1886,7 +2640,7 @@ export async function run(ctx) {
                 hudHidden: hudEl ? Boolean(hudEl.hidden) : null,
                 bannerHidden: bannerEl ? Boolean(bannerEl.hidden) : null,
                 bannerText: bannerEl ? String(bannerEl.textContent || "").trim().slice(0, 200) : null,
-                mode: modeMatch ? modeMatch[1] : btn3dActive ? "3D" : btn2dActive ? "2D" : null,
+                mode: statsMode || (btn3dActive ? "3D" : btn2dActive ? "2D" : null),
                 povLabel: (document.querySelector("#pov-label") || {}).textContent?.trim().slice(0, 120) || null,
                 playerListLen: document.querySelectorAll("#player-list li").length,
               };
@@ -1900,6 +2654,7 @@ export async function run(ctx) {
           const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
           const monitorPageErrorCount = monitors.reduce((n, m) => n + (m.pageErrors?.length || 0), 0);
           const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
+          if (povDiag && typeof povDiag === "object") povDiag.wsTrace = pageB2.wsTrace;
           throw new Error(
             `pov_revoked timeout on page2 (hud hidden + banner visible): ${
               povRevokedErr instanceof Error ? povRevokedErr.message : String(povRevokedErr)
@@ -1956,6 +2711,19 @@ export async function run(ctx) {
         }
         await assertElementClass(page1, "#btn-mode-3d", "is-active", true, "07 overworld restore before shot");
         await assertComputedDisplay(page1, "#nether-slice-wrap", "none", "07 overworld restore before shot");
+        // B-242h W2 (Patrol follow-up): back in 3D, the 1P/3P buttons that
+        // were disabled in 2D (checked at 05c) must be re-enabled.
+        await page1.waitForFunction(
+          () => {
+            const btns = Array.from(document.querySelectorAll("#player-list button")).filter(
+              (b) => b.textContent.trim() === "1P" || b.textContent.trim() === "3P"
+            );
+            return btns.length > 0 && btns.every((b) => b.disabled === false);
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in 3D: all 1P/3P buttons in #player-list are re-enabled (B-242h W2)");
         const focusBtnFor07 = page1
           .locator("#player-list li", { hasText: BOT1 })
           .locator("button", { hasText: "注目" })
@@ -1967,7 +2735,8 @@ export async function run(ctx) {
           await page1.waitForFunction(
             () => {
               const el = document.querySelector("#render-stats");
-              return Boolean(el && /セクション:\s*[1-9]\d*/.test(el.textContent || ""));
+              const sections = el ? Number(el.getAttribute("data-sections")) : 0;
+              return Boolean(el && sections >= 1);
             },
             null,
             { timeout: 20_000 }
@@ -1986,6 +2755,8 @@ export async function run(ctx) {
               return {
                 wsStatus: wsEl ? String(wsEl.textContent || "").trim() : null,
                 renderStats: statsEl ? String(statsEl.textContent || "").trim().slice(0, 200) : null,
+                renderStatsMode: statsEl ? statsEl.getAttribute("data-mode") : null,
+                renderStatsSections: statsEl ? statsEl.getAttribute("data-sections") : null,
                 coordsReadout: coordsEl ? String(coordsEl.textContent || "").trim().slice(0, 120) : null,
                 worldValue: worldEl ? worldEl.value ?? null : null,
                 mode3dActive: Boolean(document.querySelector("#btn-mode-3d")?.classList.contains("is-active")),
@@ -2004,22 +2775,35 @@ export async function run(ctx) {
           overworldDiag.wsTrace = pageB1.wsTrace;
           overworldDiag.consoleErrors = monitors.flatMap((m) => m.consoleErrors || []).slice(0, 6);
           throw new Error(
-            `07 overworld 3D restore timeout (render-stats sections >=1): ${
+            `07 overworld 3D restore timeout (render-stats data-sections >=1): ${
               overworldRestoreErr instanceof Error ? overworldRestoreErr.message : String(overworldRestoreErr)
             } diag=${JSON.stringify(overworldDiag)}${overworldDiagError ? ` diagError=${overworldDiagError}` : ""}` +
               ` monitorErrors=console:${monitorConsoleCount} page:${monitorPageErrorCount} http5xx:${monitor5xxCount}`
           );
         }
         const restoredStatsText = (await page1.locator("#render-stats").textContent()) || "";
-        const restoredSectionMatch = String(restoredStatsText).match(/セクション:\s*(\d+)/);
-        const restoredSectionCount = restoredSectionMatch ? Number(restoredSectionMatch[1]) : 0;
+        const restoredSectionCount = Number(await page1.locator("#render-stats").getAttribute("data-sections"));
+        const restoredStatsMode = await page1.locator("#render-stats").getAttribute("data-mode");
+        const restoredCoordsText = (await page1.locator("#coords-readout").textContent()) || "";
         ctx.note(
-          `07 overworld 3D restored render-stats="${String(restoredStatsText).trim()}" sections=${restoredSectionCount}`
+          `07 overworld 3D restored render-stats="${String(restoredStatsText).trim()}" sections=${restoredSectionCount} data-mode=${restoredStatsMode} coords="${String(restoredCoordsText).trim()}"`
         );
         if (restoredSectionCount < 1) {
           throw new Error(
-            `07 overworld 3D not restored before shot: render-stats=${restoredStatsText} sections=${restoredSectionCount}`
+            `07 overworld 3D not restored before shot: render-stats="${String(restoredStatsText).trim()}" data-sections=${restoredSectionCount} data-mode=${restoredStatsMode}`
           );
+        }
+        if (restoredStatsMode !== "3D") {
+          throw new Error(`07 render-stats data-mode must be "3D" after restore, got ${restoredStatsMode}`);
+        }
+        if (!String(restoredStatsText).includes("回転")) {
+          throw new Error(`07 render-stats must show the 3D hint (回転): "${String(restoredStatsText).trim()}"`);
+        }
+        if (String(restoredStatsText).includes("セクション:")) {
+          throw new Error(`07 render-stats visible text must not contain セクション:: "${String(restoredStatsText).trim()}"`);
+        }
+        if (!String(restoredCoordsText).trim().startsWith("視点 ")) {
+          throw new Error(`07 coords-readout must start with "視点 " in 3D: "${String(restoredCoordsText).trim()}"`);
         }
         await page1.locator("#tab-chat").click();
         await page1.waitForFunction(
@@ -2047,6 +2831,17 @@ export async function run(ctx) {
           throw new Error(`07 #tab-chat aria-selected expected "true", got ${tabChatAriaSelected}`);
         }
         ctx.note(`07 #tab-chat aria-selected=${tabChatAriaSelected}`);
+        // B-242j W2: chat heading and whisper-mode button use the 囁き wording.
+        const chatHeading07 = ((await page1.locator("#pane-chat h2").textContent()) || "").trim();
+        if (chatHeading07 !== "チャット / 囁き") {
+          throw new Error(`07 #pane-chat h2 must be "チャット / 囁き", got "${chatHeading07}"`);
+        }
+        const whisperModeText07 =
+          ((await page1.locator("#btn-whisper-mode").textContent()) || "").trim();
+        if (whisperModeText07 !== "囁き /w") {
+          throw new Error(`07 #btn-whisper-mode must be "囁き /w", got "${whisperModeText07}"`);
+        }
+        ctx.note(`07 chat heading="${chatHeading07}" whisper-mode="${whisperModeText07}" (B-242j W2)`);
         await assertComputedDisplay(page1, "#pane-chat", "not-none", "07 tab-chat activation");
         await assertComputedDisplay(page1, "#pane-players", "none", "07 tab-chat activation");
         await page1.locator("#btn-chat-mode").click().catch(() => {});
@@ -2160,6 +2955,9 @@ export async function run(ctx) {
             } catch (diagErr) {
               realEmojiDiagError = diagErr instanceof Error ? diagErr.message : String(diagErr);
             }
+            if (realEmojiDiag && typeof realEmojiDiag === "object") {
+              realEmojiDiag.wsTrace = pageB1.wsTrace;
+            }
             const monitorConsoleCount = monitors.reduce((n, m) => n + (m.consoleErrors?.length || 0), 0);
             const monitor5xxCount = monitors.reduce((n, m) => n + (m.http5xx?.length || 0), 0);
             const realEmojiDiagText =
@@ -2215,6 +3013,16 @@ export async function run(ctx) {
         const mcMark2Whisper = col2.mark();
         await page1.locator("#btn-whisper-mode").click();
         await page1.locator("#whisper-target").waitFor({ state: "visible", timeout: 10_000 });
+        // B-242h W3: 囁きモードでは送信ボタンが「囁き送信」になる。
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "囁き送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 whisper mode: #btn-chat-send label is 囁き送信 (B-242h W3)");
         await page1.locator("#whisper-target").fill(BOT2);
         await page1.locator("#chat-input").fill("画面ウィスパーテスト");
         await page1.locator("#btn-chat-send").click();
@@ -2233,6 +3041,18 @@ export async function run(ctx) {
           "画面ウィスパーテスト",
           { timeout: 15_000 }
         );
+        // B-242h W3 (Patrol follow-up): returning to normal chat mode must
+        // restore the send button label from 囁き送信 back to 送信.
+        await page1.locator("#btn-chat-mode").click();
+        await page1.waitForFunction(
+          () => {
+            const btn = document.querySelector("#btn-chat-send");
+            return Boolean(btn && (btn.textContent || "").trim() === "送信");
+          },
+          null,
+          { timeout: 15_000 }
+        );
+        ctx.note("07 back in chat mode: #btn-chat-send label restored to 送信 (B-242h W3)");
         const popoverDisplayBefore = await page1.evaluate(() => {
           const el = document.querySelector("#emoji-picker-popover");
           return el ? window.getComputedStyle(el).display : null;
@@ -2287,10 +3107,14 @@ export async function run(ctx) {
           `browser monitors consoleErrors=${allConsole.length} appErrors=${appConsoleErrors.length} noiseExcluded=${driverCount} emojiProxy5xxExcluded=${emojiProxy5xxCount} pageErrors=0 http5xx=0 povWsSeen=${povWsSeen} banner=${String(bannerText || "").slice(0, 120)}`
         );
         ctx.note(`screenshots(${shotFiles.length}): ${shotFiles.join(", ")}`);
+        await restoreBotsForStep5();
         return `cut5=${path.basename(cut5a)} sections=${sectionCount} cut5d=${path.basename(cut5d)} cut5c=${path.basename(cut5c)} cut5b=${path.basename(cut5b)} cut6=${path.basename(cut6)} (povWs=${povWsSeen}) cut7=${path.basename(cut7)} shots=${shotFiles.length} consoleAppErrors=0 pageErrors=0 http5xx=0`;
       } finally {
         await pageB1.context.close().catch(() => {});
         await pageB2.context.close().catch(() => {});
+      }
+      } finally {
+        await restoreBotsForStep5();
       }
     }, 300_000);
   } catch (bodyErr) {

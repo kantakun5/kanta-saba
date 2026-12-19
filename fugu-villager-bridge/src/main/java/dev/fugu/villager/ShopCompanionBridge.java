@@ -6,6 +6,8 @@ import dev.fugu.villager.ShopWireCodec.DeliveryCard;
 import dev.fugu.villager.ShopWireCodec.SellEntry;
 import dev.fugu.villager.ShopWireCodec.ShopAction;
 import dev.fugu.villager.ShopWireCodec.ShopSnapshot;
+import dev.fugu.api.trader.EquipmentRejectReason;
+import dev.fugu.api.trader.TraderEquipmentService;
 import dev.fugu.villager.ShopWireCodec.TraderCard;
 import dev.fugu.villager.TraderHaggleStore.HaggleState;
 import java.time.Instant;
@@ -16,11 +18,13 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.OptionalLong;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -53,13 +57,358 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         String notice = "";
         boolean aiThinking = false;
         boolean open = true;
+        /** B-238: bumped on every navigation (hub/trader/search/page); v2 BUYs must present it. */
+        long viewEpoch = 0L;
+        /** B-238: true once the screen navigated away from a fresh BUY page-0 state. */
+        boolean navigatedSinceOpen = false;
+        /** Last full BUY list pushed for this session (global trader-slot indices). */
+        List<BuyEntry> lastBuyItems = List.of();
         final Map<Integer, SlotExpectation> sellExpectations = new ConcurrentHashMap<>();
+        // B-238 quote pre-issuance (Fishing/Cooking bridge pattern): durable quotes are issued
+        // asynchronously per (player, itemKey, optionArg, viewEpoch) and cached here; entries
+        // render quoteId="" until the quote resolves, then a fresh snapshot is pushed.
+        final Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes =
+                new ConcurrentHashMap<>();
+        final Set<String> pendingEquipmentQuotes = ConcurrentHashMap.newKeySet();
+        volatile long equipmentEpoch = -1L;
+        /** Async-resolved unlocked set for snapshot cards (epoch-bound; null = unknown). */
+        volatile Set<String> unlockedCache;
+        volatile long unlockedEpoch = -1L;
+        volatile long unlockedPendingEpoch = -1L;
+        /** Monotonic openTrader request sequence (stale async unlock verdicts are dropped). */
+        volatile long openRequestSeq = 0L;
+    }
+
+    /**
+     * Pure equipment-entry assembly (B-238 aggregation): one entry per registry offer, bound to
+     * its cached durable quote verdict. Used by both the trader shelf and search results so all
+     * 21 SKUs share one shape.
+     */
+    static List<BuyEntry> equipmentBuyEntries(
+            List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> offers,
+            String traderName,
+            int startIndex,
+            boolean traderUnlocked,
+            long viewEpoch,
+            Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes,
+            java.util.function.Function<Long, String> majorFormatter) {
+        List<BuyEntry> out = new ArrayList<>();
+        if (offers == null) {
+            return out;
+        }
+        int index = startIndex;
+        for (dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer offer : offers) {
+            String materialName = offer.materialKey() == null ? "PAPER" : offer.materialKey();
+            int colon = materialName.indexOf(':');
+            if (colon >= 0) {
+                materialName = materialName.substring(colon + 1);
+            }
+            materialName = materialName.toUpperCase(Locale.ROOT);
+            String major =
+                    majorFormatter == null
+                            ? Long.toString(offer.priceMinor())
+                            : majorFormatter.apply(offer.priceMinor());
+            BuyEntry base =
+                    new BuyEntry(
+                            index++,
+                            offer.stableKey(),
+                            TraderEquipmentRegistry.equipmentDisplayName(offer.stableKey()),
+                            materialName,
+                            1,
+                            offer.priceMinor(),
+                            offer.priceMinor(),
+                            "定価固定 " + major + "（割引なし）",
+                            1,
+                            1,
+                            0,
+                            1,
+                            false,
+                            0,
+                            false,
+                            true,
+                            List.of("設備（郵便受取）"),
+                            offer.traderId(),
+                            traderName == null ? "" : traderName,
+                            traderUnlocked);
+            TraderEquipmentService.EquipmentQuoteResult quote =
+                    equipmentQuotes == null
+                            ? null
+                            : equipmentQuotes.get(
+                                    equipmentQuoteKey(offer.stableKey(), "", viewEpoch));
+            out.add(
+                    applyEquipmentQuote(
+                            base, offer.stableKey(), "", offer.priceMinor(), viewEpoch,
+                            traderUnlocked, quote));
+        }
+        return out;
+    }
+
+    /** Cooking utensils still shown in the legacy cooking section for this trader. */
+    List<String> displayedCookingFor(
+            TraderDefinition def,
+            List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> registryOffers) {
+        return TraderEquipmentRegistry.displayedCookingUtensils(
+                def.includeFuguCooking(),
+                CookingSoftDep.available(),
+                CookingSoftDep.available() ? CookingSoftDep.utensilIds() : List.of(),
+                registryOffers);
+    }
+
+    /**
+     * Registry offers not already represented by the legacy potion/cooking sections, so every
+     * one of the 21 equipment SKUs appears on the shelf exactly once.
+     */
+    static List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer>
+            unrepresentedRegistryOffers(
+                    TraderDefinition def,
+                    List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> registryOffers,
+                    List<String> displayedCooking,
+                    boolean potionKindsIncludeAlchemy) {
+        Set<String> represented = new java.util.LinkedHashSet<>();
+        if (displayedCooking != null) {
+            for (String utensilId : displayedCooking) {
+                represented.add(CookingSoftDep.equipmentStableKey(utensilId));
+            }
+        }
+        if (potionKindsIncludeAlchemy) {
+            represented.add("EQ:fugu-potions:alchemy_cauldron");
+        }
+        return TraderEquipmentRegistry.unrepresentedOffers(registryOffers, represented);
+    }
+
+    /** Registry offers for one trader (empty when the foundation/registry is unavailable). */
+    List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> registryOffersForTrader(
+            String traderId) {
+        TraderEquipmentRegistry registry = plugin.equipmentRegistry();
+        return registry == null ? List.of() : registry.offersForTrader(traderId);
+    }
+
+    /** One equipment SKU whose durable quote should be pre-issued for the current view. */
+    record EquipmentQuoteTarget(String providerId, String stableKey, String optionArg, String traderId) {}
+
+    static String equipmentQuoteKey(String stableKey, String optionArg, long viewEpoch) {
+        return stableKey + "|" + (optionArg == null ? "" : optionArg) + "|" + viewEpoch;
+    }
+
+    /** Dedup gate: issue only for unlocked traders with neither a cached nor a pending quote. */
+    static boolean shouldIssueEquipmentQuote(boolean unlocked, boolean cached, boolean pending) {
+        return unlocked && !cached && !pending;
+    }
+
+    /**
+     * Equipment quote targets for one trader definition (pure): the five cooking utensils when
+     * the cooking shelf is included and the soft-depend is available. The alchemy furnace entry
+     * uses the same cache keying via {@link #applyEquipmentQuote} when it is listed.
+     */
+    static List<EquipmentQuoteTarget> equipmentQuoteTargetsFor(
+            TraderDefinition def, boolean cookingAvailable) {
+        if (def == null || !def.includeFuguCooking() || !cookingAvailable) {
+            return List.of();
+        }
+        List<EquipmentQuoteTarget> out = new ArrayList<>();
+        for (String utensilId : CookingSoftDep.EQUIPMENT_UTENSIL_IDS) {
+            out.add(
+                    new EquipmentQuoteTarget(
+                            "fugu-cooking",
+                            CookingSoftDep.equipmentStableKey(utensilId),
+                            "",
+                            def.id()));
+        }
+        return List.copyOf(out);
+    }
+
+    /**
+     * Binds a cached quote verdict onto an equipment entry (pure): purchasable only when the
+     * trader is unlocked and the quote resolved OK; rejected verdicts surface their common
+     * reject reason; unresolved entries stay non-purchasable with an empty quote id.
+     */
+    static BuyEntry applyEquipmentQuote(
+            BuyEntry entry,
+            String stableKey,
+            String optionArg,
+            long fallbackPriceMinor,
+            long viewEpoch,
+            boolean traderUnlocked,
+            TraderEquipmentService.EquipmentQuoteResult quote) {
+        if (!traderUnlocked) {
+            return entry.asEquipment(
+                    stableKey,
+                    optionArg,
+                    "",
+                    fallbackPriceMinor,
+                    0L,
+                    0L,
+                    viewEpoch,
+                    EquipmentRejectReason.TRADER_LOCKED.name(),
+                    "");
+        }
+        if (quote != null && quote.ok()) {
+            return entry.asEquipment(
+                    stableKey,
+                    optionArg,
+                    quote.quoteIdOrNull() == null ? "" : quote.quoteIdOrNull(),
+                    quote.priceMinor(),
+                    quote.catalogGeneration(),
+                    quote.providerRegEpoch(),
+                    quote.viewEpoch(),
+                    "",
+                    "");
+        }
+        if (quote != null && quote.rejectReasonOrNull() != null) {
+            return entry.asEquipment(
+                    stableKey,
+                    optionArg,
+                    "",
+                    fallbackPriceMinor,
+                    quote.catalogGeneration(),
+                    quote.providerRegEpoch(),
+                    quote.viewEpoch(),
+                    quote.rejectReasonOrNull().name(),
+                    "");
+        }
+        return entry.asEquipment(
+                stableKey,
+                optionArg,
+                "",
+                fallbackPriceMinor,
+                0L,
+                0L,
+                viewEpoch,
+                EquipmentRejectReason.SERVER_CONTRACT_UNSUPPORTED.name(),
+                "");
+    }
+
+    /** Variable-shelf traders whose legacy position-only BUYs are always rejected (design §6.2). */
+    static final Set<String> VARIABLE_SHELF_TRADERS = Set.of("blocks", "potion", "food", "weapons");
+
+    static boolean isVariableShelfTrader(String traderId) {
+        return traderId != null && VARIABLE_SHELF_TRADERS.contains(traderId);
+    }
+
+    /**
+     * Strict legacy-position allowance (design §6.2): variable-shelf traders never qualify;
+     * fixed-shelf traders qualify only with a never-navigated session, an unchanged static
+     * catalog hash, and an in-range index.
+     */
+    static boolean isLegacyPositionBuyAllowed(
+            String traderId, boolean navigated, boolean staticHashUnchanged, int index, int itemCount) {
+        if (isVariableShelfTrader(traderId)) {
+            return false;
+        }
+        return !navigated && staticHashUnchanged && index >= 0 && index < itemCount;
     }
 
     private final FuguVillagerBridgePlugin plugin;
     private final TraderHaggleService haggleService;
     private final Set<UUID> classicOptOut = ConcurrentHashMap.newKeySet();
     private final Map<UUID, SessionState> sessions = new ConcurrentHashMap<>();
+    /**
+     * Baseline fixed-catalog fingerprint per trader (legacy-position proof input, design §6.2
+     * condition ①). Recorded at startup / first snapshot build only — never lazily at BUY time,
+     * so a catalog that changed before the first BUY cannot self-certify.
+     */
+    private final Map<String, String> staticCatalogHashes = new ConcurrentHashMap<>();
+
+    static String staticCatalogHash(TraderDefinition def) {
+        StringBuilder sb = new StringBuilder(def.id());
+        for (TraderItem item : def.items()) {
+            sb.append('|').append(item.key()).append(':').append(item.material()).append(':').append(item.stock());
+        }
+        return Integer.toHexString(sb.toString().hashCode());
+    }
+
+    static boolean staticCatalogHashMatches(String baselineHash, String currentHash) {
+        return baselineHash != null && baselineHash.equals(currentHash);
+    }
+
+    String recordStaticCatalogBaseline(TraderDefinition def) {
+        if (def == null) {
+            return null;
+        }
+        staticCatalogHashes.putIfAbsent(def.id(), staticCatalogHash(def));
+        return staticCatalogHashes.get(def.id());
+    }
+
+    boolean staticCatalogUnchanged(TraderDefinition def) {
+        if (def == null) {
+            return false;
+        }
+        // Fail-closed when no startup/first-snapshot baseline exists (never self-baseline at BUY).
+        String previous = staticCatalogHashes.get(def.id());
+        return staticCatalogHashMatches(previous, staticCatalogHash(def));
+    }
+
+    /**
+     * Resolves a strict v2 normal BUY (B-238 Gate-3 P1) to the snapshot row carrying {@code
+     * itemKey} for {@code traderId} at {@code viewEpoch}. Matching accepts either the row's
+     * {@code itemKey} or its legacy {@code key} (identical after {@code asNormalV2} binding);
+     * equipment rows never resolve here. Pure: exercised directly by unit tests including the
+     * variable-shelf traders, where legacy position buys remain forbidden.
+     */
+    static BuyEntry resolveNormalV2BuyEntry(
+            List<BuyEntry> items, String traderId, String itemKey, long viewEpoch) {
+        return resolveNormalV2BuyEntry(items, traderId, itemKey, viewEpoch, -1);
+    }
+
+    /**
+     * As {@link #resolveNormalV2BuyEntry(List, String, String, long)}, preferring a row whose
+     * trader-slot {@code index} equals {@code preferredIndex} when several rows share a key, so
+     * a duplicate-key shelf still buys the exact row the client clicked.
+     */
+    static BuyEntry resolveNormalV2BuyEntry(
+            List<BuyEntry> items, String traderId, String itemKey, long viewEpoch, int preferredIndex) {
+        if (items == null || itemKey == null || itemKey.isBlank()) {
+            return null;
+        }
+        BuyEntry firstMatch = null;
+        for (BuyEntry entry : items) {
+            if (entry == null || entry.equipment()) {
+                continue;
+            }
+            if (traderId != null && !traderId.isBlank() && !traderId.equals(entry.traderId())) {
+                continue;
+            }
+            String entryKey =
+                    entry.itemKey() != null && !entry.itemKey().isBlank()
+                            ? entry.itemKey()
+                            : entry.key();
+            if (!itemKey.equals(entryKey) && !itemKey.equals(entry.key())) {
+                continue;
+            }
+            if (entry.viewEpoch() != viewEpoch) {
+                continue;
+            }
+            if (entry.index() == preferredIndex) {
+                return entry;
+            }
+            if (firstMatch == null) {
+                firstMatch = entry;
+            }
+        }
+        return firstMatch;
+    }
+
+    /**
+     * Strict normal-v2 gate (design §6.1 as extended by Gate-3 P1): the request shape, a
+     * resolved non-equipment row, and a view epoch equal to both the row's and the session's.
+     * Variable-shelf traders are deliberately not excluded — keyed v2 buys are the replacement
+     * for their forbidden legacy position buys.
+     */
+    static boolean isNormalV2BuyAllowed(ShopAction action, BuyEntry entry, long sessionViewEpoch) {
+        return action != null
+                && action.isStrictNormalV2Request()
+                && entry != null
+                && !entry.equipment()
+                && entry.viewEpoch() == action.viewEpoch()
+                && action.viewEpoch() == sessionViewEpoch;
+    }
+
+    private static BuyEntry buyEntryAt(SessionState st, int index) {
+        if (st == null || st.lastBuyItems == null || index < 0 || index >= st.lastBuyItems.size()) {
+            return null;
+        }
+        return st.lastBuyItems.get(index);
+    }
 
     public ShopCompanionBridge(
             FuguVillagerBridgePlugin plugin, TraderHaggleService haggleService) {
@@ -74,6 +423,16 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         plugin.getServer()
                 .getMessenger()
                 .registerIncomingPluginChannel(plugin, ShopWireCodec.C2S_CHANNEL, this);
+        // Design §6.2 condition ①: pin the fixed-catalog baselines at startup (first-snapshot
+        // builds below cover traders loaded afterwards). BUY-time checks only compare.
+        try {
+            for (TraderDefinition def : plugin.traders().all()) {
+                recordStaticCatalogBaseline(def);
+            }
+        } catch (RuntimeException ex) {
+            plugin.getLogger()
+                    .log(Level.WARNING, "static catalog baseline capture failed at startup", ex);
+        }
     }
 
     public void stop() {
@@ -125,6 +484,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         st.page = 0;
         st.notice = "";
         st.aiThinking = false;
+        st.viewEpoch++;
+        st.navigatedSinceOpen = true;
         pushSnapshot(player, st);
     }
 
@@ -132,27 +493,55 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         if (player == null || def == null || !player.isOnline()) {
             return;
         }
-        if (!plugin.traders().isUnlocked(player, def.id())) {
-            SessionState st = sessions.computeIfAbsent(player.getUniqueId(), k -> new SessionState());
-            st.open = true;
-            st.view = "HUB";
-            st.traderId = "";
-            st.page = 0;
-            st.notice = def.displayName() + " は未解放です。拠点のNPCを訪問してください";
-            st.aiThinking = false;
-            pushSnapshot(player, st);
-            return;
-        }
-        int tier = plugin.traders().tier(player, def.id());
-        haggleService.stateOf(player.getUniqueId(), def, tier);
         SessionState st = sessions.computeIfAbsent(player.getUniqueId(), k -> new SessionState());
-        st.open = true;
-        st.view = normalizeTraderTab(tab);
-        st.traderId = def.id();
-        st.page = Math.max(0, page);
-        st.notice = "";
-        st.aiThinking = false;
-        pushSnapshot(player, st);
+        long openSeq = ++st.openRequestSeq;
+        // B-238 §5.3: unlock verdict is read asynchronously (no main-thread Core wait); the
+        // screen is applied on the main thread only if this open request is still the latest.
+        plugin.traders()
+                .isUnlockedAsync(player, def.id())
+                .whenComplete(
+                        (unlocked, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (!player.isOnline()
+                                                            || sessions.get(player.getUniqueId()) != st
+                                                            || st.openRequestSeq != openSeq) {
+                                                        return;
+                                                    }
+                                                    if (error != null
+                                                            || !Boolean.TRUE.equals(unlocked)) {
+                                                        st.open = true;
+                                                        st.view = "HUB";
+                                                        st.traderId = "";
+                                                        st.page = 0;
+                                                        st.notice =
+                                                                def.displayName()
+                                                                        + " は未解放です。拠点のNPCを訪問してください";
+                                                        st.aiThinking = false;
+                                                        st.viewEpoch++;
+                                                        st.navigatedSinceOpen = true;
+                                                        pushSnapshot(player, st);
+                                                        return;
+                                                    }
+                                                    int tier = plugin.traders().tier(player, def.id());
+                                                    haggleService.stateOf(
+                                                            player.getUniqueId(), def, tier);
+                                                    st.open = true;
+                                                    boolean freshBuyPage =
+                                                            "BUY".equals(normalizeTraderTab(tab))
+                                                                    && page == 0
+                                                                    && st.searchQuery.isBlank();
+                                                    st.viewEpoch++;
+                                                    st.navigatedSinceOpen = !freshBuyPage;
+                                                    st.view = normalizeTraderTab(tab);
+                                                    st.traderId = def.id();
+                                                    st.page = Math.max(0, page);
+                                                    st.notice = "";
+                                                    st.aiThinking = false;
+                                                    pushSnapshot(player, st);
+                                                }));
     }
 
     public void openSearch(Player player, String query, int page) {
@@ -166,6 +555,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         st.page = Math.max(0, page);
         st.notice = "";
         st.aiThinking = false;
+        st.viewEpoch++;
+        st.navigatedSinceOpen = true;
         pushSnapshot(player, st);
     }
 
@@ -182,7 +573,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         if (!ShopWireCodec.C2S_CHANNEL.equals(channel) || player == null) {
             return;
         }
-        if (!player.hasPermission("fugu.villager.use") && !player.isOp()) {
+        if (!player.hasPermission("fugu.villager.use")) {
             return;
         }
         ShopAction action;
@@ -238,6 +629,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 st.open = true;
                 st.page = Math.max(0, action.index());
                 st.notice = "";
+                st.viewEpoch++;
+                st.navigatedSinceOpen = true;
                 pushSnapshot(player, st);
             }
             case "CLASSIC" -> {
@@ -247,10 +640,31 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 sessions.remove(id);
                 String targetId = action.traderId().isBlank() ? st.traderId : action.traderId();
                 TraderDefinition def = plugin.traders().get(targetId).orElse(null);
-                if (def != null && plugin.traders().isUnlocked(player, def.id())) {
-                    VillagerTradeGui.Tab guiTab =
-                            "SELL".equals(st.view) ? VillagerTradeGui.Tab.SELL : VillagerTradeGui.Tab.BUY;
-                    plugin.tradeGui().openTrader(player, def, guiTab, st.page);
+                VillagerTradeGui.Tab guiTab =
+                        "SELL".equals(st.view) ? VillagerTradeGui.Tab.SELL : VillagerTradeGui.Tab.BUY;
+                int targetPage = st.page;
+                if (def != null) {
+                    plugin.traders()
+                            .isUnlockedAsync(player, def.id())
+                            .whenComplete(
+                                    (unlocked, error) ->
+                                            Bukkit.getScheduler()
+                                                    .runTask(
+                                                            plugin,
+                                                            () -> {
+                                                                if (!player.isOnline()) {
+                                                                    return;
+                                                                }
+                                                                if (error == null
+                                                                        && Boolean.TRUE.equals(unlocked)) {
+                                                                    plugin.tradeGui()
+                                                                            .openTrader(
+                                                                                    player, def, guiTab,
+                                                                                    targetPage);
+                                                                } else {
+                                                                    plugin.shopHubGui().openHub(player);
+                                                                }
+                                                            }));
                 } else {
                     plugin.shopHubGui().openHub(player);
                 }
@@ -262,12 +676,13 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         }
     }
 
+    // Gate-3 P1-3 (design §2.2): OP does not bypass general purchase/sell permissions.
     static boolean hasBuyPermission(boolean hasPerm, boolean isOp) {
-        return hasPerm || isOp;
+        return hasPerm;
     }
 
     static boolean hasSellPermission(boolean hasPerm, boolean isOp) {
-        return hasPerm || isOp;
+        return hasPerm;
     }
 
     private void handleBuy(Player player, SessionState st, ShopAction action) {
@@ -278,16 +693,100 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         }
         String targetId = action.traderId().isBlank() ? st.traderId : action.traderId();
         TraderDefinition def = plugin.traders().get(targetId).orElse(null);
-        if (def == null || !plugin.traders().isUnlocked(player, def.id())) {
+        if (def == null) {
             st.notice = "このトレーダーは未解放です";
             pushSnapshot(player, st);
             return;
+        }
+        // B-238 §5.3: unlock verdict resolves asynchronously off the main thread; the purchase
+        // body runs on the main thread only for the still-current session (fail-closed).
+        plugin.traders()
+                .isUnlockedAsync(player, def.id())
+                .whenComplete(
+                        (unlocked, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (!player.isOnline()
+                                                            || sessions.get(player.getUniqueId()) != st) {
+                                                        return;
+                                                    }
+                                                    if (error != null
+                                                            || !Boolean.TRUE.equals(unlocked)) {
+                                                        st.notice = "このトレーダーは未解放です";
+                                                        pushSnapshot(player, st);
+                                                        return;
+                                                    }
+                                                    proceedBuy(player, st, action, def);
+                                                }));
+    }
+
+    private void proceedBuy(
+            Player player, SessionState st, ShopAction action, TraderDefinition def) {
+        // B-238 §6.1/§6.2 strict equipment gate: only contractVersion == 2 with a durable quote
+        // may purchase equipment, and legacy position-only BUYs are rejected for variable-shelf
+        // traders (and anywhere the fixed-shelf proof cannot be made). All rejections are
+        // zero-charge and never reach the purchase service.
+        // Gate-3 P1: strict v2 normal (non-equipment) buys on every shelf, including the
+        // variable-shelf traders (blocks/potion/food/weapons) whose legacy position buys stay
+        // forbidden below. Wire form: contractVersion=2 + itemKey + viewEpoch (no quote), with
+        // the snapshot row resolved by itemKey — the resolved row index, never the client's
+        // claimed index, reaches the purchase service.
+        int buyIndex = action.index();
+        if (action.isStrictNormalV2Request()) {
+            BuyEntry entry =
+                    resolveNormalV2BuyEntry(
+                            st.lastBuyItems,
+                            def.id(),
+                            action.itemKey(),
+                            action.viewEpoch(),
+                            action.index());
+            if (!isNormalV2BuyAllowed(action, entry, st.viewEpoch)) {
+                st.notice = "購入できません (PRICE_OR_GENERATION_MISMATCH)";
+                pushSnapshot(player, st);
+                return;
+            }
+            buyIndex = entry.index();
+        } else if (action.isEquipmentAttempt()) {
+            if (!action.isStrictEquipmentRequest()) {
+                String reason =
+                        !ShopWireCodec.isStrictEquipmentContractVersion(action.contractVersion())
+                                ? "CONTRACT_VERSION_MISMATCH"
+                                : !ShopWireCodec.hasUsableQuoteId(action.quoteId())
+                                        ? "QUOTE_REQUIRED_OR_EXPIRED"
+                                        : "PRICE_OR_GENERATION_MISMATCH";
+                st.notice = "購入できません (" + reason + ")";
+                pushSnapshot(player, st);
+                return;
+            }
+            handleEquipmentBuy(player, st, action);
+            return;
+        } else if (action.contractVersion() != 0) {
+            st.notice = "購入できません (CONTRACT_VERSION_MISMATCH)";
+            pushSnapshot(player, st);
+            return;
+        } else {
+            BuyEntry entry = buyEntryAt(st, action.index());
+            boolean allowed =
+                    (entry == null || !entry.equipment())
+                            && isLegacyPositionBuyAllowed(
+                                    def.id(),
+                                    st.navigatedSinceOpen,
+                                    staticCatalogUnchanged(def),
+                                    action.index(),
+                                    st.lastBuyItems == null ? 0 : st.lastBuyItems.size());
+            if (!allowed) {
+                st.notice = "購入できません (CONTRACT_VERSION_MISMATCH)";
+                pushSnapshot(player, st);
+                return;
+            }
         }
         plugin.purchaseService()
                 .tryCompanionBuy(
                         player,
                         def,
-                        action.index(),
+                        buyIndex,
                         Math.max(1, action.quantity()),
                         result -> {
                             if (!player.isOnline()) {
@@ -315,6 +814,77 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                         });
     }
 
+    /** V2 equipment commit through the common TraderEquipmentService facade (design §6.1). */
+    private void handleEquipmentBuy(Player player, SessionState st, ShopAction action) {
+        EquipmentOrderCoordinator coordinator = plugin.equipmentCoordinator();
+        var ctxOpt = plugin.activeControlContext();
+        OptionalLong connectionEpoch = plugin.currentConnectionEpoch(player.getUniqueId());
+        if (coordinator == null || ctxOpt.isEmpty() || connectionEpoch.isEmpty()) {
+            st.notice = "購入できません (PURCHASES_DISABLED)";
+            pushSnapshot(player, st);
+            return;
+        }
+        if (Math.max(1, action.quantity()) != 1) {
+            st.notice = "設備は1個ずつ購入してください";
+            pushSnapshot(player, st);
+            return;
+        }
+        TraderEquipmentService.EquipmentPurchaseRequest request =
+                new TraderEquipmentService.EquipmentPurchaseRequest(
+                        player.getUniqueId(),
+                        action.quoteId(),
+                        action.orderOpId(),
+                        action.optionArg(),
+                        "shop",
+                        action.expectedPriceMinor(),
+                        action.catalogGeneration(),
+                        action.viewEpoch(),
+                        connectionEpoch.getAsLong(),
+                        ctxOpt.get());
+        coordinator
+                .commitEquipmentPurchaseAsync(request)
+                .whenComplete(
+                        (result, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (!player.isOnline()) {
+                                                        return;
+                                                    }
+                                                    SessionState cur =
+                                                            sessions.get(player.getUniqueId());
+                                                    if (cur == null || !cur.open) {
+                                                        return;
+                                                    }
+                                                    if (error != null || result == null) {
+                                                        cur.notice = "購入できません (RECONCILING)";
+                                                    } else if (result.ok()) {
+                                                        cur.notice =
+                                                                "購入完了 "
+                                                                        + action.itemKey()
+                                                                        + " は郵便で届きます（/fugu claim）";
+                                                    } else {
+                                                        cur.notice =
+                                                                "購入できません ("
+                                                                        + result.rejectReasonOrNull()
+                                                                        + " / "
+                                                                        + result.outcomeCode()
+                                                                        + ")";
+                                                    }
+                                                    // The quote is consumed/fenced either way:
+                                                    // evict it so the next push re-issues a fresh one.
+                                                    cur.equipmentQuotes
+                                                            .keySet()
+                                                            .removeIf(
+                                                                    key ->
+                                                                            key.startsWith(
+                                                                                    action.itemKey()
+                                                                                            + "|"));
+                                                    pushSnapshot(player, cur);
+                                                }));
+    }
+
     private void handleSell(Player player, ShopAction action) {
         SessionState session = sessions.get(player.getUniqueId());
         if (session == null || !session.open) {
@@ -332,11 +902,36 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             return;
         }
         TraderDefinition def = plugin.traders().get(traderId).orElse(null);
-        if (def == null || !plugin.traders().isUnlocked(player, def.id())) {
+        if (def == null) {
             session.notice = "このトレーダーは未解放です";
             pushSnapshot(player, session);
             return;
         }
+        plugin.traders()
+                .isUnlockedAsync(player, def.id())
+                .whenComplete(
+                        (unlocked, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (!player.isOnline()
+                                                            || sessions.get(player.getUniqueId())
+                                                                    != session) {
+                                                        return;
+                                                    }
+                                                    if (error != null
+                                                            || !Boolean.TRUE.equals(unlocked)) {
+                                                        session.notice = "このトレーダーは未解放です";
+                                                        pushSnapshot(player, session);
+                                                        return;
+                                                    }
+                                                    proceedSell(player, session, action, def);
+                                                }));
+    }
+
+    private void proceedSell(
+            Player player, SessionState session, ShopAction action, TraderDefinition def) {
         int slot = action.index();
         int quantity = Math.max(1, action.quantity());
         if (slot < 0 || slot >= 36) {
@@ -404,11 +999,34 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     private void handleDelivery(Player player, SessionState st, ShopAction action) {
         String targetId = action.traderId().isBlank() ? st.traderId : action.traderId();
         TraderDefinition def = plugin.traders().get(targetId).orElse(null);
-        if (def == null || !plugin.traders().isUnlocked(player, def.id())) {
+        if (def == null) {
             st.notice = "このトレーダーは未解放です";
             pushSnapshot(player, st);
             return;
         }
+        plugin.traders()
+                .isUnlockedAsync(player, def.id())
+                .whenComplete(
+                        (unlocked, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (!player.isOnline()
+                                                            || sessions.get(player.getUniqueId()) != st) {
+                                                        return;
+                                                    }
+                                                    if (error != null
+                                                            || !Boolean.TRUE.equals(unlocked)) {
+                                                        st.notice = "このトレーダーは未解放です";
+                                                        pushSnapshot(player, st);
+                                                        return;
+                                                    }
+                                                    proceedDelivery(player, st, def);
+                                                }));
+    }
+
+    private void proceedDelivery(Player player, SessionState st, TraderDefinition def) {
         plugin.traderDelivery()
                 .deliverCompanion(
                         player,
@@ -440,11 +1058,35 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     private void handleTalk(Player player, SessionState st, ShopAction action) {
         String targetId = action.traderId().isBlank() ? st.traderId : action.traderId();
         TraderDefinition def = plugin.traders().get(targetId).orElse(null);
-        if (def == null || !plugin.traders().isUnlocked(player, def.id())) {
+        if (def == null) {
             st.notice = "このトレーダーは未解放です";
             pushSnapshot(player, st);
             return;
         }
+        plugin.traders()
+                .isUnlockedAsync(player, def.id())
+                .whenComplete(
+                        (unlocked, error) ->
+                                Bukkit.getScheduler()
+                                        .runTask(
+                                                plugin,
+                                                () -> {
+                                                    if (!player.isOnline()
+                                                            || sessions.get(player.getUniqueId()) != st) {
+                                                        return;
+                                                    }
+                                                    if (error != null
+                                                            || !Boolean.TRUE.equals(unlocked)) {
+                                                        st.notice = "このトレーダーは未解放です";
+                                                        pushSnapshot(player, st);
+                                                        return;
+                                                    }
+                                                    proceedTalk(player, st, action, def);
+                                                }));
+    }
+
+    private void proceedTalk(
+            Player player, SessionState st, ShopAction action, TraderDefinition def) {
         if (haggleService.isInFlight(player.getUniqueId())) {
             st.aiThinking = true;
             st.notice = "相手の返答を待っています…";
@@ -474,12 +1116,182 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 });
     }
 
+    /**
+     * Resolves the unlocked-trader cache (async, epoch-bound) and issues durable equipment
+     * quotes for the current view (Fishing/Cooking bridge pattern). Runs before each snapshot
+     * build on the main thread; quote issuance itself is fully asynchronous (the coordinator
+     * worker owns all SQLite), and completions schedule a fresh push so the client converges on
+     * entries carrying non-blank {@code quoteId}s. Duplicate issuance for the same
+     * (player, itemKey, optionArg, viewEpoch) is suppressed via the pending set.
+     */
+    private void ensureEquipmentState(Player player, SessionState st) {
+        if (player == null || st == null || !st.open) {
+            return;
+        }
+        UUID playerId = player.getUniqueId();
+        if (st.unlockedCache == null || st.unlockedEpoch != st.viewEpoch) {
+            if (st.unlockedPendingEpoch == st.viewEpoch) {
+                return;
+            }
+            st.unlockedPendingEpoch = st.viewEpoch;
+            long capturedEpoch = st.viewEpoch;
+            plugin.traders()
+                    .unlockedTradersAsync(player)
+                    .whenComplete(
+                            (unlocked, error) -> {
+                                if (!plugin.isEnabled()) {
+                                    st.unlockedPendingEpoch = -1L;
+                                    return;
+                                }
+                                try {
+                                    Bukkit.getScheduler()
+                                            .runTask(
+                                                    plugin,
+                                                    () -> {
+                                                        if (st.unlockedPendingEpoch == capturedEpoch) {
+                                                            st.unlockedPendingEpoch = -1L;
+                                                        }
+                                                        if (st.viewEpoch == capturedEpoch) {
+                                                            st.unlockedCache =
+                                                                    error == null && unlocked != null
+                                                                            ? Set.copyOf(unlocked)
+                                                                            : Set.of();
+                                                            st.unlockedEpoch = capturedEpoch;
+                                                        }
+                                                        if (st.open
+                                                                && sessions.get(playerId) == st
+                                                                && player.isOnline()) {
+                                                            pushSnapshot(player, st);
+                                                        }
+                                                    });
+                                } catch (RuntimeException ex) {
+                                    st.unlockedPendingEpoch = -1L;
+                                }
+                            });
+            return;
+        }
+        if (st.equipmentEpoch != st.viewEpoch) {
+            st.equipmentQuotes.clear();
+            st.pendingEquipmentQuotes.clear();
+            st.equipmentEpoch = st.viewEpoch;
+        }
+        EquipmentOrderCoordinator coordinator = plugin.equipmentCoordinator();
+        if (coordinator == null) {
+            return;
+        }
+        var ctxOpt = plugin.activeControlContext();
+        if (ctxOpt.isEmpty()) {
+            return;
+        }
+        OptionalLong connectionEpoch = plugin.currentConnectionEpoch(playerId);
+        if (connectionEpoch.isEmpty()) {
+            return;
+        }
+        for (EquipmentQuoteTarget target : equipmentTargetsForView(st)) {
+            boolean unlocked = st.unlockedCache.contains(target.traderId());
+            String key =
+                    equipmentQuoteKey(target.stableKey(), target.optionArg(), st.viewEpoch);
+            if (!shouldIssueEquipmentQuote(
+                    unlocked,
+                    st.equipmentQuotes.containsKey(key),
+                    st.pendingEquipmentQuotes.contains(key))) {
+                continue;
+            }
+            if (!st.pendingEquipmentQuotes.add(key)) {
+                continue;
+            }
+            long viewEpoch = st.viewEpoch;
+            TraderEquipmentService.EquipmentQuoteRequest request =
+                    new TraderEquipmentService.EquipmentQuoteRequest(
+                            playerId,
+                            target.providerId(),
+                            target.stableKey(),
+                            target.optionArg(),
+                            "shop",
+                            connectionEpoch.getAsLong(),
+                            viewEpoch,
+                            ctxOpt.get());
+            coordinator
+                    .createEquipmentQuoteAsync(request)
+                    .whenComplete(
+                            (result, error) -> {
+                                if (!plugin.isEnabled()) {
+                                    st.pendingEquipmentQuotes.remove(key);
+                                    return;
+                                }
+                                try {
+                                    Bukkit.getScheduler()
+                                            .runTask(
+                                                    plugin,
+                                                    () -> {
+                                                        st.pendingEquipmentQuotes.remove(key);
+                                                        if (result != null
+                                                                && st.viewEpoch == viewEpoch) {
+                                                            st.equipmentQuotes.put(key, result);
+                                                        }
+                                                        if (st.open
+                                                                && sessions.get(playerId) == st
+                                                                && player.isOnline()) {
+                                                            pushSnapshot(player, st);
+                                                        }
+                                                    });
+                                } catch (RuntimeException ex) {
+                                    st.pendingEquipmentQuotes.remove(key);
+                                }
+                            });
+        }
+    }
+
+    private List<EquipmentQuoteTarget> equipmentTargetsForView(SessionState st) {
+        boolean cookingAvailable = CookingSoftDep.available();
+        List<EquipmentQuoteTarget> out = new ArrayList<>();
+        Set<String> seen = new java.util.LinkedHashSet<>();
+        if ("SEARCH".equals(st.view)) {
+            for (TraderDefinition def : plugin.traders().all()) {
+                addEquipmentTargetsForTrader(out, seen, def, cookingAvailable);
+            }
+            return out;
+        }
+        if (st.traderId == null || st.traderId.isBlank()) {
+            return List.of();
+        }
+        plugin.traders()
+                .get(st.traderId)
+                .ifPresent(def -> addEquipmentTargetsForTrader(out, seen, def, cookingAvailable));
+        return out;
+    }
+
+    /**
+     * All quote targets for one trader: every registry equipment offer (all 21 SKUs across the
+     * four equipment traders) plus legacy cooking-shelf targets, deduplicated by quote key.
+     */
+    private void addEquipmentTargetsForTrader(
+            List<EquipmentQuoteTarget> out,
+            Set<String> seen,
+            TraderDefinition def,
+            boolean cookingAvailable) {
+        for (dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer offer :
+                registryOffersForTrader(def.id())) {
+            EquipmentQuoteTarget target =
+                    new EquipmentQuoteTarget(offer.providerId(), offer.stableKey(), "", def.id());
+            if (seen.add(target.stableKey() + "|" + target.optionArg())) {
+                out.add(target);
+            }
+        }
+        for (EquipmentQuoteTarget target : equipmentQuoteTargetsFor(def, cookingAvailable)) {
+            if (seen.add(target.stableKey() + "|" + target.optionArg())) {
+                out.add(target);
+            }
+        }
+    }
+
     private void pushSnapshot(Player player, SessionState st) {
         if (!player.isOnline()
                 || !player.getListeningPluginChannels().contains(ShopWireCodec.S2C_CHANNEL)) {
             return;
         }
         try {
+            ensureEquipmentState(player, st);
             ShopSnapshot snap = buildSnapshot(player, st);
             byte[] bytes = ShopWireCodec.encodeSnapshotS2C(snap);
             player.sendPluginMessage(plugin, ShopWireCodec.S2C_CHANNEL, bytes);
@@ -492,7 +1304,10 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
     ShopSnapshot buildSnapshot(Player player, SessionState st) {
         TraderCatalog catalog = plugin.traders();
         VillagerPricing pricing = plugin.purchaseService().pricing();
-        Set<String> unlocked = catalog.unlockedTraders(player);
+        // Async-resolved session cache (see ensureEquipmentState): unknown renders as locked
+        // until the Core snapshot resolves and a fresh push converges the cards.
+        Set<String> unlockedCacheSnapshot = st.unlockedCache;
+        Set<String> unlocked = unlockedCacheSnapshot == null ? Set.of() : unlockedCacheSnapshot;
         long balanceMinor = plugin.purchaseService().playerBalanceMinor(player);
         int scale = catalog.scale();
 
@@ -503,14 +1318,25 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             int tNext = catalog.progression().nextTierPoints(tTier);
             int tDisc = catalog.progression().discountBps(tTier);
             int tHaggle = haggleService.haggleDiscountBps(player.getUniqueId(), d.id(), tTier);
+            var cardRegistryOffers = registryOffersForTrader(d.id());
+            var cardDisplayedCooking = displayedCookingFor(d, cardRegistryOffers);
             int itemCount =
                     d.items().size()
                             + (d.includeFuguPotions() && PotionSoftDep.available()
                                     ? PotionSoftDep.pricedKinds().size()
                                     : 0)
-                            + (d.includeFuguCooking() && CookingSoftDep.available()
-                                    ? CookingSoftDep.utensilIds().size()
-                                    : 0);
+                            + cardDisplayedCooking.size()
+                            + unrepresentedRegistryOffers(
+                                            d,
+                                            cardRegistryOffers,
+                                            cardDisplayedCooking,
+                                            d.includeFuguPotions()
+                                                    && PotionSoftDep.available()
+                                                    && PotionSoftDep.pricedKinds()
+                                                            .contains(
+                                                                    PotionSoftDep
+                                                                            .ALCHEMY_CAULDRON_KIND))
+                                    .size();
             String delStatus =
                     catalog.deliveryFor(player, d)
                             .map(o -> o.completed() ? "納品済み" : "納品未")
@@ -548,7 +1374,7 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         String emotion = st.aiThinking ? "THINKING" : haggle.lastEmotion();
         String speech =
                 active == null
-                        ? "ようこそ！気になる商人を選んでね！"
+                        ? "ようこそ！気になる商人を選んでね"
                         : haggle.lastSpeech();
         List<ChatLine> chatLog = new ArrayList<>();
         for (TraderHaggleStore.ChatEntry e : haggle.chatLog()) {
@@ -563,7 +1389,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
 
         st.sellExpectations.clear();
         if ("SEARCH".equals(st.view)) {
-            List<TraderSearch.Result> matches = TraderSearch.search(catalog, st.searchQuery);
+            List<TraderSearch.Result> matches =
+                    TraderSearch.search(catalog, plugin.equipmentRegistry(), st.searchQuery);
             totalPages = Math.max(1, (matches.size() + PAGE_SIZE - 1) / PAGE_SIZE);
             clampedPage = Math.max(0, Math.min(st.page, totalPages - 1));
             int from = clampedPage * PAGE_SIZE;
@@ -575,8 +1402,11 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                                 catalog,
                                 pricing,
                                 r,
-                                unlocked.contains(r.trader().id())));
+                                unlocked.contains(r.trader().id()),
+                                st.viewEpoch,
+                                st.equipmentQuotes));
             }
+            st.lastBuyItems = List.copyOf(buyItems);
         } else if (active != null) {
             deliveryCard = buildDeliveryCard(player, catalog, active);
             if ("SELL".equals(st.view)) {
@@ -606,7 +1436,10 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                                     TraderEnchantments.hasAnyCurse(stack)));
                 }
             } else {
-                List<BuyEntry> allBuy = buildBuyList(player, catalog, pricing, active, tier);
+                List<BuyEntry> allBuy =
+                        buildBuyList(
+                                player, catalog, pricing, active, tier, st.viewEpoch, st.equipmentQuotes);
+                st.lastBuyItems = List.copyOf(allBuy);
                 totalPages = Math.max(1, (allBuy.size() + PAGE_SIZE - 1) / PAGE_SIZE);
                 clampedPage = Math.max(0, Math.min(st.page, totalPages - 1));
                 int from = clampedPage * PAGE_SIZE;
@@ -654,13 +1487,17 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             TraderCatalog catalog,
             VillagerPricing pricing,
             TraderDefinition def,
-            int tier) {
+            int tier,
+            long viewEpoch,
+            Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes) {
         List<BuyEntry> out = new ArrayList<>();
+        // Design §6.2 condition ①: the first snapshot build pins this trader's baseline hash.
+        recordStaticCatalogBaseline(def);
         String period = TraderRestockService.dayKey(Instant.now());
         List<TraderItem> items = def.items();
         for (int idx = 0; idx < items.size(); idx++) {
             TraderItem item = items.get(idx);
-            out.add(toBuyEntry(player, catalog, pricing, def, item, idx, tier, period, true));
+            out.add(toBuyEntry(player, catalog, pricing, def, item, idx, tier, period, true, viewEpoch));
         }
         int potionCount = 0;
         if (def.includeFuguPotions() && PotionSoftDep.available()) {
@@ -677,24 +1514,51 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                                 items.size() + p,
                                 tier,
                                 period,
-                                true));
+                                true,
+                                viewEpoch,
+                                equipmentQuotes));
             }
         }
-        if (def.includeFuguCooking() && CookingSoftDep.available()) {
-            List<String> utensils = CookingSoftDep.utensilIds();
-            for (int c = 0; c < utensils.size(); c++) {
-                out.add(
-                        toCookingBuyEntry(
-                                player,
-                                catalog,
-                                pricing,
-                                def,
-                                utensils.get(c),
-                                items.size() + potionCount + c,
-                                tier,
-                                period,
-                                true));
-            }
+        List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> registryOffers =
+                registryOffersForTrader(def.id());
+        List<String> displayedCooking = displayedCookingFor(def, registryOffers);
+        int cookingCount = 0;
+        for (int c = 0; c < displayedCooking.size(); c++) {
+            out.add(
+                    toCookingBuyEntry(
+                            player,
+                            catalog,
+                            pricing,
+                            def,
+                            displayedCooking.get(c),
+                            items.size() + potionCount + c,
+                            tier,
+                            period,
+                            true,
+                            viewEpoch,
+                            equipmentQuotes));
+            cookingCount++;
+        }
+        // B-238 aggregation: every registry offer for this trader (lounge/fishing/market boards
+        // for blocks, alchemy furnace for potion, utensils for food, dummy for weapons) joins
+        // the shelf exactly once, after the legacy sections.
+        boolean potionKindsIncludeAlchemy =
+                def.includeFuguPotions()
+                        && PotionSoftDep.available()
+                        && PotionSoftDep.pricedKinds().contains(PotionSoftDep.ALCHEMY_CAULDRON_KIND);
+        List<dev.fugu.api.trader.TraderEquipmentProvider.EquipmentOffer> unrepresented =
+                unrepresentedRegistryOffers(
+                        def, registryOffers, displayedCooking, potionKindsIncludeAlchemy);
+        if (!unrepresented.isEmpty()) {
+            out.addAll(
+                    equipmentBuyEntries(
+                            unrepresented,
+                            def.displayName(),
+                            items.size() + potionCount + cookingCount,
+                            true,
+                            viewEpoch,
+                            equipmentQuotes,
+                            pricing::formatMajor));
         }
         return out;
     }
@@ -704,10 +1568,23 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             TraderCatalog catalog,
             VillagerPricing pricing,
             TraderSearch.Result r,
-            boolean traderUnlocked) {
+            boolean traderUnlocked,
+            long viewEpoch,
+            Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes) {
         TraderDefinition def = r.trader();
         int tier = catalog.tier(player, def.id());
         String period = TraderRestockService.dayKey(Instant.now());
+        if (r.isEquipment()) {
+            return equipmentBuyEntries(
+                            List.of(r.equipmentOffer()),
+                            def.displayName(),
+                            r.traderSlotIndex(),
+                            traderUnlocked,
+                            viewEpoch,
+                            equipmentQuotes,
+                            pricing::formatMajor)
+                    .get(0);
+        }
         if (r.isCooking()) {
             return toCookingBuyEntry(
                     player,
@@ -718,7 +1595,9 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                     r.traderSlotIndex(),
                     tier,
                     period,
-                    traderUnlocked);
+                    traderUnlocked,
+                    viewEpoch,
+                    equipmentQuotes);
         }
         if (r.isPotion()) {
             return toPotionBuyEntry(
@@ -730,7 +1609,9 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                     r.traderSlotIndex(),
                     tier,
                     period,
-                    traderUnlocked);
+                    traderUnlocked,
+                    viewEpoch,
+                    equipmentQuotes);
         }
         return toBuyEntry(
                 player,
@@ -741,7 +1622,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 r.traderSlotIndex(),
                 tier,
                 period,
-                traderUnlocked);
+                traderUnlocked,
+                viewEpoch);
     }
 
     private BuyEntry toBuyEntry(
@@ -753,7 +1635,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             int index,
             int tier,
             String period,
-            boolean traderUnlocked) {
+            boolean traderUnlocked,
+            long viewEpoch) {
         boolean lockedByTier = item.minTier() > tier;
         int maxStock = Math.max(1, item.stock());
         int used = catalog.globalUsed(def.id(), item.key(), period);
@@ -797,27 +1680,30 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
         if (item.basic()) {
             lore.add("基本資材");
         }
+        // Gate-3 P1: bind the ordinary row to its stable key + session epoch so the client can
+        // send a strict v2 normal BUY (contractVersion=2 + itemKey + viewEpoch) for it.
         return new BuyEntry(
-                index,
-                item.key(),
-                displayName,
-                item.material().name(),
-                Math.max(1, item.amount()),
-                basePrice,
-                finalPrice,
-                breakdown,
-                remaining,
-                maxStock,
-                bought,
-                limit,
-                item.basic(),
-                item.minTier(),
-                lockedByTier,
-                false,
-                lore,
-                def.id(),
-                def.displayName(),
-                traderUnlocked);
+                        index,
+                        item.key(),
+                        displayName,
+                        item.material().name(),
+                        Math.max(1, item.amount()),
+                        basePrice,
+                        finalPrice,
+                        breakdown,
+                        remaining,
+                        maxStock,
+                        bought,
+                        limit,
+                        item.basic(),
+                        item.minTier(),
+                        lockedByTier,
+                        false,
+                        lore,
+                        def.id(),
+                        def.displayName(),
+                        traderUnlocked)
+                .asNormalV2(viewEpoch);
     }
 
     private BuyEntry toPotionBuyEntry(
@@ -829,7 +1715,9 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             int index,
             int tier,
             String period,
-            boolean traderUnlocked) {
+            boolean traderUnlocked,
+            long viewEpoch,
+            Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes) {
         String itemKey = TraderPotionRules.itemKey(kindId);
         long baseMinor = TraderPotionRules.baseBuyMinor(PotionSoftDep.priceCoins(kindId), catalog.scale());
         long finalMinor = catalog.quoteFuguPotionMinor(player, def, kindId);
@@ -846,7 +1734,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 sample != null && !sample.getType().isAir() ? sample.getType().name() : null;
         String materialName = potionBuyMaterialName(kindId, sampleMatName);
         List<String> notes = potionBuyNotes(kindId);
-        return new BuyEntry(
+        BuyEntry entry =
+                new BuyEntry(
                 index,
                 itemKey,
                 PotionSoftDep.displayName(kindId),
@@ -867,6 +1756,18 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 def.id(),
                 def.displayName(),
                 traderUnlocked);
+        // B-238: the alchemy furnace is equipment (fugu-potions provider), never a direct potion
+        // sale. Its durable quote is pre-issued asynchronously (see ensureEquipmentState).
+        if ("alchemy_cauldron".equals(kindId)) {
+            String stableKey = "EQ:fugu-potions:alchemy_cauldron";
+            TraderEquipmentService.EquipmentQuoteResult quote =
+                    equipmentQuotes == null
+                            ? null
+                            : equipmentQuotes.get(equipmentQuoteKey(stableKey, "", viewEpoch));
+            return applyEquipmentQuote(
+                    entry, stableKey, "", baseMinor, viewEpoch, traderUnlocked, quote);
+        }
+        return entry.asNormalV2(viewEpoch);
     }
 
     private BuyEntry toCookingBuyEntry(
@@ -878,7 +1779,9 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
             int index,
             int tier,
             String period,
-            boolean traderUnlocked) {
+            boolean traderUnlocked,
+            long viewEpoch,
+            Map<String, TraderEquipmentService.EquipmentQuoteResult> equipmentQuotes) {
         String itemKey = TraderCookingRules.itemKey(utensilId);
         long baseMinor =
                 TraderCookingRules.fixedBuyMinor(CookingSoftDep.priceCoins(utensilId), catalog.scale());
@@ -895,7 +1798,8 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 sample != null && !sample.getType().isAir() ? sample.getType().name() : null;
         String materialName = cookingBuyMaterialName(sampleMatName, CookingSoftDep.iconMaterial(utensilId));
         List<String> notes = cookingBuyNotes(utensilId);
-        return new BuyEntry(
+        BuyEntry entry =
+                new BuyEntry(
                 index,
                 itemKey,
                 CookingSoftDep.displayName(utensilId),
@@ -916,6 +1820,20 @@ public final class ShopCompanionBridge implements Listener, PluginMessageListene
                 def.id(),
                 def.displayName(),
                 traderUnlocked);
+        // B-238: the five utensils are equipment (fugu-cooking provider). They stay on the
+        // Maron shelf (27 entries) as equipment rows priced at the fixed list price, never as
+        // direct-charge duplicates; durable quotes are pre-issued asynchronously
+        // (see ensureEquipmentState) and bound here by (itemKey, optionArg, viewEpoch).
+        if (CookingSoftDep.isEquipmentUtensil(utensilId)) {
+            String stableKey = CookingSoftDep.equipmentStableKey(utensilId);
+            TraderEquipmentService.EquipmentQuoteResult quote =
+                    equipmentQuotes == null
+                            ? null
+                            : equipmentQuotes.get(equipmentQuoteKey(stableKey, "", viewEpoch));
+            return applyEquipmentQuote(
+                    entry, stableKey, "", finalMinor, viewEpoch, traderUnlocked, quote);
+        }
+        return entry.asNormalV2(viewEpoch);
     }
 
     static String cookingBuyBreakdown(String baseMajor) {

@@ -9,6 +9,9 @@ node_modules/
 !gradle/wrapper/gradle-wrapper.jar
 *.war
 *.ear
+# Python caches (spike scripts etc.)
+__pycache__/
+*.py[cod]
 
 # IDE
 .idea/
@@ -51,6 +54,22 @@ logs/
 *.db
 *.db-wal
 *.db-shm
+# B-221e: secret-bearing files that previously slipped past the patterns above.
+# Kept after the broader *.db rules so these patterns are the deciding match.
+discordsrv.secrets.ps1
+**/discordsrv.secrets.ps1
+**/*webhook*.url
+**/*api-key*.txt
+**/*secret*.txt
+**/*token*.txt
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+*.db-journal
+*.mv.db
+*.trace.db
+*.lock.db
 **/map-gateway/cache/
 **/map-gateway/sessions.db*
 backup/
@@ -77,3 +96,6 @@ distribution/resourcepack/FuguUnifiedPack.manifest.json
 # OS
 desktop.ini
 $RECYCLE.BIN/
+
+# B-221e: templates stay trackable (keeps the existing !.env.example rule above).
+!*.example

@@ -11,10 +11,12 @@ dependencies {
     compileOnly(project(":fugu-potions"))
     compileOnly(project(":fugu-cooking"))
     compileOnly(libs.paper.api)
+    compileOnly(libs.sqlite.jdbc)
 
     testImplementation(project(":fugu-contracts"))
     testImplementation(project(":fugu-core-api"))
     testImplementation(libs.paper.api)
+    testImplementation(libs.sqlite.jdbc)
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

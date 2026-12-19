@@ -1297,7 +1297,7 @@ export async function run(ctx) {
     await ctx.step(
       "Lyla (potion trader) 5,000C alchemy furnace purchase & sell-refusal",
       async () => {
-        const unlockReply = await rcon("fuguvillager unlock fugubot1 potion");
+        const unlockReply = await rcon("fuguvillager unlock fugubot1 potion b238-live-test-fixture");
         if (!unlockReply.includes("リラ")) {
           throw new Error(`fuguvillager unlock potion failed: ${unlockReply}`);
         }
@@ -1391,17 +1391,24 @@ export async function run(ctx) {
         );
         await bot.clickWindow(furnaceBuySlot, 0, 0);
         const buyStartMsg = strip(await buyStartP);
-        if (!buyStartMsg.includes("購入中…")) {
+        if (/失敗|残高が足りません|売り切れ|購入上限|購入できませんでした/.test(buyStartMsg)) {
           throw new Error(`Lyla furnace buy did not start: ${buyStartMsg}`);
         }
         const buyDoneMsg = await until(
           "Lyla furnace purchase completion",
-          () => chatHistory.slice(buyMark).find((l) => /購入完了|失敗|残高が足りません|売り切れ/.test(l)),
+          () => chatHistory.slice(buyMark).find((l) => /購入完了|郵便|失敗|購入できませんでした|残高が足りません|売り切れ/.test(l)),
           15_000,
           150
         );
-        if (!buyDoneMsg.includes("購入完了")) {
+        if (/失敗|購入できませんでした|残高が足りません|売り切れ/.test(buyDoneMsg) && !/購入完了|郵便/.test(buyDoneMsg)) {
           throw new Error(`Lyla furnace purchase failed: ${buyDoneMsg}`);
+        }
+        // B-238: furnace is potion-trader (Lyla) equipment delivered by Core mail.
+        try {
+          const claimRes = await playerCommand(bot, "/fugu claim", (t) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(t), 10_000);
+          ctx.note(`claim: ${claimRes.matched}`);
+        } catch (e) {
+          ctx.note(`claim wait: ${e.message}`);
         }
         await until("purchased cauldron item in inventory", () => countItem(bot, "cauldron") >= 1, 8_000);
 

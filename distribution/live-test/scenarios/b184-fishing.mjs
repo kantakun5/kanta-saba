@@ -1,5 +1,5 @@
 // B-184 FuguFishing live verification:
-// (a) Plugin load, 35 species / status, SQLite WAL schema v1 & integrity_check
+// (a) Plugin load, 67 species / status, SQLite WAL schema v1 & integrity_check
 // (b) Simulated catches (incl. Nether lava fish), world record, dex & 10-species milestone claim
 // (c) Fish market sell & 25,000 daily cap enforcement
 // (d) Bait & display kit shop purchase (100% SINK)
@@ -7,6 +7,7 @@
 // (f) 10-min tournament start/score/end & prize payout
 // (g) GachaFishingListener coexistence check
 // (h) /menu adventure fishing entry & HubPanelProvider / Chest GUI verification
+// (i) B-255 67 species: manbo give + fish_id PDC / custom item_model check
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -34,7 +35,7 @@ function assertVerify(serverHome) {
   if (
     serverHome.includes("コピー") ||
     serverHome.includes("26.2 - ") ||
-    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder))
+    !(folder === "26.2" || /^slot-[1-9]\d*$/.test(folder) || /^b238-ephemeral(?:-[a-z0-9]+)+$/i.test(folder))
   ) {
     throw new Error(`refusing server path ${serverHome}`);
   }
@@ -142,6 +143,19 @@ export async function run(ctx) {
     return strip(await wait);
   }
 
+  // B-238: display-kit equipment (aquarium/gyotaku) settles into Core mail;
+  // claim it via /fugu claim (bait remains a direct purchase).
+  async function claimMailbox(bot) {
+    const heard = ctx.bots
+      .waitMessage(bot, (line) => /claimStatus=CLAIMED|郵便を .*受け取りました|mailbox empty/.test(strip(line)), 6_000)
+      .catch(() => null);
+    await pause(bot);
+    bot.chat("/fugu claim");
+    const line = await heard;
+    if (line) ctx.note(`claim: ${strip(line)}`);
+    await ctx.sleep(400);
+  }
+
   async function openWindowByChat(bot, chatCmd, titleMatcher, timeoutMs = 20_000) {
     await pause(bot);
     const winPromise = new Promise((resolve, reject) => {
@@ -219,13 +233,13 @@ export async function run(ctx) {
 
       const statusOut = await rcon("fish admin status");
       ctx.note(statusOut);
-      if (!statusOut.includes("species=35") || !statusOut.includes("db=ok")) {
+      if (!statusOut.includes("species=67") || !statusOut.includes("db=ok")) {
         throw new Error(`unexpected fish admin status: ${statusOut}`);
       }
 
       if (!fs.existsSync(fishingDb)) throw new Error(`missing ${fishingDb}`);
       const uv = Number(fQuery("PRAGMA user_version")[0].user_version);
-      if (uv !== 1) throw new Error(`expected user_version=1, got ${uv}`);
+      if (uv < 2) throw new Error(`expected user_version>=2, got ${uv}`);
       const integ = fQuery("PRAGMA integrity_check")[0];
       if (String(integ.integrity_check).toLowerCase() !== "ok") {
         throw new Error(`integrity_check failed: ${JSON.stringify(integ)}`);
@@ -240,6 +254,7 @@ export async function run(ctx) {
         "player_daily_sell",
         "player_prefs",
         "dex_milestones",
+        "fish_sell_audit",
       ]) {
         if (!tables.has(req)) throw new Error(`missing fishing.db table ${req}`);
       }
@@ -319,6 +334,51 @@ export async function run(ctx) {
       return "nether catch + world_record + dex>=10 + 54-slot GUI + milestone OK";
     }, 150_000);
 
+    await ctx.step("(b2) B-255 新魚 manbo 付与＋PDC(fugu_fishing:fish_id)・custom item_model確認", async () => {
+      await rcon(`clear ${BOT1}`);
+      const giveOut = await rcon(`fish admin give ${BOT1} manbo 200.0`);
+      ctx.note(`give manbo: ${giveOut.slice(0, 200)}`);
+      await waitUntil("manbo in inventory", () => countFishItems(bot1) >= 1, 8_000);
+
+      // PDC は b253-cooking-ingredients と同じ直接パスで実読する（全体ダンプではキー名が出てこないため使わない）
+      const pdcOut = await rcon(
+        `data get entity ${BOT1} Inventory[{id:"minecraft:tropical_fish"}].components."minecraft:custom_data".PublicBukkitValues."fugu_fishing:fish_id"`
+      );
+      ctx.note(`manbo PDC: ${pdcOut.slice(0, 200)}`);
+      if (!pdcOut.includes("manbo")) {
+        throw new Error(`manbo fish_id PDC missing: ${pdcOut.slice(0, 300)}`);
+      }
+
+      await equipHotbar(bot1, "tropical_fish");
+      let lastModelOut = "";
+      let heldOut = "";
+      try {
+        await waitUntil("manbo item_model on SelectedItem", async () => {
+          const direct = await rcon(
+            `data get entity ${BOT1} SelectedItem.components."minecraft:item_model"`
+          );
+          lastModelOut = direct;
+          if (direct.includes("fugu_fishing:fish_manbo")) {
+            heldOut = direct;
+            return true;
+          }
+          const held = await rcon(`data get entity ${BOT1} SelectedItem`);
+          lastModelOut = held;
+          if (held.includes("fugu_fishing:fish_manbo")) {
+            heldOut = held;
+            return true;
+          }
+          return false;
+        }, 8_000);
+      } catch (err) {
+        throw new Error(`manbo custom item_model missing (${lastModelOut.slice(0, 300)}): ${err.message}`);
+      }
+      ctx.note(`manbo item_model: ${heldOut.slice(0, 300)}`);
+
+      await rcon(`clear ${BOT1}`);
+      return "manbo give + fish_id PDC + fugu_fishing:fish_manbo item_model OK";
+    }, 90_000);
+
     await ctx.step("(c)(d) 魚市場売却＆日次25,000上限＋ショップ餌・水槽購入(SINK)", async () => {
       await rcon(`clear ${BOT1}`);
       await rcon(`fish admin resetdaily ${BOT1}`);
@@ -345,16 +405,24 @@ export async function run(ctx) {
       await rcon(`fish admin resetdaily ${BOT1}`);
 
       // Buy magma_bait (400C) and aquarium (5000C) via SHOP tab in /fish classic
+      // B-238 fixture: aquarium is blocks-trader (Tobii) equipment delivered by Core mail.
+      ctx.note("unlock blocks -> " + (await rcon(`fuguvillager unlock ${BOT1} blocks b238-live-test-fixture`)));
       const shopWin = await openWindowByChat(bot1, "/fish classic", (t) => t.includes("本格釣り"));
       await bot1.clickWindow(2, 0, 0); // SLOT_TAB_SHOP
       await ctx.sleep(500);
-      await bot1.clickWindow(14, 0, 0); // magma_bait (400C)
+      await bot1.clickWindow(14, 0, 0); // magma_bait (400C, non-equipment direct purchase)
       await ctx.sleep(500);
-      await bot1.clickWindow(33, 0, 0); // aquarium (5000C)
+      const aquariumDoneP = ctx.bots
+        .waitMessage(bot1, (line) => strip(line).includes("購入が確定しました"), 20_000)
+        .catch(() => null);
+      await bot1.clickWindow(33, 0, 0); // aquarium (5000C, B-238 equipment -> Core mail)
+      const aquariumDone = await aquariumDoneP;
+      ctx.note(`aquarium purchase settled: ${aquariumDone || "(completion chat not observed; verifying via claim/inventory)"}`);
       await ctx.sleep(600);
       if (bot1.currentWindow) {
         bot1.closeWindow(bot1.currentWindow);
       }
+      await claimMailbox(bot1);
 
       await waitUntil("bought magma_bait + aquarium in inventory", () => {
         const items = bot1.inventory.items();

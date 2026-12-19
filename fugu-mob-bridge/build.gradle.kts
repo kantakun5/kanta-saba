@@ -12,6 +12,7 @@ dependencies {
 
     testImplementation(libs.paper.api)
     testImplementation(project(":fugu-core-api"))
+    testImplementation(project(":fugu-gacha"))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
 }

@@ -1,5 +1,6 @@
 package dev.fugu.companion.fabric.client;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.combat.CombatClientSettings;
 import dev.fugu.companion.client.combat.CombatClientSettings.HintMode;
 import dev.fugu.companion.client.combat.CombatClientSettings.ShoulderSide;
@@ -10,7 +11,10 @@ import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.CombatStatsSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
+import dev.fugu.companion.client.ui.McUiPalette;
 import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -36,6 +40,7 @@ public final class CombatMenuScreen extends Screen {
 
     private Button modeButton;
     private Button migrateButton;
+    private Button dummyButton;
     private Button lifeFovLabelBtn;
     private Button combatFovLabelBtn;
     private Button rememberPerspBtn;
@@ -195,12 +200,11 @@ public final class CombatMenuScreen extends Screen {
                                 .tooltip(Tooltip.create(Component.literal("手持ち・インベントリの紙スキルを仮想ストレージへ無損失移行")))
                                 .build());
         ry = rowY[4];
-        addRenderableWidget(
-                Button.builder(
-                                Component.literal("訓練かかし入手"),
-                                btn -> CombatNetworking.sendAction("GIVE_DUMMY"))
-                        .bounds(rightX, ry, rightW, rowH)
-                        .build());
+        dummyButton =
+                addRenderableWidget(
+                        new CombatDummyButton(
+                                rightX, ry, rightW, rowH, dummyButtonLabel(), btn -> CombatNetworking.buyDummy()));
+        dummyButton.setTooltip(dummyButtonTooltip());
 
         // Right pane bottom: Camera, FOV & Visual settings (persisted to combat.properties)
         CombatClientSettings settings = CombatClientSettings.get();
@@ -709,6 +713,11 @@ public final class CombatMenuScreen extends Screen {
         if (migrateButton != null) {
             migrateButton.setMessage(migrateButtonLabel());
         }
+        if (dummyButton != null) {
+            dummyButton.setMessage(dummyButtonLabel());
+            dummyButton.setTooltip(dummyButtonTooltip());
+            dummyButton.active = CombatHudState.get().isDummyPurchasable();
+        }
         if (lifeFovLabelBtn != null) {
             lifeFovLabelBtn.setMessage(lifeFovLabel());
         }
@@ -749,6 +758,39 @@ public final class CombatMenuScreen extends Screen {
         if (hudLayoutBtn != null) {
             hudLayoutBtn.setTooltip(hudLayoutTooltip());
         }
+    }
+
+    private static Component dummyButtonLabel() {
+        var shop = CombatHudState.get().snapshot().map(CombatStateSnapshot::dummyShop).orElse(null);
+        if (shop == null || shop.priceMinor() <= 0L) {
+            return Component.literal("訓練かかし入手 (未解放)");
+        }
+        long coins = shop.priceMinor() / 100L;
+        if (CombatHudState.get().isDummyPurchasable()) {
+            return Component.literal("訓練かかし購入 ¥" + coins);
+        }
+        if (CombatHudState.get().dummyRejectReason() != null) {
+            return Component.literal("訓練かかし入手 (未解放)");
+        }
+        return Component.literal("訓練かかし (¥" + coins + ")");
+    }
+
+    private static Tooltip dummyButtonTooltip() {
+        EquipmentRejectReason reject = CombatHudState.get().dummyRejectReason();
+        var shop = CombatHudState.get().snapshot().map(CombatStateSnapshot::dummyShop).orElse(null);
+        String text;
+        if (reject == null) {
+            text = "購入確定後は郵便で届きます: " + EquipmentRejectReason.CLAIM_HINT_JA;
+        } else {
+            text = reject.displayMessageJa();
+            if (shop != null && !shop.traderLocationHint().isBlank()) {
+                text += "\n" + shop.traderLocationHint();
+            }
+            if (shop != null && shop.ownedCount() > 0) {
+                text += "\n所有 " + shop.ownedCount() + "/" + shop.maxOwned() + "体（上限あり）";
+            }
+        }
+        return Tooltip.create(Component.literal(text));
     }
 
     private static Component modeButtonLabel() {
@@ -872,5 +914,62 @@ public final class CombatMenuScreen extends Screen {
             return ellipsis;
         }
         return font.plainSubstrByWidth(text, limit, false) + ellipsis;
+    }
+
+    /**
+     * Dark-theme variant of {@code McGuiChrome.McLightDisabledButton}: enabled state keeps the
+     * vanilla button sprite, while disabled state sinks into the dark combat menu palette instead
+     * of a bright light-stone slab.
+     */
+    private static final class CombatDummyButton extends Button {
+        CombatDummyButton(
+                int x, int y, int width, int height, Component message, OnPress onPress) {
+            super(x, y, width, height, message, onPress, DEFAULT_NARRATION);
+        }
+
+        @Override
+        protected void extractContents(
+                GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+            if (this.active) {
+                this.extractDefaultSprite(g);
+                this.extractDefaultLabel(
+                        g.textRendererForWidget(this, GuiGraphicsExtractor.HoveredTextEffects.NONE));
+                return;
+            }
+            int x = getX();
+            int y = getY();
+            int w = getWidth();
+            int h = getHeight();
+            if (w <= 0 || h <= 0) {
+                return;
+            }
+            g.fill(x, y, x + w, y + h, 0xFF3C3C3C);
+            g.outline(x, y, w, h, 0xFF1A1A1A);
+            if (w >= 4 && h >= 4) {
+                g.fill(x + 1, y + 1, x + w - 2, y + 2, 0xFF4A4A4A);
+                g.fill(x + 1, y + 2, x + 2, y + h - 2, 0xFF4A4A4A);
+                g.fill(x + 2, y + h - 2, x + w - 1, y + h - 1, 0xFF2A2A2A);
+                g.fill(x + w - 2, y + 2, x + w - 1, y + h - 2, 0xFF2A2A2A);
+            }
+            Font font = Minecraft.getInstance().font;
+            String label = trimLabel(font, getMessage().getString(), Math.max(8, w - 4));
+            int tx = x + Math.max(2, (w - font.width(label)) / 2);
+            int ty = y + Math.max(1, (h - 8) / 2);
+            g.text(font, label, tx, ty, McUiPalette.DARK_TEXT_MUTED, false);
+        }
+
+        private static String trimLabel(Font font, String text, int maxWidth) {
+            if (text == null || text.isEmpty() || maxWidth <= 0) {
+                return "";
+            }
+            if (font.width(text) <= maxWidth) {
+                return text;
+            }
+            int ellW = font.width("…");
+            if (maxWidth <= ellW) {
+                return font.plainSubstrByWidth(text, maxWidth);
+            }
+            return font.plainSubstrByWidth(text, maxWidth - ellW) + "…";
+        }
     }
 }

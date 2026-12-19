@@ -38,6 +38,9 @@ final class CraftGui {
     static final int CLOSE_BUTTON_SLOT = 52;
 
     static final int HEADER_SLOT = 4;
+    static final int BOSS_TOOL_LABEL_SLOT = 28;
+    static final int BOSS_WHETSTONE_SLOT = 29;
+    static final int BOSS_REINFORCE_SLOT = 30;
     static final int BACK_SLOT = 45;
     static final int SUBVIEW_CLOSE_SLOT = 53;
     static final int ODDS_LEVEL_SLOT_START = 20;
@@ -60,6 +63,7 @@ final class CraftGui {
     private final CraftEconomy economy;
     private final RerollService rerollService;
     private final NamespacedKey actionKey;
+    private final boolean bossToolsEnabled;
 
     CraftGui(
             JavaPlugin plugin,
@@ -69,6 +73,18 @@ final class CraftGui {
             PlayerCraftProgress progress,
             CraftEconomy economy,
             RerollService rerollService) {
+        this(plugin, tables, rerollConfig, items, progress, economy, rerollService, false);
+    }
+
+    CraftGui(
+            JavaPlugin plugin,
+            CraftTables tables,
+            RerollConfig rerollConfig,
+            AffixItems items,
+            PlayerCraftProgress progress,
+            CraftEconomy economy,
+            RerollService rerollService,
+            boolean bossToolsEnabled) {
         Objects.requireNonNull(plugin, "plugin");
         this.tables = Objects.requireNonNull(tables, "tables");
         this.rerollConfig = rerollConfig == null ? RerollConfig.defaults() : rerollConfig;
@@ -77,6 +93,7 @@ final class CraftGui {
         this.economy = Objects.requireNonNull(economy, "economy");
         this.rerollService = Objects.requireNonNull(rerollService, "rerollService");
         this.actionKey = new NamespacedKey(plugin, "craft_gui_action");
+        this.bossToolsEnabled = bossToolsEnabled;
     }
 
     void openMain(Player player) {
@@ -189,7 +206,7 @@ final class CraftGui {
         fillBackground(inv);
         switch (holder.view()) {
             case MAIN -> renderMain(player, holder, inv);
-            case CATALOG -> renderCatalog(inv);
+            case CATALOG -> renderCatalog(player, inv);
             case ODDS -> renderOdds(player, inv);
         }
     }
@@ -270,7 +287,7 @@ final class CraftGui {
                 button(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED, List.of("メニューを閉じる")));
     }
 
-    private void renderCatalog(Inventory inv) {
+    private void renderCatalog(Player player, Inventory inv) {
         inv.setItem(
                 HEADER_SLOT,
                 button(
@@ -302,12 +319,67 @@ final class CraftGui {
                             NamedTextColor.AQUA,
                             lore));
         }
+        boolean bossUnlocked =
+                player != null && BossProcessingAccess.isBlacksmithUnlocked(player.getUniqueId());
+        if (!bossToolSlots(bossToolsEnabled, bossUnlocked).isEmpty()) {
+            inv.setItem(
+                    BOSS_TOOL_LABEL_SLOT,
+                    button(
+                            Material.NETHER_STAR,
+                            null,
+                            "王殺しの道具",
+                            NamedTextColor.GOLD,
+                            List.of("精錬残滓から作る対ボス準備品", "武器・防具に適用して20分間有効")));
+            inv.setItem(
+                    BOSS_WHETSTONE_SLOT,
+                    buttonComponents(
+                            Material.valueOf(BossToolCatalog.WHETSTONE.baseMaterialName()),
+                            null,
+                            BossToolCatalog.WHETSTONE.displayName(),
+                            NamedTextColor.GOLD,
+                            loreComponents(bossToolGuideLines(BossToolCatalog.WHETSTONE))));
+            inv.setItem(
+                    BOSS_REINFORCE_SLOT,
+                    buttonComponents(
+                            Material.valueOf(BossToolCatalog.REINFORCE.baseMaterialName()),
+                            null,
+                            BossToolCatalog.REINFORCE.displayName(),
+                            NamedTextColor.GOLD,
+                            loreComponents(bossToolGuideLines(BossToolCatalog.REINFORCE))));
+        }
         inv.setItem(
                 BACK_SLOT,
                 button(Material.ARROW, ACTION_OPEN_MAIN, "戻る", NamedTextColor.AQUA, List.of("メイン画面へ戻る")));
         inv.setItem(
                 SUBVIEW_CLOSE_SLOT,
                 button(Material.BARRIER, ACTION_CLOSE, "閉じる", NamedTextColor.RED, List.of("メニューを閉じる")));
+    }
+
+    private static List<Component> loreComponents(List<String> lines) {
+        ArrayList<Component> lore = new ArrayList<>();
+        for (String line : lines) {
+            lore.add(loreLine(line));
+        }
+        return lore;
+    }
+
+    static List<Integer> bossToolSlots(boolean enabled) {
+        // Player 文脈が取れない純表示用の互換シグネチャ（解禁状態は画面を開く Player 側で絞る）。
+        return bossToolSlots(enabled, true);
+    }
+
+    static List<Integer> bossToolSlots(boolean enabled, boolean unlocked) {
+        return enabled && unlocked
+                ? List.of(BOSS_TOOL_LABEL_SLOT, BOSS_WHETSTONE_SLOT, BOSS_REINFORCE_SLOT)
+                : List.of();
+    }
+
+    static List<String> bossToolGuideLines(BossToolCatalog.Definition definition) {
+        return BossToolCatalog.guideLines(definition);
+    }
+
+    boolean bossToolsEnabled() {
+        return bossToolsEnabled;
     }
 
     private void renderOdds(Player player, Inventory inv) {

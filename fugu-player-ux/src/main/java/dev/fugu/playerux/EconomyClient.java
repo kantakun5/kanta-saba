@@ -472,6 +472,15 @@ public final class EconomyClient {
         return (value == null || value.isBlank()) ? fallback : value.trim();
     }
 
+    /**
+     * Active Core control context (same gate as {@link #activeEconomy()}: CurrencyService and
+     * ControlPlaneService registered, status OK + ACTIVE + adopted context present). Exposed
+     * for the B-239 onboarding reward, which submits through OperationService with this context.
+     */
+    public Optional<ControlContext> activeControlContext() {
+        return activeEconomy().map(ActiveEco::ctx);
+    }
+
     private Optional<ActiveEco> activeEconomy() {
         if (Bukkit.getServer() == null) {
             return Optional.empty();

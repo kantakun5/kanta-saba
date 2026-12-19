@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -473,7 +474,7 @@ public final class SlotMachineManager {
         SlotFx.betChange(player, live.visuals.center());
         paintStatus(live, player, presets[next]);
         pushOddsHud(player);
-        player.sendActionBar(
+        ActionBarOutbox.show("FuguGacha", player,
                 Component.text(
                         "賭け金 " + BlackjackMath.formatMinor(presets[next], slotService.scale()),
                         NamedTextColor.GOLD));
@@ -615,28 +616,38 @@ public final class SlotMachineManager {
         slotService.spinWithShow(
                 player,
                 stake,
-                (p, result, done) ->
+                new SlotService.SpinShow() {
+                    @Override
+                    public void show(
+                            org.bukkit.entity.Player p, SlotMath.SpinResult result, Runnable done) {
+                        // Placeholder animation only (B-248): finale FX waits for onSettled.
                         live.visuals.playSpin(
                                 p,
                                 result,
                                 () -> {
                                     live.spinning = false;
                                     live.spinner = null;
-                                    try {
-                                        if (result.coinWin()) {
-                                            SlotFx.win(plugin, p, live.visuals.center(), result);
-                                        }
-                                        if (result.hasTicketBonus()) {
-                                            SlotFx.ticketBonus(plugin, p, live.visuals.center(), result);
-                                        }
-                                        paintStatus(live, p, stake);
-                                    } catch (RuntimeException ex) {
-                                        plugin.getLogger()
-                                                .warning("slot settle fx failed: " + ex.getMessage());
-                                    } finally {
-                                        done.run();
-                                    }
-                                }),
+                                    done.run();
+                                });
+                    }
+
+                    @Override
+                    public void onSettled(
+                            org.bukkit.entity.Player p, SlotMath.SpinResult result) {
+                        try {
+                            if (result.coinWin()) {
+                                SlotFx.win(plugin, p, live.visuals.center(), result);
+                            }
+                            if (result.hasTicketBonus()) {
+                                SlotFx.ticketBonus(plugin, p, live.visuals.center(), result);
+                            }
+                            paintStatus(live, p, stake);
+                        } catch (RuntimeException ex) {
+                            plugin.getLogger()
+                                    .warning("slot settle fx failed: " + ex.getMessage());
+                        }
+                    }
+                },
                 () -> {
                     live.spinning = false;
                     live.spinner = null;
@@ -657,7 +668,7 @@ public final class SlotMachineManager {
             long[] presets = SlotBets.presets(plugin.getConfig());
             int index = betIndexByPlayer.getOrDefault(player.getUniqueId(), 0);
             long stake = presets[Math.min(index, presets.length - 1)];
-            player.sendActionBar(
+            ActionBarOutbox.show("FuguGacha", player,
                     Component.text("✦ 右クリック:スピン  左クリック:賭け金  ", NamedTextColor.YELLOW)
                             .append(
                                     Component.text(

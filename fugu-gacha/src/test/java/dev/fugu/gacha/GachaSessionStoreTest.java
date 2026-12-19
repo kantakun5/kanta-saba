@@ -9,9 +9,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Proxy;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Logger;
 import org.bukkit.NamespacedKey;
@@ -155,5 +158,249 @@ final class GachaSessionStoreTest {
         assertTrue(GachaSessionStore.ensureGachaPrizeTag(pdc));
         assertEquals((byte) 1, stored.get("fugu:gacha_prize"));
         assertFalse(GachaSessionStore.ensureGachaPrizeTag(pdc));
+    }
+
+    @Test
+    void ledgerBackedPutAndMarkRevealedPreservePaymentLinkage() throws Exception {
+        Logger logger = Logger.getLogger("gacha-session-test");
+        UUID playerId = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        String playerUuid = playerId.toString();
+        long now = 1_700_000_100_000L;
+        Path ledgerDir = tempDir.toPath().resolve("ledger-put-preserve");
+        Files.createDirectories(ledgerDir);
+        GachaLedgerDb db = new GachaLedgerDb(ledgerDir, logger);
+        db.startupInitialize(GachaLedgerDb.defaultYamlProbe(ledgerDir), null, false);
+        try {
+            GachaLedgerDb.SessionRow existing =
+                    new GachaLedgerDb.SessionRow(
+                            playerUuid,
+                            "sess-1",
+                            1L,
+                            "CLASSIC",
+                            false,
+                            0L,
+                            "pay-1",
+                            "rr-1",
+                            "cons-1",
+                            false,
+                            false,
+                            false,
+                            false,
+                            null,
+                            null,
+                            0L,
+                            null,
+                            "COMMON",
+                            3,
+                            false,
+                            "COAL",
+                            "unbreaking",
+                            "unbreaking",
+                            now,
+                            now);
+            db.upsertSession(existing);
+
+            GachaSessionStore store = new GachaSessionStore(tempDir, logger, session -> null);
+            store.bindLedger(db);
+
+            GachaSessionStore.Session session =
+                    new GachaSessionStore.Session(
+                            playerId,
+                            "COMMON",
+                            3,
+                            false,
+                            false,
+                            "COAL",
+                            "unbreaking",
+                            "unbreaking",
+                            null,
+                            now,
+                            false,
+                            false,
+                            false,
+                            "sess-1",
+                            "CLASSIC",
+                            1L,
+                            false);
+            store.put(session);
+
+            GachaLedgerDb.SessionRow afterPut = db.getSessionByPlayer(playerUuid).orElseThrow();
+            assertEquals("pay-1", afterPut.paymentAttemptId());
+            assertEquals("rr-1", afterPut.lastRerollPaymentAttemptId());
+            assertEquals("cons-1", afterPut.consumptionAttemptId());
+            assertFalse(afterPut.revealed());
+            assertEquals(1L, afterPut.version());
+
+            store.markRevealed(playerId);
+
+            GachaLedgerDb.SessionRow afterReveal = db.getSessionByPlayer(playerUuid).orElseThrow();
+            assertEquals("pay-1", afterReveal.paymentAttemptId());
+            assertEquals("rr-1", afterReveal.lastRerollPaymentAttemptId());
+            assertEquals("cons-1", afterReveal.consumptionAttemptId());
+            assertTrue(afterReveal.revealed());
+            assertEquals(1L, afterReveal.version());
+            assertTrue(store.get(playerId).revealed());
+
+            GachaSessionStore.Session updated =
+                    new GachaSessionStore.Session(
+                            playerId,
+                            "COMMON",
+                            4,
+                            false,
+                            false,
+                            "COAL",
+                            "unbreaking",
+                            "unbreaking",
+                            null,
+                            now,
+                            true,
+                            false,
+                            false,
+                            "sess-1",
+                            "CLASSIC",
+                            2L,
+                            false);
+            store.put(updated);
+
+            GachaLedgerDb.SessionRow afterVersionUpdate =
+                    db.getSessionByPlayer(playerUuid).orElseThrow();
+            assertEquals("pay-1", afterVersionUpdate.paymentAttemptId());
+            assertEquals("rr-1", afterVersionUpdate.lastRerollPaymentAttemptId());
+            assertEquals("cons-1", afterVersionUpdate.consumptionAttemptId());
+            assertTrue(afterVersionUpdate.revealed());
+            assertEquals(2L, afterVersionUpdate.version());
+            assertEquals(4, afterVersionUpdate.level());
+        } finally {
+            db.close();
+        }
+    }
+
+    @Test
+    void finalizeGateHeldAcrossAsyncWorkBlocksSecondFinalizeUntilReleased() {
+        // GachaReelGuiListener calls finalizeSession on click and again on close.
+        // While the first finalize holds FINALIZING (async TX + main callback pending),
+        // the second call must be rejected instead of queueing a duplicate TX.
+        GachaPlayerGate gate = new GachaPlayerGate();
+        UUID playerId = UUID.randomUUID();
+
+        assertTrue(gate.tryBeginFinalize(playerId));
+        assertEquals(GachaPlayerGate.Phase.FINALIZING, gate.phase(playerId));
+        assertFalse(gate.tryBeginFinalize(playerId));
+        assertFalse(gate.tryBeginPull(playerId));
+        assertFalse(gate.tryBeginReroll(playerId));
+
+        gate.endFinalize(playerId);
+        assertEquals(GachaPlayerGate.Phase.IDLE, gate.phase(playerId));
+        assertTrue(gate.tryBeginFinalize(playerId));
+        gate.endFinalize(playerId);
+    }
+
+    private static GachaLedgerDb.SessionRow ledgerRow(
+            String playerUuid, byte[] prizeBytes, int poolVersion, long now) {
+        return new GachaLedgerDb.SessionRow(
+                playerUuid,
+                "sess-" + playerUuid,
+                1L,
+                "CLASSIC",
+                false,
+                0L,
+                null,
+                null,
+                null,
+                false,
+                false,
+                false,
+                false,
+                null,
+                null,
+                0L,
+                prizeBytes,
+                "COMMON",
+                3,
+                false,
+                "COAL",
+                "unbreaking",
+                "minecraft:unbreaking",
+                now,
+                now,
+                poolVersion);
+    }
+
+    @Test
+    void corruptSessionsDetectedAndPoolVersionGatesRebuild() throws Exception {
+        Logger logger = Logger.getLogger("gacha-session-test");
+        UUID currentPlayer = UUID.fromString("44444444-4444-4444-4444-444444444444");
+        UUID legacyPlayer = UUID.fromString("55555555-5555-5555-5555-555555555555");
+        long now = 1_700_000_200_000L;
+        Path ledgerDir = tempDir.toPath().resolve("ledger-corrupt");
+        Files.createDirectories(ledgerDir);
+        GachaLedgerDb db = new GachaLedgerDb(ledgerDir, logger);
+        db.startupInitialize(GachaLedgerDb.defaultYamlProbe(ledgerDir), null, false);
+        try {
+            db.upsertSession(ledgerRow(currentPlayer.toString(), null, GachaPrizePool.POOL_VERSION, now));
+            db.upsertSession(ledgerRow(legacyPlayer.toString(), null, 0, now));
+
+            java.util.Set<UUID> rebuildInvokedFor = ConcurrentHashMap.newKeySet();
+            GachaSessionStore store =
+                    new GachaSessionStore(
+                            tempDir,
+                            logger,
+                            session -> {
+                                rebuildInvokedFor.add(session.playerId());
+                                return null;
+                            });
+            store.bindLedger(db);
+
+            // B-279 A-5: unrebuildable rows are recorded as corrupt instead of silently dropped.
+            assertTrue(store.isCorruptSession(currentPlayer));
+            assertTrue(store.isCorruptSession(legacyPlayer));
+            assertEquals(2, store.refreshCorruptSessions());
+            assertNull(store.get(currentPlayer));
+            // B-279 D-4: current-version rows attempt a rebuild; legacy version-0 rows are gated
+            // before the rebuilder (pool changed underneath them).
+            assertTrue(rebuildInvokedFor.contains(currentPlayer));
+            assertFalse(rebuildInvokedFor.contains(legacyPlayer));
+        } finally {
+            db.close();
+        }
+    }
+
+    @Test
+    void toRowRecordsPoolVersionAndCanonicalEnchantKey() throws Exception {
+        Logger logger = Logger.getLogger("gacha-session-test");
+        UUID playerId = UUID.fromString("66666666-6666-6666-6666-666666666666");
+        long now = 1_700_000_300_000L;
+        Path ledgerDir = tempDir.toPath().resolve("ledger-torow");
+        Files.createDirectories(ledgerDir);
+        GachaLedgerDb db = new GachaLedgerDb(ledgerDir, logger);
+        db.startupInitialize(GachaLedgerDb.defaultYamlProbe(ledgerDir), null, false);
+        try {
+            GachaSessionStore store = new GachaSessionStore(tempDir, logger, session -> null);
+            store.bindLedger(db);
+            store.put(
+                    new GachaSessionStore.Session(
+                            playerId,
+                            "COMMON",
+                            3,
+                            false,
+                            false,
+                            "COAL",
+                            "unbreaking",
+                            "unbreaking",
+                            null,
+                            now,
+                            false,
+                            false,
+                            false,
+                            "sess-torow",
+                            "CLASSIC",
+                            1L,
+                            false));
+            GachaLedgerDb.SessionRow row = db.getSessionByPlayer(playerId.toString()).orElseThrow();
+            assertEquals(GachaPrizePool.POOL_VERSION, row.prizePoolVersion());
+            assertEquals("minecraft:unbreaking", row.enchantKey());
+        } finally {
+            db.close();
+        }
     }
 }

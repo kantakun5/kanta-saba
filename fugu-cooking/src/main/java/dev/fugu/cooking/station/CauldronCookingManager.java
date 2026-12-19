@@ -1,12 +1,15 @@
 package dev.fugu.cooking.station;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
+import dev.fugu.cooking.catalog.BossResidueTokens;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.IngredientId;
 import dev.fugu.cooking.catalog.RecipeMatcher;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
 import dev.fugu.cooking.db.CookingDatabase;
@@ -62,7 +65,6 @@ import org.joml.Vector3f;
 public final class CauldronCookingManager {
     public static final String ENTITY_KIND_POT_ITEM = "pot_item";
     private static final long DROP_TRACK_TTL_MS = 8_000L;
-    private static final long AGED_CHEESE_SIMMER_MS = 1_600L;
 
     private record BlockPosKey(String world, int x, int y, int z) {}
 
@@ -73,7 +75,8 @@ public final class CauldronCookingManager {
         final CookingPotState state = new CookingPotState();
         CookingMinigameEngine.CauldronSession minigame;
         boolean instantMode;
-        boolean agedCheeseMode;
+        /** B-253: matched cauldron sub-recipe (includes legacy aged cheese), or {@code null}. */
+        RecipeMatcher.CauldronSubRecipe subRecipe;
         int rankLevel = 1;
         boolean waitingForAi;
         long cookTickCounter;
@@ -264,19 +267,32 @@ public final class CauldronCookingManager {
             if (player.getUniqueId().equals(state.ownerUuid()) && pot.minigame != null && !pot.instantMode) {
                 registerMinigameHit(player, pot);
             } else {
-                player.sendActionBar(Component.text("現在調理中です…", NamedTextColor.YELLOW));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("現在調理中です…", NamedTextColor.YELLOW));
             }
             return true;
         }
 
         if (!state.isEmpty() && state.ownerUuid() != null && !player.getUniqueId().equals(state.ownerUuid())) {
-            player.sendActionBar(Component.text("他のプレイヤーがこの大釜を使用中です", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("他のプレイヤーがこの大釜を使用中です", NamedTextColor.RED));
             return true;
         }
 
         Optional<ItemTokenResolver.ResolvedItem> resolvedOpt = ItemTokenResolver.resolve(held);
         if (resolvedOpt.isPresent()) {
             ItemTokenResolver.ResolvedItem resolved = resolvedOpt.get();
+            // B-251: ゲートOFF時は精錬残滓を投入・消費しない（AI創作への横滑りを防ぐ）。
+            if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
+                StationListener.sendBossDishGateOffWarning(player, resolved.token().japaneseName());
+                cleanupPotIfIdle(posKey, pot);
+                return true;
+            }
+            // B-268: ゲートONでもレベル不足の精錬残滓は投入・消費しない。
+            int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), harvesterLevel)) {
+                StationListener.sendBossDishLockedWarning(player, resolved.token(), harvesterLevel);
+                cleanupPotIfIdle(posKey, pot);
+                return true;
+            }
             if (CookingPotState.requiresFishGuard(resolved)) {
                 if (!state.consumeValidPendingFishConfirm(player.getUniqueId(), resolved.token(), nowMs)) {
                     state.setPendingFishConfirm(
@@ -291,7 +307,7 @@ public final class CauldronCookingManager {
                 }
             }
             if (!state.canAdd(resolved)) {
-                player.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", player, Component.text(
                         "大釜がいっぱいです（食材最大" + CookingPotState.MAX_MAIN_INGREDIENTS
                                 + "個・調味料最大" + CookingPotState.MAX_SEASONINGS + "個）",
                         NamedTextColor.RED));
@@ -304,7 +320,7 @@ public final class CauldronCookingManager {
                 StationListener.consumeOneFromHand(player, hand);
             }
             addIngredientToPot(pot, cauldronBlock, player.getUniqueId(), resolved, snapshot, refundable);
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "投入: " + resolved.token().japaneseName()
                             + " (食材 " + state.mainIngredientCount() + "/" + CookingPotState.MAX_MAIN_INGREDIENTS
                             + ", 調味料 " + state.seasoningCount() + "/" + CookingPotState.MAX_SEASONINGS
@@ -316,14 +332,14 @@ public final class CauldronCookingManager {
         if (state.isEmpty()) {
             boolean opened = callback.onOpenRecipeBook(player, DishStation.CAULDRON);
             if (!opened) {
-                player.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", player, Component.text(
                         "食材をポイポイ投げ込むか手持ちで右クリックし、素手右クリックで調理！", NamedTextColor.GOLD));
             }
             cleanupPotIfIdle(posKey, pot);
             return true;
         }
         if (state.mainIngredientCount() == 0) {
-            player.sendActionBar(Component.text("メインの食材を1つ以上入れてください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("メインの食材を1つ以上入れてください", NamedTextColor.RED));
             return true;
         }
 
@@ -360,7 +376,7 @@ public final class CauldronCookingManager {
         boolean hadGuard = pot.state.clearPendingFishConfirmFor(player.getUniqueId());
         if (pot.state.isEmpty()) {
             if (hadGuard) {
-                player.sendActionBar(Component.text("希少魚の調理をキャンセルしました", NamedTextColor.YELLOW));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("希少魚の調理をキャンセルしました", NamedTextColor.YELLOW));
                 cleanupPotIfIdle(posKey, pot);
                 return true;
             }
@@ -369,12 +385,12 @@ public final class CauldronCookingManager {
         UUID owner = pot.state.ownerUuid();
         boolean isOwner = owner == null || player.getUniqueId().equals(owner);
         if (!isOwner && !player.isOp() && !player.hasPermission("fugu.cooking.admin")) {
-            player.sendActionBar(Component.text("他のプレイヤーが投入した食材は取り出せません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("他のプレイヤーが投入した食材は取り出せません", NamedTextColor.RED));
             return true;
         }
         refundAndClearPot(pot, player, false);
         pots.remove(posKey);
-        player.sendActionBar(Component.text("大釜の食材をすべて取り出しました", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCooking", player, Component.text("大釜の食材をすべて取り出しました", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -534,9 +550,12 @@ public final class CauldronCookingManager {
         }
 
         long elapsedMs = Math.max(0L, nowMs - pot.state.startedAtMs());
-        if (pot.agedCheeseMode) {
-            owner.sendActionBar(Component.text("熟成チーズを発酵中…", NamedTextColor.GOLD));
-            if (elapsedMs >= AGED_CHEESE_SIMMER_MS) {
+        if (pot.subRecipe != null) {
+            String label = "aged_cheese".equals(pot.subRecipe.id())
+                    ? "熟成チーズを発酵中…"
+                    : pot.subRecipe.output().displayName() + "を仕込み中…";
+            ActionBarOutbox.show("FuguCooking", owner, Component.text(label, NamedTextColor.GOLD));
+            if (elapsedMs >= pot.subRecipe.simmerMs()) {
                 completePotCooking(owner, block, pot);
                 it.remove();
             }
@@ -554,7 +573,7 @@ public final class CauldronCookingManager {
 
         pot.minigame.tick(serverTickCounter, elapsedMs);
         if (!pot.minigame.isFinished()) {
-            owner.sendActionBar(Component.text(pot.minigame.renderActionBar(), NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguCooking", owner, Component.text(pot.minigame.renderActionBar(), NamedTextColor.GOLD));
             return;
         }
 
@@ -569,7 +588,7 @@ public final class CauldronCookingManager {
         CompletableFuture<AiRecipeRecord> future = pot.state.aiFuture();
         if (future != null && !future.isDone()) {
             pot.waitingForAi = true;
-            owner.sendActionBar(Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
+            ActionBarOutbox.show("FuguCooking", owner, Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
             return true;
         }
         return false;
@@ -580,12 +599,12 @@ public final class CauldronCookingManager {
         Location fxLoc = player.getLocation();
         if (result.hit()) {
             player.playSound(fxLoc, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.8f, 1.45f);
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "★ ナイス火加減！ (" + result.hits() + "/" + CookingMinigameEngine.CAULDRON_MAX_HITS + ")",
                     NamedTextColor.GREEN));
         } else {
             player.playSound(fxLoc, Sound.BLOCK_NOTE_BLOCK_BASS, 0.55f, 0.8f);
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "火加減が少しズレた！ (" + result.hits() + "/" + CookingMinigameEngine.CAULDRON_MAX_HITS + ")",
                     NamedTextColor.YELLOW));
         }
@@ -603,8 +622,24 @@ public final class CauldronCookingManager {
     }
 
     private void startCooking(Player player, Block cauldronBlock, ActivePot pot) {
+        // B-251: ゲートOFF時は精錬残滓を含む状態で調理を開始しない（食材は大釜に残す）。
+        if (BossResidueTokens.containsBlockedWhenBossDishesDisabled(pot.state.tokens(), config.bossDishesEnabled())) {
+            StationListener.sendBossDishGateOffWarning(player,
+                    BossResidueTokens.firstRefinedResidueToken(pot.state.tokens())
+                            .map(t -> t.japaneseName()).orElse(""));
+            return;
+        }
         boolean soul = StationListener.isSoulCampfire(cauldronBlock.getRelative(BlockFace.DOWN));
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.CAULDRON, pot.state.tokens());
+        // B-268: 精錬残滓を含む場合は解禁済みボス料理への一致が必須（AI創作で消費させない）。
+        int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(
+                DishStation.CAULDRON, pot.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+        if (BossResidueTokens.isRefinedStartBlocked(
+                pot.state.tokens(), config.bossDishesEnabled(), harvesterLevel, match)) {
+            StationListener.sendRefinedResidueStartBlockedWarning(
+                    player, pot.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+            return;
+        }
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 pot.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;
@@ -633,17 +668,17 @@ public final class CauldronCookingManager {
                 fishEval,
                 aiFuture);
         pot.rankLevel = rankLevel;
-        pot.agedCheeseMode = match.isAgedCheeseSubRecipe();
+        pot.subRecipe = match.cauldronSubRecipe().orElse(null);
         pot.instantMode = !minigameEnabled;
         pot.waitingForAi = false;
         pot.cookTickCounter = 0L;
-        pot.minigame = (!pot.instantMode && !pot.agedCheeseMode)
+        pot.minigame = (!pot.instantMode && pot.subRecipe == null)
                 ? new CookingMinigameEngine.CauldronSession(soul, serverTickCounter)
                 : null;
 
         Location fxLoc = cauldronBlock.getLocation().add(0.5, 0.9, 0.5);
         cauldronBlock.getWorld().playSound(fxLoc, Sound.ITEM_BUCKET_EMPTY, 0.7f, 1.1f);
-        if (pot.instantMode && !pot.agedCheeseMode && (aiFuture == null || aiFuture.isDone())) {
+        if (pot.instantMode && pot.subRecipe == null && (aiFuture == null || aiFuture.isDone())) {
             completePotCooking(player, cauldronBlock, pot);
             pots.remove(pot.key);
         }
@@ -658,7 +693,7 @@ public final class CauldronCookingManager {
         CompletableFuture<AiRecipeRecord> aiFuture = pot.state.aiFuture();
         boolean soul = pot.state.isSoulCampfire();
         int successes;
-        if (pot.agedCheeseMode) {
+        if (pot.subRecipe != null) {
             successes = 0;
         } else if (pot.instantMode) {
             successes = ThreadLocalRandom.current().nextInt(2);
@@ -666,25 +701,42 @@ public final class CauldronCookingManager {
             successes = pot.minigame == null ? 0 : pot.minigame.hits();
         }
         int rankLevel = pot.rankLevel;
+        RecipeMatcher.CauldronSubRecipe subRecipe = pot.subRecipe;
         pot.state.resetCookingState();
         pot.minigame = null;
+        pot.subRecipe = null;
 
         Location fxLoc = cauldronBlock.getLocation().add(0.5, 0.95, 0.5);
-        if (match != null && match.isAgedCheeseSubRecipe()) {
-            ItemStack cheese = CookingItems.createIngredient(IngredientId.AGED_CHEESE, 2);
-            ItemStack bucket = new ItemStack(Material.BUCKET, 1);
-            StationListener.giveOrDrop(player, cheese);
-            StationListener.giveOrDrop(player, bucket);
+        if (match != null && match.isCauldronSubRecipe()) {
+            // Fall back to the legacy aged-cheese entry if the stored entry is somehow absent.
+            RecipeMatcher.CauldronSubRecipe recipe = subRecipe != null
+                    ? subRecipe
+                    : match.cauldronSubRecipe().orElse(null);
+            IngredientId output = recipe != null ? recipe.output() : IngredientId.AGED_CHEESE;
+            int outputCount = recipe != null ? recipe.outputCount() : 2;
+            boolean agedCheese = recipe == null || "aged_cheese".equals(recipe.id());
+            ItemStack result = CookingItems.createIngredient(output, outputCount);
+            StationListener.giveOrDrop(player, result);
+            boolean bucketReturned = recipe == null || recipe.consumesMilkBucket();
+            if (bucketReturned) {
+                StationListener.giveOrDrop(player, new ItemStack(Material.BUCKET, 1));
+            }
             cauldronBlock.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, fxLoc, 10, 0.25, 0.2, 0.25, 0.0);
             cauldronBlock.getWorld().playSound(fxLoc, Sound.BLOCK_BREWING_STAND_BREW, 0.9f, 1.15f);
-            player.sendActionBar(Component.text("★ 熟成チーズ ×2 と空バケツが完成しました！", NamedTextColor.GOLD));
+            String doneLabel = agedCheese
+                    ? "★ 熟成チーズ ×2 と空バケツが完成しました！"
+                    : "★ " + output.displayName() + " ×" + outputCount + " が完成しました！"
+                            + (bucketReturned ? "（空バケツ返却）" : "");
+            ActionBarOutbox.show("FuguCooking", player, Component.text(doneLabel, NamedTextColor.GOLD));
             callback.onCookComplete(new CookCompletionCallback.CookOutcome(
-                    CookCompletionCallback.OutcomeKind.AGED_CHEESE,
+                    agedCheese
+                            ? CookCompletionCallback.OutcomeKind.AGED_CHEESE
+                            : CookCompletionCallback.OutcomeKind.CAULDRON_SUB_RECIPE,
                     player,
                     DishStation.CAULDRON,
                     1,
                     1,
-                    cheese,
+                    result,
                     null,
                     null,
                     fishEval,
@@ -696,6 +748,7 @@ public final class CauldronCookingManager {
         }
 
         StationListener.completeCookingOutcome(
+                plugin,
                 config,
                 callback,
                 player,
@@ -813,6 +866,31 @@ public final class CauldronCookingManager {
             return false;
         }
         ItemTokenResolver.ResolvedItem resolved = resolvedOpt.get();
+        // B-251: ゲートOFF時は精錬残滓ドロップを吸収・消費しない（地面に残す）。
+        if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
+            absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
+            Player gateThrower = throwerUuid == null ? null : plugin.getServer().getPlayer(throwerUuid);
+            if (gateThrower != null && gateThrower.isOnline()) {
+                StationListener.sendBossDishGateOffWarning(gateThrower, resolved.token().japaneseName());
+            }
+            return false;
+        }
+        // B-268: レベル不足の精錬残滓ドロップは吸収・消費せず地面に残す（投げ主/釜所有者で判定）。
+        {
+            BlockPosKey existingKey = keyOf(cauldron);
+            ActivePot existingPot = pots.get(existingKey);
+            UUID effectiveUuid = throwerUuid != null ? throwerUuid
+                    : (existingPot != null ? existingPot.state.ownerUuid() : null);
+            int level = BossDishLevels.harvesterChefLevel(effectiveUuid);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), level)) {
+                absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
+                Player throwerPlayer = throwerUuid == null ? null : plugin.getServer().getPlayer(throwerUuid);
+                if (throwerPlayer != null && throwerPlayer.isOnline()) {
+                    StationListener.sendBossDishLockedWarning(throwerPlayer, resolved.token(), level);
+                }
+                return false;
+            }
+        }
         BlockPosKey key = keyOf(cauldron);
         ActivePot pot = pots.computeIfAbsent(key, ActivePot::new);
         if (pot.state.isCooking()) {
@@ -863,7 +941,7 @@ public final class CauldronCookingManager {
         if (!pot.state.canAdd(resolved)) {
             absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
             if (thrower != null && thrower.isOnline()) {
-                thrower.sendActionBar(Component.text("大釜がいっぱいです（食材5個・調味料2個まで）", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", thrower, Component.text("大釜がいっぱいです（食材5個・調味料2個まで）", NamedTextColor.RED));
             }
             return false;
         }
@@ -888,7 +966,7 @@ public final class CauldronCookingManager {
         UUID owner = throwerUuid != null ? throwerUuid : pot.state.ownerUuid();
         addIngredientToPot(pot, cauldron, owner, resolved, snapshot, true);
         if (thrower != null && thrower.isOnline()) {
-            thrower.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", thrower, Component.text(
                     "ポイッ！ " + resolved.token().japaneseName()
                             + " (" + pot.state.mainIngredientCount() + "/" + CookingPotState.MAX_MAIN_INGREDIENTS + ")",
                     NamedTextColor.AQUA));
@@ -1023,6 +1101,7 @@ public final class CauldronCookingManager {
         pot.state.clearPendingFishConfirm();
         pot.state.resetCookingState();
         pot.minigame = null;
+        pot.subRecipe = null;
     }
 
     private void removeDisplayEntities(CookingPotState state) {

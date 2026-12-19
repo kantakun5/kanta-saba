@@ -1,0 +1,39 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "C-DENY-OUTER",
+    "runExecutionId":  "runexec-run-20261218-n-cdenyouter01-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-cdenyouter01-final\\C-DENY-OUTER",
+    "ports":  {
+                  "paperGame":  35770,
+                  "worker":  35771,
+                  "gateway":  35772,
+                  "mockAi":  35773,
+                  "harnessBridge":  35774
+              },
+    "injectedFault":  {
+                          "caseId":  "C-DENY-OUTER-01",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "COEXIST_FIXTURE_ADDED",
+                                             "path":  "plugins/FuguEnchantBridge-0.1.0-gate-fixture.jar",
+                                             "detail":  "valid FuguEnchantBridge gate fixture jar added to plugins"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "GATE_OUTER_COEXIST_DENY",
+                          "expectedPriorPassedGates":  [
+                                                           "O1",
+                                                           "O2",
+                                                           "O3"
+                                                       ],
+                          "lowLevelCode":  null,
+                          "step":  null
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_OUTER_COEXIST_DENY",
+    "outerGatesBypassed":  false
+}

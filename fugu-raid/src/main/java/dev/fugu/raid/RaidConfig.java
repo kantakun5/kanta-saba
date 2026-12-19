@@ -1,5 +1,7 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossStanceRules;
+import dev.fugu.api.combat.BossStanceTuning;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -15,7 +17,19 @@ public final class RaidConfig {
     public static final int DEFAULT_MAX_MOBS_PER_FLOOR = 12;
     public static final int MAX_MOBS_PER_FLOOR_CAP = 32;
 
+    /**
+     * B-230 canonical currency unit for all NEW raid transactions: scale 2, i.e. 100 minor
+     * units per coin. This matches {@code RaidArtifactCatalog.MINOR_PER_COIN} and the Core
+     * economy scale. Existing unresolved transactions keep their own stored unit/scale and
+     * must not be reconverted through these getters.
+     */
+    public static final int CANONICAL_ENTRY_CURRENCY_SCALE = 2;
+
+    public static final long CANONICAL_MINOR_PER_COIN = 100L;
+
     private final JavaPlugin plugin;
+
+    private volatile boolean currencyScaleWarningLogged;
 
     public RaidConfig(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -68,6 +82,15 @@ public final class RaidConfig {
         return Math.max(2, Math.min(8, config().getInt("raid.layout.depth", 4)));
     }
 
+    /**
+     * Legacy accessor for {@code raid.layout.floors} (B-230 patrol P2: dead setting). Floor
+     * count is tier-driven ({@code RaidTier.floors()}; tier-unspecified test builds resolve
+     * to TIER_1), and the shipped {@code config.yml} no longer carries this key. Retained
+     * only for API compatibility; new code must not use it to size a build.
+     *
+     * @deprecated dead setting; use {@code RaidTier.floors()}
+     */
+    @Deprecated(forRemoval = false)
     public int layoutFloors() {
         return Math.max(2, Math.min(4, config().getInt("raid.layout.floors", 3)));
     }
@@ -82,10 +105,25 @@ public final class RaidConfig {
         return Math.max(-60, Math.min(300, config().getInt("raid.module.bottom-floor-y", 63)));
     }
 
+    /**
+     * Legacy/unused (B-230): floors are separated along X and share {@link #bottomFloorY()},
+     * so {@code raid.module.top-floor-y} has no effect. Retained only for API compatibility;
+     * do not wire new code to it. The shipped {@code config.yml} key should be removed by the
+     * plugin wiring lane.
+     *
+     * @deprecated unused; all floors share {@link #bottomFloorY()}
+     */
+    @Deprecated(forRemoval = false)
     public int topFloorY() {
         return Math.max(bottomFloorY() + 8, config().getInt("raid.module.top-floor-y", 79));
     }
 
+    /**
+     * Always {@link RaidRoomHeight#MAX_INTERIOR_HEIGHT} (B-230): {@code
+     * raid.module.interior-height} is ignored because interior height is per-room-type
+     * (see {@code RaidRoomHeight.interiorHeightForCell}). The shipped {@code config.yml} key
+     * should be removed by the plugin wiring lane.
+     */
     public int interiorHeight() {
         return RaidRoomHeight.MAX_INTERIOR_HEIGHT;
     }
@@ -116,23 +154,44 @@ public final class RaidConfig {
         return Math.max(64, Math.min(65_536, configured));
     }
 
+    /**
+     * Legacy accessor for {@code raid.run.duration-seconds} (B-230 patrol P2: dead setting).
+     * Run duration is tier-driven ({@code RaidTier.durationSeconds()}), and the shipped
+     * {@code config.yml} no longer carries this key. Retained only for API compatibility;
+     * new code must not use it to time a run.
+     *
+     * @deprecated dead setting; use {@code RaidTier.durationSeconds()}
+     */
+    @Deprecated(forRemoval = false)
     public int runDurationSeconds() {
         int configured = config().getInt("raid.run.duration-seconds", 1200);
         return Math.max(30, Math.min(7200, configured));
     }
 
+    /**
+     * Legacy accessor for {@code raid.run.extract-seconds} (B-230: dead setting). The shipped
+     * config always sets {@code primary-extract-seconds}, so this value never drove the
+     * primary extraction timer. Retained only for API compatibility; new code must use
+     * {@link #primaryExtractSeconds()}.
+     *
+     * @deprecated dead setting; use {@link #primaryExtractSeconds()}
+     */
+    @Deprecated(forRemoval = false)
     public int extractSeconds() {
         int configured = config().getInt("raid.run.extract-seconds", 5);
         return Math.max(1, Math.min(60, configured));
     }
 
+    /**
+     * Primary extraction seconds (default 15). B-230: the legacy {@code
+     * raid.run.extract-seconds} fallback is removed — when {@code primary-extract-seconds}
+     * is unset the default 15 applies regardless of the dead legacy key, so the shipped
+     * config (which sets both) behaves exactly as before.
+     */
     public int primaryExtractSeconds() {
         if (config().isSet("raid.run.primary-extract-seconds")) {
             int configured = config().getInt("raid.run.primary-extract-seconds", 15);
             return Math.max(1, Math.min(60, configured));
-        }
-        if (config().isSet("raid.run.extract-seconds")) {
-            return extractSeconds();
         }
         return 15;
     }
@@ -233,18 +292,88 @@ public final class RaidConfig {
         return raw == null || raw.isBlank() ? "fugu_coin" : raw.trim();
     }
 
-    public int entryCurrencyScale() {
-        int scale = config().getInt("raid.entry.currency-scale", 2);
+    /**
+     * Raw {@code raid.entry.currency-scale} value clamped to {@code 0..6} (B-230 diagnostics
+     * and Core comparison only). New raid transactions must not convert with a non-canonical
+     * value; use {@link #canStartNewCurrencyTransaction(Integer)} to gate them.
+     */
+    public int configuredEntryCurrencyScale() {
+        int scale = config().getInt("raid.entry.currency-scale", CANONICAL_ENTRY_CURRENCY_SCALE);
         return Math.max(0, Math.min(6, scale));
     }
 
+    /** Whether the raid-side configured scale is the canonical 2 (B-230). */
+    public boolean isEntryCurrencyScaleCanonicalConfigured() {
+        return configuredEntryCurrencyScale() == CANONICAL_ENTRY_CURRENCY_SCALE;
+    }
+
+    /**
+     * Canonical entry currency scale for NEW transactions (B-230): always
+     * {@link #CANONICAL_ENTRY_CURRENCY_SCALE}. A non-canonical configured value is normalized
+     * here (with a one-time warning) instead of silently rescaling amounts; callers starting
+     * new transactions must additionally pass {@link #canStartNewCurrencyTransaction(Integer)}.
+     * Legacy replay of already-recorded operations must use their stored scale (see
+     * {@link #minorPerCoinForScale(int)}), never this normalized value.
+     */
+    public int entryCurrencyScale() {
+        if (!isEntryCurrencyScaleCanonicalConfigured()) {
+            warnCurrencyScaleMismatchOnce();
+        }
+        return CANONICAL_ENTRY_CURRENCY_SCALE;
+    }
+
+    /**
+     * Canonical minor units per coin for NEW transactions (B-230): always
+     * {@link #CANONICAL_MINOR_PER_COIN} (100), matching {@code RaidArtifactCatalog}.
+     */
     public long minorPerCoin() {
+        entryCurrencyScale();
+        return CANONICAL_MINOR_PER_COIN;
+    }
+
+    /** Minor-per-coin for an explicit scale (legacy replay/diagnostics only). */
+    public static long minorPerCoinForScale(int scale) {
+        int clamped = Math.max(0, Math.min(6, scale));
         long mult = 1L;
-        int scale = entryCurrencyScale();
-        for (int i = 0; i < scale; i++) {
+        for (int i = 0; i < clamped; i++) {
             mult *= 10L;
         }
         return mult;
+    }
+
+    /** Whether {@code scale} is the canonical scale 2; {@code null} (unknown) is not canonical. */
+    public static boolean isCanonicalCurrencyScale(Integer scale) {
+        return scale != null && scale == CANONICAL_ENTRY_CURRENCY_SCALE;
+    }
+
+    /**
+     * B-230 gate for starting a NEW raid currency transaction (entry charge, refund of a new
+     * charge, artifact exchange): the raid-side configured scale must be canonical 2 AND the
+     * Core effective scale (as verified by the caller against Core, e.g. FuguCore config/API)
+     * must be canonical 2. {@code null} means the Core effective unit could not be verified,
+     * so the new transaction must be stopped. This never applies to replaying an
+     * already-recorded unresolved operation, which keeps its stored amount/unit/operation id.
+     */
+    public boolean canStartNewCurrencyTransaction(Integer coreEffectiveScale) {
+        return isEntryCurrencyScaleCanonicalConfigured()
+                && isCanonicalCurrencyScale(coreEffectiveScale);
+    }
+
+    private void warnCurrencyScaleMismatchOnce() {
+        if (currencyScaleWarningLogged) {
+            return;
+        }
+        currencyScaleWarningLogged = true;
+        if (plugin != null && plugin.getLogger() != null) {
+            plugin.getLogger()
+                    .warning(
+                            "[FuguRaid] raid.entry.currency-scale="
+                                    + configuredEntryCurrencyScale()
+                                    + " is not canonical scale 2. New raid transactions use"
+                                    + " canonical 100 minor/coin and must be gated via"
+                                    + " canStartNewCurrencyTransaction(coreScale); legacy"
+                                    + " unresolved operations keep their stored unit.");
+        }
     }
 
     public int bossTelegraphTier1Ticks() {
@@ -276,6 +405,51 @@ public final class RaidConfig {
             case TIER_3 -> bossTelegraphTier3Ticks();
             case TIER_4 -> fastSkill ? bossTelegraphTier4FastTicks() : bossTelegraphTier4Ticks();
         };
+    }
+
+    /**
+     * B-275 共通体勢ゲージのチューニング（{@code raid.stance.*}）。
+     *
+     * <p>未設定時は {@link BossStanceRules} の既定値、範囲外・非有限値は
+     * {@link BossStanceTuning} 側で既定へクランプされる。ミリ秒系は {@code getDouble}
+     * で読み long へ変換する（小数部は切り捨て）。</p>
+     */
+    public BossStanceTuning stanceTuning() {
+        FileConfiguration cfg = config();
+        if (cfg == null) {
+            return BossStanceTuning.defaults();
+        }
+        double gainNormal = cfg.getDouble("raid.stance.gain-normal", BossStanceRules.GAIN_NORMAL);
+        double gainWeak = cfg.getDouble("raid.stance.gain-weak", BossStanceRules.GAIN_WEAK);
+        double gainJustDodge =
+                cfg.getDouble("raid.stance.gain-just-dodge", BossStanceRules.GAIN_JUST_DODGE);
+        double gainCounter =
+                cfg.getDouble("raid.stance.gain-counter", BossStanceRules.GAIN_COUNTER);
+        double gainPartBreak =
+                cfg.getDouble("raid.stance.gain-part-break", BossStanceRules.GAIN_PART_BREAK);
+        long breakDurationMs =
+                (long)
+                        cfg.getDouble(
+                                "raid.stance.break-duration-ms",
+                                (double) BossStanceRules.BREAK_DURATION_MS);
+        double breakDamageMultiplier =
+                cfg.getDouble(
+                        "raid.stance.break-damage-multiplier",
+                        BossStanceRules.BREAK_DAMAGE_MULTIPLIER);
+        long lockDurationMs =
+                (long)
+                        cfg.getDouble(
+                                "raid.stance.lock-duration-ms",
+                                (double) BossStanceRules.LOCK_DURATION_MS);
+        return BossStanceTuning.of(
+                gainNormal,
+                gainWeak,
+                gainJustDodge,
+                gainCounter,
+                gainPartBreak,
+                breakDurationMs,
+                breakDamageMultiplier,
+                lockDurationMs);
     }
 
     private int readBossTelegraphTicks(String key, int defaultValue) {

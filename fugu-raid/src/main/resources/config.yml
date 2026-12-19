@@ -5,15 +5,12 @@ raid:
   layout:
     width: 3
     depth: 4
-    floors: 3
     floor-separation-x: 256
   module:
     size: 16
     min-size: 8
     max-size: 25
     bottom-floor-y: 63
-    top-floor-y: 79
-    interior-height: 9
   elevator:
     cooldown-ms: 1000
   generation:
@@ -21,8 +18,6 @@ raid:
     batch-budget-ms: 3.0
     max-blocks-per-tick: 4096
   run:
-    duration-seconds: 1200
-    extract-seconds: 5
     primary-extract-seconds: 15
     secondary-extract-seconds: 8
     extract-radius: 3.0
@@ -49,6 +44,15 @@ raid:
     enabled: true
     spawn-in-test: false
     max-per-floor: 12
+  stance:
+    gain-normal: 2.0
+    gain-weak: 4.0
+    gain-just-dodge: 12.0
+    gain-counter: 12.0
+    gain-part-break: 25.0
+    break-duration-ms: 3000
+    break-damage-multiplier: 1.5
+    lock-duration-ms: 20000
 
 boss:
   telegraph:

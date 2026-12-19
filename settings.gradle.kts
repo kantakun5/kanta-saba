@@ -63,6 +63,7 @@ include(
     "fugu-jukebox",
     "fugu-lounge",
     "fugu-fishing",
+    "fugu-fishing-core",
     "fugu-tv-core",
     "fugu-blockgen-worker",
     "fugu-map-core",
@@ -70,4 +71,9 @@ include(
     "fugu-map",
     "fugu-map-gateway",
     "fugu-qol",
+    "fugu-tv",
+    "fugu-life-core",
+    "fugu-life",
+    "fugu-blocks",
+    "fugu-chat-ai",
 )

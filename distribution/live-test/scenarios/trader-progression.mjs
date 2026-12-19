@@ -271,8 +271,10 @@ export async function run(ctx) {
         const lineup = window.slots.slice(0, barBase);
         const shown = lineup.filter((s) => s && s.name && s.name !== "barrier").length;
         const locked = lineup.filter((s) => s && s.name === "barrier").length;
-        if (shown + locked !== 27) throw new Error(`food lineup ${shown + locked} != 27`);
-        if (shown !== 17) throw new Error(`tier0 unlocked ${shown} != 17`);
+        // B-240+: food shelf = 27 normal items (Tier0 17 unlocked + 10 locked) + 5 FuguCooking
+        // utensils (unlocked from Tier0, no duplicates) = 32 total / 22 unlocked.
+        if (shown + locked !== 32) throw new Error(`food lineup ${shown + locked} != 32`);
+        if (shown !== 22) throw new Error(`tier0 unlocked ${shown} != 22`);
         if (locked !== 10) throw new Error(`tier0 locked ${locked} != 10`);
         const sellTab = barBase + OFFSET_TAB_SELL;
         await openTab(sellTab);
@@ -376,7 +378,8 @@ export async function run(ctx) {
         const lineup = window.slots.slice(0, barBase);
         const unlocked = lineup.filter((s) => s && s.name && s.name !== "barrier").length;
         const locked = lineup.filter((s) => s && s.name === "barrier").length;
-        if (unlocked !== 25) throw new Error(`tier2 unlocked ${unlocked} != 25`);
+        // Tier2: 25 normal unlocked (27 - 2 locked) + 5 Tier0-unlocked cooking utensils = 30.
+        if (unlocked !== 30) throw new Error(`tier2 unlocked ${unlocked} != 30`);
         if (locked !== 2) throw new Error(`tier2 locked ${locked} != 2`);
         const appleSlot = lineup.findIndex((s) => s && s.name === "golden_apple");
         if (appleSlot < 0) {

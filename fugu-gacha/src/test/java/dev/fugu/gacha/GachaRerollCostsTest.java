@@ -1,6 +1,7 @@
 package dev.fugu.gacha;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
 
@@ -22,6 +23,27 @@ final class GachaRerollCostsTest {
         assertEquals(2_700_000, costs.cost(GachaTicketItems.Rarity.LEGENDARY, GachaRerollMode.ITEM));
         assertEquals(1_800_000, costs.cost(GachaTicketItems.Rarity.LEGENDARY, GachaRerollMode.ENCHANT));
         assertEquals(6_300_000, costs.cost(GachaTicketItems.Rarity.LEGENDARY, GachaRerollMode.FULL));
+    }
+
+    @Test
+    void negativeAndOverflowingBaselinesRejected() {
+        // B-279 D-3 (EC398): no silent clamping; downstream (int) casts must never wrap.
+        assertThrows(
+                IllegalArgumentException.class, () -> new GachaRerollCosts(-1, 100_000, 100_000));
+        assertThrows(
+                IllegalArgumentException.class, () -> new GachaRerollCosts(150_000, -1, 100_000));
+        assertThrows(
+                IllegalArgumentException.class, () -> new GachaRerollCosts(150_000, 100_000, -1));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new GachaRerollCosts(Integer.MAX_VALUE + 1L, 0, 0));
+        // FULL at the max (Morimori 40x) multiplier would overflow int.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new GachaRerollCosts(100_000_000, 100_000_000, 100_000_000));
+        // Zero baselines stay legal (free reroll path).
+        assertEquals(
+                0, new GachaRerollCosts(0, 0, 0).cost(GachaTicketItems.Rarity.MORIMORI, GachaRerollMode.FULL));
     }
 
     @Test

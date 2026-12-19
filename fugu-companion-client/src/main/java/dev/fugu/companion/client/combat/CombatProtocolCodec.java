@@ -1,6 +1,8 @@
 package dev.fugu.companion.client.combat;
 
+import dev.fugu.companion.client.common.EquipmentRejectReason;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.CombatStatsSnapshot;
+import dev.fugu.companion.client.combat.CombatStateSnapshot.DummyShop;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.DummySnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.PeerActorState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.SkillSlotState;
@@ -14,6 +16,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Binary framing + pure-Java JSON codec for {@code fugu:combat_state_s2c} ({@code FCS1}) and
@@ -29,6 +34,77 @@ public final class CombatProtocolCodec {
     public static final int MAX_INPUT_ACTION_BYTES = 256;
     private static final int STATE_HEADER_BYTES = 10; // 4B magic + 2B uint16 ver + 4B int32 len
     private static final int INPUT_HEADER_BYTES = 8; // 4B magic + 2B uint16 ver + 2B uint16 len
+
+    /** B-238 equipment wire contract version (design §6.1); mirrors the server codec. */
+    public static final int EQUIPMENT_CONTRACT_VERSION =
+            EquipmentRejectReason.EQUIPMENT_CONTRACT_VERSION;
+
+    /**
+     * B-238 equipment purchase action (design §6.1): {@code
+     * BUY_DUMMY:v2:<quoteId>:<orderOpId>:<expectedPriceMinor>:<catalogGeneration>:<viewEpoch>}.
+     * Identical to the server {@code CombatProtocolCodec.BUY_DUMMY_PATTERN}.
+     */
+    public static final Pattern BUY_DUMMY_PATTERN =
+            Pattern.compile(
+                    "^BUY_DUMMY:v2:([a-zA-Z0-9_-]{8,48}):([a-zA-Z0-9_-]{8,48}):([1-9][0-9]{0,9}):([0-9]{1,18}):([0-9]{1,18})$");
+
+    public record BuyDummyAction(
+            String quoteId, String orderOpId, long expectedPriceMinor, long catalogGeneration, long viewEpoch) {}
+
+    public static Optional<BuyDummyAction> parseBuyDummyAction(String action) {
+        if (action == null) {
+            return Optional.empty();
+        }
+        Matcher matcher = BUY_DUMMY_PATTERN.matcher(action);
+        if (!matcher.matches()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(
+                    new BuyDummyAction(
+                            matcher.group(1),
+                            matcher.group(2),
+                            Long.parseLong(matcher.group(3)),
+                            Long.parseLong(matcher.group(4)),
+                            Long.parseLong(matcher.group(5))));
+        } catch (NumberFormatException ex) {
+            return Optional.empty();
+        }
+    }
+
+    public static String encodeBuyDummyAction(
+            String quoteId,
+            String orderOpId,
+            long expectedPriceMinor,
+            long catalogGeneration,
+            long viewEpoch) {
+        String action =
+                "BUY_DUMMY:v2:"
+                        + quoteId
+                        + ":"
+                        + orderOpId
+                        + ":"
+                        + expectedPriceMinor
+                        + ":"
+                        + catalogGeneration
+                        + ":"
+                        + viewEpoch;
+        if (action.getBytes(StandardCharsets.UTF_8).length > MAX_INPUT_ACTION_BYTES
+                || parseBuyDummyAction(action).isEmpty()) {
+            throw new IllegalArgumentException("invalid BUY_DUMMY action");
+        }
+        return action;
+    }
+
+    /** Strict root-version guard: only exactly {@code 2} enables the dummy purchase path. */
+    public static boolean isStrictEquipmentContractVersion(long version) {
+        return EquipmentRejectReason.isStrictEquipmentContractVersion(version);
+    }
+
+    /** An equipment element is purchasable only with a non-blank durable quote id. */
+    public static boolean hasUsableQuoteId(String quoteId) {
+        return EquipmentRejectReason.hasUsableQuoteId(quoteId);
+    }
 
     private CombatProtocolCodec() {}
 
@@ -160,6 +236,8 @@ public final class CombatProtocolCodec {
                         ? toTarget(targetMap)
                         : TargetSnapshot.EMPTY;
         List<PeerActorState> peers = toPeers(root.get("peers"));
+        DummyShop dummyShop =
+                root.get("dummyShop") instanceof Map<?, ?> shopMap ? toDummyShop(shopMap) : null;
         return new CombatStateSnapshot(
                 asInt(root.get("v"), 1),
                 asString(root.get("job")),
@@ -183,7 +261,29 @@ public final class CombatProtocolCodec {
                 dummy,
                 asString(root.get("notice")),
                 target,
-                peers);
+                peers,
+                asInt(root.get("equipmentContractVersion"), 0),
+                dummyShop);
+    }
+
+    private static DummyShop toDummyShop(Map<?, ?> m) {
+        return new DummyShop(
+                asBoolean(m.get("enabled"), false),
+                asBoolean(m.get("unlocked"), false),
+                asString(m.get("itemKey")),
+                asString(m.get("optionArg")),
+                asLong(m.get("priceMinor"), 0L),
+                asString(m.get("quoteId")),
+                asLong(m.get("catalogGeneration"), 0L),
+                asLong(m.get("providerRegEpoch"), 0L),
+                asLong(m.get("viewEpoch"), 0L),
+                asInt(m.get("placedCount"), 0),
+                asInt(m.get("maxPlaced"), 2),
+                asInt(m.get("ownedCount"), 0),
+                asInt(m.get("maxOwned"), 2),
+                asBoolean(m.get("eligible"), false),
+                asString(m.get("reason")),
+                asString(m.get("traderLocationHint")));
     }
 
     private static SkillSlotState toSlot(Map<?, ?> m) {
@@ -244,6 +344,7 @@ public final class CombatProtocolCodec {
             }
             debuffs = parsed;
         }
+        // B-275 §2.6: 弱点・体勢は任意キー（旧 JSON・欠落時は既定値へフォールバック）。
         return new TargetSnapshot(
                 asBoolean(m.get("active"), false),
                 asString(m.get("name")),
@@ -251,7 +352,13 @@ public final class CombatProtocolCodec {
                 asDouble(m.get("maxHp"), 0.0),
                 asDouble(m.get("dist"), 0.0),
                 asBoolean(m.get("boss"), false),
-                debuffs);
+                debuffs,
+                asString(m.get("weakness")),
+                asDouble(m.get("stance"), 0.0),
+                asDouble(m.get("stanceMax"), 0.0),
+                asBoolean(m.get("stanceBroken"), false),
+                asLong(m.get("staggerRemainMs"), 0L),
+                asLong(m.get("stanceLockedMs"), 0L));
     }
 
     private static List<PeerActorState> toPeers(Object rawPeers) {

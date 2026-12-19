@@ -40,6 +40,9 @@ depth-strider-water-speed-cap: 5.0
 swift-sneak-speed-cap: 5.0
 # Looting: extra rolls = bridge power. 0 = no rolls ceiling.
 looting-rolls-cap: 128
+# Looting (B-248 B222-D014): only these worlds may grant native extra drops/XP; empty = deny-all.
+looting:
+  allowed-worlds: ["world", "world_nether", "world_the_end"]
 # Fortune: extra rolls = soft. 0 = no rolls ceiling. Chance still caps at 0.95.
 fortune-rolls-cap: 128
 # Silk Touch: overworld chest proc chance ceiling (0.005 = 0.5%, primary block only). 0 = no ceiling.

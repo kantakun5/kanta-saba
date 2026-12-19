@@ -9,6 +9,7 @@ import dev.fugu.companion.client.emoji.EmojiPickerLayout.PickerGeometry;
 import dev.fugu.companion.client.emoji.EmojiPickerLayout.Rect;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.DiscordEmojiTextureCache.TextureSample;
+import dev.fugu.companion.fabric.media.VoiceUiLayout;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -38,6 +39,8 @@ public final class ChatEmojiUi {
     private static EditBox activeChatInput;
     private static Integer hoverOverrideX;
     private static Integer hoverOverrideY;
+    private static final java.util.Random FACE_RANDOM = new java.util.Random();
+    private static int chatButtonFaceIndex;
 
     private static String activeQuery;
     private static String dismissedQuerySpan;
@@ -50,9 +53,10 @@ public final class ChatEmojiUi {
         if (screen == null || chatInput == null) {
             return;
         }
+        chatButtonFaceIndex = ChatInputIcons.pickFaceIndex(FACE_RANDOM);
         activeScreen = screen;
         activeChatInput = chatInput;
-        chatInput.setWidth(EmojiPickerLayout.chatInputWidth(screen.width));
+        chatInput.setWidth(VoiceUiLayout.chatInputWidth(screen.width, screen.height));
         Font font = Minecraft.getInstance().font;
         PickerGeometry geom = EmojiPickerLayout.pickerLayout(screen.width, screen.height);
         Rect sb = geom.searchBox();
@@ -266,10 +270,8 @@ public final class ChatEmojiUi {
                         : McUiPalette.CARD_OUTLINE;
         g.fill(btn.x(), btn.y(), btn.right(), btn.bottom(), bg);
         g.outline(btn.x(), btn.y(), btn.width(), btn.height(), outline);
-        String label = "絵";
-        int tx = btn.x() + Math.max(1, (btn.width() - font.width(label)) / 2);
-        int ty = btn.y() + Math.max(1, (btn.height() - 8) / 2);
-        g.text(font, label, tx, ty, McUiPalette.TEXT_PRIMARY, false);
+        ChatInputIcons.drawFace(
+                g, chatButtonFaceIndex, btn.x(), btn.y(), btn.width(), btn.height(), McUiPalette.TEXT_PRIMARY);
         if (hovered && !pickerOpen) {
             g.setComponentTooltipForNextFrame(
                     font, List.of(Component.literal("サーバー絵文字ピッカー")), mouseX, mouseY);
@@ -653,6 +655,10 @@ public final class ChatEmojiUi {
 
     public static boolean isPickerOpenForTest() {
         return pickerOpen;
+    }
+
+    public static int chatButtonFaceIndexForTest() {
+        return chatButtonFaceIndex;
     }
 
     public static void setPickerOpenForTest(boolean open) {

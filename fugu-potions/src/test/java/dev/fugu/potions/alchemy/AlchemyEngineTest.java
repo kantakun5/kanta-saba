@@ -27,10 +27,17 @@ import org.bukkit.Color;
 import org.bukkit.Particle;
 import org.bukkit.potion.PotionType;
 import org.bukkit.util.BoundingBox;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 class AlchemyEngineTest {
+    @AfterEach
+    void resetBossGate() {
+        // 静的ゲートの残留防止（P2-4）。
+        AlchemyRecipeCatalog.setBossPotionsEnabled(false);
+    }
+
     @Test
     void vanillaBrewingRecipesAndModifierChainsWork() {
         assertVanilla(AlchemyRecipeCatalog.BaseSpec.WATER, List.of("nether_wart"), PotionType.AWKWARD, AlchemyRecipeCatalog.VanillaForm.NORMAL);
@@ -71,8 +78,10 @@ class AlchemyEngineTest {
 
     @Test
     void all23FuguPotionsAndMysteryBrewMatchInCauldron() {
-        assertEquals(23, PotionKind.values().length);
-        assertEquals(23, AlchemyRecipeCatalog.fuguRecipes().size());
+        // B-251: 王殺し霊薬の代替精錬残滓バリアントを含め 30 エントリ（27 種）。
+        AlchemyRecipeCatalog.setBossPotionsEnabled(true);
+        assertEquals(27, PotionKind.values().length);
+        assertEquals(30, AlchemyRecipeCatalog.fuguRecipes().size());
 
         for (AlchemyRecipeCatalog.FuguRecipe recipe : AlchemyRecipeCatalog.fuguRecipes()) {
             AlchemyRecipeCatalog.PotMatch waterMatch =
@@ -194,7 +203,7 @@ class AlchemyEngineTest {
         reloaded.load();
         AlchemyProgressStore.ProgressSnapshot snap = reloaded.snapshot(pid);
         assertEquals(23, snap.discoveredCount());
-        assertEquals(24, snap.totalBrews());
+        assertEquals(28, snap.totalBrews());
         assertEquals(1, snap.concentratedBrews());
         assertFalse(snap.minigameEnabled());
         assertTrue(snap.masterTitleUnlocked());

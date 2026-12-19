@@ -1,7 +1,7 @@
 # B-242: Fugu Map 統合マップ基盤 — ゲーム内シンプルミニマップ＆ナビ × Web 3D/2D リアルタイムマップ × 汎用パーティ × 3状態死亡回収 × AIブロック/Jukebox/チャット/イベント統合
 
 - **作成日**: 2026-12-13（事前独立パトロール 2 班 A/B＋独立再パトロールの全 P0/P1/P2 指摘反映済み v3）
-- **状態**: `計画`（ユーザーヒアリング 12 項目＋追加仕様確認 4 項目確定・事前パトロール全件解消済み・最終監査提出版・実装未着手）
+- **状態**: CLOSED PASS（2026-12-14 全 Wave B-242a〜B-242g 実装・独立パトロール・隔離実機/ブラウザ 2 連検証＆Visual QA 完了・main 統合済み。ユーザー実機手触り確認＆本番展開は別承認待ち）
 - **基準コミット**: `main e6e25c13`（既存実コード参照パスは `C:\Users\12100f\Desktop\じさく` 基準）
 - **ブランチ / Worktree**: `feat/b242-fugu-map` / `wt-b242-fugu-map`（`B-241` は `feat/b241-combat-job-identity` で予約済みのため `B-242` を採番）
 - **レーン ID**: `ses-b242-fugu-map`
@@ -329,8 +329,8 @@ PlayerDeathEvent
 以下すべての項目を満たし、証跡を `docs/audits/YYYY-MM-DD-B-242-*.md` およびスクリーンショットフォルダへ保存した時点で `CLOSED` とする（証拠なき「動作確認済み」は一切禁止）。
 
 ### 5.1 単体テスト＆ビルド完全通過
-- [ ] 新設・変更全モジュール（`fugu-core-api`, `fugu-identity-registry`, `fugu-map-core`, `fugu-map`, `fugu-map-gateway`, `fugu-companion-bridge`, `fugu-core-plugin`, `fugu-player-ux`, `fugu-discord-hub`, `fugu-combat`, `fugu-jukebox`, `fugu-fishing`, `fugu-rpg`, `fugu-raid`, `fugu-mob-bridge`, `fugu-villager-bridge`, `fugu-command-hub`, `fugu-companion-client`, `fugu-companion-fabric`）の `./gradlew <module>:test --rerun-tasks --no-daemon` が 100% PASS（既知環境依存 2 件除く）。
-- [ ] 必須単体テスト網羅：
+- [x] 新設・変更全モジュール（`fugu-core-api`, `fugu-identity-registry`, `fugu-map-core`, `fugu-map`, `fugu-map-gateway`, `fugu-companion-bridge`, `fugu-core-plugin`, `fugu-player-ux`, `fugu-discord-hub`, `fugu-combat`, `fugu-jukebox`, `fugu-fishing`, `fugu-rpg`, `fugu-raid`, `fugu-mob-bridge`, `fugu-villager-bridge`, `fugu-command-hub`, `fugu-companion-client`, `fugu-companion-fabric`）の `./gradlew <module>:test --rerun-tasks --no-daemon` が 100% PASS（既知環境依存 2 件除く）。
+- [x] 必須単体テスト網羅：
   - **秘密保護＆並行 DB**: `git check-ignore` で `*.secret` / `sessions.db` / `cache/` が除外されること、`IdentityRegistry` の並行 `bind()`＋`findActivePrincipals()` マルチスレッド競合ゼロ、`map.db` `schema_meta` 未来版 Fail-Closed 拒否。
   - **可視性＆パーティバイパス全表**: `PUBLIC`/`APPROXIMATE`/`PARTY`/`HIDDEN` × `SELF`/`SAME_PARTY`/`OTHER` × 透明化（OP 含む）/スペクテイター/許可外ワールド（`fugu_raid`, `fugu_hunt_arena`, 任意インスタンス）の全組み合わせで未認可データが 1 バイトも出力されないこと、日次 HMAC 原点オフセット格子（TAB Y 省略含む）の境界非漏洩、権限喪失時の即時 `pov_revoked`＋ナビ解除。
   - **パーティ＆一時ピン**: 最大 8 人上限、招待 60 秒失効、リーダー脱退最古参委譲、オフライン保持＆キック、1 人 3 個 FIFO 置換、**全体 12 個到達かつ本人 3 個未満時のエラー拒否**、時間経過で自動消滅しないこと、解散時全消去。
@@ -338,20 +338,20 @@ PlayerDeathEvent
   - **プロトコル＆内部ストリーム防御**: `FMP1`（`op` 分離）/`FMT1`/`FMW1`/`FMG1`/`FM3D`/`FMA2` の往復・ヘッダ込み上限超過拒否・不正マジック/旧世代拒否・レート制限、`8790` 双方向 HMAC チャレンジ応答＆再接続時 `FULL_SYNC` ACK 前 Fail-Closed 抑止。
   - **認証・セキュリティ**: `production=true && allowDevMockAuth=true` JVM 起動拒否、開発モック時の転送ヘッダ `403` 拒否、未認証 `/map/*` 拒否、`www.knt5.com` 301 正規化、PKCE＋`state` 単回消費、状態変更 CSRF 拒否、永続 `sessions.db` の再起動越え失効、3 系統即時失効→WS `4401` 切断、Paper 切断時 Fail-Closed、未知 UUID スキン `404`・allowlist 外 SSRF 拒否、`/map/api/emojis/{id}` allowlist、AI ブロック 64 KiB・SHA-256 検証、Jukebox RPC 短命トークン（`media-gateway.secret` 非保持）＆512KiB-1MiB 分割 Range ＆非公開携帯 JB 拒否＆`VANILLA_DISC` 安全処理、チャット `allowedMentions=[]`・`EmojiCatalog.canUse`・装飾/XSS/ループ遮断、WS 同時接続/購読 DoS 上限＆Web 由来チャンクロードゼロ。
   - **メッシャー＆UI 契約**: Greedy Meshing＋境界カリング＋バイオーム着色 LUT＋非立方体 4 区分＋ネザー `y=122` 空洞走査、`B-233` `facing` 回転付き 6 面 UV、`CombatHudLayout` 9 パーツ `640×360` 非重複クランプ＆`MAP_NAV_HUD` ツールバー退避＆全リセットで 4 設定初期化、Companion 全初期 `KeyMapping` 重複 `0 件`（`M`/`B`/`N` 引継確定）、染料 12 色プリセット＆`McUiPalette` WCAG AA `>= 4.5:1`＆等倍 `1.0x`。
-- [ ] `:fugu-companion-fabric:compileClientBotJava` および `:fugu-companion-fabric:jar` 成功。ビルド済み `FuguCompanion-*.jar` および内部 `META-INF/jars/*` に対する Zip エントリ走査（`jar tf` / PowerShell `ZipFile` 検査）で `BOT_HITS=0` / `JIJ_BOT_HITS=0` を実証し監査ログへ記録。
+- [x] `:fugu-companion-fabric:compileClientBotJava` および `:fugu-companion-fabric:jar` 成功。ビルド済み `FuguCompanion-*.jar` および内部 `META-INF/jars/*` に対する Zip エントリ走査（`jar tf` / PowerShell `ZipFile` 検査）で `BOT_HITS=0` / `JIJ_BOT_HITS=0` を実証し監査ログへ記録。
 
 ### 5.2 独立 Read-Only コードパトロール合格
-- [ ] Server 班（`fugu-map` / SPI / SQLite / 権限）・Client 班（`fugu-companion-*` / VRAM 解放）・Web/Security 班（`fugu-map-gateway` / OAuth / 永続セッション / WS / Three.js 解放）の独立パトロール（`docs/audits/YYYY-MM-DD-B-242-patrol.md`）にて **`P0=0 / P1=0`**。
+- [x] Server 班（`fugu-map` / SPI / SQLite / 権限）・Client 班（`fugu-companion-*` / VRAM 解放）・Web/Security 班（`fugu-map-gateway` / OAuth / 永続セッション / WS / Three.js 解放）の独立パトロール（`docs/audits/YYYY-MM-DD-B-242-patrol.md`）にて **`P0=0 / P1=0`**。
 
 ### 5.3 隔離検証スロット 2-Bot ライブテスト 2 回連続 PASS
-- [ ] `fugu-coord.ps1` 予約キュー経由で `live-test.ps1 -Scenario b242-fugu-map`（`slot-2: 8889/8890` または `slot-3: 8989/8990`）を **2 回連続 PASS**（`fuguVia=0`）：
+- [x] `fugu-coord.ps1` 予約キュー経由で `live-test.ps1 -Scenario b242-fugu-map`（`slot-2: 8889/8890` または `slot-3: 8989/8990`）を **2 回連続 PASS**（`fuguVia=0`）：
   - `/party` 作成・招待・参加・リーダー脱退委譲・`HIDDEN` 状態でのパーティ位置バイパス確認・パーティ一時ピン 3 個 FIFO 置換＆全体 12 個エラー拒否・解散消去
   - `/coords` 共有→3 分共有座標ピン生成、`/coords visibility party`＆`CoordsGui` 4 モード、個人ピン CRUD＆再起動永続化、制限ワールド（`fugu_raid`）での座標/地形非表示
   - `DeathKeep` 保管中→未選択ドロップ→地面実体追跡→本人回収自動消灯、他者拾得時の `LOST` 区別、丸腰再死亡時に前回装備ドロップが埋没しないこと
   - 4 系統イベント（釣り大会/ナブラ・ハント・虹モブ/コマ・9 商人キャッシュ・`/map event`）集約、Web↔MC 双方向チャット（`allowedMentions=[]`・重複 0）・`/w`/`/r` 全経路ウィスパー（Web のみ閲覧中宛て含む）到達
 
 ### 5.4 実クライアント OpenGL ＆ 実ブラウザ視覚検証 2 回連続 PASS ＆ 独立 Visual QA
-- [ ] `real-client-test.ps1 -Scenario fugu-map-ui -RequireCompanion` を **2 回連続 PASS**（`fuguErrors=0`）＋ Web マップ実ブラウザ検証（ユーザー範囲 `%LOCALAPPDATA%` Playwright Chromium・UAC 不要で検証スロットの `http://127.0.0.1:<slotPort>/map` へ実接続）を **2 回連続 PASS** し、`docs/audits/YYYY-MM-DD-B-242-evidence-shots/` へ以下 7 カットのスクリーンショット証跡を保存（コミット・JAR SHA-256・使用スロット・テストログ併記）：
+- [x] `real-client-test.ps1 -Scenario fugu-map-ui -RequireCompanion` を **2 回連続 PASS**（`fuguErrors=0`）＋ Web マップ実ブラウザ検証（ユーザー範囲 `%LOCALAPPDATA%` Playwright Chromium・UAC 不要で検証スロットの `http://127.0.0.1:<slotPort>/map` へ実接続）を **2 回連続 PASS** し、`docs/audits/YYYY-MM-DD-B-242-evidence-shots/` へ以下 7 カットのスクリーンショット証跡を保存（コミット・JAR SHA-256・使用スロット・テストログ併記）：
   1. **ゲーム内ミニマップ HUD（丸/四角・回転・自動洞窟）＆上部コンパス案内バー**（非ネオン石造り・文字重なり/豆腐ゼロ）
   2. **`CombatHudLayoutScreen` 9 パーツ編集画面**（`640×360` 文字切れゼロ・`MAP_NAV_HUD` ツールバー非重複・`MINIMAP_HUD` Row 3 4 設定操作・全リセット反映）
   3. **`FuguMapScreen` 全体マップ**（プレイヤー選択→案内、右クリックパーティ一時ピン、3 状態死亡一覧＆「アイテムあり死亡へ即案内」、4 系統イベントピン、左上 `← メニュー` ボタン、`B` キー即ピン作成通知）
@@ -359,8 +359,8 @@ PlayerDeathEvent
   5. **Web マップ 3D 俯瞰＆2D 切替表示**（Overworld バイオーム着色・非立方体 / Nether 自動空洞カット＋手動 Y スライス / The End、`B-233` モック `facing` 付き 6 面 AI ブロック描画含む）
   6. **Web 3D プレイヤーリアルタイム同期＆一人称（自頭非表示）/追従視点画面**（スキン動作・`FuguCombat` モーション・手持装備・Jukebox `PLACED/BACKPACK/VANILLA_DISC` 表示＆同期再生 UI・権限剥奪時 `pov_revoked` 証跡）
   7. **Web チャット（Discord 絵文字表示/ピッカー）＆全経路ウィスパー送受信証跡**（MC 実画面＋Web 実画面の対比）
-- [ ] 独立マルチモーダル Visual QA（`docs/audits/YYYY-MM-DD-B-242-visual-qa.md`）で全カット **`P0=0 / P1=0`**。
-- [ ] 実クライアントの手触り・最終目視合格をユーザー確認後、`merge` リース経由で `main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・本計画書 `CLOSED` 化。
+- [x] 独立マルチモーダル Visual QA（`docs/audits/YYYY-MM-DD-B-242-visual-qa.md`）で全カット **`P0=0 / P1=0`**。
+- [ ] 実クライアントの手触り・最終目視合格をユーザー確認後、`merge` リース経由で `main` 統合・`STATUS.md` / `NEXT-CONTEXT.md` 更新・本計画書 `CLOSED` 化（本番非接触・ユーザー最終手触り確認待ち）。
 
 ---
 
@@ -370,3 +370,20 @@ PlayerDeathEvent
 最新の AGENTS.md・docs/NEXT-CONTEXT.md・docs/batches/B-242-FUGU-MAP-UNIFIED-SYSTEM.md を読み、fugu-coord.ps1 status と check-main-clean を確認したうえで、専用 worktree（feat/b242a-map-core-and-spi）とレーン登録（ses-b242a-map-core）を作成し、B-242a（Wave 1: 最優先で .gitignore へ *.secret / map-gateway/cache/ / map-gateway/sessions.db* を追加＆git check-ignore 検証、fugu-core-api へ純 Java SPI 群［PartyService / MapEventProvider / DeathLifecycleSpi(純Java DTO+UUID) / JukeboxMapSnapshotSpi / MapActorMotionListener(PLAY/STOP/HITSTOP+targets) / FuguIdentityLookupService / CustomBlockMapQuerySpi(facing/state+CustomBlockVisualListener)］新設、fugu-identity-registry の synchronized(dbLock)+WAL+person_id インデックス+findActivePrincipals 追加＆並行テスト、および新設純 Java 共有モジュール fugu-map-core の FMP1/FMT1/FMW1/FMG1/FM3D/FMA2 単一コーデック・可視性＆パーティバイパス純エンジン・日次 HMAC 原点オフセット 100m ぼかし・死亡 3 状態遷移機械・パーティ一時ピン 3/12 規則純モデル・2D/3D チャンクメッシャー純数学）を実装してください。
 指揮官は設計・タスク分解・最終受入に専念し、実装は別担当へ委譲、検証は独立パトロール（P0=0/P1=0）で実施してください。対象モジュール単体テスト全PASSまで完了し、本番サーバー・pins.json・docs/STATUS.md・docs/NEXT-CONTEXT.md には一切触れないでください。
 ```
+
+---
+
+## 7. 完了実績サマリー（2026-12-14 CLOSED PASS）
+
+全 Wave（`B-242a`〜`B-242g`）の実装・単体テスト・独立パトロール・隔離実機検証・Visual QA を完了し `main` へ統合済み（最新統合 `37b7d697`）。本番非接触であり、ユーザー実機手触り確認＆本番展開は別承認待ち。
+
+| サブバッチ | マージコミット | 内容 | 検証・監査ログ |
+|---|---|---|---|
+| **B-242a**（Wave 1） | `bf16bf89` | 秘密保護（`.gitignore`）・共通純 Java SPI 7 種・`IdentityRegistry` 並行化・`fugu-map-core`（6 マジック単一コーデック・可視性/パーティ純エンジン・死亡 3 状態・2D/3D メッシャー純数学） | [設計メモ](../audits/2026-12-13-B-242a-design-memo.md) / [パトロール](../audits/2026-12-13-B-242a-patrol.md) |
+| **B-242b**（Wave 2 Lane B1） | `14c381ee` | `fugu-map` Paper 本体（SQLite WAL `map.db`・汎用 `/party`・3 状態死亡実体追跡・差分メッシャー・8790 HMAC・`/w`/`/r`）＋ `fugu-companion-bridge` / `fugu-core-plugin` / `fugu-player-ux` | [設計メモ](../audits/2026-12-13-B-242b-design-memo.md) / [パトロール](../audits/2026-12-13-B-242b-patrol.md) |
+| **B-242b2**（Wave 2 Lane B2） | `33f3a5ea` | 既存 8 モジュール Map SPI 実装（`discord-hub` 3 系統即時失効・`combat` モーション通知・`jukebox` 同期/トークン・4 系統イベント集約＆9 商人永続キャッシュ） | [設計メモ](../audits/2026-12-13-B-242b2-design-memo.md) / [パトロール](../audits/2026-12-13-B-242b2-patrol.md) / [テスト結果](../audits/2026-12-13-B-242b2-test-results.md) |
+| **B-242d**（Wave 4） | `b3bcc609` | `fugu-map-gateway`（`8789`/`8790` 分離・Discord OAuth2＋永続 `sessions.db`・Three.js 3D/2D ビューア・10Hz スキン＆1P/3P 視点・AI ブロック/Jukebox/絵文字認証プロキシ） | [設計メモ](../audits/2026-12-13-B-242d-design-memo.md) / [パトロール](../audits/2026-12-13-B-242d-patrol.md) / [テスト結果](../audits/2026-12-13-B-242d-test-results.md) |
+| **B-242e**（Wave 5） | `1189582b` | 双方向チャット＆Discord 絵文字・全経路ウィスパー結合・配布/検証スクリプト整備。`slot-2` 2-Bot＋Playwright 実ブラウザ `b242-fugu-map` 2 回連続 PASS（`0/0/0/0`）・独立 Visual QA 7 枚 PASS（`0/0/0`） | [設計メモ](../audits/2026-12-13-B-242e-design-memo.md) / [パトロール](../audits/2026-12-13-B-242e-patrol.md) / [テスト結果](../audits/2026-12-13-B-242e-test-results.md) / [実機証跡](../audits/2026-12-13-B-242e-evidence/) |
+| **B-242f**（Web UI v2） | `e0b0548e` | Web UI v2 全面刷新（MC UI v2 石造り・実マイクラ素材 10 種テクスチャ抽出・浮遊ドック＆5 タブ）。`slot-2` 2 連 PASS・Visual QA 8 枚 `0/0/0` PASS | [パトロール](../audits/2026-12-14-B-242f-patrol.md) / [テスト結果](../audits/2026-12-14-B-242f-test-results.md) / [実機証跡](../audits/2026-12-14-B-242f-evidence/) |
+| **B-242g**（Web フォント） | `b73e6652` | Web UI v2 へ IBM Plex Sans JP / Mono WOFF2 セルフホスト導入（ゼロ CDN）。`slot-2` 2 連 PASS・Visual QA 8 枚 `0/0/0` PASS | [監査](../audits/2026-12-14-B-242g-map-web-ibm-font-audit.md) / [実機証跡](../audits/2026-12-14-B-242g-evidence/) |
+| **B-242c**（Wave 3） | `37b7d697` | Fugu Companion ゲーム内ミニマップ HUD（丸/四角・追従/北固定・自動洞窟・3 段階ズーム・染料 12 色）・上部コンパス案内バー（BossBar 回避・6m 自動到着）・全体マップ画面 4 タブ・`CombatHudLayoutScreen` 10 パーツ統合・`M`/`B`/`N` キー解放（全 26 初期キー重複 0）・`/menu` 導線（`fugu_map`/`fugu_party`）。3 モジュール 157 クラス 830 テスト PASS・`BOT_HITS=0`・`MAP_CORE_JIJ=1`・異種混成並列 4 体独立パトロール（Ember 1.1 max × 3 ＋ SubQ Savant 1.4 max × 1）全班 PASS・`slot-2` 実クライアント OpenGL `fugu-map-ui -RequireCompanion` 2 回連続 PASS（7 枚・`fuguErrors=0`）・独立 Visual QA 7 枚 `0/0/0` PASS。最新 `main` 撮影証跡: `distribution/spikes/evidence/real-client/20261214-182047-slot-2-p24408-fugu-map-ui/` | [計画](B-242c-MAP-COMPANION-MINIMAP-HUD.md) / [監査](../audits/2026-12-14-B-242c-map-companion-audit.md) |

@@ -33,8 +33,14 @@ public final class RaidCoordinates {
         return slotOriginZ(cell.z(), cellStride) + cellStride / 2 + 0.5;
     }
 
+    /**
+     * Feet Y when standing on the room floor. Contract (B-230): the floor block itself is at
+     * {@code floorY} (local Y 0 in {@code RaidRoomTemplate}), chests/mobs/detector blocks sit at
+     * {@code floorY + 1}, so a player/entity standing on the floor surface has feet at
+     * {@code floorY + 1.0}. Callers must not add another +1 (double correction).
+     */
     public static double playerFeetY(int floorY) {
-        return floorY + 2.0;
+        return floorY + 1.0;
     }
 
     public static int detectorX(
@@ -60,6 +66,13 @@ public final class RaidCoordinates {
         return detectorZ(cell.z(), cellStride);
     }
 
+    /**
+     * Feet Y when standing <em>on top of</em> a detector/lodestone block at {@code detectorY}
+     * (the block occupies {@code detectorY}, its top surface is {@code detectorY + 1.0}).
+     * This is intentionally one block above {@link #playerFeetY(int)} for the same floor
+     * because {@code detectorY(floorY) == floorY + 1} is a solid block on the floor: extraction
+     * and elevator destinations stand on that block, ordinary floor spawns do not.
+     */
     public static double feetYFromDetectorY(int detectorY) {
         return detectorY + 1.0;
     }

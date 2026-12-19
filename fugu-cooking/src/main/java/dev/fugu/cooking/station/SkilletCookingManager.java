@@ -1,11 +1,14 @@
 package dev.fugu.cooking.station;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
+import dev.fugu.cooking.catalog.BossResidueTokens;
 import dev.fugu.cooking.catalog.DishStation;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.catalog.RecipeMatcher;
+import dev.fugu.cooking.core.BossDishLevels;
 import dev.fugu.cooking.core.CookingConfig;
 import dev.fugu.cooking.core.CookingKeys;
 import dev.fugu.cooking.core.CookingRegionGuard;
@@ -269,31 +272,31 @@ public final class SkilletCookingManager {
         }
         World world = campfireBlock.getWorld();
         if (CropLogic.isRaidWorld(world.getName())) {
-            player.sendActionBar(Component.text("レイドワールドでは鉄フライパンを設置できません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("レイドワールドでは鉄フライパンを設置できません", NamedTextColor.RED));
             return false;
         }
         if (!StationListener.isLitCampfire(campfireBlock)) {
-            player.sendActionBar(Component.text("点火中の焚き火の上にのみ設置できます", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("点火中の焚き火の上にのみ設置できます", NamedTextColor.RED));
             return false;
         }
         if (!campfireBlock.getRelative(BlockFace.UP).getType().isAir()) {
-            player.sendActionBar(Component.text("焚き火の上が空いていません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("焚き火の上が空いていません", NamedTextColor.RED));
             return false;
         }
         ItemStack heldItem = hand == null ? null : player.getInventory().getItem(hand);
         if (!CookingRegionGuard.canPlace(
                 player, campfireBlock.getRelative(BlockFace.UP), campfireBlock, heldItem, hand)) {
-            player.sendActionBar(Component.text("保護領域のため、ここには設置できません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("保護領域のため、ここには設置できません", NamedTextColor.RED));
             return false;
         }
         BlockPosKey posKey = keyOf(campfireBlock);
         if (idByPos.containsKey(posKey)) {
-            player.sendActionBar(Component.text("この焚き火にはすでに鉄フライパンが設置されています", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("この焚き火にはすでに鉄フライパンが設置されています", NamedTextColor.RED));
             return false;
         }
         int owned = countOwnedSkillets(player.getUniqueId());
         if (owned >= config.maxSkilletsPerPlayer()) {
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "鉄フライパンの設置上限（" + config.maxSkilletsPerPlayer() + " 台）に達しています",
                     NamedTextColor.RED));
             return false;
@@ -329,7 +332,7 @@ public final class SkilletCookingManager {
         Location fxLoc = new Location(world, row.x() + 0.5, row.y() + 0.55, row.z() + 0.5);
         world.playSound(fxLoc, Sound.BLOCK_ANVIL_PLACE, 0.45f, 1.4f);
         world.spawnParticle(Particle.SMOKE, fxLoc, 6, 0.18, 0.08, 0.18, 0.01);
-        player.sendActionBar(Component.text("鉄フライパンを設置しました！食材を入れて調理しよう", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCooking", player, Component.text("鉄フライパンを設置しました！食材を入れて調理しよう", NamedTextColor.GOLD));
         return true;
     }
 
@@ -347,7 +350,7 @@ public final class SkilletCookingManager {
         }
         Block campfire = world.getBlockAt(runtime.row.x(), runtime.row.y(), runtime.row.z());
         if (!StationListener.isLitCampfire(campfire)) {
-            player.sendActionBar(Component.text("焚き火に火がついていません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("焚き火に火がついていません", NamedTextColor.RED));
             return true;
         }
 
@@ -361,7 +364,7 @@ public final class SkilletCookingManager {
                     triggerTossFlips(player, world, runtime, nowMs);
                 }
             } else {
-                player.sendActionBar(Component.text("現在フライパンで調理中です…", NamedTextColor.YELLOW));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("現在フライパンで調理中です…", NamedTextColor.YELLOW));
             }
             return true;
         }
@@ -369,13 +372,24 @@ public final class SkilletCookingManager {
         if (!runtime.state.isEmpty()
                 && runtime.state.ownerUuid() != null
                 && !player.getUniqueId().equals(runtime.state.ownerUuid())) {
-            player.sendActionBar(Component.text("他のプレイヤーがこのフライパンを使用中です", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("他のプレイヤーがこのフライパンを使用中です", NamedTextColor.RED));
             return true;
         }
 
         Optional<ItemTokenResolver.ResolvedItem> resolvedOpt = ItemTokenResolver.resolve(held);
         if (resolvedOpt.isPresent()) {
             ItemTokenResolver.ResolvedItem resolved = resolvedOpt.get();
+            // B-251: ゲートOFF時は精錬残滓を投入・消費しない（AI創作への横滑りを防ぐ）。
+            if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
+                StationListener.sendBossDishGateOffWarning(player, resolved.token().japaneseName());
+                return true;
+            }
+            // B-268: ゲートONでもレベル不足の精錬残滓は投入・消費しない。
+            int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), harvesterLevel)) {
+                StationListener.sendBossDishLockedWarning(player, resolved.token(), harvesterLevel);
+                return true;
+            }
             if (CookingPotState.requiresFishGuard(resolved)) {
                 if (!runtime.state.consumeValidPendingFishConfirm(player.getUniqueId(), resolved.token(), nowMs)) {
                     runtime.state.setPendingFishConfirm(
@@ -390,7 +404,7 @@ public final class SkilletCookingManager {
                 }
             }
             if (!runtime.state.canAdd(resolved)) {
-                player.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", player, Component.text(
                         "フライパンがいっぱいです（食材最大" + CookingPotState.MAX_MAIN_INGREDIENTS
                                 + "個・調味料最大" + CookingPotState.MAX_SEASONINGS + "個）",
                         NamedTextColor.RED));
@@ -403,7 +417,7 @@ public final class SkilletCookingManager {
                 StationListener.consumeOneFromHand(player, hand);
             }
             addIngredientToSkillet(runtime, world, player.getUniqueId(), resolved, snapshot, refundable);
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "投入: " + resolved.token().japaneseName()
                             + " (食材 " + runtime.state.mainIngredientCount() + "/" + CookingPotState.MAX_MAIN_INGREDIENTS
                             + ", 調味料 " + runtime.state.seasoningCount() + "/" + CookingPotState.MAX_SEASONINGS
@@ -415,13 +429,13 @@ public final class SkilletCookingManager {
         if (runtime.state.isEmpty()) {
             boolean opened = callback.onOpenRecipeBook(player, DishStation.SKILLET);
             if (!opened) {
-                player.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", player, Component.text(
                         "フライパンへ食材を投入してから素手右クリックで調理！", NamedTextColor.GOLD));
             }
             return true;
         }
         if (runtime.state.mainIngredientCount() == 0) {
-            player.sendActionBar(Component.text("メインの食材を1つ以上入れてください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("メインの食材を1つ以上入れてください", NamedTextColor.RED));
             return true;
         }
 
@@ -463,11 +477,11 @@ public final class SkilletCookingManager {
         }
         boolean isOwner = player.getUniqueId().toString().equals(runtime.row.ownerUuid());
         if (!isOwner && !player.isOp() && !player.hasPermission("fugu.cooking.admin")) {
-            player.sendActionBar(Component.text("このフライパンは設置者本人のみ回収できます", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("このフライパンは設置者本人のみ回収できます", NamedTextColor.RED));
             return true;
         }
         removeSkilletRuntime(runtime, player, true, true);
-        player.sendActionBar(Component.text("鉄フライパンと未調理食材を回収しました", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCooking", player, Component.text("鉄フライパンと未調理食材を回収しました", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -658,7 +672,7 @@ public final class SkilletCookingManager {
 
         long elapsedMs = Math.max(0L, nowMs - runtime.state.startedAtMs());
         if (!runtime.minigame.isCompleted(elapsedMs)) {
-            owner.sendActionBar(Component.text(runtime.minigame.renderActionBar(elapsedMs), NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguCooking", owner, Component.text(runtime.minigame.renderActionBar(elapsedMs), NamedTextColor.GOLD));
             return;
         }
 
@@ -672,7 +686,7 @@ public final class SkilletCookingManager {
         CompletableFuture<AiRecipeRecord> future = runtime.state.aiFuture();
         if (future != null && !future.isDone()) {
             runtime.waitingForAi = true;
-            owner.sendActionBar(Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
+            ActionBarOutbox.show("FuguCooking", owner, Component.text("仕上げ中… AIが料理名と風味を考案中！", NamedTextColor.AQUA));
             return true;
         }
         return false;
@@ -693,7 +707,7 @@ public final class SkilletCookingManager {
         }
         Location fxLoc = new Location(world, runtime.row.x() + 0.5, runtime.row.y() + 0.6, runtime.row.z() + 0.5);
         world.playSound(fxLoc, Sound.ENTITY_ITEM_PICKUP, 0.65f, 0.85f);
-        player.sendActionBar(Component.text("★ ナイス鍋振り！空中一回転！", NamedTextColor.GREEN));
+        ActionBarOutbox.show("FuguCooking", player, Component.text("★ ナイス鍋振り！空中一回転！", NamedTextColor.GREEN));
     }
 
     private void updateTossAnimation(World world, SkilletRuntime runtime, long nowMs) {
@@ -757,8 +771,24 @@ public final class SkilletCookingManager {
     }
 
     private void startCooking(Player player, World world, Block campfire, SkilletRuntime runtime) {
+        // B-251: ゲートOFF時は精錬残滓を含む状態で調理を開始しない（食材はフライパンに残す）。
+        if (BossResidueTokens.containsBlockedWhenBossDishesDisabled(runtime.state.tokens(), config.bossDishesEnabled())) {
+            StationListener.sendBossDishGateOffWarning(player,
+                    BossResidueTokens.firstRefinedResidueToken(runtime.state.tokens())
+                            .map(t -> t.japaneseName()).orElse(""));
+            return;
+        }
         boolean soul = StationListener.isSoulCampfire(campfire);
-        RecipeMatcher.MatchResult match = RecipeMatcher.match(DishStation.SKILLET, runtime.state.tokens());
+        // B-268: 精錬残滓を含む場合は解禁済みボス料理への一致が必須（AI創作で消費させない）。
+        int harvesterLevel = BossDishLevels.harvesterChefLevel(player);
+        RecipeMatcher.MatchResult match = RecipeMatcher.match(
+                DishStation.SKILLET, runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+        if (BossResidueTokens.isRefinedStartBlocked(
+                runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel, match)) {
+            StationListener.sendRefinedResidueStartBlockedWarning(
+                    player, runtime.state.tokens(), config.bossDishesEnabled(), harvesterLevel);
+            return;
+        }
         FishBonusLogic.FishEvaluation fishEval = FishBonusLogic.evaluate(
                 runtime.state.fishInputs(), match.dish().orElse(null));
         CompletableFuture<AiRecipeRecord> aiFuture = null;
@@ -820,6 +850,7 @@ public final class SkilletCookingManager {
 
         Location fxLoc = new Location(world, runtime.row.x() + 0.5, runtime.row.y() + 0.65, runtime.row.z() + 0.5);
         StationListener.completeCookingOutcome(
+                plugin,
                 config,
                 callback,
                 player,
@@ -951,6 +982,26 @@ public final class SkilletCookingManager {
 
         ItemTokenResolver.ResolvedItem resolved = resolvedOpt.get();
         Player thrower = throwerUuid == null ? null : plugin.getServer().getPlayer(throwerUuid);
+        // B-251: ゲートOFF時は精錬残滓ドロップを吸収・消費しない（地面に残す）。
+        if (BossResidueTokens.isBlockedWhenBossDishesDisabled(resolved.token(), config.bossDishesEnabled())) {
+            absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
+            if (thrower != null && thrower.isOnline()) {
+                StationListener.sendBossDishGateOffWarning(thrower, resolved.token().japaneseName());
+            }
+            return false;
+        }
+        // B-268: レベル不足の精錬残滓ドロップは吸収・消費せず地面に残す（投げ主/所有者で判定）。
+        {
+            UUID effectiveUuid = throwerUuid != null ? throwerUuid : runtime.state.ownerUuid();
+            int level = BossDishLevels.harvesterChefLevel(effectiveUuid);
+            if (BossResidueTokens.isBlockedForLevel(resolved.token(), config.bossDishesEnabled(), level)) {
+                absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
+                if (thrower != null && thrower.isOnline()) {
+                    StationListener.sendBossDishLockedWarning(thrower, resolved.token(), level);
+                }
+                return false;
+            }
+        }
         if (CookingPotState.requiresFishGuard(resolved)) {
             if (thrower != null && thrower.isOnline()) {
                 Map<Integer, ItemStack> leftover = thrower.getInventory().addItem(stack.clone());
@@ -985,7 +1036,7 @@ public final class SkilletCookingManager {
         if (!runtime.state.canAdd(resolved)) {
             absorbCooldowns.put(itemUuid, nowMs + DropAbsorptionLogic.FULL_STATION_COOLDOWN_MS);
             if (thrower != null && thrower.isOnline()) {
-                thrower.sendActionBar(Component.text("フライパンがいっぱいです（食材5個・調味料2個まで）", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", thrower, Component.text("フライパンがいっぱいです（食材5個・調味料2個まで）", NamedTextColor.RED));
             }
             return false;
         }
@@ -1009,7 +1060,7 @@ public final class SkilletCookingManager {
         UUID owner = throwerUuid != null ? throwerUuid : runtime.state.ownerUuid();
         addIngredientToSkillet(runtime, world, owner, resolved, snapshot, true);
         if (thrower != null && thrower.isOnline()) {
-            thrower.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", thrower, Component.text(
                     "ジュウッ！ " + resolved.token().japaneseName()
                             + " (" + runtime.state.mainIngredientCount() + "/" + CookingPotState.MAX_MAIN_INGREDIENTS + ")",
                     NamedTextColor.AQUA));

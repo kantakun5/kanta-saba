@@ -1,0 +1,94 @@
+{
+    "schema":  "b233b-seeded-baseline-evidence-sha256/v1",
+    "profile":  "SEEDED-RESIDUAL-BOUNDARY-SNAPSHOT",
+    "runId":  "run-20261216-b3-01",
+    "runExecutionId":  "runexec-run-20261216-b3-01",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "files":  [
+                  {
+                      "path":  "base-manifest.json",
+                      "sha256":  "2c93e102bd837c8cd8eed84957b460734deff5a021cd1f46cd2cd027523e90c9"
+                  },
+                  {
+                      "path":  "run-init-manifest.json",
+                      "sha256":  "87252b723a7a5531ed346bd2a1c4e37be8cf33fc1d462f54738cf42fa4149faa"
+                  },
+                  {
+                      "path":  "supervisor-report.json",
+                      "sha256":  "dd098cd920809285cdae840a96b82ac7e10f7332c4e10e2ff00df88acee4f7a4"
+                  },
+                  {
+                      "path":  "supervisor.log",
+                      "sha256":  "b95b32d72d7abfaffd24998799a4132ea900f214f76704b59e353c788bdc6fd3"
+                  },
+                  {
+                      "path":  "initial-external-evidence.json",
+                      "sha256":  "40dee06a57aa4c2c2a2a17b10887e25ecaf67e01b30a57e36b0aacf34dae1f01"
+                  },
+                  {
+                      "path":  "runtime-observations.json",
+                      "sha256":  "3248ae3219485b5d0599d01331ca199a3c7a9f255563c90483aa0e211d4ac151"
+                  },
+                  {
+                      "path":  "run-evidence.json",
+                      "sha256":  "6c1fe02a4a30f7e5cfd6ce42aa395686d9bd910747d5782ffdbd27d4ceeee516"
+                  },
+                  {
+                      "path":  "seeded-baseline-verification-report.json",
+                      "sha256":  "d22ab331e9a060f3e2958ec99968d1794843a9370c5b4f47010b3aecdca97116"
+                  },
+                  {
+                      "path":  "seeded-baseline-b3-manifest.json",
+                      "sha256":  "b18398ea77d9e173fffd885f3ab256a8dee0298d657c3c2d5a255db9223b281b"
+                  },
+                  {
+                      "path":  "upstream-drain-attestation.json",
+                      "sha256":  "ab16e4b04f4181059cb822c61d4f0a2183806c2143a14889149a51386359b36e"
+                  },
+                  {
+                      "path":  "seeded-verifier.log",
+                      "sha256":  "5cd06f10b3d5ff510d402967858caf833f1be4d1a06004faf1a61d7e6f8aee65"
+                  },
+                  {
+                      "path":  "verifier-compile.log",
+                      "sha256":  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+                  },
+                  {
+                      "path":  "external-verifier.log",
+                      "sha256":  "d0adee1725cea828a50c2ca88a01ad46affc78bebf817ab6d5d0ffe57433bbb2"
+                  },
+                  {
+                      "path":  "server.properties",
+                      "sha256":  "40cd322968238a9a08facd44f805a4d114fdbf7ffe4996d4f355627ac086fbf2"
+                  },
+                  {
+                      "path":  "whitelist.json",
+                      "sha256":  "720fe9d83f45b9b96f6a46405f6723e440f9e337dbd6905553576cf532ab666e"
+                  },
+                  {
+                      "path":  "p1-preflight-proof.json",
+                      "sha256":  "46b086fae3b7ca4fa45eefcbde73bd1c6e383f775cf0403f66896d7390b8d0b2"
+                  },
+                  {
+                      "path":  "plugins\\FuguCore\\config.yml",
+                      "sha256":  "2d9eda35923ea893f07fa32019819d22b30ab7b9199e5b4798ab671f66bbb661"
+                  },
+                  {
+                      "path":  "plugins\\FuguBlocks\\config.yml",
+                      "sha256":  "7ecfc00db86db7a8fdf2356c787957d996943e39765c0a41f89122e84bd6fcd6"
+                  },
+                  {
+                      "path":  "inspection\\blocks-inspection-copy.db",
+                      "sha256":  "cc2e27fb337ddb09c026b13f85c17fb0cee98793b274f8ec2fc4eb6e10cd5ae9"
+                  },
+                  {
+                      "path":  "b3-residual-seed-observations.json",
+                      "sha256":  "8d7c7c4d092ab53cb3231f4f87345fe7886d51da639d279af775d8dad7ce919b"
+                  },
+                  {
+                      "path":  "b3-residual-seeder.log",
+                      "sha256":  "5826cffce968eb67256f0a54bbc9f56b3488544d42ff507535f063d72938e31f"
+                  }
+              ]
+}

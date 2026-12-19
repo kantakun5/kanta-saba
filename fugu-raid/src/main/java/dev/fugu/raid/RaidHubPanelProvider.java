@@ -779,7 +779,7 @@ public final class RaidHubPanelProvider implements HubPanelProvider {
             }
             RaidRunState st = runService.state();
             if (st == RaidRunState.STARTING) {
-                return ActionOutcome.fail("レイド準備中のため途中参加できません（開始後に参加可）");
+                return ActionOutcome.fail("レイド準備中のため途中参加できません（開始後は同一パーティのみ /raid join 可）");
             }
             if (st != RaidRunState.ACTIVE) {
                 return ActionOutcome.fail("進行中のレイドランはありません");
@@ -788,7 +788,7 @@ public final class RaidHubPanelProvider implements HubPanelProvider {
                 return ActionOutcome.fail("このレイドランにはすでに精算済みのため再参加できません");
             }
             runService.joinRun(player);
-            return ActionOutcome.okRefresh("進行中のレイドへの途中参加リクエストを送信しました");
+            return ActionOutcome.okRefresh("進行中のレイドへの参加を試みました（同一パーティのみ／ソロ開始ランは不可）");
         }
 
         @Override

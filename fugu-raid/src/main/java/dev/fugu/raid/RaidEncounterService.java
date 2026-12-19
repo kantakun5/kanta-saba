@@ -2,6 +2,7 @@ package dev.fugu.raid;
 
 import dev.fugu.raid.RaidGimmickService.BlockPos;
 import dev.fugu.raid.RaidMobService.SafeZoneBox;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,6 +51,7 @@ import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityRemoveEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
@@ -123,6 +125,7 @@ public final class RaidEncounterService implements Listener {
     private final Map<UUID, Location> minibossHomes = new ConcurrentHashMap<>();
     private final Map<UUID, UUID> lastPlayerAttackerByMiniboss = new ConcurrentHashMap<>();
     private final Set<UUID> activeMinibossUuids = ConcurrentHashMap.newKeySet();
+    private final Set<UUID> unloadedEncounterUuids = ConcurrentHashMap.newKeySet();
     private final Set<UUID> paidEncounterUuids = ConcurrentHashMap.newKeySet();
     private final Set<Long> encounterTicketedChunks = ConcurrentHashMap.newKeySet();
     private final AtomicBoolean abyssHunterSpawned = new AtomicBoolean(false);
@@ -325,6 +328,14 @@ public final class RaidEncounterService implements Listener {
         return encounterTicketedChunks.size();
     }
 
+    int activeMinibossCount() {
+        return activeMinibossUuids.size();
+    }
+
+    boolean isMinibossTemporarilyUnloaded(UUID minibossUuid) {
+        return minibossUuid != null && unloadedEncounterUuids.contains(minibossUuid);
+    }
+
     public Map<String, Integer> peddlerStockSnapshot() {
         synchronized (peddlerLock) {
             return Map.copyOf(peddlerStockByOffer);
@@ -459,11 +470,14 @@ public final class RaidEncounterService implements Listener {
                                 t.setSilent(true);
                                 t.setCollidable(false);
                                 t.setCanPickupItems(false);
-                                t.setPersistent(false);
+                                // B-230 G7-M40-06: persist only for the active run (purge removes
+                                // it; mismatched-run loads are swept), so a chunk unload cannot
+                                // silently despawn the peddler.
+                                t.setPersistent(true);
                                 t.setRemoveWhenFarAway(false);
                                 try {
                                     t.setDespawnDelay(0);
-                                } catch (Throwable ignored) {}
+                                } catch (RuntimeException ignored) {}
                             });
             if (trader != null && trader.isValid()) {
                 this.peddlerUuid = trader.getUniqueId();
@@ -616,8 +630,11 @@ public final class RaidEncounterService implements Listener {
                                     new PotionEffect(PotionEffectType.SPEED, durationTicks, 0, true, true));
                             ally.addPotionEffect(
                                     new PotionEffect(PotionEffectType.STRENGTH, durationTicks, 0, true, true));
-                        } catch (Throwable ignored) {} 
-                        ally.sendActionBar(
+                        } catch (RuntimeException ex) {
+                            plugin.getLogger()
+                                    .log(Level.WARNING, "Failed applying peddler party buff to " + id, ex);
+                        }
+                        RaidActionBarCompat.show("FuguRaid", ally,
                                 Component.text(
                                         "行商人の加護: 耐性I・移動速度I・攻撃力I (3分間)！",
                                         NamedTextColor.GOLD));
@@ -643,7 +660,9 @@ public final class RaidEncounterService implements Listener {
                                 0.4,
                                 0.4,
                                 0.04);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.FINE, "Peddler reward particle failed", ex);
+            }
         }
     }
 
@@ -786,7 +805,9 @@ public final class RaidEncounterService implements Listener {
                             0.5,
                             0.5,
                             0.12);
-                } catch (Throwable ignored) {}
+                } catch (RuntimeException ex) {
+                    plugin.getLogger().log(Level.FINE, "Golden chest jackpot particle failed", ex);
+                }
                 safePlaySound(world, chestLoc, Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.3f);
                 notifyWorldPlayers(
                         world,
@@ -812,7 +833,13 @@ public final class RaidEncounterService implements Listener {
                 for (ItemStack key : rescuedKeys) {
                     try {
                         world.dropItemNaturally(dropLoc, key);
-                    } catch (Throwable ignored) {}
+                    } catch (RuntimeException ex) {
+                        plugin.getLogger()
+                                .log(
+                                        Level.WARNING,
+                                        "Failed dropping rescued raid key from mimic chest at " + dropLoc,
+                                        ex);
+                    }
                 }
             }
         }
@@ -828,7 +855,9 @@ public final class RaidEncounterService implements Listener {
                         0.4,
                         0.4,
                         0.05);
-            } catch (Throwable ignored) {}
+            } catch (RuntimeException ex) {
+                plugin.getLogger().log(Level.FINE, "Mimic spawn particle failed", ex);
+            }
             safePlaySound(world, chestLoc, Sound.ENTITY_WITHER_SPAWN, 0.7f, 1.35f);
             notifyWorldPlayers(
                     world,
@@ -955,7 +984,9 @@ public final class RaidEncounterService implements Listener {
                     0.8,
                     0.7,
                     0.05);
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.FINE, "Abyss hunter spawn particle failed", ex);
+        }
         safePlaySound(world, spawnLoc, Sound.EVENT_RAID_HORN, 1.0f, 0.8f);
         notifyWorldPlayers(
                 world,
@@ -1068,7 +1099,10 @@ public final class RaidEncounterService implements Listener {
         entity.customName(Component.text(displayName, color).decoration(TextDecoration.BOLD, true));
         entity.setCustomNameVisible(true);
         entity.setCanPickupItems(false);
-        entity.setPersistent(false);
+        // B-230 G7-M40-06: persist only while the run is active (purge/shutdown removes the
+        // entity and releases tickets; a mismatched-run load is swept on load), so a chunk
+        // unload cannot silently despawn the miniboss.
+        entity.setPersistent(true);
         entity.setRemoveWhenFarAway(false);
         if (entity instanceof PiglinAbstract piglin) {
             piglin.setImmuneToZombification(true);
@@ -1098,7 +1132,7 @@ public final class RaidEncounterService implements Listener {
         }
         try {
             entity.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 999_999, 0, true, false));
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ignored) {}
         EntityEquipment eq = entity.getEquipment();
         if (eq != null) {
             eq.clear();
@@ -1123,6 +1157,10 @@ public final class RaidEncounterService implements Listener {
             return;
         }
         for (UUID id : List.copyOf(activeMinibossUuids)) {
+            if (unloadedEncounterUuids.contains(id)) {
+                // Transient unload: persistent miniboss re-registers on EntitiesLoadEvent.
+                continue;
+            }
             Entity entity = Bukkit.getEntity(id);
             if (!(entity instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
                 activeMinibossUuids.remove(id);
@@ -1276,11 +1314,82 @@ public final class RaidEncounterService implements Listener {
         }
     }
 
+    /**
+     * B-230 §3.2 gate applied to encounter minibosses: only an active participant of the same
+     * run attacking from outside every safe zone may damage the miniboss. Attributable
+     * indirect attacks (projectile shooter, tamed/owned pets) use the owner's position;
+     * unattributable attacks are denied.
+     */
+    boolean isEncounterDamageAllowed(Entity victim, Entity damager) {
+        if (victim == null || damager == null || !isOwnedMiniboss(victim)) {
+            return false;
+        }
+        UUID attackerUuid = RaidBossService.resolvePlayerAttackerUuid(damager);
+        if (attackerUuid == null) {
+            return false;
+        }
+        String victimRunId = encounterRunId(victim);
+        if (victimRunId == null || victimRunId.isBlank()) {
+            return false;
+        }
+        if (activeRunId != null && !activeRunId.equals(victimRunId)) {
+            return false;
+        }
+        RaidRunService rs = this.runService;
+        if (rs != null) {
+            if (!rs.isRunActive()) {
+                return false;
+            }
+            String rsRunId = rs.activeRunId();
+            if (rsRunId != null && !rsRunId.equals(victimRunId)) {
+                return false;
+            }
+            if (!rs.isActiveParticipant(attackerUuid)) {
+                return false;
+            }
+        }
+        if (downedService != null && downedService.isDowned(attackerUuid)) {
+            return false;
+        }
+        Location attackerLoc = resolveEncounterAttackerLocation(damager, attackerUuid);
+        return attackerLoc != null && !isInSafeZone(attackerLoc);
+    }
+
+    /**
+     * B-230 §3.2 (miniboss twin of RaidBossService): direct player attacks use the player's
+     * own location; indirect attacks require the attributable owner {@link Player} to
+     * resolve, otherwise they are denied (null) instead of falling back to the pet/minion
+     * entity's own location.
+     */
+    private Location resolveEncounterAttackerLocation(Entity damager, UUID attackerUuid) {
+        Entity direct = RaidBossService.resolveDirectAttackerEntity(damager);
+        if (direct instanceof Player player) {
+            try {
+                return player.getLocation();
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+        if (attackerUuid == null || Bukkit.getServer() == null) {
+            return null;
+        }
+        try {
+            Player owner = Bukkit.getPlayer(attackerUuid);
+            return owner != null ? owner.getLocation() : null;
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onEntityDamageByEntityLowest(EntityDamageByEntityEvent event) {
         Entity victim = event.getEntity();
         Entity attacker = RaidBossService.resolveDirectAttackerEntity(event.getDamager());
         if (isOwnedPeddler(victim) || isOwnedPeddler(attacker)) {
+            event.setCancelled(true);
+            return;
+        }
+        if (isOwnedMiniboss(victim) && !isEncounterDamageAllowed(victim, event.getDamager())) {
             event.setCancelled(true);
             return;
         }
@@ -1309,32 +1418,42 @@ public final class RaidEncounterService implements Listener {
         }
     }
 
+    /**
+     * B-230 G7-M40-07 (miniboss twin of RaidBossService): scale from the post-armor final
+     * damage, preserving armor reduction, with the lethal final raised above remaining
+     * physical health so armor cannot swallow the finishing blow.
+     */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityDamageHigh(EntityDamageEvent event) {
         Entity victim = event.getEntity();
         if (!(victim instanceof LivingEntity living) || !isOwnedMiniboss(victim)) {
             return;
         }
-        double rawDamage = event.getDamage();
+        double finalDamage = event.getFinalDamage();
+        if (!Double.isFinite(finalDamage) || finalDamage <= 0.0) {
+            return;
+        }
+        double virtualDamage = finalDamage;
         if (glassCannonActive) {
-            rawDamage *= RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER;
+            virtualDamage *= RaidMutator.GLASS_CANNON_DAMAGE_MULTIPLIER;
         }
         PersistentDataContainer pdc = victim.getPersistentDataContainer();
         Double scale = pdc != null ? pdc.get(MOB_HP_SCALE_KEY, PersistentDataType.DOUBLE) : null;
+        double desiredFinal = virtualDamage;
         if (scale != null && Double.isFinite(scale) && scale > 0.0 && scale < 1.0) {
-            double scaledDamage = rawDamage * scale;
+            desiredFinal = virtualDamage * scale;
             double absorption =
                     Double.isFinite(living.getAbsorptionAmount())
                             ? Math.max(0.0, living.getAbsorptionAmount())
                             : 0.0;
             double remPhys = Math.max(0.0, living.getHealth()) + absorption;
             double remVirtual = remPhys / scale;
-            if (rawDamage >= remVirtual - 1e-4) {
-                scaledDamage = Math.max(scaledDamage, remPhys + 1.0);
+            if (virtualDamage >= remVirtual - 1e-4) {
+                desiredFinal = Math.max(desiredFinal, remPhys + 1.0);
             }
-            event.setDamage(scaledDamage);
-        } else if (glassCannonActive) {
-            event.setDamage(rawDamage);
+        }
+        if (Math.abs(desiredFinal - finalDamage) > 1e-12) {
+            RaidBossService.applyDesiredFinalDamage(event, desiredFinal);
         }
     }
 
@@ -1446,6 +1565,41 @@ public final class RaidEncounterService implements Listener {
         }
     }
 
+    /**
+     * B-230 G7-M40-06: a chunk unload keeps the (persistent) encounter entity tracked for
+     * re-registration on load; any other non-death removal definitively untracks it.
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onEntityRemove(EntityRemoveEvent event) {
+        Entity entity = event.getEntity();
+        if (entity == null || !isOwnedEncounterEntity(entity)) {
+            return;
+        }
+        UUID id = entity.getUniqueId();
+        EntityRemoveEvent.Cause cause = event.getCause();
+        if (cause == EntityRemoveEvent.Cause.UNLOAD) {
+            boolean currentRun =
+                    activeRunId == null || activeRunId.equals(encounterRunId(entity));
+            if (currentRun) {
+                unloadedEncounterUuids.add(id);
+            } else {
+                unloadedEncounterUuids.remove(id);
+            }
+            return;
+        }
+        if (cause == EntityRemoveEvent.Cause.DEATH) {
+            return;
+        }
+        unloadedEncounterUuids.remove(id);
+        if (isOwnedMiniboss(entity)) {
+            activeMinibossUuids.remove(id);
+            minibossHomes.remove(id);
+            lastPlayerAttackerByMiniboss.remove(id);
+        } else if (isOwnedPeddler(entity) && Objects.equals(peddlerUuid, id)) {
+            peddlerUuid = null;
+        }
+    }
+
     @EventHandler(priority = EventPriority.MONITOR)
     public void onEntitiesLoad(EntitiesLoadEvent event) {
         World world = event.getWorld();
@@ -1454,10 +1608,28 @@ public final class RaidEncounterService implements Listener {
         }
         String expectedRunId = this.activeRunId;
         for (Entity entity : List.copyOf(event.getEntities())) {
-            if (isOwnedEncounterEntity(entity)) {
-                if (expectedRunId == null || !expectedRunId.equals(encounterRunId(entity))) {
-                    entity.remove();
+            if (entity == null || !isOwnedEncounterEntity(entity)) {
+                continue;
+            }
+            UUID id = entity.getUniqueId();
+            if (expectedRunId == null || !expectedRunId.equals(encounterRunId(entity))) {
+                activeMinibossUuids.remove(id);
+                minibossHomes.remove(id);
+                lastPlayerAttackerByMiniboss.remove(id);
+                unloadedEncounterUuids.remove(id);
+                entity.remove();
+                continue;
+            }
+            // Same active run: re-register uniquely (sets/maps keyed by UUID are idempotent).
+            unloadedEncounterUuids.remove(id);
+            entity.setPersistent(true);
+            if (isOwnedMiniboss(entity)) {
+                activeMinibossUuids.add(id);
+                if (entity.getLocation() != null) {
+                    minibossHomes.putIfAbsent(id, entity.getLocation().clone());
                 }
+            } else if (isOwnedPeddler(entity)) {
+                peddlerUuid = id;
             }
         }
     }
@@ -1521,6 +1693,7 @@ public final class RaidEncounterService implements Listener {
         abyssHunterSpawned.set(false);
         goldenChests.clear();
         activeMinibossUuids.clear();
+        unloadedEncounterUuids.clear();
         minibossHomes.clear();
         lastPlayerAttackerByMiniboss.clear();
         paidEncounterUuids.clear();
@@ -1556,13 +1729,13 @@ public final class RaidEncounterService implements Listener {
                     }
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (RuntimeException ignored) {
             // Mock/unloaded world safety
         }
         return false;
     }
 
-    private static void giveOrDrop(Player player, PlayerInventory inv, ItemStack... items) {
+    private void giveOrDrop(Player player, PlayerInventory inv, ItemStack... items) {
         if (inv == null || items == null || items.length == 0) {
             return;
         }
@@ -1572,7 +1745,17 @@ public final class RaidEncounterService implements Listener {
                 if (extra != null && !extra.getType().isAir()) {
                     try {
                         player.getWorld().dropItemNaturally(player.getLocation(), extra);
-                    } catch (Throwable ignored) {}
+                    } catch (RuntimeException ex) {
+                        plugin.getLogger()
+                                .log(
+                                        Level.WARNING,
+                                        "Failed dropping peddler reward overflow for "
+                                                + player.getName()
+                                                + " (item type "
+                                                + extra.getType()
+                                                + ")",
+                                        ex);
+                    }
                 }
             }
         }
@@ -1624,7 +1807,7 @@ public final class RaidEncounterService implements Listener {
         }
         return chestLoc != null
                 ? chestLoc.clone().add(0.5, 0.2, 0.5)
-                : new Location(world, 0.5, config.bottomFloorY() + 2.0, 0.5);
+                : new Location(world, 0.5, RaidCoordinates.playerFeetY(config.bottomFloorY()), 0.5);
     }
 
     private Location resolveHunterSpawnLocation(World world, RaidLayout layout, Location playerLoc) {
@@ -1653,8 +1836,13 @@ public final class RaidEncounterService implements Listener {
         if (encounterTicketedChunks.add(key)) {
             try {
                 world.addPluginChunkTicket(chunkX, chunkZ, plugin);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException ex) {
                 encounterTicketedChunks.remove(key);
+                plugin.getLogger()
+                        .log(
+                                Level.WARNING,
+                                "Failed to acquire encounter chunk ticket (" + chunkX + "," + chunkZ + ")",
+                                ex);
             }
         }
     }
@@ -1760,14 +1948,16 @@ public final class RaidEncounterService implements Listener {
         };
     }
 
-    private static void safePlaySound(
+    private void safePlaySound(
             World world, Location loc, Sound sound, float volume, float pitch) {
         if (world == null || loc == null || Bukkit.getServer() == null || Bukkit.getVersion() == null) {
             return;
         }
         try {
             world.playSound(loc, sound, volume, pitch);
-        } catch (Throwable ignored) {}
+        } catch (RuntimeException ex) {
+            plugin.getLogger().log(Level.FINE, "Encounter sound failed: " + sound, ex);
+        }
     }
 
     private static void notifyWorldPlayers(World world, String message, NamedTextColor color) {
@@ -1776,7 +1966,7 @@ public final class RaidEncounterService implements Listener {
         }
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline()) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }

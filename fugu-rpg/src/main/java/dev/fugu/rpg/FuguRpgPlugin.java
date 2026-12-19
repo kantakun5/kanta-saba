@@ -1,5 +1,7 @@
 package dev.fugu.rpg;
 
+import dev.fugu.api.combat.BossStanceSignals;
+import dev.fugu.api.tab.TabDataSource;
 import dev.fugu.rpg.catchup.CatchUpActivity;
 import dev.fugu.rpg.catchup.CatchUpBonus;
 import dev.fugu.rpg.catchup.CatchUpLedger;
@@ -28,9 +30,21 @@ import dev.fugu.rpg.jobskill.JobSkillService;
 import dev.fugu.rpg.jobskill.JobSkillVeinListener;
 import dev.fugu.rpg.jobskill.JobSkillWeakPointListener;
 import dev.fugu.rpg.jobskill.JobsMembership;
+import dev.fugu.rpg.tab.AfkListener;
+import dev.fugu.rpg.tab.AfkTracker;
+import dev.fugu.rpg.tab.JobsPapiCheckSettings;
+import dev.fugu.rpg.tab.JobsPapiConsistency;
+import dev.fugu.rpg.tab.JobsSnapshotService;
+import dev.fugu.rpg.tab.JobsTabCache;
+import dev.fugu.rpg.tab.RpgTabSource;
+import dev.fugu.rpg.tab.TabRpgControl;
+import dev.fugu.rpg.tab.TabRpgPreferences;
+import java.util.UUID;
 import java.util.function.Predicate;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 
 public final class FuguRpgPlugin extends JavaPlugin {
     private LifetimeXpStore xpStore;
@@ -42,10 +56,18 @@ public final class FuguRpgPlugin extends JavaPlugin {
     private JobSkillCooldownStore jobSkillCd;
     private JobSkillModes jobSkillModes;
     private HuntService hunt;
+    private BossStanceSignals.Listener huntStanceSignalListener;
     private HuntModelPack huntPack;
     private HuntLobbyCompanionBridge huntLobbyBridge;
     private CatchUpBonus catchUp;
     private RpgQolQueryBridge qolBridge;
+    private JobsMembership jobs;
+    private TabRpgPreferences tabPreferences;
+    private AfkTracker afk;
+    private JobsSnapshotService tabJobs;
+    private JobsPapiConsistency tabConsistency;
+    private RpgTabSource tabSource;
+    private BukkitTask tabTask;
     private Runnable hubPanelCleanup;
     private volatile boolean attackDelegatedToCombat;
     private volatile Predicate<Player> combatModeChecker = p -> false;
@@ -93,9 +115,6 @@ public final class FuguRpgPlugin extends JavaPlugin {
                         attackReach,
                         directionalReach,
                         this::isAttackDelegatedToCombat);
-        if (getCommand("progress") != null) {
-            getCommand("progress").setExecutor(new ProgressCommand(xpStore, skillPoints, attackTree, catchUp));
-        }
         if (getCommand("runes") != null) {
             getCommand("runes")
                     .setExecutor(
@@ -104,6 +123,16 @@ public final class FuguRpgPlugin extends JavaPlugin {
         }
         EncounterGate encounter = new EncounterGate();
         JobsMembership jobs = new JobsMembership();
+        this.jobs = jobs;
+        setupTabData();
+        TabRpgControl tabControl =
+                new TabRpgControl(jobs, tabPreferences, afk, tabConsistency);
+        if (getCommand("progress") != null) {
+            getCommand("progress")
+                    .setExecutor(
+                            new ProgressCommand(
+                                    xpStore, skillPoints, attackTree, catchUp, tabControl));
+        }
         jobSkillCd = new JobSkillCooldownStore(getDataFolder(), getLogger());
         JobSkillBindStore binds = new JobSkillBindStore(getDataFolder(), getLogger());
         jobSkillModes = new JobSkillModes(this);
@@ -120,7 +149,20 @@ public final class FuguRpgPlugin extends JavaPlugin {
         jobSkills.setCombatModeChecker(combatModeChecker);
         jobSkills.setCombatDelegated(this::isAttackDelegatedToCombat);
         hunt = new HuntService(this, encounter, jobSkillModes);
+        // B-275: カウンター成功シグナルを受けてハント体勢へ +12（ソース一致時のみ）。
+        // ジャスト回避は既存パリィ経路を使うため onJustDodge では何もしない（二重計上防止）。
+        huntStanceSignalListener =
+                new BossStanceSignals.Listener() {
+                    @Override
+                    public void onCounter(UUID playerId, UUID sourceEntityId) {
+                        if (hunt != null) {
+                            hunt.onBossCounter(playerId, sourceEntityId);
+                        }
+                    }
+                };
+        BossStanceSignals.register(huntStanceSignalListener);
         getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
+        getServer().getMessenger().registerOutgoingPluginChannel(this, AshvaldCompanionBridge.ZONE_CHANNEL);
         huntPack = new HuntModelPack(this);
         huntPack.start();
         jobSkills.setHuntHook((player, skill) -> hunt.onSkill(player, skill));
@@ -193,6 +235,17 @@ public final class FuguRpgPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         unregisterQolBridges();
+        if (tabTask != null) {
+            tabTask.cancel();
+            tabTask = null;
+        }
+        if (tabSource != null) {
+            getServer().getServicesManager().unregister(tabSource);
+            tabSource = null;
+        }
+        if (tabPreferences != null) {
+            tabPreferences.save();
+        }
         if (hubPanelCleanup != null) {
             try {
                 hubPanelCleanup.run();
@@ -202,6 +255,10 @@ public final class FuguRpgPlugin extends JavaPlugin {
             hubPanelCleanup = null;
         }
         unregisterMapEventProvider();
+        if (huntStanceSignalListener != null) {
+            BossStanceSignals.unregister(huntStanceSignalListener);
+            huntStanceSignalListener = null;
+        }
         if (huntPack != null) {
             huntPack.stop();
         }
@@ -209,6 +266,7 @@ public final class FuguRpgPlugin extends JavaPlugin {
             hunt.shutdown();
         }
         getServer().getMessenger().unregisterOutgoingPluginChannel(this, AshvaldCompanionBridge.CHANNEL);
+        getServer().getMessenger().unregisterOutgoingPluginChannel(this, AshvaldCompanionBridge.ZONE_CHANNEL);
         getServer()
                 .getMessenger()
                 .unregisterOutgoingPluginChannel(this, HuntLobbyCompanionBridge.CHANNEL_S2C);
@@ -237,6 +295,67 @@ public final class FuguRpgPlugin extends JavaPlugin {
         if (jobSkillCd != null) {
             jobSkillCd.save();
         }
+    }
+
+    /**
+     * Read-only TAB data for FuguRpg. Jobs is sampled on the server thread and cached; the provider
+     * itself only reads memory. The AFK listener is registered even when the provider is disabled so
+     * the existing command still reports a real state.
+     */
+    private void setupTabData() {
+        tabPreferences =
+                new TabRpgPreferences(
+                        getDataFolder().toPath().resolve("tab-rpg.yml"), getLogger());
+        tabPreferences.load();
+        long afkSeconds = getConfig().getLong("tab.afk-seconds", AfkTracker.DEFAULT_AFK_SECONDS);
+        double moveBlocks = getConfig().getDouble("tab.afk-move-blocks", 0.25);
+        afk = new AfkTracker(afkSeconds, System::currentTimeMillis);
+        tabConsistency = new JobsPapiConsistency();
+        getServer().getOnlinePlayers().forEach(player -> afk.onJoin(player.getUniqueId()));
+        getServer().getPluginManager().registerEvents(new AfkListener(afk, moveBlocks), this);
+
+        long staleSeconds =
+                Math.max(1L, Math.min(3_600L, getConfig().getLong("tab.jobs-stale-seconds", 5L)));
+        long staleMillis = staleSeconds * 1000L;
+        int refreshTicks = Math.max(5, getConfig().getInt("tab.jobs-refresh-ticks", 20));
+        JobsPapiCheckSettings papiCheckSettings = JobsPapiCheckSettings.from(getConfig());
+        int consistencyCycles = papiCheckSettings.intervalCycles(refreshTicks);
+        tabJobs =
+                new JobsSnapshotService(
+                        jobs,
+                        new JobsTabCache(),
+                        tabConsistency,
+                        staleMillis,
+                        consistencyCycles,
+                        getLogger());
+        RpgTabSource source =
+                new RpgTabSource(tabJobs, xpStore, afk, tabPreferences, System::currentTimeMillis);
+        if (!getConfig().getBoolean("tab.enabled", true)) {
+            getLogger().info("TAB data provider off (tab.enabled=false)");
+            return;
+        }
+        tabSource = source;
+        getServer()
+                .getServicesManager()
+                .register(TabDataSource.class, tabSource, this, ServicePriority.Normal);
+        tabTask =
+                getServer()
+                        .getScheduler()
+                        .runTaskTimer(this, tabJobs::refresh, 1L, refreshTicks);
+        getLogger()
+                .info(
+                        "TAB data provider registered (jobsRefresh="
+                                + refreshTicks
+                                + "t jobsStale="
+                                + staleMillis
+                                + "ms afk="
+                                + afkSeconds
+                                + "s papiCheck="
+                                + papiCheckSettings.value()
+                                + (papiCheckSettings.secondsBased() ? "s" : "c")
+                                + "/"
+                                + consistencyCycles
+                                + "cycle)");
     }
 
     public AttackTreeService attackTree() {

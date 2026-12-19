@@ -13,7 +13,7 @@ softdepend:
 commands:
   fugu:
     description: Fugu S3 economy / mailbox commands
-    usage: /fugu | /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack>
+    usage: /fugu | /fugu <balance|hold|capture|release|transfer|holds|reward|asyncreward|mailbox|claim|status|vault|pack|tab|actionbar>
     permission: fugu.command
   loginreward:
     description: Login reward announcement GUI / claim (D-032)
@@ -82,4 +82,19 @@ permissions:
     default: op
   fugu.servershop.admin:
     description: /fuguprice 互換権限
+    default: op
+  fugu.tab.use:
+    description: Read TAB rows / hover details and use the TAB trade bridge (B-215)
+    default: true
+  fugu.tab.privacy:
+    description: Toggle own cash visibility in TAB
+    default: true
+  fugu.tab.admin:
+    description: TAB diagnostics (sources / row / search / rebuild / full status)
+    default: op
+  fugu.tab.see-vanished:
+    description: See vanished/spectator players in TAB detail and the TAB trade bridge (B-215R)
+    default: op
+  fugu.actionbar.status:
+    description: アクションバー仲裁の所有状態を確認する
     default: op

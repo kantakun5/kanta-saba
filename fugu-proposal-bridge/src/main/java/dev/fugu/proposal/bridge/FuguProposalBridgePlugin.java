@@ -1,5 +1,6 @@
 package dev.fugu.proposal.bridge;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -19,27 +20,41 @@ public final class FuguProposalBridgePlugin extends JavaPlugin {
     @Override
     public void onEnable() {
         saveDefaultConfig();
-        String secret = getConfig().getString("shared-secret", "");
         boolean production = getConfig().getBoolean("production", false);
         boolean allowDevSecret = getConfig().getBoolean("allow-dev-secret", false);
-        if (!ProposalSecretPolicy.allowed(secret, allowDevSecret, production)) {
+        Path dataFolder = getDataFolder().toPath();
+        Path serverRoot =
+                dataFolder.getParent() != null && dataFolder.getParent().getParent() != null
+                        ? dataFolder.getParent().getParent()
+                        : dataFolder;
+        ProposalSecretPolicy.Decision decision =
+                ProposalSecretPolicy.resolve(
+                        getConfig().getString("shared-secret", ""),
+                        getConfig().getString("shared-secret-file", ""),
+                        serverRoot,
+                        allowDevSecret,
+                        production);
+        if (!decision.ok()) {
             getLogger()
                     .severe(
-                            "FuguProposalBridge disabled: shared-secret is blank or the development default. "
-                                    + "Set a real shared-secret; allow-dev-secret is only for a non-production verify server.");
+                            "FuguProposalBridge disabled: shared-secret resolution failed (code="
+                                    + decision.code()
+                                    + "). Set shared-secret-file inside the server root and keep"
+                                    + " shared-secret blank; allow-dev-secret is only for a"
+                                    + " non-production verify server.");
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
-        if (allowDevSecret && ProposalSecretPolicy.DEV_SECRET.equals(secret)) {
+        if (decision.devWarning()) {
             getLogger()
                     .severe(
                             "FuguProposalBridge is using the DEVELOPMENT shared secret. "
                                     + "This is verify-only; set a real secret before production.");
         }
-        this.sharedSecret = secret;
+        this.sharedSecret = decision.secret();
         this.deploymentId = getConfig().getString("deployment-id", "deploy-s3-paper-26.2-87");
         try {
-            worker = new WorkerClient(this);
+            worker = new WorkerClient(this, decision.secret());
         } catch (IllegalStateException ex) {
             getLogger().severe("FuguProposalBridge disabled: " + ex.getMessage());
             Bukkit.getPluginManager().disablePlugin(this);

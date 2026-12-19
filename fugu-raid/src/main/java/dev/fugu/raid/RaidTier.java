@@ -3,7 +3,7 @@ package dev.fugu.raid;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Three-tier difficulty and economy model for Fugu Raid Reborn. */
+/** Four-tier difficulty and economy model for Fugu Raid Reborn (TIER_1 through TIER_4). */
 public enum RaidTier {
     TIER_1(
             "Tier 1 偵察",

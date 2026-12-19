@@ -36,7 +36,24 @@ public record GachaSnapshot(
         long rerollItemCostMinor,
         long rerollEnchantCostMinor,
         long rerollLevelCostMinor,
-        String notice) {
+        String notice,
+        boolean upsidePityInclusive,
+        boolean dropPitiesPresent,
+        boolean dropPityEnabled,
+        List<DropPity> dropPities,
+        long connectionEpoch,
+        long screenGen,
+        String lastAckRequestId,
+        String lastAckStatus,
+        String activeSessionId,
+        long activeSessionVersion,
+        long rerollFullCostMinor,
+        boolean historyPresent,
+        List<HistoryEntry> history,
+        List<CodexEntry> codex,
+        boolean balanceOk,
+        int enchantMaxLevel,
+        List<BandHint> bandHints) {
 
     public static final int MAX_TICKETS = 16;
     public static final int MAX_REEL_STRIP = 16;
@@ -44,8 +61,29 @@ public record GachaSnapshot(
     public static final int MAX_BATCH_COUNT = 10;
     public static final int MAX_RARITY_CHARS = 32;
     public static final int MAX_TEXT_CHARS = 256;
+    public static final int MAX_DROP_PITIES = 5;
+    // B-279 tail caps (mirror server GachaWireCodec): history newest 30, codex 11+4 rows
+    // (64 headroom), band hints 11 rarities (16 headroom).
+    public static final int MAX_HISTORY_ENTRIES = 30;
+    public static final int MAX_CODEX_ENTRIES = 64;
+    public static final int MAX_BAND_HINTS = 16;
+    public static final int MAX_REQUEST_ID_CHARS = 64;
     public static final int DEFAULT_PITY_THRESHOLD = 90;
     public static final int DEFAULT_DAILY_CAP = 5;
+
+    /** One drop-pity path row in the B-248 S2C tail (source ids mirror the server enum). */
+    public record DropPity(String source, int missStreak, int threshold) {
+        public DropPity {
+            source = source == null ? "" : source.trim().toUpperCase(Locale.ROOT);
+            missStreak = Math.max(0, missStreak);
+            threshold = Math.max(0, threshold);
+        }
+
+        /** Progress label: {@code miss/threshold} when active, {@code miss/OFF} when disabled. */
+        public String progressLabel() {
+            return threshold > 0 ? missStreak + "/" + threshold : missStreak + "/OFF";
+        }
+    }
 
     public record TicketStock(String rarity, String labelJa, int count, int colorRgb) {
         public TicketStock {
@@ -81,6 +119,69 @@ public record GachaSnapshot(
         }
     }
 
+    /** One B-279 history row (newest 30 pulls; mirror of server {@code HistoryEntry}). */
+    public record HistoryEntry(
+            String rarity,
+            String itemNameJa,
+            String enchantNameJa,
+            int enchantLevel,
+            String tier,
+            String source,
+            long createdMs,
+            boolean upside,
+            boolean pity,
+            boolean freeSpin,
+            String gokujoPrizeName) {
+        public HistoryEntry {
+            rarity = safeStr(rarity, MAX_RARITY_CHARS);
+            itemNameJa = safeStr(itemNameJa, 96);
+            enchantNameJa = safeStr(enchantNameJa, 96);
+            enchantLevel = Math.max(0, enchantLevel);
+            tier = safeStr(tier, 32);
+            source = safeStr(source, 32);
+            createdMs = Math.max(0L, createdMs);
+            gokujoPrizeName = safeStr(gokujoPrizeName, 128);
+        }
+    }
+
+    /**
+     * One B-279 codex row. Rarity rows set rarity/labelJa/band/ownedCount with {@code
+     * gokujoPrizeId=""}/{@code won=false}; gokujo rows set {@code rarity="GOKUJO"}, {@code
+     * labelJa}=prize label, {@code gokujoPrizeId} and {@code won}.
+     */
+    public record CodexEntry(
+            String rarity,
+            String labelJa,
+            int mainMin,
+            int mainMax,
+            int upsideMin,
+            int upsideMax,
+            int ownedCount,
+            String gokujoPrizeId,
+            boolean won) {
+        public CodexEntry {
+            rarity = safeStr(rarity, MAX_RARITY_CHARS);
+            labelJa = safeStr(labelJa, 128);
+            mainMin = Math.max(0, mainMin);
+            mainMax = Math.max(0, mainMax);
+            upsideMin = Math.max(0, upsideMin);
+            upsideMax = Math.max(0, upsideMax);
+            ownedCount = Math.max(0, ownedCount);
+            gokujoPrizeId = safeStr(gokujoPrizeId, 128);
+        }
+    }
+
+    /** One B-279 band hint: server-configured enchant level band of one rarity. */
+    public record BandHint(String rarity, int mainMin, int mainMax, int upsideMin, int upsideMax) {
+        public BandHint {
+            rarity = safeStr(rarity, MAX_RARITY_CHARS);
+            mainMin = Math.max(0, mainMin);
+            mainMax = Math.max(0, mainMax);
+            upsideMin = Math.max(0, upsideMin);
+            upsideMax = Math.max(0, upsideMax);
+        }
+    }
+
     public GachaSnapshot {
         tickets = copyCapped(tickets, MAX_TICKETS);
         selectedRarity = safeStr(selectedRarity, MAX_RARITY_CHARS);
@@ -89,6 +190,272 @@ public record GachaSnapshot(
         reelStripMaterials = copyCappedStrings(reelStripMaterials, MAX_REEL_STRIP, 64);
         outcomes = copyCapped(outcomes, MAX_OUTCOMES);
         notice = safeStr(notice, MAX_TEXT_CHARS);
+        dropPities = copyCapped(dropPities, MAX_DROP_PITIES);
+        history = copyCapped(history, MAX_HISTORY_ENTRIES);
+        codex = copyCapped(codex, MAX_CODEX_ENTRIES);
+        enchantMaxLevel = Math.max(0, enchantMaxLevel);
+        bandHints = copyCapped(bandHints, MAX_BAND_HINTS);
+        lastAckRequestId = safeStr(lastAckRequestId, MAX_REQUEST_ID_CHARS);
+        lastAckStatus = safeStr(lastAckStatus, 64);
+        activeSessionId = safeStr(activeSessionId, 128);
+    }
+
+    /** Legacy 28-component constructor: tail fields take old-server defaults. */
+    public GachaSnapshot(
+            boolean open,
+            long seq,
+            long eventId,
+            long balanceMinor,
+            int scale,
+            long pullCostMinor,
+            long ticketCostMinor,
+            int pityCount,
+            int pityThreshold,
+            int dailyBought,
+            int dailyCap,
+            int pendingCount,
+            boolean hasResumeSession,
+            boolean inFlight,
+            List<TicketStock> tickets,
+            String selectedRarity,
+            String animPhase,
+            String showcaseTier,
+            boolean fakeoutUpgrade,
+            boolean pityTriggered,
+            boolean freeSpinTriggered,
+            List<String> reelStripMaterials,
+            List<PullOutcome> outcomes,
+            boolean canReroll,
+            long rerollItemCostMinor,
+            long rerollEnchantCostMinor,
+            long rerollLevelCostMinor,
+            String notice) {
+        this(
+                open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor,
+                pityCount, pityThreshold, dailyBought, dailyCap, pendingCount,
+                hasResumeSession, inFlight, tickets, selectedRarity, animPhase, showcaseTier,
+                fakeoutUpgrade, pityTriggered, freeSpinTriggered, reelStripMaterials, outcomes,
+                canReroll, rerollItemCostMinor, rerollEnchantCostMinor, rerollLevelCostMinor,
+                notice, false, false, false, List.of(), 0L, 0L, "", "", "", -1L, -1L,
+                false, List.of(), List.of(), true, 0, List.of());
+    }
+
+    /** B-248 39-component constructor: B-279 tail fields take old-server defaults. */
+    public GachaSnapshot(
+            boolean open,
+            long seq,
+            long eventId,
+            long balanceMinor,
+            int scale,
+            long pullCostMinor,
+            long ticketCostMinor,
+            int pityCount,
+            int pityThreshold,
+            int dailyBought,
+            int dailyCap,
+            int pendingCount,
+            boolean hasResumeSession,
+            boolean inFlight,
+            List<TicketStock> tickets,
+            String selectedRarity,
+            String animPhase,
+            String showcaseTier,
+            boolean fakeoutUpgrade,
+            boolean pityTriggered,
+            boolean freeSpinTriggered,
+            List<String> reelStripMaterials,
+            List<PullOutcome> outcomes,
+            boolean canReroll,
+            long rerollItemCostMinor,
+            long rerollEnchantCostMinor,
+            long rerollLevelCostMinor,
+            String notice,
+            boolean upsidePityInclusive,
+            boolean dropPitiesPresent,
+            boolean dropPityEnabled,
+            List<DropPity> dropPities,
+            long connectionEpoch,
+            long screenGen,
+            String lastAckRequestId,
+            String lastAckStatus,
+            String activeSessionId,
+            long activeSessionVersion,
+            long rerollFullCostMinor) {
+        this(
+                open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor,
+                pityCount, pityThreshold, dailyBought, dailyCap, pendingCount,
+                hasResumeSession, inFlight, tickets, selectedRarity, animPhase, showcaseTier,
+                fakeoutUpgrade, pityTriggered, freeSpinTriggered, reelStripMaterials, outcomes,
+                canReroll, rerollItemCostMinor, rerollEnchantCostMinor, rerollLevelCostMinor,
+                notice, upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor,
+                false, List.of(), List.of(), true, 0, List.of());
+    }
+
+    public GachaSnapshot withUpsidePityInclusive(boolean value) {
+        return copyWith(value, dropPitiesPresent, dropPityEnabled, dropPities, connectionEpoch,
+                screenGen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
+                bandHints);
+    }
+
+    public GachaSnapshot withDropPities(boolean present, boolean enabled, List<DropPity> values) {
+        return copyWith(upsidePityInclusive, present, enabled, values, connectionEpoch, screenGen,
+                lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
+                bandHints);
+    }
+
+    public GachaSnapshot withConnectionEpochScreenGen(long epoch, long gen) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities, epoch,
+                gen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
+                rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
+                bandHints);
+    }
+
+    public GachaSnapshot withLastAck(String requestId, String status) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, requestId, status, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex,
+                balanceOk, enchantMaxLevel, bandHints);
+    }
+
+    public GachaSnapshot withActiveSession(String sessionId, long version) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, sessionId, version,
+                rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
+                bandHints);
+    }
+
+    public GachaSnapshot withRerollFullCostMinor(long value) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, value, historyPresent, history, codex, balanceOk,
+                enchantMaxLevel, bandHints);
+    }
+
+    /** B-279 tail: history presence flag + newest entries (empty on old servers). */
+    public GachaSnapshot withHistory(boolean present, List<HistoryEntry> values) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor, present, values, codex, balanceOk,
+                enchantMaxLevel, bandHints);
+    }
+
+    /** B-279 tail: codex rows (rarity bands + gokujo won marks). */
+    public GachaSnapshot withCodex(List<CodexEntry> values) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor, historyPresent, history, values,
+                balanceOk, enchantMaxLevel, bandHints);
+    }
+
+    /** B-279 tail: whether {@code balanceMinor} was fetched successfully (old server: true). */
+    public GachaSnapshot withBalanceOk(boolean value) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex, value,
+                enchantMaxLevel, bandHints);
+    }
+
+    /** B-279 tail: configured enchant max level (0 = absent/old server). */
+    public GachaSnapshot withEnchantMaxLevel(int value) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex,
+                balanceOk, value, bandHints);
+    }
+
+    /** B-279 tail: per-rarity level-band hints from the live server config. */
+    public GachaSnapshot withBandHints(List<BandHint> values) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex,
+                balanceOk, enchantMaxLevel, values);
+    }
+
+    /** B-279 tail in one copy. */
+    public GachaSnapshot withB279Tail(
+            boolean present,
+            List<HistoryEntry> historyValues,
+            List<CodexEntry> codexValues,
+            boolean balanceOkValue,
+            int enchantMaxLevelValue,
+            List<BandHint> bandHintValues) {
+        return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                activeSessionVersion, rerollFullCostMinor, present, historyValues, codexValues,
+                balanceOkValue, enchantMaxLevelValue, bandHintValues);
+    }
+
+    private GachaSnapshot copyWith(
+            boolean upside, boolean present, boolean enabled, List<DropPity> pits, long epoch,
+            long gen, String ackId, String ackStatus, String sessionId, long sessionVersion,
+            long fullCost, boolean histPresent, List<HistoryEntry> hist, List<CodexEntry> codexValues,
+            boolean balOk, int maxLevel, List<BandHint> hints) {
+        return new GachaSnapshot(
+                open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor, pityCount,
+                pityThreshold, dailyBought, dailyCap, pendingCount, hasResumeSession, inFlight,
+                tickets, selectedRarity, animPhase, showcaseTier, fakeoutUpgrade, pityTriggered,
+                freeSpinTriggered, reelStripMaterials, outcomes, canReroll, rerollItemCostMinor,
+                rerollEnchantCostMinor, rerollLevelCostMinor, notice, upside, present, enabled,
+                pits, epoch, gen, ackId, ackStatus, sessionId, sessionVersion, fullCost,
+                histPresent, hist, codexValues, balOk, maxLevel, hints);
+    }
+
+    /** Sentinel consistency required by contract 6: empty id iff version -1. */
+    public boolean hasConsistentActiveSessionSentinel() {
+        return activeSessionId == null
+                ? activeSessionVersion == -1L
+                : activeSessionId.isEmpty() == (activeSessionVersion == -1L);
+    }
+
+    /** True when the server exposes an unconfirmed Companion session (confirm button visible). */
+    public boolean hasActiveSession() {
+        return activeSessionVersion >= 0L && activeSessionId != null && !activeSessionId.isEmpty();
+    }
+
+    /** True when the B-279 tail is entirely at old-server defaults (absent history/balance/bands). */
+    public boolean hasLegacyB279TailDefaults() {
+        return !historyPresent
+                && history.isEmpty()
+                && codex.isEmpty()
+                && balanceOk
+                && enchantMaxLevel == 0
+                && bandHints.isEmpty();
+    }
+
+    /** True when this snapshot carries only pre-B-248 tail defaults (old server wire). */
+    public boolean hasLegacyTailDefaults() {
+        return connectionEpoch == 0L
+                && screenGen == 0L
+                && !dropPitiesPresent
+                && !upsidePityInclusive
+                && rerollFullCostMinor == -1L
+                && !hasActiveSession();
+    }
+
+    /**
+     * Left-dock pity remaining display. Inclusive (B-248) semantics clamp to {@code >= 1} where
+     * {@code 1} means the next pull is guaranteed; legacy semantics keep {@code 0} at threshold.
+     */
+    public int displayPityRemaining() {
+        int rem = Math.max(1, pityThreshold) - Math.max(0, pityCount);
+        return upsidePityInclusive ? Math.max(1, rem) : Math.max(0, rem);
+    }
+
+    /** Drop-pity row for {@code source}, or {@code null} when the server did not send it. */
+    public DropPity dropPityFor(String source) {
+        if (source == null) {
+            return null;
+        }
+        for (DropPity p : dropPities) {
+            if (p.source().equalsIgnoreCase(source)) {
+                return p;
+            }
+        }
+        return null;
     }
 
     public static final GachaSnapshot EMPTY =
@@ -181,7 +548,8 @@ public record GachaSnapshot(
 
     public static String formatCoins(long minor, int scale) {
         long div = 1L;
-        int s = Math.max(0, Math.min(4, scale));
+        // B-279 B-8 (EC93): honor the real currency scale (0..6) instead of clamping to 4.
+        int s = Math.max(0, Math.min(6, scale));
         for (int i = 0; i < s; i++) {
             div *= 10L;
         }
@@ -307,6 +675,39 @@ public record GachaSnapshot(
             case "GOKUJO" -> "実物景品リターン抽選（単発開封専用・天井対象外）";
             default -> "エンチャント景品抽選";
         };
+    }
+
+    /**
+     * B-279 B-8 (EC94): band hint generated from the live server config ({@code bandHints} /
+     * {@code enchantMaxLevel} tail) when the server sent one; falls back to the fixed legacy
+     * wording of {@link #rarityBandHintJa(String)} on old servers (empty tail) and for rarities
+     * the server did not describe with a real band (e.g. GOKUJO).
+     */
+    public String rarityBandHintJaFromConfig(String rarity) {
+        if (rarity == null || bandHints.isEmpty()) {
+            return rarityBandHintJa(rarity);
+        }
+        for (BandHint hint : bandHints) {
+            if (hint.rarity().equalsIgnoreCase(rarity.trim())) {
+                // B-279 C-07: a one-sided collapsed band (main or upside clamped to 0 by the
+                // server config) must not render as e.g. "主帯 Lv.0"; fall back to legacy.
+                if (hint.mainMax() <= 0 || hint.upsideMax() <= 0) {
+                    return rarityBandHintJa(rarity);
+                }
+                int upsideMax = hint.upsideMax();
+                if (enchantMaxLevel > 0 && upsideMax > enchantMaxLevel) {
+                    upsideMax = enchantMaxLevel;
+                }
+                return "主帯 " + bandRangeJa(hint.mainMin(), hint.mainMax())
+                        + " / 上振れ " + bandRangeJa(hint.upsideMin(), upsideMax);
+            }
+        }
+        return rarityBandHintJa(rarity);
+    }
+
+    private static String bandRangeJa(int min, int max) {
+        int safeMax = Math.max(min, max);
+        return safeMax <= min ? "Lv." + min : "Lv." + min + "〜" + safeMax;
     }
 
     private static String safeStr(String value, int maxChars) {

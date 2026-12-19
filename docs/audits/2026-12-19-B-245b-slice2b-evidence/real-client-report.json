@@ -1,0 +1,30 @@
+{
+  "scenario": "b245b-slice1-ui",
+  "scenarioClass": "dev.fugu.companion.bot.LifeSlice1UiBotScenario",
+  "fallbackToDefault": false,
+  "pass": true,
+  "passed": true,
+  "status": "PASS",
+  "user": "fugubot1",
+  "screenshotCount": 2,
+  "minedBlocks": 10,
+  "claimSlot": 2,
+  "target": "127.0.0.1:1125",
+  "error": null,
+  "startedAtMs": 1797614577471,
+  "finishedAtMs": 1797614598198,
+  "elapsedMs": 20727,
+  "steps": [
+    { "name": "join_life_mode", "status": "PASS", "detail": "mode=life companionSnapshotReady=true", "durationMs": 10032 },
+    { "name": "mine_pickaxe_ready", "status": "PASS", "detail": "held=diamond_pickaxe selectedSlot=0 pos=(50000.50,150.00,50000.50)", "durationMs": 352 },
+    { "name": "mine_blocks", "status": "PASS", "detail": "mined=10 required=10 held=1 minecraft:diamond_pickaxe pos=(50000.50,150.00,50000.50)", "durationMs": 6194 },
+    { "name": "life_screen_open", "status": "PASS", "detail": "screen=FuguLifeScreen roster=7 stateVersion=11", "durationMs": 1007 },
+    { "name": "quests_claimable_visible", "status": "PASS", "detail": "questsCount=3 quests=[slot0:初級/建築士/0/10/進行中, slot1:中級/錬金術師/0/5/進行中, slot2:熟練/採掘師/3/3/完了（受取可能）:claimable] reopenCycles=0", "durationMs": 637 },
+    { "name": "quest_claim_ui_click", "status": "PASS", "detail": "slot=2 template=e_miner_diamond requestId=8d940bcd-a792-4fa0-8339-5d8d2543d35a outcome=1 reasonCode=OK latestVersion=12 stateVersionBefore=11 stateVersionAfter=13 claimableAfter=false statusAfter=受取済み statusWireAfter=3(3=CLAIMED) rewardMinor=400000 grossBefore=3000 grossAfter=403000 netBefore=3000 netAfter=403000 lastAction='OK' clickAttempts=1 mined=10 statePush=immediate", "durationMs": 1707 },
+    { "name": "cleanup", "status": "PASS", "detail": "screenshots=2 mined=10 claimSlot=2 questReopenCycles=0", "durationMs": 798 }
+  ],
+  "screenshots": [
+    { "name": "slice1-01-quests-completed.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b245b-life-slice2b\\distribution\\spikes\\evidence\\real-client\\20261219-022227-slot-3-p15832-b245b-slice1-ui\\slice1-01-quests-completed.png", "bytes": 264248 },
+    { "name": "slice1-02-quests-claimed.png", "path": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\b245b-life-slice2b\\distribution\\spikes\\evidence\\real-client\\20261219-022227-slot-3-p15832-b245b-slice1-ui\\slice1-02-quests-claimed.png", "bytes": 261961 }
+  ]
+}

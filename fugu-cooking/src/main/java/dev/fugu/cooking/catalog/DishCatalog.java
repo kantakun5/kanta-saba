@@ -1,5 +1,7 @@
 package dev.fugu.cooking.catalog;
 
+import dev.fugu.api.combat.BossPrepService;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -13,9 +15,18 @@ import java.util.Set;
  * CAULDRON=7 / SKILLET=5 / CUTTING_BOARD=6 / STONE_OVEN=8 / CAFE_COUNTER=9 / SMOKER_HEARTH=5.
  * Ingredient multisets (tag expansion included) are pairwise collision-free and every buff
  * stays within {@code CookingBuffCaps}.
+ *
+ * <p>B-251: the four boss dishes （覇王の饗宴） live in {@link #bossDishes()} and are
+ * <em>not</em> part of {@link #allDishes()} (which stays exactly the standard 40).
+ * They become visible / cookable only through {@link #visibleDishes(boolean)}
+ * when {@code boss-dishes.enabled} is ON (既定 OFF).</p>
  */
 public final class DishCatalog {
     private static final List<DishDefinition> ALL;
+    private static final List<DishDefinition> BOSS;
+    private static final List<DishDefinition> BOSS_BASIC_2;
+    private static final List<DishDefinition> ALL_WITH_BOSS;
+    private static final List<DishDefinition> ALL_WITH_BOSS_BASIC;
     private static final Map<String, DishDefinition> BY_ID;
 
     static {
@@ -127,7 +138,7 @@ public final class DishCatalog {
                         BuffSpec.potion("REGENERATION", 0, 360)),
                 dish("shrimp_doria", "濃厚シーフードドリア", DishCategory.EXPLORATION_WORK, DishStation.STONE_OVEN,
                         tokens("ing:rice", "tag:ANY_FISH", "mat:MILK_BUCKET", "ing:aged_cheese"),
-                        360, true, Set.of("madai", "hirame", "katsuo"),
+                        360, true, Set.of("madai", "hirame", "suzuki"),
                         BuffSpec.withSatiety("HASTE", 1, 360), BuffSpec.potion("WATER_BREATHING", 0, 360)),
                 dish("herb_focaccia", "香りハーブフォカッチャ", DishCategory.EXPLORATION_WORK, DishStation.STONE_OVEN,
                         tokens("mat:WHEAT", "ing:herb", "ing:rock_salt"),
@@ -226,8 +237,52 @@ public final class DishCatalog {
                         BuffSpec.potion("NIGHT_VISION", 0, 400)));
 
         ALL = List.copyOf(list);
+
+        // B-251 §3.2.3 ボス料理「覇王の饗宴」4 種。材料は精錬残滓（refined_id）であり、生残滓は受け付けない。
+        // バニラバフは既存1枠・10分上限内の既存許可効果のみ。対ボス効果は bossPrep に保持する。
+        BOSS = List.of(
+                bossDish("boss_ignis_grill", "紅蓮の炭火焼き", DishStation.SKILLET,
+                        "ignis_rex_refined", tokens("ing:chili", "ing:tomato", "ing:rice"),
+                        Map.of(
+                                BossPrepService.Kind.DISH_ELEMENT_FIRE, 0.10,
+                                BossPrepService.Kind.DISH_OFFENSE, 0.03),
+                        BuffSpec.withSatiety("STRENGTH", 0, 600),
+                        BuffSpec.potion("FIRE_RESISTANCE", 0, 600)),
+                bossDish("boss_glacies_soup", "氷結の冷製スープ", DishStation.CAULDRON,
+                        "glacies_mech_refined", tokens("ing:tomato", "ing:onion", "ing:herb"),
+                        Map.of(
+                                BossPrepService.Kind.DISH_ELEMENT_ICE, 0.10,
+                                BossPrepService.Kind.DISH_STATUS, 0.25),
+                        BuffSpec.potion("RESISTANCE", 0, 600),
+                        BuffSpec.potion("SPEED", 0, 600)),
+                bossDish("boss_ashvald_course", "灰燼の特製コース", DishStation.STONE_OVEN,
+                        "ashvald_refined", tokens("ing:rice", "ing:onion", "ing:tea_leaf"),
+                        Map.of(
+                                BossPrepService.Kind.DISH_DEFENSE, 0.08,
+                                BossPrepService.Kind.DISH_STATUS, 0.15),
+                        BuffSpec.potion("RESISTANCE", 0, 600),
+                        BuffSpec.potion("HEALTH_BOOST", 0, 600)),
+                bossDish("boss_void_feast", "深淵の饗宴", DishStation.SMOKER_HEARTH,
+                        "void_sovereign_refined", tokens("ing:chili", "ing:herb", "ing:tea_leaf"),
+                        Map.of(
+                                BossPrepService.Kind.DISH_DEFENSE, 0.10,
+                                BossPrepService.Kind.DISH_OFFENSE, 0.03),
+                        BuffSpec.withSatiety("STRENGTH", 0, 600),
+                        BuffSpec.potion("ABSORPTION", 0, 600)));
+
+        // B-268: Lv10 で解禁される基本2種だけを含む一覧（Lv10=42種表示用）。
+        BOSS_BASIC_2 = List.of(BOSS.get(0), BOSS.get(1));
+
+        List<DishDefinition> withBoss = new ArrayList<>(ALL);
+        withBoss.addAll(BOSS);
+        ALL_WITH_BOSS = List.copyOf(withBoss);
+
+        List<DishDefinition> withBossBasic = new ArrayList<>(ALL);
+        withBossBasic.addAll(BOSS_BASIC_2);
+        ALL_WITH_BOSS_BASIC = List.copyOf(withBossBasic);
+
         Map<String, DishDefinition> byId = new LinkedHashMap<>();
-        for (DishDefinition def : ALL) {
+        for (DishDefinition def : ALL_WITH_BOSS) {
             byId.put(def.id(), def);
         }
         BY_ID = Collections.unmodifiableMap(byId);
@@ -235,8 +290,71 @@ public final class DishCatalog {
 
     private DishCatalog() {}
 
+    /** 既存の定番 40 種（B-251 後も不変）。 */
     public static List<DishDefinition> allDishes() {
         return ALL;
+    }
+
+    /** B-251 ボス料理 4 種（覇王の饗宴）。解禁ゲートに関係なく定義として存在する。 */
+    public static List<DishDefinition> bossDishes() {
+        return BOSS;
+    }
+
+    /** 定番 40 種 + ボス 4 種の全定義。 */
+    public static List<DishDefinition> allDishesWithBoss() {
+        return ALL_WITH_BOSS;
+    }
+
+    /**
+     * 解禁ゲート適用後の表示・調理対象一覧。
+     * {@code bossDishesEnabled=false}（既定）のときは定番 40 種のみで、
+     * ボス料理はレシピ一覧・クラフト・成果物のいずれにも出ない。
+     */
+    public static List<DishDefinition> visibleDishes(boolean bossDishesEnabled) {
+        return bossDishesEnabled ? ALL_WITH_BOSS : ALL;
+    }
+
+    /**
+     * B-268: ゲート+生活職レベル適用後の表示・調理対象一覧。
+     * ゲートOFFなら常に定番40種、ゲートONなら Lv&lt;10 は40種、
+     * Lv10 以上は基本2種を含む42種、Lv30 以上は44種。
+     * 既存の {@link #visibleDishes(boolean)}（レベル無視・後方互換）は維持する。
+     */
+    public static List<DishDefinition> visibleDishes(boolean bossDishesEnabled, int harvesterLevel) {
+        if (!bossDishesEnabled) {
+            return ALL;
+        }
+        if (harvesterLevel >= BossDishUnlock.ADVANCED_LEVEL) {
+            return ALL_WITH_BOSS;
+        }
+        if (harvesterLevel >= BossDishUnlock.BASIC_LEVEL) {
+            return ALL_WITH_BOSS_BASIC;
+        }
+        return ALL;
+    }
+
+    /**
+     * 解禁ゲート適用後の表示可否。ボス料理は {@code bossDishesEnabled=false} のとき表示しない。
+     * 定番料理は常時可視。
+     */
+    public static boolean isVisibleOnGate(DishDefinition dish, boolean bossDishesEnabled) {
+        return dish != null && (!dish.isBossDish() || bossDishesEnabled);
+    }
+
+    /**
+     * B-268: ゲート+レベル適用後の表示可否（{@link BossDishUnlock#isUnlocked} と同義）。
+     * 定番料理は常時可視、ボス料理はゲートONかつレベル要件を満たす場合のみ可視。
+     */
+    public static boolean isVisibleOnGate(DishDefinition dish, boolean bossDishesEnabled, int harvesterLevel) {
+        return dish != null && BossDishUnlock.isUnlocked(dish, bossDishesEnabled, harvesterLevel);
+    }
+
+    public static boolean isBossDish(String id) {
+        if (id == null || id.isBlank()) {
+            return false;
+        }
+        DishDefinition def = BY_ID.get(id.strip().toLowerCase(Locale.ROOT));
+        return def != null && def.isBossDish();
     }
 
     public static Set<String> allIds() {
@@ -254,7 +372,22 @@ public final class DishCatalog {
         if (category == null) {
             return List.of();
         }
-        return ALL.stream().filter(d -> d.category() == category).toList();
+        return ALL_WITH_BOSS.stream().filter(d -> d.category() == category).toList();
+    }
+
+    /**
+     * B-268: ゲート+レベルで絞ったカテゴリ別一覧。
+     * 特に {@link DishCategory#BOSS_FEAST} は解禁済みボス料理のみを返す
+     * （Lv&lt;10 / ゲートOFF では空）。既存 {@link #byCategory(DishCategory)} は不変。
+     */
+    public static List<DishDefinition> byCategory(
+            DishCategory category, boolean bossDishesEnabled, int harvesterLevel) {
+        if (category == null) {
+            return List.of();
+        }
+        return visibleDishes(bossDishesEnabled, harvesterLevel).stream()
+                .filter(d -> d.category() == category)
+                .toList();
     }
 
     private static List<IngredientToken> tokens(String... raw) {
@@ -285,5 +418,35 @@ public final class DishCatalog {
                 baseDurationSeconds,
                 satiety,
                 preferredFish);
+    }
+
+    private static DishDefinition bossDish(
+            String id,
+            String displayName,
+            DishStation station,
+            String refinedId,
+            List<IngredientToken> normalIngredients,
+            Map<BossPrepService.Kind, Double> bossPrep,
+            BuffSpec... buffs) {
+        List<IngredientToken> ingredients = new ArrayList<>(normalIngredients);
+        ingredients.add(IngredientToken.ofRefinedResidue(refinedId));
+        boolean satiety = false;
+        for (BuffSpec buff : buffs) {
+            if (buff.satiety()) {
+                satiety = true;
+                break;
+            }
+        }
+        return new DishDefinition(
+                id,
+                displayName,
+                DishCategory.BOSS_FEAST,
+                station,
+                List.copyOf(ingredients),
+                List.of(buffs),
+                600,
+                satiety,
+                Set.of(),
+                bossPrep);
     }
 }

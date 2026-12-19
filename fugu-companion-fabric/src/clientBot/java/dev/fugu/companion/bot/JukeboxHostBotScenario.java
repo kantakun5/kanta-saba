@@ -57,6 +57,13 @@ public final class JukeboxHostBotScenario {
     private boolean lifeModeSent;
     private boolean readyWritten;
     private boolean finished;
+    // B-260 CUT04: headbang ON/OFF is driven via host-headbang-control.txt in the
+    // shared outDir (the client bot writes it; this host bot applies it itself,
+    // because running the plugin command under another player's name still
+    // reaches the plugin with the original CommandSender on Paper 26.2).
+    private String hostHeadbangApplied = "on";
+    private String hostHeadbangPendingAck;
+    private int hostHeadbangPendingTicks;
 
     public JukeboxHostBotScenario(
             String scenario, String outDirRaw, String host, String port, String user) {
@@ -223,6 +230,7 @@ public final class JukeboxHostBotScenario {
 
     private void tickKeepAlive(Minecraft client) {
         closeCurrentScreen(client);
+        tickHeadbangControl(client);
         client.options.setCameraType(CameraType.FIRST_PERSON);
         if (findOwnPlacedSession() == null) {
             subTicks++;
@@ -233,6 +241,58 @@ public final class JukeboxHostBotScenario {
         } else {
             subTicks = 0;
         }
+    }
+
+    /**
+     * Applies headbang on/off requested by the client bot through
+     * {@code host-headbang-control.txt} in the shared outDir. Every tick: after
+     * sending {@code jb headbang <state>} this waits 10 client ticks for the
+     * server to process it, then writes {@code host-headbang-ack.txt}; the client
+     * only starts BASELINE_OFF once the ack says {@code off}, so the host session
+     * cannot move the CUT04 arena mobs during OFF segments. Missing/invalid
+     * control content and file IO failures are ignored (keep-alive continues).
+     */
+    private void tickHeadbangControl(Minecraft client) {
+        if (hostHeadbangPendingAck != null) {
+            hostHeadbangPendingTicks++;
+            if (hostHeadbangPendingTicks >= 10) {
+                String ackState = hostHeadbangPendingAck;
+                hostHeadbangPendingAck = null;
+                hostHeadbangPendingTicks = 0;
+                try {
+                    Path dir = resolveOutDir(client);
+                    Files.createDirectories(dir);
+                    Files.writeString(
+                            dir.resolve("host-headbang-ack.txt"), ackState, StandardCharsets.UTF_8);
+                } catch (Throwable ignored) {
+                }
+            }
+            return;
+        }
+        String desired;
+        try {
+            Path control = resolveOutDir(client).resolve("host-headbang-control.txt");
+            if (!Files.isRegularFile(control)) {
+                return;
+            }
+            desired =
+                    Files.readString(control, StandardCharsets.UTF_8)
+                            .strip()
+                            .toLowerCase(Locale.ROOT);
+        } catch (Throwable ignored) {
+            return;
+        }
+        if (!"on".equals(desired) && !"off".equals(desired)) {
+            return;
+        }
+        if (desired.equals(hostHeadbangApplied)) {
+            return;
+        }
+        sendCommand(client, "jb headbang " + desired);
+        hostHeadbangApplied = desired;
+        hostHeadbangPendingAck = desired;
+        hostHeadbangPendingTicks = 0;
+        LOG.info("jukebox-host headbang {} applied from control file", desired);
     }
 
     private JukeboxClientState.ClientJukeboxSession findOwnPlacedSession() {

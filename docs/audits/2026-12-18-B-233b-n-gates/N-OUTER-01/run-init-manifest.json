@@ -1,0 +1,37 @@
+{
+    "schema":  "b233b-layer2-run-init-manifest/v1",
+    "profile":  "N-OUTER",
+    "runExecutionId":  "runexec-run-20261218-n-outer01-final",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "initMode":  "EXISTING_HISTORY",
+    "workDir":  "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b233b-live-run-20261218-n-outer01-final\\N-OUTER",
+    "ports":  {
+                  "paperGame":  37347,
+                  "worker":  37348,
+                  "gateway":  37349,
+                  "mockAi":  37350,
+                  "harnessBridge":  37351
+              },
+    "injectedFault":  {
+                          "caseId":  "N-OUTER-01",
+                          "kind":  "SINGLE_FAULT",
+                          "faults":  [
+                                         {
+                                             "kind":  "DESIRED_STATE_MAINTENANCE",
+                                             "path":  "controller/desired-state.json",
+                                             "detail":  "desired-state state and desiredState set to MAINTENANCE"
+                                         }
+                                     ],
+                          "sourceProfile":  "BASELINE-EXISTING-ANCHOR",
+                          "expectedGateCode":  "GATE_OUTER_DESIRED_STATE_INVALID",
+                          "expectedPriorPassedGates":  [
+                                                           "O1"
+                                                       ],
+                          "lowLevelCode":  null,
+                          "step":  null
+                      },
+    "injectedFaultKind":  null,
+    "expectedGateCode":  "GATE_OUTER_DESIRED_STATE_INVALID",
+    "outerGatesBypassed":  false
+}

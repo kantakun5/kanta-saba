@@ -1,0 +1,482 @@
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/9.5.1/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+
+> Configure project :fugu-companion-fabric
+Fabric Loom: 1.17.19
+
+> Task :fugu-contracts:compileJava
+> Task :fugu-core-api:compileJava
+> Task :fugu-core-api:processResources NO-SOURCE
+> Task :fugu-core-api:classes
+> Task :fugu-core-api:jar
+> Task :fugu-contracts:processResources NO-SOURCE
+> Task :fugu-contracts:classes
+> Task :fugu-contracts:jar
+> Task :fugu-core-api:compileTestJava
+> Task :fugu-core-api:processTestResources NO-SOURCE
+> Task :fugu-core-api:testClasses
+> Task :fugu-core-api:test
+> Task :fugu-map-core:compileJava
+> Task :fugu-companion-bridge:compileJava
+> Task :fugu-companion-bridge:processResources NO-SOURCE
+> Task :fugu-companion-bridge:classes
+> Task :fugu-companion-bridge:jar
+> Task :fugu-controller:compileJava
+> Task :fugu-controller:processResources NO-SOURCE
+> Task :fugu-controller:classes
+> Task :fugu-controller:jar
+> Task :fugu-core-paper:compileJava
+> Task :fugu-core-paper:processResources
+> Task :fugu-core-paper:classes
+> Task :fugu-core-paper:jar
+> Task :fugu-rewards-bridge:compileJava
+
+> Task :fugu-gacha:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-enchant-bridge:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\FortuneRules.java:33: 隴ｦ蜻・ [removal] Material縺ｮLEGACY_AIR縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                || m == Material.LEGACY_AIR;
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:233: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            arrow.setKnockbackStrength(0);
+                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:386: 隴ｦ蜻・ [removal] AbstractArrow縺ｮgetKnockbackStrength()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+                                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:386: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetKnockbackStrength(int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setKnockbackStrength(primary.getKnockbackStrength());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\RangedEnchantListener.java:390: 隴ｦ蜻・ [removal] AbstractArrow縺ｮsetShotFromCrossbow(boolean)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        clone.setShotFromCrossbow(primary.isShotFromCrossbow());
+             ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-enchant-bridge\src\main\java\dev\fugu\enchant\LootingNativeLootPolicy.java:282: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_LOOT縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        entity.getWorld().getGameRuleValue(GameRule.DO_MOB_LOOT));
+                                                                   ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-mob-bridge:compileJava
+
+> Task :fugu-rpg:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:196: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:197: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:198: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:199: 隴ｦ蜻・ [removal] GameRule縺ｮDO_FIRE_TICK縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.DO_FIRE_TICK, false);
+                                  ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-rpg\src\main\java\dev\fugu\rpg\hunt\HuntColosseumService.java:200: 隴ｦ蜻・ [removal] GameRule縺ｮMOB_GRIEFING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        world.setGameRule(GameRule.MOB_GRIEFING, false);
+                                  ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-vault-bridge:compileJava
+
+> Task :fugu-core-plugin:compileJava
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-core-plugin\src\main\java\dev\fugu\paper\claim\MailboxClaimRunner.java縺ｮ謫堺ｽ懊・縲∵悴繝√ぉ繝・け縺ｾ縺溘・螳牙・縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:unchecked繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-core-plugin:processResources
+> Task :fugu-core-plugin:classes
+
+> Task :fugu-core-plugin:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-core-plugin\src\test\java\dev\fugu\paper\actionbar\ActionBarQuitListenerTest.java:66: 隴ｦ蜻・ [removal] PlayerQuitEvent縺ｮPlayerQuitEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.Nullable Component)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        f.listener().onQuit(new PlayerQuitEvent(firstConnection, Component.text("quit")));
+                            ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-core-plugin\src\test\java\dev\fugu\paper\actionbar\ActionBarQuitListenerTest.java:81: 隴ｦ蜻・ [removal] PlayerQuitEvent縺ｮPlayerQuitEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.Nullable Component)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        f.listener().onQuit(new PlayerQuitEvent(firstConnection, Component.text("late quit")));
+                            ^
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-core-plugin\src\test\java\dev\fugu\paper\claim\PhaseAClaimOrchestrationEvidenceTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-core-plugin:processTestResources NO-SOURCE
+> Task :fugu-core-plugin:testClasses
+> Task :fugu-map-core:processResources NO-SOURCE
+> Task :fugu-map-core:classes
+> Task :fugu-map-core:jar
+> Task :fugu-rewards-bridge:processResources NO-SOURCE
+> Task :fugu-rewards-bridge:classes
+> Task :fugu-rewards-bridge:jar
+> Task :fugu-vault-bridge:processResources NO-SOURCE
+> Task :fugu-vault-bridge:classes
+> Task :fugu-vault-bridge:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-core-plugin:test
+
+> Task :fugu-combat:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\main\java\dev\fugu\combat\CombatMotionBroadcaster.java:634: 隴ｦ蜻・ [removal] java.lang縺ｮThreadDeath縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        if (ex instanceof ThreadDeath td) {
+                          ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-combat:processResources
+> Task :fugu-combat:classes
+
+> Task :fugu-combat:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\B176CombatWave2Test.java:81: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new EntityDamageByEntityEvent(
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\BossWaveBCombatSyncTest.java:151: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new EntityDamageByEntityEvent(boss, victim, EntityDamageEvent.DamageCause.ENTITY_ATTACK, stubDamageSource(), 5.0);
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\BossWaveBCombatSyncTest.java:170: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new EntityDamageByEntityEvent(arrow, victim, EntityDamageEvent.DamageCause.PROJECTILE, stubDamageSource(), 5.0);
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\BossWaveBCombatSyncTest.java:175: 隴ｦ蜻・ [removal] EntityDamageEvent縺ｮEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new EntityDamageEvent(victim, EntityDamageEvent.DamageCause.FALL, stubDamageSource(), 5.0);
+                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\CombatCompanionBridgeMainThreadHopTest.java:127: 隴ｦ蜻・ Unsafe縺ｯ蜀・Κ謇譛峨・API縺ｧ縺ゅｊ縲∽ｻ雁ｾ後・繝ｪ繝ｪ繝ｼ繧ｹ縺ｧ蜑企勁縺輔ｌ繧句庄閭ｽ諤ｧ縺後≠繧翫∪縺・    private static sun.misc.Unsafe unsafe() {
+                           ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\CombatCompanionBridgeMainThreadHopTest.java:129: 隴ｦ蜻・ Unsafe縺ｯ蜀・Κ謇譛峨・API縺ｧ縺ゅｊ縲∽ｻ雁ｾ後・繝ｪ繝ｪ繝ｼ繧ｹ縺ｧ蜑企勁縺輔ｌ繧句庄閭ｽ諤ｧ縺後≠繧翫∪縺・            java.lang.reflect.Field field = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+                                                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\CombatCompanionBridgeMainThreadHopTest.java:131: 隴ｦ蜻・ Unsafe縺ｯ蜀・Κ謇譛峨・API縺ｧ縺ゅｊ縲∽ｻ雁ｾ後・繝ｪ繝ｪ繝ｼ繧ｹ縺ｧ蜑企勁縺輔ｌ繧句庄閭ｽ諤ｧ縺後≠繧翫∪縺・            return (sun.misc.Unsafe) field.get(null);
+                            ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\prep\BossPrepListenerTest.java:172: 隴ｦ蜻・ [removal] PlayerQuitEvent縺ｮPlayerQuitEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.Nullable String)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        listener.onQuit(new PlayerQuitEvent(victim, "quit"));
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\prep\BossPrepListenerTest.java:260: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        return new EntityDamageByEntityEvent(
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\prep\BossPrepListenerTest.java:273: 隴ｦ蜻・ [removal] PlayerItemDamageEvent縺ｮPlayerItemDamageEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.NotNull ItemStack,int)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        return new PlayerItemDamageEvent(player, null, damage);
+               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\SoulListenerRaidTest.java:167: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                new EntityDamageByEntityEvent(
+                ^
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-combat\src\test\java\dev\fugu\combat\B158Lane3B3CombatEnchantSafetyTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・1蛟・
+
+> Task :fugu-combat:processTestResources NO-SOURCE
+> Task :fugu-combat:testClasses
+> Task :fugu-rpg:processResources
+> Task :fugu-rpg:classes
+> Task :fugu-rpg:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-combat:test
+> Task :fugu-fishing-core:compileJava
+> Task :fugu-cooking:compileJava
+> Task :fugu-cooking:processResources
+> Task :fugu-cooking:classes
+> Task :fugu-cooking:compileTestJava
+> Task :fugu-cooking:processTestResources NO-SOURCE
+> Task :fugu-cooking:testClasses
+> Task :fugu-fishing-core:processResources NO-SOURCE
+> Task :fugu-fishing-core:classes
+> Task :fugu-fishing-core:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-cooking:test
+
+> Task :fugu-crafting:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-crafting\src\main\java\dev\fugu\crafting\WorkbenchLevelDisplay.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-crafting:processResources
+> Task :fugu-crafting:classes
+> Task :fugu-crafting:compileTestJava
+> Task :fugu-crafting:processTestResources NO-SOURCE
+> Task :fugu-crafting:testClasses
+> Task :fugu-crafting:test
+
+> Task :fugu-bags:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-bags\src\main\java\dev\fugu\bags\BagItems.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-potions:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:409: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                meta.hasLocalizedName(),
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:433: 隴ｦ蜻・ [removal] PotionMeta縺ｮhasCustomName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・        return !meta.hasCustomName()
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:435: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasLocalizedName()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-potions\src\main\java\dev\fugu\potions\alchemy\AlchemyCauldronManager.java:2158: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasLocalizedName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        && !meta.hasLocalizedName()
+                                ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-raid:compileJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:200: 隴ｦ蜻・ [removal] GameRule縺ｮDO_MOB_SPAWNING縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_MOB_SPAWNING, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:201: 隴ｦ蜻・ [removal] GameRule縺ｮDO_DAYLIGHT_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:202: 隴ｦ蜻・ [removal] GameRule縺ｮDO_WEATHER_CYCLE縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\main\java\dev\fugu\raid\RaidWorldService.java:203: 隴ｦ蜻・ [removal] GameRule縺ｮKEEP_INVENTORY縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            world.setGameRule(GameRule.KEEP_INVENTORY, true);
+                                      ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:214: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasPlaceableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasPlaceableKeys()
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\main\java\dev\fugu\raid\RaidLootTag.java:215: 隴ｦ蜻・ [removal] ItemMeta縺ｮhasDestroyableKeys()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                && !meta.hasDestroyableKeys();
+                        ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・蛟・
+
+> Task :fugu-raid:processResources
+> Task :fugu-raid:classes
+
+> Task :fugu-raid:compileTestJava
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:397: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:568: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:580: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:609: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:612: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:624: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1040: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            EntityDamageByEntityEvent bigHit = new EntityDamageByEntityEvent(
+                                               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1050: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            EntityDamageByEntityEvent minHit = new EntityDamageByEntityEvent(
+                                               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1056: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            EntityDamageByEntityEvent lowHit = new EntityDamageByEntityEvent(
+                                               ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1065: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            EntityDamageByEntityEvent killHit = new EntityDamageByEntityEvent(
+                                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1086: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            EntityDamageByEntityEvent heatHit = new EntityDamageByEntityEvent(
+                                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1357: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull Map<DamageModifier,Double>,@org.jetbrains.annotations.NotNull Map<DamageModifier,? extends Function<? super Double,Double>>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1369: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1378: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1396: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull Map<DamageModifier,Double>,@org.jetbrains.annotations.NotNull Map<DamageModifier,? extends Function<? super Double,Double>>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1516: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                                new EntityDamageByEntityEvent(
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1524: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidBossServiceTest.java:1558: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidDownedServiceTest.java:225: 隴ｦ蜻・ [removal] PlayerDeathEvent縺ｮPlayerDeathEvent(@org.jetbrains.annotations.NotNull Player,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull List<ItemStack>,int,@org.jetbrains.annotations.Nullable String)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new PlayerDeathEvent(p1.player, dummySource, new ArrayList<>(), 0, (String) null);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidDownedServiceTest.java:260: 隴ｦ蜻・ [removal] EntityDamageEvent縺ｮEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageEvent(p1.player, EntityDamageEvent.DamageCause.ENTITY_ATTACK, dummySource, 10.0);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidEncounterAndPeddlerTest.java:610: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                                new EntityDamageByEntityEvent(
+                                ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:574: 隴ｦ蜻・ [removal] RegistryAccess縺ｮ<T>getRegistry(Class<T>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                public <T extends Keyed> Registry<T> getRegistry(Class<T> type) {
+                                                     ^
+  T縺悟梛螟画焚縺ｮ蝣ｴ蜷・
+    繝｡繧ｽ繝・ラ <T>getRegistry(Class<T>)縺ｧ螳｣險縺輔ｌ縺ｦ縺・ｋT extends Keyed
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:724: 隴ｦ蜻・ [removal] Sound縺ｮgetKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                                                                && key.equals(snd.getKey()));
+                                                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1523: 隴ｦ蜻・ [removal] PotionEffectType縺ｮgetId()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public int getId() {
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1518: 隴ｦ蜻・ [removal] PotionEffectType縺ｮgetDurationModifier()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public double getDurationModifier() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1488: 隴ｦ蜻・ [removal] Translatable縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1691: 隴ｦ蜻・ [removal] Enchantment縺ｮtranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String translationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1651: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityType)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public float getDamageIncrease(int level, EntityType entityType) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1646: 隴ｦ蜻・ [removal] Enchantment縺ｮgetDamageIncrease(int,@org.jetbrains.annotations.NotNull EntityCategory)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public float getDamageIncrease(int level, EntityCategory entityCategory) {
+                         ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1641: 隴ｦ蜻・ [removal] Enchantment縺ｮgetRarity()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentRarity getRarity() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1586: 隴ｦ蜻・ [removal] Enchantment縺ｮgetItemTarget()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentTarget getItemTarget() {
+                                     ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1571: 隴ｦ蜻・ [removal] Enchantment縺ｮgetName()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getName() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1686: 隴ｦ蜻・ [removal] Translatable縺ｮgetTranslationKey()縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public String getTranslationKey() {
+                          ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1586: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentTarget getItemTarget() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1587: 隴ｦ蜻・ [removal] org.bukkit.enchantments縺ｮEnchantmentTarget縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentTarget.ALL;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1587: 隴ｦ蜻・ [removal] EnchantmentTarget縺ｮALL縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentTarget.ALL;
+                                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1641: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            public EnchantmentRarity getRarity() {
+                   ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidLootTagVanillaTest.java:1642: 隴ｦ蜻・ [removal] io.papermc.paper.enchantments縺ｮEnchantmentRarity縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                return EnchantmentRarity.COMMON;
+                       ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:723: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:761: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:801: 隴ｦ蜻・ [removal] ProjectileHitEvent縺ｮProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            fixture.mobService().onProjectileHit(new ProjectileHitEvent(ownedArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:818: 隴ｦ蜻・ [removal] ProjectileHitEvent縺ｮProjectileHitEvent(@org.jetbrains.annotations.NotNull Projectile)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            fixture.mobService().onProjectileHit(new ProjectileHitEvent(foreignArrow));
+                                                 ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1034: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                        new EntityDamageByEntityEvent(
+                        ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1705: 隴ｦ蜻・ [removal] EntityDamageEvent縺ｮEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            EntityDamageEvent hit = new EntityDamageEvent(clampedElite, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 100.0);
+                                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1711: 隴ｦ蜻・ [removal] EntityDamageEvent縺ｮEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・            EntityDamageEvent bossTaggedHit = new EntityDamageEvent(clampedElite, EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 100.0);
+                                              ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1819: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1838: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1951: 隴ｦ蜻・ [removal] EntityDamageEvent縺ｮEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageEvent(mob.entity(), EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 20.0);
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1970: 隴ｦ蜻・ [removal] EntityDamageByEntityEvent縺ｮEntityDamageByEntityEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,@org.jetbrains.annotations.NotNull Map<DamageModifier,Double>,@org.jetbrains.annotations.NotNull Map<DamageModifier,? extends Function<? super Double,Double>>)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageByEntityEvent(
+                    ^
+C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidMobServiceTest.java:1985: 隴ｦ蜻・ [removal] EntityDamageEvent縺ｮEntityDamageEvent(@org.jetbrains.annotations.NotNull Entity,@org.jetbrains.annotations.NotNull DamageCause,@org.jetbrains.annotations.NotNull DamageSource,double)縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｦ縺翫ｉ縺壹∝炎髯､逕ｨ縺ｫ繝槭・繧ｯ縺輔ｌ縺ｦ縺・∪縺・                    new EntityDamageEvent(mob.entity(), EntityDamageEvent.DamageCause.ENTITY_ATTACK, damageSource(), 10.0);
+                    ^
+繝弱・繝・ 荳驛ｨ縺ｮ蜈･蜉帙ヵ繧｡繧､繝ｫ縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-raid\src\test\java\dev\fugu\raid\RaidEncounterAndPeddlerTest.java縺ｮ謫堺ｽ懊・縲∵悴繝√ぉ繝・け縺ｾ縺溘・螳牙・縺ｧ縺ｯ縺ゅｊ縺ｾ縺帙ｓ縲・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:unchecked繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+隴ｦ蜻・0蛟・
+
+> Task :fugu-raid:processTestResources NO-SOURCE
+> Task :fugu-raid:testClasses
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::staticFieldBase has been called by dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime (file:/C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b272-actionbar-arbite-dd97d051/fugu-raid/classes/java/test/)
+WARNING: Please consider reporting this to the maintainers of class dev.fugu.raid.RaidLootTagVanillaTest$PaperRuntime
+WARNING: sun.misc.Unsafe::staticFieldBase will be removed in a future release
+> Task :fugu-raid:test
+> Task :fugu-potions:processResources
+> Task :fugu-potions:classes
+> Task :fugu-potions:compileTestJava
+> Task :fugu-potions:processTestResources NO-SOURCE
+> Task :fugu-potions:testClasses
+> Task :fugu-potions:test
+> Task :fugu-lounge:compileJava
+> Task :fugu-lounge:processResources
+> Task :fugu-lounge:classes
+> Task :fugu-lounge:compileTestJava
+> Task :fugu-lounge:processTestResources NO-SOURCE
+> Task :fugu-lounge:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-lounge:test
+> Task :fugu-fishing:compileJava
+> Task :fugu-fishing:processResources
+> Task :fugu-fishing:classes
+
+> Task :fugu-fishing:compileTestJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-fishing\src\test\java\dev\fugu\fishing\FishingGameplayServiceTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-fishing:processTestResources NO-SOURCE
+> Task :fugu-fishing:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+WARNING: A terminally deprecated method in sun.misc.Unsafe has been called
+WARNING: sun.misc.Unsafe::staticFieldBase has been called by dev.fugu.fishing.FishingGameplayServiceTest (file:/C:/Users/12100f/AppData/Local/Temp/fugu-build/wt-b272-actionbar-arbite-dd97d051/fugu-fishing/classes/java/test/)
+WARNING: Please consider reporting this to the maintainers of class dev.fugu.fishing.FishingGameplayServiceTest
+WARNING: sun.misc.Unsafe::staticFieldBase will be removed in a future release
+> Task :fugu-fishing:test
+> Task :fugu-gacha:processResources
+> Task :fugu-gacha:classes
+> Task :fugu-gacha:jar
+> Task :fugu-gacha:compileTestJava
+> Task :fugu-gacha:processTestResources NO-SOURCE
+> Task :fugu-gacha:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-gacha:test
+> Task :fugu-mob-bridge:processResources
+> Task :fugu-mob-bridge:classes
+> Task :fugu-mob-bridge:jar
+
+> Task :fugu-rpg:compileTestJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-rpg\src\test\java\dev\fugu\rpg\hunt\HuntIncomingDebugTest.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-rpg:processTestResources NO-SOURCE
+> Task :fugu-rpg:testClasses
+> Task :fugu-rpg:test
+> Task :fugu-life-core:compileJava
+
+> Task :fugu-life:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-life\src\main\java\dev\fugu\life\plugin\LifePlacedBlockListener.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-life:processResources
+> Task :fugu-life:classes
+> Task :fugu-life:compileTestJava
+> Task :fugu-life:processTestResources NO-SOURCE
+> Task :fugu-life:testClasses
+> Task :fugu-life-core:processResources NO-SOURCE
+> Task :fugu-life-core:classes
+> Task :fugu-life-core:jar
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-life:test
+
+> Task :fugu-player-ux:compileJava
+繝弱・繝・ C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b272-actionbar-arbiter\fugu-player-ux\src\main\java\dev\fugu\playerux\DeathItemSummaryBuilder.java縺ｯ謗ｨ螂ｨ縺輔ｌ縺ｪ縺БPI繧剃ｽｿ逕ｨ縺ｾ縺溘・繧ｪ繝ｼ繝舌・繝ｩ繧､繝峨＠縺ｦ縺・∪縺吶・
+繝弱・繝・ 隧ｳ邏ｰ縺ｯ縲・Xlint:deprecation繧ｪ繝励す繝ｧ繝ｳ繧呈欠螳壹＠縺ｦ蜀阪さ繝ｳ繝代う繝ｫ縺励※縺上□縺輔＞縲・
+
+> Task :fugu-player-ux:processResources
+> Task :fugu-player-ux:classes
+> Task :fugu-player-ux:compileTestJava
+> Task :fugu-player-ux:processTestResources NO-SOURCE
+> Task :fugu-player-ux:testClasses
+> Task :fugu-player-ux:test
+> Task :fugu-market:compileJava
+> Task :fugu-market:processResources
+> Task :fugu-market:classes
+> Task :fugu-market:compileTestJava
+> Task :fugu-market:processTestResources NO-SOURCE
+> Task :fugu-market:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-market:test
+> Task :fugu-auction:compileJava
+> Task :fugu-auction:processResources
+> Task :fugu-auction:classes
+> Task :fugu-auction:compileTestJava
+> Task :fugu-auction:processTestResources NO-SOURCE
+> Task :fugu-auction:testClasses
+WARNING: A restricted method in java.lang.System has been called
+WARNING: java.lang.System::load has been called by org.sqlite.SQLiteJDBCLoader in an unnamed module (file:/C:/gradle-home-fugu/caches/modules-2/files-2.1/org.xerial/sqlite-jdbc/3.50.3.0/220f0cdfe9c5b97926a417fa11848ce8817d2135/sqlite-jdbc-3.50.3.0.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+WARNING: Restricted methods will be blocked in a future release unless native access is enabled
+System.Management.Automation.RemoteException
+> Task :fugu-auction:test
+> Task :fugu-mob-bridge:compileTestJava
+> Task :fugu-mob-bridge:processTestResources NO-SOURCE
+> Task :fugu-mob-bridge:testClasses
+> Task :fugu-mob-bridge:test
+
+[Incubating] Problems report is available at: file:///C:/Users/12100f/.local/share/opencode/worktree/779a04/wt-b272-actionbar-arbiter/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 2m 45s
+88 actionable tasks: 88 executed
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.5.1/userguide/configuration_cache_enabling.html
+--- B-272 POST-B-275-MERGE UNIT TEST SUMMARY (2026-12-19 main 275d32de merge 1a60f573, 16 modules, --rerun-tasks) ---
+fugu-core-api      classes=  37 tests=  278 failures=0 errors=0 skipped=0
+fugu-core-plugin   classes=  60 tests=  375 failures=0 errors=0 skipped=1
+fugu-combat        classes=  51 tests=  311 failures=0 errors=0 skipped=0
+fugu-cooking       classes=  31 tests=  317 failures=0 errors=0 skipped=0
+fugu-crafting      classes=  31 tests=  169 failures=0 errors=0 skipped=0
+fugu-raid          classes=  65 tests=  629 failures=0 errors=0 skipped=0
+fugu-potions       classes=  13 tests=  103 failures=0 errors=0 skipped=0
+fugu-lounge        classes=  52 tests=  457 failures=0 errors=0 skipped=0
+fugu-fishing       classes=  17 tests=   85 failures=0 errors=0 skipped=0
+fugu-gacha         classes=  44 tests=  264 failures=0 errors=0 skipped=0
+fugu-rpg           classes=  62 tests=  375 failures=0 errors=0 skipped=0
+fugu-life          classes=  55 tests=  461 failures=0 errors=0 skipped=0
+fugu-player-ux     classes=  29 tests=  179 failures=0 errors=0 skipped=0
+fugu-market        classes=  19 tests=  134 failures=0 errors=0 skipped=0
+fugu-auction       classes=   6 tests=   51 failures=0 errors=0 skipped=0
+fugu-mob-bridge    classes=  15 tests=   91 failures=0 errors=0 skipped=0
+TOTAL tests=4279 failures=0 errors=0 skipped=1 modules=16

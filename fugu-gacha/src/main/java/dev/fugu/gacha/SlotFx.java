@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.time.Duration;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
@@ -16,17 +17,127 @@ import org.bukkit.Sound;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.entity.Firework;
-import org.bukkit.entity.Item;
+import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.bukkit.util.Vector;
 
-/** World-space slot dopamine: particles, notes, fireworks, item rain. */
+/**
+ * World-space slot dopamine: particles, notes, fireworks, item rain.
+ *
+ * <p>B-248 (B222-D011): rain effects are pure visuals. {@code rainTickets}/{@code rainGold} never
+ * spawn a physical {@code Item} or a real ticket; they emit {@code Particle.ITEM} bursts plus
+ * short-lived interpolated {@link ItemDisplay} entities ({@code persistent=false}, PDC marker
+ * {@code fugu:slot_fx_display = BYTE 1}) tracked statically here and removed after {@link
+ * #DISPLAY_TICKS} ticks, on chunk unload, or on plugin disable.
+ */
 public final class SlotFx {
+    static final long DISPLAY_TICKS = 45L;
+    static final NamespacedKey DISPLAY_MARKER_KEY = NamespacedKey.fromString("fugu:slot_fx_display");
+
+    private static final java.util.Map<java.util.UUID, ItemDisplay> DISPLAYS =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private SlotFx() {}
+
+    static NamespacedKey displayMarkerKey() {
+        return DISPLAY_MARKER_KEY;
+    }
+
+    static boolean isMarkedDisplay(org.bukkit.entity.Entity entity) {
+        return entity instanceof ItemDisplay
+                && DISPLAY_MARKER_KEY != null
+                && entity.getPersistentDataContainer().has(DISPLAY_MARKER_KEY, PersistentDataType.BYTE);
+    }
+
+    static int trackedDisplayCount() {
+        return DISPLAYS.size();
+    }
+
+    /** Removes tracked displays located in the given chunk (called on chunk unload). */
+    static void cleanupChunk(org.bukkit.World world, int chunkX, int chunkZ) {
+        if (world == null) {
+            return;
+        }
+        java.util.UUID worldId = world.getUID();
+        for (java.util.Map.Entry<java.util.UUID, ItemDisplay> entry : DISPLAYS.entrySet()) {
+            ItemDisplay display = entry.getValue();
+            Location loc = display.getLocation();
+            if (loc.getWorld() != null
+                    && worldId.equals(loc.getWorld().getUID())
+                    && loc.getBlockX() >> 4 == chunkX
+                    && loc.getBlockZ() >> 4 == chunkZ) {
+                DISPLAYS.remove(entry.getKey(), display);
+                if (display.isValid()) {
+                    display.remove();
+                }
+            }
+        }
+    }
+
+    static void cleanupChunk(org.bukkit.Chunk chunk) {
+        if (chunk != null) {
+            cleanupChunk(chunk.getWorld(), chunk.getX(), chunk.getZ());
+        }
+    }
+
+    /** Removes every tracked display. Must run before slot machine shutdown on disable. */
+    static void cleanupAll() {
+        for (java.util.Map.Entry<java.util.UUID, ItemDisplay> entry : DISPLAYS.entrySet()) {
+            DISPLAYS.remove(entry.getKey());
+            ItemDisplay display = entry.getValue();
+            if (display != null && display.isValid()) {
+                display.remove();
+            }
+        }
+        DISPLAYS.clear();
+    }
+
+    private static void spawnDisplay(
+            JavaPlugin plugin, Location at, ItemStack visual, double rise) {
+        World world = at.getWorld();
+        if (world == null || visual == null) {
+            return;
+        }
+        try {
+            ItemDisplay display =
+                    world.spawn(
+                            at,
+                            ItemDisplay.class,
+                            d -> {
+                                d.setItemStack(visual.clone());
+                                d.setPersistent(false);
+                                if (DISPLAY_MARKER_KEY != null) {
+                                    d.getPersistentDataContainer()
+                                            .set(DISPLAY_MARKER_KEY, PersistentDataType.BYTE, (byte) 1);
+                                }
+                                org.bukkit.util.Transformation transform =
+                                        new org.bukkit.util.Transformation(
+                                                new org.joml.Vector3f(0, 0, 0),
+                                                new org.joml.Quaternionf(),
+                                                new org.joml.Vector3f(1.15f, 1.15f, 1.15f),
+                                                new org.joml.Quaternionf());
+                                d.setTransformation(transform);
+                                d.setInterpolationDuration(0);
+                                d.setInterpolationDelay(0);
+                            });
+            DISPLAYS.put(display.getUniqueId(), display);
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (DISPLAYS.remove(display.getUniqueId(), display) && display.isValid()) {
+                                    display.remove();
+                                }
+                            },
+                            DISPLAY_TICKS);
+        } catch (RuntimeException ignored) {
+            // FX must never abort a spin; particle burst still shows the effect.
+        }
+    }
 
     static Color color(SlotMath.Symbol symbol) {
         return switch (symbol) {
@@ -290,7 +401,7 @@ public final class SlotFx {
                         .append('×')
                         .append(SlotMath.TICKET_PAYOUT);
             }
-            player.sendActionBar(Component.text(line.toString(), NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguGacha", player, Component.text(line.toString(), NamedTextColor.GOLD));
         }
         World world = at.getWorld();
         if (world != null) {
@@ -431,12 +542,8 @@ public final class SlotFx {
         ItemStack gold = new ItemStack(Material.GOLD_NUGGET);
         burst(at.clone().add(0, 1.6, 0), Particle.ITEM, count * 2, 0.4, 0.3, 0.4, 0.12, gold);
         for (int i = 0; i < count; i++) {
-            Location drop = at.clone().add(jitter() * 0.8, 1.4, jitter() * 0.8);
-            Item item = world.dropItem(drop, gold.clone());
-            item.setPickupDelay(32767);
-            item.setUnlimitedLifetime(false);
-            item.setVelocity(new Vector(jitter() * 0.12, 0.25 + Math.random() * 0.15, jitter() * 0.12));
-            plugin.getServer().getScheduler().runTaskLater(plugin, item::remove, 45L);
+            Location drop = at.clone().add(jitter() * 0.8, 1.4 + Math.abs(jitter()) * 0.6, jitter() * 0.8);
+            spawnDisplay(plugin, drop, gold, 0.25);
         }
     }
 
@@ -446,18 +553,12 @@ public final class SlotFx {
         if (world == null) {
             return;
         }
-        ItemStack ticket =
-                rarity == null
-                        ? new ItemStack(Material.PAPER)
-                        : GachaTicketItems.create(rarity, 1);
-        burst(at.clone().add(0, 1.6, 0), Particle.ITEM, count * 2, 0.4, 0.3, 0.4, 0.12, ticket.clone());
+        // Visual-only placeholder stack: deliberately NOT a real ticket item (no PDC, no create()).
+        ItemStack visual = new ItemStack(Material.PAPER);
+        burst(at.clone().add(0, 1.6, 0), Particle.ITEM, count * 2, 0.4, 0.3, 0.4, 0.12, visual.clone());
         for (int i = 0; i < count; i++) {
-            Location drop = at.clone().add(jitter() * 0.8, 1.4, jitter() * 0.8);
-            Item item = world.dropItem(drop, ticket.clone());
-            item.setPickupDelay(32767);
-            item.setUnlimitedLifetime(false);
-            item.setVelocity(new Vector(jitter() * 0.12, 0.25 + Math.random() * 0.15, jitter() * 0.12));
-            plugin.getServer().getScheduler().runTaskLater(plugin, item::remove, 45L);
+            Location drop = at.clone().add(jitter() * 0.8, 1.4 + Math.abs(jitter()) * 0.6, jitter() * 0.8);
+            spawnDisplay(plugin, drop, visual, 0.25);
         }
     }
 

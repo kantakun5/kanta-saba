@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.CooldownMath;
@@ -225,7 +226,7 @@ final class PriestSkillExecutor {
                 }
             }
         }
-        player.sendActionBar(Component.text(comboEnhanced ? "聖光浄化波（連携）！" : "聖光波！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(comboEnhanced ? "聖光浄化波（連携）！" : "聖光波！", NamedTextColor.GOLD));
         return new SkillService.HeavyAttackOutcome(hits, hitAny);
     }
 
@@ -260,7 +261,7 @@ final class PriestSkillExecutor {
                         2.0,
                         0.03);
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.5f);
-        player.sendActionBar(Component.text(evolved ? "大聖癒！ ソウル+10" : "癒やしの光！ ソウル+10", NamedTextColor.GREEN));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "大聖癒！ ソウル+10" : "癒やしの光！ ソウル+10", NamedTextColor.GREEN));
         return true;
     }
 
@@ -312,7 +313,7 @@ final class PriestSkillExecutor {
             }
             world.playSound(impact, Sound.ENTITY_LIGHTNING_BOLT_THUNDER, 0.6f, 1.7f);
         }
-        player.sendActionBar(Component.text(evolved ? "裁きの天柱！" : "天罰の閃光！", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "裁きの天柱！" : "天罰の閃光！", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -336,7 +337,7 @@ final class PriestSkillExecutor {
         }
         skills.souls().add(player, 8);
         player.playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.0f, 1.3f);
-        player.sendActionBar(Component.text(evolved ? "不滅の聖壁！ ソウル+8" : "聖盾イージス！ ソウル+8", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "不滅の聖壁！ ソウル+8" : "聖盾イージス！ ソウル+8", NamedTextColor.GOLD));
         return true;
     }
 
@@ -350,7 +351,7 @@ final class PriestSkillExecutor {
         skills.healEntity(player, player, evolved ? 3.5 : 2.5, stats);
         center.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, center.clone().add(0, 0.5, 0), 20, radius * 0.4, 0.4, radius * 0.4, 0.02);
         player.playSound(center, Sound.BLOCK_AMETHYST_BLOCK_CHIME, 1.0f, 1.4f);
-        player.sendActionBar(Component.text(evolved ? "世界樹の祝福！" : "生命の祈り！", NamedTextColor.GREEN));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "世界樹の祝福！" : "生命の祈り！", NamedTextColor.GREEN));
         return true;
     }
 
@@ -385,7 +386,7 @@ final class PriestSkillExecutor {
         }
         center.getWorld().spawnParticle(Particle.END_ROD, center.clone().add(0, 1, 0), 26, radius * 0.4, 0.4, radius * 0.4, 0.08);
         player.playSound(center, Sound.BLOCK_BEACON_ACTIVATE, 0.9f, 1.6f);
-        player.sendActionBar(Component.text(evolved ? "聖域の大浄化！" : "浄化の波動！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "聖域の大浄化！" : "浄化の波動！", NamedTextColor.AQUA));
         return true;
     }
 
@@ -413,7 +414,7 @@ final class PriestSkillExecutor {
             ally.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, ally.getLocation().add(0, 1.3, 0), 12, 0.4, 0.4, 0.4, 0.03);
         }
         player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.7f);
-        player.sendActionBar(Component.text(evolved ? "天啓の賛歌！" : "戦女神の祝福！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "天啓の賛歌！" : "戦女神の祝福！", NamedTextColor.GOLD));
         return true;
     }
 
@@ -436,7 +437,7 @@ final class PriestSkillExecutor {
                             },
                             delay);
         }
-        player.sendActionBar(Component.text(evolved ? "天穿の双聖槍！" : "聖槍ジャッジメント！", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "天穿の双聖槍！" : "聖槍ジャッジメント！", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -562,7 +563,7 @@ final class PriestSkillExecutor {
                                 }
                             });
         }
-        player.sendActionBar(Component.text(evolved ? "神域・ミカエル聖審判！" : "天光・セラフィム降臨！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "神域・ミカエル聖審判！" : "天光・セラフィム降臨！", NamedTextColor.GOLD));
         return true;
     }
 

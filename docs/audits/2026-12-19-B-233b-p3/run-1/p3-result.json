@@ -1,0 +1,123 @@
+{
+    "schema":  "b233b-p3-result/v1",
+    "profile":  "P3-E2E",
+    "runId":  "run-20261219-p3-01-final",
+    "runExecutionId":  "runexec-run-20261219-p3-01-final",
+    "configProfileId":  "2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98",
+    "sealedRestoreSetId":  "sealed-8ef40dd34703eb74d42a2910f7834f03",
+    "verdict":  "PASS",
+    "commands":  [
+                     {
+                         "commandId":  "p3cmd-1",
+                         "label":  "init",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-1.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-2",
+                         "label":  "after-creator-setup",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-2.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-3",
+                         "label":  "after-buyer-free",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-3.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-4",
+                         "label":  "admin-delete-blocked",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-4.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-5",
+                         "label":  "after-material-order",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-5.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-6",
+                         "label":  "give-materials",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-6.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-7",
+                         "label":  "after-unpublish-delivery",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-7.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-8",
+                         "label":  "place-first",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-8.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-9",
+                         "label":  "place-more",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-9.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-10",
+                         "label":  "physical",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-10.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-11",
+                         "label":  "token-observe",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-11.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-12",
+                         "label":  "after-physical-token",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-12.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-13",
+                         "label":  "delete-admin",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-13.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-14",
+                         "label":  "after-deletes",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-14.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-15",
+                         "label":  "tombstone-break",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-15.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-16",
+                         "label":  "after-tombstone-stone",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-16.json"
+                     },
+                     {
+                         "commandId":  "p3cmd-17",
+                         "label":  "final",
+                         "ok":  true,
+                         "resultFile":  "result-p3cmd-17.json"
+                     }
+                 ],
+    "wireReports":  [
+                        "creator-setup-report.json",
+                        "buyer-free-report.json",
+                        "creator-material-order-report.json",
+                        "creator-unpublish-claim-report.json",
+                        "hold-sync-report.json",
+                        "creator-delete-general-report.json",
+                        "hold-online-report.json"
+                    ],
+    "generatedAtUtc":  "2026-12-18T17:26:55.176Z"
+}

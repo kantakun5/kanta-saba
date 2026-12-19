@@ -31,9 +31,12 @@ tourney-prizes:
   third: 1200
   participation: 500
 
-# One-time zukan milestone rewards (coins; 35 also unlocks title)
+# One-time zukan milestone rewards (coins; 67 (all species) also unlocks title)
 dex-milestones:
   10: 2000
   20: 5000
   30: 12000
   35: 30000
+  45: 40000
+  56: 60000
+  67: 100000

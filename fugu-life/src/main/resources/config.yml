@@ -1,0 +1,13 @@
+# FuguLife Wave 2 Slice 4 設定（B-245b）
+# Slice 4 で接続するのは採掘師の採掘・精錬、錬金術師のバニラ醸造、農林料理師・漁師・鍛冶職人・建築士・探検家のバニラ行動報酬導線に加え、FuguFishing 67 種カスタム釣果報酬・専用優先・売却ボーナス連携・LifeSkillService 登録、依頼受取、コイン/国庫支給、生活ルーンXP還元、設置/炉/醸造ロット追跡、CLAIMED 即時反映までで、他 SPI・実スキル効果等は OFF です。
+# SQLite ファイル名（プラグインのデータフォルダ内に配置されます）。
+database-file: life.db
+# 検証専用フィクスチャ（同意検証プロンプト・/life vfx 描画検証）。
+# 本番既定は false（OFF）。検証スロットでのみ true にしてください。
+verification-fixture: false
+# 報酬支給に使う Core 通貨 ID。
+currency-id: fugu_coin
+# 未配送の報酬 outbox を再試行する周期（tick。20 tick = 1 秒）。
+payout-retry-ticks: 100
+# 探検家報酬を許可するワールド UUID のリスト（空＝未許可・フェイルクローズ）。
+explorer-allowed-worlds: []

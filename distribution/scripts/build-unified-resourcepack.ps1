@@ -1,13 +1,27 @@
 # Build FuguUnifiedPack.zip by merging all static resource packs under
 # distribution/resourcepack/<pack>/assets/ (auto-detected, dictionary order).
 # IMPORTANT: Minecraft requires ZIP entry names with '/' (not Windows '\').
+# B-221c: -OutDir isolates every output (zip + manifest + lock + tmp) from the
+# repository resourcepack tree. The manifest carries buildId/sha256 so that
+# resourcepacks/, media-gateway/packs/ and this manifest can be linked by the
+# same buildId + SHA-256. Any failure exits non-zero before publishing and
+# removes stale zip/manifest so a leftover artifact can never be passed off
+# as a fresh build (fail-closed).
+[CmdletBinding()]
+param(
+  [string]$OutDir = ""
+)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $Root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $SrcRoot = Join-Path $Root "distribution\resourcepack"
-$OutDir = $SrcRoot
+if (-not [string]::IsNullOrWhiteSpace($OutDir)) {
+  $OutDir = [System.IO.Path]::GetFullPath($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir.Trim()))
+} else {
+  $OutDir = $SrcRoot
+}
 $Zip = Join-Path $OutDir "FuguUnifiedPack.zip"
 $Manifest = Join-Path $OutDir "FuguUnifiedPack.manifest.json"
 $PackMcmetaContent = '{"pack":{"min_format":88,"max_format":88,"description":"Fugu Platform Unified Resource Pack"}}'
@@ -15,6 +29,11 @@ $PackMcmetaContent = '{"pack":{"min_format":88,"max_format":88,"description":"Fu
 if (-not (Test-Path -LiteralPath $SrcRoot)) { throw "Missing resourcepack root: $SrcRoot" }
 
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+# Fail-closed: remove stale publish artifacts before any validation/build so
+# a rejected build can never leave an old zip/manifest to be misread as fresh.
+if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force }
+if (Test-Path -LiteralPath $Manifest) { Remove-Item -LiteralPath $Manifest -Force }
 
 # Auto-detect source packs: subdirs containing assets/
 $sourcePacks = @(Get-ChildItem -LiteralPath $SrcRoot -Directory |
@@ -69,6 +88,11 @@ while ($true) {
 try {
   if (Test-Path -LiteralPath $TmpZip) { Remove-Item -LiteralPath $TmpZip -Force }
   if (Test-Path -LiteralPath $TmpMeta) { Remove-Item -LiteralPath $TmpMeta -Force }
+
+  # Fail-closed: drop any stale publish artifacts up front so a failed build
+  # leaves no old zip/manifest behind that could be mistaken for this build.
+  if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force }
+  if (Test-Path -LiteralPath $Manifest) { Remove-Item -LiteralPath $Manifest -Force }
 
   # Write unified pack.mcmeta temp file (UTF-8 without BOM; MC Gson strict mode rejects BOM)
   $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
@@ -128,6 +152,10 @@ try {
     $check.Dispose()
   }
 
+  # Hash the verified tmp zip before publishing; publish only on full match.
+  $tmpSha256 = (Get-FileHash $TmpZip -Algorithm SHA256).Hash.ToLowerInvariant()
+  $tmpSha1 = (Get-FileHash $TmpZip -Algorithm SHA1).Hash.ToLowerInvariant()
+
   # Atomic replace
   if (Test-Path -LiteralPath $Zip) {
     try {
@@ -139,20 +167,39 @@ try {
     Move-Item -LiteralPath $TmpZip -Destination $Zip -Force
   }
 
-  $hash = (Get-FileHash $Zip -Algorithm SHA1).Hash.ToLower()
+  $hash = (Get-FileHash $Zip -Algorithm SHA1).Hash.ToLowerInvariant()
+  $sha256 = (Get-FileHash $Zip -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($sha256 -ne $tmpSha256 -or $hash -ne $tmpSha1) {
+    if (Test-Path -LiteralPath $Zip) { Remove-Item -LiteralPath $Zip -Force -ErrorAction SilentlyContinue }
+    throw "Published FuguUnifiedPack.zip hash does not match the verified tmp zip (fail-closed)"
+  }
   $bytes = (Get-Item -LiteralPath $Zip).Length
+  $buildId = "unified-" + $sha256.Substring(0, 16)
 
-  # Manifest
+  # Manifest (written last, atomically: its presence means a verified build).
   $manifestObj = [ordered]@{
+    buildId = $buildId
+    zipFile = "FuguUnifiedPack.zip"
     sourcePacks = @($sourcePacks | ForEach-Object { $_.Name })
     entryCount = $entryCount
     bytes = $bytes
+    sha256 = $sha256
     sha1 = $hash
   }
   $manifestJson = $manifestObj | ConvertTo-Json -Depth 4
-  [System.IO.File]::WriteAllText($Manifest, $manifestJson, $utf8NoBom)
+  $TmpManifest = "$Manifest.tmp.$PID"
+  try {
+    [System.IO.File]::WriteAllText($TmpManifest, $manifestJson, $utf8NoBom)
+    if (Test-Path -LiteralPath $Manifest) {
+      [System.IO.File]::Replace($TmpManifest, $Manifest, [NullString]::Value, $true)
+    } else {
+      Move-Item -LiteralPath $TmpManifest -Destination $Manifest -Force
+    }
+  } finally {
+    if (Test-Path -LiteralPath $TmpManifest) { Remove-Item -LiteralPath $TmpManifest -Force -ErrorAction SilentlyContinue }
+  }
 
-  Write-Host "Built $Zip (entries=$entryCount, bytes=$bytes, SHA1=$hash)"
+  Write-Host "Built $Zip (entries=$entryCount, bytes=$bytes, SHA1=$hash, SHA256=$sha256, buildId=$buildId)"
   Write-Host "Source packs: $($sourcePacks.Name -join ', ')"
 } finally {
   if (Test-Path -LiteralPath $TmpZip) { Remove-Item -LiteralPath $TmpZip -Force -ErrorAction SilentlyContinue }

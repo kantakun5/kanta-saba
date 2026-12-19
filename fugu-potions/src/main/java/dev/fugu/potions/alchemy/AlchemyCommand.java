@@ -190,7 +190,7 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(host.chatComponent(
                 "XP: " + snap.xp() + " / 次ランク: " + snap.nextRankXp()
                         + " | 基礎濃縮率: " + snap.concentrateChancePct() + "%"
-                        + " | 図鑑: " + snap.discoveredCount() + "/" + PotionKind.values().length));
+                        + " | 図鑑: " + snap.discoveredCount() + "/" + PotionKind.legacyCount()));
         player.sendMessage(host.chatComponent(
                 "かき混ぜミニゲーム: " + (snap.minigameEnabled() ? "ON" : "OFF")
                         + " | 詳細: /alchemy dex | /alchemy cauldron | /alchemy active | /alchemy toggle"));
@@ -203,10 +203,13 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
     private void sendDexSummary(Player player) {
         AlchemyProgressStore.ProgressSnapshot snap = progressStore.snapshot(player.getUniqueId());
         player.sendMessage(host.chatComponent(
-                "=== Fugu錬金図鑑 (" + snap.discoveredCount() + "/" + PotionKind.values().length + ") ==="));
+                "=== Fugu錬金図鑑 (" + snap.discoveredCount() + "/" + PotionKind.legacyCount() + ") ==="));
         StringBuilder found = new StringBuilder();
         StringBuilder unknown = new StringBuilder();
         for (PotionKind kind : PotionKind.values()) {
+            if (kind.isBossPrep()) {
+                continue;
+            }
             int cnt = snap.discoveredCounts().getOrDefault(kind.id(), 0);
             if (cnt > 0) {
                 if (!found.isEmpty()) {
@@ -223,6 +226,32 @@ public final class AlchemyCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(host.chatComponent("発見済: " + (found.isEmpty() ? "なし" : found.toString())));
         if (!unknown.isEmpty()) {
             player.sendMessage(host.chatComponent("未発見: " + unknown));
+        }
+        // B-251/B-268: config 解禁かつ錬金術師レベル解禁時のみ「王殺しの霊薬」区分を一覧へ出す
+        // （図鑑完了条件には含めない。未解禁種は一般向け一覧にも出さない）。
+        int alchemistLevel = AlchemyCauldronManager.resolveAlchemistLevel(player.getUniqueId());
+        StringBuilder bossFound = new StringBuilder();
+        StringBuilder bossUnknown = new StringBuilder();
+        for (PotionKind kind : PotionKind.values()) {
+            if (!kind.isBossPrep()
+                    || !host.isKindEnabled(kind)
+                    || !BossPotionUnlock.isUnlocked(kind, alchemistLevel)) {
+                continue;
+            }
+            int cnt = snap.discoveredCounts().getOrDefault(kind.id(), 0);
+            StringBuilder target = cnt > 0 ? bossFound : bossUnknown;
+            if (!target.isEmpty()) {
+                target.append("、");
+            }
+            target.append(PotionTexts.shortName(kind));
+            if (cnt > 0) {
+                target.append("(").append(cnt).append(")");
+            }
+        }
+        if (!bossFound.isEmpty() || !bossUnknown.isEmpty()) {
+            player.sendMessage(host.chatComponent(
+                    "王殺しの霊薬 発見済: " + (bossFound.isEmpty() ? "なし" : bossFound.toString())
+                            + (bossUnknown.isEmpty() ? "" : " | 未発見: " + bossUnknown)));
         }
     }
 

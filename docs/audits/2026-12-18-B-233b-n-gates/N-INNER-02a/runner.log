@@ -1,0 +1,1 @@
+GATE_REJECTION_RESULT verdict=PASS case=N-INNER-02a runId=run-20261218-n-inner02a-final runExecutionId=runexec-run-20261218-n-inner02a-final configProfileId=2117a08913b1ceb04fc656c45548653ee284a2d8ddb0c70fb75ee2b742468b98 expectedGate=OBSERVED_DEPENDENCY_LOAD_HALT workDir=C:\Users\12100f\AppData\Local\Temp\opencode\b233b-live-run-20261218-n-inner02a-final\N-INNER

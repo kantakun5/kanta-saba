@@ -14,10 +14,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.time.Instant;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
+import dev.fugu.api.trader.TraderStateService;
+import dev.fugu.contracts.ids.PlayerId;
 import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -112,6 +118,133 @@ class TraderCatalogTest {
                         .findFirst()
                         .orElseThrow()
                         .minTier());
+    }
+
+    @Test
+    void unlockedFallbackRunsOffCallingThreadAndFailsClosed() throws Exception {
+        // Gate-3 P2 (design §5.3): a state implementation without the async API must run its
+        // synchronous read off the calling (main) thread, like unlockedTradersAsync, and any
+        // failure fails closed to false.
+        AtomicReference<String> syncThread = new AtomicReference<>();
+        TraderStateService legacyState =
+                new TraderStateService() {
+                    @Override
+                    public TraderStateService.State get(PlayerId playerId, String traderId) {
+                        return new TraderStateService.State(0, null, null, null);
+                    }
+
+                    @Override
+                    public int addReputation(
+                            PlayerId playerId, String traderId, int delta, Instant nowUtc) {
+                        return 0;
+                    }
+
+                    @Override
+                    public boolean completeDelivery(
+                            PlayerId playerId,
+                            String traderId,
+                            String periodId,
+                            String orderKey,
+                            Instant nowUtc) {
+                        return false;
+                    }
+
+                    @Override
+                    public int purchased(
+                            PlayerId playerId, String traderId, String itemKey, String periodId) {
+                        return 0;
+                    }
+
+                    @Override
+                    public boolean tryRecordPurchase(
+                            PlayerId playerId,
+                            String traderId,
+                            String itemKey,
+                            String periodId,
+                            int limit,
+                            Instant nowUtc) {
+                        return false;
+                    }
+
+                    @Override
+                    public void reset(PlayerId playerId, String traderId) {}
+
+                    @Override
+                    public boolean isUnlocked(PlayerId playerId, String traderId) {
+                        syncThread.set(Thread.currentThread().getName());
+                        return true;
+                    }
+                    // isUnlockedAsync intentionally inherits the default
+                    // UnsupportedOperationException, exercising the fallback path.
+                };
+
+        String callerThread = Thread.currentThread().getName();
+        Boolean unlocked =
+                TraderCatalog.isUnlockedSyncFallbackAsync(
+                                legacyState,
+                                new PlayerId(UUID.randomUUID().toString()),
+                                "general")
+                        .get(10, TimeUnit.SECONDS);
+        assertTrue(unlocked);
+        assertNotNull(syncThread.get());
+        assertFalse(
+                callerThread.equals(syncThread.get()),
+                "sync fallback must not run on calling thread " + callerThread);
+
+        TraderStateService failingState =
+                new TraderStateService() {
+                    @Override
+                    public TraderStateService.State get(PlayerId playerId, String traderId) {
+                        return new TraderStateService.State(0, null, null, null);
+                    }
+
+                    @Override
+                    public int addReputation(
+                            PlayerId playerId, String traderId, int delta, Instant nowUtc) {
+                        return 0;
+                    }
+
+                    @Override
+                    public boolean completeDelivery(
+                            PlayerId playerId,
+                            String traderId,
+                            String periodId,
+                            String orderKey,
+                            Instant nowUtc) {
+                        return false;
+                    }
+
+                    @Override
+                    public int purchased(
+                            PlayerId playerId, String traderId, String itemKey, String periodId) {
+                        return 0;
+                    }
+
+                    @Override
+                    public boolean tryRecordPurchase(
+                            PlayerId playerId,
+                            String traderId,
+                            String itemKey,
+                            String periodId,
+                            int limit,
+                            Instant nowUtc) {
+                        return false;
+                    }
+
+                    @Override
+                    public void reset(PlayerId playerId, String traderId) {}
+
+                    @Override
+                    public boolean isUnlocked(PlayerId playerId, String traderId) {
+                        throw new IllegalStateException("core read failed");
+                    }
+                };
+        assertFalse(
+                TraderCatalog.isUnlockedSyncFallbackAsync(
+                                failingState,
+                                new PlayerId(UUID.randomUUID().toString()),
+                                "general")
+                        .get(10, TimeUnit.SECONDS));
     }
 
     @Test

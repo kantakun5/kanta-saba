@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.cooking.ai.AiVesselType;
+import dev.fugu.cooking.catalog.DishDefinition;
 import dev.fugu.cooking.catalog.SeasoningType;
 import dev.fugu.cooking.catalog.UtensilType;
 import dev.fugu.cooking.db.CookingDatabase;
@@ -14,6 +15,8 @@ import dev.fugu.cooking.items.CookingItems;
 import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -326,6 +329,41 @@ class CookingCompanionBridgeTest {
     }
 
     @Test
+    void strictEquipmentPurchaseRequestShapeIsEnforced() {
+        Map<String, Object> strict = new LinkedHashMap<>();
+        strict.put("action", "SHOP_BUY");
+        strict.put("sku", "utensil:iron_skillet");
+        strict.put("contractVersion", 2L);
+        strict.put("itemKey", "EQ:fugu-cooking:iron_skillet");
+        strict.put("quoteId", "quote-1");
+        strict.put("orderOpId", "order-1");
+        strict.put("expectedPriceMinor", 50_000L);
+        strict.put("catalogGeneration", 3L);
+        strict.put("viewEpoch", 7L);
+        assertTrue(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(strict));
+
+        // Legacy SHOP_BUY framing (sku only) must not pass the strict equipment gate.
+        Map<String, Object> legacy = new LinkedHashMap<>();
+        legacy.put("action", "SHOP_BUY");
+        legacy.put("sku", "utensil:iron_skillet");
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(legacy));
+
+        Map<String, Object> wrongVersion = new LinkedHashMap<>(strict);
+        wrongVersion.put("contractVersion", 3L);
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(wrongVersion));
+
+        Map<String, Object> noQuote = new LinkedHashMap<>(strict);
+        noQuote.put("quoteId", "");
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(noQuote));
+
+        Map<String, Object> seasoningKey = new LinkedHashMap<>(strict);
+        seasoningKey.put("itemKey", "EQ:fugu-cooking:secret_dashi");
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(seasoningKey));
+
+        assertFalse(CookingCompanionBridge.isStrictEquipmentPurchaseRequest(null));
+    }
+
+    @Test
     void shopBuyDuplicateRejectedAndPaidOfflinePurchaseQueuedPending() throws Exception {
         // R2-A-P1-3: per-player in-flight lock (CookingGui parity).
         UUID uuid = UUID.randomUUID();
@@ -386,5 +424,33 @@ class CookingCompanionBridgeTest {
 
         assertTrue(CookingCompanionBridge.hasAdminPermission(fakePlayer(true, Set.of())));
         assertFalse(CookingCompanionBridge.hasAdminPermission(null));
+    }
+
+    @Test
+    void classicDexDishesFollowBossDishGate() {
+        // B-251 P2-3: Companion図鑑スナップショットのゲート判定（classicDexSection が使う純ロジック）。
+        // ゲートOFFでは40件のみで、ボス料理のID・表示名のどちらも出ない。ONでは44件すべて出る。
+        List<String> bossIds = List.of(
+                "boss_ignis_grill", "boss_glacies_soup", "boss_ashvald_course", "boss_void_feast");
+        List<String> bossNames = List.of("紅蓮の炭火焼き", "氷結の冷製スープ", "灰燼の特製コース", "深淵の饗宴");
+
+        List<DishDefinition> off = CookingCompanionBridge.classicDexDishes(false);
+        assertEquals(40, off.size(), "ゲートOFFの図鑑は定番40件");
+        for (String id : bossIds) {
+            assertTrue(off.stream().noneMatch(d -> d.id().equals(id)), "ゲートOFFでIDを出さない: " + id);
+        }
+        for (String name : bossNames) {
+            assertTrue(off.stream().noneMatch(d -> d.displayName().equals(name)), "ゲートOFFで名前を出さない: " + name);
+        }
+        assertTrue(off.stream().noneMatch(DishDefinition::isBossDish));
+
+        List<DishDefinition> on = CookingCompanionBridge.classicDexDishes(true);
+        assertEquals(44, on.size(), "ゲートONの図鑑は44件");
+        for (String id : bossIds) {
+            assertTrue(on.stream().anyMatch(d -> d.id().equals(id)), "ゲートONでIDを出す: " + id);
+        }
+        for (String name : bossNames) {
+            assertTrue(on.stream().anyMatch(d -> d.displayName().equals(name)), "ゲートONで名前を出す: " + name);
+        }
     }
 }

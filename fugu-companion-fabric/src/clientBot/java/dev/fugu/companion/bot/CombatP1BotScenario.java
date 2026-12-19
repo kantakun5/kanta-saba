@@ -372,12 +372,18 @@ public final class CombatP1BotScenario {
         menu.mouseDragged(new MouseButtonEvent(px + 14.0, py + 4.0, leftBtn), 14.0, 4.0);
         menu.mouseReleased(new MouseButtonEvent(px + 14.0, py + 4.0, leftBtn));
 
-        Button giveDummyBtn = findButtonContaining(menu, "訓練かかし入手");
+        // B-238: the dummy button is now a paid v2 purchase bound to a durable quote
+        // (label varies with price/eligibility). Verify it exists, then obtain the test
+        // dummy via the admin grant path instead of pressing the purchase button.
+        Button giveDummyBtn = findButtonContaining(menu, "訓練かかし");
         if (giveDummyBtn == null) {
-            throw new IllegalStateException("CombatMenuScreen missing 訓練かかし入手 button");
+            throw new IllegalStateException("CombatMenuScreen missing 訓練かかし button");
         }
         beforeDummyItems = countDummyItems(client.player);
-        pressButton(giveDummyBtn);
+        if (client.getConnection() == null) {
+            throw new IllegalStateException("No connection to send /combat admin dummy");
+        }
+        client.getConnection().sendCommand("combat admin dummy " + user);
         subTicks = 0;
         phase = Phase.COMBAT_MENU_WAIT_DUMMY_ITEM;
     }

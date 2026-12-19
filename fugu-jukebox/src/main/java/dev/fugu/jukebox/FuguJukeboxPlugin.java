@@ -352,6 +352,10 @@ public final class FuguJukeboxPlugin extends JavaPlugin implements Listener {
                 try { playbackManager.shutdown(); } catch (RuntimeException | LinkageError ignored) {
                 }
             }
+            if (headbangService != null) {
+                try { headbangService.close(); } catch (RuntimeException | LinkageError ignored) {
+                }
+            }
             if (hologramService != null) {
                 try { hologramService.forceCleanupAllTaggedDisplays(); } catch (RuntimeException | LinkageError ignored) {
                 }
@@ -400,6 +404,7 @@ public final class FuguJukeboxPlugin extends JavaPlugin implements Listener {
         reloadConfig();
         Path dataRoot = getDataFolder().toPath().toAbsolutePath().normalize();
         this.jukeboxConfig = JukeboxConfig.fromBukkit(getConfig(), dataRoot);
+        if (headbangService != null) { headbangService.reloadConfig(this.jukeboxConfig); }
         if (hologramService != null) {
             hologramService.setEnabled(jukeboxConfig.hologramEnabled());
         }

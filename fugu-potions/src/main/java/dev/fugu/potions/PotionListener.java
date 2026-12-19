@@ -54,6 +54,11 @@ final class PotionListener implements Listener {
             return;
         }
         Player player = event.getPlayer();
+        if (kind.isBossPrep() && !service.isBossPotionsEnabled()) {
+            event.setCancelled(true);
+            player.sendMessage(PotionFeedback.chat("王殺しの霊薬は現在無効化されています"));
+            return;
+        }
         if (kind == PotionKind.AMPLIFY
                 && !PotionLogic.amplifyDrinkAllowed(service.active(player, PotionKind.AMPLIFY), service.canAmplify(player))) {
             event.setCancelled(true);

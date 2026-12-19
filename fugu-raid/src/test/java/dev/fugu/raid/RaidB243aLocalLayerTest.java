@@ -94,9 +94,11 @@ final class RaidB243aLocalLayerTest {
         blankStore.load();
         Files.writeString(blankFile, "  \n\t \n", StandardCharsets.UTF_8);
         assertTrue(blankStore.load().isEmpty());
-        assertFalse(blankStore.loadedSuccessfully(), "a whitespace-only file is corrupt, not success");
-        assertEquals(0L, blankStore.loadGeneration());
-        assertNotNullQuarantined(blankStore);
+        // Merged semantics: whitespace-only content is a normal empty store (main B-230
+        // EMPTY_NORMAL); only a zero-length file (above) stays corrupt-quarantined.
+        assertTrue(blankStore.loadedSuccessfully(), "a whitespace-only file loads as normal empty");
+        assertEquals(2L, blankStore.loadGeneration());
+        assertFalse(blankStore.isDegraded());
     }
 
     private static void assertNotNullQuarantined(RaidRecoveryStore store) {

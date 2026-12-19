@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightyEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyEightEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(83, entries.size());
+        assertEquals(88, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -84,7 +84,10 @@ class HubCatalogTest {
             assertTrue(
                     entry.summary().length() <= 22 || "cooking".equals(entry.id()),
                     "summary too long: " + entry.id());
-            assertTrue(entry.detail().length() <= 56, "detail too long: " + entry.id());
+            // B-234b-2 TV detail is intentionally 66 chars (3 sizes + prices).
+            assertTrue(
+                    entry.detail().length() <= 56 || "fugu_tv".equals(entry.id()),
+                    "detail too long: " + entry.id());
             assertTrue(entry.commandHint().startsWith("/"), "commandHint " + entry.id());
             if (entry.opOnly()) {
                 assertEquals("admin", entry.categoryId(), "opOnly must belong to admin: " + entry.id());
@@ -95,13 +98,13 @@ class HubCatalogTest {
 
         assertEquals(6, HubCatalog.entriesIn("rewards").size());
         assertEquals(6, HubCatalog.entriesIn("shop").size());
-        assertEquals(8, HubCatalog.entriesIn("economy").size());
+        assertEquals(9, HubCatalog.entriesIn("economy").size());
         assertEquals(9, HubCatalog.entriesIn("combat").size());
-        assertEquals(10, HubCatalog.entriesIn("adventure").size());
+        assertEquals(11, HubCatalog.entriesIn("adventure").size());
         assertEquals(7, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
-        assertEquals(8, HubCatalog.entriesIn("social").size());
-        assertEquals(3, HubCatalog.entriesIn("settings").size());
+        assertEquals(10, HubCatalog.entriesIn("social").size());
+        assertEquals(4, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
         Set<String> validBackgrounds =
@@ -157,6 +160,7 @@ class HubCatalogTest {
                     "tax",
                     "baltop",
                     "minionsell",
+                    "life",
                     "jobs browse",
                     "jobskill",
                     "class",
@@ -175,6 +179,7 @@ class HubCatalogTest {
                     "rtp",
                     "mirror",
                     "difficulty",
+                    "map",
                     "bag",
                     "craftlevel",
                     "deathkeep",
@@ -193,9 +198,12 @@ class HubCatalogTest {
                     "matome",
                     "coords gui",
                     "media status",
+                    "party",
+                    "tv",
                     "hud",
                     "hud layout",
-                    "chatsound"
+                    "chatsound",
+                    "onboarding guide"
                 }) {
             assertTrue(commands.contains(need), "missing " + need);
         }
@@ -226,6 +234,42 @@ class HubCatalogTest {
     }
 
     @Test
+    void onboardingGuideEntryInSettingsMatchesB239Contract() {
+        HubCatalog.Entry guide = HubCatalog.byId("onboarding_guide").orElseThrow();
+        assertEquals("settings", guide.categoryId());
+        assertEquals("WRITABLE_BOOK", guide.material());
+        assertEquals("ITEM", guide.iconKind());
+        assertEquals("minecraft:writable_book", guide.icon());
+        assertEquals("ようこそ画面・最初の一歩を見る", guide.title());
+        assertEquals("ようこそ画面を再表示", guide.summary());
+        assertEquals("ようこそ画面と最初の一歩の進み具合をもう一度見られます", guide.detail());
+        assertEquals(
+                "ようこそ がめん はじめ いっぽ onboarding guide ようこそ画面 最初の一歩",
+                guide.keywords());
+        assertEquals("onboarding guide", guide.command());
+        assertEquals("/onboarding guide", guide.commandHint());
+        assertEquals("FuguPlayerUx", guide.plugin());
+        assertEquals("fugu.onboarding.use", guide.permission());
+        assertFalse(guide.keepOpen());
+        assertFalse(guide.defaultPinned());
+        assertFalse(guide.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("settings").stream()
+                        .anyMatch(entry -> "onboarding_guide".equals(entry.id())),
+                "onboarding_guide must be listed in settings");
+        assertFalse(
+                HubCatalog.HOME_RECOMMENDED.contains("onboarding_guide"),
+                "HOME_RECOMMENDED must stay unchanged (B-236 unimplemented)");
+        // Plugin-backed visibility: hidden when FuguPlayerUx is absent (same guard as other entries).
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, guide.plugin()),
+                "onboarding_guide must be hidden when FuguPlayerUx is absent");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguPlayerUx".equals(name), guide.plugin()),
+                "onboarding_guide must be visible when FuguPlayerUx is enabled");
+    }
+
+    @Test
     void cookingEntryInGearMatchesB240Contract() {
         HubCatalog.Entry cooking = HubCatalog.byId("cooking").orElseThrow();
         assertEquals("gear", cooking.categoryId());
@@ -246,6 +290,139 @@ class HubCatalogTest {
         assertTrue(
                 HubCatalog.category("gear").orElseThrow().description().contains("料理"),
                 "gear description must mention cooking");
+    }
+
+    @Test
+    void fishingEntryMatchesB255SixtySevenSpeciesContract() {
+        HubCatalog.Entry fishing = HubCatalog.byId("fishing").orElseThrow();
+        assertEquals("adventure", fishing.categoryId());
+        assertEquals("FISHING_ROD", fishing.material());
+        assertEquals("ITEM", fishing.iconKind());
+        assertEquals("本格釣り", fishing.title());
+        assertEquals("図鑑・水槽・大会・魚市場", fishing.summary());
+        assertEquals(
+                "67種の魚図鑑・拠点水槽・10分大会・魚市場を専用UIで楽しめます",
+                fishing.detail());
+        assertEquals("fish", fishing.command());
+        assertEquals("FuguFishing", fishing.plugin());
+        assertEquals("fugu.fishing.use", fishing.permission());
+        assertTrue(fishing.keepOpen());
+        assertFalse(fishing.defaultPinned());
+        assertFalse(fishing.opOnly());
+    }
+
+    @Test
+    void lifeEntryInEconomyMatchesB245cContractAndPluginGuard() {
+        HubCatalog.Entry life = HubCatalog.byId("life").orElseThrow();
+        assertEquals("economy", life.categoryId());
+        assertEquals("WHEAT", life.material());
+        assertEquals("ITEM", life.iconKind());
+        assertEquals("minecraft:wheat", life.icon());
+        assertEquals("生活職ハブ", life.title());
+        assertEquals("生活職7職・依頼・育成を確認", life.summary());
+        assertEquals(
+                "メイン2枠やギルド依頼の状況を生活職専用画面で確認できます",
+                life.detail());
+        assertEquals("せいかつしょく はぶ life しょくぎょう ぎるど いらい", life.keywords());
+        assertEquals("life", life.command());
+        assertEquals("/life", life.commandHint());
+        assertEquals("FuguLife", life.plugin());
+        assertEquals("fugu.life.use", life.permission());
+        assertFalse(life.keepOpen());
+        assertFalse(life.defaultPinned());
+        assertFalse(life.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("economy").stream()
+                        .anyMatch(entry -> "life".equals(entry.id())),
+                "life must be listed in economy");
+
+        // HubGui.visible() hides plugin-backed entries when the backing plugin is absent;
+        // matchesAnyPlugin is the same predicate it delegates to (see HubGui.visible).
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, life.plugin()),
+                "life must be hidden when FuguLife is absent");
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> "OtherPlugin".equals(name), life.plugin()),
+                "life must be hidden when only another plugin is enabled");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguLife".equals(name), life.plugin()),
+                "life must be visible when FuguLife is enabled");
+    }
+
+    @Test
+    void fuguMapAndPartyEntriesMatchB242cContract() {
+        HubCatalog.Entry map = HubCatalog.byId("fugu_map").orElseThrow();
+        assertEquals("adventure", map.categoryId());
+        assertEquals("FILLED_MAP", map.material());
+        assertEquals("ITEM", map.iconKind());
+        assertEquals("minecraft:filled_map", map.icon());
+        assertEquals("全体マップ＆ナビ", map.title());
+        assertEquals("ミニマップ・ピン・死亡回収", map.summary());
+        assertEquals(
+                "全体マップを開いて現在地・個人ピン・パーティピン・死亡位置・イベントへの案内を確認できます（Mキーでも開閉）",
+                map.detail());
+        assertEquals("まっぷ ちず map なび ぴん しぼう", map.keywords());
+        assertEquals("map", map.command());
+        assertEquals("/map", map.commandHint());
+        assertEquals("FuguMap", map.plugin());
+        assertEquals("fugumap.use", map.permission());
+        assertFalse(map.keepOpen());
+        assertFalse(map.defaultPinned());
+        assertFalse(map.opOnly());
+
+        HubCatalog.Entry party = HubCatalog.byId("fugu_party").orElseThrow();
+        assertEquals("social", party.categoryId());
+        assertEquals("PLAYER_HEAD", party.material());
+        assertEquals("ITEM", party.iconKind());
+        assertEquals("minecraft:player_head", party.icon());
+        assertEquals("探索パーティ（8人）", party.title());
+        assertEquals("最大8人で位置共有・一時ピン", party.summary());
+        assertEquals(
+                "最大8人の探索パーティを作成・招待して位置や一時ピンを共有できます（レイド用4人パーティとは別管理）",
+                party.detail());
+        assertEquals("ぱーてぃ party ぐループ なかま いちきょうゆう", party.keywords());
+        assertEquals("party", party.command());
+        assertEquals("/party", party.commandHint());
+        assertEquals("FuguMap", party.plugin());
+        assertEquals("fugumap.use", party.permission());
+        assertTrue(party.keepOpen());
+        assertFalse(party.defaultPinned());
+        assertFalse(party.opOnly());
+    }
+
+    @Test
+    void fuguTvEntryInSocialMatchesB234b2Contract() {
+        HubCatalog.Entry tv = HubCatalog.byId("fugu_tv").orElseThrow();
+        assertEquals("social", tv.categoryId());
+        assertEquals("POLISHED_BLACKSTONE_SLAB", tv.material());
+        assertEquals("ITEM", tv.iconKind());
+        assertEquals("minecraft:polished_blackstone_slab", tv.icon());
+        assertEquals("Fugu TV", tv.title());
+        assertEquals("3 サイズのテレビ家具を購入・設置", tv.summary());
+        assertEquals(
+                "建築士トビから 1×1（5,000C）・3×2（15,000C）・4×3（30,000C）の TV 家具を購入し、設置・回収できます",
+                tv.detail());
+        assertEquals("てれび tv ふぃぎゅあ かぐ 5,000 15,000 30,000 そうち かいしゅう", tv.keywords());
+        assertEquals("tv", tv.command());
+        assertEquals("/tv", tv.commandHint());
+        assertEquals("FuguTv", tv.plugin());
+        assertEquals("fugu.tv.use", tv.permission());
+        assertTrue(tv.keepOpen());
+        assertFalse(tv.defaultPinned());
+        assertFalse(tv.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("social").stream()
+                        .anyMatch(entry -> "fugu_tv".equals(entry.id())),
+                "fugu_tv must be listed in social");
+        assertFalse(
+                HubCatalog.HOME_RECOMMENDED.contains("fugu_tv"),
+                "HOME_RECOMMENDED must not contain fugu_tv (B-234b-2)");
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, tv.plugin()),
+                "fugu_tv must be hidden when FuguTv is absent");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguTv".equals(name), tv.plugin()),
+                "fugu_tv must be visible when FuguTv is enabled");
     }
 
     @Test
@@ -410,6 +587,8 @@ class HubCatalogTest {
                         "bottle_exp",
                         "slot_odds",
                         "jukebox_sync",
+                        "fugu_party",
+                        "fugu_tv",
                         "matome",
                         "coords_gui",
                         "media_status",
@@ -435,7 +614,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(47, expectedKeepOpen.size());
+        assertEquals(49, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)
@@ -533,7 +712,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(29, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(32, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -584,7 +763,10 @@ class HubCatalogTest {
                     "BottledExp",
                     "GSit",
                     "Jobs",
-                    "FuguCooking"
+                    "FuguCooking",
+                    "FuguMap",
+                    "FuguLife",
+                    "FuguTv"
                 }) {
             assertTrue(yml.contains("- " + plugin), "missing softdepend " + plugin);
         }

@@ -1,5 +1,6 @@
 package dev.fugu.auction;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.contracts.control.ControlContext;
 import java.util.ArrayDeque;
@@ -382,11 +383,13 @@ final class AuctionService {
             return;
         }
         ItemStack hand = player.getInventory().getItemInMainHand();
-        if (hand == null || hand.getType().isAir() || hand.getAmount() <= 0) {
+        if (hand == null || AuctionTexts.isAir(hand.getType()) || hand.getAmount() <= 0) {
             tell(player, AuctionTexts.noItem());
             return;
         }
-        String reject = BagSoftDep.rejectReason(hand);
+        // Same common guard as AuctionHouseService.postListing (bags/containers, binding curse,
+        // blocked PDC incl. boss residue) so live listings cannot bypass item bans.
+        String reject = AuctionHouseItemInspector.rejectListing(hand);
         if (reject != null) {
             tell(player, reject);
             return;
@@ -1635,7 +1638,7 @@ final class AuctionService {
                 && lot.currentHighMinor() > 0L) {
             Player leader = Bukkit.getPlayer(lot.standing.playerId);
             if (leader != null && leader.isOnline()) {
-                leader.sendActionBar(
+                ActionBarOutbox.show("FuguAuction", leader,
                         AuctionTexts.actionLead(AuctionLogic.formatBidCoins(lot.currentHighMinor(), scale)));
             }
         }

@@ -1,5 +1,6 @@
 package dev.fugu.cooking.buff;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.catalog.BuffSpec;
 import dev.fugu.cooking.catalog.FishBonusLogic;
 import dev.fugu.cooking.items.CookingItems;
@@ -46,6 +47,8 @@ public final class DishConsumeListener implements Listener {
         ItemStack item = event.getItem();
         if (item.getType() == Material.MILK_BUCKET) {
             buffManager.onMilkConsume(player);
+            // B-251: 牛乳は料理バフと同様に対ボス効果（DISH系のみ）も解除する。POTION等は保持する。
+            BossDishPrepApplier.clearDishFamily(player.getUniqueId());
             return;
         }
         Optional<StoredDishMeta> dishOpt = CookingItems.readDishMeta(item);
@@ -112,10 +115,10 @@ public final class DishConsumeListener implements Listener {
         }
     }
 
-    private static void sendConsumeFeedback(
+    private void sendConsumeFeedback(
             Player player, StoredDishMeta meta, CookingBuffManager.ApplyResult result) {
         if (meta.bizarre()) {
-            player.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", player, Component.text(
                     "珍味「" + meta.displayName() + "」を味わった…", NamedTextColor.DARK_PURPLE));
             if (!meta.aiComment().isEmpty()) {
                 player.sendMessage(Component.text("[AI食レポ] " + meta.aiComment(), NamedTextColor.GRAY));
@@ -132,7 +135,17 @@ public final class DishConsumeListener implements Listener {
         }
         String summary = parts.isEmpty() ? "満腹回復" : String.join(" / ", parts);
         String prefix = meta.displayName() + " " + "★".repeat(meta.stars()) + " → ";
-        player.sendActionBar(Component.text(prefix + summary, NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCooking", player, Component.text(prefix + summary, NamedTextColor.GOLD));
+
+        // B-251: ボス料理の対ボス効果（適用自体は CookingBuffManager 側）をプレイヤーへ明示する。
+        // ゲートOFF時は適用されないため、表示もしない（P2-2）。
+        String bossPrep = buffManager.bossDishesEnabled()
+                ? BossDishPrepApplier.formatBossPrep(
+                        BossDishPrepApplier.bossPrepForDishId(meta.dishId()))
+                : "";
+        if (!bossPrep.isEmpty()) {
+            player.sendMessage(Component.text("対ボス効果 (10分): " + bossPrep, NamedTextColor.AQUA));
+        }
 
         if (!result.protectedEffects().isEmpty()) {
             List<String> protectedJp = new ArrayList<>();

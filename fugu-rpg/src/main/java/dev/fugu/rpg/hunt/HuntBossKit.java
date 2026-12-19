@@ -1,5 +1,10 @@
 package dev.fugu.rpg.hunt;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
+import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossStanceRegistry;
+import dev.fugu.api.combat.BossStanceTracker;
+import dev.fugu.api.combat.BossStanceTuning;
 import dev.fugu.rpg.jobskill.JobSkillType;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -72,6 +77,19 @@ public final class HuntBossKit {
     private final List<HealZone> healZones = new ArrayList<>();
     private String casting = "";
 
+    // B-275 Lane B1: 共通体勢（非 Ashvald）＋固有深化フィールド
+    private final HuntBossStanceBridge stanceBridge;
+    private final HuntChogathSpikeField spikeField = new HuntChogathSpikeField();
+    private final HuntIgnisLavaField lavaField = new HuntIgnisLavaField();
+    private final HuntGlaciesPrisonField prisonField = new HuntGlaciesPrisonField();
+    private final Map<Long, HuntGroundAoE.Zone> spikeZones = new ConcurrentHashMap<>();
+    private final Map<Long, HuntGroundAoE.Zone> lavaZones = new ConcurrentHashMap<>();
+    private final Map<Long, Location> spikeLocations = new ConcurrentHashMap<>();
+    private final Map<Long, Location> lavaLocations = new ConcurrentHashMap<>();
+    private org.bukkit.scheduler.BukkitTask spikeFieldTask;
+    private org.bukkit.scheduler.BukkitTask lavaFieldTask;
+    private long ashvaldStaggerStartedWallMs;
+
     // Ashvald two-phase & Companion 144fps state
     private static final String DEFAULT_ASHVALD_SUBTITLE_P1 = "第一形態・黒鉄の覇王";
     private static final String DEFAULT_ASHVALD_SUBTITLE_P2 = "第二形態・溶鉄の覇王";
@@ -87,6 +105,7 @@ public final class HuntBossKit {
     private float ashvaldCameraShake;
     private int ashvaldFlags;
     private String ashvaldSubtitle = DEFAULT_ASHVALD_SUBTITLE_P1;
+    private final AshvaldStanceTracker ashvaldStanceTracker = new AshvaldStanceTracker();
 
     public HuntBossKit(
             JavaPlugin plugin,
@@ -173,7 +192,12 @@ public final class HuntBossKit {
         this.virtualHealth = virtualHealth;
         this.companionBridge = companionBridge;
         this.participantsSupplier = participantsSupplier == null ? List::of : participantsSupplier;
-        this.telegraph = new HuntTelegraph(plugin, encounterId, encounterLive);
+        this.stanceBridge =
+                new HuntBossStanceBridge(
+                        this.kind.id(), this.kind.weaknessElement(), BossStanceTuning.defaults());
+        this.telegraph = new HuntTelegraph(plugin, encounterId, encounterLive,
+                this.kind == HuntKitKind.ASHVALD && companionBridge != null
+                        ? rings -> companionBridge.broadcastZones(bossId, rings) : null);
         long now = System.currentTimeMillis();
         this.nextSummonMs = now + 10_000L;
         this.recoverUntilMs = now + 4_000L;
@@ -191,6 +215,20 @@ public final class HuntBossKit {
     public void shutdown() {
         closed = true;
         moveGen++;
+        BossStanceRegistry.remove(bossId);
+        stopSpikeFieldTask();
+        stopLavaFieldTask();
+        closeAllZones(spikeZones);
+        closeAllZones(lavaZones);
+        spikeZones.clear();
+        lavaZones.clear();
+        spikeLocations.clear();
+        lavaLocations.clear();
+        spikeField.clear();
+        lavaField.clear();
+        prisonField.clear();
+        stanceBridge.endBeam();
+        stanceBridge.endCharged();
         telegraph.cancelAll();
         busy = false;
         LivingEntity boss = bossOrNull();
@@ -199,11 +237,415 @@ public final class HuntBossKit {
         }
     }
 
+    private static void closeAllZones(Map<Long, HuntGroundAoE.Zone> zones) {
+        for (HuntGroundAoE.Zone zone : zones.values()) {
+            if (zone != null) {
+                zone.close();
+            }
+        }
+    }
+
+    /** HuntService が config から作成したチューニングを適用する（蓄積開始前の想定）。 */
+    public void applyStanceTuning(BossStanceTuning tuning) {
+        stanceBridge.applyTuning(tuning);
+    }
+
+    HuntBossStanceBridge stanceBridge() {
+        return stanceBridge;
+    }
+
     public double incomingMultiplier() {
         if (kind == HuntKitKind.ASHVALD && ashvaldInvulnerable) {
             return 0.0d;
         }
+        if (kind == HuntKitKind.ASHVALD && isAshvaldStaggered()) {
+            return AshvaldStanceTracker.STAGGER_DAMAGE_MULTIPLIER;
+        }
+        if (kind != HuntKitKind.ASHVALD) {
+            return stanceBridge.incomingMultiplier(stanceBridge.monoMsNow());
+        }
         return 1.0d;
+    }
+
+    /** 体勢ビューを公開する（状態変化時・tick 時）。Ashvald は可視化専用写像。 */
+    public void publishStanceView() {
+        if (closed) {
+            return;
+        }
+        try {
+            if (kind == HuntKitKind.ASHVALD) {
+                publishAshvaldStanceView(System.currentTimeMillis());
+            } else {
+                BossStanceRegistry.publish(bossId, stanceBridge.snapshotNow());
+            }
+        } catch (RuntimeException ignored) {
+            // レジストリ公開の失敗で戦闘を止めない。
+        }
+    }
+
+    private void publishAshvaldStanceView(long nowWallMs) {
+        boolean broken = ashvaldStanceTracker.isStaggered(nowWallMs);
+        long remainingMs = 0L;
+        if (broken) {
+            long started = ashvaldStaggerStartedWallMs > 0L ? ashvaldStaggerStartedWallMs : nowWallMs;
+            remainingMs =
+                    Math.max(
+                            0L,
+                            started + AshvaldStanceTracker.STAGGER_DURATION_MS - nowWallMs);
+        }
+        BossStanceRegistry.publish(
+                bossId,
+                HuntStanceMath.ashvaldView(
+                        kind.id(),
+                        ashvaldStanceTracker.currentStance(),
+                        ashvaldStanceTracker.maxStance(),
+                        broken,
+                        remainingMs,
+                        stanceBridge.nanoNow()));
+    }
+
+    /** Alias of {@link #incomingMultiplier()} (stagger window returns 1.5x). */
+    public double incomingDamageMultiplier() {
+        return incomingMultiplier();
+    }
+
+    public boolean isAshvaldStaggered() {
+        return kind == HuntKitKind.ASHVALD
+                && ashvaldStanceTracker.isStaggered(System.currentTimeMillis());
+    }
+
+    public boolean isAshvaldStaggered(long nowMs) {
+        return kind == HuntKitKind.ASHVALD && ashvaldStanceTracker.isStaggered(nowMs);
+    }
+
+    public AshvaldStanceTracker ashvaldStanceTracker() {
+        return ashvaldStanceTracker;
+    }
+
+    // ---- B-275 共通体勢（非 Ashvald）＋固有深化の入口 ----
+
+    private void logStanceGain(
+            BossStanceTracker.GainKind gainKind, boolean weak, BossStanceTracker.GainResult result) {
+        for (String line : stanceBridge.drainTransitionDebugLines()) {
+            HuntDebug.line(plugin, line);
+        }
+        HuntDebug.line(plugin, HuntStanceMath.gainDebugLine(kind.id(), gainKind, weak, result));
+    }
+
+    private void afterStanceGain(BossStanceTracker.GainResult result, Player player) {
+        publishStanceView();
+        if (result != null && result.breakStarted()) {
+            LivingEntity boss = null;
+            try {
+                boss = bossOrNull();
+            } catch (RuntimeException ignored) {
+                boss = null;
+            }
+            warnNear(boss, "体勢崩し！", "3秒間 ダメージ1.5倍の好機！");
+            if (player != null) {
+                flashLegacyHud(player, "体勢崩し！ 3秒間 与ダメ1.5倍！");
+            }
+        }
+    }
+
+    /**
+     * 非 Ashvald ボスへのヒット蓄積（§3.3-3）。弱点判定は元素一致。ニッキルム背面×2・帯電追加、
+     * イグニス氷冷却、グラキエス炎氷牢減少もここで処理する。
+     */
+    public void onBossStanceHit(Player attacker, LivingEntity boss, BossElement element) {
+        if (closed || kind == HuntKitKind.ASHVALD || attacker == null || boss == null) {
+            return;
+        }
+        boolean weak = stanceBridge.isWeakness(element);
+        double multiplier = 1.0d;
+        if (kind == HuntKitKind.NIKILLUM && stanceBridge.isBeamActive()) {
+            try {
+                Vector facing = flatDir(boss.getLocation());
+                Vector toAttacker =
+                        attacker.getLocation().toVector().subtract(boss.getLocation().toVector());
+                toAttacker.setY(0);
+                boolean behind =
+                        HuntStanceMath.isBehind(facing.getX(), facing.getZ(), toAttacker.getX(), toAttacker.getZ());
+                multiplier = stanceBridge.hitMultiplier(behind);
+            } catch (RuntimeException ignored) {
+                multiplier = 1.0d;
+            }
+        }
+        long monoMs = stanceBridge.monoMsNow();
+        BossStanceTracker.GainResult result = stanceBridge.applyHit(weak, multiplier, monoMs);
+        logStanceGain(
+                weak ? BossStanceTracker.GainKind.WEAK : BossStanceTracker.GainKind.NORMAL, weak, result);
+        afterStanceGain(result, attacker);
+        if (kind == HuntKitKind.NIKILLUM
+                && element == BossElement.LIGHTNING
+                && stanceBridge.tryConsumeChargedBonus(element, stanceBridge.monoMsNow())) {
+            BossStanceTracker.GainResult extra =
+                    stanceBridge.applyCustom(
+                            HuntBossStanceBridge.NIKILLUM_CHARGED_BONUS, stanceBridge.monoMsNow());
+            logStanceGain(BossStanceTracker.GainKind.CUSTOM, true, extra);
+            afterStanceGain(extra, attacker);
+            if (extra.gained() > 0.0d) {
+                HuntDebug.line(
+                        plugin,
+                        HuntStanceMath.deepeningDebugLine(
+                                kind.id(), "nikillum_charged_bonus", "amount=4.0"));
+            }
+        }
+        if (kind == HuntKitKind.IGNIS_REX && element == BossElement.ICE) {
+            coolLavaNear(attacker);
+        }
+        if (kind == HuntKitKind.GLACIES_MECH && element == BossElement.FIRE) {
+            damagePrisonByFire();
+        }
+    }
+
+    /** 非 Ashvald のジャスト回避蓄積（既存パリィ経路から）。Ashvald は既存経路のみ。 */
+    public void onPlayerJustDodged(Player player) {
+        if (closed || kind == HuntKitKind.ASHVALD || player == null) {
+            return;
+        }
+        BossStanceTracker.GainResult result =
+                stanceBridge.applyJustDodge(stanceBridge.monoMsNow());
+        logStanceGain(BossStanceTracker.GainKind.JUST_DODGE, false, result);
+        afterStanceGain(result, player);
+    }
+
+    /** カウンター蓄積（BossStanceSignals から、アクティブボス一致時のみ）。 */
+    public void onStanceCounter() {
+        if (closed || kind == HuntKitKind.ASHVALD) {
+            return;
+        }
+        BossStanceTracker.GainResult result = stanceBridge.applyCounter(stanceBridge.monoMsNow());
+        logStanceGain(BossStanceTracker.GainKind.COUNTER, false, result);
+        afterStanceGain(result, null);
+    }
+
+    // ---- 深化フィールド（Bukkit 表示付きラッパー） ----
+
+    private void startSpikeFieldTask() {
+        if (spikeFieldTask == null && plugin != null) {
+            spikeFieldTask =
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskTimer(plugin, this::tickSpikeField, 10L, 10L);
+        }
+    }
+
+    private void stopSpikeFieldTask() {
+        if (spikeFieldTask != null) {
+            spikeFieldTask.cancel();
+            spikeFieldTask = null;
+        }
+    }
+
+    private void spawnSpikeFloors(Location origin, Vector dir) {
+        long now = System.currentTimeMillis();
+        for (double dist : new double[] {3.5d, 6.5d, 9.5d}) {
+            Location at =
+                    origin.clone().add(dir.getX() * dist, 0, dir.getZ() * dist);
+            HuntChogathSpikeField.Floor floor = spikeField.spawn(at.getX(), at.getY(), at.getZ(), now);
+            spikeLocations.put(floor.id(), at.clone());
+            spikeZones.put(
+                    floor.id(),
+                    HuntGroundAoE.spawn(HuntGroundAoE.ZoneSpec.circle(at, HuntChogathSpikeField.RADIUS)));
+        }
+        startSpikeFieldTask();
+    }
+
+    private void tickSpikeField() {
+        if (closed) {
+            stopSpikeFieldTask();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        // 先に失効分を prune して Zone を必ず close する（pollDue は削除しない）。
+        for (HuntChogathSpikeField.Floor expired : spikeField.pruneExpired(now)) {
+            HuntGroundAoE.Zone zone = spikeZones.remove(expired.id());
+            if (zone != null) {
+                zone.close();
+            }
+            spikeLocations.remove(expired.id());
+        }
+        for (HuntChogathSpikeField.DamageDue due : spikeField.pollDue(now)) {
+            Location at = spikeLocations.get(due.floor().id());
+            if (at == null) {
+                continue;
+            }
+            for (Player p : nearby(at, HuntChogathSpikeField.RADIUS)) {
+                Location pl = p.getLocation();
+                if (Math.abs(pl.getY() - at.getY()) <= 3.0d
+                        && spikeField.contains(pl.getX(), pl.getZ(), due.floor())) {
+                    applyMitigatedDamage(p, at, HuntChogathSpikeField.DAMAGE, false);
+                }
+            }
+        }
+        if (spikeField.isEmpty(now)) {
+            stopSpikeFieldTask();
+        }
+    }
+
+    private void startLavaFieldTask() {
+        if (lavaFieldTask == null && plugin != null) {
+            lavaFieldTask =
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskTimer(plugin, this::tickLavaField, 10L, 10L);
+        }
+    }
+
+    private void stopLavaFieldTask() {
+        if (lavaFieldTask != null) {
+            lavaFieldTask.cancel();
+            lavaFieldTask = null;
+        }
+    }
+
+    private void spawnLavaFloors(Location origin, Vector dir) {
+        long now = System.currentTimeMillis();
+        for (double dist : new double[] {4.0d, 7.0d, 10.0d}) {
+            Location at = origin.clone().add(dir.getX() * dist, 0, dir.getZ() * dist);
+            HuntIgnisLavaField.Floor floor = lavaField.spawn(at.getX(), at.getY(), at.getZ(), now);
+            lavaLocations.put(floor.id(), at.clone());
+            lavaZones.put(
+                    floor.id(),
+                    HuntGroundAoE.spawn(HuntGroundAoE.ZoneSpec.circle(at, HuntIgnisLavaField.RADIUS)));
+        }
+        startLavaFieldTask();
+    }
+
+    private void tickLavaField() {
+        if (closed) {
+            stopLavaFieldTask();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        // 先に失効分を prune して Zone を必ず close する（pollDue は削除しない）。
+        for (HuntIgnisLavaField.Floor expired : lavaField.pruneExpired(now)) {
+            HuntGroundAoE.Zone zone = lavaZones.remove(expired.id());
+            if (zone != null) {
+                zone.close();
+            }
+            lavaLocations.remove(expired.id());
+        }
+        for (HuntIgnisLavaField.DamageDue due : lavaField.pollDue(now)) {
+            Location at = lavaLocations.get(due.floor().id());
+            if (at == null) {
+                continue;
+            }
+            for (Player p : nearby(at, HuntIgnisLavaField.RADIUS)) {
+                Location pl = p.getLocation();
+                if (Math.abs(pl.getY() - at.getY()) <= 3.0d
+                        && lavaField.contains(pl.getX(), pl.getZ(), due.floor())) {
+                    applyMitigatedDamage(p, at, HuntIgnisLavaField.DAMAGE, false);
+                    p.setFireTicks(Math.max(p.getFireTicks(), 20));
+                }
+            }
+        }
+        if (lavaField.isEmpty(now)) {
+            stopLavaFieldTask();
+        }
+    }
+
+    private void coolLavaNear(Player attacker) {
+        try {
+            Location at = attacker.getLocation();
+            lavaField
+                    .coolNearest(at.getX(), at.getZ(), System.currentTimeMillis())
+                    .ifPresent(
+                            floor -> {
+                                Location loc = lavaLocations.get(floor.id());
+                                if (loc != null) {
+                                    HuntGroundAoE.Zone old = lavaZones.remove(floor.id());
+                                    if (old != null) {
+                                        old.close();
+                                    }
+                                    lavaZones.put(
+                                            floor.id(),
+                                            HuntGroundAoE.spawn(
+                                                    HuntGroundAoE.ZoneSpec.donut(
+                                                            loc,
+                                                            HuntIgnisLavaField.RADIUS,
+                                                            HuntIgnisLavaField.RADIUS + 0.75d)));
+                                }
+                                flashLegacyHud(attacker, "溶岩床を冷却した！");
+                                HuntDebug.line(
+                                        plugin,
+                                        HuntStanceMath.deepeningDebugLine(
+                                                kind.id(), "lava_cooled", "floor=" + floor.id()));
+                            });
+        } catch (RuntimeException ignored) {
+            // ロケーション取得失敗時は冷却しない。
+        }
+    }
+
+    private void damagePrisonByFire() {
+        List<UUID> freed = prisonField.damageByFireHit(System.currentTimeMillis());
+        for (UUID id : freed) {
+            releasePrisonEffects(id, "炎で氷牢が砕けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_released", "reason=fire player=" + id));
+        }
+    }
+
+    /** 他プレイヤーの攻撃を氷殻が肩代わりした。適用したら true（イベントは呼び出し側でキャンセル）。 */
+    public boolean onPrisonShellHit(UUID targetId, UUID attackerId) {
+        if (closed || kind != HuntKitKind.GLACIES_MECH || targetId == null || attackerId == null) {
+            return false;
+        }
+        if (targetId.equals(attackerId)) {
+            return false;
+        }
+        HuntGlaciesPrisonField.HitResult result =
+                prisonField.damageByShellHit(targetId, System.currentTimeMillis());
+        if (!result.applied()) {
+            return false;
+        }
+        if (result.freed()) {
+            releasePrisonEffects(targetId, "氷牢が砕けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_released", "reason=shell player=" + targetId));
+        }
+        return true;
+    }
+
+    /** 右クリックによる氷殻への攻撃。適用したら true。 */
+    public boolean onPrisonInteractHit(UUID targetId, UUID attackerId) {
+        if (closed || kind != HuntKitKind.GLACIES_MECH || targetId == null || attackerId == null) {
+            return false;
+        }
+        HuntGlaciesPrisonField.HitResult result =
+                prisonField.damageByInteract(targetId, attackerId, System.currentTimeMillis());
+        if (!result.applied()) {
+            return false;
+        }
+        if (result.freed()) {
+            releasePrisonEffects(targetId, "氷牢が砕けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_released", "reason=interact player=" + targetId));
+        }
+        return true;
+    }
+
+    private void releasePrisonEffects(UUID playerId, String message) {
+        Player p = Bukkit.getPlayer(playerId);
+        if (p == null || !p.isOnline()) {
+            return;
+        }
+        p.setFreezeTicks(0);
+        p.removePotionEffect(PotionEffectType.SLOWNESS);
+        p.removePotionEffect(PotionEffectType.MINING_FATIGUE);
+        flashLegacyHud(p, message);
+        try {
+            HuntFx.cryoPrisonBurst(plugin, p.getLocation(), 3.6d);
+        } catch (RuntimeException ignored) {
+            // 演出の失敗で解除自体を止めない。
+        }
     }
 
     public String ashvaldPhaseLabel() {
@@ -215,6 +657,9 @@ public final class HuntBossKit {
     }
 
     public String hudHint() {
+        if (kind == HuntKitKind.NIKILLUM && stanceBridge.isChargedActive()) {
+            return "帯電中！雷で追加蓄積";
+        }
         if (telegraph.has(HuntTelegraph.Kind.LANDING)) {
             return "着地の外へ";
         }
@@ -272,7 +717,28 @@ public final class HuntBossKit {
         }
         if (kind == HuntKitKind.ASHVALD) {
             tickAshvald(boss, nowMs);
+            publishStanceView();
             return;
+        }
+        long monoMs = stanceBridge.monoMsNow();
+        stanceBridge.tick(monoMs);
+        boolean stanceBroken = stanceBridge.isBroken(monoMs);
+        for (String line : stanceBridge.drainTransitionDebugLines()) {
+            HuntDebug.line(plugin, line);
+        }
+        publishStanceView();
+        long prisonNow = System.currentTimeMillis();
+        for (UUID expiredId : prisonField.expire(prisonNow)) {
+            releasePrisonEffects(expiredId, "氷牢が自然に解けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_expired", "player=" + expiredId));
+        }
+        for (UUID imprisonedId : prisonField.imprisonedIds(prisonNow)) {
+            if (Bukkit.getPlayer(imprisonedId) == null) {
+                prisonField.release(imprisonedId);
+            }
         }
         double max = Math.max(1.0d, boss.getMaxHealth());
         HuntPhase next = HuntPhase.of(boss.getHealth() / max);
@@ -290,7 +756,7 @@ public final class HuntBossKit {
             summonWave(boss);
             nextSummonMs = nowMs + phase.summonCdSeconds() * 1000L;
         }
-        if (!busy && nowMs >= recoverUntilMs) {
+        if (!busy && !stanceBroken && nowMs >= recoverUntilMs) {
             switch (kind) {
                 case CHOGATH -> startChogath(boss, HuntChogathMove.pick(phase));
                 case IGNIS_REX -> startIgnis(boss, HuntIgnisMove.pick(phase));
@@ -517,12 +983,15 @@ public final class HuntBossKit {
                 Particle.FLAME,
                 HuntTelegraph.Kind.SWEEP,
                 true,
-                () -> zoneImpact(
-                        spec,
-                        5.5,
-                        false,
-                        () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 11.0, 42.0),
-                        null));
+                () -> {
+                    zoneImpact(
+                            spec,
+                            5.5,
+                            false,
+                            () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 11.0, 42.0),
+                            null);
+                    spawnSpikeFloors(origin, dir);
+                });
         unlockAfter(HuntChogathMove.SPIKES.clipTicks());
     }
 
@@ -676,12 +1145,15 @@ public final class HuntBossKit {
                 Particle.FLAME,
                 HuntTelegraph.Kind.SWEEP,
                 true,
-                () -> zoneImpact(
-                        spec,
-                        7.5,
-                        false,
-                        () -> HuntFx.flameSweepImpact(plugin, origin, dir, 12.5, 42.0),
-                        p -> p.setFireTicks(Math.max(p.getFireTicks(), 60))));
+                () -> {
+                    zoneImpact(
+                            spec,
+                            7.5,
+                            false,
+                            () -> HuntFx.flameSweepImpact(plugin, origin, dir, 12.5, 42.0),
+                            p -> p.setFireTicks(Math.max(p.getFireTicks(), 60)));
+                    spawnLavaFloors(origin, dir);
+                });
         unlockAfter(HuntIgnisMove.FLAME_SWEEP.clipTicks());
     }
 
@@ -737,6 +1209,36 @@ public final class HuntBossKit {
                             false,
                             () -> HuntFx.ignisShockwaveImpact(plugin, drop, 3.6, false),
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 50))));
+            // 二段予兆: 着弾 10t 前から内側確定リングを表示する（ダメージは外環のまま）。
+            // HuntGroundAoE の表示予算（160）を消費しないようパーティクルで描画する。
+            if (delay > 10) {
+                Location dropAt = drop.clone();
+                int[] remainingTicks = {10};
+                org.bukkit.scheduler.BukkitTask[] ringTask = new org.bukkit.scheduler.BukkitTask[1];
+                ringTask[0] =
+                        plugin.getServer()
+                                .getScheduler()
+                                .runTaskTimer(
+                                        plugin,
+                                        () -> {
+                                            try {
+                                                if (closed || !encounterLive.test(encounterId)) {
+                                                    ringTask[0].cancel();
+                                                    return;
+                                                }
+                                                HuntTelegraph.drawStatic(dropAt, 1.8d, Particle.FLAME, 20);
+                                                if (--remainingTicks[0] <= 0) {
+                                                    ringTask[0].cancel();
+                                                }
+                                            } catch (RuntimeException ignored) {
+                                                if (ringTask[0] != null) {
+                                                    ringTask[0].cancel();
+                                                }
+                                            }
+                                        },
+                                        delay - 10L,
+                                        1L);
+            }
             idx++;
         }
         unlockAfter(HuntIgnisMove.METEOR_STOMP.clipTicks());
@@ -898,7 +1400,8 @@ public final class HuntBossKit {
                             p.setFreezeTicks(Math.max(p.getFreezeTicks(), 140));
                             p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 100, 2, false, true, true));
                             p.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 80, 0, false, true, true));
-                            flashLegacyHud(p, "氷牢に拘束された！");
+                            prisonField.imprison(p.getUniqueId(), System.currentTimeMillis());
+                            flashLegacyHud(p, "氷牢に拘束された！ 炎スキルか仲間の攻撃で砕けます");
                         }));
         unlockAfter(HuntGlaciesMove.CRYO_PRISON.clipTicks());
     }
@@ -1026,6 +1529,8 @@ public final class HuntBossKit {
         }
         if (kind == HuntKitKind.ASHVALD) {
             ashvaldSubtitle = defaultAshvaldSubtitle();
+            ashvaldFlags &= ~AshvaldCompanionBridge.FLAG_STANCE_BROKEN;
+            ashvaldStanceTracker.tick(System.currentTimeMillis());
             if (boss != null) {
                 pushAshvaldStateNow(boss);
             }
@@ -1044,9 +1549,17 @@ public final class HuntBossKit {
     /** のこぶんぶん 1.667s — two-pass CONE saw sweep. Combo clip is shorter. */
     private void slash(LivingEntity boss, boolean fromCombo) {
         int gen = moveGen;
+        long chargedToken = stanceBridge.beginCharged();
+        // フェイルセーフ: 第2段がキャンセル等で着弾しなくても帯電状態を残さない。
+        // トークン不一致（新しい帯電に切り替わった後）は何もしない。
+        long secondDelay = fromCombo ? 12L : 15L;
+        long secondTelegraph = fromCombo ? 8L : 10L;
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(plugin, () -> stanceBridge.endChargedIf(chargedToken), secondDelay + secondTelegraph + 20L);
         Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
-        warnNear(boss, "のこぎり", "横に一歩");
+        warnNear(boss, "のこぎり（帯電）", "横に一歩・雷で追加蓄積");
         HuntFx.slashWindup(plugin, origin, dir);
         HuntGroundAoE.ZoneSpec firstSpec = HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 10.5, 48.0);
         telegraph.startZone(
@@ -1066,29 +1579,43 @@ public final class HuntBossKit {
                 .runTaskLater(
                         plugin,
                         () -> {
-                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
-                                return;
+                            boolean secondScheduled = false;
+                            try {
+                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                LivingEntity living = bossOrNull();
+                                if (living == null) {
+                                    return;
+                                }
+                                Location second = living.getLocation().clone();
+                                Vector d2 = flatDir(second);
+                                HuntGroundAoE.ZoneSpec secondSpec =
+                                        HuntGroundAoE.ZoneSpec.cone(second, d2.getX(), d2.getZ(), 10.0, 50.0);
+                                telegraph.startZone(
+                                        secondSpec,
+                                        fromCombo ? 8 : 10,
+                                        Particle.FLAME,
+                                        HuntTelegraph.Kind.SWEEP,
+                                        true,
+                                        () -> {
+                                            try {
+                                                zoneImpact(
+                                                        secondSpec,
+                                                        5.5,
+                                                        false,
+                                                        () -> HuntFx.abyssalSlashImpact(plugin, second, d2, 10.0, 50.0),
+                                                        null);
+                                            } finally {
+                                                stanceBridge.endChargedIf(chargedToken);
+                                            }
+                                        });
+                                secondScheduled = true;
+                            } finally {
+                                if (!secondScheduled) {
+                                    stanceBridge.endChargedIf(chargedToken);
+                                }
                             }
-                            LivingEntity living = bossOrNull();
-                            if (living == null) {
-                                return;
-                            }
-                            Location second = living.getLocation().clone();
-                            Vector d2 = flatDir(second);
-                            HuntGroundAoE.ZoneSpec secondSpec =
-                                    HuntGroundAoE.ZoneSpec.cone(second, d2.getX(), d2.getZ(), 10.0, 50.0);
-                            telegraph.startZone(
-                                    secondSpec,
-                                    fromCombo ? 8 : 10,
-                                    Particle.FLAME,
-                                    HuntTelegraph.Kind.SWEEP,
-                                    true,
-                                    () -> zoneImpact(
-                                            secondSpec,
-                                            5.5,
-                                            false,
-                                            () -> HuntFx.abyssalSlashImpact(plugin, second, d2, 10.0, 50.0),
-                                            null));
                         },
                         fromCombo ? 12L : 15L);
         if (!fromCombo) {
@@ -1154,6 +1681,7 @@ public final class HuntBossKit {
 
     /** すごいビーム 2.625s — straight LINE laser (interruptible by Miner THRUST). */
     private void beam(LivingEntity boss, boolean fromCombo) {
+        stanceBridge.beginBeam();
         Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "ビーム", "横歩き");
@@ -1168,12 +1696,15 @@ public final class HuntBossKit {
                 Particle.END_ROD,
                 HuntTelegraph.Kind.THRUST,
                 true,
-                () -> zoneImpact(
-                        spec,
-                        8.0,
-                        false,
-                        () -> HuntFx.abyssalBeamImpact(plugin, origin, dir, 18.0),
-                        null));
+                () -> {
+                    stanceBridge.endBeam();
+                    zoneImpact(
+                            spec,
+                            8.0,
+                            false,
+                            () -> HuntFx.abyssalBeamImpact(plugin, origin, dir, 18.0),
+                            null);
+                });
         if (!fromCombo) {
             unlockAfter(HuntMove.BEAM.clipTicks());
         }
@@ -1361,6 +1892,7 @@ public final class HuntBossKit {
         if (n <= 0) {
             return false;
         }
+        stanceBridge.endBeam();
         flashLegacyHud(caster, "支援+  急所で直線を崩した");
         HuntDebug.line(plugin, "cancel skill=miner kind=thrust count=" + n);
         warnNear(bossOrNull(), "ビーム崩れ", "突っ込み窓");
@@ -1473,6 +2005,8 @@ public final class HuntBossKit {
             p.removePotionEffect(PotionEffectType.SLOWNESS);
             p.removePotionEffect(PotionEffectType.WEAKNESS);
             p.removePotionEffect(PotionEffectType.MINING_FATIGUE);
+            // グラキエス氷牢の氷殻も解除し、肩代わり/右クリック対象に残さない。
+            prisonField.release(p.getUniqueId());
             p.setFreezeTicks(0);
             p.setFireTicks(0);
             if (had) {
@@ -1712,6 +2246,7 @@ public final class HuntBossKit {
     // =========================================================================
 
     private void tickAshvald(LivingEntity boss, long nowMs) {
+        ashvaldStanceTracker.tick(nowMs);
         double hpRatio =
                 virtualHealth != null
                         ? virtualHealth.ratio()
@@ -1720,6 +2255,7 @@ public final class HuntBossKit {
             ashvaldPhase2Triggered = true;
             ashvaldPhase = 2;
             phase = HuntPhase.TWO;
+            ashvaldStanceTracker.onPhaseChange(2);
             startAshvaldPhase2Ignite(boss);
             return;
         }
@@ -1728,12 +2264,30 @@ public final class HuntBossKit {
         }
     }
 
+    /**
+     * OP専用デバッグ: Ashvald の指定技を即座に強制発動する（{@code /hunt force-move} から呼ばれる）。
+     * 進行中の予告をキャンセルし、第2形態技なら形態も引き上げる。
+     *
+     * @return 強制発動できた場合のみ true
+     */
+    public boolean forceAshvaldMove(LivingEntity boss, HuntAshvaldMove move) {
+        if (kind != HuntKitKind.ASHVALD || boss == null || closed || move == null) {
+            return false;
+        }
+        telegraph.cancelAll();
+        ashvaldInvulnerable = false;
+        ashvaldPhase = Math.max(ashvaldPhase, move.minPhase());
+        startAshvald(boss, move);
+        return true;
+    }
+
     public void enterDefeatState(
             LivingEntity boss, HuntVirtualHealthPool pool, Collection<UUID> participants) {
         if (boss == null) {
             return;
         }
         ashvaldInvulnerable = true;
+        BossStanceRegistry.remove(bossId);
         ashvaldSubtitle = "灰燼に帰す……";
         int baseFlags = ashvaldPhase >= 2 ? AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED : 0;
         setAshvaldMotion(
@@ -1746,8 +2300,6 @@ public final class HuntBossKit {
         if (w != null) {
             Location loc = boss.getLocation();
             w.playSound(loc, Sound.ENTITY_WITHER_DEATH, 1.4f, 0.65f);
-            w.spawnParticle(Particle.ASH, loc.clone().add(0, 1.8, 0), 80, 1.4, 1.4, 1.4, 0.04);
-            w.spawnParticle(Particle.FLAME, loc.clone().add(0, 1.4, 0), 40, 1.1, 1.2, 1.1, 0.03);
         }
         syncCompanionState(boss, true, pool, participants, true);
     }
@@ -1770,14 +2322,20 @@ public final class HuntBossKit {
         int durationMs = ashvaldMotionDurationMs;
         int elapsedMs = (int) Math.max(0L, now - ashvaldMotionStartedMs);
         int flags = ashvaldFlags;
-        if (ashvaldPhase >= 2 && (ashvaldMotionId != AshvaldCompanionBridge.MOTION_PHASE2_IGNITE || elapsedMs >= 1000)) {
+        if (ashvaldPhase >= 2 && ashvaldMotionId != AshvaldCompanionBridge.MOTION_PHASE2_IGNITE) {
             flags |= AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED;
+        }
+        boolean staggeredNow = ashvaldStanceTracker.isStaggered(now);
+        if (staggeredNow) {
+            flags |= AshvaldCompanionBridge.FLAG_STANCE_BROKEN;
+        } else {
+            flags &= ~AshvaldCompanionBridge.FLAG_STANCE_BROKEN;
         }
         if (dying) {
             motion = AshvaldCompanionBridge.MOTION_DEFEAT;
             durationMs = (int) (kind.defeatTicks() * 50L);
         } else if (!busy) {
-            if (speed > 0.04f) {
+            if (speed > 0.02f) {
                 motion = AshvaldCompanionBridge.MOTION_WALK_DRAG;
                 flags |= AshvaldCompanionBridge.FLAG_WEAPON_DRAGGING;
             } else {
@@ -1817,7 +2375,22 @@ public final class HuntBossKit {
                         ashvaldCameraShake,
                         (byte) (flags & 0xFF),
                         eventSeq);
-        companionBridge.broadcastState(loc, participants, payload);
+        float maxStance = (float) ashvaldStanceTracker.maxStance();
+        float stanceBuildup =
+                staggeredNow
+                        ? maxStance
+                        : (float) Math.max(0.0d, ashvaldStanceTracker.maxStance() - ashvaldStanceTracker.currentStance());
+        companionBridge.broadcastState(
+                loc,
+                participants,
+                payload,
+                stanceBuildup,
+                maxStance);
+        ashvaldFlags &=
+                ~(AshvaldCompanionBridge.FLAG_SLASH_BURST
+                        | AshvaldCompanionBridge.FLAG_PARRY_FLASH
+                        | AshvaldCompanionBridge.FLAG_HIT_FLINCH);
+        telegraph.syncZones();
     }
 
     private void setAshvaldMotion(
@@ -1850,6 +2423,187 @@ public final class HuntBossKit {
         pushAshvaldStateNow(boss);
     }
 
+    // ---- Ashvald stance / parry (B-209 V3) ----
+
+    /**
+     * Just-dodge parry against Ashvald: applies fixed stance damage, flashes
+     * the parry flag for one packet and breaks stance when it reaches 0.
+     * Ignored while Ashvald is invulnerable, staggered or dead.
+     */
+    public void onPlayerJustDodgedAshvald(Player player) {
+        if (kind != HuntKitKind.ASHVALD || player == null || closed) {
+            return;
+        }
+        LivingEntity boss = bossOrNull();
+        if (boss == null) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (ashvaldInvulnerable || ashvaldStanceTracker.isStaggered(now)) {
+            return;
+        }
+        boolean broken = ashvaldStanceTracker.applyJustDodgeParry(now);
+        if (broken) {
+            // publishStanceView の残り時間計算より前に崩し開始時刻を記録する。
+            ashvaldStaggerStartedWallMs = now;
+        }
+        ashvaldFlags |= AshvaldCompanionBridge.FLAG_PARRY_FLASH;
+        ashvaldCameraShake = 0.55f;
+        World w = boss.getWorld();
+        if (w != null) {
+            Location at = boss.getLocation();
+            w.playSound(at, Sound.BLOCK_ANVIL_PLACE, 1.2f, 1.85f);
+            w.playSound(at, Sound.ITEM_SHIELD_BLOCK, 1.2f, 1.5f);
+            w.playSound(at, Sound.ENTITY_PLAYER_ATTACK_CRIT, 1.2f, 1.0f);
+        }
+        pushAshvaldStateNow(boss);
+        publishStanceView();
+        if (broken) {
+            triggerAshvaldStaggerBreak(boss, player);
+        }
+    }
+
+    /**
+     * Normal hit on Ashvald: one-packet hit-flinch flag plus scaled stance
+     * damage (5..12). Breaks stance when it reaches 0.
+     *
+     * @return true when this hit newly triggered the stagger break
+     */
+    public boolean onAshvaldDamaged(Player attacker, double rawDamage) {
+        if (kind != HuntKitKind.ASHVALD || attacker == null || closed) {
+            return false;
+        }
+        LivingEntity boss = bossOrNull();
+        if (boss == null || ashvaldInvulnerable) {
+            return false;
+        }
+        long now = System.currentTimeMillis();
+        if (ashvaldStanceTracker.isStaggered(now)) {
+            return false;
+        }
+        boolean broken = ashvaldStanceTracker.applyHitDamage(rawDamage, now);
+        if (broken) {
+            ashvaldStaggerStartedWallMs = now;
+        }
+        ashvaldFlags |= AshvaldCompanionBridge.FLAG_HIT_FLINCH;
+        pushAshvaldStateNow(boss);
+        publishStanceView();
+        if (broken) {
+            triggerAshvaldStaggerBreak(boss, attacker);
+        }
+        return broken;
+    }
+
+    /**
+     * Stance break: cancels the current move, kneels Ashvald for 3 seconds
+     * (incoming damage x1.5 via {@link #incomingMultiplier()}), then releases.
+     */
+    public void triggerAshvaldStaggerBreak(LivingEntity boss, Player breaker) {
+        if (boss == null || kind != HuntKitKind.ASHVALD) {
+            return;
+        }
+        telegraph.cancelAll();
+        ashvaldStaggerStartedWallMs = System.currentTimeMillis();
+        int gen = ++moveGen;
+        busy = true;
+        casting = "ashvald_stagger_break";
+        // If broken mid-air (e.g. SKY_METEOR_SLAM), snap safely to arena ground before freezing.
+        if ((ashvaldFlags & AshvaldCompanionBridge.FLAG_AIRBORNE) != 0) {
+            Location ground = clampBlinkLanding(arenaCenterOrNull(), boss.getLocation(), arenaRadius, arenaHeight);
+            ground.setYaw(boss.getLocation().getYaw());
+            ground.setPitch(0f);
+            boss.teleport(ground);
+        }
+        ashvaldFlags &= ~AshvaldCompanionBridge.FLAG_AIRBORNE;
+        freezeCast(boss, true);
+        int baseFlags = ashvaldPhase >= 2 ? AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED : 0;
+        setAshvaldMotion(
+                AshvaldCompanionBridge.MOTION_STAGGER_KNEEL,
+                (int) AshvaldStanceTracker.STAGGER_DURATION_MS,
+                boss.getLocation(),
+                0.75f,
+                baseFlags | AshvaldCompanionBridge.FLAG_STANCE_BROKEN);
+        String text = "⚡ 体勢崩し！ 3秒間 致命の好機（与ダメ1.5倍）！";
+        ashvaldSubtitle = text;
+        if (breaker != null) {
+            ActionBarOutbox.show("FuguRpg", breaker, Component.text(text, NamedTextColor.GOLD));
+        }
+        World w = boss.getWorld();
+        if (w != null) {
+            Location at = boss.getLocation();
+            w.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 1.4f, 0.6f);
+            w.playSound(at, Sound.BLOCK_ANVIL_LAND, 1.5f, 0.7f);
+            w.playSound(at, Sound.ENTITY_WITHER_BREAK_BLOCK, 1.2f, 0.8f);
+        }
+        pushAshvaldStateNow(boss);
+        publishStanceView();
+        unlockAfter(60L, gen);
+    }
+
+    static float normalizeYaw(float yaw) {
+        double y = yaw % 360.0d;
+        if (y <= -180.0d) {
+            y += 360.0d;
+        } else if (y > 180.0d) {
+            y -= 360.0d;
+        }
+        return (float) y;
+    }
+
+    /** Turns {@code currentYaw} toward {@code targetYaw} by at most {@code maxDeltaDeg}. */
+    static float turnTowardYaw(float currentYaw, float targetYaw, float maxDeltaDeg) {
+        float delta = normalizeYaw(targetYaw - currentYaw);
+        float clamped = Math.max(-maxDeltaDeg, Math.min(maxDeltaDeg, delta));
+        return normalizeYaw(currentYaw + clamped);
+    }
+
+    /** Rotates Ashvald toward the nearest player by at most 14 degrees and syncs state. */
+    private void rotateAshvaldTowardNearestPlayer(LivingEntity boss) {
+        if (boss == null) {
+            return;
+        }
+        Player nearest = nearestPlayer(boss);
+        if (nearest == null) {
+            return;
+        }
+        Vector to = nearest.getLocation().toVector().subtract(boss.getLocation().toVector()).setY(0);
+        if (to.lengthSquared() < 1.0e-6) {
+            return;
+        }
+        Location aimed = boss.getLocation().clone().setDirection(to);
+        float turned = turnTowardYaw(boss.getLocation().getYaw(), aimed.getYaw(), 14.0f);
+        boss.setRotation(turned, 0f);
+        ashvaldTargetX = nearest.getLocation().getX();
+        ashvaldTargetY = nearest.getLocation().getY();
+        ashvaldTargetZ = nearest.getLocation().getZ();
+        pushAshvaldStateNow(boss);
+    }
+
+    /**
+     * Schedules capped tracking turns every 2 ticks strictly before
+     * {@code lockDelayTicks}; the caller locks the axis (and creates the zone
+     * spec) at the lock tick, 7 ticks before impact.
+     */
+    private void scheduleAshvaldTracking(int gen, long lockDelayTicks) {
+        for (long delay = 2L; delay < lockDelayTicks; delay += 2L) {
+            final long at = delay;
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                LivingEntity live = bossOrNull();
+                                if (live != null) {
+                                    rotateAshvaldTowardNearestPlayer(live);
+                                }
+                            },
+                            at);
+        }
+    }
+
     private void startAshvaldPhase2Ignite(LivingEntity boss) {
         telegraph.cancelAll();
         int gen = ++moveGen;
@@ -1873,7 +2627,6 @@ public final class HuntBossKit {
         World world = origin.getWorld();
         if (world != null) {
             world.playSound(origin, Sound.ENTITY_WITHER_SPAWN, 1.2f, 0.7f);
-            world.spawnParticle(Particle.LAVA, origin.clone().add(0, 1.5, 0), 40, 1.2, 1.2, 1.2, 0.05);
         }
 
         // 1.0s (20t): molten blade ignites from hilt to tip
@@ -1896,7 +2649,6 @@ public final class HuntBossKit {
                             if (w != null) {
                                 Location at = live.getLocation();
                                 w.playSound(at, Sound.ITEM_FIRECHARGE_USE, 1.5f, 0.55f);
-                                w.spawnParticle(Particle.FLAME, at.clone().add(0, 2.0, 0), 70, 1.6, 1.8, 1.6, 0.08);
                             }
                         },
                         20L);
@@ -1914,6 +2666,7 @@ public final class HuntBossKit {
                         return;
                     }
                     ashvaldInvulnerable = false;
+                    ashvaldSubtitle = defaultAshvaldSubtitle();
                     ashvaldFlags = AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED | AshvaldCompanionBridge.FLAG_SLASH_BURST;
                     ashvaldCameraShake = 0.95f;
                     LivingEntity live = bossOrNull();
@@ -1925,11 +2678,10 @@ public final class HuntBossKit {
                             9.5d,
                             true,
                             () -> {
-                                HuntFx.ignisShockwaveImpact(plugin, origin, 11.0d, true);
+                                HuntFx.ashvaldShockwaveImpact(plugin, origin, 11.0d, ashvaldPhase >= 2);
                                 World w = origin.getWorld();
                                 if (w != null) {
                                     w.playSound(origin, Sound.ENTITY_GENERIC_EXPLODE, 1.6f, 0.6f);
-                                    w.spawnParticle(Particle.LAVA, origin.clone().add(0, 1.0, 0), 80, 4.5, 1.2, 4.5, 0.1);
                                 }
                             },
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 60)));
@@ -1976,6 +2728,10 @@ public final class HuntBossKit {
             case DELAYED_ASH_PILLARS -> ashvaldDelayedAshPillars(boss, focus, gen);
             case SKY_METEOR_SLAM -> ashvaldSkyMeteorSlam(boss, focus, gen);
             case MOLTEN_JUDGMENT -> ashvaldMoltenJudgment(boss, focus, gen);
+            case ASH_VERTICAL_CLEAVE -> ashvaldVerticalCleave(boss, focus, gen);
+            case STOMP_THRUST -> ashvaldStompThrust(boss, focus, gen);
+            case INFERNO_WHIRLWIND -> ashvaldInfernoWhirlwind(boss, focus, gen);
+            case CROSS_REND -> ashvaldCrossRend(boss, focus, gen);
         }
     }
 
@@ -1992,45 +2748,65 @@ public final class HuntBossKit {
                 0.20f,
                 baseFlags);
         pushAshvaldStateNow(boss);
-        warnAshvaldActionBar(boss, "⚠ 灰燼の大振り — 1.15秒溜め→220°二連薙ぎ");
+        warnAshvaldActionBar(boss, "⚠ 灰燼の大振り — 溜め→220°二連薙ぎ");
         World w = origin.getWorld();
         if (w != null) {
             w.playSound(origin, Sound.ITEM_TRIDENT_THUNDER, 0.9f, 0.55f);
-            w.spawnParticle(Particle.ASH, origin.clone().add(0, 1.8, 0), 30, 1.4, 1.0, 1.4, 0.02);
         }
 
-        HuntGroundAoE.ZoneSpec firstSpec =
-                HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 8.5d, 110.0d);
-        telegraph.startZone(
-                firstSpec,
-                23,
-                Particle.FLAME,
-                HuntTelegraph.Kind.SWEEP,
-                true,
-                () -> {
-                    if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
-                        return;
-                    }
-                    ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
-                    ashvaldCameraShake = 0.60f;
-                    LivingEntity live = bossOrNull();
-                    if (live != null) {
-                        pushAshvaldStateNow(live);
-                    }
-                    zoneImpact(
-                            firstSpec,
-                            9.0d,
-                            false,
-                            () -> {
-                                HuntFx.abyssalSlashImpact(plugin, origin, dir, 8.5d, 110.0d);
-                                World world = origin.getWorld();
-                                if (world != null) {
-                                    world.playSound(origin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.55f);
-                                    world.spawnParticle(Particle.SWEEP_ATTACK, origin.clone().add(dir.clone().multiply(3.5)).add(0, 1.4, 0), 8, 1.5, 0.4, 1.5, 0);
-                                }
-                            },
-                            null);
-                });
+        // Tracking windup: rotate toward the nearest player (max 14deg/2t)
+        // during the first half, then lock the axis 7t before the tick-23 impact.
+        // Impact timing, range and damage are unchanged; only the floor telegraph
+        // is created at lock time so its direction matches the locked axis.
+        scheduleAshvaldTracking(gen, 16L);
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                return;
+                            }
+                            LivingEntity live = bossOrNull();
+                            if (live == null) {
+                                return;
+                            }
+                            rotateAshvaldTowardNearestPlayer(live);
+                            Location lockedOrigin = live.getLocation().clone();
+                            Vector lockedDir = flatDir(lockedOrigin);
+                            HuntGroundAoE.ZoneSpec firstSpec =
+                                    HuntGroundAoE.ZoneSpec.cone(lockedOrigin, lockedDir.getX(), lockedDir.getZ(), 8.5d, 110.0d);
+                            telegraph.startZone(
+                                    firstSpec,
+                                    7,
+                                    Particle.FLAME,
+                                    HuntTelegraph.Kind.SWEEP,
+                                    true,
+                                    () -> {
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                        ashvaldCameraShake = 0.60f;
+                                        LivingEntity hitLive = bossOrNull();
+                                        if (hitLive != null) {
+                                            pushAshvaldStateNow(hitLive);
+                                        }
+                                        zoneImpact(
+                                                firstSpec,
+                                                9.0d,
+                                                false,
+                                                () -> {
+                                                    HuntFx.ashvaldSlashImpact(plugin, lockedOrigin, lockedDir, 8.5d, 110.0d, ashvaldPhase >= 2);
+                                                    World world = lockedOrigin.getWorld();
+                                                    if (world != null) {
+                                                        world.playSound(lockedOrigin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.55f);
+                                                    }
+                                                },
+                                                null);
+                                    });
+                        },
+                        16L);
 
         // 0.55s (11t) after first swing (tick 34): reverse diagonal follow-up
         plugin.getServer()
@@ -2049,34 +2825,52 @@ public final class HuntBossKit {
                             if (reFocus != null) {
                                 HuntAim.face(live, reFocus.getLocation());
                             }
-                            Location origin2 = live.getLocation().clone();
-                            Vector dir2 = flatDir(origin2);
                             warnAshvaldActionBar(live, "⚠ 逆袈裟追撃！背後に回り込め！");
-                            HuntGroundAoE.ZoneSpec secondSpec =
-                                    HuntGroundAoE.ZoneSpec.cone(origin2, dir2.getX(), dir2.getZ(), 8.5d, 110.0d);
-                            telegraph.startZone(
-                                    secondSpec,
-                                    11,
-                                    Particle.FLAME,
-                                    HuntTelegraph.Kind.SWEEP,
-                                    true,
-                                    () -> {
-                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
-                                        ashvaldCameraShake = 0.65f;
-                                        pushAshvaldStateNow(live);
-                                        zoneImpact(
-                                                secondSpec,
-                                                8.5d,
-                                                false,
-                                                () -> {
-                                                    HuntFx.abyssalSlashImpact(plugin, origin2, dir2, 8.5d, 110.0d);
-                                                    World world = origin2.getWorld();
-                                                    if (world != null) {
-                                                        world.playSound(origin2, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.7f);
-                                                    }
-                                                },
-                                                null);
-                                    });
+                            // Follow-up windup (11t): one capped tracking turn at
+                            // +2t, axis locked at +4t (7t before the tick-34 impact).
+                            scheduleAshvaldTracking(gen, 4L);
+                            plugin.getServer()
+                                    .getScheduler()
+                                    .runTaskLater(
+                                            plugin,
+                                            () -> {
+                                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                    return;
+                                                }
+                                                LivingEntity lockedLive = bossOrNull();
+                                                if (lockedLive == null) {
+                                                    return;
+                                                }
+                                                rotateAshvaldTowardNearestPlayer(lockedLive);
+                                                Location origin2 = lockedLive.getLocation().clone();
+                                                Vector dir2 = flatDir(origin2);
+                                                HuntGroundAoE.ZoneSpec secondSpec =
+                                                        HuntGroundAoE.ZoneSpec.cone(origin2, dir2.getX(), dir2.getZ(), 8.5d, 110.0d);
+                                                telegraph.startZone(
+                                                        secondSpec,
+                                                        7,
+                                                        Particle.FLAME,
+                                                        HuntTelegraph.Kind.SWEEP,
+                                                        true,
+                                                        () -> {
+                                                            ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                                            ashvaldCameraShake = 0.65f;
+                                                            pushAshvaldStateNow(lockedLive);
+                                                            zoneImpact(
+                                                                    secondSpec,
+                                                                    8.5d,
+                                                                    false,
+                                                                    () -> {
+                                                                        HuntFx.ashvaldSlashImpact(plugin, origin2, dir2, 8.5d, 110.0d, ashvaldPhase >= 2);
+                                                                        World world = origin2.getWorld();
+                                                                        if (world != null) {
+                                                                            world.playSound(origin2, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.7f);
+                                                                        }
+                                                                    },
+                                                                    null);
+                                                        });
+                                            },
+                                            4L);
                         },
                         23L);
         unlockAfter(HuntAshvaldMove.DELAYED_CLEAVE.clipTicks(), gen);
@@ -2101,7 +2895,57 @@ public final class HuntBossKit {
         World w = origin.getWorld();
         if (w != null) {
             w.playSound(origin, Sound.BLOCK_GRINDSTONE_USE, 1.4f, 0.55f);
-            w.spawnParticle(Particle.LAVA, origin.clone().add(0, 0.4, 0), 24, 0.9, 0.2, 0.9, 0.05);
+        }
+
+        // Real locomotion over the 18t telegraph: ease-in (accelerating) slide
+        // from origin to endLoc, clamped to the arena every tick, travel yaw
+        // kept, weapon-dragging flag on, state synced every 2 ticks. The
+        // tick-18 impact no longer warps the boss; the final step lands it.
+        Location moveOrigin = origin.clone();
+        Location moveEnd = endLoc.clone();
+        float moveYaw = origin.getYaw();
+        java.util.concurrent.atomic.AtomicBoolean lungeBlocked = new java.util.concurrent.atomic.AtomicBoolean(false);
+        for (int step = 1; step <= 18; step++) {
+            final int s = step;
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (closed || moveGen != gen || lungeBlocked.get() || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                LivingEntity live = bossOrNull();
+                                if (live == null) {
+                                    return;
+                                }
+                                double t = s / 18.0d;
+                                double eased = t * t;
+                                Location interp =
+                                        new Location(
+                                                moveOrigin.getWorld(),
+                                                moveOrigin.getX() + (moveEnd.getX() - moveOrigin.getX()) * eased,
+                                                moveOrigin.getY() + (moveEnd.getY() - moveOrigin.getY()) * eased,
+                                                moveOrigin.getZ() + (moveEnd.getZ() - moveOrigin.getZ()) * eased,
+                                                moveYaw,
+                                                0f);
+                                Location safe =
+                                        clampBlinkLanding(arenaCenterOrNull(), interp, arenaRadius, arenaHeight);
+                                if (safe.getWorld() != null
+                                        && (!safe.getBlock().isPassable()
+                                                || !safe.clone().add(0.0d, 1.0d, 0.0d).getBlock().isPassable())) {
+                                    lungeBlocked.set(true);
+                                    return;
+                                }
+                                safe.setYaw(moveYaw);
+                                safe.setPitch(0f);
+                                live.teleport(safe);
+                                ashvaldFlags |= AshvaldCompanionBridge.FLAG_WEAPON_DRAGGING;
+                                if (s % 2 == 0) {
+                                    pushAshvaldStateNow(live);
+                                }
+                            },
+                            (long) s);
         }
 
         HuntGroundAoE.ZoneSpec lineSpec =
@@ -2118,9 +2962,7 @@ public final class HuntBossKit {
                     }
                     LivingEntity live = bossOrNull();
                     if (live != null) {
-                        endLoc.setYaw(origin.getYaw());
-                        endLoc.setPitch(0f);
-                        live.teleport(endLoc);
+                        // Tick-18 easing step above has already placed the boss at endLoc.
                         ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
                         ashvaldCameraShake = 0.65f;
                         pushAshvaldStateNow(live);
@@ -2133,10 +2975,6 @@ public final class HuntBossKit {
                                 World world = origin.getWorld();
                                 if (world != null) {
                                     world.playSound(endLoc, Sound.ENTITY_RAVAGER_ROAR, 1.1f, 0.7f);
-                                    for (int i = 0; i <= 14; i += 2) {
-                                        Location step = origin.clone().add(dir.clone().multiply(i)).add(0, 0.4, 0);
-                                        world.spawnParticle(Particle.LAVA, step, 6, 0.4, 0.2, 0.4, 0.05);
-                                    }
                                 }
                             },
                             null);
@@ -2157,7 +2995,7 @@ public final class HuntBossKit {
                                         uppercutSpec,
                                         9.5d,
                                         true,
-                                        () -> HuntFx.ignisShockwaveImpact(plugin, endLoc, 6.0d, true),
+                                        () -> HuntFx.ashvaldShockwaveImpact(plugin, endLoc, 6.0d, ashvaldPhase >= 2),
                                         null);
                             });
                 });
@@ -2200,8 +3038,6 @@ public final class HuntBossKit {
                             if (w != null) {
                                 w.playSound(at, Sound.BLOCK_ANVIL_LAND, 1.5f, 1.85f);
                                 w.playSound(at, Sound.ENTITY_IRON_GOLEM_REPAIR, 1.3f, 1.6f);
-                                w.spawnParticle(Particle.FLASH, at.clone().add(0, 1.8, 0), 2, 0.2, 0.2, 0.2, 0);
-                                w.spawnParticle(Particle.END_ROD, at.clone().add(0, 1.8, 0), 36, 1.6, 0.9, 1.6, 0.14);
                             }
                         },
                         16L);
@@ -2226,11 +3062,10 @@ public final class HuntBossKit {
                             11.0d,
                             true,
                             () -> {
-                                HuntFx.abyssalShockwaveImpact(plugin, origin, 9.0d, true);
+                                HuntFx.ashvaldShockwaveImpact(plugin, origin, 9.0d, ashvaldPhase >= 2);
                                 World w = origin.getWorld();
                                 if (w != null) {
                                     w.playSound(origin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.8f, 0.5f);
-                                    w.spawnParticle(Particle.SWEEP_ATTACK, origin.clone().add(0, 1.4, 0), 16, 4.0, 0.4, 4.0, 0);
                                 }
                             },
                             null);
@@ -2250,7 +3085,7 @@ public final class HuntBossKit {
                 0.35f,
                 baseFlags);
         pushAshvaldStateNow(boss);
-        warnAshvaldActionBar(boss, "⚠ 灰の落雷 — 1.4秒後に同一座標で二次爆発！");
+        warnAshvaldActionBar(boss, "⚠ 灰の落雷 — 1.4秒後に二次爆発！");
 
         for (int i = 0; i < 3; i++) {
             final int pillarIdx = i;
@@ -2291,8 +3126,6 @@ public final class HuntBossKit {
                                                         World w = strikeLoc.getWorld();
                                                         if (w != null) {
                                                             w.playSound(strikeLoc, Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 1.1f, 0.85f);
-                                                            w.spawnParticle(Particle.ASH, strikeLoc.clone().add(0, 1.5, 0), 45, 1.5, 2.2, 1.5, 0.04);
-                                                            w.spawnParticle(Particle.FLAME, strikeLoc.clone().add(0, 0.5, 0), 20, 1.4, 0.4, 1.4, 0.04);
                                                         }
                                                     },
                                                     null);
@@ -2319,11 +3152,10 @@ public final class HuntBossKit {
                                                                 10.0d,
                                                                 true,
                                                                 () -> {
-                                                                    HuntFx.ignisShockwaveImpact(plugin, strikeLoc, 4.6d, false);
+                                                                    HuntFx.ashvaldShockwaveImpact(plugin, strikeLoc, 4.6d, ashvaldPhase >= 2);
                                                                     World w = strikeLoc.getWorld();
                                                                     if (w != null) {
                                                                         w.playSound(strikeLoc, Sound.ENTITY_GENERIC_EXPLODE, 1.3f, 0.7f);
-                                                                        w.spawnParticle(Particle.EXPLOSION, strikeLoc.clone().add(0, 1.0, 0), 3, 0.6, 0.5, 0.6, 0);
                                                                     }
                                                                 },
                                                                 p -> p.setFireTicks(Math.max(p.getFireTicks(), 50)));
@@ -2347,11 +3179,81 @@ public final class HuntBossKit {
                 0.40f,
                 baseFlags);
         pushAshvaldStateNow(boss);
-        warnAshvaldActionBar(boss, "⚠ 天墜・灰燼滅砕 — 外へ避け、着弾後すぐ内側へ！");
+        warnAshvaldActionBar(boss, "⚠ 天墜・灰燼滅砕 — 外避け→着弾後内側へ！");
         World w = boss.getWorld();
         if (w != null) {
             w.playSound(boss.getLocation(), Sound.ENTITY_ENDER_DRAGON_FLAP, 1.4f, 0.6f);
-            w.spawnParticle(Particle.FLAME, boss.getLocation().clone().add(0, 1.5, 0), 35, 1.2, 2.0, 1.2, 0.08);
+        }
+
+        // Parabolic leap over the 24t telegraph: rise to +7.5m (ticks 1-9),
+        // hover at the apex (ticks 10-13), then an accelerating dive to the
+        // ground drop point. Real Y is updated every tick with FLAG_AIRBORNE;
+        // the tick-24 impact therefore lands on the ground without a warp.
+        Location jumpOrigin = boss.getLocation().clone();
+        Location dropGround = dropLoc.clone();
+        float jumpYaw =
+                (float)
+                        Math.toDegrees(
+                                Math.atan2(
+                                        -(dropGround.getX() - jumpOrigin.getX()),
+                                        dropGround.getZ() - jumpOrigin.getZ()));
+        for (int step = 1; step <= 24; step++) {
+            final int s = step;
+            plugin.getServer()
+                    .getScheduler()
+                    .runTaskLater(
+                            plugin,
+                            () -> {
+                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                LivingEntity live = bossOrNull();
+                                if (live == null) {
+                                    return;
+                                }
+                                double horizontal;
+                                double height;
+                                if (s <= 9) {
+                                    double r = s / 9.0d;
+                                    horizontal = 0.5d * r;
+                                    height = 7.5d * Math.sin(r * Math.PI / 2.0d);
+                                } else if (s <= 13) {
+                                    horizontal = 0.5d;
+                                    height = 7.5d;
+                                } else {
+                                    double r = (s - 13) / 11.0d;
+                                    horizontal = 0.5d + 0.5d * r * r;
+                                    height = 7.5d * (1.0d - r * r);
+                                }
+                                double ix = jumpOrigin.getX() + (dropGround.getX() - jumpOrigin.getX()) * horizontal;
+                                double iz = jumpOrigin.getZ() + (dropGround.getZ() - jumpOrigin.getZ()) * horizontal;
+                                Location groundSafe =
+                                        clampBlinkLanding(
+                                                arenaCenterOrNull(),
+                                                new Location(dropGround.getWorld(), ix, dropGround.getY(), iz),
+                                                arenaRadius,
+                                                arenaHeight);
+                                double targetAirY = dropGround.getY() + height;
+                                Location aCenter = arenaCenterOrNull();
+                                if (aCenter != null) {
+                                    targetAirY = Math.min(targetAirY, aCenter.getY() + Math.max(2.0d, arenaHeight - 2.0d));
+                                }
+                                Location air =
+                                        new Location(
+                                                dropGround.getWorld(),
+                                                groundSafe.getX(),
+                                                targetAirY,
+                                                groundSafe.getZ(),
+                                                jumpYaw,
+                                                0f);
+                                if (air.getWorld() != null && !air.clone().add(0.0d, 1.0d, 0.0d).getBlock().isPassable()) {
+                                    air.setY(live.getLocation().getY());
+                                }
+                                live.teleport(air);
+                                ashvaldFlags |= AshvaldCompanionBridge.FLAG_AIRBORNE;
+                                pushAshvaldStateNow(live);
+                            },
+                            (long) s);
         }
 
         HuntGroundAoE.ZoneSpec innerSpec = HuntGroundAoE.ZoneSpec.circle(dropLoc, 5.5d);
@@ -2367,9 +3269,7 @@ public final class HuntBossKit {
                     }
                     LivingEntity live = bossOrNull();
                     if (live != null) {
-                        dropLoc.setYaw(live.getLocation().getYaw());
-                        dropLoc.setPitch(0f);
-                        live.teleport(dropLoc);
+                        // Tick-24 dive step has already placed the boss on the ground.
                         ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
                         ashvaldCameraShake = 0.90f;
                         pushAshvaldStateNow(live);
@@ -2379,11 +3279,10 @@ public final class HuntBossKit {
                             12.5d,
                             true,
                             () -> {
-                                HuntFx.ignisShockwaveImpact(plugin, dropLoc, 5.5d, true);
+                                HuntFx.ashvaldShockwaveImpact(plugin, dropLoc, 5.5d, ashvaldPhase >= 2);
                                 World world = dropLoc.getWorld();
                                 if (world != null) {
                                     world.playSound(dropLoc, Sound.ENTITY_GENERIC_EXPLODE, 1.7f, 0.55f);
-                                    world.spawnParticle(Particle.EXPLOSION_EMITTER, dropLoc.clone().add(0, 0.6, 0), 1);
                                 }
                             },
                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));
@@ -2410,7 +3309,7 @@ public final class HuntBossKit {
                                         10.5d,
                                         true,
                                         () -> {
-                                            HuntFx.ignisShockwaveImpact(plugin, dropLoc, 13.0d, false);
+                                            HuntFx.ashvaldShockwaveImpact(plugin, dropLoc, 13.0d, ashvaldPhase >= 2);
                                             World world = dropLoc.getWorld();
                                             if (world != null) {
                                                 world.playSound(dropLoc, Sound.ENTITY_WITHER_BREAK_BLOCK, 1.5f, 0.65f);
@@ -2437,28 +3336,49 @@ public final class HuntBossKit {
         pushAshvaldStateNow(boss);
         warnAshvaldActionBar(boss, "⚠ 処刑の三連 — 遅→速→超遅＋18m溶鉄裂波！");
 
-        // Hit 1 (slow: 22t)
-        HuntGroundAoE.ZoneSpec hit1 = HuntGroundAoE.ZoneSpec.cone(origin, dir.getX(), dir.getZ(), 9.5d, 85.0d);
-        telegraph.startZone(
-                hit1,
-                22,
-                Particle.FLAME,
-                HuntTelegraph.Kind.SWEEP,
-                true,
-                () -> {
-                    LivingEntity live = bossOrNull();
-                    if (live != null) {
-                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
-                        ashvaldCameraShake = 0.55f;
-                        pushAshvaldStateNow(live);
-                    }
-                    zoneImpact(
-                            hit1,
-                            8.0d,
-                            false,
-                            () -> HuntFx.abyssalSlashImpact(plugin, origin, dir, 9.5d, 85.0d),
-                            p -> p.setFireTicks(Math.max(p.getFireTicks(), 40)));
-                });
+        // Hit 1 (slow: 22t): tracking turns in the first half, axis locked at
+        // tick 15 (7t before impact); the floor telegraph is created at lock
+        // time with the locked direction. Impact tick/range/damage unchanged.
+        scheduleAshvaldTracking(gen, 15L);
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                return;
+                            }
+                            LivingEntity live = bossOrNull();
+                            if (live == null) {
+                                return;
+                            }
+                            rotateAshvaldTowardNearestPlayer(live);
+                            Location lockedOrigin = live.getLocation().clone();
+                            Vector lockedDir = flatDir(lockedOrigin);
+                            HuntGroundAoE.ZoneSpec hit1 =
+                                    HuntGroundAoE.ZoneSpec.cone(lockedOrigin, lockedDir.getX(), lockedDir.getZ(), 9.5d, 85.0d);
+                            telegraph.startZone(
+                                    hit1,
+                                    7,
+                                    Particle.FLAME,
+                                    HuntTelegraph.Kind.SWEEP,
+                                    true,
+                                    () -> {
+                                        LivingEntity hitLive = bossOrNull();
+                                        if (hitLive != null) {
+                                            ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                            ashvaldCameraShake = 0.55f;
+                                            pushAshvaldStateNow(hitLive);
+                                        }
+                                        zoneImpact(
+                                                hit1,
+                                                8.0d,
+                                                false,
+                                                () -> HuntFx.ashvaldSlashImpact(plugin, lockedOrigin, lockedDir, 9.5d, 85.0d, ashvaldPhase >= 2),
+                                                p -> p.setFireTicks(Math.max(p.getFireTicks(), 40)));
+                                    });
+                        },
+                        15L);
 
         // Hit 2 (fast: +10t, fires at tick 32)
         plugin.getServer()
@@ -2477,27 +3397,45 @@ public final class HuntBossKit {
                             if (f != null) {
                                 HuntAim.face(live, f.getLocation());
                             }
-                            Location o2 = live.getLocation().clone();
-                            Vector d2 = flatDir(o2);
-                            HuntGroundAoE.ZoneSpec hit2 =
-                                    HuntGroundAoE.ZoneSpec.cone(o2, d2.getX(), d2.getZ(), 9.5d, 85.0d);
-                            telegraph.startZone(
-                                    hit2,
-                                    10,
-                                    Particle.FLAME,
-                                    HuntTelegraph.Kind.SWEEP,
-                                    true,
-                                    () -> {
-                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
-                                        ashvaldCameraShake = 0.60f;
-                                        pushAshvaldStateNow(live);
-                                        zoneImpact(
-                                                hit2,
-                                                7.5d,
-                                                false,
-                                                () -> HuntFx.abyssalSlashImpact(plugin, o2, d2, 9.5d, 85.0d),
-                                                p -> p.setFireTicks(Math.max(p.getFireTicks(), 40)));
-                                    });
+                            // Hit 2 windup is only 10t: one capped tracking turn at
+                            // +2t, axis locked at +3t (7t before the tick-32 impact).
+                            scheduleAshvaldTracking(gen, 3L);
+                            plugin.getServer()
+                                    .getScheduler()
+                                    .runTaskLater(
+                                            plugin,
+                                            () -> {
+                                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                    return;
+                                                }
+                                                LivingEntity lockedLive = bossOrNull();
+                                                if (lockedLive == null) {
+                                                    return;
+                                                }
+                                                rotateAshvaldTowardNearestPlayer(lockedLive);
+                                                Location o2 = lockedLive.getLocation().clone();
+                                                Vector d2 = flatDir(o2);
+                                                HuntGroundAoE.ZoneSpec hit2 =
+                                                        HuntGroundAoE.ZoneSpec.cone(o2, d2.getX(), d2.getZ(), 9.5d, 85.0d);
+                                                telegraph.startZone(
+                                                        hit2,
+                                                        7,
+                                                        Particle.FLAME,
+                                                        HuntTelegraph.Kind.SWEEP,
+                                                        true,
+                                                        () -> {
+                                                            ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                                            ashvaldCameraShake = 0.60f;
+                                                            pushAshvaldStateNow(lockedLive);
+                                                            zoneImpact(
+                                                                    hit2,
+                                                                    7.5d,
+                                                                    false,
+                                                                    () -> HuntFx.ashvaldSlashImpact(plugin, o2, d2, 9.5d, 85.0d, ashvaldPhase >= 2),
+                                                                    p -> p.setFireTicks(Math.max(p.getFireTicks(), 40)));
+                                                        });
+                                            },
+                                            3L);
                         },
                         22L);
 
@@ -2518,26 +3456,44 @@ public final class HuntBossKit {
                             if (f != null) {
                                 HuntAim.face(live, f.getLocation());
                             }
-                            Location o3 = live.getLocation().clone();
-                            Vector d3 = flatDir(o3);
-                            warnAshvaldActionBar(live, "⚠ 超ディレイ3段目＋18m溶鉄裂波！横へ避けろ！");
+                            warnAshvaldActionBar(live, "⚠ 超ディレイ3段目＋溶鉄裂波！横へ避けろ！");
+                            // Hit 3 + fissure: tracking turns during the first half
+                            // of the 26t windup, axis locked at +19t (7t before the
+                            // tick-58 impact). Both floor telegraphs are created at
+                            // lock time with the locked direction; timings unchanged.
+                            scheduleAshvaldTracking(gen, 19L);
+                            plugin.getServer()
+                                    .getScheduler()
+                                    .runTaskLater(
+                                            plugin,
+                                            () -> {
+                                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                    return;
+                                                }
+                                                LivingEntity lockedLive = bossOrNull();
+                                                if (lockedLive == null) {
+                                                    return;
+                                                }
+                                                rotateAshvaldTowardNearestPlayer(lockedLive);
+                                                Location o3 = lockedLive.getLocation().clone();
+                                                Vector d3 = flatDir(o3);
                             HuntGroundAoE.ZoneSpec hit3 =
                                     HuntGroundAoE.ZoneSpec.cone(o3, d3.getX(), d3.getZ(), 9.5d, 85.0d);
                             telegraph.startZone(
                                     hit3,
-                                    26,
+                                    7,
                                     Particle.LAVA,
                                     HuntTelegraph.Kind.SWEEP,
                                     true,
                                     () -> {
                                         ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
                                         ashvaldCameraShake = 0.85f;
-                                        pushAshvaldStateNow(live);
+                                        pushAshvaldStateNow(lockedLive);
                                         zoneImpact(
                                                 hit3,
                                                 11.0d,
                                                 true,
-                                                () -> HuntFx.abyssalSlashImpact(plugin, o3, d3, 9.5d, 85.0d),
+                                                () -> HuntFx.ashvaldSlashImpact(plugin, o3, d3, 9.5d, 85.0d, ashvaldPhase >= 2),
                                                 p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));
                                     });
 
@@ -2545,7 +3501,7 @@ public final class HuntBossKit {
                                     HuntGroundAoE.ZoneSpec.line(o3, d3.getX(), d3.getZ(), 18.0d, 2.8d);
                             telegraph.startZone(
                                     fissureSpec,
-                                    26,
+                                    7,
                                     Particle.LAVA,
                                     HuntTelegraph.Kind.THRUST,
                                     true,
@@ -2554,7 +3510,7 @@ public final class HuntBossKit {
                                                 fissureSpec,
                                                 9.5d,
                                                 false,
-                                                () -> HuntFx.abyssalBeamImpact(plugin, o3, d3, 18.0d),
+                                                () -> HuntFx.ashvaldFissureImpact(plugin, o3, d3, 18.0d),
                                                 p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));
                                         if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
                                             return;
@@ -2580,15 +3536,13 @@ public final class HuntBossKit {
                                                                 World world = o3.getWorld();
                                                                 if (world != null) {
                                                                     world.playSound(o3, Sound.ENTITY_GENERIC_EXPLODE, 1.4f, 0.75f);
-                                                                    for (int i = 2; i <= 18; i += 2) {
-                                                                        Location step = o3.clone().add(d3.clone().multiply(i)).add(0, 0.6, 0);
-                                                                        world.spawnParticle(Particle.LAVA, step, 10, 0.8, 0.6, 0.8, 0.08);
-                                                                    }
                                                                 }
                                                             },
                                                             p -> p.setFireTicks(Math.max(p.getFireTicks(), 80)));
                                                 });
                                     });
+                                            },
+                                            19L);
                         },
                         32L);
 
@@ -2613,6 +3567,576 @@ public final class HuntBossKit {
                         MOLTEN_JUDGMENT_STAGGER_TICK);
 
         unlockAfter(HuntAshvaldMove.MOLTEN_JUDGMENT.clipTicks(), gen);
+    }
+
+    /** 灰燼縦断斬: 14t追尾ロック→前方直線18m×半幅1.8dを7t予告し21tに縦斬り落下（第2形態は炎上50t） */
+    private void ashvaldVerticalCleave(LivingEntity boss, Player focus, int gen) {
+        Location origin = boss.getLocation().clone();
+        Vector dir = flatDir(origin);
+        Location target = focus != null ? focus.getLocation() : origin.clone().add(dir.clone().multiply(8.0));
+        int baseFlags = ashvaldPhase >= 2 ? AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED : 0;
+        setAshvaldMotion(
+                AshvaldCompanionBridge.MOTION_ASH_VERTICAL_CLEAVE,
+                HuntAshvaldMove.ASH_VERTICAL_CLEAVE.durationMs(),
+                target,
+                0.20f,
+                baseFlags);
+        pushAshvaldStateNow(boss);
+        warnAshvaldActionBar(boss, "⚠ 灰燼縦断斬 — 前方直線18m！横へ避けろ！");
+        World w = origin.getWorld();
+        if (w != null) {
+            w.playSound(origin, Sound.ITEM_TRIDENT_THUNDER, 0.9f, 0.55f);
+        }
+
+        // Tracking windup until the tick-14 lock; the line telegraph is
+        // created at lock time (7t warning, tick-21 impact).
+        scheduleAshvaldTracking(gen, 14L);
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                return;
+                            }
+                            LivingEntity live = bossOrNull();
+                            if (live == null) {
+                                return;
+                            }
+                            rotateAshvaldTowardNearestPlayer(live);
+                            Location lockedOrigin = live.getLocation().clone();
+                            Vector lockedDir = flatDir(lockedOrigin);
+                            HuntGroundAoE.ZoneSpec spec =
+                                    HuntGroundAoE.ZoneSpec.line(lockedOrigin, lockedDir.getX(), lockedDir.getZ(), 18.0d, 1.8d);
+                            telegraph.startZone(
+                                    spec,
+                                    7,
+                                    Particle.FLAME,
+                                    HuntTelegraph.Kind.THRUST,
+                                    true,
+                                    () -> {
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                        ashvaldCameraShake = 0.75f;
+                                        LivingEntity hitLive = bossOrNull();
+                                        if (hitLive != null) {
+                                            pushAshvaldStateNow(hitLive);
+                                        }
+                                        zoneImpact(
+                                                spec,
+                                                9.5d,
+                                                false,
+                                                () -> {
+                                                    HuntFx.ashvaldSlashImpact(plugin, lockedOrigin, lockedDir, 18.0d, 12.0d, ashvaldPhase >= 2);
+                                                    World world = lockedOrigin.getWorld();
+                                                    if (world != null) {
+                                                        world.playSound(lockedOrigin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.5f);
+                                                    }
+                                                },
+                                                p -> {
+                                                    if (ashvaldPhase >= 2) {
+                                                        p.setFireTicks(Math.max(p.getFireTicks(), 50));
+                                                    }
+                                                });
+                                    });
+                        },
+                        14L);
+        unlockAfter(HuntAshvaldMove.ASH_VERTICAL_CLEAVE.clipTicks(), gen);
+    }
+
+    /** 踏み込み突き: 16t足元踏み込み円5.5d→再追尾→前方直線11m突き（34t着弾） */
+    private void ashvaldStompThrust(LivingEntity boss, Player focus, int gen) {
+        Location origin = boss.getLocation().clone();
+        Vector dir = flatDir(origin);
+        Location target = focus != null ? focus.getLocation() : origin.clone().add(dir.clone().multiply(6.0));
+        int baseFlags = ashvaldPhase >= 2 ? AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED : 0;
+        setAshvaldMotion(
+                AshvaldCompanionBridge.MOTION_STOMP_THRUST,
+                HuntAshvaldMove.STOMP_THRUST.durationMs(),
+                target,
+                0.25f,
+                baseFlags);
+        pushAshvaldStateNow(boss);
+        warnAshvaldActionBar(boss, "⚠ 踏み込み突き — 足元踏み→前方11m突き！離れて横へ！");
+        World w = origin.getWorld();
+        if (w != null) {
+            w.playSound(origin, Sound.BLOCK_GRINDSTONE_USE, 1.2f, 0.6f);
+        }
+
+        // Stage 1 (tick 16): footprint stomp circle at the boss's feet.
+        HuntGroundAoE.ZoneSpec stompSpec = HuntGroundAoE.ZoneSpec.circle(origin, 5.5d);
+        telegraph.startZone(
+                stompSpec,
+                16,
+                Particle.FLAME,
+                HuntTelegraph.Kind.SLAM,
+                true,
+                () -> {
+                    if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                        return;
+                    }
+                    LivingEntity live = bossOrNull();
+                    if (live != null) {
+                        ashvaldCameraShake = 0.65f;
+                        pushAshvaldStateNow(live);
+                    }
+                    zoneImpact(
+                            stompSpec,
+                            7.5d,
+                            true,
+                            () -> {
+                                HuntFx.ashvaldShockwaveImpact(plugin, origin, 5.5d, ashvaldPhase >= 2);
+                                World world = origin.getWorld();
+                                if (world != null) {
+                                    world.playSound(origin, Sound.ENTITY_GENERIC_EXPLODE, 1.5f, 0.6f);
+                                }
+                            },
+                            null);
+                    if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                        return;
+                    }
+                    // Stage 2: re-track from tick 16, lock at tick 27 (11t later)
+                    // and telegraph the 11.0m thrust line for the tick-34 impact.
+                    scheduleAshvaldTracking(gen, 11L);
+                    plugin.getServer()
+                            .getScheduler()
+                            .runTaskLater(
+                                    plugin,
+                                    () -> {
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        LivingEntity lockedLive = bossOrNull();
+                                        if (lockedLive == null) {
+                                            return;
+                                        }
+                                        rotateAshvaldTowardNearestPlayer(lockedLive);
+                                        Location lockedOrigin = lockedLive.getLocation().clone();
+                                        Vector lockedDir = flatDir(lockedOrigin);
+                                        HuntGroundAoE.ZoneSpec thrustSpec =
+                                                HuntGroundAoE.ZoneSpec.line(lockedOrigin, lockedDir.getX(), lockedDir.getZ(), 11.0d, 1.4d);
+                                        telegraph.startZone(
+                                                thrustSpec,
+                                                7,
+                                                Particle.FLAME,
+                                                HuntTelegraph.Kind.THRUST,
+                                                true,
+                                                () -> {
+                                                    if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                        return;
+                                                    }
+                                                    ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                                    ashvaldCameraShake = 0.80f;
+                                                    LivingEntity hitLive = bossOrNull();
+                                                    if (hitLive != null) {
+                                                        pushAshvaldStateNow(hitLive);
+                                                    }
+                                                    zoneImpact(
+                                                            thrustSpec,
+                                                            10.5d,
+                                                            true,
+                                                            () -> {
+                                                                HuntFx.ashvaldSlashImpact(plugin, lockedOrigin, lockedDir, 11.0d, 12.0d, ashvaldPhase >= 2);
+                                                                World world = lockedOrigin.getWorld();
+                                                                if (world != null) {
+                                                                    world.playSound(lockedOrigin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.6f);
+                                                                }
+                                                            },
+                                                            null);
+                                                });
+                                    },
+                                    11L);
+                });
+        unlockAfter(HuntAshvaldMove.STOMP_THRUST.clipTicks(), gen);
+    }
+
+    /** 【第2形態】炎獄旋風: 足元円8.5d→最寄りへ3.5m旋風前進→現在位置で円9.5d二段目（40t着弾） */
+    private void ashvaldInfernoWhirlwind(LivingEntity boss, Player focus, int gen) {
+        Location origin = boss.getLocation().clone();
+        Vector dir = flatDir(origin);
+        Location target = focus != null ? focus.getLocation() : origin.clone().add(dir.clone().multiply(8.0));
+        int baseFlags = ashvaldPhase >= 2 ? AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED : 0;
+        setAshvaldMotion(
+                AshvaldCompanionBridge.MOTION_INFERNO_WHIRLWIND,
+                HuntAshvaldMove.INFERNO_WHIRLWIND.durationMs(),
+                target,
+                0.30f,
+                baseFlags);
+        pushAshvaldStateNow(boss);
+        warnAshvaldActionBar(boss, "⚠ 炎獄旋風 — 円→旋風前進→二段目円！素早く離れろ！");
+        World w = origin.getWorld();
+        if (w != null) {
+            w.playSound(origin, Sound.ITEM_FIRECHARGE_USE, 1.4f, 0.55f);
+        }
+
+        // Tick 15: footprint circle 8.5d telegraphed 7t, impacting at tick 22.
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                return;
+                            }
+                            LivingEntity live = bossOrNull();
+                            if (live == null) {
+                                return;
+                            }
+                            Location lockedOrigin = live.getLocation().clone();
+                            HuntGroundAoE.ZoneSpec firstSpec = HuntGroundAoE.ZoneSpec.circle(lockedOrigin, 8.5d);
+                            telegraph.startZone(
+                                    firstSpec,
+                                    7,
+                                    Particle.FLAME,
+                                    HuntTelegraph.Kind.SLAM,
+                                    true,
+                                    () -> {
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                        ashvaldCameraShake = 0.70f;
+                                        LivingEntity hitLive = bossOrNull();
+                                        if (hitLive != null) {
+                                            pushAshvaldStateNow(hitLive);
+                                        }
+                                        zoneImpact(
+                                                firstSpec,
+                                                9.0d,
+                                                false,
+                                                () -> {
+                                                    HuntFx.ashvaldShockwaveImpact(plugin, lockedOrigin, 8.5d, ashvaldPhase >= 2);
+                                                    World world = lockedOrigin.getWorld();
+                                                    if (world != null) {
+                                                        world.playSound(lockedOrigin, Sound.ENTITY_GENERIC_EXPLODE, 1.4f, 0.65f);
+                                                    }
+                                                },
+                                                p -> p.setFireTicks(Math.max(p.getFireTicks(), 40)));
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        LivingEntity mover = bossOrNull();
+                                        if (mover == null) {
+                                            return;
+                                        }
+                                        // Ticks 22-34: ease-in 3.5m advance toward the
+                                        // nearest player (drag-lunge style locomotion,
+                                        // arena-clamped with a block passability check).
+                                        Location moveOrigin = mover.getLocation().clone();
+                                        Player nearestP = nearestPlayer(mover);
+                                        Vector moveDir;
+                                        if (nearestP != null) {
+                                            Vector to = nearestP.getLocation().toVector().subtract(moveOrigin.toVector()).setY(0);
+                                            moveDir = to.lengthSquared() < 1.0e-6 ? flatDir(moveOrigin) : to.normalize();
+                                        } else {
+                                            moveDir = flatDir(moveOrigin);
+                                        }
+                                        Location moveEnd =
+                                                clampBlinkLanding(
+                                                        arenaCenterOrNull(),
+                                                        moveOrigin.clone().add(moveDir.clone().multiply(3.5d)),
+                                                        arenaRadius,
+                                                        arenaHeight);
+                                        float moveYaw =
+                                                (float)
+                                                        Math.toDegrees(
+                                                                Math.atan2(-moveDir.getX(), moveDir.getZ()));
+                                        java.util.concurrent.atomic.AtomicBoolean whirlBlocked =
+                                                new java.util.concurrent.atomic.AtomicBoolean(false);
+                                        for (int step = 1; step <= 12; step++) {
+                                            final int s = step;
+                                            plugin.getServer()
+                                                    .getScheduler()
+                                                    .runTaskLater(
+                                                            plugin,
+                                                            () -> {
+                                                                if (closed || moveGen != gen || whirlBlocked.get() || !encounterLive.test(encounterId)) {
+                                                                    return;
+                                                                }
+                                                                LivingEntity stepLive = bossOrNull();
+                                                                if (stepLive == null) {
+                                                                    return;
+                                                                }
+                                                                double t = s / 12.0d;
+                                                                double eased = t * t;
+                                                                Location interp =
+                                                                        new Location(
+                                                                                moveOrigin.getWorld(),
+                                                                                moveOrigin.getX() + (moveEnd.getX() - moveOrigin.getX()) * eased,
+                                                                                moveOrigin.getY() + (moveEnd.getY() - moveOrigin.getY()) * eased,
+                                                                                moveOrigin.getZ() + (moveEnd.getZ() - moveOrigin.getZ()) * eased,
+                                                                                moveYaw,
+                                                                                0f);
+                                                                Location safe =
+                                                                        clampBlinkLanding(arenaCenterOrNull(), interp, arenaRadius, arenaHeight);
+                                                                if (safe.getWorld() != null
+                                                                        && (!safe.getBlock().isPassable()
+                                                                                || !safe.clone().add(0.0d, 1.0d, 0.0d).getBlock().isPassable())) {
+                                                                    whirlBlocked.set(true);
+                                                                    return;
+                                                                }
+                                                                safe.setYaw(moveYaw);
+                                                                safe.setPitch(0f);
+                                                                stepLive.teleport(safe);
+                                                                if (s % 2 == 0) {
+                                                                    pushAshvaldStateNow(stepLive);
+                                                                }
+                                                            },
+                                                            (long) s);
+                                        }
+                                    });
+                        },
+                        15L);
+
+        // Tick 33: second circle at the boss's current position, 7t warning (tick-40 impact).
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                return;
+                            }
+                            LivingEntity live = bossOrNull();
+                            if (live == null) {
+                                return;
+                            }
+                            Location secondOrigin = live.getLocation().clone();
+                            HuntGroundAoE.ZoneSpec secondSpec = HuntGroundAoE.ZoneSpec.circle(secondOrigin, 9.5d);
+                            telegraph.startZone(
+                                    secondSpec,
+                                    7,
+                                    Particle.FLAME,
+                                    HuntTelegraph.Kind.SLAM,
+                                    true,
+                                    () -> {
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                        ashvaldCameraShake = 0.90f;
+                                        LivingEntity hitLive = bossOrNull();
+                                        if (hitLive != null) {
+                                            pushAshvaldStateNow(hitLive);
+                                        }
+                                        zoneImpact(
+                                                secondSpec,
+                                                11.0d,
+                                                true,
+                                                () -> {
+                                                    HuntFx.ashvaldShockwaveImpact(plugin, secondOrigin, 9.5d, ashvaldPhase >= 2);
+                                                    World world = secondOrigin.getWorld();
+                                                    if (world != null) {
+                                                        world.playSound(secondOrigin, Sound.ENTITY_GENERIC_EXPLODE, 1.6f, 0.6f);
+                                                    }
+                                                },
+                                                p -> p.setFireTicks(Math.max(p.getFireTicks(), 60)));
+                                    });
+                        },
+                        33L);
+        unlockAfter(HuntAshvaldMove.INFERNO_WHIRLWIND.clipTicks(), gen);
+    }
+
+    /** 【第2形態】十字裂き: 160°扇9mを二連（20t/30t着弾）→向き±28°交差直線14mを22t予告し52t同時爆破 */
+    private void ashvaldCrossRend(LivingEntity boss, Player focus, int gen) {
+        Location origin = boss.getLocation().clone();
+        Vector dir = flatDir(origin);
+        Location target = focus != null ? focus.getLocation() : origin.clone().add(dir.clone().multiply(8.0));
+        int baseFlags = ashvaldPhase >= 2 ? AshvaldCompanionBridge.FLAG_MOLTEN_IGNITED : 0;
+        setAshvaldMotion(
+                AshvaldCompanionBridge.MOTION_CROSS_REND,
+                HuntAshvaldMove.CROSS_REND.durationMs(),
+                target,
+                0.25f,
+                baseFlags);
+        pushAshvaldStateNow(boss);
+        warnAshvaldActionBar(boss, "⚠ 十字裂き — 160°二連扇→十字直線！斜めへ避けろ！");
+        World w = origin.getWorld();
+        if (w != null) {
+            w.playSound(origin, Sound.ITEM_TRIDENT_THUNDER, 0.9f, 0.55f);
+        }
+
+        // Fan 1: track until the tick-13 lock, 7t warning, tick-20 impact.
+        scheduleAshvaldTracking(gen, 13L);
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(
+                        plugin,
+                        () -> {
+                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                return;
+                            }
+                            LivingEntity live = bossOrNull();
+                            if (live == null) {
+                                return;
+                            }
+                            rotateAshvaldTowardNearestPlayer(live);
+                            Location lockedOrigin = live.getLocation().clone();
+                            Vector lockedDir = flatDir(lockedOrigin);
+                            HuntGroundAoE.ZoneSpec fan1 =
+                                    HuntGroundAoE.ZoneSpec.cone(lockedOrigin, lockedDir.getX(), lockedDir.getZ(), 9.0d, 80.0d);
+                            telegraph.startZone(
+                                    fan1,
+                                    7,
+                                    Particle.FLAME,
+                                    HuntTelegraph.Kind.SWEEP,
+                                    true,
+                                    () -> {
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                        LivingEntity hitLive = bossOrNull();
+                                        if (hitLive != null) {
+                                            pushAshvaldStateNow(hitLive);
+                                        }
+                                        zoneImpact(
+                                                fan1,
+                                                8.0d,
+                                                false,
+                                                () -> {
+                                                    HuntFx.ashvaldSlashImpact(plugin, lockedOrigin, lockedDir, 9.0d, 80.0d, ashvaldPhase >= 2);
+                                                    World world = lockedOrigin.getWorld();
+                                                    if (world != null) {
+                                                        world.playSound(lockedOrigin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.55f);
+                                                    }
+                                                },
+                                                null);
+                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                            return;
+                                        }
+                                        // Fan 2: re-track briefly and re-lock at tick 23
+                                        // (3t after fan 1), 7t warning, tick-30 impact.
+                                        scheduleAshvaldTracking(gen, 3L);
+                                        plugin.getServer()
+                                                .getScheduler()
+                                                .runTaskLater(
+                                                        plugin,
+                                                        () -> {
+                                                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                                return;
+                                                            }
+                                                            LivingEntity lockedLive2 = bossOrNull();
+                                                            if (lockedLive2 == null) {
+                                                                return;
+                                                            }
+                                                            rotateAshvaldTowardNearestPlayer(lockedLive2);
+                                                            Location origin2 = lockedLive2.getLocation().clone();
+                                                            Vector dir2 = flatDir(origin2);
+                                                            HuntGroundAoE.ZoneSpec fan2 =
+                                                                    HuntGroundAoE.ZoneSpec.cone(origin2, dir2.getX(), dir2.getZ(), 9.0d, 80.0d);
+                                                            telegraph.startZone(
+                                                                    fan2,
+                                                                    7,
+                                                                    Particle.FLAME,
+                                                                    HuntTelegraph.Kind.SWEEP,
+                                                                    true,
+                                                                    () -> {
+                                                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                                            return;
+                                                                        }
+                                                                        ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                                                        LivingEntity hitLive2 = bossOrNull();
+                                                                        if (hitLive2 != null) {
+                                                                            pushAshvaldStateNow(hitLive2);
+                                                                        }
+                                                                        zoneImpact(
+                                                                                fan2,
+                                                                                8.0d,
+                                                                                false,
+                                                                                () -> {
+                                                                                    HuntFx.ashvaldSlashImpact(plugin, origin2, dir2, 9.0d, 80.0d, ashvaldPhase >= 2);
+                                                                                    World world = origin2.getWorld();
+                                                                                    if (world != null) {
+                                                                                        world.playSound(origin2, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.6f, 0.7f);
+                                                                                    }
+                                                                                },
+                                                                                null);
+                                                                        if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                                            return;
+                                                                        }
+                                                                        // Tick 30: cross lines along dir2 rotated by
+                                                                        // +/-28 degrees, 22t warning, simultaneous tick-52 blast.
+                                                                        double crossRad = Math.toRadians(28.0d);
+                                                                        double cos28 = Math.cos(crossRad);
+                                                                        double sin28 = Math.sin(crossRad);
+                                                                        double dx = dir2.getX() * cos28 - dir2.getZ() * sin28;
+                                                                        double dz = dir2.getX() * sin28 + dir2.getZ() * cos28;
+                                                                        double dx2 = dir2.getX() * cos28 + dir2.getZ() * sin28;
+                                                                        double dz2 = -dir2.getX() * sin28 + dir2.getZ() * cos28;
+                                                                        Vector crossDir1 = new Vector(dx, 0.0d, dz).normalize();
+                                                                        Vector crossDir2 = new Vector(dx2, 0.0d, dz2).normalize();
+                                                                        HuntGroundAoE.ZoneSpec cross1 =
+                                                                                HuntGroundAoE.ZoneSpec.line(origin2, crossDir1.getX(), crossDir1.getZ(), 14.0d, 1.4d);
+                                                                        HuntGroundAoE.ZoneSpec cross2 =
+                                                                                HuntGroundAoE.ZoneSpec.line(origin2, crossDir2.getX(), crossDir2.getZ(), 14.0d, 1.4d);
+                                                                        telegraph.startZone(
+                                                                                cross1,
+                                                                                22,
+                                                                                Particle.LAVA,
+                                                                                HuntTelegraph.Kind.THRUST,
+                                                                                true,
+                                                                                () -> {
+                                                                                    if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                                                        return;
+                                                                                    }
+                                                                                    ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                                                                    ashvaldCameraShake = 0.85f;
+                                                                                    LivingEntity crossLive1 = bossOrNull();
+                                                                                    if (crossLive1 != null) {
+                                                                                        pushAshvaldStateNow(crossLive1);
+                                                                                    }
+                                                                                    zoneImpact(
+                                                                                            cross1,
+                                                                                            11.5d,
+                                                                                            true,
+                                                                                            () -> {
+                                                                                                HuntFx.ashvaldFissureImpact(plugin, origin2, crossDir1, 14.0d);
+                                                                                                World world = origin2.getWorld();
+                                                                                                if (world != null) {
+                                                                                                    world.playSound(origin2, Sound.ENTITY_GENERIC_EXPLODE, 1.6f, 0.6f);
+                                                                                                }
+                                                                                            },
+                                                                                            p -> p.setFireTicks(Math.max(p.getFireTicks(), 60)));
+                                                                                });
+                                                                        telegraph.startZone(
+                                                                                cross2,
+                                                                                22,
+                                                                                Particle.LAVA,
+                                                                                HuntTelegraph.Kind.THRUST,
+                                                                                true,
+                                                                                () -> {
+                                                                                    if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                                                                        return;
+                                                                                    }
+                                                                                    ashvaldFlags = baseFlags | AshvaldCompanionBridge.FLAG_SLASH_BURST;
+                                                                                    ashvaldCameraShake = 0.85f;
+                                                                                    LivingEntity crossLive2 = bossOrNull();
+                                                                                    if (crossLive2 != null) {
+                                                                                        pushAshvaldStateNow(crossLive2);
+                                                                                    }
+                                                                                    zoneImpact(
+                                                                                            cross2,
+                                                                                            11.5d,
+                                                                                            true,
+                                                                                            () -> {
+                                                                                                HuntFx.ashvaldFissureImpact(plugin, origin2, crossDir2, 14.0d);
+                                                                                                World world = origin2.getWorld();
+                                                                                                if (world != null) {
+                                                                                                    world.playSound(origin2, Sound.ENTITY_GENERIC_EXPLODE, 1.6f, 0.6f);
+                                                                                                }
+                                                                                            },
+                                                                                            p -> p.setFireTicks(Math.max(p.getFireTicks(), 60)));
+                                                                                });
+                                                                    });
+                                                        },
+                                                        3L);
+                                    });
+                        },
+                        13L);
+        unlockAfter(HuntAshvaldMove.CROSS_REND.clipTicks(), gen);
     }
 
     private static final class HealZone {

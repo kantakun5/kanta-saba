@@ -19,6 +19,7 @@
     "CookingItemInHandLayerMixin",
     "CookingItemInHandMixin",
     "EntityRenderDispatcherMixin",
+    "FogRendererMixin",
     "ForgeAvatarRendererMixin",
     "ForgePlayerModelMixin",
     "HumanoidModelMixin",
@@ -38,6 +39,8 @@
     "PetPettingInputMixin",
     "PlayerModelMixin",
     "PlayerTabOverlayMixin",
+    "QuickActionInputMixin",
+    "SkyRendererMixin",
     "SoundEngineMixin",
     "SoundOptionsScreenMixin"
   ],

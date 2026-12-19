@@ -27,6 +27,29 @@ class TraderSellServiceTest {
     }
 
     @Test
+    void partialReturnProofRequiresChangedSlotFingerprintsAndDatReadBack() {
+        // Gate-3 P2 (design §7.2 step 4): the inventory-restored portion of a partial return
+        // is exactly the changed-slot set, and true requires the .dat proof over it.
+        Map<Integer, String> before = Map.of(0, "a", 1, "b", 2, "c");
+        Map<Integer, String> after = Map.of(0, "a", 1, "B2", 2, "c", 3, "d");
+        assertEquals(Map.of(1, "B2", 3, "d"), TraderSellService.changedSlotFingerprints(before, after));
+        assertEquals(Map.of(), TraderSellService.changedSlotFingerprints(before, before));
+        assertEquals(Map.of(), TraderSellService.changedSlotFingerprints(before, null));
+        assertEquals(
+                Map.of(0, "a", 1, "b", 2, "c"),
+                TraderSellService.changedSlotFingerprints(null, before));
+
+        String sha = "e".repeat(64);
+        assertTrue(TraderSellService.isRestoredDatProof(true, 5L, 5L, sha, true));
+        assertTrue(TraderSellService.isRestoredDatProof(true, 9L, 5L, sha, true));
+        assertFalse(TraderSellService.isRestoredDatProof(false, 9L, 5L, sha, true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 4L, 5L, sha, true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 9L, 5L, "short", true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 9L, 5L, null, true));
+        assertFalse(TraderSellService.isRestoredDatProof(true, 9L, 5L, sha, false));
+    }
+
+    @Test
     void isPlainMetaRejectsChargedCrossbowOnly() {
         assertFalse(TraderSellService.isPlainMeta(crossbowMeta(true)));
         assertTrue(TraderSellService.isPlainMeta(crossbowMeta(false)));
@@ -180,6 +203,87 @@ class TraderSellServiceTest {
             assertFalse(bmRejected.sellable());
             assertEquals(0L, bmRejected.unitSellMinor());
         }
+    }
+
+    @Test
+    void bossResidueAppraisalsRejectWithDedicatedMessageWhileOtherSpecialsKeepGenericMessage() {
+        PersistentDataContainerView bossPdc =
+                pdcFromMap(
+                        Map.of(
+                                NamespacedKey.fromString("fugu_bosslife:residue_id"),
+                                "nikillum_blade_residue"));
+
+        TraderSellService.SlotAppraisal bm =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        bossPdc, false, true, false, false, 50_000L, 8_000, new int[0], 45, 2000, 2);
+        assertFalse(bm.sellable());
+        assertEquals(0L, bm.unitSellMinor());
+        assertEquals("ボス残滓は買い取れません", bm.rejectReason());
+        assertEquals(TraderSellService.BOSS_RESIDUE_REJECT_MESSAGE, bm.rejectReason());
+
+        TraderSellService.SlotAppraisal bag =
+                TraderSellService.appraiseBagSlot(
+                        bossPdc, true, true, 2_500_000L, 8_000, false, null, 45, 2000, 2);
+        assertFalse(bag.sellable());
+        assertEquals(0L, bag.unitSellMinor());
+        assertTrue(bag.isBag());
+        assertEquals("ボス残滓は買い取れません", bag.rejectReason());
+
+        Map<NamespacedKey, Object> mixedArtifact = new LinkedHashMap<>();
+        mixedArtifact.put(TraderEnchantments.RAID_ARTIFACT_ID, "mixed_boss_relic");
+        mixedArtifact.put(TraderEnchantments.RAID_ARTIFACT_TIER, 2);
+        mixedArtifact.put(TraderEnchantments.RAID_ARTIFACT_VALUE_MINOR, 100_000L);
+        mixedArtifact.put(
+                NamespacedKey.fromString("fugu_bosslife:refined_id"), "nikillum_refined");
+        TraderSellService.SlotAppraisal artifact =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(mixedArtifact),
+                        false,
+                        true,
+                        false,
+                        false,
+                        50_000L,
+                        8_000,
+                        new int[0],
+                        45,
+                        2000,
+                        2);
+        assertFalse(artifact.sellable());
+        assertEquals(0L, artifact.unitSellMinor());
+        assertEquals("ボス残滓は買い取れません", artifact.rejectReason());
+
+        // Existing special items keep the generic rejection messages.
+        TraderSellService.SlotAppraisal raidLoot =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(Map.of(TraderEnchantments.RAID_LOOT, (byte) 1)),
+                        false,
+                        true,
+                        false,
+                        false,
+                        50_000L,
+                        8_000,
+                        new int[0],
+                        45,
+                        2000,
+                        2);
+        assertFalse(raidLoot.sellable());
+        assertEquals("特殊品のため買取不可", raidLoot.rejectReason());
+
+        TraderSellService.SlotAppraisal sealed =
+                TraderSellService.appraiseBlackmarketNonBag(
+                        pdcFromMap(Map.of(TraderEnchantments.RAID_SEALED_SKILL_TIER, 2)),
+                        false,
+                        true,
+                        false,
+                        false,
+                        50_000L,
+                        8_000,
+                        new int[0],
+                        45,
+                        2000,
+                        2);
+        assertFalse(sealed.sellable());
+        assertEquals("特殊品のため買取不可", sealed.rejectReason());
     }
 
     @Test

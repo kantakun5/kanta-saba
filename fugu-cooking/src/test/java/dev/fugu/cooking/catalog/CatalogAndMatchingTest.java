@@ -159,8 +159,8 @@ class CatalogAndMatchingTest {
 
     @Test
     void ingredientsCropsAndSeasoningsIntegrity() {
-        assertEquals(12, IngredientId.values().length);
-        assertEquals(6, CropType.values().length);
+        assertEquals(48, IngredientId.values().length);
+        assertEquals(12, CropType.values().length);
         assertEquals(3, SeasoningType.values().length);
         assertEquals(6, DishStation.values().length);
         for (IngredientId ing : IngredientId.values()) {

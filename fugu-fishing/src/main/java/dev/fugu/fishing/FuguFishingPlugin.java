@@ -18,11 +18,13 @@ public final class FuguFishingPlugin extends JavaPlugin {
     private LavaFishingService lavaFishingService;
     private PullMinigameService pullMinigameService;
     private FishingTournamentService tourneyService;
+    private FishingLifeBridge lifeBridge;
     private FishDisplayManager displayManager;
     private FishingGameplayService gameplayService;
     private FishingChestGui chestGui;
     private FishingCompanionBridge companionBridge;
     private FishingListener fishingListener;
+    private FishingEquipmentProvider equipmentProvider;
     private Runnable hubPanelCleanup;
     private Runnable mapEventCleanup;
     private FishingQolQueryBridge qolBridge;
@@ -47,8 +49,9 @@ public final class FuguFishingPlugin extends JavaPlugin {
         this.pullMinigameService = new PullMinigameService(this, fishingConfig);
         this.tourneyService = new FishingTournamentService(this, fishingConfig, database, economy);
         this.displayManager = new FishDisplayManager(this, fishingConfig, database);
+        this.lifeBridge = new FishingLifeBridge(this);
         this.gameplayService =
-                new FishingGameplayService(this, fishingConfig, database, economy, tourneyService);
+                new FishingGameplayService(this, fishingConfig, database, economy, tourneyService, lifeBridge);
         this.chestGui =
                 new FishingChestGui(
                         this,
@@ -102,6 +105,7 @@ public final class FuguFishingPlugin extends JavaPlugin {
         this.hubPanelCleanup = registerHubPanel();
         this.mapEventCleanup = registerMapEventProvider();
         registerQolSpi();
+        registerEquipmentProvider();
 
         FishCommand fishCmd =
                 new FishCommand(
@@ -119,7 +123,40 @@ public final class FuguFishingPlugin extends JavaPlugin {
             cmd.setTabCompleter(fishCmd);
         }
 
-        getLogger().info("FuguFishing enabled (species=" + FishCatalog.TOTAL_SPECIES + ", displays=" + displayManager.activeRecordCount() + ")");
+        getLogger().info("FuguFishing enabled (species=" + FishCatalog.TOTAL_SPECIES + ", displays=" + displayManager.activeRecordCount() + ", lifeSpi=" + lifeBridge.isConnected() + ")");
+    }
+
+    private void registerEquipmentProvider() {
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null
+                || !isEquipmentApiPresent()) {
+            getLogger().info("FuguCore TraderEquipmentProvider API not available; skipping fishing equipment provider");
+            return;
+        }
+        try {
+            this.equipmentProvider = new FishingEquipmentProvider();
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.trader.TraderEquipmentProvider.class,
+                            equipmentProvider,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+        } catch (LinkageError ex) {
+            getLogger().info("TraderEquipmentProvider linkage unavailable; skipping fishing equipment provider");
+            this.equipmentProvider = null;
+        }
+    }
+
+    private static boolean isEquipmentApiPresent() {
+        try {
+            Class.forName(
+                    "dev.fugu.api.trader.TraderEquipmentProvider",
+                    false,
+                    FuguFishingPlugin.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError ex) {
+            return false;
+        }
     }
 
     private void registerQolSpi() {
@@ -176,6 +213,9 @@ public final class FuguFishingPlugin extends JavaPlugin {
     @Override
     public void onDisable() {
         unregisterQolSpi();
+        // Bukkit unregisters this plugin's services on disable; drop the reference explicitly.
+        this.equipmentProvider = null;
+        this.lifeBridge = null;
         if (mapEventCleanup != null) {
             try {
                 mapEventCleanup.run();

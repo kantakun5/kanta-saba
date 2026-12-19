@@ -1,5 +1,6 @@
 package dev.fugu.raid;
 
+import dev.fugu.api.combat.BossElement;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.List;
@@ -192,7 +193,7 @@ public final class RaidLobbyGui {
                 party == null
                         ? "編成: ソロ（最大4人パーティ対応）"
                         : "編成: パーティ (" + party.memberCount() + "/" + RaidParty.MAX_MEMBERS + "人)");
-        lore.add(runBusy ? "状態: レイド稼働中（/raid join で途中参加可）" : "状態: 待機中（出撃可能）");
+        lore.add(runBusy ? "状態: レイド稼働中（同一パーティのみ /raid join で途中参加可／ソロ開始ランは不可）" : "状態: 待機中（出撃可能）");
         lore.add("自前装備は100%保護 / 死亡時は戦利品全ロスト");
         return button(
                 Material.COMPASS,
@@ -203,7 +204,7 @@ public final class RaidLobbyGui {
                 false);
     }
 
-    private static ItemStack buildTierButton(
+    static ItemStack buildTierButton(
             RaidTier tier,
             Material material,
             boolean selected,
@@ -225,6 +226,11 @@ public final class RaidLobbyGui {
                         + "〜¥"
                         + nf.format(tier.expectedTreasureMax()));
         lore.add("ボス: " + tier.bossName() + " (ソロHP " + nf.format((long) tier.soloBossHp()) + ")");
+        // B-275 §2.6: 弱点行を既存枠内へ追記する（枠数・操作は不変）。
+        BossElement weakness = RaidBossArchetype.forTier(tier).weakness();
+        if (weakness != null) {
+            lore.add("弱点: " + weakness.displayJa() + "（弱点命中で体勢蓄積 2 倍）");
+        }
         String mutatorDesc =
                 tier == RaidTier.TIER_4
                         ? "深層変異(Mutator): 2〜3種"

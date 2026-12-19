@@ -1,5 +1,7 @@
 package dev.fugu.rpg.hunt;
 
+import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossWeaknessCatalog;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -231,6 +233,27 @@ public enum HuntKitKind {
 
     public List<String> moveLoreLines() {
         return moveLoreLines;
+    }
+
+    /** B-275 弱点属性（{@link BossWeaknessCatalog}）。5 体すべて定義済み。 */
+    public BossElement weaknessElement() {
+        return BossWeaknessCatalog.elementForBossId(id).orElse(null);
+    }
+
+    /** 弱点の日本語表示名（雷/光/氷/炎/自然）。 */
+    public String weaknessDisplayJa() {
+        BossElement weakness = weaknessElement();
+        return weakness == null ? "" : weakness.displayJa();
+    }
+
+    /**
+     * GUI / ロビー lore 用の弱点行。Ashvald は可視化専用（§2.4）のため蓄積×2 の説明を付けない。
+     */
+    public String weaknessLoreLine() {
+        if (this == ASHVALD) {
+            return "・弱点: " + weaknessDisplayJa() + "（弱点表示のみ・既存体勢は不変）";
+        }
+        return "・弱点: " + weaknessDisplayJa() + "（弱点命中で体勢蓄積×2）";
     }
 
     public boolean hasDefeatClip() {

@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.time.Duration;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -117,12 +118,12 @@ public final class CasinoJuice {
                 player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, loc.clone().add(0, 1.2, 0), 22, 0.5, 0.5, 0.5, 0.1);
             }
             case WIN -> {
-                player.sendActionBar(Component.text("✦ WIN! +" + payoutText + streakTag, NamedTextColor.GREEN, TextDecoration.BOLD));
+                ActionBarOutbox.show("FuguGacha", player, Component.text("✦ WIN! +" + payoutText + streakTag, NamedTextColor.GREEN, TextDecoration.BOLD));
                 player.playSound(loc, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.4f + Math.min(0.5f, streak * 0.08f));
                 player.playSound(loc, Sound.BLOCK_NOTE_BLOCK_CHIME, 0.6f, 1.4f);
             }
             case CRASH_BUST -> {
-                player.sendActionBar(Component.text("💥 CRASHED! 間に合わず…", NamedTextColor.RED, TextDecoration.BOLD));
+                ActionBarOutbox.show("FuguGacha", player, Component.text("💥 CRASHED! 間に合わず…", NamedTextColor.RED, TextDecoration.BOLD));
                 player.playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 0.55f, 1.15f);
                 player.playSound(loc, Sound.BLOCK_NOTE_BLOCK_BASS, 0.85f, 0.55f);
             }
