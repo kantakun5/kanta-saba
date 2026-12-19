@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-19T05:10:00.649Z" hostname="DESKTOP-JNV844T" time="0.059">
+  <properties/>
+  <testcase name="writeFailureKeepsSelectionInMemoryWithoutThrowing()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" time="0.017"/>
+  <testcase name="defaultIsSystemDefaultWhenFileMissing()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" time="0.003"/>
+  <testcase name="selectDeviceWithoutLoadDoesNotThrow()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" time="0.002"/>
+  <testcase name="selectDeviceSavesAndReloadRestores()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" time="0.015"/>
+  <testcase name="selectDeviceNormalizesTrimNullAndBlank()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" time="0.007"/>
+  <testcase name="brokenFileFallsBackToSystemDefault()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" time="0.006"/>
+  <testcase name="specialCharactersRoundTripThroughPropertiesFile()" classname="dev.fugu.companion.fabric.client.voice.VoiceInputSettingsTest" time="0.008"/>
+  <system-out><![CDATA[[14:10:00] [Test worker/WARN]: voice input settings save failed: java.nio.file.AccessDeniedException: C:\Users\12100f\AppData\Local\Temp\junit-349355753025955429\config\fugu-companion\voice.properties
+[14:10:00] [Test worker/WARN]: voice input settings load failed, using system default: java.lang.IllegalArgumentException: Malformed \uxxxx encoding.
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

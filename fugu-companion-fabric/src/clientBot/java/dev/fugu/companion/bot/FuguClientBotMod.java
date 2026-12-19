@@ -374,6 +374,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("voice-input-settings-ui".equals(scenario)) {
+            VoiceInputSettingsBotScenario runner =
+                    new VoiceInputSettingsBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         CombatP1BotScenario runner = new CombatP1BotScenario(scenario, outDir, host, port, user);
         ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
         ClientPlayConnectionEvents.DISCONNECT.register(
