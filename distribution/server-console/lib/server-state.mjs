@@ -120,6 +120,57 @@ function formatTpsResponse(text) {
   return stripped.trim();
 }
 
+function formatMsptResponse(text) {
+  if (typeof text !== 'string') {
+    return null;
+  }
+  const stripped = text.replace(/§./g, '');
+  const collapsed = stripped.replace(/\s+/g, ' ').trim();
+  if (collapsed === '') {
+    return null;
+  }
+  // 未知コマンド応答（Paper/Brigadier 形式）は値ではないので null に倒す。
+  if (/unknown(?: or incomplete)? command/i.test(collapsed)) {
+    return null;
+  }
+  // 実機 Paper 26.2 形式: "Server tick times (avg/min/max) from last 5s, 10s, 1m:" の後の
+  // avg/min/max 3 組（"/" 区切り・カンマ区切り）を、原文ラベル付き 1 行に整形する。
+  // 色コード除去後に先頭へ残る "? " 等のノイズは数値開始位置まで読み飛ばす。
+  const tickMatch = collapsed.match(/Server tick times \(avg\/min\/max\) from last ([^:]+):\s*(.*)$/);
+  if (tickMatch) {
+    const labels = tickMatch[1].split(',').map((v) => v.trim()).filter((v) => v !== '');
+    const rest = tickMatch[2].trim().replace(/^[^\d-]+/, '');
+    const groups = rest
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v !== '');
+    const isTriplet = (g) => {
+      const parts = g.split('/').map((p) => p.trim());
+      return parts.length === 3 && parts.every((p) => /^-?\d+(?:\.\d+)?$/.test(p));
+    };
+    if (labels.length === 3 && groups.length === 3 && groups.every(isTriplet)) {
+      const formatted = groups
+        .map((g, i) => `${labels[i]} ${g.split('/').map((p) => p.trim()).join('/')}`)
+        .join(' / ');
+      return formatted.slice(0, 200);
+    }
+  }
+  const match = collapsed.match(/MSPT from last 5s, 1m, 5m:\s*(.+)/);
+  if (match) {
+    const values = match[1]
+      .split(',')
+      .map((v) => v.trim())
+      .filter((v) => v !== '');
+    if (
+      values.length === 3 &&
+      values.every((v) => /^-?\d+(?:\.\d+)?$/.test(v))
+    ) {
+      return `5s ${values[0]} / 1m ${values[1]} / 5m ${values[2]}`.slice(0, 200);
+    }
+  }
+  return collapsed.slice(0, 200);
+}
+
 // ---- session.lock 実仕様ヘルパ（start-all.ps1 Test-ServerWorldLocked / infra-common Assert-FuguTargetServerStopped と同義）----
 // level-name を安全解決する: 無ければ world。空白・日本語等の通常文字は許可するが、
 // 空文字・`.`・`..`（含む）・パス区切り（`/`・`\`）・ドライブコロン（`:`）・制御文字（0x00-0x1F/0x7F）・
@@ -393,6 +444,7 @@ export function createStateCollector({
     let rconState = { enabled: false, ok: false, error: null };
     let players = { online: null, max: null, names: [] };
     let tps = null;
+    let mspt = null;
 
     if (!rconEnabled) {
       rconState = { enabled: false, ok: false, error: null };
@@ -429,6 +481,19 @@ export function createStateCollector({
         } catch {
           tps = null;
         }
+        // mspt はベストエフォート: 失敗・未知コマンド・空でも state 全体を失敗させない。
+        try {
+          const msptResp = await client.command('mspt');
+          if (typeof msptResp === 'string' && msptResp.length > 0) {
+            const formatted = formatMsptResponse(msptResp);
+            mspt = formatted ? applyMask(formatted).slice(0, 200) : null;
+            if (mspt === '') mspt = null;
+          } else {
+            mspt = null;
+          }
+        } catch {
+          mspt = null;
+        }
         rconState = { enabled: true, ok: true, error: null };
       } catch (err) {
         const message = err && typeof err.message === 'string' && err.message !== ''
@@ -437,6 +502,7 @@ export function createStateCollector({
         rconState = { enabled: true, ok: false, error: applyMask(message) };
         players = { online: null, max: null, names: [] };
         tps = null;
+        mspt = null;
       } finally {
         if (client && typeof client.close === 'function') {
           try {
@@ -481,6 +547,7 @@ export function createStateCollector({
       },
       players,
       tps,
+      mspt,
       coord,
       serverProperties: {
         'server-port': serverPortForProps,

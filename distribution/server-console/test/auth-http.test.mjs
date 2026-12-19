@@ -194,10 +194,49 @@ const fakeStateCollector = {
     },
     players: { online: 1, max: 20, names: ['alice'] },
     tps: `19.8 rcon=${RCON_PASSWORD} token=${TOKEN}`,
+    mspt: '5s 12.3 / 1m 10.4 / 5m 9.8',
     coord: { slot: 'slot-2', activeLease: null, nextReservation: null, reservations: [] },
     serverProperties: { 'server-port': '1124' },
   }),
   invalidate: () => {},
+};
+
+const fakeSystemSnapshot = {
+  sampledAt: '2026-12-19T00:00:00.000Z',
+  stale: false,
+  errorCode: null,
+  host: { uptimeSeconds: 12345 },
+  cpu: { model: 'Fake CPU', cores: 2, usagePercent: 12.3, perCore: [10.1, 15.2] },
+  memory: { totalBytes: 1000, usedBytes: 600, freeBytes: 400, usedPercent: 60 },
+  disk: { readBytesPerSec: 100, writeBytesPerSec: 200 },
+  network: { rxBytesPerSec: 300, txBytesPerSec: 400 },
+  process: { pid: 1234, workingSetBytes: 500, privateBytes: 600, cpuPercent: 1.5 },
+  temps: {
+    available: false,
+    source: 'none',
+    cpuC: null,
+    cpuPackageC: null,
+    gpuC: null,
+    motherboardC: null,
+    errorCode: 'LHM_NOT_RUNNING',
+  },
+};
+
+const systemMetricsCalls = { setServerPid: [], noteDemand: 0, get: 0 };
+
+const fakeSystemMetrics = {
+  setServerPid(pid) {
+    systemMetricsCalls.setServerPid.push(pid);
+  },
+  noteDemand() {
+    systemMetricsCalls.noteDemand += 1;
+  },
+  get() {
+    systemMetricsCalls.get += 1;
+    return fakeSystemSnapshot;
+  },
+  start() {},
+  stop() {},
 };
 
 const fakeActionEngine = {
@@ -326,6 +365,7 @@ before(async () => {
     logBuffer,
     getLastLogAt: () => '2026-12-19T00:00:01.000Z',
     masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+    systemMetrics: fakeSystemMetrics,
     onAfterAction: async (actionId, result) => {
       calls.afterAction.push([actionId, result?.ok]);
     },
@@ -656,6 +696,324 @@ test('state/errors の時刻 ISO 化と flatten', async () => {
   assert.equal(missing.json.errorCode, 'NOT_FOUND');
 });
 
+test('B-293 /api/state: serverState.mspt と system（fakeSystemMetrics）が含まれる', async () => {
+  const beforePidCalls = systemMetricsCalls.setServerPid.length;
+  const beforeDemand = systemMetricsCalls.noteDemand;
+  const beforeGet = systemMetricsCalls.get;
+
+  const state = await fetchJson('/api/state');
+  assert.equal(state.res.status, 200);
+  assert.equal(state.json.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+  assert.deepEqual(state.json.system, fakeSystemSnapshot);
+  assert.ok(systemMetricsCalls.setServerPid.length > beforePidCalls);
+  assert.equal(systemMetricsCalls.setServerPid.at(-1), 1234);
+  assert.ok(systemMetricsCalls.noteDemand > beforeDemand);
+  assert.ok(systemMetricsCalls.get > beforeGet);
+});
+
+test('B-293 SSE state: mspt と system が含まれる', { timeout: 10000 }, async () => {
+  let sseReq = null;
+  let buf = '';
+  const opened = new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        method: 'GET',
+        path: '/api/events',
+        headers: { cookie: COOKIE },
+      },
+      (res) => {
+        res.on('data', (c) => {
+          buf += c.toString('utf8');
+        });
+        resolve(res);
+      },
+    );
+    req.on('error', reject);
+    sseReq = req;
+    req.end();
+  });
+  try {
+    await opened;
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && !buf.includes('event: state')) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.ok(buf.includes('event: state'), 'SSE state を受信する');
+    const dataLine = buf
+      .split('\n')
+      .find((line) => line.startsWith('data:') && line.includes('"mspt"'));
+    assert.ok(dataLine, 'state ペイロードに mspt が含まれる');
+    const payload = JSON.parse(dataLine.slice('data:'.length).trim());
+    assert.equal(payload.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+    assert.deepEqual(payload.system, fakeSystemSnapshot);
+  } finally {
+    if (sseReq) {
+      try {
+        sseReq.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && consoleHttp.sseClientCount() !== 0) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.equal(consoleHttp.sseClientCount(), 0);
+  }
+});
+
+test('B-293 /api/state: systemMetrics=null でも mspt/system が安全に出て、例外を投げる fake でも失敗しない', async () => {
+  async function fetchStateWith({ collector, metrics }) {
+    const httpInstance = createConsoleHttp({
+      token: TOKEN,
+      port: 8899,
+      target: { slot: 'slot-2', path: 'C:\\fake\\slot-2', serverPort: 1124, rconPort: 25576 },
+      coordOwner: 'test-owner',
+      dataDir: DATA_DIR,
+      version: '0.1.0',
+      startedAt: '2026-12-19T00:00:00.000Z',
+      stateCollector: collector,
+      actionEngine: fakeActionEngine,
+      digest: fakeDigest,
+      logBuffer: [],
+      getLastLogAt: () => null,
+      masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+      systemMetrics: metrics,
+    });
+    const addr = await httpInstance.listen(0, '127.0.0.1');
+    try {
+      const res = await fetch(`http://127.0.0.1:${addr.port}/api/state`, {
+        headers: { cookie: COOKIE },
+      });
+      const text = await res.text();
+      return { status: res.status, json: JSON.parse(text) };
+    } finally {
+      await httpInstance.close();
+    }
+  }
+
+  const collectorWithoutMspt = {
+    collect: async () => ({
+      generatedAt: '2026-12-19T00:00:00.000Z',
+      server: { running: false, portListening: false, pid: null, rcon: { enabled: false, ok: false, error: null } },
+      players: { online: null, max: null, names: [] },
+      tps: null,
+      coord: null,
+      serverProperties: { 'server-port': '1124' },
+    }),
+    invalidate: () => {},
+  };
+
+  // systemMetrics=null: mspt は collector 由来、system は null（フィールド自体は存在する）。
+  const noMetrics = await fetchStateWith({ collector: fakeStateCollector, metrics: null });
+  assert.equal(noMetrics.status, 200);
+  assert.ok('mspt' in noMetrics.json);
+  assert.ok('system' in noMetrics.json);
+  assert.equal(noMetrics.json.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+  assert.equal(noMetrics.json.system, null);
+
+  // collector に mspt が無い場合も null になる。
+  const noMspt = await fetchStateWith({ collector: collectorWithoutMspt, metrics: null });
+  assert.equal(noMspt.status, 200);
+  assert.equal(noMspt.json.mspt, null);
+  assert.equal(noMspt.json.system, null);
+
+  // get() が null を返す fake でも system=null で安全。
+  const nullGetMetrics = {
+    setServerPid() {},
+    noteDemand() {},
+    get: () => null,
+  };
+  const nullGet = await fetchStateWith({ collector: fakeStateCollector, metrics: nullGetMetrics });
+  assert.equal(nullGet.status, 200);
+  assert.equal(nullGet.json.system, null);
+  assert.equal(nullGet.json.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+
+  // すべてのメソッドが例外を投げる fake でも buildState は失敗しない。
+  const throwingMetrics = {
+    setServerPid() { throw new Error('boom pid'); },
+    noteDemand() { throw new Error('boom demand'); },
+    get() { throw new Error('boom get'); },
+  };
+  const throwing = await fetchStateWith({ collector: fakeStateCollector, metrics: throwingMetrics });
+  assert.equal(throwing.status, 200);
+  assert.equal(throwing.json.system, null);
+  assert.equal(throwing.json.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+});
+
+test('B-293 system マスク回帰: cpu.model の秘密が /api/state と SSE state の両方でマスクされる', { timeout: 10000 }, async () => {
+  const secretModel = `Fake ${TOKEN} ${RCON_PASSWORD}`;
+  const maskedMetrics = {
+    setServerPid() {},
+    noteDemand() {},
+    get: () => ({
+      ...fakeSystemSnapshot,
+      cpu: { ...fakeSystemSnapshot.cpu, model: secretModel },
+    }),
+  };
+  const maskHttp = createConsoleHttp({
+    token: TOKEN,
+    port: 8899,
+    target: { slot: 'slot-2', path: 'C:\\fake\\slot-2', serverPort: 1124, rconPort: 25576 },
+    coordOwner: 'test-owner',
+    dataDir: DATA_DIR,
+    version: '0.1.0',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    stateCollector: fakeStateCollector,
+    actionEngine: fakeActionEngine,
+    digest: fakeDigest,
+    logBuffer: [],
+    getLastLogAt: () => null,
+    masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+    systemMetrics: maskedMetrics,
+  });
+  const maskAddr = await maskHttp.listen(0, '127.0.0.1');
+  const maskPort = maskAddr.port;
+  const maskBase = `http://127.0.0.1:${maskPort}`;
+
+  let sseReq = null;
+  let sseBuf = '';
+  try {
+    const stateRes = await fetch(`${maskBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(stateRes.status, 200);
+    const stateText = await stateRes.text();
+    assert.ok(!stateText.includes(TOKEN), '/api/state にトークンが含まれない');
+    assert.ok(!stateText.includes(RCON_PASSWORD), '/api/state に RCON パスワードが含まれない');
+    assert.ok(stateText.includes('[REDACTED_LITERAL]'), '/api/state で system がマスクされる');
+    const stateJson = JSON.parse(stateText);
+    assert.ok(stateJson.system.cpu.model.includes('[REDACTED_LITERAL]'));
+    assert.ok(!stateJson.system.cpu.model.includes(TOKEN));
+    assert.ok(!stateJson.system.cpu.model.includes(RCON_PASSWORD));
+
+    const opened = new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port: maskPort,
+          method: 'GET',
+          path: '/api/events',
+          headers: { cookie: COOKIE },
+        },
+        (res) => {
+          res.on('data', (c) => {
+            sseBuf += c.toString('utf8');
+          });
+          resolve(res);
+        },
+      );
+      req.on('error', reject);
+      sseReq = req;
+      req.end();
+    });
+    await opened;
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && !sseBuf.includes('event: state')) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.ok(sseBuf.includes('event: state'), 'SSE state を受信する');
+    assert.ok(!sseBuf.includes(TOKEN), 'SSE state にトークンが含まれない');
+    assert.ok(!sseBuf.includes(RCON_PASSWORD), 'SSE state に RCON パスワードが含まれない');
+    assert.ok(sseBuf.includes('[REDACTED_LITERAL]'), 'SSE state で system がマスクされる');
+    const dataLine = sseBuf
+      .split('\n')
+      .find((line) => line.startsWith('data:') && line.includes('"system"'));
+    assert.ok(dataLine, 'SSE state ペイロードに system が含まれる');
+    const payload = JSON.parse(dataLine.slice('data:'.length).trim());
+    assert.ok(payload.system.cpu.model.includes('[REDACTED_LITERAL]'));
+    assert.ok(!payload.system.cpu.model.includes(secretModel));
+  } finally {
+    if (sseReq) {
+      try {
+        sseReq.destroy();
+      } catch {
+        // ignore
+      }
+    }
+    await maskHttp.close();
+  }
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && maskHttp.sseClientCount() !== 0) {
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  assert.equal(maskHttp.sseClientCount(), 0);
+});
+
+test('B-293 system-metrics フック例外: 200 を継続し canary 非出力・初回のみログ、LHM_NOT_RUNNING は出さない', async () => {
+  const CANARY = 'CANARY_HOOK_SECRET_9f8e7d6c';
+  let mode = 'lhm';
+  const makeThrowing = () => {
+    const err = new Error(`boom ${CANARY} ${TOKEN}`);
+    err.code = mode === 'lhm' ? 'LHM_NOT_RUNNING' : `BAD ${CANARY}`;
+    throw err;
+  };
+  const throwingMetrics = {
+    setServerPid() { makeThrowing(); },
+    noteDemand() { makeThrowing(); },
+    get() { makeThrowing(); },
+  };
+  const hookHttp = createConsoleHttp({
+    token: TOKEN,
+    port: 8899,
+    target: { slot: 'slot-2', path: 'C:\\fake\\slot-2', serverPort: 1124, rconPort: 25576 },
+    coordOwner: 'test-owner',
+    dataDir: DATA_DIR,
+    version: '0.1.0',
+    startedAt: '2026-12-19T00:00:00.000Z',
+    stateCollector: fakeStateCollector,
+    actionEngine: fakeActionEngine,
+    digest: fakeDigest,
+    logBuffer: [],
+    getLastLogAt: () => null,
+    masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
+    systemMetrics: throwingMetrics,
+  });
+  const hookAddr = await hookHttp.listen(0, '127.0.0.1');
+  const hookBase = `http://127.0.0.1:${hookAddr.port}`;
+
+  const originalConsoleError = console.error;
+  const captured = [];
+  console.error = (...args) => {
+    captured.push(args.map((a) => String(a)).join(' '));
+  };
+  const hookLines = () =>
+    captured.filter((line) => line.includes('system-metrics hook failed'));
+  try {
+    // LHM 未起動扱いの例外ではログしない（初回扱いも消費しない）。
+    mode = 'lhm';
+    const lhmRes = await fetch(`${hookBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(lhmRes.status, 200);
+    const lhmJson = await lhmRes.json();
+    assert.equal(lhmJson.system, null);
+    assert.equal(lhmJson.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+    assert.equal(hookLines().length, 0, 'LHM_NOT_RUNNING では警告しない');
+    assert.ok(!captured.join('\n').includes(CANARY));
+    assert.ok(!captured.join('\n').includes(TOKEN));
+
+    // 通常のフック例外でも 200 を継続し、コードのみ初回 1 回だけ警告する。
+    mode = 'bad';
+    const firstRes = await fetch(`${hookBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(firstRes.status, 200);
+    const firstJson = await firstRes.json();
+    assert.equal(firstJson.system, null);
+    assert.equal(firstJson.mspt, '5s 12.3 / 1m 10.4 / 5m 9.8');
+    assert.equal(hookLines().length, 1, 'フック例外は初回 1 回だけ警告する');
+    assert.ok(hookLines()[0].includes('code=SYSTEM_METRICS_HOOK_FAILED'));
+    assert.ok(!captured.join('\n').includes(CANARY), 'canary がログに出ない');
+    assert.ok(!captured.join('\n').includes(TOKEN), 'トークンがログに出ない');
+    assert.ok(!captured.join('\n').includes('boom'), '例外 message がログに出ない');
+
+    const secondRes = await fetch(`${hookBase}/api/state`, { headers: { cookie: COOKIE } });
+    assert.equal(secondRes.status, 200);
+    await secondRes.json();
+    assert.equal(hookLines().length, 1, '2 回目以降は警告しない');
+  } finally {
+    console.error = originalConsoleError;
+    await hookHttp.close();
+  }
+});
+
 test('SSE: 初回 state、broadcastLog、5 本上限で 6 本目 429、切断で解放', { timeout: 10000 }, async () => {
   function openSse() {
     return new Promise((resolve, reject) => {
@@ -884,6 +1242,7 @@ test('ルータ層マスク多層化: 未マスク producer の秘密が SSE sta
       server: { running: true, portListening: true, note: `srv ${TOKEN}` },
       players: { online: 1, max: 20, names: [`alice-${RCON_PASSWORD}`] },
       tps: `19.8 pw ${RCON_PASSWORD} tok ${TOKEN}`,
+      mspt: `5s 1.0 pw ${RCON_PASSWORD}`,
       coord: { note: `coord ${TOKEN}` },
       serverProperties: { 'server-port': '1124' },
     }),
@@ -1088,6 +1447,7 @@ test('SSE state timeout: ハングした collect がタイムアウトし次 tic
         server: { running: true, portListening: true },
         players: { online: 2, max: 20, names: ['bob'] },
         tps: '19.9',
+        mspt: '5s 11.1 / 1m 10.0 / 5m 9.0',
         coord: null,
         serverProperties: { 'server-port': '1124' },
       };

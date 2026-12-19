@@ -13,6 +13,7 @@ import { createLogTail } from './lib/log-tail.mjs';
 import { createCoordCache } from './lib/coord.mjs';
 import { createActionEngine } from './lib/actions.mjs';
 import { createConsoleHttp } from './lib/http-router.mjs';
+import { createSystemMetrics } from './lib/system-metrics.mjs';
 import { tokenUrl } from './lib/auth.mjs';
 
 const VERSION = '0.1.0';
@@ -190,6 +191,27 @@ export async function startConsoleServer(opts = {}) {
 
   const target = resolveTarget(slotArg, { env, coordStatus });
 
+  const systemMetrics =
+    opts.systemMetrics ?? createSystemMetrics({ env, targetRoot: target.path });
+
+  // system-metrics の start/stop 例外は握り潰すが、初回 1 回だけコードのみ警告する。
+  // 例外メッセージ・スタック・秘密は出さない。LHM 未起動は正常系として出さない。
+  let systemMetricsHookFailureLogged = false;
+  const logSystemMetricsHookFailure = (err) => {
+    if (systemMetricsHookFailureLogged) return;
+    if (err && err.code === 'LHM_NOT_RUNNING') return;
+    systemMetricsHookFailureLogged = true;
+    const code =
+      err && typeof err.code === 'string' && /^[A-Z0-9_]{1,40}$/.test(err.code)
+        ? err.code
+        : 'SYSTEM_METRICS_HOOK_FAILED';
+    try {
+      console.error(`[fugu-server-console] system-metrics hook failed code=${code}`);
+    } catch {
+      // ignore
+    }
+  };
+
   const serverProps = readServerProperties(target.path);
 
   const masker = createMasker({
@@ -271,6 +293,7 @@ export async function startConsoleServer(opts = {}) {
     logBuffer,
     getLastLogAt: () => lastLogAt,
     masker,
+    systemMetrics,
     onAfterAction: async () => {
       stateCollector.invalidate();
       coordCache.invalidate();
@@ -289,6 +312,13 @@ export async function startConsoleServer(opts = {}) {
     address && typeof address === 'object' && typeof address.port === 'number'
       ? address.port
       : requestedPort;
+
+  // listen 成功後に system-metrics のタイマーを開始する（注入フェイクも同様）。
+  try {
+    systemMetrics?.start?.();
+  } catch (e) {
+    logSystemMetricsHookFailure(e);
+  }
 
   logTail.start();
 
@@ -318,6 +348,12 @@ export async function startConsoleServer(opts = {}) {
   async function close() {
     if (closed) return;
     closed = true;
+    // http.close() より前に system-metrics を止める（実行中の計測を先に中断する）。
+    try {
+      systemMetrics?.stop?.();
+    } catch (e) {
+      logSystemMetricsHookFailure(e);
+    }
     try {
       logTail.stop();
     } catch {
@@ -340,6 +376,7 @@ export async function startConsoleServer(opts = {}) {
     url,
     target,
     coordCache,
+    systemMetrics,
     stateCollector,
     actionEngine,
     digest,
