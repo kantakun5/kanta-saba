@@ -7,6 +7,7 @@
 - 着工承認: Dot 文書監査（受付 `e132562666c1f66721cf1d28c47f9b859674be824fa3d5b70ea6324a0f8bae90`）の修正版計画・設計を反映後、ユーザーが質問ツールで「着工する」を選択（2026-12-19）。main 統合・CLOSED・本番配備・実 Discord 送信は別承認のため未実施。
 - 正本: [計画書](../batches/B-289-SLOT-ANNOUNCE-MIN-MULT.md) / [設計メモ](2026-12-19-B-289-slot-announce-min-mult-design.md)
 - 単体テスト結果: [test-summary.txt](2026-12-19-B-289-evidence/test-summary.txt) / [gradle-test-jar.log](2026-12-19-B-289-evidence/gradle-test-jar.log) / [TEST-dev.fugu.gacha.SlotAnnounceTest.xml](2026-12-19-B-289-evidence/TEST-dev.fugu.gacha.SlotAnnounceTest.xml)
+- 最新 main 取り込み後再検証: [test-summary-merged.txt](2026-12-19-B-289-evidence/test-summary-merged.txt) / [gradle-test-jar-merged.log](2026-12-19-B-289-evidence/gradle-test-jar-merged.log) / [TEST-dev.fugu.gacha.SlotAnnounceTest-merged.xml](2026-12-19-B-289-evidence/TEST-dev.fugu.gacha.SlotAnnounceTest-merged.xml)
 
 ---
 
@@ -73,6 +74,15 @@
 - jar: `FuguGacha-0.1.0-S7.jar`（1,166,669 bytes、SHA-256 `40A001EBB2037388D890AABDDEB77079B41877A07AF53167F24CAB26211102EE`）
 - 既知環境依存 2 件（`PlayerdataPathsTest` / `PhaseAClaimOrchestrationEvidenceTest`）は対象モジュール外のため本実行に含まれない。
 - 生ログ・テストサマリ・`SlotAnnounceTest` の JUnit XML は `docs/audits/2026-12-19-B-289-evidence/` に保存。
+
+### 3.1 最新 main 取り込み後の再検証
+main が `df2cdc48`（B-279 Fix-5・B-260b 取り込み後）へ進んでいたため、統合前に `main` をブランチへマージ（`d0b4dae6`、競合なし）し、共有差分と実配線を再照合した。`fugu-gacha` の B-279 側変更は `Gacha*` ファイルで、本バッチの `SlotAnnounce.java` / `SlotService.java` / `config.yml` / `SlotAnnounceTest.java` とはファイル非重複・`SlotService` 配線にも影響なし。
+
+- 実行コマンド: `.\gradlew.bat :fugu-gacha:cleanTest :fugu-gacha:test :fugu-gacha:jar --no-daemon --console=plain`
+- 環境: 同上、終了コード 0（BUILD SUCCESSFUL）
+- 結果: **52 suites / 377 tests / failures 0 / errors 0 / skipped 0**（`SlotAnnounceTest` 20 tests / 0 skipped）
+- jar: `FuguGacha-0.1.0-S7.jar`（1,169,528 bytes、SHA-256 `1258E0FD23A8193B5BB7512E95C563D1962D96F93180A7BB0E334E37F3CAACEF`）
+- 証跡: `docs/audits/2026-12-19-B-289-evidence/*-merged.*`
 
 ---
 
