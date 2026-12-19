@@ -1349,6 +1349,21 @@ function Write-BotOptions([string]$RunDir, [switch]$HostLowSpec) {
       Write-Host "RESOURCEPACK copied local unified pack $unifiedZip -> $rpDst (isolated aux HTTP hosts stay disabled)"
     }
   }
+  if ($Scenario -eq "b234b-tv-showcase") {
+    $showcasePack = $env:FUGU_TV_SHOWCASE_PACK
+    if ([string]::IsNullOrWhiteSpace($showcasePack)) {
+      $showcasePack = Join-Path $env:LOCALAPPDATA "Temp\opencode\tv-showcase\tv-showcase-pack.zip"
+    }
+    if (-not (Test-Path -LiteralPath $showcasePack)) {
+      throw "b234b-tv-showcase showcase pack not found: $showcasePack (set FUGU_TV_SHOWCASE_PACK)"
+    }
+    $rpDir = Join-Path $RunDir "resourcepacks"
+    New-Item -ItemType Directory -Force -Path $rpDir | Out-Null
+    $rpDst = Join-Path $rpDir "fugu-tv-showcase.zip"
+    Copy-Item -LiteralPath $showcasePack -Destination $rpDst -Force
+    $lines += 'resourcePacks:["vanilla","file/fugu-tv-showcase.zip"]'
+    Write-Host "RESOURCEPACK copied tv showcase pack $showcasePack -> $rpDst"
+  }
   Write-Utf8 $optionsPath (($lines -join "`n") + "`n")
   Write-Host "OPTIONS prepared $optionsPath"
 }
@@ -1621,6 +1636,23 @@ function Invoke-Cleanup {
   # B-238 -NoAutoOp: never granted OP, so cleanup deop is suppressed too (RCON stop still runs).
   if ($NoAutoOp) { $botsToDeop = @() }
   Stop-MapGatewayForRealClient
+  # B-234b supplement: remove the TV showroom stage while Paper is still up (best-effort).
+  if ($Scenario -eq "b234b-tv-showcase" -and -not [string]::IsNullOrWhiteSpace([string]$script:RconPassword)) {
+    $tvCleanupCmds = @(
+      "kill @e[tag=fugu_tv_showcase]",
+      "fill 59998 150 59998 60024 158 60014 minecraft:air",
+      "fill 59998 149 59998 60024 149 60014 minecraft:air",
+      "forceload remove 59997 59997 60017 60015"
+    )
+    foreach ($tvCleanupCmd in $tvCleanupCmds) {
+      try {
+        $tvCleanupResp = Invoke-FuguRcon -HostName "127.0.0.1" -Port $script:RconPort -Password $script:RconPassword -Command $tvCleanupCmd
+        Write-Host "RCON tv cleanup $tvCleanupCmd => $tvCleanupResp"
+      } catch {
+        Write-Host "WARN tv cleanup failed ($tvCleanupCmd): $($_.Exception.Message)"
+      }
+    }
+  }
   try {
     if ($script:PaperProc) {
       Stop-MarkedPaper -Proc $script:PaperProc -Password $script:RconPassword -RconPort $script:RconPort -ExpectedCreated $script:PaperCreated -BotsToDeop $botsToDeop
@@ -2328,6 +2360,34 @@ try {
       "time set noon",
       "weather clear"
     )
+  } elseif ($Scenario -eq "b234b-tv-showcase") {
+    # B-234b supplement: Fugu TV showroom at ~60000 (see TvShowcaseBotScenario teleports).
+    # Stage-only RCON build; Invoke-Cleanup removes it (kill/air fill/forceload remove).
+    @(
+      "forceload add 59997 59997 60017 60015",
+      "kill @e[tag=fugu_tv_showcase]",
+      "fill 59998 150 59998 60024 158 60014 minecraft:air",
+      "fill 59998 149 59998 60024 149 60014 minecraft:deepslate_tiles",
+      "fill 59998 150 60003 60024 158 60003 minecraft:dark_oak_planks",
+      "fill 59998 150 60003 60024 151 60003 minecraft:polished_blackstone_bricks",
+      "fill 59998 157 60003 60024 158 60003 minecraft:polished_blackstone",
+      "fill 59998 150 59998 59998 158 60003 minecraft:dark_oak_planks",
+      "fill 60016 150 59998 60016 158 60003 minecraft:dark_oak_planks",
+      "fill 60000 150 60003 60001 151 60003 minecraft:bookshelf",
+      "fill 60014 150 60003 60015 151 60003 minecraft:bookshelf",
+      "fill 60005 150 60004 60008 150 60004 minecraft:polished_blackstone_bricks",
+      "setblock 60003 150 60004 minecraft:polished_blackstone_bricks",
+      "fill 60003 149 60006 60012 149 60009 minecraft:red_concrete",
+      'summon minecraft:item_display 60003.5 151.5 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_small_1x1_stand"}}}',
+      'summon minecraft:item_display 60007.0 151.75 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_left"}}}',
+      'summon minecraft:item_display 60009.0 151.75 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_bottom_right"}}}',
+      'summon minecraft:item_display 60007.0 153.25 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_left"}}}',
+      'summon minecraft:item_display 60009.0 153.25 60004.21875 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_theater_4x3_wall_top_right"}}}',
+      'summon minecraft:item_display 60012.75 151.0 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_wide_3x2_stand_left"}}}',
+      'summon minecraft:item_display 60014.25 151.0 60004.5 {Tags:["fugu_tv_showcase"],Rotation:[180f,0f],item:{id:"minecraft:polished_blackstone_slab",count:1,components:{"minecraft:item_model":"fugu_tv:tv_wide_3x2_stand_right"}}}',
+      "time set noon",
+      "weather clear"
+    )
   } else {
     @(
       "forceload add 9990 9990 10010 10010",
@@ -2548,6 +2608,18 @@ try {
               "item replace entity $BotUser hotbar.0 with minecraft:diamond_pickaxe 1",
               $joinTpCmd,
               "execute at $BotUser run kill @e[type=!player,distance=..30]"
+            )
+          } elseif ($Scenario -eq "b234b-tv-showcase") {
+            @(
+              "gamemode survival $BotUser",
+              "clear $BotUser",
+              "effect clear $BotUser",
+              "effect give $BotUser resistance 600 4 true",
+              "effect give $BotUser regeneration 600 2 true",
+              "tp $BotUser 60009.0 150 60012.3 180 -4",
+              "item replace entity $BotUser hotbar.0 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_small_1x1_item`",minecraft:custom_name={text:`"Fugu TV 1x1`",italic:false}] 1",
+              "item replace entity $BotUser hotbar.1 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_wide_3x2_item`",minecraft:custom_name={text:`"Fugu TV 3x2`",italic:false}] 1",
+              "item replace entity $BotUser hotbar.2 with minecraft:polished_blackstone_slab[minecraft:item_model=`"fugu_tv:tv_theater_4x3_item`",minecraft:custom_name={text:`"Fugu TV 4x3`",italic:false}] 1"
             )
           } else {
             @(

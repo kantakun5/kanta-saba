@@ -1,0 +1,237 @@
+{
+  "batch": "B-234b-TV-VISUAL-SHOWCASE",
+  "runId": "20261219-101541-slot-2-p41156-b234b-tv-showcase",
+  "client": "Minecraft 26.2 real client (Fabric + Fugu Companion / -RequireCompanion), OpenGL, 1084x720",
+  "animations": [
+    {
+      "bytes": 235722,
+      "sha256": "0ba0b4dd925bd133ba5330306357f96b4d6f9c9d7280b79f21703a097551705c",
+      "width": 960,
+      "height": 638,
+      "anmfFrames": 25,
+      "durationMs": 4000,
+      "chunks": {
+        "VP8X": 1,
+        "ANIM": 1,
+        "ANMF": 25
+      },
+      "hasVp8x": true,
+      "hasAnim": true,
+      "hasAnmf": true,
+      "header": "52494646c29803005745425056503858",
+      "file": "anim/01-rickroll-showroom.webp",
+      "title": "Showroom (all 3 TVs)",
+      "sourceFrameStart": 45,
+      "sourceFrameCount": 32,
+      "encodeInputFps": 8,
+      "scale": "960:-2:flags=lanczos",
+      "contactSheet": "anim/contact-01-showroom.jpg"
+    },
+    {
+      "bytes": 410730,
+      "sha256": "bda7727a3df27681752506da0735f9818e91174751c0f64f7a26a8285710f26d",
+      "width": 960,
+      "height": 638,
+      "anmfFrames": 29,
+      "durationMs": 3625,
+      "chunks": {
+        "VP8X": 1,
+        "ANIM": 1,
+        "ANMF": 29
+      },
+      "hasVp8x": true,
+      "hasAnim": true,
+      "hasAnmf": true,
+      "header": "52494646624406005745425056503858",
+      "file": "anim/02-rickroll-theater.webp",
+      "title": "4x3 THEATER close-up",
+      "sourceFrameStart": 82,
+      "sourceFrameCount": 29,
+      "encodeInputFps": 8,
+      "scale": "960:-2:flags=lanczos",
+      "contactSheet": "anim/contact-02-theater.jpg"
+    },
+    {
+      "bytes": 250658,
+      "sha256": "786761981a42ca6f77bb70da7df5e6b0b20c477c5223898e8cbcd472c6b8ef0c",
+      "width": 960,
+      "height": 638,
+      "anmfFrames": 24,
+      "durationMs": 3000,
+      "chunks": {
+        "VP8X": 1,
+        "ANIM": 1,
+        "ANMF": 24
+      },
+      "hasVp8x": true,
+      "hasAnim": true,
+      "hasAnmf": true,
+      "header": "524946461ad303005745425056503858",
+      "file": "anim/03-rickroll-wide.webp",
+      "title": "3x2 WIDE close-up",
+      "sourceFrameStart": 117,
+      "sourceFrameCount": 24,
+      "encodeInputFps": 8,
+      "scale": "960:-2:flags=lanczos",
+      "contactSheet": "anim/contact-03-wide.jpg"
+    },
+    {
+      "bytes": 245262,
+      "sha256": "ef3f33281871323f003eb9fa9be3b5f26c0774d0a0b2d99442753c4c2cbffc79",
+      "width": 960,
+      "height": 638,
+      "anmfFrames": 24,
+      "durationMs": 3000,
+      "chunks": {
+        "VP8X": 1,
+        "ANIM": 1,
+        "ANMF": 24
+      },
+      "hasVp8x": true,
+      "hasAnim": true,
+      "hasAnmf": true,
+      "header": "5249464606be03005745425056503858",
+      "file": "anim/04-rickroll-small.webp",
+      "title": "1x1 SMALL close-up",
+      "sourceFrameStart": 148,
+      "sourceFrameCount": 24,
+      "encodeInputFps": 8,
+      "scale": "960:-2:flags=lanczos",
+      "contactSheet": "anim/contact-04-small.jpg"
+    }
+  ],
+  "derived": [
+    {
+      "file": "05b-inventory-tv-items-zoom.png",
+      "source": "05-inventory-tv-items.png",
+      "crop": [
+        370,
+        475,
+        510,
+        525
+      ],
+      "scale": "4x nearest-neighbor"
+    }
+  ],
+  "stills": [
+    {
+      "file": "01-showroom-rickroll.png",
+      "width": 1084,
+      "height": 720,
+      "bytes": 522073,
+      "sha256": "133ca549aca6898ed635ece3a27612e03dc2d939be0f7506fb82f7193e72736e"
+    },
+    {
+      "file": "02-theater-rickroll.png",
+      "width": 1084,
+      "height": 720,
+      "bytes": 299970,
+      "sha256": "146512d73b4ef7ccdb76cc70c2b458ab06f06df889f518083ceeca0bb7efff60"
+    },
+    {
+      "file": "03-wide-rickroll.png",
+      "width": 1084,
+      "height": 720,
+      "bytes": 219267,
+      "sha256": "635410d3cde6c36ebe41222cea57272974c19503b9c2e33bb51b4ac7ebaca4d1"
+    },
+    {
+      "file": "04-small-rickroll.png",
+      "width": 1084,
+      "height": 720,
+      "bytes": 112118,
+      "sha256": "56434ae45baf5bd83e39428d2c4c45f7b6411043cea8ba39515a176551a688c5"
+    },
+    {
+      "file": "05-inventory-tv-items.png",
+      "width": 1084,
+      "height": 720,
+      "bytes": 237053,
+      "sha256": "7d253bebaf9b92b46b5a85e708a9b8053b82233588df270cebe36d089f9219cd"
+    },
+    {
+      "file": "06-tv-command.png",
+      "width": 1084,
+      "height": 720,
+      "bytes": 512299,
+      "sha256": "f6ae98016cd9816e4348f1b72262c71b18f15c721223e8b86f2036325ab5c008"
+    },
+    {
+      "file": "05b-inventory-tv-items-zoom.png",
+      "width": 560,
+      "height": 200,
+      "bytes": 3344,
+      "sha256": "4fcf775219c0ea1f9efd54a6c97c67a2639ef10465ee6a2efc8b0ad958b5c969"
+    }
+  ],
+  "run": {
+    "runId": "20261219-101541-slot-2-p41156-b234b-tv-showcase",
+    "scenario": "b234b-tv-showcase",
+    "slot": "slot-2",
+    "target": "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+    "serverPort": 1124,
+    "rconPort": 25576,
+    "command": "real-client-test.ps1 -Scenario b234b-tv-showcase -Target %LOCALAPPDATA%\\fugu-verify\\slot-2 -Owner ses_d930c9b24ffeJDlKciYo8wo2mG -ReservationId res-a7cd5ef7d083 -TimeoutSec 300 -EstimateMinutes 10 -RequireCompanion",
+    "reservationId": "res-a7cd5ef7d083",
+    "env": {
+      "FUGU_TV_SHOWCASE_PACK": "local temp tv-showcase-pack.zip (sha256 1650e225f4b15d20427e69f02f72971d89cc71bbdb2c3038ef277843a9b97207)",
+      "FUGU_BOT_FRAMES_DIR": "local temp frames-run3",
+      "FUGU_BOT_FRAMES_FPS": "10"
+    },
+    "result": {
+      "pass": true,
+      "reportPass": true,
+      "clientExitCode": 0,
+      "screenshotCount": 6,
+      "serverFuguErrorCount": 0,
+      "serverErrorCount": 0,
+      "companionGateVerified": true,
+      "timedOut": false,
+      "restoreOk": true,
+      "propertiesByteMatch": true,
+      "opsJsonMatch": true,
+      "configByteMatch": true
+    }
+  },
+  "frames": {
+    "requestedFps": 10,
+    "frames": 204,
+    "errors": 0,
+    "elapsedSeconds": 25.45,
+    "averageCapturedFps": 8.01,
+    "summaryFile": "capture-frames-summary.txt",
+    "timingFile": "capture-timing.tsv"
+  },
+  "slot2BackupRestore": {
+    "backupFiles": 59,
+    "backupBytes": 13280896,
+    "sha256MismatchesAfterRestore": 0,
+    "removedNewRegion": [
+      "world/dimensions/minecraft/overworld/region/r.117.117.mca",
+      "world/dimensions/minecraft/overworld/entities/r.117.117.mca",
+      "world/dimensions/minecraft/overworld/poi/r.117.117.mca"
+    ],
+    "confirmedAbsentAfterRestore": true,
+    "note": "real-client-test.ps1 itself also restored server.properties/ops.json/FuguCore config byte-for-byte (restoreOk=true)."
+  },
+  "showcasePack": {
+    "file": "local temp tv-showcase-pack.zip (not committed)",
+    "bytes": 7375853,
+    "sha256": "1650e225f4b15d20427e69f02f72971d89cc71bbdb2c3038ef277843a9b97207",
+    "manifest": "showcase-pack-manifest.json"
+  },
+  "tests": {
+    "compileClientBotJava": "BUILD SUCCESSFUL",
+    "powershellParserRealClientTest": "0 errors",
+    "fuguCompanionFabricTest": {
+      "tests": 469,
+      "passed": 468,
+      "failed": 1,
+      "errors": 0,
+      "skipped": 0,
+      "failedCase": "B239FabricContractSourceTest.networkingChannelsAndRegistrationAreWired",
+      "failedMessage": "gui null check must precede offer consumption",
+      "assessment": "pre-existing unrelated: changed files are clientBot/distribution only; OnboardingNetworking.java and the test have zero diff vs main c627cacf"
+    }
+  }
+}
