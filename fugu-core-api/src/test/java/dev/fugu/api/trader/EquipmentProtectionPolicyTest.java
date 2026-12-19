@@ -40,6 +40,25 @@ class EquipmentProtectionPolicyTest {
         assertProtectedEquipment(Map.of(
                 EquipmentProtectionPolicy.KEY_TRAINING_DUMMY_ITEM, (byte) 1,
                 EquipmentProtectionPolicy.KEY_DUMMY_ORIGIN_ID, "order:abc-123"));
+        // TV (B-234b-2): B-238 stamped items carry fugu:trader_equipment, while verify/pickup
+        // items from TvItems.create carry only the fugu_tv:* PDC trio — both must be genuine.
+        assertProtectedEquipment(Map.of(
+                EquipmentProtectionPolicy.KEY_TRADER_EQUIPMENT, "EQ:fugu-tv:tv_small_1x1",
+                EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, (byte) 1,
+                EquipmentProtectionPolicy.KEY_TV_EQUIPMENT_TAG, "fugu_tv:tv_small_1x1",
+                EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, "3f5c2d10-0000-4000-8000-000000000001"));
+        assertProtectedEquipment(Map.of(EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, (byte) 1));
+        for (String skuId :
+                new String[] {"fugu_tv:tv_small_1x1", "fugu_tv:tv_wide_3x2", "fugu_tv:tv_theater_4x3"}) {
+            assertProtectedEquipment(Map.of(EquipmentProtectionPolicy.KEY_TV_EQUIPMENT_TAG, skuId));
+        }
+        assertProtectedEquipment(Map.of(
+                EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, "order:abc-123"));
+        // Pickup/verify return item shape: no fugu:trader_equipment, still protected equipment.
+        assertProtectedEquipment(Map.of(
+                EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, (byte) 1,
+                EquipmentProtectionPolicy.KEY_TV_EQUIPMENT_TAG, "fugu_tv:tv_wide_3x2",
+                EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, "3f5c2d10-0000-4000-8000-000000000002"));
     }
 
     @Test
@@ -55,6 +74,15 @@ class EquipmentProtectionPolicyTest {
         // BYTE keys stored as INTEGER/BYTE-0/null are type/value corruption, never a free pass.
         assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_ALCHEMY_CAULDRON, 1));
         assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TRAINING_DUMMY_ITEM, (byte) 0));
+        // TV malformed: BYTE 0 / wrong type place_item, unknown equipment_tag, blank token.
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, (byte) 0));
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, 1));
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, "1"));
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_EQUIPMENT_TAG, "fugu_tv:tv_55x1"));
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_EQUIPMENT_TAG, (byte) 1));
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, ""));
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, " "));
+        assertMalformed(Map.of(EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, 7));
         Map<String, Object> nullValued = new java.util.HashMap<>();
         nullValued.put(EquipmentProtectionPolicy.KEY_BOARD_ITEM_SIZE, null);
         assertMalformed(nullValued);
@@ -100,14 +128,28 @@ class EquipmentProtectionPolicyTest {
     }
 
     @Test
-    void stableKeyCatalogIsExactlyThe21Skus() {
-        assertEquals(21, EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.size());
+    void stableKeyCatalogIsExactlyThe24Skus() {
+        assertEquals(24, EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.size());
         assertEquals(7, EquipmentProtectionPolicy.LOUNGE_PLACE_ITEMS.size());
         assertEquals(2, EquipmentProtectionPolicy.FISHING_KIT_KINDS.size());
         assertEquals(5, EquipmentProtectionPolicy.BOARD_SIZES.size());
         assertEquals(5, EquipmentProtectionPolicy.COOKING_UTENSIL_IDS.size());
         assertTrue(EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.contains("EQ:fugu-combat:training_dummy"));
         assertTrue(EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.contains("EQ:fugu-potions:alchemy_cauldron"));
+        assertTrue(EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.contains("EQ:fugu-tv:tv_small_1x1"));
+        assertTrue(EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.contains("EQ:fugu-tv:tv_wide_3x2"));
+        assertTrue(EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.contains("EQ:fugu-tv:tv_theater_4x3"));
+        assertEquals(3, EquipmentProtectionPolicy.TV_EQUIPMENT_TAGS.size());
+        assertTrue(EquipmentProtectionPolicy.isValidEquipmentKeyValue(
+                EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, (byte) 1));
+        assertFalse(EquipmentProtectionPolicy.isValidEquipmentKeyValue(
+                EquipmentProtectionPolicy.KEY_TV_PLACE_ITEM, (byte) 0));
+        assertTrue(EquipmentProtectionPolicy.isValidEquipmentKeyValue(
+                EquipmentProtectionPolicy.KEY_TV_EQUIPMENT_TAG, "fugu_tv:tv_theater_4x3"));
+        assertTrue(EquipmentProtectionPolicy.isValidEquipmentKeyValue(
+                EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, "token-1"));
+        assertFalse(EquipmentProtectionPolicy.isValidEquipmentKeyValue(
+                EquipmentProtectionPolicy.KEY_TV_PLACEMENT_TOKEN, ""));
     }
 
     private static void assertProtectedEquipment(Map<String, ?> pdc) {

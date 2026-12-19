@@ -1,0 +1,10 @@
+{
+    "verdict":  "VERIFIED_PASS",
+    "isolationMode":  "A",
+    "allLaunchesFourPointPass":  true,
+    "outboundIsolationVerdict":  "VERIFIED_PASS",
+    "limitedObservation":  false,
+    "firewallRestoredOrNotApplied":  true,
+    "firewallRuleCountAfterRemoval":  0,
+    "elapsedSec":  1365.19
+}

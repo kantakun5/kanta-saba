@@ -17,7 +17,10 @@ import org.junit.jupiter.api.Test;
 /**
  * Inspection B: real runtime class resolution with platform parent and
  * [targetJar, ...verifyIsolationRuntimeDeps] URLs (test classpath NOT inherited).
- * All 6 general / 9 verify classes are asserted unconditionally (no skip branch).
+ * All 10 general / 13 verify classes are asserted unconditionally (no skip branch).
+ * Wave 2B adds TvEquipmentProvider, TvTraderPurchaseBridge, TvPublicHistoryStore
+ * and TvHubPanelProvider, whose declared signatures stay within fugu-core-api,
+ * fugu-contracts and the Paper API.
  */
 class RuntimeClassLoadingInspectionTest {
 
@@ -97,7 +100,11 @@ class RuntimeClassLoadingInspectionTest {
                 "dev.fugu.tv.furniture.TvFurnitureManager",
                 "dev.fugu.tv.purchase.TvPurchaseService",
                 "dev.fugu.tv.playback.TvPlaybackManager",
-                "dev.fugu.tv.cmd.TvCommand"));
+                "dev.fugu.tv.cmd.TvCommand",
+                "dev.fugu.tv.purchase.TvEquipmentProvider",
+                "dev.fugu.tv.purchase.TvTraderPurchaseBridge",
+                "dev.fugu.tv.catalog.TvPublicHistoryStore",
+                "dev.fugu.tv.hub.TvHubPanelProvider"));
         // Verify classes must be absent and ServiceLoader must yield strictly 0 in the general JAR.
         try (URLClassLoader loader = loaderWithDeps(generalJar())) {
             for (String verifyClass : List.of(
@@ -127,6 +134,10 @@ class RuntimeClassLoadingInspectionTest {
                 "dev.fugu.tv.purchase.TvPurchaseService",
                 "dev.fugu.tv.playback.TvPlaybackManager",
                 "dev.fugu.tv.cmd.TvCommand",
+                "dev.fugu.tv.purchase.TvEquipmentProvider",
+                "dev.fugu.tv.purchase.TvTraderPurchaseBridge",
+                "dev.fugu.tv.catalog.TvPublicHistoryStore",
+                "dev.fugu.tv.hub.TvHubPanelProvider",
                 "dev.fugu.tv.verify.gate.VerifyEphemeralPurchaseGate",
                 "dev.fugu.tv.verify.cmd.TvVerifyExtensionImpl",
                 "dev.fugu.tv.verify.cmd.TvVerifyCommandHandler"));

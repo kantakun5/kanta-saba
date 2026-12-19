@@ -742,12 +742,23 @@ public final class PaperMailboxItemPayloadVerifier implements MailboxItemPayload
         addCooking(map, "smoker_hearth");
         add(map, new EquipmentIdentity("EQ:fugu-combat:training_dummy", "minecraft:armor_stand",
                 null, Map.of(), Set.of("fugucombat:training_dummy_item"), null, true));
+        addTv(map, "tv_small_1x1");
+        addTv(map, "tv_wide_3x2");
+        addTv(map, "tv_theater_4x3");
         return Map.copyOf(map);
     }
 
     private static EquipmentIdentity board(String stableKey, String size) {
         return new EquipmentIdentity(
                 stableKey, "minecraft:glow_item_frame", null, Map.of(), Set.of(), size, false);
+    }
+
+    private static void addTv(Map<String, EquipmentIdentity> map, String id) {
+        // placement_token is order-unique/dynamic, so it is deliberately not pinned here (B-234b-2 §2.3).
+        add(map, new EquipmentIdentity(
+                "EQ:fugu-tv:" + id, "minecraft:polished_blackstone_slab", "fugu_tv:" + id,
+                Map.of("fugu_tv:equipment_tag", "fugu_tv:" + id),
+                Set.of("fugu_tv:place_item"), null, false));
     }
 
     private static void addCooking(Map<String, EquipmentIdentity> map, String id) {
