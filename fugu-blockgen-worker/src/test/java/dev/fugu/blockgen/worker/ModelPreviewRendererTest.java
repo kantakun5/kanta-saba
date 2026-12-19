@@ -846,6 +846,104 @@ class ModelPreviewRendererTest {
         }
     }
 
+    private static int countWhere(int[] img, java.util.function.IntPredicate keep) {
+        int count = 0;
+        for (int px : img) {
+            if (keep.test(px)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static int saturatedWhiteCount(int[] img) {
+        return countWhere(img, px -> ((px >>> 16) & 0xFF) >= 250
+                && ((px >>> 8) & 0xFF) >= 250 && (px & 0xFF) >= 250);
+    }
+
+    @Test
+    void packOpaqueRgbScalesOverRangeHighlightPreservingHue() {
+        // B-268b §2.2: over-range highlights scale the whole RGB triple so the
+        // max channel is 255, instead of clamping each channel independently
+        // (which maps e.g. (414,378,274) to white and (600,480,120) to
+        // (255,255,120), destroying the highlight hue).
+        assertEquals(0xFF336699, ModelPreviewRenderer.packOpaqueRgb(51, 102, 153),
+                "in-range colour must pass through unchanged");
+        assertEquals(0xFFFFCC33, ModelPreviewRenderer.packOpaqueRgb(600, 480, 120),
+                "yellow highlight must scale to (255,204,51), keeping B low");
+        assertEquals(0xFFFF291F, ModelPreviewRenderer.packOpaqueRgb(500, 80, 60),
+                "red highlight must scale to (255,41,31)");
+        assertEquals(0xFF1FFF33, ModelPreviewRenderer.packOpaqueRgb(60, 500, 100),
+                "green highlight must scale to (31,255,51)");
+        assertEquals(0xFFFFE9A9, ModelPreviewRenderer.packOpaqueRgb(414, 378, 274),
+                "pale-star sum that clamped to white must scale to (255,233,169)");
+        assertEquals(0xFFFFFFFF, ModelPreviewRenderer.packOpaqueRgb(400, 400, 400),
+                "neutral white must stay white");
+        assertEquals(0xFFFFFFFF, ModelPreviewRenderer.packOpaqueRgb(255, 255, 255));
+        assertEquals(0xFF000000, ModelPreviewRenderer.packOpaqueRgb(0, 0, 0));
+        assertTrue(ModelPreviewRenderer.BLOOM_STRENGTH >= 0.30
+                        && ModelPreviewRenderer.BLOOM_STRENGTH <= 0.35,
+                "B-268b bloom strength must be lowered from 0.50 into 0.30..0.35: "
+                        + ModelPreviewRenderer.BLOOM_STRENGTH);
+    }
+
+    @Test
+    void saturatedYellowEmissiveUnderStackedGlowAndParticlesKeepsHue() {
+        // High-tree regression: dense emissive yellow + 6 stacked GLOWs +
+        // particles used to additively clamp to white, losing star/LED colour.
+        List<CustomModelAst.Effect> effects = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            effects.add(new CustomModelAst.GlowEffect(8, 16, 8, 0xFFDD00, 4));
+        }
+        effects.add(new CustomModelAst.ParticleEffect(8, 16, 8, "minecraft:note", 16, 6, 20));
+        int[] plain = ModelPreviewRenderer.render(emissiveBox(0xFFCC00, 255, List.of()));
+        int[] img = ModelPreviewRenderer.render(emissiveBox(0xFFCC00, 255, effects));
+        assertEquals(384 * 384, opaque(img), "stacked glow must keep alpha 255");
+        assertTrue(diffCount(plain, img) > 1_000,
+                "bloom/GLOW/particles must still visibly brighten, diff=" + diffCount(plain, img));
+        int yellow = countWhere(img, px -> {
+            int r = (px >>> 16) & 0xFF, g = (px >>> 8) & 0xFF, b = px & 0xFF;
+            return r >= 180 && g >= 140 && r - b >= 80 && g - b >= 60;
+        });
+        int white = saturatedWhiteCount(img);
+        assertTrue(yellow > 500, "yellow highlights must keep hue (high R/G, low B), yellow=" + yellow);
+        assertTrue(white < yellow / 10,
+                "yellow must not blow out to saturated white, white=" + white + " yellow=" + yellow);
+    }
+
+    @Test
+    void saturatedRedAndGreenEmissiveUnderBloomAndGlowKeepDominance() {
+        List<CustomModelAst.Effect> redEffects = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            redEffects.add(new CustomModelAst.GlowEffect(8, 16, 8, 0xFF2222, 5));
+        }
+        redEffects.add(new CustomModelAst.ParticleEffect(8, 16, 8, "minecraft:flame", 16, 6, 20));
+        int[] redImg = ModelPreviewRenderer.render(emissiveBox(0xE62222, 255, redEffects));
+        int red = countWhere(redImg, px -> {
+            int r = (px >>> 16) & 0xFF, g = (px >>> 8) & 0xFF, b = px & 0xFF;
+            return r > g + 40 && r > b + 40;
+        });
+        assertTrue(red > 500, "red highlights must stay red-dominant under bloom/GLOW, red=" + red);
+        assertTrue(saturatedWhiteCount(redImg) < red / 10,
+                "red must not blow out to white, white=" + saturatedWhiteCount(redImg) + " red=" + red);
+
+        List<CustomModelAst.Effect> greenEffects = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            greenEffects.add(new CustomModelAst.GlowEffect(8, 16, 8, 0x44FF44, 5));
+        }
+        greenEffects.add(new CustomModelAst.ParticleEffect(8, 16, 8, "minecraft:happy_villager", 16, 6, 20));
+        int[] greenImg = ModelPreviewRenderer.render(emissiveBox(0x22AA22, 255, greenEffects));
+        int green = countWhere(greenImg, px -> {
+            int r = (px >>> 16) & 0xFF, g = (px >>> 8) & 0xFF, b = px & 0xFF;
+            return g > r + 40 && g > b + 40;
+        });
+        assertTrue(green > 500, "green highlights must stay green-dominant under bloom/GLOW, green=" + green);
+        assertTrue(saturatedWhiteCount(greenImg) < green / 10,
+                "green must not blow out to white, white=" + saturatedWhiteCount(greenImg) + " green=" + green);
+        assertEquals(384 * 384, opaque(redImg));
+        assertEquals(384 * 384, opaque(greenImg));
+    }
+
     /** High-entropy R64 NOISE box whose SS=2 PNG exceeds the real byte budget. */
     private static CustomModelAst noisyBoxAst(List<CustomModelAst.Effect> effects) {
         List<CustomModelAst.Vertex> vertices = new ArrayList<>();

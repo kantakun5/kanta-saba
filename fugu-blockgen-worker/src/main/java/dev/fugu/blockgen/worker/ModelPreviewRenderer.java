@@ -18,7 +18,10 @@ import java.util.Set;
  * ellipse on an opaque neutral studio background. B-268 effects are previewed
  * deterministically: material emissive (gated per-tick by BLINK effects) shades
  * self-lit and feeds a fixed box-blur bloom, GLOW anchors add a radial halo and
- * PARTICLE anchors add seeded sparkles.
+ * PARTICLE anchors add seeded sparkles. B-268b: highlights are hue-preserving —
+ * when additive bloom/GLOW/particle or emissive shading pushes any channel past
+ * 255 the whole RGB triple is scaled so the max channel is 255, instead of
+ * clamping each channel independently to white.
  * No AWT, randomness, time or locale sources are used.
  * Invalid ASTs fail closed as {@link CustomBlockErrorCode#MODEL_AST_INVALID};
  * {@code renderToPng} deterministically falls back (SS=1, then RGB bit
@@ -39,10 +42,13 @@ public final class ModelPreviewRenderer {
     static final int BG_TOP = 0xD6DBDF;
     static final int BG_BOTTOM = 0xAEB6BC;
     // Fixed deterministic bloom: separable box blur over the emissive buffer
-    // (SS px), composited additively at BLOOM_STRENGTH.
+    // (SS px), composited additively at BLOOM_STRENGTH. B-268b lowered the
+    // strength 0.50 -> 0.32 (radius/passes unchanged): with dense emissive/LED
+    // sources the old strength blew the centre and star to white (see class
+    // doc); hue-preserving packing below keeps their colour at the new level.
     private static final int BLOOM_RADIUS_SSPX = 4;
     private static final int BLOOM_PASSES = 2;
-    private static final double BLOOM_STRENGTH = 0.50;
+    static final double BLOOM_STRENGTH = 0.32;
     // Full emissive (255) blends every face toward this shade factor so emissive
     // faces read self-lit regardless of diffuse orientation.
     private static final double EMISSIVE_FULL_SHADE = 1.10;
@@ -483,7 +489,8 @@ public final class ModelPreviewRenderer {
         // Shade is bounded by construction: diffuse <= 1.0 (clamped above) and
         // the metal factor <= 1.0, so shade <= 0.40 + 0.54 = 0.94 — white faces
         // stay below saturation and only the capped specular term can add a
-        // small highlight on bright materials.
+        // small highlight on bright materials. (Emissive can still push the
+        // final RGB past 255; packing handles that hue-preservingly.)
         double diffuseTerm = diffuse * (1.0 - 0.35 * metal);
         double shade = 0.40 + 0.54 * diffuseTerm;
 
@@ -571,10 +578,10 @@ public final class ModelPreviewRenderer {
                     double eFrac = emissive / 255.0;
                     shadeEff = shade + eFrac * (EMISSIVE_FULL_SHADE - shade);
                 }
-                int r = clampInt((int) Math.round(baseR * shadeEff + specR * spec), 0, 255);
-                int g = clampInt((int) Math.round(baseG * shadeEff + specG * spec), 0, 255);
-                int b = clampInt((int) Math.round(baseB * shadeEff + specB * spec), 0, 255);
-                buffer[idx] = 0xFF000000 | (r << 16) | (g << 8) | b;
+                buffer[idx] = packOpaqueRgb(
+                        baseR * shadeEff + specR * spec,
+                        baseG * shadeEff + specG * spec,
+                        baseB * shadeEff + specB * spec);
                 zBuffer[idx] = (float) eyeZ;
                 if (bloom != null) {
                     // Z-buffer winner owns the pixel: assign (never accumulate)
@@ -615,10 +622,10 @@ public final class ModelPreviewRenderer {
                 continue;
             }
             int px = buffer[i];
-            int r = clampInt((int) Math.round(((px >>> 16) & 0xFF) + addR), 0, 255);
-            int g = clampInt((int) Math.round(((px >>> 8) & 0xFF) + addG), 0, 255);
-            int b = clampInt((int) Math.round((px & 0xFF) + addB), 0, 255);
-            buffer[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
+            buffer[i] = packOpaqueRgb(
+                    ((px >>> 16) & 0xFF) + addR,
+                    ((px >>> 8) & 0xFF) + addG,
+                    (px & 0xFF) + addB);
         }
     }
 
@@ -801,10 +808,35 @@ public final class ModelPreviewRenderer {
 
     private static void addToPixel(int[] buffer, int idx, int cr, int cg, int cb, double strength) {
         int px = buffer[idx];
-        int r = clampInt((int) Math.round(((px >>> 16) & 0xFF) + cr * strength), 0, 255);
-        int g = clampInt((int) Math.round(((px >>> 8) & 0xFF) + cg * strength), 0, 255);
-        int b = clampInt((int) Math.round((px & 0xFF) + cb * strength), 0, 255);
-        buffer[idx] = 0xFF000000 | (r << 16) | (g << 8) | b;
+        buffer[idx] = packOpaqueRgb(
+                ((px >>> 16) & 0xFF) + cr * strength,
+                ((px >>> 8) & 0xFF) + cg * strength,
+                (px & 0xFF) + cb * strength);
+    }
+
+    /**
+     * Packs (possibly over-range) RGB doubles to opaque ARGB, hue-preserving
+     * (B-268b): if the max channel exceeds 255 the whole triple is scaled by
+     * {@code 255 / max} first, so a saturated yellow/red/green highlight keeps
+     * its channel ratios instead of washing out to white. Neutral white
+     * (equal channels) still packs to pure white and in-range colours are
+     * rounded unchanged; alpha is always 255. Package-private for tests.
+     */
+    static int packOpaqueRgb(double r, double g, double b) {
+        double max = Math.max(r, Math.max(g, b));
+        if (!(max > 0.0)) {
+            return 0xFF000000;
+        }
+        if (max > 255.0) {
+            double scale = 255.0 / max;
+            r *= scale;
+            g *= scale;
+            b *= scale;
+        }
+        int ri = clampInt((int) Math.round(Math.max(0.0, r)), 0, 255);
+        int gi = clampInt((int) Math.round(Math.max(0.0, g)), 0, 255);
+        int bi = clampInt((int) Math.round(Math.max(0.0, b)), 0, 255);
+        return 0xFF000000 | (ri << 16) | (gi << 8) | bi;
     }
 
     private static int[] downsample(int[] buffer, int ssFactor) {

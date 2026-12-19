@@ -81,14 +81,14 @@ class AgLocalChatClientPromptTest {
     }
 
     @Test
-    void generatePromptKeepsAllRequiredElementsWithin3600Chars() {
+    void generatePromptKeepsAllRequiredElementsWithin3300Chars() {
         String playerPrompt = "make a 4x2 black stainless desk";
         String prompt = client().buildGeneratePrompt(
                 generateRequest(playerPrompt, BlockResolution.R16));
 
-        // B-268 budget: catalog-free generate prompt <= 3600 chars.
-        assertTrue(prompt.length() <= 3600,
-                "generate prompt must be <= 3600 chars, was " + prompt.length());
+        // B-268b lightened budget: catalog-free generate prompt <= 3300 chars (was <=3600 in B-268b round 1).
+        assertTrue(prompt.length() <= 3300,
+                "generate prompt must be <= 3300 chars, was " + prompt.length());
         assertTrue(prompt.length() >= 1000,
                 "generate prompt should retain the full schema, was " + prompt.length());
 
@@ -140,6 +140,16 @@ class AgLocalChatClientPromptTest {
                 // quality guide (B-268)
                 "simple shapes 40-160 polygons", "complex shapes target 150-400 polygons",
                 "spiral LED", "ornaments", "star", "gifts", "layered",
+                // B-268b quality directives (lightened): dimensions, moderate tiers, texture, light restraint;
+                // no minimum main-structure polygon demand (round-1 ">=150" caused generation timeouts).
+                "Dimensions strict", "2x2x6", "96units", "never exceed", "0..32", "x=16,z=16",
+                "4-5 overlapping tiers", "conical frustums", "8-12 segments", "avoid thin spike",
+                "thin spiral strand", "few per colour", "total ~60 max", "no tiny-box mass",
+                "4-6 at base", "ribbon",
+                "FILL or gentle GRADIENT", "few PIXEL/RECT", "never NOISE/CHECKER on large areas",
+                "emissive 255", "one main GLOW radius 14-22", "inner radius 8-10", "no extra GLOW",
+                "emissive>200 except star", "LED emissive+BLINK",
+                "dia 2-4units", "emissive 60-140", "never buried", "Particles modest near star",
                 // physical hints (all 7, fixture values)
                 "renderLayer=SOLID", "lightLevel=0", "redstoneConductive=false",
                 "toolKind=PICKAXE", "hardnessTier=NORMAL", "blastTier=NORMAL", "pistonPolicy=MOVABLE",
@@ -148,6 +158,8 @@ class AgLocalChatClientPromptTest {
 
         assertFalse(prompt.toLowerCase().contains("faces"), "legacy faces wording must be gone");
         assertFalse(prompt.contains("6\u9762"), "legacy 6-side wording must be gone");
+        assertFalse(prompt.contains(">=150 polygons"),
+                "B-268b lightened: no minimum main-structure polygon demand");
     }
 
     @Test
@@ -156,8 +168,8 @@ class AgLocalChatClientPromptTest {
                 generateRequest("desk", BlockResolution.R32));
         assertTrue(prompt.contains("Resolution edge: 32"), prompt);
         assertTrue(prompt.contains("\"R32\""), prompt);
-        assertTrue(prompt.length() <= 3600,
-                "generate prompt must be <= 3600 chars, was " + prompt.length());
+        assertTrue(prompt.length() <= 3300,
+                "generate prompt must be <= 3300 chars, was " + prompt.length());
     }
 
     @Test
@@ -192,6 +204,14 @@ class AgLocalChatClientPromptTest {
                 "minecraft:flame", "minecraft:end_rod", "radius 1..64", "count 1..32", "spread 0..32",
                 "Item catalog: none", "Omit material itemId everywhere",
                 "150-400 polygons",
+                // B-268b quality directives (concise/lightened edit version)
+                "2x2x6", "96units", "x=16,z=16", "never exceed 128units",
+                "4-5 layered tiers", "8-12 segments", "avoid spike",
+                "spiral strand", "total ~60", "no tiny-box mass",
+                "dia 2-4units", "emissive 60-140", "not buried", "4-6 base",
+                "FILL/gentle GRADIENT", "no NOISE/CHECKER",
+                "emissive 255", "radius 14-22", "inner 8-10", "no extra large GLOW",
+                "emissive>200 except star", "LED emissive+BLINK", "particles modest near star",
                 "unknown keys rejected", "Unknown keys forbidden everywhere",
                 "return complete model",
                 // concise furniture guide
@@ -200,6 +220,8 @@ class AgLocalChatClientPromptTest {
 
         assertFalse(prompt.toLowerCase().contains("faces"), "legacy faces wording must be gone");
         assertFalse(prompt.contains("6\u9762"), "legacy 6-side wording must be gone");
+        assertFalse(prompt.contains(">=150 polygons"),
+                "B-268b lightened: no minimum main-structure polygon demand");
     }
 
     // ----- B-268: item catalog in prompts -----
