@@ -17,9 +17,12 @@ import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.messaging.PluginMessageListener;
 import dev.fugu.life.companion.LifeCompanionUiService;
 import dev.fugu.life.companion.LifeCompanionUiService.OutboundFrame;
+import dev.fugu.life.mastery.LifeBossProcessedItems;
 import dev.fugu.life.companion.SessionGens;
 import dev.fugu.life.companion.UiStateUnavailableException;
 import dev.fugu.life.core.LifeWireCodec;
@@ -261,6 +264,10 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
      * to the bounded executor and returns the result via {@code runOnMain}.
      * Returns {@code false} when the DB queue is saturated (frame dropped).
      */
+    /** One temporarily removed boss-processed item awaiting the DB verdict. */
+    private record RemovedItem(ItemStack item, int kind) {
+    }
+
     public boolean submitIncoming(Player player, byte[] message) {
         if (player == null || message == null) {
             return false;
@@ -268,18 +275,123 @@ public final class LifeCompanionBridge implements PluginMessageListener, Listene
         UUID playerId = player.getUniqueId();
         UUID worldId = worldId(player);
         byte[] payload = message.clone();
+        // B-283: on this (main) thread only, a WeeklyTrialAction delivery
+        // (action 0) temporarily removes the first valid boss-processed item
+        // from the player's inventory; its kind travels to the DB task and
+        // the item is kept only when the service freshly accepts delivery.
+        int deliveryKind = -1;
+        RemovedItem removed = null;
+        try {
+            if (LifeWireCodec.decode(payload) instanceof LifeWireCodec.WeeklyTrialAction action
+                    && action.action() == 0) {
+                removed = removeFirstValidBossItem(player);
+                if (removed != null) {
+                    deliveryKind = removed.kind();
+                }
+            }
+        } catch (RuntimeException ex) {
+            deliveryKind = -1;
+            removed = null;
+        }
+        final int finalDeliveryKind = deliveryKind;
+        final RemovedItem finalRemoved = removed;
         boolean accepted = submitDbTask(() -> {
+            LifeCompanionUiService.C2SReply reply;
             try {
-                List<OutboundFrame> responses = service.handleC2S(playerId, worldId, payload);
-                runtime.runOnMain(() -> deliverOutbound(responses));
+                reply = service.handleC2SDetailed(playerId, worldId, payload, finalDeliveryKind);
             } catch (RuntimeException ex) {
                 logger().log(Level.FINE, "life_c2s handling failed", ex);
+                if (finalRemoved != null) {
+                    runtime.runOnMain(() -> returnRemovedItem(player, finalRemoved));
+                }
+                return;
             }
+            List<OutboundFrame> responses = reply.frames();
+            boolean deliveryAccepted = reply.deliveryAccepted();
+            runtime.runOnMain(() -> {
+                deliverOutbound(responses);
+                if (finalRemoved != null && !deliveryAccepted) {
+                    returnRemovedItem(player, finalRemoved);
+                }
+            });
         });
         if (!accepted) {
+            if (removed != null) {
+                returnRemovedItem(player, removed);
+            }
             logger().log(Level.FINE, "life db queue saturated; dropped life_c2s frame");
         }
         return accepted;
+    }
+
+    /** Removes (main thread) the first valid boss-processed item, keeping a 1-count copy. */
+    private RemovedItem removeFirstValidBossItem(Player player) {
+        try {
+            Inventory inventory = player.getInventory();
+            if (inventory == null) {
+                return null;
+            }
+            int size = inventory.getSize();
+            for (int slot = 0; slot < size; slot++) {
+                ItemStack stack = inventory.getItem(slot);
+                if (stack == null || LifeBossProcessedItems.isAirMaterial(stack.getType())) {
+                    continue;
+                }
+                int kind = LifeBossProcessedItems.classify(stack);
+                if (kind < 0) {
+                    continue;
+                }
+                ItemStack copy = stack.clone();
+                copy.setAmount(1);
+                if (stack.getAmount() > 1) {
+                    stack.setAmount(stack.getAmount() - 1);
+                    inventory.setItem(slot, stack);
+                } else {
+                    inventory.setItem(slot, null);
+                }
+                return new RemovedItem(copy, kind);
+            }
+            return null;
+        } catch (RuntimeException ex) {
+            logger().log(Level.FINE, "life boss item scan/removal failed", ex);
+            return null;
+        }
+    }
+
+    /** Returns a temporarily removed item on the main thread (drop at feet when full). */
+    private void returnRemovedItem(Player player, RemovedItem removed) {
+        if (player == null || removed == null || removed.item() == null) {
+            return;
+        }
+        try {
+            if (!player.isOnline()) {
+                logger().log(Level.FINE, "life boss item return skipped: player offline kind="
+                        + removed.kind());
+                return;
+            }
+            ItemStack copy = removed.item().clone();
+            copy.setAmount(1);
+            Inventory inventory = player.getInventory();
+            java.util.Map<Integer, ItemStack> leftover = inventory == null
+                    ? java.util.Map.of(0, copy) : inventory.addItem(copy);
+            if (leftover == null || leftover.isEmpty()) {
+                return;
+            }
+            for (ItemStack extra : leftover.values()) {
+                if (extra == null || LifeBossProcessedItems.isAirMaterial(extra.getType())) {
+                    continue;
+                }
+                try {
+                    if (player.getWorld() != null && player.getLocation() != null) {
+                        player.getWorld().dropItemNaturally(player.getLocation(), extra);
+                    }
+                } catch (RuntimeException dropFailure) {
+                    logger().log(Level.FINE, "life boss item drop failed", dropFailure);
+                }
+            }
+        } catch (RuntimeException ex) {
+            logger().log(Level.FINE, "life boss item return failed", ex);
+        }
     }
 
     /**

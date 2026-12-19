@@ -34,6 +34,7 @@ import dev.fugu.life.db.LifeSingleWriterSqliteEngine;
 import dev.fugu.life.db.LifeSingleWriterSqliteEngine.OutcomeUnknownException;
 import dev.fugu.life.ledger.LedgerSqlSupport;
 import dev.fugu.life.ledger.LifeClock;
+import dev.fugu.life.mastery.LifeMasteryRepository;
 import dev.fugu.life.ledger.RequestJournalService;
 import dev.fugu.life.quest.QuestSetIntegrityEvaluator;
 import dev.fugu.life.quest.QuestSetRepository;
@@ -1000,6 +1001,17 @@ public final class LifeActivityService implements LifeSkillService {
                     ps.setString(8, parent.playerUuid());
                     ps.setInt(9, parent.jobId());
                     ps.executeUpdate();
+                }
+                // B-283: only the post-Lv100 overflow (or the full gain at Lv100)
+                // feeds mastery, in this same transaction (no new coin outbox).
+                long cutoff = LifeXpCurve.TOTAL_XP_LV1_TO_LV100;
+                long earned = Math.max(0L,
+                        result.totalXp() - Math.max(job.totalXp(), cutoff));
+                if (earned > 0L) {
+                    LifeMasteryRepository.creditJobXp(conn, parent.playerUuid(), parent.jobId(),
+                            earned,
+                            LifePayoutCalculator.weekKey(Instant.ofEpochMilli(parent.acceptedAtMs())),
+                            parent.canonicalParentId(), parent.acceptedAtMs());
                 }
                 yield new ClaimedBranch("job_xp:" + canon, false);
             }

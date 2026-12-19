@@ -16,8 +16,8 @@ import java.util.Objects;
 /**
  * Sandbox SQLite persistence for Fugu Life (spec 3.2 / 3.9, B-245a-sandbox).
  *
- * <p>Owns the disposable-file connection, mandatory PRAGMAs, the complete 23-table DDL
- * (20 Life tables + 3 mock-authority tables), the 6 monotonicity/immutability triggers,
+ * <p>Owns the disposable-file connection, mandatory PRAGMAs, the complete 27-table DDL
+ * (24 Life tables + 3 mock-authority tables), the 6 monotonicity/immutability triggers,
  * the {@code life_clock_state} watermark upsert ({@code ON CONFLICT DO UPDATE} only;
  * {@code INSERT OR REPLACE} is forbidden by contract) and monotonic boot-epoch allocation.
  * Only ever pointed at a caller-supplied disposable sandbox file by the sandbox code.
@@ -53,7 +53,7 @@ public final class LifeDatabase implements AutoCloseable {
         return "typeof(" + col + ")='integer'";
     }
 
-    /** The 23 table names in creation order (parents before FK children). */
+    /** The 27 table names in creation order (parents before FK children). */
     public static final List<String> TABLE_NAMES = List.of(
             "life_profiles", "life_job_progress", "life_free_switch_usage",
             "life_daily_quest_sets", "life_daily_quests", "life_quest_claim_acceptances",
@@ -62,7 +62,9 @@ public final class LifeDatabase implements AutoCloseable {
             "life_first_discovery_chunks", "life_pending_switches", "life_payout_outbox",
             "life_unsent_switch_blocks", "life_tx_phase_evidence", "life_request_journal",
             "life_clock_state", "life_boot_epochs", "life_consent_safety_revocations",
-            "life_audit_log", "mock_fence_registry", "mock_ledger_entries", "mock_absent_proofs");
+            "life_audit_log", "mock_fence_registry", "mock_ledger_entries", "mock_absent_proofs",
+            "life_mastery_progress", "life_mastery_ledger", "life_weekly_trials",
+            "life_mastery_collection");
 
     /** The 6 monotonicity / immutability trigger names (clock 3 + boot epochs 3). */
     public static final List<String> TRIGGER_NAMES = List.of(
@@ -70,11 +72,11 @@ public final class LifeDatabase implements AutoCloseable {
             "trg_life_boot_epochs_no_regress", "trg_life_boot_epochs_no_delete",
             "trg_life_boot_epochs_no_update");
 
-    /** Complete schema: 23 CREATE TABLE statements followed by 6 CREATE TRIGGER statements. */
+    /** Complete schema: 27 CREATE TABLE statements and 6 CREATE TRIGGER statements. */
     public static final List<String> SCHEMA_STATEMENTS = buildSchema();
 
     private static List<String> buildSchema() {
-        List<String> s = new ArrayList<>(29);
+        List<String> s = new ArrayList<>(33);
         // 1) life_profiles (spec 3.1)
         s.add("CREATE TABLE life_profiles("
                 + "player_uuid TEXT NOT NULL PRIMARY KEY CHECK(" + uuidCheck("player_uuid") + "), "
@@ -436,6 +438,63 @@ public final class LifeDatabase implements AutoCloseable {
                 + "BEGIN SELECT RAISE(ABORT, 'BOOT_EPOCH_DELETE_FORBIDDEN'); END");
         s.add("CREATE TRIGGER trg_life_boot_epochs_no_update BEFORE UPDATE ON life_boot_epochs "
                 + "BEGIN SELECT RAISE(ABORT, 'BOOT_EPOCH_UPDATE_FORBIDDEN'); END");
+        // 24) life_mastery_progress (B-283 Wave C, spec 2.4)
+        s.add("CREATE TABLE life_mastery_progress("
+                + "player_uuid TEXT NOT NULL CHECK(" + uuidCheck("player_uuid") + "), "
+                + "job_id INTEGER NOT NULL CHECK(typeof(job_id)='integer' AND job_id BETWEEN 0 AND 6), "
+                + "mastery_xp INTEGER NOT NULL DEFAULT 0 CHECK(typeof(mastery_xp)='integer' AND mastery_xp BETWEEN 0 AND 250000), "
+                + "mastery_rank INTEGER NOT NULL DEFAULT 0 CHECK(typeof(mastery_rank)='integer' AND mastery_rank BETWEEN 0 AND 10), "
+                + "proof_count INTEGER NOT NULL DEFAULT 0 CHECK(typeof(proof_count)='integer' AND proof_count BETWEEN 0 AND 1000000), "
+                + "updated_at_ms INTEGER NOT NULL CHECK(typeof(updated_at_ms)='integer' AND updated_at_ms>=0), "
+                + "CHECK(mastery_rank = CASE WHEN mastery_xp >= 250000 THEN 10 ELSE mastery_xp / 25000 END), "
+                + "PRIMARY KEY (player_uuid, job_id), "
+                + "FOREIGN KEY (player_uuid) REFERENCES life_profiles(player_uuid))");
+        // 25) life_mastery_ledger (B-283 Wave C, spec 2.4)
+        s.add("CREATE TABLE life_mastery_ledger("
+                + "ledger_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + "player_uuid TEXT NOT NULL CHECK(" + uuidCheck("player_uuid") + "), "
+                + "job_id INTEGER NOT NULL CHECK(typeof(job_id)='integer' AND job_id BETWEEN 0 AND 6), "
+                + "entry_kind TEXT NOT NULL CHECK(entry_kind IN ('JOB_XP','WEEKLY_TRIAL')), "
+                + "source_key TEXT NOT NULL UNIQUE CHECK(length(source_key) BETWEEN 1 AND 512), "
+                + "week_key TEXT NOT NULL CHECK(" + dayCheck("week_key") + "), "
+                + "earned_job_xp INTEGER NOT NULL DEFAULT 0 CHECK(typeof(earned_job_xp)='integer' AND earned_job_xp BETWEEN 0 AND 1000000), "
+                + "mastery_xp_delta INTEGER NOT NULL DEFAULT 0 CHECK(typeof(mastery_xp_delta)='integer' AND mastery_xp_delta BETWEEN 0 AND 250000), "
+                + "proof_delta INTEGER NOT NULL DEFAULT 0 CHECK(typeof(proof_delta)='integer' AND proof_delta IN (0,1)), "
+                + "recorded_at_ms INTEGER NOT NULL CHECK(typeof(recorded_at_ms)='integer' AND recorded_at_ms>=0), "
+                + "evidence_sha256 TEXT NOT NULL CHECK(" + hex64Check("evidence_sha256") + "), "
+                + "CHECK((entry_kind='JOB_XP' AND earned_job_xp>=1 AND proof_delta=0) "
+                + "OR (entry_kind='WEEKLY_TRIAL' AND earned_job_xp=0 AND proof_delta=1)))");
+        // 26) life_weekly_trials (B-283 Wave C, spec 2.4)
+        s.add("CREATE TABLE life_weekly_trials("
+                + "player_uuid TEXT NOT NULL CHECK(" + uuidCheck("player_uuid") + "), "
+                + "week_key TEXT NOT NULL CHECK(" + dayCheck("week_key") + "), "
+                + "job_id INTEGER NOT NULL CHECK(typeof(job_id)='integer' AND job_id BETWEEN 0 AND 6), "
+                + "choice TEXT NOT NULL CHECK(choice IN ('BOSS_ITEM','JOB_XP')), "
+                + "status TEXT NOT NULL CHECK(status IN ('ACTIVE','COMPLETED','CLAIMED')), "
+                + "delivered_kind INTEGER NULL CHECK(delivered_kind IS NULL OR (typeof(delivered_kind)='integer' AND delivered_kind IN (0,1,2))), "
+                + "progress_xp INTEGER NOT NULL DEFAULT 0 CHECK(typeof(progress_xp)='integer' AND progress_xp BETWEEN 0 AND 2000), "
+                + "chosen_at_ms INTEGER NOT NULL CHECK(typeof(chosen_at_ms)='integer' AND chosen_at_ms>=0), "
+                + "completed_at_ms INTEGER NULL CHECK(completed_at_ms IS NULL OR (typeof(completed_at_ms)='integer' AND completed_at_ms>=0)), "
+                + "claimed_at_ms INTEGER NULL CHECK(claimed_at_ms IS NULL OR (typeof(claimed_at_ms)='integer' AND claimed_at_ms>=0)), "
+                + "CHECK((choice='BOSS_ITEM' AND delivered_kind IS NOT NULL AND progress_xp=0 AND status IN ('COMPLETED','CLAIMED') AND completed_at_ms IS NOT NULL) "
+                + "OR (choice='JOB_XP' AND delivered_kind IS NULL AND ("
+                + "(status='ACTIVE' AND progress_xp<2000 AND completed_at_ms IS NULL) "
+                + "OR (status IN ('COMPLETED','CLAIMED') AND progress_xp=2000 AND completed_at_ms IS NOT NULL)))), "
+                + "CHECK((status='CLAIMED' AND claimed_at_ms IS NOT NULL) OR (status IN ('ACTIVE','COMPLETED') AND claimed_at_ms IS NULL)), "
+                + "PRIMARY KEY (player_uuid, week_key, job_id), "
+                + "FOREIGN KEY (player_uuid) REFERENCES life_profiles(player_uuid))");
+        // 27) life_mastery_collection (B-283 Wave C, spec 2.4)
+        s.add("CREATE TABLE life_mastery_collection("
+                + "player_uuid TEXT NOT NULL CHECK(" + uuidCheck("player_uuid") + "), "
+                + "job_id INTEGER NOT NULL CHECK(typeof(job_id)='integer' AND job_id BETWEEN 0 AND 6), "
+                + "slot INTEGER NOT NULL CHECK(typeof(slot)='integer' AND slot BETWEEN 0 AND 4), "
+                + "entry_kind TEXT NOT NULL CHECK(entry_kind IN ('BOSS_POTION','BOSS_DISH','BOSS_TOOL','MASTERY_ITEM','WEEKLY_DELIVERY')), "
+                + "unlocked_at_ms INTEGER NOT NULL CHECK(typeof(unlocked_at_ms)='integer' AND unlocked_at_ms>=0), "
+                + "CHECK((slot=0 AND entry_kind='BOSS_POTION') OR (slot=1 AND entry_kind='BOSS_DISH') "
+                + "OR (slot=2 AND entry_kind='BOSS_TOOL') OR (slot=3 AND entry_kind='MASTERY_ITEM') "
+                + "OR (slot=4 AND entry_kind='WEEKLY_DELIVERY')), "
+                + "PRIMARY KEY (player_uuid, job_id, slot), "
+                + "FOREIGN KEY (player_uuid) REFERENCES life_profiles(player_uuid))");
         return List.copyOf(s);
     }
 

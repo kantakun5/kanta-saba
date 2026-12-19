@@ -15,6 +15,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import dev.fugu.api.skill.LifeSkillService.LifeJobKey;
 import dev.fugu.life.companion.LifeCompanionUiService.OutboundFrame;
 import dev.fugu.life.core.LifeConsentClientState;
 import dev.fugu.life.core.LifeWireCodec;
@@ -115,6 +116,32 @@ class LifeCompanionUiC2sTest {
 
     private static LifeWireCodec.ProfileHeader headerOf(LifeWireCodec.StatePage page) {
         return (LifeWireCodec.ProfileHeader) page.entries().get(0).payload();
+    }
+
+    private byte[] weeklyFrame(String requestId, long expected, int jobId, int action) {
+        return LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(
+                gens.sessionGen(), gens.worldTransitionGen(), requestId, expected, 0L,
+                jobId, action));
+    }
+
+    private void setMainAndLevel(LifeJobKey job, boolean alsoSecondMain) throws Exception {
+        if (alsoSecondMain) {
+            assertTrue(service.adminSetMainJobs(PLAYER,
+                    List.of(LifeJobKey.MINER, LifeJobKey.BLACKSMITH)));
+            assertTrue(service.activityService().adminSetJobLevel(
+                    PLAYER, LifeJobKey.BLACKSMITH, 100));
+        } else {
+            assertTrue(service.adminSetMainJobs(PLAYER, List.of(job)));
+        }
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, job, 100));
+    }
+
+    private void creditWeekXp(String canonicalParentId, long earned) throws Exception {
+        service.engine().execute(conn -> {
+            dev.fugu.life.mastery.LifeMasteryRepository.creditJobXp(conn, PLAYER.toString(), 0,
+                    earned, service.currentWeekKey(), canonicalParentId, T0.toEpochMilli());
+            return null;
+        });
     }
 
     private byte[] toggleFrame(String requestId, long expected, int key, int value) {
@@ -504,6 +531,215 @@ class LifeCompanionUiC2sTest {
         assertEquals(1, unknownFrames.size());
         assertEquals(BENEFICIARY, unknownFrames.get(0).recipientId());
         assertEquals("CONSENT_NOT_FOUND", actionOf(unknownFrames).reasonCode());
+    }
+
+    private static LifeWireCodec.WeeklyTrialList trialSection(LifeWireCodec.StatePage page) {
+        for (LifeWireCodec.SectionEntry entry : page.entries()) {
+            if (entry.sectionKind() == 8) {
+                return (LifeWireCodec.WeeklyTrialList) entry.payload();
+            }
+        }
+        throw new AssertionError("no weekly trial section");
+    }
+
+    @Test
+    void weeklyJobXpSelectionCompletesFromWeekXpThenClaimGrantsMasteryProofAndCodex()
+            throws Exception {
+        setMainAndLevel(LifeJobKey.MINER, false);
+        creditWeekXp("weekly-parent-1", 2_500L);
+        long version = service.latestStateVersion(PLAYER);
+
+        LifeCompanionUiService.C2SReply selected = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-sel-1", version, 0, 1), -1);
+        assertFalse(selected.deliveryAccepted());
+        assertEquals(1, actionOf(selected.frames()).outcome());
+        assertEquals(version + 1, actionOf(selected.frames()).latestVersion());
+        LifeWireCodec.WeeklyTrialList section = trialSection(pageOf(selected.frames()));
+        assertEquals(1, section.rows().size());
+        assertEquals(2, section.rows().get(0).choice());
+        assertEquals(1, section.rows().get(0).status());
+        assertEquals(2_000, section.rows().get(0).progressXp());
+        assertTrue(section.rows().get(0).eligible());
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
+                + "WHERE player_uuid='" + PLAYER + "' AND status='COMPLETED'"));
+
+        LifeCompanionUiService.C2SReply claimed = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-claim-1", version + 1, 0, 2), -1);
+        assertFalse(claimed.deliveryAccepted());
+        assertEquals("OK", actionOf(claimed.frames()).reasonCode());
+        assertEquals(version + 2, actionOf(claimed.frames()).latestVersion());
+        assertEquals(7_500L, queryLong("SELECT mastery_xp FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+        assertEquals(1L, queryLong("SELECT proof_count FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_collection "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0 AND slot=4"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE entry_kind='WEEKLY_TRIAL' AND earned_job_xp=0 "
+                + "AND mastery_xp_delta=5000 AND proof_delta=1"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
+
+        LifeCompanionUiService.C2SReply secondClaim = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-claim-2", version + 2, 0, 2), -1);
+        assertEquals("TRIAL_ALREADY_CLAIMED", actionOf(secondClaim.frames()).reasonCode());
+        assertEquals(version + 2, actionOf(secondClaim.frames()).latestVersion());
+        assertEquals(1L, queryLong("SELECT proof_count FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+    }
+
+    @Test
+    void weeklyJobXpProgressAccumulatesAfterSelectionAndCreditIsIdempotent() throws Exception {
+        setMainAndLevel(LifeJobKey.MINER, false);
+        long version = service.latestStateVersion(PLAYER);
+        // Compat wrapper (no delivery kind) handles the JOB_XP selection.
+        List<OutboundFrame> selected = service.handleC2S(PLAYER, WORLD,
+                weeklyFrame("wt-acc-sel", version, 0, 1));
+        assertEquals("OK", actionOf(selected).reasonCode());
+        assertEquals(0, trialSection(pageOf(selected)).rows().get(0).progressXp());
+
+        creditWeekXp("acc-1", 1_200L);
+        LifeWireCodec.StatePage page = (LifeWireCodec.StatePage) LifeWireCodec.decode(
+                service.encodeStatePages(PLAYER).get(0));
+        assertEquals(1_200, trialSection(page).rows().get(0).progressXp());
+        assertEquals(0, trialSection(page).rows().get(0).status());
+
+        creditWeekXp("acc-1", 1_200L);
+        assertEquals(1_200L, queryLong("SELECT mastery_xp FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_ledger "
+                + "WHERE entry_kind='JOB_XP'"));
+
+        creditWeekXp("acc-2", 1_000L);
+        page = (LifeWireCodec.StatePage) LifeWireCodec.decode(
+                service.encodeStatePages(PLAYER).get(0));
+        assertEquals(2_000, trialSection(page).rows().get(0).progressXp());
+        assertEquals(1, trialSection(page).rows().get(0).status());
+        assertEquals(2_200L, queryLong("SELECT mastery_xp FROM life_mastery_progress "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+    }
+
+    @Test
+    void weeklyBossItemDeliveryConsumesOnceReplayAndConflictRejected() throws Exception {
+        setMainAndLevel(LifeJobKey.MINER, true);
+        long version = service.latestStateVersion(PLAYER);
+        byte[] frame = weeklyFrame("wt-deliver-1", version, 0, 0);
+
+        LifeCompanionUiService.C2SReply delivered = service.handleC2SDetailed(
+                PLAYER, WORLD, frame, 0);
+        assertTrue(delivered.deliveryAccepted());
+        assertEquals("OK", actionOf(delivered.frames()).reasonCode());
+        assertEquals(version + 1, service.latestStateVersion(PLAYER));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0 AND choice='BOSS_ITEM' "
+                + "AND delivered_kind=0 AND status='COMPLETED'"));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_collection "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0 AND slot=0"));
+
+        LifeCompanionUiService.C2SReply replay = service.handleC2SDetailed(
+                PLAYER, WORLD, frame, 0);
+        assertFalse(replay.deliveryAccepted());
+        assertEquals("OK", actionOf(replay.frames()).reasonCode());
+        assertEquals(version + 1, service.latestStateVersion(PLAYER));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=0"));
+
+        LifeCompanionUiService.C2SReply conflict = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-deliver-1", version + 1, 3, 0), 0);
+        assertFalse(conflict.deliveryAccepted());
+        assertEquals("REQUEST_ID_CONFLICT", actionOf(conflict.frames()).reasonCode());
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_audit_log "
+                + "WHERE category='S3_REQUEST_ID_CONFLICT'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=3"));
+
+        LifeCompanionUiService.C2SReply second = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-deliver-2", version + 1, 3, 0), 1);
+        assertTrue(second.deliveryAccepted());
+        assertEquals("OK", actionOf(second.frames()).reasonCode());
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_mastery_collection "
+                + "WHERE player_uuid='" + PLAYER + "' AND job_id=3 AND slot=1"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
+    }
+
+    @Test
+    void weeklyRejectionsKeepStateVersionAndJournalUnchanged() throws Exception {
+        assertEquals("TRIAL_JOB_NOT_MAIN", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-1", 1L, 0, 1), -1).frames()).reasonCode());
+        assertEquals(1L, service.latestStateVersion(PLAYER));
+
+        assertTrue(service.adminSetMainJobs(PLAYER, List.of(LifeJobKey.MINER)));
+        assertEquals("TRIAL_MASTERY_LOCKED", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-2", 2L, 0, 1), -1).frames()).reasonCode());
+
+        assertTrue(service.activityService().adminSetJobLevel(PLAYER, LifeJobKey.MINER, 100));
+        assertEquals("TRIAL_JOB_NOT_MAIN", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-3", 3L, 1, 1), -1).frames()).reasonCode());
+        assertEquals("STALE_STATE_VERSION", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-4", 2L, 0, 1), -1).frames()).reasonCode());
+        assertEquals(3L, service.latestStateVersion(PLAYER));
+
+        assertEquals("OK", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-5", 3L, 0, 1), -1).frames()).reasonCode());
+        assertEquals("TRIAL_ALREADY_CHOSEN", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-6", 4L, 0, 0), 0).frames()).reasonCode());
+        assertEquals("TRIAL_NOT_COMPLETE", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-7", 4L, 0, 2), -1).frames()).reasonCode());
+        assertEquals("TRIAL_NOT_CHOSEN", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-8", 4L, 1, 2), -1).frames()).reasonCode());
+        assertEquals(4L, service.latestStateVersion(PLAYER));
+
+        assertTrue(service.adminSetMainJobs(PLAYER,
+                List.of(LifeJobKey.MINER, LifeJobKey.BLACKSMITH)));
+        assertTrue(service.activityService().adminSetJobLevel(
+                PLAYER, LifeJobKey.BLACKSMITH, 100));
+        assertEquals("NO_VALID_BOSS_ITEM", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-9", 6L, 3, 0), -1).frames()).reasonCode());
+        assertEquals("INVALID_DELIVERY_KIND", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-10", 6L, 3, 0), 3).frames()).reasonCode());
+        assertEquals("INVALID_DELIVERY_KIND", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-rej-11", 6L, 3, 0), 9).frames()).reasonCode());
+        assertEquals(6L, service.latestStateVersion(PLAYER));
+        assertEquals(1L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_request_journal "
+                + "WHERE player_uuid='" + PLAYER + "' AND request_id='c2s:wt-rej-9'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_payout_outbox"));
+    }
+
+    @Test
+    void weeklyMaxSlotsReachedAfterMainChange() throws Exception {
+        setMainAndLevel(LifeJobKey.MINER, true);
+        long version = service.latestStateVersion(PLAYER);
+        assertEquals("OK", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-max-1", version, 0, 1), -1).frames()).reasonCode());
+        assertEquals("OK", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-max-2", version + 1, 3, 1), -1).frames()).reasonCode());
+        assertTrue(service.adminSetMainJobs(PLAYER,
+                List.of(LifeJobKey.HARVESTER_CHEF, LifeJobKey.MINER)));
+        assertTrue(service.activityService().adminSetJobLevel(
+                PLAYER, LifeJobKey.HARVESTER_CHEF, 100));
+        long after = service.latestStateVersion(PLAYER);
+        assertEquals("TRIAL_MAX_SLOTS_REACHED", actionOf(service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-max-3", after, 1, 1), -1).frames()).reasonCode());
+        assertEquals(after, service.latestStateVersion(PLAYER));
+        assertEquals(2L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+    }
+
+    @Test
+    void weeklyClockRegressionBlockedWithoutWrites() throws Exception {
+        setMainAndLevel(LifeJobKey.MINER, false);
+        long version = service.latestStateVersion(PLAYER);
+        clock.set(Instant.parse("2026-12-12T10:00:00+09:00"));
+        LifeCompanionUiService.C2SReply blocked = service.handleC2SDetailed(PLAYER, WORLD,
+                weeklyFrame("wt-clock-1", version, 0, 1), -1);
+        assertFalse(blocked.deliveryAccepted());
+        assertEquals("CLOCK_REGRESSION_BLOCKED", actionOf(blocked.frames()).reasonCode());
+        assertEquals(version, service.latestStateVersion(PLAYER));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_weekly_trials "
+                + "WHERE player_uuid='" + PLAYER + "'"));
+        assertEquals(0L, queryLong("SELECT COUNT(*) FROM life_request_journal "
+                + "WHERE player_uuid='" + PLAYER + "' AND request_id='c2s:wt-clock-1'"));
     }
 
     @Test

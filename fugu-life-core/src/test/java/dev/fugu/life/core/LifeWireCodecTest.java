@@ -108,6 +108,42 @@ class LifeWireCodecTest {
                         new LifeWireCodec.WandCell(11, 64, -5, 1)));
     }
 
+    // ---- B-283 Wave C fixtures ----
+
+    static LifeWireCodec.MasteryList validMasteryList() {
+        List<LifeWireCodec.MasteryRow> rows = new java.util.ArrayList<>();
+        rows.add(new LifeWireCodec.MasteryRow(0, 37_345L, 1, 3));
+        rows.add(new LifeWireCodec.MasteryRow(1, 125_000L, 5, 1));
+        rows.add(new LifeWireCodec.MasteryRow(2, 0L, 0, 0));
+        rows.add(new LifeWireCodec.MasteryRow(3, 250_000L, 10, 7));
+        rows.add(new LifeWireCodec.MasteryRow(4, 50_000L, 2, 0));
+        rows.add(new LifeWireCodec.MasteryRow(5, 24_999L, 0, 2));
+        rows.add(new LifeWireCodec.MasteryRow(6, 200_000L, 8, 5));
+        return new LifeWireCodec.MasteryList(rows);
+    }
+
+    static LifeWireCodec.WeeklyTrialList validTrialList() {
+        return new LifeWireCodec.WeeklyTrialList("2026-12-14", List.of(
+                new LifeWireCodec.WeeklyTrialRow(1, 2, 0, 1_234, true),
+                new LifeWireCodec.WeeklyTrialRow(3, 1, 1, 0, true)));
+    }
+
+    static LifeWireCodec.CodexList validCodexList() {
+        return new LifeWireCodec.CodexList(List.of(
+                new LifeWireCodec.CodexRow(0, 0b00111),
+                new LifeWireCodec.CodexRow(1, 31),
+                new LifeWireCodec.CodexRow(2, 0),
+                new LifeWireCodec.CodexRow(3, 0b10000),
+                new LifeWireCodec.CodexRow(4, 0b01111),
+                new LifeWireCodec.CodexRow(5, 0b00001),
+                new LifeWireCodec.CodexRow(6, 0b11110)));
+    }
+
+    static LifeWireCodec.StatePage singleSectionPage(int kind, LifeWireCodec.SectionPayload payload) {
+        return new LifeWireCodec.StatePage(1L, 1L, 5L, 0, 1,
+                List.of(new LifeWireCodec.SectionEntry(kind, payload)));
+    }
+
     private static void assertGolden(byte[] golden, int expectedLength, LifeWireCodec.WireMessage expected) {
         assertEquals(expectedLength, golden.length);
         assertEquals(expected, LifeWireCodec.decode(golden));
@@ -447,5 +483,251 @@ class LifeWireCodecTest {
         assertThrows(LifeWireCodec.WireFormatException.class,
                 () -> LifeWireCodec.encode(new LifeWireCodec.StatePage(1L, 1L, 3L, 0, 1,
                         List.of(new LifeWireCodec.SectionEntry(2, new LifeWireCodec.JobProgressList(List.of(bad)))))));
+    }
+
+    // ---- B-283 Wave C: sections 7/8/9 and WeeklyTrialAction ----
+
+    @Test
+    void sections789RoundTrip() {
+        LifeWireCodec.StatePage page = new LifeWireCodec.StatePage(1L, 1L, 5L, 0, 1, List.of(
+                new LifeWireCodec.SectionEntry(7, validMasteryList()),
+                new LifeWireCodec.SectionEntry(8, validTrialList()),
+                new LifeWireCodec.SectionEntry(9, validCodexList())));
+        byte[] encoded = LifeWireCodec.encode(page);
+        assertEquals(page, LifeWireCodec.decode(encoded));
+        assertArrayEquals(encoded, LifeWireCodec.encode(LifeWireCodec.decode(encoded)));
+    }
+
+    @Test
+    void weeklyTrialEmptyListRoundTrip() {
+        LifeWireCodec.StatePage page = singleSectionPage(8,
+                new LifeWireCodec.WeeklyTrialList("2026-12-14", List.of()));
+        assertEquals(page, LifeWireCodec.decode(LifeWireCodec.encode(page)));
+    }
+
+    @Test
+    void weeklyTrialActionRoundTrip() {
+        for (int action = 0; action <= 2; action++) {
+            LifeWireCodec.WireMessage message =
+                    new LifeWireCodec.WeeklyTrialAction(1L, 1L, "trial-" + action, 3L, 0L, 4, action);
+            byte[] encoded = LifeWireCodec.encode(message);
+            // FLK1 magic + version 1 + msgType 0x0B.
+            assertEquals(0x0B, encoded[5] & 0xFF);
+            assertEquals(message, LifeWireCodec.decode(encoded));
+            assertEquals("trial-" + action, LifeWireCodec.requestIdOf(message));
+        }
+        assertEquals("req-1", LifeWireCodec.requestIdOf(goldenSwitch()));
+        assertEquals("req-1", LifeWireCodec.requestIdOf(goldenActionResult()));
+        org.junit.jupiter.api.Assertions.assertNull(LifeWireCodec.requestIdOf(goldenHudSnapshot()));
+    }
+
+    @Test
+    void rejectTrialActionOutOfRangeEncode() {
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(1L, 1L, "t1", 0L, 0L, 7, 0)));
+        assertEquals(LifeWireCodec.REJECT_OUT_OF_RANGE_JOB, ex.reasonCode());
+        ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(1L, 1L, "t1", 0L, 0L, 0, 3)));
+        assertEquals("REJECT_OUT_OF_RANGE", ex.reasonCode());
+        ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(1L, 1L, "t1", 0L, 0L, 0, -1)));
+        assertEquals("REJECT_OUT_OF_RANGE", ex.reasonCode());
+    }
+
+    @Test
+    void rejectMasteryRankMismatchEncode() {
+        // xp=25000 implies rank 1; rank 2 contradicts rankForXp.
+        LifeWireCodec.MasteryList bad = new LifeWireCodec.MasteryList(List.of(
+                new LifeWireCodec.MasteryRow(0, 25_000L, 2, 0),
+                new LifeWireCodec.MasteryRow(1, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(2, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(3, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(4, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(5, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(6, 0L, 0, 0)));
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(7, bad)));
+        assertEquals(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, ex.reasonCode());
+    }
+
+    @Test
+    void rejectMasteryRankMismatchDecoded() {
+        byte[] frame = LifeWireCodec.encode(singleSectionPage(7, validMasteryList()));
+        // Page header 36 bytes, entry kind@36 len@37..38, payload@39: count@39,
+        // row0 jobId@40 xp@41..44 rank@45 proof@46..49. Row0 rank 1 -> 2 contradicts xp 37345.
+        frame[45] = 0x02;
+        assertReject(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, frame);
+    }
+
+    @Test
+    void rejectMasteryProofOutOfRangeEncode() {
+        LifeWireCodec.MasteryList bad = new LifeWireCodec.MasteryList(List.of(
+                new LifeWireCodec.MasteryRow(0, 0L, 0, 1_000_001),
+                new LifeWireCodec.MasteryRow(1, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(2, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(3, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(4, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(5, 0L, 0, 0),
+                new LifeWireCodec.MasteryRow(6, 0L, 0, 0)));
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(7, bad)));
+        assertEquals("REJECT_OUT_OF_RANGE", ex.reasonCode());
+    }
+
+    @Test
+    void rejectMasteryRowCountEncode() {
+        LifeWireCodec.MasteryList bad = new LifeWireCodec.MasteryList(List.of(
+                new LifeWireCodec.MasteryRow(0, 0L, 0, 0)));
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(7, bad)));
+        assertEquals(LifeWireCodec.REJECT_FRAME_OR_COUNT_LIMIT, ex.reasonCode());
+    }
+
+    @Test
+    void rejectTrialWeekKeyNotMondayDecoded() {
+        byte[] frame = LifeWireCodec.encode(singleSectionPage(8, validTrialList()));
+        // weekKey at frame 41..50; 2026-12-14 (Mon) -> 2026-12-15 (Tue).
+        byte[] tuesday = "2026-12-15".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        System.arraycopy(tuesday, 0, frame, 41, 10);
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.decode(frame));
+        assertEquals("REJECT_INVALID_WEEK_KEY", ex.reasonCode());
+    }
+
+    @Test
+    void rejectTrialWeekKeyBadDateDecoded() {
+        byte[] frame = LifeWireCodec.encode(singleSectionPage(8, validTrialList()));
+        byte[] badDate = "2026-02-30".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        System.arraycopy(badDate, 0, frame, 41, 10);
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.decode(frame));
+        assertEquals("REJECT_INVALID_WEEK_KEY", ex.reasonCode());
+    }
+
+    @Test
+    void rejectTrialWeekKeyEncode() {
+        LifeWireCodec.WeeklyTrialList bad = new LifeWireCodec.WeeklyTrialList("2026-12-13", List.of());
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(8, bad)));
+        assertEquals("REJECT_INVALID_WEEK_KEY", ex.reasonCode());
+    }
+
+    @Test
+    void rejectTrialRowCountDecoded() {
+        byte[] frame = LifeWireCodec.encode(singleSectionPage(8, validTrialList()));
+        // count at frame 51; 2 -> 3 exceeds MAX_WEEKLY_TRIALS.
+        frame[51] = 0x03;
+        assertReject(LifeWireCodec.REJECT_FRAME_OR_COUNT_LIMIT, frame);
+    }
+
+    @Test
+    void rejectTrialRowCountEncode() {
+        LifeWireCodec.WeeklyTrialList bad = new LifeWireCodec.WeeklyTrialList("2026-12-14", List.of(
+                new LifeWireCodec.WeeklyTrialRow(0, 0, 0, 0, false),
+                new LifeWireCodec.WeeklyTrialRow(1, 0, 0, 0, false),
+                new LifeWireCodec.WeeklyTrialRow(2, 0, 0, 0, false)));
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(8, bad)));
+        assertEquals(LifeWireCodec.REJECT_FRAME_OR_COUNT_LIMIT, ex.reasonCode());
+    }
+
+    @Test
+    void rejectTrialJobNotAscendingDecoded() {
+        byte[] frame = LifeWireCodec.encode(singleSectionPage(8, validTrialList()));
+        // Row1 jobId at frame 52, row2 jobId at frame 58; make row2 (0) <= row1 (1).
+        frame[58] = 0x00;
+        assertReject(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, frame);
+    }
+
+    @Test
+    void rejectTrialProgressStatusMismatchDecoded() {
+        byte[] frame = LifeWireCodec.encode(singleSectionPage(8, validTrialList()));
+        // Row1 JOB_XP ACTIVE with progress 1234; set progress to 2000 (0x07D0) at frame 55..56.
+        frame[55] = 0x07;
+        frame[56] = (byte) 0xD0;
+        assertReject(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, frame);
+    }
+
+    @Test
+    void rejectTrialChoiceStatusMismatchEncode() {
+        // BOSS_ITEM must be COMPLETED/CLAIMED with 0 progress.
+        LifeWireCodec.WeeklyTrialList bossActive = new LifeWireCodec.WeeklyTrialList("2026-12-14", List.of(
+                new LifeWireCodec.WeeklyTrialRow(0, 1, 0, 0, true)));
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(8, bossActive)));
+        assertEquals(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, ex.reasonCode());
+        // JOB_XP COMPLETED must carry progress == goal.
+        LifeWireCodec.WeeklyTrialList jobXpShort = new LifeWireCodec.WeeklyTrialList("2026-12-14", List.of(
+                new LifeWireCodec.WeeklyTrialRow(0, 2, 1, 1_999, true)));
+        ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(8, jobXpShort)));
+        assertEquals(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, ex.reasonCode());
+        // NONE must be ACTIVE with 0 progress.
+        LifeWireCodec.WeeklyTrialList noneProgress = new LifeWireCodec.WeeklyTrialList("2026-12-14", List.of(
+                new LifeWireCodec.WeeklyTrialRow(0, 0, 0, 1, false)));
+        ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(8, noneProgress)));
+        assertEquals(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, ex.reasonCode());
+    }
+
+    @Test
+    void rejectCodexSlotMaskOutOfRangeDecoded() {
+        byte[] frame = LifeWireCodec.encode(singleSectionPage(9, validCodexList()));
+        // Payload@39: count@39 row0 jobId@40 slotMask@41.
+        frame[41] = 32;
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.decode(frame));
+        assertEquals("REJECT_OUT_OF_RANGE", ex.reasonCode());
+    }
+
+    @Test
+    void rejectCodexSlotMaskEncode() {
+        LifeWireCodec.CodexList bad = new LifeWireCodec.CodexList(List.of(
+                new LifeWireCodec.CodexRow(0, 32),
+                new LifeWireCodec.CodexRow(1, 0),
+                new LifeWireCodec.CodexRow(2, 0),
+                new LifeWireCodec.CodexRow(3, 0),
+                new LifeWireCodec.CodexRow(4, 0),
+                new LifeWireCodec.CodexRow(5, 0),
+                new LifeWireCodec.CodexRow(6, 0)));
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(9, bad)));
+        assertEquals("REJECT_OUT_OF_RANGE", ex.reasonCode());
+    }
+
+    @Test
+    void rejectCodexRowCountEncode() {
+        LifeWireCodec.CodexList bad = new LifeWireCodec.CodexList(List.of(
+                new LifeWireCodec.CodexRow(0, 0)));
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.encode(singleSectionPage(9, bad)));
+        assertEquals(LifeWireCodec.REJECT_FRAME_OR_COUNT_LIMIT, ex.reasonCode());
+    }
+
+    @Test
+    void rejectTrialActionJobOutOfRangeDecoded() {
+        byte[] frame = LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(1L, 1L, "trial-1", 3L, 0L, 4, 1));
+        // Body is the envelope followed by jobId/action, so the last two bytes are jobId and action.
+        frame[frame.length - 2] = 0x07;
+        LifeWireCodec.WireFormatException ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.decode(frame));
+        assertEquals(LifeWireCodec.REJECT_OUT_OF_RANGE_JOB, ex.reasonCode());
+        // Action 3 is rejected too.
+        byte[] frame2 = LifeWireCodec.encode(new LifeWireCodec.WeeklyTrialAction(1L, 1L, "trial-1", 3L, 0L, 4, 1));
+        frame2[frame2.length - 1] = 0x03;
+        ex = assertThrows(LifeWireCodec.WireFormatException.class,
+                () -> LifeWireCodec.decode(frame2));
+        assertEquals("REJECT_OUT_OF_RANGE", ex.reasonCode());
+    }
+
+    @Test
+    void rejectUnknownMsgTypeAndSection() {
+        byte[] frame = goldenBytes(GOLDEN_1_FLK_SWITCH);
+        frame[5] = 0x0C; // beyond the extended C2S band 0x01..0x0B
+        assertReject(LifeWireCodec.REJECT_UNKNOWN_MSG_TYPE, frame);
+        // Section 10 is unknown: flip the kind byte of a section-9 page.
+        byte[] codex = LifeWireCodec.encode(singleSectionPage(9, validCodexList()));
+        codex[36] = 0x0A;
+        assertReject(LifeWireCodec.REJECT_SECTION_OR_PAGE_INTEGRITY, codex);
     }
 }

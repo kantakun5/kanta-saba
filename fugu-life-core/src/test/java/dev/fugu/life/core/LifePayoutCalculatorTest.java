@@ -41,6 +41,34 @@ class LifePayoutCalculatorTest {
     }
 
     @Test
+    void weekKeyMondayTwoAmBoundary() {
+        // 2026-12-14 is a Monday; 2026-12-07 is the previous Monday.
+        // Sunday 2026-12-13 23:00 JST belongs to the week of Monday 2026-12-07.
+        assertEquals("2026-12-07", LifePayoutCalculator.weekKey(Instant.parse("2026-12-13T14:00:00Z")));
+        // Monday 01:59:59 JST is still the previous business week.
+        assertEquals("2026-12-07", LifePayoutCalculator.weekKey(Instant.parse("2026-12-13T16:59:59Z")));
+        // Monday 02:00:00 JST starts the new week.
+        assertEquals("2026-12-14", LifePayoutCalculator.weekKey(Instant.parse("2026-12-13T17:00:00Z")));
+        // Monday daytime and the following Sunday stay in the same week.
+        assertEquals("2026-12-14", LifePayoutCalculator.weekKey(Instant.parse("2026-12-14T03:00:00Z")));
+        // Sunday 2026-12-20 23:00 JST is the last day of the week of Monday 2026-12-14.
+        assertEquals("2026-12-14", LifePayoutCalculator.weekKey(Instant.parse("2026-12-20T14:00:00Z")));
+        assertEquals("2026-12-14", LifePayoutCalculator.weekKey(Instant.parse("2026-12-20T16:59:59Z")));
+        // The next Monday 02:00 JST rolls over.
+        assertEquals("2026-12-21", LifePayoutCalculator.weekKey(Instant.parse("2026-12-20T17:00:00Z")));
+
+        assertTrue(LifePayoutCalculator.isValidWeekKey("2026-12-14")); // Monday
+        assertTrue(LifePayoutCalculator.isValidWeekKey("2026-12-07")); // previous Monday
+        assertFalse(LifePayoutCalculator.isValidWeekKey("2026-12-13")); // Sunday
+        assertFalse(LifePayoutCalculator.isValidWeekKey("2026-12-15")); // Tuesday
+        assertFalse(LifePayoutCalculator.isValidWeekKey("2026-02-30")); // not a real date
+        assertFalse(LifePayoutCalculator.isValidWeekKey("2026-13-07")); // month out of range
+        assertFalse(LifePayoutCalculator.isValidWeekKey("2026-2-3"));
+        assertFalse(LifePayoutCalculator.isValidWeekKey(null));
+        assertFalse(LifePayoutCalculator.isValidWeekKey(""));
+    }
+
+    @Test
     void countTimesUnitSpecExample() {
         LifePayoutCalculator.WorkEventResult result = LifePayoutCalculator.calculateWorkEvent(
                 600L, 8L, 10, 64, 1, false, 0L, 0L, 0L);
