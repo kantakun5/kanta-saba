@@ -536,6 +536,10 @@ select:focus-visible,
   min-width: 0;
 }
 
+.metric-card .mspt-row {
+  align-items: flex-start;
+}
+
 .metric-row {
   display: flex;
   justify-content: space-between;

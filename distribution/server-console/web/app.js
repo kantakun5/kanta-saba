@@ -493,14 +493,19 @@ function tempsUnavailableText(code) {
   return "未取得";
 }
 
-function renderSystemMetrics(sys) {
+function renderSystemMetrics(sys, st) {
   var root = el.systemMetrics || byId("system-metrics");
   if (!root) return;
+  if (!st || typeof st !== "object") st = {};
   clearNode(root);
   if (!sys || typeof sys !== "object") {
-    var loadingCard = makeMetricCard("システムメトリクス");
-    loadingCard.appendChild(createEl("p", "metric-unavailable", "システムメトリクスを取得中…"));
-    root.appendChild(loadingCard);
+    var loadingNetCard = makeMetricCard("ネットワーク・TPS");
+    loadingNetCard.appendChild(metricRow("受信速度", "--"));
+    loadingNetCard.appendChild(metricRow("送信速度", "--"));
+    loadingNetCard.appendChild(metricRow("TPS", textOr(st.tps, "--")));
+    loadingNetCard.appendChild(msptRow(st.mspt));
+    loadingNetCard.appendChild(createEl("p", "metric-unavailable", "システムメトリクスを取得中…"));
+    root.appendChild(loadingNetCard);
     return;
   }
 
@@ -570,21 +575,26 @@ function renderSystemMetrics(sys) {
     "サーバードライブ使用率 " + fmtPercentValue(disk.serverRootUsedPercent)));
   root.appendChild(diskCard);
 
-  /* ネットワーク */
+  /* ネットワーク・TPS */
   var net = (sys.network && typeof sys.network === "object") ? sys.network : {};
-  var netCard = makeMetricCard("ネットワーク");
+  var netCard = makeMetricCard("ネットワーク・TPS");
   netCard.appendChild(metricRow("受信速度", fmtRatePerSec(net.rxBytesPerSec)));
   netCard.appendChild(metricRow("送信速度", fmtRatePerSec(net.txBytesPerSec)));
+  netCard.appendChild(metricRow("TPS", textOr(st.tps, "--")));
+  netCard.appendChild(msptRow(st.mspt));
   root.appendChild(netCard);
 
   /* 温度 */
   var temps = (sys.temps && typeof sys.temps === "object") ? sys.temps : {};
   var tempCard = makeMetricCard("温度");
   if (temps.available === true) {
-    tempCard.appendChild(metricRow("CPU パッケージ", fmtTempValue(temps.cpuPackageC)));
-    tempCard.appendChild(metricRow("CPU", fmtTempValue(temps.cpuC)));
-    tempCard.appendChild(metricRow("GPU", fmtTempValue(temps.gpuC)));
-    tempCard.appendChild(metricRow("マザーボード", fmtTempValue(temps.motherboardC)));
+    var tempValue = "--";
+    if (isFiniteNumberValue(temps.cpuPackageC)) {
+      tempValue = fmtTempValue(temps.cpuPackageC);
+    } else if (isFiniteNumberValue(temps.cpuC)) {
+      tempValue = fmtTempValue(temps.cpuC);
+    }
+    tempCard.appendChild(metricRow("CPU温度", tempValue));
   } else {
     tempCard.appendChild(createEl("div", "metric-unavailable", tempsUnavailableText(temps.errorCode)));
   }
@@ -659,10 +669,8 @@ function renderOverview(st) {
   c3.appendChild(kvRow("プレイヤー名", namesText));
   el.overviewCards.appendChild(c3);
 
-  /* TPS・ログ */
-  var c4 = makeCard("TPS・ログ");
-  c4.appendChild(kvRow("TPS", textOr(st.tps, "--")));
-  c4.appendChild(msptRow(st.mspt));
+  /* ログ */
+  var c4 = makeCard("ログ");
   c4.appendChild(kvRow("最終ログ時刻", st.lastLogAt ? fmtTime(st.lastLogAt) : "--"));
   c4.appendChild(kvRow("ログバッファ件数",
     (st.logBufferSize === null || st.logBufferSize === undefined) ? "--" : (String(st.logBufferSize) + " 件")));
@@ -708,7 +716,7 @@ function renderOverview(st) {
   c6.appendChild(kvRow("生成時刻", st.generatedAt ? fmtTime(st.generatedAt) : "--"));
   el.overviewCards.appendChild(c6);
 
-  renderSystemMetrics(st.system);
+  renderSystemMetrics(st.system, st);
 
   /* 直近エラー上位 */
   var top = (st.errors && Array.isArray(st.errors.top)) ? st.errors.top : [];

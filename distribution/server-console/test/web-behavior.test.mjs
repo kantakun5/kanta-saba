@@ -804,14 +804,18 @@ test('renderOverview は system の CPU/メモリ/ディスク/ネット/温度/
   assert.equal(rowValue(el.systemMetrics, '書き込み速度'), '512 KB/秒');
   assert.equal(rowValue(el.systemMetrics, 'サーバードライブ空き'), '25 GB / 100 GB');
   assert.equal(rowValue(el.systemMetrics, 'サーバードライブ使用率'), '75%');
-  // ネットワーク
+  // ネットワーク・TPS
+  assert.ok(leafTexts(el.systemMetrics).includes('ネットワーク・TPS'), 'ネットワーク・TPS カードがある');
   assert.equal(rowValue(el.systemMetrics, '受信速度'), '2 KB/秒');
   assert.equal(rowValue(el.systemMetrics, '送信速度'), '1 KB/秒');
-  // 温度
-  assert.equal(rowValue(el.systemMetrics, 'CPU パッケージ'), '65℃');
-  assert.equal(rowValue(el.systemMetrics, 'CPU'), '62℃');
-  assert.equal(rowValue(el.systemMetrics, 'GPU'), '48℃');
-  assert.equal(rowValue(el.systemMetrics, 'マザーボード'), '38℃');
+  assert.equal(rowValue(el.systemMetrics, 'TPS'), '1m 20.0 / 5m 19.9 / 15m 19.8');
+  assert.equal(rowValue(el.systemMetrics, 'MSPT (avg/min/max, ms)'), '5s 12.3\n1m 10.4\n5m 9.8');
+  // 温度は CPU温度 1 行のみ（Package 優先、GPU/マザーボードは非表示）
+  assert.equal(rowValue(el.systemMetrics, 'CPU温度'), '65℃');
+  assert.equal(rowValue(el.systemMetrics, 'CPU パッケージ'), null, 'CPU パッケージ行は出ない');
+  assert.equal(rowValue(el.systemMetrics, 'CPU'), null, 'CPU 行は出ない（完全一致）');
+  assert.equal(rowValue(el.systemMetrics, 'GPU'), null, 'GPU 行は出ない');
+  assert.equal(rowValue(el.systemMetrics, 'マザーボード'), null, 'マザーボード行は出ない');
   assert.ok(sysJoined.includes('取得元: librehardwaremonitor-wmi'));
   assert.ok(!sysJoined.includes('前回値（更新失敗）'));
   // プロセス・稼働時間
@@ -848,9 +852,13 @@ test('renderOverview は system の CPU/メモリ/ディスク/ネット/温度/
   assert.ok(hasClass(minis[1], 'is-warn'));
   assert.ok(hasClass(minis[2], 'is-high'));
 
-  // TPS / MSPT は既存カード側
-  assert.equal(rowValue(el.overviewCards, 'TPS'), '1m 20.0 / 5m 19.9 / 15m 19.8');
-  assert.equal(rowValue(el.overviewCards, 'MSPT (avg/min/max, ms)'), '5s 12.3\n1m 10.4\n5m 9.8');
+  // TPS / MSPT はネットワーク・TPS カード側（上部カードには出ない）
+  assert.equal(rowValue(el.overviewCards, 'TPS'), null, '概要上部カードに TPS は無い');
+  assert.equal(rowValue(el.overviewCards, 'MSPT (avg/min/max, ms)'), null, '概要上部カードに MSPT は無い');
+  // 上部はログカードのみ
+  assert.ok(leafTexts(el.overviewCards).includes('ログ'), '上部カードは「ログ」');
+  assert.ok(rowValue(el.overviewCards, '最終ログ時刻') !== null, '最終ログ時刻がある');
+  assert.ok(rowValue(el.overviewCards, 'ログバッファ件数') !== null, 'ログバッファ件数がある');
   assert.equal(rowValue(el.overviewCards, 'プレイヤー名'), 'Alice');
 });
 
@@ -889,6 +897,39 @@ test('temps.available=false は errorCode 別に未取得を表示する', async
   }
 });
 
+test('温度は CPU温度 1 行で Package 優先・cpuC へのフォールバック・-- 表示になる', async () => {
+  const fetchImpl = async () => jsonResponse({ ok: true });
+  const cases = [
+    [{ cpuPackageC: 65, cpuC: 62 }, '65℃'],
+    [{ cpuPackageC: '65', cpuC: 62 }, '65℃'],
+    [{ cpuPackageC: null, cpuC: 62 }, '62℃'],
+    [{ cpuPackageC: NaN, cpuC: 62 }, '62℃'],
+    [{ cpuPackageC: 'abc', cpuC: 62 }, '62℃'],
+    [{ cpuPackageC: null, cpuC: null }, '--'],
+    [{ cpuPackageC: 'abc', cpuC: null }, '--'],
+    [{ cpuPackageC: NaN, cpuC: undefined }, '--'],
+  ];
+  for (const [tempsPart, expected] of cases) {
+    const { app, doc } = loadApp(fetchImpl);
+    const el = setupEls(app, doc);
+    app.renderOverview(makeSystemState({
+      temps: {
+        available: true,
+        source: 'librehardwaremonitor-wmi',
+        gpuC: 48,
+        motherboardC: 38,
+        errorCode: null,
+        ...tempsPart,
+      },
+    }));
+    assert.equal(rowValue(el.systemMetrics, 'CPU温度'), expected, `${JSON.stringify(tempsPart)} のとき CPU温度=${expected}`);
+    assert.equal(rowValue(el.systemMetrics, 'CPU パッケージ'), null, 'CPU パッケージ行は出ない');
+    assert.equal(rowValue(el.systemMetrics, 'CPU'), null, 'CPU 行は出ない（完全一致）');
+    assert.equal(rowValue(el.systemMetrics, 'GPU'), null, 'GPU 行は出ない');
+    assert.equal(rowValue(el.systemMetrics, 'マザーボード'), null, 'マザーボード行は出ない');
+  }
+});
+
 test('system:null は取得中表示、mspt:null は --、stale は前回値注記、コア別は最大32件', async () => {
   const fetchImpl = async () => jsonResponse({ ok: true });
   {
@@ -897,7 +938,32 @@ test('system:null は取得中表示、mspt:null は --、stale は前回値注�
     const st = makeSystemState({}, { system: null, mspt: null });
     app.renderOverview(st);
     assert.ok(leafTexts(el.systemMetrics).includes('システムメトリクスを取得中…'));
-    assert.equal(rowValue(el.overviewCards, 'MSPT (avg/min/max, ms)'), '--');
+    assert.ok(leafTexts(el.systemMetrics).includes('ネットワーク・TPS'), 'system:null でもネットワーク・TPS カードが出る');
+    assert.equal(rowValue(el.systemMetrics, '受信速度'), '--');
+    assert.equal(rowValue(el.systemMetrics, '送信速度'), '--');
+    assert.equal(rowValue(el.systemMetrics, 'TPS'), '1m 20.0 / 5m 19.9 / 15m 19.8');
+    assert.equal(rowValue(el.systemMetrics, 'MSPT (avg/min/max, ms)'), '--', 'mspt:null は --');
+    assert.equal(rowValue(el.overviewCards, 'TPS'), null, '概要上部カードに TPS は無い');
+    assert.equal(rowValue(el.overviewCards, 'MSPT (avg/min/max, ms)'), null, '概要上部カードに MSPT は無い');
+    // 他のメトリクスカードは system:null では出ない
+    for (const title of ['CPU', 'メモリ', 'ディスク', '温度', 'サーバープロセス']) {
+      assert.ok(!leafTexts(el.systemMetrics).includes(title), `${title} カードは出ない`);
+    }
+    assert.equal(rowValue(el.systemMetrics, '合計使用率'), null, 'CPU カードの行は出ない');
+    assert.equal(rowValue(el.systemMetrics, 'CPU温度'), null, '温度カードは出ない');
+  }
+  {
+    const { app, doc } = loadApp(fetchImpl);
+    const el = setupEls(app, doc);
+    const st = makeSystemState({}, { system: null });
+    app.renderOverview(st);
+    assert.ok(leafTexts(el.systemMetrics).includes('システムメトリクスを取得中…'));
+    assert.equal(rowValue(el.systemMetrics, '受信速度'), '--');
+    assert.equal(rowValue(el.systemMetrics, '送信速度'), '--');
+    assert.equal(rowValue(el.systemMetrics, 'TPS'), '1m 20.0 / 5m 19.9 / 15m 19.8');
+    assert.equal(rowValue(el.systemMetrics, 'MSPT (avg/min/max, ms)'), '5s 12.3\n1m 10.4\n5m 9.8', 'system:null でも MSPT 実値（3 行）が出る');
+    const unavailable = findNodes(el.systemMetrics, (n) => hasClass(n, 'metric-unavailable'));
+    assert.ok(unavailable.some((n) => n.textContent === 'システムメトリクスを取得中…'), '取得中表示は metric-unavailable');
   }
   {
     const { app, doc } = loadApp(fetchImpl);
@@ -932,21 +998,22 @@ test('MSPT は単位・凡例付きで3期間を改行表示し、null/空は --
     mspt: '5s 0.5/0.1/1.9 / 10s 0.6/0.1/3.1 / 1m 0.6/0.1/3.3',
   }));
 
-  const value = rowValue(el.overviewCards, label);
-  assert.ok(value !== null, 'MSPT 行がある');
+  const value = rowValue(el.systemMetrics, label);
+  assert.ok(value !== null, 'MSPT 行がある（#system-metrics）');
+  assert.equal(rowValue(el.overviewCards, label), null, 'MSPT は #overview-cards に無い');
   assert.ok(label.includes('avg/min/max'), 'ラベルに avg/min/max の凡例が入る');
   assert.ok(label.includes('ms'), 'ラベルに単位 ms が入る');
   assert.equal(value, '5s 0.5/0.1/1.9\n10s 0.6/0.1/3.1\n1m 0.6/0.1/3.3');
   assert.equal(value.split('\n').length, 3, '値は3期間の改行（\\n）を含む');
-  const msptValues = findNodes(el.overviewCards, (n) => hasClass(n, 'mspt-value'));
+  const msptValues = findNodes(el.systemMetrics, (n) => hasClass(n, 'mspt-value'));
   assert.equal(msptValues.length, 1, 'mspt-value が 1 件ある');
   assert.equal(msptValues[0].textContent, value);
 
   app.renderOverview(makeSystemState({}, { mspt: null }));
-  assert.equal(rowValue(el.overviewCards, label), '--', 'mspt:null は -- になる');
+  assert.equal(rowValue(el.systemMetrics, label), '--', 'mspt:null は -- になる');
 
   app.renderOverview(makeSystemState({}, { mspt: '' }));
-  assert.equal(rowValue(el.overviewCards, label), '--', 'mspt が空なら -- になる');
+  assert.equal(rowValue(el.systemMetrics, label), '--', 'mspt が空なら -- になる');
 });
 
 test('数値 null と process:null でも -- 表示で落ちない', async () => {
@@ -976,7 +1043,7 @@ test('数値 null と process:null でも -- 表示で落ちない', async () =>
   assert.equal(rowValue(el.systemMetrics, 'PID'), '--');
   assert.equal(rowValue(el.systemMetrics, 'ワーキングセット'), '--');
   assert.equal(rowValue(el.systemMetrics, 'ホスト稼働時間'), '--');
-  assert.equal(rowValue(el.systemMetrics, 'CPU パッケージ'), '--');
+  assert.equal(rowValue(el.systemMetrics, 'CPU温度'), '--');
   const bars = findNodes(el.systemMetrics, (n) => n.tagName === 'PROGRESS' && !hasClass(n, 'metric-mini-bar'));
   assert.ok(bars.length >= 3);
   assert.ok(bars.every((b) => b.getAttribute('max') === '100' && b.getAttribute('value') === '0'));
