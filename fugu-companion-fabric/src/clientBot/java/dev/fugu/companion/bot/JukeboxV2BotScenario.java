@@ -347,6 +347,7 @@ public final class JukeboxV2BotScenario {
     private int cut04QueryTicks;
     private int cut04OriginalDaytime = -1;
     private boolean cut04OriginalDaylightCycle = true;
+    private boolean cut04OriginalMobSpawning = true;
     private boolean cut04WorldMutated;
     private boolean cut04CellsBuilt;
     private String cut04HashSelfTest = "not-run";
@@ -826,6 +827,7 @@ public final class JukeboxV2BotScenario {
             clearClientChat(client);
             sendCommand(client, "time query daytime");
             sendCommand(client, "gamerule doDaylightCycle");
+            sendCommand(client, "gamerule doMobSpawning");
             subTicks = 1;
             cut04QueryTicks = 0;
             tickWait = 2;
@@ -835,7 +837,9 @@ public final class JukeboxV2BotScenario {
         List<String> lines = readChatLines(client);
         Integer daytime = parseDaytimeQuery(lines);
         Boolean daylight = parseDaylightCycleQuery(lines);
-        boolean done = (daytime != null && daylight != null) || cut04QueryTicks > 40;
+        Boolean mobSpawning = parseMobSpawningQuery(lines);
+        boolean done = (daytime != null && daylight != null && mobSpawning != null)
+                || cut04QueryTicks > 40;
         if (!done) {
             return;
         }
@@ -845,8 +849,12 @@ public final class JukeboxV2BotScenario {
         if (daylight != null) {
             cut04OriginalDaylightCycle = daylight;
         }
+        if (mobSpawning != null) {
+            cut04OriginalMobSpawning = mobSpawning;
+        }
         sendCommand(client, "time set midnight");
         sendCommand(client, "gamerule doDaylightCycle false");
+        sendCommand(client, "gamerule doMobSpawning false");
         cut04WorldMutated = true;
         clearClientChat(client);
         subTicks = 0;
@@ -864,6 +872,31 @@ public final class JukeboxV2BotScenario {
             sendCommand(client, "kill @e[tag=" + spec.tag() + "]");
         }
         sendCommand(client, "kill @e[tag=jb_v2_pig]");
+        // Clear residual hostile mobs (e.g. FuguMobBridge pack spawns) before the CUT04
+        // summons below, so they cannot kill the host bot or the tamed CUT04 wolf.
+        sendCommand(client, "kill @e[tag=fugu_crazy_mob]");
+        sendCommand(client, "kill @e[type=zombie]");
+        sendCommand(client, "kill @e[type=husk]");
+        sendCommand(client, "kill @e[type=drowned]");
+        sendCommand(client, "kill @e[type=zombie_villager]");
+        sendCommand(client, "kill @e[type=skeleton]");
+        sendCommand(client, "kill @e[type=stray]");
+        sendCommand(client, "kill @e[type=bogged]");
+        sendCommand(client, "kill @e[type=creeper]");
+        sendCommand(client, "kill @e[type=spider]");
+        sendCommand(client, "kill @e[type=cave_spider]");
+        sendCommand(client, "kill @e[type=witch]");
+        sendCommand(client, "kill @e[type=pillager]");
+        sendCommand(client, "kill @e[type=vindicator]");
+        sendCommand(client, "kill @e[type=evoker]");
+        sendCommand(client, "kill @e[type=ravager]");
+        sendCommand(client, "kill @e[type=phantom]");
+        sendCommand(client, "kill @e[type=slime]");
+        sendCommand(client, "kill @e[type=magma_cube]");
+        sendCommand(client, "kill @e[type=enderman]");
+        sendCommand(client, "kill @e[type=zombified_piglin]");
+        sendCommand(client, "kill @e[type=blaze]");
+        sendCommand(client, "kill @e[type=ghast]");
         // Remove the pre-B-260 glass-pane enclosure remnant (does not touch the jukebox block).
         sendCommand(client, "fill 10001 150 9996 10002 152 9998 minecraft:air");
         sendCommand(client, "fill 9996 149 9992 10008 149 10003 minecraft:stone");
@@ -1290,6 +1323,7 @@ public final class JukeboxV2BotScenario {
             return;
         }
         sendCommand(client, "gamerule doDaylightCycle " + (cut04OriginalDaylightCycle ? "true" : "false"));
+        sendCommand(client, "gamerule doMobSpawning " + (cut04OriginalMobSpawning ? "true" : "false"));
         if (cut04OriginalDaytime >= 0) {
             sendCommand(client, "time set " + cut04OriginalDaytime);
         } else {
@@ -1557,7 +1591,23 @@ public final class JukeboxV2BotScenario {
     private static Boolean parseDaylightCycleQuery(List<String> lines) {
         for (int i = lines.size() - 1; i >= 0; i--) {
             String lower = lines.get(i).toLowerCase(Locale.ROOT);
-            if (lower.contains("dodaylightcycle") || lower.contains("currently set to")) {
+            if ((lower.contains("dodaylightcycle") || lower.contains("currently set to"))
+                    && !lower.contains("domobspawning")) {
+                if (lower.contains("false")) {
+                    return Boolean.FALSE;
+                }
+                if (lower.contains("true")) {
+                    return Boolean.TRUE;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Boolean parseMobSpawningQuery(List<String> lines) {
+        for (int i = lines.size() - 1; i >= 0; i--) {
+            String lower = lines.get(i).toLowerCase(Locale.ROOT);
+            if (lower.contains("domobspawning")) {
                 if (lower.contains("false")) {
                     return Boolean.FALSE;
                 }
@@ -2105,6 +2155,8 @@ public final class JukeboxV2BotScenario {
                     .append(eval.hasSettleHype ? String.valueOf(eval.settleHype) : "null").append(",\n");
             sb.append("      \"originalDaytime\": ").append(cut04OriginalDaytime).append(",\n");
             sb.append("      \"originalDaylightCycle\": ").append(cut04OriginalDaylightCycle).append(",\n");
+            sb.append("      \"originalMobSpawning\": ").append(cut04OriginalMobSpawning).append(",\n");
+            sb.append("      \"mobSpawningDisabledDuringCut04\": true,\n");
             sb.append("      \"headbangStatusLines\": [");
             for (int i = 0; i < cut04StatusLines.size(); i++) {
                 if (i > 0) {
