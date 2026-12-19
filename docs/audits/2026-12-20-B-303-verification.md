@@ -62,3 +62,9 @@
 - 本番 `26.2 - コピー`、`pins.json`、本番 DB/`playerdata`/`bags.yml`、`secrets/`・APIキー・webhook、`ai-worker/`、`じさく` ゲーム本体コード、他 Platform サービス、`collector.py`・`ai_search.py`・他レーン変更は未変更（`collector.py` SHA-256 `8E6D48CB01D1…`、`ai_search.py` `03CF9D77A118…` は B-300 最終値と一致）。
 - 作業ブランチでは `docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を編集していない（main 統合記録で更新予定）。
 - ロールバック: `%LOCALAPPDATA%\Temp\opencode\b303-backup\manifest.json` の SHA-256 を確認し旧7ファイルを戻す（Python 変更なし・再起動不要）。
+
+## 6. main 統合・片付け
+
+- docs コミット `aa8648a1`（計画・設計・検証・証跡）を `main` へ統合 **`ee82ebe2`**（merge lease `lease-1730d530e0d5`）。
+- 統合後 `release` → `lane-done`、作業ブランチ `feat/b303-fugu-kantalab-polish` と worktree を削除し `fugu-coord.ps1 check-main-clean` = clean を確認。本記録コミットで `STATUS.md`・`NEXT-CONTEXT.md` を更新した。
+- 確認時点の残 P3 は上記2件（非ブロッキング）。Dot 監査は今回の小規模仕上げでは未提出。

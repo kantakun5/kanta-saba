@@ -48,4 +48,5 @@ B-300 の成果（仕様・件数・機能）は変えず、表示・文言・�
 - [x] 実ブラウザ E2E（公開 `https://knt5.com`・Desktop/Mobile・19 PNG）: **PASS**、失敗0・エラー0・横溢れ0。
 - [x] 独立パトロール 4 体（Ember×3＋Savant×1）: 全員 **PASS（P0/P1/P2=0）**。A の P3 テスト精度は修正済み。
 - [x] 独立 Visual QA（Gemini 4 Neon / high・19枚）: **PASS（P0=0 / P1=0 / P2=0 / P3=2）**。残 P3 は履歴見出しの語中改行位置とモバイル候補表示中の白余白（いずれも非ブロッキング）。
-- [x] 検証記録・証跡作成。main 統合・lane 片付けは統合時に記録する。
+- [x] 検証記録・証跡作成（[2026-12-20-B-303-verification.md](../audits/2026-12-20-B-303-verification.md)）。
+- [x] main 統合・片付け: docs を `aa8648a1` でコミットし `main` 統合 **`ee82ebe2`**（前段 main `88c54324`）。merge lease `lease-1730d530e0d5` を release 後 `lane-done`、worktree・ブランチ削除、`check-main-clean` 確認。
