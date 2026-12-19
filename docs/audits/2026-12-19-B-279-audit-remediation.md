@@ -38,7 +38,13 @@
   - `auction-gacha-ui -RequireCompanion` **2 回連続 PASS**（各 15 枚、`fuguErrors=0`、Companion ゲート検証、SHA 一致復元）
   - 独立 Visual QA（9 枚、`gemini-4-neon-high`）: **PASS（P0=0 / P1=0 / P2=0 / P3=0）**
   - 証跡: [fix5/](./2026-12-19-B-279-evidence/fix5/)
+- [x] main 取り込み後の統合検証（main `a6d7721d` マージ後）
+  - 単体: **405 suites / 2,773 tests / failures 0 / errors 0 / skipped 1（既知）**（[fix5-unit-tests-merged-summary.txt](./2026-12-19-B-279-fix5-unit-tests-merged-summary.txt)）
+  - 統合版 FuguCore.jar `b0d4b293…` / deploymentId `dc7dd225…` を slot-2 へ `stage-prod` 成功（[fix5-merged-stage-prod-slot2-log.txt](./2026-12-19-B-279-evidence/fix5-merged-stage-prod-slot2-log.txt)）
+  - `b248` **2 回連続 PASS**（15/15）／`b175` **2 回連続 PASS**（7/7）／`fuguVia=0`（[fix5-merged/live](./2026-12-19-B-279-evidence/fix5-merged/live/)）
+  - 統合版実クライアントは他レーンの `gui-client` 占有（20:51 JST まで）により未再実行。Fix-5 ブランチ版の 2 回連続を証跡とし、統合版は未実施と明記。
 - [x] 検証記録更新・監査再提出用ドキュメント整備
+- [x] main 取り込み後の統合検証 — main `a6d7721d` マージ後 **405 suites / 2,773 tests PASS**、統合版 FuguCore.jar `b0d4b293…` / deploymentId `dc7dd225…` で `b248`/`b175` 各 2 回連続 PASS。統合版実クライアントは他レーンの `gui-client` 占有のため未再実行（Fix-5 ブランチ版 2 回連続を証跡、未実施と明記）。
 - [ ] main 統合・監査再提出
 
 ## 補足（環境要因）

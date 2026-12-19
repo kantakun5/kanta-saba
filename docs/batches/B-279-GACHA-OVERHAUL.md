@@ -246,8 +246,8 @@ S1/C1/CORE のファイルは編集しない。二重履行防止・Fail-Closed�
 - **検証記録の版分離**: 実機申告（単独版 FuguCore.jar `fa6db178…`）と統合後単体申告（統合版 `f3a31fb7…`）、Fix-5 後の検証を別々に記録し、未撮影の B-1/B-2/B-4/B-5/B-6 を実機合格としない。manifest 更新は申告差分として扱い、保護対象への操作許可ではない。
 
 ### 9.3 完了条件（Fix-5）— 結果（2026-12-19）
-- [x] 単体テスト全実行（触った 6 モジュール＋`compileClientBotJava`）PASS — **394 suites / 2,637 tests / failures 0 / errors 0 / skipped 1（既知）**（[fix5-unit-tests-summary.txt](../audits/2026-12-19-B-279-fix5-unit-tests-summary.txt)）。
+- [x] 単体テスト全実行（触った 6 モジュール＋`compileClientBotJava`）PASS — Fix-5 ブランチ版 **394 suites / 2,637 tests**、main `a6d7721d` 取り込み後 **405 suites / 2,773 tests / failures 0 / errors 0 / skipped 1（既知）**（[fix5-unit-tests-summary.txt](../audits/2026-12-19-B-279-fix5-unit-tests-summary.txt) / [merged-summary](../audits/2026-12-19-B-279-fix5-unit-tests-merged-summary.txt)）。
 - [x] 独立パトロール 4 体（Ember×3＋Savant×1）**全員 PASS（P0=0 / P1=0）**。P2/P3 の実害防止小修正後、単体テスト再実行 PASS。
-- [x] 実機再検証 2 回連続 PASS と証跡保存 — Fix-5 版 FuguCore.jar `2e5805fe…` / deploymentId `9c4a0b98…`、slot-2: `b248` 15/15×2、`b175` 7/7×2、実クライアント `auction-gacha-ui -RequireCompanion` 15 枚×2（`fuguErrors=0`・ゲート検証・SHA 復元一致）、Visual QA **PASS（P0=0/P1=0/P2=0/P3=0）**。証跡 [fix5/](../audits/2026-12-19-B-279-evidence/fix5/)。未実施項目は検証記録 §7 に未検証と明記。
+- [x] 実機再検証 2 回連続 PASS と証跡保存 — Fix-5 ブランチ版 FuguCore.jar `2e5805fe…` / deploymentId `9c4a0b98…`、slot-2: `b248` 15/15×2、`b175` 7/7×2、実クライアント `auction-gacha-ui -RequireCompanion` 15 枚×2（`fuguErrors=0`・ゲート検証・SHA 復元一致）、Visual QA **PASS（P0=0/P1=0/P2=0/P3=0）**。main 取り込み後は FuguCore.jar `b0d4b293…` / deploymentId `dc7dd225…` で `b248` 15/15×2・`b175` 7/7×2 PASS。統合版実クライアントは他レーンの `gui-client` 占有のため未再実行（Fix-5 ブランチ版の 2 回連続を証跡、検証記録 §10.3 に明記）。証跡 [fix5/](../audits/2026-12-19-B-279-evidence/fix5/) / [fix5-merged/](../audits/2026-12-19-B-279-evidence/fix5-merged/)。未実施項目は検証記録 §7 に未検証と明記。
 - [x] 監査再提出用に計画書・設計メモ SHA と検証記録を更新（旧受付結果と混同しない）。
 - [ ] main 統合・監査再提出（統合後に記録）。
