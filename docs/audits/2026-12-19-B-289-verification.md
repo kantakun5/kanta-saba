@@ -4,6 +4,7 @@
 - ブランチ / worktree: `feat/b289-slot-announce-min-mult` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b289-slot-announce-min-mult`
 - 基準 main: `a6d7721d`
 - 最終候補コミット: `8c88d23f6ce8f57cfa2bf55c5dc90f880784ac71`（実装 `cc96c1ba` ＋ パトロール修正 `8c88d23f`）
+- main 統合: `d6960aa3f442b02b47e78c7b856eaed93ef878fe`（統合前 main `df2cdc48`、ブランチ tip `5b754bfb`、2026-12-19 ユーザー承認済み）
 - 着工承認: Dot 文書監査（受付 `e132562666c1f66721cf1d28c47f9b859674be824fa3d5b70ea6324a0f8bae90`）の修正版計画・設計を反映後、ユーザーが質問ツールで「着工する」を選択（2026-12-19）。main 統合・CLOSED・本番配備・実 Discord 送信は別承認のため未実施。
 - 正本: [計画書](../batches/B-289-SLOT-ANNOUNCE-MIN-MULT.md) / [設計メモ](2026-12-19-B-289-slot-announce-min-mult-design.md)
 - 単体テスト結果: [test-summary.txt](2026-12-19-B-289-evidence/test-summary.txt) / [gradle-test-jar.log](2026-12-19-B-289-evidence/gradle-test-jar.log) / [TEST-dev.fugu.gacha.SlotAnnounceTest.xml](2026-12-19-B-289-evidence/TEST-dev.fugu.gacha.SlotAnnounceTest.xml)
@@ -117,10 +118,21 @@ main が `df2cdc48`（B-279 Fix-5・B-260b 取り込み後）へ進んでいた�
 - **ライブテスト**: 既存 `live-test.ps1` にスロット告知を発火・検証するシナリオがないため、Mineflayer 2-Bot ライブテストは未実施。ゲーム内スクリーンショット・実クライアント確認も未実施（必要ならユーザーが検証スロットで別途確認）。
 - **実 Discord 送信**: 実チャンネルへの送信、DiscordSRV/JDA 実機接続、実 Webhook 操作は未実施（単体テストは偽出力／記録プロキシのみ）。
 - **本番配備**: 本番 `26.2 - コピー` へのステージ・設定反映・再起動は未実施（別承認）。
-- **main 統合・CLOSED 化**: 実施前。統合時には最新 main と B-285/B-279/B-287 等の共有差分・実配線・既存 Discord ゲート再照合が必要。
+- **main 統合・CLOSED 化**: 2026-12-19 ユーザー承認後に `main` へ統合（`d6960aa3`）、統合後確認・CLOSED 承認を経て `CLOSED PASS`（§7）。統合前に最新 main `df2cdc48`（B-279 Fix-5・B-260b 取り込み後）をブランチへ取り込み、競合なし・`fugu-gacha` 共有差分は `Gacha*` のみで本バッチ対象ファイルと非重複・配線影響なしを再照合し、52 suites / 377 tests PASS を再実行済み（§3.1）。
 
 ---
 
 ## 6. 保護対象非接触
 
-本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 DB/playerdata、`secrets/`、人 OP 名 5 名、`ai-worker/`、実 Discord サーバーには触れていない。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで編集していない。
+本番 `C:\Users\12100f\Desktop\26.2 - コピー`、`distribution/client-installer/pins.json`、本番 DB/playerdata、`secrets/`、人 OP 名 5 名、`ai-worker/`、実 Discord サーバーには触れていない。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで編集せず、main 統合・CLOSED 承認後に main 側で更新した。
+
+---
+
+## 7. main 統合・CLOSED 化（2026-12-19）
+
+- 統合前確認: `fugu-coord.ps1 check-main-clean` clean、`merge` リース `lease-9ed55406a5b5` 取得。最新 main `df2cdc48` をブランチへ取り込み（`d0b4dae6`、競合なし）、共有差分・既存 Discord 送出ゲート・実配線を再照合。
+- 取り込み後再検証: `:fugu-gacha:cleanTest :fugu-gacha:test :fugu-gacha:jar` → **52 suites / 377 tests / failures 0 / errors 0 / skipped 0**、jar BUILD SUCCESSFUL（候補 `d0b4dae6`・証跡 `test-summary-merged.txt`）。
+- ユーザー main 統合承認後に `main` へ `--no-ff` マージ: **merge コミット `d6960aa3`**（統合前 main `df2cdc48`、ブランチ tip `5b754bfb`）。競合なし、`git status` clean。
+- merge リース `lease-9ed55406a5b5` を解放。`check-main-clean` clean を確認。
+- ユーザー CLOSED 承認後に計画書を `CLOSED PASS` 化し、本検証記録・`docs/STATUS.md`・`docs/NEXT-CONTEXT.md` を更新。レーン登録解除と worktree 片付けを実施。
+- 未実施は §5 のとおり（実クライアント確認・2-Bot ライブ・実 Discord 送信・本番配備は別承認）。
