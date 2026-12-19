@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatSkills;
 import dev.fugu.combat.core.CombatStats;
 import dev.fugu.combat.core.CooldownMath;
@@ -307,7 +308,7 @@ final class WarriorSkillExecutor {
         world.spawnParticle(Particle.EXPLOSION, center, 4, 0.5, 0.3, 0.5, 0.0);
         world.spawnParticle(Particle.FLAME, center, 28, radius * 0.4, 0.4, radius * 0.4, 0.06);
         world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 1.0f, 1.1f);
-        player.sendActionBar(Component.text(evolved ? "業火一閃・反撃！" : "破岩のカウンター！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "業火一閃・反撃！" : "破岩のカウンター！", NamedTextColor.GOLD));
         return true;
     }
 
@@ -344,7 +345,7 @@ final class WarriorSkillExecutor {
         player.getWorld().spawnParticle(Particle.SWEEP_ATTACK, arcPos, 3, 0.8, 0.2, 0.8, 0);
         player.getWorld().spawnParticle(Particle.FLAME, arcPos, 14, 1.0, 0.3, 1.0, 0.03);
         player.playSound(origin, Sound.ENTITY_PLAYER_ATTACK_SWEEP, 1.0f, comboEnhanced ? 0.75f : 0.9f);
-        player.sendActionBar(
+        ActionBarOutbox.show("FuguCombat", player,
                 Component.text(comboEnhanced ? "戦斧衝撃波（連携）！" : "豪剣重撃！", NamedTextColor.GOLD));
         return new SkillService.HeavyAttackOutcome(hits, hitAny);
     }
@@ -408,7 +409,7 @@ final class WarriorSkillExecutor {
                             },
                             delay);
         }
-        player.sendActionBar(Component.text(evolved ? "紅蓮大薙ぎ！" : "豪剣薙ぎ！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "紅蓮大薙ぎ！" : "豪剣薙ぎ！", NamedTextColor.GOLD));
         return true;
     }
 
@@ -483,7 +484,7 @@ final class WarriorSkillExecutor {
                             3 * step + 1L);
         }
         player.playSound(player.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 0.7f, 1.3f);
-        player.sendActionBar(Component.text(evolved ? "迅雷破城！" : "突撃突破！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "迅雷破城！" : "突撃突破！", NamedTextColor.AQUA));
         return true;
     }
 
@@ -515,7 +516,7 @@ final class WarriorSkillExecutor {
         }
         player.getWorld().spawnParticle(Particle.END_ROD, player.getLocation().add(0, 1.0, 0), 20, 0.8, 0.6, 0.8, 0.04);
         player.playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, 1.0f, 0.9f);
-        player.sendActionBar(Component.text(evolved ? "金剛不壊！" : "鉄壁の構え！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "金剛不壊！" : "鉄壁の構え！", NamedTextColor.GOLD));
         return true;
     }
 
@@ -566,7 +567,7 @@ final class WarriorSkillExecutor {
                             }
                         },
                         delay);
-        player.sendActionBar(Component.text(evolved ? "マグマ裂震！" : "大地粉砕！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "マグマ裂震！" : "大地粉砕！", NamedTextColor.GOLD));
         return true;
     }
 
@@ -604,7 +605,7 @@ final class WarriorSkillExecutor {
                             },
                             i * step);
         }
-        player.sendActionBar(Component.text(evolved ? "嵐刃暴風！" : "旋風乱舞！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "嵐刃暴風！" : "旋風乱舞！", NamedTextColor.AQUA));
         return true;
     }
 
@@ -639,7 +640,7 @@ final class WarriorSkillExecutor {
         }
         player.getWorld().spawnParticle(Particle.END_ROD, player.getLocation().add(0, 1.2, 0), 22, 1.5, 0.5, 1.5, 0.06);
         player.playSound(player.getLocation(), Sound.ENTITY_RAVAGER_ROAR, 0.85f, 1.1f);
-        player.sendActionBar(Component.text(evolved ? "戦神の鼓舞！" : "覇者の咆哮！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "戦神の鼓舞！" : "覇者の咆哮！", NamedTextColor.GOLD));
         return true;
     }
 
@@ -649,7 +650,7 @@ final class WarriorSkillExecutor {
         counters.put(player.getUniqueId(), new CounterState(System.currentTimeMillis() + durationMs, item));
         player.getWorld().spawnParticle(Particle.FLAME, player.getLocation().add(0, 1.0, 0), 16, 0.5, 0.5, 0.5, 0.02);
         player.playSound(player.getLocation(), Sound.ITEM_SHIELD_BLOCK, 0.9f, 1.4f);
-        player.sendActionBar(Component.text(evolved ? "業火の構え…" : "破岩の構え…", NamedTextColor.YELLOW));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "業火の構え…" : "破岩の構え…", NamedTextColor.YELLOW));
         return true;
     }
 
@@ -735,7 +736,7 @@ final class WarriorSkillExecutor {
                                 }
                             });
         }
-        player.sendActionBar(Component.text(evolved ? "終焉・紅蓮覇王斬！" : "天裂・覇王断！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(evolved ? "終焉・紅蓮覇王斬！" : "天裂・覇王断！", NamedTextColor.GOLD));
         return true;
     }
 

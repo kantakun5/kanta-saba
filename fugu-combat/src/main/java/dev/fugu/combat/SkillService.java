@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -272,19 +273,19 @@ public final class SkillService {
 
     public boolean castFromSlot(Player player, int slot, boolean allowAutoCombatMode) {
         if (slot < 0 || slot >= 6) {
-            player.sendActionBar(Component.text("スロットは 1〜6", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("スロットは 1〜6", NamedTextColor.RED));
             return false;
         }
         CombatPlayer data = store.getOrCreate(player);
         data.ensureLoadout();
         String skillId = data.loadout().get(slot);
         if (skillId == null || skillId.isBlank()) {
-            player.sendActionBar(Component.text("そのスロットは空です", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("そのスロットは空です", NamedTextColor.RED));
             return false;
         }
         Optional<SkillItem> resolved = statsService.resolveSlot(player, slot);
         if (resolved.isEmpty()) {
-            player.sendActionBar(Component.text("スキルを所持していません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("スキルを所持していません", NamedTextColor.RED));
             return false;
         }
         return cast(player, resolved.get(), allowAutoCombatMode);
@@ -300,11 +301,11 @@ public final class SkillService {
         }
         CombatPlayer data = store.getOrCreate(player);
         if (data.job() == null || !data.job().implemented()) {
-            player.sendActionBar(Component.text("戦闘ジョブ未選択。/combat class で選択してください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("戦闘ジョブ未選択。/combat class で選択してください", NamedTextColor.RED));
             return false;
         }
         if (!allowAutoCombatMode && modeService != null && modeService.mode(player) != CombatMode.COMBAT) {
-            player.sendActionBar(Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
             return false;
         }
         Optional<SkillDefinition> optional = CombatSkills.byId(item.skillId());
@@ -313,12 +314,12 @@ public final class SkillService {
         }
         SkillDefinition definition = optional.get();
         if (!definition.jobId().equals(data.job().id())) {
-            player.sendActionBar(Component.text("この職のスキルではありません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("この職のスキルではありません", NamedTextColor.RED));
             return false;
         }
         long remaining = cooldowns.remainingMillis(player.getUniqueId(), item.skillId());
         if (remaining > 0L) {
-            player.sendActionBar(
+            ActionBarOutbox.show("FuguCombat", player,
                     Component.text(
                             definition.name()
                                     + " CD "
@@ -338,7 +339,7 @@ public final class SkillService {
         if (effectiveCost > 0) {
             spendReceipt = souls.spendOrBloodMagicWithReceipt(player, effectiveCost);
             if (spendReceipt == null) {
-                player.sendActionBar(Component.text("ソウルが足りません", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCombat", player, Component.text("ソウルが足りません", NamedTextColor.RED));
                 return false;
             }
         }
@@ -479,7 +480,7 @@ public final class SkillService {
                 1.0f,
                 comboEnhanced ? 0.9f : 0.75f);
         if (primary == null) {
-            player.sendActionBar(
+            ActionBarOutbox.show("FuguCombat", player,
                     Component.text(comboEnhanced ? "重撃（連携）！" : "重撃！", NamedTextColor.AQUA));
             return new HeavyAttackOutcome(0, false);
         }
@@ -510,7 +511,7 @@ public final class SkillService {
                 }
             }
         }
-        player.sendActionBar(
+        ActionBarOutbox.show("FuguCombat", player,
                 Component.text(comboEnhanced ? "連携重撃（貫通）！" : "重撃！", NamedTextColor.GOLD));
         return new HeavyAttackOutcome(hits, hitAny);
     }
@@ -913,14 +914,14 @@ public final class SkillService {
                 traps.stream().filter(t -> t.owner().equals(player.getUniqueId())).count();
         int limit = item.uniqueTier() >= 1 ? 2 : 1;
         if (active >= limit) {
-            player.sendActionBar(Component.text("罠はこれ以上置けません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("罠はこれ以上置けません", NamedTextColor.RED));
             return false;
         }
         Location at = player.getLocation().clone();
         traps.add(new Trap(player.getUniqueId(), at, System.currentTimeMillis() + 10_000L, item));
         player.getWorld().spawnParticle(Particle.CRIT, at.clone().add(0, 0.2, 0), 12, 0.4, 0.1, 0.4, 0);
         player.playSound(at, Sound.BLOCK_TRIPWIRE_CLICK_ON, 1.0f, 0.8f);
-        player.sendActionBar(Component.text("罠を設置した", NamedTextColor.GREEN));
+        ActionBarOutbox.show("FuguCombat", player, Component.text("罠を設置した", NamedTextColor.GREEN));
         return true;
     }
 
@@ -928,7 +929,7 @@ public final class SkillService {
         double range = 24.0 + effectiveSkillRange(player, stats);
         LivingEntity target = raycastEntity(player, range);
         if (target == null) {
-            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("対象がいません", NamedTextColor.RED));
             return false;
         }
         int tier = item.uniqueTier();
@@ -964,7 +965,7 @@ public final class SkillService {
                 elemDmgPct,
                 isDummy);
         player.playSound(player.getLocation(), Sound.ENTITY_ARROW_HIT_PLAYER, 1.0f, 1.4f);
-        player.sendActionBar(Component.text("狩人の印を付けた", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text("狩人の印を付けた", NamedTextColor.GOLD));
         return true;
     }
 
@@ -984,7 +985,7 @@ public final class SkillService {
                         HunterTiers.backstepBonusPercent(item.uniqueTier())));
         player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 12, 0.3, 0.1, 0.3, 0.02);
         player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.4f);
-        player.sendActionBar(Component.text("バックステップ", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text("バックステップ", NamedTextColor.AQUA));
         return true;
     }
 
@@ -1008,7 +1009,7 @@ public final class SkillService {
                         radius,
                         item));
         player.playSound(center, Sound.ENTITY_ARROW_SHOOT, 1.0f, 0.7f);
-        player.sendActionBar(
+        ActionBarOutbox.show("FuguCombat", player,
                 Component.text(item.evolved() ? "雷嵐" : "ボルトの雨", NamedTextColor.GREEN));
         return true;
     }
@@ -1016,7 +1017,7 @@ public final class SkillService {
     private boolean net(Player player, SkillItem item, CombatStats stats) {
         boolean hit = netCast(player, item, stats, false);
         if (!hit) {
-            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("対象がいません", NamedTextColor.RED));
             return false;
         }
         if (item.uniqueTier() >= 3) {
@@ -1133,7 +1134,7 @@ public final class SkillService {
         double rayRange = 20.0 + effectiveSkillRange(player, stats);
         LivingEntity target = raycastEntity(player, rayRange);
         if (target == null) {
-            player.sendActionBar(Component.text("対象がいません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("対象がいません", NamedTextColor.RED));
             return false;
         }
         int tier = item.uniqueTier();
@@ -1289,7 +1290,7 @@ public final class SkillService {
                             },
                             2 * step + 1L);
             player.playSound(origin, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 0.8f);
-            player.sendActionBar(Component.text("百獣の斉射！", NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("百獣の斉射！", NamedTextColor.GOLD));
             return true;
         }
 
@@ -1353,7 +1354,7 @@ public final class SkillService {
                         },
                         2 * step + 2L);
         player.playSound(origin, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.0f, 0.8f);
-        player.sendActionBar(Component.text("百獣の王！", NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguCombat", player, Component.text("百獣の王！", NamedTextColor.GOLD));
         return true;
     }
 

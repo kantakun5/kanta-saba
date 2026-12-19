@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -145,7 +146,7 @@ public final class CombatModeService {
         }
         CombatPlayer data = store.getOrCreate(player);
         if (data.mode() == targetMode) {
-            player.sendActionBar(Component.text(targetMode.display(), NamedTextColor.AQUA));
+            ActionBarOutbox.show("FuguCombat", player, Component.text(targetMode.display(), NamedTextColor.AQUA));
             return true;
         }
         long now = System.currentTimeMillis();
@@ -155,7 +156,7 @@ public final class CombatModeService {
             long until = modeSwitchCdUntilMs.getOrDefault(id, 0L);
             if (now < until) {
                 long remain = until - now;
-                player.sendActionBar(
+                ActionBarOutbox.show("FuguCombat", player,
                         Component.text(
                                 String.format(Locale.ROOT, "戦闘中の切替CD あと %.1fs", remain / 1000.0),
                                 NamedTextColor.RED));
@@ -181,7 +182,7 @@ public final class CombatModeService {
         }
         CombatSkillVfxEffects.playModeDrawSound(player, data.job(), targetMode == CombatMode.COMBAT);
         String msg = targetMode.display();
-        player.sendActionBar(
+        ActionBarOutbox.show("FuguCombat", player,
                 Component.text(
                         msg,
                         targetMode == CombatMode.COMBAT ? NamedTextColor.GOLD : NamedTextColor.GREEN));
@@ -198,18 +199,18 @@ public final class CombatModeService {
         }
         CombatPlayer data = store.getOrCreate(player);
         if (data.job() == null || !data.job().implemented()) {
-            player.sendActionBar(Component.text("戦闘ジョブ未選択。/combat class で選択してください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("戦闘ジョブ未選択。/combat class で選択してください", NamedTextColor.RED));
             return false;
         }
         if (data.mode() != CombatMode.COMBAT) {
-            player.sendActionBar(Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
             return false;
         }
         UUID id = player.getUniqueId();
         long now = System.currentTimeMillis();
         long until = dodgeCdUntilMs.getOrDefault(id, 0L);
         if (now < until) {
-            player.sendActionBar(
+            ActionBarOutbox.show("FuguCombat", player,
                     Component.text(
                             String.format(Locale.ROOT, "回避 CD %.1fs", (until - now) / 1000.0),
                             NamedTextColor.RED));
@@ -251,7 +252,7 @@ public final class CombatModeService {
             skillService.grantPhantomCharge(player, 5_000L);
             skillService.triggerPhantomFollowUp(player);
         }
-        player.sendActionBar(Component.text("回避！", NamedTextColor.AQUA));
+        ActionBarOutbox.show("FuguCombat", player, Component.text("回避！", NamedTextColor.AQUA));
         if (motionBroadcaster != null) {
             motionBroadcaster.broadcastPlay(
                     player, CombatMotionBroadcaster.motionIdForDodge(data.job(), false), 1.0f, 0);
@@ -315,7 +316,7 @@ public final class CombatModeService {
             player.playSound(player.getLocation(), Sound.ITEM_TRIDENT_RETURN, 0.7f, 1.5f);
             CombatSkillVfxEffects.playJustDodgeAudio(player);
             String msg = "ジャスト回避！ ソウル+15 / 次攻撃+" + Math.round(counterBonus) + "%";
-            player.sendActionBar(Component.text(msg, NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguCombat", player, Component.text(msg, NamedTextColor.GOLD));
             if (motionBroadcaster != null) {
                 motionBroadcaster.broadcastPlay(
                         player, CombatMotionBroadcaster.motionIdForDodge(data.job(), true), 1.0f, 3);
@@ -346,18 +347,18 @@ public final class CombatModeService {
         }
         CombatPlayer data = store.getOrCreate(player);
         if (data.job() == null || !data.job().implemented()) {
-            player.sendActionBar(Component.text("戦闘ジョブ未選択。/combat class で選択してください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("戦闘ジョブ未選択。/combat class で選択してください", NamedTextColor.RED));
             return false;
         }
         if (data.mode() != CombatMode.COMBAT) {
-            player.sendActionBar(Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCombat", player, Component.text("戦闘モード（G）に切り替えてください", NamedTextColor.RED));
             return false;
         }
         UUID id = player.getUniqueId();
         long now = System.currentTimeMillis();
         long until = heavyCdUntilMs.getOrDefault(id, 0L);
         if (now < until) {
-            player.sendActionBar(
+            ActionBarOutbox.show("FuguCombat", player,
                     Component.text(
                             String.format(Locale.ROOT, "重撃 CD %.1fs", (until - now) / 1000.0),
                             NamedTextColor.RED));
