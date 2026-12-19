@@ -118,6 +118,13 @@ public final class JukeboxV2BotScenario {
     private static final Pattern CUT04_INT_PATTERN = Pattern.compile("\\d+");
     private static final Pattern CUT04_DAYTIME_PATTERN =
             Pattern.compile("(?i)(?:time is|daytime|時刻は?)\\D*(\\d{1,6})");
+    // Host-bot (fugubot2) headbang control via shared outDir files: this client
+    // writes the control file, the host bot applies "jb headbang on/off" itself
+    // and writes the ack file after a settle delay (running the plugin command
+    // under another player's name does not change the Bukkit CommandSender on
+    // Paper 26.2, so it cannot toggle the host).
+    private static final String CUT04_HOST_HEADBANG_CONTROL_FILE = "host-headbang-control.txt";
+    private static final String CUT04_HOST_HEADBANG_ACK_FILE = "host-headbang-ack.txt";
 
     private static final String HOST_BOT = "fugubot2";
     private static final String TRACK1_ID = "trk_v2shot01";
@@ -798,7 +805,7 @@ public final class JukeboxV2BotScenario {
         phase = Phase.CUT04_BUILD_CELLS;
     }
 
-    private void tickCut04BuildCells(Minecraft client) {
+    private void tickCut04BuildCells(Minecraft client) throws IOException {
         String selfTest = cut04Hash01SelfTest();
         cut04HashSelfTest = selfTest;
         if (selfTest.startsWith("FAIL")) {
@@ -830,14 +837,43 @@ public final class JukeboxV2BotScenario {
         }
         // Baseline segment runs with headbang OFF; ON segments re-enable it per segment.
         // ホストセッション（fugubot2）が 24m 以内で常時再生しているため、CUT04 中は
-        // ホストのヘドバン設定を OFF に固定してクライアントのプローブセッションのみで
-        // ON/OFF を対照する (host session keeps playing for CUT05, only its headbang is OFF)。
+        // ホストのヘドバン設定も OFF に固定し、クライアントのプローブセッションのみで
+        // ON/OFF を対照する。他プレイヤー名義で実行する方式は元の
+        // CommandSender のままプラグインに届きホスト設定が変わらないため、代わりに
+        // 制御ファイル経由でホスト自身に "jb headbang off" を送らせる（host session
+        // keeps playing for CUT05, only its headbang is OFF）。ack は tickCut04WaitMobs
+        // の readiness 条件とし、サーバー処理完了後に BASELINE_OFF が始まる。
         sendCommand(client, "jb headbang off");
-        sendCommand(client, "execute as " + HOST_BOT + " run jukebox headbang off");
+        Path outDir = resolveOutDir(client);
+        Files.createDirectories(outDir);
+        Files.deleteIfExists(outDir.resolve(CUT04_HOST_HEADBANG_ACK_FILE));
+        Files.writeString(
+                outDir.resolve(CUT04_HOST_HEADBANG_CONTROL_FILE), "off", StandardCharsets.UTF_8);
         subTicks = 0;
         cut04WaitTotalTicks = 0;
         tickWait = 16;
         phase = Phase.CUT04_WAIT_MOBS;
+    }
+
+    private void writeHostHeadbangControl(Minecraft client, String state) throws IOException {
+        Path dir = resolveOutDir(client);
+        Files.createDirectories(dir);
+        Files.writeString(
+                dir.resolve(CUT04_HOST_HEADBANG_CONTROL_FILE), state, StandardCharsets.UTF_8);
+    }
+
+    /** Returns the trimmed ack content, or a placeholder when missing/unreadable. */
+    private String readHostHeadbangAck(Minecraft client) {
+        Path ack = resolveOutDir(client).resolve(CUT04_HOST_HEADBANG_ACK_FILE);
+        if (!Files.isRegularFile(ack)) {
+            return "<missing>";
+        }
+        try {
+            String value = Files.readString(ack, StandardCharsets.UTF_8).strip();
+            return value.isEmpty() ? "<empty>" : value;
+        } catch (IOException e) {
+            return "<unreadable>";
+        }
     }
 
     private void tickCut04WaitMobs(Minecraft client) {
@@ -873,7 +909,12 @@ public final class JukeboxV2BotScenario {
                 && ownNow.track() != null
                 && cut04TrackId().equals(ownNow.track().trackId())
                 && !ownNow.paused();
-        if (allPresent && pigSeedsOk && cut04TrackPlaying) {
+        // Host headbang OFF must be acked (host bot applied it and waited ~10 ticks)
+        // before BASELINE_OFF starts, otherwise the always-playing host session
+        // would keep moving the arena mobs during OFF segments.
+        String hostHeadbangAck = readHostHeadbangAck(client);
+        boolean hostHeadbangOffAcked = "off".equals(hostHeadbangAck);
+        if (allPresent && pigSeedsOk && cut04TrackPlaying && hostHeadbangOffAcked) {
             cut04PigSeedA = seedA;
             cut04PigSeedB = seedB;
             cut04PigUuidNbtApplied = pigUuidNbtApplied;
@@ -925,7 +966,8 @@ public final class JukeboxV2BotScenario {
                             + ", pigUuidNbtApplied=" + pigUuidNbtApplied
                             + ", pigAttemptA=" + cut04PigAttemptA + ", pigAttemptB=" + cut04PigAttemptB
                             + ", seedA=" + seedA + ", seedB=" + seedB
-                            + ", cut04TrackPlaying=" + cut04TrackPlaying + ")");
+                            + ", cut04TrackPlaying=" + cut04TrackPlaying
+                            + ", hostHeadbangAck=" + hostHeadbangAck + ")");
         }
     }
 
@@ -939,8 +981,10 @@ public final class JukeboxV2BotScenario {
             }
             JukeboxNetworking.sendControl(own.instanceId(), "SEEK", seekMs);
         }
-        // ON segments turn on only this client's probe session; the host (fugubot2)
-        // session stays OFF for all of CUT04 (set in tickCut04BuildCells) so the
+        // ON/OFF switching here toggles only this client's own probe session via
+        // "jb headbang on/off". The host (fugubot2) session stays OFF for all of
+        // CUT04: it is pinned OFF through host-headbang-control.txt in
+        // tickCut04BuildCells (and restored to ON in tickCut04Restore), so the
         // always-playing host session cannot move the arena mobs during OFF segments.
         switch (segment) {
             case BASELINE_OFF, OFF_CALM, OFF_HYPE -> sendCommand(client, "jb headbang off");
@@ -1114,9 +1158,14 @@ public final class JukeboxV2BotScenario {
         }
         restoreCut04World(client);
         // Restore the default headbang ON for both this client and the host bot
-        // (host was pinned OFF for CUT04); chat-only sends, failure is non-fatal.
+        // (host was pinned OFF for CUT04 via the control file). No ack wait:
+        // later cuts do not depend on headbang. Failure is non-fatal.
         sendCommand(client, "jb headbang on");
-        sendCommand(client, "execute as " + HOST_BOT + " run jukebox headbang on");
+        try {
+            writeHostHeadbangControl(client, "on");
+        } catch (Throwable t) {
+            LOG.warn("Failed to write host headbang control 'on' in CUT04 restore: {}", t.getMessage());
+        }
         sendCommand(client, "tp " + user + " 10005.0 150 10007.2 facing 10005.5 150.85 10002.2");
         sendCommand(client, "execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]");
         sendCommand(client, "jb listen " + HOST_BOT);
@@ -2673,6 +2722,24 @@ public final class JukeboxV2BotScenario {
             client.options.setCameraType(CameraType.FIRST_PERSON);
             client.options.keyPlayerList.setDown(false);
             closeCurrentScreen(client);
+            // CUT04 failure-path restore (also idempotent on the normal cleanup
+            // path, where tickCut04Restore already restored ON): if CUT04 was
+            // started, return both this client and the host bot to the default
+            // headbang ON so a gate failure cannot leave either pinned OFF.
+            if (cut04CellsBuilt) {
+                try {
+                    writeHostHeadbangControl(client, "on");
+                } catch (Throwable ignored) {
+                }
+                try {
+                    if (client.getConnection() != null
+                            && client.getConnection().getConnection() != null
+                            && client.getConnection().getConnection().isConnected()) {
+                        client.getConnection().sendCommand("jb headbang on");
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
             if (client.getConnection() != null && client.getConnection().getConnection().isConnected()) {
                 client.getConnection().sendCommand("jb unlisten");
                 client.getConnection().sendCommand("jb stop");
