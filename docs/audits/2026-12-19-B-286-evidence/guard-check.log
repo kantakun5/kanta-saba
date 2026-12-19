@@ -1,0 +1,25 @@
+﻿=== guard check 2026-12-19T18:00:34.9635315+09:00 ===
+TARGET=C:\Users\12100f\Desktop\26.2 beta
+EXIT=1
+REFUSAL: target folder is not empty: C:\Users\12100f\Desktop\26.2 beta
+発生場所 C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\distribution\scripts\stage-beta-26.
+2.ps1:193 文字:7
++       throw "REFUSAL: target folder is not empty: $TargetFull"
++       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (REFUSAL: target...sktop\26.2 beta:String) [], RuntimeException
+    + FullyQualifiedErrorId : REFUSAL: target folder is not empty: C:\Users\12100f\Desktop\26.2 beta
+ 
+
+TARGET=C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\docs\audits
+EXIT=1
+REFUSAL: target is inside repository: C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\docs\a
+udits
+発生場所 C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b286-beta-staging\distribution\scripts\stage-beta-26.
+2.ps1:149 文字:11
++           throw "REFUSAL: target is inside $($entry.Label): $TargetFu ...
++           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (REFUSAL: target...ing\docs\audits:String) [], RuntimeException
+    + FullyQualifiedErrorId : REFUSAL: target is inside repository: C:\Users\12100f\.local\share\opencode\worktree\779 
+   a04\wt-b286-beta-staging\docs\audits
+ 
+
