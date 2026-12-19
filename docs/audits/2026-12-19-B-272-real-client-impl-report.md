@@ -4,6 +4,7 @@
 - ブランチ / HEAD: `feat/b272-actionbar-arbiter` / `42c89b61`
 - 対象設計: [台帳 §5.4](2026-12-19-B-272-pre-implementation-ledger.md)・[設計メモ §7.4](2026-12-19-B-272-actionbar-arbiter-design.md)（専用受け手の画面で A→B と自然フェードを連続フレーム／スクリーンショットで確認）
 - 状態: **コンパイル成功・実クライアント未実行**（起動・実行は指揮官担当。本報告は実装証跡であり、画面上のアクションバー文言の可視性は未検証）
+- 追記（指揮官・2026-12-19 13:33〜13:38）: 本報告の「未実行」は実装時点の状態。その後 `slot-3` で実クライアント `b272-actionbar` 2 回連続 PASS・Visual QA PASS まで実施済み。実施結果は [verification.md §4.2](2026-12-19-B-272-verification.md) と [visual-qa.md](2026-12-19-B-272-visual-qa.md)、証跡は `docs/audits/2026-12-19-B-272-evidence/real-b272-run1/`・`real-b272-run2/` を参照（パトロール P3: 文書の陳腐化回避のための注記）。なお `trigger_b` ステップ詳細の固定文言「overwrites A within 2s lease」は実測 `aToQuickMs=2584/2556` と不整合（P2・コード未修正・検証記録に既知事項として明記）。
 
 ## 1. 変更ファイル（所有ファイルのみ・commit なし）
 

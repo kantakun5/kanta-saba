@@ -38,6 +38,16 @@ $Scenario = "b272-core-absent-smoke"
 $PaperPort = 1127
 $RconPort = 25579
 $BuildDirName = "wt-b272-actionbar-arbite-dd97d051"
+$EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
+if (Test-Path -LiteralPath $EnvScript) {
+  . $EnvScript
+  if (Get-Command Get-FuguBuildRoot -ErrorAction SilentlyContinue) {
+    $resolved = [string](Get-FuguBuildRoot $Root)
+    if (-not [string]::IsNullOrWhiteSpace($resolved)) {
+      $BuildDirName = Split-Path -Leaf $resolved
+    }
+  }
+}
 
 $ExpectedJars = [ordered]@{
   "fugu-raid"       = "FuguRaid-0.1.0-RAID.jar"

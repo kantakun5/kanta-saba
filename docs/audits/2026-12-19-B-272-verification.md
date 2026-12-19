@@ -93,7 +93,7 @@
 
 ### 4.1 2-Bot ライブ検証（PASS）
 
-- 枠: `slot-3`（`%LOCALAPPDATA%\fugu-verify\slot-3`）、coord lease `lease-0743c77d5524`（確保後、終了・復元確認後に release）。検証ビルドは本ブランチのビルド JAR 13 本（`FuguCore` ＋移行 12 モジュール）を配置前バックアップのうえ手動配置（`stage-prod-26.2.ps1` は manifest の `fugu-core-plugin` SHA 不一致で preflight 失敗するため、B-209 の前例に倣い手動配置）。
+- 枠: `slot-3`（`%LOCALAPPDATA%\fugu-verify\slot-3`）、coord lease `lease-0743c77d5524`（取得 13:13:38 JST / expires 14:23:38 JST、終了・復元確認後に release。証跡 JSON の `coordLeaseId` は `-NoCoord` 実行のため空）。検証ビルドは本ブランチのビルド JAR 13 本（`FuguCore` ＋移行 12 モジュール）を配置前バックアップのうえ手動配置（`stage-prod-26.2.ps1` は manifest の `fugu-core-plugin` SHA 不一致で preflight 失敗するため、B-209 の前例に倣い手動配置）。
 - **`b272-actionbar-arbiter` 2 回連続 PASS**（証跡: `docs/audits/2026-12-19-B-272-evidence/live-test-b272-run1.json` / `-run2.json` ＋各スクショ PNG）:
   - Run1 `20261219-132411-custom-p46624`: pass=true / 9/9 ステップ / 67,054ms / `fuguOrViaErrorCount=0` / newErrorCount=1（既知の FuguProposalBridge DEVELOPMENT secret 警告のみ）。A: `[ActionBar] 仲裁所有者: FuguCombat / リース: L-22 / 残り 1890ms（有効）`・`packetA=生活モード`。B: `FuguPlayerUx / L-23 / 残り 1835ms`・`packetB=ウシを優しくなでた！ ♥`・Bot2 NONE・A 推定期限 `1797654289316` > B `polledAt=1797654288173`。期限後 NONE。権限あり/なし・コンソール・オフライン/未存在を確認。
   - Run2 `20261219-132603-custom-p21692`: pass=true / 9/9 ステップ / 65,816ms / `fuguOrViaErrorCount=0` / newErrorCount=1（同上）。
@@ -107,30 +107,35 @@
 
 ### 4.2 実クライアント検証＋独立 Visual QA（PASS）
 
-- 資源: `slot-3`（上記）＋ `gui-client` lease `lease-2726fcad3c4d`（終了後 release）。実 Minecraft 26.2 クライアント＋Fabric Companion＋clientBot（`real-client-test.ps1 -RequireCompanion`）。全 Run で `COMPANION_GATE verified=True gateConfigured accepted`・`fuguErrors=0`、FuguCore config/`server.properties`/`ops.json` SHA 前後一致。
+- 資源: `slot-3`（上記）＋ `gui-client` lease `lease-2726fcad3c4d`（取得 13:32:10 JST / expires 14:07:10 JST、終了後 release）。実 Minecraft 26.2 クライアント＋Fabric Companion＋clientBot（`real-client-test.ps1 -RequireCompanion`）。全 Run で `COMPANION_GATE verified=True gateConfigured accepted`・`fuguErrors=0`、FuguCore config/`server.properties`/`ops.json` SHA 前後一致。
 - **専用シナリオ `b272-actionbar` 2 回連続 PASS**（新規 `ActionBarArbiterBotScenario.java`＋`FuguClientBotMod` 登録。証跡: `docs/audits/2026-12-19-B-272-evidence/real-b272-run1/`・`real-b272-run2/`）:
-  - Run1 `20261219-133219-slot-3-p40824-b272-actionbar`: report pass=true / 26,803ms / 8 screenshots / `quickPetSent=true` / 牛距離 3.00m / セットアップ→A 間隔 11,500ms。連続フレーム 10fps 166 枚（`FUGU_BOT_FRAMES_DIR`）→ 5.8 秒アニメーション WebP（`b272-actionbar-run1-5.8s.webp` 421,700 B・RIFF/WEBP VP8X anim）＋ 12 コマコンタクトシート PNG を生成。`aSentElapsedMs=19631`・`bQuickElapsedMs=22215`（差 2,584ms のため実クライアント画面での B 上書きは A のサーバーリース期限内ではなかった。リース期限内の後勝ちは 2-Bot 側 Run で管理コマンドにより確認済み）。
+  - Run1 `20261219-133219-slot-3-p40824-b272-actionbar`: report pass=true / 26,803ms / 8 screenshots / `quickPetSent=true` / 牛距離 3.00m / セットアップ→A 間隔 11,500ms。連続フレーム 10fps（`FUGU_BOT_FRAMES_DIR`・`FUGU_BOT_FRAMES_FPS=10`・errors=0）166 枚 → 5.8 秒アニメーション WebP（`b272-actionbar-run1-5.8s.webp` 421,700 B・RIFF/WEBP VP8X anim）＋ 12 コマコンタクトシート PNG を生成（フレーム記録の `frames-capture-summary.txt`・`frames-timing.tsv` を証跡へ同梱）。`aSentElapsedMs=19631`・`bQuickElapsedMs=22215`（差 2,584ms のため実クライアント画面での B 上書きは A のサーバーリース期限内ではなかった。リース期限内の後勝ちは 2-Bot 側 Run で管理コマンドにより確認済み）。
   - Run2 `20261219-133350-slot-3-p45352-b272-actionbar`: report pass=true / 26,643ms / 8 screenshots / `quickPetSent=true`。
 - **独立 Visual QA**（`gemini-4-neon-high`・harness_bus_call_agy・画像入力）: **PASS** `P0=0/P1=0/P2=0/P3=2`。Run1/Run2 全 16 枚＋コンタクトシートを目視: `01_before` 空 → `02/03` 「生活モード」（AQUA）→ `04-06` 「ウシを優しくなでた！ ♥」（LIGHT_PURPLE・A 同時表示なし）→ `07/08` 自然フェード後空・安定。P3 は依頼文の HP 表記差と桃色文字のコントラスト感のみ。WebP のアニメ再生はビューア仕様で未確認（コンタクトシートで遷移確認済み）。詳細: `docs/audits/2026-12-19-B-272-visual-qa.md`。
-- 実クライアント固有の仕様確認: 実 Companion は `fugu:pet_emote_s2c` を登録するため Mineflayer 用バニラ double-tap フォールバック（`!hasEmoteChannel` ゲート）は発火しない。シナリオは同一サーバー処理（`performWildOrMountPetting` → `ActionBarOutbox.show("FuguPlayerUx", ...)`）へダブルタップ＋素手ホールド 16tick＋`PetNetworking` QUICK_PET の 3 層で到達（Run1/Run2 とも `quickPetSent=true`・B 表示確認）。
+- 実クライアント固有の仕様確認: 実 Companion は `fugu:pet_emote_s2c` を登録するため Mineflayer 用バニラ double-tap フォールバック（`!hasEmoteChannel` ゲート）は発火しない。シナリオは同一サーバー処理（`performWildOrMountPetting` → `ActionBarOutbox.show("FuguPlayerUx", ...)`）へ 3 層（ダブルタップ／素手ホールド 16tick／`PetNetworking` QUICK_PET）を重ねて到達を試みる構成とし（実 Companion ではダブルタップ層は `!hasEmoteChannel` ゲートで発火せず、ホールド＋QUICK_PET 層が到達）、Run1/Run2 とも `quickPetSent=true`・画面に B 表示を確認。なお `report.json` の `trigger_b` ステップ詳細文言は「overwrites A within 2s lease」と固定だが、実測 `aToQuickMs` は Run1 2,584ms・Run2 2,556ms でリース超過後の上書きであり、文言と metrics の不整合は検証ツールの軽微な既知事項（P2・判定に影響なし）。
 - **既存代表 `raid-reborn` 2 回連続 PASS**（証跡: `.../real-raid-reborn-run1/`・`real-raid-reborn-run2/`）:
   - Run1 `20261219-133508-slot-3-p14788-raid-reborn`: report pass=true / 12 ステップ / 46,293ms / 10 screenshots。
   - Run2 `20261219-133727-slot-3-p37988-raid-reborn`: report pass=true / 12 ステップ / 47,700ms / 10 screenshots。
 
 ### 4.3 Core 非配置構成スモーク（FAIL＝1/4 実証）
 
-- パトロール D-2 / 台帳 §5 3b 対応。隔離 ephemeral（`%LOCALAPPDATA%\Temp\opencode\b272-core-absent-smoke`: `paper.jar`＋対象 4 JAR のみ・`FuguCore.jar` なし・ports 1127/25579・終了後削除）で `b272-core-absent-smoke` を実行 → exit 1 / `pass=false` / 129,773ms / `fuguOrViaErrorCount=17`。証跡: `docs/audits/2026-12-19-B-272-evidence/core-absent-smoke/`（JSON＋latest.log）。
+- パトロール D-2 / 台帳 §5 3b 対応。隔離 ephemeral（`%LOCALAPPDATA%\Temp\opencode\b272-core-absent-smoke`: 準備時は `paper.jar`＋対象 4 JAR のみ・`FuguCore.jar` なし。実行中は live-test が ViaVersion/ViaBackwards 2 JAR を一時追加し終了時削除＝実行時 plugins 6 JAR、ports 1127/25579・終了後削除）で `b272-core-absent-smoke` を実行 → exit 1 / `pass=false` / 129,773ms / `fuguOrViaErrorCount=17`。証跡: `docs/audits/2026-12-19-B-272-evidence/core-absent-smoke/`（JSON＋latest.log）。
 - **FuguRaid のみ PASS**: enable 成功（`HubPanelProvider`/`MapEventProvider` はガードで skip）、`/raid test 12345` → `/raid map` → リフト盤右クリックで非空アクションバー **10 件**（例 `▲ 2F へ上昇 [░░░░░░░░░░] 2.0s`）・`emptyInWindow=0`。FuguCore.jar 不在＋actionbar API 不在の実構成で Compat 直接 one-shot を実行時実証。
 - **FuguPotions FAIL**: `NoClassDefFoundError: dev/fugu/api/trader/TraderEquipmentProvider`（`FuguPotionsPlugin.onEnable:52`）で enable 失敗。
 - **FuguLounge FAIL**: `NoClassDefFoundError: dev/fugu/contracts/ids/AccountId`（`LoungeEconomy.<clinit>:31` → `FuguLoungePlugin.onEnable:116`）で enable 失敗。
 - **FuguMobBridge FAIL**: enable 成功するも 15 秒周期の `CrazyPackSpawner.spawnPack:204` が `NoClassDefFoundError: dev/fugu/api/difficulty/ServerDayQuery` で例外、90 秒観測でアクションバー 0 件。
-- 原因は `FuguCore.jar` が唯一の供給元である `fugu-core-api`/`fugu-contracts` への **B-272 以前からの非アクションバー依存**（設計メモ §2.2 の想定内）。B-272 の変更に起因しない。**「Core 非配置構成で 4 モジュール動作」とは記録しない**（1/4 実証、3/4 は既存依存により不可）。3 モジュールの Compat 直接経路は単体テスト（seam 強制）・静的検査で検証済み。
+- 原因は `FuguCore.jar` が唯一の供給元である `fugu-core-api`/`fugu-contracts` への **B-272 以前からの非アクションバー依存**（設計メモ §2.2 の想定内。git blame で登録時期が B-272 以前であることを確認）。B-272 の変更に起因しない。**「Core 非配置構成で 4 モジュール動作」とは記録しない**（1/4 実証、3/4 は既存依存により不可）。設計メモ §7.1 の検証項目「Core 非配置で任意依存 4 本がロードでき」は未達。3 モジュールの Compat 直接経路は各モジュールの Compat 単体テスト（`RaidActionBarCompatTest`・`PotionsActionBarCompatTest`・`LoungeActionBarCompatTest`・`MobActionBarCompatTest`、seam 強制）・静的検査で検証済み。
 - 付随: 隔離スクリプトが LF のみの改行で Windows PowerShell 5.1 に誤解釈されたため CRLF へ変換して実行（製品コード非影響）。RCON `plugins` の文字列包含による `enabledByPlugins` は無効プラグイン名も拾う粗さがあるが、`enabledByLog` は正しく false で最終判定は実態どおり FAIL。詳細: `docs/audits/2026-12-19-B-272-core-absent-smoke-report.md`。
 
 ### 4.4 未実施・別承認待ち（「検証済み」に含めない）
 
 1. **統合・`main` マージ・CLOSED 化**: 未実施（別承認）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は作業ブランチで未編集。マージ時は最新 main 取り込み・コンフリクト解消・再テスト・再パトロールが必要。
 2. **B-270 の再監査・着工**: 本バッチは B-270 を解除しない。実対象と同じ承認済み構成での全経路排他性・実画面・正規サービス世代の確認と、B-270 正本の改訂・別監査・別承認が別途必要。
+
+### 4.5 独立検証パトロール（新規検証ツール・記録整合性）
+
+- **検証パトロール A**（`ember-patrol`・実クライアント検証ツール・証跡整合性・Read-Only）: **PASS** `P0=0/P1=0/P2=1/P3=6` — [patrol-verify-A](2026-12-19-B-272-patrol-verify-A.md)。P2 はシナリオの `trigger_b` ステップ詳細固定文言と実測（`aToQuickMs` 2,584/2,556ms）の不整合（既知・判定影響なし・本文に明記）。P3 は証跡メタ同梱・文言修正・実装レポート注記済み／残置あり。
+- **検証パトロール B**（Savant 1.4 Free Max・Core 非配置スモーク・記録整合性・Read-Only）: **PASS** `P0=0/P1=0/P2=0/P3=7` — [patrol-verify-B](2026-12-19-B-272-patrol-verify-B.md)。記録面の P3（Via 2 JAR 一時追加の明記、§7.1 未達の併記、Compat 単体テスト名、lease 情報）は反映済み。スクリプトの `$BuildDirName` 固定は `fugu-env.ps1` からの動的解決へ修正（構文解析 PASS）。シナリオ regex の広さは残置明記。
 
 ---
 

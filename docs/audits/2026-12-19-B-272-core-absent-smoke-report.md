@@ -1,4 +1,4 @@
-# B-272 Core 非配置構成スモーク 準備レポート（未実行）
+# B-272 Core 非配置構成スモーク 検証レポート（実行前の準備記録＋実行結果）
 
 - 作成: 2026-12-19（実装担当サブエージェント）
 - ブランチ / HEAD: `feat/b272-actionbar-arbiter` / `42c89b61`
@@ -103,7 +103,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\live-te
 
 想定時間: Paper起動＋台帳ステップで最大約20分（Raid生成が支配的）。MobBridgeの初回tickはenable後15秒周期のため、bot参加後も数tick以内に発火候補が出る。
 
-## 未実行の明記と待機理由
+## 未実行の明記と待機理由（実行前の記録）
+
+> 実行前の記録: 以下は準備完了時点の記載であり、実行結果は末尾「## 実行結果（2026-12-19 13:42〜13:44・指揮官実行）」を正本とする。
 
 スロット3で別のタイミング厳密なライブテストが実行中のため、指示どおり今回は Paper を起動していない（シナリオ・スクリプトの作成と静的確認のみ）。実行は指揮官から改めて指示された時点で上記手順により行う。本レポートのいかなる記述も「Core非配置構成の実行時確認」を主張するものではない（台帳 §5 3b のとおり、実行時証跡が取れるまで未実証として扱う）。
 
@@ -115,7 +117,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\live-te
 
 - 初回実行で `plugins jars mismatch ... actual=[]` となった。原因は本スクリプトが **LF のみの改行** で書かれており、Windows PowerShell 5.1 が LF のみの `.ps1` を誤解釈（行番号ずれ・変数代入の取りこぼし）したこと。既存 `.ps1` と同じ **CRLF（BOM なし UTF-8）** へ変換したところ正常動作した（製品コード・シナリオには影響なし。`.mjs` は LF のまま）。
 - 実行: `powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\b272-core-absent-smoke.ps1 -Force`
-  - ephemeral: `%LOCALAPPDATA%\Temp\opencode\b272-core-absent-smoke`（`paper.jar`＋対象 4 JAR のみ。FuguCore なし。ports 1127/25579。終了後に削除済み）
+  - ephemeral: `%LOCALAPPDATA%\Temp\opencode\b272-core-absent-smoke`（準備時は `paper.jar`＋対象 4 JAR のみ。実行中は live-test ハーネスが ViaVersion/ViaBackwards の 2 JAR を一時追加し、終了時に削除＝`viaJarsRemoved=true`、実行時の plugins は 6 JAR。`FuguCore` は不在のまま。ports 1127/25579。終了後に削除済み）
   - live-test exit=1 → smoke script exit=1、`pass=false`、durationMs=129773、`fuguOrViaErrorCount=17`、`newErrorCount=21`
   - 証跡: [live-test-core-absent-smoke.json](2026-12-19-B-272-evidence/core-absent-smoke/live-test-core-absent-smoke.json)、[latest.log](2026-12-19-B-272-evidence/core-absent-smoke/latest.log)（元の保全先: `%LOCALAPPDATA%\Temp\opencode\b272-core-absent-smoke-evidence\20261219-134446`）
   - ephemeral の `server.properties` / `ops.json` は live-test によりバイト一致復元、ephemeral ディレクトリは削除済み。
@@ -137,5 +139,5 @@ powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\live-te
 
 - **FuguRaid のみ、FuguCore.jar を配置しない構成で「enable 成功・非空アクションバー直接 one-shot 動作・空パケット 0」を実行時に実証した。**
 - FuguPotions / FuguLounge / FuguMobBridge は、FuguCore.jar 不在では **B-272 以前から存在する非アクションバー用途の Core API / Contracts 依存**（`dev.fugu.api.trader.TraderEquipmentProvider`、`dev.fugu.contracts.ids.AccountId`、`dev.fugu.api.difficulty.ServerDayQuery`）により enable または表示経路が失敗する。これらは B-272 の Compat 追加や actionbar API 参照に起因するものではない（設計メモ §2.2「CoreなしでAPIクラスが読み込めるとは仮定しない」のとおり、FuguCore.jar は core-api / contracts クラスの唯一の供給元）。
-- したがって **「Core 非配置構成で 4 モジュールすべてが動作する」とは記録しない**。台帳 §5 3b の「4 モジュール起動＋各 1 回表示」は未達（1/4 実証、3/4 は既存依存により不可）。3 モジュールの Compat 直接経路（`isCorePresent=false` 時の `player.sendActionBar`）自体は L0 の単体テスト（seam 強制）と、actionbar API を参照しない静的検査で検証済み。
+- したがって **「Core 非配置構成で 4 モジュールすべてが動作する」とは記録しない**。台帳 §5 3b の「4 モジュール起動＋各 1 回表示」および設計メモ §7.1 の検証項目「Core 非配置で任意依存 4 本がロードでき…」は未達（1/4 実証、3/4 は既存依存により不可）。3 モジュールの Compat 直接経路（`isCorePresent=false` 時の `player.sendActionBar`）自体は各モジュールの Compat 単体テスト（`RaidActionBarCompatTest`・`PotionsActionBarCompatTest`・`LoungeActionBarCompatTest`・`MobActionBarCompatTest`、seam 強制）と、actionbar API を参照しない静的検査で検証済み。
 - Core 非配置構成の 4 モジュール完全動作は B-272 の変更対象外（既存のソフト依存の実態）であり、B-270 の前提（承認済み構成には FuguCore が存在し正規サービスが所有確認に応じる）には影響しない。ただし台帳 §5 3b の表現は本結果に合わせて更新する。
