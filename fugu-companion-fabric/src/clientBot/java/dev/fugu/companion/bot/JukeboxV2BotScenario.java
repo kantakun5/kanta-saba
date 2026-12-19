@@ -266,6 +266,11 @@ public final class JukeboxV2BotScenario {
     private static final long[] CUT04_PIG_A_UUID_LAST = {1187L, 10L, 15L, 30L, 80L, 135L, 152L};
     private static final long[] CUT04_PIG_B_UUID_LAST = {18L, 22L, 36L, 44L, 54L, 93L};
 
+    // F5W P1: 観測中クライアントを 18.8 blocks 離すため、接続中クライアント UUID を Owner にすると
+    // FollowOwnerGoal が狼をテレポートさせる。プラグインのテイム判定は Owner NBT で維持されるため
+    // 固定非接続 UUID を使う（Sitting:0b と併せテイム済み・非座りとして扱われる）。
+    private static final UUID CUT04_WOLF_DUMMY_OWNER = new UUID(0L, 260260L);
+
     /**
      * B-260 replication of MobHeadbangChoreography.hash01 (SplitMix64, 53-bit).
      * clientBot cannot reference fugu-jukebox classes (BOT_HITS=0), so the exact
@@ -1112,7 +1117,7 @@ public final class JukeboxV2BotScenario {
                 // the teleport to apply before capturing.
                 sendCommand(client, "tp " + user + " " + CUT04_SHOT_CLIENT_TP);
                 subTicks = 1;
-                tickWait = 5;
+                tickWait = 8;
                 return;
             }
             if (client.player != null) {
@@ -1287,7 +1292,7 @@ public final class JukeboxV2BotScenario {
                     + ",PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
             case "pig_b" -> nbt = "{UUID:" + uuidNbtInts(cut04PigBUuid(cut04PigAttemptB))
                     + ",PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
-            case "wolf" -> nbt = "{Owner:" + offlineOwnerUuidNbtInts()
+            case "wolf" -> nbt = "{Owner:" + uuidNbtInts(CUT04_WOLF_DUMMY_OWNER)
                     + ",Sitting:0b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
             case "cat_excluded" -> nbt = "{Owner:" + offlineOwnerUuidNbtInts()
                     + ",Sitting:1b,PersistenceRequired:1b,Rotation:[180.0f,0.0f],Tags:[\"" + spec.tag() + "\"]}";
@@ -2795,6 +2800,15 @@ public final class JukeboxV2BotScenario {
                             && client.getConnection().getConnection() != null
                             && client.getConnection().getConnection().isConnected()) {
                         client.getConnection().sendCommand("jb headbang on");
+                    }
+                } catch (Throwable ignored) {
+                }
+                // F5W P3(b): 失敗時の復元でもホストを CUT04 観測位置から元位置へ戻す（best-effort）。
+                try {
+                    if (client.getConnection() != null
+                            && client.getConnection().getConnection() != null
+                            && client.getConnection().getConnection().isConnected()) {
+                        client.getConnection().sendCommand("tp " + HOST_BOT + " 10007.1 150 10002.5");
                     }
                 } catch (Throwable ignored) {
                 }
