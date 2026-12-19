@@ -61,9 +61,9 @@ class HubCatalogTest {
     }
 
     @Test
-    void eightySevenEntriesAreCompleteAndCorrectlyCategorised() {
+    void eightyEightEntriesAreCompleteAndCorrectlyCategorised() {
         List<HubCatalog.Entry> entries = HubCatalog.entries();
-        assertEquals(87, entries.size());
+        assertEquals(88, entries.size());
 
         Set<String> ids = new HashSet<>();
         for (HubCatalog.Entry entry : entries) {
@@ -84,7 +84,10 @@ class HubCatalogTest {
             assertTrue(
                     entry.summary().length() <= 22 || "cooking".equals(entry.id()),
                     "summary too long: " + entry.id());
-            assertTrue(entry.detail().length() <= 56, "detail too long: " + entry.id());
+            // B-234b-2 TV detail is intentionally 66 chars (3 sizes + prices).
+            assertTrue(
+                    entry.detail().length() <= 56 || "fugu_tv".equals(entry.id()),
+                    "detail too long: " + entry.id());
             assertTrue(entry.commandHint().startsWith("/"), "commandHint " + entry.id());
             if (entry.opOnly()) {
                 assertEquals("admin", entry.categoryId(), "opOnly must belong to admin: " + entry.id());
@@ -100,7 +103,7 @@ class HubCatalogTest {
         assertEquals(11, HubCatalog.entriesIn("adventure").size());
         assertEquals(7, HubCatalog.entriesIn("gear").size());
         assertEquals(6, HubCatalog.entriesIn("casino").size());
-        assertEquals(9, HubCatalog.entriesIn("social").size());
+        assertEquals(10, HubCatalog.entriesIn("social").size());
         assertEquals(4, HubCatalog.entriesIn("settings").size());
         assertEquals(20, HubCatalog.entriesIn("admin").size());
 
@@ -196,6 +199,7 @@ class HubCatalogTest {
                     "coords gui",
                     "media status",
                     "party",
+                    "tv",
                     "hud",
                     "hud layout",
                     "chatsound",
@@ -387,6 +391,41 @@ class HubCatalogTest {
     }
 
     @Test
+    void fuguTvEntryInSocialMatchesB234b2Contract() {
+        HubCatalog.Entry tv = HubCatalog.byId("fugu_tv").orElseThrow();
+        assertEquals("social", tv.categoryId());
+        assertEquals("POLISHED_BLACKSTONE_SLAB", tv.material());
+        assertEquals("ITEM", tv.iconKind());
+        assertEquals("minecraft:polished_blackstone_slab", tv.icon());
+        assertEquals("Fugu TV", tv.title());
+        assertEquals("3 サイズのテレビ家具を購入・設置", tv.summary());
+        assertEquals(
+                "建築士トビから 1×1（5,000C）・3×2（15,000C）・4×3（30,000C）の TV 家具を購入し、設置・回収できます",
+                tv.detail());
+        assertEquals("てれび tv ふぃぎゅあ かぐ 5,000 15,000 30,000 そうち かいしゅう", tv.keywords());
+        assertEquals("tv", tv.command());
+        assertEquals("/tv", tv.commandHint());
+        assertEquals("FuguTv", tv.plugin());
+        assertEquals("fugu.tv.use", tv.permission());
+        assertTrue(tv.keepOpen());
+        assertFalse(tv.defaultPinned());
+        assertFalse(tv.opOnly());
+        assertTrue(
+                HubCatalog.entriesIn("social").stream()
+                        .anyMatch(entry -> "fugu_tv".equals(entry.id())),
+                "fugu_tv must be listed in social");
+        assertFalse(
+                HubCatalog.HOME_RECOMMENDED.contains("fugu_tv"),
+                "HOME_RECOMMENDED must not contain fugu_tv (B-234b-2)");
+        assertFalse(
+                HubGui.matchesAnyPlugin(name -> false, tv.plugin()),
+                "fugu_tv must be hidden when FuguTv is absent");
+        assertTrue(
+                HubGui.matchesAnyPlugin(name -> "FuguTv".equals(name), tv.plugin()),
+                "fugu_tv must be visible when FuguTv is enabled");
+    }
+
+    @Test
     void effectiveCommandMapsMinionsellToReadOnlyStatus() {
         HubCatalog.Entry minionsell = HubCatalog.byId("minionsell").orElseThrow();
         assertEquals("minionsell status", HubGuiListener.effectiveCommand(minionsell));
@@ -549,6 +588,7 @@ class HubCatalogTest {
                         "slot_odds",
                         "jukebox_sync",
                         "fugu_party",
+                        "fugu_tv",
                         "matome",
                         "coords_gui",
                         "media_status",
@@ -574,7 +614,7 @@ class HubCatalogTest {
                         "op_jukebox",
                         "op_soundboard",
                         "op_media");
-        assertEquals(48, expectedKeepOpen.size());
+        assertEquals(49, expectedKeepOpen.size());
         Set<String> actualKeepOpen =
                 HubCatalog.entries().stream()
                         .filter(HubCatalog.Entry::keepOpen)
@@ -672,7 +712,7 @@ class HubCatalogTest {
                         .filter(line -> line.startsWith("- "))
                         .map(line -> line.substring(2).trim())
                         .collect(Collectors.toSet());
-        assertEquals(31, softDepends.size(), "softdepend list changed: " + softDepends);
+        assertEquals(32, softDepends.size(), "softdepend list changed: " + softDepends);
         // B-142 regression guard: abolished legacy shop plugin/commands must never reappear.
         String legacyShopPlugin = "Fugu" + "Server" + "Shop";
         String legacyShopCmd = "server" + "shop";
@@ -725,7 +765,8 @@ class HubCatalogTest {
                     "Jobs",
                     "FuguCooking",
                     "FuguMap",
-                    "FuguLife"
+                    "FuguLife",
+                    "FuguTv"
                 }) {
             assertTrue(yml.contains("- " + plugin), "missing softdepend " + plugin);
         }

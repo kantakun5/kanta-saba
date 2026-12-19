@@ -3451,17 +3451,34 @@ async function runGeneralScenario(ctx) {
   const status = await runStep(ctx, "general-admin-status", () => adminStatus(ctx));
   measurements.adminStatus = status;
   assert(status.dbMode === "rw_normal", `dbMode=${status.dbMode}, want rw_normal`);
-  for (const key of SEVEN_FEATURE_KEYS) {
-    assert(status.features[key] === "false",
-      `feature ${key}=${status.features[key]}, want effective OFF (false)`);
+  // Wave 2B feature matrix (B-234b-2 section 2.1): in the general JAR,
+  // PURCHASE and PUBLIC_HISTORY follow their config flags, while
+  // VERIFY_HARNESS / EXTERNAL_CATALOG / ADMIN_ISSUE / ADMIN_NO_RETURN /
+  // AUTO_REFUND stay physically sealed OFF. general-off launches with the
+  // all-false baseline, so every feature is effectively OFF there;
+  // general-on applies the all-true overlay, of which only purchase.enabled
+  // and public-history.enabled take effect in a general JAR.
+  const generalOn = config.budgetKey === "general-on";
+  const expectedFeatures = Object.fromEntries(SEVEN_FEATURE_KEYS.map((k) => [k, "false"]));
+  if (generalOn) {
+    expectedFeatures["purchase.enabled"] = "true";
+    expectedFeatures["public-history.enabled"] = "true";
   }
+  for (const key of SEVEN_FEATURE_KEYS) {
+    assert(status.features[key] === expectedFeatures[key],
+      `feature ${key}=${status.features[key]}, want effective ${expectedFeatures[key]} (${config.budgetKey})`);
+  }
+  measurements.expectedFeatures = expectedFeatures;
+  measurements.featuresEffective = { ...status.features };
   // No measurement channel exists for external fetches / public history in
   // this harness: record null (unobserved), never a fabricated fixed 0. The
-  // effective OFF state of both features is asserted separately above.
+  // effective feature states are asserted separately above.
   measurements.externalFetches = null;
   measurements.publicHistoryEntries = null;
-  measurements.externalFetchesObservation = "unobserved: no fetch/history measurement channel; feature flags asserted OFF";
-  measurements.publicHistoryObservation = "unobserved: no public-history read channel; feature flag asserted OFF";
+  measurements.externalFetchesObservation = "unobserved: no fetch measurement channel; EXTERNAL_CATALOG asserted sealed OFF";
+  measurements.publicHistoryObservation = generalOn
+    ? "unobserved: no playback/history read channel in general scenario; PUBLIC_HISTORY asserted config-following ON (history recording is measured by b234b2-fugu-tv-general)"
+    : "unobserved: no public-history read channel; PUBLIC_HISTORY asserted OFF";
   assertCoreFlagsFalse(status.coreRuntimeFlags, "general-admin-status");
   if (config.expectedBootInstanceId) {
     assert(status.bootInstanceId === config.expectedBootInstanceId,
@@ -3514,7 +3531,8 @@ async function runGeneralScenario(ctx) {
 
   measurements.general = {
     dbMode: status.dbMode,
-    featuresOff: Object.fromEntries(SEVEN_FEATURE_KEYS.map((k) => [k, status.features[k]])),
+    featuresEffective: { ...status.features },
+    expectedFeatures,
     externalFetches: null,
     publicHistoryEntries: null,
     externalFetchesObservation: measurements.externalFetchesObservation,

@@ -34,6 +34,9 @@ public final class EquipmentProtectionPolicy {
     public static final String KEY_COOKING_UTENSIL_ID = "fugu_cooking:utensil_id";
     public static final String KEY_TRAINING_DUMMY_ITEM = "fugucombat:training_dummy_item";
     public static final String KEY_DUMMY_ORIGIN_ID = "fugucombat:dummy_origin_id";
+    public static final String KEY_TV_PLACE_ITEM = "fugu_tv:place_item";
+    public static final String KEY_TV_EQUIPMENT_TAG = "fugu_tv:equipment_tag";
+    public static final String KEY_TV_PLACEMENT_TOKEN = "fugu_tv:placement_token";
 
     // Table B — pre-existing protected keys kept at full strength (design §7.1 + incumbent parity).
     /** Legacy lounge claim marker; presence means the item is already delivered lounge mail. */
@@ -53,7 +56,7 @@ public final class EquipmentProtectionPolicy {
     public static final String KEY_RAID_SEALED_SKILL_TIER = "fugu_raid:sealed_skill_tier";
     public static final String KEY_RAID_KEY_TIER = "fugu_raid:raid_key_tier";
 
-    /** All 21 canonical equipment stable keys (design §2.1). */
+    /** All 24 canonical equipment stable keys (design §2.1, B-234b-2 adds the 3 TV SKUs). */
     public static final Set<String> EQUIPMENT_STABLE_KEYS =
             Set.of(
                     "EQ:fugu-lounge:billiards",
@@ -76,7 +79,10 @@ public final class EquipmentProtectionPolicy {
                     "EQ:fugu-cooking:stone_oven",
                     "EQ:fugu-cooking:cafe_counter",
                     "EQ:fugu-cooking:smoker_hearth",
-                    "EQ:fugu-combat:training_dummy");
+                    "EQ:fugu-combat:training_dummy",
+                    "EQ:fugu-tv:tv_small_1x1",
+                    "EQ:fugu-tv:tv_wide_3x2",
+                    "EQ:fugu-tv:tv_theater_4x3");
 
     public static final Set<String> LOUNGE_PLACE_ITEMS =
             Set.of("billiards", "darts", "card_table", "poker_table", "roulette_table", "blackjack_table", "life_game_table");
@@ -87,6 +93,9 @@ public final class EquipmentProtectionPolicy {
 
     public static final Set<String> COOKING_UTENSIL_IDS =
             Set.of("iron_skillet", "cutting_board", "stone_oven", "cafe_counter", "smoker_hearth");
+
+    public static final Set<String> TV_EQUIPMENT_TAGS =
+            Set.of("fugu_tv:tv_small_1x1", "fugu_tv:tv_wide_3x2", "fugu_tv:tv_theater_4x3");
 
     /** Table A keys whose value must match an exact allowed set/type to be well-formed. */
     private static final Set<String> EQUIPMENT_KEYS =
@@ -99,7 +108,10 @@ public final class EquipmentProtectionPolicy {
                     KEY_ALCHEMY_CAULDRON,
                     KEY_COOKING_UTENSIL_ID,
                     KEY_TRAINING_DUMMY_ITEM,
-                    KEY_DUMMY_ORIGIN_ID);
+                    KEY_DUMMY_ORIGIN_ID,
+                    KEY_TV_PLACE_ITEM,
+                    KEY_TV_EQUIPMENT_TAG,
+                    KEY_TV_PLACEMENT_TOKEN);
 
     /** Table B keys: mere presence protects, regardless of value or type. */
     private static final Set<String> PREEXISTING_PROTECTED_KEYS =
@@ -201,8 +213,11 @@ public final class EquipmentProtectionPolicy {
             // Board instrument: "" (auto-cycle) or a catalog id; only the STRING type is checked here.
             case KEY_BOARD_ITEM_INSTRUMENT -> value instanceof String;
             case KEY_COOKING_UTENSIL_ID -> value instanceof String s && COOKING_UTENSIL_IDS.contains(s);
-            case KEY_ALCHEMY_CAULDRON, KEY_TRAINING_DUMMY_ITEM -> value instanceof Byte b && b == (byte) 1;
-            case KEY_DUMMY_ORIGIN_ID -> value instanceof String s && !s.isBlank();
+            case KEY_ALCHEMY_CAULDRON, KEY_TRAINING_DUMMY_ITEM, KEY_TV_PLACE_ITEM ->
+                    value instanceof Byte b && b == (byte) 1;
+            case KEY_TV_EQUIPMENT_TAG -> value instanceof String s && TV_EQUIPMENT_TAGS.contains(s);
+            case KEY_DUMMY_ORIGIN_ID, KEY_TV_PLACEMENT_TOKEN ->
+                    value instanceof String s && !s.isBlank();
             default -> false;
         };
     }

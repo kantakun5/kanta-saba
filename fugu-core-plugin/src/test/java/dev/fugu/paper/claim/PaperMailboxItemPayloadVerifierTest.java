@@ -44,8 +44,8 @@ class PaperMailboxItemPayloadVerifierTest {
     }
 
     @Test
-    void identityTableCoversAllTwentyOneStableKeys() {
-        assertEquals(21, EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.size());
+    void identityTableCoversAllTwentyFourStableKeys() {
+        assertEquals(24, EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS.size());
         for (String key : EquipmentProtectionPolicy.EQUIPMENT_STABLE_KEYS) {
             assertTrue(
                     PaperMailboxItemPayloadVerifier.expectedIdentityFor(key).isPresent(),
@@ -66,6 +66,150 @@ class PaperMailboxItemPayloadVerifierTest {
                 .orElseThrow();
         assertEquals("fugu_potions:alchemy_furnace_item", alchemy.itemModelOrNull());
         assertEquals(Set.of("fugu_potions:alchemy_cauldron"), alchemy.requiredByteOneKeys());
+    }
+
+    @Test
+    void tvIdentitiesPinMaterialModelAndRequiredPdc() {
+        Map<String, String> expected =
+                Map.of(
+                        "EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1",
+                        "EQ:fugu-tv:tv_wide_3x2", "fugu_tv:tv_wide_3x2",
+                        "EQ:fugu-tv:tv_theater_4x3", "fugu_tv:tv_theater_4x3");
+        for (Map.Entry<String, String> entry : expected.entrySet()) {
+            var identity =
+                    PaperMailboxItemPayloadVerifier.expectedIdentityFor(entry.getKey()).orElseThrow();
+            assertEquals("minecraft:polished_blackstone_slab", identity.materialKey(), entry.getKey());
+            assertEquals(entry.getValue(), identity.itemModelOrNull(), entry.getKey());
+            assertEquals(
+                    Map.of("fugu_tv:equipment_tag", entry.getValue()),
+                    identity.requiredStringPdc(),
+                    entry.getKey());
+            assertEquals(Set.of("fugu_tv:place_item"), identity.requiredByteOneKeys(), entry.getKey());
+            assertEquals(null, identity.boardSizeOrNull(), entry.getKey());
+            assertFalse(identity.trainingDummy(), entry.getKey());
+            // placement_token is order-dynamic and deliberately not pinned in the fixed table.
+            assertFalse(
+                    identity.requiredStringPdc().containsKey("fugu_tv:placement_token"), entry.getKey());
+            assertEquals("", PaperMailboxItemPayloadVerifier.normalizeOptionArg(entry.getKey(), "ABCD"));
+        }
+    }
+
+    @Test
+    void tvMalformedPdcSnapshotsFailTheVerificationGate() {
+        // Positive: B-238 stamped TV item (trader_equipment + TvItems trio) is well-formed.
+        Map<NamespacedKey, Object> correct =
+                tvPdcStore("EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", true);
+        Map<String, Object> snapshot = PaperMailboxItemPayloadVerifier.typedSnapshot(strictPdc(correct));
+        assertFalse(EquipmentProtectionPolicy.isMalformedEquipmentPdc(snapshot));
+        assertTrue(EquipmentProtectionPolicy.isEquipmentPdc(snapshot));
+
+        // place_item BYTE 0 is malformed (fail-closed before the required-BYTE==1 check).
+        Map<NamespacedKey, Object> byteZero =
+                tvPdcStore("EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", true);
+        byteZero.put(PaperMailboxItemPayloadVerifier.namespacedKey("fugu_tv:place_item"), (byte) 0);
+        assertTrue(EquipmentProtectionPolicy.isMalformedEquipmentPdc(
+                PaperMailboxItemPayloadVerifier.typedSnapshot(strictPdc(byteZero))));
+
+        // Unknown equipment_tag is malformed; a different known SKU tag is policy-valid but
+        // mismatches this SKU's exact requiredStringPdc, so verifyItem rejects it.
+        Map<NamespacedKey, Object> unknownTag =
+                tvPdcStore("EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_55x1", true);
+        assertTrue(EquipmentProtectionPolicy.isMalformedEquipmentPdc(
+                PaperMailboxItemPayloadVerifier.typedSnapshot(strictPdc(unknownTag))));
+        var small = PaperMailboxItemPayloadVerifier.expectedIdentityFor("EQ:fugu-tv:tv_small_1x1")
+                .orElseThrow();
+        assertEquals("fugu_tv:tv_small_1x1", small.requiredStringPdc().get("fugu_tv:equipment_tag"));
+
+        // Missing place_item: policy alone cannot see absence, but the identity requires BYTE 1.
+        Map<NamespacedKey, Object> missingPlace =
+                tvPdcStore("EQ:fugu-tv:tv_small_1x1", "fugu_tv:tv_small_1x1", false);
+        assertFalse(missingPlace.containsKey(
+                PaperMailboxItemPayloadVerifier.namespacedKey("fugu_tv:place_item")));
+        assertTrue(small.requiredByteOneKeys().contains("fugu_tv:place_item"));
+    }
+
+    @Test
+    void tvCanonicalRoundTripAcceptsCorrectStackAndRejectsMismatchedRoundTrip() {
+        byte[] canonicalBytes = new byte[] {10, 20, 30};
+        String skuId = "fugu_tv:tv_wide_3x2";
+        String stableKey = "EQ:fugu-tv:tv_wide_3x2";
+        ItemMeta baseMeta = stubItemMeta(
+                PaperMailboxItemPayloadVerifier.namespacedKey(skuId),
+                tvPdcStore(stableKey, skuId, true));
+        StubItemStack baseStack =
+                new StubItemStack(Material.POLISHED_BLACKSTONE_SLAB, 1, canonicalBytes, true, baseMeta);
+
+        var result = PaperMailboxItemPayloadVerifier.canonicalizeAndVerifyRoundTrip(
+                "minecraft:polished_blackstone_slab",
+                baseStack,
+                parsed -> List.of(new StubItemStack(
+                        Material.POLISHED_BLACKSTONE_SLAB, 1, canonicalBytes, true, baseMeta)));
+        assertEquals(
+                PaperMailboxItemPayloadVerifier.canonicalPayloadJson(
+                        "minecraft:polished_blackstone_slab", canonicalBytes),
+                result.canonicalJson());
+
+        // Material mismatch (e.g. PAPER instead of polished_blackstone_slab).
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaperMailboxItemPayloadVerifier.canonicalizeAndVerifyRoundTrip(
+                        "minecraft:polished_blackstone_slab",
+                        baseStack,
+                        parsed -> List.of(new StubItemStack(
+                                Material.PAPER, 1, canonicalBytes, true, baseMeta))));
+        // ItemModel mismatch (different SKU model).
+        ItemMeta wrongModelMeta = stubItemMeta(
+                PaperMailboxItemPayloadVerifier.namespacedKey("fugu_tv:tv_small_1x1"),
+                tvPdcStore(stableKey, skuId, true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaperMailboxItemPayloadVerifier.canonicalizeAndVerifyRoundTrip(
+                        "minecraft:polished_blackstone_slab",
+                        baseStack,
+                        parsed -> List.of(new StubItemStack(
+                                Material.POLISHED_BLACKSTONE_SLAB, 1, canonicalBytes, true,
+                                wrongModelMeta))));
+        // equipment_tag mismatch (another SKU's tag).
+        ItemMeta wrongTagMeta = stubItemMeta(
+                PaperMailboxItemPayloadVerifier.namespacedKey(skuId),
+                tvPdcStore(stableKey, "fugu_tv:tv_small_1x1", true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaperMailboxItemPayloadVerifier.canonicalizeAndVerifyRoundTrip(
+                        "minecraft:polished_blackstone_slab",
+                        baseStack,
+                        parsed -> List.of(new StubItemStack(
+                                Material.POLISHED_BLACKSTONE_SLAB, 1, canonicalBytes, true,
+                                wrongTagMeta))));
+        // place_item missing from the round-tripped PDC.
+        ItemMeta missingPlaceMeta = stubItemMeta(
+                PaperMailboxItemPayloadVerifier.namespacedKey(skuId),
+                tvPdcStore(stableKey, skuId, false));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> PaperMailboxItemPayloadVerifier.canonicalizeAndVerifyRoundTrip(
+                        "minecraft:polished_blackstone_slab",
+                        baseStack,
+                        parsed -> List.of(new StubItemStack(
+                                Material.POLISHED_BLACKSTONE_SLAB, 1, canonicalBytes, true,
+                                missingPlaceMeta))));
+    }
+
+    private static Map<NamespacedKey, Object> tvPdcStore(
+            String stableKey, String skuId, boolean includePlaceItem) {
+        Map<NamespacedKey, Object> store = new LinkedHashMap<>();
+        store.put(
+                PaperMailboxItemPayloadVerifier.namespacedKey("fugu:trader_equipment"), stableKey);
+        store.put(
+                PaperMailboxItemPayloadVerifier.namespacedKey("fugu_tv:equipment_tag"), skuId);
+        if (includePlaceItem) {
+            store.put(
+                    PaperMailboxItemPayloadVerifier.namespacedKey("fugu_tv:place_item"), (byte) 1);
+        }
+        store.put(
+                PaperMailboxItemPayloadVerifier.namespacedKey("fugu_tv:placement_token"),
+                "3f5c2d10-0000-4000-8000-000000000010");
+        return store;
     }
 
     @Test

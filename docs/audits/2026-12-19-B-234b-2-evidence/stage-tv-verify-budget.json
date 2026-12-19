@@ -1,0 +1,38 @@
+{
+    "outerRunId":  "b234b2-g3-20261219a",
+    "elapsedSec":  1365.179,
+    "totalBudgetSec":  2400,
+    "withinBudget":  true,
+    "launches":  [
+                     {
+                         "id":  "general-off",
+                         "pass":  true,
+                         "elapsedSec":  50.686,
+                         "withinBudget":  true
+                     },
+                     {
+                         "id":  "general-on",
+                         "pass":  true,
+                         "elapsedSec":  51.4,
+                         "withinBudget":  true
+                     },
+                     {
+                         "id":  "verify-run1-main",
+                         "pass":  true,
+                         "elapsedSec":  510.855,
+                         "withinBudget":  true
+                     },
+                     {
+                         "id":  "verify-run1-restart-check",
+                         "pass":  true,
+                         "elapsedSec":  196.98,
+                         "withinBudget":  true
+                     },
+                     {
+                         "id":  "verify-run2-main",
+                         "pass":  true,
+                         "elapsedSec":  498.318,
+                         "withinBudget":  true
+                     }
+                 ]
+}
