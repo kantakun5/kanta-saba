@@ -174,11 +174,12 @@ public final class GachaWireCodec {
 
     /**
      * S2C snapshot. The first 28 components are the legacy v1 core (kept byte-compatible); the
-     * next components are the B-248 contract-6 tail and the final six are the B-279 tail, both
-     * with old-server defaults ({@code false}/{@code []}/{@code 0}/{@code ""}/{@code -1}, plus
-     * {@code balanceOk=true} and {@code enchantMaxLevel=0} meaning absent). Use the legacy 28-arg
-     * or B-248 39-arg constructor to keep existing call sites compiling, and {@code with*} copy
-     * helpers to set tail fields.
+     * next components are the B-248 contract-6 tail, the final six before the last component are
+     * the B-279 tail, and {@code selectionEchoRequestId} (Fix-5) is the last component, all with
+     * old-server defaults ({@code false}/{@code []}/{@code 0}/{@code ""}/{@code -1}, plus
+     * {@code balanceOk=true} and {@code enchantMaxLevel=0} meaning absent). Use the legacy 28-arg,
+     * B-248 39-arg, or B-279 45-arg constructor to keep existing call sites compiling, and
+     * {@code with*} copy helpers to set tail fields.
      */
     public record GachaSnapshot(
             boolean open,
@@ -225,7 +226,8 @@ public final class GachaWireCodec {
             List<CodexEntry> codex,
             boolean balanceOk,
             int enchantMaxLevel,
-            List<BandHint> bandHints) {
+            List<BandHint> bandHints,
+            String selectionEchoRequestId) {
         public GachaSnapshot {
             tickets = copyCapped(tickets, MAX_TICKETS);
             selectedRarity = safeStr(selectedRarity, MAX_RARITY_CHARS);
@@ -242,6 +244,7 @@ public final class GachaWireCodec {
             lastAckRequestId = safeStr(lastAckRequestId, MAX_REQUEST_ID_CHARS);
             lastAckStatus = safeStr(lastAckStatus, 64);
             activeSessionId = safeStr(activeSessionId, 128);
+            selectionEchoRequestId = safeStr(selectionEchoRequestId, MAX_REQUEST_ID_CHARS);
         }
 
         /** Legacy 28-component constructor: tail fields take old-server defaults. */
@@ -281,7 +284,7 @@ public final class GachaWireCodec {
                     fakeoutUpgrade, pityTriggered, freeSpinTriggered, reelStripMaterials, outcomes,
                     canReroll, rerollItemCostMinor, rerollEnchantCostMinor, rerollLevelCostMinor,
                     notice, false, false, false, List.of(), 0L, 0L, "", "", "", -1L, -1L,
-                    false, List.of(), List.of(), true, 0, List.of());
+                    false, List.of(), List.of(), true, 0, List.of(), "");
         }
 
         /** B-248 39-component constructor: B-279 tail fields take old-server defaults. */
@@ -334,14 +337,73 @@ public final class GachaWireCodec {
                     notice, upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor,
-                    false, List.of(), List.of(), true, 0, List.of());
+                    false, List.of(), List.of(), true, 0, List.of(), "");
+        }
+
+        /** B-279 45-component constructor: {@code selectionEchoRequestId} defaults to {@code ""}. */
+        public GachaSnapshot(
+                boolean open,
+                long seq,
+                long eventId,
+                long balanceMinor,
+                int scale,
+                long pullCostMinor,
+                long ticketCostMinor,
+                int pityCount,
+                int pityThreshold,
+                int dailyBought,
+                int dailyCap,
+                int pendingCount,
+                boolean hasResumeSession,
+                boolean inFlight,
+                List<TicketStock> tickets,
+                String selectedRarity,
+                String animPhase,
+                String showcaseTier,
+                boolean fakeoutUpgrade,
+                boolean pityTriggered,
+                boolean freeSpinTriggered,
+                List<String> reelStripMaterials,
+                List<PullOutcome> outcomes,
+                boolean canReroll,
+                long rerollItemCostMinor,
+                long rerollEnchantCostMinor,
+                long rerollLevelCostMinor,
+                String notice,
+                boolean upsidePityInclusive,
+                boolean dropPitiesPresent,
+                boolean dropPityEnabled,
+                List<DropPity> dropPities,
+                long connectionEpoch,
+                long screenGen,
+                String lastAckRequestId,
+                String lastAckStatus,
+                String activeSessionId,
+                long activeSessionVersion,
+                long rerollFullCostMinor,
+                boolean historyPresent,
+                List<HistoryEntry> history,
+                List<CodexEntry> codex,
+                boolean balanceOk,
+                int enchantMaxLevel,
+                List<BandHint> bandHints) {
+            this(
+                    open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor,
+                    pityCount, pityThreshold, dailyBought, dailyCap, pendingCount,
+                    hasResumeSession, inFlight, tickets, selectedRarity, animPhase, showcaseTier,
+                    fakeoutUpgrade, pityTriggered, freeSpinTriggered, reelStripMaterials, outcomes,
+                    canReroll, rerollItemCostMinor, rerollEnchantCostMinor, rerollLevelCostMinor,
+                    notice, upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                    connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                    activeSessionVersion, rerollFullCostMinor,
+                    historyPresent, history, codex, balanceOk, enchantMaxLevel, bandHints, "");
         }
 
         public GachaSnapshot withUpsidePityInclusive(boolean value) {
             return copyWith(value, dropPitiesPresent, dropPityEnabled, dropPities, connectionEpoch,
                     screenGen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
                     rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
-                    bandHints);
+                    bandHints, selectionEchoRequestId);
         }
 
         public GachaSnapshot withDropPities(
@@ -349,35 +411,35 @@ public final class GachaWireCodec {
             return copyWith(upsidePityInclusive, present, enabled, values, connectionEpoch, screenGen,
                     lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
                     rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
-                    bandHints);
+                    bandHints, selectionEchoRequestId);
         }
 
         public GachaSnapshot withConnectionEpochScreenGen(long epoch, long gen) {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities, epoch,
                     gen, lastAckRequestId, lastAckStatus, activeSessionId, activeSessionVersion,
                     rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
-                    bandHints);
+                    bandHints, selectionEchoRequestId);
         }
 
         public GachaSnapshot withLastAck(String requestId, String status) {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, requestId, status, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex,
-                    balanceOk, enchantMaxLevel, bandHints);
+                    balanceOk, enchantMaxLevel, bandHints, selectionEchoRequestId);
         }
 
         public GachaSnapshot withActiveSession(String sessionId, long version) {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, sessionId, version,
                     rerollFullCostMinor, historyPresent, history, codex, balanceOk, enchantMaxLevel,
-                    bandHints);
+                    bandHints, selectionEchoRequestId);
         }
 
         public GachaSnapshot withRerollFullCostMinor(long value) {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, value, historyPresent, history, codex, balanceOk,
-                    enchantMaxLevel, bandHints);
+                    enchantMaxLevel, bandHints, selectionEchoRequestId);
         }
 
         /** B-279 tail: history presence flag + newest entries (empty on old servers). */
@@ -385,7 +447,7 @@ public final class GachaWireCodec {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor, present, values, codex, balanceOk,
-                    enchantMaxLevel, bandHints);
+                    enchantMaxLevel, bandHints, selectionEchoRequestId);
         }
 
         /** B-279 tail: codex rows (rarity bands + gokujo won marks). */
@@ -393,7 +455,7 @@ public final class GachaWireCodec {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor, historyPresent, history, values,
-                    balanceOk, enchantMaxLevel, bandHints);
+                    balanceOk, enchantMaxLevel, bandHints, selectionEchoRequestId);
         }
 
         /** B-279 tail: whether {@code balanceMinor} was fetched successfully (old server: true). */
@@ -401,7 +463,7 @@ public final class GachaWireCodec {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex, value,
-                    enchantMaxLevel, bandHints);
+                    enchantMaxLevel, bandHints, selectionEchoRequestId);
         }
 
         /** B-279 tail: configured enchant max level (0 = absent/old server). */
@@ -409,7 +471,7 @@ public final class GachaWireCodec {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex,
-                    balanceOk, value, bandHints);
+                    balanceOk, value, bandHints, selectionEchoRequestId);
         }
 
         /** B-279 tail: per-rarity level-band hints from the live server config. */
@@ -417,7 +479,15 @@ public final class GachaWireCodec {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex,
-                    balanceOk, enchantMaxLevel, values);
+                    balanceOk, enchantMaxLevel, values, selectionEchoRequestId);
+        }
+
+        /** Fix-5 tail: echo of the last confirmed SELECT_RARITY requestId ({@code ""} = none). */
+        public GachaSnapshot withSelectionEcho(String value) {
+            return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
+                    connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
+                    activeSessionVersion, rerollFullCostMinor, historyPresent, history, codex,
+                    balanceOk, enchantMaxLevel, bandHints, value);
         }
 
         /** B-279 tail in one copy (S2 Bridge snapshot assembly). */
@@ -431,14 +501,14 @@ public final class GachaWireCodec {
             return copyWith(upsidePityInclusive, dropPitiesPresent, dropPityEnabled, dropPities,
                     connectionEpoch, screenGen, lastAckRequestId, lastAckStatus, activeSessionId,
                     activeSessionVersion, rerollFullCostMinor, present, historyValues, codexValues,
-                    balanceOkValue, enchantMaxLevelValue, bandHintValues);
+                    balanceOkValue, enchantMaxLevelValue, bandHintValues, selectionEchoRequestId);
         }
 
         private GachaSnapshot copyWith(
                 boolean upside, boolean present, boolean enabled, List<DropPity> pits, long epoch,
                 long gen, String ackId, String ackStatus, String sessionId, long sessionVersion,
                 long fullCost, boolean histPresent, List<HistoryEntry> hist, List<CodexEntry> codexValues,
-                boolean balOk, int maxLevel, List<BandHint> hints) {
+                boolean balOk, int maxLevel, List<BandHint> hints, String selectionEcho) {
             return new GachaSnapshot(
                     open, seq, eventId, balanceMinor, scale, pullCostMinor, ticketCostMinor, pityCount,
                     pityThreshold, dailyBought, dailyCap, pendingCount, hasResumeSession, inFlight,
@@ -446,7 +516,7 @@ public final class GachaWireCodec {
                     freeSpinTriggered, reelStripMaterials, outcomes, canReroll, rerollItemCostMinor,
                     rerollEnchantCostMinor, rerollLevelCostMinor, notice, upside, present, enabled,
                     pits, epoch, gen, ackId, ackStatus, sessionId, sessionVersion, fullCost,
-                    histPresent, hist, codexValues, balOk, maxLevel, hints);
+                    histPresent, hist, codexValues, balOk, maxLevel, hints, selectionEcho);
         }
 
         /** Sentinel consistency required by contract 6: empty id iff version -1. */
@@ -725,6 +795,8 @@ public final class GachaWireCodec {
             sb.append('}');
         }
         sb.append(']');
+        // Fix-5 tail (old clients ignore this key; new clients default absent to "").
+        appendField(sb, "selectionEchoRequestId", s.selectionEchoRequestId(), false);
         sb.append('}');
         return frame(MAGIC_S2C, sb.toString(), MAX_S2C_BYTES, "gacha_s2c");
     }
@@ -820,7 +892,8 @@ public final class GachaWireCodec {
                 parseCodex(map.get("codex")),
                 asBoolean(map.get("balanceOk"), true),
                 enchantMaxLevelOrThrow(map.get("enchantMaxLevel")),
-                parseBandHints(map.get("bandHints")));
+                parseBandHints(map.get("bandHints")),
+                asString(map.get("selectionEchoRequestId")));
         if (!snapshot.hasConsistentActiveSessionSentinel()) {
             throw new IllegalArgumentException("activeSessionId/activeSessionVersion sentinel mismatch");
         }

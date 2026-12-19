@@ -487,10 +487,11 @@ class B279S2LedgerBridgeRecoveryTest {
                                         java.util.Optional.empty()))
                         .outcome());
         assertEquals(
-                GachaLedgerDb.PendingChargeLookup.NOT_FOUND,
+                GachaLedgerDb.PendingChargeLookup.UNKNOWN_FREEZE,
                 GachaRecoveryService.decisionForResult(
                                 CurrencyService.ChargeLookupResult.notFound())
-                        .outcome());
+                        .outcome(),
+                "Fix-5: NOT_FOUND only proves absence at lookup time, so it freezes unknown");
         assertEquals(
                 GachaLedgerDb.PendingChargeLookup.PAYLOAD_MISMATCH,
                 GachaRecoveryService.decisionForResult(
@@ -547,9 +548,9 @@ class B279S2LedgerBridgeRecoveryTest {
             var report = service.runPendingChargeLookupPhase();
             assertEquals(4, report.scanned());
             assertEquals(1, report.confirmed());
-            assertEquals(1, report.rejected());
+            assertEquals(0, report.rejected(), "Fix-5: NOT_FOUND never auto-rejects");
             assertEquals(1, report.contradiction());
-            assertEquals(1, report.unknownFrozen());
+            assertEquals(2, report.unknownFrozen(), "NOT_FOUND and UNSUPPORTED both freeze unknown");
             assertEquals(4, report.lookedUp(), "all rows enqueued well within the shared deadline");
             assertEquals(0, report.deadlineExceeded());
             assertEquals(4, requests.size());
@@ -569,8 +570,9 @@ class B279S2LedgerBridgeRecoveryTest {
             assertEquals("CHARGE_CONFIRMED_PENDING_FULFILL", found.state());
             assertEquals("op-found", found.chargeOpId());
             assertEquals(
-                    "CHARGE_REJECTED_DEFINITIVE",
-                    db.getPaymentAttempt("pay-missing").orElseThrow().state());
+                    "PENDING_CHARGE",
+                    db.getPaymentAttempt("pay-missing").orElseThrow().state(),
+                    "Fix-5: NOT_FOUND leaves the row for stage3a's CHARGE_UNKNOWN_FROZEN freeze");
             assertEquals(
                     "LEDGER_CONTRADICTION_FROZEN",
                     db.getPaymentAttempt("pay-mismatch").orElseThrow().state());
@@ -584,6 +586,10 @@ class B279S2LedgerBridgeRecoveryTest {
             assertEquals(4, requests.size(), "cached decisions must not re-query Core");
             assertEquals(
                     "CHARGE_UNKNOWN_FROZEN", db.getPaymentAttempt("pay-unsupported").orElseThrow().state());
+            assertEquals(
+                    "CHARGE_UNKNOWN_FROZEN",
+                    db.getPaymentAttempt("pay-missing").orElseThrow().state(),
+                    "Fix-5: NOT_FOUND row freezes as CHARGE_UNKNOWN_FROZEN in stage3a");
             assertEquals(
                     "CHARGE_CONFIRMED_UNFULFILLED_FROZEN",
                     db.getPaymentAttempt("pay-found").orElseThrow().state());
@@ -658,13 +664,16 @@ class B279S2LedgerBridgeRecoveryTest {
 
             var report = service.runPendingChargeLookupPhase();
             assertEquals(3, report.scanned());
-            assertEquals(1, report.rejected(), "only the row looked up in time is transitions");
-            assertEquals(2, report.unknownFrozen(), "rows past the deadline keep UNKNOWN_FREEZE");
+            assertEquals(0, report.rejected(), "Fix-5: the NOT_FOUND verdict never auto-rejects");
+            assertEquals(
+                    3,
+                    report.unknownFrozen(),
+                    "the looked-up NOT_FOUND row and the deadline-exceeded rows all keep UNKNOWN_FREEZE");
             assertEquals(1, report.lookedUp());
             assertEquals(2, report.deadlineExceeded());
             assertEquals(1, calls.get(), "no Core lookup may be enqueued past the shared deadline");
             assertEquals(
-                    "CHARGE_REJECTED_DEFINITIVE", db.getPaymentAttempt("pay-dl-1").orElseThrow().state());
+                    "PENDING_CHARGE", db.getPaymentAttempt("pay-dl-1").orElseThrow().state());
             assertEquals("PENDING_CHARGE", db.getPaymentAttempt("pay-dl-2").orElseThrow().state());
             assertEquals("PENDING_CHARGE", db.getPaymentAttempt("pay-dl-3").orElseThrow().state());
 
@@ -676,6 +685,10 @@ class B279S2LedgerBridgeRecoveryTest {
                     "CHARGE_UNKNOWN_FROZEN", db.getPaymentAttempt("pay-dl-2").orElseThrow().state());
             assertEquals(
                     "CHARGE_UNKNOWN_FROZEN", db.getPaymentAttempt("pay-dl-3").orElseThrow().state());
+            assertEquals(
+                    "CHARGE_UNKNOWN_FROZEN",
+                    db.getPaymentAttempt("pay-dl-1").orElseThrow().state(),
+                    "Fix-5: NOT_FOUND row also freezes as CHARGE_UNKNOWN_FROZEN in stage3a");
         } finally {
             db.close();
         }
@@ -688,16 +701,46 @@ class B279S2LedgerBridgeRecoveryTest {
             UUID player = UUID.randomUUID();
             String pid = player.toString();
             long now = System.currentTimeMillis();
+            // Fix-5: Phase-2 candidates need CHARGE_CONFIRMED_UNFULFILLED_FROZEN plus a recorded
+            // COMMITTED charge operation and an allow-listed action kind.
             db.insertPaymentAttempt(
-                    paymentRow("pay-u1", pid, "idem-u1", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now));
+                    confirmedPaymentRow(
+                            "pay-u1", pid, "idem-u1", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now,
+                            "COIN_CLASSIC", "op-u1", "COMMITTED"));
             db.insertPaymentAttempt(
-                    paymentRow("pay-u2", pid, "idem-u2", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 1));
+                    confirmedPaymentRow(
+                            "pay-u2", pid, "idem-u2", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 1,
+                            "COIN_CLASSIC", "op-u2", "COMMITTED"));
             db.insertPaymentAttempt(
-                    paymentRow("pay-u3", pid, "idem-u3", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 2));
+                    confirmedPaymentRow(
+                            "pay-u3", pid, "idem-u3", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 2,
+                            "COIN_CLASSIC", "op-u3", "COMMITTED"));
             db.insertPaymentAttempt(
-                    paymentRow("pay-u4", pid, "idem-u4", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 3));
+                    confirmedPaymentRow(
+                            "pay-u4", pid, "idem-u4", "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 3,
+                            "COIN_CLASSIC", "op-u4", "COMMITTED"));
             db.insertPaymentAttempt(
                     paymentRow("pay-frozen", pid, "idem-frozen", "CHARGE_UNKNOWN_FROZEN", now + 4));
+            db.insertPaymentAttempt(
+                    confirmedPaymentRow(
+                            "pay-disallowed", pid, "idem-disallowed",
+                            "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 5,
+                            "OPEN_TICKET", "op-disallowed", "COMMITTED"));
+            db.insertPaymentAttempt(
+                    confirmedPaymentRow(
+                            "pay-noop", pid, "idem-noop",
+                            "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 6,
+                            "COIN_CLASSIC", null, "COMMITTED"));
+            db.insertPaymentAttempt(
+                    confirmedPaymentRow(
+                            "pay-held", pid, "idem-held",
+                            "CHARGE_CONFIRMED_UNFULFILLED_FROZEN", now + 7,
+                            "COIN_CLASSIC", "op-held", "HELD"));
+            db.insertPaymentAttempt(
+                    confirmedPaymentRow(
+                            "pay-pending", pid, "idem-pending",
+                            "CHARGE_CONFIRMED_PENDING_FULFILL", now + 8,
+                            "COIN_CLASSIC", "op-pending", "COMMITTED"));
             // pay-u2 has a business-completion row (session bound to the payment attempt).
             db.upsertSession(sessionRow(pid, "pay-u2", now));
 
@@ -724,12 +767,29 @@ class B279S2LedgerBridgeRecoveryTest {
             assertEquals(
                     List.of("pay-u1", "pay-u3", "pay-u4"),
                     attempted,
-                    "completed and frozen rows are skipped");
+                    "completed, frozen, non-COMMITTED, missing-op, disallowed-kind and "
+                            + "PENDING_FULFILL rows are all skipped");
             assertEquals(1, succeeded, "only the attempt returning true counts as fulfilled");
             assertEquals(
                     "CHARGE_CONFIRMED_UNFULFILLED_FROZEN",
                     db.getPaymentAttempt("pay-u1").orElseThrow().state(),
                     "failed refulfill keeps the frozen state");
+            assertEquals(
+                    "CHARGE_CONFIRMED_UNFULFILLED_FROZEN",
+                    db.getPaymentAttempt("pay-disallowed").orElseThrow().state(),
+                    "disallowed action_kind keeps its frozen state");
+            assertEquals(
+                    "CHARGE_CONFIRMED_UNFULFILLED_FROZEN",
+                    db.getPaymentAttempt("pay-noop").orElseThrow().state(),
+                    "missing charge_op_id keeps its frozen state");
+            assertEquals(
+                    "CHARGE_CONFIRMED_UNFULFILLED_FROZEN",
+                    db.getPaymentAttempt("pay-held").orElseThrow().state(),
+                    "non-COMMITTED charge keeps its frozen state");
+            assertEquals(
+                    "CHARGE_CONFIRMED_PENDING_FULFILL",
+                    db.getPaymentAttempt("pay-pending").orElseThrow().state(),
+                    "PENDING_FULFILL residue is not a Phase-2 candidate");
         } finally {
             db.close();
         }
@@ -774,6 +834,52 @@ class B279S2LedgerBridgeRecoveryTest {
                 state,
                 now,
                 now);
+    }
+
+    /** Fix-5 refulfill fixture: {@link #paymentRow} plus explicit action kind / charge evidence. */
+    private static GachaLedgerDb.PaymentAttemptRow confirmedPaymentRow(
+            String attemptId,
+            String playerId,
+            String idemKey,
+            String state,
+            long now,
+            String actionKind,
+            String chargeOpId,
+            String chargeStatus) {
+        var base = paymentRow(attemptId, playerId, idemKey, state, now);
+        return new GachaLedgerDb.PaymentAttemptRow(
+                base.attemptId(),
+                base.playerUuid(),
+                actionKind,
+                base.currencyId(),
+                base.amountMinor(),
+                base.periodId(),
+                base.ticketQty(),
+                base.unitPriceMinor(),
+                base.sessionId(),
+                base.sessionVersion(),
+                base.businessFingerprint(),
+                base.chargeIdemKey(),
+                base.chargeCoreReason(),
+                base.chargeCorePayloadHash(),
+                base.chargeControlEpoch(),
+                base.chargeExpectedLegsJson(),
+                chargeOpId,
+                chargeStatus,
+                base.chargeReplay(),
+                base.chargeEvidenceJson(),
+                base.refundIdemKey(),
+                base.refundCoreReason(),
+                base.refundCorePayloadHash(),
+                base.refundControlEpoch(),
+                base.refundExpectedLegsJson(),
+                base.refundOpId(),
+                base.refundStatus(),
+                base.refundReplay(),
+                base.refundEvidenceJson(),
+                base.state(),
+                base.createdMs(),
+                base.updatedMs());
     }
 
     private static GachaLedgerDb.SessionRow sessionRow(String playerId, String paymentAttemptId, long now) {
@@ -882,8 +988,12 @@ class B279S2LedgerBridgeRecoveryTest {
                     "refused discard must keep the session row");
             assertEquals(0, refreshes.get(), "refused discard must not refresh the session store");
 
-            // Only a session the store failed to rebuild (isCorruptSession) may be discarded.
-            String ok =
+            // Fix-5 (A-5): even a verified corrupt session is refused — the original row and
+            // related ledger rows are preserved and the session store is never refreshed.
+            var sessionBefore = db.getSessionByPlayer(target.toString()).orElseThrow();
+            db.insertPaymentAttempt(
+                    paymentRow("pay-keep", target.toString(), "idem-keep", "CHARGE_UNKNOWN_FROZEN", now));
+            String refusedCorrupt =
                     GachaCommand.executeDiscardCorruptSession(
                             true,
                             () -> db,
@@ -899,9 +1009,21 @@ class B279S2LedgerBridgeRecoveryTest {
                                 "note"
                             },
                             testLogger());
-            assertEquals("OK ledger discard-corrupt-session " + target, ok);
-            assertEquals(1, refreshes.get());
-            assertTrue(db.getSessionByPlayer(target.toString()).isEmpty());
+            assertTrue(
+                    refusedCorrupt.startsWith("ERR INVALID_STATE_OR_CAS"),
+                    "corrupt session deletion must be refused: " + refusedCorrupt);
+            assertTrue(
+                    refusedCorrupt.contains("corrupt session deletion disabled"),
+                    refusedCorrupt);
+            assertEquals(0, refreshes.get(), "refused discard must not refresh the session store");
+            assertEquals(
+                    sessionBefore,
+                    db.getSessionByPlayer(target.toString()).orElseThrow(),
+                    "original corrupt session row must be preserved unchanged");
+            assertEquals(
+                    "CHARGE_UNKNOWN_FROZEN",
+                    db.getPaymentAttempt("pay-keep").orElseThrow().state(),
+                    "related payment rows must be preserved unchanged");
 
             assertTrue(
                     GachaCommand.executeDiscardCorruptSession(
@@ -944,7 +1066,7 @@ class B279S2LedgerBridgeRecoveryTest {
                                     },
                                     testLogger())
                             .startsWith("ERR INVALID_STATE_OR_CAS"),
-                    "already-discarded row must not succeed twice");
+                    "repeated discard attempts must keep being refused (row preserved)");
         } finally {
             db.close();
         }

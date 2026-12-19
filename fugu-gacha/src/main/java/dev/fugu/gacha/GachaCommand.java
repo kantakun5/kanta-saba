@@ -1028,17 +1028,18 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
 
     /**
      * {@code /gacha admin ledger discard-corrupt-session <player|uuid> <evidence>} (B-279 A-5,
-     * design §3.1): deletes one corrupt (unrebuildable) session row with a mandatory evidence
-     * note (the ledger writes the {@code admin_reconcile_audit} row in the same TX), then asks
-     * the session store to refresh its corrupt-player set (S1). Strict one-line RCON response.
+     * design §3.1, Fix-5): never deletes anything. After the same permission/usage/evidence/
+     * target/ledger/corrupt checks, a verified corrupt session is refused with {@code ERR
+     * INVALID_STATE_OR_CAS} and the original row plus related ledger rows are preserved
+     * untouched. Strict one-line RCON response.
      * Package-private and ledger-injected so unit tests can drive it without Bukkit.
      *
      * <p>Check order: permission -&gt; usage -&gt; {@code ERR EMPTY_EVIDENCE} for a missing/blank
      * evidence note -&gt; target resolution -&gt; ledger availability -&gt; corrupt-session gate
      * (B-02: a session that is not actually corrupt is {@code ERR INVALID_STATE_OR_CAS} and is
      * never deleted; {@code corruptChecker} is the session store's {@code isCorruptSession})
-     * -&gt; discard (no row is {@code ERR INVALID_STATE_OR_CAS}) -&gt; session-store refresh
-     * -&gt; {@code ^OK}.
+     * -&gt; Fix-5 refusal ({@code ERR INVALID_STATE_OR_CAS corrupt session deletion disabled}),
+     * with no DB change and no session-store refresh.
      */
     static String executeDiscardCorruptSession(
             boolean admin,
@@ -1086,30 +1087,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             return GachaRconResponse.err(
                     GachaRconResponse.INVALID_STATE_OR_CAS, "not a corrupt session: " + target.get());
         }
-        boolean discarded;
-        try {
-            discarded = db.discardCorruptSession(target.get().toString(), actorName, evidence);
-        } catch (IllegalArgumentException ex) {
-            return GachaRconResponse.err(GachaRconResponse.EMPTY_EVIDENCE, "evidence note required");
+        // Fix-5 (A-5): even a verified corrupt session is never deleted here. The original row
+        // and all related payment/ticket/prize/delivery ledger rows are preserved untouched
+        // (no DB write, no session-store refresh); recovery is an offline procedure requiring
+        // rights verification and separate approval.
+        if (logger != null) {
+            logger.warning(
+                    "gacha corrupt-session deletion refused (original preserved) player="
+                            + target.get()
+                            + " actor="
+                            + actorName);
         }
-        if (!discarded) {
-            return GachaRconResponse.err(
-                    GachaRconResponse.INVALID_STATE_OR_CAS, "no session row: " + target.get());
-        }
-        if (refreshAction != null) {
-            try {
-                refreshAction.run();
-            } catch (RuntimeException ex) {
-                if (logger != null) {
-                    logger.log(
-                            java.util.logging.Level.WARNING,
-                            "gacha corrupt-session discard: session-store refresh failed player="
-                                    + target.get(),
-                            ex);
-                }
-            }
-        }
-        return GachaRconResponse.ok("ledger discard-corrupt-session " + target.get());
+        return GachaRconResponse.err(
+                GachaRconResponse.INVALID_STATE_OR_CAS,
+                "corrupt session deletion disabled: original row and rights preserved");
     }
 
     private boolean pity(CommandSender sender, String[] args) {

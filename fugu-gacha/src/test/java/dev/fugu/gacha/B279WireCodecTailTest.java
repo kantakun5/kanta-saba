@@ -12,11 +12,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * B-279 C-02: server-side {@link GachaWireCodec} tail contract (design §3.4/§6). The S2C tail
- * keys ({@code historyPresent, history, codex, balanceOk, enchantMaxLevel, bandHints}) sit after
- * {@code rerollFullCostMinor} in exactly that order, round-trip through the real encoder/decoder,
- * default correctly for old-server shapes, and enforce the history/codex caps plus the
- * non-negative {@code enchantMaxLevel} rule on decode.
+ * B-279 C-02: server-side {@link GachaWireCodec} tail contract (design §3.4/§6, Fix-5 §4.4). The
+ * S2C tail keys ({@code historyPresent, history, codex, balanceOk, enchantMaxLevel, bandHints,
+ * selectionEchoRequestId}) sit after {@code rerollFullCostMinor} in exactly that order, round-trip
+ * through the real encoder/decoder, default correctly for old-server shapes, and enforce the
+ * history/codex caps plus the non-negative {@code enchantMaxLevel} rule on decode.
  */
 class B279WireCodecTailTest {
 
@@ -80,16 +80,18 @@ class B279WireCodecTailTest {
     void b279TailRoundTripsAndKeyOrderIsFixed() {
         GachaWireCodec.GachaSnapshot snapshot =
                 snapshotWithTail(
-                        List.of(historyEntry(0), historyEntry(1)),
-                        List.of(
-                                codexEntry(3),
-                                new GachaWireCodec.CodexEntry(
-                                        "GOKUJO", "Prize A", 0, 0, 0, 0, 0, "prize-a", true)),
-                        2048);
+                                List.of(historyEntry(0), historyEntry(1)),
+                                List.of(
+                                        codexEntry(3),
+                                        new GachaWireCodec.CodexEntry(
+                                                "GOKUJO", "Prize A", 0, 0, 0, 0, 0, "prize-a", true)),
+                                2048)
+                        .withSelectionEcho("sel-req-12345678");
         byte[] encoded = GachaWireCodec.encodeSnapshotS2C(snapshot);
         String json = new String(encoded, 5, encoded.length - 5, StandardCharsets.UTF_8);
 
-        // Key order: rerollFullCostMinor, then the six B-279 tail keys in contract order.
+        // Key order: rerollFullCostMinor, then the six B-279 tail keys and the Fix-5
+        // selectionEchoRequestId last, in contract order.
         int rerollFull = json.indexOf("\"rerollFullCostMinor\":");
         int historyPresent = json.indexOf("\"historyPresent\":");
         int history = json.indexOf("\"history\":[");
@@ -97,6 +99,7 @@ class B279WireCodecTailTest {
         int balanceOk = json.indexOf("\"balanceOk\":");
         int enchantMax = json.indexOf("\"enchantMaxLevel\":");
         int bandHints = json.indexOf("\"bandHints\":[");
+        int selectionEcho = json.indexOf("\"selectionEchoRequestId\":");
         assertTrue(rerollFull >= 0, json);
         assertTrue(rerollFull < historyPresent, json);
         assertTrue(historyPresent < history, json);
@@ -104,6 +107,9 @@ class B279WireCodecTailTest {
         assertTrue(codex < balanceOk, json);
         assertTrue(balanceOk < enchantMax, json);
         assertTrue(enchantMax < bandHints, json);
+        assertTrue(bandHints < selectionEcho, json);
+        assertTrue(
+                json.endsWith(",\"selectionEchoRequestId\":\"sel-req-12345678\"}"), json);
 
         var decoded = GachaWireCodec.decodeSnapshotS2C(encoded);
         assertEquals(snapshot, decoded);
@@ -120,6 +126,7 @@ class B279WireCodecTailTest {
         assertEquals(2, decoded.bandHints().size());
         assertEquals(1851, decoded.bandHints().get(1).upsideMin());
         assertEquals(350_000L, decoded.rerollFullCostMinor());
+        assertEquals("sel-req-12345678", decoded.selectionEchoRequestId());
     }
 
     @Test
@@ -134,6 +141,40 @@ class B279WireCodecTailTest {
         assertEquals(0, decoded.enchantMaxLevel());
         assertTrue(decoded.bandHints().isEmpty());
         assertEquals(-1L, decoded.rerollFullCostMinor());
+        assertEquals("", decoded.selectionEchoRequestId(), "absent echo defaults to empty");
+    }
+
+    @Test
+    void selectionEcho45ArgConstructorWithSelectionEchoAndPreservation() {
+        // Old 45-component shape (all components except selectionEchoRequestId): echo is "".
+        var legacy45 =
+                new GachaWireCodec.GachaSnapshot(
+                        true, 9L, 0L, 0L, 2, 10000L, 10000L, 0, 50, 0, 5, 0, false, false,
+                        List.of(), "COMMON", "", "", false, false, false, List.of(), List.of(),
+                        false, -1L, -1L, -1L, "",
+                        false, false, false, List.of(), 0L, 0L, "", "", "", -1L, -1L,
+                        false, List.of(), List.of(), true, 0, List.of());
+        assertEquals("", legacy45.selectionEchoRequestId());
+        byte[] encoded = GachaWireCodec.encodeSnapshotS2C(legacy45);
+        String json = new String(encoded, 5, encoded.length - 5, StandardCharsets.UTF_8);
+        assertTrue(json.endsWith(",\"selectionEchoRequestId\":\"\"}"), json);
+        assertEquals(legacy45, GachaWireCodec.decodeSnapshotS2C(encoded));
+
+        var echoed = legacy45.withSelectionEcho("req_12345678");
+        assertEquals("req_12345678", echoed.selectionEchoRequestId());
+        assertEquals(echoed, GachaWireCodec.decodeSnapshotS2C(
+                GachaWireCodec.encodeSnapshotS2C(echoed)));
+        // Existing with* helpers (including the unchanged-signature withB279Tail) preserve it.
+        assertEquals(
+                "req_12345678",
+                echoed.withB279Tail(false, List.of(), List.of(), true, 0, List.of())
+                        .selectionEchoRequestId());
+        assertEquals("req_12345678", echoed.withBalanceOk(false).selectionEchoRequestId());
+        // Normalization: null -> "" and truncation at MAX_REQUEST_ID_CHARS.
+        assertEquals("", legacy45.withSelectionEcho(null).selectionEchoRequestId());
+        assertEquals(
+                64,
+                legacy45.withSelectionEcho("a".repeat(70)).selectionEchoRequestId().length());
     }
 
     @Test

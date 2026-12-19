@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-19
 - 基準 main: `1d8c1192`
-- worktree / branch: `C:\Users\12100f\.local\share\opencode\worktree\779a04\b279-gacha-overhaul` / `feat/b279-gacha-overhaul`
+- worktree / branch: `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b279-audit-fix` / `fix/b279-audit-remediation`（初回実装は `feat/b279-gacha-overhaul`）
 - 計画書: [B-279-GACHA-OVERHAUL.md](../batches/B-279-GACHA-OVERHAUL.md)
 - 候補一覧: [2026-12-19-gacha-improvement-candidates.md](./2026-12-19-gacha-improvement-candidates.md)
 - 調査: 現行コード（main `b48249ba`）を 3 観点（サーバー本体 / 台帳・検証 / Companion UI・プロトコル）で並列調査。行番号は現行時点のもの。
@@ -20,7 +20,7 @@
 | 優先パッケージ | **A（券保護・入力競合・復旧）＋ B（Companion 画面修正）** |
 | D 候補 | **D-1〜D-8 すべて実施**（D-6 を除く） |
 | 数値・確率・価格・上限（D-6） | **現行維持（変更なし）**: 1 回 100C、本体天井 50 連、主帯 90 / 上振れ 10、Lv2048、日次購入 5 枚、無料+1 3.0%、極上 0.0001%、リロール料金 1500/1000/1000 minor×倍率、入手天井 宝箱10(既定OFF)/シルク10/釣り12〜50/イカれモブ10/スロット35 |
-| 共有プロトコル | `fugu-companion-bridge` version 1・hello `0.1.0` 不変。`FGC1`/`FGK1` は **version 1 のまま末尾キー追加**の後方互換拡張 |
+| 共有プロトコル | version 1 / hello 0.1.0 とC2Sのキー・送信意味は維持。S2Cのみ任意末尾キーを追加。旧接続で確認不能な有料操作を通すための既定値は使わない。 |
 | 台帳 | `gacha-ledger.db` の既存テーブル・列・意味は不変。追加は新テーブル/新列のみ（スキーマ v2） |
 | D-1 履歴・図鑑 | 保持 **300 件/人**、画面表示は **直近 30 件を 10 件/ページ**。図鑑は (a) レアリティ 11 種のレベル帯・排出説明、(b) 極上景品 4 種の当選済みマーク、(c) 自分が当選したことのあるユニーク景品一覧（実装は HistoryEntry に素材列が無いため景品名×エンチャント名で集計） |
 | B-12（EC388 日次境界） | **今回対象外**（東京 02:00 切替を現行仕様として維持） |
@@ -30,7 +30,7 @@
 ### 1.2 調査結果（Q3 確定）
 
 - `CurrencyService` には charge の `IdempotencyKey` から読み取り専用照会できる既存 API が無い（`getStatus(OperationId)` は opId 必須だが `PENDING_CHARGE` は `charge_op_id` が NULL、`inspectOperationByIdempotencyKeyAsync` は gacha キー形式に非対応）。一方、同一 `chargeIdemKey`＋同一 payload の再送は `operations.idempotency_key UNIQUE` と `replayIfPresent`（既存 COMMITTED は `replay=true` で既存 opId を返し再課金しない）により二重課金しない（`CurrencyCore.java:688-731, 997-1019`）。ただし未登録キーの再送は新規課金の副作用がある。
-- **採用: 案B（Core に読み取り専用照会 API を新設）**。`CurrencyService` に fail-closed default の `lookupSinkChargeAsync(ChargeLookupRequest)` を追加し、`CurrencyCore` で `operations` を read-only 検索して payload hash を検証する。Gacha は起動 recovery の `PENDING_CHARGE` 凍結より前に照会し、`FOUND`(COMMITTED・hash 一致)→`CHARGE_CONFIRMED_PENDING_FULFILL`、`NOT_FOUND`→`CHARGE_REJECTED_DEFINITIVE`（未課金確定キャンセル）、`PAYLOAD_MISMATCH`→`LEDGER_CONTRADICTION_FROZEN`、`UNSUPPORTED`/`ERROR`/タイムアウト→従来どおり `CHARGE_UNKNOWN_FROZEN`。詳細は §3.6。
+- **採用記録**: Core の読み取り専用照会を使う。対象が一致する COMMITTED のみ課金確定。`NOT_FOUND` は照会時不在を表し、§3.6 の未課金確定証拠がなければ `CHARGE_UNKNOWN_FROZEN`。不一致は矛盾保留、その他のエラー等も保留。
 
 ---
 
@@ -102,23 +102,23 @@
 - **A-5（EC72）破損セッションの上書き防止**:
   - `GachaSessionStore.bindLedger` で `listSessions()` のうち `fromRow` が null を返した行の player UUID を `corruptSessionPlayers` に記録（ログは行のみ、秘密なし）。
   - `GachaPullService` の全新規抽選入口（2022 / 2156 / 2449 / 2271 / 2723）で「`sessions.get(playerId) != null` または `corruptSessionPlayers.contains(playerId)`」なら拒否。メッセージは既存の「未完了のガチャがあります」に「（要復旧）」を付ける。
-  - 管理復旧: `/gacha admin ledger discard-corrupt-session <player|uuid> <evidence>` を追加（`admin_reconcile_audit` 記録、空 evidence は `ERR EMPTY_EVIDENCE`、対象なしは `ERR INVALID_STATE_OR_CAS` 系、成功 `^OK ledger discard-corrupt-session <uuid>`）。**削除前に `GachaSessionStore.isCorruptSession(uuid)` を確認し、健全セッションは `ERR INVALID_STATE_OR_CAS` で拒否**（パトロール B-02 反映）。実行後は `refreshCorruptSessions()` で再読込。破損マーカーの解除は `refreshCorruptSessions()` / 明示 API のみで、`put`/`take` では自動解除しない（A-03 反映）。
+  - 管理復旧: 破損セッションの原本と関連する支払い・券・景品権利・未確定効果の台帳を保全。根拠IDだけで削除を許可しない。権利の権威照合と責任者の別承認があり対象・世代・版が一致するときのみ、操作監査を残して隔離状態を変更する。健全・変更済み・未解消の行は非破壊で維持。
 - **A-6（EC86）極上の Fail-Closed**: `GokujoPrizePool.fromConfig` の内蔵 4 品フォールバックを撤去し、prizes が空・id/label 空・weight が 0 以下/非数値の場合は例外。`win-chance-percent` は 0〜100 の有限値のみ（範囲外は例外）。`FuguGachaPlugin.onEnable` で GachaPullService 生成前に検証し、設定不備は起動 fail-closed（`delivery.core-mail-transfer-enabled=true` と同様に disable＋明確なログ）。既存テスト `GokujoPrizePoolTest` のフォールバック期待は新仕様に更新。
-- **A-7（EC78）極上 Companion の失敗返却**: `openTicketBatch` の GOKUJO 分岐で `fulfillConsumption` の成否を判定し、失敗時は成功結果を返さず失敗メッセージのみ返す（演出・当選通知・「極上当選」を出さない）。クラシック経路と同様に TX 成功時のみ `announceGokujoWin`。さらに、`prepareGokujo` の結果（hit/claimId/prizeId/prizeLabel）を消費 attempt に紐づけて **TX 前に永続化**する: 新テーブル `gokujo_prepare_attempts (attempt_id PK, player_uuid, hit INTEGER, claim_id TEXT, prize_id TEXT, prize_label TEXT, created_ms INTEGER, updated_ms INTEGER)` をスキーマ v2 で追加し、`prepareGokujo` 直後に upsert。TX 成功時は従来どおり `gokujo_wins` へ。（実装注記: upsert 失敗時はログのみで履行 TX を継続する。凍結行と attemptId で追跡は可能だが当選詳細は失われ得る既知の制約。厳格化はパトロール指摘に応じて判断）
+- **A-7（EC78）極上準備**: `gokujo_prepare_attempts` に同一attemptの準備結果を記録し、耐久化と読戻しが確認できたときのみ履行TXを開始。書込・読戻し失敗や不明は保留し、成功・当選通知・再抽選・推測補償なし。既消費や確定済みの可能性は元のattemptで照合する。従来注記の「記録に失敗しても続行」は不適合で、候補で解消するまで合格としない。
 - **A-8（EC83）券面誤記**: gacha / core 両方の `GachaTicketItems.java` の非極上 lore を「同レア9枚→1ランク上 / 1枚→1ランク下×9枚」に修正（実処理 `GachaTicketUpgrade` と一致）。極上 lore の「9枚→極上 / 極上1枚→もりもり9」は実装確認のうえ正確な文言へ。両ファイル同期＋単体テストの文言アサーション追加。
 
 ### 3.2 パッケージ B（Companion ガチャ画面）
 
-- **B-1（GUX03）切替保留ロック**: `FuguGachaScreen` に `pendingRaritySelection`（nullable）を追加。券種クリックで即 `pendingRaritySelection = 対象` をセットし、`GN.selectRarity` を送信。`onSnapshotUpdated` で `snapshot.selectedRarity()` が pending と一致したら解除。**pending 中は開封・再抽選・購入など有料系アクションを無効化**し、`activeSelectedRarity()` は pending を返す。2 秒のタイムアウトで解除（旧サーバー互換）。サーバー側は既存の SELECT 処理を維持。
+- **B-1（GUX03）切替保留**: 同一接続世代・同一画面の最新選択に因果のある確定応答だけで有料操作を許可する。券種一致だけでは解除しない。2秒期限は再同期または直前の確定選択への明示復帰に使い、対象が未確認なら操作保留。旧サーバーで確認不能な操作は有効化しない。
 - **B-2（GUX04）失敗通知の優先**: SC 1039-1044 の「notice 幅超過＋outcomes 非空→開封完了に差替」を撤去し、失敗 notice はそのまま失敗文言を表示。BR の失敗時は `notice` を設定しつつ結果のクリアはしない（前回結果はホバー用に保持可）。成功時は従来どおり notice を空にし結果を更新。
-- **B-3（GUX05）未受取件数の台帳化**: `GachaLedgerDb` に `countPendingDeliveries(playerUuid)`（`delivery_entitlements` の未完了状態: PENDING_DELIVERY / DELIVERY_DISPATCHED_VERIFYING / DELIVERED_INVENTORY_VERIFYING / DELIVERY_UNKNOWN_FROZEN / PARTIAL_DELIVERED_PAUSED を対象）を追加し、`GachaCompanionBridge.buildSnapshot` の `pendingCount` と CLAIM の判定を台帳優先に変更（台帳未オープン時のみ旧 `GachaPendingStore.size` フォールバック）。
+- **B-3（GUX05）件数と操作許可**: 台帳の総未受取件数には凍結・配送確認中も含めるが、受取可能件数と区別し、CLAIMはサーバーの実効許可で判定。台帳未取得を成功や受取可能と扱わない。
 - **B-4（GUX06）残高取得成否**: S2C 末尾に `balanceOk`（boolean、旧サーバー時は true 既定）を追加。BR `playerBalanceMinor` を `BalanceResult(ok, minor)` にし、取得失敗・未接続・例外は ok=false。SC は `balanceOk=false` のとき残高表示を「残高取得失敗」にし、0 表示にしない。`GachaSnapshot` に `balanceOk`（旧サーバー時 true）を追加。
-- **B-5（GUX07）画面遷移の保留統一**: GN 72-95 で `snap.open()` 受信時、`FuguGachaScreen` 表示中→更新、`active==null || AbstractContainerScreen`→従来どおりコンテナを閉じて開く、それ以外のカスタム画面→`pendingGachaOpen` フラグを保存し、その画面が閉じられた次の機会（`ClientTickEvents` 等の既存パターン）に開く。`open=false` かつガチャ画面表示中は従来どおり閉じる。
-- **B-6（GUX09）送信失敗の可視化**: `GachaNetworking.sendAction/sendDurable/sendPlain` の戻り値を結果種別（OK / NOT_ACTIONABLE / LOCKED / INVALID / ERROR）に変更。SC の buy1/buy5/claim/resume/classic クリックは送信成功時のみ操作音を鳴らし、失敗時は画面 notice（日本語）に理由を表示（「応答待ちです」「操作できません」「送信に失敗しました」等）。既存の音・クリック挙動が成功時に変わらないこと。
-- **B-7（EC87）コイン価格行の天井表示**: SC のコイン 1 回行から選択中チケットの天井併記を撤去し、「コイン1回: 100C（コモン）」のようにコイン抽選が COMMON 固定であることを明示。選択中チケットの天井はチケット棚・天井メーター側に表示（既存）。必要なら S2C は変更しない（クライアントのみで完結）。
+- **B-5（GUX07）画面保留**: 同一接続世代の最新の開画面要求のみを保留し、別画面を閉じた時にまだ有効なら表示する。open=false・取消・切断・世代変更で保留破棄、旧応答は無視。確定が不明な耐久操作は同じ受付を照会し別要求を送出しない。
+- **B-6（GUX09）送信と確定**: 送信戻り値（OK / NOT_ACTIONABLE / LOCKED / INVALID / ERROR）はローカル受付であり決済・受取成功ではない。受付音と確定演出を分離、失敗・保留は理由を表示する。
+- **B-7（EC87）価格と天井**: COMMON 固定を明示し、サーバーの有効価格を表示。100C は既定値であり固定表示しない。価格が確認できなければ有料操作を保留。券種の天井は券棚にだけ表示。
 - **B-8（EC93/EC94）桁・レベル案内の設定追従**: SN `formatCoins` の `clamp(scale,0,4)` を実 scale（0..6）対応へ。S2C 末尾に `enchantMaxLevel`（int）と `bandHints[{rarity, mainMin, mainMax, upsideMin, upsideMax}]`（11 件）を追加し、SC の `排出目安` 文言をサーバー実設定から生成。旧サーバー時は既存固定文言へフォールバック。
 - **B-9（GUX10）幅 320**: サポート最小 360×226 を維持し、360 未満は非対応と計画書・コードに明記（320 対応は非ゴール）。レイアウトテストの 360 検証は維持。
-- **B-10（EC89）上振れ通知**: `GachaSessionStore` / `GachaReelGui` の再抽選後通知を、`upside` 実値（levelRoll.upside()）に基づいて判定するよう修正。天井強制（pityForced）と上振れ（upside）を混同しない。（実装注記: クライアントの `PullOutcome` には upside フラグが無いため、開封演出内の結果別上振れラベルはサーバー生成ロジックが正本。履歴ツールチップは `HistoryEntry.upside` を使用）（実装注記: クライアントの `PullOutcome` には upside フラグが無いため、開封演出内の結果別上振れラベルはサーバー生成ロジックが正本。履歴ツールチップは `HistoryEntry.upside` を使用）
+- **B-10（EC89）上振れ通知**: `GachaSessionStore` / `GachaReelGui` の再抽選後通知を、`upside` 実値（levelRoll.upside()）に基づいて判定するよう修正。天井強制（pityForced）と上振れ（upside）を混同しない。（実装注記: クライアントの `PullOutcome` には upside フラグが無いため、開封演出内の結果別上振れラベルはサーバー生成ロジックが正本。履歴ツールチップは `HistoryEntry.upside` を使用）
 - **B-11（HNVS21）天井ラベル**: `GachaPullService.java:3051-3063,3084-3097` の「天井」ラベルを、実際に天井が発動した結果（pityTriggered 等）のみに付与するよう条件修正。1 枚＋無料分の最高品に誤って付かないことをテスト。
 - **B-12（EC388）**: 今回対象外（東京 02:00 切替を現行仕様として維持）。
 
@@ -140,11 +140,11 @@
   - EC395: `GachaPrizePool.buildPrize` で `enchantKey = enchant.getKey().toString()`（`namespace:path` 正規形）を保存。`GachaSessionStore.resolveEnchant` と `GachaPullService.resolveEnchantByKey`/`enchantComponent` は正規キーの完全一致のみ（末尾一致フォールバック撤去）。旧 bare key の既存セッションのみ `minecraft:<key>` 完全一致で互換解決（他 namespace には解決しない）。`GachaFishingOdds.matchesKey` も正規キー完全一致へ。PDC `fugu:enchant_true_key` の既存形式との互換を確認し、必要なら正規キーで上書き。
   - EC393: `GachaPrizePool` にプール版定数（`POOL_VERSION`、例: 2）を導入。`gacha_sessions` に `prize_pool_version INTEGER NOT NULL DEFAULT 0` を追加し、抽選時に記録。`GachaSessionStore.defaultRebuildPrize` は現在のプールで無条件再生成せず、記録版が現行版と一致する場合のみ列情報から再構築、不一致は再構成不能（null→A-5 の凍結対象）。履歴行にも `pool_version` を記録（任意）。
 - **D-5（EC69/EC70/EC73）自動再開**:
-  - 起動時 recovery の **stage3a（PENDING_CHARGE 凍結）より前**に Core 照会フェーズを追加（§3.6）。`PENDING_CHARGE` 行ごとに `lookupSinkChargeAsync` を呼び、`FOUND`(COMMITTED・hash 一致)→`CHARGE_CONFIRMED_PENDING_FULFILL`（`charge_op_id` 記録）、`NOT_FOUND`→`CHARGE_REJECTED_DEFINITIVE`、`PAYLOAD_MISMATCH`→`LEDGER_CONTRADICTION_FROZEN`、`UNSUPPORTED`/`ERROR`/タイムアウト（上限 3 秒）→従来どおり `CHARGE_UNKNOWN_FROZEN`。照会は**サービス全体の単一デッドライン（開始時刻＋3 秒）**を Phase1 と recovery フックで共有して同期待機し、期限超過後は照会をエンキューせず即凍結する（行ごと 3 秒の累積なし。パトロール B-01 反映）。
+  - 起動時 recovery の stage3a 前の照会はサービス全体3秒。結果の候補更新には、同じattempt/予約/世代の条件付き照合を要する。COMMITTEDかつ対象・内容一致のみ課金確定。`NOT_FOUND` は §3.6 の立証時のみ確定拒否、それ以外は凍結。不一致は矛盾凍結、エラー・未対応・期限切れは不明凍結。
   - 起動時 recovery（stage3a の後、stage3b の前）に「自動再履行」段階を追加（`RecoveryHooks` 経由で `GachaPullService` に委譲）:
-    - `payment_attempts.state = CHARGE_CONFIRMED_PENDING_FULFILL` または `CHARGE_CONFIRMED_UNFULFILLED_FROZEN` で、完了行が無いもの → `action_kind` ごとの再履行（実台帳の語彙は `TICKET_BUY / COIN_CLASSIC / COIN_COMPANION_NEW / COIN_COMPANION_LEGACY / REROLL_*`。設計語彙エイリアス BUY_TICKET/PULL_COIN 等も対応。チケット消費系 OPEN_TICKET/OPEN_MULTI は決済 attempt ではなく `ticket_consumptions` 側で `recoverTicketConsumptionOnJoin` が担当）。景品結果が未確定のものは新規に抽選して履行（乱数結果を保存していないため）。同一 TX の完了行存在チェックで二重履行を防止。失敗時は従来の凍結状態を維持（`CHARGE_CONFIRMED_UNFULFILLED_FROZEN` から昇格した行が失敗した場合は `GachaLedgerDb.demoteConfirmedPendingFulfillToFrozen(attemptId)` で凍結状態へ戻す。A-01 反映）。
+    - 課金確定の再履行対象でも、完了行がないだけでは再履行しない。効果と完了記録を不可分に確定できる経路か、同一attemptで未提供を確証できる場合のみ再履行可。確定済み結果は復元し、未提供を区別できないものや外部配送不明は隔離。失敗後も凍結を維持する。
     - `CHARGE_UNKNOWN_FROZEN` / `REFUND_*` / `LEDGER_CONTRADICTION_FROZEN` / 配送不明 / slot JP は**凍結維持**。
-  - ログイン時復旧（`PlayerJoinEvent` 等、既存 `LoginEpochRegistry` の枠組みを利用）: 対象プレイヤーの `ticket_consumptions RESERVED` を `.dat` 指紋再検証し、未消費なら `NOT_CONSUMED` に確定（券は残る）、消費済みなら `CONSUMPTION_UNKNOWN_FROZEN` を経由せず履行 TX を再実行。履行不能なら凍結維持。`CONSUMPTION_UNKNOWN_FROZEN` で消費検証済みのものも同様に再履行を試行。
+  - ログイン復旧: 同一消費予約・接続世代で券の状態を再照合。未消費確定なら券を保持。消費指紋が一致しても受領や配送の未発生を意味しないため、上記の同一attempt未提供証拠または不可分な経路なしでは保留。
   - EC70: `shutdown()` の executor 未開始タスクについて、`shutdownNow()` が返した未実行タスクをログ＋（可能なら）attemptId を台帳に残し、上記起動時再履行の対象にする（`payment_attempts` は既に事前記録済みなので、未開始でも行が残ることをテストで確認）。台帳 close 順序（executor→台帳）は現行維持。
   - 管理コマンドは既存のまま。新たに自動再開結果を `RecoveryReport` に件数追加（ログのみ）。
 - **D-6**: 現行維持（変更なし）。
@@ -159,7 +159,7 @@
 
 - `GachaLedgerDb.SCHEMA_VERSION` を 1→2。
 - 追加: `gacha_pull_history` 新規テーブル、`gacha_sessions.prize_pool_version` 列、`gokujo_prepare_attempts` 新規テーブル。
-- 既存 DB の起動時移行: `CREATE TABLE IF NOT EXISTS`＋列存在確認のうえ `ALTER TABLE ADD COLUMN`。トランザクション内で実施し、失敗時は fail-closed（既存 `startupInitialize` の失敗→disable に乗せる）。
+- v1→v2は追加のみの起動時取引。失敗時は起動停止し v1 原本が保持されたことを照合。v2書込後の旧版起動は安全性の証拠と別承認なしに行わない。旧バックアップだけを自動上書き復元しない。移行後の履歴・未確定操作・既得権利を正本と突き合わせる別承認の復旧手順を要する。
 - 既存テーブルの列・意味・状態語彙は不変。
 - `FGC1`/`FGK1` は version 1 固定。S2C 末尾キー追加（`historyPresent, history, codex, balanceOk, enchantMaxLevel, bandHints`）のみ。旧クライアントは未知キー無視、新クライアントは旧サーバー時に既定値（`historyPresent=false`, `balanceOk=true`, 固定文言）で動作。`requireCore` の必須キーは増やさない（新キーは任意扱い）。`GachaProtocolCompat4WayTest` を新キー対応で拡張。
 
@@ -183,7 +183,7 @@
   - `ChargeLookupRequest(IdempotencyKey idempotencyKey, PlayerId playerId, String sinkAccountId, long amountMinor, String reason)`（`PostingRequest` と同要素。既存の型・パッケージに合わせる）。
   - `ChargeLookupResult(Status status, Optional<OperationId> operationId, Optional<OperationStatus> operationStatus)`、`Status = FOUND | NOT_FOUND | PAYLOAD_MISMATCH | UNSUPPORTED | ERROR`。
 - **`fugu-core-paper`（`CurrencyCore`）**: `engine.submit`（writer 直列化）内で `SELECT operation_id, status, payload_hash FROM operations WHERE idempotency_key = ?` を**読み取り専用**で実行。`postSinkChargeTx` と同じ式（`sink|key|player|currency|amount|reason` の SHA-256）で payload hash を再計算して一致検証。一致→`FOUND`＋operationId/status、行なし→`NOT_FOUND`、hash 不一致→`PAYLOAD_MISMATCH`、例外→`ERROR`。**書込・残高変更・新規 operation 作成は一切しない**（`replayIfPresent` は呼ばない）。
-- **Gacha 側**: 起動 recovery の前に `PENDING_CHARGE` 行のキー・payload を台帳列（`charge_idem_key`, `amount_minor`, `player_uuid`, `currency_id`, `action_kind`→`chargeReason`）から再構成して照会（§3.3 D-5）。`FOUND` かつ status が COMMITTED の場合のみ課金確定として `CHARGE_CONFIRMED_PENDING_FULFILL` へ（`charge_op_id` 記録、`charge_replay` は 0 のまま）。`FOUND` で COMMITTED 以外は `CHARGE_UNKNOWN_FROZEN` 維持。
+- **Gacha側**: 同じattempt・予約・世代・currencyIdの権威台帳を照合し、一致COMMITTEDのみ課金確定。`NOT_FOUND` は不在観測であり、同じ権威DB・対象・保持範囲、旧送出の停止と未処理なし、再開禁止まで立証した場合のみ未課金確定。それ以外は不明凍結し取消完了通知・再課金なし。非COMMITTEDも不明。
 - **テスト**: Core 側「未登録キー→`NOT_FOUND`・operations/残高不変」「COMMITTED 登録済み→`FOUND`・同一 opId・残高不変」「payload 改変→`PAYLOAD_MISMATCH`」「default 実装→`UNSUPPORTED`」、Gacha 側「照会結果 5 分岐→状態遷移・再履行／凍結」。
 - **失敗時**: `UNSUPPORTED`（Core が未対応版）・`ERROR`・3 秒タイムアウトは従来の `CHARGE_UNKNOWN_FROZEN` にフォールバックし、起動を止めない。
 
@@ -229,7 +229,7 @@
    - 初回 → P0/P1 修正 → 再パトロール → 全員 PASS（P0=0/P1=0）。
 3. **実機・実クライアント（予約キュー経由・2 回連続 PASS）**:
    - `slot-2`/`slot-3` を `fugu-coord.ps1 reserve` で予約。
-   - 回帰ライブ: `b175-gacha-reborn-core`（6 ステップ）・`b248-gacha-ticket-pity`（13 ステップ、時間予算 30 分）を 2 回連続 PASS。
+   - 回帰ライブは既存設計の6/13ステップと実装担当が報告した7/15ステップを同一視せず、増分と手順版・候補HEAD・配布物SHA・各回ログを突き合わせた同一候補の連続2回のみを数える。
    - 実クライアント OpenGL: `auction-gacha-ui -RequireCompanion` を拡張し、03 タブ（履歴・図鑑）、券種切替ロック、未受取件数、残高取得失敗表示等を撮影。2 回連続 PASS（`fuguErrors=0`・復元 SHA 一致）。
    - スクリーンショット証跡を `docs/audits/2026-12-19-B-279-evidence/` に保存（検証手順・日時と対応づけ）。
 4. **独立 Visual QA**: `harness_bus_call_agy` の `gemini-4-neon-high` で新規スクショを目視、P0=0/P1=0。記録 `docs/audits/2026-12-19-B-279-visual-qa.md`。
@@ -250,3 +250,43 @@
 8. **日本語/文字コード**: PowerShell でのファイル確認は文字化けし得るため、`read` ツールまたは `-Encoding UTF8` を使う。
 9. **Core 照会 API の互換性**: `CurrencyService.lookupSinkChargeAsync` は default fail-closed メソッドとして追加し、既存実装者・他プラグインを壊さない。`CurrencyCore` の照会は `engine.submit` 内の読み取り専用検索のみで、operations/残高を変更しない（`replayIfPresent`・新規課金を呼ばない）。起動時の照会は上限 3 秒待機し、タイムアウト・`UNSUPPORTED`・`ERROR` は `CHARGE_UNKNOWN_FROZEN` にフォールバックして起動を止めない。
 10. **`fugu-core-api` / `fugu-core-paper` のレーン重複**: 両モジュールは他レーンも触る。変更は `CurrencyService.java`（default メソッド・record 追加のみ）と `CurrencyCore.java`（照会実装のみ）に限定し、ファイル非重複を保つ。マージ時は他レーンの変更を保持する。
+
+### 受付47fd3588：静的監査の未解消ゲート
+- 既存ゲーム数値・権利・C2S契約は変更しない。天井の「50連」は閾値と確定回を区別し、B-248適用経路の連続未達50回／次の1回の境界を同じ候補で照合する。
+- 履歴の独立取引は結果との原子性を保証しない。履歴・図鑑は保持範囲内の参照表示であり、受領権の判断は権威台帳による。
+- 既設移行・復旧、4組互換（旧接続からの応答、順序逆転、取消、非既定価格）、永続化失敗、課金不在と未提供の証拠を必須受入に追加。今回試験・本番・配布物照合は行っていない。ゲームルール等の提出側の承認記録は今回追認しない。
+
+提出側の検証記録194行で実機対象は単独成果物 fa6db178…、192行で統合後成果物は f3a31fb7… と区別。単独版の実機申告、統合版の単体申告、Dot静的判定を別々に記録し、未撮影のB-1/B-2/B-4/B-5/B-6を実機合格としない。 課金照会の要求契約は currencyId を必須とし、照会対象との一致を確認する。受入対象にはCore API/Paperの試験も含め、計画§6と突き合わせる。
+
+---
+
+## 7. 受付47fd3588 監査対応の実装契約（Fix-5）
+
+### 7.1 A-7 極上準備の必須永続化（EC78 改訂）
+- `openGokujo` / Companion `openTicketBatch` の GOKUJO 分岐は、`prepareGokujo` の結果を `gokujo_prepare_attempts` に **TX 前に保存し、同一 attempt の読戻し内容（player_uuid / hit / claim_id / prize_id / prize_label）が一致すること**を確認する。保存・読戻しに失敗した場合は `freezeConsumption(attemptId)` のみを行い、履行 TX と当選通知・履歴記録・成功コールバックを行わない。
+- `GachaLedgerDb.fulfillConsumptionTx` は `ticket_consumptions.pull_mode='GOKUJO'` のとき、`gokujo_prepare_attempts` に同一 attempt の行が存在し、内容が `ConsumptionFulfillment.gokujoWin` と一致（hit=0 なら null、hit=1 なら player/claim/prize 一致）しなければロールバックして false を返す。通常の非極上消費には影響しない。
+- ログイン時復旧 `fulfillRecoveredGokujoConsumption` は保存済み準備行のみから `GokujoPrep` / `GokujoWinRow` を復元し、行が無い・不一致なら再抽選せず凍結維持する。保存済み行がある場合はその内容で履行後に通知する。
+- 準備行の保存が成功していれば、履行 TX 失敗後の次回ログイン復旧で同じ結果を再利用できる（新規乱数抽選をしない）。
+
+### 7.2 D-5 未課金確定・再履行・ログイン復旧の証拠条件（EC69/EC70/EC73 改訂）
+- `GachaRecoveryService.decisionForResult(NOT_FOUND)` は `UNKNOWN_FREEZE` を返す。Core の `NOT_FOUND` は照会時点の不在観測であり、同じ権威 DB・対象・保持範囲・未処理なし・再開禁止の立証手段が無いため、自動的に `CHARGE_REJECTED_DEFINITIVE` に遷移させない。`PAYLOAD_MISMATCH` は `LEDGER_CONTRADICTION_FROZEN`、`UNSUPPORTED`/`ERROR`/タイムアウト/非 COMMITTED は `CHARGE_UNKNOWN_FROZEN` とする。
+- Phase 2 自動再履行の候補は `CHARGE_CONFIRMED_UNFULFILLED_FROZEN` のみとし、`charge_op_id` 非空・`charge_status='COMMITTED'`・許可 action_kind（`TICKET_BUY`, `COIN_CLASSIC`, `COIN_COMPANION_NEW`, `COIN_COMPANION_LEGACY`, `REROLL_*`）に限定する。これらは `fulfillPaymentAttemptTx` が状態 CAS（`CHARGE_CONFIRMED_PENDING_FULFILL`→`FULFILLED`）と業務行（セッション/配送/チケット日次/再抽選）を単一 SQLite TX で確定する経路であり、未完了行の存在しない状態が未履行の証明になる。`hasBusinessCompletionLocked` が true の場合は再履行せずスキップ（矛盾として扱う）。許可外・証拠不足は再履行しない。
+- ログイン時消費復旧は、①同一 `ticket_consumptions` 行が `RESERVED`/`CONSUMPTION_UNKNOWN_FROZEN` であること、②`.dat` 指紋と marker が消費を証明すること、③既存の関連業務行（`gacha_sessions.consumption_attempt_id`、`delivery_entitlements`、`gokujo_wins`）が存在しないこと、④単一 TX で `ticket_consumptions` の `RESERVED`→`FULFILLED` と業務行を不可分に確定できること、を確認する。いずれか不成立・曖昧なら凍結維持。GOKUJO はさらに 7.1 の準備行が必須。
+- `fulfillConsumptionTx` は消費の業務行が既に存在する場合に false を返してロールバックする（二重履行防止の強化）。
+
+### 7.3 A-5 破損セッション原本・権利保全（EC72 改訂）
+- `GachaCommand.executeDiscardCorruptSession` は権限・用法・証拠・対象・破損判定を検証した後、`gacha_sessions` を削除せず失敗応答（`ERR INVALID_STATE_OR_CAS` 系）を返す。`GachaLedgerDb` から破損セッション削除の DELETE 経路を撤去し、原本行・支払い・券・景品権利・配送台帳を変更しない。
+- 将来の復旧は原本と関係台帳を保全したオフライン手順・権利照合・別承認で行う（本バッチの自動経路には含めない）。`GachaSessionStore.take` / `put` も破損マーカー付きプレイヤーでは原本を削除・上書きせず no-op/拒否する。
+
+### 7.4 B-1/B-5/B-7 Protocol/UI 防護（GUX03/GUX07/EC87 改訂）
+- S2C 末尾キー `selectionEchoRequestId`（文字列、最大64、旧サーバー欠落時 `""`）を追加。サーバーは `SELECT_RARITY` 受信時にその `requestId`（既存 C2S フィールド）を SessionState に記憶し、同接続・同画面のスナップショットに載せる。`OPEN`/切断でクリア。
+- クライアント `selectRarityWithRequestId`: 既存 tail の `requestId` に生成 UUID を載せて送信。画面は pending に `requestId`・`pendingEpoch`・`pendingScreenGen`・`selectedRarity` を保存し、受信スナップショットが `selectionEchoRequestId==pendingRequestId` かつ `selectedRarity` 一致 かつ `connectionEpoch/screenGen` が pending と一致するときだけ解除する。旧サーバーは echo を返さないため解除しない。
+- 2 秒タイムアウト時は未確認のまま有料操作を解放せず、直前の確定スナップショット `selectedRarity` へ明示復帰して notice を表示する（`GachaClientState` の同接続・同世代が継続している場合のみ）。有料操作は pending 中無効、チケット操作は確定済み rarity を明示送信する。
+- `pendingGachaOpen` は `connectionEpoch`・`screenGen`・`seq` を保持し、最新の open スナップショットのみ採用。`open=false`・切断・世代変更・新スナップショット到着で旧 pending を破棄。tick ドレインは `GachaClientState` が actionable かつ現行スナップショットが pending の識別子と完全一致し `open=true` のときだけ実行する。
+- 価格表示は `pullCostMinor` を使用し、`snapshot==null || seq<=0 || pullCostMinor<0` は「価格不明」としてコインボタンを無効化する。`GachaNetworking.pullCoin` も同条件で送信を拒否する。
+
+### 7.5 Core 照会契約・天井境界・検証
+- `ChargeLookupRequest` は `currencyId` 非空必須（null/空白は例外）。5 引数互換コンストラクタは撤去。`CurrencyCore.lookupSinkChargeAsync` は `currencyId` 空なら `ERROR`、`lookupSinkChargeTx` は明示 `currencyId` 単一候補で hash 再計算し、操作の posting/通貨が一致しない場合は `PAYLOAD_MISMATCH` を返す（保存 posting からの推測フォールバック撤去）。read-only 性は不変。
+- 本体天井の `GachaPityStore.shouldForceUpside` について、閾値 50・連続未達 48（次で 49）/49（次の 50 回目で確定）/50（防御的に引き続き強制。確定後は upside で 0 リセット）の境界を単体テストで固定し、値・式は変更しない。
+- 履歴は独立取引で結果と原子性を持たず参照表示専用（権利は権威台帳）である旨を計画書・画面ツールチップ・検証記録に明記する。
+- 既設 v1→v2 移行（追加のみ・失敗時起動停止・v2 後の旧版起動禁止）は現行実装を維持し、4 組互換テストに新末尾キー・取消/順序逆転/非既定価格のケースを追加する。

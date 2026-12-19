@@ -378,7 +378,8 @@ class GachaProtocolAndJuiceTest {
                                 2048,
                                 List.of(
                                         new BandHint("EPIC", 70, 150, 151, 280),
-                                        new BandHint("COMMON", 1, 9, 10, 10)));
+                                        new BandHint("COMMON", 1, 9, 10, 10)))
+                        .withSelectionEcho("sel-req-0001");
 
         byte[] wire = GachaProtocolCodec.encodeSnapshotS2C(orig);
         String json = new String(wire, 5, wire.length - 5, StandardCharsets.UTF_8);
@@ -389,10 +390,11 @@ class GachaProtocolAndJuiceTest {
         int iBalanceOk = json.indexOf("\"balanceOk\":false");
         int iMaxLevel = json.indexOf("\"enchantMaxLevel\":2048");
         int iBandHints = json.indexOf("\"bandHints\":[");
+        int iSelectionEcho = json.indexOf("\"selectionEchoRequestId\":\"sel-req-0001\"");
         assertTrue(iHistoryPresent > json.indexOf("\"rerollFullCostMinor\":"));
         assertTrue(iHistoryPresent < iHistory && iHistory < iCodex && iCodex < iBalanceOk
-                && iBalanceOk < iMaxLevel && iMaxLevel < iBandHints, json);
-        assertTrue(json.endsWith("]}"), json);
+                && iBalanceOk < iMaxLevel && iMaxLevel < iBandHints && iBandHints < iSelectionEcho, json);
+        assertTrue(json.endsWith(",\"selectionEchoRequestId\":\"sel-req-0001\"}"), json);
 
         GachaSnapshot decoded = GachaProtocolCodec.decodeSnapshotS2C(wire);
         assertEquals(orig, decoded);
@@ -410,6 +412,7 @@ class GachaProtocolAndJuiceTest {
         assertEquals(2048, decoded.enchantMaxLevel());
         assertEquals(2, decoded.bandHints().size());
         assertEquals(new BandHint("EPIC", 70, 150, 151, 280), decoded.bandHints().get(0));
+        assertEquals("sel-req-0001", decoded.selectionEchoRequestId());
         assertFalse(decoded.hasLegacyB279TailDefaults());
     }
 
@@ -426,6 +429,7 @@ class GachaProtocolAndJuiceTest {
         assertTrue(legacy.balanceOk());
         assertEquals(0, legacy.enchantMaxLevel());
         assertTrue(legacy.bandHints().isEmpty());
+        assertEquals("", legacy.selectionEchoRequestId());
         assertTrue(legacy.hasLegacyB279TailDefaults());
 
         GachaSnapshot decoded = GachaProtocolCodec.decodeSnapshotS2C(
