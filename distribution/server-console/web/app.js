@@ -1273,10 +1273,20 @@ function dialogFocusableElements() {
   return focusable;
 }
 
+function isDialogExecuting() {
+  /* 実行中は executeAction がキャンセルを実行ボタンともども disabled にする。
+     actionBusy は準備〜確認表示中も true のため、単独では実行中とみなさない
+     （確認表示中の ESC・背景クリックによるキャンセルを維持する）。 */
+  if (el.dialogCancel && el.dialogCancel.disabled) return true;
+  return actionBusy === true &&
+    !!(el.dialogExecute && el.dialogExecute.textContent === "実行中…");
+}
+
 function handleDialogKeydown(ev) {
   if (!el.dialogOverlay || el.dialogOverlay.hidden) return;
   if (!ev) return;
   if (ev.key === "Escape") {
+    if (isDialogExecuting()) return;
     closeDialog();
     return;
   }
@@ -1294,6 +1304,12 @@ function handleDialogKeydown(ev) {
     nextIndex = (index + 1) % focusable.length;
   }
   try { focusable[nextIndex].focus(); } catch (e) { /* ignore */ }
+}
+
+function handleDialogOverlayClick(ev) {
+  if (!ev || ev.target !== el.dialogOverlay) return;
+  if (isDialogExecuting()) return;
+  closeDialog();
 }
 
 function showDialog() {
@@ -1845,9 +1861,7 @@ function init() {
     closeDialog();
   });
   el.dialogExecute.addEventListener("click", handleDialogExecuteClick);
-  el.dialogOverlay.addEventListener("click", function (ev) {
-    if (ev.target === el.dialogOverlay) closeDialog();
-  });
+  el.dialogOverlay.addEventListener("click", handleDialogOverlayClick);
   document.addEventListener("keydown", handleDialogKeydown);
 
   /* 初期読込と SSE 接続 */

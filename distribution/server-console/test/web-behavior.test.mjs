@@ -123,11 +123,13 @@ const EXPOSE = [
   '  executeAction: executeAction,',
   '  handleDialogExecuteClick: handleDialogExecuteClick,',
   '  handleDialogKeydown: handleDialogKeydown,',
+  '  handleDialogOverlayClick: handleDialogOverlayClick,',
   '  dialogFocusableElements: dialogFocusableElements,',
   '  showDialog: showDialog,',
   '  getDialogState: function () { return dialogState; },',
   '  setActionsCache: function (v) { actionsCache = v; },',
-  '  getActionBusy: function () { return actionBusy; }',
+  '  getActionBusy: function () { return actionBusy; },',
+  '  setActionBusy: function (v) { actionBusy = v; }',
   '};',
 ].join('\n');
 
@@ -364,4 +366,125 @@ test('確認ダイアログのフォーカストラップ (Tab 循環 / ESC / �
   key('Escape');
   assert.equal(el.dialogOverlay.hidden, true, 'ESC で閉じる');
   assert.equal(doc.activeElement, trigger, '閉じたら元のボタンへフォーカスを戻す');
+});
+
+test('実行中は ESC・背景クリックで閉じず actionBusy も解けない（完了後は ESC で閉じる）', async () => {
+  const actionDef = {
+    id: 'rcon-list',
+    nameJa: 'プレイヤー一覧を取得',
+    available: true,
+    requiresConfirm: true,
+    danger: 'info',
+  };
+  let resolveExecute;
+  const executePromise = new Promise((resolve) => {
+    resolveExecute = resolve;
+  });
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes('/execute')) return executePromise;
+    if (u === '/api/actions') return jsonResponse({ ok: true, actions: [actionDef] });
+    return jsonResponse({ ok: true, actions: [], entries: [], records: [], total: 0, errors: [] });
+  };
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.setActionsCache([actionDef]);
+
+  const trigger = new StubEl('button', doc);
+  doc.activeElement = trigger;
+  app.openConfirmDialog('rcon-list', actionDef, {
+    confirmToken: 'token-1',
+    descriptionJa: '実行しますか',
+  });
+  // startActionFlow が prepare 時に立てる状態を再現してから実行を開始する
+  app.setActionBusy(true);
+  app.handleDialogExecuteClick();
+  await flush();
+
+  assert.equal(el.dialogCancel.disabled, true, '実行中はキャンセルが disabled');
+  assert.equal(el.dialogExecute.textContent, '実行中…', '実行中表示になる');
+  assert.equal(app.getActionBusy(), true);
+
+  app.handleDialogKeydown({ key: 'Escape' });
+  assert.equal(el.dialogOverlay.hidden, false, '実行中は ESC で閉じない');
+  assert.equal(app.getActionBusy(), true, '実行中は ESC でも actionBusy が解けない');
+
+  app.handleDialogOverlayClick({ target: el.dialogOverlay });
+  assert.equal(el.dialogOverlay.hidden, false, '実行中は背景クリックで閉じない');
+  assert.equal(app.getActionBusy(), true, '実行中は背景クリックでも actionBusy が解けない');
+
+  resolveExecute(jsonResponse({
+    ok: true,
+    result: { ok: true, actionId: 'rcon-list', summaryJa: '完了しました' },
+  }));
+  await waitFor(
+    () => app.getActionBusy() === false && el.dialogCancel.disabled === false,
+    '実行完了後の状態',
+  );
+  assert.equal(app.getDialogState().mode, 'result');
+  assert.equal(el.dialogCancel.textContent, '閉じる');
+
+  app.handleDialogKeydown({ key: 'Escape' });
+  assert.equal(el.dialogOverlay.hidden, true, '実行完了後は ESC で閉じられる');
+});
+
+test('確認表示中は ESC・背景クリックでキャンセルでき、失敗後も ESC で閉じられる', async () => {
+  const actionDef = {
+    id: 'rcon-list',
+    nameJa: 'プレイヤー一覧を取得',
+    available: true,
+    requiresConfirm: true,
+    danger: 'info',
+  };
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes('/execute')) {
+      return jsonResponse(
+        { ok: false, errorCode: 'CONFIRM_REQUIRED', messageJa: '確認トークンが無効です' },
+        false,
+        409,
+      );
+    }
+    if (u === '/api/actions') return jsonResponse({ ok: true, actions: [actionDef] });
+    return jsonResponse({ ok: true, actions: [], entries: [], records: [], total: 0, errors: [] });
+  };
+  const { app, doc } = loadApp(fetchImpl);
+  const el = setupEls(app, doc);
+  app.setActionsCache([actionDef]);
+
+  const openConfirm = () => {
+    app.openConfirmDialog('rcon-list', actionDef, {
+      confirmToken: 'token-1',
+      descriptionJa: '実行しますか',
+    });
+    // startActionFlow が prepare 時に立てる状態（確認表示中も actionBusy は true）
+    app.setActionBusy(true);
+  };
+
+  // ダイアログ内クリックでは閉じない
+  openConfirm();
+  app.handleDialogOverlayClick({ target: el.dialogBody });
+  assert.equal(el.dialogOverlay.hidden, false, 'ダイアログ内クリックでは閉じない');
+
+  // 確認表示中（未実行）の背景クリックでキャンセルできる
+  app.handleDialogOverlayClick({ target: el.dialogOverlay });
+  assert.equal(el.dialogOverlay.hidden, true, '確認表示中は背景クリックでキャンセルできる');
+  assert.equal(app.getActionBusy(), false, 'キャンセルで actionBusy が解ける');
+
+  // 確認表示中の ESC でもキャンセルできる
+  openConfirm();
+  app.handleDialogKeydown({ key: 'Escape' });
+  assert.equal(el.dialogOverlay.hidden, true, '確認表示中は ESC でキャンセルできる');
+  assert.equal(app.getActionBusy(), false);
+
+  // 失敗後は再試行状態になり、ESC で閉じられる
+  openConfirm();
+  await app.executeAction('rcon-list', 'token-1', true);
+  await flush();
+  assert.equal(app.getDialogState().retryFromPrepare, true, '失敗時は再試行（prepare やり直し）状態');
+  assert.equal(el.dialogCancel.disabled, false, '失敗後はキャンセルが有効');
+  assert.equal(el.dialogExecute.textContent, '再試行する');
+
+  app.handleDialogKeydown({ key: 'Escape' });
+  assert.equal(el.dialogOverlay.hidden, true, '失敗後は ESC で閉じられる');
 });
