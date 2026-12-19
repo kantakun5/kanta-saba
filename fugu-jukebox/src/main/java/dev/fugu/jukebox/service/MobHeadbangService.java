@@ -27,6 +27,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +39,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 
 /**
@@ -45,7 +47,9 @@ import java.util.function.LongSupplier;
  * Strictly runs on the Bukkit main thread, applies MobHeadbangFilter deny-by-default rules,
  * enforces per-session (32) and global (64) per-tick caps, applies the per-group choreography
  * pose around the mob body yaw, and applies the safe grounded micro-hop (velY=0.18 only when
- * onGround & headroom passable & |velY|<0.05). NEVER modifies fallDistance or AI/persistence flags.
+ * onGround &amp; headroom passable &amp; |velY|&lt;0.05). Never modifies fallDistance; the only AI
+ * change is the temporary named-villager/trader freeze (B-260 rev4: setAI(false) while applying,
+ * restored with setAI(true) when no longer applied, on close, or when the setting is disabled).
  *
  * <p>.viz files are loaded on a single background thread into an in-service mirror cache;
  * the main thread only reads the mirror and falls back immediately on a miss, so it never
@@ -87,6 +91,13 @@ public final class MobHeadbangService {
     private final ConcurrentLinkedQueue<String> vizMirrorOrder = new ConcurrentLinkedQueue<>();
 
     private final LinkedHashMap<UUID, Long> lastHopMsByMob = new LinkedHashMap<>();
+
+    /** Freeze-managed named villagers/traders (UUID -&gt; last-applied monotonic ms). Main-thread confined; package-private for tests. */
+    final Map<UUID, Long> frozenVillagers = new LinkedHashMap<>();
+
+    /** Entity lookup for freeze release; defaults to {@code Bukkit.getEntity}, substituted in tests. Main-thread confined. */
+    Function<UUID, Entity> frozenEntityLookup = Bukkit::getEntity;
+
     private final Map<String, SessionBeat> lastBeatBySession = new LinkedHashMap<>();
     private Map<String, List<Mob>> cachedSelectedBySession = new LinkedHashMap<>();
     private long lastScanTick = -SCAN_INTERVAL_TICKS;
@@ -118,6 +129,9 @@ public final class MobHeadbangService {
     /** Swaps the live config reference; derived values (options/groups/thresholds) are re-derived every tick. */
     public void reloadConfig(JukeboxConfig newConfig) {
         this.config = Objects.requireNonNull(newConfig, "newConfig");
+        if (!this.config.mobHeadbangAllowNamedVillagers()) {
+            releaseAllFrozenVillagers();
+        }
     }
 
     JukeboxConfig currentConfig() {
@@ -125,10 +139,12 @@ public final class MobHeadbangService {
     }
 
     /**
-     * Stops future viz submissions (fallback behavior is preserved) and shuts the owned executor down.
+     * Releases every frozen named villager/trader (setAI(true) via the entity lookup), stops future
+     * viz submissions (fallback behavior is preserved), and shuts the owned executor down.
      * Idempotent; safe to call before the lazy internal executor was ever created.
      */
     public void close() {
+        releaseAllFrozenVillagers();
         if (!closed.compareAndSet(false, true)) {
             return;
         }
@@ -136,6 +152,41 @@ public final class MobHeadbangService {
         if (toShutdown != null) {
             toShutdown.shutdownNow();
         }
+    }
+
+    /**
+     * Releases the given frozen villagers: a valid {@link Mob} resolved via the entity lookup
+     * (production: {@code Bukkit.getEntity(uuid)}) gets {@code setAI(true)}; the management
+     * record is always removed, also when the entity is null/invalid/unloaded or the lookup fails.
+     */
+    void releaseFrozenVillagers(Set<UUID> toRelease) {
+        if (toRelease == null || toRelease.isEmpty()) {
+            return;
+        }
+        for (UUID id : toRelease) {
+            if (id == null) {
+                continue;
+            }
+            Entity entity = null;
+            try {
+                entity = frozenEntityLookup == null ? null : frozenEntityLookup.apply(id);
+            } catch (RuntimeException ignored) {
+                entity = null; // no server / entity gone: record-only removal below
+            }
+            if (entity instanceof Mob mob && mob.isValid()) {
+                mob.setAI(true);
+            }
+            frozenVillagers.remove(id);
+        }
+    }
+
+    /** Releases every frozen villager that was not applied in the current tick. */
+    void releaseUnappliedFrozenVillagers(Set<UUID> appliedThisTick) {
+        releaseFrozenVillagers(computeFrozenRelease(frozenVillagers.keySet(), appliedThisTick));
+    }
+
+    private void releaseAllFrozenVillagers() {
+        releaseUnappliedFrozenVillagers(Set.of());
     }
 
     private ExecutorService vizExecutor() {
@@ -315,9 +366,11 @@ public final class MobHeadbangService {
         if ((tickCounter % 200L) == 0L && !lastHopMsByMob.isEmpty()) {
             lastHopMsByMob.entrySet().removeIf(entry -> monoNow - entry.getValue() > HOP_EXPIRY_MS);
         }
+        Set<UUID> appliedThisTick = new HashSet<>();
         if (activeSessions == null || activeSessions.isEmpty()) {
             cachedSelectedBySession.clear();
             lastBeatBySession.clear();
+            releaseUnappliedFrozenVillagers(appliedThisTick);
             if (!lastHopMsByMob.isEmpty() && (tickCounter % 100L) == 0L) {
                 lastHopMsByMob.clear();
             }
@@ -353,6 +406,7 @@ public final class MobHeadbangService {
 
         if (eligibleSessions.isEmpty()) {
             cachedSelectedBySession.clear();
+            releaseUnappliedFrozenVillagers(appliedThisTick);
             return;
         }
 
@@ -395,7 +449,7 @@ public final class MobHeadbangService {
                     if (dSq > radiusSq) {
                         continue;
                     }
-                    candidates.add(toCandidate(mob, dSq));
+                    candidates.add(toCandidate(mob, dSq, frozenVillagers.keySet()));
                     mobsById.put(mob.getUniqueId(), mob);
                 }
                 if (!candidates.isEmpty()) {
@@ -460,13 +514,17 @@ public final class MobHeadbangService {
                 double dz = mobLocation.getZ() - session.z();
                 double distanceSq = dx * dx + dy * dy + dz * dz;
                 boolean withinRadius = sameWorld && isWithinRadiusSq(distanceSq, radiusSq);
-                MobHeadbangFilter.MobCandidate fresh = toCandidate(mob, distanceSq); // (iv) fresh snapshot
+                MobHeadbangFilter.MobCandidate fresh = toCandidate(mob, distanceSq, frozenVillagers.keySet()); // (iv) fresh snapshot
                 if (!passesRevalidation(fresh, mobValidAndAlive, sessionEligibleNow, withinRadius, options, enabledGroups)) {
                     continue;
+                }
+                if (freezeVillager(mob, frozenVillagers, monoNow, currentConfig.mobHeadbangAllowNamedVillagers())) {
+                    appliedThisTick.add(mob.getUniqueId());
                 }
                 applyHeadbang(mob, beat, currentConfig.mobHeadbangPhaseSpreadMs(), monoNow);
             }
         }
+        releaseUnappliedFrozenVillagers(appliedThisTick);
     }
 
     /** Pure distance gate for 20Hz revalidation: finite values only, {@code distanceSq <= radiusSq}. */
@@ -627,7 +685,70 @@ public final class MobHeadbangService {
         }
     }
 
+    /** Freeze eligibility (B-260 rev4): named villagers/traders only. Null mob is not eligible. */
+    static boolean isFreezeEligible(Mob mob) {
+        if (mob == null) {
+            return false;
+        }
+        return (mob instanceof Villager || mob instanceof WanderingTrader) && mob.customName() != null;
+    }
+
+    /** Freeze gate: eligible and named-villager participation allowed by config. */
+    static boolean shouldFreezeVillager(Mob mob, boolean allowNamedVillagers) {
+        return allowNamedVillagers && isFreezeEligible(mob);
+    }
+
+    /**
+     * Freezes an eligible named villager/trader for this tick's application: unmanaged mobs get
+     * {@code setAI(false)}, already-managed mobs only refresh the last-applied timestamp.
+     * Returns true when the mob is freeze-managed after the call (caller records it as applied).
+     * A mob that already has no AI outside management (player-set NoAI) stays unmanaged so that
+     * release never flips a player-set flag back on; such mobs are filtered out before this point anyway.
+     */
+    static boolean freezeVillager(Mob mob, Map<UUID, Long> frozenVillagers, long monoNowMs, boolean allowNamedVillagers) {
+        if (mob == null || frozenVillagers == null || !shouldFreezeVillager(mob, allowNamedVillagers)) {
+            return false;
+        }
+        UUID id = mob.getUniqueId();
+        if (id == null) {
+            return false;
+        }
+        if (!frozenVillagers.containsKey(id)) {
+            if (!mob.hasAI()) {
+                return false;
+            }
+            mob.setAI(false);
+        }
+        frozenVillagers.put(id, monoNowMs);
+        return true;
+    }
+
+    /** Pure difference {@code frozenIds - appliedIds} (null inputs treated as empty); inputs are not mutated. */
+    static Set<UUID> computeFrozenRelease(Set<UUID> frozenIds, Set<UUID> appliedIds) {
+        Set<UUID> release = new LinkedHashSet<>();
+        if (frozenIds == null || frozenIds.isEmpty()) {
+            return release;
+        }
+        Set<UUID> applied = appliedIds == null ? Set.of() : appliedIds;
+        for (UUID id : frozenIds) {
+            if (id != null && !applied.contains(id)) {
+                release.add(id);
+            }
+        }
+        return release;
+    }
+
     static MobHeadbangFilter.MobCandidate toCandidate(Mob mob, double distanceSq) {
+        return toCandidate(mob, distanceSq, Set.of());
+    }
+
+    /**
+     * Candidate snapshot where freeze-managed mobs count as {@code hasAi=true} even though
+     * freezing set their AI off; every other field matches {@link #toCandidate(Mob, double)}.
+     */
+    static MobHeadbangFilter.MobCandidate toCandidate(Mob mob, double distanceSq, Set<UUID> frozenIds) {
+        UUID uniqueId = mob.getUniqueId();
+        boolean hasAi = mob.hasAI() || (frozenIds != null && uniqueId != null && frozenIds.contains(uniqueId));
         boolean bossInterface = mob instanceof Boss;
         boolean tamed = (mob instanceof Tameable t) && (t.isTamed() || t.getOwnerUniqueId() != null);
         boolean sittingTameable = (mob instanceof Sittable s) && s.isSitting();
@@ -642,13 +763,13 @@ public final class MobHeadbangService {
         boolean isPlayer = mob instanceof Player;
         String typeName = isArmorStand ? "ARMOR_STAND" : (isPlayer ? "PLAYER" : mob.getType().name());
         return new MobHeadbangFilter.MobCandidate(
-                mob.getUniqueId(),
+                uniqueId,
                 typeName,
                 bossInterface,
                 !mob.isDead(),
                 mob.isValid(),
                 mob.isInvulnerable(),
-                mob.hasAI(),
+                hasAi,
                 mob.isSilent(),
                 mob.isLeashed(),
                 mob.isInsideVehicle(),

@@ -5,15 +5,23 @@ import dev.fugu.jukebox.core.model.DefaultEqProfiles;
 import dev.fugu.jukebox.core.model.TrackMeta;
 import dev.fugu.jukebox.core.viz.VizFile;
 import dev.fugu.jukebox.store.LibraryStore;
+import net.kyori.adventure.text.Component;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Pig;
+import org.bukkit.entity.Villager;
+import org.bukkit.entity.WanderingTrader;
+import org.bukkit.persistence.PersistentDataContainer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.lang.reflect.Proxy;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -157,6 +165,16 @@ class MobHeadbangServiceTest {
                 UUID.randomUUID(), "minecraft:overworld", 0.5, 64.5, 0.5, 48.0,
                 null, "", List.of(), 0, "minecraft:music_disc.pigstep", "Pigstep", 1L,
                 SESSION_EPOCH, 0L, false, DefaultEqProfiles.FLAT, 1L);
+    }
+
+    private static PlaybackSession pausedPlacedSession(String sessionId, UUID owner) {
+        TrackMeta track = new TrackMeta(
+                "trk_1", validHash(31), "", "Song", "Artist", 180_000L, "yt:1", "opus", "", 1000L);
+        return new PlaybackSession(
+                sessionId, UUID.randomUUID(), owner, "Tester", PlaybackSession.Mode.PLACED,
+                UUID.randomUUID(), "minecraft:overworld", 0.5, 64.5, 0.5, 48.0,
+                track, "", List.of(track), 0, "", "", 1L, SESSION_EPOCH, 0L, true,
+                DefaultEqProfiles.FLAT, 1L);
     }
 
     private static Map<String, PlaybackSession> eligible(PlaybackSession... sessions) {
@@ -573,5 +591,286 @@ class MobHeadbangServiceTest {
         assertTrue(resolved.vizPresent());
         assertEquals(128.0f, resolved.bpm(), 0.0f);
         assertTrue(resolved.onBeat());
+    }
+
+    // ---------- B-260 rev4: named villager/trader freeze ----------
+
+    /** Stateful fake mob state: AI flag is mutated by setAI/hasAI like a real Mob. */
+    private static final class FakeMobState {
+        final UUID id = UUID.randomUUID();
+        final EntityType type;
+        final Component customName;
+        boolean ai = true;
+        boolean valid = true;
+        int setAiCalls;
+
+        FakeMobState(EntityType type, String name) {
+            this.type = type;
+            this.customName = name == null ? null : Component.text(name);
+        }
+    }
+
+    private static PersistentDataContainer emptyPdc() {
+        return (PersistentDataContainer) Proxy.newProxyInstance(
+                MobHeadbangServiceTest.class.getClassLoader(),
+                new Class<?>[]{PersistentDataContainer.class},
+                (p, m, a) -> "getKeys".equals(m.getName()) ? Set.of() : null);
+    }
+
+    private static <T> T fakeMob(Class<T> iface, FakeMobState state) {
+        PersistentDataContainer pdc = emptyPdc();
+        Object mob = Proxy.newProxyInstance(
+                MobHeadbangServiceTest.class.getClassLoader(),
+                new Class<?>[]{iface},
+                (proxy, method, args) -> {
+                    switch (method.getName()) {
+                        case "getUniqueId" -> { return state.id; }
+                        case "getType" -> { return state.type; }
+                        case "hasAI" -> { return state.ai; }
+                        case "setAI" -> {
+                            state.ai = (Boolean) args[0];
+                            state.setAiCalls++;
+                            return null;
+                        }
+                        case "customName" -> { return state.customName; }
+                        case "isValid" -> { return state.valid; }
+                        case "isDead" -> { return false; }
+                        case "getPassengers" -> { return List.of(); }
+                        case "getPersistentDataContainer" -> { return pdc; }
+                        case "getScoreboardTags" -> { return Set.of(); }
+                        default -> {
+                            Class<?> rt = method.getReturnType();
+                            if (rt == boolean.class) return false;
+                            if (rt == int.class) return 0;
+                            if (rt == long.class) return 0L;
+                            if (rt == double.class) return 0.0;
+                            if (rt == float.class) return 0.0f;
+                            return null;
+                        }
+                    }
+                });
+        return iface.cast(mob);
+    }
+
+    @Test
+    void toCandidateFrozenOverloadOverridesHasAiOnlyForFrozenIds() {
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        state.ai = false;
+        Villager villager = fakeMob(Villager.class, state);
+        MobHeadbangFilter.EligibilityOptions allowNamed =
+                new MobHeadbangFilter.EligibilityOptions(false, true);
+
+        MobHeadbangFilter.MobCandidate frozen =
+                MobHeadbangService.toCandidate(villager, 4.0, Set.of(state.id));
+        assertTrue(frozen.hasAi(), "freeze-managed mob counts as hasAi=true");
+        assertEquals(state.id, frozen.entityId());
+        assertEquals("VILLAGER", frozen.entityTypeName());
+        assertTrue(frozen.villagerOrTraderWithCustomName());
+        assertEquals(4.0, frozen.distanceSq(), 0.0);
+        assertTrue(MobHeadbangFilter.isEligible(frozen, allowNamed));
+
+        assertFalse(MobHeadbangService.toCandidate(villager, 4.0, Set.of()).hasAi(),
+                "non-frozen mob keeps its original hasAi=false");
+        assertFalse(MobHeadbangService.toCandidate(villager, 4.0).hasAi(),
+                "legacy overload delegates with Set.of()");
+        assertFalse(MobHeadbangService.toCandidate(villager, 4.0, null).hasAi(),
+                "null frozen set behaves like empty");
+        assertFalse(MobHeadbangService.toCandidate(villager, 4.0, Set.of(UUID.randomUUID())).hasAi(),
+                "a different frozen id does not leak onto this mob");
+        assertFalse(MobHeadbangFilter.isEligible(MobHeadbangService.toCandidate(villager, 4.0), allowNamed),
+                "unmanaged NoAI villager stays excluded");
+
+        state.ai = true;
+        assertTrue(MobHeadbangService.toCandidate(villager, 4.0, Set.of(UUID.randomUUID())).hasAi(),
+                "non-frozen mob keeps its original hasAi=true");
+    }
+
+    @Test
+    void isFreezeEligibleOnlyForNamedVillagerAndTrader() {
+        assertTrue(MobHeadbangService.isFreezeEligible(
+                fakeMob(Villager.class, new FakeMobState(EntityType.VILLAGER, "Bob"))));
+        assertTrue(MobHeadbangService.isFreezeEligible(
+                fakeMob(WanderingTrader.class, new FakeMobState(EntityType.WANDERING_TRADER, "Trader"))));
+        assertFalse(MobHeadbangService.isFreezeEligible(
+                fakeMob(Villager.class, new FakeMobState(EntityType.VILLAGER, null))),
+                "unnamed villager is never frozen");
+        assertFalse(MobHeadbangService.isFreezeEligible(
+                fakeMob(WanderingTrader.class, new FakeMobState(EntityType.WANDERING_TRADER, null))),
+                "unnamed trader is never frozen");
+        assertFalse(MobHeadbangService.isFreezeEligible(
+                fakeMob(Pig.class, new FakeMobState(EntityType.PIG, "Petunia"))),
+                "named non-villager mob is never frozen");
+        assertFalse(MobHeadbangService.isFreezeEligible(
+                fakeMob(Pig.class, new FakeMobState(EntityType.PIG, null))));
+        assertFalse(MobHeadbangService.isFreezeEligible(null));
+    }
+
+    @Test
+    void computeFrozenReleaseIsDifferenceAndDoesNotMutateInputs() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        UUID c = UUID.randomUUID();
+        Set<UUID> frozen = new LinkedHashSet<>(List.of(a, b, c));
+        Set<UUID> applied = Set.of(b);
+
+        assertEquals(Set.of(a, c), MobHeadbangService.computeFrozenRelease(frozen, applied));
+        assertEquals(List.of(a, b, c), List.copyOf(frozen), "frozen input is not mutated");
+        assertEquals(Set.of(a, b, c), MobHeadbangService.computeFrozenRelease(frozen, null),
+                "null applied releases everything");
+        assertEquals(Set.of(a, b, c), MobHeadbangService.computeFrozenRelease(frozen, Set.of()));
+        assertTrue(MobHeadbangService.computeFrozenRelease(frozen, Set.of(a, b, c, UUID.randomUUID())).isEmpty(),
+                "applied superset releases nothing");
+        assertTrue(MobHeadbangService.computeFrozenRelease(null, applied).isEmpty());
+        assertTrue(MobHeadbangService.computeFrozenRelease(Set.of(), applied).isEmpty());
+        assertTrue(MobHeadbangService.computeFrozenRelease(null, null).isEmpty());
+    }
+
+    @Test
+    void freezeVillagerManagesTimestampAndSkipsPlayerNoAi() {
+        Map<UUID, Long> frozen = new LinkedHashMap<>();
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1000L, true));
+        assertFalse(state.ai, "freeze turns AI off");
+        assertEquals(1000L, frozen.get(state.id));
+        assertEquals(1, state.setAiCalls);
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, frozen, 1500L, true),
+                "already frozen mob stays managed");
+        assertEquals(1500L, frozen.get(state.id), "last-applied timestamp is refreshed");
+        assertEquals(1, state.setAiCalls, "setAI(false) is not repeated while managed");
+
+        FakeMobState traderState = new FakeMobState(EntityType.WANDERING_TRADER, "Trader");
+        Map<UUID, Long> frozenWhenDenied = new LinkedHashMap<>();
+        assertFalse(MobHeadbangService.freezeVillager(
+                fakeMob(WanderingTrader.class, traderState), frozenWhenDenied, 1000L, false),
+                "allowNamedVillagers=false never freezes");
+        assertTrue(traderState.ai);
+        assertEquals(0, traderState.setAiCalls);
+        assertTrue(frozenWhenDenied.isEmpty());
+
+        FakeMobState playerNoAi = new FakeMobState(EntityType.VILLAGER, "Bob");
+        playerNoAi.ai = false;
+        Map<UUID, Long> frozenForNoAi = new LinkedHashMap<>();
+        assertFalse(MobHeadbangService.freezeVillager(
+                fakeMob(Villager.class, playerNoAi), frozenForNoAi, 1000L, true),
+                "player-set NoAI outside management is left unmanaged");
+        assertEquals(0, playerNoAi.setAiCalls);
+        assertTrue(frozenForNoAi.isEmpty());
+
+        FakeMobState unnamed = new FakeMobState(EntityType.VILLAGER, null);
+        assertFalse(MobHeadbangService.freezeVillager(
+                fakeMob(Villager.class, unnamed), frozen, 1000L, true),
+                "unnamed villager is never frozen");
+        assertTrue(unnamed.ai);
+    }
+
+    @Test
+    void unappliedFrozenVillagersAreReleasedAtTickEnd(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState villagerState = new FakeMobState(EntityType.VILLAGER, "Bob");
+        FakeMobState traderState = new FakeMobState(EntityType.WANDERING_TRADER, "Trader");
+        Villager villager = fakeMob(Villager.class, villagerState);
+        WanderingTrader trader = fakeMob(WanderingTrader.class, traderState);
+        service.frozenEntityLookup = id -> {
+            if (id.equals(villagerState.id)) return villager;
+            if (id.equals(traderState.id)) return trader;
+            return null;
+        };
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0, true));
+        assertTrue(MobHeadbangService.freezeVillager(trader, service.frozenVillagers, MONO_T0, true));
+        assertFalse(villagerState.ai);
+        assertFalse(traderState.ai);
+
+        service.releaseUnappliedFrozenVillagers(Set.of(villagerState.id));
+        assertFalse(villagerState.ai, "applied this tick stays frozen");
+        assertTrue(service.frozenVillagers.containsKey(villagerState.id));
+        assertTrue(traderState.ai, "not applied this tick is restored");
+        assertFalse(service.frozenVillagers.containsKey(traderState.id));
+
+        service.releaseUnappliedFrozenVillagers(Set.of());
+        assertTrue(villagerState.ai);
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close();
+    }
+
+    @Test
+    void closeReleasesAllFrozenVillagers(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState villagerState = new FakeMobState(EntityType.VILLAGER, "Bob");
+        FakeMobState traderState = new FakeMobState(EntityType.WANDERING_TRADER, "Trader");
+        Villager villager = fakeMob(Villager.class, villagerState);
+        WanderingTrader trader = fakeMob(WanderingTrader.class, traderState);
+        service.frozenEntityLookup = id -> {
+            if (id.equals(villagerState.id)) return villager;
+            if (id.equals(traderState.id)) return trader;
+            return null;
+        };
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0, true));
+        assertTrue(MobHeadbangService.freezeVillager(trader, service.frozenVillagers, MONO_T0, true));
+
+        service.close();
+
+        assertTrue(villagerState.ai, "close restores AI on every frozen villager");
+        assertTrue(traderState.ai);
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close(); // idempotent
+    }
+
+    @Test
+    void reloadConfigDisablingNamedVillagersReleasesAllFrozen(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+        service.frozenEntityLookup = id -> id.equals(state.id) ? villager : null;
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0, true));
+
+        service.reloadConfig(masterConfig(dir, true, true, 0.62, 90, null));
+        assertFalse(state.ai, "reload keeping allow=true keeps the freeze");
+        assertFalse(service.frozenVillagers.isEmpty());
+
+        service.reloadConfig(masterConfig(dir, true, false, 0.62, 90, null));
+        assertTrue(state.ai, "reload to allow=false releases and restores AI");
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close();
+    }
+
+    @Test
+    void emptyAndNoEligibleTicksReleaseFrozenVillagers(@TempDir Path dir) throws Exception {
+        LibraryStore store = newStore(dir);
+        MobHeadbangService service = new MobHeadbangService(
+                masterConfig(dir, true, true, 0.62, 90, null), store,
+                new DirectExecutorService(), new AtomicLong(MONO_T0)::get);
+        FakeMobState state = new FakeMobState(EntityType.VILLAGER, "Bob");
+        Villager villager = fakeMob(Villager.class, state);
+        service.frozenEntityLookup = id -> id.equals(state.id) ? villager : null;
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0, true));
+        service.tickMainThread(List.of(), SESSION_EPOCH);
+        assertTrue(state.ai, "empty-session early return releases frozen villagers");
+        assertTrue(service.frozenVillagers.isEmpty());
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0 + 100L, true));
+        service.tickMainThread(null, SESSION_EPOCH);
+        assertTrue(state.ai, "null-session early return releases frozen villagers");
+        assertTrue(service.frozenVillagers.isEmpty());
+
+        assertTrue(MobHeadbangService.freezeVillager(villager, service.frozenVillagers, MONO_T0 + 200L, true));
+        service.tickMainThread(
+                List.of(pausedPlacedSession("ses_paused", UUID.randomUUID())), SESSION_EPOCH);
+        assertTrue(state.ai, "no-eligible-session early return releases frozen villagers");
+        assertTrue(service.frozenVillagers.isEmpty());
+        service.close();
     }
 }
