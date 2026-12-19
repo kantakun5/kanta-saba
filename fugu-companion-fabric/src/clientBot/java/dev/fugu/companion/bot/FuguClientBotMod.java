@@ -413,6 +413,14 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("gacha-held-ticket-reveal".equals(scenario)) {
+            GachaHeldTicketRevealBotScenario runner =
+                    new GachaHeldTicketRevealBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("b234b-tv-showcase".equals(scenario)) {
             TvShowcaseBotScenario runner =
                     new TvShowcaseBotScenario(scenario, outDir, host, port, user);
