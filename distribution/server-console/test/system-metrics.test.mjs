@@ -600,6 +600,13 @@ test('classifyTemps: 実在ラベル（CPU/Core (Tctl/Tdie)/System、Socket・CC
     gpuC: null,
     motherboardC: null,
   });
+  // HTTP 由来の実データは Text を優先（Name が残っていても Text を正式名として扱う）。
+  assert.deepEqual(
+    classifyTemps([
+      { Text: 'Core (Tctl/Tdie)', Name: 'Wrong Name', SensorType: 'Temperature', Value: 57 },
+    ]),
+    { cpuC: 57, cpuPackageC: 57, gpuC: null, motherboardC: null },
+  );
 });
 
 test('LHM HTTP フォールバック: RawValue 優先・redirect=error・signal 渡し', async () => {

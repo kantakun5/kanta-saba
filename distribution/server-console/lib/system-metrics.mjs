@@ -224,10 +224,10 @@ export function classifyTemps(sensors) {
       }
     }
     const rawName =
-      typeof sensor.Name === 'string' && sensor.Name.trim()
-        ? sensor.Name
-        : typeof sensor.Text === 'string'
-          ? sensor.Text
+      typeof sensor.Text === 'string' && sensor.Text.trim()
+        ? sensor.Text
+        : typeof sensor.Name === 'string'
+          ? sensor.Name
           : '';
     const name = rawName.trim();
     if (!name) {
