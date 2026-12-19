@@ -15,9 +15,6 @@ import org.bukkit.configuration.file.FileConfiguration;
  */
 public final class HuntStanceMath {
 
-    /** チョガス雄叫びデバフの持続（80 tick = 4秒）。 */
-    public static final long CHOGATH_ROAR_DURATION_MS = 80L * 50L;
-
     private HuntStanceMath() {}
 
     /** 単調ミリ秒（{@code System.nanoTime()} 基準）。壁時計は体勢判定に使わない。 */
@@ -105,15 +102,6 @@ public final class HuntStanceMath {
                 config.getDouble(
                         "hunt.stance.break-damage-multiplier", BossStanceRules.BREAK_DAMAGE_MULTIPLIER),
                 config.getLong("hunt.stance.lock-duration-ms", BossStanceRules.LOCK_DURATION_MS));
-    }
-
-    /** 雄叫びメタデータの期限（壁時計 ms）。既存の短縮パイプラインとは独立した識別用マーカー。 */
-    public static long roarUntilMs(long nowMs) {
-        return nowMs + CHOGATH_ROAR_DURATION_MS;
-    }
-
-    public static boolean isRoarActive(long untilMs, long nowMs) {
-        return untilMs > nowMs;
     }
 
     /**

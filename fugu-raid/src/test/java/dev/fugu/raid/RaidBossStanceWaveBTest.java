@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.fugu.api.combat.BossElement;
+import dev.fugu.api.combat.BossHitContext;
 import dev.fugu.api.combat.BossStanceRegistry;
 import dev.fugu.api.combat.BossStanceRules;
 import dev.fugu.api.combat.BossStanceTracker;
@@ -18,6 +19,7 @@ import dev.fugu.raid.RaidUiWireCodec.PlayerStatsInfo;
 import dev.fugu.raid.RaidUiWireCodec.Snapshot;
 import dev.fugu.raid.RaidUiWireCodec.TierInfo;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
@@ -26,6 +28,9 @@ import java.util.logging.Logger;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Material;
 import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.junit.jupiter.api.AfterEach;
@@ -709,5 +714,211 @@ final class RaidBossStanceWaveBTest {
         assertTrue(view.broken());
         assertEquals("arch_lich", view.bossId());
         assertEquals(BossElement.LIGHT, view.weakness());
+    }
+
+    // ------------------------------------------------------------------ パトロール2指摘への対応
+
+    @Test
+    void ヴォイド反撃窓は負値クロックでも明示フラグで判定される() {
+        RaidVoidPunishTracker punish = new RaidVoidPunishTracker();
+        assertFalse(punish.isActive(-10_000L));
+        punish.onTelegraphResolved(-10_000L);
+        assertEquals(-8_500L, punish.punishUntilMs());
+        assertTrue(punish.isActive(-10_000L));
+        assertTrue(punish.isActive(-8_501L));
+        assertFalse(punish.isActive(-8_500L), "締切ちょうどは窓外");
+        assertEquals(2.0, punish.multiplierForHit(true, -9_000L), EPS);
+        punish.clear();
+        assertFalse(punish.isActive(-9_000L));
+    }
+
+    @Test
+    void ウォーデン鉄壁の開始通知は被ダメ経路が先にrefreshしても一度だけ消費できる() {
+        RaidWardenShield shield = new RaidWardenShield();
+        shield.reset(0L);
+        assertFalse(shield.hasPendingStanceStartNotice());
+        assertFalse(shield.consumeStanceStartNotice());
+
+        // tickBossStep ではなく被ダメ経路（isStanceActive）が先に開始を検出する。
+        assertTrue(shield.isStanceActive(6000L));
+        assertTrue(shield.hasPendingStanceStartNotice());
+        assertTrue(shield.consumeStanceStartNotice(), "開始通知を一度だけ取得できる");
+        assertFalse(shield.consumeStanceStartNotice(), "消費後は再通知しない");
+
+        // 次周期の開始でも再び通知が立つ。
+        assertTrue(shield.tick(18_000L).stanceStarted());
+        assertTrue(shield.consumeStanceStartNotice());
+
+        // リセットで未消費通知は消える。
+        shield.reset(0L);
+        assertFalse(shield.consumeStanceStartNotice());
+    }
+
+    @Test
+    void 共通崩し開始時に進行中テレグラフは取消されずそのまま残る() throws Exception {
+        RaidBossService service = newService();
+        UUID bossUuid = UUID.randomUUID();
+        setField(service, "activeBossUuid", bossUuid);
+        setField(service, "activeArchetype", RaidBossArchetype.ARCH_LICH);
+        setField(service, "bossActive", true);
+        RaidBossStanceBridge bridge = (RaidBossStanceBridge) getField(service, "stanceBridge");
+        bridge.reset(System.nanoTime() / 1_000_000L);
+
+        // AoE 実体なしでも、取消有無だけを観測できるようコンストラクタなしで割り当てる。
+        RaidBossService.ActiveTelegraph telegraph = allocateTelegraph();
+        setField(service, "activeTelegraph", telegraph);
+
+        GainResult breakStarted = new GainResult(2.0, 2.0, 100.0, true, false);
+        invokeHandleStanceGainResult(service, breakStarted, System.nanoTime());
+
+        assertEquals(
+                telegraph,
+                getField(service, "activeTelegraph"),
+                "進行中テレグラフは取消せずそのまま解決させる（§2.2）");
+        assertTrue(BossStanceRegistry.find(bossUuid).isPresent(), "崩しビューは公開される");
+
+        // テレグラフが無い場合は従来どおり処理でき、例外なくビューが更新される。
+        setField(service, "activeTelegraph", null);
+        invokeHandleStanceGainResult(service, breakStarted, System.nanoTime());
+        assertNull(getField(service, "activeTelegraph"));
+    }
+
+    private static RaidBossService.ActiveTelegraph allocateTelegraph() throws Exception {
+        Class<?> unsafeClass = Class.forName("sun.misc.Unsafe");
+        Field theUnsafe = unsafeClass.getDeclaredField("theUnsafe");
+        theUnsafe.setAccessible(true);
+        Object unsafe = theUnsafe.get(null);
+        Method allocateInstance = unsafeClass.getMethod("allocateInstance", Class.class);
+        RaidBossService.ActiveTelegraph telegraph =
+                (RaidBossService.ActiveTelegraph)
+                        allocateInstance.invoke(unsafe, RaidBossService.ActiveTelegraph.class);
+        Field clipField = RaidBossService.ActiveTelegraph.class.getDeclaredField("clip");
+        clipField.setAccessible(true);
+        clipField.set(telegraph, RaidBossArchetype.CLIP_CAST);
+        return telegraph;
+    }
+
+    private static void invokeHandleStanceGainResult(
+            RaidBossService service, GainResult result, long nowNanos) throws Exception {
+        Method method =
+                RaidBossService.class.getDeclaredMethod(
+                        "handleStanceGainResult", GainResult.class, long.class);
+        method.setAccessible(true);
+        method.invoke(service, result, nowNanos);
+    }
+
+    private static void invokeHandleBossStanceHit(
+            RaidBossService service, Entity victim, Entity damager, UUID attackerUuid, double damage)
+            throws Exception {
+        Method method =
+                RaidBossService.class.getDeclaredMethod(
+                        "handleBossStanceHit", Entity.class, Entity.class, UUID.class, double.class);
+        method.setAccessible(true);
+        method.invoke(service, victim, damager, attackerUuid, damage);
+    }
+
+    @Test
+    void 同一ヒットでシールドブレイクと共通崩しが同時発動しない() throws Exception {
+        RaidBossService service = newService();
+        UUID bossUuid = UUID.randomUUID();
+        setField(service, "activeBossUuid", bossUuid);
+        setField(service, "activeArchetype", RaidBossArchetype.IRON_WARDEN);
+        setField(service, "bossActive", true);
+        RaidBossStanceBridge bridge = (RaidBossStanceBridge) getField(service, "stanceBridge");
+
+        long nowMs = System.nanoTime() / 1_000_000L;
+        bridge.reset(nowMs - 6_000L);
+        assertTrue(bridge.wardenShield().tick(nowMs).stanceStarted());
+        // ゲージ98（弱点+4で100到達圏）＋シールド80（弱点+40で100到達圏）の同時到達を作る。
+        bridge.tracker().applyGain(BossStanceTracker.GainKind.CUSTOM, 98.0, nowMs);
+        bridge.wardenShield().onHit(false, true, nowMs);
+        bridge.wardenShield().onHit(false, true, nowMs);
+        assertEquals(80.0, bridge.wardenShield().progress(), EPS);
+
+        BossHitContext.run(
+                BossElement.LIGHTNING,
+                () -> {
+                    try {
+                        invokeHandleBossStanceHit(service, null, null, UUID.randomUUID(), 10.0);
+                    } catch (Exception ex) {
+                        throw new AssertionError(ex);
+                    }
+                });
+
+        long afterMs = System.nanoTime() / 1_000_000L;
+        assertTrue(
+                bridge.wardenShield().isShieldBreakActive(afterMs),
+                "シールドブレイクのみが発動する");
+        assertFalse(bridge.isBroken(afterMs), "同一ヒットで共通崩しは発動しない");
+        assertEquals(98.0, bridge.gauge(), EPS, "凍結により当該ヒットの共通蓄積はブロックされる");
+        BossStanceView view = BossStanceRegistry.find(bossUuid).orElseThrow();
+        assertFalse(view.broken());
+        assertEquals(98.0, view.progress(), EPS);
+    }
+
+    @Test
+    void 共通崩し中はウォーデンシールドが進行しない() throws Exception {
+        RaidBossService service = newService();
+        UUID bossUuid = UUID.randomUUID();
+        setField(service, "activeBossUuid", bossUuid);
+        setField(service, "activeArchetype", RaidBossArchetype.IRON_WARDEN);
+        setField(service, "bossActive", true);
+        RaidBossStanceBridge bridge = (RaidBossStanceBridge) getField(service, "stanceBridge");
+
+        long nowMs = System.nanoTime() / 1_000_000L;
+        bridge.reset(nowMs - 6_000L);
+        assertTrue(bridge.wardenShield().tick(nowMs).stanceStarted());
+        // 共通崩しを先に開始しておく。
+        bridge.tracker().applyGain(BossStanceTracker.GainKind.CUSTOM, 100.0, nowMs);
+        assertTrue(bridge.isBroken(nowMs));
+
+        BossHitContext.run(
+                BossElement.LIGHTNING,
+                () -> {
+                    try {
+                        invokeHandleBossStanceHit(service, null, null, UUID.randomUUID(), 10.0);
+                    } catch (Exception ex) {
+                        throw new AssertionError(ex);
+                    }
+                });
+
+        long afterMs = System.nanoTime() / 1_000_000L;
+        assertEquals(0.0, bridge.wardenShield().progress(), EPS, "共通崩し中はシールドが進行しない");
+        assertFalse(bridge.wardenShield().isShieldBreakActive(afterMs));
+        assertTrue(bridge.isBroken(afterMs));
+    }
+
+    @Test
+    void 攻撃者帰属は投射物の射手プレイヤーへ解決し帰属不能な攻撃は蓄積対象外になる() {
+        UUID shooterUuid = UUID.randomUUID();
+        Player shooter =
+                BukkitServerTestSupport.proxy(
+                        Player.class,
+                        (method, args) ->
+                                "getUniqueId".equals(method.getName()) ? shooterUuid : null);
+        UUID projectileUuid = UUID.randomUUID();
+        Projectile owned =
+                BukkitServerTestSupport.proxy(
+                        Projectile.class,
+                        (method, args) ->
+                                switch (method.getName()) {
+                                    case "getShooter" -> shooter;
+                                    case "getUniqueId" -> projectileUuid;
+                                    default -> null;
+                                });
+        assertEquals(shooterUuid, RaidBossService.resolvePlayerAttackerUuid(owned));
+
+        Projectile unattributable =
+                BukkitServerTestSupport.proxy(
+                        Projectile.class,
+                        (method, args) ->
+                                switch (method.getName()) {
+                                    case "getShooter" -> null;
+                                    case "getUniqueId" -> UUID.randomUUID();
+                                    default -> null;
+                                });
+        assertNull(
+                RaidBossService.resolvePlayerAttackerUuid(unattributable),
+                "帰属オーナーが特定できない攻撃は体勢蓄積の対象にしない");
     }
 }

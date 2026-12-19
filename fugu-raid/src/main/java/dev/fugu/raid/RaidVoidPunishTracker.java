@@ -16,16 +16,21 @@ public final class RaidVoidPunishTracker {
     /** 窓中の弱点ヒットの蓄積倍率。 */
     public static final double WEAKNESS_HIT_MULTIPLIER = 2.0;
 
+    private boolean active;
     private long punishUntilMs;
 
     /** テレグラフ解決時に反撃窓を開く（解決時刻 + 1.5 秒まで）。 */
     public void onTelegraphResolved(long nowMs) {
+        active = true;
         punishUntilMs = saturatingAdd(nowMs, PUNISH_WINDOW_MS);
     }
 
-    /** 現在時刻で判定した反撃窓中か（締切ちょうどでは終了）。 */
+    /**
+     * 現在時刻で判定した反撃窓中か（締切ちょうどでは終了）。
+     * 明示フラグで判定するため、単調時計が負値でもセンチネルと混同しない。
+     */
     public boolean isActive(long nowMs) {
-        return punishUntilMs > 0L && nowMs < punishUntilMs;
+        return active && nowMs < punishUntilMs;
     }
 
     /** ヒットの蓄積倍率。弱点かつ窓中のときのみ ×2、それ以外は 1.0。 */
@@ -40,6 +45,7 @@ public final class RaidVoidPunishTracker {
 
     /** 反撃窓を消去する（ボス出現・リセット時）。 */
     public void clear() {
+        active = false;
         punishUntilMs = 0L;
     }
 

@@ -839,6 +839,7 @@ public final class CombatHudOverlay {
             // B-275 §2.6: 弱点・体勢ゲージ（既存矩形内・サーバー値のみ使用し残り時間は推測しない）。
             // F9 低モーション時も点滅・脈動は行わず静止表示する。弱点も体勢も無ければ従来描画と完全同一。
             int debuffRowX = 4;
+            boolean stanceBarDrawn = hasBossStanceInfo(safeTarget) && safeTarget.stanceMax() > 0.0;
             if (hasBossStanceInfo(safeTarget)) {
                 if (safeTarget.stanceMax() > 0.0) {
                     int stanceBarY = TARGET_BAR_HP_Y + TARGET_BAR_HP_H;
@@ -872,8 +873,11 @@ public final class CombatHudOverlay {
                         break;
                     }
                     long popElapsed = debuffAges.getOrDefault(code, Long.MAX_VALUE);
-                    boolean popping = popElapsed >= 0L && popElapsed <= DEBUFF_POP_TTL_MS;
-                    int chipY = targetDebuffChipY(popElapsed, reduceMotion);
+                    // P3-1: 体勢細バーを描く対象ではポップリフト/輪郭を止め、既存デバフ行へ固定する
+                    //（細バーとの1px重なり防止。F9時と同様に静止表示）。
+                    boolean popping =
+                            popElapsed >= 0L && popElapsed <= DEBUFF_POP_TTL_MS && !stanceBarDrawn;
+                    int chipY = targetDebuffChipYFor(popElapsed, reduceMotion, stanceBarDrawn);
                     g.fill(cx, chipY, cx + chipW, chipY + 8, CombatHudLayout.applyOpacity(0x90141B29, op));
                     CombatSkillIcons.drawDebuff(g, code, cx + 1, chipY, 8, op);
                     g.text(
@@ -1352,6 +1356,13 @@ public final class CombatHudOverlay {
             lastDebuffTargetKey = "";
             TARGET_DEBUFF_FIRST_SEEN_MS.clear();
         }
+    }
+
+    /**
+     * デバフチップ Y（純 Java 補助）。体勢細バー描画時はポップリフトを無効化して既存行へ固定する。
+     */
+    static int targetDebuffChipYFor(long popElapsedMs, boolean reduceMotion, boolean stanceBarDrawn) {
+        return targetDebuffChipY(popElapsedMs, reduceMotion || stanceBarDrawn);
     }
 
     static int targetDebuffChipY(long popElapsedMs, boolean reduceMotion) {

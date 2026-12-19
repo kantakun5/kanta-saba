@@ -874,19 +874,24 @@ public final class RaidBossService implements Listener {
     }
 
     /**
-     * 蓄積結果の後処理。どの蓄積でもビューを公開し、崩し開始時はテレグラフ取消＋
-     * スタン演出＋既存通知ヘルパで知らせる（新規 actionbar 直書きはしない）。
+     * 蓄積結果の後処理。どの蓄積でもビューを公開し、崩し開始時は既存通知ヘルパで知らせる
+     * （新規 actionbar 直書きはしない）。
+     *
+     * <p>進行中テレグラフは取消せずそのまま解決させる（B-275 §2.2「進行中テレグラフは
+     * そのまま解決」）。スタン演出はテレグラフのクリップを上書きしないよう、テレグラフが
+     *無いときだけ再生する。新規攻撃スケジュールの停止は {@code tickBossStep} 側で行う。</p>
      */
     private void handleStanceGainResult(GainResult result, long nowNanos) {
         publishStanceView(nowNanos);
         if (result == null || !result.breakStarted()) {
             return;
         }
-        cancelActiveTelegraph();
-        LivingEntity boss = resolveActiveBossEntity();
-        RaidBossArchetype arch = activeArchetype;
-        if (boss != null && arch != null) {
-            playAbilityClip(boss, arch, RaidBossArchetype.CLIP_STUN, false);
+        if (activeTelegraph == null) {
+            LivingEntity boss = resolveActiveBossEntity();
+            RaidBossArchetype arch = activeArchetype;
+            if (boss != null && arch != null) {
+                playAbilityClip(boss, arch, RaidBossArchetype.CLIP_STUN, false);
+            }
         }
         World world = activeWorld;
         if (world != null) {
@@ -926,7 +931,14 @@ public final class RaidBossService implements Listener {
 
     /**
      * MONITOR の確定ヒットに対する体勢蓄積と固有深化（B-275 §2.2・§2.5・§3.3-7）。
-     * アーク・リッチの詠唱中断 → 共通蓄積 → ウォーデンのシールド進行の順に 1 回だけ処理する。
+     * アーク・リッチの詠唱中断 → ウォーデンのシールド進行 → 共通蓄積の順に 1 回だけ処理する。
+     *
+     * <p>攻撃者の帰属は記録（貢献度ダメージ）と同一の {@link #resolvePlayerAttackerUuid}
+     * 方針に従う（直接攻撃は本人、投射物・テイム済みペット・召喚体は帰属オーナーのプレイヤー、
+     * 帰属不能な攻撃は蓄積しない）。ウォーデンのシールド進行を共通蓄積より先に判定し、
+     * シールドブレイク開始時は共通トラッカーを凍結してから蓄積するため、同一ヒットで
+     * 共通崩しとシールドブレイクが同時発動することはない。逆に共通崩し中はシールド進行
+     * 自体をスキップし、双方向で重複を防ぐ。</p>
      */
     private void handleBossStanceHit(
             Entity victim, Entity damager, UUID attackerUuid, double effectiveDamage) {
@@ -952,17 +964,20 @@ public final class RaidBossService implements Listener {
             }
         }
 
+        // ウォーデン: シールド進行を共通蓄積より先に判定する。共通崩し中は進行させず、
+        // シールドブレイクが始まったら凍結して同一ヒットの共通蓄積・共通崩しを防ぐ。
+        if (arch == RaidBossArchetype.IRON_WARDEN
+                && bridge.wardenShield().isStanceActive(monoMs)
+                && !bridge.isBroken(monoMs)) {
+            handleWardenShieldHit(victim, damager, attackerUuid, weaknessHit, monoMs, nowNanos);
+        }
+
         double hitMultiplier = 1.0;
         if (arch == RaidBossArchetype.VOID_SOVEREIGN && weaknessHit) {
             hitMultiplier = bridge.voidPunish().multiplierForHit(true, monoMs);
         }
         GainResult result = bridge.applyHit(weaknessHit, hitMultiplier, monoMs);
         handleStanceGainResult(result, nowNanos);
-
-        if (arch == RaidBossArchetype.IRON_WARDEN
-                && bridge.wardenShield().isStanceActive(monoMs)) {
-            handleWardenShieldHit(victim, damager, attackerUuid, weaknessHit, monoMs, nowNanos);
-        }
     }
 
     private boolean isArchLichCastActive() {
@@ -993,13 +1008,16 @@ public final class RaidBossService implements Listener {
         }
         var shieldResult = stanceBridge().wardenShield().onHit(front, weaknessHit, monoMs);
         if (shieldResult.shieldBreakStarted()) {
+            // 共通蓄積より先に凍結する（呼び出し側の applyHit はこの凍結でブロックされる）。
             syncStanceExternalWindow(nowNanos);
             publishStanceView(nowNanos);
-            LivingEntity boss =
-                    victim instanceof LivingEntity living ? living : resolveActiveBossEntity();
-            RaidBossArchetype arch = activeArchetype;
-            if (boss != null && arch != null) {
-                playAbilityClip(boss, arch, RaidBossArchetype.CLIP_STUN, false);
+            if (activeTelegraph == null) {
+                LivingEntity boss =
+                        victim instanceof LivingEntity living ? living : resolveActiveBossEntity();
+                RaidBossArchetype arch = activeArchetype;
+                if (boss != null && arch != null) {
+                    playAbilityClip(boss, arch, RaidBossArchetype.CLIP_STUN, false);
+                }
             }
             if (activeWorld != null) {
                 notifyArenaPlayers(
@@ -1164,9 +1182,10 @@ public final class RaidBossService implements Listener {
         // B-275: 体勢の外部凍結同期・ウォーデン鉄壁周期・ビュー公開を毎 tick 行う
         // （テレグラフ進行中でも周期と公開は維持する）。
         if (activeArchetype == RaidBossArchetype.IRON_WARDEN) {
-            var wardenTick =
-                    stanceBridge().wardenShield().tick(stanceMonoMs(nowNanos));
-            if (wardenTick.stanceStarted()) {
+            // 被ダメ経路が先に refresh して構えが始まっていても通知を取りこぼさないよう、
+            // TickResult ではなく未消費フラグを消費して警告する。
+            stanceBridge().wardenShield().tick(stanceMonoMs(nowNanos));
+            if (stanceBridge().wardenShield().consumeStanceStartNotice()) {
                 World wardenWorld = boss.getWorld();
                 if (wardenWorld != null) {
                     notifyArenaTelegraphWarning(

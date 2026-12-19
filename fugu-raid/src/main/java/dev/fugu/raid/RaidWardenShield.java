@@ -51,6 +51,7 @@ public final class RaidWardenShield {
     private double progress;
     private long shieldBreakUntilMs;
     private boolean shieldBreakActive;
+    private boolean stanceStartNoticePending;
 
     /** スポーン時刻（単調ミリ秒）で初期化する。 */
     public void reset(long spawnMs) {
@@ -61,6 +62,7 @@ public final class RaidWardenShield {
         progress = 0.0;
         shieldBreakUntilMs = 0L;
         shieldBreakActive = false;
+        stanceStartNoticePending = false;
     }
 
     /** 現在時刻で周期・窓の遷移を進める。 */
@@ -122,6 +124,25 @@ public final class RaidWardenShield {
         return nextStanceStartMs;
     }
 
+    /**
+     * 鉄壁構えの開始通知を一度だけ消費する。
+     *
+     * <p>構え開始は {@code tick} だけでなく被ダメ経路の問い合わせ（{@link #isStanceActive} 等）が
+     * 先に refresh して検出する場合がある。その場合も開始通知を取りこぼさないよう、開始時に
+     * 未消費フラグを立て、警告通知を出す側が {@code consumeStanceStartNotice() == true} の
+     * ときに一度だけ通知できるようにする。</p>
+     */
+    public boolean consumeStanceStartNotice() {
+        boolean pending = stanceStartNoticePending;
+        stanceStartNoticePending = false;
+        return pending;
+    }
+
+    /** 鉄壁構えの開始通知が未消費か。 */
+    public boolean hasPendingStanceStartNotice() {
+        return stanceStartNoticePending;
+    }
+
     private TickResult refresh(long nowMs) {
         if (!initialized) {
             reset(nowMs);
@@ -159,6 +180,7 @@ public final class RaidWardenShield {
                 stanceUntilMs = candidateEnd;
                 progress = 0.0;
                 stanceStarted = true;
+                stanceStartNoticePending = true;
             }
         }
         return new TickResult(stanceStarted, stanceEnded, shieldBreakEnded);

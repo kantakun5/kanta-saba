@@ -30,7 +30,6 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Monster;
 import org.bukkit.entity.Player;
-import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -42,8 +41,6 @@ import org.bukkit.util.Vector;
  */
 public final class HuntBossKit {
     public static final String HARDEN_TAG = "fugu_hunt_harden";
-    /** チョガス雄叫び由来デバフの識別マーカー（既存の解除・短縮パイプラインとは二重にしない）。 */
-    public static final String CHOGATH_ROAR_MARKER = "fugu_chogath_roar_until";
     static final long MOLTEN_JUDGMENT_FISSURE_ERUPT_TICK = 76L;
     static final long MOLTEN_JUDGMENT_STAGGER_TICK = 78L;
 
@@ -380,16 +377,18 @@ public final class HuntBossKit {
         afterStanceGain(result, attacker);
         if (kind == HuntKitKind.NIKILLUM
                 && element == BossElement.LIGHTNING
-                && stanceBridge.tryConsumeChargedBonus(element)) {
+                && stanceBridge.tryConsumeChargedBonus(element, stanceBridge.monoMsNow())) {
             BossStanceTracker.GainResult extra =
                     stanceBridge.applyCustom(
                             HuntBossStanceBridge.NIKILLUM_CHARGED_BONUS, stanceBridge.monoMsNow());
             logStanceGain(BossStanceTracker.GainKind.CUSTOM, true, extra);
             afterStanceGain(extra, attacker);
-            HuntDebug.line(
-                    plugin,
-                    HuntStanceMath.deepeningDebugLine(
-                            kind.id(), "nikillum_charged_bonus", "amount=4.0"));
+            if (extra.gained() > 0.0d) {
+                HuntDebug.line(
+                        plugin,
+                        HuntStanceMath.deepeningDebugLine(
+                                kind.id(), "nikillum_charged_bonus", "amount=4.0"));
+            }
         }
         if (kind == HuntKitKind.IGNIS_REX && element == BossElement.ICE) {
             coolLavaNear(attacker);
@@ -458,6 +457,14 @@ public final class HuntBossKit {
             return;
         }
         long now = System.currentTimeMillis();
+        // 先に失効分を prune して Zone を必ず close する（pollDue は削除しない）。
+        for (HuntChogathSpikeField.Floor expired : spikeField.pruneExpired(now)) {
+            HuntGroundAoE.Zone zone = spikeZones.remove(expired.id());
+            if (zone != null) {
+                zone.close();
+            }
+            spikeLocations.remove(expired.id());
+        }
         for (HuntChogathSpikeField.DamageDue due : spikeField.pollDue(now)) {
             Location at = spikeLocations.get(due.floor().id());
             if (at == null) {
@@ -470,13 +477,6 @@ public final class HuntBossKit {
                     applyMitigatedDamage(p, at, HuntChogathSpikeField.DAMAGE, false);
                 }
             }
-        }
-        for (HuntChogathSpikeField.Floor expired : spikeField.pruneExpired(now)) {
-            HuntGroundAoE.Zone zone = spikeZones.remove(expired.id());
-            if (zone != null) {
-                zone.close();
-            }
-            spikeLocations.remove(expired.id());
         }
         if (spikeField.isEmpty(now)) {
             stopSpikeFieldTask();
@@ -518,6 +518,14 @@ public final class HuntBossKit {
             return;
         }
         long now = System.currentTimeMillis();
+        // 先に失効分を prune して Zone を必ず close する（pollDue は削除しない）。
+        for (HuntIgnisLavaField.Floor expired : lavaField.pruneExpired(now)) {
+            HuntGroundAoE.Zone zone = lavaZones.remove(expired.id());
+            if (zone != null) {
+                zone.close();
+            }
+            lavaLocations.remove(expired.id());
+        }
         for (HuntIgnisLavaField.DamageDue due : lavaField.pollDue(now)) {
             Location at = lavaLocations.get(due.floor().id());
             if (at == null) {
@@ -531,13 +539,6 @@ public final class HuntBossKit {
                     p.setFireTicks(Math.max(p.getFireTicks(), 20));
                 }
             }
-        }
-        for (HuntIgnisLavaField.Floor expired : lavaField.pruneExpired(now)) {
-            HuntGroundAoE.Zone zone = lavaZones.remove(expired.id());
-            if (zone != null) {
-                zone.close();
-            }
-            lavaLocations.remove(expired.id());
         }
         if (lavaField.isEmpty(now)) {
             stopLavaFieldTask();
@@ -725,7 +726,19 @@ public final class HuntBossKit {
             HuntDebug.line(plugin, line);
         }
         publishStanceView();
-        prisonField.expire(System.currentTimeMillis());
+        long prisonNow = System.currentTimeMillis();
+        for (UUID expiredId : prisonField.expire(prisonNow)) {
+            releasePrisonEffects(expiredId, "氷牢が自然に解けた！");
+            HuntDebug.line(
+                    plugin,
+                    HuntStanceMath.deepeningDebugLine(
+                            kind.id(), "prison_expired", "player=" + expiredId));
+        }
+        for (UUID imprisonedId : prisonField.imprisonedIds(prisonNow)) {
+            if (Bukkit.getPlayer(imprisonedId) == null) {
+                prisonField.release(imprisonedId);
+            }
+        }
         double max = Math.max(1.0d, boss.getMaxHealth());
         HuntPhase next = HuntPhase.of(boss.getHealth() / max);
         if (next != phase) {
@@ -1002,11 +1015,6 @@ public final class HuntBossKit {
                         p -> {
                             p.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, 80, 1, false, true, true));
                             p.addPotionEffect(new PotionEffect(PotionEffectType.WEAKNESS, 80, 0, false, true, true));
-                            p.setMetadata(
-                                    CHOGATH_ROAR_MARKER,
-                                    new FixedMetadataValue(
-                                            plugin,
-                                            HuntStanceMath.roarUntilMs(System.currentTimeMillis())));
                         }));
         unlockAfter(HuntChogathMove.SCREAM.clipTicks());
     }
@@ -1530,7 +1538,14 @@ public final class HuntBossKit {
     /** のこぶんぶん 1.667s — two-pass CONE saw sweep. Combo clip is shorter. */
     private void slash(LivingEntity boss, boolean fromCombo) {
         int gen = moveGen;
-        stanceBridge.beginCharged();
+        long chargedToken = stanceBridge.beginCharged();
+        // フェイルセーフ: 第2段がキャンセル等で着弾しなくても帯電状態を残さない。
+        // トークン不一致（新しい帯電に切り替わった後）は何もしない。
+        long secondDelay = fromCombo ? 12L : 15L;
+        long secondTelegraph = fromCombo ? 8L : 10L;
+        plugin.getServer()
+                .getScheduler()
+                .runTaskLater(plugin, () -> stanceBridge.endChargedIf(chargedToken), secondDelay + secondTelegraph + 20L);
         Location origin = boss.getLocation().clone();
         Vector dir = flatDir(origin);
         warnNear(boss, "のこぎり（帯電）", "横に一歩・雷で追加蓄積");
@@ -1553,32 +1568,43 @@ public final class HuntBossKit {
                 .runTaskLater(
                         plugin,
                         () -> {
-                            if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
-                                return;
+                            boolean secondScheduled = false;
+                            try {
+                                if (closed || moveGen != gen || !encounterLive.test(encounterId)) {
+                                    return;
+                                }
+                                LivingEntity living = bossOrNull();
+                                if (living == null) {
+                                    return;
+                                }
+                                Location second = living.getLocation().clone();
+                                Vector d2 = flatDir(second);
+                                HuntGroundAoE.ZoneSpec secondSpec =
+                                        HuntGroundAoE.ZoneSpec.cone(second, d2.getX(), d2.getZ(), 10.0, 50.0);
+                                telegraph.startZone(
+                                        secondSpec,
+                                        fromCombo ? 8 : 10,
+                                        Particle.FLAME,
+                                        HuntTelegraph.Kind.SWEEP,
+                                        true,
+                                        () -> {
+                                            try {
+                                                zoneImpact(
+                                                        secondSpec,
+                                                        5.5,
+                                                        false,
+                                                        () -> HuntFx.abyssalSlashImpact(plugin, second, d2, 10.0, 50.0),
+                                                        null);
+                                            } finally {
+                                                stanceBridge.endChargedIf(chargedToken);
+                                            }
+                                        });
+                                secondScheduled = true;
+                            } finally {
+                                if (!secondScheduled) {
+                                    stanceBridge.endChargedIf(chargedToken);
+                                }
                             }
-                            LivingEntity living = bossOrNull();
-                            if (living == null) {
-                                return;
-                            }
-                            Location second = living.getLocation().clone();
-                            Vector d2 = flatDir(second);
-                            HuntGroundAoE.ZoneSpec secondSpec =
-                                    HuntGroundAoE.ZoneSpec.cone(second, d2.getX(), d2.getZ(), 10.0, 50.0);
-                            telegraph.startZone(
-                                    secondSpec,
-                                    fromCombo ? 8 : 10,
-                                    Particle.FLAME,
-                                    HuntTelegraph.Kind.SWEEP,
-                                    true,
-                                    () -> {
-                                        zoneImpact(
-                                                secondSpec,
-                                                5.5,
-                                                false,
-                                                () -> HuntFx.abyssalSlashImpact(plugin, second, d2, 10.0, 50.0),
-                                                null);
-                                        stanceBridge.endCharged();
-                                    });
                         },
                         fromCombo ? 12L : 15L);
         if (!fromCombo) {
@@ -1968,7 +1994,8 @@ public final class HuntBossKit {
             p.removePotionEffect(PotionEffectType.SLOWNESS);
             p.removePotionEffect(PotionEffectType.WEAKNESS);
             p.removePotionEffect(PotionEffectType.MINING_FATIGUE);
-            p.removeMetadata(CHOGATH_ROAR_MARKER, plugin);
+            // グラキエス氷牢の氷殻も解除し、肩代わり/右クリック対象に残さない。
+            prisonField.release(p.getUniqueId());
             p.setFreezeTicks(0);
             p.setFireTicks(0);
             if (had) {
@@ -2405,6 +2432,10 @@ public final class HuntBossKit {
             return;
         }
         boolean broken = ashvaldStanceTracker.applyJustDodgeParry(now);
+        if (broken) {
+            // publishStanceView の残り時間計算より前に崩し開始時刻を記録する。
+            ashvaldStaggerStartedWallMs = now;
+        }
         ashvaldFlags |= AshvaldCompanionBridge.FLAG_PARRY_FLASH;
         ashvaldCameraShake = 0.55f;
         World w = boss.getWorld();
@@ -2440,6 +2471,9 @@ public final class HuntBossKit {
             return false;
         }
         boolean broken = ashvaldStanceTracker.applyHitDamage(rawDamage, now);
+        if (broken) {
+            ashvaldStaggerStartedWallMs = now;
+        }
         ashvaldFlags |= AshvaldCompanionBridge.FLAG_HIT_FLINCH;
         pushAshvaldStateNow(boss);
         publishStanceView();

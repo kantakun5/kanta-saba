@@ -19,6 +19,7 @@ import dev.fugu.companion.client.raid.RaidUiSnapshot.OnlineCandidateInfo;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.PartyMemberInfo;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.PersonalStats;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.RankingRow;
+import dev.fugu.companion.client.raid.RaidTierDisplayLines;
 import dev.fugu.companion.client.raid.RaidUiSnapshot.TierInfo;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.McGuiChrome;
@@ -807,9 +808,10 @@ public final class FuguRaidScreen extends Screen {
                     g.text(font, trimText(cdText, w), x, card.y() + 44, cdCol, false);
                 }
                 if (card.height() >= 66) {
-                    // B-275 §2.6: 弱点表示を既存ボス行へ追記（弱点なしの旧サーバー時は従来表示）。
+                    // B-275 §2.6 / P1-2: 弱点元素が trimText で切れないよう幅計測込みで組み立てる。
                     String bossLine =
-                            RaidUiViewHelpers.compactBossName(tier.bossName()) + bossWeaknessSuffix(tier);
+                            RaidTierDisplayLines.cardBossLine(
+                                    tier, RaidUiViewHelpers.compactBossName(tier.bossName()), font::width, w);
                     g.text(font, trimText(bossLine, w), x, card.y() + 56, McUiPalette.INK_SECONDARY, false);
                 }
             });
@@ -823,8 +825,10 @@ public final class FuguRaidScreen extends Screen {
             tipLines.add(Component.literal("ボス: " + tier.bossName()).withStyle(ChatFormatting.GRAY));
             String weaknessLabel = bossWeaknessLabel(tier);
             if (!weaknessLabel.isEmpty()) {
+                // P3-2: ツールチップは全文表示（体勢蓄積の説明付き）。
                 tipLines.add(
-                        Component.literal("ボス弱点: " + weaknessLabel).withStyle(ChatFormatting.YELLOW));
+                        Component.literal("ボス弱点: " + weaknessLabel + "（弱点命中で体勢蓄積2倍）")
+                                .withStyle(ChatFormatting.YELLOW));
             }
             tipLines.add(
                     Component.literal(
@@ -853,9 +857,10 @@ public final class FuguRaidScreen extends Screen {
                 g.text(font, trimText("出撃 Tier 情報を取得中…", w), x, dw.y() + 6, McUiPalette.DARK_TEXT_MUTED, true);
                 return;
             }
-            String line1 = sel.displayName() + "  |  ボス: " + sel.bossName()
-                    + bossWeaknessSuffix(sel)
-                    + (sel.hasMutator() ? "  [変異有効]" : "");
+            // P1-2: 弱点元素が trimText で切れないよう、変異表記→圧縮ボス名の順に短縮する。
+            String line1 =
+                    RaidTierDisplayLines.detailLine1(
+                            sel, sel.bossName(), RaidUiViewHelpers.compactBossName(sel.bossName()), font::width, w);
             g.text(font, trimText(line1, w), x, dw.y() + 5, McUiPalette.DARK_GOLD, true);
 
             String fast = sel.fastestClearSec() > 0 ? formatMmSs(sel.fastestClearSec()) : "未記録";
@@ -1531,12 +1536,6 @@ public final class FuguRaidScreen extends Screen {
         }
         String label = tier.bossWeaknessLabel();
         return label == null ? "" : label.trim();
-    }
-
-    /** 既存行へ追記する弱点接尾辞（弱点なしは空文字で従来表示）。 */
-    static String bossWeaknessSuffix(TierInfo tier) {
-        String label = bossWeaknessLabel(tier);
-        return label.isEmpty() ? "" : "  |  弱点: " + label;
     }
 
     private String trimText(String text, int maxPx) {

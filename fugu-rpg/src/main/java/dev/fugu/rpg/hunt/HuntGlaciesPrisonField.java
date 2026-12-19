@@ -52,19 +52,15 @@ public final class HuntGlaciesPrisonField {
         shells.put(playerId, new Shell(nowMs + DURATION_MS));
     }
 
+    /**
+     * 失効した氷殻は削除せず対象外として扱う（失効削除は {@link #expire} のみが行う）。
+     */
     public boolean isImprisoned(UUID playerId, long nowMs) {
         if (playerId == null) {
             return false;
         }
         Shell shell = shells.get(playerId);
-        if (shell == null) {
-            return false;
-        }
-        if (nowMs >= shell.expiresMs) {
-            shells.remove(playerId);
-            return false;
-        }
-        return true;
+        return shell != null && nowMs < shell.expiresMs;
     }
 
     public int remainingDurability(UUID playerId, long nowMs) {
@@ -75,12 +71,17 @@ public final class HuntGlaciesPrisonField {
         return shell == null ? 0 : Math.max(0, shell.durability);
     }
 
-    /** (a) 炎属性スキル命中: 囚われている全プレイヤーの耐久 −10。解除されたプレイヤー一覧を返す。 */
+    /**
+     * (a) 炎属性スキル命中: 囚われている全プレイヤーの耐久 −10。解除されたプレイヤー一覧を返す。
+     * 失効した氷殻は対象外としてスキップし削除しない（削除は {@link #expire} のみ）。
+     */
     public List<UUID> damageByFireHit(long nowMs) {
-        expire(nowMs);
         List<UUID> freed = new ArrayList<>();
         for (Map.Entry<UUID, Shell> entry : shells.entrySet()) {
             Shell shell = entry.getValue();
+            if (nowMs >= shell.expiresMs) {
+                continue;
+            }
             shell.durability -= FIRE_HIT_DAMAGE;
             if (shell.durability <= 0) {
                 freed.add(entry.getKey());
@@ -118,7 +119,10 @@ public final class HuntGlaciesPrisonField {
         return applyDamage(targetId, SHELL_HIT_DAMAGE);
     }
 
-    /** 期限切れの氷殻を除去し、失効したプレイヤー一覧を返す（効果除去は呼び出し側の任意）。 */
+    /**
+     * 期限切れの氷殻を除去する唯一の入口。失効したプレイヤー一覧を返す（効果除去は呼び出し側）。
+     * その他のメソッドは失効した氷殻を削除せず対象外として扱う。
+     */
     public List<UUID> expire(long nowMs) {
         List<UUID> expired = new ArrayList<>();
         Iterator<Map.Entry<UUID, Shell>> it = shells.entrySet().iterator();
@@ -135,9 +139,15 @@ public final class HuntGlaciesPrisonField {
         return List.copyOf(expired);
     }
 
+    /** 有効な（未失効の）氷殻のプレイヤー一覧。失効分の削除はしない。 */
     public List<UUID> imprisonedIds(long nowMs) {
-        expire(nowMs);
-        return List.copyOf(shells.keySet());
+        List<UUID> out = new ArrayList<>();
+        for (Map.Entry<UUID, Shell> entry : shells.entrySet()) {
+            if (nowMs < entry.getValue().expiresMs) {
+                out.add(entry.getKey());
+            }
+        }
+        return List.copyOf(out);
     }
 
     /** 明示解除（死亡・退出・浄化等の後始末用）。解除できた場合のみ true。 */
@@ -152,9 +162,15 @@ public final class HuntGlaciesPrisonField {
         return removed;
     }
 
+    /** 有効な（未失効の）氷殻の件数。失効分の削除はしない。 */
     public int size(long nowMs) {
-        expire(nowMs);
-        return shells.size();
+        int count = 0;
+        for (Shell shell : shells.values()) {
+            if (nowMs < shell.expiresMs) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public void clear() {

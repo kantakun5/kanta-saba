@@ -58,7 +58,6 @@ public final class HuntIgnisLavaField {
     private long nextId = 1L;
 
     public Floor spawn(double x, double y, double z, long nowMs) {
-        pruneExpired(nowMs);
         MutableFloor floor = new MutableFloor(nextId++, x, y, z, nowMs);
         floors.add(floor);
         return floor.snapshot();
@@ -81,12 +80,14 @@ public final class HuntIgnisLavaField {
         return List.copyOf(removed);
     }
 
-    /** 溶岩床（冷却済みを除く）でダメージ間隔を迎えた分を返す。 */
+    /**
+     * 溶岩床（冷却済みを除く）でダメージ間隔を迎えた分を返す。
+     * 失効した床は削除せず対象外としてスキップする（削除は {@link #pruneExpired} のみ）。
+     */
     public List<DamageDue> pollDue(long nowMs) {
-        pruneExpired(nowMs);
         List<DamageDue> due = new ArrayList<>();
         for (MutableFloor floor : floors) {
-            if (floor.state != State.LAVA) {
+            if (floor.state != State.LAVA || nowMs >= floor.expiresMs) {
                 continue;
             }
             while (floor.nextDamageMs <= nowMs && floor.nextDamageMs < floor.expiresMs) {
@@ -102,11 +103,10 @@ public final class HuntIgnisLavaField {
      * 冷却済み床は対象にせず、再燃しない。冷却後の有効期限は冷却時点から 10 秒。
      */
     public Optional<Floor> coolNearest(double playerX, double playerZ, long nowMs) {
-        pruneExpired(nowMs);
         MutableFloor best = null;
         double bestDistSq = Double.POSITIVE_INFINITY;
         for (MutableFloor floor : floors) {
-            if (floor.state != State.LAVA) {
+            if (floor.state != State.LAVA || nowMs >= floor.expiresMs) {
                 continue;
             }
             double distSq = horizontalDistSq(playerX, playerZ, floor.x, floor.z);
@@ -128,10 +128,11 @@ public final class HuntIgnisLavaField {
     }
 
     public List<Floor> activeFloors(long nowMs) {
-        pruneExpired(nowMs);
         List<Floor> out = new ArrayList<>(floors.size());
         for (MutableFloor floor : floors) {
-            out.add(floor.snapshot());
+            if (nowMs < floor.expiresMs) {
+                out.add(floor.snapshot());
+            }
         }
         return List.copyOf(out);
     }
@@ -146,23 +147,28 @@ public final class HuntIgnisLavaField {
     }
 
     public boolean isDamageActive(long floorId, long nowMs) {
-        pruneExpired(nowMs);
         for (MutableFloor floor : floors) {
             if (floor.id == floorId) {
-                return floor.state == State.LAVA;
+                return floor.state == State.LAVA && nowMs < floor.expiresMs;
             }
         }
         return false;
     }
 
+    /** 有効な（未失効の）床が無い場合のみ true。失効床の削除はしない。 */
     public boolean isEmpty(long nowMs) {
-        pruneExpired(nowMs);
-        return floors.isEmpty();
+        return floors.stream().allMatch(floor -> nowMs >= floor.expiresMs);
     }
 
+    /** 有効な（未失効の）床の件数。失効床の削除はしない。 */
     public int size(long nowMs) {
-        pruneExpired(nowMs);
-        return floors.size();
+        int count = 0;
+        for (MutableFloor floor : floors) {
+            if (nowMs < floor.expiresMs) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public void clear() {

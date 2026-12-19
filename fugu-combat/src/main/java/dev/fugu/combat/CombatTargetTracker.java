@@ -3,6 +3,7 @@ package dev.fugu.combat;
 import dev.fugu.api.combat.BossStanceRegistry;
 import dev.fugu.api.combat.BossStanceView;
 import dev.fugu.combat.core.CombatProtocolCodec;
+import dev.fugu.combat.prep.BossPrepTarget;
 import dev.fugu.combat.core.CombatProtocolCodec.TargetSnapshot;
 import dev.fugu.combat.core.ElementType;
 import java.util.ArrayList;
@@ -240,6 +241,7 @@ public final class CombatTargetTracker implements Listener {
             return false;
         }
         return tags.contains("fugu_hunt_boss")
+                || tags.contains(BossPrepTarget.RAID_BOSS_TAG)
                 || tags.contains("boss")
                 || tags.contains("fugu_elite_leader")
                 || tags.contains("fugu_combat_crazy_elite")

@@ -10,12 +10,12 @@ import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 
 /**
- * B-275 Lane B3 レイド画面テスト。
+ * B-275 Lane B3 レイド画面テスト（パトロール P1-2/P3-2 追随）。
  *
  * <p>{@code FuguRaidScreen} は静的フィールドで {@code Items} を初期化するため
- * Minecraft 未ブートストラップの単体テストではクラスをロードできない。ラベル導出の
- * 実体は {@link TierInfo#bossWeaknessLabel()}（直接検証）とし、画面側はソース契約で
- * 弱点表示の配線を固定する。</p>
+ * Minecraft 未ブートストラップの単体テストではクラスをロードできない。行組み立ての
+ * 実体は純 Java ヘルパ {@code RaidTierDisplayLines}（companion-client 側で幅検証）とし、
+ * 画面側はソース契約で配線を固定する。</p>
  */
 class BossWaveBRaidScreenTest {
 
@@ -33,20 +33,21 @@ class BossWaveBRaidScreenTest {
     }
 
     @Test
-    void raidScreenWiresWeaknessIntoCardDetailAndTooltip() throws Exception {
+    void raidScreenWiresWidthAwareWeaknessLinesAndExplainedTooltip() throws Exception {
         String code =
                 Files.readString(
                         Path.of(
                                 "src/client/java/dev/fugu/companion/fabric/client/raid/FuguRaidScreen.java"),
                         StandardCharsets.UTF_8);
-        // TierInfo の弱点ラベルを委譲し、弱点なしでは空文字（従来表示）になること
+        // Weakness label delegation on TierInfo
         assertTrue(code.contains("tier.bossWeaknessLabel()"));
-        assertTrue(code.contains("\"  |  弱点: \""));
-        // カードのボス行・詳細行・ツールチップへ追記されること
-        assertTrue(code.contains("bossWeaknessSuffix(tier)"));
-        assertTrue(code.contains("bossWeaknessSuffix(sel)"));
-        assertTrue(code.contains("\"ボス弱点: \""));
-        // 既存レイアウト枠内で trim されること
+        // Card/detail lines are built width-aware (element survives trimText)
+        assertTrue(code.contains("RaidTierDisplayLines.cardBossLine("));
+        assertTrue(code.contains("RaidTierDisplayLines.detailLine1("));
+        assertTrue(code.contains("font::width"));
+        // Tooltip shows the explained full form (P3-2)
+        assertTrue(code.contains("\"ボス弱点: \" + weaknessLabel + \"（弱点命中で体勢蓄積2倍）\""));
+        // Screens still trim to the existing layout boxes
         assertTrue(code.contains("trimText(bossLine, w)"));
         assertTrue(code.contains("trimText(line1, w)"));
     }

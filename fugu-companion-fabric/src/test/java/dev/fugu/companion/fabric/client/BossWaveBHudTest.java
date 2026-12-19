@@ -94,6 +94,43 @@ class BossWaveBHudTest {
     }
 
     @Test
+    void targetBarStanceRowsDoNotOverlapDebuffRow() {
+        // P2-1: HP バー→体勢細バー→デバフ行が重ならず、デバフ行が矩形内に収まること
+        assertTrue(
+                CombatHudOverlay.TARGET_BAR_HP_Y
+                                + CombatHudOverlay.TARGET_BAR_HP_H
+                                + CombatHudOverlay.TARGET_BAR_STANCE_BAR_H
+                        <= CombatHudOverlay.TARGET_DEBUFF_ROW_Y);
+        assertTrue(
+                CombatHudOverlay.TARGET_DEBUFF_ROW_Y + 8 <= CombatHudOverlay.TARGET_BAR_BASE_H);
+    }
+
+    @Test
+    void debuffPopLiftDisabledByReduceMotionAndStanceBar() {
+        // 通常時（体勢細バーなし）はポップ開始直後に -1px リフトする（既存挙動）
+        assertEquals(
+                CombatHudOverlay.TARGET_DEBUFF_ROW_Y - 1,
+                CombatHudOverlay.targetDebuffChipYFor(0L, false, false));
+        assertEquals(
+                CombatHudOverlay.TARGET_DEBUFF_ROW_Y - 1,
+                CombatHudOverlay.targetDebuffChipYFor(50L, false, false));
+        // F9 低モーション: リフトなし
+        assertEquals(
+                CombatHudOverlay.TARGET_DEBUFF_ROW_Y,
+                CombatHudOverlay.targetDebuffChipYFor(0L, true, false));
+        assertEquals(
+                CombatHudOverlay.TARGET_DEBUFF_ROW_Y,
+                CombatHudOverlay.targetDebuffChipY(50L, true));
+        // P3-1: 体勢細バー描画時はリフトなし（細バーとの1px重なり防止）
+        assertEquals(
+                CombatHudOverlay.TARGET_DEBUFF_ROW_Y,
+                CombatHudOverlay.targetDebuffChipYFor(0L, false, true));
+        assertEquals(
+                CombatHudOverlay.TARGET_DEBUFF_ROW_Y,
+                CombatHudOverlay.targetDebuffChipYFor(50L, false, true));
+    }
+
+    @Test
     void stanceBarColorPrefersBrokenThenLockedThenElement() {
         int broken = CombatHudOverlay.bossStanceBarColorArgb(target("ICE", 100.0, 100.0, true, 1000L, 0L));
         int locked = CombatHudOverlay.bossStanceBarColorArgb(target("ICE", 0.0, 100.0, false, 0L, 5000L));

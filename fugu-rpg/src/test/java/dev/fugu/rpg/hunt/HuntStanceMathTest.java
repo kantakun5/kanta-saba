@@ -127,12 +127,16 @@ class HuntStanceMathTest {
     }
 
     @Test
-    void roarMarkerWindowIsEightyTicks() {
-        long until = HuntStanceMath.roarUntilMs(10_000L);
-        assertEquals(10_000L + 4_000L, until);
-        assertTrue(HuntStanceMath.isRoarActive(until, 13_999L));
-        assertFalse(HuntStanceMath.isRoarActive(until, 14_000L));
-        assertEquals("fugu_chogath_roar_until", HuntBossKit.CHOGATH_ROAR_MARKER);
+    void allKindsHaveWeaknessLoreLineForGuiAndLobby() {
+        // HuntGui / ロビーは HuntKitKind.weaknessLoreLine() を共用するため全ボス分を固定する。
+        for (HuntKitKind kind : HuntKitKind.values()) {
+            String line = kind.weaknessLoreLine();
+            assertTrue(line.startsWith("・弱点: "), kind.id() + ": " + line);
+            assertTrue(line.contains(kind.weaknessDisplayJa()), kind.id() + ": " + line);
+            assertTrue(kind.weaknessElement() != null, kind.id());
+        }
+        assertTrue(HuntKitKind.NIKILLUM.weaknessLoreLine().contains("体勢蓄積×2"));
+        assertTrue(HuntKitKind.ASHVALD.weaknessLoreLine().contains("自然"));
     }
 
     @Test

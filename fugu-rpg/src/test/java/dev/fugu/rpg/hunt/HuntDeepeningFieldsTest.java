@@ -46,6 +46,19 @@ class HuntDeepeningFieldsTest {
     }
 
     @Test
+    void spikeFloorPollDueDoesNotDeleteExpiredFloors() {
+        // P0回帰: pollDue/isEmpty/size を先に呼んでも失効床は削除されず、
+        // pruneExpired が Zone close 用に戻り値として返す。
+        HuntChogathSpikeField field = new HuntChogathSpikeField();
+        HuntChogathSpikeField.Floor floor = field.spawn(0, 0, 0, 0L);
+        assertTrue(field.pollDue(10_000L).isEmpty());
+        assertTrue(field.isEmpty(10_000L));
+        assertEquals(0, field.size(10_000L));
+        assertEquals(List.of(floor), field.pruneExpired(10_000L));
+        assertTrue(field.pruneExpired(10_000L).isEmpty());
+    }
+
+    @Test
     void spikeFloorPruneReturnsExpired() {
         HuntChogathSpikeField field = new HuntChogathSpikeField();
         field.spawn(0, 0, 0, 0L);
@@ -89,6 +102,19 @@ class HuntDeepeningFieldsTest {
         // 元の 8 秒期限を過ぎても安全床だけが残り、10 秒（冷却起点 1000 + 10000 = 11000）で失効する。
         assertEquals(1, field.activeFloors(8_500L).size());
         assertEquals(0, field.size(11_000L));
+    }
+
+    @Test
+    void lavaPollDueAndCoolDoNotDeleteExpiredFloors() {
+        // P0回帰: pollDue/coolNearest/isDamageActive を先に呼んでも失効床は削除されず、
+        // pruneExpired が Zone close 用に戻り値として返す。冷却対象にもならない。
+        HuntIgnisLavaField field = new HuntIgnisLavaField();
+        HuntIgnisLavaField.Floor floor = field.spawn(0, 0, 0, 0L);
+        assertTrue(field.pollDue(9_000L).isEmpty());
+        assertTrue(field.coolNearest(0, 0, 9_000L).isEmpty());
+        assertFalse(field.isDamageActive(floor.id(), 9_000L));
+        assertEquals(List.of(floor), field.pruneExpired(9_000L));
+        assertTrue(field.pruneExpired(9_000L).isEmpty());
     }
 
     @Test
@@ -167,6 +193,23 @@ class HuntDeepeningFieldsTest {
         assertFalse(field.damageByInteract(target, target, 2_000L).applied());
         // CD 経過後は再び適用される。
         assertTrue(field.damageByInteract(target, ally1, 1_500L).applied());
+    }
+
+    @Test
+    void prisonExpiredShellsAreNotImplicitlyDeleted() {
+        // 統一方針: 失効削除は expire() のみ。参照系メソッドは対象外として扱うだけ。
+        HuntGlaciesPrisonField field = new HuntGlaciesPrisonField();
+        UUID a = UUID.randomUUID();
+        field.imprison(a, 0L);
+        assertFalse(field.isImprisoned(a, 7_000L));
+        assertEquals(0, field.remainingDurability(a, 7_000L));
+        assertEquals(0, field.size(7_000L));
+        assertTrue(field.imprisonedIds(7_000L).isEmpty());
+        // 失効後は炎ヒットでも解放一覧に入らない。
+        assertTrue(field.damageByFireHit(7_000L).isEmpty());
+        // expire() が失効分を返す（呼び出し側で releasePrisonEffects できる）。
+        assertEquals(List.of(a), field.expire(7_000L));
+        assertTrue(field.expire(7_000L).isEmpty());
     }
 
     @Test

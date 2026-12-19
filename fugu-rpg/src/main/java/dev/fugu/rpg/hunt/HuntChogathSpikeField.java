@@ -73,11 +73,16 @@ public final class HuntChogathSpikeField {
         return List.copyOf(removed);
     }
 
-    /** 有効な床のうち、この呼び出しでダメージ間隔を迎えた分を返す（経過分はすべて返す）。 */
+    /**
+     * 有効な床のうち、この呼び出しでダメージ間隔を迎えた分を返す（経過分はすべて返す）。
+     * 失効した床は削除せず対象外としてスキップする（削除は {@link #pruneExpired} のみ）。
+     */
     public List<DamageDue> pollDue(long nowMs) {
-        pruneExpired(nowMs);
         List<DamageDue> due = new ArrayList<>();
         for (MutableFloor floor : floors) {
+            if (nowMs >= floor.expiresMs) {
+                continue;
+            }
             while (floor.nextDamageMs <= nowMs && floor.nextDamageMs < floor.expiresMs) {
                 due.add(new DamageDue(floor.snapshot(), floor.nextDamageMs));
                 floor.nextDamageMs += DAMAGE_INTERVAL_MS;
@@ -87,10 +92,11 @@ public final class HuntChogathSpikeField {
     }
 
     public List<Floor> activeFloors(long nowMs) {
-        pruneExpired(nowMs);
         List<Floor> out = new ArrayList<>(floors.size());
         for (MutableFloor floor : floors) {
-            out.add(floor.snapshot());
+            if (nowMs < floor.expiresMs) {
+                out.add(floor.snapshot());
+            }
         }
         return List.copyOf(out);
     }
@@ -104,14 +110,20 @@ public final class HuntChogathSpikeField {
         return dx * dx + dz * dz <= RADIUS * RADIUS + 1.0e-9d;
     }
 
+    /** 有効な（未失効の）床が無い場合のみ true。失効床の削除はしない。 */
     public boolean isEmpty(long nowMs) {
-        pruneExpired(nowMs);
-        return floors.isEmpty();
+        return floors.stream().allMatch(floor -> nowMs >= floor.expiresMs);
     }
 
+    /** 有効な（未失効の）床の件数。失効床の削除はしない。 */
     public int size(long nowMs) {
-        pruneExpired(nowMs);
-        return floors.size();
+        int count = 0;
+        for (MutableFloor floor : floors) {
+            if (nowMs < floor.expiresMs) {
+                count++;
+            }
+        }
+        return count;
     }
 
     public void clear() {

@@ -131,6 +131,65 @@ class HuntBossStanceBridgeTest {
     }
 
     @Test
+    void chargedBonusIsNotConsumedWhileAccumulationIsBlocked() {
+        AtomicLong mono = new AtomicLong(0L);
+        HuntBossStanceBridge bridge = nikillumBridge(mono);
+        for (int i = 0; i < 25; i++) {
+            bridge.applyHit(true, 1.0, mono.get());
+        }
+        assertTrue(bridge.isBroken(mono.get()));
+        bridge.beginCharged();
+        // 崩し中は消費しない。
+        assertFalse(bridge.canAccumulate(mono.get()));
+        assertFalse(bridge.tryConsumeChargedBonus(BossElement.LIGHTNING, mono.get()));
+        assertFalse(bridge.isChargedBonusUsed());
+        // ロック中も消費しない。
+        mono.set(3_000L);
+        assertTrue(bridge.isLocked(mono.get()));
+        assertFalse(bridge.tryConsumeChargedBonus(BossElement.LIGHTNING, mono.get()));
+        assertFalse(bridge.isChargedBonusUsed());
+        // ロック終了後は消費できる。
+        mono.set(23_000L);
+        assertTrue(bridge.canAccumulate(mono.get()));
+        assertTrue(bridge.tryConsumeChargedBonus(BossElement.LIGHTNING, mono.get()));
+        assertTrue(bridge.isChargedBonusUsed());
+    }
+
+    @Test
+    void chargedEndTokenOnlyEndsMatchingGeneration() {
+        AtomicLong mono = new AtomicLong(1_000L);
+        HuntBossStanceBridge bridge = nikillumBridge(mono);
+        long first = bridge.beginCharged();
+        long second = bridge.beginCharged();
+        assertTrue(second > first);
+        // 旧世代の終了処理で新しい帯電を消さない。
+        bridge.endChargedIf(first);
+        assertTrue(bridge.isChargedActive());
+        bridge.endChargedIf(second);
+        assertFalse(bridge.isChargedActive());
+        assertEquals(0L, bridge.chargedToken());
+    }
+
+    @Test
+    void singleRefreshCrossingBreakAndLockRecordsBothEnds() {
+        AtomicLong mono = new AtomicLong(0L);
+        HuntBossStanceBridge bridge = nikillumBridge(mono);
+        for (int i = 0; i < 25; i++) {
+            bridge.applyHit(true, 1.0, mono.get());
+        }
+        assertTrue(bridge.isBroken(mono.get()));
+        assertTrue(bridge.drainTransitionDebugLines().isEmpty());
+        // 崩し(3s)＋ロック(20s)を一気に跨ぐ。
+        mono.set(100_000L);
+        bridge.tick(mono.get());
+        assertEquals(
+                java.util.List.of(
+                        "stance boss=nikillum event=break_end gauge=0",
+                        "stance boss=nikillum event=lock_end gauge=0"),
+                bridge.drainTransitionDebugLines());
+    }
+
+    @Test
     void snapshotCarriesWeaknessAndProgress() {
         AtomicLong mono = new AtomicLong(2_000L);
         HuntBossStanceBridge bridge = nikillumBridge(mono);

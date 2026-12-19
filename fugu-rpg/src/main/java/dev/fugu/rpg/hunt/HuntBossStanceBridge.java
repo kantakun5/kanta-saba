@@ -31,6 +31,8 @@ public final class HuntBossStanceBridge {
     private boolean beamActive;
     private boolean chargedActive;
     private boolean chargedBonusUsed;
+    private long chargedGeneration;
+    private long chargedToken;
     private final List<String> pendingTransitionLines = new ArrayList<>();
     private boolean lastKnownBroken;
     private boolean lastKnownLocked;
@@ -102,14 +104,31 @@ public final class HuntBossStanceBridge {
     private void noteTransitions(long nowMs, boolean[] before) {
         boolean nowBroken = tracker.isBroken(nowMs);
         boolean nowLocked = tracker.isLocked(nowMs);
-        if (before[0] && !nowBroken) {
+        boolean breakEnded = before[0] && !nowBroken;
+        if (breakEnded) {
             pendingTransitionLines.add(HuntStanceMath.breakEndDebugLine(bossId));
         }
-        if (before[1] && !nowLocked) {
+        // 単一 refresh で崩し＋ロックを跨いだ場合は両方を記録する。
+        // （通常の崩し終了直後はロック中なので nowLocked=true となり lock_end は出ない）
+        if ((before[1] && !nowLocked) || (breakEnded && !nowLocked)) {
             pendingTransitionLines.add(HuntStanceMath.lockEndDebugLine(bossId));
         }
         lastKnownBroken = nowBroken;
         lastKnownLocked = nowLocked;
+    }
+
+    /**
+     * 現在の状態で蓄積を受け付けるか（崩し中・ロック中・既存窓凍結中は false）。
+     * 遷移記録は他の入口と同様に行う。
+     */
+    public boolean canAccumulate(long nowMs) {
+        boolean[] before = captureState(nowMs);
+        boolean result =
+                !tracker.isBroken(nowMs)
+                        && !tracker.isLocked(nowMs)
+                        && !tracker.isExternalBreakWindow();
+        noteTransitions(nowMs, before);
+        return result;
     }
 
     /** 記録済みの崩し終了/ロック終了デバッグ行を取り出す（呼び出し側が HuntDebug.line で出す）。 */
@@ -223,14 +242,33 @@ public final class HuntBossStanceBridge {
         return beamActive;
     }
 
-    /** 鋸刃の帯電開始（slash / combo 後半）。帯電期間につき追加蓄積フラグをリセットする。 */
-    public void beginCharged() {
+    /**
+     * 鋸刃の帯電開始（slash / combo 後半）。帯電期間につき追加蓄積フラグをリセットし、
+     * 世代トークンを返す。終了は {@link #endChargedIf(long)} でトークン一致時のみ行い、
+     * 旧帯電の遅れた終了処理が新しい帯電を消さない。
+     */
+    public long beginCharged() {
         chargedActive = true;
         chargedBonusUsed = false;
+        chargedToken = ++chargedGeneration;
+        return chargedToken;
     }
 
     public void endCharged() {
         chargedActive = false;
+        chargedToken = 0L;
+    }
+
+    /** トークンが現在の帯電世代と一致する場合のみ帯電を終了する。 */
+    public void endChargedIf(long token) {
+        if (token != 0L && token == chargedToken) {
+            chargedActive = false;
+            chargedToken = 0L;
+        }
+    }
+
+    public long chargedToken() {
+        return chargedToken;
     }
 
     public boolean isChargedActive() {
@@ -244,12 +282,20 @@ public final class HuntBossStanceBridge {
     /**
      * 帯電中に雷属性ヒットが入ったら追加蓄積の権利を 1 回だけ返す。
      * 権利を返した場合は消費済みとして記録する（呼び出し側が {@link #applyCustom} する）。
+     * 現在時刻で {@link #canAccumulate(long)} を満たさない場合は消費しない。
      */
     public boolean tryConsumeChargedBonus(BossElement element) {
+        return tryConsumeChargedBonus(element, monoMsNow());
+    }
+
+    public boolean tryConsumeChargedBonus(BossElement element, long nowMs) {
         if (!chargedActive || chargedBonusUsed) {
             return false;
         }
         if (element != BossElement.LIGHTNING) {
+            return false;
+        }
+        if (!canAccumulate(nowMs)) {
             return false;
         }
         chargedBonusUsed = true;

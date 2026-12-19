@@ -380,6 +380,49 @@ class BossWaveBCombatSyncTest {
         }
     }
 
+    @Test
+    void raidBossTaggedTargetsGetStanceFieldsFromRegistry() {
+        // P1-1（パトロール2）: Boss でも WARDEN 等でもない型のレイドボス
+        // （fugu_raid_boss タグ）も TARGET_BAR の弱点・体勢対象になること。
+        assertEquals("fugu_raid_boss", dev.fugu.combat.prep.BossPrepTarget.RAID_BOSS_TAG);
+        for (EntityType type : List.of(EntityType.PIGLIN_BRUTE, EntityType.STRAY)) {
+            World world = stubWorld();
+            UUID bossId = UUID.randomUUID();
+            LivingEntity raidBoss =
+                    stubLivingTagged(
+                            bossId,
+                            world,
+                            type,
+                            "Raid Boss",
+                            new AtomicLong(200),
+                            Set.of(dev.fugu.combat.prep.BossPrepTarget.RAID_BOSS_TAG));
+            assertTrue(CombatTargetTracker.isBossTarget(raidBoss), type.name());
+
+            Player attacker = stubPlayer(UUID.randomUUID(), world, stubServer(bossId, raidBoss));
+            AtomicLong clock = new AtomicLong(1_000L);
+            CombatTargetTracker tracker = new CombatTargetTracker(clock::get);
+            long nowNanos = System.nanoTime();
+            BossStanceRegistry.publish(
+                    bossId,
+                    new BossStanceView("arch_lich", BossElement.LIGHT, 30.0, 100.0, false, false,
+                            nowNanos, 0L, nowNanos + 4_000_000_000L));
+            try {
+                tracker.recordHit(attacker, raidBoss);
+                TargetSnapshot snap = tracker.resolveSnapshot(attacker);
+                assertTrue(snap.active());
+                assertTrue(snap.boss(), type.name());
+                assertEquals("LIGHT", snap.weakness());
+                assertEquals(30.0, snap.stance(), 1.0e-9);
+                assertEquals(100.0, snap.stanceMax(), 1.0e-9);
+                assertFalse(snap.stanceBroken());
+                assertTrue(snap.stanceLockedMs() > 0L && snap.stanceLockedMs() <= 4000L,
+                        "locked=" + snap.stanceLockedMs());
+            } finally {
+                BossStanceRegistry.remove(bossId);
+            }
+        }
+    }
+
     // ---------- チョガス雄叫び相互作用の回帰固定（§2.5 / 要件5） ----------
 
     @Test
@@ -517,8 +560,13 @@ class BossWaveBCombatSyncTest {
 
     private static LivingEntity stubLiving(
             UUID id, World world, EntityType type, String name, AtomicLong health) {
-        Location loc = new Location(world, 3.0, 64.0, 0.0);
         Set<String> tags = type == EntityType.WARDEN ? Set.of("fugu_hunt_boss") : Set.of();
+        return stubLivingTagged(id, world, type, name, health, tags);
+    }
+
+    private static LivingEntity stubLivingTagged(
+            UUID id, World world, EntityType type, String name, AtomicLong health, Set<String> tags) {
+        Location loc = new Location(world, 3.0, 64.0, 0.0);
         // isBossTarget は WARDEN 型でも true（タグに依存しない判定を併用する）
         return (LivingEntity)
                 Proxy.newProxyInstance(
