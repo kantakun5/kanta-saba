@@ -62,4 +62,6 @@
 ---
 
 ## 6. main 統合
-- （統合後に追記）
+- 基準 main `506eb048`（B-288 統合後）へ `feat/b290-held-ticket-reel-juice` を `--no-ff` マージし、**merge `948eb93f`** を作成（2026-12-19 21:14 JST 頃、merge lease `lease-98efdf11e004`）。main 取り込み前に作業ブランチへ main をマージ済み（`8980f288`、対象ファイル重複なし）。取り込み後 `:fugu-gacha:test` は UP-TO-DATE で PASS。
+- 実機検証は `1a0f8f54` 基準の B-290 実装に対して実施（main 取り込み差分は非 Gacha モジュールのみ）。manifest の FuguCore/deploymentId は変更なし（`b0d4b293…` / `dc7dd225…`）。
+- `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` を main 上で更新。

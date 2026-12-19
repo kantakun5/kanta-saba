@@ -105,4 +105,4 @@
 - **証跡・詳細**: [2026-12-19-B-290-verification.md](../audits/2026-12-19-B-290-verification.md) / [2026-12-19-B-290-evidence/](../audits/2026-12-19-B-290-evidence/)。
 - **未検証**: 音の聴感・画面フラッシュ/実花火の見え方・実クライアント目視（ユーザー最終確認）。実クライアント Visual QA は未実施。
 - **保護**: 本番・`pins.json`・本番 DB・`secrets/`・人 OP 名は未接触。
-- **main 統合**: （統合後に追記）
+- **main 統合**: merge `948eb93f`（2026-12-19、基準 main `506eb048` へ `--no-ff`。対象ファイル重複なし。main 取り込み後 `:fugu-gacha:test` PASS）。`docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 更新済み。
