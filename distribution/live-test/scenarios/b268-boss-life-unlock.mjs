@@ -36,7 +36,7 @@ const COMMAND_GAP_MS = 11_000;
 const PDC_REFINED = "fugu_bosslife:refined_id";
 const PDC_DISH = "fugu_cooking:dish_id";
 const PDC_INGREDIENT = "fugu_cooking:ingredient_id";
-const PDC_POTION_KIND = "fugu_potions:kind";
+const PDC_POTION_KIND = "fugupotions:kind";
 const PDC_TOOL_ID = "fugu_bosslife:tool_id";
 
 // LifeJobKey stable ids (LifeSkillService.LifeJobKey ordinal == stableId).
@@ -730,10 +730,58 @@ export async function run(ctx) {
     await until("window closed", () => !bot.currentWindow, 3_000, 100).catch(() => {});
   }
 
+  function rawUseBlock(bot, blockPos) {
+    const bp = bot.entity.position;
+    const centerX = blockPos.x + 0.5;
+    const centerZ = blockPos.z + 0.5;
+    let direction;
+    let cursorX = 0.5;
+    let cursorY = 0.5;
+    let cursorZ = 0.5;
+    if (bp.y >= blockPos.y + 1) {
+      direction = 1;
+      cursorY = 1.0;
+    } else if (Math.abs(bp.x - centerX) >= Math.abs(bp.z - centerZ)) {
+      direction = bp.x < centerX ? 4 : 5;
+      cursorX = direction === 4 ? 0.0 : 1.0;
+    } else {
+      direction = bp.z < centerZ ? 2 : 3;
+      cursorZ = direction === 2 ? 0.0 : 1.0;
+    }
+    placeSeq += 1;
+    bot._client.write("block_place", {
+      hand: "main_hand",
+      location: { x: blockPos.x, y: blockPos.y, z: blockPos.z },
+      direction,
+      cursorX,
+      cursorY,
+      cursorZ,
+      insideBlock: false,
+      worldBorderHit: false,
+      sequence: placeSeq,
+    });
+  }
+
+  async function waitCraftWindow(bot, timeoutMs) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      if (bot.currentWindow) return bot.currentWindow;
+      await ctx.sleep(100);
+    }
+    return bot.currentWindow || null;
+  }
+
   async function openCraftWindow(bot, tablePos, standPos) {
     bot.physicsEnabled = false;
     await rcon(`tp ${bot.username} ${standPos.x} ${standPos.y} ${standPos.z} 0 0`);
     await ctx.sleep(400);
+    // B-251 central guard cancels right-click while holding a raw residue
+    // (residue_id), so open the table with an empty hand before selecting grid items.
+    try {
+      await selectEmptyHotbarSlot(bot);
+    } catch (err) {
+      ctx.note(`openCraftWindow empty-hand fallback failed for ${bot.username}: ${err.message}`);
+    }
     const block = await until(
       `crafting_table block visible to ${bot.username}`,
       () => {
@@ -744,30 +792,30 @@ export async function run(ctx) {
       150
     );
     let win = null;
+    const attempts = [];
     for (let attempt = 1; attempt <= 3 && !win; attempt++) {
       if (bot.currentWindow) {
         await closeWindowSafe(bot);
         await ctx.sleep(300);
       }
-      await bot.lookAt(vec(bot, tablePos.x + 0.5, tablePos.y + 0.5, tablePos.z + 0.5), true);
-      const openedWinP = new Promise((resolve, reject) => {
-        const timer = setTimeout(() => {
-          bot.removeListener("windowOpen", onOpen);
-          reject(new Error("crafting windowOpen timeout"));
-        }, 3_500);
-        function onOpen(opened) {
-          clearTimeout(timer);
-          bot.removeListener("windowOpen", onOpen);
-          resolve(opened);
-        }
-        bot.on("windowOpen", onOpen);
-      });
-      openedWinP.catch(() => {});
+      try {
+        await bot.lookAt(vec(bot, tablePos.x + 0.5, tablePos.y + 0.5, tablePos.z + 0.5), true);
+      } catch (err) {
+        attempts.push(`a${attempt}:look=${err.message}`);
+      }
       try {
         await bot.activateBlock(block);
-        win = await openedWinP;
-      } catch {
-        win = null;
+      } catch (err) {
+        attempts.push(`a${attempt}:activate=${err.message}`);
+      }
+      win = await waitCraftWindow(bot, 1_200);
+      if (!win) {
+        try {
+          rawUseBlock(bot, tablePos);
+        } catch (err) {
+          attempts.push(`a${attempt}:raw=${err.message}`);
+        }
+        win = await waitCraftWindow(bot, 2_300);
       }
       if (win && win.slots.length < CRAFT_TOP) {
         ctx.note(`craft window undersized attempt=${attempt} type=${win.type} slots=${win.slots.length}`);
@@ -776,7 +824,13 @@ export async function run(ctx) {
       }
       if (!win) await ctx.sleep(300);
     }
-    if (!win) throw new Error(`crafting window did not open for ${bot.username}`);
+    if (!win) {
+      throw new Error(
+        `crafting window did not open for ${bot.username} ` +
+          `(table=${tablePos.x},${tablePos.y},${tablePos.z} botPos=${bot.entity.position} ` +
+          `curWin=${bot.currentWindow ? bot.currentWindow.type : "none"} attempts=${attempts.join(" | ") || "no-errors"})`
+      );
+    }
     if (win.slots.length !== 46) {
       throw new Error(`unexpected crafting window slots=${win.slots.length} type=${win.type} (expected 46)`);
     }
@@ -1520,19 +1574,36 @@ export async function run(ctx) {
       await rcon(`fugupotion givecauldron ${BOT1} 1`);
       await equipItem(bot, "cauldron");
       arenaTouched = true;
+      // Ensure the colosseum world exists before addressing it with /execute in.
+      const arenaPrep = await rcon("hunt arena colosseum");
+      ctx.note(`arena world prep: ${arenaPrep.slice(0, 160)}`);
+      if (!arenaPrep.includes("専用コロシアム")) {
+        throw new Error(`colosseum world prep failed: ${arenaPrep.slice(0, 240)}`);
+      }
       // Sky spot (y=80) so the colosseum floor itself is never modified.
-      await rcon("execute in fugu_hunt_arena run fill 30 80 30 33 80 33 minecraft:stone");
+      // Force-load the distant chunks; /fill and /setblock do not create unloaded chunks.
+      const flReply = await rcon("execute in fugu_hunt_arena run forceload add 30 30 33 33");
+      const fillFloor = await rcon("execute in fugu_hunt_arena run fill 30 80 30 33 80 33 minecraft:stone");
       await rcon("execute in fugu_hunt_arena run fill 30 81 30 33 83 33 minecraft:air");
-      await rcon(`execute in fugu_hunt_arena run tp ${BOT1} 31.5 81 33.5 180 35`);
-      await until(
-        "arena support block visible to bot",
-        () => {
-          const b = bot.blockAt(vec(bot, 31, 80, 31));
-          return b && b.name === "stone" ? b : null;
+      const tpReply = await rcon(`execute in fugu_hunt_arena run tp ${BOT1} 31.5 81 33.5 180 35`);
+      let lastSet = "";
+      const arenaBlock = await until(
+        "arena support block present server-side",
+        async () => {
+          const probe = await rcon("execute in fugu_hunt_arena if block 31 80 31 minecraft:stone");
+          if (passed(probe)) return probe;
+          lastSet = await rcon("execute in fugu_hunt_arena run setblock 31 80 31 minecraft:stone");
+          const probe2 = await rcon("execute in fugu_hunt_arena if block 31 80 31 minecraft:stone");
+          return passed(probe2) ? probe2 : null;
         },
-        12_000,
-        300
+        10_000,
+        400
       );
+      ctx.note(
+        `arena forceload=${flReply.slice(0, 80)} fill=${fillFloor.slice(0, 80)} set=${lastSet.slice(0, 80)} ` +
+          `tp=${tpReply.slice(0, 100)} block=${arenaBlock.slice(0, 80)}`
+      );
+      await ctx.sleep(1_200);
       await equipItem(bot, "cauldron");
       const mark = markMessages(bot);
       await rightClickBlock(bot, 31, 80, 31, 1.0);
@@ -1552,6 +1623,7 @@ export async function run(ctx) {
         throw new Error(`arena placement unexpectedly wrote BARRIER blocks: ${barrierCheck}`);
       }
       await rcon("execute in fugu_hunt_arena run fill 30 80 30 33 83 33 minecraft:air");
+      await rcon("execute in fugu_hunt_arena run forceload remove 30 30 33 33");
       arenaTouched = false;
       await tpBot(bot, platform.cx + 0.5, platform.y, platform.cz + 0.5);
       return `arena reject=[${rej.slice(0, 120)}]; item unconsumed; no BARRIER; spot restored`;
@@ -1667,6 +1739,7 @@ export async function run(ctx) {
     try {
       if (arenaTouched) {
         await rcon("execute in fugu_hunt_arena run fill 30 80 30 33 83 33 minecraft:air");
+        await rcon("execute in fugu_hunt_arena run forceload remove 30 30 33 33");
       }
     } catch (err) {
       note("arena restore", err);

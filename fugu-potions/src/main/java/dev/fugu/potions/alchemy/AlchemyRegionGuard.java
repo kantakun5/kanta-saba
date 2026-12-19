@@ -1,5 +1,6 @@
 package dev.fugu.potions.alchemy;
 
+import dev.fugu.api.protect.RegionProbeContext;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -37,9 +38,11 @@ public final class AlchemyRegionGuard {
     public static void runProbe(Runnable probe) {
         Objects.requireNonNull(probe, "probe");
         PROBING.set(Boolean.TRUE);
+        RegionProbeContext.enter();
         try {
             probe.run();
         } finally {
+            RegionProbeContext.exit();
             PROBING.remove();
         }
     }
@@ -71,6 +74,7 @@ public final class AlchemyRegionGuard {
         }
         EquipmentSlot safeHand = hand == null ? EquipmentSlot.HAND : hand;
         PROBING.set(Boolean.TRUE);
+        RegionProbeContext.enter();
         try {
             BlockPlaceEvent event = new BlockPlaceEvent(
                     targetBlock,
@@ -85,6 +89,7 @@ public final class AlchemyRegionGuard {
         } catch (RuntimeException ignored) {
             return false;
         } finally {
+            RegionProbeContext.exit();
             PROBING.remove();
         }
     }
