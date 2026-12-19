@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -171,7 +172,8 @@ function makeEngine(t, overrides = {}) {
       if (state.spawnImplOverride) return state.spawnImplOverride(file, args, opts);
       return defaultSpawn(file, args, opts);
     }),
-    waitPort: async () => state.listening,
+    // 既定は waitPort 注入経路。noWaitPort:true のときは injectedProbe なし経路（実TCPプローブ＋同期表示判定）を通す。
+    waitPort: overrides.noWaitPort ? undefined : async () => state.listening,
     // 既定は排他判定モック（state.lockHeld）。実 PowerShell を呼ばない。個別テストは overrides.lockCheck で差し替え可。
     lockCheck: overrides.lockCheck ?? (async (lockPath) => { state.lockCheckCalls.push(lockPath); return state.lockHeld; }),
     stopTimeoutMs: overrides.stopTimeoutMs ?? 2000,
@@ -187,6 +189,18 @@ function makeEngine(t, overrides = {}) {
 
 function findAction(engine, id) {
   return engine.listActions().find((a) => a.id === id);
+}
+
+// 一度 LISTEN して閉じたポート（= 閉鎖中が確実なポート）を得る。injectedProbe なし経路の実TCPプローブ用。
+async function getClosedPort() {
+  const srv = createServer();
+  await new Promise((resolve, reject) => {
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', resolve);
+  });
+  const port = srv.address().port;
+  await new Promise((resolve) => srv.close(resolve));
+  return port;
 }
 
 test('許可リスト: 8種のみで backup-create / maintenance-checkpoint は無い', (t) => {
@@ -498,6 +512,50 @@ test('server-restart: 起動中判定はポート主＋lockCheck排他判定（s
   await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
   // ルート直下の session.lock は実仕様ではないため採用しない
   writeFileSync(join(ctx.targetPath, 'session.lock'), '', 'utf8');
+  await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+});
+
+test('server-restart 表示（injectedProbe なし）: lock 存在＋Node open 成功＋lockCheck=true（Java保持相当）なら unavailable にせず prepare も許可', async (t) => {
+  const closedPort = await getClosedPort();
+  const ctx = makeEngine(t, {
+    noWaitPort: true,
+    serverProps: { 'server-port': String(closedPort), 'rcon.port': '25576', 'rcon.password': SECRET, 'enable-rcon': 'true' },
+  });
+  ctx.state.lockHeld = true;
+  const lockPath = join(ctx.targetPath, 'world', 'session.lock');
+  assert.equal(existsSync(lockPath), true);
+  // 同期表示判定は openSync('r') 成功を null（不明）として扱うため、起動中を理由に unavailable にしない。
+  // （Java RandomAccessFile+tryLock 中でも Node openSync は成功する実測への対応）
+  const act = findAction(ctx.engine, 'server-restart');
+  assert.equal(act.available, true);
+  assert.ok(!act.unavailableReason || !/サーバーが起動していません/.test(act.unavailableReason));
+  // 同条件で prepare/precheck は非同期 lockCheck=true により許可される（ポート閉鎖でも保持中とみなす）
+  const prep = await ctx.engine.prepare('server-restart');
+  assert.ok(prep.confirmToken);
+  assert.ok(ctx.state.lockCheckCalls.includes(lockPath));
+});
+
+test('server-restart 表示（injectedProbe なし）: session.lock 未存在（ENOENT）は従来どおり未起動で unavailable', async (t) => {
+  const ctx = makeEngine(t, {
+    noWaitPort: true,
+    targetOpts: { lock: false },
+  });
+  ctx.state.lockHeld = false;
+  assert.equal(existsSync(join(ctx.targetPath, 'world', 'session.lock')), false);
+  const act = findAction(ctx.engine, 'server-restart');
+  assert.equal(act.available, false);
+  assert.match(act.unavailableReason, /サーバーが起動していません/);
+});
+
+test('server-restart precheck（injectedProbe なし）: lockCheck=false（解放済み）＋ポート閉鎖なら未起動で拒否', async (t) => {
+  const closedPort = await getClosedPort();
+  const ctx = makeEngine(t, {
+    noWaitPort: true,
+    serverProps: { 'server-port': String(closedPort), 'rcon.port': '25576', 'rcon.password': SECRET, 'enable-rcon': 'true' },
+  });
+  ctx.state.lockHeld = false;
+  // ファイルは残っていても（stale）排他判定が解放済みなら起動中にしない
+  assert.equal(existsSync(join(ctx.targetPath, 'world', 'session.lock')), true);
   await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
 });
 

@@ -294,7 +294,9 @@ export function createActionEngine({
   }
 
   // listActions は同期APIのため、表示判定だけ同期オープン試行で代用する（最終判定は precheck の checkLockHeld）。
-  // FileShare.None 保持時は EBUSY になることを実測済み。ENOENT=FREE、その他の失敗は不明（null）。
+  // Java RandomAccessFile+tryLock()（Paper の session.lock）中でも Node openSync('r') は成功するため、
+  // open 成功では保持/解放を区別できない → null（不明）。ENOENT のみ false（未起動の表示根拠）、
+  // EBUSY/EACCES/EPERM/EAGAIN は true（保持中表示）、その他失敗は null。
   function sessionLockHeldSyncForDisplay() {
     const lockPath = sessionLockPath();
     if (!lockPath) return null;
@@ -308,7 +310,7 @@ export function createActionEngine({
       return null;
     }
     try { closeSync(fd); } catch { /* ignore */ }
-    return false;
+    return null;
   }
 
   function batPreconditionReason() {
@@ -451,6 +453,8 @@ export function createActionEngine({
     if (def.id === 'server-restart') {
       const batReason = batPreconditionReason();
       if (batReason) return batReason;
+      // 同期判定は ENOENT（=== false）のときだけ未起動表示。null（open 成功・不明）は表示上 available のままとし、
+      // 最終判定は precheck の非同期 checkLockHeld()＋ポート LISTEN で行う。
       if (!injectedProbe && sessionLockHeldSyncForDisplay() === false) return 'サーバーが起動していません（session.lock が解放済みです）';
     }
     if (def.change && effectiveCoordCache && typeof effectiveCoordCache.peek === 'function') {

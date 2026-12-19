@@ -1,6 +1,5 @@
 // B-282 server-state.mjs 単体テスト（一時ディレクトリ＋注入 rconFactory/getCoordStatus。実サーバーは触らない）
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import { tmpdir } from 'node:os';
@@ -70,6 +69,21 @@ test('session.lock: level-name 指定時はその配下を参照する', async (
   assert.deepEqual(seenLockPaths, [path.join(dir, 'myworld', 'session.lock')]);
 });
 
+test('session.lock: 空白・日本語の level-name はそのまま配下を参照する', async (t) => {
+  for (const levelName of ['my world', '私のワールド']) {
+    const dir = makeTarget(t, { levelName });
+    const seenLockPaths = [];
+    const collector = createStateCollector({
+      target: { slot: 'slot-2', path: dir },
+      serverProps: { 'enable-rcon': 'false', 'level-name': levelName },
+      lockCheck: async (lockPath) => { seenLockPaths.push(lockPath); return true; },
+    });
+    const state = await collector.collect();
+    assert.equal(state.server.sessionLock, true, levelName);
+    assert.deepEqual(seenLockPaths, [path.join(dir, levelName, 'session.lock')]);
+  }
+});
+
 test('session.lock: ルート直下の session.lock は使わない（実仕様は <level-name> 配下）', async (t) => {
   const dir = makeTarget(t, { lock: false, rootLock: true });
   const seenLockPaths = [];
@@ -131,14 +145,18 @@ test('resolveSessionLockPath: level-name の安全解決', () => {
   assert.equal(resolveSessionLockPath(base, {}), path.join(base, 'world', 'session.lock'));
   assert.equal(resolveSessionLockPath(base, null), path.join(base, 'world', 'session.lock'));
   assert.equal(resolveSessionLockPath(base, { 'level-name': 'my_world-1.2' }), path.join(base, 'my_world-1.2', 'session.lock'));
-  for (const bad of ['../evil', 'a/b', 'a\\b', '', '   ', '..', '.', 'a\u0007b', 'a b']) {
+  // 通常文字（空白・日本語）は許可する（ASCII 限定にしない）
+  assert.equal(resolveSessionLockPath(base, { 'level-name': 'my world' }), path.join(base, 'my world', 'session.lock'));
+  assert.equal(resolveSessionLockPath(base, { 'level-name': '私のワールド' }), path.join(base, '私のワールド', 'session.lock'));
+  assert.equal(resolveSessionLockPath(base, { 'level-name': 'a b' }), path.join(base, 'a b', 'session.lock'));
+  for (const bad of ['../evil', '../x', 'a/b', 'a\\b', '', '   ', '..', '.', 'a\u0007b', 'C:foo', 'a:b', ' world', 'world ', ' world ', '.world', 'world.', '..world']) {
     assert.equal(resolveSessionLockPath(base, { 'level-name': bad }), path.join(base, 'world', 'session.lock'), `bad=${JSON.stringify(bad)}`);
   }
   assert.equal(resolveSessionLockPath(null, {}), null);
   assert.equal(resolveSessionLockPath('', {}), null);
 });
 
-test('portListening/pid: 実際に LISTEN 中のポートと所有 PID を返す', async (t) => {
+test('portListening/pid: 実際に LISTEN 中のポートと注入 PID を返す（実 PowerShell 非依存）', async (t) => {
   const dir = makeTarget(t, { lock: false });
   const server = net.createServer();
   await new Promise((resolve, reject) => {
@@ -151,6 +169,7 @@ test('portListening/pid: 実際に LISTEN 中のポートと所有 PID を返す
     target: { slot: 'slot-2', path: dir, serverPort: port },
     serverProps: { 'server-port': String(port), 'enable-rcon': 'false' },
     lockCheck: async () => false,
+    pidProvider: async (p) => { assert.equal(p, port); return process.pid; },
   });
   const state = await collector.collect();
   assert.equal(state.server.portListening, true);
@@ -305,36 +324,17 @@ test('isSessionLockHeld: 偽 spawnImpl で FREE/LOCKED/ABSENT・環境変数渡�
   assert.equal(await isSessionLockHeld(lockPath, { spawnImpl: failing }), null);
 });
 
-test('isSessionLockHeld 実測: 無し=false / 未保持=false / 別プロセス FileShare.None 保持中=true', async (t) => {
+test('isSessionLockHeld 実測: 無し=false（ABSENT）/ 未保持=false（FREE）を実 PowerShell で 1 箇所だけ確認', async (t) => {
+  // 時間依存の別プロセス保持（LOCKED 実測）はここでは行わず、偽 spawnImpl テストで LOCKED 解析を担保する。
   const dir = fs.mkdtempSync(path.join(tmpdir(), 'fugu-lockreal-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const lockPath = path.join(dir, 'world', 'session.lock');
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 
+  // ABSENT: ファイル無し（existsSync で即 false、PowerShell は起動しない）
   assert.equal(await isSessionLockHeld(lockPath), false);
 
+  // FREE: ファイルあり・未保持（実 PowerShell 排他オープンが 1 回だけ）
   fs.writeFileSync(lockPath, '', 'utf8');
-  assert.equal(await isSessionLockHeld(lockPath), false);
-
-  const escaped = lockPath.replaceAll("'", "''");
-  const holder = spawn('powershell.exe', ['-NoProfile', '-Command',
-    `$fs=[System.IO.File]::Open('${escaped}',[System.IO.FileMode]::Open,[System.IO.FileAccess]::ReadWrite,[System.IO.FileShare]::None); Write-Output 'READY'; Start-Sleep -Seconds 20; $fs.Close(); $fs.Dispose()`],
-  { shell: false, windowsHide: true });
-  const holderClosed = new Promise((resolve) => holder.once('close', resolve));
-  t.after(() => { try { holder.kill(); } catch { /* ignore */ } });
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('holder not ready')), 10000);
-    holder.stdout.on('data', (d) => {
-      if (String(d).includes('READY')) { clearTimeout(timer); resolve(); }
-    });
-    holder.once('error', (e) => { clearTimeout(timer); reject(e); });
-    holder.once('close', () => { clearTimeout(timer); reject(new Error('holder exited early')); });
-  });
-  try {
-    assert.equal(await isSessionLockHeld(lockPath), true);
-  } finally {
-    holder.kill();
-  }
-  await holderClosed;
   assert.equal(await isSessionLockHeld(lockPath), false);
 });

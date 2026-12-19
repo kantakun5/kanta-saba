@@ -100,14 +100,18 @@ function parseListResponse(text) {
 }
 
 // ---- session.lock 実仕様ヘルパ（start-all.ps1 Test-ServerWorldLocked / infra-common Assert-FuguTargetServerStopped と同義）----
-// level-name を安全解決する: 無ければ world、不正値（..、スラッシュ・バックスラッシュ、空、制御文字等）は world に倒す。
+// level-name を安全解決する: 無ければ world。空白・日本語等の通常文字は許可するが、
+// 空文字・`.`・`..`（含む）・パス区切り（`/`・`\`）・ドライブコロン（`:`）・制御文字（0x00-0x1F/0x7F）・
+// 先頭/末尾の空白やドットは world に倒す（パストラバーサル・曖昧な解決の防止）。
 function sanitizeLevelName(raw) {
   if (raw === undefined || raw === null) return 'world';
-  const v = String(raw).trim();
-  if (v === '' || v === '.' || v === '..' || v.includes('..')) return 'world';
-  if (/[\\/]/.test(v)) return 'world';
+  const v = String(raw);
+  if (v === '') return 'world';
   if (/[\u0000-\u001f\u007f]/.test(v)) return 'world';
-  if (!/^[A-Za-z0-9._-]+$/.test(v)) return 'world';
+  if (v.includes('/') || v.includes('\\') || v.includes(':')) return 'world';
+  if (/^\s/.test(v) || /\s$/.test(v)) return 'world';
+  if (v.startsWith('.') || v.endsWith('.')) return 'world';
+  if (v === '.' || v === '..' || v.includes('..')) return 'world';
   return v;
 }
 
@@ -134,7 +138,7 @@ export function resolveSessionLockPath(targetPath, serverProps) {
 // 戻り値: true=保持中（LOCKED）、false=解放済み（FREE）またはファイル無し（ABSENT）、null=不明（タイムアウト/失敗）。
 // パスは環境変数で子プロセスへ渡し、引数配列・shell:false で PowerShell を呼ぶ。パス・内容はログに出さない。
 // spawnImpl は execFile 互換 (file,args,opts,cb) の注入点（テスト用）。
-export async function isSessionLockHeld(lockPath, { timeoutMs = 4000, spawnImpl } = {}) {
+export async function isSessionLockHeld(lockPath, { timeoutMs = 8000, spawnImpl } = {}) {
   if (typeof lockPath !== 'string' || lockPath === '') return null;
   let exists;
   try {
@@ -143,7 +147,7 @@ export async function isSessionLockHeld(lockPath, { timeoutMs = 4000, spawnImpl 
     return null;
   }
   if (!exists) return false;
-  const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 4000;
+  const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 8000;
   const execFn = typeof spawnImpl === 'function' ? spawnImpl : execFile;
   const script = [
     '$p = $env:FUGU_LOCK_CHECK_PATH;',
