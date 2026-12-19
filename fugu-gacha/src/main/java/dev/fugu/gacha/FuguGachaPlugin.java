@@ -35,6 +35,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
     private RouletteService rouletteService;
     private CasinoCompanionBridge casinoBridge;
     private GachaCompanionBridge gachaBridge;
+    private GachaReelGui reelGui;
     private NamespacedKey ticketUpgradeRecipeKey;
     private NamespacedKey ticketDowngradeRecipeKey;
     private Runnable hubPanelCleanup;
@@ -233,7 +234,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         chestClaims = new GachaChestClaimStore(getDataFolder(), getLogger());
         resourcePackService = new GachaResourcePackService(this);
         resourcePackService.start();
-        GachaReelGui reelGui = new GachaReelGui(this, pullService);
+        reelGui = new GachaReelGui(this, pullService);
         pullService.setReelGui(reelGui);
         // B-279 D-5 phase 2: auto-refulfill charge-confirmed attempts without a completion row
         // (S1 refulfill entry point re-checks completion in its TX). Runs during onEnable,
@@ -311,7 +312,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         // runs against either the pre-S1 listeners (port absent, logged) or the S1 ports.
         wireMutualBusyExclusion(ticketListener, slotMachineListener);
         getServer().getPluginManager().registerEvents(ticketListener, this);
-        getServer().getPluginManager().registerEvents(new GachaReelGuiListener(pullService, reelGui), this);
+        getServer().getPluginManager().registerEvents(new GachaReelGuiListener(reelGui), this);
         getServer().getPluginManager().registerEvents(new SlotReelGuiListener(slotService), this);
         getServer().getPluginManager().registerEvents(slotMachineListener, this);
         getServer().getPluginManager().registerEvents(new SlotFxListener(this), this);
@@ -384,7 +385,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
                                 casinoCmd),
                         this);
         if (getCommand("gacha") != null) {
-            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu, gachaBridge);
+            var gacha = new GachaCommand(pullService, resourcePackService, gachaMenu, gachaBridge, reelGui);
             getCommand("gacha").setExecutor(gacha);
             getCommand("gacha").setTabCompleter(gacha);
         }
@@ -488,6 +489,7 @@ public final class FuguGachaPlugin extends JavaPlugin {
         // (state-check only), then pull service; casino.db closes (checkpoint-verified) before
         // gacha-ledger.db closes last.
         SlotFx.cleanupAll();
+        if (reelGui != null) reelGui.cleanupAll();
         if (slotMachineManager != null) {
             slotMachineManager.shutdown();
         }

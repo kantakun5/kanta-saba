@@ -290,7 +290,8 @@ final class GachaSessionStoreTest {
 
     @Test
     void finalizeGateHeldAcrossAsyncWorkBlocksSecondFinalizeUntilReleased() {
-        // GachaReelGuiListener calls finalizeSession on click and again on close.
+        // B-292: the chat button runs /gacha accept, which calls finalizeSession
+        // (previously GachaReelGuiListener called it on click and again on close).
         // While the first finalize holds FINALIZING (async TX + main callback pending),
         // the second call must be rejected instead of queueing a duplicate TX.
         GachaPlayerGate gate = new GachaPlayerGate();

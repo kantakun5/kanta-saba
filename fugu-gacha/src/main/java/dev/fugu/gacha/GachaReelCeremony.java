@@ -1,11 +1,14 @@
 package dev.fugu.gacha;
 
+import java.util.Locale;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 /**
- * Pure presentation math for the held-ticket ceremony (B-291): big on-screen text reveals
- * the item, enchant and level in three steps, then the result.
+ * Pure presentation math for the held-ticket ceremony (B-291/B-292): big on-screen text
+ * reveals the item, enchant and level in three steps (the level step is teased briefly
+ * before it is revealed), then the result. The floating 3D display and the chat click
+ * buttons are described by the constants/pure helpers here.
  *
  * <p>Every value here is deterministic and Bukkit-state free so unit tests can pin the
  * timeline, colours and wording without a server. The draw itself never depends on this
@@ -30,6 +33,30 @@ public final class GachaReelCeremony {
     public static final String STEP_ENCHANT_BAR = "② エンチャント確定";
     public static final String STEP_LEVEL_BAR = "③ レベル確定";
 
+    /** Level-tease (溜め) big-title value shown before {@code Lv.<level>} is revealed. */
+    public static final String LEVEL_TEASE_TITLE = "…";
+
+    /** Boss-bar text while the level step is teased ({@code ③ レベル抽選中…}). */
+    public static final String LEVEL_TEASE_BAR = "③ レベル抽選中…";
+
+    /** Scale of the floating 3D item display shown in front of the player. */
+    public static final float DISPLAY_SCALE = 2.2f;
+
+    /** Vertical bob amplitude (blocks) of the floating 3D item display. */
+    public static final double DISPLAY_BOB_AMPLITUDE = 0.10;
+
+    /** Bob period (ticks) of the floating 3D item display. */
+    public static final int DISPLAY_BOB_PERIOD_TICKS = 28;
+
+    /** Chat click-button command for accepting the revealed result. */
+    public static final String CMD_ACCEPT = "/gacha accept";
+
+    /** Chat click-button command for opening the reroll menu (no argument). */
+    public static final String CMD_REROLL = "/gacha reroll";
+
+    /** Chat click-button command for cancelling the reroll menu. */
+    public static final String CMD_REROLL_CANCEL = "/gacha reroll cancel";
+
     public static final int MAX_TICKS = 60;
     private static final int MAX_SUBTITLE_LENGTH = 48;
     private static final int MAX_STEP_LENGTH = 24;
@@ -37,7 +64,8 @@ public final class GachaReelCeremony {
 
     /**
      * One ceremony timeline. Invariant:
-     * {@code 0 <= itemStop < enchantStop < levelStop < finishTick < totalTicks <= 60}.
+     * {@code 0 <= itemReveal < enchantReveal < levelTease < levelReveal < finishTick
+     * < totalTicks <= 60} with {@code totalTicks} in {@code 1..60}.
      */
     public record Timeline(
             GachaTicketItems.Rarity rarity,
@@ -45,9 +73,10 @@ public final class GachaReelCeremony {
             boolean pityForced,
             boolean freeSpin,
             int totalTicks,
-            int itemStop,
-            int enchantStop,
-            int levelStop,
+            int itemReveal,
+            int enchantReveal,
+            int levelTease,
+            int levelReveal,
             int finishTick,
             boolean dramatic,
             int fanfareBeats,
@@ -57,12 +86,13 @@ public final class GachaReelCeremony {
             if (rarity == null) {
                 rarity = GachaTicketItems.Rarity.DIRT;
             }
-            if (totalTicks <= 0 || totalTicks > MAX_TICKS) {
+            if (totalTicks < 1 || totalTicks > MAX_TICKS) {
                 throw new IllegalArgumentException("totalTicks out of range: " + totalTicks);
             }
-            if (!(0 <= itemStop && itemStop < enchantStop && enchantStop < levelStop
-                    && levelStop < finishTick && finishTick < totalTicks)) {
-                throw new IllegalArgumentException("stop ticks out of order");
+            if (!(0 <= itemReveal && itemReveal < enchantReveal && enchantReveal < levelTease
+                    && levelTease < levelReveal && levelReveal < finishTick
+                    && finishTick < totalTicks)) {
+                throw new IllegalArgumentException("reveal ticks out of order");
             }
             if (fanfareBeats < 0 || particleBurst < 0) {
                 throw new IllegalArgumentException("counts must not be negative");
@@ -83,19 +113,42 @@ public final class GachaReelCeremony {
                         || (epic && upside);
         boolean high = epic || upside || pityForced || freeSpin;
         int total = supreme ? 60 : high ? 54 : 44;
+        int levelReveal = supreme ? 44 : high ? 38 : 34;
         return new Timeline(
                 r,
                 upside,
                 pityForced,
                 freeSpin,
                 total,
-                10,
-                21,
-                32,
+                8,
+                17,
+                26,
+                levelReveal,
                 total - 1,
                 total >= 54,
                 fanfareBeats(r, upside),
                 particleBurst(r, upside, pityForced));
+    }
+
+    /**
+     * Vertical bob offset (blocks) of the floating 3D display at {@code tick}:
+     * {@code sin(tick * 2π / 28) * 0.10} — 0 at tick 0, peak {@code +0.10} at tick 7,
+     * period 28 ticks.
+     */
+    public static double displayBobOffset(int tick) {
+        return Math.sin(tick * (2.0 * Math.PI / DISPLAY_BOB_PERIOD_TICKS))
+                * DISPLAY_BOB_AMPLITUDE;
+    }
+
+    /**
+     * Chat click-button command for one reroll mode ({@code /gacha reroll full} etc.).
+     * A null mode reads as the bare menu command {@link #CMD_REROLL}.
+     */
+    public static String rerollCommand(GachaRerollMode mode) {
+        if (mode == null) {
+            return CMD_REROLL;
+        }
+        return "/gacha reroll " + mode.name().toLowerCase(Locale.ROOT);
     }
 
     /**
