@@ -1,5 +1,6 @@
 package dev.fugu.rpg.hunt;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.combat.BossElement;
 import dev.fugu.api.combat.BossStanceRegistry;
 import dev.fugu.api.combat.BossStanceTracker;
@@ -2525,7 +2526,7 @@ public final class HuntBossKit {
         String text = "⚡ 体勢崩し！ 3秒間 致命の好機（与ダメ1.5倍）！";
         ashvaldSubtitle = text;
         if (breaker != null) {
-            breaker.sendActionBar(Component.text(text, NamedTextColor.GOLD));
+            ActionBarOutbox.show("FuguRpg", breaker, Component.text(text, NamedTextColor.GOLD));
         }
         World w = boss.getWorld();
         if (w != null) {

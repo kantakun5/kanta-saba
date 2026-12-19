@@ -1,5 +1,6 @@
 package dev.fugu.crafting;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.skill.BossProcessingRewards;
 import java.util.ArrayList;
 import java.util.List;
@@ -267,10 +268,9 @@ final class BossToolCraftListener implements Listener {
         }
         lastLockedNotifyMs.put(player.getUniqueId(), now);
         try {
-            player.sendActionBar(
-                    Component.text(BossToolCatalog.LOCKED_MESSAGE, NamedTextColor.YELLOW));
-        } catch (RuntimeException ignored) {
-            // 通知の失敗でクラフト判定を妨げない。
+            ActionBarOutbox.show("FuguCrafting", player, Component.text(BossToolCatalog.LOCKED_MESSAGE, NamedTextColor.YELLOW));
+        } catch (RuntimeException | LinkageError ignored) {
+            // Core API不在(LinkageError含む)・通知の失敗でクラフト判定を妨げない。
         }
     }
 

@@ -1,0 +1,101 @@
+{
+  "scenario": "b272-actionbar-arbiter",
+  "startedAt": "2026-12-19T04:24:39.339Z",
+  "finishedAt": "2026-12-19T04:25:46.393Z",
+  "durationMs": 67054,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "1. プラグイン有効・両Bot参加・周期抑止・ベースライン所有なし",
+      "pass": true,
+      "durationMs": 7532,
+      "detail": "FuguCore/FuguCombat/FuguPlayerUx 有効、両Bot参加、周期チャネル登録済み、両Botとも所有なし、空手・牛配置済み"
+    },
+    {
+      "name": "2. A発火: /combat mode life → FuguCombat 所有（残りms>0）・Bot2混線なし",
+      "pass": true,
+      "durationMs": 375,
+      "detail": "[ActionBar] 仲裁所有者: FuguCombat / リース: L-22 / 残り 1890ms（有効）\n | [ActionBar] 仲裁上の所有なし\n | pktA=生活モード"
+    },
+    {
+      "name": "3. B発火: 空手ダブルタップ → FuguPlayerUx へ後勝ち（A期限内・リースID変化）",
+      "pass": true,
+      "durationMs": 636,
+      "detail": "[ActionBar] 仲裁所有者: FuguPlayerUx / リース: L-23 / 残り 1835ms（有効）\n（A [ActionBar] 仲裁所有者: FuguCombat / リース: L-22 / 残り 1890ms（有効）\n を期限内に置換） | bot2DuringB=[ActionBar] 仲裁上の所有なし\n | pktB=ウシを優しくなでた！ ♥"
+    },
+    {
+      "name": "4. 最終受理期限の経過 → 仲裁上の所有なし",
+      "pass": true,
+      "durationMs": 2159,
+      "detail": "期限（startedAt基準・残り1835msから計算）経過後に [ActionBar] 仲裁上の所有なし\n | Bot1空0件・Bot2パケット0件（累計）"
+    },
+    {
+      "name": "5. 権限付きプレイヤー照会（自身・指定対象）",
+      "pass": true,
+      "durationMs": 18943,
+      "detail": "[ActionBar] 仲裁上の所有なし | [ActionBar] 仲裁上の所有なし"
+    },
+    {
+      "name": "6. 権限なし拒否（本人・他人）→ OP復帰",
+      "pass": true,
+      "durationMs": 22118,
+      "detail": "権限がありません（fugu.actionbar.status が必要） | 権限がありません（fugu.actionbar.status が必要）"
+    },
+    {
+      "name": "7. コンソール(RCON): 引数必須・名前付き・オフライン/未存在",
+      "pass": true,
+      "durationMs": 433,
+      "detail": "使い方: /fugu actionbar status [player]\n | [ActionBar] 仲裁上の所有なし\n | 対象プレイヤーがオンラインでない: fugubot3\n | 対象プレイヤーがオンラインでない: b272ghost\n"
+    },
+    {
+      "name": "8. プレイヤー向けオフライン確認",
+      "pass": true,
+      "durationMs": 10457,
+      "detail": "対象プレイヤーがオンラインでない: fugubot3"
+    },
+    {
+      "name": "9. スクリーンショット（任意・チャット証跡）",
+      "pass": true,
+      "durationMs": 2928,
+      "detail": "shot=01-b272-actionbar-arbiter.png"
+    }
+  ],
+  "notes": [
+    "baselineOpBot1=false spot=25000.50 220.00 25000.50 cow=25002.00 220.00 25000.50 emptyHotbar=0 base1=[ActionBar] 仲裁上の所有なし\n base2=[ActionBar] 仲裁上の所有なし\n",
+    "A heard生活モード count=0 deadlineA=1797654289316 (startedAt=1797654287426 polledAt=1797654287531 remainingMs=1890) pktA={\"at\":1797654287328,\"text\":\"生活モード\"} bot2=[ActionBar] 仲裁上の所有なし\n actionBarPackets1(A区間)={\"count\":1,\"nonEmpty\":1,\"empty\":0,\"firstAt\":1797654287328,\"lastAt\":1797654287328,\"lastAtIso\":\"2026-12-19T04:24:47.328Z\",\"lastText\":\"生活モード\"} actionBarPackets2(A区間)={\"count\":0,\"nonEmpty\":0,\"empty\":0,\"firstAt\":null,\"lastAt\":null,\"lastAtIso\":null,\"lastText\":null}",
+    "B heardなでた count=0 polledAt=1797654288173 startedAt=1797654288071 deadlineA=1797654289316 bot2DuringB=[ActionBar] 仲裁上の所有なし\n pktB={\"at\":1797654287907,\"text\":\"ウシを優しくなでた！ ♥\"} actionBarPackets1(B区間)={\"count\":1,\"nonEmpty\":1,\"empty\":0,\"firstAt\":1797654287907,\"lastAt\":1797654287907,\"lastAtIso\":\"2026-12-19T04:24:47.907Z\",\"lastText\":\"ウシを優しくなでた！ ♥\"} actionBarPackets2(B区間)={\"count\":0,\"nonEmpty\":0,\"empty\":0,\"firstAt\":null,\"lastAt\":null,\"lastAtIso\":null,\"lastText\":null}",
+    "deadlineB=1797654289906 (startedAt=1797654288071 polledAt=1797654288173 remainingMs=1835) expired=[ActionBar] 仲裁上の所有なし\n bot2=[ActionBar] 仲裁上の所有なし\n windowStartAt=1797654287263 actionBarPackets1={\"count\":2,\"nonEmpty\":2,\"empty\":0,\"firstAt\":1797654287328,\"lastAt\":1797654287907,\"lastAtIso\":\"2026-12-19T04:24:47.907Z\",\"lastText\":\"ウシを優しくなでた！ ♥\"} actionBarPackets2={\"count\":0,\"nonEmpty\":0,\"empty\":0,\"firstAt\":null,\"lastAt\":null,\"lastAtIso\":null,\"lastText\":null}"
+  ],
+  "shots": [
+    "01-b272-actionbar-arbiter.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[13:24:35] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "b272-actionbar-arbiter",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "24bc1b0b1a64bacc5ec8d2f36c10537e59f7d12d64262eb525e04b65f7fbe4e1"
+  }
+}

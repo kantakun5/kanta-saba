@@ -1,5 +1,6 @@
 package dev.fugu.combat;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.combat.core.CombatJob;
 import dev.fugu.combat.core.CombatMode;
 import dev.fugu.combat.core.CombatPlayer;
@@ -396,7 +397,7 @@ public final class CombatCompanionBridge implements Listener, PluginMessageListe
 
     private static String requireCombatModeNotice(Player player) {
         String msg = "戦闘モード（G）に切り替えてください";
-        player.sendActionBar(Component.text(msg, NamedTextColor.RED));
+        ActionBarOutbox.show("FuguCombat", player, Component.text(msg, NamedTextColor.RED));
         return msg;
     }
 

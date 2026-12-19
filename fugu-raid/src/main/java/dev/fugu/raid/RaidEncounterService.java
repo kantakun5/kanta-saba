@@ -2,6 +2,7 @@ package dev.fugu.raid;
 
 import dev.fugu.raid.RaidGimmickService.BlockPos;
 import dev.fugu.raid.RaidMobService.SafeZoneBox;
+import dev.fugu.raid.actionbar.RaidActionBarCompat;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -633,7 +634,7 @@ public final class RaidEncounterService implements Listener {
                             plugin.getLogger()
                                     .log(Level.WARNING, "Failed applying peddler party buff to " + id, ex);
                         }
-                        ally.sendActionBar(
+                        RaidActionBarCompat.show("FuguRaid", ally,
                                 Component.text(
                                         "行商人の加護: 耐性I・移動速度I・攻撃力I (3分間)！",
                                         NamedTextColor.GOLD));
@@ -1965,7 +1966,7 @@ public final class RaidEncounterService implements Listener {
         }
         for (Player p : world.getPlayers()) {
             if (p != null && p.isOnline()) {
-                p.sendActionBar(Component.text(message, color));
+                RaidActionBarCompat.show("FuguRaid", p, Component.text(message, color));
             }
         }
     }

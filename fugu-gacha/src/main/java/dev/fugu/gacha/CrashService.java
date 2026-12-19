@@ -1,5 +1,6 @@
 package dev.fugu.gacha;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.contracts.control.ControlContext;
@@ -428,7 +429,7 @@ public final class CrashService {
                         CasinoJuice.playTickEscalation(player, cur);
                     }
                     long estPayout = CrashMath.payoutMinor(flight.stakeMinor, cur);
-                    player.sendActionBar(
+                    ActionBarOutbox.show("FuguGacha", player,
                             Component.text(
                                     "🚀 " + CrashMath.formatMult(cur)
                                             + "  現在払戻: "

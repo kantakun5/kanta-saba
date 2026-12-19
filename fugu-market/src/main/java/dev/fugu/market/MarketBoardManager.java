@@ -1,5 +1,6 @@
 package dev.fugu.market;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.control.ControlPlaneService;
 import dev.fugu.api.operation.OperationAuthorizationService;
 import dev.fugu.api.trader.EquipmentRejectReason;
@@ -1604,7 +1605,7 @@ public final class MarketBoardManager implements Listener, MarketNews.Listener {
         runtime.lastCycleAtMs = now;
         runtime.dirty.set(true);
         scheduleRender(runtime, true);
-        player.sendActionBar(Component.text("株価ボード表示: " + label, NamedTextColor.GOLD));
+        ActionBarOutbox.show("FuguMarket", player, Component.text("株価ボード表示: " + label, NamedTextColor.GOLD));
     }
 
     // ======================== Heartbeat & Async Rendering ========================

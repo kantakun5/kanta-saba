@@ -1,5 +1,6 @@
 package dev.fugu.fishing;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Objects;
@@ -129,7 +130,7 @@ public final class FishingListener implements Listener {
                         to.getYaw(),
                         to.getPitch());
         if (reset && wasSuspended) {
-            p.sendActionBar(Component.text("§a◆ AFK釣り停止を解除しました"));
+            ActionBarOutbox.show("FuguFishing", p, Component.text("§a◆ AFK釣り停止を解除しました"));
         }
     }
 
@@ -148,7 +149,7 @@ public final class FishingListener implements Listener {
             return;
         }
         if (pullMinigameService.isActive(player.getUniqueId())) {
-            player.sendActionBar(Component.text("§e引き上げミニゲーム進行中のため追加魚は見送られました"));
+            ActionBarOutbox.show("FuguFishing", player, Component.text("§e引き上げミニゲーム進行中のため追加魚は見送られました"));
             return;
         }
         AfkFishingGuard.Decision afk = afkGuard.recordCatch(player);
@@ -156,7 +157,7 @@ public final class FishingListener implements Listener {
             if (afk.justSuspended()) {
                 player.sendMessage(Component.text("§e[AFK釣り検知] 同一地点・同一視点での連続釣獲のためカスタム魚と大会加算を一時停止しました（移動または視点回転で即解除）"));
             }
-            player.sendActionBar(Component.text("§e[AFK停止中] 移動または視点変更でカスタム釣りを再開"));
+            ActionBarOutbox.show("FuguFishing", player, Component.text("§e[AFK停止中] 移動または視点変更でカスタム釣りを再開"));
             return;
         }
 
@@ -213,7 +214,7 @@ public final class FishingListener implements Listener {
                                 if (curWait > 12) {
                                     hook.setWaitTime(Math.max(10, (int) Math.round(curWait * 0.75)));
                                 }
-                                player.sendActionBar(Component.text("§b◆ ナブラの中で釣り中！ (Rare以上+10% / 待ち時間-25%)"));
+                                ActionBarOutbox.show("FuguFishing", player, Component.text("§b◆ ナブラの中で釣り中！ (Rare以上+10% / 待ち時間-25%)"));
                             }
                         },
                         12L);

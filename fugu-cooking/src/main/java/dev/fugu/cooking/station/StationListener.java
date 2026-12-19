@@ -1,5 +1,6 @@
 package dev.fugu.cooking.station;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.cooking.ai.AiRecipeRecord;
 import dev.fugu.cooking.ai.AiRecipeRequest;
 import dev.fugu.cooking.ai.AiRecipeService;
@@ -392,7 +393,7 @@ public final class StationListener implements Listener {
         boolean clearedKitchen = kitchenStationManager != null
                 && kitchenStationManager.clearPendingFishGuard(player);
         if (clearedCauldron || clearedSkillet || clearedKitchen) {
-            player.sendActionBar(Component.text("希少魚の調理をキャンセルしました", NamedTextColor.YELLOW));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("希少魚の調理をキャンセルしました", NamedTextColor.YELLOW));
         }
     }
 
@@ -440,7 +441,7 @@ public final class StationListener implements Listener {
         if (block.getType() == Material.WATER_CAULDRON) {
             if (!cauldronManager.canPlayerBreak(player, block)) {
                 event.setCancelled(true);
-                player.sendActionBar(Component.text("他プレイヤーが調理中の大釜は破壊できません", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーが調理中の大釜は破壊できません", NamedTextColor.RED));
             }
             return;
         }
@@ -448,19 +449,19 @@ public final class StationListener implements Listener {
                 && kitchenStationManager.findStationAt(block.getWorld(), block.getX(), block.getY(), block.getZ()).isPresent()
                 && !kitchenStationManager.canPlayerBreak(player, block)) {
             event.setCancelled(true);
-            player.sendActionBar(Component.text("他プレイヤーの調理器具が乗ったブロックは破壊できません", NamedTextColor.RED));
+            ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーの調理器具が乗ったブロックは破壊できません", NamedTextColor.RED));
             return;
         }
         if (isCampfireType(block.getType())) {
             if (!skilletManager.canPlayerBreak(player, block)) {
                 event.setCancelled(true);
-                player.sendActionBar(Component.text("他プレイヤーの鉄フライパンが乗った焚き火は破壊できません", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーの鉄フライパンが乗った焚き火は破壊できません", NamedTextColor.RED));
                 return;
             }
             Block above = block.getRelative(BlockFace.UP);
             if (above.getType() == Material.WATER_CAULDRON && !cauldronManager.canPlayerBreak(player, above)) {
                 event.setCancelled(true);
-                player.sendActionBar(Component.text("他プレイヤーが調理中の大釜下の焚き火は破壊できません", NamedTextColor.RED));
+                ActionBarOutbox.show("FuguCooking", player, Component.text("他プレイヤーが調理中の大釜下の焚き火は破壊できません", NamedTextColor.RED));
             }
         }
     }
@@ -580,7 +581,7 @@ public final class StationListener implements Listener {
         if (player == null) {
             return;
         }
-        player.sendActionBar(Component.text(
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
                 "ボス料理は現在無効です（boss-dishes.enabled: false）: " + ingredientName,
                 NamedTextColor.RED));
     }
@@ -595,7 +596,7 @@ public final class StationListener implements Listener {
         }
         int required = BossDishUnlock.requiredLevelForToken(token);
         String message = BossDishUnlock.lockedMessage(required);
-        player.sendActionBar(Component.text(
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
                 token.japaneseName() + " は" + (message.isEmpty() ? "現在解禁されていません" : message),
                 NamedTextColor.RED));
     }
@@ -625,7 +626,7 @@ public final class StationListener implements Listener {
             sendBossDishLockedWarning(player, blocked.get(), harvesterLevel);
             return;
         }
-        player.sendActionBar(Component.text(
+        ActionBarOutbox.show("FuguCooking", player, Component.text(
                 "精錬残滓は解禁済みのボス料理に一致するときだけ使えます"
                         + "（必要素材と器具を確認してください。素材は保持されます）",
                 NamedTextColor.RED));
@@ -923,7 +924,7 @@ public final class StationListener implements Listener {
         if (collector != null) {
             String name = dish.standardDish() != null ? dish.standardDish().displayName() : dish.aiRecord().displayName();
             String starGlyphs = "★".repeat(dish.stars());
-            collector.sendActionBar(Component.text(
+            ActionBarOutbox.show("FuguCooking", collector, Component.text(
                     "完成！ " + name + " [" + starGlyphs + "]",
                     dish.stars() >= 3 ? NamedTextColor.GOLD : (dish.bizarre() ? NamedTextColor.DARK_PURPLE : NamedTextColor.GREEN)));
         }
@@ -970,7 +971,7 @@ public final class StationListener implements Listener {
         }
         if (!committed) {
             if (collector != null) {
-                collector.sendActionBar(Component.text(
+                ActionBarOutbox.show("FuguCooking", collector, Component.text(
                         "回収の保存処理に失敗しました。燻製は保持されています（もう一度お試しください）", NamedTextColor.RED));
             }
             return false;
