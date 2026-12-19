@@ -64,10 +64,11 @@ export async function run(ctx) {
         // Verification slots keep an existing config.yml that the stage never auto-rewrites,
         // so the B-302 isolation setup updates interval-minutes to 5 for this run and the
         // slot is restored from its pre-run backup afterwards (B-302 plan §3-E). The expected
-        // 5 here is therefore that setup-set value, not proof of the bundled default: the
-        // plugin's 5-minute fallback default itself is pinned by the unit tests. The feature
-        // flags themselves are config-side (minion-overhaul.*-enabled=false) and are
-        // additionally pinned by the real-client panel shape in minion-overhaul-ui.
+        // 5 here is therefore that setup-set value, not proof of the bundled default; the
+        // bundled config default (5) is pinned by OverhaulFlagsAndConfigTest and the code
+        // fallback default is 5 (getInt("interval-minutes", 5)). The feature flags themselves
+        // are config-side (minion-overhaul.*-enabled=false) and will additionally be pinned by
+        // the real-client panel shape in minion-overhaul-ui once V-14 is approved and run.
         const enabledLine = await ctx.log.waitFor(
           /FuguMinionBridge enabled[^\r\n]*/,
           30_000

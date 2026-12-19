@@ -1,0 +1,65 @@
+B-302 isolation verification — slot-2 deployment / AxMinions migration transcript (2026-12-20, JST)
+====================================================================================================
+Target: C:\Users\12100f\AppData\Local\fugu-verify\slot-2 (Paper 26.2-87, port 1124 / RCON 25576)
+Pre-run backup: C:\Users\12100f\AppData\Local\fugu-verify\b302-backups\slot-2-20261220-081852
+Pre-run tree (plugins/ + config/ + 5 root files, 426 files): 2ac4d4c40271987da28a5e244f1cc98f89de26d01a633eb649bf034a49aa8ac5
+
+1. -Stage attempt (live-test.ps1 -Stage) — FAILED before any target write
+--------------------------------------------------------------------------------
+stage preflight: FAIL LOCAL_HASH fugu-core-plugin: expected b0d4b29335a4f38305d26e10caa3bd1c20fa54b1b5f375ecaec2e763eb5185ac got 9b7993168c6b9c0e3de204035e94bb16860cde17770740ad10cd111b9de1f66a
+preflight failed — aborting stage (target untouched)
+ERROR: stage failed exit=1 ; COORD released leaseId=lease-38a8a910aa1f
+Full log: live-test-b302-stage-attempt.log
+Reason: distribution/manifests/platform-s0-s3.json holds the B-279-era FuguCore hash; this branch rebuilds
+FuguCore with B-302 L0 changes, so the pinned hash differs. Manifest update belongs to integration/production
+staging (separate approval). B-295 recorded the same pre-existing main manifest drift for unchanged core-plugin.
+
+2. Targeted deployment of B-302 changed module jars into slot-2
+----------------------------------------------------------------
+plugins/FuguCore.jar           18531697  sha256 9b7993168c6b9c0e3de204035e94bb16860cde17770740ad10cd111b9de1f66a
+plugins/FuguMinionBridge.jar     307852  sha256 71acc9393ea77808c0cd7b9607143fbfad50f899c308f10fa001ee0ff677eaf0
+plugins/FuguCommandHub.jar       177985  sha256 b565280ca6fd40896417361ce31cad4f3340a33c2ac6bebe74b7213c3e635057
+plugins/FuguLife.jar             712826  sha256 c2313ff25dfd06db7d5b414fc86a1ece6bf6222e26f9b02b512d0381bcb558e4
+(seller.yml in plugins/AxMinions/minions present before -> removed as stage S5-4 does; AxMinions re-extracts it on boot)
+
+3. AxMinions B-302 migration — attempt 1 (REFUSED, fail-closed, no files written)
+--------------------------------------------------------------------------------
+Command: powershell -NoProfile -ExecutionPolicy Bypass -File distribution\scripts\apply-axminions-minion-config.ps1 -Target <slot-2>
+Output:
+  REFUSAL: B302_UNEXPECTED_STATE B302-MESSAGES-JA messages.yml key-and-placeholder-sets-match-original-but-sha-is-custom (no files written)
+Pre-state (from slot2-prebackup-manifest.sha256.txt):
+  plugins/AxMinions/config.yml    4331  e053e91d21bd7d379e73e9196ff0879d37bcc1540e88134e128c7f65bf6f5b24 (unchanged)
+  plugins/AxMinions/messages.yml  3186  9095504cabc005b7844a7567a46c72fef558387162e595ddd738a0554ad826b8 (custom slot file; unchanged)
+
+4. Isolation setup + migration attempt 2 (applied, generation 1)
+------------------------------------------------------------------
+Isolation setup: custom messages.yml moved aside (copy kept in backup dir as messages.yml.slot-custom), then rerun:
+  Applied B-302 migration: <slot-2>\plugins\AxMinions\minions\miner.yml
+  Applied B-302 migration: ... lumber.yml, farmer.yml, fisher.yml, crafter.yml, collector.yml, slayer.yml
+  Applied B-302 migration: <slot-2>\plugins\AxMinions\config.yml
+  Applied B-302 migration: <slot-2>\plugins\AxMinions\messages.yml
+  B-302 AxMinions migration complete (generation 1, backup: <slot-2>\fugu-backups\axminions-migration\generation-1)
+Second run (idempotency):
+  B-302 AxMinions migration already applied (all cases new-state); no files changed
+Post-apply SHAs (unchanged after 4 server boots, verified before restore):
+  plugins/AxMinions/config.yml    4303  ea1adf42bdd99973292d2850312ad16eac244836170c7e2593799163d58db3ee
+  plugins/AxMinions/messages.yml  3747  c5a12fad0ae46e031173b1eea7837e2f5ba78b141342f7016402895b8352e925
+
+5. Test-time slot config change (per plan §3-E)
+-----------------------------------------------
+plugins/FuguMinionBridge/config.yml: interval-minutes 10 -> 5
+  before sha256 276e6b3da3429ba1789e3baf1cb7b8145f86c11a18cad4add039cd573ec2a73d
+  after  sha256 00af2b4ee39eec95f0c42b0794ef10367288a2cfd509a939cb52d807e25003b0 (4 boots: "FuguMinionBridge enabled intervalMinutes=5 capCoins=0")
+
+6. Post-run evidence snapshot (before restore)
+-----------------------------------------------
+plugins/FuguMinionBridge/restore-generation.json  -> slot2-postrun-restore-generation.json
+plugins/FuguMinionBridge/generation-pins.json     -> slot2-postrun-generation-pins.json
+last boot relevant log lines                      -> slot2-lastboot-relevant-log.txt
+
+7. Restore
+----------
+slot-2 plugins/ and config/ mirrored from pre-run backup; root files copied back; <slot-2>\fugu-backups removed.
+Restored file count: 426
+Restored tree sha256: 2ac4d4c40271987da28a5e244f1cc98f89de26d01a633eb649bf034a49aa8ac5  (matches pre-run tree: true)
+Coord after: slot-2/slot-3 leases=0 reservations=0.

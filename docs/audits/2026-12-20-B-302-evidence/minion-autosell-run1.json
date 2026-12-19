@@ -1,0 +1,79 @@
+{
+  "scenario": "minion-autosell",
+  "startedAt": "2026-12-19T23:34:45.593Z",
+  "finishedAt": "2026-12-19T23:35:20.114Z",
+  "durationMs": 34521,
+  "pass": true,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "plugin enabled",
+      "pass": true,
+      "durationMs": 125,
+      "detail": "FuguMinionBridge enabled"
+    },
+    {
+      "name": "join",
+      "pass": true,
+      "durationMs": 846,
+      "detail": "fugubot1"
+    },
+    {
+      "name": "toggle defaults off",
+      "pass": true,
+      "durationMs": 5,
+      "detail": "ミニオンの自動売却はオフです（今日 0.00、上限なし）"
+    },
+    {
+      "name": "turn on then off",
+      "pass": true,
+      "durationMs": 22010,
+      "detail": "ミニオンの自動売却をオンにしました。つないだチェストの中の売れる物は、自分で入れた物も売れます | ミニオンの自動売却をオフにしました"
+    },
+    {
+      "name": "seller give still denied",
+      "pass": true,
+      "durationMs": 11005,
+      "detail": "Fugu MVP: seller minion is disabled (deferred Bridge)."
+    },
+    {
+      "name": "run sells nothing while disabled",
+      "pass": true,
+      "durationMs": 107,
+      "detail": "売れる荷物はありません\n"
+    }
+  ],
+  "notes": [
+    "shots disabled",
+    "not covered: a placed minion, a linked chest, or a real ledger credit. Linking is a sneak interaction."
+  ],
+  "shots": [],
+  "shotErrors": [],
+  "newErrorCount": 1,
+  "fuguOrViaErrorCount": 0,
+  "newErrorLines": [
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[08:34:43] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1124",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf",
+    "coordLeaseId": "lease-49dc50f41082",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 0,
+    "scenario": "minion-autosell",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "4f9beb9699e2187e5c64f098d82fb81af040bb9a3aceb6b1e39dac5ec2c58bcf"
+  }
+}
