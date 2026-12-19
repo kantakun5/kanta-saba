@@ -58,6 +58,8 @@ final class AuctionService {
     private volatile Snapshot snap = Snapshot.idle();
     private final Set<UUID> outsiderHints = ConcurrentHashMap.newKeySet();
     private UUID snapLotId;
+    private UUID bannedAbortLotId;
+    private int bannedAbortAttempts;
     private BossBar bar;
     private final Set<UUID> barViewers = new HashSet<>();
     private long bidStartedAtMs;
@@ -687,9 +689,19 @@ final class AuctionService {
             returned = false;
         }
         if (!returned) {
-            logger.warning("auction banned-item return deferred lot=" + lotId);
+            // The lot is preserved for the next tick retry (clearing it here would
+            // lose the escrowed item). Warn once per lot to avoid tick-rate spam.
+            if (!lotId.equals(bannedAbortLotId)) {
+                bannedAbortLotId = lotId;
+                bannedAbortAttempts = 0;
+            }
+            if (++bannedAbortAttempts == 1) {
+                logger.warning("auction banned-item return deferred lot=" + lotId);
+            }
             return;
         }
+        bannedAbortLotId = null;
+        bannedAbortAttempts = 0;
         current.itemDelivered = true;
         store.save(current);
         logger.info("auction return lot=" + lotId + " reason=banned-before-bidding");
@@ -1101,16 +1113,37 @@ final class AuctionService {
         ControlContext ctx = ctxOpt.get();
         // B-257 final gate: re-judge the escrowed item immediately before any money
         // capture or winner delivery. A banned/undecidable item is never settled:
-        // bootCancel releases every hold back to the bidders and returns the item
+        // abortLot releases every hold back to the bidders and returns the item
         // to the seller exactly once (itemDelivered guard + lot clear).
+        // P1 guard: once money has actually moved (net captured / tax sunk or
+        // released) or the item was already delivered, aborting can no longer
+        // release the captured hold and would strand the lot in a permanent
+        // CANCELLED retry loop with the buyer charged. Such lots skip the gate
+        // and finish the settle normally (settleMoney resumes from the persisted
+        // step flags), so neither funds nor the item can be lost or duplicated.
         String ban = escrowBanReason();
-        if (ban != null) {
+        boolean moneyAlreadyMoved =
+                lot.captureDone || lot.sinkDone || lot.taxReleased || lot.itemDelivered;
+        if (ban != null && !moneyAlreadyMoved) {
             UUID lotId = lot.id;
             tell(lot.sellerId, ban + "（出品できませんでした）");
             logger.warning("auction settle aborted banned item lot=" + lotId);
             busy = false;
-            bootCancel(ctx);
+            abortLot(ctx, true);
             return;
+        }
+        if (ban != null) {
+            logger.warning(
+                    "auction settle completing despite banned item lot="
+                            + lot.id
+                            + " captureDone="
+                            + lot.captureDone
+                            + " sinkDone="
+                            + lot.sinkDone
+                            + " taxReleased="
+                            + lot.taxReleased
+                            + " itemDelivered="
+                            + lot.itemDelivered);
         }
         if (lot.standing == null || !lot.standing.hasNetHold()) {
             finishReturn(lot.sellerId, lot.itemBytes, lot.id, "no-bid");
@@ -1356,6 +1389,16 @@ final class AuctionService {
     }
 
     private void bootCancel(ControlContext ctx) {
+        abortLot(ctx, false);
+    }
+
+    /**
+     * Releases every bidder hold and returns the escrowed item to the seller once.
+     * Used for restart cancellation and, with {@code bannedAbort}, for the B-257
+     * settle gate (correct notification wording instead of the restart text).
+     * Callers must only route here while no money has been captured yet.
+     */
+    private void abortLot(ControlContext ctx, boolean bannedAbort) {
         if (lot == null || busy) {
             return;
         }
@@ -1367,6 +1410,7 @@ final class AuctionService {
         clearBar();
         UUID lotId = lot.id;
         UUID seller = lot.sellerId;
+        String sellerName = lot.sellerName == null ? "" : lot.sellerName;
         byte[] item = lot.itemBytes.clone();
         Set<UUID> bidders = new LinkedHashSet<>();
         if (lot.standing != null && lot.standing.playerId != null) {
@@ -1407,10 +1451,22 @@ final class AuctionService {
                                                 lot.itemDelivered = true;
                                                 store.save(lot);
                                             }
-                                            logger.info("auction return lot=" + lotId + " reason=restart");
-                                            broadcast(AuctionTexts.restarted());
+                                            logger.info(
+                                                    "auction return lot="
+                                                            + lotId
+                                                            + " reason="
+                                                            + (bannedAbort ? "banned" : "restart"));
+                                            if (bannedAbort) {
+                                                broadcast(AuctionTexts.cancelled(sellerName));
+                                            } else {
+                                                broadcast(AuctionTexts.restarted());
+                                            }
                                             for (UUID bidder : bidders) {
-                                                tell(bidder, AuctionTexts.personalRestarted());
+                                                tell(
+                                                        bidder,
+                                                        bannedAbort
+                                                                ? AuctionTexts.personalCancelled()
+                                                                : AuctionTexts.personalRestarted());
                                             }
                                             store.clear();
                                             lot = null;
@@ -1527,7 +1583,7 @@ final class AuctionService {
         ItemStack stack;
         try {
             stack = ItemStack.deserializeBytes(bytes);
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             logger.warning("auction item decode failed");
             return false;
         }
@@ -1669,7 +1725,7 @@ final class AuctionService {
         }
         try {
             return ItemStack.deserializeBytes(bytes);
-        } catch (RuntimeException ex) {
+        } catch (RuntimeException | LinkageError ex) {
             return null;
         }
     }

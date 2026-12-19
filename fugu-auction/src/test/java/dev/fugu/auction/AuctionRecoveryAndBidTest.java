@@ -1,5 +1,6 @@
 package dev.fugu.auction;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -16,6 +17,7 @@ import dev.fugu.contracts.ids.OperationId;
 import dev.fugu.contracts.ids.PlayerId;
 import dev.fugu.contracts.money.Money;
 import dev.fugu.contracts.state.OperationStatus;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -240,6 +242,93 @@ class AuctionRecoveryAndBidTest {
         currency.returnReleasedOnRehold = true;
         assertFalse(service.placeForTest(bidder, "Bidder", 30_000L, 3_000L).get(5, TimeUnit.SECONDS));
         assertNull(service.lotForTest().standing, "RELEASED replay must not restore standing hold");
+    }
+
+    @Test
+    void b257SettleGateSkipsAbortAfterCaptureAndNeverStallsInCancelled() {
+        // P1: captureDone lot whose item re-judges banned/undecidable (rule flip or
+        // restart with FuguBags disabled). The captured net hold cannot be released,
+        // so the gate must be skipped and the settle resumed instead of bootCancel
+        // looping forever in CANCELLED.
+        FakeCurrencyService currency = new FakeCurrencyService();
+        AuctionService service = createService(currency, Runnable::run, Runnable::run);
+        service.setRecoveredForTest(true);
+        UUID bidder = UUID.randomUUID();
+        AuctionLot lot = newLot(UUID.randomUUID(), bidder);
+        lot.bidEndsAtMs = 1L;
+        lot.itemBytes = "FAKE:DIAMOND:1".getBytes(StandardCharsets.UTF_8);
+        lot.standing = hold(1, bidder, "Bidder", 500L, "net-1", "tax-1", false);
+        lot.captureDone = true;
+        lot.sinkDone = true;
+        lot.taxReleased = true;
+        service.setLotForTest(lot);
+
+        service.tick();
+        assertNotNull(service.lotForTest());
+        assertEquals(AuctionLot.Phase.SETTLING, service.lotForTest().phase,
+                "captured lot must resume settle, never enter the CANCELLED abort loop");
+        assertTrue(currency.releasedOperationIds.isEmpty(),
+                "captured hold must not be released: " + currency.releasedOperationIds);
+        assertFalse(service.busyForTest());
+
+        // Winner delivery cannot decode in this harness, so the lot stays in the
+        // ordinary settle-retry posture; a second tick must behave identically.
+        service.tick();
+        assertEquals(AuctionLot.Phase.SETTLING, service.lotForTest().phase);
+        assertTrue(currency.releasedOperationIds.isEmpty());
+        assertFalse(service.busyForTest());
+    }
+
+    @Test
+    void b257SettleGateSkipsAbortAfterItemDeliveredAndCompletes() {
+        // P1: itemDelivered lot (crash between delivery save and lot clear) with a
+        // flipped ban judgement must simply finish settling and clear the lot.
+        FakeCurrencyService currency = new FakeCurrencyService();
+        AuctionService service = createService(currency, Runnable::run, Runnable::run);
+        service.setRecoveredForTest(true);
+        UUID bidder = UUID.randomUUID();
+        AuctionLot lot = newLot(UUID.randomUUID(), bidder);
+        lot.bidEndsAtMs = 1L;
+        lot.itemBytes = "FAKE:DIAMOND:1".getBytes(StandardCharsets.UTF_8);
+        lot.standing = hold(1, bidder, "Bidder", 500L, "net-1", "tax-1", false);
+        lot.captureDone = true;
+        lot.sinkDone = true;
+        lot.taxReleased = true;
+        lot.itemDelivered = true;
+        service.setLotForTest(lot);
+
+        service.tick();
+        assertNull(service.lotForTest(), "delivered lot must complete and clear");
+        assertTrue(currency.releasedOperationIds.isEmpty(),
+                "completed settle must not release holds: " + currency.releasedOperationIds);
+        assertFalse(service.busyForTest());
+    }
+
+    @Test
+    void b257SettleGateAbortsUncapturedBannedLotAndPreservesItem() {
+        // Uncaptured lot judged banned: both holds are released back to the bidder
+        // and the escrowed item stays preserved in the lot for the (harness-
+        // undecodable) return, exactly as the restart-cancel path behaves.
+        FakeCurrencyService currency = new FakeCurrencyService();
+        AuctionService service = createService(currency, Runnable::run, Runnable::run);
+        service.setRecoveredForTest(true);
+        UUID bidder = UUID.randomUUID();
+        AuctionLot lot = newLot(UUID.randomUUID(), bidder);
+        lot.bidEndsAtMs = 1L;
+        byte[] itemBytes = "FAKE:DIAMOND:1".getBytes(StandardCharsets.UTF_8);
+        lot.itemBytes = itemBytes;
+        lot.standing = hold(1, bidder, "Bidder", 500L, "net-1", "tax-1", false);
+        service.setLotForTest(lot);
+
+        service.tick();
+        assertNotNull(service.lotForTest(), "return is deferred in this harness, lot preserved");
+        assertEquals(AuctionLot.Phase.CANCELLED, service.lotForTest().phase);
+        assertTrue(currency.releasedOperationIds.contains("net-1"),
+                "net hold must be refunded: " + currency.releasedOperationIds);
+        assertTrue(currency.releasedOperationIds.contains("tax-1"),
+                "tax hold must be refunded: " + currency.releasedOperationIds);
+        assertArrayEquals(itemBytes, service.lotForTest().itemBytes, "item must not be lost");
+        assertFalse(service.busyForTest());
     }
 
     private AuctionService createService(

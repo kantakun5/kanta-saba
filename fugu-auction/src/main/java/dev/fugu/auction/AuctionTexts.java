@@ -472,6 +472,10 @@ final class AuctionTexts {
         return personalText("再起動で中止。入札は全額戻しました");
     }
 
+    static Component personalCancelled() {
+        return personalText("出品が中止されました。入札は全額戻しました");
+    }
+
     static Component cancelled(String seller) {
         return global(who(seller).append(white(" が出品を取り消しました")));
     }

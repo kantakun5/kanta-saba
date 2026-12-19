@@ -361,6 +361,9 @@ public final class PetVisualService {
         if (owner == null || pet == null || !settings.backpackEnabled()) {
             return false;
         }
+        if (BoundaryWorldGuard.isBoundaryBlocked(owner)) {
+            return false;
+        }
         if (!PetSpecies.isBackpackEligible(pet.getType()) || !pet.isValid() || pet.isDead()) {
             return false;
         }
@@ -479,6 +482,29 @@ public final class PetVisualService {
         notifyAffectedWorlds(prevWorldId, owner != null ? owner.getWorld() : null, pet != null ? pet.getWorld() : null);
     }
 
+    /**
+     * Releases a backpack pet at the boundary without moving it: the pet stays alive at its
+     * current (pre-boundary) location with ownership/record intact, instead of being pulled
+     * into the protected world.
+     */
+    public void releaseBackpackForBoundary(UUID petId) {
+        if (petId == null) {
+            return;
+        }
+        UUID ownerId = ownerByBackpackPet.remove(petId);
+        if (ownerId != null) {
+            backpackByOwner.remove(ownerId, petId);
+        }
+        UUID prevWorldId = lastBackpackWorldByPet.remove(petId);
+        teleportingBackpackPets.remove(petId);
+        spawningBackpackPets.remove(petId);
+        removeBackpackDisplaysForPet(petId);
+        Entity pet = runtimeBridge.entity(petId);
+        releaseBackpackState(pet, null);
+        notifyAffectedWorlds(prevWorldId, null, pet != null ? pet.getWorld() : null);
+        notifyBackpackAutoDismounted(ownerId);
+    }
+
     public void tickVisuals() {
         tickBackpacks();
         tickCarriedPets();
@@ -490,11 +516,16 @@ public final class PetVisualService {
             if (!player.isOnline() || player.isDead()) {
                 continue;
             }
-            for (Entity passenger : player.getPassengers()) {
+            boolean boundaryBlocked = BoundaryWorldGuard.isBoundaryBlocked(player);
+            for (Entity passenger : List.copyOf(player.getPassengers())) {
                 if (!(passenger instanceof LivingEntity living) || !living.isValid() || living.isDead()) {
                     continue;
                 }
                 if (!PetSpecies.isSupportedPet(living.getType())) {
+                    continue;
+                }
+                if (boundaryBlocked) {
+                    player.removePassenger(living);
                     continue;
                 }
                 if (living.getFireTicks() > 0) {
@@ -518,6 +549,11 @@ public final class PetVisualService {
         }
         UUID petId = backpackByOwner.get(owner.getUniqueId());
         if (petId == null) {
+            return;
+        }
+        if (BoundaryWorldGuard.isBoundaryBlockedForWorld(
+                owner, destination.getWorld().getName())) {
+            releaseBackpackForBoundary(petId);
             return;
         }
         Entity pet = runtimeBridge.entity(petId);
@@ -702,6 +738,16 @@ public final class PetVisualService {
                 notifyBackpackAutoDismounted(ownerId);
                 continue;
             }
+            if (BoundaryWorldGuard.isBoundaryBlocked(owner)) {
+                it.remove();
+                ownerByBackpackPet.remove(petId);
+                UUID prevWorldId = lastBackpackWorldByPet.remove(petId);
+                removeBackpackDisplaysForPet(petId);
+                releaseBackpackState(pet, null);
+                notifyAffectedWorlds(prevWorldId, null, pet.getWorld());
+                notifyBackpackAutoDismounted(ownerId);
+                continue;
+            }
             Location target = backpackLocation(owner);
             Entity activePet = pet;
             if (!activePet.getWorld().equals(target.getWorld())
@@ -874,7 +920,11 @@ public final class PetVisualService {
         if (pet instanceof Sittable sittable) {
             sittable.setSitting(false);
         }
-        if (safeLoc != null && safeLoc.getWorld() != null && pet.isValid() && !pet.isDead()) {
+        if (safeLoc != null
+                && safeLoc.getWorld() != null
+                && !BoundaryWorldGuard.isProtectedWorldName(safeLoc.getWorld().getName())
+                && pet.isValid()
+                && !pet.isDead()) {
             pet.teleport(safeLoc);
             pet.setFallDistance(0.0f);
         }

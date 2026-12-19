@@ -66,6 +66,7 @@ import org.bukkit.event.entity.EntityTameEvent;
 import org.bukkit.event.entity.EntityTargetLivingEntityEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
@@ -1250,6 +1251,9 @@ public final class PetRpgService implements Listener {
         if (!owner.isOnline() || owner.isDead() || owner.getGameMode() == org.bukkit.GameMode.SPECTATOR) {
             return new ActionResult(false, "現在は抱っこできません");
         }
+        if (BoundaryWorldGuard.isBoundaryBlocked(owner)) {
+            return new ActionResult(false, BoundaryWorldGuard.PET_CARRY_DENIED);
+        }
         PetRecord record = ownedRecord(owner.getUniqueId(), petId);
         if (record == null || record.inSoul()) {
             return new ActionResult(false, "抱っこできるペットが見つかりません");
@@ -1307,6 +1311,9 @@ public final class PetRpgService implements Listener {
     public ActionResult backpackPet(Player owner, UUID petId) {
         if (owner == null || petId == null) {
             return new ActionResult(false, "ペットが見つかりません");
+        }
+        if (BoundaryWorldGuard.isBoundaryBlocked(owner)) {
+            return new ActionResult(false, BoundaryWorldGuard.PET_BACKPACK_DENIED);
         }
         if (!settings.backpackEnabled()) {
             return new ActionResult(false, "ペットリュック機能は現在無効です");
@@ -1587,6 +1594,9 @@ public final class PetRpgService implements Listener {
         if (player == null || !player.isOnline() || carried == null || carried.isEmpty()) {
             return;
         }
+        if (BoundaryWorldGuard.isBoundaryBlocked(player)) {
+            return;
+        }
         boolean remounted = false;
         for (LivingEntity pet : carried) {
             if (pet != null && pet.isValid() && !pet.isDead() && player.getWorld().equals(pet.getWorld())) {
@@ -1607,6 +1617,13 @@ public final class PetRpgService implements Listener {
     public void bringPetsOnTeleport(
             Player player, Location from, Location to, List<LivingEntity> detachedCarried) {
         if (player == null || !player.isOnline() || to == null || to.getWorld() == null) {
+            return;
+        }
+        if (BoundaryWorldGuard.isBoundaryBlockedForWorld(player, to.getWorld().getName())) {
+            UUID backpackId = visualService.backpackPetOf(player.getUniqueId());
+            if (backpackId != null) {
+                visualService.releaseBackpackForBoundary(backpackId);
+            }
             return;
         }
         Set<UUID> moved = new HashSet<>();
@@ -2208,9 +2225,33 @@ public final class PetRpgService implements Listener {
     public void onPlayerTeleport(PlayerTeleportEvent event) {
         Player player = event.getPlayer();
         Location to = event.getTo();
-        if (to != null && to.getWorld() != null && visualService.backpackPetOf(player.getUniqueId()) != null) {
+        if (player == null || to == null || to.getWorld() == null) {
+            return;
+        }
+        if (BoundaryWorldGuard.isBoundaryBlockedForWorld(player, to.getWorld().getName())) {
+            UUID backpackId = visualService.backpackPetOf(player.getUniqueId());
+            if (backpackId != null) {
+                visualService.releaseBackpackForBoundary(backpackId);
+            }
+            detachCarriedPetsForTeleport(player);
+            return;
+        }
+        if (visualService.backpackPetOf(player.getUniqueId()) != null) {
             visualService.teleportBackpackOnPlayerMove(player, to);
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerChangedWorld(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        if (player == null || !BoundaryWorldGuard.isBoundaryBlocked(player)) {
+            return;
+        }
+        UUID backpackId = visualService.backpackPetOf(player.getUniqueId());
+        if (backpackId != null) {
+            visualService.releaseBackpackForBoundary(backpackId);
+        }
+        detachCarriedPetsForTeleport(player);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -2371,6 +2412,15 @@ public final class PetRpgService implements Listener {
         }
     }
 
+    /**
+     * Pure boundary decision for periodic pet benefits: support effects and species passives
+     * never apply when either side is in a protected world (unknown worlds fail closed).
+     */
+    static boolean isPassiveSuppressed(String ownerWorldName, String petWorldName) {
+        return BoundaryWorldGuard.isProtectedWorldName(ownerWorldName)
+                || BoundaryWorldGuard.isProtectedWorldName(petWorldName);
+    }
+
     private void runPeriodicSpeciesPassive(Player owner, LivingEntity pet, PetRecord record, long now) {
         if (pet instanceof Axolotl axolotl) {
             // Axolotl dehydration protection on land (always active even when archived)
@@ -2380,6 +2430,11 @@ public final class PetRpgService implements Listener {
         }
         if (record.archived()) {
             // Archived pets stay safely in the world without bypassing active 12-pet aura/passive cap
+            return;
+        }
+        String petWorldName = pet.getWorld() == null ? null : pet.getWorld().getName();
+        if (BoundaryWorldGuard.isBoundaryBlocked(owner)
+                || isPassiveSuppressed(BoundaryWorldGuard.worldNameOf(owner), petWorldName)) {
             return;
         }
         PetBuildCatalog.EffectiveBonuses bonuses = record.effectiveBonuses(now);

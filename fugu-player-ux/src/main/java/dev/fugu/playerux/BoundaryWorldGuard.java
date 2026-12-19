@@ -21,6 +21,8 @@ public final class BoundaryWorldGuard {
     public static final String MIRROR_DENIED = "レイド／コロシアム中は魔法の鏡を使えません";
     public static final String PET_CALL_DENIED = "レイド／コロシアム中はペットを呼び寄せできません";
     public static final String PET_REVIVE_DENIED = "レイド／コロシアム中はペットを蘇生できません";
+    public static final String PET_CARRY_DENIED = "レイド／コロシアム中はペットを抱っこできません";
+    public static final String PET_BACKPACK_DENIED = "レイド／コロシアム中はペットを背中リュックにできません";
     public static final String BOUNDARY_DENIED = "レイド／コロシアム中はこの操作は使えません";
 
     private BoundaryWorldGuard() {}
@@ -50,16 +52,31 @@ public final class BoundaryWorldGuard {
         if (player == null) {
             return true;
         }
-        String worldName = worldNameOf(player);
+        return isBoundaryBlockedForWorld(player, worldNameOf(player));
+    }
+
+    /**
+     * Destination-aware variant used before a teleport/world change completes: the destination
+     * world name is checked directly, then the configured raid world and active participation.
+     * When no Bukkit runtime exists (unit tests) there is no raid plugin to consult, so the
+     * name check is authoritative; with a runtime present, lookup failures fail closed.
+     */
+    public static boolean isBoundaryBlockedForWorld(Player player, String worldName) {
         if (isProtectedWorldName(worldName)) {
+            return true;
+        }
+        if (player == null) {
             return true;
         }
         Plugin raidPlugin;
         try {
+            if (Bukkit.getServer() == null) {
+                return false;
+            }
             var pluginManager = Bukkit.getPluginManager();
             raidPlugin = pluginManager == null ? null : pluginManager.getPlugin("FuguRaid");
         } catch (Throwable ex) {
-            return true;
+            return Bukkit.getServer() != null;
         }
         if (raidPlugin == null || !raidPlugin.isEnabled()) {
             return false;
