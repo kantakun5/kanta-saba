@@ -110,7 +110,7 @@ th { background:#191e22; color:var(--gold); font-weight:600; }
       <a class="shot" href="anim/03-rickroll-wide.webp" target="_blank" rel="noopener"><img src="anim/03-rickroll-wide.webp" alt="3x2 WIDEを接写したリックロールのアニメーション" loading="eager"></a>
       <figcaption>
         <strong>03. 3x2 WIDE 接写</strong>
-        <p>リビングボード上の <code>3x2 WIDE</code> の接写。2 パーツ構成の画面でリックロールが連続再生されている様子を収録。</p>
+        <p>スタンド設置の <code>3x2 WIDE</code> の接写。2 パーツ構成の画面でリックロールが連続再生されている様子を収録。</p>
         <div class="meta">960×638 / 24 ANMF / 3.000 秒 / 250,658 B / <a href="anim/contact-03-wide.jpg" target="_blank" rel="noopener">フレーム一覧（コンタクトシート）</a><br>SHA-256: <code>786761981a42ca6f77bb70da7df5e6b0b20c477c5223898e8cbcd472c6b8ef0c</code></div>
       </figcaption>
     </figure>
@@ -137,7 +137,7 @@ th { background:#191e22; color:var(--gold); font-weight:600; }
     </figure>
     <figure>
       <a class="shot" href="03-wide-rickroll.png" target="_blank" rel="noopener"><img src="03-wide-rickroll.png" alt="3x2 WIDEにリックロールが映っている接写画面" loading="lazy"></a>
-      <figcaption><strong>03. 3x2 WIDE 接写</strong><p>リビングボード上の <code>3x2 WIDE</code> にリックロールが映っている接写。</p><span class="tap">クリックで原寸表示</span></figcaption>
+      <figcaption><strong>03. 3x2 WIDE 接写</strong><p>スタンド設置の <code>3x2 WIDE</code> にリックロールが映っている接写。</p><span class="tap">クリックで原寸表示</span></figcaption>
     </figure>
     <figure>
       <a class="shot" href="04-small-rickroll.png" target="_blank" rel="noopener"><img src="04-small-rickroll.png" alt="1x1 SMALLにリックロールが映っている接写画面" loading="lazy"></a>
@@ -184,6 +184,10 @@ th { background:#191e22; color:var(--gold); font-weight:600; }
     <a href="capture-frames-summary.txt" target="_blank" rel="noopener">capture-frames-summary.txt（フレーム収録サマリ）</a>
     <a href="capture-timing.tsv" target="_blank" rel="noopener">capture-timing.tsv（フレーム時刻）</a>
     <a href="showcase-pack-manifest.json" target="_blank" rel="noopener">showcase-pack-manifest.json（ショーケース用パックのローカル生成仕様・使用動画/フレーム抽出条件・7 テクスチャのサイズ/mcmeta/SHA-256・モデル差替え一覧。リポジトリ非コミットの一時生成物のマニフェスト）</a>
+    <a href="slot2-backup-before.tsv" target="_blank" rel="noopener">slot2-backup-before.tsv（slot-2 事前バックアップ 59 ファイルの SHA-256 一覧）</a>
+    <a href="slot2-restore-verification.json" target="_blank" rel="noopener">slot2-restore-verification.json（59 ファイル 13,280,896 B・復元後 SHA 不一致 0・新規 region 3 ファイル削除・real-client-test restoreOk=true）</a>
+    <a href="tests-fugu-companion-fabric.txt" target="_blank" rel="noopener">tests-fugu-companion-fabric.txt（:fugu-companion-fabric:test 469 tests / 468 PASS / 1 existing fail）</a>
+    <a href="evidence-manifest.sha256" target="_blank" rel="noopener">evidence-manifest.sha256（証跡 26 ファイルの SHA-256 マニフェスト）</a>
   </div>
 
   <h2 id="links">5. 関連文書・リンク</h2>
@@ -196,6 +200,7 @@ th { background:#191e22; color:var(--gold); font-weight:600; }
   </div>
   <div class="note">
     <p><strong>検証条件</strong>: 実クライアント <code>FuguCompanion</code>（OpenGL・<code>-RequireCompanion</code>・<code>companion-required: true</code> ゲート検証）＋検証スロット slot-2。本番サーバー・<code>pins.json</code>・本番プレイヤーデータには未接触です。製品コード・既存リソースパックは未変更で、撮影は検証専用ハーネスのみを使用しました。</p>
+    <p><strong>既知の P2（非ブロッキング）</strong>: 05 インベントリ画面には Companion 常駐オーバーレイ（TPS/通貨ステータス）が残りますが、TV アイテム確認の障害にはなっていません。</p>
     <p>スクリーンショットから確認できない動的挙動（購入・設置フロー、Wave 3 の動画再生等）は未検証です。実クライアントの手触り・最終目視合格はユーザー担当です。</p>
   </div>
 </main>

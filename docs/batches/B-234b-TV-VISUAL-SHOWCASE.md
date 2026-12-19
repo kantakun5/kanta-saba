@@ -30,7 +30,7 @@
 ### 2.1 静止画（実測 1084x720・実クライアント OpenGL）
 1. `01-showroom-rickroll.png`: ショールーム全景（`1x1 STAND` / `3x2 STAND` / `4x3 THEATER WALL` の 3 サイズが同時にリックロールを再生）。
 2. `02-theater-rickroll.png`: `4x3 THEATER WALL` 単体ショット（壁掛け・大画面のリックロール）。
-3. `03-wide-rickroll.png`: `3x2 STAND` 単体ショット（リビングボード上のリックロール）。
+3. `03-wide-rickroll.png`: `3x2 STAND` 単体ショット（スタンド設置のリックロール）。
 4. `04-small-rickroll.png`: `1x1 STAND` 単体ショット（卓上ミニ TV のリックロール）。
 5. `05-inventory-tv-items.png`: Fugu Companion インベントリ画面と `Fugu TV 1x1` / `Fugu TV 3x2` / `Fugu TV 4x3` の実モデルアイコン（ホットバー左 3 枠）。`05b-inventory-tv-items-zoom.png` は同 3 枠の 4 倍 nearest 拡大（派生画像）。
 6. `06-tv-command.png`: `/tv` コマンドのチャット応答画面（HUD／ミニマップ表示）。
@@ -62,15 +62,16 @@
    - 実行前後で `slot-2` の変更対象ファイルハッシュ・ステージ領域の復元を記録する。
 5. **成果物生成**: 実クライアント連続フレームから Animated WebP とコンタクトシートを生成し、静止画・WebP・メトリクス JSON・ギャラリーを `docs/audits/2026-12-19-B-234b-tv-showcase/` に配置する。
 6. **独立検証**:
-   - 単体: `:fugu-companion-fabric:compileClientBotJava` / `:fugu-companion-fabric:test` PASS。
+   - 単体: `:fugu-companion-fabric:compileClientBotJava` PASS。`:fugu-companion-fabric:test` は 469 件中 468 PASS / 1 件 FAIL（`main` 既存・無関係の `B239FabricContractSourceTest`）として検証記録に明記する。
    - 独立パトロール 4 体（Ember×3＋SubQ×1、Read-Only）: 変更コード・ハーネス・ギャラリー/証跡の整合を確認し `P0=0/P1=0`。
    - Visual QA: 画像入力対応モデルで静止画・アニメーション代表フレームを目視監査（`P0=0/P1=0` 目標、P2 は記録）。
 7. **完了処理**: 検証記録を書き、`main` 統合（`merge` リース・`check-main-clean`）後に `STATUS.md` / `NEXT-CONTEXT.md` へギャラリー導線を追記し、レーン終了・worktree 片付けを行う。
 
 ## 4. 完了条件
 
-- [ ] `b234b-tv-showcase` プランに沿って検証専用ハーネスのみで撮影でき、製品コード・既存リソースパックが未変更である。
-- [ ] 実機静止画（全景・3 サイズ・インベントリ・`/tv` チャット）と Animated WebP 3 本を収録し、実クライアント実行が `pass=true` / `fuguErrors=0` で完了する。
-- [ ] WebP が `RIFF/WEBP/VP8X/ANIM` を満たし、TV 3 サイズすべてでリックロールが表示・連続再生されていることを目視確認する。
-- [ ] 独立パトロール 4 体と Visual QA が合格し、`slot-2` の復元・ステージ消去を確認する。
-- [ ] ギャラリー HTML のリンク切れ 0、`main` 統合後に `STATUS.md` / `NEXT-CONTEXT.md` へ記録する。
+- [x] `b234b-tv-showcase` プランに沿って検証専用ハーネスのみで撮影でき、製品コード・既存リソースパックが未変更である。
+- [x] 実機静止画（全景・3 サイズ・インベントリ・`/tv` チャット）と Animated WebP 4 本を収録し、実クライアント実行が `pass=true` / `fuguErrors=0` で完了する。
+- [x] WebP が `RIFF/WEBP/VP8X/ANIM` を満たし、TV 3 サイズすべてでリックロールが表示・連続再生されていることを目視確認する。
+- [x] 独立パトロール 4 体と Visual QA が合格し、`slot-2` の復元・ステージ消去を確認する。
+- [x] ギャラリー HTML のリンク切れ 0
+- [ ] `main` 統合後に `STATUS.md` / `NEXT-CONTEXT.md` へ記録する。

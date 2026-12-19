@@ -1,7 +1,7 @@
 # B-234b 補遺: Fugu TV 実機ビジュアル確認ギャラリー 検証記録
 
 - **作成日**: 2026-12-19
-- **状態**: 作業中（独立パトロール・Visual QA は §8 に追記予定）
+- **状態**: 検証完了（独立パトロール 4 体・Visual QA PASS、`main` 統合待ち）
 - **計画書**: [B-234b-TV-VISUAL-SHOWCASE.md](../batches/B-234b-TV-VISUAL-SHOWCASE.md)
 - **親バッチ**: [B-234b-FUGU-TV-PAPER-PLUGIN.md](../batches/B-234b-FUGU-TV-PAPER-PLUGIN.md)
 - **閲覧用ギャラリー**: [gallery.html](2026-12-19-B-234b-tv-showcase/gallery.html)
@@ -55,7 +55,7 @@ Fugu TV Wave 2A の実機スクリーンショットと、TV 画面にリック�
 
 配置先: `docs/audits/2026-12-19-B-234b-tv-showcase/`（閲覧用ギャラリー: [gallery.html](2026-12-19-B-234b-tv-showcase/gallery.html)）
 
-### 5.1 静止画（6 枚＋派生拡大 1 枚・1084×720）
+### 5.1 静止画 6 枚＋派生拡大 1 枚（静止画 6 枚は実測 1084×720、05b は 560×200）
 
 | ファイル | 内容 | サイズ |
 |---|---|---:|
@@ -94,10 +94,14 @@ Fugu TV Wave 2A の実機スクリーンショットと、TV 画面にリック�
 - [capture-frames-summary.txt](2026-12-19-B-234b-tv-showcase/capture-frames-summary.txt)（`frames=204 errors=0 fps=10`）
 - [capture-timing.tsv](2026-12-19-B-234b-tv-showcase/capture-timing.tsv)（フレーム時刻・204 行）
 - [showcase-pack-manifest.json](2026-12-19-B-234b-tv-showcase/showcase-pack-manifest.json)（ショーケース用パックのローカル生成仕様・使用動画/フレーム抽出条件・7 テクスチャのサイズ/mcmeta/SHA-256・モデル差替え一覧。リポジトリ非コミットの一時生成物のマニフェスト）
+- [slot2-backup-before.tsv](2026-12-19-B-234b-tv-showcase/slot2-backup-before.tsv)（59 行、slot-2 事前バックアップ SHA-256 一覧）
+- [slot2-restore-verification.json](2026-12-19-B-234b-tv-showcase/slot2-restore-verification.json)（59 ファイル 13,280,896 B、復元後 SHA 不一致 0、新規 region 3 ファイル削除、real-client-test `restoreOk=true` 等）
+- [tests-fugu-companion-fabric.txt](2026-12-19-B-234b-tv-showcase/tests-fugu-companion-fabric.txt)（`:fugu-companion-fabric:test` 469 tests / 468 PASS / 1 existing fail）
+- [evidence-manifest.sha256](2026-12-19-B-234b-tv-showcase/evidence-manifest.sha256)（BOM なし UTF-8 で再生成済み・26 ファイル収録）
 
 ## 6. 実装（検証専用ハーネス・製品コード非変更）
 
-変更ファイルは 3 つのみ:
+コード変更は 3 ファイルのみ（他は docs・証跡）:
 
 - `TvShowcaseBotScenario.java`（新規・検証専用シナリオ）
 - `FuguClientBotMod.java`（`b234b-tv-showcase` 登録分岐のみ）
@@ -110,21 +114,40 @@ Fugu TV Wave 2A の実機スクリーンショットと、TV 画面にリック�
 
 slot-2 復元:
 
-- 事前バックアップ 59 ファイル（13,280,896 B）を SHA-256 全一致で復元した。
-- 新規 region `r.117.117`（region/entities/poi）を削除したことを確認した。
+- 事前バックアップ 59 ファイル（13,280,896 B）を SHA-256 全一致で復元した。根拠: [slot2-backup-before.tsv](2026-12-19-B-234b-tv-showcase/slot2-backup-before.tsv) / [slot2-restore-verification.json](2026-12-19-B-234b-tv-showcase/slot2-restore-verification.json)（復元後 SHA 不一致 0）。
+- 新規 region `r.117.117`（region/entities/poi、3 ファイル）を削除したことを確認した。
 - `real-client-test.ps1` の properties / ops / config 復元一致を確認した（`capture-summary.json` の `restoreOk=true`）。
 - 予約 → リース → 解放済み。
+- `capture-report.json` / `capture-summary.json` 内の screenshot path は実行時 worktree パスであり、恒久コピーは `docs/audits/2026-12-19-B-234b-tv-showcase/` 側である。
 
 ## 7. テスト・構文確認
 
 - `:fugu-companion-fabric:compileClientBotJava` **BUILD SUCCESSFUL**
 - `real-client-test.ps1` は `Parser::ParseFile` エラー 0
-- `:fugu-companion-fabric:test --rerun-tasks --no-daemon`: **469 tests / 468 PASS / 1 FAIL / errors 0 / skipped 0**
+- `:fugu-companion-fabric:test --rerun-tasks --no-daemon`: **469 tests / 468 PASS / 1 FAIL / errors 0 / skipped 0**（証跡: [tests-fugu-companion-fabric.txt](2026-12-19-B-234b-tv-showcase/tests-fugu-companion-fabric.txt)）
 - 失敗 1 件: `B239FabricContractSourceTest.networkingChannelsAndRegistrationAreWired`（`gui null check must precede offer consumption`）。本ブランチの変更は検証専用 clientBot と `real-client-test.ps1` の 3 ファイルのみで、当該テストが参照する `fugu-companion-fabric/src/client/java/dev/fugu/companion/fabric/client/onboarding/OnboardingNetworking.java` およびテストは `main` (`c627cacf`) と差分 0 の既存失敗であり、本バッチ無関係。製品コードを触らない本バッチでは未修正として記録する。
 
 ## 8. 独立パトロール・Visual QA
 
-（追記予定）
+すべて **PASS（P0=0 / P1=0）**。対象コミット `8c063088`。
+
+### 独立パトロール 4 体（Read-Only・新規）
+
+- **パトロール A（Muse Ember 1.1 Max）**: clientBot シナリオ / 登録 / Phase / HUD・チャット順序 / JSON / 製品コード非変更 → **PASS（P0=0/P1=0）**。P2 4 件（終了時書込み失敗時の固着は既存パターン、success 記録タイミング、`/tv` 待機中トースト、検証記録の表現）は記録のみ。
+- **パトロール B（Muse Ember 1.1 Max）**: `real-client-test.ps1` 差分・他シナリオ不変・座標/掃除/forceload/region 検算・復元 → **PASS（P0=0/P1=0）**。P2 2 件（バックアップ manifest の証跡添付推奨→対応済み、パック存在チェックの起動前倒しは任意）。
+- **パトロール C（Muse Ember 1.1 Max）**: gallery / WebP / PNG / JSON / リンク / ハッシュ実測整合 → **PASS（P0=0/P1=0）**。P2 5 件（manifest BOM→BOM なし再生成で対応、計画書 3 本表記→4 本へ修正対応、1084×720 見出し明確化、非コミット成果物の再実測不可は明記、一時パス記載は検証 slot のみ）。残りは注記。
+- **パトロール D（SubQ Savant 1.4 free Max・異種）**: 計画/実績・製品コード非変更・証跡裏付け・ハーネス閉鎖・秘匿の横断照合 → **PASS（P0=0/P1=0）**。P2 5 件（映像著作権物の証跡取扱い、パック 7.4MB のクライアント負荷、slot-2 既存 JAR 依存、計画書 3 本表記→修正、JSON path 注記→追記で対応）。
+
+### 独立 Visual QA
+
+- **手法**: `harness_bus_call_agy` / `gemini-4-neon-high` / Read-Only。実機静止画 6＋派生 1、コンタクトシート 4、WebP 4、gallery / 検証記録を目視監査。
+- **結果**: **PASS（P0=0 / P1=0 / P2=3）**
+- **P2**: ①03-wide の「リビングボード上」表現の齟齬→「スタンド設置」へ修正、②05 インベントリ画面の Companion 常駐オーバーレイ（TPS/通貨表示；TV アイテム確認の障害なし）、③ショールーム装飾配置バランス（機能・描画品質影響なし）。
+- 象限継ぎ目破綻・反転・紫黒欠損・Z-fighting・HUD/腕/チャット残骸（01〜05）なし、アニメーション連続変化と HUD 混入なしを確認した。
+
+### パトロール P2 の受容
+
+- 非ブロッキングとして記録する（コード修正必須なし。ただし manifest BOM・表現・計画書表記・証跡追加は本更新で反映済み）。
 
 ## 9. 未検証・非主張
 
@@ -133,3 +156,11 @@ slot-2 復元:
 - 本番サーバー（`26.2 - コピー`）・`distribution/client-installer/pins.json`・本番プレイヤーデータ（未接触）。
 - slot-2 以外のスロット（slot-1 / slot-3）での動作。
 - 実クライアントの手触り・最終目視合格はユーザー担当。
+
+既知の P2（非ブロッキング）:
+
+- 05 インベントリ画面の Companion 常駐オーバーレイ残存（TV アイテム確認の障害なし）。
+- ショールーム装飾配置バランス（機能・描画品質影響なし）。
+- 映像著作権物の証跡取込はローカル閲覧用であり、外部配布時は取扱注意。
+- ショーケース用パック 7.4MB の検証専用クライアント負荷。
+- slot-2 既存 JAR 依存（FuguTv は既存配置ビルドを使用）。

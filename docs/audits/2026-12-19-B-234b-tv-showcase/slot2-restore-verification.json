@@ -1,0 +1,26 @@
+{
+  "batch": "B-234b-TV-VISUAL-SHOWCASE",
+  "slot": "slot-2",
+  "target": "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+  "backupManifest": "slot2-backup-before.tsv",
+  "backupManifestSha256": "9ea4ca53f2f5fa9d9c0f76a2a73ad871c4fda62e2da1765cdbb1617241053f39",
+  "backupFiles": 59,
+  "backupBytes": 13280896,
+  "restoreMethod": "manual restore from local temp backup after capture run (plugins/FuguTv, plugins/FuguCore, plugins/FuguVillagerBridge, world/players, world/data, world/dimensions/minecraft/overworld/data, world/level.dat*, usercache.json) + remove newly generated region r.117.117 files",
+  "afterRestoreSha256Mismatches": 0,
+  "removedNewRegionFiles": [
+    "world/dimensions/minecraft/overworld/region/r.117.117.mca",
+    "world/dimensions/minecraft/overworld/entities/r.117.117.mca",
+    "world/dimensions/minecraft/overworld/poi/r.117.117.mca"
+  ],
+  "newRegionFilesAbsentBeforeAndAfter": true,
+  "realClientTestRestore": {
+    "restoreOk": true,
+    "propertiesByteMatch": true,
+    "opsJsonMatch": true,
+    "configByteMatch": true,
+    "propertiesSha256": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "opsSha256": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "fuguCoreConfigSha256": "401d783336542de6dfe77310cdca9d16058ca654117199715d0accbb706e223d"
+  }
+}

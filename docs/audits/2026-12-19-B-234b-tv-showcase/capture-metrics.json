@@ -212,7 +212,11 @@
       "world/dimensions/minecraft/overworld/poi/r.117.117.mca"
     ],
     "confirmedAbsentAfterRestore": true,
-    "note": "real-client-test.ps1 itself also restored server.properties/ops.json/FuguCore config byte-for-byte (restoreOk=true)."
+    "note": "real-client-test.ps1 itself also restored server.properties/ops.json/FuguCore config byte-for-byte (restoreOk=true).",
+    "manifestFile": "slot2-backup-before.tsv",
+    "manifestSha256": "9ea4ca53f2f5fa9d9c0f76a2a73ad871c4fda62e2da1765cdbb1617241053f39",
+    "verificationFile": "slot2-restore-verification.json",
+    "mismatches": 0
   },
   "showcasePack": {
     "file": "local temp tv-showcase-pack.zip (not committed)",
@@ -232,6 +236,7 @@
       "failedCase": "B239FabricContractSourceTest.networkingChannelsAndRegistrationAreWired",
       "failedMessage": "gui null check must precede offer consumption",
       "assessment": "pre-existing unrelated: changed files are clientBot/distribution only; OnboardingNetworking.java and the test have zero diff vs main c627cacf"
-    }
+    },
+    "evidenceFile": "tests-fugu-companion-fabric.txt"
   }
 }
