@@ -13,6 +13,9 @@ slot-gui-enabled: true
 slot-min-stake-minor: 10000
 slot-max-stake-minor: 1000000
 slot-default-stake-minor: 10000
+# B-285: optional Discord channel id for slot shout-outs. Empty = legacy DiscordSRV global/main.
+# 17-20 digit snowflake posts only to that channel; invalid/unreachable never falls back.
+discord-announce-channel-id: ""
 # 100 / 500 / 1000 / 5000 / 10000 coin at scale 2
 slot-bet-presets-minor:
   - 10000

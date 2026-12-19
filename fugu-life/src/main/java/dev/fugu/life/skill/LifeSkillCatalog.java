@@ -1,6 +1,7 @@
 package dev.fugu.life.skill;
 
 import dev.fugu.life.core.LifeJobId;
+import dev.fugu.life.core.LifeMasteryCatalog;
 
 /**
  * The 14 active skills (spec 3.5): 7 jobs x 2 slots. Slot 1 unlocks at Lv1,
@@ -79,6 +80,11 @@ public enum LifeSkillCatalog {
 
     public long cooldownMs(boolean evolved) {
         return evolved ? cooldownEvolvedMs : cooldownNormalMs;
+    }
+
+    /** Base cooldown with the B-283 mastery reduction (-1%/rank, max -10%) applied. */
+    public long effectiveCooldownMs(boolean evolved, int masteryRank) {
+        return LifeMasteryCatalog.effectiveCooldownMs(cooldownMs(evolved), masteryRank);
     }
 
     public int unlockLevel() {

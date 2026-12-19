@@ -948,7 +948,9 @@ if (-not $SkipBuild) {
     $buildTasks += ":fugu-cooking:jar"
     $buildTasks += ":fugu-map:jar"
     $buildTasks += ":fugu-map-gateway:jar"
+    $buildTasks += ":fugu-qol:jar"
     $buildTasks += ":fugu-tv:jar"
+    $buildTasks += ":fugu-chat-ai:jar"
   }
   if ($StageS9) {
     $buildTasks += ":fugu-media-bridge:jar"
@@ -1504,7 +1506,9 @@ if ($StageNext) {
     @{ Module = "fugu-fishing"; Name = "FuguFishing.jar"; Pattern = "FuguFishing*.jar" },
     @{ Module = "fugu-cooking"; Name = "FuguCooking.jar"; Pattern = "FuguCooking*.jar" },
     @{ Module = "fugu-map"; Name = "FuguMap.jar"; Pattern = "FuguMap*.jar" },
-    @{ Module = "fugu-tv"; Name = "FuguTv.jar"; Pattern = "FuguTv*.jar"; ExcludePattern = "-verify" }
+    @{ Module = "fugu-qol"; Name = "FuguQoL.jar"; Pattern = "FuguQoL*.jar" },
+    @{ Module = "fugu-tv"; Name = "FuguTv.jar"; Pattern = "FuguTv*.jar"; ExcludePattern = "-verify" },
+    @{ Module = "fugu-chat-ai"; Name = "FuguChatAi.jar"; Pattern = "FuguChatAi*.jar" }
   )
   foreach ($entry in $nextJars) {
     $candidates = @(Get-ChildItem "$BuildRoot\$($entry.Module)\libs\$($entry.Pattern)" -ErrorAction SilentlyContinue)
@@ -1779,7 +1783,7 @@ java -jar "%~dp0FuguMapGateway.jar" --config "%~dp0map-gateway.properties" --pro
     }
   }
 } else {
-  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar", "FuguTv.jar")) {
+  foreach ($name in @("FuguPlayerUx.jar", "FuguGacha.jar", "FuguEnchantBridge.jar", "FuguRpg.jar", "FuguVillagerBridge.jar", "FuguBags.jar", "FuguCommandHub.jar", "FuguTrade.jar", "FuguAuction.jar", "FuguHoldings.jar", "FuguPotions.jar", "FuguCrafting.jar", "FuguSoundboard.jar", "FuguMinionBridge.jar", "FuguMarket.jar", "FuguCombat.jar", "FuguRaid.jar", "FuguJukebox.jar", "FuguLounge.jar", "FuguFishing.jar", "FuguCooking.jar", "FuguMap.jar", "FuguQoL.jar", "FuguTv.jar", "FuguChatAi.jar")) {
     $p = Join-Path $Plugins $name
     if (Test-Path $p) {
       Remove-Item $p -Force

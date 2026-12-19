@@ -1,0 +1,123 @@
+{
+  "schemaVersion": 1,
+  "scenario": "b243a-load-baseline",
+  "startedAt": "2026-12-19T04:13:07.847Z",
+  "updatedAt": "2026-12-19T04:15:16.956Z",
+  "evidencePath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\load-baseline-F-ON.json",
+  "order": [
+    "ATTEST-OWNERSHIP",
+    "LOAD-SETUP-2BOT",
+    "LOAD-WORKLOAD-AND-60S-WINDOW",
+    "LOAD-1200T-PERF-WINDOW"
+  ],
+  "cases": {
+    "ATTEST-OWNERSHIP": {
+      "id": "ATTEST-OWNERSHIP",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:13:08.077Z",
+      "mode": "F-ON",
+      "expectedCommon": {
+        "pid": 44404,
+        "process_start_ms": 1797653567293,
+        "os_process_start_ms": 1797653567235,
+        "profile": "F-ON",
+        "server_dir_hash": "012b3880c659a480fe58f3337af057aae8a011b05d04e57eebdc9a015896dfdd"
+      },
+      "enchant": {
+        "boot_id": "cb42d233-4b0a-45fb-80e0-4a2ddaaf3fc4",
+        "boot_gen": 1,
+        "pid": 44404,
+        "process_start_ms": 1797653567293,
+        "server_dir_hash": "012b3880c659a480fe58f3337af057aae8a011b05d04e57eebdc9a015896dfdd",
+        "sqlite_code_source": "file:/C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-load-F-ON/libraries/org/xerial/sqlite-jdbc/3.49.1.0/sqlite-jdbc-3.49.1.0.jar#sha256=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291",
+        "current_tick": 140,
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      },
+      "qol": {
+        "boot_id": "502aa17a-5ee0-4c99-8279-71a864696eac",
+        "boot_gen": 1,
+        "pid": 44404,
+        "process_start_ms": 1797653567293,
+        "server_dir_hash": "012b3880c659a480fe58f3337af057aae8a011b05d04e57eebdc9a015896dfdd",
+        "sqlite_code_source": "file:/C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-load-F-ON/libraries/org/xerial/sqlite-jdbc/3.49.1.0/sqlite-jdbc-3.49.1.0.jar#sha256=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291",
+        "db_health": "healthy",
+        "standalone_safe": false,
+        "current_tick": 143,
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      }
+    },
+    "LOAD-SETUP-2BOT": {
+      "id": "LOAD-SETUP-2BOT",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:13:13.835Z",
+      "bots": [
+        "fugubot1",
+        "fugubot2"
+      ],
+      "arena": {
+        "x": 1200,
+        "y": 120,
+        "z": 1200
+      },
+      "mode": "F-ON"
+    },
+    "LOAD-WORKLOAD-AND-60S-WINDOW": {
+      "id": "LOAD-WORKLOAD-AND-60S-WINDOW",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:14:15.302Z",
+      "mode": "F-ON",
+      "wallElapsedMs": 60013,
+      "cycles": 21,
+      "blocksCycled": 21,
+      "combatTargets": 5,
+      "combatVerified": 5,
+      "mendingPulses": 4,
+      "mendingDamageBefore": 400,
+      "mendingDamageAfter": 240,
+      "perfBefore": {
+        "current_tick": 221,
+        "window_ticks": 221,
+        "wall_elapsed_ms": 12871,
+        "avg_mspt": 14.874,
+        "p95_mspt": 71.827,
+        "tps_from_window": 17.17
+      },
+      "perfAfter60s": {
+        "current_tick": 1380,
+        "window_ticks": 1200,
+        "wall_elapsed_ms": 63430,
+        "avg_mspt": 12.89,
+        "p95_mspt": 33.382,
+        "tps_from_window": 18.918
+      },
+      "msptReply": "Server tick times (avg/min/max) from last 5s, 10s, 1m:\n◴ 4.7/2.6/21.2, 4.6/2.6/21.2, 11.1/1.7/755.9\n"
+    },
+    "LOAD-1200T-PERF-WINDOW": {
+      "id": "LOAD-1200T-PERF-WINDOW",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:15:16.737Z",
+      "mode": "F-ON",
+      "startTick": 1385,
+      "endTick": 2611,
+      "deltaTicks": 1226,
+      "perf1200t": {
+        "current_tick": 2611,
+        "window_ticks": 1200,
+        "wall_elapsed_ms": 59952,
+        "avg_mspt": 3.816,
+        "p95_mspt": 6.174,
+        "tps_from_window": 20
+      }
+    }
+  }
+}

@@ -1,0 +1,55 @@
+# FuguChatAi configuration.
+# Default is OFF. No player data is fetched or sent until an administrator
+# verifies the route, destination, retention and budget, and the player
+# gives the required consent for the exact policy hash in force.
+enabled: false
+provider: local # local | sarashina
+local:
+  base-url: http://127.0.0.1:28895/v1
+  model: gemini-4-hydrogen-high
+  api-key-env: "" # name of an approved dedicated environment variable only
+  allow-verified-local: false
+sarashina:
+  base-url: https://api.sarashina.ai/v1
+  model: sarashina3-nano
+  external-enabled: false # requires explicit admin approval, consent and a persistent budget
+  personal-data: false # when true, also requires per-category player consent and budget rates
+  api-key-env: "" # name of an approved dedicated environment variable only
+request:
+  timeout-seconds: 30 # 2..120
+  max-concurrent: 2 # 1..8
+  max-completion-tokens: 2048 # 256..8192
+  response-max-bytes: 65536 # 4096..1048576, applied while reading (identity encoding only)
+  temperature: 0.6 # 0..2 (non-finite values fall back to 0.6)
+  reasoning-effort: ""
+limits:
+  cooldown-seconds: 10 # 0..600
+  daily-limit: 50 # 1..1000, resets at 02:00 Asia/Tokyo
+  max-question-chars: 200 # 1..1000
+answer:
+  max-chars: 1200 # 200..8000
+  max-lines: 25 # 5..100
+history:
+  max-messages-per-player: 200 # 20..2000 (100 complete turns)
+  recent-context-messages: 20 # 2..100
+  related-context-messages: 5 # 0..20
+  retention-days: 365 # 1..3650
+persona:
+  max-chars: 200 # 10..500
+  default-name: フグAI
+  default-text: 丁寧で親しみやすいサーバー案内役。要点を先に、やさしい日本語で答える。
+knowledge:
+  dir: "" # empty means the bundled knowledge/ documents in the jar
+  allow-external-dir: false
+consent:
+  validity-days: 90 # 1..365
+  nonce-ttl-seconds: 300 # 10..600
+  policy-version: "v1"
+budget:
+  enabled: false # while false, no route may send through the budget ledger
+  max-requests-per-day: 500
+  max-input-tokens-per-day: 5000000
+  max-output-tokens-per-day: 500000
+  max-cost-micros-per-day: 0 # external route stays OFF while 0
+  input-cost-micros-per-mtok: 0 # required (> 0) for the external route
+  output-cost-micros-per-mtok: 0 # required (> 0) for the external route

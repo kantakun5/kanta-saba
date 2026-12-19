@@ -197,6 +197,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("life-mastery".equals(scenario)) {
+            LifeMasteryBotScenario runner = new LifeMasteryBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("b245b-slice1-ui".equals(scenario)) {
             LifeSlice1UiBotScenario runner = new LifeSlice1UiBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
@@ -367,6 +374,13 @@ public final class FuguClientBotMod implements ClientModInitializer {
                     (handler, client) -> runner.onDisconnect(client));
             return;
         }
+        if ("chat-ai-ui".equals(scenario)) {
+            ChatAiUiBotScenario runner = new ChatAiUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
         if ("combat-b241".equals(scenario)) {
             CombatB241BotScenario runner =
                     new CombatB241BotScenario(scenario, outDir, host, port, user);
@@ -378,6 +392,22 @@ public final class FuguClientBotMod implements ClientModInitializer {
         if ("b238-trader-ui".equals(scenario)) {
             Trader3dCatalogUiBotScenario runner =
                     new Trader3dCatalogUiBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("b234b-tv-showcase".equals(scenario)) {
+            TvShowcaseBotScenario runner =
+                    new TvShowcaseBotScenario(scenario, outDir, host, port, user);
+            ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
+            ClientPlayConnectionEvents.DISCONNECT.register(
+                    (handler, client) -> runner.onDisconnect(client));
+            return;
+        }
+        if ("tv-playback".equals(scenario)) {
+            TvPlaybackBotScenario runner =
+                    new TvPlaybackBotScenario(scenario, outDir, host, port, user);
             ClientTickEvents.END_CLIENT_TICK.register(runner::onEndTick);
             ClientPlayConnectionEvents.DISCONNECT.register(
                     (handler, client) -> runner.onDisconnect(client));

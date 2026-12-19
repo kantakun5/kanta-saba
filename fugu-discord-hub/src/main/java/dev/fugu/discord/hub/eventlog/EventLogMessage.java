@@ -43,7 +43,7 @@ public record EventLogMessage(
         return embed(
                 EventKind.FIRST_JOIN,
                 COLOR_FIRST_JOIN,
-                name + " さんがサーバーに初参加です",
+                name + " さんが初参加しました",
                 avatarUrl);
     }
 
@@ -52,7 +52,7 @@ public record EventLogMessage(
         return embed(
                 EventKind.JOIN,
                 COLOR_JOIN,
-                name + " さんがサーバーに参加しました",
+                name + " さんが参加しました",
                 avatarUrl);
     }
 
@@ -61,7 +61,7 @@ public record EventLogMessage(
         return embed(
                 EventKind.LEAVE,
                 COLOR_LEAVE,
-                name + " さんがサーバーから退出しました",
+                name + " さんが退出しました",
                 avatarUrl);
     }
 
@@ -71,8 +71,8 @@ public record EventLogMessage(
         String cleanTitle = sanitizeText(advancementTitle, 180);
         String author =
                 cleanTitle.isEmpty()
-                        ? name + " は進捗を達成した！"
-                        : name + " は進捗「" + cleanTitle + "」を達成した！";
+                        ? name + " さんが進捗を達成しました"
+                        : name + " さんが進捗「" + cleanTitle + "」を達成しました";
         return embed(EventKind.ACHIEVEMENT, COLOR_ACHIEVEMENT, author, avatarUrl);
     }
 

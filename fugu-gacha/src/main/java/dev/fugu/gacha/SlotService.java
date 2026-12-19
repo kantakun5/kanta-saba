@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.RegisteredServiceProvider;
@@ -1328,6 +1329,15 @@ public final class SlotService {
         }
     }
 
+    /**
+     * B-285: typed read of the slot-announce destination. A non-String config value (for
+     * example an unquoted number) yields INVALID — never a silent fall back to the legacy
+     * DiscordSRV channel — because {@code getString(key, "")} would mask it as empty.
+     */
+    static DiscordSrvRelay.AnnounceConfig announceConfigOf(ConfigurationSection config) {
+        return DiscordSrvRelay.readAnnounceConfig(config);
+    }
+
     /** Legs 4a+4b (and leg 5) done: present only on current generation to the live same screen. */
     private void presentLedgerSettled(
             Player player, PendingSpin pending, GachaLedgerDb.SlotSpinRow row, long confirmedJp) {
@@ -1341,7 +1351,13 @@ public final class SlotService {
                 ? SlotMath.cashPayoutMinor(result.profitMultiplier(), pending.stakeMinor)
                 : 0L;
         SlotAnnounce.afterSettle(
-                plugin, online.getName(), result, pending.stakeMinor, payout, scale);
+                plugin,
+                online.getName(),
+                result,
+                pending.stakeMinor,
+                payout,
+                scale,
+                announceConfigOf(plugin.getConfig()));
         SlotMath.Symbol[] r = result.reels();
         companionViews.put(
                 pending.playerId,

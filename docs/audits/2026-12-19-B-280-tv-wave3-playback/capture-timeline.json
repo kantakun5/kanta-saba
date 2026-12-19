@@ -1,0 +1,37 @@
+{
+  "scenario": "tv-playback",
+  "startedAtMs": 1797659179982,
+  "finishedAtMs": 1797659203971,
+  "events": [
+    { "name": "join_ready", "atMs": 1797659189029, "detail": "player=fugubot1" },
+    { "name": "tp_to_tv", "atMs": 1797659193032, "detail": "tp 60009.0 150 60015.0 180 0" },
+    { "name": "shot_01_idle", "atMs": 1797659195564, "detail": "01-tv-idle-aim.png" },
+    { "name": "right_click_sent", "atMs": 1797659195959, "detail": "keyUse.down=true" },
+    { "name": "right_click_released", "atMs": 1797659196143, "detail": "keyUse.down=false" },
+    { "name": "screen_opened", "atMs": 1797659196178, "detail": "screen=TvControlScreen activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56" },
+    { "name": "link_paste_set", "atMs": 1797659196180, "detail": "url=https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "name": "link_pasted", "atMs": 1797659196523, "detail": "09-tv-control-ui-link-paste.png url=https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "name": "play_button_clicked", "atMs": 1797659196736, "detail": "button=再生" },
+    { "name": "screen_closed", "atMs": 1797659196737, "detail": "waitedTicks=1" },
+    { "name": "tv_accepted_detected", "atMs": 1797659196834, "detail": "line=tv: accepted waitedTicks=1" },
+    { "name": "playback_verified", "atMs": 1797659202378, "detail": "framesDecoded=30 frameSeq=30 audioStarted=true status=playing activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56 waitedTicks=112" },
+    { "name": "shot_10_playback", "atMs": 1797659202439, "detail": "file=10-tv-youtube-rickroll-real-play.png framesDecoded=31 frameSeq=31 audioStarted=true status=playing activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56" },
+    { "name": "finish", "atMs": 1797659203971, "detail": "screenshots=3" }
+  ],
+  "timelineEvents": [
+    { "name": "join_ready", "atMs": 1797659189029, "detail": "player=fugubot1" },
+    { "name": "tp_to_tv", "atMs": 1797659193032, "detail": "tp 60009.0 150 60015.0 180 0" },
+    { "name": "shot_01_idle", "atMs": 1797659195564, "detail": "01-tv-idle-aim.png" },
+    { "name": "right_click_sent", "atMs": 1797659195959, "detail": "keyUse.down=true" },
+    { "name": "right_click_released", "atMs": 1797659196143, "detail": "keyUse.down=false" },
+    { "name": "screen_opened", "atMs": 1797659196178, "detail": "screen=TvControlScreen activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56" },
+    { "name": "link_paste_set", "atMs": 1797659196180, "detail": "url=https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "name": "link_pasted", "atMs": 1797659196523, "detail": "09-tv-control-ui-link-paste.png url=https://www.youtube.com/watch?v=dQw4w9WgXcQ" },
+    { "name": "play_button_clicked", "atMs": 1797659196736, "detail": "button=再生" },
+    { "name": "screen_closed", "atMs": 1797659196737, "detail": "waitedTicks=1" },
+    { "name": "tv_accepted_detected", "atMs": 1797659196834, "detail": "line=tv: accepted waitedTicks=1" },
+    { "name": "playback_verified", "atMs": 1797659202378, "detail": "framesDecoded=30 frameSeq=30 audioStarted=true status=playing activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56 waitedTicks=112" },
+    { "name": "shot_10_playback", "atMs": 1797659202439, "detail": "file=10-tv-youtube-rickroll-real-play.png framesDecoded=31 frameSeq=31 audioStarted=true status=playing activeTvId=29d77509-ad34-4b00-9f7a-e3f403f01a56" },
+    { "name": "finish", "atMs": 1797659203971, "detail": "screenshots=3" }
+  ]
+}

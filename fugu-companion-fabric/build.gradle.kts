@@ -81,6 +81,8 @@ dependencies {
     include(project(":fugu-map-core"))
     implementation(project(":fugu-life-core"))
     include(project(":fugu-life-core"))
+    implementation(project(":fugu-tv-core"))
+    include(project(":fugu-tv-core"))
     implementation("io.github.jaredmdobson:concentus:1.0.2")
     include("io.github.jaredmdobson:concentus:1.0.2")
 

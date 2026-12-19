@@ -1,0 +1,490 @@
+{
+  "schemaVersion": 1,
+  "scenario": "b243a-qol",
+  "startedAt": "2026-12-19T04:20:18.186Z",
+  "updatedAt": "2026-12-19T04:22:51.978Z",
+  "evidencePath": "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b243-legacy-plugins\\docs\\audits\\evidence\\B-243a\\03-live-2bot-run1.json",
+  "order": [
+    "ATTEST-OWNERSHIP",
+    "BOT-JOIN-NON-OP",
+    "E01-BETTER-MENDING",
+    "E02-ANVIL-OVER40",
+    "Q01-Q02-Q04-PLAYER-ASSIST",
+    "Q03-Q05-Q06-WORLD-INTERACT",
+    "Q07-Q08-Q09-DOOR-ELEVATOR",
+    "Q10-CONCRETE-MIXER-3PATHS",
+    "Q11-INVISIBLE-ITEM-FRAME",
+    "Q12-CREEPER-RECOVER-NEW-CHUNKS",
+    "Q13-Q14-Q18-Q19-Q20-Q21-AMBIENT",
+    "Q15-SNOWBALL-SEPARATED-EVIDENCE",
+    "Q16-ENDER-DRAGON-REWARDS",
+    "Q17-MULTI-BED-RESPAWN",
+    "Q22-CHUNK-LOADER-SAVEPOINT1",
+    "Q23-INSPECT-STICK-GUIDANCE",
+    "DIAG-METRICS-GATE"
+  ],
+  "cases": {
+    "ATTEST-OWNERSHIP": {
+      "id": "ATTEST-OWNERSHIP",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:18.417Z",
+      "expectedCommon": {
+        "pid": 43632,
+        "process_start_ms": 1797653999310,
+        "os_process_start_ms": 1797653999234,
+        "profile": "F-ON",
+        "server_dir_hash": "50cdae17bc5d647b241f2e6049cd532ae17b6e384a3f8479d7074c30dd23e5ba"
+      },
+      "enchant": {
+        "boot_id": "c26a3648-c45a-44dd-9122-d4fc38bb9b0b",
+        "boot_gen": 1,
+        "pid": 43632,
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      },
+      "qol": {
+        "boot_id": "b89b68c6-b24a-4fcc-85c3-fbd3a1ccaa13",
+        "boot_gen": 1,
+        "pid": 43632,
+        "db_health": "healthy",
+        "standalone_safe": false,
+        "spiSummary": {
+          "total": 22,
+          "counts": {
+            "REGISTERED_READY": 22
+          }
+        }
+      }
+    },
+    "BOT-JOIN-NON-OP": {
+      "id": "BOT-JOIN-NON-OP",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:26.392Z",
+      "bots": [
+        "fugubot1",
+        "fugubot2"
+      ],
+      "arena": {
+        "x": 2400,
+        "y": 120,
+        "z": 2400
+      },
+      "diagDeny1": [
+        "/qol diag はコンソールまたは OP のみ使用できます。"
+      ],
+      "diagDeny2": [
+        "/qol diag はコンソールまたは OP のみ使用できます。"
+      ],
+      "diagBaseline": {
+        "queue_depth": 0,
+        "tx_count": 1531,
+        "tx_p95_ms": 0.612,
+        "tx_max_ms": 6.451,
+        "dat_save_write_p95_ms": 0,
+        "dat_save_write_max_ms": 0,
+        "dat_snapshot_read_p95_ms": 0,
+        "dat_snapshot_read_max_ms": 0,
+        "active_loader_tickets": 0,
+        "activating_ticketed_count": 0,
+        "activating_pending_async_count": 0,
+        "actual_plugin_tickets": 0,
+        "peak_active_loader_tickets": 0,
+        "peak_actual_plugin_tickets": 0,
+        "creeper_new_chunk_load_count": 305,
+        "creeper_populate_event_count": 305,
+        "creeper_non_main_thread_event_count": 0,
+        "creeper_sealed_chunk_count": 228,
+        "db_health": "healthy",
+        "mending_total_ops": 0,
+        "mending_committed_ops": 0,
+        "mending_review_required_ops": 0,
+        "mending_rolled_back_ops": 0,
+        "mending_tx_count": 0,
+        "mending_queue_depth": 0,
+        "mending_tx_p95_ms": 0,
+        "mending_tx_max_ms": 0,
+        "mending_dat_save_write_p95_ms": 0,
+        "mending_dat_save_write_max_ms": 0,
+        "mending_dat_snapshot_read_p95_ms": 0,
+        "mending_dat_snapshot_read_max_ms": 0,
+        "mending_db_healthy": true
+      }
+    },
+    "E01-BETTER-MENDING": {
+      "id": "E01-BETTER-MENDING",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:31.101Z",
+      "damageBefore": 600,
+      "damageAfter": 560,
+      "damageDelta": 40,
+      "xpPointsBefore": 1395,
+      "xpPointsAfter": 1375,
+      "xpPointsDelta": 20,
+      "mendingTxBefore": 0,
+      "mendingTxCount": 3,
+      "loreAfter": "fugubot1 has the following entity data: ['\"ExternalKeepLore\"']"
+    },
+    "E02-ANVIL-OVER40": {
+      "id": "E02-ANVIL-OVER40",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:35.077Z",
+      "anvilPos": [
+        2401,
+        120,
+        2400
+      ],
+      "repairCostSeed": 45,
+      "windowType": "minecraft:anvil",
+      "outputAtZeroXp": "diamond_sword",
+      "zeroXpTakeRefused": true,
+      "zeroXpTakeError": "",
+      "combinedSword": "diamond_sword",
+      "xpBeforeTake": 8981,
+      "xpAfterTake": 241
+    },
+    "Q01-Q02-Q04-PLAYER-ASSIST": {
+      "id": "Q01-Q02-Q04-PLAYER-ASSIST",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:48.472Z",
+      "q01": {
+        "first": "durability-alert を OFF に切替えました",
+        "second": "durability-alert を ON に切替えました",
+        "firstValue": "OFF",
+        "secondValue": "ON"
+      },
+      "q02": {
+        "totemsBefore": 2,
+        "totemsAfter": 1,
+        "survivedHealth": 2,
+        "offhandAfter": "fugubot1 has the following entity data: \"minecraft:totem_of_undying\""
+      },
+      "q04": {
+        "stoneAfter": "air",
+        "heldAfterDig": "diamond_pickaxe"
+      }
+    },
+    "Q03-Q05-Q06-WORLD-INTERACT": {
+      "id": "Q03-Q05-Q06-WORLD-INTERACT",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:52.558Z",
+      "q03": {
+        "anvilBefore": "damaged_anvil",
+        "anvilAfter": "anvil",
+        "ingotsBefore": 2,
+        "ingotsAfter": 0
+      },
+      "q05": {
+        "zombieHpBefore": 20,
+        "zombieHpAfter": 19.06
+      },
+      "q06": {
+        "farmlandAfter": "farmland"
+      }
+    },
+    "Q07-Q08-Q09-DOOR-ELEVATOR": {
+      "id": "Q07-Q08-Q09-DOOR-ELEVATOR",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:54.861Z",
+      "q07": {
+        "leftDoorOpen": true,
+        "rightDoorOpen": true
+      },
+      "q08": {
+        "swungAtDoor": [
+          2398,
+          120,
+          2400
+        ],
+        "stream": "bot_runtime(action only); sound/particles=user_visual"
+      },
+      "q09": {
+        "elevatorYBefore": 120.375,
+        "elevatorYAfter": 124.76636799395752,
+        "deltaY": 4.391367993957516
+      }
+    },
+    "Q10-CONCRETE-MIXER-3PATHS": {
+      "id": "Q10-CONCRETE-MIXER-3PATHS",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:20:59.346Z",
+      "cauldronPos": [
+        2405,
+        120,
+        2402
+      ],
+      "path1": {
+        "concreteBefore": 0,
+        "concreteAfter": 4,
+        "levelBefore": 3,
+        "levelAfter": 2
+      },
+      "path2": {
+        "evidence": "level:3->2",
+        "levelBefore": 3,
+        "levelAfter": 2,
+        "tossed": 1,
+        "method": "bot1.toss"
+      },
+      "path3": {
+        "evidence": "inv:2",
+        "levelBefore": 3,
+        "levelAfter": 2,
+        "tossed": 2,
+        "method": "bot1.toss whole stack"
+      }
+    },
+    "Q11-INVISIBLE-ITEM-FRAME": {
+      "id": "Q11-INVISIBLE-ITEM-FRAME",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:21:01.998Z",
+      "frameFound": true,
+      "invisibleBefore": "Item Frame has the following entity data: 0b",
+      "invisibleAfterToggle": "Item Frame has the following entity data: 1b",
+      "invisibleAfterAutoShow": "Item Frame has the following entity data: 0b",
+      "shearsDamageBefore": 0,
+      "shearsDamageAfter": 1
+    },
+    "Q12-CREEPER-RECOVER-NEW-CHUNKS": {
+      "id": "Q12-CREEPER-RECOVER-NEW-CHUNKS",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:21:39.407Z",
+      "freshCoords": [
+        3500,
+        3100
+      ],
+      "before": {
+        "newChunkLoads": 651,
+        "nonMainThread": 0,
+        "sealedChunks": 495
+      },
+      "afterFresh": {
+        "newChunkLoads": 1239,
+        "nonMainThread": 0,
+        "sealedChunks": 542
+      },
+      "deltas": {
+        "newChunkLoads": 588,
+        "sealedChunks": 47,
+        "nonMainThread": 0
+      },
+      "targetBlock": {
+        "pos": [
+          3560,
+          66,
+          3240
+        ],
+        "original": "grass_block",
+        "broken": "air",
+        "restored": "grass_block",
+        "fuseSetAt": "2026-12-19T04:21:24.650Z",
+        "restoreElapsedMs": 13742
+      }
+    },
+    "Q13-Q14-Q18-Q19-Q20-Q21-AMBIENT": {
+      "id": "Q13-Q14-Q18-Q19-Q20-Q21-AMBIENT",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:21:50.367Z",
+      "q13": {
+        "catEntityCheck": "Test passed. Count: 1",
+        "note": "catnip approach is user_visual only"
+      },
+      "q14": {
+        "axolotlPersist": "Axolotl has the following entity data: 1b"
+      },
+      "q18": {
+        "stream": "user_visual",
+        "botRuntimeMeasured": false
+      },
+      "q19": {
+        "stream": "user_visual",
+        "botRuntimeMeasured": false
+      },
+      "q20": {
+        "fireAfterTicks": 0
+      },
+      "q21": {
+        "griefTargetAfter": "grass_block",
+        "endermanAlive": "Test passed. Count: 1",
+        "observationMs": 6059
+      }
+    },
+    "Q15-SNOWBALL-SEPARATED-EVIDENCE": {
+      "id": "Q15-SNOWBALL-SEPARATED-EVIDENCE",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:21:55.190Z",
+      "physicalStateEvidence": {
+        "thrownBy": "fugubot1",
+        "zombieHpBefore": 20,
+        "zombieHpAfter": 20,
+        "zombieHpDelta": 0,
+        "blazeHpBefore": 20,
+        "blazeHpAfter": 17,
+        "blazeHpDelta": 3,
+        "snowballsBefore": 6,
+        "snowballsAfter": 3
+      },
+      "observationEvidence": {
+        "stream": "user_visual",
+        "note": "snowball burst particles/sound are not claimed from bot_runtime evidence"
+      }
+    },
+    "Q16-ENDER-DRAGON-REWARDS": {
+      "id": "Q16-ENDER-DRAGON-REWARDS",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:22:00.213Z",
+      "endArrival": "Test passed. Count: 1",
+      "dragonCheck": "Test passed. Count: 1",
+      "dragonStatus": {
+        "latest_op_id": null,
+        "status": "NONE",
+        "unknown_needs_review_count": 0,
+        "pending_ops": []
+      },
+      "dragonKilledInThisScenario": false,
+      "killVerificationScenario": "b243a-dragon-kill",
+      "dbHealth": "healthy",
+      "txCount": 6239
+    },
+    "Q17-MULTI-BED-RESPAWN": {
+      "id": "Q17-MULTI-BED-RESPAWN",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:22:40.505Z",
+      "bed1Head": "2394,120,2399",
+      "bed2Head": "2392,120,2399",
+      "bedsList": [
+        "[登録済みベッド] 最新順 (2 件)",
+        "[1] world (2392,120,2399) gen=2",
+        "[2] world (2394,120,2399) gen=1",
+        "削除: /beds remove <番号> / 全件削除: /beds clear"
+      ],
+      "coordsBeforeBreak": [
+        "2392,120,2399",
+        "2394,120,2399"
+      ],
+      "removeLines": [
+        "ベッド履歴 1 を削除しました。"
+      ],
+      "bedsListAfterBreak": [
+        "[登録済みベッド] 最新順 (1 件)",
+        "[1] world (2394,120,2399) gen=1",
+        "削除: /beds remove <番号> / 全件削除: /beds clear"
+      ],
+      "coordsAfterBreak": [
+        "2394,120,2399"
+      ]
+    },
+    "Q22-CHUNK-LOADER-SAVEPOINT1": {
+      "id": "Q22-CHUNK-LOADER-SAVEPOINT1",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:22:49.309Z",
+      "listPlaced": [
+        "[チャンクローダー] 設置中: 1 基",
+        "876e5f1c-7697-4f61-a973-3495003da2c3 status=OUT_OF_FUEL 残り時間=0分 座標=2401,120,2400",
+        "[受取待ち] 返却: 0 件"
+      ],
+      "listActive": [
+        "[チャンクローダー] 設置中: 1 基",
+        "876e5f1c-7697-4f61-a973-3495003da2c3 status=ACTIVE 残り時間=30分 座標=2401,120,2400",
+        "[受取待ち] 返却: 0 件"
+      ],
+      "listAfterBreak": [
+        "[チャンクローダー] 設置中: 1 基",
+        "876e5f1c-7697-4f61-a973-3495003da2c3 status=REMOVING_PENDING_WORLD 残り時間=0分 座標=2401,120,2400",
+        "[受取待ち] 返却: 1 件",
+        "61874df8-7380-49dd-aa0b-cdc08a26b26a status=LOCKED_PENDING_WORLD_SAVE (claim: /chunkloader claim 61874df8-7380-49dd-aa0b-cdc08a26b26a)"
+      ],
+      "coalBefore": 16,
+      "coalAfter": 15,
+      "peakActiveLoaderTickets": 1,
+      "peakActualPluginTickets": 1,
+      "blockAfterBreak": "air"
+    },
+    "Q23-INSPECT-STICK-GUIDANCE": {
+      "id": "Q23-INSPECT-STICK-GUIDANCE",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:22:51.124Z",
+      "sticksBefore": 0,
+      "sticksAfter": 0,
+      "guidanceLines": [
+        "CoreProtect が導入されていないため、調査棒を発行できません。"
+      ]
+    },
+    "DIAG-METRICS-GATE": {
+      "id": "DIAG-METRICS-GATE",
+      "pass": true,
+      "recordedAt": "2026-12-19T04:22:51.233Z",
+      "metrics": {
+        "queue_depth": 0,
+        "tx_count": 7420,
+        "tx_p95_ms": 0.425,
+        "tx_max_ms": 2.377,
+        "dat_save_write_p95_ms": 7.24,
+        "dat_save_write_max_ms": 7.24,
+        "dat_snapshot_read_p95_ms": 7.98,
+        "dat_snapshot_read_max_ms": 7.98,
+        "active_loader_tickets": 0,
+        "activating_ticketed_count": 0,
+        "activating_pending_async_count": 0,
+        "actual_plugin_tickets": 0,
+        "peak_active_loader_tickets": 1,
+        "peak_actual_plugin_tickets": 1,
+        "creeper_new_chunk_load_count": 2043,
+        "creeper_populate_event_count": 2043,
+        "creeper_non_main_thread_event_count": 0,
+        "creeper_sealed_chunk_count": 991,
+        "db_health": "healthy",
+        "mending_total_ops": 1,
+        "mending_committed_ops": 1,
+        "mending_review_required_ops": 0,
+        "mending_rolled_back_ops": 0,
+        "mending_tx_count": 3,
+        "mending_queue_depth": 0,
+        "mending_tx_p95_ms": 0.498,
+        "mending_tx_max_ms": 0.498,
+        "mending_dat_save_write_p95_ms": 6.797,
+        "mending_dat_save_write_max_ms": 6.797,
+        "mending_dat_snapshot_read_p95_ms": 5.594,
+        "mending_dat_snapshot_read_max_ms": 5.594,
+        "mending_db_healthy": true
+      },
+      "baseline": {
+        "queue_depth": 0,
+        "tx_count": 1531,
+        "tx_p95_ms": 0.612,
+        "tx_max_ms": 6.451,
+        "dat_save_write_p95_ms": 0,
+        "dat_save_write_max_ms": 0,
+        "dat_snapshot_read_p95_ms": 0,
+        "dat_snapshot_read_max_ms": 0,
+        "active_loader_tickets": 0,
+        "activating_ticketed_count": 0,
+        "activating_pending_async_count": 0,
+        "actual_plugin_tickets": 0,
+        "peak_active_loader_tickets": 0,
+        "peak_actual_plugin_tickets": 0,
+        "creeper_new_chunk_load_count": 305,
+        "creeper_populate_event_count": 305,
+        "creeper_non_main_thread_event_count": 0,
+        "creeper_sealed_chunk_count": 228,
+        "db_health": "healthy",
+        "mending_total_ops": 0,
+        "mending_committed_ops": 0,
+        "mending_review_required_ops": 0,
+        "mending_rolled_back_ops": 0,
+        "mending_tx_count": 0,
+        "mending_queue_depth": 0,
+        "mending_tx_p95_ms": 0,
+        "mending_tx_max_ms": 0,
+        "mending_dat_save_write_p95_ms": 0,
+        "mending_dat_save_write_max_ms": 0,
+        "mending_dat_snapshot_read_p95_ms": 0,
+        "mending_dat_snapshot_read_max_ms": 0,
+        "mending_db_healthy": true
+      }
+    }
+  }
+}

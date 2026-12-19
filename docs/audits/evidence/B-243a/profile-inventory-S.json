@@ -1,0 +1,63 @@
+{
+    "utc":  "2026-12-19T03:56:45.0669744Z",
+    "stage":  "S",
+    "jarCount":  1,
+    "jars":  [
+                 {
+                     "name":  "FuguQoL.jar",
+                     "size":  856961,
+                     "sha256":  "14ad3156208e99ec4cf6e6a92f4d35994392a7e3df80a3b7de5e8b6a9b0c77b2"
+                 }
+             ],
+    "configSha256":  {
+                         "FuguCore":  "17943f6f02e6b501c00b5c00a29ff4ef799a46793fe3e1a813766d02b9a4f135",
+                         "FuguQoL":  "41b658becaede91bbd5d98b1e4b6d8cffa82263f64402e27eb5c783563daa9e4"
+                     },
+    "companionRequiredEffective":  true,
+    "identityAndSpi":  {
+                           "stage":  "profile-s",
+                           "profileMode":  "S",
+                           "enchantIdentity":  null,
+                           "qolIdentity":  {
+                                               "plugin":  "FuguQoL",
+                                               "boot_id":  "f806fcee-5e4d-49bb-8530-b71d47e9ee1d",
+                                               "boot_gen":  1,
+                                               "jvm_pid":  45256,
+                                               "pid":  45256,
+                                               "process_start_ms":  1797652594083,
+                                               "server_dir_hash":  "0e441ce8f85d54e0f57a7f3b71c8feeb378f0a2f33acbeba5c7e409984ff2459",
+                                               "sqlite_code_source":  "file:/C:/Users/12100f/AppData/Local/fugu-verify/b243a-sandbox/runs/20261219-125611-p44420/server-profile-s/libraries/org/xerial/sqlite-jdbc/3.49.1.0/sqlite-jdbc-3.49.1.0.jar#sha256=5c8609d2ca341deb8c6f71778974b5ba4995c7d32d7c7c89d9392a3e72c39291",
+                                               "db_health":  "healthy",
+                                               "standalone_safe":  true,
+                                               "current_tick":  28,
+                                               "spi_matrix":  [
+
+                                                              ]
+                                           },
+                           "spiMatrixTotal":  0,
+                           "spiMatrixReady":  0,
+                           "spiMatrixRegisteredReady":  0,
+                           "spiMatrixNotInstalledQol":  0,
+                           "enchantSpiMatrix":  null,
+                           "qolSpiMatrix":  {
+                                                "total":  0,
+                                                "registeredReady":  0,
+                                                "notInstalledQol":  0
+                                            }
+                       },
+    "listeningPorts":  [
+                           {
+                               "localAddress":  "127.0.0.1",
+                               "localPort":  1127,
+                               "owningPid":  45256
+                           },
+                           {
+                               "localAddress":  "127.0.0.1",
+                               "localPort":  25579,
+                               "owningPid":  45256
+                           }
+                       ],
+    "activeWfpFilterCount":  6,
+    "activeWfpHardBlockCount":  4,
+    "wfpHeartbeatUtc":  "2026-12-19T03:56:44.6069253Z"
+}

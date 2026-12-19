@@ -8,6 +8,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.server.PluginEnableEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /** B-149: Fugu Raid Reborn (modular multi-floor extraction raid). */
@@ -39,6 +40,9 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
     private boolean hubPanelRegistered;
     private RaidMapEventProvider mapEventProvider;
     private boolean mapEventRegistered;
+    private RaidQolQueryBridge qolBridge;
+    private boolean qolRegistered;
+    private long qolRegistrationGeneration;
 
     @Override
     public void onEnable() {
@@ -46,6 +50,10 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         RaidConfig config = new RaidConfig(this);
         enabled = config.enabled();
         if (!enabled) {
+            // B-243a section 1.4 row 8: register an explicit-disabled SPI so callers can
+            // distinguish a normal non-owner from a not-ready provider.
+            registerQolSpi();
+            getServer().getPluginManager().registerEvents(this, this);
             getLogger().info("FuguRaid disabled by config.");
             return;
         }
@@ -204,6 +212,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
             raid.setExecutor(command);
             raid.setTabCompleter(command);
         }
+        registerQolSpi();
         registerHubPanel();
         registerMapEventProvider();
         int swept = sweepResidualOnEnable();
@@ -315,6 +324,86 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    /**
+     * B-243a softdepend QoL SPI registration with {@code Class.forName}/{@code LinkageError}
+     * isolation: any previously registered bridge is unregistered first so re-registration
+     * (initial enable and {@link PluginEnableEvent} follow-up) always leaves exactly one
+     * registration per contract. With {@code enabled: false} an explicit-disabled bridge is
+     * registered instead of nothing.
+     */
+    private void registerQolSpi() {
+        unregisterQolSpi();
+        try {
+            ClassLoader loader = FuguRaidPlugin.class.getClassLoader();
+            Class.forName("dev.fugu.api.qol.ProtectedBlockQuerySpi", false, loader);
+            Class.forName("dev.fugu.api.qol.PlayerActionGuardSpi", false, loader);
+            Class.forName("dev.fugu.api.qol.RespawnContext", false, loader);
+        } catch (ClassNotFoundException | LinkageError ex) {
+            getLogger().info("FuguCore QoL SPI not available; skipping raid QoL registration");
+            return;
+        }
+        if (getServer().getPluginManager().getPlugin("FuguCore") == null) {
+            // Class visibility without a loaded owner is not a trustworthy registration.
+            return;
+        }
+        try {
+            qolBridge =
+                    new RaidQolQueryBridge(world, runService, !enabled, ++qolRegistrationGeneration);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.ProtectedBlockQuerySpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            getServer()
+                    .getServicesManager()
+                    .register(
+                            dev.fugu.api.qol.PlayerActionGuardSpi.class,
+                            qolBridge,
+                            this,
+                            org.bukkit.plugin.ServicePriority.Normal);
+            qolRegistered = true;
+        } catch (LinkageError ex) {
+            qolBridge = null;
+            qolRegistered = false;
+            getLogger().info("FuguCore QoL SPI linkage unavailable; skipping raid QoL registration");
+        }
+    }
+
+    private void unregisterQolSpi() {
+        if (!qolRegistered || qolBridge == null) {
+            qolBridge = null;
+            qolRegistered = false;
+            return;
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.ProtectedBlockQuerySpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; continue disabling.
+        }
+        try {
+            getServer()
+                    .getServicesManager()
+                    .unregister(dev.fugu.api.qol.PlayerActionGuardSpi.class, qolBridge);
+        } catch (LinkageError | RuntimeException ignored) {
+            // FuguCore API unavailable during shutdown; continue disabling.
+        } finally {
+            qolBridge = null;
+            qolRegistered = false;
+        }
+    }
+
+    /** Softdepend follow-up: FuguCore enabling after this plugin re-registers the QoL bridge. */
+    @EventHandler
+    public void onPluginEnable(PluginEnableEvent event) {
+        if (event.getPlugin() != null && "FuguCore".equals(event.getPlugin().getName())) {
+            registerQolSpi();
+        }
+    }
+
     private void registerHubPanel() {
         try {
             ClassLoader loader = FuguRaidPlugin.class.getClassLoader();
@@ -381,6 +470,7 @@ public final class FuguRaidPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        unregisterQolSpi();
         if (hubPanelRegistered && hubPanelProvider != null) {
             try {
                 getServer()

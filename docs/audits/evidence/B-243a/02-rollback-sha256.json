@@ -1,0 +1,29 @@
+{
+    "utc":  "2026-12-19T04:30:06.3152161Z",
+    "sourceServerDir":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\b243a-sandbox\\runs\\20261219-125611-p44420\\server-crash-1b",
+    "checkpointDir":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\b243a-sandbox\\runs\\20261219-125611-p44420\\checkpoint-quiescent",
+    "restoredServerDir":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\b243a-sandbox\\runs\\20261219-125611-p44420\\server-rollback",
+    "sourceFileCount":  1219,
+    "checkpointFileCount":  1219,
+    "restoredFileCount":  1219,
+    "fileCount":  1219,
+    "snapshotMissing":  [
+
+                        ],
+    "snapshotExtra":  [
+
+                      ],
+    "snapshotShaMismatch":  [
+
+                            ],
+    "missingCount":  0,
+    "extraCount":  0,
+    "shaMismatchCount":  0,
+    "restoreShaMismatch":  [
+
+                           ],
+    "corruptionCount":  0,
+    "pathSetExactMatch":  true,
+    "spiMatrixVerified":  true,
+    "legacyBootProfile":  "F-OFF"
+}

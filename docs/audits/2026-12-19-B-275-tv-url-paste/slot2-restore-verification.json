@@ -1,0 +1,62 @@
+{
+  "batch": "B-275-TV-URL-PASTE-AND-SHOTS",
+  "slot": "slot-2",
+  "target": "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-2",
+  "backupManifest": "slot2-backup-before.tsv",
+  "backupManifestSha256": "4745b0ba19f101fae7dc7d7032a385388efe2d6eebcacb3eb2299931a2080e6a",
+  "backupFiles": 59,
+  "backupBytes": 6490719,
+  "restoreMethod": "manual restore from local temp backup after capture run (plugins/FuguTv directory including tv.db, plugins/FuguTv.jar, plugins/FuguCore selected files, plugins/FuguVillagerBridge selected files, world/players, world/data, world/dimensions/minecraft/overworld/data, world/level.dat*, usercache.json, server.properties, ops.json) + remove newly generated region r.117.117 files",
+  "deployedFuguTvJarBeforeRun": {
+    "file": "plugins/FuguTv.jar",
+    "sha256": "7063d3bbd20c83b26104594b2af2385d2741ff00f56e80535541636ba896694a",
+    "bytes": 595201,
+    "note": "B-275 URL paste build (worktree :fugu-tv:jar); replaced temporarily for the capture run only"
+  },
+  "restoredFuguTvJarAfterRun": {
+    "file": "plugins/FuguTv.jar",
+    "sha256": "4b4dc5e29cdb5217a43e8aad7f5ac519a0f0a6920cf7a2673320db8fdfa69841",
+    "bytes": 594915,
+    "note": "original slot-2 deployed jar restored byte-for-byte"
+  },
+  "fixtureDb": {
+    "description": "copy of slot-2 tv-backup-1797649558444.db with one ACTIVE row (29d77509-ad34-4b00-9f7a-e3f403f01a56) moved to (60009,150,60014), world=world, world_uuid=00000000-0000-0000-0000-000000000000",
+    "sha256": "afe26fe7111067ca23bca7e9cfc68aca5f3340236fa622aa79ba3d9a78a651be",
+    "bytes": 274432,
+    "temporaryPathDuringRun": "C:\\Users\\12100f\\AppData\\Local\\Temp\\opencode\\b275-tv-fixture.db",
+    "productionUsed": false
+  },
+  "afterRestoreSha256Mismatches": 0,
+  "restoredFiles": 59,
+  "removedNewRegionFiles": [
+    "world/dimensions/minecraft/overworld/region/r.117.117.mca",
+    "world/dimensions/minecraft/overworld/entities/r.117.117.mca",
+    "world/dimensions/minecraft/overworld/poi/r.117.117.mca"
+  ],
+  "newRegionFilesAbsentBeforeAndAfter": true,
+  "realClientTest": {
+    "runId": "20261219-122557-slot-2-p44380-b234b-tv-showcase",
+    "pass": true,
+    "reportPass": true,
+    "clientExitCode": 0,
+    "timedOut": false,
+    "screenshotCount": 8,
+    "serverFuguErrorCount": 0,
+    "serverErrorCount": 0,
+    "companionGateVerified": true,
+    "linkPlayAcceptedObserved": true,
+    "linkPlayAttempts": 1,
+    "linkPlayWaitedTicks": 1,
+    "linkPlayLastTvLine": "tv: accepted"
+  },
+  "realClientTestRestore": {
+    "restoreOk": true,
+    "propertiesByteMatch": true,
+    "opsJsonMatch": true,
+    "configByteMatch": true,
+    "propertiesSha256Before": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "propertiesSha256After": "ed7b78414279dfeb498619fec94cf42541b00abc89a20a8b79b35a710ae1d324",
+    "opsSha256Before": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d",
+    "opsSha256After": "7ea86ea9b96c15de83c21fe978cb0643bf6bf3a9291fb08744cd9d3fbb3d088d"
+  }
+}

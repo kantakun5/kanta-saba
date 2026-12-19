@@ -87,7 +87,7 @@ public final class LifeWireCodec {
 
         boolean isKnownMsgType(int msgType) {
             return switch (this) {
-                case C2S -> msgType >= 0x01 && msgType <= 0x0A;
+                case C2S -> msgType >= 0x01 && msgType <= 0x0B;
                 case S2C -> msgType >= 0x01 && msgType <= 0x04;
                 case HUD -> msgType >= 0x01 && msgType <= 0x03;
                 case VFX -> msgType >= 0x01 && msgType <= 0x03;
@@ -209,6 +209,13 @@ public final class LifeWireCodec {
         @Override public int msgType() { return 0x0A; }
     }
 
+    /** B-283 weekly-trial action: 0=DELIVER_BOSS_ITEM, 1=SELECT_JOB_XP, 2=CLAIM. */
+    public record WeeklyTrialAction(long sessionGen, long worldTransitionGen, String requestId, long expectedVersion,
+                                    long clientDeadlineEpochMs, int jobId, int action) implements WireMessage {
+        @Override public Channel channel() { return Channel.C2S; }
+        @Override public int msgType() { return 0x0B; }
+    }
+
     // ---------- FLF1 (S2C) section payloads ----------
 
     public interface SectionPayload {
@@ -270,6 +277,39 @@ public final class LifeWireCodec {
     public record SettingsAndFlags(boolean hudEnabled, int wandPreviewMode, boolean autoConsentDeny,
                                    int pinnedQuestSlot, long featureFlagsMask) implements SectionPayload {
         @Override public int sectionKind() { return 6; }
+    }
+
+    public record MasteryRow(int jobId, long masteryXp, int masteryRank, int proofCount) {
+    }
+
+    public record MasteryList(List<MasteryRow> rows) implements SectionPayload {
+        public MasteryList {
+            rows = rows == null ? null : List.copyOf(rows);
+        }
+
+        @Override public int sectionKind() { return 7; }
+    }
+
+    public record WeeklyTrialRow(int jobId, int choice, int status, int progressXp, boolean eligible) {
+    }
+
+    public record WeeklyTrialList(String weekKey, List<WeeklyTrialRow> rows) implements SectionPayload {
+        public WeeklyTrialList {
+            rows = rows == null ? null : List.copyOf(rows);
+        }
+
+        @Override public int sectionKind() { return 8; }
+    }
+
+    public record CodexRow(int jobId, int slotMask) {
+    }
+
+    public record CodexList(List<CodexRow> rows) implements SectionPayload {
+        public CodexList {
+            rows = rows == null ? null : List.copyOf(rows);
+        }
+
+        @Override public int sectionKind() { return 9; }
     }
 
     public record SectionEntry(int sectionKind, SectionPayload payload) {
@@ -637,6 +677,54 @@ public final class LifeWireCodec {
         require(LifePayoutCalculator.isValidDayKey(dayKey), "REJECT_INVALID_DAY_KEY", "dayKey " + dayKey);
     }
 
+    private static void checkWeekKey(String weekKey) {
+        require(LifePayoutCalculator.isValidWeekKey(weekKey), "REJECT_INVALID_WEEK_KEY", "weekKey " + weekKey);
+    }
+
+    /**
+     * The {@code requestId} of a client-to-server message (or an S2C
+     * {@link ActionResult}); {@code null} for messages that carry none.
+     */
+    public static String requestIdOf(WireMessage message) {
+        if (message instanceof SwitchMainJobs m) {
+            return m.requestId();
+        }
+        if (message instanceof AssignSkill m) {
+            return m.requestId();
+        }
+        if (message instanceof CastSkill m) {
+            return m.requestId();
+        }
+        if (message instanceof ConsentResponse m) {
+            return m.requestId();
+        }
+        if (message instanceof QuestClaim m) {
+            return m.requestId();
+        }
+        if (message instanceof QuestReroll m) {
+            return m.requestId();
+        }
+        if (message instanceof QuestBonusQuery m) {
+            return m.requestId();
+        }
+        if (message instanceof MilestoneClaim m) {
+            return m.requestId();
+        }
+        if (message instanceof ToggleSetting m) {
+            return m.requestId();
+        }
+        if (message instanceof SyncStateRequest m) {
+            return m.requestId();
+        }
+        if (message instanceof WeeklyTrialAction m) {
+            return m.requestId();
+        }
+        if (message instanceof ActionResult m) {
+            return m.requestId();
+        }
+        return null;
+    }
+
     private static void checkJob(int jobId) {
         require(jobId >= 0 && jobId <= 6, REJECT_OUT_OF_RANGE_JOB, "jobId " + jobId);
     }
@@ -663,6 +751,75 @@ public final class LifeWireCodec {
                 }
                 require(curr > prev, REJECT_SECTION_OR_PAGE_INTEGRITY, "jobIds must be ascending");
             }
+        }
+    }
+
+    private static void checkSection7Rows(List<MasteryRow> rows) {
+        require(rows != null && rows.size() == 7, REJECT_FRAME_OR_COUNT_LIMIT, "masteryCount");
+        int prevJob = -1;
+        for (MasteryRow row : rows) {
+            require(row != null, REJECT_SECTION_OR_PAGE_INTEGRITY, "mastery row null");
+            checkJob(row.jobId());
+            require(row.jobId() == prevJob + 1, REJECT_SECTION_OR_PAGE_INTEGRITY,
+                    "mastery rows must be ascending 0..6");
+            prevJob = row.jobId();
+            require(row.masteryXp() >= 0L && row.masteryXp() <= LifeMasteryCatalog.MAX_XP,
+                    "REJECT_OUT_OF_RANGE", "masteryXp");
+            require(row.masteryRank() >= 0 && row.masteryRank() <= LifeMasteryCatalog.MAX_RANK,
+                    "REJECT_OUT_OF_RANGE", "masteryRank");
+            require(LifeMasteryCatalog.rankForXp(row.masteryXp()) == row.masteryRank(),
+                    REJECT_SECTION_OR_PAGE_INTEGRITY, "rank must equal rankForXp(xp)");
+            require(row.proofCount() >= 0 && row.proofCount() <= LifeMasteryCatalog.MAX_PROOF_COUNT,
+                    "REJECT_OUT_OF_RANGE", "proofCount");
+        }
+    }
+
+    private static void checkSection8Rows(List<WeeklyTrialRow> rows) {
+        require(rows != null && rows.size() <= LifeMasteryCatalog.MAX_WEEKLY_TRIALS,
+                REJECT_FRAME_OR_COUNT_LIMIT, "trialCount");
+        int prevJob = -1;
+        Set<Integer> seen = new HashSet<>();
+        for (WeeklyTrialRow row : rows) {
+            require(row != null, REJECT_SECTION_OR_PAGE_INTEGRITY, "trial row null");
+            checkJob(row.jobId());
+            require(seen.add(row.jobId()), REJECT_SECTION_OR_PAGE_INTEGRITY, "duplicate trial job");
+            require(row.jobId() > prevJob, REJECT_SECTION_OR_PAGE_INTEGRITY,
+                    "trial rows must be ascending");
+            prevJob = row.jobId();
+            require(row.choice() >= 0 && row.choice() <= 2, "REJECT_OUT_OF_RANGE", "trial choice");
+            require(row.status() >= 0 && row.status() <= 2, "REJECT_OUT_OF_RANGE", "trial status");
+            require(row.progressXp() >= 0 && row.progressXp() <= LifeMasteryCatalog.WEEKLY_TRIAL_XP_GOAL,
+                    "REJECT_OUT_OF_RANGE", "trial progressXp");
+            switch (row.choice()) {
+                case 0 -> require(row.status() == 0 && row.progressXp() == 0,
+                        REJECT_SECTION_OR_PAGE_INTEGRITY, "NONE trial must be ACTIVE with 0 progress");
+                case 1 -> require(row.status() >= 1 && row.progressXp() == 0,
+                        REJECT_SECTION_OR_PAGE_INTEGRITY, "BOSS_ITEM trial must be COMPLETED/CLAIMED with 0 progress");
+                case 2 -> {
+                    if (row.status() == 0) {
+                        require(row.progressXp() < LifeMasteryCatalog.WEEKLY_TRIAL_XP_GOAL,
+                                REJECT_SECTION_OR_PAGE_INTEGRITY, "ACTIVE JOB_XP trial progress below goal");
+                    } else {
+                        require(row.progressXp() == LifeMasteryCatalog.WEEKLY_TRIAL_XP_GOAL,
+                                REJECT_SECTION_OR_PAGE_INTEGRITY, "COMPLETED/CLAIMED JOB_XP trial progress at goal");
+                    }
+                }
+                default -> { /* choice range already checked above */ }
+            }
+        }
+    }
+
+    private static void checkSection9Rows(List<CodexRow> rows) {
+        require(rows != null && rows.size() == 7, REJECT_FRAME_OR_COUNT_LIMIT, "codexCount");
+        int prevJob = -1;
+        for (CodexRow row : rows) {
+            require(row != null, REJECT_SECTION_OR_PAGE_INTEGRITY, "codex row null");
+            checkJob(row.jobId());
+            require(row.jobId() == prevJob + 1, REJECT_SECTION_OR_PAGE_INTEGRITY,
+                    "codex rows must be ascending 0..6");
+            prevJob = row.jobId();
+            require(LifeMasteryCatalog.isValidCollectionSlotMask(row.slotMask()),
+                    "REJECT_OUT_OF_RANGE", "codex slotMask");
         }
     }
 
@@ -875,6 +1032,22 @@ public final class LifeWireCodec {
                 require((settings.featureFlagsMask() & ~0xFL) == 0L,
                         REJECT_SECTION_OR_PAGE_INTEGRITY, "undefined feature flag bits must be 0");
             }
+            case 7 -> {
+                require(payload instanceof MasteryList, REJECT_SECTION_OR_PAGE_INTEGRITY, "sec7 type");
+                MasteryList list = (MasteryList) payload;
+                checkSection7Rows(list.rows());
+            }
+            case 8 -> {
+                require(payload instanceof WeeklyTrialList, REJECT_SECTION_OR_PAGE_INTEGRITY, "sec8 type");
+                WeeklyTrialList list = (WeeklyTrialList) payload;
+                checkWeekKey(list.weekKey());
+                checkSection8Rows(list.rows());
+            }
+            case 9 -> {
+                require(payload instanceof CodexList, REJECT_SECTION_OR_PAGE_INTEGRITY, "sec9 type");
+                CodexList list = (CodexList) payload;
+                checkSection9Rows(list.rows());
+            }
             default -> throw fail(REJECT_SECTION_OR_PAGE_INTEGRITY, "sectionKind " + kind);
         }
     }
@@ -974,6 +1147,11 @@ public final class LifeWireCodec {
             checkFlkEnvelope(m.sessionGen(), m.worldTransitionGen(), m.requestId(),
                     m.expectedVersion(), m.clientDeadlineEpochMs());
             require(m.syncScope() >= 1 && m.syncScope() <= 3, "REJECT_OUT_OF_RANGE", "syncScope");
+        } else if (message instanceof WeeklyTrialAction m) {
+            checkFlkEnvelope(m.sessionGen(), m.worldTransitionGen(), m.requestId(),
+                    m.expectedVersion(), m.clientDeadlineEpochMs());
+            checkJob(m.jobId());
+            require(m.action() >= 0 && m.action() <= 2, "REJECT_OUT_OF_RANGE", "trial action");
         } else if (message instanceof StatePage m) {
             checkGeneration(m.sessionGen(), m.worldTransitionGen());
             require(m.stateVersion() >= 0L, "REJECT_NEGATIVE_VALUE", "stateVersion");
@@ -1196,6 +1374,11 @@ public final class LifeWireCodec {
             writeFlkEnvelope(writer, m.sessionGen(), m.worldTransitionGen(), m.requestId(),
                     m.expectedVersion(), m.clientDeadlineEpochMs());
             writer.u8(m.syncScope());
+        } else if (message instanceof WeeklyTrialAction m) {
+            writeFlkEnvelope(writer, m.sessionGen(), m.worldTransitionGen(), m.requestId(),
+                    m.expectedVersion(), m.clientDeadlineEpochMs());
+            writer.u8(m.jobId());
+            writer.u8(m.action());
         } else if (message instanceof StatePage m) {
             writer.i64(m.sessionGen());
             writer.i64(m.worldTransitionGen());
@@ -1450,6 +1633,30 @@ public final class LifeWireCodec {
             writer.bool(p.autoConsentDeny());
             writer.i8(p.pinnedQuestSlot());
             writer.u32(p.featureFlagsMask());
+        } else if (payload instanceof MasteryList p) {
+            writer.u8(p.rows().size());
+            for (MasteryRow row : p.rows()) {
+                writer.u8(row.jobId());
+                writer.u32(row.masteryXp());
+                writer.u8(row.masteryRank());
+                writer.u32(row.proofCount());
+            }
+        } else if (payload instanceof WeeklyTrialList p) {
+            writer.string(p.weekKey(), 10);
+            writer.u8(p.rows().size());
+            for (WeeklyTrialRow row : p.rows()) {
+                writer.u8(row.jobId());
+                writer.u8(row.choice());
+                writer.u8(row.status());
+                writer.u16(row.progressXp());
+                writer.bool(row.eligible());
+            }
+        } else if (payload instanceof CodexList p) {
+            writer.u8(p.rows().size());
+            for (CodexRow row : p.rows()) {
+                writer.u8(row.jobId());
+                writer.u8(row.slotMask());
+            }
         } else {
             throw fail(REJECT_SECTION_OR_PAGE_INTEGRITY, "unknown section payload");
         }
@@ -1588,6 +1795,8 @@ public final class LifeWireCodec {
                     env.expectedVersion(), env.clientDeadlineEpochMs(), reader.readU8(), reader.readI32());
             case 0x0A -> new SyncStateRequest(env.sessionGen(), env.worldTransitionGen(), env.requestId(),
                     env.expectedVersion(), env.clientDeadlineEpochMs(), reader.readU8());
+            case 0x0B -> new WeeklyTrialAction(env.sessionGen(), env.worldTransitionGen(), env.requestId(),
+                    env.expectedVersion(), env.clientDeadlineEpochMs(), reader.readU8(), reader.readU8());
             default -> throw fail(REJECT_UNKNOWN_MSG_TYPE, "FLK1 type " + msgType);
         };
     }
@@ -1707,6 +1916,45 @@ public final class LifeWireCodec {
             }
             case 6 -> new SettingsAndFlags(reader.readBool(), reader.readU8(), reader.readBool(),
                     reader.readI8(), reader.readU32());
+            case 7 -> {
+                int masteryCount = reader.readU8();
+                if (masteryCount != 7) {
+                    throw fail(REJECT_FRAME_OR_COUNT_LIMIT, "masteryCount " + masteryCount);
+                }
+                if (70L > (long) reader.remaining()) {
+                    throw fail(REJECT_FRAME_OR_COUNT_LIMIT, "mastery rows exceed section payload");
+                }
+                List<MasteryRow> rows = new ArrayList<>(masteryCount);
+                for (int i = 0; i < masteryCount; i++) {
+                    rows.add(new MasteryRow(reader.readU8(), reader.readU32(), reader.readU8(),
+                            (int) reader.readU32()));
+                }
+                yield new MasteryList(rows);
+            }
+            case 8 -> {
+                String weekKey = reader.readString(10);
+                int trialCount = reader.readU8Count(LifeMasteryCatalog.MAX_WEEKLY_TRIALS, 6);
+                List<WeeklyTrialRow> rows = new ArrayList<>(trialCount);
+                for (int i = 0; i < trialCount; i++) {
+                    rows.add(new WeeklyTrialRow(reader.readU8(), reader.readU8(), reader.readU8(),
+                            reader.readU16(), reader.readBool()));
+                }
+                yield new WeeklyTrialList(weekKey, rows);
+            }
+            case 9 -> {
+                int codexCount = reader.readU8();
+                if (codexCount != 7) {
+                    throw fail(REJECT_FRAME_OR_COUNT_LIMIT, "codexCount " + codexCount);
+                }
+                if (14L > (long) reader.remaining()) {
+                    throw fail(REJECT_FRAME_OR_COUNT_LIMIT, "codex rows exceed section payload");
+                }
+                List<CodexRow> rows = new ArrayList<>(codexCount);
+                for (int i = 0; i < codexCount; i++) {
+                    rows.add(new CodexRow(reader.readU8(), reader.readU8()));
+                }
+                yield new CodexList(rows);
+            }
             default -> throw fail(REJECT_SECTION_OR_PAGE_INTEGRITY, "sectionKind " + sectionKind);
         };
     }
