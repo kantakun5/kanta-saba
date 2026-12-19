@@ -829,7 +829,11 @@ public final class JukeboxV2BotScenario {
             cut04PhaseSpreadSource = "env";
         }
         // Baseline segment runs with headbang OFF; ON segments re-enable it per segment.
+        // ホストセッション（fugubot2）が 24m 以内で常時再生しているため、CUT04 中は
+        // ホストのヘドバン設定を OFF に固定してクライアントのプローブセッションのみで
+        // ON/OFF を対照する (host session keeps playing for CUT05, only its headbang is OFF)。
         sendCommand(client, "jb headbang off");
+        sendCommand(client, "execute as " + HOST_BOT + " run jukebox headbang off");
         subTicks = 0;
         cut04WaitTotalTicks = 0;
         tickWait = 16;
@@ -935,6 +939,9 @@ public final class JukeboxV2BotScenario {
             }
             JukeboxNetworking.sendControl(own.instanceId(), "SEEK", seekMs);
         }
+        // ON segments turn on only this client's probe session; the host (fugubot2)
+        // session stays OFF for all of CUT04 (set in tickCut04BuildCells) so the
+        // always-playing host session cannot move the arena mobs during OFF segments.
         switch (segment) {
             case BASELINE_OFF, OFF_CALM, OFF_HYPE -> sendCommand(client, "jb headbang off");
             case ON_CALM, ON_CALM2, ON_HYPE -> sendCommand(client, "jb headbang on");
@@ -1106,6 +1113,10 @@ public final class JukeboxV2BotScenario {
             clearCut04Cells(client);
         }
         restoreCut04World(client);
+        // Restore the default headbang ON for both this client and the host bot
+        // (host was pinned OFF for CUT04); chat-only sends, failure is non-fatal.
+        sendCommand(client, "jb headbang on");
+        sendCommand(client, "execute as " + HOST_BOT + " run jukebox headbang on");
         sendCommand(client, "tp " + user + " 10005.0 150 10007.2 facing 10005.5 150.85 10002.2");
         sendCommand(client, "execute if entity @e[type=item,distance=..30] run kill @e[type=item,distance=..30]");
         sendCommand(client, "jb listen " + HOST_BOT);
@@ -2049,7 +2060,11 @@ public final class JukeboxV2BotScenario {
                 }
                 json.append("]");
             }
-            json.append("}");
+            // Brace balance per segment: "mobs":{...} opened above and the segment
+            // object {"segment":...} must both close here, i.e. "}}" (the report
+            // builder in buildCut04ReportJson already uses "}}" the same way);
+            // a single "}" left the segment unclosed -> invalid cut04-pertick.json.
+            json.append("}}");
         }
         json.append("]}\n");
         Files.writeString(dir.resolve("cut04-pertick.csv"), csv.toString(), StandardCharsets.UTF_8);
