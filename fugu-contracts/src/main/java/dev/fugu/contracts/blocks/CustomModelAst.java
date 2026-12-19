@@ -26,7 +26,8 @@ public record CustomModelAst(
         BlockResolution resolution,
         List<Material> materials,
         List<Vertex> vertices,
-        List<Polygon> polygons) {
+        List<Polygon> polygons,
+        List<Effect> effects) {
 
     public static final int AST_VERSION = 1;
 
@@ -49,10 +50,67 @@ public record CustomModelAst(
     /**
      * One named material. {@code textureOps} may be null on construction and is then
      * treated as empty (no pattern); validate() still enforces every present op.
+     * {@code emissive} is 0..255 (0 = no emission, the legacy default); {@code itemId} is
+     * nullable and, when present, must be a valid namespaced item id
+     * ({@link ModelItemHint#isValidId(String)}).
      */
-    public record Material(String id, int colorRgb, int metallic, int roughness, List<TextureOp> textureOps) {
+    public record Material(
+            String id, int colorRgb, int metallic, int roughness, List<TextureOp> textureOps,
+            int emissive, String itemId) {
         public Material {
             textureOps = copyPreservingNulls(textureOps);
+        }
+
+        /** Legacy 5-arg constructor: {@code emissive=0}, {@code itemId=null}. */
+        public Material(String id, int colorRgb, int metallic, int roughness, List<TextureOp> textureOps) {
+            this(id, colorRgb, metallic, roughness, textureOps, 0, null);
+        }
+    }
+
+    /** Effect kinds carried by a model (B-268). */
+    public enum EffectKind {
+        BLINK,
+        GLOW,
+        PARTICLE
+    }
+
+    /**
+     * One model effect. Construction is permissive (null lists are normalised to empty,
+     * null elements preserved) so {@link CustomModelAst#validate()} stays the single
+     * fail-closed gate for decoded input.
+     */
+    public sealed interface Effect permits BlinkEffect, GlowEffect, ParticleEffect {
+        EffectKind kind();
+    }
+
+    /** Blinking materials: ON for {@code dutyPercent} of each {@code periodTicks}, offset by {@code phaseTicks}. */
+    public record BlinkEffect(List<String> materials, int periodTicks, int dutyPercent, int phaseTicks)
+            implements Effect {
+        public BlinkEffect {
+            materials = copyPreservingNulls(materials);
+        }
+
+        @Override
+        public EffectKind kind() {
+            return EffectKind.BLINK;
+        }
+    }
+
+    /** A static glow halo anchored at a model-unit position. */
+    public record GlowEffect(int x, int y, int z, int colorRgb, int radius) implements Effect {
+        @Override
+        public EffectKind kind() {
+            return EffectKind.GLOW;
+        }
+    }
+
+    /** Periodic particle emission anchored at a model-unit position. */
+    public record ParticleEffect(
+            int x, int y, int z, String particleId, int count, int spread, int periodTicks)
+            implements Effect {
+        @Override
+        public EffectKind kind() {
+            return EffectKind.PARTICLE;
         }
     }
 
@@ -141,16 +199,39 @@ public record CustomModelAst(
         materials = copyPreservingNulls(materials);
         vertices = copyPreservingNulls(vertices);
         polygons = copyPreservingNulls(polygons);
+        effects = copyPreservingNulls(effects);
     }
 
-    /** Convenience constructor: version 1. */
+    /** Legacy 6-arg constructor: {@code effects} is empty (pre-B-268 models). */
+    public CustomModelAst(
+            int astVersion,
+            Footprint footprint,
+            BlockResolution resolution,
+            List<Material> materials,
+            List<Vertex> vertices,
+            List<Polygon> polygons) {
+        this(astVersion, footprint, resolution, materials, vertices, polygons, List.of());
+    }
+
+    /** Convenience constructor: version 1, no effects. */
     public static CustomModelAst of(
             Footprint footprint,
             BlockResolution resolution,
             List<Material> materials,
             List<Vertex> vertices,
             List<Polygon> polygons) {
-        return new CustomModelAst(AST_VERSION, footprint, resolution, materials, vertices, polygons);
+        return new CustomModelAst(AST_VERSION, footprint, resolution, materials, vertices, polygons, List.of());
+    }
+
+    /** Convenience constructor: version 1, with effects. */
+    public static CustomModelAst of(
+            Footprint footprint,
+            BlockResolution resolution,
+            List<Material> materials,
+            List<Vertex> vertices,
+            List<Polygon> polygons,
+            List<Effect> effects) {
+        return new CustomModelAst(AST_VERSION, footprint, resolution, materials, vertices, polygons, effects);
     }
 
     /** Footprint width in model units. Safe on invalid input (0 / clamped, never throws). */
@@ -188,9 +269,10 @@ public record CustomModelAst(
 
     /**
      * Fail-closed validation. Throws {@link IllegalArgumentException} on any violation:
-     * wrong version/resolution/footprint, material count/id/colour/PBR ranges or duplicate
-     * ids, vertex count or out-of-bounds coordinates, polygon count/shape/index/material
-     * errors or degenerate (zero Newell area) polygons, and malformed per-kind texture ops.
+     * wrong version/resolution/footprint, material count/id/colour/PBR/emissive/itemId ranges
+     * or duplicate ids, vertex count or out-of-bounds coordinates, polygon count/shape/index/material
+     * errors or degenerate (zero Newell area) polygons, malformed per-kind texture ops, and
+     * effect count/kind-specific ranges or references.
      */
     public void validate() {
         if (astVersion != AST_VERSION) {
@@ -217,6 +299,7 @@ public record CustomModelAst(
         Set<String> materialIds = validateMaterials();
         validateVertices(maxHeightUnits);
         validatePolygons(materialIds);
+        validateEffects(materialIds, maxHeightUnits);
     }
 
     private Set<String> validateMaterials() {
@@ -250,6 +333,14 @@ public record CustomModelAst(
             }
             if (material.roughness() < 0 || material.roughness() > 255) {
                 throw new IllegalArgumentException("material roughness must be in 0..255");
+            }
+            if (material.emissive() < 0 || material.emissive() > CustomBlockContract.MAX_MODEL_EMISSIVE) {
+                throw new IllegalArgumentException(
+                        "material emissive must be in 0.." + CustomBlockContract.MAX_MODEL_EMISSIVE);
+            }
+            if (material.itemId() != null && !ModelItemHint.isValidId(material.itemId())) {
+                // Do not echo the itemId: it may be arbitrarily large.
+                throw new IllegalArgumentException("material itemId is invalid");
             }
             List<TextureOp> ops = material.textureOps() == null ? List.of() : material.textureOps();
             if (ops.size() > CustomBlockContract.MAX_MODEL_TEXTURE_OPS_PER_MATERIAL) {
@@ -328,6 +419,117 @@ public record CustomModelAst(
             if (newellAreaIsZero(indices)) {
                 throw new IllegalArgumentException("polygons[" + i + "] is degenerate (zero area)");
             }
+        }
+    }
+
+    private void validateEffects(Set<String> materialIds, int maxHeightUnits) {
+        if (effects == null) {
+            throw new IllegalArgumentException("effects must not be null");
+        }
+        if (effects.size() > CustomBlockContract.MAX_MODEL_EFFECTS) {
+            throw new IllegalArgumentException(
+                    "effects must contain at most " + CustomBlockContract.MAX_MODEL_EFFECTS
+                            + " entries: " + effects.size());
+        }
+        int maxX = widthUnits();
+        int maxZ = depthUnits();
+        for (int i = 0; i < effects.size(); i++) {
+            Effect effect = effects.get(i);
+            if (effect == null) {
+                throw new IllegalArgumentException("effects[" + i + "] must not be null");
+            }
+            if (effect instanceof BlinkEffect blink) {
+                validateBlinkEffect(blink, i, materialIds);
+            } else if (effect instanceof GlowEffect glow) {
+                validateEffectPosition(glow.x(), glow.y(), glow.z(), i, maxX, maxZ, maxHeightUnits);
+                if (glow.colorRgb() < 0 || glow.colorRgb() > 0xFFFFFF) {
+                    throw new IllegalArgumentException(
+                            "effects[" + i + "] colorRgb must be sRGB 0x000000..0xFFFFFF");
+                }
+                if (glow.radius() < CustomBlockContract.MIN_MODEL_EFFECT_RADIUS
+                        || glow.radius() > CustomBlockContract.MAX_MODEL_EFFECT_RADIUS) {
+                    throw new IllegalArgumentException(
+                            "effects[" + i + "] radius must be in "
+                                    + CustomBlockContract.MIN_MODEL_EFFECT_RADIUS + ".."
+                                    + CustomBlockContract.MAX_MODEL_EFFECT_RADIUS);
+                }
+            } else if (effect instanceof ParticleEffect particle) {
+                validateEffectPosition(particle.x(), particle.y(), particle.z(), i, maxX, maxZ, maxHeightUnits);
+                if (particle.particleId() == null
+                        || !BlockScriptAst.ALLOWED_PARTICLES.contains(particle.particleId())) {
+                    // Do not echo the particleId: it may be arbitrarily large.
+                    throw new IllegalArgumentException("effects[" + i + "] particleId is not allow-listed");
+                }
+                if (particle.count() < CustomBlockContract.MIN_MODEL_PARTICLE_COUNT
+                        || particle.count() > CustomBlockContract.MAX_MODEL_PARTICLE_COUNT) {
+                    throw new IllegalArgumentException(
+                            "effects[" + i + "] count must be in "
+                                    + CustomBlockContract.MIN_MODEL_PARTICLE_COUNT + ".."
+                                    + CustomBlockContract.MAX_MODEL_PARTICLE_COUNT);
+                }
+                if (particle.spread() < 0 || particle.spread() > CustomBlockContract.MAX_MODEL_PARTICLE_SPREAD) {
+                    throw new IllegalArgumentException(
+                            "effects[" + i + "] spread must be in 0.."
+                                    + CustomBlockContract.MAX_MODEL_PARTICLE_SPREAD);
+                }
+                validateEffectPeriod(particle.periodTicks(), i);
+            } else {
+                throw new IllegalArgumentException("effects[" + i + "] has an unknown kind");
+            }
+        }
+    }
+
+    private void validateBlinkEffect(BlinkEffect blink, int index, Set<String> materialIds) {
+        List<String> materials = blink.materials() == null ? List.of() : blink.materials();
+        if (materials.size() < 1 || materials.size() > CustomBlockContract.MAX_MODEL_MATERIALS) {
+            throw new IllegalArgumentException(
+                    "effects[" + index + "] materials must contain 1.."
+                            + CustomBlockContract.MAX_MODEL_MATERIALS + " entries");
+        }
+        Set<String> seen = new HashSet<>();
+        for (String materialId : materials) {
+            if (materialId == null) {
+                throw new IllegalArgumentException("effects[" + index + "] material must not be null");
+            }
+            if (!seen.add(materialId)) {
+                throw new IllegalArgumentException("effects[" + index + "] has a duplicate material");
+            }
+            if (!materialIds.contains(materialId)) {
+                // Do not echo the material id: it may be arbitrarily large.
+                throw new IllegalArgumentException("effects[" + index + "] references an unknown material");
+            }
+        }
+        validateEffectPeriod(blink.periodTicks(), index);
+        if (blink.dutyPercent() < CustomBlockContract.MIN_MODEL_DUTY_PERCENT
+                || blink.dutyPercent() > CustomBlockContract.MAX_MODEL_DUTY_PERCENT) {
+            throw new IllegalArgumentException(
+                    "effects[" + index + "] dutyPercent must be in "
+                            + CustomBlockContract.MIN_MODEL_DUTY_PERCENT + ".."
+                            + CustomBlockContract.MAX_MODEL_DUTY_PERCENT);
+        }
+        if (blink.phaseTicks() < 0 || blink.phaseTicks() >= blink.periodTicks()) {
+            throw new IllegalArgumentException(
+                    "effects[" + index + "] phaseTicks must be in 0..periodTicks-1");
+        }
+    }
+
+    private void validateEffectPeriod(int periodTicks, int index) {
+        if (periodTicks < CustomBlockContract.MIN_MODEL_EFFECT_PERIOD_TICKS
+                || periodTicks > CustomBlockContract.MAX_MODEL_EFFECT_PERIOD_TICKS) {
+            throw new IllegalArgumentException(
+                    "effects[" + index + "] periodTicks must be in "
+                            + CustomBlockContract.MIN_MODEL_EFFECT_PERIOD_TICKS + ".."
+                            + CustomBlockContract.MAX_MODEL_EFFECT_PERIOD_TICKS);
+        }
+    }
+
+    private void validateEffectPosition(
+            int x, int y, int z, int index, int maxX, int maxZ, int maxHeightUnits) {
+        if (x < 0 || x > maxX || y < 0 || y > maxHeightUnits || z < 0 || z > maxZ) {
+            throw new IllegalArgumentException(
+                    "effects[" + index + "] out of bounds: " + x + "," + y + "," + z
+                            + " for footprint " + footprint.widthCells() + "x" + footprint.depthCells()
+                            + " height<=" + maxHeightUnits);
         }
     }
 

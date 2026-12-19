@@ -1,7 +1,9 @@
 package dev.fugu.contracts.blocks;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Shared immutable DTO records for the blockgen Worker HTTP API (loopback-only internal API;
@@ -41,6 +43,32 @@ public final class BlockGenDtos {
         }
     }
 
+    /**
+     * Normalises an item catalog: {@code null} becomes empty, at most
+     * {@link CustomBlockContract#MAX_MODEL_CATALOG_ITEMS} entries, no null elements and no
+     * duplicate ids. Error messages never echo catalog contents.
+     */
+    private static List<ModelItemHint> validateItemCatalog(List<ModelItemHint> itemCatalog) {
+        if (itemCatalog == null) {
+            return List.of();
+        }
+        if (itemCatalog.size() > CustomBlockContract.MAX_MODEL_CATALOG_ITEMS) {
+            throw new IllegalArgumentException(
+                    "itemCatalog must contain at most " + CustomBlockContract.MAX_MODEL_CATALOG_ITEMS
+                            + " entries");
+        }
+        Set<String> ids = new HashSet<>();
+        for (ModelItemHint hint : itemCatalog) {
+            if (hint == null) {
+                throw new IllegalArgumentException("itemCatalog element must not be null");
+            }
+            if (!ids.add(hint.id())) {
+                throw new IllegalArgumentException("itemCatalog has a duplicate id");
+            }
+        }
+        return List.copyOf(itemCatalog);
+    }
+
     public enum BlockGenStatus {
         QUEUED,
         RUNNING,
@@ -57,6 +85,7 @@ public final class BlockGenDtos {
      * @param playerKey opaque slot key ({@code [a-z0-9_-]{8,64}}) used only for the Worker's
      *                  in-flight-per-player limit; never forwarded to the AI downstream
      * @param effort optional effort profile; {@code null} means the Worker's CLI default applies
+     * @param itemCatalog optional server-limited item hints (B-268); {@code null} means empty
      */
     public record GenerateRequest(
             String requestId,
@@ -67,7 +96,24 @@ public final class BlockGenDtos {
             BlockResolution resolution,
             BlockPhysicsSpec physics,
             long deadlineEpochMs,
-            BlockGenEffort effort) {
+            BlockGenEffort effort,
+            List<ModelItemHint> itemCatalog) {
+        /** Pre-B-268 9-arg constructor (with effort): itemCatalog is empty. */
+        public GenerateRequest(
+                String requestId,
+                String draftId,
+                String playerKey,
+                long draftRev,
+                String prompt,
+                BlockResolution resolution,
+                BlockPhysicsSpec physics,
+                long deadlineEpochMs,
+                BlockGenEffort effort) {
+            this(requestId, draftId, playerKey, draftRev, prompt, resolution, physics,
+                    deadlineEpochMs, effort, List.of());
+        }
+
+        /** Legacy 8-arg constructor: effort is {@code null} and itemCatalog is empty. */
         public GenerateRequest(
                 String requestId,
                 String draftId,
@@ -78,7 +124,7 @@ public final class BlockGenDtos {
                 BlockPhysicsSpec physics,
                 long deadlineEpochMs) {
             this(requestId, draftId, playerKey, draftRev, prompt, resolution, physics,
-                    deadlineEpochMs, null);
+                    deadlineEpochMs, null, List.of());
         }
 
         public GenerateRequest {
@@ -96,6 +142,7 @@ public final class BlockGenDtos {
             if (deadlineEpochMs <= 0) {
                 throw new IllegalArgumentException("deadlineEpochMs must be > 0");
             }
+            itemCatalog = validateItemCatalog(itemCatalog);
         }
     }
 
@@ -106,6 +153,7 @@ public final class BlockGenDtos {
      * @param playerKey opaque slot key ({@code [a-z0-9_-]{8,64}}) used only for the Worker's
      *                  in-flight-per-player limit; never forwarded to the AI downstream
      * @param effort optional effort profile; {@code null} means the Worker's CLI default applies
+     * @param itemCatalog optional server-limited item hints (B-268); {@code null} means empty
      */
     public record EditRequest(
             String requestId,
@@ -117,7 +165,25 @@ public final class BlockGenDtos {
             String prompt,
             BlockResolution resolution,
             long deadlineEpochMs,
-            BlockGenEffort effort) {
+            BlockGenEffort effort,
+            List<ModelItemHint> itemCatalog) {
+        /** Pre-B-268 10-arg constructor (with effort): itemCatalog is empty. */
+        public EditRequest(
+                String requestId,
+                String draftId,
+                String playerKey,
+                long draftRev,
+                String baseModelSha256,
+                String baseModelJson,
+                String prompt,
+                BlockResolution resolution,
+                long deadlineEpochMs,
+                BlockGenEffort effort) {
+            this(requestId, draftId, playerKey, draftRev, baseModelSha256, baseModelJson,
+                    prompt, resolution, deadlineEpochMs, effort, List.of());
+        }
+
+        /** Legacy 9-arg constructor: effort is {@code null} and itemCatalog is empty. */
         public EditRequest(
                 String requestId,
                 String draftId,
@@ -129,7 +195,7 @@ public final class BlockGenDtos {
                 BlockResolution resolution,
                 long deadlineEpochMs) {
             this(requestId, draftId, playerKey, draftRev, baseModelSha256, baseModelJson,
-                    prompt, resolution, deadlineEpochMs, null);
+                    prompt, resolution, deadlineEpochMs, null, List.of());
         }
 
         public EditRequest {
@@ -153,6 +219,7 @@ public final class BlockGenDtos {
             if (deadlineEpochMs <= 0) {
                 throw new IllegalArgumentException("deadlineEpochMs must be > 0");
             }
+            itemCatalog = validateItemCatalog(itemCatalog);
         }
     }
 

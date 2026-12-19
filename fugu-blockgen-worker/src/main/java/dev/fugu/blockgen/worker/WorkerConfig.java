@@ -1,12 +1,17 @@
 package dev.fugu.blockgen.worker;
 
 import dev.fugu.contracts.blocks.BlockGenEffort;
+import dev.fugu.contracts.blocks.CustomBlockContract;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Startup configuration. The shared secret is validated by {@link WorkerSecret} before
@@ -22,7 +27,8 @@ public record WorkerConfig(
         Path workDir,
         boolean production,
         boolean allowDevSecret,
-        BlockGenEffort aiEffort) {
+        BlockGenEffort aiEffort,
+        List<ModelItemHint> itemCatalog) {
 
     public static final String DEFAULT_BIND_HOST = "127.0.0.1";
     public static final int DEFAULT_PORT = 8789;
@@ -49,8 +55,25 @@ public record WorkerConfig(
             BlockGenEffort inferred = BlockGenEffort.inferFromModel(aiModel);
             aiEffort = inferred != null ? inferred : DEFAULT_AI_EFFORT;
         }
+        itemCatalog = normalizeItemCatalog(itemCatalog);
         Objects.requireNonNull(workDir, "workDir");
         workDir = WorkDirValidator.normalize(workDir);
+    }
+
+    private static List<ModelItemHint> normalizeItemCatalog(List<ModelItemHint> catalog) {
+        if (catalog == null) {
+            return List.of();
+        }
+        if (catalog.size() > CustomBlockContract.MAX_MODEL_CATALOG_ITEMS) {
+            throw new IllegalArgumentException("item catalog is invalid");
+        }
+        Set<String> ids = new HashSet<>();
+        for (ModelItemHint hint : catalog) {
+            if (hint == null || !ids.add(hint.id())) {
+                throw new IllegalArgumentException("item catalog is invalid");
+            }
+        }
+        return List.copyOf(catalog);
     }
 
     /** Convenience constructor defaulting bind host to loopback. */
@@ -62,6 +85,12 @@ public record WorkerConfig(
     public WorkerConfig(String bindHost, int port, String secret, URI aiBaseUrl, String aiModel,
                         Path workDir, boolean production) {
         this(bindHost, port, secret, aiBaseUrl, aiModel, workDir, production, false);
+    }
+
+    /** Backwards-compatible 9-arg constructor (with effort): item catalog is empty. */
+    public WorkerConfig(String bindHost, int port, String secret, URI aiBaseUrl, String aiModel,
+                        Path workDir, boolean production, boolean allowDevSecret, BlockGenEffort aiEffort) {
+        this(bindHost, port, secret, aiBaseUrl, aiModel, workDir, production, allowDevSecret, aiEffort, List.of());
     }
 
     /** Backwards-compatible 8-arg constructor: effort is inferred from the model (or MEDIUM). */
@@ -87,6 +116,7 @@ public record WorkerConfig(
         boolean aiModelSpecified = false;
         BlockGenEffort cliEffort = null;
         boolean aiEffortSpecified = false;
+        Path itemCatalogFile = null;
         Path workDir = Path.of(System.getProperty("java.io.tmpdir"), "fugu-blockgen-worker");
 
         for (int i = 0; i < args.length; i++) {
@@ -107,6 +137,7 @@ public record WorkerConfig(
                     aiEffortSpecified = true;
                 }
                 case "--work-dir" -> workDir = parsePathValue(value(args, ++i, a));
+                case "--item-catalog-file" -> itemCatalogFile = parsePathValue(value(args, ++i, a));
                 default -> throw new IllegalArgumentException("unknown argument");
             }
         }
@@ -131,8 +162,11 @@ public record WorkerConfig(
             resolvedEffort = DEFAULT_AI_EFFORT;
         }
         String secret = WorkerSecret.resolveOrThrow(production, inlineSecret, secretFile, allowDev);
+        List<ModelItemHint> itemCatalog = itemCatalogFile == null
+                ? List.of()
+                : WorkerItemCatalog.loadFile(itemCatalogFile);
         return new WorkerConfig(DEFAULT_BIND_HOST, port, secret, aiBaseUrl, resolvedModel, workDir,
-                production, allowDev, resolvedEffort);
+                production, allowDev, resolvedEffort, itemCatalog);
     }
 
     private static String value(String[] args, int idx, String flag) {
@@ -234,6 +268,7 @@ public record WorkerConfig(
     public String toString() {
         return "WorkerConfig[bindHost=" + bindHost + ", port=" + port + ", secret=<redacted>"
                 + ", aiBaseUrl=" + aiBaseUrl + ", aiModel=" + aiModel + ", aiEffort=" + aiEffort
-                + ", workDir=" + workDir + ", production=" + production + "]";
+                + ", workDir=" + workDir + ", production=" + production
+                + ", itemCatalogSize=" + (itemCatalog == null ? 0 : itemCatalog.size()) + "]";
     }
 }

@@ -11,6 +11,7 @@ import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
 import dev.fugu.contracts.blocks.CustomModelAst;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -457,5 +458,119 @@ class AgLocalChatClientRetryTest {
                 base, "m", AgLocalChatClient.defaultClient(), Duration.ZERO));
         assertThrows(IllegalArgumentException.class, () -> new AgLocalChatClient(
                 base, "m", AgLocalChatClient.defaultClient(), Duration.ofSeconds(-1)));
+    }
+
+    // ----- B-268: catalog itemId response validation -----
+
+    private static final ModelItemHint RUBY = new ModelItemHint("fugu_raid:ruby_orb", "Ruby Orb", 0xFF0000);
+    private static final ModelItemHint LENS = new ModelItemHint("fugu_raid:lens", "Abyssal Lens", 0xA1B2C3);
+    private static final String UNLISTED_ITEM = "fugu_raid:not_listed";
+
+    private static CustomModelAst astWithItemId(BlockResolution resolution, String itemId) {
+        CustomModelAst base = AstTestFixtures.simpleAst(resolution, 0x202020);
+        CustomModelAst.Material material = new CustomModelAst.Material(
+                "mat", 0x202020, 0, 128,
+                List.of(CustomModelAst.TextureOp.fill(0x202020)), 120, itemId);
+        return new CustomModelAst(base.astVersion(), base.footprint(), base.resolution(),
+                List.of(material), base.vertices(), base.polygons(), base.effects());
+    }
+
+    private static Step stepWithItemId(String itemId) {
+        return okWithContent(ModelAstParser.toJson(astWithItemId(BlockResolution.R16, itemId)));
+    }
+
+    private static AgLocalChatClient clientWithCliCatalog(ScriptedAiServer server, List<ModelItemHint> catalog) {
+        return new AgLocalChatClient(
+                URI.create("http://127.0.0.1:" + server.port() + "/v1"), "test-model",
+                AgLocalChatClient.defaultClient(), Duration.ofSeconds(10), System::nanoTime, null, catalog);
+    }
+
+    private static BlockGenDtos.GenerateRequest generateRequestWithCatalog(List<ModelItemHint> catalog) {
+        return new BlockGenDtos.GenerateRequest(
+                "retry-cat-1", "draft-1", "playerkey123456", 0, "make a stone block",
+                BlockResolution.R16, AstTestFixtures.physics(), System.currentTimeMillis() + 600_000,
+                null, catalog);
+    }
+
+    @Test
+    void catalogItemIdInRequestCatalogIsAcceptedWithoutRetry() throws Exception {
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(stepWithItemId(RUBY.id())))) {
+            CustomModelAst ast = client(server).generate(generateRequestWithCatalog(List.of(RUBY, LENS)));
+            assertEquals(RUBY.id(), ast.materials().get(0).itemId());
+            assertEquals(120, ast.materials().get(0).emissive());
+            assertEquals(1, server.requestCount());
+        }
+    }
+
+    @Test
+    void catalogItemIdOutsideRequestCatalogRetriesOnceThenSucceeds() throws Exception {
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(
+                stepWithItemId(UNLISTED_ITEM), stepWithItemId(RUBY.id())))) {
+            CustomModelAst ast = client(server).generate(generateRequestWithCatalog(List.of(RUBY)));
+            assertEquals(RUBY.id(), ast.materials().get(0).itemId());
+            assertEquals(2, server.requestCount());
+            assertEquals(server.bodies.get(0), server.bodies.get(1), "retry payload must be identical");
+        }
+    }
+
+    @Test
+    void itemIdWithEmptyCatalogRetriesOnceThenSucceeds() throws Exception {
+        // Legacy request (no catalog) + legacy client (no CLI catalog): any itemId is invalid.
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(
+                stepWithItemId(RUBY.id()), validStep(BlockResolution.R16)))) {
+            CustomModelAst ast = client(server).generate(generateRequest(BlockResolution.R16));
+            assertEquals(BlockResolution.R16, ast.resolution());
+            assertEquals(2, server.requestCount());
+        }
+    }
+
+    @Test
+    void cliDefaultCatalogItemIdIsAcceptedWhenRequestCatalogEmpty() throws Exception {
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(stepWithItemId(RUBY.id())))) {
+            CustomModelAst ast = clientWithCliCatalog(server, List.of(RUBY))
+                    .generate(generateRequest(BlockResolution.R16));
+            assertEquals(RUBY.id(), ast.materials().get(0).itemId());
+            assertEquals(1, server.requestCount(), "CLI-default catalog must be the effective catalog");
+        }
+    }
+
+    @Test
+    void requestCatalogWinsOverCliCatalogForValidation() throws Exception {
+        // Client CLI catalog knows RUBY, but the request catalog (LENS only) wins:
+        // a RUBY itemId must be rejected and retried; a LENS itemId then succeeds.
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(
+                stepWithItemId(RUBY.id()), stepWithItemId(LENS.id())))) {
+            CustomModelAst ast = clientWithCliCatalog(server, List.of(RUBY))
+                    .generate(generateRequestWithCatalog(List.of(LENS)));
+            assertEquals(LENS.id(), ast.materials().get(0).itemId());
+            assertEquals(2, server.requestCount());
+        }
+    }
+
+    @Test
+    void catalogOutsideItemIdTwiceThrowsModelAstInvalidAndStopsAtTwo() throws Exception {
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(
+                stepWithItemId(UNLISTED_ITEM), stepWithItemId(UNLISTED_ITEM), validStep(BlockResolution.R16)))) {
+            WorkerException exception = assertThrows(WorkerException.class,
+                    () -> client(server).generate(generateRequestWithCatalog(List.of(RUBY))));
+            assertWorkerCode(CustomBlockErrorCode.MODEL_AST_INVALID, exception);
+            assertEquals(2, server.requestCount(), "catalog mismatch retries exactly once");
+        }
+    }
+
+    @Test
+    void editCatalogOutsideItemIdRetriesOnceThenSucceeds() throws Exception {
+        CustomModelAst base = AstTestFixtures.simpleAst(BlockResolution.R16, 0x101010);
+        String baseJson = ModelAstParser.toJson(base);
+        BlockGenDtos.EditRequest request = new BlockGenDtos.EditRequest(
+                "retry-edit-cat-1", "draft-1", "playerkey123456", 0,
+                Sha256.hex(baseJson), baseJson, "make it blueish", BlockResolution.R16,
+                System.currentTimeMillis() + 600_000, null, List.of(RUBY));
+        try (ScriptedAiServer server = new ScriptedAiServer(List.of(
+                stepWithItemId(UNLISTED_ITEM), stepWithItemId(RUBY.id())))) {
+            CustomModelAst ast = client(server).generateForEdit(request);
+            assertEquals(RUBY.id(), ast.materials().get(0).itemId());
+            assertEquals(2, server.requestCount());
+        }
     }
 }

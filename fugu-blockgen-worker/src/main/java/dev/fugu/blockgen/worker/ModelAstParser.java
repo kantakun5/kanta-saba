@@ -21,11 +21,17 @@ public final class ModelAstParser {
     private ModelAstParser() {}
 
     private static final Set<String> TOP_KEYS = Set.of(
-            "astVersion", "footprint", "resolution", "materials", "vertices", "polygons");
+            "astVersion", "footprint", "resolution", "materials", "vertices", "polygons", "effects");
     private static final Set<String> FOOTPRINT_KEYS = Set.of("widthCells", "depthCells");
     private static final Set<String> MATERIAL_KEYS = Set.of(
-            "id", "colorRgb", "metallic", "roughness", "texture");
+            "id", "colorRgb", "metallic", "roughness", "texture", "emissive", "itemId");
     private static final Set<String> POLYGON_KEYS = Set.of("vertices", "material");
+    private static final Set<String> EFFECT_KEYS_BLINK = Set.of(
+            "kind", "materials", "periodTicks", "dutyPercent", "phaseTicks");
+    private static final Set<String> EFFECT_KEYS_GLOW = Set.of(
+            "kind", "x", "y", "z", "colorRgb", "radius");
+    private static final Set<String> EFFECT_KEYS_PARTICLE = Set.of(
+            "kind", "x", "y", "z", "particleId", "count", "spread", "periodTicks");
 
     private static final Set<String> OP_KEYS_FILL = Set.of("kind", "colorRgb");
     private static final Set<String> OP_KEYS_RECT = Set.of("kind", "x0", "y0", "x1", "y1", "colorRgb");
@@ -96,7 +102,17 @@ public final class ModelAstParser {
             polygons.add(new CustomModelAst.Polygon(indices, material));
         }
 
-        CustomModelAst ast = new CustomModelAst(version, footprint, resolution, materials, vertices, polygons);
+        List<CustomModelAst.Effect> effects = List.of();
+        Object effectsObj = top.get("effects");
+        if (effectsObj != null) {
+            List<Object> effectObjs = StrictJson.asArray(effectsObj, "effects");
+            effects = new ArrayList<>(effectObjs.size());
+            for (Object eo : effectObjs) {
+                effects.add(parseEffect(StrictJson.asObject(eo, "effect")));
+            }
+        }
+
+        CustomModelAst ast = new CustomModelAst(version, footprint, resolution, materials, vertices, polygons, effects);
         ast.validate();
         return ast;
     }
@@ -123,7 +139,44 @@ public final class ModelAstParser {
                 ops.add(parseOp(StrictJson.asObject(oo, "texture op")));
             }
         }
-        return new CustomModelAst.Material(id, colorRgb, metallic, roughness, ops);
+        int emissive = optIntOr(m, "emissive", 0);
+        String itemId = StrictJson.optString(m, "itemId");
+        return new CustomModelAst.Material(id, colorRgb, metallic, roughness, ops, emissive, itemId);
+    }
+
+    private static CustomModelAst.Effect parseEffect(Map<String, Object> e) {
+        String kindName = StrictJson.asString(StrictJson.required(e, "kind"), "effect.kind");
+        switch (kindName) {
+            case "BLINK" -> {
+                StrictJson.rejectUnknownKeys(e, EFFECT_KEYS_BLINK);
+                List<Object> materialObjs = StrictJson.asArray(
+                        StrictJson.required(e, "materials"), "effect.materials");
+                List<String> materials = new ArrayList<>(materialObjs.size());
+                for (Object mo : materialObjs) {
+                    materials.add(StrictJson.asString(mo, "effect.materials"));
+                }
+                int phaseTicks = optIntOr(e, "phaseTicks", 0);
+                return new CustomModelAst.BlinkEffect(
+                        materials,
+                        reqInt(e, "periodTicks"),
+                        reqInt(e, "dutyPercent"),
+                        phaseTicks);
+            }
+            case "GLOW" -> {
+                StrictJson.rejectUnknownKeys(e, EFFECT_KEYS_GLOW);
+                return new CustomModelAst.GlowEffect(
+                        reqInt(e, "x"), reqInt(e, "y"), reqInt(e, "z"),
+                        reqInt(e, "colorRgb"), reqInt(e, "radius"));
+            }
+            case "PARTICLE" -> {
+                StrictJson.rejectUnknownKeys(e, EFFECT_KEYS_PARTICLE);
+                return new CustomModelAst.ParticleEffect(
+                        reqInt(e, "x"), reqInt(e, "y"), reqInt(e, "z"),
+                        StrictJson.asString(StrictJson.required(e, "particleId"), "effect.particleId"),
+                        reqInt(e, "count"), reqInt(e, "spread"), reqInt(e, "periodTicks"));
+            }
+            default -> throw new IllegalArgumentException("unknown effect kind");
+        }
     }
 
     private static int optIntOr(Map<String, Object> m, String field, int defaultValue) {
@@ -260,7 +313,49 @@ public final class ModelAstParser {
             }
         }
         top.put("polygons", polygons);
+
+        List<Object> effects = new ArrayList<>();
+        if (ast.effects() != null) {
+            for (CustomModelAst.Effect effect : ast.effects()) {
+                effects.add(effectToJson(effect));
+            }
+        }
+        top.put("effects", effects);
         return top;
+    }
+
+    private static Map<String, Object> effectToJson(CustomModelAst.Effect effect) {
+        Map<String, Object> em = new LinkedHashMap<>();
+        if (effect instanceof CustomModelAst.BlinkEffect blink) {
+            em.put("kind", "BLINK");
+            List<Object> materials = new ArrayList<>();
+            if (blink.materials() != null) {
+                materials.addAll(blink.materials());
+            }
+            em.put("materials", materials);
+            em.put("periodTicks", (long) blink.periodTicks());
+            em.put("dutyPercent", (long) blink.dutyPercent());
+            em.put("phaseTicks", (long) blink.phaseTicks());
+        } else if (effect instanceof CustomModelAst.GlowEffect glow) {
+            em.put("kind", "GLOW");
+            em.put("x", (long) glow.x());
+            em.put("y", (long) glow.y());
+            em.put("z", (long) glow.z());
+            em.put("colorRgb", (long) glow.colorRgb());
+            em.put("radius", (long) glow.radius());
+        } else if (effect instanceof CustomModelAst.ParticleEffect particle) {
+            em.put("kind", "PARTICLE");
+            em.put("x", (long) particle.x());
+            em.put("y", (long) particle.y());
+            em.put("z", (long) particle.z());
+            em.put("particleId", particle.particleId());
+            em.put("count", (long) particle.count());
+            em.put("spread", (long) particle.spread());
+            em.put("periodTicks", (long) particle.periodTicks());
+        } else {
+            throw new IllegalArgumentException("unknown effect kind");
+        }
+        return em;
     }
 
     private static Map<String, Object> materialToJson(CustomModelAst.Material material) {
@@ -276,6 +371,10 @@ public final class ModelAstParser {
             }
         }
         mm.put("texture", ops);
+        mm.put("emissive", (long) material.emissive());
+        if (material.itemId() != null) {
+            mm.put("itemId", material.itemId());
+        }
         return mm;
     }
 

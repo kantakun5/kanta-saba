@@ -1,6 +1,8 @@
 package dev.fugu.blockgen.worker;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +33,16 @@ class ModelAstParserTest {
         return boxJson().replace(
                 "\"texture\":[{\"kind\":\"FILL\",\"colorRgb\":3368601}]",
                 "\"texture\":" + textureJson);
+    }
+
+    private static String withEffects(String effectsJson) {
+        return boxJson().replace("\"polygons\":[", "\"effects\":" + effectsJson + ",\"polygons\":[");
+    }
+
+    private static String withMaterialFields(String extraJson) {
+        return boxJson().replace(
+                "\"colorRgb\":3368601,\"texture\"",
+                "\"colorRgb\":3368601," + extraJson + ",\"texture\"");
     }
 
     @Test
@@ -249,5 +261,264 @@ class ModelAstParserTest {
         assertEquals(
                 List.of("steel", "darksteel"),
                 parsed.materials().stream().map(CustomModelAst.Material::id).toList());
+    }
+
+    // ----- B-268: emissive / itemId / effects -----
+
+    @Test
+    void legacyJsonWithoutNewFieldsDefaultsToEmptyEffectsZeroEmissiveNoItemId() {
+        CustomModelAst ast = ModelAstParser.parse(boxJson());
+        assertTrue(ast.effects().isEmpty(), "missing effects defaults to empty");
+        assertEquals(0, ast.materials().get(0).emissive());
+        assertNull(ast.materials().get(0).itemId());
+    }
+
+    @Test
+    void explicitNullNewFieldsDefault() {
+        String json = withMaterialFields("\"emissive\":null,\"itemId\":null")
+                .replace("\"polygons\":[", "\"effects\":null,\"polygons\":[");
+        CustomModelAst ast = ModelAstParser.parse(json);
+        assertTrue(ast.effects().isEmpty());
+        assertEquals(0, ast.materials().get(0).emissive());
+        assertNull(ast.materials().get(0).itemId());
+    }
+
+    @Test
+    void parsesMaterialEmissiveAndItemId() {
+        CustomModelAst ast = ModelAstParser.parse(
+                withMaterialFields("\"emissive\":200,\"itemId\":\"fugu_raid:t5_abyssal_lens\""));
+        assertEquals(200, ast.materials().get(0).emissive());
+        assertEquals("fugu_raid:t5_abyssal_lens", ast.materials().get(0).itemId());
+    }
+
+    @Test
+    void rejectsBadEmissiveAndItemIdWithoutEcho() {
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withMaterialFields("\"emissive\":256")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withMaterialFields("\"emissive\":-1")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withMaterialFields("\"emissive\":\"200\"")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withMaterialFields("\"emissive\":1.5")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withMaterialFields("\"itemId\":123")));
+        String marker = "BAD-MARKER-ID-XYZ";
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withMaterialFields("\"itemId\":\"" + marker + "\"")));
+        assertFalse(ex.getMessage().contains(marker), "itemId must not be echoed");
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withMaterialFields("\"itemId\":\"fugu_raid:HAS SPACE\"")));
+    }
+
+    @Test
+    void parsesAllEffectKindsAndDefaultsBlinkPhase() {
+        String json = withEffects("""
+                [{"kind":"BLINK","materials":["mat"],"periodTicks":20,"dutyPercent":50},
+                 {"kind":"BLINK","materials":["mat"],"periodTicks":10,"dutyPercent":25,"phaseTicks":3},
+                 {"kind":"GLOW","x":8,"y":16,"z":8,"colorRgb":16744448,"radius":12},
+                 {"kind":"PARTICLE","x":8,"y":20,"z":8,"particleId":"minecraft:glow","count":5,"spread":4,"periodTicks":30}]
+                """);
+        CustomModelAst ast = ModelAstParser.parse(json);
+        assertEquals(4, ast.effects().size());
+        CustomModelAst.BlinkEffect blink = (CustomModelAst.BlinkEffect) ast.effects().get(0);
+        assertEquals(CustomModelAst.EffectKind.BLINK, blink.kind());
+        assertEquals(List.of("mat"), blink.materials());
+        assertEquals(20, blink.periodTicks());
+        assertEquals(50, blink.dutyPercent());
+        assertEquals(0, blink.phaseTicks(), "missing phaseTicks defaults to 0");
+        assertEquals(3, ((CustomModelAst.BlinkEffect) ast.effects().get(1)).phaseTicks());
+        // Explicit null phaseTicks also defaults to 0.
+        CustomModelAst nullPhase = ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":20,\"dutyPercent\":50,\"phaseTicks\":null}]"));
+        assertEquals(0, ((CustomModelAst.BlinkEffect) nullPhase.effects().get(0)).phaseTicks());
+        CustomModelAst.GlowEffect glow = (CustomModelAst.GlowEffect) ast.effects().get(2);
+        assertEquals(CustomModelAst.EffectKind.GLOW, glow.kind());
+        assertEquals(12, glow.radius());
+        CustomModelAst.ParticleEffect particle = (CustomModelAst.ParticleEffect) ast.effects().get(3);
+        assertEquals(CustomModelAst.EffectKind.PARTICLE, particle.kind());
+        assertEquals("minecraft:glow", particle.particleId());
+        assertEquals(5, particle.count());
+        assertEquals(4, particle.spread());
+        assertEquals(30, particle.periodTicks());
+    }
+
+    @Test
+    void allEffectKindsAndMaterialFieldsRoundTrip() {
+        String json = withMaterialFields("\"emissive\":180,\"itemId\":\"fugu_raid:ruby_orb\"")
+                .replace("\"polygons\":[", """
+                        "effects":[{"kind":"BLINK","materials":["mat"],"periodTicks":20,"dutyPercent":50,"phaseTicks":0},
+                        {"kind":"GLOW","x":8,"y":16,"z":8,"colorRgb":16711680,"radius":12},
+                        {"kind":"PARTICLE","x":8,"y":20,"z":8,"particleId":"minecraft:end_rod","count":5,"spread":4,"periodTicks":30}],"polygons":[
+                        """);
+        CustomModelAst ast = ModelAstParser.parse(json);
+        String out = ModelAstParser.toJson(ast);
+        assertEquals(ast, ModelAstParser.parse(out), "round-trip must preserve the AST");
+        assertEquals(out, ModelAstParser.toJson(ModelAstParser.parse(out)), "serialization must be stable");
+
+        java.util.Map<String, Object> top = ModelAstParser.toJsonMap(ast);
+        assertEquals(
+                List.of("astVersion", "footprint", "resolution", "materials", "vertices", "polygons", "effects"),
+                List.copyOf(top.keySet()), "top-level field order");
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> material =
+                ((java.util.List<java.util.Map<String, Object>>) top.get("materials")).get(0);
+        assertEquals(
+                List.of("id", "colorRgb", "metallic", "roughness", "texture", "emissive", "itemId"),
+                List.copyOf(material.keySet()), "material field order");
+        assertEquals(180L, material.get("emissive"));
+        assertEquals("fugu_raid:ruby_orb", material.get("itemId"));
+
+        @SuppressWarnings("unchecked")
+        java.util.List<java.util.Map<String, Object>> effects =
+                (java.util.List<java.util.Map<String, Object>>) top.get("effects");
+        assertEquals(List.of("kind", "materials", "periodTicks", "dutyPercent", "phaseTicks"),
+                List.copyOf(effects.get(0).keySet()));
+        assertEquals(List.of("kind", "x", "y", "z", "colorRgb", "radius"),
+                List.copyOf(effects.get(1).keySet()));
+        assertEquals(List.of("kind", "x", "y", "z", "particleId", "count", "spread", "periodTicks"),
+                List.copyOf(effects.get(2).keySet()));
+    }
+
+    @Test
+    void serializationAlwaysEmitsEffectsArrayAndEmissiveButOmitsNullItemId() {
+        CustomModelAst ast = ModelAstParser.parse(boxJson());
+        java.util.Map<String, Object> top = ModelAstParser.toJsonMap(ast);
+        assertEquals(List.of(), top.get("effects"), "effects is always emitted, empty when none");
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> material =
+                ((java.util.List<java.util.Map<String, Object>>) top.get("materials")).get(0);
+        assertEquals(0L, material.get("emissive"), "emissive is always emitted");
+        assertFalse(material.containsKey("itemId"), "null itemId is omitted");
+    }
+
+    @Test
+    void rejectsUnknownEffectKindStrayKeysAndMissingFields() {
+        String marker = "SPARKLE-MARKER-XYZ";
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(
+                withEffects("[{\"kind\":\"" + marker + "\",\"x\":1}]")));
+        assertFalse(ex.getMessage().contains(marker), "unknown kind must not be echoed");
+        // Stray keys per kind.
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":20,\"dutyPercent\":50,\"radius\":3}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":1,\"y\":1,\"z\":1,\"colorRgb\":1,\"radius\":3,\"particleId\":\"minecraft:glow\"}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":\"minecraft:glow\",\"count\":1,\"spread\":0,\"periodTicks\":10,\"colorRgb\":1}]")));
+        // Missing required fields.
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":1,\"y\":1,\"z\":1,\"colorRgb\":1}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":\"minecraft:glow\",\"spread\":0,\"periodTicks\":10}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":20}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"periodTicks\":20,\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"x\":1,\"y\":1,\"z\":1}]")));
+        // Null / non-array / non-object effects containers and elements.
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects("{\"kind\":\"GLOW\"}")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects("[null]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects("[\"GLOW\"]")));
+    }
+
+    @Test
+    void rejectsEffectTypeMismatches() {
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":\"mat\",\"periodTicks\":20,\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[1],\"periodTicks\":20,\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":\"20\",\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":1.5,\"y\":1,\"z\":1,\"colorRgb\":1,\"radius\":3}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":7,\"count\":1,\"spread\":0,\"periodTicks\":10}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":20,\"dutyPercent\":50,\"phaseTicks\":\"0\"}]")));
+    }
+
+    @Test
+    void rejectsEffectRangeAndReferenceViolationsViaValidate() {
+        // BLINK ranges / references.
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":1,\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":201,\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":20,\"dutyPercent\":0}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":20,\"dutyPercent\":100}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\"],\"periodTicks\":20,\"dutyPercent\":50,\"phaseTicks\":20}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[],\"periodTicks\":20,\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"mat\",\"mat\"],\"periodTicks\":20,\"dutyPercent\":50}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"BLINK\",\"materials\":[\"nope\"],\"periodTicks\":20,\"dutyPercent\":50}]")));
+        // GLOW ranges / position.
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":1,\"y\":1,\"z\":1,\"colorRgb\":1,\"radius\":0}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":1,\"y\":1,\"z\":1,\"colorRgb\":1,\"radius\":65}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":17,\"y\":1,\"z\":1,\"colorRgb\":1,\"radius\":3}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":1,\"y\":129,\"z\":1,\"colorRgb\":1,\"radius\":3}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"GLOW\",\"x\":1,\"y\":1,\"z\":1,\"colorRgb\":16777216,\"radius\":3}]")));
+        // PARTICLE ranges / allow-list (message must not echo the id).
+        String badParticle = "minecraft:explosion-marker";
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":\"" + badParticle
+                        + "\",\"count\":1,\"spread\":0,\"periodTicks\":10}]")));
+        assertFalse(ex.getMessage().contains(badParticle));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":\"minecraft:glow\",\"count\":0,\"spread\":0,\"periodTicks\":10}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":\"minecraft:glow\",\"count\":33,\"spread\":0,\"periodTicks\":10}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":\"minecraft:glow\",\"count\":1,\"spread\":33,\"periodTicks\":10}]")));
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(
+                "[{\"kind\":\"PARTICLE\",\"x\":1,\"y\":1,\"z\":1,\"particleId\":\"minecraft:glow\",\"count\":1,\"spread\":0,\"periodTicks\":1}]")));
+    }
+
+    @Test
+    void rejectsTooManyEffectsAndMaterialsAtLimits() {
+        StringBuilder effects = new StringBuilder("[");
+        for (int i = 0; i < 64; i++) {
+            if (i > 0) effects.append(',');
+            effects.append("{\"kind\":\"GLOW\",\"x\":1,\"y\":1,\"z\":1,\"colorRgb\":1,\"radius\":1}");
+        }
+        effects.append(']');
+        assertEquals(64, ModelAstParser.parse(withEffects(effects.toString())).effects().size());
+        StringBuilder tooMany = new StringBuilder("[");
+        for (int i = 0; i < 65; i++) {
+            if (i > 0) tooMany.append(',');
+            tooMany.append("{\"kind\":\"GLOW\",\"x\":1,\"y\":1,\"z\":1,\"colorRgb\":1,\"radius\":1}");
+        }
+        tooMany.append(']');
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withEffects(tooMany.toString())));
+
+        assertEquals(32, ModelAstParser.parse(withMaterials(32)).materials().size());
+        assertThrows(IllegalArgumentException.class, () -> ModelAstParser.parse(withMaterials(33)));
+    }
+
+    private static String withMaterials(int count) {
+        StringBuilder mats = new StringBuilder("[");
+        for (int i = 0; i < count; i++) {
+            if (i > 0) mats.append(',');
+            mats.append("{\"id\":\"m").append(i).append("\",\"colorRgb\":1}");
+            if (i == 0) {
+                // First material keeps the id the polygons reference.
+                mats.setLength(mats.length() - "{\"id\":\"m0\",\"colorRgb\":1}".length());
+                mats.append("{\"id\":\"mat\",\"colorRgb\":3368601}");
+            }
+        }
+        mats.append(']');
+        return boxJson().replace(
+                "[{\"id\":\"mat\",\"colorRgb\":3368601,\"texture\":[{\"kind\":\"FILL\",\"colorRgb\":3368601}]}]",
+                mats.toString());
     }
 }

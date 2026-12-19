@@ -191,9 +191,23 @@ class CustomBlockContractTest {
         assertEquals(1, CustomBlockContract.MIN_MODEL_POLYGONS);
         assertEquals(2048, CustomBlockContract.MAX_MODEL_POLYGONS);
         assertEquals(1, CustomBlockContract.MIN_MODEL_MATERIALS);
-        assertEquals(16, CustomBlockContract.MAX_MODEL_MATERIALS);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_MATERIALS);
         assertEquals(32, CustomBlockContract.MAX_MODEL_TEXTURE_OPS_PER_MATERIAL);
         assertEquals(200_000, CustomBlockContract.MAX_MODEL_JSON_CHARS);
+        // B-268 model effects / catalog bounds.
+        assertEquals(64, CustomBlockContract.MAX_MODEL_EFFECTS);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_CATALOG_ITEMS);
+        assertEquals(255, CustomBlockContract.MAX_MODEL_EMISSIVE);
+        assertEquals(64, CustomBlockContract.MAX_MODEL_EFFECT_RADIUS);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_EFFECT_RADIUS);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_PARTICLE_COUNT);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_PARTICLE_COUNT);
+        assertEquals(32, CustomBlockContract.MAX_MODEL_PARTICLE_SPREAD);
+        assertEquals(2, CustomBlockContract.MIN_MODEL_EFFECT_PERIOD_TICKS);
+        assertEquals(200, CustomBlockContract.MAX_MODEL_EFFECT_PERIOD_TICKS);
+        assertEquals(1, CustomBlockContract.MIN_MODEL_DUTY_PERCENT);
+        assertEquals(99, CustomBlockContract.MAX_MODEL_DUTY_PERCENT);
+        assertEquals(96, CustomBlockContract.MAX_MODEL_ITEM_ID_CHARS);
     }
 
     @Test

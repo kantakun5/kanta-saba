@@ -28,7 +28,7 @@ public final class RunningWorker implements AutoCloseable {
         WorkerConfig effective = new WorkerConfig(
                 config.bindHost(), config.port(), config.secret(), config.aiBaseUrl(),
                 config.aiModel(), validated, config.production(), config.allowDevSecret(),
-                config.aiEffort());
+                config.aiEffort(), config.itemCatalog());
         BlockGenCoordinator coordinator = new BlockGenCoordinator(config.aiEffort());
         BlockGenWorkerServer server;
         try {

@@ -8,6 +8,7 @@ import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.CustomBlockContract;
 import dev.fugu.contracts.blocks.CustomBlockErrorCode;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -28,12 +29,12 @@ final class BlockGenWorkerServer {
 
     private static final Set<String> GENERATE_KEYS = Set.of(
             "requestId", "draftId", "playerKey", "draftRev", "prompt", "resolution", "physics", "deadlineEpochMs",
-            "effort");
+            "effort", "itemCatalog");
     private static final Set<String> PHYSICS_KEYS = Set.of(
             "renderLayer", "lightLevel", "redstoneConductive", "toolKind", "hardnessTier", "blastTier", "pistonPolicy");
     private static final Set<String> EDIT_KEYS = Set.of(
             "requestId", "draftId", "playerKey", "draftRev", "baseModelSha256", "baseModelJson",
-            "prompt", "resolution", "deadlineEpochMs", "effort");
+            "prompt", "resolution", "deadlineEpochMs", "effort", "itemCatalog");
     private static final Set<String> CANCEL_KEYS = Set.of("requestId", "reason");
 
     private final WorkerConfig config;
@@ -321,7 +322,7 @@ final class BlockGenWorkerServer {
                 StrictJson.asString(StrictJson.required(m, "playerKey"), "playerKey"),
                 draftRev,
                 StrictJson.asString(StrictJson.required(m, "prompt"), "prompt"),
-                resolution, physics, deadline, effort);
+                resolution, physics, deadline, effort, parseItemCatalog(m.get("itemCatalog")));
     }
 
     private BlockGenDtos.EditRequest parseEdit(String json) {
@@ -343,7 +344,7 @@ final class BlockGenWorkerServer {
                 StrictJson.asString(StrictJson.required(m, "baseModelJson"), "baseModelJson"),
                 StrictJson.asString(StrictJson.required(m, "prompt"), "prompt"),
                 resolution,
-                deadline, effort);
+                deadline, effort, parseItemCatalog(m.get("itemCatalog")));
     }
 
     private static BlockPhysicsSpec parsePhysics(Map<String, Object> m) {
@@ -356,6 +357,12 @@ final class BlockGenWorkerServer {
                 enumValue(dev.fugu.contracts.blocks.BlockHardnessTier.class, m.get("hardnessTier")),
                 enumValue(dev.fugu.contracts.blocks.BlockBlastTier.class, m.get("blastTier")),
                 enumValue(dev.fugu.contracts.blocks.BlockPistonPolicy.class, m.get("pistonPolicy")));
+    }
+
+    /** Optional catalog: absent/null means empty; entries must be exactly {id,name,colorRgb}. */
+    private static List<ModelItemHint> parseItemCatalog(Object v) {
+        if (v == null) return List.of();
+        return WorkerItemCatalog.parseList(StrictJson.asArray(v, "itemCatalog"));
     }
 
     /** Optional effort: absent/null means the Worker default; only exact lowercase wire names pass. */

@@ -4,11 +4,14 @@ import dev.fugu.contracts.blocks.BlockGenDtos;
 import dev.fugu.contracts.blocks.BlockPhysicsSpec;
 import dev.fugu.contracts.blocks.BlockWireProtocol;
 import dev.fugu.contracts.blocks.CustomBlockContract;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import dev.fugu.contracts.codec.CanonicalJson;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -89,6 +92,9 @@ public final class WorkerLoopbackClient {
         if (request.effort() != null) {
             body.put("effort", request.effort().wireName());
         }
+        if (request.itemCatalog() != null && !request.itemCatalog().isEmpty()) {
+            body.put("itemCatalog", itemCatalogList(request.itemCatalog()));
+        }
         return post(PATH_GENERATE, body);
     }
 
@@ -115,6 +121,18 @@ public final class WorkerLoopbackClient {
                 transport.send(request), "transport returned null future");
         return sent.orTimeout(timeout.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS)
                 .thenApply(resp -> parseResult(resp.statusCode(), resp.body()));
+    }
+
+    private static List<Object> itemCatalogList(List<ModelItemHint> itemCatalog) {
+        List<Object> list = new ArrayList<>(itemCatalog.size());
+        for (ModelItemHint hint : itemCatalog) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", hint.id());
+            m.put("name", hint.name());
+            m.put("colorRgb", (long) hint.colorRgb());
+            list.add(m);
+        }
+        return list;
     }
 
     private static Map<String, Object> physicsMap(BlockPhysicsSpec physics) {

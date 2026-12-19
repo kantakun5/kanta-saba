@@ -106,6 +106,30 @@ class CustomModelAstTest {
         return withMaterial(material);
     }
 
+    private static CustomModelAst withEffects(List<CustomModelAst.Effect> effects) {
+        return new CustomModelAst(1, footprint(1, 1), BlockResolution.R16, List.of(steel()),
+                triVertices(), List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), "steel")), effects);
+    }
+
+    private static CustomModelAst withEffectsAndMaterials(
+            List<CustomModelAst.Material> materials, List<CustomModelAst.Effect> effects) {
+        return new CustomModelAst(1, footprint(1, 1), BlockResolution.R16, materials,
+                triVertices(),
+                List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), materials.get(0).id())), effects);
+    }
+
+    private static CustomModelAst.BlinkEffect blink() {
+        return new CustomModelAst.BlinkEffect(List.of("steel"), 10, 50, 0);
+    }
+
+    private static CustomModelAst.GlowEffect glow() {
+        return new CustomModelAst.GlowEffect(8, 8, 8, 0xFFCC33, 8);
+    }
+
+    private static CustomModelAst.ParticleEffect particle() {
+        return new CustomModelAst.ParticleEffect(8, 8, 8, "minecraft:flame", 4, 2, 10);
+    }
+
     // ----- normal cases -----
 
     @Test
@@ -270,16 +294,16 @@ class CustomModelAstTest {
         assertThrows(IllegalArgumentException.class, () -> model(footprint(1, 1), BlockResolution.R16,
                 List.of(), triVertices(),
                 List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), "steel"))).validate());
-        List<CustomModelAst.Material> sixteen = new ArrayList<>();
-        for (int i = 0; i < 16; i++) {
-            sixteen.add(new CustomModelAst.Material("m" + i, 0, 0, 128, List.of()));
+        List<CustomModelAst.Material> thirtyTwo = new ArrayList<>();
+        for (int i = 0; i < 32; i++) {
+            thirtyTwo.add(new CustomModelAst.Material("m" + i, 0, 0, 128, List.of()));
         }
-        model(footprint(1, 1), BlockResolution.R16, sixteen, triVertices(),
+        model(footprint(1, 1), BlockResolution.R16, thirtyTwo, triVertices(),
                 List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), "m0"))).validate();
-        List<CustomModelAst.Material> seventeen = new ArrayList<>(sixteen);
-        seventeen.add(new CustomModelAst.Material("m16", 0, 0, 128, List.of()));
+        List<CustomModelAst.Material> thirtyThree = new ArrayList<>(thirtyTwo);
+        thirtyThree.add(new CustomModelAst.Material("m32", 0, 0, 128, List.of()));
         assertThrows(IllegalArgumentException.class, () -> model(footprint(1, 1), BlockResolution.R16,
-                seventeen, triVertices(),
+                thirtyThree, triVertices(),
                 List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), "m0"))).validate());
 
         List<CustomModelAst.TextureOp> ops32 = new ArrayList<>();
@@ -571,6 +595,281 @@ class CustomModelAstTest {
                 () -> CustomModelAst.TextureOpKind.fromWireName(giant));
         assertTrue(kindError.getMessage().length() < 200, kindError.getMessage());
         assertFalse(kindError.getMessage().contains(giant));
+    }
+
+    // ----- B-268 material emissive / itemId -----
+
+    @Test
+    void materialEmissiveAndItemIdValidated() {
+        // Legacy 5-arg Material defaults emissive=0 / itemId=null.
+        var legacy = new CustomModelAst.Material("steel", 0x222226, 10, 20, List.of());
+        assertEquals(0, legacy.emissive());
+        assertNull(legacy.itemId());
+        withMaterial(legacy).validate();
+
+        for (int emissive : new int[] {0, 1, 255}) {
+            withMaterial(new CustomModelAst.Material("steel", 0, 0, 128, List.of(), emissive, null)).validate();
+        }
+        for (int emissive : new int[] {-1, 256}) {
+            assertThrows(IllegalArgumentException.class, () -> withMaterial(
+                    new CustomModelAst.Material("steel", 0, 0, 128, List.of(), emissive, null)).validate());
+        }
+        // itemId is nullable; a valid namespaced id is accepted.
+        withMaterial(new CustomModelAst.Material("steel", 0, 0, 128, List.of(), 200,
+                "fugu_raid:t5_abyssal_lens")).validate();
+        for (String bad : new String[] {"", "nocolon", "UPPER:case", "a:b:c", "a:b c", ":path", "ns:",
+                "a:" + "b".repeat(95)}) {
+            assertThrows(IllegalArgumentException.class, () -> withMaterial(
+                    new CustomModelAst.Material("steel", 0, 0, 128, List.of(), 0, bad)).validate(),
+                    String.valueOf(bad));
+        }
+    }
+
+    // ----- B-268 effects -----
+
+    @Test
+    void effectsAllKindsValidAndKindAccessors() {
+        assertEquals(CustomModelAst.EffectKind.BLINK, blink().kind());
+        assertEquals(CustomModelAst.EffectKind.GLOW, glow().kind());
+        assertEquals(CustomModelAst.EffectKind.PARTICLE, particle().kind());
+        withEffects(List.of(blink(), glow(), particle())).validate();
+        // No effects at all (legacy shape) stays valid.
+        withEffects(List.of()).validate();
+        withEffects(null).validate();
+        assertTrue(minimalValid().effects().isEmpty());
+    }
+
+    @Test
+    void blinkMultipleMaterialsAndCountBoundaries() {
+        var led = new CustomModelAst.Material("led", 0xFF0000, 0, 128, List.of(), 255, null);
+        var multi = new CustomModelAst.BlinkEffect(List.of("steel", "led"), 20, 25, 5);
+        withEffectsAndMaterials(List.of(steel(), led), List.of(multi)).validate();
+
+        // 32 blink materials (all model materials) valid; 33 entries rejected.
+        List<CustomModelAst.Material> mats32 = new ArrayList<>();
+        List<String> ids32 = new ArrayList<>();
+        for (int i = 0; i < 32; i++) {
+            mats32.add(new CustomModelAst.Material("m" + i, 0, 0, 128, List.of()));
+            ids32.add("m" + i);
+        }
+        withEffectsAndMaterials(mats32,
+                List.of(new CustomModelAst.BlinkEffect(ids32, 10, 50, 0))).validate();
+        List<String> ids33 = new ArrayList<>(ids32);
+        ids33.add("m32");
+        assertThrows(IllegalArgumentException.class, () -> withEffectsAndMaterials(mats32,
+                List.of(new CustomModelAst.BlinkEffect(ids33, 10, 50, 0))).validate());
+    }
+
+    @Test
+    void blinkPeriodDutyPhaseBoundaries() {
+        for (int period : new int[] {2, 200}) {
+            withEffects(List.of(new CustomModelAst.BlinkEffect(
+                    List.of("steel"), period, 50, 0))).validate();
+            withEffects(List.of(new CustomModelAst.BlinkEffect(
+                    List.of("steel"), period, 50, period - 1))).validate();
+        }
+        for (int period : new int[] {0, 1, 201, -5}) {
+            assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                    new CustomModelAst.BlinkEffect(List.of("steel"), period, 50, 0))).validate());
+        }
+        for (int duty : new int[] {1, 99}) {
+            withEffects(List.of(new CustomModelAst.BlinkEffect(
+                    List.of("steel"), 10, duty, 0))).validate();
+        }
+        for (int duty : new int[] {0, 100, -1}) {
+            assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                    new CustomModelAst.BlinkEffect(List.of("steel"), 10, duty, 0))).validate());
+        }
+        withEffects(List.of(new CustomModelAst.BlinkEffect(List.of("steel"), 10, 50, 9))).validate();
+        for (int phase : new int[] {-1, 10, 11}) {
+            assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                    new CustomModelAst.BlinkEffect(List.of("steel"), 10, 50, phase))).validate());
+        }
+    }
+
+    @Test
+    void blinkMaterialReferenceFailuresAndNonEcho() {
+        // Empty / null-normalised materials are rejected by validate() (not the constructor).
+        var empty = new CustomModelAst.BlinkEffect(List.of(), 10, 50, 0);
+        assertTrue(empty.materials().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(empty)).validate());
+        var nullList = new CustomModelAst.BlinkEffect(null, 10, 50, 0);
+        assertTrue(nullList.materials().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(nullList)).validate());
+        // Duplicate and unknown references.
+        assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                new CustomModelAst.BlinkEffect(List.of("steel", "steel"), 10, 50, 0))).validate());
+        assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                new CustomModelAst.BlinkEffect(List.of("missing"), 10, 50, 0))).validate());
+        List<String> nullElement = new ArrayList<>();
+        nullElement.add(null);
+        assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                new CustomModelAst.BlinkEffect(nullElement, 10, 50, 0))).validate());
+        // Unknown-material errors must not echo the supplied id.
+        String giant = "z".repeat(10_000);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                new CustomModelAst.BlinkEffect(List.of(giant), 10, 50, 0))).validate());
+        assertTrue(error.getMessage().length() < 200, error.getMessage());
+        assertFalse(error.getMessage().contains(giant));
+    }
+
+    @Test
+    void glowBoundariesCoordAndRadiusAndColour() {
+        // 1x1 footprint: x/z max 16, y max 128.
+        withEffects(List.of(new CustomModelAst.GlowEffect(0, 0, 0, 0, 1))).validate();
+        withEffects(List.of(new CustomModelAst.GlowEffect(16, 128, 16, 0xFFFFFF, 64))).validate();
+        for (int radius : new int[] {0, 65, -1}) {
+            assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                    new CustomModelAst.GlowEffect(0, 0, 0, 0, radius))).validate());
+        }
+        for (CustomModelAst.GlowEffect bad : List.of(
+                new CustomModelAst.GlowEffect(-1, 0, 0, 0, 1),
+                new CustomModelAst.GlowEffect(17, 0, 0, 0, 1),
+                new CustomModelAst.GlowEffect(0, -1, 0, 0, 1),
+                new CustomModelAst.GlowEffect(0, 129, 0, 0, 1),
+                new CustomModelAst.GlowEffect(0, 0, -1, 0, 1),
+                new CustomModelAst.GlowEffect(0, 0, 17, 0, 1),
+                new CustomModelAst.GlowEffect(0, 0, 0, -1, 1),
+                new CustomModelAst.GlowEffect(0, 0, 0, 0x1000000, 1))) {
+            assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(bad)).validate());
+        }
+    }
+
+    @Test
+    void particleAllowListAndBoundaries() {
+        // Every allow-listed particle (9 kinds) is accepted.
+        assertEquals(9, BlockScriptAst.ALLOWED_PARTICLES.size());
+        for (String particleId : BlockScriptAst.ALLOWED_PARTICLES) {
+            withEffects(List.of(new CustomModelAst.ParticleEffect(
+                    16, 128, 16, particleId, 1, 0, 2))).validate();
+        }
+        withEffects(List.of(new CustomModelAst.ParticleEffect(
+                0, 0, 0, "minecraft:flame", 32, 32, 200))).validate();
+        for (CustomModelAst.ParticleEffect bad : List.of(
+                new CustomModelAst.ParticleEffect(0, 0, 0, "minecraft:unknown", 1, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "flame", 1, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, null, 1, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "MINECRAFT:FLAME", 1, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "minecraft:flame", 0, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "minecraft:flame", 33, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "minecraft:flame", 1, -1, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "minecraft:flame", 1, 33, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "minecraft:flame", 1, 0, 1),
+                new CustomModelAst.ParticleEffect(0, 0, 0, "minecraft:flame", 1, 0, 201),
+                new CustomModelAst.ParticleEffect(-1, 0, 0, "minecraft:flame", 1, 0, 10),
+                new CustomModelAst.ParticleEffect(17, 0, 0, "minecraft:flame", 1, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 129, 0, "minecraft:flame", 1, 0, 10),
+                new CustomModelAst.ParticleEffect(0, 0, 17, "minecraft:flame", 1, 0, 10))) {
+            assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(bad)).validate());
+        }
+        // Unknown particle errors must not echo the supplied id.
+        String giant = "p".repeat(10_000);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class, () -> withEffects(List.of(
+                new CustomModelAst.ParticleEffect(0, 0, 0, giant, 1, 0, 10))).validate());
+        assertTrue(error.getMessage().length() < 200, error.getMessage());
+        assertFalse(error.getMessage().contains(giant));
+    }
+
+    @Test
+    void effectCountBoundariesAndNullElement() {
+        List<CustomModelAst.Effect> max = new ArrayList<>();
+        for (int i = 0; i < 64; i++) {
+            max.add(glow());
+        }
+        withEffects(max).validate();
+        List<CustomModelAst.Effect> over = new ArrayList<>(max);
+        over.add(glow());
+        assertThrows(IllegalArgumentException.class, () -> withEffects(over).validate());
+        List<CustomModelAst.Effect> nullElement = new ArrayList<>();
+        nullElement.add(null);
+        assertThrows(IllegalArgumentException.class, () -> withEffects(nullElement).validate());
+        List<CustomModelAst.Effect> nullMixed = new ArrayList<>(List.of(blink()));
+        nullMixed.add(null);
+        assertThrows(IllegalArgumentException.class, () -> withEffects(nullMixed).validate());
+    }
+
+    @Test
+    void legacyConstructorsAndOfCompatibility() {
+        // Old 6-arg constructor: effects empty, equal to the 7-arg form with an empty list.
+        var legacy = new CustomModelAst(1, footprint(1, 1), BlockResolution.R16, List.of(steel()),
+                triVertices(), List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), "steel")));
+        var canonicalEmpty = withEffects(List.of());
+        assertEquals(canonicalEmpty, legacy);
+        assertTrue(legacy.effects().isEmpty());
+        legacy.validate();
+        // of(...) without effects stays empty; of(..., effects) preserves them.
+        assertTrue(CustomModelAst.of(footprint(1, 1), BlockResolution.R16, List.of(steel()),
+                triVertices(), List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), "steel")))
+                .effects().isEmpty());
+        var withFx = CustomModelAst.of(footprint(1, 1), BlockResolution.R16, List.of(steel()),
+                triVertices(), List.of(new CustomModelAst.Polygon(List.of(0, 1, 2), "steel")),
+                List.of(blink(), glow(), particle()));
+        assertEquals(3, withFx.effects().size());
+        withFx.validate();
+        // Null effects list normalises to empty.
+        assertTrue(withEffects(null).effects().isEmpty());
+    }
+
+    @Test
+    void itemCatalogValidationAndLegacyConstructors() {
+        BlockPhysicsSpec physics = new BlockPhysicsSpec(
+                BlockRenderLayer.SOLID, 0, true, BlockToolKind.PICKAXE,
+                BlockHardnessTier.NORMAL, BlockBlastTier.NORMAL, BlockPistonPolicy.MOVABLE);
+        String playerKey = "slot-player-001";
+        long deadline = 1_700_000_000_000L;
+        String sha = "a".repeat(64);
+
+        List<ModelItemHint> catalog32 = new ArrayList<>();
+        for (int i = 0; i < 32; i++) {
+            catalog32.add(new ModelItemHint("test:item" + i, "Item " + i, i));
+        }
+        List<ModelItemHint> catalog33 = new ArrayList<>(catalog32);
+        catalog33.add(new ModelItemHint("test:item32", "Item 32", 32));
+
+        // GenerateRequest: canonical 10-arg, null catalog -> empty, 32 entries accepted.
+        var genNull = new BlockGenDtos.GenerateRequest("req-1", "draft-1", playerKey, 0L, "prompt",
+                BlockResolution.R16, physics, deadline, null, null);
+        assertTrue(genNull.itemCatalog().isEmpty());
+        var genMax = new BlockGenDtos.GenerateRequest("req-1", "draft-1", playerKey, 0L, "prompt",
+                BlockResolution.R16, physics, deadline, BlockGenEffort.MEDIUM, catalog32);
+        assertEquals(catalog32, genMax.itemCatalog());
+        assertThrows(IllegalArgumentException.class, () -> new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", playerKey, 0L, "prompt", BlockResolution.R16, physics, deadline,
+                null, catalog33));
+        assertThrows(IllegalArgumentException.class, () -> new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", playerKey, 0L, "prompt", BlockResolution.R16, physics, deadline,
+                null, List.of(catalog32.get(0), catalog32.get(0))));
+        List<ModelItemHint> nullElement = new ArrayList<>();
+        nullElement.add(null);
+        assertThrows(IllegalArgumentException.class, () -> new BlockGenDtos.GenerateRequest(
+                "req-1", "draft-1", playerKey, 0L, "prompt", BlockResolution.R16, physics, deadline,
+                null, nullElement));
+        // Legacy overloads equal the canonical form with an empty catalog.
+        assertEquals(genNull, new BlockGenDtos.GenerateRequest("req-1", "draft-1", playerKey, 0L,
+                "prompt", BlockResolution.R16, physics, deadline, null));
+        assertEquals(genNull, new BlockGenDtos.GenerateRequest("req-1", "draft-1", playerKey, 0L,
+                "prompt", BlockResolution.R16, physics, deadline));
+
+        // EditRequest: canonical 11-arg, same catalog rules.
+        var editNull = new BlockGenDtos.EditRequest("req-1", "draft-1", playerKey, 0L, sha, "{}",
+                "prompt", BlockResolution.R16, deadline, null, null);
+        assertTrue(editNull.itemCatalog().isEmpty());
+        var editMax = new BlockGenDtos.EditRequest("req-1", "draft-1", playerKey, 0L, sha, "{}",
+                "prompt", BlockResolution.R16, deadline, BlockGenEffort.HIGH, catalog32);
+        assertEquals(catalog32, editMax.itemCatalog());
+        assertThrows(IllegalArgumentException.class, () -> new BlockGenDtos.EditRequest(
+                "req-1", "draft-1", playerKey, 0L, sha, "{}", "prompt", BlockResolution.R16, deadline,
+                null, catalog33));
+        assertThrows(IllegalArgumentException.class, () -> new BlockGenDtos.EditRequest(
+                "req-1", "draft-1", playerKey, 0L, sha, "{}", "prompt", BlockResolution.R16, deadline,
+                null, List.of(catalog32.get(0), catalog32.get(0))));
+        assertThrows(IllegalArgumentException.class, () -> new BlockGenDtos.EditRequest(
+                "req-1", "draft-1", playerKey, 0L, sha, "{}", "prompt", BlockResolution.R16, deadline,
+                null, nullElement));
+        assertEquals(editNull, new BlockGenDtos.EditRequest("req-1", "draft-1", playerKey, 0L, sha,
+                "{}", "prompt", BlockResolution.R16, deadline, null));
+        assertEquals(editNull, new BlockGenDtos.EditRequest("req-1", "draft-1", playerKey, 0L, sha,
+                "{}", "prompt", BlockResolution.R16, deadline));
     }
 
     // ----- BlockGenDtos (EditRequest / BlockGenResult / GenerateRequest) -----

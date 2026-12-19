@@ -11,6 +11,7 @@ import dev.fugu.contracts.blocks.BlockGenEffort;
 import dev.fugu.contracts.blocks.BlockResolution;
 import dev.fugu.contracts.blocks.BlockScriptAst;
 import dev.fugu.contracts.blocks.CustomModelAst;
+import dev.fugu.contracts.blocks.ModelItemHint;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
@@ -217,6 +218,54 @@ class BlockGenWorkerServerTest {
         m.put("prompt", "make it blueish");
         if (deadlineEpochMs != null) m.put("deadlineEpochMs", deadlineEpochMs);
         if (includeEffort) m.put("effort", effort);
+        return StrictJson.stringify(m);
+    }
+
+    private static Map<String, Object> catalogEntry(String id, String name, long colorRgb) {
+        Map<String, Object> e = new LinkedHashMap<>();
+        e.put("id", id);
+        e.put("name", name);
+        e.put("colorRgb", colorRgb);
+        return e;
+    }
+
+    /** Generate JSON with an optional raw {@code itemCatalog} value (any JSON value). */
+    private static String generateJsonWithCatalog(String id, Object catalog, boolean includeCatalog) {
+        Map<String, Object> physics = new LinkedHashMap<>();
+        physics.put("renderLayer", "SOLID");
+        physics.put("lightLevel", 0L);
+        physics.put("redstoneConductive", false);
+        physics.put("toolKind", "PICKAXE");
+        physics.put("hardnessTier", "NORMAL");
+        physics.put("blastTier", "NORMAL");
+        physics.put("pistonPolicy", "MOVABLE");
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", "playerkey123456");
+        m.put("draftRev", 0L);
+        m.put("prompt", "stone");
+        m.put("resolution", "R16");
+        m.put("physics", physics);
+        m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
+        if (includeCatalog) m.put("itemCatalog", catalog);
+        return StrictJson.stringify(m);
+    }
+
+    /** Edit JSON with an optional raw {@code itemCatalog} value (any JSON value). */
+    private static String editJsonWithCatalog(String id, String sha, String baseModelJson,
+                                              Object catalog, boolean includeCatalog) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("requestId", id);
+        m.put("draftId", "draft-1");
+        m.put("playerKey", "playerkey123456");
+        m.put("draftRev", 0L);
+        m.put("baseModelSha256", sha);
+        m.put("baseModelJson", baseModelJson);
+        m.put("resolution", "R16");
+        m.put("prompt", "make it blueish");
+        m.put("deadlineEpochMs", System.currentTimeMillis() + 60_000);
+        if (includeCatalog) m.put("itemCatalog", catalog);
         return StrictJson.stringify(m);
     }
 
@@ -788,5 +837,131 @@ class BlockGenWorkerServerTest {
                 BlockScriptAst.Trigger.ON_PLACE, BlockScriptAst.Condition.ALWAYS, BlockScriptAst.ActionKind.MESSAGE,
                 null, null, null, "see https://example.invalid/x", null, null, null, null, null, null, null, null, 0)));
         assertThrows(IllegalArgumentException.class, ast::validate);
+    }
+
+    // ----- B-268: itemCatalog wire field -----
+
+    @Test
+    void itemCatalogOmittedNullAndValidArrayAccepted() throws Exception {
+        CapturingGenerator cap = new CapturingGenerator();
+        WorkerConfig cfg = new WorkerConfig("127.0.0.1", 0, SECRET,
+                URI.create("http://127.0.0.1:28895/v1"), "test-model", tempDir.resolve("work-cap-cat-ok"), false);
+        try (RunningWorker extra = BlockGenWorkerMain.start(cfg, cap)) {
+            String extraBase = "http://127.0.0.1:" + extra.port();
+
+            // Omitted -> empty catalog (legacy compatibility).
+            var omitted = sendTo(extraBase, "/v1/blockgen/generate",
+                    generateJsonWithCatalog("srv-cat-omitted", null, false), SECRET);
+            assertEquals(200, omitted.statusCode(), omitted.body());
+            assertEquals(List.of(), cap.lastGenerate.itemCatalog());
+
+            // Explicit null -> empty catalog.
+            var explicitNull = sendTo(extraBase, "/v1/blockgen/generate",
+                    generateJsonWithCatalog("srv-cat-null", null, true), SECRET);
+            assertEquals(200, explicitNull.statusCode(), explicitNull.body());
+            assertEquals(List.of(), cap.lastGenerate.itemCatalog());
+
+            // Valid array -> DTO carries the exact hints.
+            List<Object> catalog = List.of(
+                    catalogEntry("fugu_raid:ruby_orb", "Ruby Orb", 16711680L),
+                    catalogEntry("fugu_raid:lens", "Abyssal Lens", 10597059L));
+            var valid = sendTo(extraBase, "/v1/blockgen/generate",
+                    generateJsonWithCatalog("srv-cat-valid", catalog, true), SECRET);
+            assertEquals(200, valid.statusCode(), valid.body());
+            assertEquals(List.of(
+                    new ModelItemHint("fugu_raid:ruby_orb", "Ruby Orb", 16711680),
+                    new ModelItemHint("fugu_raid:lens", "Abyssal Lens", 10597059)),
+                    cap.lastGenerate.itemCatalog());
+            assertEquals(null, cap.lastGenerate.effort(), "effort stays unset when not sent");
+
+            // Edit path: omitted -> empty, valid -> carried through.
+            String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+            String sha = Sha256.hex(baseJson);
+            var editOmitted = sendTo(extraBase, "/v1/blockgen/edit",
+                    editJsonWithCatalog("srv-cat-edit-omitted", sha, baseJson, null, false), SECRET);
+            assertEquals(200, editOmitted.statusCode(), editOmitted.body());
+            assertEquals(List.of(), cap.lastEdit.itemCatalog());
+
+            var editValid = sendTo(extraBase, "/v1/blockgen/edit",
+                    editJsonWithCatalog("srv-cat-edit-valid", sha, baseJson, catalog, true), SECRET);
+            assertEquals(200, editValid.statusCode(), editValid.body());
+            assertEquals(2, cap.lastEdit.itemCatalog().size());
+            assertEquals("fugu_raid:ruby_orb", cap.lastEdit.itemCatalog().get(0).id());
+        }
+    }
+
+    @Test
+    void itemCatalogInvalidValuesRejected400WithoutEcho() throws Exception {
+        CapturingGenerator cap = new CapturingGenerator();
+        WorkerConfig cfg = new WorkerConfig("127.0.0.1", 0, SECRET,
+                URI.create("http://127.0.0.1:28895/v1"), "test-model", tempDir.resolve("work-cap-cat-bad"), false);
+        try (RunningWorker extra = BlockGenWorkerMain.start(cfg, cap)) {
+            String extraBase = "http://127.0.0.1:" + extra.port();
+            String marker = "CATALOG-MARKER-XYZ";
+
+            Map<String, Object> unknownKey = catalogEntry("fugu_raid:x", "X", 1L);
+            unknownKey.put("extra", marker);
+            Map<String, Object> missingName = new LinkedHashMap<>();
+            missingName.put("id", "fugu_raid:x");
+            missingName.put("colorRgb", 1L);
+            Map<String, Object> badIdType = catalogEntry("fugu_raid:x", "X", 1L);
+            badIdType.put("id", 7L);
+            Map<String, Object> badNameType = catalogEntry("fugu_raid:x", "X", 1L);
+            badNameType.put("name", 7L);
+            Map<String, Object> badColorType = catalogEntry("fugu_raid:x", "X", 1L);
+            badColorType.put("colorRgb", "1");
+            Map<String, Object> floatColor = catalogEntry("fugu_raid:x", "X", 1L);
+            floatColor.put("colorRgb", 1.5d);
+            List<Object> many = new ArrayList<>();
+            for (int i = 0; i < 33; i++) {
+                many.add(catalogEntry("fugu_raid:item" + i, "Item " + i, 1L));
+            }
+            List<Object> withNull = new ArrayList<>();
+            withNull.add(null);
+
+            List<Object> badCatalogs = new ArrayList<>();
+            badCatalogs.add(List.of(unknownKey)); // unknown key
+            badCatalogs.add(List.of(missingName)); // missing key
+            badCatalogs.add(List.of(badIdType)); // id type
+            badCatalogs.add(List.of(badNameType)); // name type
+            badCatalogs.add(List.of(badColorType)); // colorRgb type
+            badCatalogs.add(List.of(floatColor)); // colorRgb non-integer
+            badCatalogs.add(List.of( // duplicate id
+                    catalogEntry("fugu_raid:dup", "One", 1L),
+                    catalogEntry("fugu_raid:dup", "Two", 2L)));
+            badCatalogs.add(many); // 33 entries
+            badCatalogs.add(List.of(catalogEntry("BADID", "X", 1L))); // invalid id (no colon)
+            badCatalogs.add(List.of(catalogEntry("Fugu_Raid:X", "X", 1L))); // invalid id (uppercase)
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "Bad" + (char) 1 + "Name", 1L))); // control char in name
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "", 1L))); // empty name
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "X", -1L))); // color below range
+            badCatalogs.add(List.of(catalogEntry("fugu_raid:x", "X", 16777216L))); // color above range
+            badCatalogs.add(withNull); // null element
+            badCatalogs.add(marker); // not an array (string)
+            badCatalogs.add(catalogEntry("fugu_raid:x", "X", 1L)); // not an array (object)
+
+            int index = 0;
+            for (Object bad : badCatalogs) {
+                cap.lastGenerate = null;
+                var resp = sendTo(extraBase, "/v1/blockgen/generate",
+                        generateJsonWithCatalog("srv-cat-bad-" + index, bad, true), SECRET);
+                assertEquals(400, resp.statusCode(), "case " + index + " body=" + resp.body());
+                assertTrue(resp.body().contains("INVALID_ARGUMENT"), resp.body());
+                assertFalse(resp.body().contains(marker), "invalid catalog input must not be echoed");
+                assertEquals(null, cap.lastGenerate, "generator must not be called for case " + index);
+                index++;
+            }
+
+            // Edit path rejects the same way.
+            String baseJson = ModelAstParser.toJson(AstTestFixtures.deskAst(BlockResolution.R16));
+            String sha = Sha256.hex(baseJson);
+            cap.lastEdit = null;
+            var editBad = sendTo(extraBase, "/v1/blockgen/edit",
+                    editJsonWithCatalog("srv-cat-edit-bad", sha, baseJson, List.of(unknownKey), true), SECRET);
+            assertEquals(400, editBad.statusCode(), editBad.body());
+            assertTrue(editBad.body().contains("INVALID_ARGUMENT"), editBad.body());
+            assertFalse(editBad.body().contains(marker));
+            assertEquals(null, cap.lastEdit);
+        }
     }
 }
