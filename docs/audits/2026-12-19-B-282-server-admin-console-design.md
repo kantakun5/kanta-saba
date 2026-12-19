@@ -117,7 +117,7 @@ distribution/server-console/server.mjs  (Node.js 24 / 標準モジュールの�
 - 認証: 初回 `?token=` 一致（`crypto.timingSafeEqual`。長さ不一致は不一致扱い）で `HttpOnly; SameSite=Strict; Path=/` Cookie を発行し、**302 で `/` へリダイレクトして URL からトークンを消す**。API は `X-Fugu-Console-Token` ヘッダも許可（E2E 用）。未認証・不一致は **401**。アクセスログへ URL（クエリ含む）を書かない。
 - セキュリティヘッダ（全レスポンス）: `Content-Security-Policy: default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。API レスポンスは `Cache-Control: no-store`。クリックジャッキング・XSS・トークン漏えい対策。
 - Host 検証: `Host` が `127.0.0.1:<port>` または `localhost:<port>` のみ許可（違反 **403**）。
-- POST 検証: `Content-Type: application/json` 必須。同一オリジンの `Origin` または `X-Fugu-Console-Token` ヘッダのいずれかが必須（どちらも無い・不一致は **403**）。PUT/DELETE/PATCH は 405。
+- POST 検証: `Content-Type: application/json` 必須（欠落・不一致は **400** `INVALID_INPUT`）。同一オリジンの `Origin` または `X-Fugu-Console-Token` ヘッダのいずれかが必須（どちらも無い・不一致は **403**）。PUT/DELETE/PATCH は 405。
 - 入力上限: `limit` は 1〜2000（既定 200）。`q` は 256 文字以内の部分一致（`toLowerCase().includes()`、正規表現不使用）。`fingerprint` は `^[0-9a-f]{16}$` 以外 400。`level` / `source` は許可集合でフィルタ。リクエストボディは 64KiB 上限（超過 413）。
 - SSE: 同時接続は最大 5 本（超過 429）、15 秒ごとに `: heartbeat` コメントを送信、切断で解放。
 - 静的配信: `web/index.html`・`web/app.js`・`web/style.css` の固定 3 ファイルのみ（パス結合をせず、`GET /` は index.html）。それ以外のパスは 404（`/../` 等のパストラバーサルも 404）。
@@ -142,7 +142,7 @@ Caused by: ...
 - レベル: `INFO|WARN|ERROR|FATAL|DEBUG|TRACE`（大文字小文字を正規化）。
 - ソース: `message` 先頭の `^\[([A-Za-z0-9_.\- ]+)\]\s` を `source` として抽出（無ければ `thread` のスレッド名）。例 `[FuguCore]`。
 - 例外ブロック: 例外ヘッダ行（`^[A-Za-z_$][\w.$]*(Exception|Error|Throwable)(: |$)` または `^Caused by: `）と、後続の `^\s+at ` / `^\s+\.\.\. \d+ more` / `^\s+Suppressed: ` / 継続行を 1 レコードに結合する。次のログ行または空行以外の非スタック行で終了。
-- レコード: `{ id, time, level, thread, source, message, exceptionClass, exceptionMessage, stack[], fingerprint, maskedRaw }`。
+- レコード: `{ id, time, level, thread, source, message, exceptionClass, exceptionMessage, stack[], fingerprint, rawLines }`（API 配信・ログバッファ保存前に D1 が `maskDeep` する）。
 - fingerprint: 例外あり → `exceptionClass + '|' + normalize(exceptionMessage) + '|' + firstFuguOrFirstFrame`、例外なし → `level + '|' + source + '|' + normalize(message)`。`normalize` は UUID→`<uuid>`、連続数字→`#`、行番号 `:\d+` 除去、空白圧縮。`crypto.createHash('sha1')` の先頭 16 hex。
 - 公開 API: `createLogParser()` → `{ push(line): Record|null, flush(): Record|null }`。
 

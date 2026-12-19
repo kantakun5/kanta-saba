@@ -59,15 +59,28 @@ function myReservation() {
   };
 }
 
-function makeTarget(t, { bat = true, batPortCount = 1, lock = true } = {}) {
+const DEPLOYMENT_ID = 'a'.repeat(64);
+
+function validDesiredState(state = 'ACTIVE') {
+  return JSON.stringify({ deploymentId: DEPLOYMENT_ID, controlEpoch: 1, desiredState: state });
+}
+
+function makeTarget(t, { bat = true, batPortCount = 1, lock = true, levelName = 'world', desired = 'ACTIVE', batContent = null } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'fugu-actions-target-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  if (bat) {
+  if (bat || batContent !== null) {
     mkdirSync(join(dir, 'media-gateway'), { recursive: true });
     const ports = Array.from({ length: batPortCount }, (_, i) => `--port 81${65 + i}`).join(' ');
-    writeFileSync(join(dir, 'media-gateway', 'start-gateway.bat'), `@echo off\r\njava -jar gw.jar ${ports}\r\n`, 'utf8');
+    writeFileSync(join(dir, 'media-gateway', 'start-gateway.bat'), batContent ?? `@echo off\r\njava -jar gw.jar ${ports}\r\n`, 'utf8');
   }
-  if (lock) writeFileSync(join(dir, 'session.lock'), '', 'utf8');
+  // 実仕様: <target>/<level-name>/session.lock（既定 world）
+  if (lock) {
+    mkdirSync(join(dir, levelName), { recursive: true });
+    writeFileSync(join(dir, levelName, 'session.lock'), '', 'utf8');
+  }
+  // 稼働中の検証スロット相当: 有効な desired-state（ACTIVE）スナップショットがある。
+  mkdirSync(join(dir, 'controller'), { recursive: true });
+  writeFileSync(join(dir, 'controller', 'desired-state.json'), validDesiredState(desired), 'utf8');
   return dir;
 }
 
@@ -75,6 +88,8 @@ function makeEngine(t, overrides = {}) {
   const dataDir = mkdtempSync(join(tmpdir(), 'fugu-actions-data-'));
   t.after(() => rmSync(dataDir, { recursive: true, force: true }));
   const targetPath = overrides.targetPath ?? makeTarget(t, overrides.targetOpts ?? {});
+  const levelName = overrides.targetOpts?.levelName ?? overrides.serverProps?.['level-name'] ?? 'world';
+  const sessionLockPath = join(targetPath, levelName, 'session.lock');
   let nowMs = BASE_NOW;
   const state = {
     commands: [],
@@ -101,7 +116,7 @@ function makeEngine(t, overrides = {}) {
       if (state.failCommandFor === cmd) throw new Error(`command failed password=${SECRET}`);
       if (cmd === 'stop' && state.stopSetsStopped) {
         state.listening = false;
-        try { rmSync(join(targetPath, 'session.lock'), { force: true }); } catch { /* ignore */ }
+        try { rmSync(sessionLockPath, { force: true }); } catch { /* ignore */ }
       }
       return state.outputByCommand[cmd] ?? `応答:${cmd} password=${SECRET}`;
     },
@@ -121,7 +136,8 @@ function makeEngine(t, overrides = {}) {
     state.spawnCalls.push({ file, args, opts });
     if (state.startSucceeds) {
       state.listening = true;
-      writeFileSync(join(targetPath, 'session.lock'), '', 'utf8');
+      mkdirSync(join(targetPath, levelName), { recursive: true });
+      writeFileSync(sessionLockPath, '', 'utf8');
     }
     return { stdout: `起動しました password=${SECRET}`, stderr: '', code: 0 };
   };
@@ -311,6 +327,10 @@ test('変更系: coord 取得失敗は COORD_UNAVAILABLE', async (t) => {
 
 test('pack-reload: MAINTENANCE 中は unavailable（flag / lock state / desiredState）', async (t) => {
   const ctx = makeEngine(t);
+  const desiredPath = join(ctx.targetPath, 'controller', 'desired-state.json');
+  // 既定フィクスチャは有効な ACTIVE スナップショット＋lock 欠如 → 利用可（lock 欠如時の許可は維持）
+  assert.equal(findAction(ctx.engine, 'pack-reload').available, true);
+
   mkdirSync(join(ctx.targetPath, '.fugu-infra'), { recursive: true });
   writeFileSync(join(ctx.targetPath, '.fugu-infra', 'maintenance.flag'), '', 'utf8');
   assert.equal(findAction(ctx.engine, 'pack-reload').available, false);
@@ -322,10 +342,28 @@ test('pack-reload: MAINTENANCE 中は unavailable（flag / lock state / desiredS
   assert.equal(findAction(ctx.engine, 'pack-reload').available, false);
   writeFileSync(join(ctx.targetPath, '.fugu-infra', 'maintenance.lock.json'), JSON.stringify({ state: 'CLEAR', runId: 'r1' }), 'utf8');
   assert.equal(findAction(ctx.engine, 'pack-reload').available, true);
+  rmSync(join(ctx.targetPath, '.fugu-infra', 'maintenance.lock.json'), { force: true });
+  assert.equal(findAction(ctx.engine, 'pack-reload').available, true);
 
-  mkdirSync(join(ctx.targetPath, 'controller'), { recursive: true });
-  writeFileSync(join(ctx.targetPath, 'controller', 'desired-state.json'), JSON.stringify({ desiredState: 'MAINTENANCE' }), 'utf8');
+  writeFileSync(desiredPath, validDesiredState('MAINTENANCE'), 'utf8');
   assert.equal(findAction(ctx.engine, 'pack-reload').available, false);
+  assert.match(findAction(ctx.engine, 'pack-reload').unavailableReason, /desiredState=MAINTENANCE/);
+
+  // P2: desired-state 欠如・破損も fail-closed（スナップショットなしではプラグイン側も非 ACTIVE）
+  rmSync(desiredPath, { force: true });
+  assert.equal(findAction(ctx.engine, 'pack-reload').available, false);
+  assert.match(findAction(ctx.engine, 'pack-reload').unavailableReason, /desired-state\.json/);
+  await assert.rejects(() => ctx.engine.prepare('pack-reload'), (e) => e.code === 'ACTION_UNAVAILABLE');
+
+  writeFileSync(desiredPath, '{broken-json', 'utf8');
+  assert.equal(findAction(ctx.engine, 'pack-reload').available, false);
+
+  // deploymentId/controlEpoch を欠く ACTIVE 指定だけでもプラグインの load は失敗扱い → 不可
+  writeFileSync(desiredPath, JSON.stringify({ desiredState: 'ACTIVE' }), 'utf8');
+  assert.equal(findAction(ctx.engine, 'pack-reload').available, false);
+
+  writeFileSync(desiredPath, validDesiredState('ACTIVE'), 'utf8');
+  assert.equal(findAction(ctx.engine, 'pack-reload').available, true);
 });
 
 test('refresh-state: 何もせず成功し RCON/coord を使わない', async (t) => {
@@ -429,6 +467,88 @@ test('server-restart: 起動を確認できない場合は失敗し子プロセ�
   assert.equal(ctx.state.releaseCalls.length, 1);
 });
 
+test('server-restart: level-name 配下の session.lock を起動中判定に使う（ルート直下 lock は使わない）', async (t) => {
+  const ctx = makeEngine(t, {
+    targetOpts: { levelName: 'myworld' },
+    serverProps: { 'server-port': '1124', 'rcon.port': '25576', 'rcon.password': SECRET, 'enable-rcon': 'true', 'level-name': 'myworld' },
+  });
+  ctx.state.listening = false;
+  // ポートが閉じていても <target>/myworld/session.lock があれば起動中として prepare 可
+  const prep = await ctx.engine.prepare('server-restart');
+  assert.ok(prep.confirmToken);
+  rmSync(join(ctx.targetPath, 'myworld', 'session.lock'), { force: true });
+  await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+  // ルート直下の session.lock は実仕様ではないため採用しない
+  writeFileSync(join(ctx.targetPath, 'session.lock'), '', 'utf8');
+  await assert.rejects(() => ctx.engine.prepare('server-restart'), (e) => e.code === 'ACTION_UNAVAILABLE');
+});
+
+test('server-restart: start-all が終了コード付きで早期終了したら早期に失敗し kill しない', async (t) => {
+  const ctx = makeEngine(t, { stopTimeoutMs: 2000, startTimeoutMs: 8000 });
+  let killCalls = 0;
+  const child = new EventEmitter();
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  child.pid = 424243;
+  child.kill = () => { killCalls += 1; return true; };
+  ctx.state.spawnImplOverride = (file, args, opts) => {
+    ctx.state.spawnCalls.push({ file, args, opts });
+    setTimeout(() => {
+      child.stderr.emit('data', Buffer.from(`op.lock locked password=${SECRET}`));
+      child.emit('close', 1);
+    }, 30);
+    return child;
+  };
+  const prep = await ctx.engine.prepare('server-restart');
+  const started = Date.now();
+  const r = await ctx.engine.execute('server-restart', prep.confirmToken);
+  assert.equal(r.ok, false);
+  assert.equal(r.errorCode, 'RESTART_START_EXITED');
+  assert.match(r.summaryJa, /終了コード 1/);
+  assert.ok(r.output.includes('op.lock locked'));
+  assert.ok(!r.output.includes(SECRET));
+  assert.ok(Date.now() - started < 4000, '120秒待たず早期に失敗する');
+  assert.equal(killCalls, 0);
+  assert.equal(ctx.state.releaseCalls.length, 1);
+});
+
+test('server-restart: start-all が終了コードなしで早期終了（code 0）しても早期に失敗する', async (t) => {
+  const ctx = makeEngine(t, { stopTimeoutMs: 2000, startTimeoutMs: 8000 });
+  ctx.state.startSucceeds = false;
+  ctx.state.spawnImplOverride = (file, args, opts) => {
+    ctx.state.spawnCalls.push({ file, args, opts });
+    return { stdout: 'すぐ終わった', stderr: '', code: 0 };
+  };
+  const prep = await ctx.engine.prepare('server-restart');
+  const started = Date.now();
+  const r = await ctx.engine.execute('server-restart', prep.confirmToken);
+  assert.equal(r.ok, false);
+  assert.equal(r.errorCode, 'RESTART_START_EXITED');
+  assert.match(r.summaryJa, /終了コード 0/);
+  assert.ok(Date.now() - started < 4000, '120秒待たず早期に失敗する');
+});
+
+test('server-restart: start-all が code 0 で終了しても lock 保持中の起動継続ならポート解放まで待つ', async (t) => {
+  const ctx = makeEngine(t, { stopTimeoutMs: 2000, startTimeoutMs: 8000 });
+  const child = new EventEmitter();
+  child.stdout = new EventEmitter();
+  child.stderr = new EventEmitter();
+  child.pid = 424244;
+  child.kill = () => true;
+  ctx.state.spawnImplOverride = (file, args, opts) => {
+    ctx.state.spawnCalls.push({ file, args, opts });
+    // -NoWait の分離起動を模す: スクリプトは即終了するが Paper は lock を保持し続ける
+    mkdirSync(join(ctx.targetPath, 'world'), { recursive: true });
+    writeFileSync(join(ctx.targetPath, 'world', 'session.lock'), '', 'utf8');
+    setTimeout(() => { ctx.state.listening = true; }, 300);
+    setTimeout(() => { child.emit('close', 0); }, 30);
+    return child;
+  };
+  const prep = await ctx.engine.prepare('server-restart');
+  const r = await ctx.engine.execute('server-restart', prep.confirmToken);
+  assert.equal(r.ok, true);
+});
+
 test('server-restart: start-gateway.bat 欠如／--port 数異常で unavailable（PRECONDITION_MISSING）', async (t) => {
   const noBat = makeEngine(t, { targetOpts: { bat: false } });
   assert.equal(findAction(noBat.engine, 'server-restart').available, false);
@@ -438,4 +558,30 @@ test('server-restart: start-gateway.bat 欠如／--port 数異常で unavailable
   const twoPorts = makeEngine(t, { targetOpts: { batPortCount: 2 } });
   assert.equal(findAction(twoPorts.engine, 'server-restart').available, false);
   assert.equal(existsSync(join(twoPorts.targetPath, 'media-gateway', 'start-gateway.bat')), true);
+});
+
+test('server-restart: bat --port の値検証（範囲・変数展開・不定変数は PRECONDITION_MISSING）', async (t) => {
+  const mk = (batContent) => makeEngine(t, { targetOpts: { batContent } });
+
+  const notNumber = mk('@echo off\r\njava -jar gw.jar --port abc\r\n');
+  assert.equal(findAction(notNumber.engine, 'server-restart').available, false);
+  assert.match(findAction(notNumber.engine, 'server-restart').unavailableReason, /PRECONDITION_MISSING/);
+
+  const outOfRange = mk('@echo off\r\njava -jar gw.jar --port 70000\r\n');
+  assert.equal(findAction(outOfRange.engine, 'server-restart').available, false);
+
+  const undefinedVar = mk('@echo off\r\njava -jar gw.jar --port %GW_PORT%\r\n');
+  assert.equal(findAction(undefinedVar.engine, 'server-restart').available, false);
+
+  const noValue = mk('@echo off\r\njava -jar gw.jar --port\r\n');
+  assert.equal(findAction(noValue.engine, 'server-restart').available, false);
+
+  const viaVar = mk('@echo off\r\nset "GW_PORT=8165"\r\njava -jar gw.jar --port %GW_PORT%\r\n');
+  assert.equal(findAction(viaVar.engine, 'server-restart').available, true);
+
+  const equalsForm = mk('@echo off\r\njava -jar gw.jar --port=8166\r\n');
+  assert.equal(findAction(equalsForm.engine, 'server-restart').available, true);
+
+  const commented = mk('@echo off\r\nREM java -jar gw.jar --port abc\r\njava -jar gw.jar --port 8165\r\n');
+  assert.equal(findAction(commented.engine, 'server-restart').available, true);
 });

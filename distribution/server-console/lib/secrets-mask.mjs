@@ -31,7 +31,7 @@ export function createMasker({ literalSecrets = [] } = {}) {
       /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
       '[REDACTED_KEY]',
     );
-    out = out.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[^\n\r]*/g, '[REDACTED_KEY]');
+    out = out.replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*/g, '[REDACTED_KEY]');
 
     // 3) Discord webhook URL。
     out = out.replace(
@@ -41,12 +41,21 @@ export function createMasker({ literalSecrets = [] } = {}) {
 
     // 4) Authorization: Bearer 形式を先に処理し、単独 Bearer はその後。
     out = out.replace(/Authorization\s*:\s*Bearer\s+\S+/gi, 'Authorization: Bearer [REDACTED]');
-    out = out.replace(/\bBearer\s+\S+/g, 'Bearer [REDACTED]');
+    out = out.replace(/\bBearer\s+\S+/gi, 'Bearer [REDACTED]');
 
-    // 5) key=value / key:value 形式。
+    // 5) key=value / key:value 形式（引用符付きキー・値にも対応）。
     out = out.replace(
-      /(password|passwd|rcon\.password|secret|token|api[_-]?key)\s*[=:]\s*\S+/gi,
-      '$1=[REDACTED]',
+      /(["']?)(password|passwd|rcon\.password|secret|token|api[_-]?key)(["']?)\s*([=:])\s*("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[^\s,}\]]+)/gi,
+      (match, q1, key, q2, sep, val) => {
+        const quote =
+          val.length >= 2 && val.startsWith('"') && val.endsWith('"')
+            ? '"'
+            : val.length >= 2 && val.startsWith("'") && val.endsWith("'")
+              ? "'"
+              : '';
+        const outSep = q1 || q2 ? sep : '=';
+        return `${q1}${key}${q2}${outSep}${quote}[REDACTED]${quote}`;
+      },
     );
 
     // 6) sk- 形式の API キー。
@@ -64,7 +73,9 @@ export function createMasker({ literalSecrets = [] } = {}) {
         return value;
       }
       seen.add(value);
-      return value.map((item) => maskDeep(item, seen));
+      const out = value.map((item) => maskDeep(item, seen));
+      seen.delete(value);
+      return out;
     }
     if (value !== null && typeof value === 'object') {
       // Date 等の非プレーンオブジェクトはそのまま返す。
@@ -78,8 +89,9 @@ export function createMasker({ literalSecrets = [] } = {}) {
       seen.add(value);
       const out = {};
       for (const [key, item] of Object.entries(value)) {
-        out[key] = maskDeep(item, seen);
+        out[mask(key)] = maskDeep(item, seen);
       }
+      seen.delete(value);
       return out;
     }
     return value;

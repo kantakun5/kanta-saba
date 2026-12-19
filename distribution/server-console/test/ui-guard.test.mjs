@@ -17,9 +17,14 @@ test('app.js に危険な描画 API が無い', () => {
     'document.write',
     'eval(',
     'new Function',
+    '.style',
   ]) {
     assert.ok(!source.includes(needle), `app.js に ${needle} が含まれています`);
   }
+  assert.ok(
+    !/setAttribute\s*\(\s*['"]style['"]/.test(source),
+    "app.js に setAttribute('style', ...) が含まれています",
+  );
 });
 
 test('index.html にインライン script / on* 属性 / 外部参照が無い', () => {
@@ -28,8 +33,21 @@ test('index.html にインライン script / on* 属性 / 外部参照が無い'
   for (const tag of scriptTags) {
     assert.ok(/\bsrc\s*=/i.test(tag), `インライン script があります: ${tag}`);
   }
+  assert.ok(!/<style\b/i.test(html), 'インライン style タグがあります');
   assert.ok(!/\son[a-z]+\s*=/i.test(html), 'on* 属性があります');
+  assert.ok(!/\sstyle\s*=/i.test(html), 'style= 属性があります');
   assert.ok(!/https?:\/\//i.test(html), '外部 http(s) 参照があります');
+});
+
+test('app.js が参照する ID が index.html に存在する', () => {
+  const html = fs.readFileSync(indexHtmlPath, 'utf8');
+  const source = fs.readFileSync(appJsPath, 'utf8');
+  const htmlIds = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const refs = [...source.matchAll(/byId\("([^"]+)"\)/g)].map((m) => m[1]);
+  assert.ok(refs.length > 0, 'byId 参照が見つかりません');
+  for (const id of refs) {
+    assert.ok(htmlIds.has(id), `index.html に ID ${id} がありません`);
+  }
 });
 
 test('style.css に @import / url( が無い', () => {

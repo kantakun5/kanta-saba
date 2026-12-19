@@ -94,6 +94,58 @@ test('PRIVATE KEY ブロックをマスクする', () => {
   assert.ok(!result.includes('b3BlbnNzaC1rZXktdjEAAAAA'));
 });
 
+test('JSON/引用符付きの key=value をマスクする', () => {
+  const { mask } = createMasker();
+  assert.equal(mask('{"password":"hunter2"}'), '{"password":"[REDACTED]"}');
+  assert.equal(mask('"token": "abc"'), '"token":"[REDACTED]"');
+  assert.equal(mask("password='x'"), "password='[REDACTED]'");
+  assert.equal(mask('password="hunter2"'), 'password="[REDACTED]"');
+  assert.equal(mask("{'secret': 'xyz'}"), "{'secret':'[REDACTED]'}");
+  assert.equal(mask('{"rcon.password":"abc123"}'), '{"rcon.password":"[REDACTED]"}');
+});
+
+test('小文字の bearer をマスクする', () => {
+  const { mask } = createMasker();
+  assert.equal(mask('bearer abc123'), 'Bearer [REDACTED]');
+  assert.equal(mask('header bearer abc123 trailing'), 'header Bearer [REDACTED] trailing');
+  assert.equal(mask('authorization: bearer abc123'), 'Authorization: Bearer [REDACTED]');
+});
+
+test('終端の無い PRIVATE KEY は文字列末までマスクする', () => {
+  const { mask } = createMasker();
+  const text = ['before', '-----BEGIN PRIVATE KEY-----', 'abc123body', 'morebody'].join('\n');
+  const result = mask(text);
+  assert.equal(result, 'before\n[REDACTED_KEY]');
+  assert.ok(!result.includes('abc123body'));
+  assert.ok(!result.includes('morebody'));
+  assert.equal(
+    mask('before\n-----BEGIN OPENSSH PRIVATE KEY-----\nonlybody'),
+    'before\n[REDACTED_KEY]',
+  );
+});
+
+test('maskDeep はオブジェクトのキー名もマスクする', () => {
+  const { maskDeep } = createMasker({ literalSecrets: ['hunter2-secret'] });
+  const out = maskDeep({
+    'password=hunter2': 'ok',
+    'hunter2-secret': 1,
+    nested: { 'Bearer abc123': 'v' },
+  });
+  assert.deepEqual(out, {
+    'password=[REDACTED]': 'ok',
+    '[REDACTED_LITERAL]': 1,
+    nested: { 'Bearer [REDACTED]': 'v' },
+  });
+});
+
+test('maskDeep は共有参照の2回目もマスクする', () => {
+  const { maskDeep } = createMasker({ literalSecrets: ['hunter2-secret'] });
+  const pattern = { causeJa: '原因 hunter2-secret' };
+  const out = maskDeep({ error: { pattern }, pattern });
+  assert.equal(out.error.pattern.causeJa, '原因 [REDACTED_LITERAL]');
+  assert.equal(out.pattern.causeJa, '原因 [REDACTED_LITERAL]');
+});
+
 test('通常文は変化しない', () => {
   const { mask } = createMasker({ literalSecrets: ['hunter2-secret'] });
   const sentence = 'サーバーは正常に起動しました。プレイヤー数は 3 人です。';

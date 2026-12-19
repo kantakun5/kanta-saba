@@ -190,7 +190,8 @@ export function createCoordCache({ env = process.env, ttlMs = 30000, load = read
   let inFlight = null;
   async function get({ force = false } = {}) {
     if (!force && cached && now() < expiresAt) return cached;
-    if (!force && inFlight) return inFlight;
+    // 実行中取得を force でも共有する（同時に status を二重発火させない。実行中取得が最新）。
+    if (inFlight) return inFlight;
     const p = (async () => {
       try {
         const v = await load({ env });
@@ -250,7 +251,8 @@ export function analyzeSlot(coordStatus, slot, owner, nowMs = Date.now()) {
   let reason = '空きです';
   if (rawLease) {
     const exp = parseTimeMs(rawLease.expiresAt);
-    const valid = Number.isNaN(exp) || exp > now;
+    // expiresAt が不正/欠如 (NaN) のリースは有効扱いしない（期限切れ同等。権威は coord acquire 側）。
+    const valid = !Number.isNaN(exp) && exp > now;
     if (valid) {
       activeLease = rawLease;
       const leaseOwner = rawLease.owner !== undefined && rawLease.owner !== null ? String(rawLease.owner) : '';

@@ -151,9 +151,71 @@ test('複数パケット応答を結合する', async (t) => {
   }
 });
 
+test('遅延して分割送信される複数パケット応答を全文結合し、残パケットが次コマンドに混入しない', async (t) => {
+  const { port } = await startMockRcon(t, {
+    onCommand(id, body, socket) {
+      if (body === 'big') {
+        // 番兵ID方式: サーバー順序を模し、番兵 (空コマンド) 応答は全パート送信後に返す。
+        socket.write(encodePacket(id, 0, 'AAA'));
+        setTimeout(() => { try { socket.write(encodePacket(id, 0, 'BBB')); } catch { /* ignore */ } }, 180);
+        setTimeout(() => { try { socket.write(encodePacket(id, 0, 'CCC')); } catch { /* ignore */ } }, 360);
+      } else if (body === '') {
+        setTimeout(() => { try { socket.write(encodePacket(id, 0, '')); } catch { /* ignore */ } }, 450);
+      } else if (body === 'list') {
+        socket.write(encodePacket(id, 0, 'players-response'));
+      } else {
+        socket.write(encodePacket(id, 0, `echo:${body}`));
+      }
+    },
+  });
+  const client = createRconClient({
+    host: '127.0.0.1',
+    port,
+    password: CORRECT_PASSWORD,
+    timeoutMs: 3000,
+  });
+  try {
+    await client.connect();
+    const out = await client.command('big');
+    assert.equal(out, 'AAABBBCCC');
+    const next = await client.command('list');
+    assert.equal(next, 'players-response');
+  } finally {
+    client.close();
+  }
+});
+
+test('番兵に応答しないサーバーでもアイドル待ちで応答本文を返す', async (t) => {
+  const { port } = await startMockRcon(t, {
+    onCommand(id, body, socket) {
+      if (body === 'list') {
+        socket.write(encodePacket(id, 0, 'part1-'));
+        setTimeout(() => { try { socket.write(encodePacket(id, 0, 'part2')); } catch { /* ignore */ } }, 150);
+      }
+      // 空コマンド (番兵) には応答しない。
+    },
+  });
+  const client = createRconClient({
+    host: '127.0.0.1',
+    port,
+    password: CORRECT_PASSWORD,
+    timeoutMs: 2000,
+  });
+  try {
+    await client.connect();
+    const out = await client.command('list');
+    assert.equal(out, 'part1-part2');
+  } finally {
+    client.close();
+  }
+});
+
 test('パケットが TCP チャンクに分割されても読み取れる', async (t) => {
   const { port } = await startMockRcon(t, {
-    onCommand(id, _body, socket) {
+    onCommand(id, body, socket) {
+      // 番兵 (空コマンド) には応答しない。実サーバーの順序処理を模すため、
+      // 分割書き込みと交錯させず、完了はアイドル待ち経路で検証する。
+      if (body === '') return;
       const packet = encodePacket(id, 0, 'split-payload-response');
       const half = Math.floor(packet.length / 2);
       socket.write(packet.subarray(0, half));

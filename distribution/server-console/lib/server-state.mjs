@@ -221,11 +221,21 @@ export function createStateCollector({
       effectiveServerPort ? lookupPidByPort(effectiveServerPort) : Promise.resolve(null),
     ]);
 
+    // 実仕様は <target>/<level-name>/session.lock（start-all.ps1 Test-ServerWorldLocked と同解決）。
+    // level-name が props にあればそれを（不正値は world へ倒す）、無ければ既定 world。
+    function resolveLevelName() {
+      const raw = props?.['level-name'] ?? props?.levelName ?? target?.levelName;
+      if (raw === undefined || raw === null) return 'world';
+      const v = String(raw).trim();
+      if (!/^[A-Za-z0-9._-]+$/.test(v) || v === '.' || v === '..' || v.includes('..')) return 'world';
+      return v;
+    }
+
     let sessionLock = false;
     let sessionLockAt = null;
     if (target?.path) {
       try {
-        const st = fs.statSync(path.join(target.path, 'session.lock'));
+        const st = fs.statSync(path.join(target.path, resolveLevelName(), 'session.lock'));
         sessionLock = true;
         sessionLockAt = st.mtime.toISOString();
       } catch {

@@ -9,6 +9,7 @@ import { createConsoleHttp } from '../lib/http-router.mjs';
 import { createMasker } from '../lib/secrets-mask.mjs';
 
 const TOKEN = 'test-token-1234567890abcdef';
+const RCON_PASSWORD = 'dummy-rcon-password-9f8e7d6c';
 const COOKIE = `fugu_console_token=${TOKEN}`;
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'fugu-console-test-'));
 const webDir = fileURLToPath(new URL('../web/', import.meta.url));
@@ -62,6 +63,18 @@ const logBuffer = [
     stack: [],
     fingerprint: '2222222222222222',
   },
+  {
+    id: 5,
+    time: '12:00:05',
+    level: 'ERROR',
+    thread: 'Server thread/ERROR',
+    source: 'SecretSource',
+    message: `secret sample ${RCON_PASSWORD}`,
+    exceptionClass: 'java.lang.RuntimeException',
+    exceptionMessage: `failed ${TOKEN}`,
+    stack: [`at example.Secret(${TOKEN})`],
+    fingerprint: 'bbbbbbbbbbbbbbbb',
+  },
 ];
 
 const digestEntries = [
@@ -102,6 +115,30 @@ const digestEntries = [
     patternId: null,
     pattern: null,
     titleJa: '未分類のエラー（Misc）',
+    severity: 'error',
+    category: 'unknown',
+  },
+  {
+    fingerprint: 'bbbbbbbbbbbbbbbb',
+    level: 'ERROR',
+    source: 'SecretSource',
+    exceptionClass: 'java.lang.RuntimeException',
+    messageSample: `failed with ${RCON_PASSWORD} and ${TOKEN}`,
+    count: 1,
+    firstSeen: 1700000020000,
+    lastSeen: 1700000025000,
+    isNew: true,
+    patternId: 'secret-pattern',
+    pattern: {
+      id: 'secret-pattern',
+      category: 'unknown',
+      severity: 'error',
+      titleJa: `タイトル ${RCON_PASSWORD}`,
+      causeJa: `原因 ${TOKEN}`,
+      recommendationJa: `推奨 ${RCON_PASSWORD}`,
+      suggestedActions: ['refresh-state'],
+    },
+    titleJa: `タイトル ${RCON_PASSWORD}`,
     severity: 'error',
     category: 'unknown',
   },
@@ -156,7 +193,7 @@ const fakeStateCollector = {
       rcon: { enabled: true, ok: true, error: null },
     },
     players: { online: 1, max: 20, names: ['alice'] },
-    tps: '19.8',
+    tps: `19.8 rcon=${RCON_PASSWORD} token=${TOKEN}`,
     coord: { slot: 'slot-2', activeLease: null, nextReservation: null, reservations: [] },
     serverProperties: { 'server-port': '1124' },
   }),
@@ -189,6 +226,14 @@ const fakeActionEngine = {
     if (id === 'busy-action') {
       throw codedError('SLOT_BUSY', 'スロットが使用中です');
     }
+    if (id === 'coded-no-messageja') {
+      const err = new Error(`bad input ${RCON_PASSWORD}`);
+      err.code = 'INVALID_INPUT';
+      throw err;
+    }
+    if (id === 'internal-error-action') {
+      throw new Error(`boom ${RCON_PASSWORD}`);
+    }
     return {
       confirmToken: 'ct-123',
       expiresAt: '2026-12-19T00:01:00.000Z',
@@ -200,6 +245,16 @@ const fakeActionEngine = {
     calls.execute.push([id, confirmToken]);
     if (id === 'busy-action') {
       throw codedError('SLOT_BUSY', 'スロットが使用中です');
+    }
+    if (id === 'secret-leak-action') {
+      return {
+        ok: true,
+        actionId: id,
+        startedAt: '2026-12-19T00:00:00.000Z',
+        finishedAt: '2026-12-19T00:00:01.000Z',
+        summaryJa: `完了 ${TOKEN}`,
+        output: `out ${RCON_PASSWORD} ${TOKEN}`,
+      };
     }
     return {
       ok: true,
@@ -270,7 +325,7 @@ before(async () => {
     digest: fakeDigest,
     logBuffer,
     getLastLogAt: () => '2026-12-19T00:00:01.000Z',
-    masker: createMasker({ literalSecrets: [] }),
+    masker: createMasker({ literalSecrets: [TOKEN, RCON_PASSWORD] }),
     onAfterAction: async (actionId, result) => {
       calls.afterAction.push([actionId, result?.ok]);
     },
@@ -621,6 +676,9 @@ test('SSE: 初回 state、broadcastLog、5 本上限で 6 本目 429、切断で
       const client = await openSse();
       clients.push(client);
       assert.ok(client.read().includes('event: state'));
+      if (clients.length === 1) {
+        assert.equal(client.res.headers['cache-control'], 'no-cache, no-store');
+      }
     }
     assert.equal(consoleHttp.sseClientCount(), 5);
 
@@ -650,4 +708,65 @@ test('SSE: 初回 state、broadcastLog、5 本上限で 6 本目 429、切断で
     await new Promise((r) => setTimeout(r, 50));
   }
   assert.equal(consoleHttp.sseClientCount(), 0);
+});
+
+test('ルータ層マスク: literalSecrets が state/errors/execute 経由で漏れない', async () => {
+  const origin = `http://127.0.0.1:${port}`;
+
+  const state = await fetchJson('/api/state');
+  assert.equal(state.res.status, 200);
+  assert.ok(!state.text.includes(TOKEN));
+  assert.ok(!state.text.includes(RCON_PASSWORD));
+  assert.ok(state.text.includes('[REDACTED_LITERAL]'));
+
+  const errors = await fetchJson('/api/errors');
+  assert.equal(errors.res.status, 200);
+  assert.ok(!errors.text.includes(TOKEN));
+  assert.ok(!errors.text.includes(RCON_PASSWORD));
+  const secretEntry = errors.json.errors.find((e) => e.fingerprint === 'bbbbbbbbbbbbbbbb');
+  assert.ok(secretEntry);
+  assert.ok(secretEntry.messageSample.includes('[REDACTED_LITERAL]'));
+  assert.ok(secretEntry.causeJa.includes('[REDACTED_LITERAL]'));
+  assert.ok(secretEntry.pattern.causeJa.includes('[REDACTED_LITERAL]'));
+
+  const detail = await fetchJson('/api/errors/bbbbbbbbbbbbbbbb');
+  assert.equal(detail.res.status, 200);
+  assert.ok(!detail.text.includes(TOKEN));
+  assert.ok(!detail.text.includes(RCON_PASSWORD));
+  assert.ok(detail.json.error.messageSample.includes('[REDACTED_LITERAL]'));
+  assert.ok(detail.json.pattern.causeJa.includes('[REDACTED_LITERAL]'));
+  assert.ok(detail.json.samples[0].message.includes('[REDACTED_LITERAL]'));
+
+  const exec = await fetchJson('/api/actions/secret-leak-action/execute', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({ confirmToken: 'ct-123' }),
+  });
+  assert.equal(exec.res.status, 200);
+  assert.ok(!exec.text.includes(TOKEN));
+  assert.ok(!exec.text.includes(RCON_PASSWORD));
+  assert.ok(exec.text.includes('[REDACTED_LITERAL]'));
+  assert.ok(exec.json.result.output.includes('[REDACTED_LITERAL]'));
+
+  const coded = await fetchJson('/api/actions/coded-no-messageja/prepare', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: '{}',
+  });
+  assert.equal(coded.res.status, 400);
+  assert.equal(coded.json.errorCode, 'INVALID_INPUT');
+  assert.equal(coded.json.messageJa, '入力が不正です');
+  assert.ok(!coded.text.includes(RCON_PASSWORD));
+  assert.ok(!coded.text.includes('bad input'));
+
+  const internal = await fetchJson('/api/actions/internal-error-action/prepare', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: '{}',
+  });
+  assert.equal(internal.res.status, 500);
+  assert.equal(internal.json.errorCode, 'INTERNAL');
+  assert.equal(internal.json.messageJa, '内部エラーが発生しました');
+  assert.ok(!internal.text.includes(RCON_PASSWORD));
+  assert.ok(!internal.text.includes('boom'));
 });

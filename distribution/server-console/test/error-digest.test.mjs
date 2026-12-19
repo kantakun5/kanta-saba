@@ -189,12 +189,120 @@ test('banner window excludes old events and honors custom window', () => {
   const digest = createErrorDigest();
   digest.ingest(rec());
   const now = Date.now();
-  const later = digest.banner(now + 16 * 60 * 1000);
-  assert.equal(later.totalErrors, 0);
-  assert.equal(later.topError, null);
   const custom = digest.banner(now, 5 * 60 * 1000);
   assert.equal(custom.windowMinutes, 5);
   assert.equal(custom.totalErrors, 1);
+  const later = digest.banner(now + 16 * 60 * 1000);
+  assert.equal(later.totalErrors, 0);
+  assert.equal(later.topError, null);
+});
+
+test('banner counts only ERROR/FATAL events per event level, not the latest level', async () => {
+  const digest = createErrorDigest();
+  // Same fingerprint: WARN, WARN, then one ERROR. The banner must count
+  // exactly one error even though the entry's latest level is ERROR, and
+  // must keep counting one after a later WARN flips the latest level back.
+  digest.ingest(rec({ level: 'WARN' }));
+  digest.ingest(rec({ level: 'WARN' }));
+  digest.ingest(rec({ level: 'ERROR' }));
+  let banner = digest.banner(Date.now());
+  assert.equal(banner.totalErrors, 1);
+  assert.equal(banner.newErrors, 1);
+  assert.equal(banner.knownErrors, 0);
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  digest.ingest(rec({ level: 'WARN' }));
+  banner = digest.banner(Date.now());
+  assert.equal(banner.totalErrors, 1);
+  assert.equal(digest.get('aaaaaaaaaaaaaaaa').count, 4);
+  assert.equal(digest.get('aaaaaaaaaaaaaaaa').level, 'WARN');
+});
+
+test('late pattern match on a later ingest flips isNew to false', () => {
+  const digest = createErrorDigest({ patterns: loadDefaultPatterns() });
+  const first = digest.ingest(
+    rec({ message: 'save failed', fingerprint: 'abababababababab' }),
+  );
+  assert.equal(first.isNew, true);
+  assert.equal(first.patternId, null);
+  const second = digest.ingest(
+    rec({
+      message: 'save failed',
+      exceptionClass: 'java.sql.SQLException',
+      exceptionMessage: 'database is locked',
+      fingerprint: 'abababababababab',
+    }),
+  );
+  assert.equal(second.isNew, false);
+  assert.equal(second.patternId, 'database-locked');
+  assert.equal(second.category, 'database');
+  assert.match(second.titleJa, /ロック/);
+  assert.equal(second.count, 2);
+  assert.equal(
+    digest.summaryFor('abababababababab').id,
+    'database-locked',
+  );
+  const banner = digest.banner(Date.now());
+  assert.equal(banner.knownErrors, 2);
+  assert.equal(banner.newErrors, 0);
+});
+
+test('banner prunes events outside the retained window', () => {
+  const digest = createErrorDigest();
+  digest.ingest(rec());
+  const now = Date.now();
+  // A banner 16 minutes later sees nothing and prunes the stale event, so
+  // even a wider window at the original time no longer counts it.
+  const later = digest.banner(now + 16 * 60 * 1000);
+  assert.equal(later.totalErrors, 0);
+  const wider = digest.banner(now, 60 * 60 * 1000);
+  assert.equal(wider.totalErrors, 0);
+});
+
+test('suggestedActions are filtered to the allowed action ids', () => {
+  const digest = createErrorDigest({
+    patterns: [
+      {
+        id: 'custom-actions',
+        match: { messageRegex: 'boom' },
+        category: 'custom',
+        severity: 'error',
+        titleJa: 'custom',
+        causeJa: 'c',
+        recommendationJa: 'r',
+        suggestedActions: ['refresh-state', 'evil-action', 'server-restart'],
+      },
+    ],
+  });
+  const entry = digest.ingest(
+    rec({ message: 'boom happened', fingerprint: 'cdcdcdcdcdcdcdcd' }),
+  );
+  assert.deepEqual(entry.pattern.suggestedActions, [
+    'refresh-state',
+    'server-restart',
+  ]);
+  assert.deepEqual(digest.summaryFor('cdcdcdcdcdcdcdcd').suggestedActions, [
+    'refresh-state',
+    'server-restart',
+  ]);
+});
+
+test('invalid fingerprint input is normalized to a valid derived fingerprint', () => {
+  const digest = createErrorDigest();
+  const entry = digest.ingest(rec({ fingerprint: 'NOT-HEX!' }));
+  assert.match(entry.fingerprint, /^[0-9a-f]{16}$/);
+  assert.ok(digest.get(entry.fingerprint));
+  assert.equal(digest.get('NOT-HEX!'), null);
+  assert.equal(digest.summaryFor('NOT-HEX!'), null);
+});
+
+test('entry count is capped at 500, evicting the least recently seen', () => {
+  const digest = createErrorDigest();
+  for (let i = 0; i <= 500; i += 1) {
+    digest.ingest(rec({ fingerprint: String(i).padStart(16, '0') }));
+  }
+  assert.equal(digest.list().length, 500);
+  assert.equal(digest.get('0000000000000000'), null);
+  assert.ok(digest.get('0000000000000500'));
 });
 
 test('banner of empty digest is all zeros with nulls', () => {

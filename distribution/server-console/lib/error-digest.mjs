@@ -2,7 +2,20 @@ import fs from 'node:fs';
 import { createHash } from 'node:crypto';
 
 const TARGET_LEVELS = new Set(['ERROR', 'FATAL', 'WARN']);
-const MAX_TIMES_PER_ENTRY = 5000;
+const MAX_EVENTS_PER_ENTRY = 5000;
+const MAX_ENTRIES = 500;
+const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
+const FINGERPRINT_RE = /^[0-9a-f]{16}$/;
+const ALLOWED_ACTION_IDS = new Set([
+  'refresh-state',
+  'rcon-list',
+  'rcon-tps',
+  'plugins-list',
+  'fugu-status',
+  'fugu-reload',
+  'pack-reload',
+  'server-restart',
+]);
 const UUID_RE =
   /[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/g;
 
@@ -15,6 +28,10 @@ export function loadDefaultPatterns() {
   return parsed;
 }
 
+function isValidFingerprint(value) {
+  return typeof value === 'string' && FINGERPRINT_RE.test(value);
+}
+
 function normalizeText(value) {
   return String(value ?? '')
     .replace(UUID_RE, '<uuid>')
@@ -25,7 +42,7 @@ function normalizeText(value) {
 }
 
 function deriveFingerprint(record, level) {
-  if (typeof record.fingerprint === 'string' && record.fingerprint) {
+  if (isValidFingerprint(record.fingerprint)) {
     return record.fingerprint;
   }
   const key = `${level}|${record.source ?? ''}|${record.exceptionClass ?? ''}|${normalizeText(record.message || record.exceptionMessage || '')}`;
@@ -94,7 +111,7 @@ function patternView(pattern) {
         ? pattern.recommendationJa
         : '',
     suggestedActions: Array.isArray(pattern.suggestedActions)
-      ? [...pattern.suggestedActions]
+      ? pattern.suggestedActions.filter((id) => ALLOWED_ACTION_IDS.has(id))
       : [],
   };
 }
@@ -138,6 +155,21 @@ export function createErrorDigest({ patterns = [] } = {}) {
   const compiled = compilePatterns(Array.isArray(patterns) ? patterns : []);
   const entries = new Map();
 
+  function enforceEntryCap() {
+    while (entries.size > MAX_ENTRIES) {
+      let oldestFingerprint = null;
+      let oldestLastSeen = Infinity;
+      for (const [fingerprint, entry] of entries) {
+        if (entry.lastSeen < oldestLastSeen) {
+          oldestLastSeen = entry.lastSeen;
+          oldestFingerprint = fingerprint;
+        }
+      }
+      if (oldestFingerprint === null) break;
+      entries.delete(oldestFingerprint);
+    }
+  }
+
   function ingest(record) {
     if (!record || typeof record !== 'object') return null;
     const level = String(record.level || 'ERROR').toUpperCase();
@@ -146,9 +178,8 @@ export function createErrorDigest({ patterns = [] } = {}) {
     const now = Date.now();
 
     let entry = entries.get(fingerprint);
+    const isNewEntry = !entry;
     if (!entry) {
-      const matched = matchPattern(record, compiled);
-      const view = matched ? patternView(matched) : null;
       entry = {
         fingerprint,
         level,
@@ -161,15 +192,14 @@ export function createErrorDigest({ patterns = [] } = {}) {
         count: 0,
         firstSeen: now,
         lastSeen: now,
-        isNew: !view,
-        patternId: view ? view.id : null,
-        pattern: view,
-        titleJa: view
-          ? view.titleJa
-          : fallbackTitle(record.source, record.exceptionClass),
-        severity: view ? view.severity : severityForLevel(level),
-        category: view ? view.category : 'unknown',
-        _times: [],
+        isNew: true,
+        patternId: null,
+        pattern: null,
+        titleJa: fallbackTitle(record.source, record.exceptionClass),
+        severity: severityForLevel(level),
+        category: 'unknown',
+        _events: [],
+        _exceptionMessage: '',
       };
       entries.set(fingerprint, entry);
     }
@@ -184,6 +214,12 @@ export function createErrorDigest({ patterns = [] } = {}) {
     ) {
       entry.exceptionClass = record.exceptionClass;
     }
+    if (
+      typeof record.exceptionMessage === 'string' &&
+      record.exceptionMessage
+    ) {
+      entry._exceptionMessage = record.exceptionMessage;
+    }
     const sample =
       typeof record.message === 'string' && record.message
         ? record.message
@@ -191,17 +227,47 @@ export function createErrorDigest({ patterns = [] } = {}) {
           ? record.exceptionMessage
           : '';
     if (sample) entry.messageSample = sample;
-    if (!entry.pattern) {
-      entry.titleJa = fallbackTitle(entry.source, entry.exceptionClass);
-      entry.severity = severityForLevel(level);
-      entry.category = 'unknown';
-    }
     entry.count += 1;
     entry.lastSeen = now;
-    entry._times.push(now);
-    if (entry._times.length > MAX_TIMES_PER_ENTRY) {
-      entry._times.splice(0, entry._times.length - MAX_TIMES_PER_ENTRY);
+    entry._events.push({ at: now, level });
+    if (entry._events.length > MAX_EVENTS_PER_ENTRY) {
+      entry._events.splice(
+        0,
+        entry._events.length - MAX_EVENTS_PER_ENTRY,
+      );
     }
+
+    if (!entry.pattern) {
+      // Re-evaluate patterns on every ingest while unmatched, using the
+      // merged latest sample, so a later record that finally matches flips
+      // the entry to known (isNew=false) instead of staying "new" forever.
+      const matched = matchPattern(
+        {
+          source: entry.source,
+          exceptionClass: entry.exceptionClass,
+          exceptionMessage: entry._exceptionMessage,
+          message: entry.messageSample,
+        },
+        compiled,
+      );
+      if (matched) {
+        const view = patternView(matched);
+        entry.pattern = view;
+        entry.patternId = view.id;
+        entry.titleJa = view.titleJa;
+        entry.severity = view.severity;
+        entry.category = view.category;
+        entry.isNew = false;
+      } else {
+        entry.patternId = null;
+        entry.titleJa = fallbackTitle(entry.source, entry.exceptionClass);
+        entry.severity = severityForLevel(level);
+        entry.category = 'unknown';
+        entry.isNew = true;
+      }
+    }
+
+    if (isNewEntry) enforceEntryCap();
     return publicEntry(entry);
   }
 
@@ -212,13 +278,13 @@ export function createErrorDigest({ patterns = [] } = {}) {
   }
 
   function get(fingerprint) {
-    if (typeof fingerprint !== 'string') return null;
+    if (!isValidFingerprint(fingerprint)) return null;
     const entry = entries.get(fingerprint);
     return entry ? publicEntry(entry) : null;
   }
 
   function summaryFor(fingerprint) {
-    if (typeof fingerprint !== 'string') return null;
+    if (!isValidFingerprint(fingerprint)) return null;
     const entry = entries.get(fingerprint);
     if (!entry || !entry.pattern) return null;
     return {
@@ -229,47 +295,56 @@ export function createErrorDigest({ patterns = [] } = {}) {
 
   function banner(
     nowMs = Date.now(),
-    windowMs = 15 * 60 * 1000,
+    windowMs = DEFAULT_WINDOW_MS,
   ) {
     const now = Number.isFinite(nowMs) ? nowMs : Date.now();
     const window = Number.isFinite(windowMs) && windowMs > 0
       ? windowMs
-      : 15 * 60 * 1000;
+      : DEFAULT_WINDOW_MS;
     const from = now - window;
+    // Prune events older than the retained horizon (at least the default
+    // 15 minutes) so repeated banners do not rescan stale history.
+    const pruneFrom = now - Math.max(window, DEFAULT_WINDOW_MS);
     let totalErrors = 0;
     let newErrors = 0;
     let knownErrors = 0;
     let lastErrorAt = null;
     let topError = null;
+    let topLastCountedAt = null;
 
     for (const entry of entries.values()) {
-      if (entry.level !== 'ERROR' && entry.level !== 'FATAL') continue;
-      if (lastErrorAt === null || entry.lastSeen > lastErrorAt) {
-        lastErrorAt = entry.lastSeen;
-      }
+      entry._events = entry._events.filter((event) => event.at >= pruneFrom);
       let inWindow = 0;
-      for (const at of entry._times) {
-        if (at >= from && at <= now) inWindow += 1;
+      let lastCountedAt = null;
+      for (const event of entry._events) {
+        if (event.at < from || event.at > now) continue;
+        const eventLevel = String(event.level || '').toUpperCase();
+        if (eventLevel !== 'ERROR' && eventLevel !== 'FATAL') continue;
+        inWindow += 1;
+        if (lastCountedAt === null || event.at > lastCountedAt) {
+          lastCountedAt = event.at;
+        }
       }
       if (inWindow === 0) continue;
       totalErrors += inWindow;
       if (entry.isNew) newErrors += inWindow;
       else knownErrors += inWindow;
+      if (lastErrorAt === null || lastCountedAt > lastErrorAt) {
+        lastErrorAt = lastCountedAt;
+      }
       if (
         !topError ||
         inWindow > topError.count ||
-        (inWindow === topError.count &&
-          entry.lastSeen > (topError._lastSeen ?? 0))
+        (inWindow === topError.count && lastCountedAt > topLastCountedAt)
       ) {
         topError = {
           fingerprint: entry.fingerprint,
           titleJa: entry.titleJa,
           count: inWindow,
-          _lastSeen: entry.lastSeen,
         };
+        topLastCountedAt = lastCountedAt;
       }
     }
-    if (topError) delete topError._lastSeen;
 
     return {
       windowMinutes: Math.round(window / 60000),

@@ -108,6 +108,19 @@ test('analyzeSlot: 期限切れリースは占有扱いしない', () => {
   assert.equal(r.activeLease, null);
 });
 
+test('analyzeSlot: expiresAt が NaN（不正/欠如）のリースは有効扱いしない', () => {
+  const otherBad = lease({ owner: 'someone-else', expiresAt: 'not-a-date' });
+  const ro = analyzeSlot(statusWith({ activeLease: otherBad }), 'slot-2', 'me', NOW);
+  assert.equal(ro.busy, false);
+  assert.equal(ro.activeLease, null);
+  assert.equal(ro.ownLease, null);
+
+  const mineBad = lease({ owner: 'me', expiresAt: '' });
+  const rm = analyzeSlot(statusWith({ activeLease: mineBad }), 'slot-2', 'me', NOW);
+  assert.equal(rm.ownLease, null);
+  assert.equal(rm.activeLease, null);
+});
+
 test('analyzeSlot: 自分の予約（60秒以内開始）は ownReservationId', () => {
   const res = reservation({ owner: 'me', reservationId: 'res-mine' });
   const r = analyzeSlot(statusWith({ reservations: [res], nextReservation: res }), 'slot-2', 'me', NOW);
@@ -162,6 +175,20 @@ test('createCoordCache: TTL内で再利用し force/invalidate で再取得す�
   cache.invalidate();
   await cache.get();
   assert.equal(calls, 3);
+});
+
+test('createCoordCache: force 同時実行でも実行中取得を共有し status を二重発火しない', async () => {
+  let calls = 0;
+  const load = async () => {
+    calls += 1;
+    await new Promise((r) => setTimeout(r, 30));
+    return statusWith();
+  };
+  const cache = createCoordCache({ load, ttlMs: 30000 });
+  const [a, b, c] = await Promise.all([cache.get(), cache.get({ force: true }), cache.get({ force: true })]);
+  assert.equal(calls, 1);
+  assert.equal(a, b);
+  assert.equal(b, c);
 });
 
 test('createCoordCache: load 失敗は COORD_UNAVAILABLE', async () => {

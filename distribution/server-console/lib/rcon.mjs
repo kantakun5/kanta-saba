@@ -246,34 +246,63 @@ export function createRconClient({ host = '127.0.0.1', port, password = '', time
     }
   }
 
-  async function commandInternal(cmd) {
-    if (!connected || !socket || socket.destroyed) {
-      throw makeError('RCON_ERROR', 'RCON is not connected');
-    }
-    const commandText = typeof cmd === 'string' ? cmd : String(cmd ?? '');
+  function allocId() {
     const id = nextId;
     nextId += 1;
     if (nextId > 2147483646) {
       nextId = 2;
     }
-    await writePacket(encodePacket(id, 2, commandText));
-    const first = await waitForPacket([id, -1], effectiveTimeout);
-    if (first.id === -1) {
-      throw makeError('RCON_ERROR', 'RCON command failed');
-    }
-    let result = first.body;
+    return id;
+  }
 
-    // 複数パケット応答: 短い待ちで追加パケットを結合する。
-    // 最初のパケット取得後に切断された場合も応答として返す (stop 等で接続が閉じるため)。
-    const extraWaitMs = Math.min(100, Math.max(10, Math.floor(effectiveTimeout / 20)));
+  async function commandInternal(cmd) {
+    if (!connected || !socket || socket.destroyed) {
+      throw makeError('RCON_ERROR', 'RCON is not connected');
+    }
+    const commandText = typeof cmd === 'string' ? cmd : String(cmd ?? '');
+    const id = allocId();
+    // 番兵ID方式: コマンドの後に別IDの空コマンドを送り、番兵応答が返るまで読む。
+    // サーバーは同一接続上で順に処理するため、番兵応答到達時点で先行コマンドの
+    // 全パケットを結合済みになる（同一IDでは応答境界が識別できない）。
+    // 番兵に応答しないサーバー向けに、最後のパケットから無通信が続いた場合の
+    // アイドル待ちでも終了する（timeoutMs の範囲内）。
+    const sentinelId = allocId();
+    await writePacket(encodePacket(id, 2, commandText));
+    try {
+      await writePacket(encodePacket(sentinelId, 2, ''));
+    } catch {
+      // stop 等で送信前に切断された場合は、後続の受信/切断で判定する。
+    }
+
+    const deadline = Date.now() + effectiveTimeout;
+    const idleMs = Math.min(1000, Math.max(250, Math.floor(effectiveTimeout / 4)));
+    let result = '';
+    let gotFirst = false;
     for (;;) {
-      let extra;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        if (gotFirst) break;
+        throw makeError('RCON_TIMEOUT', 'RCON operation timed out');
+      }
+      const waitMs = gotFirst ? Math.min(remaining, idleMs) : remaining;
+      let pkt;
       try {
-        extra = await waitForPacket([id], extraWaitMs);
-      } catch {
+        pkt = await waitForPacket([id, sentinelId, -1], waitMs);
+      } catch (err) {
+        if (!gotFirst) throw err;
+        // 最初のパケット取得後のタイムアウト/切断は応答として返す (stop 等で接続が閉じるため)。
+        if (err && (err.code === 'RCON_TIMEOUT' || err.code === 'RCON_ERROR')) break;
+        throw err;
+      }
+      if (pkt.id === -1) {
+        if (!gotFirst) throw makeError('RCON_ERROR', 'RCON command failed');
         break;
       }
-      result += extra.body;
+      if (pkt.id === sentinelId) {
+        break; // 番兵応答は結果に結合しない
+      }
+      result += pkt.body;
+      gotFirst = true;
     }
     return result;
   }

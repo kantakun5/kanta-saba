@@ -235,12 +235,10 @@ export function createConsoleHttp({
       messageJa = '内部エラーが発生しました';
     } else if (typeof err?.messageJa === 'string' && err.messageJa !== '') {
       messageJa = err.messageJa;
-    } else if (typeof err?.message === 'string' && err.message !== '') {
-      messageJa = err.message;
     } else {
       messageJa = defaultMessageJa(code);
     }
-    sendError(res, status, code, messageJa);
+    sendError(res, status, code, maskIfNeeded(messageJa));
   }
 
   function suggestedActionViews(pattern) {
@@ -476,7 +474,7 @@ export function createConsoleHttp({
     }
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-cache, no-store');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     // Security headers were already set by the caller.
@@ -602,7 +600,7 @@ export function createConsoleHttp({
         if (pathname === '/api/state') {
           try {
             const state = await buildState();
-            sendJson(res, 200, state);
+            sendJson(res, 200, maskIfNeeded(state));
           } catch {
             sendError(res, 500, 'INTERNAL', '内部エラーが発生しました');
           }
@@ -693,10 +691,10 @@ export function createConsoleHttp({
             list = [];
           }
           if (!Array.isArray(list)) list = [];
-          sendJson(res, 200, {
+          sendJson(res, 200, maskIfNeeded({
             banner: normalizeBanner(bannerRaw),
             errors: list.map((e) => flattenEntry(e)),
-          });
+          }));
           return;
         }
 
@@ -719,12 +717,12 @@ export function createConsoleHttp({
           }
           const allSamples = logs.filter((r) => r && r.fingerprint === fp);
           const samples = allSamples.slice(-5);
-          sendJson(res, 200, {
+          sendJson(res, 200, maskIfNeeded({
             error: flattenEntry(entry),
             samples: maskIfNeeded(samples),
             pattern: entry.pattern ?? null,
             suggestedActions: suggestedActionViews(entry.pattern),
-          });
+          }));
           return;
         }
 
@@ -839,7 +837,7 @@ export function createConsoleHttp({
             ok: !!result?.ok,
             summaryJa: typeof result?.summaryJa === 'string' ? result.summaryJa : '',
           });
-          sendJson(res, 200, { ok: true, result });
+          sendJson(res, 200, maskIfNeeded({ ok: true, result }));
           return;
         } catch (err) {
           sendCodedError(res, err);

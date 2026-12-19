@@ -849,6 +849,20 @@ select {
   flex-wrap: wrap;
 }
 
+/* ---------- State utilities (class-driven, CSP-safe) ---------- */
+.is-strong {
+  font-weight: 600;
+}
+
+.is-break-word {
+  word-break: break-word;
+}
+
+.clipboard-fallback {
+  position: fixed;
+  opacity: 0;
+}
+
 /* ---------- Accessibility helper ---------- */
 .sr-only {
   position: absolute;

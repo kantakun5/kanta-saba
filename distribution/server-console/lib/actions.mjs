@@ -32,6 +32,8 @@ const SLOT_DEFAULT_PORTS = {
 };
 const CONFIRM_TTL_MS = 60000;
 const OUTPUT_MAX_CHARS = 8000;
+// start-all 子プロセス終了後、ポートが直後に開くケース (-NoWait) の猶予。
+const START_EXIT_GRACE_MS = 1000;
 
 function actError(code, messageJa) {
   const e = new Error(messageJa);
@@ -264,9 +266,19 @@ export function createActionEngine({
     return null;
   }
 
+  // 実仕様は <target>/<level-name>/session.lock（start-all.ps1 Test-ServerWorldLocked と同解決）。
+  // level-name が serverProps にあればそれを（不正値は world へ倒す）、無ければ既定 world。
+  function resolveLevelName() {
+    const raw = lookupValue(propMaps(), ['level-name', 'levelName']);
+    if (raw === undefined || raw === null) return 'world';
+    const v = String(raw).trim();
+    if (!/^[A-Za-z0-9._-]+$/.test(v) || v === '.' || v === '..' || v.includes('..')) return 'world';
+    return v;
+  }
+
   function sessionLockExists() {
     if (!targetPath) return false;
-    try { return existsSync(join(targetPath, 'session.lock')); } catch { return false; }
+    try { return existsSync(join(targetPath, resolveLevelName(), 'session.lock')); } catch { return false; }
   }
 
   function batPreconditionReason() {
@@ -279,9 +291,38 @@ export function createActionEngine({
     } catch {
       return 'media-gateway/start-gateway.bat を読めません（PRECONDITION_MISSING）';
     }
-    const bodyLines = text.split(/\r?\n/).filter((l) => !/^\s*@?(REM\b|::)/i.test(l));
-    const count = (bodyLines.join('\n').match(/--port\b/g) || []).length;
-    if (count !== 1) return `media-gateway/start-gateway.bat の --port が1つではありません（${count}個）（PRECONDITION_MISSING）`;
+    // start-all.ps1:74-84 / infra-common の bat 解決に合わせ、コメント行除去→
+    // set 変数展開（%VAR%、最大4巡）→ --port 値がちょうど1個で 1..65535 の数値であることまで検証する。
+    // 変数が未定義のまま残る等で曖昧な場合は使えない扱いにする。
+    const cleanText = text.split(/\r?\n/).filter((l) => !/^\s*@?(REM\b|::)/i.test(l)).join('\n');
+    const varMap = new Map();
+    for (const m of cleanText.matchAll(/^[ \t]*set[ \t]+"?([A-Za-z0-9_]+)=([^"\r\n]*)"?/gim)) {
+      varMap.set(m[1].toUpperCase(), m[2].trim());
+    }
+    let expanded = cleanText;
+    for (let round = 0; round < 4; round += 1) {
+      const next = expanded.replace(/%([A-Za-z0-9_]+)%/g, (whole, name) => {
+        const key = String(name).toUpperCase();
+        return varMap.has(key) ? varMap.get(key) : whole;
+      });
+      if (next === expanded) { expanded = next; break; }
+      expanded = next;
+    }
+    const values = [];
+    for (const m of expanded.matchAll(/--port(?![A-Za-z0-9-])(?:=([^\s"]+)|\s+"([^"]*)"|\s+([^\s"]+))?/g)) {
+      let v = '';
+      if (m[1] !== undefined) v = m[1];
+      else if (m[2] !== undefined) v = m[2];
+      else if (m[3] !== undefined) v = m[3].startsWith('-') ? '' : m[3];
+      values.push(v);
+    }
+    if (values.length !== 1) {
+      return `media-gateway/start-gateway.bat の --port が1つではありません（${values.length}個）（PRECONDITION_MISSING）`;
+    }
+    const portNum = /^[0-9]+$/.test(values[0]) ? Number(values[0]) : NaN;
+    if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+      return 'media-gateway/start-gateway.bat の --port 値が不正です（1..65535 の数値が必要です）（PRECONDITION_MISSING）';
+    }
     return null;
   }
 
@@ -290,6 +331,14 @@ export function createActionEngine({
   // maintenance.lock.json の state（Get-FuguMaintenanceLockState、!= CLEAR で保守中）、
   // controller/desired-state.json の desiredState（!= ACTIVE で MAINTENANCE。FuguCorePlugin は
   // MAINTENANCE 時 pack を許可しない）をファイル存在/読取で簡潔に判定する。
+  // desired-state は FuguCorePlugin/DesiredStateSnapshot.load の扱いに合わせ fail-closed:
+  // スナップショット欠如・破損（deploymentId 空/controlEpoch<1/desiredState 不正）は
+  // 非 ACTIVE（MAINTENANCE）として pack-reload 不可にする。lock ファイル欠如時の許可は維持。
+  function parseJsonFileStripBom(filePath) {
+    const raw = readFileSync(filePath, 'utf8');
+    return JSON.parse(raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw);
+  }
+
   function maintenanceReason() {
     if (!targetPath) return null;
     try {
@@ -301,7 +350,7 @@ export function createActionEngine({
       const lockPath = join(targetPath, '.fugu-infra', 'maintenance.lock.json');
       if (existsSync(lockPath)) {
         try {
-          const obj = JSON.parse(readFileSync(lockPath, 'utf8'));
+          const obj = parseJsonFileStripBom(lockPath);
           const st = obj && obj.state !== undefined ? String(obj.state) : '';
           if (st && st !== 'CLEAR') return `MAINTENANCE 中です（maintenance.lock state=${st}）`;
         } catch {
@@ -309,15 +358,27 @@ export function createActionEngine({
         }
       }
     } catch { /* ignore */ }
+    const desiredPath = join(targetPath, 'controller', 'desired-state.json');
+    let desiredExists = false;
+    try { desiredExists = existsSync(desiredPath); } catch { desiredExists = false; }
+    if (!desiredExists) {
+      return 'MAINTENANCE 中です（controller/desired-state.json がありません）';
+    }
     try {
-      const desiredPath = join(targetPath, 'controller', 'desired-state.json');
-      if (existsSync(desiredPath)) {
-        const obj = JSON.parse(readFileSync(desiredPath, 'utf8'));
-        const st = obj && (obj.desiredState ?? obj.state) !== undefined && (obj.desiredState ?? obj.state) !== null
-          ? String(obj.desiredState ?? obj.state) : '';
-        if (st && st !== 'ACTIVE') return `MAINTENANCE 中です（desiredState=${st}）`;
+      const obj = parseJsonFileStripBom(desiredPath);
+      if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
+        return 'MAINTENANCE 中です（controller/desired-state.json を確認できません）';
       }
-    } catch { /* desired-state が読めない場合は判定しない */ }
+      const deploymentId = obj.deploymentId !== undefined && obj.deploymentId !== null ? String(obj.deploymentId) : '';
+      const epochRaw = typeof obj.controlEpoch === 'number' ? obj.controlEpoch : Number(obj.controlEpoch);
+      const st = obj.desiredState !== undefined && obj.desiredState !== null ? String(obj.desiredState) : '';
+      if (!deploymentId.trim() || !Number.isFinite(epochRaw) || epochRaw < 1 || (st !== 'ACTIVE' && st !== 'MAINTENANCE')) {
+        return 'MAINTENANCE 中です（controller/desired-state.json を確認できません）';
+      }
+      if (st !== 'ACTIVE') return `MAINTENANCE 中です（desiredState=${st}）`;
+    } catch {
+      return 'MAINTENANCE 中です（controller/desired-state.json を確認できません）';
+    }
     return null;
   }
 
@@ -547,7 +608,11 @@ export function createActionEngine({
     try { child.stdout?.on?.('data', (d) => { stdout += d.toString(); }); } catch { /* ignore */ }
     try { child.stderr?.on?.('data', (d) => { stderr += d.toString(); }); } catch { /* ignore */ }
     try {
-      child.on('error', () => { closed = true; notify(); });
+      child.on('error', (err) => {
+        closed = true;
+        try { stderr += String(err?.message || err || ''); } catch { /* ignore */ }
+        notify();
+      });
       child.on('close', (code) => { closed = true; closeCode = code; notify(); });
       child.on('exit', (code) => { if (closeCode === null) closeCode = code; });
     } catch { /* ignore */ }
@@ -612,7 +677,35 @@ export function createActionEngine({
         errorCode: 'RESTART_START_TIMEOUT',
       };
     }
-    const listening = await pollUntil(() => probeListening(port), startTimeoutMs);
+    // 起動待ち: ポート確認を主とし、子プロセスの早期終了は検知して猶予後に早期失敗する
+    // （op.lock 競合等で120秒待って TIMEOUT と誤表示しない）。子は kill しない。
+    // 例外: 終了コード0かつ session.lock が保持されている場合、start-all.ps1 の -NoWait は
+    // Paper のポート解放前に終了しうる（start-all.ps1:337-356,595）ため、ポート確認まで継続する。
+    // 終了直後にポートが開く場合に備え START_EXIT_GRACE_MS だけ猶予する。
+    let listening = false;
+    let startFinished = null; // { code } 子/同期完了が確定した時刻の終了コード
+    let finishedAtMs = null;
+    const startDeadline = Date.now() + startTimeoutMs;
+    for (;;) {
+      listening = await probeListening(port);
+      if (listening) break;
+      const atMs = Date.now();
+      if (!startFinished) {
+        if (handle.type === 'done') {
+          startFinished = { code: handle.code };
+          finishedAtMs = atMs;
+        } else if (typeof handle.isClosed === 'function' && handle.isClosed()) {
+          startFinished = { code: handle.code() };
+          finishedAtMs = atMs;
+        }
+      }
+      const detachedStarting = startFinished && startFinished.code === 0 && sessionLockExists();
+      const limitMs = startFinished && !detachedStarting
+        ? Math.min(startDeadline, finishedAtMs + START_EXIT_GRACE_MS)
+        : startDeadline;
+      if (atMs >= limitMs) break;
+      await sleep(Math.min(pollIntervalMs, Math.max(1, limitMs - atMs)));
+    }
     let spawnOut = { stdout: '', stderr: '' };
     if (handle.type === 'done') {
       spawnOut = handle;
@@ -624,6 +717,18 @@ export function createActionEngine({
     if (spawnOut.stdout) outputs.push(String(spawnOut.stdout));
     if (spawnOut.stderr) outputs.push(String(spawnOut.stderr));
     const output = await finishOutput(outputs.join('\n'));
+    if (!listening && startFinished) {
+      const codeLabel = startFinished.code === null || startFinished.code === undefined ? '不明' : String(startFinished.code);
+      return {
+        ok: false,
+        actionId: def.id,
+        startedAt: new Date(startedAtMs).toISOString(),
+        finishedAt: new Date(now()).toISOString(),
+        summaryJa: `start-all.ps1 が終了コード ${codeLabel} で終了し、サーバーの起動を確認できませんでした。起動プロセスは強制終了していません。`,
+        output,
+        errorCode: 'RESTART_START_EXITED',
+      };
+    }
     if (!listening) {
       return {
         ok: false,

@@ -471,8 +471,7 @@ function renderOverview(st) {
         if (item.isNew === true) {
           row.appendChild(createEl("span", "badge badge-error", "新規"));
         }
-        var titleSpan = createEl("span", null, textOr(item.titleJa, "（タイトル不明）"));
-        titleSpan.style.fontWeight = "600";
+        var titleSpan = createEl("span", "is-strong", textOr(item.titleJa, "（タイトル不明）"));
         row.appendChild(titleSpan);
         row.appendChild(createEl("span", null, numOr(item.count, "--") + " 件"));
         row.appendChild(createEl("span", "muted-text", textOr(item.source, "--")));
@@ -578,8 +577,7 @@ function renderOverviewEvents(recs) {
       row.appendChild(createEl("span", "log-time", fmtLogTime(rec.time)));
       row.appendChild(levelBadge(rec.level));
       row.appendChild(createEl("span", "muted-text", textOr(rec.source, "--")));
-      var msg = createEl("span", null, firstLine(rec.message || rec.exceptionClass || ""));
-      msg.style.wordBreak = "break-word";
+      var msg = createEl("span", "is-break-word", firstLine(rec.message || rec.exceptionClass || ""));
       row.appendChild(msg);
       if (rec.fingerprint) {
         var fp = String(rec.fingerprint);
@@ -908,8 +906,7 @@ function copyTextToClipboard(text) {
       var ta = document.createElement("textarea");
       ta.value = text;
       ta.setAttribute("readonly", "");
-      ta.style.position = "fixed";
-      ta.style.opacity = "0";
+      ta.className = "clipboard-fallback";
       document.body.appendChild(ta);
       ta.select();
       var ok = document.execCommand("copy");
