@@ -94,7 +94,7 @@ Companion `0.1.6-S9` を入れたクライアントで検証に入る。握手�
 Companion `0.1.6-S9` 以降。サーバーが入室時に `fugu:media_config` で公開 URL を教える。loopback 接続では `config/fugu-companion/media.properties` のローカル `gateway=` を先に使い、失敗時は公開 URL に戻す。リモート接続では公開 URL をそのまま使う。`media.properties` をサーバーが書き換えることはない。握手の mod 版は `0.1.0` のまま。
 
 - どこ: 検証に入った状態。まず通常の `gateway=http://127.0.0.1:8787` で確認する（2026-10-22 の 0.1.3 では公開 URL が選ばれたが、0.1.4 では loopback 短絡が入る）
-- 何を: 画像を J で選ぶか、クリップボードの画像を U で送る。`UPLOAD_OK` が出て、チャットに「クリックで見る」が出ること。クライアントログに `media config received gateway=http://practically-terrier.tun.ply.gg:58136`、`media routing localServer=true`、`media upload gateway=http://127.0.0.1:8787`、`media thumb fetch gateway=http://127.0.0.1:8787` が出ること。送信からサムネ表示まで 2 秒以内が目標。再送は最大 200 tick（約10秒）なので、入室後は少し待つ。`media.properties` の `gateway=` がサーバーから書き換わっていないこと。サーバーログに `media config sent player=... gateway=...` が出ていること
+- 何を: 画像を J で選ぶか、クリップボードの画像をチャット入力欄で Ctrl+V で送る（旧 U キーは B-288 で廃止）。`UPLOAD_OK` が出て、チャットに「クリックで見る」が出ること。クライアントログに `media config received gateway=http://practically-terrier.tun.ply.gg:58136`、`media routing localServer=true`、`media upload gateway=http://127.0.0.1:8787`、`media thumb fetch gateway=http://127.0.0.1:8787` が出ること。送信からサムネ表示まで 2 秒以内が目標。再送は最大 200 tick（約10秒）なので、入室後は少し待つ。`media.properties` の `gateway=` がサーバーから書き換わっていないこと。サーバーログに `media config sent player=... gateway=...` が出ていること
 - 公開 URL フォールバック: `media.properties` の `gateway=` を、テストのあいだだけ `http://127.0.0.1:8788` のような死んだポートにする（終わったら元に戻す）。クライアントログに `media upload fallback next=http://practically-terrier.tun.ply.gg:58136` と、そのあとの `UPLOAD_OK` が出ること
 - 何秒: 入室から数秒。送信は 1 枚
 
