@@ -796,16 +796,19 @@ export async function run(ctx) {
       const req = mock.requests[reqBefore];
       if (!req) throw new Error("モックリクエストが記録されていません");
       const payload = payloadOf(req);
+      // 実データブロックの有無は開閉タグのペアで判定する（固定安全ルールが
+      // 説明文としてリテラル "<player_data>" を含むため、単なる includes では
+      // 常にtrueになり誤判定する。step17 と同基準に統一）。
+      const pdMatch = payload.match(/<player_data>([\s\S]*?)<\/player_data>/);
       const flags = {
         requests: mock.requests.length - reqBefore,
         identityRequested: req.identityRequested,
-        hasPlayerDataTag: payload.includes("<player_data>"),
+        hasPlayerDataTag: Boolean(pdMatch),
         hasBalanceHeading: payload.includes("所持金"),
         hasBotName: payload.includes(BOT1) || payload.includes(BOT2),
         hasUuid: UUID_RE.test(payload),
         elapsedMs: Date.now() - sentAt,
       };
-      const pdMatch = payload.match(/<player_data>([\s\S]*?)<\/player_data>/);
       ctx.note(`slow payload flags=${JSON.stringify(flags)} hasPlayerDataBlock=${Boolean(pdMatch)} stages=${stages.join(",")}`);
       if (flags.hasBotName || flags.hasUuid) {
         throw new Error("送信ペイロードに Bot 名または UUID が混入しています");
@@ -1302,16 +1305,26 @@ export async function run(ctx) {
         const req = mock.requests[reqBefore];
         if (!req) throw new Error("外部相当でモックリクエストが記録されていません");
         const payload = payloadOf(req);
+        // 実データブロックは開閉タグのペアで判定する。固定安全ルール
+        // （ChatPromptBuilder.safetySystemText）の説明文がリテラル
+        // "<player_data>" を含むため、単なる includes では常にtrueになり
+        // 誤失敗する（2026-12-19 Run1 step17 で実証）。外部経路
+        // （personal-data:false）では承認カテゴリが空でブロック自体が出ない。
+        const pdMatch = payload.match(/<player_data>([\s\S]*?)<\/player_data>/);
         const flags = {
           hasPersonaSentinel: payload.includes(PERSONA_SENTINEL),
-          hasPlayerDataTag: payload.includes("<player_data>"),
+          hasPlayerDataBlock: Boolean(pdMatch),
+          // 履歴非送信の実検査: 過去回答の合成トークンが外部ペイロードに
+          // 含まれていれば履歴が送られたことになる（設計§7.3-5 / 追加§2.2）。
+          hasHistoryToken: /MOCKANSWER-\d+/.test(payload),
           hasBotName: payload.includes(BOT1) || payload.includes(BOT2),
           hasUuid: UUID_RE.test(payload),
           identityRequested: req.identityRequested,
         };
         ctx.note(`external flags=${JSON.stringify(flags)} reloaded=${Boolean(reloadLine)} ${consented}`);
         if (flags.hasPersonaSentinel) throw new Error("外部経路で人格が送信されました（常時非送信違反）");
-        if (flags.hasPlayerDataTag) throw new Error("外部経路（personal-data:false）で player_data が送信されました");
+        if (flags.hasHistoryToken) throw new Error("外部経路で会話履歴（過去回答トークン）が送信されました（履歴常時非送信違反）");
+        if (flags.hasPlayerDataBlock) throw new Error("外部経路（personal-data:false）で player_data 実データブロックが送信されました");
         if (flags.hasBotName || flags.hasUuid) throw new Error("外部経路のペイロードに Bot 名/UUID が混入しています");
         return `外部相当で履歴・人格・個人データの非送信を確認（${consented}）`;
       } finally {
