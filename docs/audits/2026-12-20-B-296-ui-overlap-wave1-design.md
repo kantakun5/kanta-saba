@@ -4,8 +4,8 @@
 
 ## 監査・パトロール記録（2026-12-20）
 - **Dot 監査 R1**: 受付 `68cb0fb8…`（HEAD `9e70e584`）→ 改訂版返却。**Dot 監査 R3**: 受付 `5197da4d…`（HEAD `82f1d532`）→ 全文修正版 6 本（着工・試験・統合・本番は別承認）。
-- **パトロール**: 1・2 巡目 → 追補 §12、R3 → [統合記録](2026-12-20-B-296-plan-patrol-4-r3.md)（P0×1/P1×24）→ 追補 §13 → 再パトロール（2 巡目、P0×0/P1×16）→ 追補 §14 → [3 巡目](2026-12-20-B-296-plan-patrol-4-r3-r3.md)（P0×0/P1×13）→ 追補 §15 → 4 巡目（P0×0/P1×11）→ 追補 §16 → [5 巡目](2026-12-20-B-296-plan-patrol-4-r3-r5.md)（A/B/C CONDITIONAL・D GO・P0×0/P1×6）→ 追補 **§17**（3.4）→ 6 巡目 → Dot 再監査。
-- **基準 main**: 起草時 `1aecd8f1` / 追補 3.1 反映時 `13a2f10f` / 追補 3.2 反映時 `cd297c13` / 追補 3.3 反映時 `88c54324`。
+- **パトロール**: 1・2 巡目 → 追補 §12、R3 → [統合記録](2026-12-20-B-296-plan-patrol-4-r3.md)（P0×1/P1×24）→ 追補 §13 → 再パトロール（2 巡目、P0×0/P1×16）→ 追補 §14 → [3 巡目](2026-12-20-B-296-plan-patrol-4-r3-r3.md)（P0×0/P1×13）→ 追補 §15 → 4 巡目（P0×0/P1×11）→ 追補 §16 → [5 巡目](2026-12-20-B-296-plan-patrol-4-r3-r5.md)（A/B/C CONDITIONAL・D GO・P0×0/P1×6）→ 追補 §17 → [6 巡目](2026-12-20-B-296-plan-patrol-4-r3-r6.md)（B/C/D GO・A CONDITIONAL・P0×0/P1×4）→ 追補 **§18**（3.5）→ 7 巡目 → Dot 再監査。
+- **基準 main**: 起草時 `1aecd8f1` / 追補 3.1 反映時 `13a2f10f` / 追補 3.2 反映時 `cd297c13` / 追補 3.3 反映時 `88c54324` / 追補 3.4 反映時 `b2413f36`。
 
 ## B-296 改訂仕様・着工ゲート（Wave 1の正本）
 
@@ -37,6 +37,7 @@
 - **追補 3.2（3 巡目パトロール反映）**: 同ファイル **§15**（§1〜§14 に優先）。`sending` は送信受理で true、publish 三値（`PublishOutcome`）、本番 query は SENT/UNKNOWN のみ（NOT_SENT は fake 専用）、拒否行は 5 秒満了で SEND_UNKNOWN＋watch 継続、`EmojiResolution.vanillaKeyPriority` 真理表、rect 不能時は全軸 `VANILLA_SUPPRESSED`、`terminateExternal` 優先順位と差分適用、承認ゲート G1＝承認範囲（G2〜G4 包含）、実ロード元は対象モジュール別取得を正とする。
 - **追補 3.3（4 巡目パトロール反映）**: 同ファイル **§16**（§1〜§15 に優先）。絵文字真理表確定（NO_FIT ＞ VANILLA_SUPPRESSED）、render 純 resolve、watch 60 秒停止＋held 欄、upload watchdog、worker 蓄積規則、CloseReason 作用集合の和集合差分、実ロード元の一致必須、G4 予約、活性化 10 本は目標。
 - **追補 3.4（5 巡目パトロール反映）**: 同ファイル **§17**（§1〜§16 に優先）。絵文字ボタンは解決前 toggle（`vanillaKeyPriority=false` なら開く、true なら開かず false、NO_FIT は開かない）、refocus 述語確定、opGen は受理時新規採番＋`(gateway, grant)` 受理時固定、コールバック世代二層化、held 書込み順序、retention 定義、作用集合に (j) 操作世代無効化、(g) は SEND_UNKNOWN に適用せず、(i) は現在画面が当該専用画面のときのみ、承認境界注記・追補旧記述の撤回注記。
+- **追補 3.5（6 巡目パトロール反映）**: 同ファイル **§18**（§1〜§17 に優先）。状態×heldWritten フェーズ表、`(j)` 対象世代と二層目 settle、retention/manual query 分離、anchor 捕捉例外の held 書込み、publish 順序、clearHeld 対応表、基準 main `b2413f36`。
 
 ## 受領時の原案／分析（参照用、旧方針は非適用）
 
