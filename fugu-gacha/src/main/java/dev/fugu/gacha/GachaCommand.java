@@ -26,12 +26,13 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
     private final GachaResourcePackService resourcePackService;
     private final GachaMenuGui menuGui;
     private final GachaCompanionBridge gachaBridge;
+    private final GachaReelGui reelGui;
 
     public GachaCommand(
             GachaPullService pullService,
             GachaResourcePackService resourcePackService,
             GachaMenuGui menuGui) {
-        this(pullService, resourcePackService, menuGui, null);
+        this(pullService, resourcePackService, menuGui, null, null);
     }
 
     public GachaCommand(
@@ -39,10 +40,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             GachaResourcePackService resourcePackService,
             GachaMenuGui menuGui,
             GachaCompanionBridge gachaBridge) {
+        this(pullService, resourcePackService, menuGui, gachaBridge, null);
+    }
+
+    public GachaCommand(
+            GachaPullService pullService,
+            GachaResourcePackService resourcePackService,
+            GachaMenuGui menuGui,
+            GachaCompanionBridge gachaBridge,
+            GachaReelGui reelGui) {
         this.pullService = pullService;
         this.resourcePackService = resourcePackService;
         this.menuGui = menuGui;
         this.gachaBridge = gachaBridge;
+        this.reelGui = reelGui;
     }
 
     @Override
@@ -60,7 +71,7 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 }
             } else {
                 sender.sendMessage(
-                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|accept|reroll|ticket|pity|gokujo|resourcepack");
             }
             return true;
         }
@@ -144,6 +155,20 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                 pullService.resume(player);
                 yield true;
             }
+            case "accept" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("§cプレイヤーのみ実行できます");
+                    yield true;
+                }
+                yield handleAccept(player, args);
+            }
+            case "reroll" -> {
+                if (!(sender instanceof Player player)) {
+                    sender.sendMessage("§cプレイヤーのみ実行できます");
+                    yield true;
+                }
+                yield handleReroll(player, args);
+            }
             case "pity" -> {
                 if (args.length >= 2 && "drop".equalsIgnoreCase(args[1])) {
                     yield pityDrop(sender, args);
@@ -156,10 +181,48 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
             case "resourcepack", "pack" -> resourcePack(sender, args);
             default -> {
                 sender.sendMessage(
-                        "/gacha pull|open10|classic|odds|buy|claim|resume|ticket|pity|gokujo|resourcepack");
+                        "/gacha pull|open10|classic|odds|buy|claim|resume|accept|reroll|ticket|pity|gokujo|resourcepack");
                 yield true;
             }
         };
+    }
+
+    private boolean handleAccept(Player player, String[] args) {
+        if (args == null || args.length != 1) {
+            player.sendMessage("使い方: /gacha accept");
+            return true;
+        }
+        if (reelGui == null) {
+            player.sendMessage("§c利用できません（ガチャ演出が無効です）");
+            return true;
+        }
+        reelGui.accept(player);
+        return true;
+    }
+
+    private boolean handleReroll(Player player, String[] args) {
+        if (args == null || args.length > 2) {
+            player.sendMessage("/gacha reroll [full|item|enchant|level|cancel]");
+            return true;
+        }
+        if (reelGui == null) {
+            player.sendMessage("§c利用できません（ガチャ演出が無効です）");
+            return true;
+        }
+        if (args.length <= 1) {
+            reelGui.showRerollMenu(player);
+            return true;
+        }
+        String sub = args[1].toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "full" -> reelGui.selectReroll(player, GachaRerollMode.FULL);
+            case "item" -> reelGui.selectReroll(player, GachaRerollMode.ITEM);
+            case "enchant" -> reelGui.selectReroll(player, GachaRerollMode.ENCHANT);
+            case "level" -> reelGui.selectReroll(player, GachaRerollMode.LEVEL);
+            case "cancel", "やめる" -> reelGui.cancelReroll(player);
+            default -> player.sendMessage("/gacha reroll [full|item|enchant|level|cancel]");
+        }
+        return true;
     }
 
     private boolean open10(CommandSender sender, String[] args) {
@@ -1238,6 +1301,8 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             "buy",
                             "claim",
                             "resume",
+                            "accept",
+                            "reroll",
                             "ticket",
                             "pity",
                             "admin",
@@ -1253,6 +1318,9 @@ public final class GachaCommand implements CommandExecutor, TabCompleter {
                             .map(r -> r.name().toLowerCase(Locale.ROOT))
                             .toList(),
                     args[1]);
+        }
+        if (args.length == 2 && "reroll".equalsIgnoreCase(args[0])) {
+            return filter(List.of("full", "item", "enchant", "level", "cancel"), args[1]);
         }
         if (args.length == 2 && "gokujo".equalsIgnoreCase(args[0])) {
             return filter(List.of("list", "fulfill", "odds"), args[1]);

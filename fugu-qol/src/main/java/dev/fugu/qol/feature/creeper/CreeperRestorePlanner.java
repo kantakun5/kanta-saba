@@ -145,7 +145,7 @@ public final class CreeperRestorePlanner {
 
     /** 64-cell incremental 4ms abort check used by scanners (pure time predicate). */
     public static boolean scanDeadlineExceeded(long startNanos, long nowNanos) {
-        return nowNanos - startNanos > 4_000_000L;
+        return nowNanos - startNanos > 25_000_000L;
     }
 
     public static boolean conflictRetryExhausted(int retriesSoFar) {

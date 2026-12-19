@@ -69,6 +69,11 @@ if ($Scenario -eq "navigation-wave-d" -and -not $PSBoundParameters.ContainsKey("
   # first and waits on host-ready.flag, so it needs the host budget + startup skew).
   $TimeoutSec = 600
 }
+if ($Scenario -eq "b243a-qol-showcase" -and -not $PSBoundParameters.ContainsKey("TimeoutSec") -and $TimeoutSec -eq 180) {
+  # B-243A showcase: bot-side HARD_TIMEOUT_MS is 540s (Q-17 31s cooldown, Q-18 <=85s
+  # announcement wait, Q-12 seal+restore, Q-19 up-to-150s thunder watch included).
+  $TimeoutSec = 600
+}
 
 $EnvScript = Join-Path $PSScriptRoot "fugu-env.ps1"
 if (Test-Path -LiteralPath $EnvScript) {

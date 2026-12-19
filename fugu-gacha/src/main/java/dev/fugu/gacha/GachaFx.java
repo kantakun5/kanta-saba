@@ -237,6 +237,27 @@ public final class GachaFx {
     }
 
     /**
+     * Level-tease cue (B-292): a rising amethyst chime, a low note-block bass and a small
+     * END_ROD puff while the level bottle floats before {@code Lv.<level>} is revealed.
+     * Decorative only — failures are swallowed so the titles/chat always continue.
+     * No-op when the player is null/offline (rarity is accepted for symmetry and unused).
+     */
+    public static void heldLevelTease(Player player, GachaTicketItems.Rarity rarity) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        try {
+            playSound(player, "minecraft:block.amethyst_block.chime", 0.65f, 1.05f);
+            playSound(player, "minecraft:block.note_block.bass", 0.5f, 0.7f);
+            Location at = player.getLocation().add(0, 1, 0);
+            player.getWorld()
+                    .spawnParticle(Particle.END_ROD, at, 8, 0.4, 0.5, 0.4, 0.03);
+        } catch (RuntimeException ignored) {
+            // Decorative only; the level titles/chat flow must continue regardless.
+        }
+    }
+
+    /**
      * Held-ticket reveal celebration (B-291): rarity title/subtitle, rising fanfare,
      * particles, real fireworks on Epic+, an action-bar summary, and one durable result
      * chat line. No-op when the player/session/plugin is missing or the player is offline.

@@ -81,13 +81,13 @@ public final class CreeperStore {
         return bos.toByteArray();
     }
 
-    /** Seal write (FULL durable via the writer). Enforces the 2048-cell / 128KiB caps before insert. */
+    /** Seal write (FULL durable via the writer). Enforces the 4096-cell / 128KiB caps before insert. */
     public CompletableFuture<Void> sealChunkTx(
             UUID worldUuid, int cx, int cz, long originBootGen, long originWorldEpoch,
             Map<ChunkSealTracker.CellKey, String> sealedMap, long nowMs) {
         if (sealedMap == null || sealedMap.size() > ChunkSealTracker.MAX_CELLS_PER_CHUNK) {
             return CompletableFuture.failedFuture(
-                    new IllegalArgumentException("sealed cell count exceeds cap 2048"));
+                    new IllegalArgumentException("sealed cell count exceeds cap 4096"));
         }
         byte[] blob;
         try {

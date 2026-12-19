@@ -54,13 +54,29 @@ class CreeperStoreTest {
                                     });
             assertEquals("1:7:2", row);
 
-            Map<ChunkSealTracker.CellKey, String> tooMany = new HashMap<>();
+            // 2049 cells exceed the old 2048 cap but are within the current 4096 cap: accepted.
+            Map<ChunkSealTracker.CellKey, String> aboveOldCap = new HashMap<>();
             for (int i = 0; i < 2049; i++) {
+                aboveOldCap.put(cell(w, i, 64, 0), "minecraft:stone");
+            }
+            store.sealChunkTx(w, 1, 0, 1, 7, aboveOldCap, 2000).get(5, TimeUnit.SECONDS);
+
+            // 4097 cells exceed the current 4096 cap: rejected with the updated cap message.
+            Map<ChunkSealTracker.CellKey, String> tooMany = new HashMap<>();
+            for (int i = 0; i < 4097; i++) {
                 tooMany.put(cell(w, i, 64, 0), "minecraft:stone");
             }
-            assertThrows(
-                    ExecutionException.class,
-                    () -> store.sealChunkTx(w, 1, 0, 1, 7, tooMany, 2000).get(5, TimeUnit.SECONDS));
+            ExecutionException ex =
+                    assertThrows(
+                            ExecutionException.class,
+                            () ->
+                                    store.sealChunkTx(w, 2, 0, 1, 7, tooMany, 3000)
+                                            .get(5, TimeUnit.SECONDS));
+            assertTrue(
+                    ex.getCause() != null
+                            && ex.getCause().getMessage() != null
+                            && ex.getCause().getMessage().contains("cap 4096"),
+                    String.valueOf(ex.getCause()));
         } finally {
             store.database().onDisable(false);
         }

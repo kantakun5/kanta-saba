@@ -359,6 +359,9 @@ public final class QolDatabase {
             // Existing v1: table set was checked above; now also verify every canonical column
             // set (PRAGMA table_info) and every required explicit index (PRAGMA index_list).
             verifyCanonicalSchema(conn);
+            // Existing v1 databases may still carry the old cell_count <= 2048 CHECK; relax it
+            // to the current 4096 cap before any boot work (no-op for already-migrated DBs).
+            migrateCreeperChunkProvenanceCellCountCheck(conn);
         }
         loadBootIdentity(conn);
     }
@@ -545,6 +548,17 @@ public final class QolDatabase {
         }
     }
 
+    /**
+     * Canonical {@code creeper_chunk_provenance} DDL (shared by schema creation and the
+     * 2048&nbsp;→&nbsp;4096 CHECK migration below; {@code cell_count} cap is 4096, matching the
+     * Java-side seal limit).
+     */
+    private static final String CREEPER_CHUNK_PROVENANCE_DDL =
+            "CREATE TABLE IF NOT EXISTS creeper_chunk_provenance(world_uuid TEXT NOT NULL, chunk_x INTEGER NOT NULL, chunk_z INTEGER NOT NULL, origin_boot_gen INTEGER NOT NULL, origin_world_epoch INTEGER NOT NULL, cell_count INTEGER NOT NULL CHECK(cell_count >= 0 AND cell_count <= 4096), compressed_block_map_blob BLOB NOT NULL CHECK(length(compressed_block_map_blob) <= 131072), sealed_ms INTEGER NOT NULL, PRIMARY KEY(world_uuid, chunk_x, chunk_z))";
+
+    /** Legacy {@code creeper_chunk_provenance} CHECK text whose presence triggers the migration. */
+    private static final String LEGACY_CREEPER_CELL_COUNT_CHECK = "cell_count <= 2048";
+
     private static final List<String> DDL =
             List.of(
                     // §4.1 runtime_meta
@@ -557,7 +571,7 @@ public final class QolDatabase {
                     "CREATE TABLE IF NOT EXISTS concrete_mix_drop_events(event_id TEXT PRIMARY KEY, op_id TEXT NOT NULL REFERENCES concrete_mix_ops(op_id), seq INTEGER NOT NULL, delta_count INTEGER NOT NULL, remaining_count INTEGER NOT NULL, recipient_uuid TEXT, bag_deltas_json TEXT, channel TEXT NOT NULL CHECK(channel IN ('VANILLA_INVENTORY','BAG_OR_CANCELLED_CONSUME','ALLAY_OR_DIRECT_CONSUME','REMOVED_EXTERNAL','ENTITY_REMOVED_UNKNOWN')), recipient_save_state TEXT NOT NULL CHECK(recipient_save_state IN ('NOT_APPLICABLE','PENDING','VERIFIED','EXTERNAL_ASYNC_STORE','FAILED')), created_ms INTEGER NOT NULL, UNIQUE(op_id, seq))",
                     // §4.2 Q-12 creeper recover (canonical provenance/restore tables only)
                     "CREATE TABLE IF NOT EXISTS qol_world_epochs(world_uuid TEXT PRIMARY KEY, world_provenance_epoch INTEGER NOT NULL, updated_ms INTEGER NOT NULL)",
-                    "CREATE TABLE IF NOT EXISTS creeper_chunk_provenance(world_uuid TEXT NOT NULL, chunk_x INTEGER NOT NULL, chunk_z INTEGER NOT NULL, origin_boot_gen INTEGER NOT NULL, origin_world_epoch INTEGER NOT NULL, cell_count INTEGER NOT NULL CHECK(cell_count >= 0 AND cell_count <= 2048), compressed_block_map_blob BLOB NOT NULL CHECK(length(compressed_block_map_blob) <= 131072), sealed_ms INTEGER NOT NULL, PRIMARY KEY(world_uuid, chunk_x, chunk_z))",
+                    CREEPER_CHUNK_PROVENANCE_DDL,
                     "CREATE TABLE IF NOT EXISTS creeper_explosion_batches(op_id TEXT PRIMARY KEY REFERENCES qol_ops(op_id), world_uuid TEXT NOT NULL, captured_coords_json TEXT NOT NULL, co_exploded_non_captured_coords_json TEXT NOT NULL, created_ms INTEGER NOT NULL)",
                     "CREATE TABLE IF NOT EXISTS creeper_restore_cells(cell_op_id TEXT PRIMARY KEY, op_id TEXT NOT NULL REFERENCES qol_ops(op_id), world_uuid TEXT NOT NULL, world_folder_relpath TEXT NOT NULL, chunk_x INTEGER NOT NULL, chunk_z INTEGER NOT NULL, x INTEGER NOT NULL, y INTEGER NOT NULL, z INTEGER NOT NULL, origin_block_data TEXT NOT NULL, capture_boot_gen INTEGER NOT NULL, capture_world_epoch INTEGER NOT NULL, capture_chunk_session_seq INTEGER NOT NULL, capture_cell_gen INTEGER NOT NULL CHECK(capture_cell_gen = 0), removed_cell_gen INTEGER CHECK(removed_cell_gen IS NULL OR removed_cell_gen = 1), restored_cell_gen INTEGER CHECK(restored_cell_gen IS NULL OR restored_cell_gen = 2), retry_count INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL CHECK(status IN ('RESERVED','SELF_REMOVED','RESTORING','RESTORED','SKIPPED_CONFLICT','REVIEW_REQUIRED')), restore_due_ms INTEGER NOT NULL, updated_ms INTEGER NOT NULL)",
                     "CREATE UNIQUE INDEX IF NOT EXISTS idx_creeper_active_cell ON creeper_restore_cells(world_uuid, x, y, z) WHERE status IN ('RESERVED','SELF_REMOVED','RESTORING')",
@@ -618,6 +632,116 @@ public final class QolDatabase {
                 conn.setAutoCommit(previousAutoCommit);
             } catch (SQLException ignored) {
                 // Connection will be discarded by the failed-open cleanup anyway.
+            }
+        }
+    }
+
+    /**
+     * Minimal {@code user_version=1} migration: relaxes a pre-existing
+     * {@code creeper_chunk_provenance.cell_count <= 2048} CHECK to 4096 (the Java-side seal cap)
+     * by renaming, recreating from {@link #CREEPER_CHUNK_PROVENANCE_DDL}, copying and dropping, all
+     * in one transaction. No-op when the stored DDL has no legacy CHECK (brand-new creation never
+     * reaches this method; already-migrated databases are untouched). Fail-closed like the rest of
+     * schema verification: any failure rolls back and throws.
+     *
+     * <p>No canonical table references {@code creeper_chunk_provenance}; even so, the rename uses
+     * SQLite's recommended procedure — {@code foreign_keys} and {@code legacy_alter_table} are
+     * switched outside the transaction (both are no-ops inside one), {@code foreign_key_check}
+     * runs inside it, and the previous pragma values are restored outside it afterwards.
+     */
+    private void migrateCreeperChunkProvenanceCellCountCheck(Connection conn) throws SQLException {
+        String currentDdl;
+        try (Statement st = conn.createStatement();
+                ResultSet rs =
+                        st.executeQuery(
+                                "SELECT sql FROM sqlite_master WHERE type='table' AND name='creeper_chunk_provenance'")) {
+            if (!rs.next()) {
+                throw new SQLException("qol.db missing table creeper_chunk_provenance (fail-closed)");
+            }
+            currentDdl = rs.getString(1);
+        }
+        if (currentDdl == null || !currentDdl.contains(LEGACY_CREEPER_CELL_COUNT_CHECK)) {
+            return;
+        }
+        boolean previousAutoCommit = conn.getAutoCommit();
+        boolean previousForeignKeys = readBooleanPragma(conn, "PRAGMA foreign_keys");
+        boolean previousLegacyAlterTable = readBooleanPragma(conn, "PRAGMA legacy_alter_table");
+        Throwable failure = null;
+        try {
+            try (Statement st = conn.createStatement()) {
+                st.execute("PRAGMA foreign_keys=OFF");
+                st.execute("PRAGMA legacy_alter_table=ON");
+            }
+            conn.setAutoCommit(false);
+            try {
+                try (Statement st = conn.createStatement()) {
+                    st.execute("ALTER TABLE creeper_chunk_provenance RENAME TO creeper_chunk_provenance_old");
+                    st.execute(CREEPER_CHUNK_PROVENANCE_DDL);
+                    st.execute(
+                            "INSERT INTO creeper_chunk_provenance(world_uuid,chunk_x,chunk_z,origin_boot_gen,origin_world_epoch,cell_count,compressed_block_map_blob,sealed_ms) SELECT world_uuid,chunk_x,chunk_z,origin_boot_gen,origin_world_epoch,cell_count,compressed_block_map_blob,sealed_ms FROM creeper_chunk_provenance_old");
+                    st.execute("DROP TABLE creeper_chunk_provenance_old");
+                }
+                verifyCanonicalSchema(conn);
+                verifyNoForeignKeyViolations(conn, "creeper_chunk_provenance");
+                conn.commit();
+            } catch (SQLException | RuntimeException ex) {
+                try {
+                    conn.rollback();
+                } catch (SQLException rollbackEx) {
+                    ex.addSuppressed(rollbackEx);
+                }
+                throw ex;
+            }
+        } catch (SQLException | RuntimeException ex) {
+            failure = ex;
+        }
+        // Restore outside any transaction (after the commit/rollback above).
+        try {
+            conn.setAutoCommit(previousAutoCommit);
+        } catch (SQLException | RuntimeException ex) {
+            if (failure == null) {
+                failure = ex;
+            } else {
+                failure.addSuppressed(ex);
+            }
+        }
+        try (Statement st = conn.createStatement()) {
+            st.execute("PRAGMA legacy_alter_table=" + (previousLegacyAlterTable ? "ON" : "OFF"));
+            st.execute("PRAGMA foreign_keys=" + (previousForeignKeys ? "ON" : "OFF"));
+        } catch (SQLException | RuntimeException ex) {
+            if (failure == null) {
+                failure = ex;
+            } else {
+                failure.addSuppressed(ex);
+            }
+        }
+        if (failure != null) {
+            if (failure instanceof SQLException sqlEx) {
+                throw sqlEx;
+            }
+            throw (RuntimeException) failure;
+        }
+        logger.info("qol.db: creeper_chunk_provenance の cell_count CHECK (2048) を 4096 へ移行しました");
+    }
+
+    private static boolean readBooleanPragma(Connection conn, String pragma) throws SQLException {
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery(pragma)) {
+            return rs.next() && rs.getInt(1) == 1;
+        }
+    }
+
+    private static void verifyNoForeignKeyViolations(Connection conn, String table) throws SQLException {
+        try (Statement st = conn.createStatement();
+                ResultSet rs = st.executeQuery("PRAGMA foreign_key_check('" + table + "')")) {
+            if (rs.next()) {
+                throw new SQLException(
+                        "qol.db foreign_key_check failed for "
+                                + table
+                                + " after migration (fail-closed): child="
+                                + rs.getString(1)
+                                + " parent="
+                                + rs.getString(3));
             }
         }
     }
