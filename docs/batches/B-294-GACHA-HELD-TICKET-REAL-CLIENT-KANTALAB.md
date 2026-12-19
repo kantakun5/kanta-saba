@@ -41,15 +41,15 @@
 ### 3.1 ClientBot シナリオ `GachaHeldTicketRevealBotScenario`（実装確定）
 - `fugu-companion-fabric/src/clientBot/java/dev/fugu/companion/bot/GachaHeldTicketRevealBotScenario.java` 新規、`FuguClientBotMod.java` に `"gacha-held-ticket-reveal"` 登録、`distribution/scripts/real-client-test.ps1` の既定タイムアウトを 300 秒へ。
 - 実クライアントの実コマンド（`/gacha resume`・`/gacha ticket give`・`/gacha accept`・`/gacha reroll` 等）と `keyUse` 右クリックで実演出を発火。**固定 tick ではなくクライアント観測駆動**で撮影する: ボスバー反射（`BossHealthOverlay` の `events`→`getName()`）で段階（抽選中→①→②→③溜め→③確定）を単調判定し検出から 3/3/4/3tick 後に主要カット、結果チャット「受け取る/操作:」検出+8tick で結果カット、再抽選メニュー「やめる/費用:」検出+3tick で `11-reroll-menu.png`。連続フレームは既存 `FrameCaptureRecorder`（`FUGU_BOT_FRAMES_DIR` / `FUGU_BOT_FRAMES_FPS`）で取得。
-- ウォームアップ: `real-client-test.ps1` が RCON で forceload・整地済みのアリーナ `10000.5,150,10000.5` に留まり（`time set noon`）、200tick 待機して冷間 TPS 低下を吸収。一人称カメラを毎tick固定（`CameraType.FIRST_PERSON`）。スピニング中はチャットクリアで右クリック直後の通知を結果画面に残さない。
+- ウォームアップ: `real-client-test.ps1` が RCON で forceload・整地済みのアリーナ `10000.5,150,10000.5` に留まり（`time set noon`）、200tick 待機して冷間 TPS 低下を吸収。一人称カメラを毎tick固定（`CameraType.FIRST_PERSON`）。スキルバーHUDは正規のHUD配置で左上へ小さく退避。スピニング中はチャットクリアで右クリック直後の通知を結果画面に残さない。`/gacha reroll` は結果確定から68tick（約3.4秒）後に送信し、結果タイトル・アクションバー要約が消えてから再抽選メニューを表示・撮影する。
 - 中断セッション自己復旧 `RECOVER`: `/gacha resume` で前回失敗の未完了セッションがあれば復旧開封→結果→`/gacha accept` で清算し、なければ「再開できるガチャはありません」で通常開封へ進む。
 - クライアント側検証: `client.gui.screen() == null`（チェスト画面非表示）、`Display.ItemDisplay` の存在、`/gacha accept` 後のインベントリ変化（チケット0・アイテム1以上）、`report.json`/`summary.json` の PASS。
 
 ### 3.2 実機撮影・エンコード（実績）
-- 実機実行: `real-client-test.ps1 -Scenario gacha-held-ticket-reveal -Target <slot-3> -RequireCompanion -TimeoutSec 300 -EstimateMinutes 25`（slot-3 + gui-client を予約）。実行経過: run1/run2 FAIL（未ロード舞台・固定tickズレ・中断セッション残存）→ run3 PASS（三人称カメラで遮蔽）→ **run4 PASS → run5 PASS（2回連続 PASS）**。
-- 撮影環境変数: `FUGU_BOT_FRAMES_DIR=<temp>\b294-frames-run5`、`FUGU_BOT_FRAMES_FPS=15`（15fps指定・実効約10fps）。run4=213f / run5=217f、errors=0。
-- 連続フレーム（run5）から **実機アニメーション** Animated WebP 2本（960×638・約10fps・2.727秒／3.812秒、2MiB未満）と WebM/GIF（ユーザー提示用）を生成。主要カット PNG 11枚（1084×720）を保存し、うち7枚＋アニメ2本＝計9メディアを KantaLab 登録。
-- 証跡を `docs/audits/2026-12-20-B-294-evidence/run4|run5/` へ保存（report.json・done.flag・ログ・frames-capture-summary）。
+- 実機実行: `real-client-test.ps1 -Scenario gacha-held-ticket-reveal -Target <slot-3> -RequireCompanion -TimeoutSec 300 -EstimateMinutes 25`（slot-3 + gui-client を予約）。実行経過: run1/run2 FAIL（未ロード舞台・固定tickズレ・中断セッション残存）→ run3 PASS（三人称カメラで遮蔽）→ run4/run5 PASS → Visual QA P1 対応（スキルバーHUD左上退避・再抽選送信を結果68tick後へ）→ run6〜run8 PASS → **最終コードで run9 PASS・run10 PASS（2回連続 PASS）**。
+- 撮影環境変数: `FUGU_BOT_FRAMES_DIR=<temp>\b294-frames-run10`、`FUGU_BOT_FRAMES_FPS=15`（15fps指定・実効約10fps）。run9=249f / run10=242f、errors=0。
+- 連続フレーム（run10）から **実機アニメーション** Animated WebP 2本（960×638・9.441fps・2.754秒／10.235fps・6.546秒、2MiB未満）と WebM/GIF（ユーザー提示用）を生成。主要カット PNG 11枚（1084×720）を保存し、うち7枚＋アニメ2本＝計9メディアを KantaLab 登録。
+- 証跡を `docs/audits/2026-12-20-B-294-evidence/run9|run10/` へ保存（report.json・done.flag・ログ・frames-capture-summary）。
 
 ### 3.3 KantaLab 反映（実績）
 - B-243A の Platform 変更完了（main 統合・公開確認済み）を確認し、編集直前に `collector.py` / `ai_search.py` / `lab.js` / `lab.css` / テストを `%LOCALAPPDATA%\Temp\opencode\b294-kantalab-backup\` へバックアップ（manifest 付き）。

@@ -16,11 +16,11 @@
   3. **COMMON**: チャットクリア→`gacha ticket give common 1 <user>`→ホットバーの `PAPER` チケット（表示名「ガチャチケット」優先）を選択→右クリック直前にチャットクリア→`keyUse.setDown(true)` 1tick→`setDown(false)`。
   4. **LEGENDARY**: 同様に `gacha ticket give legendary 1 <user>`→選択→チャットクリア→右クリック。
 - **演出の観測と撮影（固定 tick ではなくクライアント観測駆動）**:
-  - クライアントの一人称カメラを毎tick強制（`CameraType.FIRST_PERSON`。Companion の戦闘モード自動三人称切替に上書きされない）。
+  - クライアントの一人称カメラを毎tick強制（`CameraType.FIRST_PERSON`。Companion の戦闘モード自動三人称切替に上書きされない）。参加時に `CombatClientSettings.setHudLayout(HudPart.SKILL_BAR, 0.60f / 0.85f / x=0.01 / y=0.015)` で正規のHUD配置機能によりスキルバーを左上へ小さく退避し、チャットと重ならないようにする。
   - 毎tick `client.gui.screen()` が null か（`PackConfirm` 除く）を確認し、非null なら `chestScreenSeen=true`。`client.level.entitiesForRendering()` の `Display.ItemDisplay`（10m以内）を検出し `commonItemDisplaySeen` / `legendaryItemDisplaySeen` を立てる。
   - `BossHealthOverlay` の `events` を反射し各ボスバーの `getName()` を読む。段階を単調判定（最高優先から）: `③ レベル確定`=4、`③ レベル抽選中…`(U+2026)=3、`② エンチャント確定`=2、`① アイテム確定`=1、`ガチャ抽選中`=0。
   - stage 1〜4 は初回検出 tick から **3 / 3 / 4 / 3 tick** 後に主要カットを撮影（タイトルのフェードイン後・保持中に合わせる）。スピニング段階（stage 0、未確定）は毎tickチャットをクリアし、右クリック直後の自動通知を結果画面に残さない。
-  - 結果はチャット「受け取る」または「操作:」を検出し、**+8 tick** 後に結果カットを撮影。共通開封は次tick `/gacha accept` を送信し、最大200tickで `countTicketItems==0 && countAllItems>=1` を確認して `commonAcceptOk`。レジェンダリーは次tick `/gacha reroll` を送信し、チャット「やめる」または「費用:」検出 → **+3 tick** で再抽選メニューを撮影 → `/gacha reroll cancel` → 4tick → `/gacha accept` → 最大200tickで `legendaryAcceptOk`。
+  - 結果はチャット「受け取る」または「操作:」を検出し、**+8 tick** 後に結果カットを撮影。共通開封は次tick `/gacha accept` を送信し、最大200tickで `countTicketItems==0 && countAllItems>=1` を確認して `commonAcceptOk`。レジェンダリーは結果確定から **68 tick（約3.4秒）待って**（結果タイトル・アクションバー要約の消滅を待つ）から `/gacha reroll` を送信し、チャット「やめる」または「費用:」検出 → **+3 tick** で再抽選メニューを撮影 → `/gacha reroll cancel` → 4tick → `/gacha accept` → 最大200tickで `legendaryAcceptOk`。
   - カット: コモン `01-common-item.png`(stage1) / `02-common-enchant.png`(2) / `03-common-level-tease.png`(3) / `04-common-level-reveal.png`(4) / `05-common-result.png`(結果)。レジェンダリー `06-legendary-item.png`〜`09-legendary-level.png` / `10-legendary-result.png` / `11-reroll-menu.png`。Screenshot は in-flight 管理中は状態機械を一時停止し、失敗は `fuguErrors` に記録して FAIL レポート。
   - `keyUse.setDown(false)` は cleanup/finish/fail の全経路で保証。終了時は `clear`・`effect clear`・チャット/トーストクリアのみ（アリーナは壊さない）。
 - PASS 条件: `!chestScreenSeen && commonItemDisplaySeen && legendaryItemDisplaySeen && commonAcceptOk && legendaryAcceptOk && commonResultChatSeen && legendaryResultChatSeen && rerollMenuSeen && screenshots.size() >= 11 && 全PNGが非空`。
@@ -31,13 +31,13 @@
 
 ## 2. 実機撮影・実機メディア（実績）
 
-- 実行経過: run1（12000 未ロード舞台で落下・固定tickズレで FAIL）→ run2（前回中断セッション残存で FAIL）→ run3（状態駆動＋RECOVER で PASS だが三人称カメラのためプレイヤーモデルが浮遊アイテムを遮蔽）→ **run4 PASS**（一人称固定・スピニング中チャットクリア、`recover_none`）→ **run5 PASS**（2回連続 PASS、`recover_none`）。
-- 最終証跡: `docs/audits/2026-12-20-B-294-evidence/run4/`・`run5/`（`report.json`, `done.flag`, `client.stdout.log`, `paper.stdout.log`, `frames-capture-summary.txt`）。run4=213フレーム/errors=0、run5=217フレーム/errors=0（15fps指定・実効約10fps）。`distribution/spikes/evidence/real-client/` 配下の実行ログは git 管理外。
-- メディア生成: `docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal/tools/process_media.py`。**run5 の連続フレーム・静止画のみ**を素材に使用。
-  - `anim/01-common-reveal.webp`: フレーム 135〜162（28f）・960×638・10.268fps・2.727秒・479,540B。
-  - `anim/02-legendary-result-reroll.webp`: フレーム 168〜207（40f）・960×638・10.493fps・3.812秒・902,460B。
-  - 静止画 PNG 11枚（1084×720、run5）。うち KantaLab 登録は 7枚（01〜05, 10, 11）で、計9メディア（anim 2＋img 7）。
-  - `media-manifest.json` に SHA-256・fps・秒数・フレーム範囲、`contacts/contact-b292.jpg` にコンタクトシート。
+- 実行経過: run1（12000 未ロード舞台で落下・固定tickズレで FAIL）→ run2（前回中断セッション残存で FAIL）→ run3（状態駆動＋RECOVER で PASS だが三人称カメラのためプレイヤーモデルが浮遊アイテムを遮蔽）→ run4 PASS・run5 PASS（一人称固定・スピニング中チャットクリア、2回連続 PASS）→ run6 PASS（Visual QA P1 対応でスキルバーHUDを左上退避）→ run7 PASS・run8 PASS（再抽選カット待機を延長した版）→ 再抽選送信自体を結果68tick後に遅らせる最終方式へ変更 → **run9 PASS・run10 PASS（最終コードで2回連続 PASS、`recover_none`）**。
+- 最終証跡: `docs/audits/2026-12-20-B-294-evidence/run9/`・`run10/`（`report.json`, `done.flag`, `client.stdout.log`, `paper.stdout.log`, `frames-capture-summary.txt`）。run9=249フレーム/errors=0、run10=242フレーム/errors=0（15fps指定・実効約10fps）。`distribution/spikes/evidence/real-client/` 配下の実行ログは git 管理外。
+- メディア生成: `docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal/tools/process_media.py`（report 時刻＋timing.tsv からクリップ範囲を動的算出）。**run10 の連続フレーム・静止画のみ**を素材に使用。
+  - `anim/01-common-reveal.webp`: フレーム 134〜159（26f）・960×638・9.441fps・2.754秒・461,842B。
+  - `anim/02-legendary-result-reroll.webp`: フレーム 165〜231（67f）・960×638・10.235fps・6.546秒・1,816,860B（≤2MiB）。
+  - 静止画 PNG 11枚（1084×720、run10）。うち KantaLab 登録は 7枚（01〜05, 10, 11）で、計9メディア（anim 2＋img 7）。登録カットの実内容: 01 色あせた垂れ苔（①アイテム）、02 落下耐性（②エンチャント）、03 ③レベル抽選中…（経験値瓶）、04 Lv.6（③レベル確定）、05 コモン結果、10 鞍／火炎耐性 Lv.620（レジェンダリー結果）、11 再抽選メニュー。
+  - `media-manifest.json` に path・SHA-256・fps・秒数・フレーム範囲、`contacts/contact-b292.jpg` にコンタクトシート。
 - ユーザー閲覧用コピー: `C:\Users\12100f\Desktop\b294-gacha-real-animation\`（`index.html`, `README.md`, WebM/WebP/GIF×2, PNG 11枚, コンタクトシート）。
 
 ## 3. KantaLab 反映（実装確定版）

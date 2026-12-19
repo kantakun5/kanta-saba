@@ -2,6 +2,9 @@ package dev.fugu.companion.bot;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.fugu.companion.client.CompanionHudState;
+import dev.fugu.companion.client.combat.CombatClientSettings;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
+import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
 import dev.fugu.companion.fabric.client.mixin.ChatMessagesAccessor;
 import java.io.IOException;
 import java.lang.reflect.Field;
@@ -127,6 +130,7 @@ public final class GachaHeldTicketRevealBotScenario {
     private boolean recoverAcceptSent;
     private boolean recoverRevealSeen;
     private int recoverWaitTicks;
+    private boolean combatHudTidied;
     private boolean finished;
     private int failFlushTicks = -1;
 
@@ -239,7 +243,24 @@ public final class GachaHeldTicketRevealBotScenario {
         }
     }
 
+    private void tidyCombatHud(Minecraft client) {
+        if (combatHudTidied || client == null || client.gameDirectory == null) {
+            return;
+        }
+        try {
+            CombatClientSettings settings = CombatClientSettings.get();
+            settings.ensureLoaded(client.gameDirectory.toPath());
+            // Shrink the combat skill bar into the top-left corner so it does
+            // not cover the bottom chat lines in the reroll-menu screenshot.
+            settings.setHudLayout(HudPart.SKILL_BAR, new HudPartConfig(0.60f, 0.85f, 0.01f, 0.015f));
+            combatHudTidied = true;
+        } catch (Throwable ignored) {
+            // HUD layout is cosmetic; retry next join tick.
+        }
+    }
+
     private void tickWaitJoin(Minecraft client, long now) {
+        tidyCombatHud(client);
         if (client.level == null || client.player == null || client.gui.screen() != null) {
             subTicks++;
             if (subTicks > 400) {
@@ -487,6 +508,22 @@ public final class GachaHeldTicketRevealBotScenario {
 
     private void tickLegendaryReveal(Minecraft client, long now) {
         if (pendingReroll) {
+            // Hold the result screen until the result title / action-bar
+            // summary fade (~3.4s after result detection) before opening the
+            // reroll menu, so the summary cannot overlap the menu chat.
+            observeReveal(client, false);
+            revealTicks++;
+            if (revealTicks > 700) {
+                throw new IllegalStateException(
+                        "Legendary reveal timed out (revealTicks=" + revealTicks
+                                + ", stage=" + lastStage
+                                + ", resultDetected=" + resultDetected
+                                + ", bossBars=[" + String.join("|", bossBarTexts(client)) + "]"
+                                + ", chat=[" + recentChatSummary(client) + "])");
+            }
+            if (revealTicks < resultEnterTick + 68) {
+                return;
+            }
             sendCommand(client, "gacha reroll");
             subTicks = 0;
             rerollMenuSeen = false;
@@ -530,9 +567,9 @@ public final class GachaHeldTicketRevealBotScenario {
                 rerollMenuSeen = true;
                 rerollEnterTick = subTicks;
             } else {
-                if (subTicks > 100) {
+                if (subTicks > 130) {
                     throw new IllegalStateException(
-                            "Reroll menu chat not seen within 100 ticks"
+                            "Reroll menu chat not seen within 130 ticks"
                                     + ", chat=[" + recentChatSummary(client) + "]");
                 }
                 return;

@@ -1,9 +1,13 @@
 """B-294 real-client gacha held-ticket reveal media builder.
 
 Builds the KantaLab media set (Animated WebP clips + real-client PNG stills)
-and the Desktop preview bundle from the two consecutive PASS real-client runs
-(run4 / run5). Every frame is a real Fabric Companion ClientBot OpenGL capture;
-run5 is the single source for both the clips and the stills.
+and the Desktop preview bundle from the final consecutive PASS real-client run.
+Every frame is a real Fabric Companion ClientBot OpenGL capture.
+
+Clip frame ranges are derived from the run report timestamps and the
+FrameCaptureRecorder timing.tsv so the builder can be re-run for any run:
+  common    : first frame >= click + ~0.3s (opening title, clean chat) .. result shot + 2 frames
+  legendary : first frame >= click + ~0.2s (opening title)              .. reroll menu shot frame
 """
 
 import argparse
@@ -17,10 +21,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 FFMPEG = Path(r"C:\fugu-work\tools\ffmpeg\bin\ffmpeg.exe")
 
-# clip name -> (start_frame, end_frame_inclusive, title)
-CLIPS = {
-    "01-common-reveal": (135, 162, "コモン開封（右クリック→①アイテム→②エンチャント→③レベル溜め→Lv→結果）"),
-    "02-legendary-result-reroll": (168, 207, "レジェンダリー開封（①→②→③溜め→Lv→結果→再抽選メニュー）"),
+CLIP_TITLES = {
+    "01-common-reveal": "コモン開封（右クリック→①アイテム→②エンチャント→③レベル溜め→Lv→結果）",
+    "02-legendary-result-reroll": "レジェンダリー開封（①→②→③溜め→Lv→結果→再抽選メニュー）",
 }
 
 STILL_REGISTERED = [
@@ -44,6 +47,27 @@ def load_timing(frames_dir: Path) -> dict[int, int]:
         idx, ms = line.split("\t")
         timing[int(idx)] = int(ms)
     return timing
+
+
+def frame_at_or_before(timing: dict[int, int], ms: int) -> int:
+    idx = [i for i in sorted(timing) if timing[i] <= ms]
+    return idx[-1] if idx else min(timing)
+
+
+def frame_at_or_after(timing: dict[int, int], ms: int) -> int:
+    idx = [i for i in sorted(timing) if timing[i] >= ms]
+    return idx[0] if idx else max(timing)
+
+
+def compute_ranges(timing: dict[int, int], metrics: dict) -> dict[str, tuple[int, int]]:
+    common_start = frame_at_or_before(timing, metrics["commonClickAtMs"]) + 3
+    common_end = frame_at_or_before(timing, metrics["commonResultShotAtMs"]) + 2
+    legendary_start = frame_at_or_before(timing, metrics["legendaryClickAtMs"]) + 2
+    legendary_end = frame_at_or_before(timing, metrics["rerollMenuShotAtMs"])
+    return {
+        "01-common-reveal": (common_start, common_end),
+        "02-legendary-result-reroll": (legendary_start, legendary_end),
+    }
 
 
 def encode_webp(src_dir: Path, dst: Path, start: int, end: int, fps: float, q: int) -> int:
@@ -79,8 +103,7 @@ def encode_webm(src_dir: Path, dst: Path, start: int, end: int, fps: float) -> N
 
 def encode_gif(src_dir: Path, dst: Path, start: int, end: int, fps: float) -> None:
     count = end - start + 1
-    palette = dst.with_suffix(".palette.png")
-    vf = "scale=960:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=192[p];[s1][p]paletteuse=dither=bayer"
+    vf = "scale=960:-2:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=96[p];[s1][p]paletteuse=dither=bayer"
     cmd = [
         str(FFMPEG), "-y", "-hide_banner", "-loglevel", "error",
         "-framerate", f"{fps:.4f}",
@@ -90,8 +113,6 @@ def encode_gif(src_dir: Path, dst: Path, start: int, end: int, fps: float) -> No
         "-vf", vf, "-loop", "0", str(dst),
     ]
     subprocess.run(cmd, check=True)
-    if palette.exists():
-        palette.unlink()
 
 
 def probe_webp(p: Path):
@@ -118,42 +139,58 @@ def probe_webp(p: Path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--run5-evidence", required=True)
-    ap.add_argument("--run4-evidence", required=True)
-    ap.add_argument("--run5-frames", required=True)
+    ap.add_argument("--evidence", required=True)
+    ap.add_argument("--frames", required=True)
+    ap.add_argument("--previous-evidence", default="")
     ap.add_argument("--out", required=True)
     ap.add_argument("--desktop-out", default="")
     ap.add_argument("--max-bytes", type=int, default=2 * 1024 * 1024)
+    ap.add_argument("--common-range", default="")
+    ap.add_argument("--legendary-range", default="")
     args = ap.parse_args()
 
-    run5 = Path(args.run5_evidence)
-    run4 = Path(args.run4_evidence)
-    frames5 = Path(args.run5_frames)
+    run = Path(args.evidence)
+    frames = Path(args.frames)
     out = Path(args.out)
     anim_dir = out / "anim"
     anim_dir.mkdir(parents=True, exist_ok=True)
-    timing = load_timing(frames5)
+    timing = load_timing(frames)
+    report = json.loads((run / "report.json").read_text(encoding="utf-8"))
+    ranges = compute_ranges(timing, report["metrics"])
+    if args.common_range:
+        a, b = args.common_range.split("-")
+        ranges["01-common-reveal"] = (int(a), int(b))
+    if args.legendary_range:
+        a, b = args.legendary_range.split("-")
+        ranges["02-legendary-result-reroll"] = (int(a), int(b))
 
-    # 1. Stills (all 11 from run5, full 1084x720 real-client captures)
-    for name in sorted(p.name for p in run5.glob("*.png")):
-        shutil.copy2(run5 / name, out / name)
+    # 1. Stills (all 11 from the source run, full 1084x720 real-client captures)
+    for old in out.glob("*.png"):
+        old.unlink()
+    for name in sorted(p.name for p in run.glob("*.png")):
+        shutil.copy2(run / name, out / name)
 
-    media = []
     # 2. Clips for KantaLab
-    clip_meta = {}
-    for clip, (start, end, title) in CLIPS.items():
-        span_s = (timing[end + 1] - timing[start]) / 1000.0 if (end + 1) in timing else (timing[end] - timing[start]) / 1000.0
+    media = []
+    clip_fps = {}
+    for clip, (start, end, title) in (
+        (k, (*ranges[k], CLIP_TITLES[k])) for k in ("01-common-reveal", "02-legendary-result-reroll")
+    ):
+        tail_idx = end + 1 if (end + 1) in timing else end
+        span_s = (timing[tail_idx] - timing[start]) / 1000.0
         count = end - start + 1
         fps = round(count / span_s, 3)
+        clip_fps[clip] = fps
         dst = anim_dir / f"{clip}.webp"
         q = 75
-        encode_webp(frames5, dst, start, end, fps, q)
+        encode_webp(frames, dst, start, end, fps, q)
         while dst.stat().st_size > args.max_bytes and q > 35:
             q -= 10
-            encode_webp(frames5, dst, start, end, fps, q)
+            encode_webp(frames, dst, start, end, fps, q)
         n, size, durations, vp8x = probe_webp(dst)
         dur_s = round(sum(durations) / 1000.0, 3) if durations and any(durations) else round(n / fps, 3)
         rec = {
+            "path": f"anim/{dst.name}",
             "name": dst.name,
             "kind": "animation",
             "title": title,
@@ -170,8 +207,7 @@ def main():
             "sha256": sha256(dst),
         }
         media.append(rec)
-        clip_meta[clip] = rec
-        print(f"anim/{dst.name}: {rec['bytes']}B {size[0]}x{size[1]} frames={n} fps={fps} dur={dur_s} q={q}")
+        print(f"anim/{dst.name}: {rec['bytes']}B {size[0]}x{size[1]} frames={n} src={start}..{end} fps={fps} dur={dur_s} q={q}")
 
     # 3. Stills registered for KantaLab
     for name in STILL_REGISTERED:
@@ -179,6 +215,7 @@ def main():
         with Image.open(src) as im:
             w, h = im.size
         media.append({
+            "path": name,
             "name": name,
             "kind": "image",
             "width": w,
@@ -189,8 +226,8 @@ def main():
 
     manifest = {
         "generatedBy": "docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal/tools/process_media.py",
-        "sourceRun": run5.name,
-        "consecutivePassRuns": [run4.name, run5.name],
+        "sourceRun": run.name,
+        "consecutivePassRuns": [Path(args.previous_evidence).name, run.name] if args.previous_evidence else [run.name],
         "mediaDir": "docs/audits/2026-12-20-B-294-gacha-held-ticket-reveal",
         "totals": {
             "registeredMedia": len(media),
@@ -206,13 +243,13 @@ def main():
     contacts = out / "contacts"
     contacts.mkdir(exist_ok=True)
     font = ImageFont.truetype(r"C:\Windows\Fonts\meiryo.ttc", 16)
-    items = [("anim/" + k + ".webp", "animation") for k in CLIPS] + [(n, "image") for n in STILL_REGISTERED]
+    items = [("anim/" + k + ".webp", "animation") for k in CLIP_TITLES] + [(n, "image") for n in STILL_REGISTERED]
     cols = 3
     box_w, box_h, gap, lh = 440, 293, 10, 22
     rows = (len(items) + cols - 1) // cols
     sheet = Image.new("RGB", (cols * box_w + (cols + 1) * gap, 34 + rows * (box_h + lh + gap) + gap), (24, 26, 32))
     dr = ImageDraw.Draw(sheet)
-    dr.text((gap + 2, 6), "B-292 gacha held-ticket reveal (real-client, run5)", font=font, fill=(236, 238, 244))
+    dr.text((gap + 2, 6), "B-292 gacha held-ticket reveal (real-client)", font=font, fill=(236, 238, 244))
     for i, (rel, kind) in enumerate(items):
         r, c = divmod(i, cols)
         x = gap + c * (box_w + gap)
@@ -233,14 +270,16 @@ def main():
     if args.desktop_out:
         desk = Path(args.desktop_out)
         desk.mkdir(parents=True, exist_ok=True)
+        for old in list(desk.glob("*.png")) + list(desk.glob("*.webm")) + list(desk.glob("*.webp")) + list(desk.glob("*.gif")):
+            old.unlink()
         for name in sorted(p.name for p in out.glob("*.png")):
             shutil.copy2(out / name, desk / name)
-        for clip, (start, end, title) in CLIPS.items():
-            span_s = (timing[end + 1] - timing[start]) / 1000.0 if (end + 1) in timing else (timing[end] - timing[start]) / 1000.0
-            fps = round((end - start + 1) / span_s, 3)
+        for clip, (start, end) in ranges.items():
+            fps = clip_fps[clip]
             shutil.copy2(anim_dir / f"{clip}.webp", desk / f"{clip}.webp")
-            encode_webm(frames5, desk / f"{clip}.webm", start, end, fps)
-            encode_gif(frames5, desk / f"{clip}.gif", start, end, fps)
+            encode_webm(frames, desk / f"{clip}.webm", start, end, fps)
+            encode_gif(frames, desk / f"{clip}.gif", start, end, fps)
+        shutil.copy2(contacts / "contact-b292.jpg", desk / "contact-b292.jpg")
         print("WROTE desktop bundle", desk)
 
 
