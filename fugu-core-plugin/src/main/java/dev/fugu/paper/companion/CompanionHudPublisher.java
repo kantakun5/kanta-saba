@@ -1,5 +1,6 @@
 package dev.fugu.paper.companion;
 
+import dev.fugu.api.actionbar.ActionBarOutbox;
 import dev.fugu.api.currency.CurrencyService;
 import dev.fugu.companion.bridge.CompanionHudContracts;
 import dev.fugu.companion.bridge.HudStatePublisher;
@@ -482,7 +483,9 @@ public final class CompanionHudPublisher implements Listener, PluginMessageListe
             if (!hasCompanionHud(player)) {
                 Long minor = lastBalanceMinor.get(player.getUniqueId());
                 String prefix = minor == null ? "" : ("¥" + formatSidebarLine(minor, currencyScale) + "  ");
-                player.sendActionBar(
+                ActionBarOutbox.show(
+                        "FuguCore",
+                        player,
                         net.kyori.adventure.text.Component.text(
                                 prefix + line, net.kyori.adventure.text.format.NamedTextColor.AQUA));
             }
