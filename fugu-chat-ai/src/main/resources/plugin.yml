@@ -1,0 +1,31 @@
+name: FuguChatAi
+version: "${version}"
+main: dev.fugu.chatai.FuguChatAiPlugin
+description: In-chat AI assistant for server guides and the asking player's own progress
+api-version: "1.21"
+authors:
+  - Fugu
+softdepend:
+  - FuguCore
+  - FuguLife
+  - FuguCombat
+  - FuguRpg
+  - FuguRaid
+  - FuguFishing
+  - FuguCooking
+  - FuguPlayerUx
+  - FuguCommandHub
+  - Jobs
+commands:
+  ai:
+    description: Ask the in-chat AI assistant, read player guides, or manage consent and history
+    usage: /ai [help | docs [number | keyword] | persona [reset | text] | clear | consent [grant <nonce> | deny <nonce> | revoke] | history [count] | status | reload | <question>]
+    permission: fugu.chatai.use
+    aliases: [a]
+permissions:
+  fugu.chatai.use:
+    description: Use the in-chat AI assistant, guides, persona, consent and history
+    default: true
+  fugu.chatai.admin:
+    description: Show AI assistant status and reload its configuration
+    default: op
