@@ -114,6 +114,7 @@
 
 ## 6. 完了・検証証跡サマリ（2026-12-21 CLOSED PASS）
 
+- **main 統合コミット**: `e7da0c52`（作業ブランチ `4faf6478`）
 - **検証記録**: [docs/audits/2026-12-20-B-304-verification.md](../audits/2026-12-20-B-304-verification.md)
 - **Visual QA 記録**: [docs/audits/2026-12-20-B-304-visual-qa.md](../audits/2026-12-20-B-304-visual-qa.md)
 - **コードパトロール記録**: [docs/audits/2026-12-20-B-304-patrol.md](../audits/2026-12-20-B-304-patrol.md)

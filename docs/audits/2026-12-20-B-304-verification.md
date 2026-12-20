@@ -11,6 +11,7 @@
 - **証跡ディレクトリ**: [2026-12-20-B-304-evidence/](2026-12-20-B-304-evidence/)
 - **基準 `main`**: `7e027be4`（`B-271`・`B-296`・`B-302`・`B-305`・`B-307`・`B-308`・`B-309`・`B-310`・`B-312`・`B-243d-2` 統合済み）
 - **作業ブランチ / Worktree**: `feat/b304-adventure-hub-plaza` / `C:\Users\12100f\.local\share\opencode\worktree\779a04\wt-b304-adventure-hub-plaza`
+- **`main` 統合コミット**: `e7da0c52`（作業ブランチコミット `4faf6478`）
 - **対象リリース段階（B-307 4段階フロー）**: **Stage 1（検証環境＋隔離検証スロット `slot-3` での確認・問題解消＋設定 SHA-256 完全復元）**。設定既定は `plaza.enabled: false`。Stage 2（ベータ統合パック作成）・Stage 3（実 `Desktop\26.2 beta` への反映・`plaza.enabled: true` 有効化）・Stage 4（本番配備）はユーザー明示指示時に別段階で実施する。
 
 ---
