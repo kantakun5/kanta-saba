@@ -10,6 +10,7 @@
 - **修正ラウンド2（コンパイルエラー）**: `tickWatchdog` 内の `case 30` 重複（新規録音完了ケースと既存watchdog待ちケース）を、既存待ちケースを `case 31` へ振り直して解消済み。
 - **修正ラウンド3（PA14/PD14 指摘対応）**: F1プローブ読取のtick分割＋Screen無し状態でのtoggle（PA14-01）、HUD blocked観測を in-game UI Screen（`InventoryScreen`）へ変更（PD14-01。javap確認は §3-D）、バニラ候補可視化入力を `/` 単一行へ変更し複数行ガードを分離（PD14-02）、スクショ枚数・settle・カウンタnotFinalized・watchdog同一tick読取の是正（PB14-P2/PA14 P2）。**コンパイルは L5 修正段階では未実行。指揮官が `:fugu-companion-fabric:compileClientBotJava` を実行し、結果を `docs/audits/2026-12-20-B-296-unit-tests.txt` 等へ記録する（PD14-03）。実クライアント実行も G4 で指揮官実施。**
 - **修正ラウンド4（PD15/PB15/PA14-P2 指摘対応）**: 複数行バニラガードを raw setter staging（単一行 `/` で可視を確立後に `fugu$setValue` で複数行化し responder を呼ばない）へ変更（PD15-01）、F1 blocked を hidden＋InventoryScreen 複合で観測へ是正（PD15-02）、DRAFT改行保持を `MultilineChatAccessor.fugu$setValue`＋`fugu$onValueChange` 化（PD15-03）、slot_odds を非必須INFOへ格下げ（pass条件から除外）、notesのChatScreen記述是正・EMOJI_SETUP待ち上限・スクロールsettle撮影順の追記。**本ラウンドでも未実行（実測は G4）。**
+- **修正ラウンド5（G4 Run1 実行時バグ）**: `tickDimTour`/`tickFocusTests` のメソッド先頭 `requireVoiceScreen` が、破棄確定後に ChatScreen へ戻った直後のチャット側ケース（dim case9 / focus case7）より先に走り例外になる問題を修正。両メソッドともチャット側ケースを switch 前に分離処理し、voice画面が開いているケースでのみ `requireVoiceScreen` する構造へ変更（case番号・ディスパッチ先は不変）。他フェーズも同型監査済み（先頭requireはこの2メソッドのみで、他は全てケース内取得のため問題なし）。
 
 ## 1. シナリオ契約（L5B との一致事項）
 

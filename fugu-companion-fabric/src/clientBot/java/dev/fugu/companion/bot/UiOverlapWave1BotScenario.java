@@ -703,7 +703,6 @@ public final class UiOverlapWave1BotScenario {
     }
 
     private void tickDimTour(Minecraft client, long now) {
-        VoiceMessageScreen voice = requireVoiceScreen(client);
         if (dimIndex >= DIMENSION_TOUR.size()) {
             // Tour complete; screen is at 640x360@2 in IDLE.
             recordPass("dimension_tour", "cases=" + DIMENSION_TOUR.size(), now);
@@ -711,6 +710,20 @@ public final class UiOverlapWave1BotScenario {
             enter(Phase.FOCUS_TESTS);
             return;
         }
+        if (subStep == 9) {
+            // Chat-side step: case 8 confirmed the discard, which returned to ChatScreen.
+            // Handle it before requiring the voice screen (which is not open right now).
+            require(client.gui.screen() instanceof ChatScreen,
+                    "expected chat after discard, got " + client.gui.screen());
+            ChatScreen chat = (ChatScreen) client.gui.screen();
+            openVoiceFromChat(client, chat);
+            tickWait = 2;
+            dimIndex++;
+            subTicks = 0;
+            subStep = 0;
+            return;
+        }
+        VoiceMessageScreen voice = requireVoiceScreen(client);
         DimensionCase dim = DIMENSION_TOUR.get(dimIndex);
         Window window = client.getWindow();
         int physW = dim.logicalW() * dim.guiScale();
@@ -896,15 +909,7 @@ public final class UiOverlapWave1BotScenario {
                 tickWait = 2;
                 subStep = 9;
             }
-            case 9 -> {
-                require(client.gui.screen() instanceof ChatScreen, "expected chat after discard, got " + client.gui.screen());
-                ChatScreen chat = (ChatScreen) client.gui.screen();
-                openVoiceFromChat(client, chat);
-                tickWait = 2;
-                dimIndex++;
-                subTicks = 0;
-                subStep = 0;
-            }
+            // case 9 is handled at the method head (chat side; see above).
             default -> throw new IllegalStateException("bad dim subStep " + subStep);
         }
     }
@@ -939,6 +944,15 @@ public final class UiOverlapWave1BotScenario {
     // --- Focus / keyboard at IDLE (640x360) -------------------------------------
 
     private void tickFocusTests(Minecraft client, long now) {
+        if (subStep == 7) {
+            // Chat-side step: case 6 confirmed the discard, which returned to ChatScreen.
+            // Handle it before requiring the voice screen (which is not open right now).
+            require(client.gui.screen() instanceof ChatScreen, "expected chat after discard");
+            recordPass("focus_keyboard", "tab/shift-tab/arrows/enter exercised at IDLE", now);
+            tickWait = 1;
+            enter(Phase.V_CANCEL_START);
+            return;
+        }
         VoiceMessageScreen voice = requireVoiceScreen(client);
         switch (subStep) {
             case 0 -> {
@@ -1014,12 +1028,7 @@ public final class UiOverlapWave1BotScenario {
                 tickWait = 2;
                 subStep = 7;
             }
-            case 7 -> {
-                require(client.gui.screen() instanceof ChatScreen, "expected chat after discard");
-                recordPass("focus_keyboard", "tab/shift-tab/arrows/enter exercised at IDLE", now);
-                tickWait = 1;
-                enter(Phase.V_CANCEL_START);
-            }
+            // case 7 is handled at the method head (chat side; see above).
             default -> throw new IllegalStateException("bad focus subStep " + subStep);
         }
     }
