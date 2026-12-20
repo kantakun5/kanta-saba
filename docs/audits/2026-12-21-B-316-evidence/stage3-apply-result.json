@@ -1,0 +1,221 @@
+{
+    "batch":  "B-316",
+    "stage":  3,
+    "result":  "PASS",
+    "ok":  true,
+    "appliedAt":  "2026-12-20T23:21:26.1325423Z",
+    "target":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+    "sourceCommit":  "7a8ad6ebf6ff06139ad92f1eef90df67f93ca5e0",
+    "preGate":  {
+                    "pinsSha256":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                    "scripts":  {
+                                    "configure-beta-runtime.ps1":  {
+                                                                       "bytesOver7f":  0,
+                                                                       "parserErrors":  0
+                                                                   },
+                                    "test-configure-beta-runtime.ps1":  {
+                                                                            "bytesOver7f":  0,
+                                                                            "parserErrors":  0
+                                                                        },
+                                    "test-b243d2-voxy-and-beta.ps1":  {
+                                                                          "bytesOver7f":  0,
+                                                                          "parserErrors":  0
+                                                                      },
+                                    "test-b243c-e3-configs.ps1":  {
+                                                                      "bytesOver7f":  0,
+                                                                      "parserErrors":  0
+                                                                  }
+                                },
+                    "cleanState":  {
+                                       "javaProcessCount":  0,
+                                       "worldDirCount":  0,
+                                       "fuguWorldDirCount":  0,
+                                       "reparsePointCount":  0,
+                                       "levelDatCount":  0,
+                                       "dbFileCount":  0,
+                                       "logsExists":  false,
+                                       "sessionLockCount":  0,
+                                       "ledgerBetaExists":  false,
+                                       "fileCount":  596,
+                                       "clean":  true
+                                   }
+                },
+    "backup":  {
+                   "backupRoot":  "C:\\Users\\12100f\\AppData\\Local\\fugu-beta-backups\\pre-b316-20261221-082050",
+                   "ledgerPath":  "C:\\Users\\12100f\\AppData\\Local\\fugu-beta-backups\\pre-b316-20261221-082050.ledger.json",
+                   "fileCount":  596,
+                   "copied":  596,
+                   "missing":  0,
+                   "mismatch":  0,
+                   "extra":  0,
+                   "byteIdentical":  true,
+                   "redactedEntryCount":  20
+               },
+    "stage2Sync":  {
+                       "manifestSourceCommitBeforeSync":  "8c4fc449c4eebb2942bf24c74e3c6565581292eb",
+                       "manifestSourceCommitAfterSync":  "7a8ad6ebf6ff06139ad92f1eef90df67f93ca5e0",
+                       "manifestFileCount":  542,
+                       "copiedFiles":  [
+                                           "ai-worker/FuguEconomyProposalWorker.jar",
+                                           "client-mods/FuguCompanion.jar",
+                                           "media-gateway/packs/FuguLounge3D.zip",
+                                           "media-gateway/packs/FuguPotions3D.zip",
+                                           "media-gateway/packs/FuguUnifiedPack.manifest.json",
+                                           "media-gateway/packs/FuguUnifiedPack.zip",
+                                           "plugins/FuguAuction.jar",
+                                           "plugins/FuguCommandHub.jar",
+                                           "plugins/FuguCooking.jar",
+                                           "plugins/FuguCore.jar",
+                                           "plugins/FuguDiscordHub.jar",
+                                           "plugins/FuguEnchantBridge.jar",
+                                           "plugins/FuguLounge.jar",
+                                           "plugins/FuguPlayerUx.jar",
+                                           "plugins/FuguPotions.jar",
+                                           "plugins/FuguQoL.jar",
+                                           "plugins/FuguSignShop.jar",
+                                           "plugins/FuguTrade.jar",
+                                           "plugins/FuguVillagerBridge.jar",
+                                           "resourcepacks/FuguCooking3D.zip",
+                                           "resourcepacks/FuguGachaTickets.zip",
+                                           "resourcepacks/FuguLounge3D.zip",
+                                           "resourcepacks/FuguPotions3D.zip",
+                                           "resourcepacks/FuguUnifiedPack.manifest.json",
+                                           "resourcepacks/FuguUnifiedPack.zip",
+                                           "fugu-beta-stage.json"
+                                       ],
+                       "copiedCount":  26,
+                       "protectedFilesIncludedInCopyCount":  0,
+                       "allCopiedHashMatched":  true
+                   },
+    "clientMods":  {
+                       "manifestFileCount":  15,
+                       "diskFileCountBeforeSync":  16,
+                       "diskFileCountAfterSync":  16,
+                       "destination":  "C:\\Users\\12100f\\Desktop\\26.2 beta\\client-mods-beta",
+                       "syncedFileCount":  16,
+                       "removedStaleFiles":  [
+
+                                             ],
+                       "allHashMatched":  true,
+                       "companionJarName":  "FuguCompanion-0.1.6-S9.jar",
+                       "companionSha256":  "c652646491543c864f11245725d025b789e6d64d9eb705c0847b4d01e3a4518a",
+                       "companionJarHashMatchesServerClientMods":  true
+                   },
+    "configureRuntime":  {
+                             "exitCode":  0,
+                             "ok":  true,
+                             "status":  "CONFIGURED",
+                             "skipHumanOps":  true
+                         },
+    "checkOnlyRuntime":  {
+                             "ok":  true,
+                             "status":  "READY",
+                             "target":  "C:\\Users\\12100f\\Desktop\\26.2 beta",
+                             "checkOnly":  true,
+                             "mediaSecretSynced":  true,
+                             "mapSecretSynced":  true,
+                             "cookieSecretPresent":  true,
+                             "proposalSecretSynced":  true,
+                             "proposalSecretPresent":  true,
+                             "axMinionsMigrated":  true,
+                             "initApprovalState":  "present",
+                             "opsCount":  5,
+                             "externalKeysPresent":  {
+                                                         "discordWebhookUrl":  false,
+                                                         "discordWebhook":  false,
+                                                         "discordOAuthSecret":  false,
+                                                         "discordOAuthClientSecret":  false,
+                                                         "mapGatewayProperties":  false,
+                                                         "typesafeApiKey":  true,
+                                                         "sarashinaApiKey":  true,
+                                                         "kimiApiKey":  true,
+                                                         "discordSrvConfig":  false
+                                                     },
+                             "paperHeap":  "16G",
+                             "paperJvmAligned":  true,
+                             "gatewayHeapAligned":  true,
+                             "viewDistanceTuned":  true,
+                             "adventurePlazaEnabled":  true,
+                             "adventurePlazaAligned":  true,
+                             "voxyDedicatedWorldsExcluded":  true,
+                             "betterStructuresDedicatedWorldsExcluded":  true
+                         },
+    "checkOnlyConsole":  {
+                             "exitCode":  0,
+                             "ok":  true,
+                             "status":  "READY",
+                             "rconPort":  25578
+                         },
+    "postChecks":  {
+                       "snapshotFilesUnchangedCount":  15,
+                       "snapshotFilesTotal":  15,
+                       "snapshotFilesAllUnchanged":  true,
+                       "snapshotUnchangedByPath":  {
+                                                       "media-gateway/media-gateway.secret":  true,
+                                                       "plugins/FuguMediaBridge/media-gateway.secret":  true,
+                                                       "map-gateway/map-gateway.secret":  true,
+                                                       "plugins/FuguMap/map-gateway.secret":  true,
+                                                       "map-gateway/cookie-signing.secret":  true,
+                                                       "ai-worker/proposal-secret.txt":  true,
+                                                       "plugins/FuguProposalBridge/proposal-secret.txt":  true,
+                                                       "ai-worker/sarashina-api-key.txt":  true,
+                                                       "ai-worker/typesafe-api-key.txt":  true,
+                                                       "plugins/FuguDiscordHub/kimi-api-key.txt":  true,
+                                                       "setup-beta-keys.bat":  true,
+                                                       "setup-beta-keys.ps1":  true,
+                                                       "plugins/FuguVillagerBridge/purchase-orders.init-approval":  true,
+                                                       "ops.json":  true,
+                                                       "whitelist.json":  true
+                                                   },
+                       "serverPropertiesByteIdentical":  true,
+                       "rconPasswordPreserved":  true,
+                       "rconPort25578Preserved":  true,
+                       "internalSecretPairsByteEqual":  {
+                                                            "media":  true,
+                                                            "map":  true,
+                                                            "proposal":  true
+                                                        },
+                       "fuguPlayerUxConfig":  {
+                                                  "exists":  true,
+                                                  "noBom":  true,
+                                                  "lfOnly":  true,
+                                                  "plazaValuesAligned":  true,
+                                                  "sha256":  "0929a8638b63f4c8446a109757cfdcce59fe5c1c206b7a63c91a781f79b35850"
+                                              },
+                       "dedicatedWorldExclusions":  {
+                                                        "voxyFuguHubZeroCount":  1,
+                                                        "voxyNoBom":  true,
+                                                        "voxyLfOnly":  true,
+                                                        "voxySha256":  "0955de65f60b2aa127444ace013e4320cc257051f383da21ccecd7d9b861cb9a",
+                                                        "betterStructuresFuguHubFalseCount":  1,
+                                                        "betterStructuresNoBom":  true,
+                                                        "betterStructuresLfOnly":  true,
+                                                        "betterStructuresSha256":  "5d58a91314d4f550b61a8bab0908b500718bde69ced014b391fa9f26998575b2",
+                                                        "viewDistanceFuguHubCount":  1,
+                                                        "viewDistanceNoBom":  true,
+                                                        "viewDistanceLfOnly":  true,
+                                                        "viewDistanceSha256":  "67fafebc6b02158358a538e09ee86c8b3b95c63fe026af8d9aea3599787eec21"
+                                                    },
+                       "discordHubKimiModelPreserved":  true,
+                       "discordHubLinkRequiredPreserved":  true,
+                       "jevModelOccurrenceCount":  1,
+                       "startBatConsoleAutostartCount":  1,
+                       "startPs1ConsoleAutostartCount":  1,
+                       "pinsSha256After":  "2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63",
+                       "pinsUnchanged":  true,
+                       "stage2TempCleaned":  true,
+                       "cleanAfterApply":  {
+                                               "javaProcessCount":  0,
+                                               "worldDirCount":  0,
+                                               "fuguWorldDirCount":  0,
+                                               "reparsePointCount":  0,
+                                               "levelDatCount":  0,
+                                               "dbFileCount":  0,
+                                               "logsExists":  false,
+                                               "sessionLockCount":  0,
+                                               "ledgerBetaExists":  false,
+                                               "fileCount":  597,
+                                               "clean":  true
+                                           }
+                   }
+}

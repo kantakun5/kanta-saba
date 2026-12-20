@@ -662,6 +662,7 @@ public class B243d2VoxyYamlProbe {
     System.out.println("world.fugu_raid=" + lookup(distance.byWorld(), "fugu_raid"));
     System.out.println("world.fugu_hunt_arena=" + lookup(distance.byWorld(), "fugu_hunt_arena"));
     System.out.println("world.fugu_lounge=" + lookup(distance.byWorld(), "fugu_lounge"));
+    System.out.println("world.fugu_hub=" + lookup(distance.byWorld(), "fugu_hub"));
     System.out.println("generation.enabled=" + settings.generation().enabled());
     System.out.println("generation.global=" + settings.generation().concurrency().global());
     System.out.println("generation.perPlayer=" + settings.generation().concurrency().perPlayer());
@@ -722,6 +723,7 @@ public class B243d2VoxyYamlProbe {
     @{ Key = "world.fugu_raid"; Kind = "int"; Expected = 0; Label = "gate byWorld fugu_raid=0" },
     @{ Key = "world.fugu_hunt_arena"; Kind = "int"; Expected = 0; Label = "gate byWorld fugu_hunt_arena=0" },
     @{ Key = "world.fugu_lounge"; Kind = "int"; Expected = 0; Label = "gate byWorld fugu_lounge=0" },
+    @{ Key = "world.fugu_hub"; Kind = "int"; Expected = 0; Label = "gate byWorld fugu_hub=0" },
     @{ Key = "generation.enabled"; Kind = "bool"; Expected = $true; Label = "gate generation.enabled=true" },
     @{ Key = "generation.global"; Kind = "int"; Expected = 8; Label = "gate concurrency.global=8" },
     @{ Key = "generation.perPlayer"; Kind = "int"; Expected = 4; Label = "gate concurrency.perPlayer=4" },

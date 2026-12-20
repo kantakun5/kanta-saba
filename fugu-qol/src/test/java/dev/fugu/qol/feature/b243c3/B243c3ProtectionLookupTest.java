@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.fugu.api.plaza.PlazaAvailabilitySpi;
 import dev.fugu.api.qol.ActionGuardDecision;
 import dev.fugu.api.qol.ActionKind;
 import dev.fugu.api.qol.BlockOwnershipQueryResult;
@@ -13,6 +14,7 @@ import dev.fugu.api.qol.ProtectedBlockQuerySpi;
 import dev.fugu.api.qol.RespawnContext;
 import dev.fugu.api.qol.RespawnRightDecision;
 import dev.fugu.api.qol.RetaliationExposure;
+import dev.fugu.qol.feature.b243c3.B243c3ProtectionLookup.PlazaOwnershipState;
 import dev.fugu.qol.feature.b243c3.B243c3ProtectionLookup.Verdict;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -53,6 +55,30 @@ class B243c3ProtectionLookupTest {
                             UUID worldId, int x, int y, int z, org.bukkit.block.Block block, UUID actorId,
                             boolean signShopAdmin) {
                         return verdict;
+                    }
+                },
+                () -> null);
+    }
+
+    static B243c3ProtectionLookup lookupWithOwnedPlazaWorlds(Set<UUID> ownedWorlds, Verdict verdict) {
+        Set<UUID> owned = ownedWorlds == null ? Set.of() : Set.copyOf(ownedWorlds);
+        return new B243c3ProtectionLookup(
+                new B243c3ProtectionLookup.SpiBackend() {
+                    @Override
+                    public boolean actionRestricted(UUID playerId, UUID worldId) {
+                        return false;
+                    }
+
+                    @Override
+                    public Verdict blockVerdict(
+                            UUID worldId, int x, int y, int z, org.bukkit.block.Block block, UUID actorId,
+                            boolean signShopAdmin) {
+                        return verdict;
+                    }
+
+                    @Override
+                    public boolean isOwnedPlazaWorld(UUID worldId) {
+                        return worldId != null && owned.contains(worldId);
                     }
                 },
                 () -> null);
@@ -245,6 +271,62 @@ class B243c3ProtectionLookupTest {
         }
     }
 
+    /** Mutable plaza backend seam: owned result / throwing can be flipped mid-test (SPI stop). */
+    static final class MutablePlazaBackend implements B243c3ProtectionLookup.SpiBackend {
+        UUID ownedUid;
+        boolean ownedResult = true;
+        boolean throwing;
+
+        @Override
+        public boolean actionRestricted(UUID playerId, UUID worldId) {
+            return false;
+        }
+
+        @Override
+        public Verdict blockVerdict(
+                UUID worldId, int x, int y, int z, org.bukkit.block.Block block, UUID actorId,
+                boolean signShopAdmin) {
+            return Verdict.UNOWNED;
+        }
+
+        @Override
+        public boolean isOwnedPlazaWorld(UUID worldId) {
+            if (throwing) {
+                throw new IllegalStateException("plaza spi stopped");
+            }
+            return ownedResult && ownedUid != null && ownedUid.equals(worldId);
+        }
+    }
+
+    /** Fake {@link PlazaAvailabilitySpi} for {@code evaluatePlazaProviders} unit tests. */
+    static final class FakePlazaSpi implements PlazaAvailabilitySpi {
+        private final boolean owned;
+        private final boolean throwing;
+
+        FakePlazaSpi(boolean owned, boolean throwing) {
+            this.owned = owned;
+            this.throwing = throwing;
+        }
+
+        @Override
+        public boolean isPlazaAvailable() {
+            return owned && !throwing;
+        }
+
+        @Override
+        public boolean isPlazaAvailableFor(UUID playerId) {
+            return false;
+        }
+
+        @Override
+        public boolean isOwnedPlazaWorld(UUID worldUid) {
+            if (throwing) {
+                throw new IllegalStateException("plaza spi boom");
+            }
+            return owned;
+        }
+    }
+
     // ---------- fake WorldGuard 7 classes (real 3-arg varargs testBuild signature) ----------
 
     static final class FakeWeLocation {
@@ -355,6 +437,199 @@ class B243c3ProtectionLookupTest {
         assertEquals(
                 Verdict.PROTECTED_ARENA_WORLD,
                 lookup.classifyBlock("FUGU_RAID", worldId, 0, 64, 0, null, null));
+    }
+
+    @Test
+    void unownedFuguHubNameAloneIsNotProtected() {
+        UUID unownedId = UUID.randomUUID();
+        B243c3ProtectionLookup lookup = lookupWithOwnedPlazaWorlds(Set.of(), Verdict.UNOWNED);
+        assertFalse(B243c3ProtectionLookup.isArenaWorldName("fugu_hub"));
+        assertFalse(lookup.isProtectedDedicatedWorld("fugu_hub", unownedId));
+        assertFalse(lookup.isProtectedDedicatedWorld(fakeWorld("fugu_hub", unownedId)));
+        assertFalse(lookup.isProtectedDedicatedWorld("fugu_hub", null));
+        assertFalse(lookup.isProtectedDedicatedWorld((World) null));
+        assertEquals(
+                Verdict.UNOWNED,
+                lookup.classifyBlock("fugu_hub", unownedId, 0, 64, 0, null, null));
+        // Even the default backend (no owned-plaza override) must not protect by name alone.
+        assertEquals(
+                Verdict.UNOWNED,
+                lookupReturning(Verdict.UNOWNED).classifyBlock("fugu_hub", unownedId, 0, 64, 0, null, null));
+    }
+
+    @Test
+    void ownedPlazaWorldUidIsProtectedDedicatedWorld() {
+        UUID ownedId = UUID.randomUUID();
+        UUID otherId = UUID.randomUUID();
+        B243c3ProtectionLookup lookup =
+                lookupWithOwnedPlazaWorlds(Set.of(ownedId), Verdict.UNOWNED);
+        assertTrue(lookup.isProtectedDedicatedWorld("fugu_hub", ownedId));
+        assertTrue(lookup.isProtectedDedicatedWorld(fakeWorld("fugu_hub", ownedId)));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                lookup.classifyBlock("fugu_hub", ownedId, 0, 64, 0, null, null));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                lookup.classifyLocation(new Location(fakeWorld("fugu_hub", ownedId), 1, 64, 2), null));
+        // Same name with a different (unowned) UID stays unprotected: ownership is UID-based.
+        assertFalse(lookup.isProtectedDedicatedWorld("fugu_hub", otherId));
+        assertEquals(
+                Verdict.UNOWNED,
+                lookup.classifyBlock("fugu_hub", otherId, 0, 64, 0, null, null));
+        // Named arenas stay protected regardless of plaza ownership.
+        B243c3ProtectionLookup unownedOnly = lookupWithOwnedPlazaWorlds(Set.of(), Verdict.UNOWNED);
+        assertTrue(unownedOnly.isProtectedDedicatedWorld("fugu_raid", otherId));
+        assertTrue(unownedOnly.isProtectedDedicatedWorld(fakeWorld("fugu_hunt_arena", otherId)));
+    }
+
+    @Test
+    void ownedPlazaLookupFailureFallsBackSafelyWithoutLeaking() {
+        UUID worldId = UUID.randomUUID();
+        B243c3ProtectionLookup linkageThrowing = new B243c3ProtectionLookup(
+                new B243c3ProtectionLookup.SpiBackend() {
+                    @Override
+                    public boolean actionRestricted(UUID playerId, UUID wId) {
+                        return false;
+                    }
+
+                    @Override
+                    public Verdict blockVerdict(
+                            UUID wId, int x, int y, int z, org.bukkit.block.Block block, UUID actorId,
+                            boolean admin) {
+                        return Verdict.UNOWNED;
+                    }
+
+                    @Override
+                    public boolean isOwnedPlazaWorld(UUID wId) {
+                        throw new LinkageError("plaza spi missing");
+                    }
+                },
+                () -> null);
+        assertFalse(linkageThrowing.isProtectedDedicatedWorld("fugu_hub", worldId));
+        assertFalse(linkageThrowing.isProtectedDedicatedWorld(fakeWorld("fugu_hub", worldId)));
+        // SPI failure is UNKNOWN (fail-closed), never collapsed to UNOWNED.
+        assertEquals(
+                Verdict.UNKNOWN,
+                linkageThrowing.classifyBlock("fugu_hub", worldId, 0, 64, 0, null, null));
+        assertTrue(linkageThrowing.isProtectedDedicatedWorld("fugu_raid", worldId));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                linkageThrowing.classifyBlock("fugu_raid", worldId, 0, 64, 0, null, null));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                linkageThrowing.classifyBlock("fugu_hunt_arena", worldId, 0, 64, 0, null, null));
+
+        B243c3ProtectionLookup runtimeThrowing = new B243c3ProtectionLookup(
+                new B243c3ProtectionLookup.SpiBackend() {
+                    @Override
+                    public boolean actionRestricted(UUID playerId, UUID wId) {
+                        return false;
+                    }
+
+                    @Override
+                    public Verdict blockVerdict(
+                            UUID wId, int x, int y, int z, org.bukkit.block.Block block, UUID actorId,
+                            boolean admin) {
+                        return Verdict.UNOWNED;
+                    }
+
+                    @Override
+                    public boolean isOwnedPlazaWorld(UUID wId) {
+                        throw new IllegalStateException("plaza backend boom");
+                    }
+                },
+                () -> null);
+        assertFalse(runtimeThrowing.isProtectedDedicatedWorld("fugu_hub", worldId));
+        assertFalse(runtimeThrowing.isProtectedDedicatedWorld(fakeWorld("fugu_hub", worldId)));
+        assertEquals(
+                Verdict.UNKNOWN,
+                runtimeThrowing.classifyBlock("fugu_hub", worldId, 0, 64, 0, null, null));
+        assertTrue(runtimeThrowing.isProtectedDedicatedWorld("fugu_hunt_arena", worldId));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                runtimeThrowing.classifyBlock("fugu_raid", worldId, 0, 64, 0, null, null));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                runtimeThrowing.classifyBlock("fugu_hunt_arena", worldId, 0, 64, 0, null, null));
+    }
+
+    @Test
+    void ownedPlazaUidStaysProtectedWhenSpiStopsOrThrows() {
+        UUID ownedUid = UUID.randomUUID();
+        UUID otherUid = UUID.randomUUID();
+        MutablePlazaBackend backend = new MutablePlazaBackend();
+        backend.ownedUid = ownedUid;
+        B243c3ProtectionLookup lookup = new B243c3ProtectionLookup(backend, () -> null);
+
+        // Proven OWNED once: protected, latched for this lookup generation.
+        assertTrue(lookup.isProtectedDedicatedWorld("fugu_hub", ownedUid));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                lookup.classifyBlock("fugu_hub", ownedUid, 0, 64, 0, null, null));
+        assertFalse(lookup.isProtectedDedicatedWorld("fugu_hub", otherUid));
+        assertEquals(
+                Verdict.UNOWNED,
+                lookup.classifyBlock("fugu_hub", otherUid, 0, 64, 0, null, null));
+
+        // SPI stops answering owned (shutdown equivalent): the latch keeps protection.
+        backend.ownedResult = false;
+        assertTrue(lookup.isProtectedDedicatedWorld("fugu_hub", ownedUid));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                lookup.classifyBlock("fugu_hub", ownedUid, 0, 64, 0, null, null));
+        assertFalse(lookup.isProtectedDedicatedWorld("fugu_hub", otherUid));
+        assertEquals(
+                Verdict.UNOWNED,
+                lookup.classifyBlock("fugu_hub", otherUid, 0, 64, 0, null, null));
+
+        // SPI throws (UNKNOWN): latched UID stays protected, never-owned UID is UNKNOWN.
+        backend.throwing = true;
+        assertTrue(lookup.isProtectedDedicatedWorld("fugu_hub", ownedUid));
+        assertEquals(
+                Verdict.PROTECTED_ARENA_WORLD,
+                lookup.classifyBlock("fugu_hub", ownedUid, 0, 64, 0, null, null));
+        assertFalse(lookup.isProtectedDedicatedWorld("fugu_hub", otherUid));
+        assertEquals(
+                Verdict.UNKNOWN,
+                lookup.classifyBlock("fugu_hub", otherUid, 0, 64, 0, null, null));
+    }
+
+    @Test
+    void evaluatePlazaProvidersPureRules() {
+        UUID worldId = UUID.randomUUID();
+        // 0 providers / null list / null world: normal UNOWNED (SPI absent or plaza disabled).
+        assertEquals(
+                PlazaOwnershipState.UNOWNED,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(List.of(), worldId));
+        assertEquals(
+                PlazaOwnershipState.UNOWNED,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(null, worldId));
+        assertEquals(
+                PlazaOwnershipState.UNOWNED,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(
+                        List.of(new FakePlazaSpi(true, false)), null));
+        // Single provider: true = OWNED, false = UNOWNED, throwing = UNKNOWN.
+        assertEquals(
+                PlazaOwnershipState.OWNED,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(
+                        List.of(new FakePlazaSpi(true, false)), worldId));
+        assertEquals(
+                PlazaOwnershipState.UNOWNED,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(
+                        List.of(new FakePlazaSpi(false, false)), worldId));
+        assertEquals(
+                PlazaOwnershipState.UNKNOWN,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(
+                        List.of(new FakePlazaSpi(true, true)), worldId));
+        // Competing registrations: never trust any single answer.
+        assertEquals(
+                PlazaOwnershipState.UNKNOWN,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(
+                        List.of(new FakePlazaSpi(true, false), new FakePlazaSpi(false, false)), worldId));
+        assertEquals(
+                PlazaOwnershipState.UNKNOWN,
+                B243c3SpiBridgeHelper.evaluatePlazaProviders(
+                        List.of(new FakePlazaSpi(true, false), new FakePlazaSpi(true, false)), worldId));
     }
 
     @Test

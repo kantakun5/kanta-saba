@@ -7,6 +7,7 @@ import dev.fugu.api.qol.OwnershipKind;
 import dev.fugu.api.qol.PlayerActionGuardSpi;
 import dev.fugu.api.qol.ProtectedBlockQuerySpi;
 import dev.fugu.api.qol.QolKnownProtectedPlugins;
+import dev.fugu.api.plaza.PlazaAvailabilitySpi;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -78,6 +79,83 @@ final class B243c3SpiBridgeHelper {
         SignShopOwnerResolver resolver =
                 (targetBlock, actor, admin) -> resolveSignShopOwner(pluginManager, targetBlock, actor, admin);
         return aggregateBlockVerdict(providers, worldId, x, y, z, block, resolver, actorId, signShopAdmin);
+    }
+
+    static boolean liveIsOwnedPlazaWorld(UUID worldId) {
+        return liveQueryPlazaWorld(worldId) == B243c3ProtectionLookup.PlazaOwnershipState.OWNED;
+    }
+
+    /**
+     * Pure plaza-provider evaluation (unit-test seam, no Bukkit server required). No provider
+     * (or a null world id) is the normal UNOWNED state (SPI absent / {@code plaza.enabled: false});
+     * competing registrations and a throwing provider are UNKNOWN (fail-closed), never a guess.
+     */
+    static B243c3ProtectionLookup.PlazaOwnershipState evaluatePlazaProviders(
+            List<PlazaAvailabilitySpi> providers, UUID worldId) {
+        if (worldId == null || providers == null || providers.isEmpty()) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNOWNED;
+        }
+        if (providers.size() > 1) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+        }
+        PlazaAvailabilitySpi provider = providers.get(0);
+        if (provider == null) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+        }
+        try {
+            return provider.isOwnedPlazaWorld(worldId)
+                    ? B243c3ProtectionLookup.PlazaOwnershipState.OWNED
+                    : B243c3ProtectionLookup.PlazaOwnershipState.UNOWNED;
+        } catch (Throwable ex) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+        }
+    }
+
+    /** Live plaza query: absent SPI/manager is UNOWNED; any lookup failure is UNKNOWN. */
+    static B243c3ProtectionLookup.PlazaOwnershipState liveQueryPlazaWorld(UUID worldId) {
+        if (worldId == null) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNOWNED;
+        }
+        try {
+            if (Bukkit.getServer() == null) {
+                // Headless environment: no SPI can be registered, same as SPI absent.
+                return B243c3ProtectionLookup.PlazaOwnershipState.UNOWNED;
+            }
+        } catch (Throwable ex) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+        }
+        ServicesManager manager;
+        Collection<?> raw;
+        try {
+            manager = Bukkit.getServicesManager();
+            if (manager == null) {
+                return B243c3ProtectionLookup.PlazaOwnershipState.UNOWNED;
+            }
+            raw = manager.getRegistrations((Class) PlazaAvailabilitySpi.class);
+        } catch (Throwable ex) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+        }
+        if (raw == null || raw.isEmpty()) {
+            return B243c3ProtectionLookup.PlazaOwnershipState.UNOWNED;
+        }
+        List<PlazaAvailabilitySpi> providers = new ArrayList<>();
+        for (Object entry : raw) {
+            if (!(entry instanceof RegisteredServiceProvider<?> reg)) {
+                return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+            }
+            Object provider;
+            try {
+                provider = reg.getProvider();
+            } catch (Throwable ex) {
+                return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+            }
+            if (!(provider instanceof PlazaAvailabilitySpi spi)) {
+                // Null/non-SPI provider element: abnormal registration, fail closed.
+                return B243c3ProtectionLookup.PlazaOwnershipState.UNKNOWN;
+            }
+            providers.add(spi);
+        }
+        return evaluatePlazaProviders(providers, worldId);
     }
 
     static List<RegisteredServiceProvider<?>> liveRegistrations(Class<?> contract) {
