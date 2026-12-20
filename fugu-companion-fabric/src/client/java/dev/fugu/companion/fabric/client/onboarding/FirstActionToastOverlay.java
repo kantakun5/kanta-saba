@@ -66,7 +66,8 @@ public final class FirstActionToastOverlay {
                             OnboardingLayoutBridge.computeToast(sw, sh),
                             sw,
                             sh,
-                            OnboardingRenderGuards.marketStackBottom(sw, sh, nowMs));
+                            OnboardingRenderGuards.marketStackBottom(sw, sh, nowMs),
+                            OnboardingRenderGuards.resolvedRightColumnBottom(client, nowMs));
             OnboardingLayoutBridge.Rect rect = resolved.toast();
             if (rect.isEmpty()) {
                 return;

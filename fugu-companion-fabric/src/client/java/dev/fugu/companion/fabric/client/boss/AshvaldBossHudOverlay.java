@@ -8,6 +8,7 @@ import dev.fugu.companion.client.boss.BossRenderClientState.RenderSample;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.FovClientSettings;
 import dev.fugu.companion.fabric.client.FuguHudGate;
+import dev.fugu.companion.fabric.client.LiveHudLayoutCoordinator;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Optional;
@@ -136,6 +137,8 @@ public final class AshvaldBossHudOverlay {
             RenderSample sample = optSample.get();
             int sw = client.getWindow().getGuiScaledWidth();
             int sh = client.getWindow().getGuiScaledHeight();
+            // B-297: solver pushes the whole plate below the top-center stack.
+            var solved = LiveHudLayoutCoordinator.resolveLive(client, nowMs);
             HudLayout layout =
                     AshvaldHudLayoutMath.compute(
                             sw,
@@ -145,7 +148,8 @@ public final class AshvaldBossHudOverlay {
                             sample.trailHp(),
                             sample.recentDamage(),
                             sample.phase(),
-                            true);
+                            true,
+                            solved.ashvaldTopOffsetY());
             if (!layout.visible()) {
                 return;
             }

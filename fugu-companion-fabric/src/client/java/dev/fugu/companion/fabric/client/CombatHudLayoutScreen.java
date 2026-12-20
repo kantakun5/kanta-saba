@@ -10,6 +10,7 @@ import dev.fugu.companion.client.combat.CombatHudState;
 import dev.fugu.companion.client.combat.CombatStateSnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.DummySnapshot;
 import dev.fugu.companion.client.combat.CombatStateSnapshot.TargetSnapshot;
+import dev.fugu.companion.client.hud.HudOverlapSolver;
 import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import dev.fugu.companion.client.map.MapClientSettings;
@@ -22,6 +23,7 @@ import dev.fugu.companion.fabric.client.raid.RaidHudOverlay;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -97,6 +99,9 @@ public final class CombatHudLayoutScreen extends Screen {
     private Button mapCaveBtn;
     private Button mapZoomBtn;
     private int actionRowY;
+    private boolean showAllPartsPreview;
+    private Button showAllPartsBtn;
+    private HudOverlapSolver.EditorOverlapReport currentOverlapReport;
     private int scaleLabelX;
     private int scaleLabelW;
     private int opacityLabelX;
@@ -186,11 +191,22 @@ public final class CombatHudLayoutScreen extends Screen {
                 row1bButtons.add(btn);
                 rx += btnW + gap;
             }
-            // Compact action row (y synced in syncToolbarPositions): 全リセット | 保存.
-            int actionAvail = Math.max(2, innerW - gap);
-            int wResetAllWide = actionAvail * 46 / 100;
-            int wSaveWide = actionAvail - wResetAllWide;
+            // Compact action row (y synced in syncToolbarPositions):
+            // 全表示: OFF/ON | 全リセット | 保存. At 640x360 (innerW=340) the widths are
+            // 134/107/95px, so every label fits without clipping.
+            int actionAvail = Math.max(3, innerW - gap * 2);
+            int wShowAllWide = Math.max(1, actionAvail * 40 / 100);
+            int wResetAllWide = Math.max(1, actionAvail * 32 / 100);
+            int wSaveWide = Math.max(1, actionAvail - wShowAllWide - wResetAllWide);
             int actionPlaceholderY = ty + 62;
+            showAllPartsBtn =
+                    addRenderableWidget(
+                            Button.builder(
+                                            Component.literal(showAllPartsLabel(wShowAllWide)),
+                                            btn -> setShowAllPartsPreview(!showAllPartsPreview))
+                                    .bounds(innerX, actionPlaceholderY, wShowAllWide, 18)
+                                    .build());
+            rowActionButtons.add(showAllPartsBtn);
             rowActionButtons.add(
                     addRenderableWidget(
                             Button.builder(Component.literal("全リセット"), btn -> {
@@ -198,22 +214,31 @@ public final class CombatHudLayoutScreen extends Screen {
                                         MapClientSettings.get().resetToDefaults();
                                         refreshToolbarLabels();
                                     })
-                                    .bounds(innerX, actionPlaceholderY, wResetAllWide, 18)
+                                    .bounds(
+                                            innerX + wShowAllWide + gap,
+                                            actionPlaceholderY,
+                                            wResetAllWide,
+                                            18)
                                     .build()));
             rowActionButtons.add(
                     addRenderableWidget(
                             Button.builder(Component.literal("保存"), btn -> onClose())
-                                    .bounds(innerX + wResetAllWide + gap, actionPlaceholderY, wSaveWide, 18)
+                                    .bounds(
+                                            innerX + wShowAllWide + gap + wResetAllWide + gap,
+                                            actionPlaceholderY,
+                                            wSaveWide,
+                                            18)
                                     .build()));
         } else {
             int row1Y = ty + 2;
-            int totalButtons = partCount + 2;
+            int totalButtons = partCount + 3;
             int avail1 = Math.max(totalButtons, innerW - gap * (totalButtons - 1));
-            int wSave = Math.max(30, Math.min(44, avail1 * 10 / 100));
-            int wResetAll = Math.max(46, Math.min(58, avail1 * 14 / 100));
-            int partsBudget = Math.max(partCount * 20, avail1 - wResetAll - wSave);
-            if (partsBudget + wResetAll + wSave > avail1) {
-                partsBudget = Math.max(partCount, avail1 - wResetAll - wSave);
+            int wSave = Math.max(30, Math.min(44, avail1 * 9 / 100));
+            int wResetAll = Math.max(44, Math.min(56, avail1 * 12 / 100));
+            int wShowAll = Math.max(40, Math.min(62, avail1 * 15 / 100));
+            int partsBudget = Math.max(partCount * 20, avail1 - wShowAll - wResetAll - wSave);
+            if (partsBudget + wShowAll + wResetAll + wSave > avail1) {
+                partsBudget = Math.max(partCount, avail1 - wShowAll - wResetAll - wSave);
             }
             int basePartW = partsBudget / partCount;
             int extraPartPx = partsBudget - basePartW * partCount;
@@ -231,6 +256,15 @@ public final class CombatHudLayoutScreen extends Screen {
                 row1aButtons.add(btn);
                 rx += btnW + gap;
             }
+            showAllPartsBtn =
+                    addRenderableWidget(
+                            Button.builder(
+                                            Component.literal(showAllPartsLabel(wShowAll)),
+                                            btn -> setShowAllPartsPreview(!showAllPartsPreview))
+                                    .bounds(rx, row1Y, wShowAll, 18)
+                                    .build());
+            row1aButtons.add(showAllPartsBtn);
+            rx += wShowAll + gap;
             row1aButtons.add(
                     addRenderableWidget(
                             Button.builder(Component.literal("全リセット"), btn -> {
@@ -254,7 +288,7 @@ public final class CombatHudLayoutScreen extends Screen {
         int pmW = Math.max(14, Math.min(18, innerW / 24));
         int alignW = Math.max(24, Math.min(28, innerW / 14));
         int alignCenterW = Math.max(30, Math.min(36, innerW / 11));
-        int rem = innerW - pmW * 4 - (alignW * 3 + alignCenterW) - gap * 9;
+        int rem = Math.max(0, innerW - pmW * 4 - (alignW * 3 + alignCenterW) - gap * 9);
         int lbl1W = rem / 2;
         int lbl2W = rem - lbl1W;
 
@@ -517,6 +551,8 @@ public final class CombatHudLayoutScreen extends Screen {
                             settings,
                             part));
         }
+        HudOverlapSolver.EditorOverlapReport report = HudOverlapSolver.detectEditorOverlaps(partRects);
+        currentOverlapReport = report;
 
         HudToolbarPlacement.Placement placement = toolbarPlacement();
         int ty = placement.toolbarY();
@@ -558,12 +594,21 @@ public final class CombatHudLayoutScreen extends Screen {
             }
             boolean selected = part == selectedPart;
             boolean isHovered = part == hovered;
+            List<HudPart> others =
+                    report != null && report.overlapsByPart() != null ? report.overlapsByPart().get(part) : null;
+            boolean hasOverlap = others != null && !others.isEmpty();
             int frameIdle = (0x88 << 24) | (McUiPalette.SLOT_TILE_OUTLINE & 0x00FFFFFF);
             int frameColor =
                     selected
                             ? McUiPalette.CREATIVE_TAB_GOLD
-                            : (isHovered ? McUiPalette.PANEL_BEVEL_LIGHT : frameIdle);
+                            : (hasOverlap
+                                    ? McUiPalette.BAR_LOW
+                                    : (isHovered ? McUiPalette.PANEL_BEVEL_LIGHT : frameIdle));
             graphics.outline(rect.x() - 1, rect.y() - 1, rect.width() + 2, rect.height() + 2, frameColor);
+            if (hasOverlap && selected) {
+                graphics.outline(
+                        rect.x() - 2, rect.y() - 2, rect.width() + 4, rect.height() + 4, McUiPalette.BAR_LOW);
+            }
             if (selected) {
                 drawCornerHandle(graphics, rect.x() - 2, rect.y() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
                 drawCornerHandle(graphics, rect.x() + rect.width() - 2, rect.y() - 2, 4, McUiPalette.CREATIVE_TAB_GOLD);
@@ -583,7 +628,11 @@ public final class CombatHudLayoutScreen extends Screen {
             }
             HudPartConfig cfg = settings.hudLayout(part);
             String pill = part.displayName() + " 拡大" + cfg.scalePercent() + "% 透明" + cfg.opacityPercent() + "%";
-            int pillW = Math.min(width - 8, font.width(pill) + 8);
+            if (hasOverlap) {
+                pill = pill + " ⚠重なり:" + others.get(0).displayName();
+            }
+            pill = trim(pill, Math.max(8, width - 16));
+            int pillW = Math.min(Math.max(1, width - 8), font.width(pill) + 8);
             int pillH = 12;
             int px = Math.max(2, Math.min(width - pillW - 2, rect.x()));
             int pyAbove = rect.y() - pillH - 2;
@@ -603,7 +652,9 @@ public final class CombatHudLayoutScreen extends Screen {
                 py = Math.max(2, Math.min(Math.max(2, height - pillH - 2), rect.y() + 2));
             }
             graphics.fill(px, py, px + pillW, py + pillH, selected ? McUiPalette.SLOT_TILE_HOVER : McUiPalette.PANEL_BG);
-            graphics.outline(px, py, pillW, pillH, selected ? McUiPalette.CREATIVE_TAB_GOLD : McUiPalette.CARD_OUTLINE);
+            int pillOutline =
+                    selected ? McUiPalette.CREATIVE_TAB_GOLD : (hasOverlap ? McUiPalette.BAR_LOW : McUiPalette.CARD_OUTLINE);
+            graphics.outline(px, py, pillW, pillH, pillOutline);
             graphics.text(font, pill, px + 4, py + 2, McUiPalette.TEXT_PRIMARY, false);
         }
 
@@ -784,6 +835,7 @@ public final class CombatHudLayoutScreen extends Screen {
                             displayed.x(),
                             displayed.y(),
                             false);
+            settings.setJukeboxHudCustomPosition(true);
             settings.setHudPositionTransient(HudPart.JUKEBOX_HUD, seeded.xRatio(), seeded.yRatio());
         } else {
             settings.setJukeboxHudCustomPosition(true);
@@ -821,10 +873,42 @@ public final class CombatHudLayoutScreen extends Screen {
         return selectedPart;
     }
 
+    public boolean isShowAllPartsPreview() {
+        return showAllPartsPreview;
+    }
+
+    public void setShowAllPartsPreview(boolean showAll) {
+        this.showAllPartsPreview = showAll;
+        partRects.keySet().removeIf(p -> !isPartVisibleInPreview(p));
+        HudOverlapSolver.EditorOverlapReport report = HudOverlapSolver.detectEditorOverlaps(partRects);
+        currentOverlapReport = report;
+        refreshToolbarLabels();
+    }
+
+    public Map<HudPart, List<HudPart>> currentOverlaps() {
+        HudOverlapSolver.EditorOverlapReport report = currentOverlapReport;
+        if (report == null || report.overlapsByPart() == null) {
+            return new EnumMap<>(HudPart.class);
+        }
+        EnumMap<HudPart, List<HudPart>> copy = new EnumMap<>(HudPart.class);
+        for (Map.Entry<HudPart, List<HudPart>> entry : report.overlapsByPart().entrySet()) {
+            if (entry.getKey() != null) {
+                copy.put(entry.getKey(), entry.getValue() == null ? List.of() : List.copyOf(entry.getValue()));
+            }
+        }
+        return copy;
+    }
+
+    public int currentOverlapPairCount() {
+        return currentOverlapReport != null ? currentOverlapReport.pairCount() : 0;
+    }
+
     public void selectPart(HudPart part) {
         if (part != null) {
             this.selectedPart = part;
             partRects.keySet().removeIf(p -> !isPartVisibleInPreview(p));
+            HudOverlapSolver.EditorOverlapReport report = HudOverlapSolver.detectEditorOverlaps(partRects);
+            currentOverlapReport = report;
             refreshToolbarLabels();
         }
     }
@@ -841,22 +925,23 @@ public final class CombatHudLayoutScreen extends Screen {
         return part == HudPart.RAID_HUD || part == HudPart.RAID_BANNER;
     }
 
-    private boolean isRaidPreviewMode() {
-        return isRaidPart(selectedPart);
-    }
-
-    private boolean isPartVisibleInPreview(HudPart part) {
+    public static boolean isPartVisibleInPreview(HudPart part, HudPart selectedPart, boolean showAllParts) {
         if (part == null) {
             return false;
         }
-        if (isRaidPreviewMode()) {
-            // Hide map parts during raid preview to avoid clutter over RAID_HUD.
-            return part != HudPart.DUMMY_PANEL
-                    && part != HudPart.JUKEBOX_HUD
-                    && part != HudPart.MINIMAP_HUD
-                    && part != HudPart.MAP_NAV_HUD;
+        if (showAllParts) {
+            return true;
         }
-        return !isRaidPart(part);
+        if (isRaidPart(selectedPart)) {
+            // レイド中はミニマップ非表示（確定仕様）に合わせ、MINIMAP_HUD のみ隠す。
+            // DUMMY_PANEL / JUKEBOX_HUD / MAP_NAV_HUD 等は実戦レイド中の重なりが見えるよう残す。
+            return part != HudPart.MINIMAP_HUD;
+        }
+        return part != HudPart.RAID_HUD && part != HudPart.RAID_BANNER;
+    }
+
+    private boolean isPartVisibleInPreview(HudPart part) {
+        return isPartVisibleInPreview(part, selectedPart, showAllPartsPreview);
     }
 
     private boolean hasContextRow() {
@@ -883,7 +968,12 @@ public final class CombatHudLayoutScreen extends Screen {
         if (font == null) {
             return "";
         }
-        return trim(HELPER_TEXT, Math.max(40, width - 16));
+        HudOverlapSolver.EditorOverlapReport report = currentOverlapReport;
+        String text =
+                report != null && report.pairCount() > 0
+                        ? "⚠重なり" + report.pairCount() + "組(実戦は自動退避) | " + HELPER_TEXT
+                        : HELPER_TEXT;
+        return trim(text, Math.max(1, Math.min(width - 4, Math.max(40, width - 16))));
     }
 
     /** Measured helper width, or {@code -1} when no font is available (helper omitted). */
@@ -903,8 +993,13 @@ public final class CombatHudLayoutScreen extends Screen {
                 minecraft != null
                         ? MinimapHudOverlay.measureBaseSize(minecraft)
                         : MinimapHudOverlay.measureBaseSize();
-        return CombatHudLayout.computeRect(
-                width, height, base[0], base[1], CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD));
+        HudPartConfig cfg = CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD);
+        ScreenRect raw =
+                CombatHudLayout.computeRect(
+                        width, height, base[0], base[1], CombatClientSettings.get().hudLayout(HudPart.MINIMAP_HUD));
+        CombatHudLayout.ViewportFitRect fit =
+                CombatHudLayout.computeViewportFitRect(width, height, base[0], base[1], cfg);
+        return fit.effectiveScale() < cfg.scale() ? fit.rect() : raw;
     }
 
     private int toolbarHeight() {
@@ -1057,25 +1152,35 @@ public final class CombatHudLayoutScreen extends Screen {
             GuiGraphicsExtractor graphics, CombatClientSettings settings, HudPart part) {
         HudPartConfig cfg = settings.hudLayout(part);
         boolean minimap = part == HudPart.MINIMAP_HUD;
-        ScreenRect rect;
+        int baseW;
+        int baseH;
         if (minimap) {
-            rect = minimapPreviewRect();
+            int[] base =
+                    minecraft != null
+                            ? MinimapHudOverlay.measureBaseSize(minecraft)
+                            : MinimapHudOverlay.measureBaseSize();
+            baseW = base[0];
+            baseH = base[1];
         } else {
             int[] base = MapNavHudOverlay.measureBaseSize();
-            int baseW =
+            baseW =
                     base != null && base.length > 0 && base[0] > 0
                             ? base[0]
                             : MapNavHudOverlay.BASE_WIDTH;
-            int baseH =
+            baseH =
                     base != null && base.length > 1 && base[1] > 0
                             ? base[1]
                             : MapNavHudOverlay.BASE_HEIGHT;
-            rect = CombatHudLayout.computeRect(width, height, baseW, baseH, cfg);
         }
+        CombatHudLayout.ViewportFitRect fit =
+                CombatHudLayout.computeViewportFitRect(width, height, baseW, baseH, cfg);
+        ScreenRect rect = fit.rect();
         if (minimap) {
-            MinimapHudOverlay.renderAt(graphics, minecraft, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), true);
+            MinimapHudOverlay.renderAt(
+                    graphics, minecraft, rect.x(), rect.y(), fit.effectiveScale(), cfg.opacity(), true);
         } else {
-            MapNavHudOverlay.renderAt(graphics, minecraft, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), true);
+            MapNavHudOverlay.renderAt(
+                    graphics, minecraft, rect.x(), rect.y(), fit.effectiveScale(), cfg.opacity(), true);
         }
         return rect;
     }
@@ -1087,6 +1192,9 @@ public final class CombatHudLayoutScreen extends Screen {
             if (btn != null) {
                 btn.setMessage(partLabel(entry.getKey(), btn.getWidth()));
             }
+        }
+        if (showAllPartsBtn != null) {
+            showAllPartsBtn.setMessage(Component.literal(showAllPartsLabel(showAllPartsBtn.getWidth())));
         }
 
         boolean jbSelected = selectedPart == HudPart.JUKEBOX_HUD;
@@ -1173,6 +1281,26 @@ public final class CombatHudLayoutScreen extends Screen {
         };
     }
 
+    private String showAllPartsLabel(int buttonWidth) {
+        String full = showAllPartsPreview ? "全表示: ON" : "全表示: OFF";
+        String compact = showAllPartsPreview ? "全表示:ON" : "全表示:OFF";
+        String shorter = showAllPartsPreview ? "全表示ON" : "全表示OFF";
+        if (font == null || buttonWidth <= 0) {
+            return buttonWidth >= 56 ? full : compact;
+        }
+        int maxTextW = Math.max(8, buttonWidth - 6);
+        if (font.width(full) <= maxTextW) {
+            return full;
+        }
+        if (font.width(compact) <= maxTextW) {
+            return compact;
+        }
+        if (font.width(shorter) <= maxTextW) {
+            return shorter;
+        }
+        return trim(shorter, maxTextW);
+    }
+
     private String scaleLabelText() {
         HudPartConfig cfg = CombatClientSettings.get().hudLayout(selectedPart);
         return "拡大" + cfg.scalePercent() + "%";
@@ -1185,6 +1313,9 @@ public final class CombatHudLayoutScreen extends Screen {
 
     private void drawToolbarReadoutPill(
             GuiGraphicsExtractor g, int x, int y, int w, int h, String text) {
+        if (w <= 4) {
+            return;
+        }
         g.fill(x, y, x + w, y + h, McUiPalette.WELL_BG);
         g.outline(x, y, w, h, McUiPalette.SLOT_SHADOW);
         String shown = trim(text, Math.max(8, w - 4));

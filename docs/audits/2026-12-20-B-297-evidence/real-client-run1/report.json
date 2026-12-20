@@ -1,0 +1,773 @@
+{
+  "scenario": "ui-overlap-wave2",
+  "runId": "unknown",
+  "pass": true,
+  "hardTimeoutMs": 300000,
+  "startedAt": "2026-12-20T13:09:08.863Z",
+  "finishedAt": "2026-12-20T13:09:25.313Z",
+  "fuguErrors": 0,
+  "steps": [
+    {
+      "name": "join",
+      "status": "PASS",
+      "detail": "user\u003dfugubot1"
+    },
+    {
+      "name": "window_640x360_settled",
+      "status": "PASS",
+      "detail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360"
+    },
+    {
+      "name": "cut01_minimap_not_suppressed",
+      "status": "PASS",
+      "detail": "minimapSuppressed\u003dfalse"
+    },
+    {
+      "name": "cut01_perf_line_visible",
+      "status": "PASS",
+      "detail": "perf\u003d565,6,69x8"
+    },
+    {
+      "name": "cut01_minimap_visible",
+      "status": "PASS",
+      "detail": "minimap\u003d520,18,112x120"
+    },
+    {
+      "name": "cut01_dummy_visible",
+      "status": "PASS",
+      "detail": "dummy\u003d523,142,108x41"
+    },
+    {
+      "name": "cut01_market_toasts_2",
+      "status": "PASS",
+      "detail": "count\u003d2"
+    },
+    {
+      "name": "cut01_onboarding_visible",
+      "status": "PASS",
+      "detail": "liveFlag\u003dtrue eff\u003d480,187,156x54"
+    },
+    {
+      "name": "cut01_all_pairwise_non_overlapping",
+      "status": "PASS",
+      "detail": "overlapPairs\u003d0 minimap\u003d520,18,112x120 dummy\u003d523,142,108x41"
+    },
+    {
+      "name": "cut02a_minimap_suppressed",
+      "status": "PASS",
+      "detail": "minimapSuppressed\u003dtrue minimapRect\u003d0,0,0x0"
+    },
+    {
+      "name": "cut02a_raid_hud_visible",
+      "status": "PASS",
+      "detail": "raidHud\u003d500,18,136x146"
+    },
+    {
+      "name": "cut02a_raid_banner_visible",
+      "status": "PASS",
+      "detail": "raidBanner\u003d212,33,216x33"
+    },
+    {
+      "name": "cut02a_market_toasts_present",
+      "status": "PASS",
+      "detail": "count\u003d2"
+    },
+    {
+      "name": "cut02a_all_pairwise_non_overlapping",
+      "status": "PASS",
+      "detail": "overlapPairs\u003d0 raidHud\u003d500,18,136x146 banner\u003d212,33,216x33 toasts\u003d2"
+    },
+    {
+      "name": "cut02b_minimap_restored",
+      "status": "PASS",
+      "detail": "minimapSuppressed\u003dfalse minimap\u003d520,18,112x120"
+    },
+    {
+      "name": "cut02b_minimap_back_at_cut01_position",
+      "status": "PASS",
+      "detail": "cut01\u003d520,18,112x120 cut02b\u003d520,18,112x120"
+    },
+    {
+      "name": "cut03a_target_bar_suppressed_for_ashvald",
+      "status": "PASS",
+      "detail": "targetBarSuppressed\u003dtrue targetBarRect\u003d0,0,0x0"
+    },
+    {
+      "name": "cut03a_top3_stack_visible",
+      "status": "PASS",
+      "detail": "update\u003d296,4,48x8 vanilla\u003d228,12,184x16 mapNav\u003d210,32,220x26 ashvald\u003d173,62,294x57"
+    },
+    {
+      "name": "cut03a_all_pairwise_non_overlapping",
+      "status": "PASS",
+      "detail": "overlapPairs\u003d0"
+    },
+    {
+      "name": "cut03b_target_bar_shown_for_mob",
+      "status": "PASS",
+      "detail": "targetBarSuppressed\u003dfalse targetBar\u003d224,123,192x35 ashvald\u003d173,62,294x57"
+    },
+    {
+      "name": "cut03b_all_pairwise_non_overlapping",
+      "status": "PASS",
+      "detail": "overlapPairs\u003d0 targetBar\u003d224,123,192x35"
+    },
+    {
+      "name": "cut04_live_delta_lines_4",
+      "status": "PASS",
+      "detail": "liveDeltaLines\u003d4"
+    },
+    {
+      "name": "cut04_live_delta_adjacent_pitch_ge_10",
+      "status": "PASS",
+      "detail": "ys\u003d[-43, -33, -23, -10]"
+    },
+    {
+      "name": "cut04_synthetic_delta_adjacent_pitch_ge_10",
+      "status": "PASS",
+      "detail": "reduceYs\u003d[-48, -38, -28, -18] normalYs\u003d[-43, -33, -23, -13]"
+    },
+    {
+      "name": "cut04_damage_popup_below_petting_gauge",
+      "status": "PASS",
+      "detail": "petPetting\u003d272,196,96x22 damagePopupY\u003d222"
+    },
+    {
+      "name": "cut04_jukebox_session_injected",
+      "status": "PASS",
+      "detail": "cut04JukeboxInjected\u003dtrue"
+    },
+    {
+      "name": "cut04_jukebox_auto_position_avoids_pet_hud",
+      "status": "PASS",
+      "detail": "livePanel\u003d6,135,198x90 petUnion\u003d6,8,136x96 error\u003dnull"
+    },
+    {
+      "name": "cut04_jukebox_live_session_present",
+      "status": "PASS",
+      "detail": "selectPrimarySession\u003dpresent error\u003dnull"
+    },
+    {
+      "name": "window_320x240_settled",
+      "status": "PASS",
+      "detail": "gui\u003d320x240@1 phys\u003d320x240 fb\u003d320x240"
+    },
+    {
+      "name": "cut05_skillbar130_fully_contained",
+      "status": "PASS",
+      "detail": "rect\u003d4,135,312x63 sw\u003d320 sh\u003d240 effectiveScale\u003d1.1223022 settled\u003dtrue"
+    },
+    {
+      "name": "cut05_effective_scale_clamped",
+      "status": "PASS",
+      "detail": "effectiveScale\u003d1.1223022 desired\u003d1.3"
+    },
+    {
+      "name": "cut05_combat_hud_live_active",
+      "status": "PASS",
+      "detail": "isCombatMode\u003dtrue allowLiveHud\u003dtrue"
+    },
+    {
+      "name": "cut05_skillbar_config_restored",
+      "status": "PASS",
+      "detail": "skillBar\u003dHudPartConfig[scale\u003d0.85, opacity\u003d0.92, xRatio\u003d0.5, yRatio\u003d0.775]"
+    },
+    {
+      "name": "window_640x360_restored",
+      "status": "PASS",
+      "detail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360"
+    },
+    {
+      "name": "cut06a_minimap_only_hidden_in_raid_preview",
+      "status": "PASS",
+      "detail": "minimapRect\u003dnull staticRule\u003dtrue"
+    },
+    {
+      "name": "cut06a_other_parts_visible_together",
+      "status": "PASS",
+      "detail": "target\u003d224,28,192x35 mapNav\u003d210,9,220x26 raidHud\u003d500,4,136x178 raidBanner\u003d212,33,216x33"
+    },
+    {
+      "name": "cut06b_show_all_button_clicked",
+      "status": "PASS",
+      "detail": "button\u003d全表示: ON@150,322 134x18 inBounds\u003dtrue clicked\u003dtrue showAll\u003dtrue"
+    },
+    {
+      "name": "cut06b_all_11_parts_visible",
+      "status": "PASS",
+      "detail": "showAll\u003dtrue missing\u003d polledTicks\u003d0"
+    },
+    {
+      "name": "cut06b_overlap_warnings_detected",
+      "status": "PASS",
+      "detail": "pairCount\u003d7 overlappedParts\u003d8"
+    },
+    {
+      "name": "all_screenshots_present",
+      "status": "PASS",
+      "detail": "expected\u003d9 recorded\u003d9"
+    }
+  ],
+  "failures": [],
+  "screenshots": [
+    {
+      "name": "01-topright-nonraid.png",
+      "file": "screenshots/01-topright-nonraid.png",
+      "bytes": 204411
+    },
+    {
+      "name": "02a-raid-minimap-hidden.png",
+      "file": "screenshots/02a-raid-minimap-hidden.png",
+      "bytes": 173236
+    },
+    {
+      "name": "02b-raid-ended-minimap-restored.png",
+      "file": "screenshots/02b-raid-ended-minimap-restored.png",
+      "bytes": 186997
+    },
+    {
+      "name": "03a-topcenter-ashvald-suppresses-boss-target.png",
+      "file": "screenshots/03a-topcenter-ashvald-suppresses-boss-target.png",
+      "bytes": 127873
+    },
+    {
+      "name": "03b-topcenter-4stack-add-target.png",
+      "file": "screenshots/03b-topcenter-4stack-add-target.png",
+      "bytes": 122595
+    },
+    {
+      "name": "04-jukebox-pet-moneydelta-petting.png",
+      "file": "screenshots/04-jukebox-pet-moneydelta-petting.png",
+      "bytes": 167351
+    },
+    {
+      "name": "05-small-320x240-skillbar-130.png",
+      "file": "screenshots/05-small-320x240-skillbar-130.png",
+      "bytes": 58504
+    },
+    {
+      "name": "06a-editor-raid-preview.png",
+      "file": "screenshots/06a-editor-raid-preview.png",
+      "bytes": 94894
+    },
+    {
+      "name": "06b-editor-showall-warnings.png",
+      "file": "screenshots/06b-editor-showall-warnings.png",
+      "bytes": 95431
+    }
+  ],
+  "cuts": {
+    "cut01": {
+      "screenshot": "01-topright-nonraid.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "perfLineRect": {
+        "x": 565,
+        "y": 6,
+        "width": 69,
+        "height": 8,
+        "right": 634,
+        "bottom": 14
+      },
+      "minimapRect": {
+        "x": 520,
+        "y": 18,
+        "width": 112,
+        "height": 120,
+        "right": 632,
+        "bottom": 138
+      },
+      "dummyRect": {
+        "x": 523,
+        "y": 142,
+        "width": 108,
+        "height": 41,
+        "right": 631,
+        "bottom": 183
+      },
+      "marketToastRects": [
+        {
+          "x": 336,
+          "y": 6,
+          "width": 178,
+          "height": 38,
+          "right": 514,
+          "bottom": 44
+        },
+        {
+          "x": 336,
+          "y": 48,
+          "width": 178,
+          "height": 38,
+          "right": 514,
+          "bottom": 86
+        }
+      ],
+      "onboardingLiveFlag": true,
+      "onboardingEffectiveRect": {
+        "x": 480,
+        "y": 187,
+        "width": 156,
+        "height": 54,
+        "right": 636,
+        "bottom": 241
+      },
+      "minimapSuppressed": false,
+      "overlapPairs": 0
+    },
+    "cut02a": {
+      "screenshot": "02a-raid-minimap-hidden.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "raidHudRect": {
+        "x": 500,
+        "y": 18,
+        "width": 136,
+        "height": 146,
+        "right": 636,
+        "bottom": 164
+      },
+      "raidBannerRect": {
+        "x": 212,
+        "y": 33,
+        "width": 216,
+        "height": 33,
+        "right": 428,
+        "bottom": 66
+      },
+      "marketToastRects": [
+        {
+          "x": 316,
+          "y": 70,
+          "width": 178,
+          "height": 38,
+          "right": 494,
+          "bottom": 108
+        },
+        {
+          "x": 316,
+          "y": 112,
+          "width": 178,
+          "height": 38,
+          "right": 494,
+          "bottom": 150
+        }
+      ],
+      "minimapRect": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "minimapSuppressed": true,
+      "overlapPairs": 0
+    },
+    "cut02b": {
+      "screenshot": "02b-raid-ended-minimap-restored.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "minimapRect": {
+        "x": 520,
+        "y": 18,
+        "width": 112,
+        "height": 120,
+        "right": 632,
+        "bottom": 138
+      },
+      "cut01MinimapRect": {
+        "x": 520,
+        "y": 18,
+        "width": 112,
+        "height": 120,
+        "right": 632,
+        "bottom": 138
+      },
+      "minimapSuppressed": false,
+      "restoredToCut01Position": true
+    },
+    "cut03a": {
+      "screenshot": "03a-topcenter-ashvald-suppresses-boss-target.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "updateNoticeRect": {
+        "x": 296,
+        "y": 4,
+        "width": 48,
+        "height": 8,
+        "right": 344,
+        "bottom": 12
+      },
+      "vanillaBossRect": {
+        "x": 228,
+        "y": 12,
+        "width": 184,
+        "height": 16,
+        "right": 412,
+        "bottom": 28
+      },
+      "mapNavRect": {
+        "x": 210,
+        "y": 32,
+        "width": 220,
+        "height": 26,
+        "right": 430,
+        "bottom": 58
+      },
+      "ashvaldPlateRect": {
+        "x": 173,
+        "y": 62,
+        "width": 294,
+        "height": 57,
+        "right": 467,
+        "bottom": 119
+      },
+      "targetBarRect": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "targetBarSuppressed": true,
+      "ashvaldTopOffsetY": 44,
+      "vanillaBossBarOverride": 1,
+      "overlapPairs": 0
+    },
+    "cut03b": {
+      "screenshot": "03b-topcenter-4stack-add-target.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "updateNoticeRect": {
+        "x": 296,
+        "y": 4,
+        "width": 48,
+        "height": 8,
+        "right": 344,
+        "bottom": 12
+      },
+      "vanillaBossRect": {
+        "x": 228,
+        "y": 12,
+        "width": 184,
+        "height": 16,
+        "right": 412,
+        "bottom": 28
+      },
+      "mapNavRect": {
+        "x": 210,
+        "y": 32,
+        "width": 220,
+        "height": 26,
+        "right": 430,
+        "bottom": 58
+      },
+      "ashvaldPlateRect": {
+        "x": 173,
+        "y": 62,
+        "width": 294,
+        "height": 57,
+        "right": 467,
+        "bottom": 119
+      },
+      "targetBarRect": {
+        "x": 224,
+        "y": 123,
+        "width": 192,
+        "height": 35,
+        "right": 416,
+        "bottom": 158
+      },
+      "targetBarSuppressed": false,
+      "overlapPairs": 0
+    },
+    "cut04": {
+      "screenshot": "04-jukebox-pet-moneydelta-petting.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "petPettingRect": {
+        "x": 272,
+        "y": 196,
+        "width": 96,
+        "height": 22,
+        "right": 368,
+        "bottom": 218
+      },
+      "damagePopupY": 222,
+      "petHudUnionRect": {
+        "x": 6,
+        "y": 8,
+        "width": 136,
+        "height": 96,
+        "right": 142,
+        "bottom": 104
+      },
+      "petHudCardsUnionRect": {
+        "x": 6,
+        "y": 8,
+        "width": 136,
+        "height": 96,
+        "right": 142,
+        "bottom": 104
+      },
+      "jukeboxPanelRect": {
+        "x": 6,
+        "y": 135,
+        "width": 198,
+        "height": 90,
+        "right": 204,
+        "bottom": 225
+      },
+      "liveDeltaLineCount": 4,
+      "liveDeltaResolvedYs": [
+        -43,
+        -33,
+        -23,
+        -10
+      ],
+      "syntheticDeltaResolvedYsReduceMotion": [
+        -48,
+        -38,
+        -28,
+        -18
+      ],
+      "syntheticDeltaResolvedYsNormal": [
+        -43,
+        -33,
+        -23,
+        -13
+      ],
+      "jukeboxLiveSessionPresent": true,
+      "jukeboxSessionInjected": true,
+      "jukeboxLiveError": ""
+    },
+    "cut05": {
+      "screenshot": "05-small-320x240-skillbar-130.png",
+      "pass": true,
+      "screenW": 320,
+      "screenH": 240,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 320,
+      "fbH": 240,
+      "windowDetail": "gui\u003d320x240@1 phys\u003d320x240 fb\u003d320x240",
+      "fitRect": {
+        "x": 4,
+        "y": 135,
+        "width": 312,
+        "height": 63,
+        "right": 316,
+        "bottom": 198
+      },
+      "effectiveScale": 1.1223022,
+      "desiredScale": 1.3,
+      "windowSettled320x240": true,
+      "combatModeLive": true,
+      "hudGateLive": true
+    },
+    "cut06a": {
+      "screenshot": "06a-editor-raid-preview.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "minimapRect": {
+        "x": 0,
+        "y": 0,
+        "width": 0,
+        "height": 0,
+        "right": 0,
+        "bottom": 0
+      },
+      "targetBarRect": {
+        "x": 224,
+        "y": 28,
+        "width": 192,
+        "height": 35,
+        "right": 416,
+        "bottom": 63
+      },
+      "mapNavRect": {
+        "x": 210,
+        "y": 9,
+        "width": 220,
+        "height": 26,
+        "right": 430,
+        "bottom": 35
+      },
+      "raidHudRect": {
+        "x": 500,
+        "y": 4,
+        "width": 136,
+        "height": 178,
+        "right": 636,
+        "bottom": 182
+      },
+      "raidBannerRect": {
+        "x": 212,
+        "y": 33,
+        "width": 216,
+        "height": 33,
+        "right": 428,
+        "bottom": 66
+      },
+      "staticPreviewRuleOk": true
+    },
+    "cut06b": {
+      "screenshot": "06b-editor-showall-warnings.png",
+      "pass": true,
+      "screenW": 640,
+      "screenH": 360,
+      "guiScale": 1,
+      "guiScale640": 1,
+      "fbW": 640,
+      "fbH": 360,
+      "windowDetail": "gui\u003d640x360@1 phys\u003d640x360 fb\u003d640x360",
+      "showAllPartsPreview": true,
+      "showAllButtonClicked": true,
+      "overlapPairCount": 7,
+      "overlappedParts": [
+        "HINT_PANEL",
+        "DUMMY_PANEL",
+        "RAID_HUD",
+        "RAID_BANNER",
+        "TARGET_BAR",
+        "MINIMAP_HUD",
+        "MAP_NAV_HUD",
+        "LIFE_HUD"
+      ],
+      "partRects": {
+        "SKILL_BAR": {
+          "x": 202,
+          "y": 240,
+          "width": 236,
+          "height": 48,
+          "right": 438,
+          "bottom": 288
+        },
+        "HINT_PANEL": {
+          "x": 9,
+          "y": 322,
+          "width": 98,
+          "height": 31,
+          "right": 107,
+          "bottom": 353
+        },
+        "DUMMY_PANEL": {
+          "x": 534,
+          "y": 60,
+          "width": 97,
+          "height": 41,
+          "right": 631,
+          "bottom": 101
+        },
+        "JUKEBOX_HUD": {
+          "x": 6,
+          "y": 135,
+          "width": 198,
+          "height": 90,
+          "right": 204,
+          "bottom": 225
+        },
+        "RAID_HUD": {
+          "x": 500,
+          "y": 4,
+          "width": 136,
+          "height": 178,
+          "right": 636,
+          "bottom": 182
+        },
+        "RAID_BANNER": {
+          "x": 212,
+          "y": 33,
+          "width": 216,
+          "height": 33,
+          "right": 428,
+          "bottom": 66
+        },
+        "PET_HUD": {
+          "x": 6,
+          "y": 8,
+          "width": 136,
+          "height": 96,
+          "right": 142,
+          "bottom": 104
+        },
+        "TARGET_BAR": {
+          "x": 224,
+          "y": 28,
+          "width": 192,
+          "height": 35,
+          "right": 416,
+          "bottom": 63
+        },
+        "MINIMAP_HUD": {
+          "x": 520,
+          "y": 7,
+          "width": 112,
+          "height": 120,
+          "right": 632,
+          "bottom": 127
+        },
+        "MAP_NAV_HUD": {
+          "x": 210,
+          "y": 9,
+          "width": 220,
+          "height": 26,
+          "right": 430,
+          "bottom": 35
+        },
+        "LIFE_HUD": {
+          "x": 9,
+          "y": 314,
+          "width": 170,
+          "height": 39,
+          "right": 179,
+          "bottom": 353
+        }
+      }
+    }
+  }
+}

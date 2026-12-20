@@ -1,0 +1,27 @@
+{
+    "buildDir":  "\u003cLOCALAPPDATA\u003e/Temp/fugu-build/wt-b297-ui-overlap-wave2-23c41bfb",
+    "logSha256":  "65E926D6C614F24945FF705D97E70B1B216081B450A27AFC35A444FD5A38F1FF",
+    "modules":  {
+                    "fugu-companion-client":  {
+                                                  "suites":  145,
+                                                  "tests":  1048,
+                                                  "failures":  0,
+                                                  "errors":  0,
+                                                  "skipped":  0
+                                              },
+                    "fugu-companion-fabric":  {
+                                                  "suites":  99,
+                                                  "tests":  717,
+                                                  "failures":  0,
+                                                  "errors":  0,
+                                                  "skipped":  0
+                                              }
+                },
+    "productionJar":  {
+                          "name":  "FuguCompanion-0.1.6-S9.jar",
+                          "sizeBytes":  17821878,
+                          "sha256":  "4E36F3EA549C3FDE9575884EF2E3864EDC08D2B754B04DC2BE3856B3B74B1141",
+                          "botHits":  0,
+                          "jijBotHits":  0
+                      }
+}

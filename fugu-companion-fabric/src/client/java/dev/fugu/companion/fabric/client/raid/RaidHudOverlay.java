@@ -17,6 +17,7 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.FuguHudGate;
+import dev.fugu.companion.fabric.client.LiveHudLayoutCoordinator;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import java.util.List;
 import java.util.Locale;
@@ -187,7 +188,39 @@ public final class RaidHudOverlay {
         if (rp.isEmpty()) {
             return new ScreenRect(0, 0, 0, 0);
         }
-        ScreenRect rect = CombatHudLayout.computeRect(sw, sh, rp.width(), rp.height(), safeCfg);
+        var fit = CombatHudLayout.computeViewportFitRect(sw, sh, rp.width(), rp.height(), safeCfg);
+        return renderRightPanelAt(g, font, sw, sh, snap, cfg, fit.rect(), fit.effectiveScale());
+    }
+
+    /**
+     * B-297 live overload: draws at the solver-resolved raid panel rect/scale. The existing
+     * preview signature above is unchanged and delegates here with a viewport-fitted rect.
+     */
+    public static ScreenRect renderRightPanelAt(
+            GuiGraphicsExtractor g,
+            Font font,
+            int sw,
+            int sh,
+            RaidHudSnapshot snap,
+            HudPartConfig cfg,
+            ScreenRect resolvedRect,
+            float resolvedScale) {
+        if (g == null || font == null || snap == null || !snap.active()) {
+            return new ScreenRect(0, 0, 0, 0);
+        }
+        HudPartConfig safeCfg = cfg != null ? cfg : HudPart.RAID_HUD.defaultConfig();
+        Layout base = RaidHudLayoutMath.compute(sw, sh, snap);
+        Rect rp = base.rightPanel();
+        if (rp.isEmpty()) {
+            return new ScreenRect(0, 0, 0, 0);
+        }
+        ScreenRect rect =
+                resolvedRect != null && resolvedRect.width() > 0 && resolvedRect.height() > 0
+                        ? resolvedRect
+                        : CombatHudLayout.computeViewportFitRect(
+                                        sw, sh, rp.width(), rp.height(), safeCfg)
+                                .rect();
+        float drawScale = resolvedScale > 0.0f ? resolvedScale : safeCfg.scale();
         Layout local = RaidHudLayoutMath.rebaseRightPanel(base, 0, 0);
         boolean compact = sh < 280 || sw < 460;
         float textScale = compact ? TEXT_SCALE_COMPACT : TEXT_SCALE_NORMAL;
@@ -197,7 +230,7 @@ public final class RaidHudOverlay {
         pose.pushMatrix();
         try {
             pose.translate(rect.x(), rect.y());
-            pose.scale(safeCfg.scale(), safeCfg.scale());
+            pose.scale(drawScale, drawScale);
             renderRightPanel(g, font, snap, local, textScale, op);
         } finally {
             pose.popMatrix();
@@ -221,7 +254,39 @@ public final class RaidHudOverlay {
         if (tb.isEmpty()) {
             return new ScreenRect(0, 0, 0, 0);
         }
-        ScreenRect rect = CombatHudLayout.computeRect(sw, sh, tb.width(), tb.height(), safeCfg);
+        var fit = CombatHudLayout.computeViewportFitRect(sw, sh, tb.width(), tb.height(), safeCfg);
+        return renderBannerAt(g, font, sw, sh, snap, cfg, fit.rect(), fit.effectiveScale());
+    }
+
+    /**
+     * B-297 live overload: draws at the solver-resolved raid banner rect/scale. The existing
+     * preview signature above is unchanged and delegates here with a viewport-fitted rect.
+     */
+    public static ScreenRect renderBannerAt(
+            GuiGraphicsExtractor g,
+            Font font,
+            int sw,
+            int sh,
+            RaidHudSnapshot snap,
+            HudPartConfig cfg,
+            ScreenRect resolvedRect,
+            float resolvedScale) {
+        if (g == null || font == null || snap == null || !snap.active()) {
+            return new ScreenRect(0, 0, 0, 0);
+        }
+        HudPartConfig safeCfg = cfg != null ? cfg : HudPart.RAID_BANNER.defaultConfig();
+        Layout base = RaidHudLayoutMath.compute(sw, sh, snap);
+        Rect tb = base.topBanner();
+        if (tb.isEmpty()) {
+            return new ScreenRect(0, 0, 0, 0);
+        }
+        ScreenRect rect =
+                resolvedRect != null && resolvedRect.width() > 0 && resolvedRect.height() > 0
+                        ? resolvedRect
+                        : CombatHudLayout.computeViewportFitRect(
+                                        sw, sh, tb.width(), tb.height(), safeCfg)
+                                .rect();
+        float drawScale = resolvedScale > 0.0f ? resolvedScale : safeCfg.scale();
         Layout local = RaidHudLayoutMath.rebaseTopBanner(base, 0, 0);
         boolean compact = sh < 280 || sw < 460;
         float textScale = compact ? TEXT_SCALE_COMPACT : TEXT_SCALE_NORMAL;
@@ -231,7 +296,7 @@ public final class RaidHudOverlay {
         pose.pushMatrix();
         try {
             pose.translate(rect.x(), rect.y());
-            pose.scale(safeCfg.scale(), safeCfg.scale());
+            pose.scale(drawScale, drawScale);
             renderTopBanner(g, font, snap, local, textScale, op);
         } finally {
             pose.popMatrix();
@@ -260,8 +325,53 @@ public final class RaidHudOverlay {
             int sw = client.getWindow().getGuiScaledWidth();
             int sh = client.getWindow().getGuiScaledHeight();
             CombatClientSettings settings = CombatClientSettings.get();
-            renderRightPanelAt(graphics, font, sw, sh, snap, settings.hudLayout(HudPart.RAID_HUD));
-            renderBannerAt(graphics, font, sw, sh, snap, settings.hudLayout(HudPart.RAID_BANNER));
+            var solved = LiveHudLayoutCoordinator.resolveLive(client, System.currentTimeMillis());
+            ScreenRect solvedPanel = solved.raidHudRect();
+            if (solvedPanel != null && solvedPanel.width() > 0 && solvedPanel.height() > 0) {
+                int[] panelBase = measureRightPanelBase(sw, sh, snap);
+                float panelScale =
+                        CombatHudLayout.computeViewportFitRect(
+                                        sw,
+                                        sh,
+                                        panelBase[0],
+                                        panelBase[1],
+                                        settings.hudLayout(HudPart.RAID_HUD))
+                                .effectiveScale();
+                renderRightPanelAt(
+                        graphics,
+                        font,
+                        sw,
+                        sh,
+                        snap,
+                        settings.hudLayout(HudPart.RAID_HUD),
+                        solvedPanel,
+                        panelScale);
+            } else {
+                renderRightPanelAt(graphics, font, sw, sh, snap, settings.hudLayout(HudPart.RAID_HUD));
+            }
+            ScreenRect solvedBanner = solved.raidBannerRect();
+            if (solvedBanner != null && solvedBanner.width() > 0 && solvedBanner.height() > 0) {
+                int[] bannerBase = measureBannerBase(sw, sh, snap);
+                float bannerScale =
+                        CombatHudLayout.computeViewportFitRect(
+                                        sw,
+                                        sh,
+                                        bannerBase[0],
+                                        bannerBase[1],
+                                        settings.hudLayout(HudPart.RAID_BANNER))
+                                .effectiveScale();
+                renderBannerAt(
+                        graphics,
+                        font,
+                        sw,
+                        sh,
+                        snap,
+                        settings.hudLayout(HudPart.RAID_BANNER),
+                        solvedBanner,
+                        bannerScale);
+            } else {
+                renderBannerAt(graphics, font, sw, sh, snap, settings.hudLayout(HudPart.RAID_BANNER));
+            }
         } catch (Throwable t) {
             if (!renderErrorLogged) {
                 renderErrorLogged = true;

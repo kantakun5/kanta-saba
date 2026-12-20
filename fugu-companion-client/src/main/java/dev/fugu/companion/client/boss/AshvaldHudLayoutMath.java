@@ -1,5 +1,6 @@
 package dev.fugu.companion.client.boss;
 
+import dev.fugu.companion.client.combat.CombatHudLayout;
 import java.util.Locale;
 
 /**
@@ -60,6 +61,19 @@ public final class AshvaldHudLayoutMath {
             double recentDamage,
             int phase,
             boolean active) {
+        return compute(screenWidth, screenHeight, currentHp, maxHp, trailHp, recentDamage, phase, active, 0);
+    }
+
+    public static HudLayout compute(
+            int screenWidth,
+            int screenHeight,
+            double currentHp,
+            double maxHp,
+            double trailHp,
+            double recentDamage,
+            int phase,
+            boolean active,
+            int topOffsetY) {
         if (!active || screenWidth <= 0 || screenHeight <= 0 || maxHp <= 0.0 || !Double.isFinite(maxHp)) {
             return HudLayout.HIDDEN;
         }
@@ -75,7 +89,10 @@ public final class AshvaldHudLayoutMath {
         int idealWidth = (int) Math.round(screenWidth * 0.44);
         int barWidth = Math.min(availableMax, Math.clamp(idealWidth, MIN_BAR_WIDTH_PX, MAX_BAR_WIDTH_PX));
         int barX = (screenWidth - barWidth) / 2;
-        int barY = Math.min(Math.max(TOP_MARGIN_PX + TITLE_OFFSET_ABOVE_BAR_PX, 24), Math.max(24, screenHeight - 40));
+        int safeOffset = Math.max(0, topOffsetY);
+        int baseBarY = Math.min(Math.max(TOP_MARGIN_PX + TITLE_OFFSET_ABOVE_BAR_PX, 24), Math.max(24, screenHeight - 40));
+        int hotbarLimitY = Math.max(baseBarY, screenHeight - 56 - BAR_HEIGHT_PX);
+        int barY = Math.min(baseBarY + safeOffset, hotbarLimitY);
 
         int fillWidth = (int) Math.round(barWidth * hpRatio);
         int trailWidth = (int) Math.round(barWidth * trailRatio);
@@ -121,5 +138,27 @@ public final class AshvaldHudLayoutMath {
                 trailRatio,
                 phase2Active,
                 formattedDamage);
+    }
+
+    /**
+     * Plate rect mirroring {@code AshvaldBossHudOverlay.renderBossBar}: pad X 6, pad top 4,
+     * content bottom {@code subtitleY+9} (or warning {@code subtitleY+13+11}), pad bottom 4.
+     * Stance gauge adds {@code 6+4} to the subtitle row when shown.
+     */
+    public static CombatHudLayout.ScreenRect estimatePlateRect(int screenWidth, int screenHeight, HudLayout layout, boolean showStance, boolean hasSeparateWarning) {
+        if (layout == null || !layout.visible() || layout.barRect() == null || layout.barRect().width() <= 0 || layout.barRect().height() <= 0) {
+            return new CombatHudLayout.ScreenRect(0, 0, 0, 0);
+        }
+        Rect bar = layout.barRect();
+        int stanceExtraY = showStance ? (6 + 4) : 0;
+        int subtitleY = layout.subtitleY() + stanceExtraY;
+        int plateX = Math.max(0, bar.x() - 6);
+        int plateY = Math.max(0, layout.titleY() - 4);
+        int plateRight = bar.x() + bar.width() + 6;
+        if (screenWidth > 0) plateRight = Math.min(plateRight, screenWidth);
+        int contentBottom = hasSeparateWarning ? (subtitleY + 13 + 11) : (subtitleY + 9);
+        int plateBottom = contentBottom + 4;
+        if (screenHeight > 0) plateBottom = Math.min(plateBottom, screenHeight);
+        return new CombatHudLayout.ScreenRect(plateX, plateY, Math.max(0, plateRight - plateX), Math.max(0, plateBottom - plateY));
     }
 }

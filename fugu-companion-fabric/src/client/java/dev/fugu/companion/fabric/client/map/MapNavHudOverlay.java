@@ -9,6 +9,7 @@ import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.FuguHudGate;
+import dev.fugu.companion.fabric.client.LiveHudLayoutCoordinator;
 import dev.fugu.companion.fabric.client.McGuiChrome;
 import dev.fugu.map.core.protocol.MapDyeColor;
 import dev.fugu.map.core.protocol.MapStateCodec;
@@ -119,14 +120,9 @@ public final class MapNavHudOverlay {
 
         float safeScale = CombatHudLayout.clampScale(scale);
         float op = CombatHudLayout.clampOpacity(opacity);
+        // B-297: the live entrance now passes the solver-resolved Y (already below the
+        // update notice / actual vanilla BossBar count), so no fixed +30px shift here.
         int drawY = y;
-        if (!preview && hasVisibleBossBar(client)) {
-            drawY = y + BOSS_BAR_CLEARANCE_PX;
-            if (client != null && client.getWindow() != null) {
-                int maxY = Math.max(y, client.getWindow().getGuiScaledHeight() - Math.round(BASE_HEIGHT * safeScale) - 2);
-                drawY = Math.min(drawY, maxY);
-            }
-        }
         var pose = gui.pose();
         pose.pushMatrix();
         try {
@@ -162,8 +158,17 @@ public final class MapNavHudOverlay {
             int sh = client.getWindow().getGuiScaledHeight();
             var cfg = CombatClientSettings.get().hudLayout(HudPart.MAP_NAV_HUD);
             int[] base = measureBaseSize();
-            ScreenRect rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], cfg);
-            renderAt(gui, client, rect.x(), rect.y(), cfg.scale(), cfg.opacity(), false);
+            var solved = LiveHudLayoutCoordinator.resolveLive(client, System.currentTimeMillis());
+            ScreenRect rect = solved.mapNavRect();
+            float drawScale = cfg.scale();
+            if (rect != null && rect.width() > 0 && rect.height() > 0) {
+                drawScale =
+                        CombatHudLayout.computeViewportFitRect(sw, sh, base[0], base[1], cfg)
+                                .effectiveScale();
+            } else {
+                rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], cfg);
+            }
+            renderAt(gui, client, rect.x(), rect.y(), drawScale, cfg.opacity(), false);
         } catch (Throwable t) {
             if (!renderErrorLogged) {
                 renderErrorLogged = true;

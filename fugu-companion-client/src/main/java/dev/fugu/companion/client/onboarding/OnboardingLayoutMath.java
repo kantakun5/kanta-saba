@@ -112,6 +112,20 @@ public final class OnboardingLayoutMath {
         return stack(screenW, screenH)[1];
     }
 
+    /**
+     * Mini-HUD with a dynamic minimum reserved top (e.g. solver right-column bottom + gap).
+     * The effective top is {@code max(defaultReservedTop, minReservedTop)}; values {@code <= 0}
+     * (including the solver's {@code -1} sentinel) match the 2-arg legacy behaviour exactly.
+     */
+    public static Rect computeMiniHud(int screenW, int screenH, int minReservedTop) {
+        return stack(screenW, screenH, minReservedTop)[0];
+    }
+
+    /** Toast paired with {@link #computeMiniHud(int, int, int)}; both share one stack computation. */
+    public static Rect computeToast(int screenW, int screenH, int minReservedTop) {
+        return stack(screenW, screenH, minReservedTop)[1];
+    }
+
     /** Centered welcome panel: the {@code ~360x210} reference size shrunk to always fit. */
     public static Rect computeWelcomePanel(int screenW, int screenH) {
         if (screenW <= 0 || screenH <= 0) {
@@ -132,11 +146,15 @@ public final class OnboardingLayoutMath {
     }
 
     private static Rect[] stack(int screenW, int screenH) {
+        return stack(screenW, screenH, 0);
+    }
+
+    private static Rect[] stack(int screenW, int screenH, int minReservedTop) {
         Rect empty = new Rect(0, 0, 0, 0);
         if (screenW <= 0 || screenH <= 0) {
             return new Rect[] {empty, empty};
         }
-        int reservedTop = reservedTop(screenW, screenH);
+        int reservedTop = Math.max(reservedTop(screenW, screenH), minReservedTop);
         int bottomLimit = screenH - MARGIN;
         int available = bottomLimit - reservedTop;
         if (available < MIN_STACK_HEIGHT) {

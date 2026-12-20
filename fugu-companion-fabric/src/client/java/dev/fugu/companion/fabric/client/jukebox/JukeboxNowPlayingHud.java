@@ -7,23 +7,31 @@ import dev.fugu.companion.client.combat.CombatHudLayout.HudPart;
 import dev.fugu.companion.client.combat.CombatHudLayout.HudPartConfig;
 import dev.fugu.companion.client.combat.CombatHudLayout.ScreenRect;
 import dev.fugu.companion.client.combat.CombatHudState;
+import dev.fugu.companion.client.hud.HudOverlapSolver;
 import dev.fugu.companion.client.jukebox.JukeboxHudLayout;
 import dev.fugu.companion.client.jukebox.JukeboxHudStyle;
 import dev.fugu.companion.client.jukebox.JukeboxLayoutMath.Rect;
 import dev.fugu.companion.client.jukebox.JukeboxUiLabels;
 import dev.fugu.companion.client.market.MarketClientState;
+import dev.fugu.companion.client.pet.PetClientState;
 import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import dev.fugu.companion.fabric.client.CombatHudLayoutScreen;
 import dev.fugu.companion.fabric.client.CombatStudioOverlay;
 import dev.fugu.companion.fabric.client.FuguHudGate;
+import dev.fugu.companion.fabric.client.LiveHudLayoutCoordinator;
 import dev.fugu.companion.fabric.client.McGuiChrome;
+import dev.fugu.companion.fabric.client.PetStatusHudOverlay;
+import dev.fugu.companion.fabric.client.life.LifeClientState;
+import dev.fugu.companion.fabric.client.life.LifeHudOverlay;
+import dev.fugu.companion.fabric.client.onboarding.OnboardingRenderGuards;
 import dev.fugu.companion.fabric.jukebox.JukeboxClientState;
 import dev.fugu.jukebox.core.dsp.ParametricEqProcessor;
 import dev.fugu.jukebox.core.model.TrackMeta;
 import dev.fugu.jukebox.core.policy.EffectiveEq;
 import dev.fugu.jukebox.core.policy.EqPolicy;
 import dev.fugu.jukebox.core.viz.VisualizerLookaheadBuffer;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -132,8 +140,11 @@ public final class JukeboxNowPlayingHud {
         HudPartConfig partCfg = settings.hudLayout(HudPart.JUKEBOX_HUD);
 
         JukeboxHudLayout.HudContext ctx = buildHudContext(client, sw, sh, nowMs);
+        // B-297: live auto placement also avoids the effective solved HUD rects.
+        var solved = LiveHudLayoutCoordinator.resolveLive(client, nowMs);
+        List<Rect> obstacles = buildLiveObstacles(client, sw, sh, nowMs, solved);
         JukeboxHudLayout.HudLayout layout =
-                JukeboxHudLayout.computeStyled(ctx, style, showCover, showViz, customPos, partCfg);
+                JukeboxHudLayout.computeStyled(ctx, style, showCover, showViz, customPos, partCfg, obstacles);
 
         if (primary != null) {
             JukeboxHudStyle effectiveStyle =
@@ -157,6 +168,43 @@ public final class JukeboxNowPlayingHud {
 
         if (toastVisible) {
             renderToast(g, font, toast, layout.toastRect());
+        }
+    }
+
+    /**
+     * B-297 P2-2 / Patrol D P3-3: live effective panel rect for ClientBot measurement,
+     * computed with exactly the same inputs/conditions as {@code extractRenderState}.
+     * Returns {@link HudOverlapSolver#EMPTY_RECT} when not live-drawable or on failure.
+     */
+    public static ScreenRect computeLivePanelRect(Minecraft client, long nowMs) {
+        try {
+            if (client == null || client.player == null || client.level == null || client.getWindow() == null) {
+                return HudOverlapSolver.EMPTY_RECT;
+            }
+            JukeboxClientState state = JukeboxClientMod.state();
+            if (selectPrimarySession(client, state) == null) {
+                return HudOverlapSolver.EMPTY_RECT;
+            }
+            CombatClientSettings settings = CombatClientSettings.get();
+            if (client.gameDirectory != null) {
+                settings.ensureLoaded(client.gameDirectory.toPath());
+            }
+            int sw = client.getWindow().getGuiScaledWidth();
+            int sh = client.getWindow().getGuiScaledHeight();
+            JukeboxHudStyle style = settings.jukeboxHudStyle();
+            boolean showCover = settings.jukeboxHudShowCover();
+            boolean showViz = settings.jukeboxHudShowVisualizer();
+            boolean customPos = settings.jukeboxHudCustomPosition();
+            HudPartConfig partCfg = settings.hudLayout(HudPart.JUKEBOX_HUD);
+            JukeboxHudLayout.HudContext ctx = buildHudContext(client, sw, sh, nowMs);
+            var solved = LiveHudLayoutCoordinator.resolveLive(client, nowMs);
+            List<Rect> obstacles = buildLiveObstacles(client, sw, sh, nowMs, solved);
+            JukeboxHudLayout.HudLayout layout =
+                    JukeboxHudLayout.computeStyled(ctx, style, showCover, showViz, customPos, partCfg, obstacles);
+            Rect p = layout.hudPanel();
+            return new ScreenRect(p.x(), p.y(), p.width(), p.height());
+        } catch (Throwable t) {
+            return HudOverlapSolver.EMPTY_RECT;
         }
     }
 
@@ -1078,6 +1126,96 @@ public final class JukeboxNowPlayingHud {
         int marketToasts = MarketClientState.get().activeToasts(nowMs).size();
         return new JukeboxHudLayout.HudContext(
                 sw, sh, slotOddsActive, null, combatActive, skillRect, null, raidActive, perfActive, marketToasts);
+    }
+
+    /**
+     * B-297: effective live rects handed to the 7-arg {@code computeStyled} as extra
+     * obstacles — solved minimap/map-nav/target/dummy/Ashvald/market-toast rects plus
+     * PET_HUD, LIFE_HUD and the effective onboarding stack when actually showing. Each section degrades
+     * independently so one bad read cannot break the whole placement.
+     */
+    private static List<Rect> buildLiveObstacles(
+            Minecraft client,
+            int sw,
+            int sh,
+            long nowMs,
+            dev.fugu.companion.client.hud.HudOverlapSolver.SolvedHudLayout solved) {
+        List<Rect> obstacles = new ArrayList<>();
+        try {
+            addSolvedObstacle(obstacles, solved == null ? null : solved.minimapRect());
+            addSolvedObstacle(obstacles, solved == null ? null : solved.mapNavRect());
+            addSolvedObstacle(obstacles, solved == null ? null : solved.targetBarRect());
+            addSolvedObstacle(obstacles, solved == null ? null : solved.dummyRect());
+            addSolvedObstacle(obstacles, solved == null ? null : solved.ashvaldPlateRect());
+        } catch (Throwable ignored) {
+            // Keep whatever was collected so far.
+        }
+        try {
+            if (solved != null && solved.marketToastRects() != null) {
+                for (var r : solved.marketToastRects()) {
+                    if (r != null && r.width() > 0 && r.height() > 0) {
+                        obstacles.add(new Rect(r.x(), r.y(), r.width(), r.height()));
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // Keep whatever was collected so far.
+        }
+        try {
+            var entries = PetClientState.get().hudSnapshot().entries();
+            if (entries != null && !entries.isEmpty()) {
+                int[] base = PetStatusHudOverlay.measureBase(sw, sh, entries.size());
+                addSolvedObstacle(
+                        obstacles,
+                        CombatHudLayout.computeViewportFitRect(
+                                        sw,
+                                        sh,
+                                        base[0],
+                                        base[1],
+                                        CombatClientSettings.get().hudLayout(HudPart.PET_HUD))
+                                .rect());
+            }
+        } catch (Throwable ignored) {
+            // PET_HUD obstacle is best-effort.
+        }
+        try {
+            if (LifeClientState.get().isHudOpen()) {
+                int[] base = LifeHudOverlay.measureBase();
+                addSolvedObstacle(
+                        obstacles,
+                        CombatHudLayout.computeViewportFitRect(
+                                        sw,
+                                        sh,
+                                        base[0],
+                                        base[1],
+                                        CombatClientSettings.get().hudLayout(HudPart.LIFE_HUD))
+                                .rect());
+            }
+        } catch (Throwable ignored) {
+            // LIFE_HUD obstacle is best-effort.
+        }
+        try {
+            var resolved = OnboardingRenderGuards.resolveLiveEffective(client, sw, sh, nowMs);
+            if (resolved != null) {
+                var mini = resolved.miniHud();
+                if (mini != null && mini.width() > 0 && mini.height() > 0) {
+                    obstacles.add(new Rect(mini.x(), mini.y(), mini.width(), mini.height()));
+                }
+                var toast = resolved.toast();
+                if (toast != null && toast.width() > 0 && toast.height() > 0) {
+                    obstacles.add(new Rect(toast.x(), toast.y(), toast.width(), toast.height()));
+                }
+            }
+        } catch (Throwable ignored) {
+            // Onboarding obstacles are best-effort.
+        }
+        return obstacles;
+    }
+
+    private static void addSolvedObstacle(List<Rect> obstacles, ScreenRect rect) {
+        if (rect != null && rect.width() > 0 && rect.height() > 0) {
+            obstacles.add(new Rect(rect.x(), rect.y(), rect.width(), rect.height()));
+        }
     }
 
     private static void updateVisualizerSamples(

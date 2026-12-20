@@ -1,12 +1,10 @@
 package dev.fugu.companion.fabric.client;
 
-import dev.fugu.companion.client.CompanionHudState;
 import dev.fugu.companion.client.market.MarketClientState;
 import dev.fugu.companion.client.market.MarketClientState.ActiveToast;
 import dev.fugu.companion.client.market.MarketLayoutMath;
 import dev.fugu.companion.client.market.MarketLayoutMath.Rect;
 import dev.fugu.companion.client.market.MarketToast;
-import dev.fugu.companion.client.raid.RaidHudState;
 import dev.fugu.companion.client.ui.McUiPalette;
 import java.util.List;
 import java.util.Locale;
@@ -54,13 +52,14 @@ public final class MarketNewsToastOverlay {
             if (toasts.isEmpty()) {
                 return;
             }
-            int sw = client.getWindow().getGuiScaledWidth();
-            int sh = client.getWindow().getGuiScaledHeight();
-            boolean raidActive = RaidHudState.get().snapshot().active();
-            CompanionHudState hud = CompanionHudState.get();
-            boolean perfVisible = hud.isPerformanceDisplayEnabled() && hud.model().isPerformanceVisible();
-            List<Rect> rects =
-                    MarketLayoutMath.computeToastRects(sw, sh, toasts.size(), raidActive, perfVisible);
+            // B-297 P2-1: solver rects only (left-of-panel / below-banner avoidance).
+            // An empty result means the solver judged that no toast fits this frame;
+            // falling back to legacy rects would resurrect toasts over BossBar / RAID_HUD.
+            var solved = LiveHudLayoutCoordinator.resolveLive(client, now);
+            List<Rect> rects = solved.marketToastRects();
+            if (rects == null || rects.isEmpty()) {
+                return;
+            }
             boolean reduceMotion = FovClientSettings.reduceMotion();
             Font font = client.font;
             int count = Math.min(toasts.size(), rects.size());

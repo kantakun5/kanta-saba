@@ -102,6 +102,10 @@ public final class CombatHudOverlay {
 
     private CombatHudOverlay() {}
 
+    private static boolean isUsableRect(ScreenRect rect) {
+        return rect != null && rect.width() > 0 && rect.height() > 0;
+    }
+
     public static void register() {
         HudElementRegistry.addLast(HUD_ID, CombatHudOverlay::extractRenderState);
     }
@@ -129,27 +133,51 @@ public final class CombatHudOverlay {
             int sw = client.getWindow().getGuiScaledWidth();
             int sh = client.getWindow().getGuiScaledHeight();
             long now = System.currentTimeMillis();
+            // B-297: one shared solved layout for this frame (dummy/target avoidances).
+            var solved = LiveHudLayoutCoordinator.resolveLive(client, now);
 
             if (!snap.isCombatMode()) {
                 // FLH1 received: LifeHudOverlay draws instead of the legacy chip.
                 // Unreceived / cleared / disconnected: legacy chip returns. (The common
                 // gate above already hides this in any open screen, incl. chat.)
                 if (!LifeClientState.get().isHudOpen()) {
-                    renderLifeChip(graphics, font, sh, snap);
+                    renderLifeChip(graphics, font, sw, sh, snap);
                 }
                 if (snap.dummy().active()) {
-                    renderDummyPanelAt(
-                            graphics,
-                            font,
-                            sw,
-                            sh,
-                            snap.dummy(),
-                            settings.hudLayout(HudPart.DUMMY_PANEL));
+                    ScreenRect solvedDummy = solved.dummyRect();
+                    if (isUsableRect(solvedDummy)) {
+                        int[] dummyBase = measureDummyPanelBase(font, snap.dummy());
+                        float dummyScale =
+                                CombatHudLayout.computeViewportFitRect(
+                                                sw,
+                                                sh,
+                                                dummyBase[0],
+                                                dummyBase[1],
+                                                settings.hudLayout(HudPart.DUMMY_PANEL))
+                                        .effectiveScale();
+                        renderDummyPanelAt(
+                                graphics,
+                                font,
+                                sw,
+                                sh,
+                                snap.dummy(),
+                                settings.hudLayout(HudPart.DUMMY_PANEL),
+                                solvedDummy,
+                                dummyScale);
+                    } else {
+                        renderDummyPanelAt(
+                                graphics,
+                                font,
+                                sw,
+                                sh,
+                                snap.dummy(),
+                                settings.hudLayout(HudPart.DUMMY_PANEL));
+                    }
                 }
                 return;
             }
 
-            renderSkillBarAt(
+            ScreenRect skillRect = renderSkillBarAt(
                     graphics,
                     font,
                     state,
@@ -166,29 +194,76 @@ public final class CombatHudOverlay {
                     sh,
                     settings.hintMode(),
                     settings.hudLayout(HudPart.HINT_PANEL),
-                    false);
+                    false,
+                    skillRect);
             if (settings.showReticleHud()) {
                 renderPeripheralReticle(graphics, state, snap, sw, sh, now);
             }
-            if (snap.target().active()) {
-                renderTargetBarAt(
-                        graphics,
-                        font,
-                        sw,
-                        sh,
-                        snap.target(),
-                        settings.hudLayout(HudPart.TARGET_BAR),
-                        now,
-                        true);
+            if (snap.target().active() && !solved.targetBarSuppressed()) {
+                ScreenRect solvedTarget = solved.targetBarRect();
+                if (isUsableRect(solvedTarget)) {
+                    int[] targetBase = measureTargetBarBase();
+                    float targetScale =
+                            CombatHudLayout.computeViewportFitRect(
+                                            sw,
+                                            sh,
+                                            targetBase[0],
+                                            targetBase[1],
+                                            settings.hudLayout(HudPart.TARGET_BAR))
+                                    .effectiveScale();
+                    renderTargetBarAt(
+                            graphics,
+                            font,
+                            sw,
+                            sh,
+                            snap.target(),
+                            settings.hudLayout(HudPart.TARGET_BAR),
+                            now,
+                            true,
+                            solvedTarget,
+                            targetScale);
+                } else {
+                    renderTargetBarAt(
+                            graphics,
+                            font,
+                            sw,
+                            sh,
+                            snap.target(),
+                            settings.hudLayout(HudPart.TARGET_BAR),
+                            now,
+                            true);
+                }
             }
             if (snap.dummy().active()) {
-                renderDummyPanelAt(
-                        graphics,
-                        font,
-                        sw,
-                        sh,
-                        snap.dummy(),
-                        settings.hudLayout(HudPart.DUMMY_PANEL));
+                ScreenRect solvedDummy = solved.dummyRect();
+                if (isUsableRect(solvedDummy)) {
+                    int[] dummyBase = measureDummyPanelBase(font, snap.dummy());
+                    float dummyScale =
+                            CombatHudLayout.computeViewportFitRect(
+                                            sw,
+                                            sh,
+                                            dummyBase[0],
+                                            dummyBase[1],
+                                            settings.hudLayout(HudPart.DUMMY_PANEL))
+                                    .effectiveScale();
+                    renderDummyPanelAt(
+                            graphics,
+                            font,
+                            sw,
+                            sh,
+                            snap.dummy(),
+                            settings.hudLayout(HudPart.DUMMY_PANEL),
+                            solvedDummy,
+                            dummyScale);
+                } else {
+                    renderDummyPanelAt(
+                            graphics,
+                            font,
+                            sw,
+                            sh,
+                            snap.dummy(),
+                            settings.hudLayout(HudPart.DUMMY_PANEL));
+                }
             }
         } catch (Throwable t) {
             if (!renderErrorLogged) {
@@ -199,12 +274,18 @@ public final class CombatHudOverlay {
     }
 
     private static void renderLifeChip(
-            GuiGraphicsExtractor graphics, Font font, int sh, CombatStateSnapshot snap) {
+            GuiGraphicsExtractor graphics, Font font, int sw, int sh, CombatStateSnapshot snap) {
         String modeKey = CombatKeyBindings.keyLabel(CombatKeyBindings.combatModeKey(), "G");
         String label = "[生活] [" + modeKey + "] 戦闘へ";
         int w = font.width(label) + 10;
         int x = 6;
         int y = sh - 20;
+        // Narrow screens: the centered 182px vanilla hotbar reaches the left edge
+        // (e.g. 320px -> hotbarLeft=69), so lift the chip above it instead of
+        // overlapping hotbar slot 1. Wide screens keep y = sh - 20.
+        if (x + w > (sw - 182) / 2 - 4) {
+            y = Math.max(4, sh - 38);
+        }
         int accent = jobAccentColor(snap == null ? "" : snap.job());
         graphics.fill(x, y, x + w, y + 14, 0x90101620);
         graphics.fill(x + 1, y + 1, x + 3, y + 13, accent);
@@ -263,7 +344,9 @@ public final class CombatHudOverlay {
         HudPartConfig safeCfg = cfg != null ? cfg : HudPart.SKILL_BAR.defaultConfig();
         CombatStateSnapshot safeSnap = snap != null ? snap : previewSnapshot();
         int[] base = measureSkillBarBase();
-        ScreenRect rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], safeCfg);
+        // B-297 HEUI06: viewport-fitted rect/scale apply to live and preview alike.
+        var fit = CombatHudLayout.computeViewportFitRect(sw, sh, base[0], base[1], safeCfg);
+        ScreenRect rect = fit.rect();
         float op = safeCfg.opacity();
         live = live && state != null;
 
@@ -271,7 +354,7 @@ public final class CombatHudOverlay {
         pose.pushMatrix();
         try {
             pose.translate(rect.x(), rect.y());
-            pose.scale(safeCfg.scale(), safeCfg.scale());
+            pose.scale(fit.effectiveScale(), fit.effectiveScale());
 
             int barX = 4;
             int headerY = 3;
@@ -769,20 +852,76 @@ public final class CombatHudOverlay {
             HintMode hintMode,
             HudPartConfig cfg,
             boolean forcePreview) {
+        return renderHintPanelAt(g, font, sw, sh, hintMode, cfg, forcePreview, null);
+    }
+
+    static ScreenRect renderHintPanelAt(
+            GuiGraphicsExtractor g,
+            Font font,
+            int sw,
+            int sh,
+            HintMode hintMode,
+            HudPartConfig cfg,
+            boolean forcePreview,
+            ScreenRect liveSkillBarRect) {
         List<String> lines = hintLines(hintMode, forcePreview);
         if (lines.isEmpty()) {
             return null;
         }
         int[] base = measureHintPanelBase(font, hintMode, forcePreview);
         HudPartConfig safeCfg = cfg != null ? cfg : HudPart.HINT_PANEL.defaultConfig();
-        ScreenRect rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], safeCfg);
+        // B-297 HEUI06: viewport-fitted rect/scale apply to live and preview alike.
+        var fit = CombatHudLayout.computeViewportFitRect(sw, sh, base[0], base[1], safeCfg);
+        ScreenRect rect = fit.rect();
         float op = safeCfg.opacity();
+        int drawY = rect.y();
+        if (!forcePreview) {
+            // Small live screens: keep the hint panel clear of the centered vanilla
+            // hotbar (and, on tiny screens, the skill-bar's bottom strip).
+            int hotbarLeft = (sw - 182) / 2;
+            int hotbarRight = hotbarLeft + 182;
+            int hotbarTop = sh - 23;
+            boolean overlapsHotbar = rect.bottom() > hotbarTop
+                    && rect.right() > hotbarLeft - 2
+                    && rect.x() < hotbarRight + 2;
+            boolean smallScreenOverlap = sw < 440
+                    && rect.bottom() > sh - 24
+                    && rect.right() > hotbarLeft - 2
+                    && rect.x() < hotbarRight + 2;
+            boolean tinyScreenHint = sw <= 360
+                    && hintMode != null
+                    && hintMode != HintMode.OFF
+                    && overlapsHotbar;
+            if (smallScreenOverlap || tinyScreenHint) {
+                drawY = Math.max(4, sh - 25 - rect.height());
+            }
+            // Keep clear of the centered vanilla bottom HUD band (hotbar plus the
+            // hearts/hunger/XP rows above it), not just the hotbar slots themselves.
+            int vanillaBottomHudTop = sh - 40;
+            if (rect.right() > hotbarLeft - 2
+                    && rect.x() < hotbarRight + 2
+                    && drawY + rect.height() > vanillaBottomHudTop) {
+                drawY = Math.max(4, vanillaBottomHudTop - 2 - rect.height());
+            }
+            // And keep clear of the live skill bar: park 4px above it when overlapping.
+            if (liveSkillBarRect != null
+                    && !liveSkillBarRect.isEmpty()
+                    && rect.x() < liveSkillBarRect.right()
+                    && rect.right() > liveSkillBarRect.x()
+                    && drawY < liveSkillBarRect.bottom()
+                    && drawY + rect.height() > liveSkillBarRect.y()) {
+                int aboveSkill = liveSkillBarRect.y() - 4 - rect.height();
+                if (aboveSkill >= 4) {
+                    drawY = aboveSkill;
+                }
+            }
+        }
 
         var pose = g.pose();
         pose.pushMatrix();
         try {
-            pose.translate(rect.x(), rect.y());
-            pose.scale(safeCfg.scale(), safeCfg.scale());
+            pose.translate(rect.x(), drawY);
+            pose.scale(fit.effectiveScale(), fit.effectiveScale());
             g.fill(0, 0, base[0], base[1], CombatHudLayout.applyOpacity(0xEA0D111A, op));
             g.outline(0, 0, base[0], base[1], CombatHudLayout.applyOpacity(0xFF3B4861, op));
             int lineColor = CombatHudLayout.applyOpacity(0xFFE2E8F0, op);
@@ -792,7 +931,9 @@ public final class CombatHudOverlay {
         } finally {
             pose.popMatrix();
         }
-        return rect;
+        return drawY != rect.y()
+                ? new ScreenRect(rect.x(), drawY, rect.width(), rect.height())
+                : rect;
     }
 
     static ScreenRect renderDummyPanelAt(
@@ -805,7 +946,33 @@ public final class CombatHudOverlay {
         DummySnapshot safeDummy = dummy != null ? dummy : DummySnapshot.EMPTY;
         int[] base = measureDummyPanelBase(font, safeDummy);
         HudPartConfig safeCfg = cfg != null ? cfg : HudPart.DUMMY_PANEL.defaultConfig();
-        ScreenRect rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], safeCfg);
+        var fit = CombatHudLayout.computeViewportFitRect(sw, sh, base[0], base[1], safeCfg);
+        return renderDummyPanelAt(g, font, sw, sh, dummy, cfg, fit.rect(), fit.effectiveScale());
+    }
+
+    /**
+     * B-297 live overload: draws at the solver-resolved dummy rect/scale. The existing
+     * preview signature above is unchanged and delegates here with a viewport-fitted rect.
+     */
+    static ScreenRect renderDummyPanelAt(
+            GuiGraphicsExtractor g,
+            Font font,
+            int sw,
+            int sh,
+            DummySnapshot dummy,
+            HudPartConfig cfg,
+            ScreenRect resolvedRect,
+            float resolvedScale) {
+        DummySnapshot safeDummy = dummy != null ? dummy : DummySnapshot.EMPTY;
+        int[] base = measureDummyPanelBase(font, safeDummy);
+        HudPartConfig safeCfg = cfg != null ? cfg : HudPart.DUMMY_PANEL.defaultConfig();
+        ScreenRect rect =
+                isUsableRect(resolvedRect)
+                        ? resolvedRect
+                        : CombatHudLayout.computeViewportFitRect(
+                                        sw, sh, base[0], base[1], safeCfg)
+                                .rect();
+        float drawScale = resolvedScale > 0.0f ? resolvedScale : safeCfg.scale();
         float op = safeCfg.opacity();
         List<String> lines = dummyLines(safeDummy);
 
@@ -813,7 +980,7 @@ public final class CombatHudOverlay {
         pose.pushMatrix();
         try {
             pose.translate(rect.x(), rect.y());
-            pose.scale(safeCfg.scale(), safeCfg.scale());
+            pose.scale(drawScale, drawScale);
             g.fill(0, 0, base[0], base[1], CombatHudLayout.applyOpacity(0xEE0E1420, op));
             g.outline(0, 0, base[0], base[1], CombatHudLayout.applyOpacity(0xFFF59E0B, op));
             for (int i = 0; i < lines.size(); i++) {
@@ -846,7 +1013,39 @@ public final class CombatHudOverlay {
         }
         int[] base = measureTargetBarBase();
         HudPartConfig safeCfg = cfg != null ? cfg : HudPart.TARGET_BAR.defaultConfig();
-        ScreenRect rect = CombatHudLayout.computeRect(sw, sh, base[0], base[1], safeCfg);
+        var fit = CombatHudLayout.computeViewportFitRect(sw, sh, base[0], base[1], safeCfg);
+        return renderTargetBarAt(g, font, sw, sh, target, cfg, nowMs, live, fit.rect(), fit.effectiveScale());
+    }
+
+    /**
+     * B-297 live overload: draws at the solver-resolved target rect/scale (live entrance
+     * already applied the Ashvald duplicate suppression). The existing preview signature
+     * above is unchanged and delegates here with a viewport-fitted rect.
+     */
+    static ScreenRect renderTargetBarAt(
+            GuiGraphicsExtractor g,
+            Font font,
+            int sw,
+            int sh,
+            TargetSnapshot target,
+            HudPartConfig cfg,
+            long nowMs,
+            boolean live,
+            ScreenRect resolvedRect,
+            float resolvedScale) {
+        TargetSnapshot safeTarget = target != null ? target : TargetSnapshot.EMPTY;
+        if (!safeTarget.active()) {
+            return null;
+        }
+        int[] base = measureTargetBarBase();
+        HudPartConfig safeCfg = cfg != null ? cfg : HudPart.TARGET_BAR.defaultConfig();
+        ScreenRect rect =
+                isUsableRect(resolvedRect)
+                        ? resolvedRect
+                        : CombatHudLayout.computeViewportFitRect(
+                                        sw, sh, base[0], base[1], safeCfg)
+                                .rect();
+        float drawScale = resolvedScale > 0.0f ? resolvedScale : safeCfg.scale();
         float op = safeCfg.opacity();
         int w = base[0];
         int h = base[1];
@@ -872,7 +1071,7 @@ public final class CombatHudOverlay {
         pose.pushMatrix();
         try {
             pose.translate(rect.x(), rect.y());
-            pose.scale(safeCfg.scale(), safeCfg.scale());
+            pose.scale(drawScale, drawScale);
 
             boolean boss = safeTarget.boss();
             int topAccent = boss ? 0xFFFFB830 : 0xFFFF6B57;
