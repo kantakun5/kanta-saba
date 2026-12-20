@@ -135,6 +135,7 @@
 - 未接触: 本番 `C:\Users\12100f\Desktop\26.2 - コピー`、実 `C:\Users\12100f\Desktop\26.2 beta`、検証 `slot-1`、`distribution/client-installer/**`（`pins.json` 含む）、`distribution/artifacts.lock.json`、`distribution/scripts/stage-prod-26.2.ps1`、既存マニフェスト（`b243c-external-plugins.json` / `b243c-extra-plugins.json` / `b243d-client-mods.json` / `b243d2-vss-client.json`）、`distribution/scripts/b243c-extra-stage.ps1`、秘密情報（`secrets/` / API キー / webhook URL / 実秘密）、人OP名 5 名（テスト使用・出力とも 0）。ボットは `fugubot1`〜`fugubot3` のみ。
 - 作業ブランチ上では `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` 未編集（`main` 統合後に更新）。
 - 全新規・変更スクリプトは純 7-bit ASCII・UTF-8 BOM なし・PowerShell 5.1 構文エラー 0。証跡 JSON・ログ・NOTE の BOM 0。
+- **`pins.json` SHA-256 表記差の注記**: Stage 2 証跡の `pins.json` SHA-256 `2445b0634f8e56064d6752fa5918a14dc73a0ff7cc395d79d8453dd05ea11e63` は検証 worktree 作業ツリー（`core.autocrlf=true` の CRLF 展開）での実測値、main 作業ツリー（LF）では `d0a1e7c4e5a6dad6e36ba91970f72f16bb5631baad2fa841b74f81f7a97b952a` となるが、改行コードのみの差で同一の git blob（基準コミット `779a0404` から変更なし・`git status` 差分 0）。どちらも前後で不変であることを確認済み。
 
 ---
 
