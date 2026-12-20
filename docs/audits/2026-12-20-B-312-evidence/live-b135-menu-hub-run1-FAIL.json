@@ -1,0 +1,107 @@
+{
+  "scenario": "b135-menu-hub",
+  "startedAt": "2026-12-20T12:08:03.587Z",
+  "finishedAt": "2026-12-20T12:08:55.120Z",
+  "durationMs": 51533,
+  "pass": false,
+  "keepServer": false,
+  "steps": [
+    {
+      "name": "join fugubot1 and grant one unread mailbox item",
+      "pass": true,
+      "durationMs": 2153,
+      "detail": "reward=b135-mail-1797768485644-5664; reward ok replay=false entitlement=f4b6a144-4093-4b83-bba9-869efd6ce7fc key=b135-mail-1797768485644-5664"
+    },
+    {
+      "name": "step1 /menu home shows unread mailbox CMD 11002",
+      "pass": true,
+      "durationMs": 18237,
+      "detail": "slot47=paper cmd=11002; slot22=paper cmd=11002; b135-01-home-unread (70790 bytes)"
+    },
+    {
+      "name": "step2 rewards tab retains unread mailbox state",
+      "pass": true,
+      "durationMs": 5773,
+      "detail": "claimSlot=24; listSlot=29; b135-02-rewards-tab (70481 bytes)"
+    },
+    {
+      "name": "step3 claim mailbox and verify CMD 11001",
+      "pass": false,
+      "durationMs": 24126,
+      "detail": "Error: read mailbox fixed bar: slot 47 did not match; last=paper cmd=11002\n    at waitSlot (file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b312-navigation-wave-a-finish/distribution/live-test/scenarios/b135-menu-hub.mjs:186:11)\n    at async file:///C:/Users/12100f/.local/share/opencode/worktree/fbc582/wt-b312-navigation-wave-a-finish/distribution/live-test/scenarios/b135-menu-hub.mjs:404:9"
+    }
+  ],
+  "notes": [],
+  "shots": [
+    "01-b135-01-home-unread.png",
+    "02-b135-02-rewards-tab.png"
+  ],
+  "shotErrors": [],
+  "newErrorCount": 9,
+  "fuguOrViaErrorCount": 8,
+  "newErrorLines": [
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:07:57] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingDatabase] b271-cooking-db reason=OPS_JOURNAL_MISSING_WITH_HISTORY operation journal missing despite existing DB/legacy history; degrading without recreating an empty journal"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:07:57] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingOperationJournal] Cooking operation journal is degraded (missing-journal); operation writes refused"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:07:57] [Server thread/ERROR]: [dev.fugu.cooking.db.CookingDatabase] b271-cooking-db reason=COMPACT_REFUSED_BLOCKED lifecycle blocked; keeping the original journal unchanged"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:07:57] [Server thread/ERROR]: [FuguCooking] b271-startup reason=STARTUP_LIFECYCLE_BLOCKED dependent operations held; normal cooking published"
+    },
+    {
+      "fuguOrVia": false,
+      "notable": false,
+      "text": "[21:08:00] [Server thread/ERROR]: [FuguProposalBridge] FuguProposalBridge is using the DEVELOPMENT shared secret. This is verify-only; set a real secret before production."
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:08:04] [Server thread/ERROR]: [FuguCooking] b271-delivery reason=PENDING_DELIVERIES_BLOCKED lifecycle blocked; no pending delivery attempted"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:08:04] [Server thread/ERROR]: [dev.fugu.cooking.economy.CookingEconomy] b271-economy reason=RECONCILE_BLOCKED lifecycle blocked; no charge replay, refund, delete, or resolution attempted"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:08:04] [Server thread/ERROR]: [dev.fugu.cooking.economy.CookingEconomy] b271-economy reason=REFUND_RETRY_BLOCKED lifecycle blocked; no refund attempted"
+    },
+    {
+      "fuguOrVia": true,
+      "notable": false,
+      "text": "[21:08:08] [Server thread/ERROR]: [FuguCooking] b271-delivery reason=PENDING_DELIVERIES_BLOCKED lifecycle blocked; no pending delivery attempted"
+    }
+  ],
+  "harness": {
+    "configByteMatch": true,
+    "exposureNote": "no tunnel config pointed at port 1125",
+    "opsSha256After": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "infraLockNote": "op.lock released by harness finally",
+    "propertiesSha256Before": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+    "coordLeaseId": "",
+    "opsJsonMatch": true,
+    "viaJarsRemoved": true,
+    "propertiesByteMatch": true,
+    "restoredFromPrevious": false,
+    "keepServer": false,
+    "nodeExit": 1,
+    "scenario": "b135-menu-hub",
+    "opsSha256Before": "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+    "previousRestoreOk": false,
+    "propertiesSha256After": "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323"
+  }
+}
