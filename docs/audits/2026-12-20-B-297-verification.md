@@ -5,7 +5,7 @@
 - **技術設計書**: [2026-12-20-B-297-ui-overlap-wave2-design.md](2026-12-20-B-297-ui-overlap-wave2-design.md)
 - **独立パトロール記録**: [2026-12-20-B-297-patrol.md](2026-12-20-B-297-patrol.md)（異種混成 4 体全員 **`PASS` / `P0=0・P1=0`**）
 - **独立 Visual QA 記録**: [2026-12-20-B-297-visual-qa.md](2026-12-20-B-297-visual-qa.md)（Gemini 4 Neon 全 3 班 **`PASS` / `P0=0・P1=0・P2=0・P3=0`**）
-- **作業ブランチ / 基準 `main`**: `feat/b297-ui-overlap-wave2` / `40090b2a`
+- **作業ブランチ / 基準 `main` / `main` 統合**: `feat/b297-ui-overlap-wave2` / `40090b2a` / `af484270`（`CLOSED PASS`）
 
 ---
 
@@ -71,4 +71,4 @@
 
 - **保護境界遵守**: 本番サーバー（`26.2 - コピー`）、実ベータ（`26.2 beta`）、`slot-1`、`distribution/client-installer/pins.json`、本番 DB、`secrets/`、`ai-worker/`、人 OP 名 5 名すべて未接触。作業ブランチ上で `docs/STATUS.md` / `docs/NEXT-CONTEXT.md` は未編集。
 - **人間確認チェックリスト**: `docs/ops/USER-REAL-CLIENT-TEST-CHECKLIST.md` §8 に B-297 実機手触り確認項目を追記済み。
-- **次工程**: ユーザー承認または順次統合ルールに従い `merge` リース＋`check-main-clean` 経由で `main` 統合・`CLOSED PASS` 化後、ロードマップ②次順 `B-236`（`/menu` 8 タイル再編＋機能索引）へ進む。
+- **次工程**: `merge` リース（`lease-d9e19569d803`）経由で `main` 統合（`af484270`）・`CLOSED PASS` 化完了。導線再編 Wave A（旧 `B-236`）は並行バッチ `B-312`（`f35abfb1`）で完遂済みのため、ロードマップ②次順 `B-237`（全画面 `← メニュー` 標準化＋バニラ 3 設備右横チップ）へ進む。

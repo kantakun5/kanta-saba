@@ -1,7 +1,7 @@
 # B-297: UI 被り改修 Wave 2 — HUD 同士の動的自動回避・レイド中ミニマップ一時抑止・上部中央縦積み＆二重 HP 抑止・HUD エディタ重なり警告
 
 - **作成日**: 2026-12-20
-- **状態**: `IN_PROGRESS`（実装・単体テスト 1,765 件 PASS・異種 4 体パトロール合格・`slot-2` 実クライアント 2 回連続 PASS・Visual QA 合格、`main` 統合待ち）
+- **状態**: `CLOSED PASS`（2026-12-20・`main` 統合 `af484270`：単体テスト 1,765 件 PASS・本番 JAR `BOT_HITS=0`・異種 4 体パトロール `P0=0/P1=0`・`slot-2` 実クライアント OpenGL 2 回連続 PASS・Visual QA `P0=0/P1=0`）
 - **検証・監査記録**: [2026-12-20-B-297-verification.md](../audits/2026-12-20-B-297-verification.md) / [2026-12-20-B-297-patrol.md](../audits/2026-12-20-B-297-patrol.md) / [2026-12-20-B-297-visual-qa.md](../audits/2026-12-20-B-297-visual-qa.md)
 - **ブランチ / Worktree / レーン**: `feat/b297-ui-overlap-wave2` / `C:\Users\12100f\.local\share\opencode\worktree\fbc582\wt-b297-ui-overlap-wave2` / `ses_d7440dce5ffezgR7753Igm09mv`
 - **基準 `main`**: `40090b2a`（`B-296` Wave 1 統合済み `bb23ee91`・`B-308` 統合済み `9cdd8d48`）
