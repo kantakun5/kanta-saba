@@ -1,0 +1,203 @@
+{
+    "scenario":  "minion-overhaul-enabled-ui",
+    "slot":  "slot-3",
+    "target":  "C:\\Users\\12100f\\AppData\\Local\\fugu-verify\\slot-3",
+    "serverPort":  1125,
+    "rconPort":  25577,
+    "botUser":  "fugubot1",
+    "timeoutSec":  780,
+    "pass":  true,
+    "timedOut":  false,
+    "botPrepared":  true,
+    "botJoinedAt":  "2026-12-20T02:15:37.8201282Z",
+    "clientExitCode":  0,
+    "reportFound":  true,
+    "reportPass":  true,
+    "reportError":  null,
+    "report":  {
+                   "scenario":  "minion-overhaul-enabled-ui",
+                   "pass":  true,
+                   "status":  "PASS",
+                   "user":  "fugubot1",
+                   "target":  "127.0.0.1:1125",
+                   "error":  null,
+                   "startedAtMs":  1797732933856,
+                   "finishedAtMs":  1797733230278,
+                   "elapsedMs":  296422,
+                   "metrics":  {
+                                   "screenshotCount":  6,
+                                   "milestoneExistingState":  true,
+                                   "panelSummary":  "activeTab=economy visibleEntries=[fugu_balance, kabu, kabu_news, kasegi, bukka, tax, baltop, life] panel=view=null"
+                               },
+                   "steps":  [
+                                 {
+                                     "name":  "01_enabled_panel",
+                                     "status":  "PASS",
+                                     "detail":  "HubMenuScreen economy tab minionsell overhaul panel; entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_gpy3x2uvkyboqntkyi3lpx44zq] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択] problem=null",
+                                     "durationMs":  291724
+                                 },
+                                 {
+                                     "name":  "02_selected_upgrade",
+                                     "status":  "PASS",
+                                     "detail":  "sl_ sl_gpy3x2uvkyboqntkyi3lpx44zq selected the minion (選択中 shown) and up_ 強化する appeared as up_bg4d4m7vs5dnsuezcqrs3jdpg4",
+                                     "durationMs":  608
+                                 },
+                                 {
+                                     "name":  "03_upgrade_confirm",
+                                     "status":  "PASS",
+                                     "detail":  "up_ confirm notice (確認: この強化を実行しますか) shown; execute up_=up_ylzjnkbwiedyguqe4aybvln7re",
+                                     "durationMs":  593
+                                 },
+                                 {
+                                     "name":  "04_upgrade_accepted",
+                                     "status":  "PASS",
+                                     "detail":  "up_ execute accepted (notice contains 強化を受け付けました)",
+                                     "durationMs":  592
+                                 },
+                                 {
+                                     "name":  "06_milestone_existing_state",
+                                     "status":  "PASS",
+                                     "detail":  "No 報酬受取を開始 mt_ action (second-run awaiting/delivered state); milestone section shows 達成段階 and 受取状況 rows: entry=minionsell title=ミニオン自動売却 badge=自動売却 OFF metrics=[自動売却, 本日の売却額, 受取待ち, 日次上限] sections=[設定と本日の状況, 自分のミニオン, 詳細・強化, マイルストーン] actions=[toggle_on, toggle_off, run_now, sl_t6j2utbnt7kpyqnxcgfyloiaia, up_badpgfvr33dkz275bfyjqktkee, cl_grq4uck7y2sdcypqfzyj5lf4km] actionLabels=[自動売却をON, 自動売却をOFF, 今すぐ実行 (OP), 選択, 強化する, 選択を解除]",
+                                     "durationMs":  409
+                                 },
+                                 {
+                                     "name":  "07_permission_denied",
+                                     "status":  "PASS",
+                                     "detail":  "After /lp permission set fugu.minion.sell false + deop, reopened /menu no longer lists the minionsell entry (permission gating): activeTab=economy visibleEntries=[fugu_balance, kabu, kabu_news, kasegi, bukka, tax, baltop, life] panel=view=null",
+                                     "durationMs":  2104
+                                 },
+                                 {
+                                     "name":  "cleanup_and_verify",
+                                     "status":  "PASS",
+                                     "detail":  "All required screenshots verified (\u003e=10KB) and /lp permission unset cleanup sent",
+                                     "durationMs":  392
+                                 }
+                             ],
+                   "screenshots":  [
+                                       {
+                                           "name":  "01-enabled-panel.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-111505-slot-3-p57156-minion-overhaul-enabled-ui\\01-enabled-panel.png",
+                                           "bytes":  171241
+                                       },
+                                       {
+                                           "name":  "02-selected-upgrade.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-111505-slot-3-p57156-minion-overhaul-enabled-ui\\02-selected-upgrade.png",
+                                           "bytes":  165910
+                                       },
+                                       {
+                                           "name":  "03-upgrade-confirm.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-111505-slot-3-p57156-minion-overhaul-enabled-ui\\03-upgrade-confirm.png",
+                                           "bytes":  169661
+                                       },
+                                       {
+                                           "name":  "04-upgrade-accepted.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-111505-slot-3-p57156-minion-overhaul-enabled-ui\\04-upgrade-accepted.png",
+                                           "bytes":  167319
+                                       },
+                                       {
+                                           "name":  "06-milestone-existing-state.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-111505-slot-3-p57156-minion-overhaul-enabled-ui\\06-milestone-existing-state.png",
+                                           "bytes":  166850
+                                       },
+                                       {
+                                           "name":  "07-permission-denied.png",
+                                           "path":  "C:\\Users\\12100f\\.local\\share\\opencode\\worktree\\779a04\\wt-b302-minion-overhaul\\distribution\\spikes\\evidence\\real-client\\20261220-111505-slot-3-p57156-minion-overhaul-enabled-ui\\07-permission-denied.png",
+                                           "bytes":  156100
+                                       }
+                                   ]
+               },
+    "peerReportFound":  false,
+    "peerReportPass":  null,
+    "peerReportError":  null,
+    "peerReport":  null,
+    "screenshotCount":  6,
+    "screenshots":  [
+                        {
+                            "name":  "01-enabled-panel.png",
+                            "bytes":  171241,
+                            "relativePath":  "01-enabled-panel.png"
+                        },
+                        {
+                            "name":  "02-selected-upgrade.png",
+                            "bytes":  165910,
+                            "relativePath":  "02-selected-upgrade.png"
+                        },
+                        {
+                            "name":  "03-upgrade-confirm.png",
+                            "bytes":  169661,
+                            "relativePath":  "03-upgrade-confirm.png"
+                        },
+                        {
+                            "name":  "04-upgrade-accepted.png",
+                            "bytes":  167319,
+                            "relativePath":  "04-upgrade-accepted.png"
+                        },
+                        {
+                            "name":  "06-milestone-existing-state.png",
+                            "bytes":  166850,
+                            "relativePath":  "06-milestone-existing-state.png"
+                        },
+                        {
+                            "name":  "07-permission-denied.png",
+                            "bytes":  156100,
+                            "relativePath":  "07-permission-denied.png"
+                        }
+                    ],
+    "logOffset":  47656,
+    "serverErrorCount":  1,
+    "serverFuguErrorCount":  0,
+    "excludedKnownVerifyErrorCount":  0,
+    "serverErrorLines":  [
+                             {
+                                 "text":  "java.io.IOException: Server returned HTTP response code: 524 for URL: https://ecloud.placeholderapi.com/api/v3/?platform=bukkit\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream0(HttpURLConnection.java:1696) ~[?:?]\n\tat java.base/sun.net.www.protocol.http.HttpURLConnection.getInputStream(HttpURLConnection.java:1302) ~[?:?]\n\tat java.base/sun.net.www.protocol.https.HttpsURLConnectionImpl.getInputStream(HttpsURLConnectionImpl.java:223) ~[?:?]\n\tat PlaceholderAPI-2.12.3.jar//me.clip.placeholderapi.expansion.manager.CloudExpansionManager.lambda$fetch$4(CloudExpansionManager.java:208) ~[?:?]\n\tat java.base/java.util.concurrent.Executors$RunnableAdapter.call(Executors.java:545) ~[?:?]\n\tat java.base/java.util.concurrent.FutureTask.run(FutureTask.java:328) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1090) ~[?:?]\n\tat java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:614) ~[?:?]\n\tat java.base/java.lang.Thread.run(Thread.java:1474) ~[?:?]",
+                                 "fuguError":  false
+                             }
+                         ],
+    "restoredFromPrevious":  false,
+    "previousRestoreOk":  false,
+    "exposureNote":  "no tunnel config pointed at port 1125",
+    "mapGatewayPublicPort":  8789,
+    "mapGatewayInternalPort":  8790,
+    "mapGatewayStarted":  false,
+    "requireCompanion":  false,
+    "companionGateVerified":  true,
+    "companionGateNote":  "",
+    "b248AuctionGachaPitySeed":  {
+                                     "uuid":  "",
+                                     "ok":  false,
+                                     "attempted":  false,
+                                     "seedError":  "",
+                                     "responses":  [
+
+                                                   ]
+                                 },
+    "b279AuctionGachaEvidence":  {
+                                     "screenshots":  "",
+                                     "ok":  false,
+                                     "reportStepHits":  "",
+                                     "note":  "",
+                                     "attempted":  false,
+                                     "missingCuts":  ""
+                                 },
+    "b239FreshState":  "",
+    "b239FreshRestoreOk":  true,
+    "noAutoOp":  false,
+    "isOpBefore":  null,
+    "isOpAfter":  null,
+    "botOpsEntryBefore":  null,
+    "botOpsEntryAfter":  null,
+    "restore":  {
+                    "configByteMatch":  true,
+                    "opsSha256After":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "restoreOk":  true,
+                    "opsSha256Before":  "b61550b259a04721955078ef551c50e05c3e029b7e7b617465c81c71796f287a",
+                    "opsJsonMatch":  true,
+                    "propertiesSha256Before":  "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+                    "error":  null,
+                    "propertiesSha256After":  "dcf432f8fd25bb0ea927056ae50522812cf4e5e3946cfb1b3a4eae985c816323",
+                    "propertiesByteMatch":  true,
+                    "attempted":  true
+                },
+    "fatalError":  null,
+    "finishedAt":  "2026-12-20T02:20:36.4842463Z"
+}

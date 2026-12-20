@@ -1,0 +1,48 @@
+{
+  "capturedAt": "2026-12-20T02:20:57.326Z",
+  "slot": "slot-3",
+  "playerUuid": "cb6b4337-d129-3943-88eb-75710f561fa2",
+  "balanceMinor": 79593084,
+  "operationsSinceBaseline": [
+    {
+      "operation_id": "6111a368-9222-49f2-b533-c01e6cfb07e2",
+      "idempotency_key": "minion-milestone-v1-cb6b4337-d129-3943-88eb-75710f561fa2-1",
+      "status": "COMMITTED",
+      "created_at_utc": "2026-12-20T01:41:35.820Z"
+    },
+    {
+      "operation_id": "0f44b114-276d-4476-87a4-198767fefc46",
+      "idempotency_key": "minion-upgrade-b3c202a5-b044-4361-9460-c5066505c489",
+      "status": "COMMITTED",
+      "created_at_utc": "2026-12-20T01:58:48.713Z"
+    },
+    {
+      "operation_id": "19e4141b-3e73-4b61-b08c-696a92bed95e",
+      "idempotency_key": "minion-upgrade-262f9b0d-2949-42d0-a0f8-b93206924a7c",
+      "status": "COMMITTED",
+      "created_at_utc": "2026-12-20T02:05:22.476Z"
+    },
+    {
+      "operation_id": "38ca4a96-d703-4c20-89e3-b48987ac5651",
+      "idempotency_key": "minion-upgrade-fbf3965a-e6b1-41e6-a552-71223754a407",
+      "status": "COMMITTED",
+      "created_at_utc": "2026-12-20T02:14:51.249Z"
+    },
+    {
+      "operation_id": "0bd4d9bb-ac47-4180-af97-db5530da261b",
+      "idempotency_key": "minion-upgrade-e716e0d4-be7b-495a-befb-5f85c54a2c20",
+      "status": "COMMITTED",
+      "created_at_utc": "2026-12-20T02:20:26.983Z"
+    }
+  ],
+  "entitlementsSinceBaseline": [
+    {
+      "entitlement_id": "39a140be-d07f-4f83-be87-a4bc6aa1b6a4",
+      "operation_id": "6111a368-9222-49f2-b533-c01e6cfb07e2",
+      "entitlement_type": "minion_reward",
+      "status": "AVAILABLE",
+      "created_at_utc": "2026-12-20T01:41:35.820191900Z"
+    }
+  ],
+  "balanceDeltaFromBaseline": -400000
+}
